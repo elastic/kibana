@@ -44,6 +44,7 @@
     "#pipeline-utils": "./pipeline-utils/index.ts",
     "#pipeline-utils/affected-packages": "./pipeline-utils/affected-packages/index.ts",
     "#pipeline-utils/buildkite": "./pipeline-utils/buildkite/index.ts",
+    "#pipeline-utils/ci-summary": "./pipeline-utils/ci-summary/index.ts",
     "#pipeline-utils/ci-stats": "./pipeline-utils/ci-stats/index.ts",
     "#pipeline-utils/github": "./pipeline-utils/github/index.ts",
     "#pipeline-utils/scout": "./pipeline-utils/scout/index.ts",
