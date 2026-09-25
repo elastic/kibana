@@ -60,5 +60,6 @@ fileGroups:
     - server/**/*
     - .storybook/**/*
     - test/scout_data_federation/api/**/*
+    - test/scout_data_federation_test_connection_disabled/api/**/*
     - '!target/**/*'
 tasks: {}

@@ -1,0 +1,36 @@
+{
+  "sha1": "924be1774973051bce3aa7ed43bb45d0fec33c69",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "1d7de4ad7cc8b7c-f11b6a1405138e6",
+      "title": "ES|QL Data Federation — data source connection test API without the Elasticsearch feature flag reports the connection test as unsupported",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation_test_connection_disabled/api/tests/data_source_test_connection_disabled.spec.ts",
+        "line": 29,
+        "column": 15
+      }
+    },
+    {
+      "id": "1d7de4ad7cc8b7c-c116794e3a1b8da",
+      "title": "ES|QL Data Federation — data source connection test API without the Elasticsearch feature flag testing returns the Elasticsearch rejection",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation_test_connection_disabled/api/tests/data_source_test_connection_disabled.spec.ts",
+        "line": 36,
+        "column": 24
+      }
+    }
+  ]
+}

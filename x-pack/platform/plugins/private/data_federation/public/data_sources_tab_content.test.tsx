@@ -18,8 +18,18 @@ import type { DataFederationKibanaServices } from './types';
 import { UI_COUNTER_EVENTS } from './ui_counters';
 
 type MockDataSourcesClient = Partial<
-  Pick<DataFederationKibanaServices['dataSourcesClient'], 'add' | 'update' | 'delete'>
+  Pick<
+    DataFederationKibanaServices['dataSourcesClient'],
+    'add' | 'update' | 'delete' | 'testConnection' | 'isTestConnectionSupported'
+  >
 >;
+
+const mockTestedDataSource: DataSource = {
+  name: 'ds1',
+  type: 's3',
+  description: '',
+  settings: {},
+};
 
 jest.mock('./data_sources_table', () => ({
   DataSourcesTable: (props: Record<string, unknown>) => {
@@ -59,21 +69,33 @@ jest.mock('./create_data_source_flyout', () => ({
   CreateDataSourceFlyout: (props: {
     onClose: (result?: { savedChanges?: boolean }) => void;
     onSave: (dataSource: unknown) => Promise<string | null>;
-  }) => (
-    <div data-test-subj="mockCreateDataSourceFlyout">
-      <button
-        data-test-subj="mockFlyoutSave"
-        onClick={() =>
-          void props.onSave({ name: 'ds-new', type: 's3', description: '', settings: {} })
-        }
-      />
-      <button
-        data-test-subj="mockFlyoutCloseSaved"
-        onClick={() => props.onClose({ savedChanges: true })}
-      />
-      <button data-test-subj="mockFlyoutClose" onClick={() => props.onClose()} />
-    </div>
-  ),
+    onTestConnection?: (dataSource: DataSource) => Promise<unknown>;
+  }) => {
+    const { onTestConnection } = props;
+    return (
+      <div data-test-subj="mockCreateDataSourceFlyout">
+        <button
+          data-test-subj="mockFlyoutSave"
+          onClick={() =>
+            void props.onSave({ name: 'ds-new', type: 's3', description: '', settings: {} })
+          }
+        />
+        <button
+          data-test-subj="mockFlyoutCloseSaved"
+          onClick={() => props.onClose({ savedChanges: true })}
+        />
+        <button data-test-subj="mockFlyoutClose" onClick={() => props.onClose()} />
+        {onTestConnection ? (
+          <button
+            data-test-subj="mockFlyoutTestConnection"
+            onClick={() => {
+              void onTestConnection(mockTestedDataSource);
+            }}
+          />
+        ) : null}
+      </div>
+    );
+  },
 }));
 
 jest.mock('./confirm_delete_data_source_modal', () => ({
@@ -129,7 +151,10 @@ const createServicesMock = ({
   reportUiCounter?: jest.Mock;
 }): DataFederationKibanaServices =>
   ({
-    dataSourcesClient,
+    dataSourcesClient: {
+      isTestConnectionSupported: jest.fn().mockResolvedValue(true),
+      ...dataSourcesClient,
+    },
     datasetsClient: { get: jest.fn() },
     toasts: { addDanger: jest.fn(), addSuccess: jest.fn() },
     reportUiCounter,
@@ -180,6 +205,48 @@ describe('DataSourcesTabContent', () => {
     await waitFor(() => {
       expect(loadDataSources).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('runs the flyout connection test through the data sources client', async () => {
+    const testConnection = jest.fn().mockResolvedValue({ status: 'success' });
+
+    await renderComponent({
+      dataSources: [createDataSource('ds1')],
+      dataSets: [],
+      dataSourcesClient: { delete: jest.fn(), testConnection },
+      loadDataSources: jest.fn().mockResolvedValue(undefined),
+    });
+
+    fireEvent.click(document.querySelector('[data-test-subj="mockCreate"]') as Element);
+    await waitFor(() => {
+      expect(document.querySelector('[data-test-subj="mockFlyoutTestConnection"]')).not.toBeNull();
+    });
+    fireEvent.click(
+      document.querySelector('[data-test-subj="mockFlyoutTestConnection"]') as Element
+    );
+
+    await waitFor(() => {
+      expect(testConnection).toHaveBeenCalledWith(mockTestedDataSource);
+    });
+  });
+
+  it('does not offer a connection test when Elasticsearch does not support it', async () => {
+    const isTestConnectionSupported = jest.fn().mockResolvedValue(false);
+
+    await renderComponent({
+      dataSources: [createDataSource('ds1')],
+      dataSets: [],
+      dataSourcesClient: { delete: jest.fn(), isTestConnectionSupported },
+      loadDataSources: jest.fn().mockResolvedValue(undefined),
+    });
+
+    await waitFor(() => {
+      expect(isTestConnectionSupported).toHaveBeenCalled();
+    });
+    fireEvent.click(document.querySelector('[data-test-subj="mockCreate"]') as Element);
+
+    expect(document.querySelector('[data-test-subj="mockCreateDataSourceFlyout"]')).not.toBeNull();
+    expect(document.querySelector('[data-test-subj="mockFlyoutTestConnection"]')).toBeNull();
   });
 
   it('confirms single delete via client and reloads', async () => {
