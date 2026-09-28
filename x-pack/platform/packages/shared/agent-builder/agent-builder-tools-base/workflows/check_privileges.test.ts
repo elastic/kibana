@@ -8,7 +8,11 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
-import { hasWorkflowReadPrivilege, hasWorkflowExecutePrivilege } from './check_privileges';
+import {
+  hasWorkflowReadPrivilege,
+  hasWorkflowExecutionReadPrivilege,
+  hasWorkflowExecutePrivilege,
+} from './check_privileges';
 
 const request = {} as KibanaRequest;
 const spaceId = 'default';
@@ -41,6 +45,12 @@ describe('workflow privilege checks', () => {
         hasWorkflowExecutePrivilege({ security: undefined, request, spaceId })
       ).resolves.toBe(true);
     });
+
+    it('allows execution reads', async () => {
+      await expect(
+        hasWorkflowExecutionReadPrivilege({ security: undefined, request, spaceId })
+      ).resolves.toBe(true);
+    });
   });
 
   describe('hasWorkflowReadPrivilege', () => {
@@ -59,6 +69,38 @@ describe('workflow privilege checks', () => {
       const { security } = createSecurityMock(false);
       await expect(hasWorkflowReadPrivilege({ security, request, spaceId })).resolves.toBe(false);
     });
+  });
+
+  describe('hasWorkflowExecutionReadPrivilege', () => {
+    it('requires both workflow read and execution read in the requested space', async () => {
+      const { security, atSpace } = createSecurityMock(true);
+
+      await expect(
+        hasWorkflowExecutionReadPrivilege({ security, request, spaceId: 'another-space' })
+      ).resolves.toBe(true);
+
+      expect(security.authz.checkPrivilegesWithRequest).toHaveBeenCalledWith(request);
+      expect(atSpace).toHaveBeenCalledWith('another-space', {
+        kibana: [
+          `api:${WorkflowsManagementApiActions.read}`,
+          `api:${WorkflowsManagementApiActions.readExecution}`,
+        ],
+      });
+    });
+
+    it.each([WorkflowsManagementApiActions.read, WorkflowsManagementApiActions.readExecution])(
+      'denies execution reads when %s is missing',
+      async (missingPrivilege) => {
+        const { security, atSpace } = createSecurityMock(true);
+        atSpace.mockImplementation(async (_spaceId, { kibana }: { kibana: string[] }) => ({
+          hasAllRequested: !kibana.includes(`api:${missingPrivilege}`),
+        }));
+
+        await expect(
+          hasWorkflowExecutionReadPrivilege({ security, request, spaceId })
+        ).resolves.toBe(false);
+      }
+    );
   });
 
   describe('hasWorkflowExecutePrivilege', () => {

@@ -49,6 +49,15 @@ const hasAllApiPrivileges = async ({
 export const hasWorkflowReadPrivilege = (params: CheckWorkflowPrivilegeParams): Promise<boolean> =>
   hasAllApiPrivileges({ ...params, actions: [WorkflowsManagementApiActions.read] });
 
+/** Verifies the caller can read workflow execution data through Agent Builder. */
+export const hasWorkflowExecutionReadPrivilege = (
+  params: CheckWorkflowPrivilegeParams
+): Promise<boolean> =>
+  hasAllApiPrivileges({
+    ...params,
+    actions: [WorkflowsManagementApiActions.read, WorkflowsManagementApiActions.readExecution],
+  });
+
 /**
  * Verifies the caller holds the `workflowsManagement:execute`
  * privileges before a workflow is executed through Agent Builder.
