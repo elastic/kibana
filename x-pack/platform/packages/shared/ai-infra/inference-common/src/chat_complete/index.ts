@@ -21,6 +21,7 @@ export type {
 } from './api';
 export {
   chatCompletionReasoningEfforts,
+  isReasoningEffort,
   type ChatCompletionReasoning,
   type ChatCompletionReasoningEffort,
 } from './reasoning';

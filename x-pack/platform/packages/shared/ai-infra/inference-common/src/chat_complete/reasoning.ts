@@ -22,6 +22,12 @@ export const chatCompletionReasoningEfforts = [
 export type ChatCompletionReasoningEffort = (typeof chatCompletionReasoningEfforts)[number];
 
 /**
+ * Type guard checking that `value` is one of {@link chatCompletionReasoningEfforts}.
+ */
+export const isReasoningEffort = (value: unknown): value is ChatCompletionReasoningEffort =>
+  typeof value === 'string' && (chatCompletionReasoningEfforts as readonly string[]).includes(value);
+
+/**
  * Reasoning configuration forwarded to Elasticsearch `_inference/chat_completion`.
  *
  * On OpenAI Chat Completions, newer reasoning models reject function tools unless
