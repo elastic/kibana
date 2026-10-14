@@ -1115,6 +1115,7 @@ x-pack/platform/packages/shared/index-management/index_management_shared_types @
 x-pack/platform/packages/shared/ingest-pipelines @elastic/kibana-management
 x-pack/platform/packages/shared/isomer/isomer @elastic/appex-sharedux
 x-pack/platform/packages/shared/isomer/isomer-components @elastic/appex-sharedux
+x-pack/platform/packages/shared/isomer/isomer-primitives-charts @elastic/appex-sharedux
 x-pack/platform/packages/shared/isomer/isomer-theme @elastic/appex-sharedux
 x-pack/platform/packages/shared/kbn-agentic-investigations-common @elastic/alertzero-common-layer @elastic/nightshift
 x-pack/platform/packages/shared/kbn-agentic-investigations-impact @elastic/alertzero-common-layer @elastic/nightshift
