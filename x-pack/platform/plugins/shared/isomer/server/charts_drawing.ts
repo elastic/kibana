@@ -16,6 +16,8 @@ import {
   elasticChartsNodeStylesheet,
 } from '@kbn/isomer-charts-elastic-node';
 import { componentsPack } from '@kbn/isomer-components';
+import { defineMapsPack, type MapGeometry } from '@kbn/isomer-primitives-maps';
+import { vegaPack } from '@kbn/isomer-primitives-vega';
 import { fromRoot } from '@kbn/repo-info';
 
 const FONTS = fromRoot('src/core/packages/apps/server-internal/assets/fonts');
@@ -44,11 +46,14 @@ export interface ChartsDrawing {
  * Draws the charts pack on the server with Elastic Charts' headless renderer, and the snapshot surface to PNG with
  * takumi.
  */
-export const createChartsDrawing = (): ChartsDrawing => {
+/** `geometry`: boundary files for the maps pack, which ships none. */
+export const createChartsDrawing = ({ geometry }: { geometry?: MapGeometry } = {}): ChartsDrawing => {
   const runtime = createKibanaIsomerRuntime({
     packs: [
       componentsPack,
+      vegaPack,
       createChartsPack({ sceneRenderers: [createElasticChartsNodeRenderer()] }),
+      defineMapsPack(geometry ? { geometry } : {}),
     ],
   });
   const takumi = createTakumiImageBackend({
