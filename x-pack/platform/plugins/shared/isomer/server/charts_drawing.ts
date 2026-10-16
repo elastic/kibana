@@ -37,8 +37,23 @@ export interface DrawnRender {
   timings: { renderMs: number };
 }
 
+/** The page a composition is drawn on. */
+export interface DrawOptions {
+  /** The `snapshot` frame; defaults to the runtime's card. */
+  frame?: string;
+  /** The page width, in CSS pixels; defaults to the frame's. */
+  width?: number;
+  /** The page height; defaults to the frame's estimate. */
+  height?: number;
+  theme?: 'light' | 'dark';
+}
+
 export interface ChartsDrawing {
   runtime: KibanaIsomerRuntime;
+  /** The `html` surface with its charts drawn, and the stylesheet they need. */
+  drawHtml(composition: Composition, options?: Pick<DrawOptions, 'theme'>): Promise<string>;
+  /** The `snapshot` surface as a PNG. `scale` 2 gives a 2x raster. */
+  drawPng(composition: Composition, options?: DrawOptions & { scale?: number }): Promise<Buffer>;
   render(composition: Composition, surface: 'html' | 'snapshot'): Promise<DrawnRender>;
 }
 
@@ -59,21 +74,26 @@ export const createChartsDrawing = ({ geometry }: { geometry?: MapGeometry } = {
   const takumi = createTakumiImageBackend({
     fonts: FACES.map((file) => readFileSync(join(FONTS, file))),
   });
-  const chartsCss = elasticChartsNodeStylesheet('light');
+  const snapshot = (composition: Composition, { theme = 'light', ...page }: DrawOptions) => {
+    const { css, ...drawn } = runtime.surfaces.snapshot.render(composition, { ...page, theme });
+    return { ...drawn, css: `${elasticChartsNodeStylesheet(theme)}\n${css}` };
+  };
+  const drawHtml: ChartsDrawing['drawHtml'] = async (composition, { theme = 'light' } = {}) => {
+    const { html, css } = runtime.surfaces.html.render(composition, { theme, css: 'separate' });
+    return `<style>${elasticChartsNodeStylesheet(theme)}\n${css}</style>${html}`;
+  };
+  const drawPng: ChartsDrawing['drawPng'] = (composition, { scale, ...options } = {}) =>
+    takumi.png(snapshot(composition, options), scale ? { scale } : {});
   return {
     runtime,
+    drawHtml,
+    drawPng,
     render: async (composition, surface) => {
       const started = performance.now();
-      let output: string;
-      if (surface === 'html') {
-        const { html, css } = runtime.surfaces.html.render(composition);
-        output = `<style>${chartsCss}\n${css}</style>${html}`;
-      } else {
-        const snapshot = runtime.surfaces.snapshot!.render(composition, { frame: 'card' });
-        output = (await takumi.png({ ...snapshot, css: `${chartsCss}\n${snapshot.css}` })).toString(
-          'base64'
-        );
-      }
+      const output =
+        surface === 'html'
+          ? await drawHtml(composition)
+          : (await drawPng(composition, { frame: 'card' })).toString('base64');
       return { output, timings: { renderMs: Math.round(performance.now() - started) } };
     },
   };
