@@ -55,6 +55,7 @@ export function createOutputApi(api: ChatCompleteAPI) {
     maxRetries,
     retryConfiguration,
     metadata,
+    reasoning,
     retry,
   }: DefaultOutputOptions): OutputCompositeResponse<string, ToolSchema | undefined, boolean> {
     if (stream && retry !== undefined) {
@@ -80,6 +81,7 @@ export function createOutputApi(api: ChatCompleteAPI) {
       maxRetries,
       retryConfiguration,
       metadata,
+      reasoning,
       system,
       messages,
       ...(schema
@@ -170,6 +172,7 @@ export function createOutputApi(api: ChatCompleteAPI) {
               ),
               functionCalling,
               modelName,
+              reasoning,
               stream: false,
               retry: {
                 onValidationError: retriesLeft - 1,
