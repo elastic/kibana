@@ -6,4 +6,8 @@
   },
   "include": ["**/*.ts", "src/**/*.json"],
   "exclude": ["target/**/*"],
+  "kbn_references": [
+    "@kbn/es-query",
+    "@kbn/esql-utils",
+  ]
 }

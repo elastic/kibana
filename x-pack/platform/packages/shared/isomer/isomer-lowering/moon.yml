@@ -16,7 +16,9 @@ project:
   channel: ''
   owner: '@elastic/appex-sharedux'
   sourceRoot: x-pack/platform/packages/shared/isomer/isomer-lowering
-dependsOn: []
+dependsOn:
+  - '@kbn/es-query'
+  - '@kbn/esql-utils'
 tags:
   - shared-common
   - package
@@ -27,7 +29,7 @@ tags:
 fileGroups:
   src:
     - '**/*.ts'
-    - '**/*.json'
+    - src/**/*.json
     - '!target/**/*'
   jest-config:
     - jest.config.js
