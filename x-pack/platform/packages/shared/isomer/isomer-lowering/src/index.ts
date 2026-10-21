@@ -48,7 +48,18 @@ export {
   gridComposition,
 } from './convert';
 export { type BoundPanel, bindVegaPanels } from './vega_panels';
-export { bindMapPanels } from './map_panels';
+export {
+  basemapId,
+  bindMapPanels,
+  dataViewResolver,
+  type LoweredMap,
+  lowerMap,
+  type LowerMapOptions,
+  type MapLoweringOptions,
+  type MapDataView,
+  type MapPanelState,
+  type MapServices,
+} from './map_panels';
 export {
   type DashboardContext,
   type EsqlVariable,

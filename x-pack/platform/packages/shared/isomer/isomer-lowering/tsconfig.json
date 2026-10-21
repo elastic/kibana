@@ -9,5 +9,6 @@
   "kbn_references": [
     "@kbn/es-query",
     "@kbn/esql-utils",
+    "@kbn/isomer-primitives-maps"
   ]
 }
