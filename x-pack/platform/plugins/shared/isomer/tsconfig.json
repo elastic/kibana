@@ -15,6 +15,7 @@
     "@kbn/isomer-charts-elastic-node",
     "@kbn/isomer-components",
     "@kbn/isomer-primitives-vega",
+    "@kbn/isomer-theme",
     "@kbn/react-kibana-context-render",
     "@kbn/react-kibana-context-render",
     "@kbn/repo-info"
