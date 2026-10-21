@@ -12,8 +12,8 @@ HTML file in `source/`, all addresses are rewritten to `https://shop.example/` (
 | `checkout_flow.json` | `shop_list.html` → `checkout.html` | Default story, markers, skip idle (two 5 s idle gaps), the recorder's synthetic `type: 99` marker |
 | `long_session.json` | derived from `checkout_flow` | About two hours with a full snapshot every ten minutes: long timelines and windowed-loading design |
 | `focus_and_input.json` | `checkout.html` | Focus events and masked inputs |
-| `canvas_chart.json` | `canvas_chart.html` | Canvas image snapshots (the recorder's default `sampling.canvas`) |
-| `canvas_commands.json` | `canvas_chart.html` | Canvas drawing commands (no canvas sampling) |
+| `canvas_chart.json` | `canvas_chart.html` | Canvas image snapshots (the recorder's default `sampling.canvas`); about six seconds with two clicks that redraw the chart |
+| `canvas_commands.json` | `canvas_chart.html` | The same journey recorded as canvas drawing commands (no canvas sampling) |
 | `hostile_content.json` | `hostile.html` + hand-built events | A recorded hostile page followed by events assembled by hand (`scripts/hostile_events.ts`) that try every path to fetch remote content or run code; they model a hostile writer, not a real recorder |
 | `thumb_*.json` | `shop_list`, `checkout`, `data_table`, `article`, `error_page` | First frame only (viewport event plus full snapshot), for thumbnails |
 

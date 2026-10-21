@@ -12,6 +12,7 @@ import type { ReplayEvent } from '../types';
 import type { RrwebModule } from './load_rrweb';
 import type { ReplayerSession, ReplayerSessionFactory, ViewportSize } from './types';
 import { CANVAS_PLACEHOLDER_RULE } from './canvas_placeholder';
+import { createCanvasMirror } from './canvas_mirror';
 
 const isCanvasMutationEvent = (event: ReplayEvent): event is canvasEventWithTime =>
   event.type === EventType.IncrementalSnapshot &&
@@ -36,7 +37,8 @@ const viewportOf = (events: readonly ReplayEvent[]): ViewportSize | undefined =>
 /**
  * Wraps rrweb's `Replayer`. The replay iframe keeps rrweb's default sandbox, which runs no script;
  * rrweb's own canvas option would add `allow-scripts`, so canvas events are applied here instead,
- * with the same function rrweb uses, against the canvases rrweb rebuilt.
+ * with the same function rrweb uses, against the canvases rrweb rebuilt. A document without scripts
+ * does not paint a canvas, so the drawn bitmaps are mirrored into the canvases' backgrounds.
  */
 export const createRrwebSessionFactory =
   ({ Replayer, canvasMutation }: RrwebModule): ReplayerSessionFactory =>
@@ -49,14 +51,18 @@ export const createRrwebSessionFactory =
       insertStyleRules: [CANVAS_PLACEHOLDER_RULE],
     });
     let destroyed = false;
+    const canvasMirror = createCanvasMirror(() => replayer.iframe.contentDocument);
     const imageMap: Parameters<typeof canvasMutation>[0]['imageMap'] = new Map();
     const canvasEventMap: Parameters<typeof canvasMutation>[0]['canvasEventMap'] = new Map();
 
     replayer.on(ReplayerEvents.Finish, () => {
       if (!destroyed) {
         callbacks.onFinish();
+        canvasMirror.schedule();
       }
     });
+    replayer.on(ReplayerEvents.FullsnapshotRebuilded, () => canvasMirror.schedule());
+    replayer.on(ReplayerEvents.StateChange, () => canvasMirror.schedule());
     replayer.on(ReplayerEvents.Resize, (size: unknown) => {
       if (!destroyed && isViewportSize(size)) {
         callbacks.onViewportChange({ width: size.width, height: size.height });
@@ -76,6 +82,7 @@ export const createRrwebSessionFactory =
           canvasEventMap,
           errorHandler: () => undefined,
         });
+        canvasMirror.schedule();
       }
     });
 
@@ -114,6 +121,7 @@ export const createRrwebSessionFactory =
           return;
         }
         destroyed = true;
+        canvasMirror.cancel();
         try {
           replayer.destroy();
         } catch {

@@ -138,6 +138,18 @@ const write = (name: string, events: unknown[]): number => {
 
 const CLICK_ADD = '[data-add]';
 
+const canvasJourney = async (p: Page): Promise<void> => {
+  await p.goto(pageUrl('canvas_chart'));
+  await p.waitForTimeout(1700);
+  await p.mouse.move(120, 140);
+  await p.mouse.move(150, 118, { steps: 5 });
+  await p.click('[data-range="last"]');
+  await p.waitForTimeout(1800);
+  await p.mouse.move(80, 118, { steps: 5 });
+  await p.click('[data-range="this"]');
+  await p.waitForTimeout(1800);
+};
+
 export const SCENARIOS: Record<string, (page: Page) => Promise<TimedEvent[]>> = {
   checkout_flow: async (page) => {
     const recorded = await record(page, RECORDER_DEFAULTS, async (p) => {
@@ -174,13 +186,7 @@ export const SCENARIOS: Record<string, (page: Page) => Promise<TimedEvent[]>> = 
         await p.click('body');
       })
     ),
-  canvas_chart: async (page) =>
-    normalize(
-      await record(page, RECORDER_DEFAULTS, async (p) => {
-        await p.goto(pageUrl('canvas_chart'));
-        await p.waitForTimeout(2200);
-      })
-    ),
+  canvas_chart: async (page) => normalize(await record(page, RECORDER_DEFAULTS, canvasJourney)),
   canvas_commands: async (page) => {
     const { sampling, ...rest } = RECORDER_DEFAULTS;
     return normalize(
@@ -194,10 +200,7 @@ export const SCENARIOS: Record<string, (page: Page) => Promise<TimedEvent[]>> = 
             input: sampling.input,
           },
         },
-        async (p) => {
-          await p.goto(pageUrl('canvas_chart'));
-          await p.waitForTimeout(2200);
-        }
+        canvasJourney
       )
     );
   },

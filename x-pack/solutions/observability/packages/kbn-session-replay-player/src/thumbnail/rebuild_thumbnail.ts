@@ -7,6 +7,7 @@
 
 import { createEventUrlNeutralizer } from '../model/url_policy';
 import { CANVAS_PLACEHOLDER_RULE } from '../rrweb/canvas_placeholder';
+import { createCanvasMirror } from '../rrweb/canvas_mirror';
 import type { ReplayThumbnailSnapshot } from '../types';
 
 export interface RebuiltThumbnail {
@@ -65,5 +66,14 @@ export const rebuildThumbnail = async ({
   placeholder.textContent = CANVAS_PLACEHOLDER_RULE;
   iframe.contentDocument?.head.appendChild(placeholder);
 
-  return { destroy: () => iframe.remove() };
+  // rrweb draws recorded canvases from images, which finish loading shortly after the build.
+  const canvasMirror = createCanvasMirror(() => iframe.contentDocument);
+  canvasMirror.schedule();
+
+  return {
+    destroy: () => {
+      canvasMirror.cancel();
+      iframe.remove();
+    },
+  };
 };

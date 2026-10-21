@@ -147,9 +147,10 @@ Recorded pages are untrusted input. The player assumes a recording can be hostil
   `allow-scripts`, and the player never relaxes that. rrweb itself refuses to render into an
   unsandboxed document.
 - **Canvas replays under the same sandbox.** Canvas events are applied by the player through
-  rrweb's `canvasMutation`, so recorded canvases draw without enabling scripts. Canvases recorded
-  as images appear while playing; seeking without playing shows a hatched placeholder instead.
-  Canvases that were not recorded show the same placeholder.
+  rrweb's `canvasMutation`, so recorded canvases draw without enabling scripts. A document that may
+  not run scripts does not paint canvases, so the player also copies each drawn canvas into the
+  element's CSS background, where it is shown. Canvases that were never drawn on keep a hatched
+  placeholder.
 - **Remote content is not fetched.** The sandbox does not stop network requests, so the player
   rewrites the events before rrweb sees them. See below.
 - **Nothing is masked here.** Masking and blocking are the recorder's job; the player shows what

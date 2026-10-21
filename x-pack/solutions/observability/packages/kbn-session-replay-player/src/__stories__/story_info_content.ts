@@ -126,16 +126,23 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
     controls: [PLAYER_CONTROLS],
   },
   'canvas-images': {
-    about: 'A canvas chart recorded as images (the recorder default).',
+    about:
+      'A sales chart drawn on a canvas, with two recorded clicks on "Last week" and "This week" that animate the bars. The canvas was recorded the way the recorder does by default: as image snapshots, about two a second.',
     notice: [
-      'The chart draws while playing; seeking without playing shows the hatched placeholder instead, a limit shared with rrweb.',
+      "The bars grow, switch to last week's figures and back; the cursor moves and clicks, and the timeline shows the two clicks as dots.",
+      'The chart moves in coarse steps because only about two snapshots a second were recorded.',
+      'Seek with the timeline keys while paused: the chart shows the state at that moment.',
+      'The page is sandboxed against scripts; the player copies each drawn canvas into its background so it can be seen.',
     ],
     controls: [PLAYER_CONTROLS],
   },
   'canvas-drawing-commands': {
-    about: 'A canvas chart recorded as drawing commands.',
+    about:
+      'The same chart and clicks, recorded as drawing commands instead of images: every fill and clear is a recorded event, which the player applies to the canvas itself.',
     notice: [
-      'The chart draws when you play and when you seek, with the page still sandboxed against scripts.',
+      'The bars animate more smoothly than in "Canvas images" because each drawing step was recorded.',
+      'Seek back and forth while paused: the commands up to that moment are applied, so the chart matches the time.',
+      'The page is sandboxed against scripts; replaying commands needs none.',
     ],
     controls: [PLAYER_CONTROLS],
   },
