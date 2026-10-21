@@ -7,7 +7,7 @@
 
 import { schema, type TypeOf } from '@kbn/config-schema';
 import type { CoreSetup, IRouter, KibanaRequest, RequestHandlerContext } from '@kbn/core/server';
-import { convertDashboard, type EsqlResponse } from '@kbn/isomer-lowering';
+import { convertDashboard, type EsqlResponse, type PinnedControl } from '@kbn/isomer-lowering';
 
 import { API_BASE, PAGE_WIDTH } from '../common';
 import type { IsomerDashboardsStartDeps } from './types';
@@ -16,15 +16,39 @@ import { toDashboardComposition } from './to_composition';
 const params = schema.object({ id: schema.string({ minLength: 1, maxLength: 1000 }) });
 const time = schema.string({ minLength: 1, maxLength: 100 });
 
+// The controls on screen, in the dashboard API's as-code shape; the lowering reads only what Kibana's controls do.
+const MAX_CONTROLS = 100;
+const controlSchema = schema.object(
+  {
+    id: schema.string({ minLength: 1, maxLength: 200 }),
+    type: schema.string({ minLength: 1, maxLength: 100 }),
+    // Bounded by the route's body limit; the lowering reads only the keys Kibana's controls define.
+    config: schema.recordOf(schema.string({ maxLength: 100 }), schema.any()),
+  },
+  { unknowns: 'ignore' }
+);
+const controlsSchema = schema.maybe(schema.arrayOf(controlSchema, { maxSize: MAX_CONTROLS }));
+
 const pdfBody = schema.object({
   timeRange: schema.maybe(schema.object({ from: time, to: time })),
+  controls: controlsSchema,
 });
-const viewQuery = schema.object({ from: schema.maybe(time), to: schema.maybe(time) });
+const viewQuery = schema.object({
+  from: schema.maybe(time),
+  to: schema.maybe(time),
+  // The on-screen controls as JSON, since a new tab can only send them in the URL.
+  controls: schema.maybe(schema.string({ maxLength: 100_000 })),
+});
 
 interface RenderRequest {
   id: string;
   timeRange?: { from: string; to: string };
+  controls?: PinnedControl[];
 }
+
+/** The view's `controls` URL parameter, held to the same schema as the PDF route's body. */
+const parseControls = (json: string): PinnedControl[] =>
+  controlsSchema.validate(JSON.parse(json)) as PinnedControl[];
 
 // The view is the page at its drawn width; a narrower screen scales it down.
 const VIEW_PADDING = 16;
@@ -55,9 +79,9 @@ export const registerRoutes = (
   const prepare = async (
     context: RequestHandlerContext,
     request: KibanaRequest,
-    { id, timeRange }: RenderRequest
+    { id, timeRange, controls }: RenderRequest
   ) => {
-    const [, { isomer }] = await getStartServices();
+    const [, { isomer, dataViews }] = await getStartServices();
     const drawing = await isomer.getDrawing();
     const core = await context.core;
     const exporter = core.savedObjects.getExporter(core.savedObjects.client);
@@ -72,12 +96,38 @@ export const registerRoutes = (
       lines.push(JSON.stringify(object));
     }
     const es = core.elasticsearch.client.asCurrentUser;
+    // Controls resolve their data view and field as Kibana's do, through the user's data views service.
+    const views = await dataViews.dataViewsServiceFactory(core.savedObjects.client, es, request);
+    const { uiSettings } = core;
+    const [ignoreFilterIfFieldNotInIndex, allowLeadingWildcards, queryStringOptions, dateFormatTZ] =
+      await Promise.all([
+        uiSettings.client.get<boolean>('courier:ignoreFilterIfFieldNotInIndex'),
+        uiSettings.client.get<boolean>('query:allowLeadingWildcards'),
+        uiSettings.client.get<Record<string, unknown>>('query:queryString:options'),
+        uiSettings.client.get<string>('dateFormat:tz'),
+      ]);
     const converted = await convertDashboard({
       ndjson: lines.join('\n'),
       dashboardId: id,
       ...(timeRange ? { timeRange } : {}),
-      executeEsql: async (query) => {
-        const { columns, values } = await es.esql.query({ query });
+      ...(controls ? { controls } : {}),
+      resolveField: async (dataViewId, fieldName) => {
+        const dataView = await views.get(dataViewId).catch(() => undefined);
+        const field = dataView?.getFieldByName(fieldName);
+        return dataView && field ? { dataView, field } : undefined;
+      },
+      esQueryConfig: {
+        ignoreFilterIfFieldNotInIndex,
+        allowLeadingWildcards,
+        queryStringOptions: queryStringOptions as never,
+        ...(dateFormatTZ && dateFormatTZ !== 'Browser' ? { dateFormatTZ } : {}),
+      },
+      executeEsql: async (query, options) => {
+        const { columns, values } = await es.esql.query({
+          query,
+          ...(options?.filter ? { filter: options.filter } : {}),
+          ...(options?.params?.length ? { params: options.params } : {}),
+        } as never);
         return { columns, values } as unknown as EsqlResponse;
       },
       search: (index, body) => es.search({ index, ...body }),
@@ -110,11 +160,12 @@ export const registerRoutes = (
     },
     async (context, request, response) => {
       const { id } = request.params;
-      const { timeRange } = request.body as TypeOf<typeof pdfBody>;
+      const { timeRange, controls } = request.body as TypeOf<typeof pdfBody>;
       try {
         const { drawing, converted, composition } = await prepare(context, request, {
           id,
           ...(timeRange ? { timeRange } : {}),
+          ...(controls ? { controls: controls as PinnedControl[] } : {}),
         });
         const pdf = await drawing.drawPdf(composition as never, {
           width: PAGE_WIDTH,
@@ -153,11 +204,12 @@ export const registerRoutes = (
     },
     async (context, request, response) => {
       const { id } = request.params;
-      const { from, to } = request.query as TypeOf<typeof viewQuery>;
+      const { from, to, controls } = request.query as TypeOf<typeof viewQuery>;
       try {
         const { drawing, converted, composition } = await prepare(context, request, {
           id,
           ...(from && to ? { timeRange: { from, to } } : {}),
+          ...(controls ? { controls: parseControls(controls) } : {}),
         });
         const html = await drawing.drawHtml(composition as never);
         return response.ok({
