@@ -8,9 +8,14 @@
 import type { CoreSetup, Logger, Plugin, PluginInitializerContext } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
 import type { KibanaIsomerRuntime } from '@kbn/isomer';
-import type { IsomerPluginConfig } from './config';
+import { existsSync, readFileSync } from 'node:fs';
+import { fromRoot } from '@kbn/repo-info';
+import type { MapGeometry } from '@kbn/isomer-primitives-maps';
+import type { MapsEmsPluginServerSetup } from '@kbn/maps-ems-plugin/server';
 import { type ChartsDrawing, createChartsDrawing, type IsomerDrawing } from './charts_drawing';
 import { createRuntime } from './create_runtime';
+import type { IsomerPluginConfig } from './config';
+import { createIsomerEms, type IsomerEms } from './ems';
 
 export type IsomerPluginSetup = Record<string, never>;
 
@@ -25,20 +30,49 @@ export interface IsomerPluginStart {
    * The first call builds it. Rejects unless `xpack.isomer.charts.serverDraw` is on.
    */
   getDrawing: () => Promise<IsomerDrawing>;
+  /**
+   * Elastic Maps Service for server drawing: boundary files loaded into the drawing's maps, and raster basemaps.
+   * `undefined` when EMS is off (`map.includeElasticMapsService: false`, or no `mapsEms` plugin).
+   */
+  getEms: () => IsomerEms | undefined;
 }
+
+interface IsomerSetupDependencies {
+  mapsEms?: MapsEmsPluginServerSetup;
+}
+
+// Offline, the maps pack's world outlines come from the Maps test fixture; with EMS, from EMS.
+const WORLD_COUNTRIES = fromRoot(
+  'x-pack/platform/plugins/shared/maps/test/scout/ui/fixtures/files/world_countries_v7.geo.json'
+);
 
 export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart> {
   private readonly logger: Logger;
   private readonly serverDraw: boolean;
   private runtime?: Promise<KibanaIsomerRuntime>;
-  private drawing?: ChartsDrawing;
+  private drawing?: Promise<ChartsDrawing>;
+  // The drawing's boundary files: EMS loads into it, so every render sees what any request loaded.
+  private readonly geometry: MapGeometry = {};
+  private ems?: IsomerEms;
 
   constructor(private readonly initializerContext: PluginInitializerContext<IsomerPluginConfig>) {
     this.logger = initializerContext.logger.get();
     this.serverDraw = initializerContext.config.get().charts.serverDraw;
   }
 
-  setup(core: CoreSetup): IsomerPluginSetup {
+  setup(core: CoreSetup, { mapsEms }: IsomerSetupDependencies = {}): IsomerPluginSetup {
+    const settings = mapsEms?.createEMSSettings();
+    if (settings?.isEMSEnabled()) {
+      this.ems = createIsomerEms({
+        endpoints: {
+          fileApiUrl: settings.getEMSFileApiUrl(),
+          tileApiUrl: settings.getEMSTileApiUrl(),
+          landingPageUrl: settings.getEMSLandingPageUrl(),
+        },
+        kibanaVersion: this.initializerContext.env.packageInfo.version,
+        geometry: this.geometry,
+      });
+    }
     if (this.serverDraw && this.initializerContext.env.mode.dev) {
       this.registerDevRenderRoute(core);
     }
@@ -46,13 +80,13 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
   }
 
   start(): IsomerPluginStart {
-    return { getRuntime: this.getRuntime, getDrawing: this.getDrawing };
+    return { getRuntime: this.getRuntime, getDrawing: this.getDrawing, getEms: () => this.ems };
   }
 
   async stop() {
     const { drawing } = this;
     this.drawing = undefined;
-    await drawing?.close().catch(() => undefined);
+    await drawing?.then(({ close }) => close()).catch(() => undefined);
   }
 
   /** Dev only: draws a composition with server charts, for comparison with Lens. */
@@ -71,25 +105,51 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
       },
       async (_context, request, response) => {
         const { composition, surface } = request.body;
-        this.drawing ??= createChartsDrawing();
-        const { output, timings } = await this.drawing.render(composition, surface);
+        const { render } = await this.getDrawing();
+        const { output, timings } = await render(composition, surface);
         return response.ok({ body: { output, timings, memory: process.memoryUsage() } });
       }
     );
   }
 
-  private readonly getDrawing = async (): Promise<IsomerDrawing> => {
+  private readonly getDrawing = async (): Promise<ChartsDrawing> => {
     if (!this.serverDraw) {
       throw new Error('Server drawing is off: set xpack.isomer.charts.serverDraw');
     }
-    this.drawing ??= createChartsDrawing();
+    this.drawing ??= this.loadWorld()
+      .then(() => createChartsDrawing({ geometry: this.geometry }))
+      .then(
+        (drawing) => {
+          this.logger.debug('Built server drawing.');
+          return drawing;
+        },
+        (error) => {
+          this.drawing = undefined;
+          throw error;
+        }
+      );
     return this.drawing;
   };
+
+  /** The world outlines the maps pack draws under every map without a basemap: EMS's, else the Maps fixture's. */
+  private async loadWorld() {
+    if (
+      (await this.ems?.loadBoundary('world_countries').catch(() => false)) ||
+      this.geometry.world_countries
+    ) {
+      return;
+    }
+    if (existsSync(WORLD_COUNTRIES)) {
+      this.geometry.world_countries = JSON.parse(readFileSync(WORLD_COUNTRIES, 'utf8'));
+    }
+  }
 
   private readonly getRuntime = (): Promise<KibanaIsomerRuntime> => {
     this.runtime ??= createRuntime().then(
       (runtime) => {
-        this.logger.debug('Built the Isomer runtime with the components, Vega, charts, and maps packs.');
+        this.logger.debug(
+          'Built the Isomer runtime with the components, Vega, charts, and maps packs.'
+        );
         return runtime;
       },
       (error) => {
