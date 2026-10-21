@@ -883,6 +883,7 @@
     "@kbn/isomer": "workspace:*",
     "@kbn/isomer-charts-elastic-node": "workspace:*",
     "@kbn/isomer-components": "workspace:*",
+    "@kbn/isomer-lowering": "workspace:*",
     "@kbn/isomer-plugin": "workspace:*",
     "@kbn/isomer-primitives-maps": "workspace:*",
     "@kbn/isomer-primitives-vega": "workspace:*",

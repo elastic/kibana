@@ -59,8 +59,11 @@ const DEFAULT_GEOMETRY = fromRoot(
   'x-pack/platform/plugins/shared/maps/test/scout/ui/fixtures/files/world_countries_v7.geo.json'
 );
 
-/** Kibana's dashboard at a 1600-pixel viewport. */
-const PAGE_WIDTH = 1532;
+/**
+ * The charts pack's page width. A `grid` on `snapshot` sizes its panels' charts for that page whatever width it is
+ * drawn at, because `snapshot` hands a frame's width to no node.
+ */
+const PAGE_WIDTH = 960;
 
 const escape = (text: string) =>
   text.replace(
