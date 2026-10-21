@@ -10,7 +10,7 @@
 // `officialNode` writes the node with its Lens presentation. Nodes are plain JSON; the runtime that holds the pack
 // validates them. A panel the binding cannot carry faithfully is refused, never drawn wrong.
 
-import { type EsqlResponse, type ExecuteEsql, tableCell } from './esql_response';
+import { type EsqlResponse, type ExecuteEsql, formatDate, tableCell } from './esql_response';
 import type { Dimension, PlannedDashboard, PlannedPanel, TimeRange } from './dashboard';
 import type {
   AdaptiveChart,
@@ -23,6 +23,7 @@ import type {
 } from './kibana/model/adaptive_lens';
 import type { ValueFormatter } from './kibana/model/formatter';
 import { bindAnnotations } from './lens_annotations';
+import { lensCellColors } from './lens_palette';
 import { bindNestedTreemap, isNestedTreemap } from './nested_treemap';
 import { applyLensState, presentationHints } from './lens_presentation';
 import { officialNode } from './official_nodes';
@@ -511,13 +512,12 @@ const bindGauge = (
 
 const OUTSIDE: Record<string, string> = {};
 
-// The components pack's `table`: 20 columns, 1,000 rows, 10,000 cells, 500 characters a cell.
+// A table's budget: 20 columns, 1,000 rows, 10,000 cells, 500 characters a cell.
 const TABLE_MAX_COLUMNS = 20;
 const TABLE_MAX_CELLS = 10_000;
 const TABLE_MAX_ROWS = 1000;
 const TABLE_MAX_CELL = 500;
 
-/** A Lens data table as the components pack's `table`: cells formatted as Lens shows them, in Lens's sort. */
 // A saved search without columns shows whole documents; as a table, it shows this many of their fields.
 const DOCUMENT_COLUMNS = 6;
 
@@ -540,13 +540,47 @@ const tableColumns = (chart: AdaptiveDatatableChart, response: EsqlResponse): Ta
     .map(({ name }) => ({ id: name, label: name }));
 };
 
-/** A Lens data table or saved search as the components pack's `table`: cells formatted as Lens shows them. */
+const NUMERIC_TYPES = new Set([
+  'byte',
+  'short',
+  'integer',
+  'long',
+  'unsigned_long',
+  'half_float',
+  'float',
+  'double',
+  'scaled_float',
+  'counter_integer',
+  'counter_long',
+  'counter_double',
+]);
+
+type CellType = 'number' | 'date' | 'boolean' | 'string';
+
+/** The pack's column type for an ES|QL column whose cells are all single values of it; anything else is text. */
+const cellType = (type: string | undefined, cells: readonly unknown[]): CellType => {
+  const all = (test: (cell: unknown) => boolean) =>
+    cells.every((cell) => cell === null || cell === undefined || test(cell));
+  if (NUMERIC_TYPES.has(type ?? '') && all((cell) => Number.isFinite(cell))) {
+    return 'number';
+  }
+  if (type === 'date' && all((cell) => !Number.isNaN(Date.parse(String(cell))))) {
+    return 'date';
+  }
+  return type === 'boolean' && all((cell) => typeof cell === 'boolean') ? 'boolean' : 'string';
+};
+
+/**
+ * A Lens data table or saved search as the charts pack's `dataTable`: typed cells in Lens's sort, with dates and
+ * Lens-formatted numbers as `display` strings, as Lens shows them.
+ */
 const bindDatatable = (chart: AdaptiveDatatableChart, response: EsqlResponse): ChartNode => {
   const columns = tableColumns(chart, response).slice(0, TABLE_MAX_COLUMNS);
   const indices = columns.map(({ id }) => columnIndex(response, id));
-  const types = indices.map((index) => response.columns[index]?.type);
   // Documents read newest first, as Discover lists them.
-  const timeIndex = chart.sort ? -1 : types.indexOf('date');
+  const timeIndex = chart.sort
+    ? -1
+    : indices.findIndex((at) => response.columns[at]?.type === 'date');
   const values =
     timeIndex < 0
       ? response.values
@@ -554,22 +588,98 @@ const bindDatatable = (chart: AdaptiveDatatableChart, response: EsqlResponse): C
           String(b[indices[timeIndex]!] ?? '').localeCompare(String(a[indices[timeIndex]!] ?? ''))
         );
   const cap = Math.min(TABLE_MAX_ROWS, Math.floor(TABLE_MAX_CELLS / Math.max(1, columns.length)));
-  const rows = values.slice(0, cap).map((row) =>
-    columns.map(({ format }, index) => {
-      const cell = tableCell(row[indices[index]!], format, types[index]);
-      return typeof cell === 'string' ? cell.slice(0, TABLE_MAX_CELL) || null : cell;
-    })
+  const shown = values.slice(0, cap);
+  const cellsOf = (index: number) => shown.map((row) => row[indices[index]!]);
+  const types = columns.map((_, index) =>
+    cellType(response.columns[indices[index]!]?.type, cellsOf(index))
+  );
+  const ids = columns.map((_, index) => `c${index}`);
+  const display = Object.fromEntries(
+    columns.flatMap(({ format }, index) =>
+      types[index] === 'date'
+        ? [[ids[index], cellsOf(index).map((cell) => (cell ? formatDate(String(cell)) : ''))]]
+        : types[index] === 'number' && format
+        ? [[ids[index], cellsOf(index).map((cell) => String(tableCell(cell, format)))]]
+        : []
+    )
   );
   const sortColumn = chart.sort ? columns.findIndex(({ id }) => id === chart.sort!.column) : -1;
   return {
-    type: 'table',
-    columns: columns.map(({ label, align, format }) => ({
-      label: label.slice(0, 100),
-      ...(align ? { align } : format ? { align: 'right' } : {}),
-    })),
-    rows,
-    ...(response.values.length > rows.length ? { totalRows: response.values.length } : {}),
-    ...(sortColumn >= 0 ? { sort: { column: sortColumn, direction: chart.sort!.direction } } : {}),
+    type: 'dataTable',
+    data: {
+      columns: columns.map(({ label }, index) => ({
+        id: ids[index],
+        label: label.slice(0, 100),
+        type: types[index],
+        role: types[index] === 'number' ? 'metric' : 'dimension',
+        // Lens rounds an unformatted number to two places.
+        ...(types[index] === 'number'
+          ? { format: { kind: 'number', maximumFractionDigits: 2 } }
+          : {}),
+      })),
+      rows: shown.map((row) =>
+        columns.map((_, index) => {
+          const cell = row[indices[index]!];
+          if (cell === null || cell === undefined) {
+            return null;
+          }
+          if (types[index] === 'date') {
+            return new Date(String(cell)).toISOString();
+          }
+          return types[index] === 'string' ? String(cell).slice(0, TABLE_MAX_CELL) || null : cell;
+        })
+      ),
+      ...(Object.keys(display).length > 0 ? { display } : {}),
+    },
+    columns: columns.map(({ align, width, valueColor, summary }, index) => {
+      const cells = cellsOf(index);
+      const colors = valueColor ? lensCellColors(valueColor.palette, cells) : undefined;
+      // Lens colors each cell by its own value, so the colors go by cell value.
+      const byKey = Object.fromEntries(
+        (colors ?? []).flatMap((color, row) =>
+          color ? [[String(cells[row]), { light: color, dark: color }]] : []
+        )
+      );
+      return {
+        column: ids[index],
+        ...(align ? { alignment: align } : {}),
+        ...(width ? { width: Math.min(4096, Math.max(16, width)) } : {}),
+        ...(valueColor && types[index] === 'number' && Object.keys(byKey).length > 0
+          ? {
+              decoration: {
+                kind: valueColor.mode === 'cell' ? 'background' : 'text',
+                colors: { byKey },
+              },
+            }
+          : {}),
+        ...(summary && types[index] === 'number'
+          ? {
+              summary: {
+                kind: summary.function,
+                ...(summary.label ? { label: summary.label } : {}),
+              },
+            }
+          : {}),
+      };
+    }),
+    ...(sortColumn >= 0
+      ? {
+          interactions: {
+            initial: { sort: { column: ids[sortColumn], direction: chart.sort!.direction } },
+          },
+        }
+      : {}),
+    ...(response.values.length > shown.length
+      ? {
+          losses: [
+            {
+              path: 'data.rows',
+              kind: 'dropped',
+              note: `Shows the first ${shown.length} of ${response.values.length} rows.`,
+            },
+          ],
+        }
+      : {}),
   };
 };
 
@@ -692,10 +802,14 @@ export const bindChartsDashboard = async (
                 }),
               };
           }
-          if (node.type === 'table') {
+          if (node.type === 'dataTable') {
+            // The pack takes no table without a column.
+            if ((node.columns as unknown[]).length === 0) {
+              return { report: report({ status: 'empty' }) };
+            }
             // A table past its column cap still draws its first columns, which beats a placeholder.
             return {
-              report: report({ status: 'converted', nodeType: 'table' }),
+              report: report({ status: 'converted', nodeType: 'dataTable' }),
               node: { id: panel.panelId, ...node },
             };
           }

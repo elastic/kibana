@@ -8,9 +8,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import {
+  dataTableSchema,
+  gridSchema,
+  metricSchema,
+  partitionChartSchema,
+  xyChartSchema,
+} from '@elastic/isomer-primitives-charts';
 import { vegaSchema } from '@kbn/isomer-primitives-vega';
 
-import { convertDashboard } from './convert';
+import { convertDashboard, gridComposition } from './convert';
 import { readPinnedControls } from './dashboard_context';
 import { parseSavedObjectNdjson } from './kibana/from-saved-object/ndjson';
 import { selectedAttributes } from './kibana/from-saved-object/dashboard/panels/saved_search';
@@ -69,6 +76,38 @@ describe('convertDashboard', () => {
       type: 'markdown',
       text: expect.stringContaining(''),
     });
+  });
+});
+
+describe('convertDashboard with the official charts pack', () => {
+  const schemas = {
+    xyChart: xyChartSchema,
+    partitionChart: partitionChartSchema,
+    metric: metricSchema,
+    dataTable: dataTableSchema,
+  };
+  it('binds charts to nodes their schemas accept, and every panel onto one grid', async () => {
+    const converted = await convertDashboard({
+      ndjson,
+      dashboardId: LOGS,
+      now: Date.parse('2026-10-20T00:00:00Z'),
+      executeEsql,
+      search: async () => ({ hits: { hits: [] }, aggregations: {} }),
+    });
+    const charts = converted.panels.flatMap(({ node }) =>
+      node && String(node.type) in schemas ? [node] : []
+    );
+    expect(charts.length).toBeGreaterThan(0);
+    for (const node of charts) {
+      const parsed = schemas[node.type as keyof typeof schemas].safeParse(node);
+      expect(parsed.success ? [] : parsed.error.issues).toEqual([]);
+    }
+    const [grid] = gridComposition(converted).body;
+    expect(grid.panels).toHaveLength(converted.panels.length);
+    expect(grid.panels.filter(({ node }) => node.type === 'unsupported').length).toBe(
+      converted.panels.filter(({ node }) => !node).length
+    );
+    expect(gridSchema.safeParse({ ...grid, panels: [] }).success).toBe(true);
   });
 });
 
@@ -141,7 +180,7 @@ describe('Discover sessions', () => {
       'FROM kibana_sample_data_flights | SORT `timestamp` DESC | LIMIT 100'
     );
     const log = converted.panels.find(({ title }) => title === '[Flights] Flight Log');
-    expect(log).toMatchObject({ outcome: { status: 'converted', nodeType: 'table' } });
+    expect(log).toMatchObject({ outcome: { status: 'converted', nodeType: 'dataTable' } });
     expect(converted.panels.map(({ title }) => title)).toContain('[Flights] Flight Log');
   });
 
