@@ -77,7 +77,9 @@ const snapshot = extractThumbnailSnapshot(firstPageOfEvents); // undefined if th
 The page is drawn once, when the thumbnail first scrolls into view, and never updates. Until then,
 when there is no snapshot, and when drawing fails, a hatched placeholder shows. The page is drawn
 in the same kind of sandboxed frame as the player and its snapshot goes through the same URL policy,
-so scripts do not run and remote content is not fetched. Canvases show the placeholder pattern.
+so scripts do not run and remote content is not fetched. A canvas shows its picture if the
+recorder captured it in the first snapshot (it was already drawn when recording started), and the
+hatched pattern otherwise.
 `allowedRemoteOrigins` works as it does for the player.
 
 ## The recording

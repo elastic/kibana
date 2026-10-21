@@ -19,34 +19,109 @@ import thumbCheckout from '../../fixtures/thumb_checkout.json';
 import thumbDataTable from '../../fixtures/thumb_data_table.json';
 import thumbArticle from '../../fixtures/thumb_article.json';
 import thumbErrorPage from '../../fixtures/thumb_error_page.json';
+import thumbCanvasDashboard from '../../fixtures/thumb_canvas_dashboard.json';
 
-const PAGES: ReadonlyArray<{ name: string; events: ReplayEvent[]; durationMs: number }> = [
-  { name: '/products', events: parseReplayEvents(thumbShopList), durationMs: 184_000 },
-  { name: '/checkout', events: parseReplayEvents(thumbCheckout), durationMs: 97_000 },
-  { name: '/reports/table', events: parseReplayEvents(thumbDataTable), durationMs: 412_000 },
-  { name: '/blog/post', events: parseReplayEvents(thumbArticle), durationMs: 63_000 },
-  { name: '/error', events: parseReplayEvents(thumbErrorPage), durationMs: 12_000 },
-  { name: '/hostile', events: FIXTURES.hostileContent, durationMs: 12_000 },
+interface Page {
+  name: string;
+  about: string;
+  events: ReplayEvent[];
+  durationMs: number;
+}
+
+const PAGES: readonly Page[] = [
+  {
+    name: '/products',
+    about: 'Browsing the product list and adding items to the cart.',
+    events: parseReplayEvents(thumbShopList),
+    durationMs: 184_000,
+  },
+  {
+    name: '/checkout',
+    about: 'Filling in the checkout form.',
+    events: parseReplayEvents(thumbCheckout),
+    durationMs: 97_000,
+  },
+  {
+    name: '/reports/table',
+    about: 'Scanning a long table of orders.',
+    events: parseReplayEvents(thumbDataTable),
+    durationMs: 412_000,
+  },
+  {
+    name: '/blog/post',
+    about: 'Reading an article.',
+    events: parseReplayEvents(thumbArticle),
+    durationMs: 63_000,
+  },
+  {
+    name: '/error',
+    about: 'Landing on an error page.',
+    events: parseReplayEvents(thumbErrorPage),
+    durationMs: 12_000,
+  },
+  {
+    name: '/hostile',
+    about: 'A page that tries to run script and load remote content; nothing runs or loads.',
+    events: FIXTURES.hostileContent,
+    durationMs: 12_000,
+  },
 ];
+
+const CANVAS_WITH_PREVIEW: Page = {
+  name: '/dashboard',
+  about:
+    'Sales dashboard whose chart was already drawn when recording started: the canvas has a preview.',
+  events: parseReplayEvents(thumbCanvasDashboard),
+  durationMs: 143_000,
+};
+
+const CANVAS_WITHOUT_PREVIEW: Page = {
+  name: '/reports/sales',
+  about:
+    'Sales chart recorded before it was drawn: the canvas has no preview and shows the hatched pattern.',
+  events: FIXTURES.canvasChart,
+  durationMs: 31_000,
+};
 
 type Outcome = 'ok' | 'missing' | 'fails';
 
 interface Row {
   id: string;
   page: string;
+  about: string;
   durationMs: number;
   outcome: Outcome;
   events: ReplayEvent[];
 }
 
+const MISSING_ROW = 8;
+const FAILING_ROW = 13;
+const CANVAS_WITH_PREVIEW_ROW = 9;
+const CANVAS_WITHOUT_PREVIEW_ROW = 10;
+
 const buildRows = (count: number): Row[] =>
-  Array.from({ length: count }, (_, position) => {
-    const page = PAGES[position % PAGES.length];
-    const outcome: Outcome = position === 7 ? 'missing' : position === 12 ? 'fails' : 'ok';
+  Array.from({ length: count }, (_, index) => {
+    const number = index + 1;
+    let page = PAGES[index % PAGES.length];
+    if (number === CANVAS_WITH_PREVIEW_ROW) {
+      page = CANVAS_WITH_PREVIEW;
+    } else if (number === CANVAS_WITHOUT_PREVIEW_ROW) {
+      page = CANVAS_WITHOUT_PREVIEW;
+    }
+    let outcome: Outcome = 'ok';
+    let about = page.about;
+    if (number === MISSING_ROW) {
+      outcome = 'missing';
+      about = 'No recording was kept: the host has no snapshot, so the placeholder shows.';
+    } else if (number === FAILING_ROW) {
+      outcome = 'fails';
+      about = 'The start of the recording fails to load: the placeholder stays.';
+    }
     return {
-      id: `session-${position + 1}`,
+      id: `session-${number}`,
       page: page.name,
-      durationMs: page.durationMs + position * 1_000,
+      about,
+      durationMs: page.durationMs + index * 1_000,
       outcome,
       events: page.events,
     };
@@ -141,7 +216,11 @@ const SessionList = ({ rows: rowCount, latencyMs }: ListArgs) => {
               <EuiText size="s">
                 <strong>{row.id}</strong> · {row.page}
                 <br />
-                {formatClock(row.durationMs)} · {row.events.length} events at start
+                {formatClock(row.durationMs)}
+                <br />
+                <EuiText size="xs" color="subdued" component="span">
+                  {row.about}
+                </EuiText>
               </EuiText>
             </EuiFlexItem>
           </EuiFlexGroup>
@@ -185,7 +264,7 @@ export const SessionListWithThumbnails: StoryObj<ListArgs> = {
     docs: {
       description: {
         story:
-          'Rows over six synthetic pages. Row 8 has no recording, row 13 fails to load, and the ' +
+          'Rows over synthetic pages. Row 8 has no recording, row 13 fails to load, row 9 is a canvas that ' +
           'hostile page shows its first frame with nothing fetched. Use the controls to make the ' +
           'list longer or the fetches slower, and scroll to draw the rest.',
       },

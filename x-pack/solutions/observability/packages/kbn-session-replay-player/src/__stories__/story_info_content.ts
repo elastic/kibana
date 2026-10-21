@@ -190,7 +190,9 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
       'While a snapshot is still being fetched, a thumbnail shows a hatched placeholder; once it arrives and the thumbnail is in view, the page appears.',
       'The status line counts rows, snapshots fetched and thumbnails drawn: with a large list and slow fetches, drawn lags behind fetched, and both lag behind the rows.',
       'Drawing itself is local and takes a few milliseconds, so latency only delays the fetch; thumbnails far down the list are not drawn until you scroll to them.',
-      'Row 8 has no recording and row 13 fails to load: both keep the placeholder. The hostile page makes no remote request.',
+      'Each row says in a third line what its session is about. Row 8 has no recording and row 13 fails to load: both keep the placeholder.',
+      'Rows 9 and 10 are the same kind of page, a sales chart on a canvas: row 9 was drawn before recording started, so its canvas has a preview; row 10 was recorded before the chart was drawn, so its canvas shows the hatched pattern.',
+      'The hostile page makes no remote request.',
     ],
     controls: [
       'Rows: how many rows the list has.',

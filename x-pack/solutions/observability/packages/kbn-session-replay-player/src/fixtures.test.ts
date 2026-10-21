@@ -37,6 +37,7 @@ describe('fixtures', () => {
         'thumb_data_table',
         'thumb_article',
         'thumb_error_page',
+        'thumb_canvas_dashboard',
       ])
     );
   });

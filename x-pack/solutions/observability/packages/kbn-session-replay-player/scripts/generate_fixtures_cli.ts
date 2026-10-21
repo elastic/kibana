@@ -217,7 +217,14 @@ export const SCENARIOS: Record<string, (page: Page) => Promise<TimedEvent[]>> = 
   },
 };
 
-const THUMBNAIL_PAGES = ['shop_list', 'checkout', 'data_table', 'article', 'error_page'];
+const THUMBNAIL_PAGES = [
+  'shop_list',
+  'checkout',
+  'data_table',
+  'article',
+  'error_page',
+  'canvas_dashboard',
+];
 
 run(
   async ({ log, flags }) => {
