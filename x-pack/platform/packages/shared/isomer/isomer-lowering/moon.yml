@@ -20,6 +20,7 @@ dependsOn:
   - '@kbn/es-query'
   - '@kbn/esql-utils'
   - '@kbn/isomer-primitives-maps'
+  - '@kbn/isomer-primitives-vega'
 tags:
   - shared-common
   - package
