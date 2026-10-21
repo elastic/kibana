@@ -67,6 +67,7 @@ export {
   type MapDataView,
   type MapPanelState,
   type MapServices,
+  type PanelSize,
 } from './map_panels';
 export {
   type DashboardContext,
