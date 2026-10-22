@@ -18,3 +18,15 @@ export type {
   SlackSectionBlock,
   SlackTableBlock,
 } from './slack_blocks';
+export {
+  BORDER,
+  SIZE,
+  TEXT,
+  bodyNodeHeight,
+  snapshotMetrics,
+  textHeight,
+  textWidth,
+  wrappedCodeLines,
+  wrappedLines,
+  type TextStep,
+} from './snapshot_height';
