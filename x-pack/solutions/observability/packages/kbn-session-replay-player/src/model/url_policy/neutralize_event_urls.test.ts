@@ -405,4 +405,55 @@ describe('createEventUrlNeutralizer', () => {
       expect(serialize(event)).toBe(before);
     });
   });
+
+  describe('canvas arguments', () => {
+    const canvasEvent = (args: unknown[]) =>
+      toReplayEvent({
+        type: 3,
+        timestamp: T0,
+        data: { source: 9, id: 1, type: 0, property: 'drawImage', args },
+      });
+
+    it.each(['WebSocket', 'EventSource', 'Audio', 'Worker'])(
+      'does not let a recording construct a %s',
+      (name) => {
+        const result = neutralizer()(
+          canvasEvent([{ rr_type: name, args: ['wss://evil.example/x'] }, 1, 2])
+        );
+
+        expect(serialize(result)).not.toContain(name);
+        expect(serialize(result)).not.toContain('evil.example');
+        expect(serialize(result)).toContain('[null,1,2]');
+      }
+    );
+
+    it('removes a hostile constructor nested inside an allowed one', () => {
+      const result = neutralizer()(
+        canvasEvent([
+          {
+            rr_type: 'ImageBitmap',
+            args: [{ rr_type: 'WebSocket', args: ['wss://evil.example'] }],
+          },
+        ])
+      );
+
+      expect(serialize(result)).not.toContain('WebSocket');
+    });
+
+    it('keeps every argument shape the recorder emits, by reference', () => {
+      const event = canvasEvent([
+        { rr_type: 'Uint8Array', args: [[1, 2, 3]] },
+        {
+          rr_type: 'ImageData',
+          args: [{ rr_type: 'Uint8ClampedArray', args: [[0, 0, 0, 0]] }, 1, 1],
+        },
+        { rr_type: 'ArrayBuffer', base64: 'AAAA' },
+        { rr_type: 'WebGLBuffer', index: 0 },
+        { rr_type: 'ImageBitmap', args: [{ rr_type: 'Blob', data: [] }] },
+        'data:image/png;base64,AAAA',
+      ]);
+
+      expect(neutralizer()(event)).toBe(event);
+    });
+  });
 });

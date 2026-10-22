@@ -8,6 +8,7 @@
 import { EventType } from '@rrweb/types';
 import type { ReplayEvent } from '../../types';
 import { createUrlAllowance } from './allowed_urls';
+import { isUnrecordedConstructorCall } from './canvas_arguments';
 import { neutralizeCss } from './css_urls';
 import { isPayload, neutralizeAttributes, NEUTRALIZED_URL } from './fetch_attributes';
 import type { Payload } from './fetch_attributes';
@@ -164,6 +165,9 @@ export const createEventUrlNeutralizer = ({
       }
       const cssText = neutralizeCss(value.value, allowance);
       return cssText === value.value ? value : { ...value, value: cssText };
+    }
+    if (isUnrecordedConstructorCall(value)) {
+      return null;
     }
     return visitObject(value);
   }
