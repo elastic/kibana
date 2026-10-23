@@ -6,7 +6,7 @@
  */
 
 // The dashboard demo: each converted Kibana sample dashboard as an official `grid` of its panels, drawn on Kibana's
-// server through the isomer plugin's own server drawing (`createChartsDrawing`).
+// server through the isomer plugin's own render process (`createRenderHost`).
 //
 // node x-pack/platform/plugins/shared/isomer/scripts/render_dashboards.js \
 //   --exports <dir of <dashboard>.json and reference PNGs> --out <dir> [--geometry <world countries GeoJSON>] \
@@ -26,7 +26,7 @@ import {
 } from '@elastic/isomer-primitives-charts';
 import { fromRoot } from '@kbn/repo-info';
 import type { MapGeometry } from '@kbn/isomer-primitives-maps';
-import { createChartsDrawing } from '../../server/charts_drawing';
+import { createRenderHost } from '../../server/render_host/client';
 import { comparePanels } from './compare';
 
 type Node = Composition['body'][number];
@@ -105,7 +105,7 @@ export const run = async () => {
         join(FONTS, file)
       ).toString('base64')}') format('woff2');font-weight:${weight}}`
   ).join('\n');
-  const drawing = createChartsDrawing({ geometry });
+  const drawing = createRenderHost({ geometry });
 
   const report: Record<string, unknown> = {};
   for (const name of names.length > 0 ? names : ['ecommerce', 'flights', 'logs', 'charts-extra']) {
@@ -185,5 +185,6 @@ export const run = async () => {
     // eslint-disable-next-line no-console
     console.log(name, JSON.stringify({ html: htmlFile, png: pngFile, htmlMs, pngMs }));
   }
+  await drawing.close();
   writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
 };

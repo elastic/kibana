@@ -10,11 +10,20 @@ Its start contract carries `getRuntime()`, which resolves a `createKibanaIsomerR
 xpack.isomer.charts.serverDraw: true
 ```
 
-`server/charts_drawing.ts` draws charts with Elastic Charts' headless `renderChart` (`@kbn/isomer-charts-elastic-node`): `html` carries each chart as drawn, and `snapshot` is rasterized to a PNG by takumi. A chart takes its size from the render context: the box a container such as `grid` gives it, else its own size spec. The start contract's `getDrawing()` resolves it as `drawHtml`, `drawPng` and `drawPdf`, a one-page PDF the frame's size, and rejects unless this setting is on.
+The start contract's `getDrawing()` resolves `drawHtml`, `drawPng` and `drawPdf` (a one-page PDF the frame's size), and rejects unless this setting is on. `html` carries each chart as drawn, and `snapshot` is rasterized to a PNG or written to a PDF by takumi. A chart takes its size from the render context: the box a container such as `grid` gives it, else its own size spec.
+
+Every drawing happens in a forked render process (`server/render_host`), never in Kibana's own:
+
+- `server/render_host/child/` is that process. It alone loads Elastic Charts' headless `renderChart` (`@kbn/isomer-charts-elastic-node`) and takumi; `server/import_boundary.test.ts` fails if any other Kibana code imports them.
+- The process is forked when the plugin starts and stays up, under a V8 heap cap (256 MB). It draws one composition at a time.
+- A draw rejects if the process dies, runs out of memory or takes over a minute, and the next draw forks a new process. Callers turn the rejection into text.
+- The process keeps the markup of the charts it drew last (8 million characters), keyed by the chart's Scene, which carries its size, so a dashboard previewed and then exported draws its charts once.
 
 ## Dev tools
 
-`scripts/render_dashboards.js`, a dev tool rather than for general use, draws converted dashboards on the server through the plugin's own drawing: each as a `grid` of its panels, written as a self-contained HTML page and a 2x PNG. With `--compare` it also diffs each drawn panel against its Lens reference.
+- `scripts/render_dashboards.js` draws converted dashboards through the plugin's render process: each as a `grid` of its panels, written as a self-contained HTML page and a 2x PNG. With `--compare` it also diffs each drawn panel against its Lens reference.
+- `scripts/probe_memory.js` draws one composition (`*.isomer.json` from the dashboard export's composition route) over and over through the render process, and prints each draw's wall time, the render process's resident memory and its high-water mark, and the calling process's resident memory: `--format png|pdf|html`, `--runs`, `--width`, `--scale`, `--heap-mb`, and `--fresh` for a new render process each run.
+- `ISOMER_MEMORY_PROBE=1` in the render process's environment (`probe_memory.js --stages`) logs one line per drawing to stderr: live heap and external memory after a forced GC at each stage, the peak RSS across the draw, and what remains after. Set it to a `.log` file name to append each record as JSON under `data/` as well.
 
 ## Follow-ups
 

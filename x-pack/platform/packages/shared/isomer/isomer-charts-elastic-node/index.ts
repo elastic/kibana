@@ -5,5 +5,8 @@
  * 2.0.
  */
 
-export { createElasticChartsNodeRenderer } from './src/node_renderer';
+export {
+  createElasticChartsNodeRenderer,
+  type ElasticChartsNodeRendererOptions,
+} from './src/node_renderer';
 export { elasticChartsNodeStylesheet } from './src/stylesheet';

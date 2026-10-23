@@ -5,11 +5,17 @@
  * 2.0.
  */
 
+import { fork } from 'node:child_process';
 import { coreMock } from '@kbn/core/server/mocks';
 import { createKibanaIsomerRuntime } from '@kbn/isomer';
 import type { MarkdownNode } from '@kbn/isomer-components';
 import { vegaExample, type VegaNode } from '@kbn/isomer-primitives-vega';
 import { IsomerPlugin } from './plugin';
+
+jest.mock('node:child_process', () => {
+  const actual = jest.requireActual('node:child_process');
+  return { ...actual, fork: jest.fn(actual.fork) };
+});
 
 jest.mock('@kbn/isomer', () => {
   const actual = jest.requireActual('@kbn/isomer');
@@ -97,12 +103,24 @@ describe('IsomerPlugin', () => {
     await expect(startPlugin().getDrawing()).rejects.toThrow('Server drawing is off');
   });
 
-  it('builds the drawing on the first getDrawing call and shares it after', async () => {
+  it('forks no render process while server drawing is off', async () => {
+    jest.mocked(fork).mockClear();
+    const plugin = createPlugin();
+    plugin.start();
+    await plugin.stop();
+    expect(fork).not.toHaveBeenCalled();
+  });
+
+  it('forks the render process as it starts, and draws there', async () => {
+    jest.mocked(fork).mockClear();
     const plugin = createPlugin({ serverDraw: true });
     const { getDrawing } = plugin.start();
+    expect(fork).toHaveBeenCalledTimes(1);
     const [first, second] = await Promise.all([getDrawing(), getDrawing()]);
     expect(first).toBe(second);
     expect(await first.drawHtml(composition)).toContain('<strong>3</strong>');
+    expect(first.runtime.validate(composition).errors).toEqual([]);
+    expect(fork).toHaveBeenCalledTimes(1);
     await plugin.stop();
   });
 });

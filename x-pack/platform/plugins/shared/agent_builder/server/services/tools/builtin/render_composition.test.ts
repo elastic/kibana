@@ -69,6 +69,13 @@ describe('render_composition tool', () => {
     expect(drawHtml).toHaveBeenCalledWith(expect.objectContaining({ title: 'Alerts' }));
   });
 
+  it('renders html with charts as their summaries when server drawing fails', async () => {
+    const drawHtml = jest.fn().mockRejectedValue(new Error('the render process exited'));
+    getDrawing.mockResolvedValueOnce({ drawHtml } as unknown as IsomerDrawing);
+    const { data } = await run({ composition, surface: 'html' });
+    expect(data.output).toContain('<strong>3</strong>');
+  });
+
   it('returns validation errors with their paths', async () => {
     const { type, data } = await run({
       composition: { type: 'view', body: [markdown, { type: 'nope' }] },

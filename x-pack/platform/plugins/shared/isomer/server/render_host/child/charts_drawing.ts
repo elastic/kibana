@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Composition } from '@elastic/isomer-sdk';
-import { createTakumiImageBackend, type TakumiPdfMetadata } from '@elastic/isomer-image-takumi';
+import { createTakumiImageBackend } from '@elastic/isomer-image-takumi';
 import { createChartsPack } from '@elastic/isomer-primitives-charts';
 import { createKibanaIsomerRuntime, type KibanaIsomerRuntime } from '@kbn/isomer';
 import {
@@ -20,6 +20,8 @@ import { defineMapsPack, type MapGeometry } from '@kbn/isomer-primitives-maps';
 import { vegaPack } from '@kbn/isomer-primitives-vega';
 import { borealisLight, kibanaCardFrame } from '@kbn/isomer-theme';
 import { fromRoot } from '@kbn/repo-info';
+import type { DrawOptions, Drawer } from '../../drawing';
+import { createMemoryProbe, type MemoryProbe } from '../../memory_probe';
 
 const FONTS = fromRoot('src/core/packages/apps/server-internal/assets/fonts');
 
@@ -39,50 +41,35 @@ const dashboardFrame = {
   contentWidth: (width: number) => Math.max(0, width - 2 * parseFloat(borealisLight.size.l)),
 };
 
-/** The page a composition is drawn on. */
-export interface DrawOptions {
-  /** The `snapshot` frame; defaults to the runtime's card. */
-  frame?: string;
-  /** The page width, in CSS pixels; defaults to the frame's. */
-  width?: number;
-  /** The page height; defaults to the frame's estimate. */
-  height?: number;
-  theme?: 'light' | 'dark';
-}
-
-/** The drawing contract on the `isomer` plugin's start contract. */
-export interface IsomerDrawing {
+export interface ChartsDrawing extends Drawer {
   /** The drawing runtime: the plugin's packs, with charts drawn by Elastic Charts. */
   runtime: KibanaIsomerRuntime;
-  /** The `html` surface with its charts drawn, and the stylesheet they need. */
-  drawHtml(composition: Composition, options?: Pick<DrawOptions, 'theme'>): Promise<string>;
-  /** The `snapshot` surface as a PNG. `scale` 2 gives a 2x raster. */
-  drawPng(composition: Composition, options?: DrawOptions & { scale?: number }): Promise<Buffer>;
-  /** The `snapshot` surface as a one-page PDF, the page the frame's size, with selectable text. */
-  drawPdf(
-    composition: Composition,
-    options?: DrawOptions & { metadata?: TakumiPdfMetadata }
-  ): Promise<Buffer>;
-}
-
-export interface ChartsDrawing extends IsomerDrawing {
   /** Stops takumi's PDF thread, if a PDF started one. */
   close(): Promise<void>;
 }
 
 /**
- * Draws the charts pack on the server with Elastic Charts' headless renderer, and the snapshot surface to PNG and
- * PDF with takumi. `geometry` is the maps pack's boundary files; it ships none.
+ * Draws the charts pack with Elastic Charts' headless renderer, and the snapshot surface to PNG and PDF with
+ * takumi. Only the render process loads this. `geometry` is the maps pack's boundary files, read at each draw.
  */
 export const createChartsDrawing = ({
-  geometry,
-}: { geometry?: MapGeometry } = {}): ChartsDrawing => {
+  geometry = {},
+  cacheChars,
+}: {
+  geometry?: MapGeometry;
+  /** The chart markup kept between draws, in characters; `0` keeps none. */
+  cacheChars?: number;
+} = {}): ChartsDrawing => {
   const runtime = createKibanaIsomerRuntime({
     packs: [
       componentsPack,
       vegaPack,
-      createChartsPack({ sceneRenderers: [createElasticChartsNodeRenderer()] }),
-      defineMapsPack(geometry ? { geometry } : {}),
+      createChartsPack({
+        sceneRenderers: [
+          createElasticChartsNodeRenderer(cacheChars === undefined ? {} : { cacheChars }),
+        ],
+      }),
+      defineMapsPack({ geometry }),
     ],
     frames: { card: kibanaCardFrame, [DASHBOARD_FRAME]: dashboardFrame },
     defaultFrame: 'card',
@@ -94,23 +81,46 @@ export const createChartsDrawing = ({
     const { css, ...drawn } = runtime.surfaces.snapshot.render(composition, { ...page, theme });
     return { ...drawn, css: `${elasticChartsNodeStylesheet(theme)}\n${css}` };
   };
-  const drawHtml: ChartsDrawing['drawHtml'] = async (composition, { theme = 'light' } = {}) => {
-    const { html, css } = runtime.surfaces.html.render(composition, { theme, css: 'separate' });
-    return `<style>${elasticChartsNodeStylesheet(theme)}\n${css}</style>${html}`;
+  const probed = async <Output extends string | Buffer>(
+    label: string,
+    composition: Composition,
+    draw: (probe: MemoryProbe) => Output | Promise<Output>
+  ): Promise<Output> => {
+    const probe = createMemoryProbe(label);
+    if (probe.enabled) {
+      probe.stage('start', { compositionBytes: JSON.stringify(composition).length });
+    }
+    try {
+      const output = await draw(probe);
+      probe.stage('raster', { outputBytes: output.length });
+      return output;
+    } finally {
+      probe.done();
+    }
   };
-  const drawPng: ChartsDrawing['drawPng'] = (composition, { scale, ...options } = {}) =>
-    takumi.png(snapshot(composition, options), scale ? { scale } : {});
+  const markup = <Page extends { html: string; css: string }>(probe: MemoryProbe, page: Page) => {
+    probe.stage('markup', { htmlBytes: page.html.length, cssBytes: page.css.length });
+    return page;
+  };
   return {
     runtime,
-    drawHtml,
-    drawPng,
-    drawPdf: (composition, { metadata, ...options } = {}) => {
-      const { html, ...page } = snapshot(composition, options);
-      return takumi.pdf(
-        { ...page, pages: [{ html }] },
-        { uncoveredText: 'placeholder', ...(metadata ? { metadata } : {}) }
-      );
-    },
+    drawHtml: (composition, { theme = 'light' } = {}) =>
+      probed('html', composition, () => {
+        const { html, css } = runtime.surfaces.html.render(composition, { theme, css: 'separate' });
+        return `<style>${elasticChartsNodeStylesheet(theme)}\n${css}</style>${html}`;
+      }),
+    drawPng: (composition, { scale, ...options } = {}) =>
+      probed('png', composition, (probe) =>
+        takumi.png(markup(probe, snapshot(composition, options)), scale ? { scale } : {})
+      ),
+    drawPdf: (composition, { metadata, ...options } = {}) =>
+      probed('pdf', composition, (probe) => {
+        const { html, ...page } = markup(probe, snapshot(composition, options));
+        return takumi.pdf(
+          { ...page, pages: [{ html }] },
+          { uncoveredText: 'placeholder', ...(metadata ? { metadata } : {}) }
+        );
+      }),
     close: () => takumi.close(),
   };
 };

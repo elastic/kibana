@@ -26,12 +26,8 @@ const DRAWN_KINDS: ReadonlySet<SceneKind> = new Set([
   'gauge',
 ]);
 
-/** A digest of the Scene, so a Scene without a node id names its chart the same on every render. */
+/** A digest of a Scene, which keys its drawing, and names a chart whose node has no id the same on every render. */
 const hash = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12);
-
-/** `renderChart` prefixes the ids in its SVG with the chart's, so each chart on a page needs its own. */
-const chartId = (scene: Scene, nodeId: string | undefined): string =>
-  `ech-${nodeId ?? hash(JSON.stringify(scene))}`;
 
 /** The note a Scene with nothing to draw shows, centered in its box, as the browser engine draws it. */
 const EmptyChart = ({ scene, text }: { scene: Scene; text: string }) => {
@@ -58,29 +54,73 @@ const EmptyChart = ({ scene, text }: { scene: Scene; text: string }) => {
   );
 };
 
+/** The markup of the charts drawn last, least recently used first, within a character budget. */
+const createDrawingCache = (maxChars: number) => {
+  const drawings = new Map<string, string>();
+  let chars = 0;
+  return (key: string, draw: () => string): string => {
+    const cached = drawings.get(key);
+    if (cached !== undefined) {
+      drawings.delete(key);
+      drawings.set(key, cached);
+      return cached;
+    }
+    const html = draw();
+    if (html.length <= maxChars) {
+      drawings.set(key, html);
+      chars += html.length;
+      for (const [oldest, { length }] of drawings) {
+        if (chars <= maxChars) {
+          break;
+        }
+        drawings.delete(oldest);
+        chars -= length;
+      }
+    }
+    return html;
+  };
+};
+
+export interface ElasticChartsNodeRendererOptions {
+  /**
+   * How much chart markup to keep, in characters, so a Scene drawn again at the same size is not rendered again.
+   * Defaults to 8 million; `0` keeps none.
+   */
+  cacheChars?: number;
+}
+
 /**
  * A `SceneRenderer` that draws Scenes on Kibana's server with Elastic Charts' headless `renderChart`, as static
  * markup at the Scene's size. The page needs {@link elasticChartsNodeStylesheet} for the Scene's scheme.
  */
-export const createElasticChartsNodeRenderer = (): SceneRenderer<ReactNode> => ({
-  id: 'elastic-charts-node',
-  environments: ['node'],
-  sized: true,
-  supports: (kind) => DRAWN_KINDS.has(kind),
-  render: (scene, { onEvent: _onEvent, ...env }) => {
-    const empty = emptyTextOf(scene);
-    if (empty !== undefined) {
-      return <EmptyChart scene={scene} text={empty} />;
-    }
-    const { size, kind } = scene;
-    if (size === undefined) {
-      throw new Error(`elastic-charts-node draws a ${kind} Scene only at a size`);
-    }
-    const html = renderChart(
-      <Chart id={chartId(scene, env.nodeId)} size={size}>
-        {sceneSpecs(scene, env)}
-      </Chart>
-    );
-    return <div dangerouslySetInnerHTML={{ __html: html }} />;
-  },
-});
+export const createElasticChartsNodeRenderer = ({
+  cacheChars = 8_000_000,
+}: ElasticChartsNodeRendererOptions = {}): SceneRenderer<ReactNode> => {
+  const cached = createDrawingCache(cacheChars);
+  return {
+    id: 'elastic-charts-node',
+    environments: ['node'],
+    sized: true,
+    supports: (kind) => DRAWN_KINDS.has(kind),
+    render: (scene, { onEvent: _onEvent, ...env }) => {
+      const empty = emptyTextOf(scene);
+      if (empty !== undefined) {
+        return <EmptyChart scene={scene} text={empty} />;
+      }
+      const { size, kind } = scene;
+      if (size === undefined) {
+        throw new Error(`elastic-charts-node draws a ${kind} Scene only at a size`);
+      }
+      // The Scene carries its size and scheme; the node id names the chart in its markup.
+      const digest = hash(JSON.stringify([scene, env.nodeId, env.fillWidth]));
+      const html = cached(digest, () =>
+        renderChart(
+          <Chart id={`ech-${env.nodeId ?? digest}`} size={size}>
+            {sceneSpecs(scene, env)}
+          </Chart>
+        )
+      );
+      return <div dangerouslySetInnerHTML={{ __html: html }} />;
+    },
+  };
+};

@@ -18,11 +18,17 @@ import {
   tagCloudExamples,
   xyChartExamples,
 } from '@elastic/isomer-primitives-charts/schema';
+import { renderChart } from '@elastic/charts/headless';
 import { createIsomerRuntime } from '@elastic/isomer-runtime';
 import type { PrimitiveNode } from '@elastic/isomer-sdk';
 
 import { createElasticChartsNodeRenderer } from './node_renderer';
 import { elasticChartsNodeStylesheet } from './stylesheet';
+
+jest.mock('@elastic/charts/headless', () => {
+  const actual = jest.requireActual('@elastic/charts/headless');
+  return { ...actual, renderChart: jest.fn(actual.renderChart) };
+});
 
 const failures: unknown[] = [];
 const runtime = createIsomerRuntime({
@@ -78,6 +84,58 @@ describe('createElasticChartsNodeRenderer', () => {
     const [node] = nodesOf(tagCloudExamples);
     expect(draw(node)).not.toContain('echChart');
     expect(failures).toEqual([]);
+  });
+});
+
+describe('the drawing cache', () => {
+  const drawer = (cacheChars?: number) => {
+    const { surfaces } = createIsomerRuntime({
+      packs: [
+        createChartsPack({
+          sceneRenderers: [
+            createElasticChartsNodeRenderer(cacheChars === undefined ? {} : { cacheChars }),
+          ],
+        }),
+      ],
+      frames: { charts: chartsFrame },
+    });
+    return (node: PrimitiveNode) =>
+      surfaces.snapshot!.render({ type: 'view', body: [node] }, { frame: 'charts' }).html;
+  };
+  const [first, second] = nodesOf(xyChartExamples);
+
+  beforeEach(() => jest.mocked(renderChart).mockClear());
+
+  it('draws a Scene once, and again when the Scene or its node id changes', () => {
+    const drawn = drawer();
+    expect(drawn(first)).toBe(drawn(first));
+    expect(renderChart).toHaveBeenCalledTimes(1);
+    drawn({ ...first, id: 'renamed' });
+    drawn(second);
+    expect(renderChart).toHaveBeenCalledTimes(3);
+  });
+
+  it('forgets the Scene drawn longest ago once over its budget', () => {
+    const all = drawer();
+    all(first);
+    all(second);
+    const sizes = jest.mocked(renderChart).mock.results.map(({ value }) => value.length);
+    jest.mocked(renderChart).mockClear();
+    // Room for either chart, not both.
+    const drawn = drawer(Math.max(...sizes));
+    drawn(first);
+    drawn(second);
+    drawn(second);
+    expect(renderChart).toHaveBeenCalledTimes(2);
+    drawn(first);
+    expect(renderChart).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps nothing with a budget of 0', () => {
+    const drawn = drawer(0);
+    drawn(first);
+    drawn(first);
+    expect(renderChart).toHaveBeenCalledTimes(2);
   });
 });
 

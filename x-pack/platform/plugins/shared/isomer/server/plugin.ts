@@ -11,10 +11,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fromRoot } from '@kbn/repo-info';
 import type { MapGeometry } from '@kbn/isomer-primitives-maps';
 import type { MapsEmsPluginServerSetup } from '@kbn/maps-ems-plugin/server';
-import type { ChartsDrawing, IsomerDrawing } from './charts_drawing';
 import { createRuntime } from './create_runtime';
+import type { IsomerDrawing } from './drawing';
 import type { IsomerPluginConfig } from './config';
 import { createIsomerEms, type IsomerEms } from './ems';
+import { createRenderHost, type RenderHost } from './render_host/client';
 
 export type IsomerPluginSetup = Record<string, never>;
 
@@ -25,8 +26,8 @@ export interface IsomerPluginStart {
    */
   getRuntime: () => Promise<KibanaIsomerRuntime>;
   /**
-   * Resolves server drawing: PNG and PDF from the `snapshot` surface, and `html` with charts drawn.
-   * The first call builds it. Rejects unless `xpack.isomer.charts.serverDraw` is on.
+   * Resolves server drawing: PNG and PDF from the `snapshot` surface, and `html` with charts drawn, all in the
+   * render process. Rejects unless `xpack.isomer.charts.serverDraw` is on.
    */
   getDrawing: () => Promise<IsomerDrawing>;
   /**
@@ -49,7 +50,8 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
   private readonly logger: Logger;
   private readonly serverDraw: boolean;
   private runtime?: Promise<KibanaIsomerRuntime>;
-  private drawing?: Promise<ChartsDrawing>;
+  private drawing?: Promise<IsomerDrawing>;
+  private renderHost?: RenderHost;
   // The drawing's boundary files: EMS loads into it, so every render sees what any request loaded.
   private readonly geometry: MapGeometry = {};
   private ems?: IsomerEms;
@@ -76,32 +78,33 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
   }
 
   start(): IsomerPluginStart {
+    if (this.serverDraw) {
+      // Forked now, so the first drawing does not wait for the engines to load.
+      this.renderHost = createRenderHost({ geometry: this.geometry, keepAlive: true });
+      this.renderHost.start();
+    }
     return { getRuntime: this.getRuntime, getDrawing: this.getDrawing, getEms: () => this.ems };
   }
 
   async stop() {
-    const { drawing } = this;
-    this.drawing = undefined;
-    await drawing?.then(({ close }) => close()).catch(() => undefined);
+    await this.renderHost?.close();
   }
 
   private readonly getDrawing = async (): Promise<IsomerDrawing> => {
-    if (!this.serverDraw) {
+    const { renderHost } = this;
+    if (!renderHost) {
       throw new Error('Server drawing is off: set xpack.isomer.charts.serverDraw');
     }
-    // Loaded on the first call: the drawing brings Elastic Charts and takumi with it.
-    this.drawing ??= Promise.all([import('./charts_drawing'), this.loadWorld()])
-      .then(([{ createChartsDrawing }]) => createChartsDrawing({ geometry: this.geometry }))
-      .then(
-        (drawing) => {
-          this.logger.debug('Built server drawing.');
-          return drawing;
-        },
-        (error) => {
-          this.drawing = undefined;
-          throw error;
-        }
-      );
+    this.drawing ??= Promise.all([this.getRuntime(), this.loadWorld()]).then(
+      ([runtime]) => {
+        const { drawHtml, drawPng, drawPdf } = renderHost;
+        return { runtime, drawHtml, drawPng, drawPdf };
+      },
+      (error) => {
+        this.drawing = undefined;
+        throw error;
+      }
+    );
     return this.drawing;
   };
 

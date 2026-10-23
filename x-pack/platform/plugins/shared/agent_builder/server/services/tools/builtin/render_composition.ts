@@ -60,11 +60,10 @@ const render = (
       return { text, blocks };
     }
     case 'html':
-      // Charts are drawn only by server drawing; without it they render as their summaries.
-      return getDrawing().then(
-        ({ drawHtml }) => drawHtml(composition),
-        () => surfaces.html.render(composition).html
-      );
+      // Charts are drawn only by server drawing; without it, or when it fails, they render as their summaries.
+      return getDrawing()
+        .then(({ drawHtml }) => drawHtml(composition))
+        .catch(() => surfaces.html.render(composition).html);
   }
 };
 
