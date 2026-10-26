@@ -70,6 +70,7 @@ dependsOn:
   - '@kbn/core-http-browser'
   - '@kbn/kibana-utils-browser'
   - '@kbn/kibana-utils-common'
+  - '@kbn/core-spaces-common'
 tags:
   - plugin
   - prod

@@ -138,6 +138,7 @@ describe('Execution Routes', () => {
               querySchema: validate?.request?.query,
               handler: async (context, request, response) => {
                 request.authzResult ??= defaultAuthzResult;
+                request.spaceId ??= 'default';
                 return handler(context, request, response);
               },
             };
