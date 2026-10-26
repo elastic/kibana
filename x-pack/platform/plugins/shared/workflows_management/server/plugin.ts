@@ -179,7 +179,7 @@ export class WorkflowsPlugin implements Plugin<
           );
         }
 
-        const spaceId = spaces.getSpaceId(request);
+        const spaceId = request.spaceId;
         const savedObjectsClient = coreStart.savedObjects
           .getUnsafeInternalClient()
           .asScopedToNamespace(spaceId);

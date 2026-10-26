@@ -318,7 +318,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     core.savedObjects.registerType(nightshiftInvestigationQuotaLedgerSavedObjectType);
 
     const sandboxAllowlistClient = createSandboxAllowlistClient({
-      getDeps: () => ({ savedObjects: this.savedObjects, spaces: this.spaces }),
+      getDeps: () => ({ savedObjects: this.savedObjects }),
     });
 
     const investigationQuotaClient = createInvestigationQuotaClient({
@@ -344,7 +344,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     const onboardingClient = createOnboardingClient({
       getDeps: () => ({
         workflowsManagement: this.workflowsManagement,
-        spaces: this.spaces,
         agentBuilder: this.agentBuilder,
         agentAvailability: this.getInvestigationAvailability(),
         assistantEnabled: this.assistantEnabled,
@@ -442,7 +441,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
                 ? createRecorderProposals({
                     proposals: this.proposals,
                     getSpaceId: (request) =>
-                      this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+                      request.spaceId,
                   })
                 : undefined,
             // The final pass reads the investigation's own workspace (read-only), through the
@@ -454,7 +453,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
               if (!sandboxStart) return undefined;
               // The same per-request check the investigator's sandbox tools pass: a user who may
               // not use the sandbox must not have its files read on their behalf either.
-              const spaceId = this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+              const spaceId = request.spaceId;
               const access = await checkSandboxAccess({
                 request,
                 spaceId,
@@ -565,8 +564,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
 
         if (this.decisionTreesEnabled) {
           const decisionTreeLogger = this.logger.get('decision_trees');
-          const getSpaceId = (request: KibanaRequest) =>
-            this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+          const getSpaceId = (request: KibanaRequest) => request.spaceId;
           for (const tool of createDecisionTreeTools({
             getSandboxStart,
             connectorNames: [],
@@ -825,7 +823,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             return createWikiStore({
               esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
               logger: this.logger.get('wiki'),
-              spaceId: this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+              spaceId: request.spaceId,
             });
           },
           isDecisionTreesEnabled: () => this.decisionTreesEnabled,
@@ -838,13 +836,13 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             return createDecisionTreeStore({
               esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
               logger: this.logger.get('decision_trees'),
-              spaceId: this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+              spaceId: request.spaceId,
             });
           },
           isMemoryEnabled: () => this.memoryEnabled,
           getInvestigatorServiceAccountService: this.getInvestigatorServiceAccountService,
           getSpaceId: (request: KibanaRequest) =>
-            this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+            request.spaceId,
           getMemoryPageStore: (request: KibanaRequest) => {
             if (!this.elasticsearch) {
               throw new Error(
@@ -854,13 +852,13 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             return createMemoryPageStore({
               esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
               logger: this.logger.get('memory'),
-              spaceId: this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+              spaceId: request.spaceId,
             });
           },
           getKnowledgePurgeClient: (request: KibanaRequest) =>
             this.createPurgeClient({
               request,
-              spaceId: this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+              spaceId: request.spaceId,
             }),
           knowledgePurgeTasks: createKnowledgePurgeTasks(
             this.getTaskManager,
@@ -1079,13 +1077,11 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     if (!this.featureFlags) {
       throw new Error('featureFlags is not available — plugin start() has not been called');
     }
-    const resolvedSpaceId =
-      spaceId ?? this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+    const resolvedSpaceId = spaceId ?? request.spaceId;
 
     return new NightshiftInvestigationsClient({
       request,
       workflowsManagement: this.workflowsManagement,
-      spaces: this.spaces,
       logger: this.logger,
       spaceIdOverride: spaceId,
       ensureFailureSweep: () => this.ensureFailureSweep(request, resolvedSpaceId),
@@ -1227,7 +1223,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       throw new Error('core services are not available — plugin start() has not been called');
     }
     const resolvedSpaceId =
-      spaceId ?? this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+      spaceId ?? request.spaceId;
     return {
       esClient: elasticsearch.client.asScoped(request).asCurrentUser,
       getRulesClient: alertingVTwo

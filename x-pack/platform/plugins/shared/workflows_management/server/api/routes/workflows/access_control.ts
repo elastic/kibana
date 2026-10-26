@@ -22,7 +22,6 @@ export const registerWorkflowAccessControlRoutes = ({
   router,
   api,
   workflowsService,
-  spaces,
   audit,
 }: RouteDependencies): void => {
   router.put(
@@ -35,7 +34,7 @@ export const registerWorkflowAccessControlRoutes = ({
       try {
         const result = await api.updateAccessControl(
           request.params.id,
-          spaces.getSpaceId(request),
+          request.spaceId,
           request.body,
           request
         );
@@ -62,7 +61,7 @@ export const registerWorkflowAccessControlRoutes = ({
         // `getWorkflow` only exposes the owner and entries to callers who can manage the workflow.
         const workflow = await api.getWorkflow(
           request.params.id,
-          spaces.getSpaceId(request),
+          request.spaceId,
           request
         );
         if (!workflow) {
@@ -103,20 +102,16 @@ export const registerWorkflowAccessControlRoutes = ({
     },
     withAvailabilityCheck(async (context, request, response) => {
       try {
-        await api.assertWorkflowAccess(
-          request.params.id,
-          spaces.getSpaceId(request),
-          'manage',
-          request,
-          { auditOverride: false }
-        );
+        await api.assertWorkflowAccess(request.params.id, request.spaceId, 'manage', request, {
+          auditOverride: false,
+        });
         const { userProfile } = await workflowsService.getCoreStart();
         const { security } = await workflowsService.getPluginsStart();
         if (!security) return response.ok({ body: [] });
         const profiles = await userProfile.suggest({
           ...request.body,
           requiredPrivileges: {
-            spaceId: spaces.getSpaceId(request),
+            spaceId: request.spaceId,
             privileges: {
               kibana: [security.authz.actions.api.get(WorkflowsManagementApiActions.read)],
             },
