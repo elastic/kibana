@@ -1,6 +1,6 @@
 # Isomer demo
 
-Demo only. This branch is never PR'd and never pushed to `elastic/kibana`. It keeps a working demo and hosts experiments; product PRs are written fresh and may copy from it.
+Demo only. The stack is shared as a draft PR on `elastic/kibana`, for experimentation and performance testing, and is never merged. It keeps a working demo and hosts experiments; product PRs are written fresh and may copy from it.
 
 **The demo:** export a Kibana dashboard as a PDF drawn by Isomer, from the Dashboard share menu, with no Alembic and no browser involved. The same drawing path gives Agent Builder a `render_composition` tool and chart pictures in Slack, and can run in a separate render service.
 
@@ -29,7 +29,7 @@ To fix a layer, commit to its branch, then restack everything above it from a wo
 scripts/isomer_demo/rebuild.sh --base isomer/s5-image --bootstrap
 ```
 
-The script restacks the branches onto the PR lane head when it has moved, and each onto the branch below when that one changed. Without `--base` it takes the head from the lane branches pushed to `upstream`, so pass `--base` while the local lane is ahead of the pushed one. It turns `rerere` on in the repository's config. Git can't rebase a branch checked out in another worktree, so check out only `isomer/demo/latest` while it runs. `--fork <remote>` then force-pushes every branch to your fork; the script refuses a remote that points at `elastic/kibana`.
+The script restacks the branches onto the PR lane head when it has moved, and each onto the branch below when that one changed. Without `--base` it takes the head from the lane branches pushed to `upstream`, so pass `--base` while the local lane is ahead of the pushed one. It turns `rerere` on in the repository's config. Git can't rebase a branch checked out in another worktree, so check out only `isomer/demo/latest` while it runs. `--push upstream` then force-pushes `isomer/demo/latest`, with lease, which updates the draft PR. The layers below it stay local.
 
 ## Setup
 
