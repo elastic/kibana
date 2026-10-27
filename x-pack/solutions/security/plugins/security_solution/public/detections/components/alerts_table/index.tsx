@@ -90,7 +90,8 @@ const { updateIsLoading, updateItemsPerPage, updateTotalCount } = dataTableActio
 // - add new note
 // - session view
 // - analyzer graph
-const MAX_ACTION_BUTTON_COUNT = 6;
+// POC (companion Discover tab): +1 for the "Investigate in Discover" row action
+const MAX_ACTION_BUTTON_COUNT = 7;
 const DEFAULT_DATA_GRID_HEIGHT = 600;
 
 const ALERT_TABLE_CONSUMERS: ResponseOpsAlertsTableProps['consumers'] = [AlertConsumers.SIEM];
