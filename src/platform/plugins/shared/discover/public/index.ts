@@ -40,3 +40,8 @@ export type { DiscoverServices } from './build_services';
 export type { ExpandedDocRef } from './application/main/utils/expanded_doc';
 
 export const loadSharingDataHelpers = () => import('./utils/get_sharing_data');
+export {
+  DISCOVER_SIDEBAR_APP_ID,
+  type DiscoverSidebarState,
+  type DiscoverSidebarActions,
+} from './sidebar/discover_sidebar_store';
