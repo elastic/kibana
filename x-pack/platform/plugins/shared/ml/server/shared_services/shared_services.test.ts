@@ -18,6 +18,7 @@ import type { PluginStart as DataViewsPluginStart } from '@kbn/data-views-plugin
 import type { MlFeatures } from '../../common/constants/app';
 import type { MlLicense } from '../../common/license';
 import { createSharedServices } from './shared_services';
+import { ML_INTERNAL_USER_REQUEST } from './internal_user_request';
 
 const mlLicense = {
   isSecurityEnabled: () => true,
@@ -67,7 +68,15 @@ describe('createSharedServices', () => {
       savedObjectsClientMock.create()
     );
 
-    return { mlSystem, authorization, checkPrivileges, resolveMlCapabilities, scopedClient };
+    return {
+      mlSystem,
+      authorization,
+      checkPrivileges,
+      resolveMlCapabilities,
+      scopedClient,
+      clusterClient,
+      sharedServicesProviders,
+    };
   };
 
   it('authorizes fake requests against the request credentials instead of UI capabilities', async () => {
@@ -92,5 +101,22 @@ describe('createSharedServices', () => {
       'Insufficient privileges to access feature'
     );
     expect(scopedClient.asInternalUser.search).not.toHaveBeenCalled();
+  });
+
+  it('runs ML_INTERNAL_USER_REQUEST as the internal user without a privilege check', async () => {
+    const { authorization, resolveMlCapabilities, clusterClient, sharedServicesProviders } = setup({
+      hasAllRequested: true,
+    });
+    const mlSystem = sharedServicesProviders.mlSystemProvider(
+      ML_INTERNAL_USER_REQUEST,
+      savedObjectsClientMock.create()
+    );
+
+    await mlSystem.mlAnomalySearch({ query: { match_all: {} } }, []);
+
+    expect(authorization.checkPrivilegesDynamicallyWithRequest).not.toHaveBeenCalled();
+    expect(resolveMlCapabilities).not.toHaveBeenCalled();
+    expect(clusterClient.asScoped).not.toHaveBeenCalled();
+    expect(clusterClient.asInternalUser.search).toHaveBeenCalledTimes(1);
   });
 });
