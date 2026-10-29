@@ -207,5 +207,8 @@ export const farequoteDataViewTestDataWithQuery: TestData = {
       },
     },
     prompt: 'change-point',
+    // ES 9.6's new change_point algorithm classifies this filtered series as stationary.
+    // https://github.com/elastic/elasticsearch/pull/151162
+    promptFromEs96: 'empty',
   },
 };
