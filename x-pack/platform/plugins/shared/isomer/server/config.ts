@@ -13,6 +13,12 @@ const configSchema = schema.object({
     // Draws charts on the server with Elastic Charts headless renderChart.
     serverDraw: schema.boolean({ defaultValue: false }),
   }),
+  // An Isomer render service that draws instead of the forked render process (scripts/render_service).
+  renderService: schema.object({
+    url: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
+    // One draw's budget, waiting for capacity included.
+    timeoutMs: schema.number({ defaultValue: 60_000, min: 1_000 }),
+  }),
 });
 
 export type IsomerPluginConfig = TypeOf<typeof configSchema>;

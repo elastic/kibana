@@ -7,6 +7,8 @@
 
 import type { Composition } from '@elastic/isomer-sdk';
 import { gridExamples } from '@elastic/isomer-primitives-charts';
+import { createRuntime } from '../../create_runtime';
+import { describeVocabulary } from '../../vocabulary';
 import { type ChartsDrawing, createChartsDrawing } from './charts_drawing';
 
 const composition: Composition = { type: 'view', body: [gridExamples[0].node] };
@@ -42,5 +44,9 @@ describe('createChartsDrawing', () => {
   it('draws a PDF', async () => {
     const pdf = await drawing.drawPdf(composition, { metadata: { title: 'Web traffic' } });
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it("composes in the vocabulary of the plugin's runtime, pack for pack", async () => {
+    expect(describeVocabulary(drawing.runtime)).toEqual(describeVocabulary(await createRuntime()));
   });
 });

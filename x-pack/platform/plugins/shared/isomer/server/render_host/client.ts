@@ -11,7 +11,7 @@ import { clearTimeout, setTimeout } from 'node:timers';
 import type { Composition } from '@elastic/isomer-sdk';
 import type { MapGeometry } from '@kbn/isomer-primitives-maps';
 import type { Drawer } from '../drawing';
-import type { DrawMessage, HostMemory, HostReply } from './protocol';
+import type { DrawMessage, DrawRequest, HostMemory, HostReply } from './protocol';
 
 const entry = join(
   __dirname,
@@ -56,12 +56,6 @@ interface Running {
   /** The boundary files this process has. */
   sent: Set<string>;
 }
-
-type Job = DrawMessage extends infer Message
-  ? Message extends DrawMessage
-    ? Omit<Message, 'type' | 'id' | 'geometry'>
-    : never
-  : never;
 
 /**
  * Draws in a forked render process that owns every drawing engine, one drawing at a time, so Kibana's process
@@ -126,7 +120,7 @@ export const createRenderHost = ({
     return { child, ready, sent: new Set() };
   };
 
-  const request = ({ child, sent }: Running, job: Job) =>
+  const request = ({ child, sent }: Running, job: DrawRequest) =>
     new Promise<string | Uint8Array>((resolve, reject) => {
       nextId += 1;
       const id = nextId;
@@ -156,7 +150,7 @@ export const createRenderHost = ({
       Object.keys(unsent).forEach((key) => sent.add(key));
     });
 
-  const draw = async (job: Job): Promise<string | Uint8Array> => {
+  const draw = async (job: DrawRequest): Promise<string | Uint8Array> => {
     if (closed) {
       throw new Error('the render host is closed');
     }
@@ -184,12 +178,12 @@ export const createRenderHost = ({
     }
   };
 
-  const enqueue = (job: Job) => {
+  const enqueue = (job: DrawRequest) => {
     const drawn = queue.then(() => draw(job));
     queue = drawn.catch(() => undefined);
     return drawn;
   };
-  const bytes = async (job: Job) => {
+  const bytes = async (job: DrawRequest) => {
     const output = (await enqueue(job)) as Uint8Array;
     return Buffer.from(output.buffer, output.byteOffset, output.byteLength);
   };

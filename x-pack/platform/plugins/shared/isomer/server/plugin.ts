@@ -12,10 +12,12 @@ import { fromRoot } from '@kbn/repo-info';
 import type { MapGeometry } from '@kbn/isomer-primitives-maps';
 import type { MapsEmsPluginServerSetup } from '@kbn/maps-ems-plugin/server';
 import { createRuntime } from './create_runtime';
-import type { IsomerDrawing } from './drawing';
+import type { Drawer, IsomerDrawing } from './drawing';
 import type { IsomerPluginConfig } from './config';
 import { createIsomerEms, type IsomerEms } from './ems';
 import { createRenderHost, type RenderHost } from './render_host/client';
+import { createRemoteDrawer, withLocalFallback } from './render_host/remote';
+import { describeVocabulary } from './vocabulary';
 
 export type IsomerPluginSetup = Record<string, never>;
 
@@ -26,8 +28,9 @@ export interface IsomerPluginStart {
    */
   getRuntime: () => Promise<KibanaIsomerRuntime>;
   /**
-   * Resolves server drawing: PNG and PDF from the `snapshot` surface, and `html` with charts drawn, all in the
-   * render process. Rejects unless `xpack.isomer.charts.serverDraw` is on.
+   * Resolves server drawing: PNG and PDF from the `snapshot` surface, and `html` with charts drawn. With
+   * `xpack.isomer.renderService.url` the Isomer render service draws; with `xpack.isomer.charts.serverDraw` the
+   * forked render process does, or stands in when the service is unavailable. Rejects when neither is set.
    */
   getDrawing: () => Promise<IsomerDrawing>;
   /**
@@ -49,6 +52,7 @@ const WORLD_COUNTRIES = fromRoot(
 export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart> {
   private readonly logger: Logger;
   private readonly serverDraw: boolean;
+  private readonly renderService: IsomerPluginConfig['renderService'];
   private runtime?: Promise<KibanaIsomerRuntime>;
   private drawing?: Promise<IsomerDrawing>;
   private renderHost?: RenderHost;
@@ -58,7 +62,9 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
 
   constructor(private readonly initializerContext: PluginInitializerContext<IsomerPluginConfig>) {
     this.logger = initializerContext.logger.get();
-    this.serverDraw = initializerContext.config.get().charts.serverDraw;
+    const { charts, renderService } = initializerContext.config.get();
+    this.serverDraw = charts.serverDraw;
+    this.renderService = renderService;
   }
 
   setup(_core: CoreSetup, { mapsEms }: IsomerSetupDependencies = {}): IsomerPluginSetup {
@@ -79,9 +85,12 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
 
   start(): IsomerPluginStart {
     if (this.serverDraw) {
-      // Forked now, so the first drawing does not wait for the engines to load.
-      this.renderHost = createRenderHost({ geometry: this.geometry, keepAlive: true });
-      this.renderHost.start();
+      const fallback = Boolean(this.renderService.url);
+      this.renderHost = createRenderHost({ geometry: this.geometry, keepAlive: !fallback });
+      if (!fallback) {
+        // Forked now, so the first drawing does not wait for the engines to load.
+        this.renderHost.start();
+      }
     }
     return { getRuntime: this.getRuntime, getDrawing: this.getDrawing, getEms: () => this.ems };
   }
@@ -92,12 +101,14 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
 
   private readonly getDrawing = async (): Promise<IsomerDrawing> => {
     const { renderHost } = this;
-    if (!renderHost) {
-      throw new Error('Server drawing is off: set xpack.isomer.charts.serverDraw');
+    if (!renderHost && !this.renderService.url) {
+      throw new Error(
+        'Server drawing is off: set xpack.isomer.charts.serverDraw or xpack.isomer.renderService.url'
+      );
     }
-    this.drawing ??= Promise.all([this.getRuntime(), this.loadWorld()]).then(
+    this.drawing ??= Promise.all([this.getRuntime(), renderHost && this.loadWorld()]).then(
       ([runtime]) => {
-        const { drawHtml, drawPng, drawPdf } = renderHost;
+        const { drawHtml, drawPng, drawPdf } = this.createDrawer(runtime, renderHost);
         return { runtime, drawHtml, drawPng, drawPdf };
       },
       (error) => {
@@ -107,6 +118,21 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
     );
     return this.drawing;
   };
+
+  /** The render service when one is configured, with `local` behind it; else `local`. */
+  private createDrawer(runtime: KibanaIsomerRuntime, local?: Drawer): Drawer {
+    const { logger } = this;
+    const { url, timeoutMs } = this.renderService;
+    if (!url) {
+      if (!local) {
+        throw new Error('Server drawing is off');
+      }
+      return local;
+    }
+    const { vocabulary } = describeVocabulary(runtime);
+    const remote = createRemoteDrawer({ url, vocabulary, timeoutMs, logger });
+    return local ? withLocalFallback(remote, local, logger) : remote;
+  }
 
   /** The world outlines the maps pack draws under every map without a basemap: EMS's, else the Maps fixture's. */
   private async loadWorld() {

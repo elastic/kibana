@@ -24,6 +24,13 @@ export type DrawMessage =
   | Draw<'png', PngOptions>
   | Draw<'pdf', PdfOptions>;
 
+/** What a caller asks to be drawn: a {@link DrawMessage} without what the render host adds to it. */
+export type DrawRequest = DrawMessage extends infer Message
+  ? Message extends DrawMessage
+    ? Omit<Message, 'type' | 'id' | 'geometry'>
+    : never
+  : never;
+
 /** The render process's resident memory, in bytes: now, and its high-water mark since it started. */
 export interface HostMemory {
   rss: number;

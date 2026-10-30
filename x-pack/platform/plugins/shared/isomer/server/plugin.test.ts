@@ -11,6 +11,7 @@ import { createKibanaIsomerRuntime } from '@kbn/isomer';
 import type { MarkdownNode } from '@kbn/isomer-components';
 import { vegaExample, type VegaNode } from '@kbn/isomer-primitives-vega';
 import { IsomerPlugin } from './plugin';
+import { describeVocabulary } from './vocabulary';
 
 jest.mock('node:child_process', () => {
   const actual = jest.requireActual('node:child_process');
@@ -22,9 +23,12 @@ jest.mock('@kbn/isomer', () => {
   return { ...actual, createKibanaIsomerRuntime: jest.fn(actual.createKibanaIsomerRuntime) };
 });
 
-const createPlugin = ({ serverDraw = false } = {}) => {
+const createPlugin = ({
+  serverDraw = false,
+  renderService = { timeoutMs: 60_000 },
+}: { serverDraw?: boolean; renderService?: { url?: string; timeoutMs: number } } = {}) => {
   const plugin = new IsomerPlugin(
-    coreMock.createPluginInitializerContext({ charts: { serverDraw } })
+    coreMock.createPluginInitializerContext({ charts: { serverDraw }, renderService })
   );
   plugin.setup(coreMock.createSetup());
   return plugin;
@@ -122,5 +126,76 @@ describe('IsomerPlugin', () => {
     expect(first.runtime.validate(composition).errors).toEqual([]);
     expect(fork).toHaveBeenCalledTimes(1);
     await plugin.stop();
+  });
+
+  describe('with a render service', () => {
+    const url = 'http://render.test:3000';
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    let fetchSpy: jest.SpiedFunction<typeof fetch>;
+
+    beforeEach(() => {
+      jest.mocked(fork).mockClear();
+      fetchSpy = jest.spyOn(globalThis, 'fetch');
+    });
+    afterEach(() => fetchSpy.mockRestore());
+
+    it('draws in the service, naming the vocabulary it composes in, and forks nothing', async () => {
+      fetchSpy.mockImplementation(async () => new Response(PNG, { status: 200 }));
+      const plugin = createPlugin({ renderService: { url, timeoutMs: 60_000 } });
+      const { getDrawing, getRuntime } = plugin.start();
+      const drawing = await getDrawing();
+      expect([...(await drawing.drawPng(composition, { width: 400 }))]).toEqual([...PNG]);
+      expect(drawing.runtime).toBe(await getRuntime());
+      const [endpoint, init] = fetchSpy.mock.calls[0];
+      expect(endpoint).toBe(`${url}/v1/render-composition`);
+      expect(JSON.parse(init?.body as string)).toEqual({
+        format: 'png',
+        composition,
+        options: { width: 400 },
+        expects: { vocabulary: describeVocabulary(await getRuntime()).vocabulary },
+      });
+      await plugin.stop();
+      expect(fork).not.toHaveBeenCalled();
+    });
+
+    it('draws nothing locally when the service is down, rejects or runs out of time', async () => {
+      const plugin = createPlugin({ renderService: { url, timeoutMs: 1_000 } });
+      const { drawHtml, drawPng, drawPdf } = await plugin.start().getDrawing();
+
+      fetchSpy.mockRejectedValue(new Error('ECONNREFUSED'));
+      await expect(drawPng(composition)).rejects.toThrow('could not reach the render service');
+      await expect(drawPdf(composition)).rejects.toThrow('could not reach the render service');
+      await expect(drawHtml(composition)).rejects.toThrow('could not reach the render service');
+
+      fetchSpy.mockImplementation(
+        async () => new Response('{"error":"the render process exited"}', { status: 500 })
+      );
+      await expect(drawPng(composition)).rejects.toThrow('render service answered 500');
+
+      fetchSpy.mockImplementation(
+        async () =>
+          new Response(null, {
+            status: 429,
+            headers: { 'x-isomer-render-service-rejection': 'saturated' },
+          })
+      );
+      await expect(drawPng(composition)).rejects.toThrow('no render within 1000 ms');
+
+      await plugin.stop();
+      expect(fork).not.toHaveBeenCalled();
+    });
+
+    it('with server drawing also on, forks only when the service is unavailable', async () => {
+      fetchSpy.mockImplementation(async () => new Response(PNG, { status: 200 }));
+      const plugin = createPlugin({ serverDraw: true, renderService: { url, timeoutMs: 60_000 } });
+      const { drawPng, drawHtml } = await plugin.start().getDrawing();
+      expect([...(await drawPng(composition))]).toEqual([...PNG]);
+      expect(fork).not.toHaveBeenCalled();
+
+      fetchSpy.mockRejectedValue(new Error('ECONNREFUSED'));
+      expect(await drawHtml(composition)).toContain('<strong>3</strong>');
+      expect(fork).toHaveBeenCalledTimes(1);
+      await plugin.stop();
+    });
   });
 });

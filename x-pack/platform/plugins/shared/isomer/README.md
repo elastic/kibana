@@ -20,6 +20,18 @@ Every drawing happens in a forked render process (`server/render_host`), never i
 - A draw rejects if the process dies, runs out of memory or takes over a minute, and the next draw forks a new process. Callers turn the rejection into text.
 - The process keeps the markup of the charts it drew last (8 million characters), keyed by the chart's Scene, which carries its size, so a dashboard previewed and then exported draws its charts once.
 
+## Drawing in the render service
+
+```yaml
+xpack.isomer.renderService.url: http://localhost:3000
+```
+
+With this setting, `getDrawing()` draws in the Isomer render service (`scripts/render_service`): each draw is the render host's message (`{ format, composition, options }`, with `html`, `png` or `pdf`), posted to `POST /v1/render-composition` with the vocabulary digest of this runtime's packs (`server/vocabulary.ts`), which the service checks before it draws. A saturated or draining answer is retried until `xpack.isomer.renderService.timeoutMs`.
+
+- With `serverDraw` off, Kibana draws nothing and forks nothing: a draw rejects when the service is down, refuses it or runs out of time, and callers turn the rejection into text.
+- With `serverDraw` also on, the forked process draws whenever the service is unavailable or renders another vocabulary. It is forked on that first draw, not at start, and exits when idle. A request the service rejected on its merits is not retried locally.
+- Boundary files EMS loads in Kibana are not sent: the service draws maps on its own world outlines.
+
 ## Dev tools
 
 - `scripts/render_dashboards.js` draws converted dashboards through the plugin's render process: each as a `grid` of its panels, written as a self-contained HTML page and a 2x PNG. With `--compare` it also diffs each drawn panel against its Lens reference.
