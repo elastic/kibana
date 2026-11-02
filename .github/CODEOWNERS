@@ -951,6 +951,7 @@ src/platform/plugins/shared/usage_collection @elastic/kibana-core
 src/platform/plugins/shared/vis_types/timeseries @elastic/kibana-dashboards
 src/platform/plugins/shared/visualization_listing @elastic/kibana-dashboards
 src/platform/plugins/shared/visualizations @elastic/kibana-dashboards
+src/platform/plugins/shared/webmcp @elastic/appex-sharedux
 src/platform/plugins/shared/workflows_execution_engine @elastic/workflows-eng
 src/platform/plugins/shared/workflows_extensions @elastic/workflows-eng
 src/platform/plugins/shared/workflows_management @elastic/workflows-eng

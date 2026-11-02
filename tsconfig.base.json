@@ -3023,6 +3023,8 @@
       "@kbn/watcher-plugin/*": ["./x-pack/platform/plugins/private/watcher/*"],
       "@kbn/web-worker-stub": ["./packages/kbn-web-worker-stub"],
       "@kbn/web-worker-stub/*": ["./packages/kbn-web-worker-stub/*"],
+      "@kbn/webmcp-plugin": ["./src/platform/plugins/shared/webmcp"],
+      "@kbn/webmcp-plugin/*": ["./src/platform/plugins/shared/webmcp/*"],
       "@kbn/whereis-pkg-cli": ["./packages/kbn-whereis-pkg-cli"],
       "@kbn/whereis-pkg-cli/*": ["./packages/kbn-whereis-pkg-cli/*"],
       "@kbn/workflow-graph-screenshot-cli": ["./src/platform/packages/private/kbn-workflow-graph-screenshot-cli"],

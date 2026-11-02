@@ -6049,6 +6049,9 @@ importers:
       '@kbn/web-worker-stub':
         specifier: workspace:*
         version: link:packages/kbn-web-worker-stub
+      '@kbn/webmcp-plugin':
+        specifier: workspace:*
+        version: link:src/platform/plugins/shared/webmcp
       '@kbn/whereis-pkg-cli':
         specifier: workspace:*
         version: link:packages/kbn-whereis-pkg-cli
@@ -8800,6 +8803,8 @@ importers:
   src/platform/plugins/shared/visualization_listing: {}
 
   src/platform/plugins/shared/visualizations: {}
+
+  src/platform/plugins/shared/webmcp: {}
 
   src/platform/plugins/shared/workflows_execution_engine: {}
 

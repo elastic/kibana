@@ -1,0 +1,20 @@
+{
+  "repositoryCommitReviewed": "654a9a47c08230ceb0129a9d64348fbbae617ab1",
+  "runtimeKibanaVersionReported": {
+    "number": "9.7.0",
+    "build_hash": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    "build_number": 9007199254740991,
+    "build_snapshot": false,
+    "build_flavor": "traditional",
+    "build_date": "2026-11-02T18:46:19.726Z"
+  },
+  "runtimeBuildCommitVerified": false,
+  "node": "v24.22.1",
+  "chrome": "156.0.8078.76",
+  "mcpVersion": "1.12.0",
+  "sdkVersion": "1.32.1",
+  "probeSha256": "b282edaa118245b1194e8f1f94e9b857110fd777e6f4dacabdc7ccda75fa8e0a",
+  "kibanaOrigin": "http://localhost:5601",
+  "setupPolicy": "Use existing space; no space, index, saved object, or configuration mutation by the probe. Browser login creates a session; synthetic ROW query can change transient Discover state.",
+  "runtimeOwnership": "User-managed server; do not stop it. Agent-created services on 15601 and 19200 were stopped."
+}
