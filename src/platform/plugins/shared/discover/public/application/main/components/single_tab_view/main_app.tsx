@@ -16,6 +16,7 @@ import { useDiscoverServices } from '../../../../hooks/use_discover_services';
 import { useSavedSearchAliasMatchRedirect } from '../../../../hooks/saved_search_alias_match_redirect';
 import { useAdHocDataViews } from '../../hooks/use_adhoc_data_views';
 import { DiscoverAgentBuilderConfig } from './discover_agent_builder_config';
+import { useDiscoverWebmcpTools } from './use_discover_webmcp_tools';
 
 const DiscoverLayoutMemoized = React.memo(DiscoverLayout);
 
@@ -28,6 +29,9 @@ export function DiscoverMainApp() {
    * Adhoc data views functionality
    */
   useAdHocDataViews();
+
+  // Dev-only WebMCP pilot tools; a no-op in production and when the plugin is absent.
+  useDiscoverWebmcpTools();
 
   // TODO: Move this higher up in the component tree
   useEffect(() => {

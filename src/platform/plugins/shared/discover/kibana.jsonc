@@ -53,7 +53,8 @@
       "cps",
       "alertingVTwo",
       "feedback",
-      "searchSessionsManagement"
+      "searchSessionsManagement",
+      "webmcp"
     ],
     "requiredBundles": [
       "kibanaUtils",

@@ -209,3 +209,20 @@ Actual outcome: Jest 5 suites / 41 tests pass; tsc exit 0; eslint/oxlint clean. 
 Artifact paths: src/platform/plugins/shared/webmcp/{public,server}/**, public/*.test.ts
 Limitations/deviations and next action: no native registration exercised (fake adapter only); no Discover consumer yet (slice 2); `ontoolcancel` and the Discover seam (G0) still open; permanent optimizer stripping test and Discover lint restriction belong to slice 4.
 ```
+
+```text
+Gate/check and protocol version: P1 slice 2 (Discover wiring, headless hook, discover_get_experiment_state)
+Status: implemented; unit checks pass; V1 native, V2 production, V4 (target rejection) not run
+Date, operator, reviewer disposition: Nov 3, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; review pending
+Kibana commit + local diff/artifact: on top of c0bbfb76b0cc (branch feat/webmcp-plugin); Discover manifest, types, build_services, tsconfig, main_app, single_tab_view/use_discover_webmcp_tools.ts, public/webmcp/**
+Node, Chrome, MCP version/commit: Node v24.22.1; browser not exercised in this slice
+Configuration and exact reproduction commands:
+  node scripts/jest src/platform/plugins/shared/discover/public/webmcp
+  node scripts/eslint src/platform/plugins/shared/discover/public/webmcp <changed Discover files>
+  node scripts/type_check --project src/platform/plugins/shared/discover/tsconfig.json
+  node scripts/plugin_check --dependencies discover
+Expected outcome: `webmcp` reaches Discover as an optional start dep through DiscoverServices (type-only import); a headless hook in MainApp registers tools behind `process.env.NODE_ENV !== 'production' && webmcp` via dynamic import; the state tool returns {target, mode, timeRange?, fetchStatus} and never query text; definitions and registration are testable with a fake context and the plugin's fake adapter.
+Actual outcome: Jest 3 suites / 21 tests pass (conformance preset on the real definition, target-token properties, registration through the real registry with the fake adapter); tsc exit 0 for the Discover project; eslint clean; plugin_check shows webmcp as a matching optional dependency.
+Artifact paths: src/platform/plugins/shared/discover/public/webmcp/{tool_context,register_discover_tools}.ts, definitions/get_experiment_state.ts, *.test.ts; application/main/components/single_tab_view/use_discover_webmcp_tools.ts
+Limitations/deviations and next action: the hook itself has no unit test (it only wires hooks to refs; covered by tier 3 later); the target token is produced but nothing validates it yet (slice 3); the state tool reports any tab's state rather than refusing outside an "experiment tab" (PRD wording to reconcile: a reader that refuses to say the mode is not useful to an agent trying to reach the right state); no lint restriction yet on value imports of the plugin (slice 4); native round-trip not run.
+```
