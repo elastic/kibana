@@ -21,10 +21,20 @@ export interface EsqlResponse {
 // "no value" case distinct from a legitimate score.
 const NOT_REPORTED = Symbol('notReported');
 
+/**
+ * ES|QL condition matching one trace, or any of several: a task that spans multiple agent rounds
+ * produces one trace per round, and a metric over only the last would undercount the run.
+ */
+export const traceIdFilter = (traceIds: string[]): string =>
+  traceIds.length === 1
+    ? `trace.id == "${traceIds[0]}"`
+    : `trace.id IN (${traceIds.map((id) => `"${id}"`).join(', ')})`;
+
 export interface TraceBasedEvaluatorConfig {
   name: string;
+  // `traceId` is the task's last trace; `traceIds` holds every trace of the run (at least it).
   // Runs on every attempt, so a query that depends on the cluster mapping sees fields indexed since.
-  buildQuery: (traceId: string) => string | Promise<string>;
+  buildQuery: (traceId: string, traceIds: string[]) => string | Promise<string>;
   extractResult: (response: EsqlResponse) => number | null;
   // Optional validation for the extracted result. Return false to signal the trace data looks incomplete, which triggers a retry
   isResultValid?: (result: number | null) => boolean;
@@ -35,7 +45,7 @@ export interface TraceBasedEvaluatorConfig {
   // without it: a complete trace means unreported rather than not yet indexed.
   notReportedProbe?: {
     matchesQueryError: (error: unknown) => boolean;
-    buildQuery: (traceId: string) => string;
+    buildQuery: (traceId: string, traceIds: string[]) => string;
     isTraceComplete: (response: EsqlResponse) => boolean;
   };
   // For queries grouped with BY, no rows means no matching spans yet rather than a failed query,
@@ -75,7 +85,13 @@ export function createTraceBasedEvaluator({
   return {
     direction,
     evaluate: async ({ output }) => {
-      const traceId = (output as any)?.traceId;
+      const { traceId: lastTraceId, traceIds: allTraceIds } = (output ?? {}) as {
+        traceId?: unknown;
+        traceIds?: unknown;
+      };
+      // `traceIds` lists every round's trace; `traceId` alone is a single-trace task.
+      const traceIds = Array.isArray(allTraceIds) && allTraceIds.length > 0 ? allTraceIds : [];
+      const traceId = lastTraceId || traceIds.at(-1);
 
       if (!traceId) {
         return {
@@ -86,9 +102,12 @@ export function createTraceBasedEvaluator({
         };
       }
 
-      const isTraceIdValid = typeof traceId === 'string' && isValidTraceId(traceId);
+      const evaluatedTraceIds: unknown[] = traceIds.length > 0 ? traceIds : [traceId];
+      const isTraceIdValid = evaluatedTraceIds.every(
+        (id) => typeof id === 'string' && isValidTraceId(id)
+      );
       if (!isTraceIdValid) {
-        log.error(`Invalid traceId for ${name} (traceId: ${traceId})`);
+        log.error(`Invalid traceId for ${name} (traceId: ${evaluatedTraceIds.join(', ')})`);
         return {
           score: null,
           label: 'error',
@@ -97,6 +116,7 @@ export function createTraceBasedEvaluator({
         };
       }
 
+      const ids = evaluatedTraceIds as string[];
       let lastResult: number | null | undefined;
       let lastResponse: EsqlResponse | undefined;
       // The response `lastResult` came from, so an incomplete result is described consistently.
@@ -114,7 +134,7 @@ export function createTraceBasedEvaluator({
 
         let probeResponse: EsqlResponse;
         try {
-          probeResponse = await runQuery(notReportedProbe.buildQuery(traceId));
+          probeResponse = await runQuery(notReportedProbe.buildQuery(traceId, ids));
         } catch {
           // Probe failed too, so nothing can be concluded about the trace.
           throw error;
@@ -135,7 +155,7 @@ export function createTraceBasedEvaluator({
 
         let response: EsqlResponse;
         try {
-          response = await runQuery(await buildQuery(traceId));
+          response = await runQuery(await buildQuery(traceId, ids));
         } catch (error) {
           return probeNotReported(error);
         }
@@ -163,6 +183,7 @@ export function createTraceBasedEvaluator({
         if (!valid) {
           throw new Error(`${name} result looks incomplete (value: ${result}), retrying`);
         }
+
 
         return result as number;
       }
