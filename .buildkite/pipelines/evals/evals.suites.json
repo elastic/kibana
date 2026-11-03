@@ -345,7 +345,7 @@
       "ciLabels": [
         "evals:webmcp"
       ],
-      "serverConfigSet": "evals_webmcp"
+      "serverConfigSet": "evals_tracing"
     },
     {
       "id": "pci-compliance",

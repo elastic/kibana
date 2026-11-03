@@ -12,16 +12,17 @@ import { schema } from '@kbn/config-schema';
 
 export const configSchema = schema.object({
   /**
-   * Explicit opt-in. Defaults to `false` even in dev mode so that registering
-   * tools is always a deliberate choice; outside dev mode only `false` is
-   * accepted.
+   * Same affordance as the developer toolbar: on by default in dev mode, so
+   * nothing has to be passed to the dev server; `webmcp.enabled: false` in
+   * `kibana.dev.yml` turns the experiment off. Outside dev mode only `false`
+   * is accepted, and the plugin is `devOnly` so it is never loaded there.
    */
   enabled: schema.conditional(
     schema.contextRef('dev'),
     true,
-    schema.boolean({ defaultValue: false }),
+    schema.boolean(),
     schema.literal(false),
-    { defaultValue: false }
+    { defaultValue: schema.contextRef('dev') }
   ),
 });
 

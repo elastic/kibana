@@ -10,12 +10,13 @@ the phased plan live in [`research/`](./research/PRD.md) inside this plugin.
 
 ## Activation
 
-All three must hold, otherwise `start().activation` says why and `register()`
-registers nothing:
+Same affordance as the developer toolbar: the plugin is on by default in dev
+mode and off everywhere else, so nothing has to be passed to the dev server.
+`start().activation` says why tools will or will not register:
 
-1. Kibana runs in dev mode.
-2. `webmcp.enabled: true` in `kibana.dev.yml` (defaults to `false`; only `false`
-   is accepted outside dev).
+1. Kibana runs in dev mode (the plugin is `devOnly`; it is never loaded otherwise).
+2. `webmcp.enabled` is not set to `false` in `kibana.dev.yml` (outside dev only
+   `false` is accepted).
 3. The page exposes `document.modelContext` (Chrome 150+ with
    `--enable-features=WebMCP`; the debugging annotation needs 156+).
 

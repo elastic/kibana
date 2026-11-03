@@ -19,11 +19,11 @@ and no MCP support, so this suite owns both (`src/agent_loop.ts`, `src/mcp_sessi
 
 ## Running
 
-The suite is registered in `.buildkite/pipelines/evals/evals.suites.json` as `webmcp` with the
-Scout config set `evals_webmcp`, which extends `evals_tracing` (evals plugin, tracing) and boots
-Kibana with `webmcp.enabled: true`. Scout starts Kibana from source with `--dev`, so the `devOnly`
-plugin is discovered and Discover's guarded tool module is in the bundle; a dist build would strip
-both, by design.
+The suite is registered in `.buildkite/pipelines/evals/evals.suites.json` as `webmcp` on the
+standard `evals_tracing` config set (evals plugin, tracing). Nothing WebMCP-specific is needed at
+boot: Scout starts Kibana from source with `--dev`, the `webmcp` plugin is `devOnly` and on by
+default in dev mode (the same affordance as the developer toolbar), and Discover's guarded tool
+module is in the dev bundle. A dist build strips both, by design.
 
 1. Put an LLM connector in `config/kibana.dev.yml` (Scout does not read that file for Kibana config,
    but `@kbn/evals` reads its `xpack.actions.preconfigured` block to provision connectors on the
