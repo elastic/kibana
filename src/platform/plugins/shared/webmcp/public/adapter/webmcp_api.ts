@@ -45,7 +45,15 @@ export interface WebmcpToolInfo {
 export interface ModelContext {
   registerTool: (tool: WebmcpToolRegistration, options?: WebmcpRegisterOptions) => Promise<void>;
   getTools: () => Promise<WebmcpToolInfo[]>;
-  executeTool: (name: string, input: unknown, options?: WebmcpExecuteOptions) => Promise<unknown>;
+  /**
+   * Takes the tool object from `getTools()`, not its name: passing a string
+   * throws "The provided value is not of type 'RegisteredTool'".
+   */
+  executeTool: (
+    tool: WebmcpToolInfo,
+    input: unknown,
+    options?: WebmcpExecuteOptions
+  ) => Promise<unknown>;
 }
 
 /** Feature detection. Returns `undefined` on browsers without the API. */

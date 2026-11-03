@@ -1,0 +1,46 @@
+{
+  "version": "1",
+  "index": "webmcp_fixture",
+  "timeRange": {
+    "from": "2026-01-01T00:00:00.000Z",
+    "to": "2026-01-02T00:00:00.000Z"
+  },
+  "queries": [
+    {
+      "id": "fx_all",
+      "description": "Every fixture document in the fixed time range.",
+      "esql": "FROM webmcp_fixture",
+      "expectedRows": 200
+    },
+    {
+      "id": "fx_errors",
+      "description": "Documents with a server error status (500 or above).",
+      "esql": "FROM webmcp_fixture | WHERE status >= 500",
+      "expectedRows": 33
+    },
+    {
+      "id": "fx_by_host",
+      "description": "Document count per host, sorted by host.",
+      "esql": "FROM webmcp_fixture | STATS c = COUNT(*) BY host | SORT host",
+      "expectedRows": 5
+    },
+    {
+      "id": "fx_api_large",
+      "description": "API requests over 5000 bytes.",
+      "esql": "FROM webmcp_fixture | WHERE path LIKE \"/api/*\" AND bytes > 5000",
+      "expectedRows": 39
+    },
+    {
+      "id": "fx_none",
+      "description": "A query that matches nothing (empty success).",
+      "esql": "FROM webmcp_fixture | WHERE status == 418",
+      "expectedRows": 0
+    }
+  ],
+  "frozenAt": "2026-11-03",
+  "fixture": {
+    "docs": 200,
+    "seed": 20260101,
+    "generator": "setup_fixture.ts"
+  }
+}

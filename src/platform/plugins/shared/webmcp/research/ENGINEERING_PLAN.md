@@ -78,7 +78,7 @@ WebMCP is tested in P0, rather than postponed until general availability. Produc
 - The user-instance probe ran on `/login`, not Discover; its recorded headers are the login document's. Discover-document evidence on that instance is still open. The isolated run did cover a Discover document.
 - The page reported the `tools` policy allowed while the `Permissions-Policy` header omitted it. No header kill switch exists; not registering is the only control.
 
-**Remaining P0 order:** (a) ~~probe `ontoolcancel`~~ done: CDP cancellation reaches the handler signal; the gap is the MCP server not passing a signal ([G0 results](./p1/RESULTS.md)); (b) ~~seam~~ done: controller identity works, next-COMPLETE does not, no Discover change needed; (c) R6 contract proposed in the G0 results — tool-owned deadline as the guarantee, upstream one-line fix for client cancellation; needs the PRD requirement text updated on acceptance; (d) ~~reach a Discover document on the user instance~~ done (solution picked in the UI); (e) freeze catalog, envelope, limits, and protocol — still open.
+**Remaining P0 order:** (a) ~~probe `ontoolcancel`~~ done: CDP cancellation reaches the handler signal; the gap is the MCP server not passing a signal ([G0 results](./p1/RESULTS.md)); (b) ~~seam~~ done: controller identity works, next-COMPLETE does not, no Discover change needed; (c) R6 contract proposed in the G0 results — tool-owned deadline as the guarantee, upstream one-line fix for client cancellation; needs the PRD requirement text updated on acceptance; (d) ~~reach a Discover document on the user instance~~ done (solution picked in the UI); (e) ~~freeze catalog, envelope, limits, and protocol~~ done: [protocol v1](./protocol/PROTOCOL.md), [catalog v1](./protocol/catalog.json) with oracle counts from [`setup_fixture.ts`](./protocol/setup_fixture.ts).
 
 **Exit G0:** evidence establishes native discovery/execution; selected limits, query path, fixtures/oracle, protocol, and remaining limitations are written down. Resolve mandatory unknowns or record a blocked/no-go spike. Plugin work may start in parallel with (a)–(d) because its contract does not depend on them; the Discover query tool may not.
 
@@ -185,7 +185,7 @@ Limitations/deviations and next action:
 
 | Gate | Required record | Current status |
 | --- | --- | --- |
-| G0 | Native spike, frozen protocol/catalog/contracts/limits | blocked only on the frozen protocol/catalog; native connectivity passed, packaging decided, cancellation and correlation measured with proposed contracts awaiting acceptance |
+| G0 | Native spike, frozen protocol/catalog/contracts/limits | **pass, with R6 carried open**: native path measured, packaging decided, R5 accepted and written into the PRD, protocol v1 and catalog v1 frozen; client cancellation remains blocked upstream and is tracked as an open requirement rather than a gate blocker |
 | G1 | Final P1 revision with V1–V8, V11, and review disposition | in progress; V1 passed for the state tool, V3/V7 partially observed, V2/V4/V6/V8 not run |
 | G2 | V9/V10, raw comparative results, separate H1/H2 decisions | not run |
 
@@ -238,4 +238,19 @@ Expected outcome: tool registered by Discover appears only in list_3p_developer_
 Actual outcome: all observed as expected. Invalid input was rejected by the MCP server's ajv check against the advertised schema, not by the pipeline. Re-registration after remount took ~300 ms.
 Artifact paths: research/p1/RESULTS.md (observations), research/p1/round_trip_probe.ts
 Limitations/deviations and next action: earlier scripted runs were invalidated by HMR reloads caused by the probe logging inside the plugin directory; the probe's default output now lives in the OS temp dir. Next: V2 production checks (slice 4) and the G0 seam/cancellation work before the query tool.
+```
+
+```text
+Gate/check and protocol version: G0 exit, protocol v1
+Status: pass (R6 carried as an open requirement)
+Date, operator, reviewer disposition: Nov 3, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; R5 accepted by Eyo, R6 explicitly left open by Eyo; fixture choice: synthetic index
+Kibana commit + local diff/artifact: branch feat/webmcp-plugin at db7269e0c7b6 plus this record
+Node, Chrome, MCP version/commit: Node v24.22.1; Elasticsearch at localhost:9200 (user's dev instance) for the oracle
+Configuration and exact reproduction commands:
+  node src/platform/plugins/shared/webmcp/research/protocol/setup_fixture.ts            # creates webmcp_fixture (200 docs, seed 20260101) and prints oracle counts
+  WEBMCP_FIXTURE_CHECK=1 node src/platform/plugins/shared/webmcp/research/protocol/setup_fixture.ts   # oracle only; exit 2 on drift from catalog.json
+Expected outcome: deterministic counts for the five catalog queries; protocol v1 frozen with three task variants, arms, run counts, decision rule and caveats
+Actual outcome: fx_all 200, fx_errors 33, fx_by_host 5, fx_api_large 39, fx_none 0; check mode exit 0 against the frozen catalog
+Artifact paths: research/protocol/PROTOCOL.md, research/protocol/catalog.json, research/protocol/setup_fixture.ts
+Limitations/deviations and next action: the fixture lives on the user's dev Elasticsearch, not a disposable backend (PRD asks for disposable; acceptable for development, must be disposable for P2 runs); R6 open; next is P1 slice 3 (discover_run_fixture_query) against catalog v1.
 ```
