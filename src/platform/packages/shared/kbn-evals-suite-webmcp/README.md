@@ -7,7 +7,8 @@ chrome-devtools-mcp in two arms:
 
 - **A** — browser tools only (`navigate_page`, `take_snapshot`, `click`, `fill`, `evaluate_script`, …).
 - **B** — the same, plus `list_3p_developer_tools` / `execute_3p_developer_tool`, through which the
-  two WebMCP tools registered by Discover are reachable.
+  WebMCP tools registered by Discover are reachable (`discover_get_experiment_state`,
+  `discover_run_fixture_query`, `discover_open_new_tab`).
 
 Three task variants (state read, fixture query, new tab + follow-up), each example repeated
 `--repetitions` times (protocol: 5 → 15 runs per arm). Correctness is judged deterministically from

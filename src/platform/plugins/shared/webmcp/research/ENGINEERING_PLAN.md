@@ -286,3 +286,19 @@ Actual outcome: three dry runs on Scout (`node scripts/scout.js start-server --a
 Artifact paths: src/platform/packages/shared/kbn-evals-suite-webmcp/{README.md,evals/webmcp_ab.spec.ts,src/*}
 Limitations/deviations and next action: @kbn/evals has no agent loop or MCP support, so the suite owns both; order balancing is A,B per dataset per repetition rather than strict ABBA; human interventions are not measurable; the generator in src/fixture.ts duplicates setup_fixture.ts and verifyOracle guards the frozen counts on every reset; the EDOT collector needs Docker, which this machine lacks, so trace-based evaluators (latency, tokens) are unavailable here and tracing exports log ECONNREFUSED harmlessly. Finding for a real model: Kibana validates tool-call arguments against the advertised schema server-side, so the reduced schema must keep `required` faithful. Next: scored runs with a real connector (`node scripts/evals start --suite webmcp --model <id> --judge <id> --repetitions 5`), on a disposable stack, which Scout already is.
 ```
+
+```text
+Gate/check and protocol version: P1 addition — discover_open_new_tab (protocol v2 draft)
+Status: implemented; unit checks pass; dry run 6/6 with the scripted model; not yet frozen as v2
+Date, operator, reviewer disposition: Nov 3, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; tool requested by Eyo after the v1 dry run showed arm B spending its browser round-trips on snapshot + click to open a tab
+Kibana commit + local diff/artifact: branch feat/webmcp-plugin; discover/public/webmcp/definitions/open_new_tab.ts, tool_context.ts (openEsqlTab), single_tab_view/use_discover_webmcp_tools.ts (store-based context)
+Node, Chrome, MCP version/commit: Node v24.22.1; Scout stateful/classic with evals_tracing; chrome-devtools-mcp 1.12.0
+Configuration and exact reproduction commands:
+  node scripts/jest src/platform/plugins/shared/discover/public/webmcp            # 58 tests
+  node scripts/type_check --project src/platform/plugins/shared/discover/tsconfig.json
+  WEBMCP_DRY_RUN=1 … node scripts/evals run --suite webmcp --judge webmcp-dry-run --model webmcp-dry-run --repetitions 1
+Expected outcome: arm B opens a tab with one call; the new tab is active, in ES|QL mode, on the fixture range; a query dispatched right after it completes normally
+Actual outcome: first dry run with the tool: 5/6 — B/T3 got `stale_target` ("Another query replaced this one") because the new tab's own initialization fetch superseded the query dispatched immediately after; the tool now returns only once that fetch has settled (COMPLETE/ERROR). Second dry run: 6/6, B/T3 in 3 tool calls versus 5 for A. Also found and fixed on the way: the tab view is keyed by tab id, so the hook's context must read the store at call time rather than render-captured refs, or a tool that switches tabs goes stale mid-call.
+Artifact paths: research/p2/dry_run/summary_v2_draft.json; research/protocol/PROTOCOL.md (v2 draft section)
+Limitations/deviations and next action: scripted timings are not evidence for H1; a Scout dev bundle corruption (stale sidebarExamples chunk after watch rebuilds) cost one restart and is unrelated to this code; freeze protocol v2 before scored runs.
+```

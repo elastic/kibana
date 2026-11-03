@@ -1,4 +1,4 @@
-# Evaluation protocol v1 (frozen)
+# Evaluation protocol v1 (frozen) — v2 draft below
 
 Frozen Nov 3, 2026, before any P1 query-tool implementation or P2 run. Changes after this point create v2 and require fresh runs; v1 results are retained. Thresholds below are the PRD's proposed gate, frozen unchanged.
 
@@ -54,3 +54,14 @@ B passes if: at least 14/15 correct; no fewer correct completions and no more hu
 - The MCP server validates inputs against the advertised schema before calling the page; `invalid_input` from the pipeline is unreachable on that route (V3 is schema parity).
 - Client cancellation is not forwarded by chrome-devtools-mcp 1.12.0; cancellation cases rely on the tool-owned deadline (R6 open).
 - A cancelled call returns no envelope by protocol; tasks must not depend on reading an effect after cancelling.
+
+---
+
+# v2 draft (not frozen): a third tool in arm B
+
+After the first dry run, `discover_open_new_tab` was added so that arm B opens a fresh ES|QL tab
+on the fixture range with one call instead of `take_snapshot` + `click`. Arm B's tool set is
+therefore the three Discover tools; arm A and the variants are unchanged. Everything else in v1
+stands. Freezing v2 requires: a fresh dry run with the new tool (done, see
+`../p2/dry_run/`), the PRD pilot-scope table updated (done), and no further tool changes before
+the scored runs. Results under v1 (dry runs only) are retained but not comparable to v2 runs.

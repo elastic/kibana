@@ -114,7 +114,38 @@ evaluate.describe('WebMCP Discover tools: A/B, protocol v1', { tag: tags.statefu
               const { arm, variant: variantId, prompt } = example.input as AbInput;
               const variant = variants(catalog).find((v) => v.id === variantId)!;
               await resetFixture(esClient, catalog);
-              const { pageId, start } = await openFreshDiscover(mcp, kibanaUrl, auth, catalog);
+              // Setup failures (a hung navigation, an HMR reload mid-way) are recorded as a
+              // failed run after one retry rather than aborting the whole experiment.
+              let opened: Awaited<ReturnType<typeof openFreshDiscover>> | undefined;
+              let setupFailure: string | undefined;
+              for (let attempt = 1; attempt <= 2 && !opened; attempt++) {
+                try {
+                  opened = await openFreshDiscover(mcp, kibanaUrl, auth, catalog);
+                } catch (error) {
+                  setupFailure = `setup attempt ${attempt}: ${
+                    error instanceof Error ? error.message : String(error)
+                  }`;
+                  log.warning(`[${arm}/${variantId}] ${setupFailure}`);
+                }
+              }
+              if (!opened) {
+                const failed: RunOutput = {
+                  arm,
+                  variant: variantId,
+                  correct: false,
+                  reasons: [setupFailure ?? 'setup failed'],
+                  answer: '',
+                  elapsedMs: 0,
+                  chargedMs: TASK_BUDGET_MS,
+                  timedOut: false,
+                  failure: setupFailure,
+                  toolCallCount: 0,
+                  toolNames: [],
+                  usedWebmcpTool: false,
+                };
+                return failed as unknown as Record<string, unknown>;
+              }
+              const { pageId, start } = opened;
               const loop = await runAgentLoop({
                 inferenceClient: model,
                 mcp,

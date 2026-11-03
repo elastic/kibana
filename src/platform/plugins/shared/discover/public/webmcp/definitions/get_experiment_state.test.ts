@@ -19,6 +19,7 @@ const makeCtx = (snapshot?: DiscoverToolSnapshot): DiscoverToolContext => ({
   snapshot: () => snapshot,
   data: () => undefined,
   runEsql: () => {},
+  openEsqlTab: () => {},
 });
 
 const esqlTab: DiscoverToolSnapshot = {

@@ -9,6 +9,7 @@
 
 import type { RegistrationHandle, WebmcpStart } from '@kbn/webmcp-plugin/public';
 import { createGetExperimentStateTool } from './definitions/get_experiment_state';
+import { createOpenNewTabTool } from './definitions/open_new_tab';
 import { createRunFixtureQueryTool } from './definitions/run_fixture_query';
 import type { DiscoverToolContext } from './tool_context';
 
@@ -31,6 +32,7 @@ export async function registerDiscoverTools(
   const definitions = [
     createGetExperimentStateTool(webmcp.defineTool),
     createRunFixtureQueryTool(webmcp.defineTool),
+    createOpenNewTabTool(webmcp.defineTool),
   ];
   const handles: RegistrationHandle[] = [];
 

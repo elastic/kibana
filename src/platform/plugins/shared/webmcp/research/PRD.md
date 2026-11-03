@@ -49,11 +49,12 @@ Use a disposable local Kibana/Elasticsearch environment, a dedicated browser pro
 | Tool | Input and effect | Completion evidence |
 | --- | --- | --- |
 | `discover_get_experiment_state` | No parameters. Reads the active experiment tab. Returns an opaque target token and an allowlisted summary: mode, fixture query ID if recognized, fixed time range, and fetch status. No document contents, raw query text, or full URL. | Summary comes from current Discover state; returns unavailable outside the prepared experiment tab. |
+| `discover_open_new_tab` | Target token. Opens a new Discover tab in ES\|QL mode on the fixture index and time range and makes it active. Does not change the previous tab, install data, or save objects. | The active tab id changes; returns the new tab's target token. Added after the first dry run (protocol v2 draft) so that tab creation does not cost a snapshot and a click. |
 | `discover_run_fixture_query` | Target token and a query ID from a fixed fixture catalog. Runs the corresponding read-only ES\|QL query through Discover's existing state/fetch logic. Does not change modes, create tabs, install data, or save objects. | The matching request reaches a terminal successful state and the captured target still matches. Returns target token, query ID, request correlation ID, and bounded status/count fields with documented meanings. |
 
 The fixed query catalog bounds effects and provides an independent correctness oracle. It limits conclusions to fixture workflows; arbitrary ES|QL input requires a separate scope decision and validation design. Catalog definitions and exact count semantics must be frozen in P0 before implementation.
 
-Use existing browser tools for navigation, tab creation, and inspection. These actions remain part of timed tasks where applicable. Keep `discover_run_query` in Agent Builder unchanged.
+Use existing browser tools for navigation and inspection; tab creation is covered by `discover_open_new_tab` since the v2 draft. These actions remain part of timed tasks where applicable. Keep `discover_run_query` in Agent Builder unchanged.
 
 **Headless principle.** The WebMCP integration renders nothing. It registers definitions, reads state through existing selectors and the tab's data container, dispatches existing Discover actions, and returns JSON. Any visible change is Discover's ordinary reaction to the same action a click would dispatch. No toasts, activity UI, or DOM ownership are part of the pilot. The integration lives inside the mounted Discover app only because the store, runtime state manager, and per-tab data container are created there on mount; `plugin.start()` cannot reach them.
 

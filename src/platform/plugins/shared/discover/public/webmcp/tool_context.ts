@@ -37,6 +37,12 @@ export interface DiscoverToolContext {
    * search bar's submit does. The tool marks its effect as applied here.
    */
   runEsql: (esql: string) => void;
+  /**
+   * Open a new Discover tab in ES|QL mode with the given query and time
+   * range, the way "New tab" plus a query submit would. The new tab becomes
+   * the active one.
+   */
+  openEsqlTab: (esql: string, timeRange: TimeRange) => void;
 }
 
 export type DiscoverMode = 'esql' | 'dataView';

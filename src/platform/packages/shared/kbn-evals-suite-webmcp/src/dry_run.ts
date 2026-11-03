@@ -106,14 +106,23 @@ export class ScriptedPolicy {
         const to = last.match(/"to":\s*"([^"]+)"/)?.[1] ?? '?';
         return `The tab is in ${mode} mode with time range ${from} to ${to}.`;
       }
-      const offset = variant.requiresNewTab ? 3 : 0;
+      // With the WebMCP tools, a new tab is one call (no snapshot + click); its
+      // result carries the new target that the query call needs.
+      if (turn === 0) return state();
       if (variant.requiresNewTab) {
-        const step = newTab();
-        if (step) return step;
+        if (turn === 1) {
+          const target = last.match(/"target":\s*"([^"]+)"/)?.[1] ?? 'missing';
+          return createToolCallMessage('execute_3p_developer_tool', {
+            pageId,
+            toolName: 'discover_open_new_tab',
+            params: JSON.stringify({ target }),
+          });
+        }
+        if (turn === 2) return run();
+        return `There are ${rows()} hosts.`;
       }
-      if (turn === offset) return state();
-      if (turn === offset + 1) return run();
-      return variant.id === 'T3' ? `There are ${rows()} hosts.` : `It returned ${rows()} rows.`;
+      if (turn === 1) return run();
+      return `It returned ${rows()} rows.`;
     }
 
     // Arm A: browser tools only. Read or set Discover's URL state and read the hits count it shows.

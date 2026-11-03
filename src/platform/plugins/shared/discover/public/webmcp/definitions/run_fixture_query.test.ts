@@ -48,6 +48,7 @@ const makeFakeTab = (
   const ctx: DiscoverToolContext = {
     snapshot: () => snapshot,
     data: () => data,
+    openEsqlTab: () => {},
     runEsql: (esql) => {
       runs.push(esql);
       snapshot.query = { esql };
