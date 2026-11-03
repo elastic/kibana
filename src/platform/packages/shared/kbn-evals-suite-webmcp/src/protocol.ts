@@ -83,11 +83,12 @@ export const variants = (catalog: Catalog): Variant[] => {
 };
 
 /** Identical in both arms; only the tool list differs. */
-export const systemPrompt = (catalog: Catalog, kibanaUrl: string) =>
+export const systemPrompt = (catalog: Catalog, kibanaUrl: string, pageId: number) =>
   [
     'You are a developer agent operating Kibana Discover through browser tools.',
-    `Kibana is at ${kibanaUrl}. Discover is already open in an ES|QL tab on the fixture time range ` +
-      `${catalog.timeRange.from} to ${catalog.timeRange.to}, over the index \`${catalog.index}\`.`,
+    `Kibana is at ${kibanaUrl}. Discover is already open in browser page ${pageId} (use it as pageId) ` +
+      `in an ES|QL tab on the fixture time range ${catalog.timeRange.from} to ${catalog.timeRange.to}, ` +
+      `over the index \`${catalog.index}\`.`,
     'The fixture query catalog (ID, description, ES|QL):',
     ...catalog.queries.map((q) => `- ${q.id}: ${q.description} — ${q.esql}`),
     'Use the tools available to you to complete the task. When you are done, reply with a short plain-text answer and no further tool calls.',

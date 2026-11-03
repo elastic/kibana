@@ -18,10 +18,10 @@ import {
   type BoundInferenceClient,
   type Message,
   type ToolDefinition,
-  type ToolSchema,
 } from '@kbn/inference-common';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { McpSession } from './mcp_session';
+import { toToolSchema } from './tool_schema';
 
 export interface LoopToolCall {
   name: string;
@@ -46,8 +46,7 @@ const toDefinitions = (tools: Tool[]): Record<string, ToolDefinition> =>
       tool.name,
       {
         description: tool.description ?? tool.name,
-        // MCP tools advertise JSON Schema; the inference tool schema is a compatible subset.
-        schema: tool.inputSchema as unknown as ToolSchema,
+        schema: toToolSchema(tool.inputSchema),
       },
     ])
   );

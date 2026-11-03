@@ -8,6 +8,7 @@
  */
 
 import { evaluate, type Evaluator } from '@kbn/evals';
+import { tags } from '@kbn/scout';
 import { runAgentLoop } from '../src/agent_loop';
 import { startDryRun, type DryRun } from '../src/dry_run';
 import { openFreshDiscover, readPageState } from '../src/discover_page';
@@ -63,14 +64,13 @@ const evaluators: Evaluator[] = [
   },
 ];
 
-evaluate.describe('WebMCP Discover tools: A/B, protocol v1', () => {
+evaluate.describe('WebMCP Discover tools: A/B, protocol v1', { tag: tags.stateful.classic }, () => {
   evaluate(
     'browser tools alone (A) vs browser tools plus the two WebMCP tools (B)',
     async ({ executorClient, inferenceClient, esClient, kbnClient, config, log, repetitions }) => {
       const catalog = loadCatalog();
       const kibanaUrl = config.hosts.kibana;
       const auth = { username: config.auth.username, password: config.auth.password };
-      const system = systemPrompt(catalog, kibanaUrl);
       const mcp = await new McpSession().start();
       log.info(`chrome-devtools-mcp ready; repetitions=${repetitions}; budget=${TASK_BUDGET_MS}ms`);
 
@@ -119,7 +119,7 @@ evaluate.describe('WebMCP Discover tools: A/B, protocol v1', () => {
                 inferenceClient: model,
                 mcp,
                 tools: mcp.listTools(arm),
-                system,
+                system: systemPrompt(catalog, kibanaUrl, pageId),
                 prompt,
                 budgetMs: TASK_BUDGET_MS,
                 maxTurns: MAX_TURNS,

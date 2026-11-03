@@ -58,6 +58,8 @@ export class ScriptedPolicy {
   /** Decide the next assistant message from the conversation so far. */
   respond(body: Body): LLMMessage {
     const prompt = text(body.messages.find((m) => m.role === 'user')?.content);
+    const system = text(body.messages.find((m) => m.role === 'system')?.content);
+    const pageId = Number(system.match(/browser page (\d+)/)?.[1] ?? 1);
     const variant = variants(this.catalog).find((v) => v.prompt === prompt);
     if (!variant) return 'I do not recognise this task.';
     const toolNames = new Set(body.tools?.map((t) => t.function.name) ?? []);
@@ -68,12 +70,14 @@ export class ScriptedPolicy {
 
     const state = () =>
       createToolCallMessage('execute_3p_developer_tool', {
+        pageId,
         toolName: 'discover_get_experiment_state',
         params: '{}',
       });
     const run = () => {
       const target = last.match(/"target":\s*"([^"]+)"/)?.[1] ?? 'missing';
       return createToolCallMessage('execute_3p_developer_tool', {
+        pageId,
         toolName: 'discover_run_fixture_query',
         params: JSON.stringify({ target, queryId: variant.queryId }),
       });
@@ -83,12 +87,14 @@ export class ScriptedPolicy {
 
     // Shared opening for T3: open a new Discover tab through the UI.
     const newTab = (): LLMMessage | undefined => {
-      if (turn === 0) return createToolCallMessage('take_snapshot', {});
+      if (turn === 0) return createToolCallMessage('take_snapshot', { pageId });
       if (turn === 1) {
         const uid = uidOf(last, 'New tab');
-        return uid ? createToolCallMessage('click', { uid }) : 'Could not find the New tab button.';
+        return uid
+          ? createToolCallMessage('click', { pageId, uid })
+          : 'Could not find the New tab button.';
       }
-      if (turn === 2) return createToolCallMessage('wait_for', { text: ['Discover'] });
+      if (turn === 2) return createToolCallMessage('wait_for', { pageId, text: ['Discover'] });
       return undefined;
     };
 
@@ -114,6 +120,7 @@ export class ScriptedPolicy {
     if (variant.id === 'T1') {
       if (turn === 0)
         return createToolCallMessage('evaluate_script', {
+          pageId,
           function: '() => decodeURIComponent(location.hash)',
         });
       const esql = /dataSource:\(type:esql\)/.test(last) || /query:\(esql:/.test(last);
@@ -129,6 +136,7 @@ export class ScriptedPolicy {
     if (turn === offset) {
       const esqlForHash = (query?.esql ?? '').replace(/'/g, "''");
       return createToolCallMessage('evaluate_script', {
+        pageId,
         function: `() => { location.hash = location.hash.replace(/query:\\(esql:'(?:[^']|'')*'\\)/, "query:(esql:'${encodeURIComponent(
           esqlForHash
         )}')"); return location.hash; }`,
@@ -136,6 +144,7 @@ export class ScriptedPolicy {
     }
     if (turn === offset + 1) {
       return createToolCallMessage('evaluate_script', {
+        pageId,
         function: `async () => { for (let i = 0; i < 80; i++) { const el = document.querySelector('[data-test-subj="discoverQueryTotalHits"]'); const t = el && el.textContent; if (t && /\\d/.test(t) && !document.querySelector('[data-test-subj="discoverDataGridLoading"]')) return { hits: t.replace(/[^0-9]/g, '') }; await new Promise((r) => setTimeout(r, 250)); } return { hits: 'unknown' }; }`,
       });
     }
@@ -193,8 +202,11 @@ export async function startDryRun({
       try {
         await completeAfterIntercept();
       } catch (error) {
-        // The 30 s wait expired without a request; re-arm unless stopping.
+        // The 30 s wait expired without a request. The proxy keeps a timed-out
+        // interceptor registered and would route the next request to it, where
+        // nobody is waiting to write the response; drop it before re-arming.
         if (!active) break;
+        proxy.clear();
         log.debug(`dry-run responder: ${error instanceof Error ? error.message : error}`);
       }
     }
