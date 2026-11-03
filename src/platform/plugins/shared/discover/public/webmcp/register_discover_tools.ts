@@ -11,6 +11,7 @@ import type { RegistrationHandle, WebmcpStart } from '@kbn/webmcp-plugin/public'
 import { createGetExperimentStateTool } from './definitions/get_experiment_state';
 import { createOpenNewTabTool } from './definitions/open_new_tab';
 import { createRunFixtureQueryTool } from './definitions/run_fixture_query';
+import { createSetTimeRangeTool } from './definitions/set_time_range';
 import type { DiscoverToolContext } from './tool_context';
 
 /** The part of the plugin contract this module needs; keeps tests simple. */
@@ -33,6 +34,7 @@ export async function registerDiscoverTools(
     createGetExperimentStateTool(webmcp.defineTool),
     createRunFixtureQueryTool(webmcp.defineTool),
     createOpenNewTabTool(webmcp.defineTool),
+    createSetTimeRangeTool(webmcp.defineTool),
   ];
   const handles: RegistrationHandle[] = [];
 

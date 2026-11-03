@@ -20,6 +20,7 @@ const makeCtx = (snapshot?: DiscoverToolSnapshot): DiscoverToolContext => ({
   data: () => undefined,
   runEsql: () => {},
   openEsqlTab: () => {},
+  setTimeRange: () => {},
 });
 
 const esqlTab: DiscoverToolSnapshot = {
@@ -43,7 +44,7 @@ describe('discover_get_experiment_state', () => {
     });
   });
 
-  it('returns the allowlisted summary and never the query text', async () => {
+  it('returns the allowlisted summary including the query text', async () => {
     const result = await executeDefinition(tool, makeCtx(esqlTab), {}, { callId: 'c' });
     expect(result).toEqual({
       ok: true,
@@ -51,11 +52,11 @@ describe('discover_get_experiment_state', () => {
       data: {
         target: expect.stringMatching(/^tab-1\./),
         mode: 'esql',
+        query: 'FROM logs-secret | LIMIT 10',
         timeRange: { from: 'now-15m', to: 'now' },
         fetchStatus: 'complete',
       },
     });
-    expect(JSON.stringify(result)).not.toContain('secret');
   });
 
   it('omits the time range when the tab has none and reports dataView mode', async () => {

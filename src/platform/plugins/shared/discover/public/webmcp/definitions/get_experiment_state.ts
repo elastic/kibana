@@ -10,7 +10,7 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { WebmcpStart } from '@kbn/webmcp-plugin/public';
 import { FetchStatus } from '../../application/types';
-import { encodeTarget, modeOf, type DiscoverToolContext } from '../tool_context';
+import { encodeTarget, modeOf, queryText, type DiscoverToolContext } from '../tool_context';
 
 const input = lazySchema(() => z.object({}).strict());
 
@@ -20,6 +20,8 @@ const output = lazySchema(() =>
       /** Present this back to tools that change state; opaque. */
       target: z.string(),
       mode: z.enum(['esql', 'dataView']),
+      /** The tab's current query text (ES|QL, or the KQL/Lucene text in dataView mode). */
+      query: z.string(),
       timeRange: z.object({ from: z.string(), to: z.string() }).strict().optional(),
       fetchStatus: z.enum(FetchStatus),
     })
@@ -31,16 +33,17 @@ export type GetExperimentStateOutput = z.infer<typeof output>;
 
 /**
  * `discover_get_experiment_state` (PRD, pilot scope): an allowlisted summary
- * of the active tab plus the target token. No document contents, raw query
- * text, or URLs.
+ * of the active tab plus the target token: mode, the current query text, the
+ * time range and fetch status. No document contents or URLs. The query text
+ * is included at the owner's request (the pilot runs on synthetic data).
  */
 export const createGetExperimentStateTool = (defineTool: WebmcpStart['defineTool']) =>
   defineTool<DiscoverToolContext, GetExperimentStateInput, GetExperimentStateOutput>({
     name: 'discover_get_experiment_state',
     description:
-      'Read the active Discover tab: query mode (esql or dataView), the fixed time range, ' +
-      'the fetch status of the current query, and an opaque target token to pass to tools ' +
-      'that change state. Takes no input. Returns no documents or query text.',
+      'Read the active Discover tab: query mode (esql or dataView), the current query text, ' +
+      'the time range, the fetch status of the current query, and an opaque target token to ' +
+      'pass to tools that change state. Takes no input. Returns no documents.',
     input,
     output,
     annotations: { readOnlyHint: true },
@@ -63,6 +66,7 @@ export const createGetExperimentStateTool = (defineTool: WebmcpStart['defineTool
         data: {
           target: encodeTarget(snapshot),
           mode: modeOf(snapshot.query),
+          query: queryText(snapshot.query),
           ...(snapshot.timeRange
             ? { timeRange: { from: snapshot.timeRange.from, to: snapshot.timeRange.to } }
             : {}),

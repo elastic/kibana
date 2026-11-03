@@ -35,7 +35,7 @@ import type { DiscoverToolSnapshot } from '../../../../webmcp/tool_context';
  * `webmcp` itself is a devOnly plugin and is undefined outside dev mode.
  */
 export const useDiscoverWebmcpTools = () => {
-  const { webmcp } = useDiscoverServices();
+  const { webmcp, timefilter } = useDiscoverServices();
   const dispatch = useInternalStateDispatch();
   const getState = useInternalStateGetState();
   const runtimeStateManager = useRuntimeStateManager();
@@ -77,16 +77,19 @@ export const useDiscoverWebmcpTools = () => {
       );
     };
 
+    // The time picker's path: the time filter service emits a fetch, Discover follows it.
+    const setTimeRange = (timeRange: TimeRange) => timefilter.setTime(timeRange);
+
     import('../../../../webmcp/register_discover_tools').then(({ registerDiscoverTools }) => {
       if (!registration.signal.aborted) {
         registerDiscoverTools(
           webmcp,
-          { snapshot, data, runEsql, openEsqlTab },
+          { snapshot, data, runEsql, openEsqlTab, setTimeRange },
           registration.signal
         );
       }
     });
 
     return () => registration.abort();
-  }, [webmcp, dispatch, getState, runtimeStateManager]);
+  }, [webmcp, timefilter, dispatch, getState, runtimeStateManager]);
 };

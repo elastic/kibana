@@ -32,6 +32,7 @@ const makeFakeTab = ({
     snapshot: () => snapshot,
     data: () => undefined,
     runEsql: () => {},
+    setTimeRange: () => {},
     openEsqlTab: (esql, timeRange) => {
       opened.push({ esql, timeRange });
       if (!switches) return;

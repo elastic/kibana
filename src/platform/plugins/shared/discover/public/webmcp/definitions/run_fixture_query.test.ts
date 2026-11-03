@@ -49,6 +49,7 @@ const makeFakeTab = (
     snapshot: () => snapshot,
     data: () => data,
     openEsqlTab: () => {},
+    setTimeRange: () => {},
     runEsql: (esql) => {
       runs.push(esql);
       snapshot.query = { esql };

@@ -14,15 +14,14 @@ import type {
   ToolOutcome,
   WebmcpStart,
 } from '@kbn/webmcp-plugin/public';
-import { FetchStatus } from '../../application/types';
 import { FIXTURE_QUERIES, FIXTURE_QUERY_IDS, FIXTURE_TIME_RANGE } from '../fixture_catalog';
 import {
-  encodeTarget,
-  modeOf,
-  targetMatches,
-  type DiscoverToolContext,
-  type DiscoverToolData,
-} from '../tool_context';
+  awaitTerminal,
+  captureController,
+  releaseTab,
+  tryAcquireTab,
+} from '../request_correlation';
+import { encodeTarget, modeOf, targetMatches, type DiscoverToolContext } from '../tool_context';
 
 const input = lazySchema(() =>
   z
@@ -50,85 +49,6 @@ const output = lazySchema(() =>
 
 export type RunFixtureQueryInput = z.infer<typeof input>;
 export type RunFixtureQueryOutput = z.infer<typeof output>;
-
-/** One query invocation at a time per tab (PRD limits), keyed by the tab's container. */
-const inFlight = new WeakSet<DiscoverToolData>();
-
-const POLL_MS = 25;
-const REPLACEMENT_GRACE_MS = 50;
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true }
-    );
-  });
-
-/**
- * Wait for the fetch started by `runEsql` to get its own AbortController.
- * The container creates it asynchronously after dispatch (measured, G0), so
- * "changed from the pre-dispatch value" is the only reliable signal.
- */
-const captureController = async (
-  data: DiscoverToolData,
-  before: AbortController | undefined,
-  signal: AbortSignal
-): Promise<AbortController | undefined> => {
-  while (!signal.aborted) {
-    const current = data.getAbortController();
-    if (current && current !== before) return current;
-    await sleep(POLL_MS, signal);
-  }
-  return undefined;
-};
-
-type Terminal = 'complete' | 'error' | 'superseded' | 'aborted' | 'signal';
-
-/**
- * Wait for the captured request's terminal state. A completion counts only
- * while the captured controller is still the live, unaborted one (R5): a
- * superseded request's completion also drives `main$` to COMPLETE.
- */
-const awaitTerminal = (
-  data: DiscoverToolData,
-  controller: AbortController,
-  signal: AbortSignal
-): Promise<Terminal> =>
-  new Promise((resolve) => {
-    let settled = false;
-    const finish = (terminal: Terminal) => {
-      if (settled) return;
-      settled = true;
-      subscription.unsubscribe();
-      signal.removeEventListener('abort', onSignal);
-      controller.signal.removeEventListener('abort', onControllerAbort);
-      resolve(terminal);
-    };
-    const onSignal = () => finish('signal');
-    // On abort, give the container a moment to install a replacement controller
-    // before deciding between "superseded by another query" and "cancelled".
-    const onControllerAbort = () => {
-      setTimeout(
-        () => finish(data.getAbortController() === controller ? 'aborted' : 'superseded'),
-        REPLACEMENT_GRACE_MS
-      );
-    };
-    signal.addEventListener('abort', onSignal, { once: true });
-    controller.signal.addEventListener('abort', onControllerAbort, { once: true });
-    const subscription = data.data$.main$.subscribe(({ fetchStatus }) => {
-      if (data.getAbortController() !== controller) return finish('superseded');
-      if (controller.signal.aborted) return finish('aborted');
-      if (fetchStatus === FetchStatus.ERROR) return finish('error');
-      if (fetchStatus === FetchStatus.COMPLETE) return finish('complete');
-    });
-    if (signal.aborted) finish('signal');
-  });
 
 const fail = (
   code: ToolErrorCode,
@@ -195,7 +115,7 @@ export const createRunFixtureQueryTool = (defineTool: WebmcpStart['defineTool'])
           `Set the time range to ${FIXTURE_TIME_RANGE.from} – ${FIXTURE_TIME_RANGE.to}, then read the state again.`
         );
       }
-      if (inFlight.has(data)) {
+      if (!tryAcquireTab(data)) {
         return fail(
           'busy',
           'none',
@@ -204,7 +124,6 @@ export const createRunFixtureQueryTool = (defineTool: WebmcpStart['defineTool'])
         );
       }
 
-      inFlight.add(data);
       try {
         const before = data.getAbortController();
         ctx.runEsql(FIXTURE_QUERIES[queryId].esql);
@@ -264,7 +183,7 @@ export const createRunFixtureQueryTool = (defineTool: WebmcpStart['defineTool'])
             );
         }
       } finally {
-        inFlight.delete(data);
+        releaseTab(data);
       }
     },
     examples: [

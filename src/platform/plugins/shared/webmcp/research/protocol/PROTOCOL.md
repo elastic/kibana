@@ -57,11 +57,13 @@ B passes if: at least 14/15 correct; no fewer correct completions and no more hu
 
 ---
 
-# v2 draft (not frozen): a third tool in arm B
+# v2 draft (not frozen): more tools in arm B
 
 After the first dry run, `discover_open_new_tab` was added so that arm B opens a fresh ES|QL tab
-on the fixture range with one call instead of `take_snapshot` + `click`. Arm B's tool set is
-therefore the three Discover tools; arm A and the variants are unchanged. Everything else in v1
+on the fixture range with one call instead of `take_snapshot` + `click`; `discover_set_time_range`
+was added so an agent can reach the fixture range without driving the time picker; and
+`discover_get_experiment_state` now returns the current query text. Arm B's tool set is therefore
+the four Discover tools; arm A and the variants are unchanged. Everything else in v1
 stands. Freezing v2 requires: a fresh dry run with the new tool (done, see
 `../p2/dry_run/`), the PRD pilot-scope table updated (done), and no further tool changes before
 the scored runs. Results under v1 (dry runs only) are retained but not comparable to v2 runs.

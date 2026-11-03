@@ -304,6 +304,23 @@ Limitations/deviations and next action: scripted timings are not evidence for H1
 ```
 
 ```text
+Gate/check and protocol version: P1 additions — discover_set_time_range and query text in discover_get_experiment_state (protocol v2 draft)
+Status: implemented; unit checks pass (76 Discover webmcp tests); native check and dry run 6/6; v2 not yet frozen
+Date, operator, reviewer disposition: Nov 3, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; both changes requested by Eyo; slice 4 merged into the branch first (88adb2c13ab4)
+Kibana commit + local diff/artifact: branch feat/webmcp-plugin; discover/public/webmcp/definitions/set_time_range.ts, request_correlation.ts (shared R5 helpers and the per-tab lock), get_experiment_state.ts (query field), tool_context.ts (setTimeRange), the headless hook (timefilter.setTime)
+Node, Chrome, MCP version/commit: Node v24.22.1; Scout stateful/classic with evals_tracing; chrome-devtools-mcp 1.12.0 (session server for the native check)
+Configuration and exact reproduction commands:
+  node scripts/jest src/platform/plugins/shared/discover/public/webmcp
+  node scripts/type_check --project src/platform/plugins/shared/discover/tsconfig.json
+  native: execute_3p_developer_tool discover_set_time_range {target, from: 2026-01-01T00:00:00.000Z, to: 2026-01-01T12:00:00.000Z}
+  WEBMCP_DRY_RUN=1 … node scripts/evals run --suite webmcp --judge webmcp-dry-run --model webmcp-dry-run --repetitions 1
+Expected outcome: the time filter changes the way the time picker does, Discover's own refetch is followed to its end, the tab's URL shows the new range; a bad expression is rejected by the schema; the state tool reports the current query text
+Actual outcome: native: new target returned with fetchStatus complete and the page URL shows the requested range; "last week" rejected at the MCP server by the advertised pattern; state tool returns query "FROM webmcp_fixture". Dry run 6/6 (policy unchanged; the new tool is available to arm B but no variant needs it). All four tools registered ~1.4 s after mount on the Scout page.
+Artifact paths: research/p2/dry_run/ (summaries), evals UI experiment b06e37ec-65a7-5087-84a5-f59bbb603e77 on the Scout Kibana
+Limitations/deviations and next action: the query text in the state tool reverses the PRD's earlier "no raw query text" wording, justified by synthetic data only (PRD updated); the time-range tool follows Discover's refetch rather than starting its own, so it shares the per-tab lock with the query tool; freeze v2 before scored runs.
+```
+
+```text
 Gate/check and protocol version: P1 slice 4 (production guardrails, V2), protocol v1
 Status: pass for V2's bundle and production-runtime layers; blocked for the full-archive layer (not run)
 Date, operator, reviewer disposition: Nov 3, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; review pending

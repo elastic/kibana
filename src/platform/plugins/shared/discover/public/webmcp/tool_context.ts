@@ -43,6 +43,8 @@ export interface DiscoverToolContext {
    * the active one.
    */
   openEsqlTab: (esql: string, timeRange: TimeRange) => void;
+  /** Set the time filter, the way the time picker's update does; Discover refetches on its own. */
+  setTimeRange: (timeRange: TimeRange) => void;
 }
 
 export type DiscoverMode = 'esql' | 'dataView';
@@ -50,7 +52,7 @@ export type DiscoverMode = 'esql' | 'dataView';
 export const modeOf = (query: DiscoverToolSnapshot['query']): DiscoverMode =>
   isOfAggregateQueryType(query) ? 'esql' : 'dataView';
 
-const queryText = (query: DiscoverToolSnapshot['query']): string => {
+export const queryText = (query: DiscoverToolSnapshot['query']): string => {
   if (query === undefined) return '';
   if (isOfAggregateQueryType(query)) return query.esql;
   return typeof query.query === 'string' ? query.query : '';
