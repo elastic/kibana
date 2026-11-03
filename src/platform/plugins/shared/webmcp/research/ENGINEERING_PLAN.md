@@ -121,13 +121,13 @@ These are planned acceptance checks, not results. Prefer focused unit tests for 
 
 | Check | PRD requirements | Cases and required evidence | Gate | Status |
 | --- | --- | --- | --- | --- |
-| V1 Native path | R1 | Pinned environment/configuration; discover exact tool schemas and invoke both tools through the correct MCP category; capture transport and application results. Repeat after P1, not only the throwaway spike. | G0/G1 | P0 synthetic path passed; pilot not run |
+| V1 Native path | R1 | Pinned environment/configuration; discover exact tool schemas and invoke both tools through the correct MCP category; capture transport and application results. Repeat after P1, not only the throwaway spike. | G0/G1 | P0 synthetic path passed; **P1 state tool passed natively** through the session's chrome-devtools MCP ([P1 results](./p1/RESULTS.md)); query tool not run |
 | V2 Activation and production boundary | R2 | Dev+opt-in registers; dev without opt-in, unsupported API, and plugin-absent paths register nothing and attach no pilot listeners. Per packaging layer: `webmcp` absent from the distributable's plugin list and from `node_modules`; Discover's built bundle contains no marker from `discover/public/webmcp/` and emits no chunk for it; a production-built artifact with opt-in forced on shows no tools in either MCP category and no proposed globals; the optimizer integration test and lint restriction are present. | G1 | not run; stripping mechanism measured on a fixture only |
-| V3 Validation | R3 | Unknown keys/IDs, oversized payload, malformed token, wrong types, and schema-conversion incompatibility; assert no dispatch/fetch. Verify advertised schema and runtime validation agree. | G1 | not run |
+| V3 Validation | R3 | Unknown keys/IDs, oversized payload, malformed token, wrong types, and schema-conversion incompatibility; assert no dispatch/fetch. Verify advertised schema and runtime validation agree. Note: on the third-party MCP route the server validates `params` against the advertised schema with ajv before calling the page, so the advertised schema is the enforcement there. | G1 | unknown-key rejection observed at the MCP server for the state tool; rest not run |
 | V4 Target identity | R4 | Switch tabs/change revision between discovery and invocation; close target or depart app during execution; no changes reach a replacement tab. | G1 | not run |
 | V5 Completion | R5 | Slow success, empty success, query error, and unrelated/stale completion. Assert terminal state belongs to the call; compare UI/Discover state independently of returned success. | G1 | not run |
 | V6 Cancellation and limits | R6 | Pre-abort, abort before/after dispatch, deadline, overlapping invocation, unconfirmed cancellation, and late completion. Verify effect classification, no retry, observer cleanup, and quarantine/reset behavior. | G1 | P0 transport propagation failed; pilot checks not run |
-| V7 Registration lifecycle | R7 | StrictMode, delayed registration after disposal, partial batch failure, duplicate names, old-generation cleanup, unmount/remount, and hot reload. No leaked or incorrectly removed tools. | G1 | not run |
+| V7 Registration lifecycle | R7 | StrictMode, delayed registration after disposal, duplicate names, older-registration cleanup, unmount/remount, and hot reload. No leaked or incorrectly removed tools. | G1 | unmount/remount and same-document query change observed natively; unit cases pass with the fake adapter; StrictMode and hot reload not run |
 | V8 Output/privacy | R8 | Only declared JSON fields; synthetic sensitive markers absent from outputs/errors; byte caps on multibyte data; no raw backend error or URL; serialization failure after effect is not reported as effect-free. | G1 | not run |
 | V9 Comparative tasks | R9 | Frozen manifest; 15 runs/arm; all raw results, resets, failures, independent oracle outcomes, elapsed time, intervention counts, and per-variant aggregates. Apply the PRD rule unchanged. | G2 | not run |
 | V10 Evidence and decision | R10 | Reproduction commands, revisions/diffs, artifact locations, deviations, engineering effort, reviewer disposition, and signed/dated decision. Attribute documentation claims separately from measurements. | G0/G1/G2 | P0 record added; human review and later decisions pending |
@@ -186,7 +186,7 @@ Limitations/deviations and next action:
 | Gate | Required record | Current status |
 | --- | --- | --- |
 | G0 | Native spike, frozen protocol/catalog/contracts/limits | blocked; native connectivity passed, packaging decided, cancellation/correlation/protocol unresolved |
-| G1 | Final P1 revision with V1–V8, V11, and review disposition | not run |
+| G1 | Final P1 revision with V1–V8, V11, and review disposition | in progress; V1 passed for the state tool, V3/V7 partially observed, V2/V4/V6/V8 not run |
 | G2 | V9/V10, raw comparative results, separate H1/H2 decisions | not run |
 
 Runtime results are in [P0 evidence](./p0/RESULTS.md). The next work is to resolve the listed G0 blockers on the user-provided instance. No full G0 pass is claimed.
@@ -225,4 +225,17 @@ Expected outcome: `webmcp` reaches Discover as an optional start dep through Dis
 Actual outcome: Jest 3 suites / 21 tests pass (conformance preset on the real definition, target-token properties, registration through the real registry with the fake adapter); tsc exit 0 for the Discover project; eslint clean; plugin_check shows webmcp as a matching optional dependency.
 Artifact paths: src/platform/plugins/shared/discover/public/webmcp/{tool_context,register_discover_tools}.ts, definitions/get_experiment_state.ts, *.test.ts; application/main/components/single_tab_view/use_discover_webmcp_tools.ts
 Limitations/deviations and next action: the hook itself has no unit test (it only wires hooks to refs; covered by tier 3 later); the target token is produced but nothing validates it yet (slice 3); the state tool reports any tab's state rather than refusing outside an "experiment tab" (PRD wording to reconcile: a reader that refuses to say the mode is not useful to an agent trying to reach the right state); no lint restriction yet on value imports of the plugin (slice 4); native round-trip not run.
+```
+
+```text
+Gate/check and protocol version: V1 native round-trip, P1 state tool
+Status: pass for discover_get_experiment_state; V2/V4/V6 not run
+Date, operator, reviewer disposition: Nov 3, 2026; Claude (Fable 5.1) through the session's chrome-devtools MCP, with Eyo Okon Eyo; review pending
+Kibana commit + local diff/artifact: b150456b2697 running as the user's dev server with webmcp.enabled: true; default space solution set to classic in the UI
+Node, Chrome, MCP version/commit: Node v24.22.1; Chrome 156.0.8078.76; chrome-devtools-mcp 1.12.0 with --categoryExperimentalWebmcp --categoryExperimentalThirdParty --chromeArg=--enable-features=WebMCP
+Configuration and exact reproduction commands: interactive MCP calls recorded step by step in research/p1/RESULTS.md; scripted equivalent: WEBMCP_MCP_ENTRY=<pinned entry> node src/platform/plugins/shared/webmcp/research/p1/round_trip_probe.ts (writes outside the repo)
+Expected outcome: tool registered by Discover appears only in list_3p_developer_tools; execute returns the bare envelope; invalid input rejected; target changes with the query; tool removed on app departure and restored on return
+Actual outcome: all observed as expected. Invalid input was rejected by the MCP server's ajv check against the advertised schema, not by the pipeline. Re-registration after remount took ~300 ms.
+Artifact paths: research/p1/RESULTS.md (observations), research/p1/round_trip_probe.ts
+Limitations/deviations and next action: earlier scripted runs were invalidated by HMR reloads caused by the probe logging inside the plugin directory; the probe's default output now lives in the OS temp dir. Next: V2 production checks (slice 4) and the G0 seam/cancellation work before the query tool.
 ```

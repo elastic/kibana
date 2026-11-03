@@ -1,0 +1,47 @@
+# P1 evidence: native round-trip of a Discover-registered tool
+
+Nov 3, 2026. Operator: Claude (Fable 5.1) driving the session's own chrome-devtools MCP, with Eyo Okon Eyo. Human review disposition: pending.
+
+## Finding
+
+**`discover_get_experiment_state`, registered by Discover's headless hook through the `webmcp` plugin, is discovered and executed natively through chrome-devtools-mcp.** No probe code registered anything; the MCP client was the same one a developer's agent uses. Evidence below is from one interactive session; the scripted probe (`round_trip_probe.ts`) reproduced the same observations earlier but its logs, written inside the plugin directory, triggered dev-mode HMR reloads that reset Puppeteer's per-frame tool cache mid-run (see "Probe lesson").
+
+V1 (native path) passes for the state tool. V2 (production boundary), V4 (target rejection) and V6 (cancellation) are not exercised here.
+
+## Environment
+
+| Item | Value |
+| --- | --- |
+| Kibana | dev server from branch `feat/webmcp-plugin` at b150456b2697 (`node scripts/kibana --dev --run-examples`), `webmcp.enabled: true` in `config/kibana.dev.yml`, default space with solution `classic` chosen in the UI |
+| Browser | Chrome 156.0.8078.76 launched by chrome-devtools-mcp with `--categoryExperimentalWebmcp --categoryExperimentalThirdParty --chromeArg=--enable-features=WebMCP` |
+| MCP | chrome-devtools-mcp 1.12.0, the session's configured server (no script) |
+| Plugin status | `/api/status` reported plugin `webmcp` available |
+
+## Observed sequence
+
+| Step | MCP call | Observation |
+| --- | --- | --- |
+| Support | `evaluate_script` on `/app/home` | `document.modelContext` present with `ontoolchange`, `ontoolactivated`, `ontoolcancel`, `executeTool`, `getTools`, `registerTool`; secure context |
+| Mount | `navigate_page` to `/app/discover#/?_a=(query:(esql:'ROW p1 = 1'))`, `wait_for` "Discover" | Discover mounted; URL rewritten with `_tab` and `_g` |
+| Registered by the app | `evaluate_script` polling `getTools()` | `[{ name: 'discover_get_experiment_state', annotations: { readOnlyHint: true, consequentialHint: false, untrustedContentHint: false, debugging: true } }]` |
+| Category routing | `list_3p_developer_tools` / `list_webmcp_tools` | Listed under third-party with the strict `inputSchema` (`additionalProperties: false`); absent from the regular list, as intended for `debugging: true` |
+| Execute | `execute_3p_developer_tool` `{}` | `{ ok: true, callId, data: { target: '2879cfd4-….21ob3p', mode: 'esql', timeRange: { from: 'now-15m', to: 'now' }, fetchStatus: 'complete' } }` — the bare envelope, no wrapper |
+| Invalid input | `execute_3p_developer_tool` `{"bogus":1}` | MCP server error `Invalid parameters for tool …: data should NOT have additional properties`; the page was not called |
+| Query change | in-page `location.hash` change to `ROW p1 = 2`, then execute | Same tab id, new revision: target `….1f47mgm`; tool stayed registered (no remount on a same-document change) |
+| Unmount | `navigate_page` to `/app/home`, `getTools()`, `list_3p_developer_tools` | Page list empty; MCP list empty |
+| Remount | `navigate_page` to Discover (`ROW p1 = 3`), poll `getTools()` | Tool back after ~300 ms; MCP list shows it; execute returns a new tab id and target `0d98aa63-….t5mvuf` |
+
+## Implications for the plan
+
+- **R3 on this route is enforced by the transport.** `execute_3p_developer_tool` validates `params` against the advertised `inputSchema` with ajv before invoking the page. A strict schema is therefore rejected at the MCP server and the pipeline's own `invalid_input` is unreachable through it. The advertised schema is the validation; schema parity (V3) is what matters, and the pipeline's check remains the guard for other routes.
+- **Annotation keys differ by surface, as predicted.** The page reports `readOnlyHint` etc.; the MCP listing for third-party tools prints only name, description and `inputSchema`, so annotations are not visible to the agent on this route.
+- **Registration lifetime equals the tab view's mount.** Removal on app departure and re-registration on return were both observed; a full navigation creates a new tab id. A same-document hash change does not remount and keeps the registration.
+- **Tool identity is per frame in Puppeteer.** The MCP server's view (`page.webmcp.tools()`) is populated by CDP `WebMCP.toolsAdded` and cleared when the frame's execution context is disposed. Any page reload (including dev-mode HMR) empties it until the page registers again.
+
+## Probe lesson
+
+The scripted probe wrote `results.jsonl` and `mcp.stderr.log` under this plugin's directory on every call. The dev optimizer watched those writes and pushed HMR updates ("HMR: Updated" visible in the page), destroying execution contexts between calls; symptoms were "Execution context was destroyed", "Tool … not found" right after the page reported the tool, and `DOMDebugger.getEventListeners` context errors. The probe now defaults its output to the OS temp directory; copy artifacts into the research folder only after a run.
+
+## Not run
+
+Production build inactivity (V2), stale-target rejection (V4, needs the query tool), cancellation through this route (V6), StrictMode/partial-registration cases (V7), output-limit boundaries (V8), comparative evaluation (V9).
