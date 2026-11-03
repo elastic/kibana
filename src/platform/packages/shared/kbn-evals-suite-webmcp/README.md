@@ -44,6 +44,23 @@ Scores land in the evals UI of the Scout Kibana; the protocol's own aggregates (
 median charged and successful times, per-variant table, decision-rule inputs) are printed and written
 as JSON to `$EVAL_OUTPUT_DIR` (default: the OS temp dir under `kibana-webmcp-evals/`).
 
+## Dry run without an LLM
+
+`WEBMCP_DRY_RUN=1` replaces the model with a scripted policy behind `@kbn/ftr-llm-proxy`
+(`src/dry_run.ts`): the spec starts the proxy, creates a `.gen-ai` connector pointing at it, and
+rebinds the inference client to that connector, so every other part of the pipeline (Scout boot,
+connector provisioning, the inference path, the MCP session, fixture reset, the oracle and scoring)
+runs for real. The policy plays each variant in each arm the way a competent agent would; its
+results say nothing about H1 and the run is tagged `dryRun: true` in the experiment metadata.
+
+`@kbn/evals` still needs one connector definition to build its Playwright project. A dummy
+`.gen-ai` definition that is never called is enough:
+
+```bash
+export KIBANA_TESTING_AI_CONNECTORS=$(printf '%s' '{"webmcp-dry-run":{"name":"WebMCP dry run","actionTypeId":".gen-ai","config":{"apiProvider":"OpenAI","apiUrl":"http://localhost:1","defaultModel":"gpt-4"},"secrets":{"apiKey":"dry-run"}}}' | base64)
+WEBMCP_DRY_RUN=1 WEBMCP_MCP_ENTRY=<entry> node scripts/evals start --suite webmcp --profile local --skip-init --model webmcp-dry-run --judge webmcp-dry-run --repetitions 1
+```
+
 ## Deviations from protocol v1 to note in the record
 
 - Order balancing: each dataset lists the A example before the B example; repetitions interleave

@@ -9,6 +9,7 @@
 
 import { evaluate, type Evaluator } from '@kbn/evals';
 import { runAgentLoop } from '../src/agent_loop';
+import { startDryRun, type DryRun } from '../src/dry_run';
 import { openFreshDiscover, readPageState } from '../src/discover_page';
 import { resetFixture, verifyOracle } from '../src/fixture';
 import { McpSession } from '../src/mcp_session';
@@ -65,13 +66,24 @@ const evaluators: Evaluator[] = [
 evaluate.describe('WebMCP Discover tools: A/B, protocol v1', () => {
   evaluate(
     'browser tools alone (A) vs browser tools plus the two WebMCP tools (B)',
-    async ({ executorClient, inferenceClient, esClient, config, log, repetitions }) => {
+    async ({ executorClient, inferenceClient, esClient, kbnClient, config, log, repetitions }) => {
       const catalog = loadCatalog();
       const kibanaUrl = config.hosts.kibana;
       const auth = { username: config.auth.username, password: config.auth.password };
       const system = systemPrompt(catalog, kibanaUrl);
       const mcp = await new McpSession().start();
       log.info(`chrome-devtools-mcp ready; repetitions=${repetitions}; budget=${TASK_BUDGET_MS}ms`);
+
+      // WEBMCP_DRY_RUN=1: a scripted model behind the FTR LLM proxy stands in for the
+      // connector, so the pipeline can be exercised without an LLM. Never for scored runs.
+      let dryRun: DryRun | undefined;
+      const model =
+        process.env.WEBMCP_DRY_RUN === '1'
+          ? inferenceClient.bindTo({
+              connectorId: (dryRun = await startDryRun({ log, kbnClient, catalog })).connectorId,
+            })
+          : inferenceClient;
+      if (dryRun) log.warning('DRY RUN: scripted policy, results are not evidence for H1');
 
       try {
         await resetFixture(esClient, catalog);
@@ -92,14 +104,19 @@ evaluate.describe('WebMCP Discover tools: A/B, protocol v1', () => {
             name: `webmcp-ab-v${catalog.version}`,
             datasets,
             concurrency: 1,
-            metadata: { protocol: catalog.version, budgetMs: TASK_BUDGET_MS, maxTurns: MAX_TURNS },
+            metadata: {
+              protocol: catalog.version,
+              budgetMs: TASK_BUDGET_MS,
+              maxTurns: MAX_TURNS,
+              dryRun: Boolean(dryRun),
+            },
             task: async (example) => {
               const { arm, variant: variantId, prompt } = example.input as AbInput;
               const variant = variants(catalog).find((v) => v.id === variantId)!;
               await resetFixture(esClient, catalog);
               const { pageId, start } = await openFreshDiscover(mcp, kibanaUrl, auth, catalog);
               const loop = await runAgentLoop({
-                inferenceClient,
+                inferenceClient: model,
                 mcp,
                 tools: mcp.listTools(arm),
                 system,
@@ -150,6 +167,7 @@ evaluate.describe('WebMCP Discover tools: A/B, protocol v1', () => {
         const path = writeSummary(summary);
         log.info(`\n${formatSummary(summary)}\nsummary written to ${path}`);
       } finally {
+        await dryRun?.stop();
         await mcp.close();
       }
     }

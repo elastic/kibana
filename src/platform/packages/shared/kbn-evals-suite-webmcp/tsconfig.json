@@ -10,6 +10,9 @@
     "@kbn/evals",
     "@kbn/scout",
     "@kbn/inference-common",
-    "@kbn/repo-info"
+    "@kbn/repo-info",
+    "@kbn/ftr-llm-proxy",
+    "@kbn/tooling-log",
+    "@kbn/kbn-client"
   ]
 }
