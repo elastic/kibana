@@ -17,27 +17,32 @@ the full five-minute budget in the all-run timing.
 `@kbn/evals` provides the executor, repetitions, score storage and `compare`; it has no agent loop
 and no MCP support, so this suite owns both (`src/agent_loop.ts`, `src/mcp_session.ts`).
 
-## Prerequisites
+## Running
 
-1. A Kibana in **dev mode** with `webmcp.enabled: true` and the two Discover tools registering
-   (dist builds strip them). The default space must have a solution set.
-2. An LLM connector that `@kbn/evals` can use (a preconfigured `.inference` connector in
-   `config/kibana.dev.yml`, or EIS via `node scripts/evals init`), and `EVAL_CONNECTOR_ID` set to
-   a connector id for the judge (no LLM judge is used here, but the config requires it).
-3. The pinned chrome-devtools-mcp with WebMCP support: `WEBMCP_MCP_ENTRY=<path to chrome-devtools-mcp.js>`
-   (1.12.0 was validated), Chrome 156+. Optional: `WEBMCP_CHROME=<executable>`, `WEBMCP_HEADLESS=1`.
-4. To target an already running Kibana instead of a Scout-started one, write
-   `.scout/servers/local.json` with its hosts and basic-auth credentials (see the `@kbn/evals` README).
+The suite is registered in `.buildkite/pipelines/evals/evals.suites.json` as `webmcp` with the
+Scout config set `evals_webmcp`, which extends `evals_tracing` (evals plugin, tracing) and boots
+Kibana with `webmcp.enabled: true`. Scout starts Kibana from source with `--dev`, so the `devOnly`
+plugin is discovered and Discover's guarded tool module is in the bundle; a dist build would strip
+both, by design.
 
-## Run
+1. Put an LLM connector in `config/kibana.dev.yml` (Scout does not read that file for Kibana config,
+   but `@kbn/evals` reads its `xpack.actions.preconfigured` block to provision connectors on the
+   Scout-started Kibana), or use EIS via `node scripts/evals init`. A preconfigured `.inference`
+   connector example is in the `@kbn/evals` README.
+2. Point the suite at the pinned chrome-devtools-mcp: `WEBMCP_MCP_ENTRY=<path to chrome-devtools-mcp.js>`
+   (1.12.0 validated; needs Chrome 156+). Optional: `WEBMCP_CHROME=<executable>`, `WEBMCP_HEADLESS=1`.
+3. Start everything through the standard CLI, which boots the EDOT collector and Scout with the
+   config set, then runs Playwright:
 
 ```bash
-EVAL_CONNECTOR_ID=<judge> WEBMCP_MCP_ENTRY=<entry> node scripts/playwright test --config src/platform/packages/shared/kbn-evals-suite-webmcp/playwright.config.ts --repetitions 5
+WEBMCP_MCP_ENTRY=<entry> node scripts/evals start --suite webmcp --model <connector-id> --judge <connector-id> --repetitions 5
 ```
 
-Scores land in the evals UI; the protocol's own aggregates (per-arm correctness, median charged
-and successful times, per-variant table, decision-rule inputs) are printed and written as JSON to
-`$EVAL_OUTPUT_DIR` (default: the OS temp dir under `kibana-webmcp-evals/`).
+`node scripts/evals run --suite webmcp` re-runs Playwright against servers that are already up.
+
+Scores land in the evals UI of the Scout Kibana; the protocol's own aggregates (per-arm correctness,
+median charged and successful times, per-variant table, decision-rule inputs) are printed and written
+as JSON to `$EVAL_OUTPUT_DIR` (default: the OS temp dir under `kibana-webmcp-evals/`).
 
 ## Deviations from protocol v1 to note in the record
 

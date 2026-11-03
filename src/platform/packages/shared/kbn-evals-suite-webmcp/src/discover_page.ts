@@ -32,25 +32,36 @@ export const discoverUrl = (kibanaUrl: string, catalog: Catalog) =>
   `${kibanaUrl.replace(/\/$/, '')}/app/discover#/?_a=(query:(esql:'FROM%20${catalog.index}'))` +
   `&_g=(time:(from:'${catalog.timeRange.from}',to:'${catalog.timeRange.to}'))`;
 
+/**
+ * Basic login through the page. Scout's stateful config names its basic
+ * provider `cloud-basic`; a plain dev server names it `basic`. Try both.
+ */
 export async function login(
   mcp: McpSession,
   pageId: number,
   auth: { username: string; password: string }
 ) {
-  const status = await mcp.evaluate<number>(
+  const statuses = await mcp.evaluate<number[]>(
     pageId,
     `async () => {
-      const response = await fetch('/internal/security/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'kbn-xsrf': 'evals', 'x-elastic-internal-origin': 'Kibana' },
-        body: JSON.stringify({ providerType: 'basic', providerName: 'basic', currentURL: location.href, params: ${JSON.stringify(
-          auth
-        )} }),
-      });
-      return response.status;
+      const statuses = [];
+      for (const providerName of ['cloud-basic', 'basic']) {
+        const response = await fetch('/internal/security/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'kbn-xsrf': 'evals', 'x-elastic-internal-origin': 'Kibana' },
+          body: JSON.stringify({ providerType: 'basic', providerName, currentURL: location.href, params: ${JSON.stringify(
+            auth
+          )} }),
+        });
+        statuses.push(response.status);
+        if (response.ok) break;
+      }
+      return statuses;
     }`
   );
-  if (status !== 200 && status !== 204) throw new Error(`login returned ${status}`);
+  if (!statuses.some((status) => status === 200 || status === 204)) {
+    throw new Error(`login failed: ${statuses.join(', ')}`);
+  }
 }
 
 /** Close everything but one page, log in, open a fresh ES|QL Discover tab on the fixture range. */
