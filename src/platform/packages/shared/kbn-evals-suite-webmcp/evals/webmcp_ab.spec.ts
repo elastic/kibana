@@ -1,0 +1,157 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { evaluate, type Evaluator } from '@kbn/evals';
+import { runAgentLoop } from '../src/agent_loop';
+import { openFreshDiscover, readPageState } from '../src/discover_page';
+import { resetFixture, verifyOracle } from '../src/fixture';
+import { McpSession } from '../src/mcp_session';
+import { judge } from '../src/oracle';
+import {
+  MAX_TURNS,
+  TASK_BUDGET_MS,
+  loadCatalog,
+  systemPrompt,
+  variants,
+  type Arm,
+  type Variant,
+} from '../src/protocol';
+import { formatSummary, summarize, writeSummary, type RunOutput } from '../src/summary';
+
+interface AbInput extends Record<string, unknown> {
+  arm: Arm;
+  variant: Variant['id'];
+  prompt: string;
+}
+
+const evaluators: Evaluator[] = [
+  {
+    name: 'correct',
+    kind: 'CODE',
+    direction: 'maximize',
+    evaluate: async ({ output }) => {
+      const o = output as unknown as RunOutput;
+      return { score: o.correct ? 1 : 0, explanation: o.reasons.join('; ') || 'oracle satisfied' };
+    },
+  },
+  {
+    name: 'charged_elapsed_ms',
+    kind: 'CODE',
+    direction: 'minimize',
+    evaluate: async ({ output }) => ({ score: (output as unknown as RunOutput).chargedMs }),
+  },
+  {
+    name: 'tool_calls',
+    kind: 'CODE',
+    direction: 'minimize',
+    evaluate: async ({ output }) => ({ score: (output as unknown as RunOutput).toolCallCount }),
+  },
+  {
+    name: 'used_webmcp_tool',
+    kind: 'CODE',
+    direction: 'neutral',
+    evaluate: async ({ output }) => ({
+      score: (output as unknown as RunOutput).usedWebmcpTool ? 1 : 0,
+    }),
+  },
+];
+
+evaluate.describe('WebMCP Discover tools: A/B, protocol v1', () => {
+  evaluate(
+    'browser tools alone (A) vs browser tools plus the two WebMCP tools (B)',
+    async ({ executorClient, inferenceClient, esClient, config, log, repetitions }) => {
+      const catalog = loadCatalog();
+      const kibanaUrl = config.hosts.kibana;
+      const auth = { username: config.auth.username, password: config.auth.password };
+      const system = systemPrompt(catalog, kibanaUrl);
+      const mcp = await new McpSession().start();
+      log.info(`chrome-devtools-mcp ready; repetitions=${repetitions}; budget=${TASK_BUDGET_MS}ms`);
+
+      try {
+        await resetFixture(esClient, catalog);
+        await verifyOracle(esClient, catalog);
+
+        // One dataset per variant; arms alternate A, B so repetitions interleave them.
+        const datasets = variants(catalog).map((variant) => ({
+          name: `webmcp-ab v${catalog.version}: ${variant.id}`,
+          description: variant.prompt,
+          examples: (['A', 'B'] as Arm[]).map((arm) => ({
+            input: { arm, variant: variant.id, prompt: variant.prompt } satisfies AbInput,
+            metadata: { arm, variant: variant.id, queryId: variant.queryId ?? null },
+          })),
+        }));
+
+        const results = await executorClient.runExperiment(
+          {
+            name: `webmcp-ab-v${catalog.version}`,
+            datasets,
+            concurrency: 1,
+            metadata: { protocol: catalog.version, budgetMs: TASK_BUDGET_MS, maxTurns: MAX_TURNS },
+            task: async (example) => {
+              const { arm, variant: variantId, prompt } = example.input as AbInput;
+              const variant = variants(catalog).find((v) => v.id === variantId)!;
+              await resetFixture(esClient, catalog);
+              const { pageId, start } = await openFreshDiscover(mcp, kibanaUrl, auth, catalog);
+              const loop = await runAgentLoop({
+                inferenceClient,
+                mcp,
+                tools: mcp.listTools(arm),
+                system,
+                prompt,
+                budgetMs: TASK_BUDGET_MS,
+                maxTurns: MAX_TURNS,
+              });
+              const end = await readPageState(mcp, pageId).catch(() => ({
+                path: '',
+                esql: undefined,
+                tabId: undefined,
+              }));
+              const verdict =
+                loop.timedOut || loop.failure
+                  ? { correct: false, reasons: [loop.failure ?? 'timed out'] }
+                  : judge(variant, catalog, loop.answer, start, end);
+              const output: RunOutput = {
+                arm,
+                variant: variantId,
+                correct: verdict.correct,
+                reasons: verdict.reasons,
+                answer: loop.answer,
+                elapsedMs: loop.elapsedMs,
+                chargedMs: verdict.correct ? loop.elapsedMs : TASK_BUDGET_MS,
+                timedOut: loop.timedOut,
+                failure: loop.failure,
+                toolCallCount: loop.toolCalls.length,
+                toolNames: loop.toolCalls.map((c) => c.name),
+                usedWebmcpTool: loop.toolCalls.some((c) => c.name === 'execute_3p_developer_tool'),
+                startTabId: start.tabId,
+                endTabId: end.tabId,
+                endEsql: end.esql,
+              };
+              log.info(
+                `[${arm}/${variantId}] ${verdict.correct ? 'correct' : 'incorrect'} in ${
+                  loop.elapsedMs
+                }ms, ${loop.toolCalls.length} tool calls${
+                  verdict.reasons.length ? ` — ${verdict.reasons.join('; ')}` : ''
+                }`
+              );
+              return output as unknown as Record<string, unknown>;
+            },
+          },
+          evaluators
+        );
+
+        const summary = summarize(results);
+        const path = writeSummary(summary);
+        log.info(`\n${formatSummary(summary)}\nsummary written to ${path}`);
+      } finally {
+        await mcp.close();
+      }
+    }
+  );
+});

@@ -271,3 +271,18 @@ Actual outcome: fx_errors rows 33, fx_by_host rows 5 (oracle match); stale targe
 Artifact paths: research/p1/RESULTS.md (Slice 3 section); discover/public/webmcp/**
 Limitations/deviations and next action: busy, query_failed, superseded and deadline paths are unit-tested only; residual hazard of a pre-existing in-flight request completing during the wait is documented, not detectable; next: slice 4 guardrails (V2), then P2.
 ```
+
+```text
+Gate/check and protocol version: P2 preparation — evaluation harness on @kbn/evals, protocol v1
+Status: harness implemented; dry run not started (environment prerequisites pending)
+Date, operator, reviewer disposition: Nov 3, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; runtime choice (@kbn/evals) by Eyo
+Kibana commit + local diff/artifact: branch feat/webmcp-plugin; new package src/platform/packages/shared/kbn-evals-suite-webmcp
+Node, Chrome, MCP version/commit: Node v24.22.1; chrome-devtools-mcp 1.12.0 pinned via WEBMCP_MCP_ENTRY
+Configuration and exact reproduction commands:
+  EVAL_CONNECTOR_ID=<connector> WEBMCP_MCP_ENTRY=<entry> node scripts/playwright test --config src/platform/packages/shared/kbn-evals-suite-webmcp/playwright.config.ts --repetitions 5
+  (needs xpack.evals.enabled: true, xpack.evals.mode: full, tracing exporters, a preconfigured .inference connector, and .scout/servers/local.json pointing at the target Kibana)
+Expected outcome: one experiment, three datasets (T1–T3), examples A and B per dataset, repetitions from the CLI; CODE evaluators correct / charged_elapsed_ms / tool_calls / used_webmcp_tool; the protocol's aggregates written as JSON
+Actual outcome: lint and type check pass for the suite; nothing executed against an LLM yet
+Artifact paths: src/platform/packages/shared/kbn-evals-suite-webmcp/{README.md,evals/webmcp_ab.spec.ts,src/*}
+Limitations/deviations and next action: @kbn/evals has no agent loop or MCP support, so the suite owns both; order balancing is A,B per dataset per repetition rather than strict ABBA; human interventions are not measurable; the generator in src/fixture.ts duplicates setup_fixture.ts and verifyOracle guards the frozen counts on every reset. Next: dry run one repetition on the dev instance once the connector and evals plugin are configured, then scored runs on a disposable stack.
+```

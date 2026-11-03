@@ -1,0 +1,8 @@
+{
+  "type": "functional-tests",
+  "id": "@kbn/evals-suite-webmcp",
+  "owner": ["@elastic/appex-sharedux"],
+  "group": "platform",
+  "visibility": "private",
+  "description": "A/B evaluation (protocol v1) of the dev-only WebMCP Discover tools: a developer agent with browser tools alone versus the same agent plus the two WebMCP tools."
+}
