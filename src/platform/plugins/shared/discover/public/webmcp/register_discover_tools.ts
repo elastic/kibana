@@ -9,6 +9,7 @@
 
 import type { RegistrationHandle, WebmcpStart } from '@kbn/webmcp-plugin/public';
 import { createGetExperimentStateTool } from './definitions/get_experiment_state';
+import { createRunFixtureQueryTool } from './definitions/run_fixture_query';
 import type { DiscoverToolContext } from './tool_context';
 
 /** The part of the plugin contract this module needs; keeps tests simple. */
@@ -27,7 +28,10 @@ export async function registerDiscoverTools(
   ctx: DiscoverToolContext,
   signal: AbortSignal
 ): Promise<RegistrationHandle[]> {
-  const definitions = [createGetExperimentStateTool(webmcp.defineTool)];
+  const definitions = [
+    createGetExperimentStateTool(webmcp.defineTool),
+    createRunFixtureQueryTool(webmcp.defineTool),
+  ];
   const handles: RegistrationHandle[] = [];
 
   for (const def of definitions) {

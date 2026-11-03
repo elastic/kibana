@@ -81,3 +81,27 @@ So `WebMCP.cancelInvocation` reaches the page: the handler's signal aborts and `
 ## Not run
 
 Client cancellation through the shipped MCP server (blocked upstream); the query tool itself; the hazard above under real backend timing.
+
+---
+
+# Slice 3: `discover_run_fixture_query` native check
+
+Nov 3, 2026. Operator: Claude (Fable 5.1) through the session's chrome-devtools MCP, with Eyo Okon Eyo. Fixture: catalog v1 on the user's dev Elasticsearch (`webmcp_fixture`, 200 docs). Human review disposition: pending.
+
+| Step | Call | Result |
+| --- | --- | --- |
+| Setup | `navigate_page` to Discover with `FROM webmcp_fixture` and the fixture `_g` time range | Both tools registered ~1.2 s after mount |
+| Discovery | `list_3p_developer_tools` | `discover_run_fixture_query` listed with the strict schema: `target` (min 1) and `queryId` enum of the five catalog IDs |
+| State | `execute_3p_developer_tool discover_get_experiment_state {}` | `target 9f499406-….1n5rw7f`, `mode esql`, fixture range, `complete` |
+| Query | `discover_run_fixture_query { target, queryId: fx_errors }` | `{ ok: true, data: { target: ….18hx9bq, queryId: fx_errors, fetchStatus: complete, rows: 33, totalHits: 33 } }` — matches the oracle (33) |
+| Stale target (R4) | same call again with the *old* target, `queryId: fx_by_host` | `{ ok: false, code: stale_target, effect: none, hint: "Call discover_get_experiment_state again…" }`; nothing dispatched |
+| Query with the new target | `{ target: ….18hx9bq, queryId: fx_by_host }` | `{ ok: true, rows: 5, totalHits: 5 }` — matches the oracle (5); new target `….1ow0845` |
+| Independent check | page URL `_a.query.esql` | `FROM webmcp_fixture \| STATS c = COUNT(*) BY host \| SORT host`, columns `c, host` — Discover's own state agrees |
+
+V4 (target rejection before dispatch) and V5 (completion correlated to the invocation, oracle-checked) are observed natively for the two queries above. Not run natively: `busy`, `query_failed`, superseding user query, deadline; those are covered by the unit tests with a fake container that reproduces the measured seam (`run_fixture_query.test.ts`, 44 tests across the Discover `webmcp/` folder).
+
+Design notes recorded:
+- The query runs through the same path as the search bar (`updateESQLQuery` then `dataStateContainer.fetch()`), so Discover's URL and grid update as if the user had submitted.
+- Completion is accepted only while the captured per-fetch controller is still the live one; on a controller abort the tool waits 50 ms for a replacement before classifying `stale_target` (superseded) versus `unknown_outcome` (cancelled).
+- The tool refuses to change state it does not own: not in ES|QL mode or off the fixture range → `unavailable` with a hint to use the browser tools.
+- Residual hazard (from the G0 spike): a request that was already in flight *before* the tool dispatched can complete during the wait and drive `main$` to COMPLETE; protocol resets (fresh tab, idle) avoid it and `busy` prevents the tool's own overlaps, but it is not detectable from `DataMsg`.

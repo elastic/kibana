@@ -10,9 +10,11 @@
 import { useEffect, useRef } from 'react';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
 import {
+  internalStateActions,
   useAppStateSelector,
   useCurrentTabDataStateContainer,
   useCurrentTabSelector,
+  useInternalStateDispatch,
 } from '../../state_management/redux';
 import type { DiscoverToolSnapshot } from '../../../../webmcp/tool_context';
 
@@ -28,6 +30,7 @@ import type { DiscoverToolSnapshot } from '../../../../webmcp/tool_context';
  */
 export const useDiscoverWebmcpTools = () => {
   const { webmcp } = useDiscoverServices();
+  const dispatch = useInternalStateDispatch();
   const tabId = useCurrentTabSelector((tab) => tab.id);
   const query = useAppStateSelector((state) => state.query);
   const timeRange = useCurrentTabSelector((tab) => tab.globalState.timeRange);
@@ -49,12 +52,21 @@ export const useDiscoverWebmcpTools = () => {
       fetchStatus: container.current.data$.main$.getValue().fetchStatus,
     });
 
+    const data = () => container.current;
+    // The same path as the search bar's submit: update the ES|QL query, then fetch.
+    const runEsql = (esql: string) => {
+      dispatch(
+        internalStateActions.updateESQLQuery({ tabId: latest.current.tabId, queryOrUpdater: esql })
+      );
+      container.current.fetch();
+    };
+
     import('../../../../webmcp/register_discover_tools').then(({ registerDiscoverTools }) => {
       if (!registration.signal.aborted) {
-        registerDiscoverTools(webmcp, { snapshot }, registration.signal);
+        registerDiscoverTools(webmcp, { snapshot, data, runEsql }, registration.signal);
       }
     });
 
     return () => registration.abort();
-  }, [webmcp]);
+  }, [webmcp, dispatch]);
 };

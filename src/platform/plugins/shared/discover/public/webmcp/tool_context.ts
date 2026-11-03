@@ -10,6 +10,7 @@
 import type { AggregateQuery, Query, TimeRange } from '@kbn/es-query';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import type { FetchStatus } from '../application/types';
+import type { DiscoverDataStateContainer } from '../application/main/state_management/discover_data_state_container';
 
 /**
  * What the WebMCP tools can see of the current Discover tab. The hook that
@@ -23,9 +24,19 @@ export interface DiscoverToolSnapshot {
   fetchStatus: FetchStatus;
 }
 
+/** The slice of the tab's data-state container the query tool observes (R5). */
+export type DiscoverToolData = Pick<DiscoverDataStateContainer, 'getAbortController' | 'data$'>;
+
 export interface DiscoverToolContext {
   /** `undefined` when there is no active tab to read. */
   snapshot: () => DiscoverToolSnapshot | undefined;
+  /** The active tab's data container; `undefined` when there is no active tab. */
+  data: () => DiscoverToolData | undefined;
+  /**
+   * Replace the active tab's ES|QL query and start a fetch, the way the
+   * search bar's submit does. The tool marks its effect as applied here.
+   */
+  runEsql: (esql: string) => void;
 }
 
 export type DiscoverMode = 'esql' | 'dataView';

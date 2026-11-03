@@ -17,6 +17,8 @@ import { createGetExperimentStateTool } from './get_experiment_state';
 
 const makeCtx = (snapshot?: DiscoverToolSnapshot): DiscoverToolContext => ({
   snapshot: () => snapshot,
+  data: () => undefined,
+  runEsql: () => {},
 });
 
 const esqlTab: DiscoverToolSnapshot = {

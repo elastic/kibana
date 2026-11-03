@@ -22,6 +22,8 @@ const ctx: DiscoverToolContext = {
     timeRange: { from: 'now-15m', to: 'now' },
     fetchStatus: FetchStatus.COMPLETE,
   }),
+  data: () => undefined,
+  runEsql: () => {},
 };
 
 describe('registerDiscoverTools', () => {
@@ -38,8 +40,12 @@ describe('registerDiscoverTools', () => {
 
     expect(handles.map((h) => [h.name, h.status])).toEqual([
       ['discover_get_experiment_state', 'registered'],
+      ['discover_run_fixture_query', 'registered'],
     ]);
-    expect(adapter.live().map((t) => t.name)).toEqual(['discover_get_experiment_state']);
+    expect(adapter.live().map((t) => t.name)).toEqual([
+      'discover_get_experiment_state',
+      'discover_run_fixture_query',
+    ]);
 
     const result = await adapter.execute('discover_get_experiment_state', {});
     expect(result).toMatchObject({ ok: true, data: { mode: 'esql', fetchStatus: 'complete' } });
@@ -49,7 +55,7 @@ describe('registerDiscoverTools', () => {
   });
 
   it('disposes earlier registrations when a later one fails', async () => {
-    const adapter = createFakeAdapter({ rejectNames: ['discover_get_experiment_state'] });
+    const adapter = createFakeAdapter({ rejectNames: ['discover_run_fixture_query'] });
     const registry = createRegistry({ adapter });
 
     const handles = await registerDiscoverTools(
@@ -58,7 +64,7 @@ describe('registerDiscoverTools', () => {
       new AbortController().signal
     );
 
-    expect(handles.every((h) => h.status !== 'registered')).toBe(true);
+    expect(handles.map((h) => h.status)).toEqual(['disposed', 'failed']);
     expect(adapter.live()).toEqual([]);
   });
 });

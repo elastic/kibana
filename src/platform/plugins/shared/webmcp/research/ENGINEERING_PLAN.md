@@ -124,8 +124,8 @@ These are planned acceptance checks, not results. Prefer focused unit tests for 
 | V1 Native path | R1 | Pinned environment/configuration; discover exact tool schemas and invoke both tools through the correct MCP category; capture transport and application results. Repeat after P1, not only the throwaway spike. | G0/G1 | P0 synthetic path passed; **P1 state tool passed natively** through the session's chrome-devtools MCP ([P1 results](./p1/RESULTS.md)); query tool not run |
 | V2 Activation and production boundary | R2 | Dev+opt-in registers; dev without opt-in, unsupported API, and plugin-absent paths register nothing and attach no pilot listeners. Per packaging layer: `webmcp` absent from the distributable's plugin list and from `node_modules`; Discover's built bundle contains no marker from `discover/public/webmcp/` and emits no chunk for it; a production-built artifact with opt-in forced on shows no tools in either MCP category and no proposed globals; the optimizer integration test and lint restriction are present. | G1 | not run; stripping mechanism measured on a fixture only |
 | V3 Validation | R3 | Unknown keys/IDs, oversized payload, malformed token, wrong types, and schema-conversion incompatibility; assert no dispatch/fetch. Verify advertised schema and runtime validation agree. Note: on the third-party MCP route the server validates `params` against the advertised schema with ajv before calling the page, so the advertised schema is the enforcement there. | G1 | unknown-key rejection observed at the MCP server for the state tool; rest not run |
-| V4 Target identity | R4 | Switch tabs/change revision between discovery and invocation; close target or depart app during execution; no changes reach a replacement tab. | G1 | not run |
-| V5 Completion | R5 | Slow success, empty success, query error, and unrelated/stale completion. Assert terminal state belongs to the call; compare UI/Discover state independently of returned success. | G1 | seam measured: controller identity detects replacement; a superseded completion drives `main$` to COMPLETE, so the waiter must key on controller identity (G0 spike, 4 tests) |
+| V4 Target identity | R4 | Switch tabs/change revision between discovery and invocation; close target or depart app during execution; no changes reach a replacement tab. | G1 | stale target rejected natively before dispatch (slice 3 check); close/depart during execution not run |
+| V5 Completion | R5 | Slow success, empty success, query error, and unrelated/stale completion. Assert terminal state belongs to the call; compare UI/Discover state independently of returned success. | G1 | seam measured (G0 spike); native completion correlated and oracle-checked for fx_errors (33) and fx_by_host (5) in slice 3; query error and superseded cases unit-tested with a fake container |
 | V6 Cancellation and limits | R6 | Pre-abort, abort before/after dispatch, deadline, overlapping invocation, unconfirmed cancellation, and late completion. Verify effect classification, no retry, observer cleanup, and quarantine/reset behavior. | G1 | CDP cancellation reaches the handler signal and fires `toolcancel` (G0 probe); the shipped MCP server does not pass a signal, so client cancellation stays blocked upstream; pipeline deadline/abort cases pass in unit tests; pilot checks not run |
 | V7 Registration lifecycle | R7 | StrictMode, delayed registration after disposal, duplicate names, older-registration cleanup, unmount/remount, and hot reload. No leaked or incorrectly removed tools. | G1 | unmount/remount and same-document query change observed natively; unit cases pass with the fake adapter; StrictMode and hot reload not run |
 | V8 Output/privacy | R8 | Only declared JSON fields; synthetic sensitive markers absent from outputs/errors; byte caps on multibyte data; no raw backend error or URL; serialization failure after effect is not reported as effect-free. | G1 | not run |
@@ -186,7 +186,7 @@ Limitations/deviations and next action:
 | Gate | Required record | Current status |
 | --- | --- | --- |
 | G0 | Native spike, frozen protocol/catalog/contracts/limits | **pass, with R6 carried open**: native path measured, packaging decided, R5 accepted and written into the PRD, protocol v1 and catalog v1 frozen; client cancellation remains blocked upstream and is tracked as an open requirement rather than a gate blocker |
-| G1 | Final P1 revision with V1–V8, V11, and review disposition | in progress; V1 passed for the state tool, V3/V7 partially observed, V2/V4/V6/V8 not run |
+| G1 | Final P1 revision with V1–V8, V11, and review disposition | in progress; both tools implemented and executed natively; V1/V4/V5 observed, V3/V7 partial, V2/V6/V8 not run |
 | G2 | V9/V10, raw comparative results, separate H1/H2 decisions | not run |
 
 Runtime results are in [P0 evidence](./p0/RESULTS.md). The next work is to resolve the listed G0 blockers on the user-provided instance. No full G0 pass is claimed.
@@ -253,4 +253,21 @@ Expected outcome: deterministic counts for the five catalog queries; protocol v1
 Actual outcome: fx_all 200, fx_errors 33, fx_by_host 5, fx_api_large 39, fx_none 0; check mode exit 0 against the frozen catalog
 Artifact paths: research/protocol/PROTOCOL.md, research/protocol/catalog.json, research/protocol/setup_fixture.ts
 Limitations/deviations and next action: the fixture lives on the user's dev Elasticsearch, not a disposable backend (PRD asks for disposable; acceptable for development, must be disposable for P2 runs); R6 open; next is P1 slice 3 (discover_run_fixture_query) against catalog v1.
+```
+
+```text
+Gate/check and protocol version: P1 slice 3 (discover_run_fixture_query), protocol v1
+Status: implemented; unit checks pass; V4/V5 observed natively; V2/V6/V8 not run
+Date, operator, reviewer disposition: Nov 3, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; review pending
+Kibana commit + local diff/artifact: on top of 8b0036e53238 (branch feat/webmcp-plugin); discover/public/webmcp/{fixture_catalog,definitions/run_fixture_query}.ts, tool_context.ts (data/runEsql), register_discover_tools.ts, single_tab_view/use_discover_webmcp_tools.ts
+Node, Chrome, MCP version/commit: Node v24.22.1; Chrome 156; chrome-devtools-mcp 1.12.0 (session server)
+Configuration and exact reproduction commands:
+  node scripts/jest src/platform/plugins/shared/discover/public/webmcp
+  node scripts/eslint src/platform/plugins/shared/discover/public/webmcp
+  node scripts/type_check --project src/platform/plugins/shared/discover/tsconfig.json
+  interactive MCP calls as recorded in research/p1/RESULTS.md ("Slice 3")
+Expected outcome: catalog query runs through Discover's own update+fetch path; completion correlated by controller identity; stale target rejected before dispatch; row counts equal the frozen oracle
+Actual outcome: fx_errors rows 33, fx_by_host rows 5 (oracle match); stale target → stale_target/effect none; Discover URL shows the catalog ES|QL; 44/44 Jest; eslint clean
+Artifact paths: research/p1/RESULTS.md (Slice 3 section); discover/public/webmcp/**
+Limitations/deviations and next action: busy, query_failed, superseded and deadline paths are unit-tested only; residual hazard of a pre-existing in-flight request completing during the wait is documented, not detectable; next: slice 4 guardrails (V2), then P2.
 ```
