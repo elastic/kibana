@@ -141,9 +141,9 @@ Deferred: UI Actions bridge, Agent Builder result transport/migration, promotion
 - Resolved for the measured setup: Chrome 156.0.8078.76 with cached MCP 1.12.0 supports both native categories. Other builds and browser-without-flag behavior remain unverified. [Environment records](./p0/RESULTS.md).
 - How will client cancellation reach a running tool on the tested MCP route? The current transport failed this check; record the chosen resolution before P1.
 - Complete the user instance's initial solution setup before claiming Discover validation on that instance. The native login-document result does not prove Discover readiness.
-- Can the current Discover lifecycle expose reliable request identity, terminal status, and cancellation without broad refactoring? Failure to do so blocks the query tool.
+- Resolved by measurement: per-fetch `AbortController` identity detects replacement and `cancel()` reaches the request; a superseded completion still drives `main$` to COMPLETE, so the waiter must key on controller identity rather than the next COMPLETE. No Discover refactor needed for the pilot. See [G0 results](./p1/RESULTS.md).
 - Resolved by design, pending V2 evidence: packaging is a `devOnly` plugin consumed through `optionalPlugins`, a type-only import, and a `NODE_ENV`-guarded dynamic import. The build-time stripping was measured on the rspack harness; the Discover-specific bundle check has not run.
-- Does `document.modelContext`'s `ontoolcancel` event (present on the tested build, untested) deliver MCP client cancellation to the page? This is the cheapest candidate resolution for R6 and should be probed before the contract is weakened.
+- Resolved by measurement: CDP `WebMCP.cancelInvocation` aborts the handler's signal and fires `toolcancel`; chrome-devtools-mcp 1.12.0 simply never sends it because its execute routes pass no signal. Proposed R6 contract: tool-owned deadline and effect classification as the guarantee now; client cancellation arrives with an upstream one-line fix. See [G0 results](./p1/RESULTS.md).
 - Do the proposed limits and task variants exercise useful developer workflows? Freeze their disposition before P1.
 
 These questions are P0 work with explicit evidence requirements, not assumed implementation facts.

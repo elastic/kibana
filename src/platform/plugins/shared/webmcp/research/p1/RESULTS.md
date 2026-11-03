@@ -45,3 +45,39 @@ The scripted probe wrote `results.jsonl` and `mcp.stderr.log` under this plugin'
 ## Not run
 
 Production build inactivity (V2), stale-target rejection (V4, needs the query tool), cancellation through this route (V6), StrictMode/partial-registration cases (V7), output-limit boundaries (V8), comparative evaluation (V9).
+
+---
+
+# G0 probes: cancellation (R6) and the Discover request seam (R5)
+
+Nov 3, 2026. Operator: Claude (Fable 5.1) with Eyo Okon Eyo. Human review disposition: pending.
+
+## Cancellation: the browser honours it; the MCP server never asks
+
+[`cancel_probe.ts`](./cancel_probe.ts) drives the repository's Puppeteer (25.12.0, which has `page.webmcp`) against Chrome 156.0.8078.80 with `--enable-features=WebMCP`, registers a 5-second tool on a loopback page, invokes it through CDP and aborts after 200 ms. Raw record: [`cancel/cancel_probe.json`](./cancel/cancel_probe.json).
+
+| Observation | Value |
+| --- | --- |
+| CDP response to the cancelled invocation | `status: "Canceled"` after 202 ms |
+| Handler's `signal` | `aborted: true`, reason `AbortError`, `completed: false` |
+| Events on `document.modelContext` | `toolchange`, `toolactivated`, then **`toolcancel`** |
+| Control invocation (no abort) | `Completed` after 5015 ms, handler `completed: true` |
+
+So `WebMCP.cancelInvocation` reaches the page: the handler's signal aborts and `toolcancel` fires. The P0 gap is entirely in chrome-devtools-mcp 1.12.0, whose two execute routes call `tool.execute(input)` without passing the MCP request's abort signal (`tools/webmcp.js`, `McpPage.executeThirdPartyDeveloperTool`), while Puppeteer's `WebMCPTool.execute(input, { signal })` already maps a signal to `cancelInvocation`.
+
+**R6 decision (proposed):** keep the end-to-end requirement, satisfy it in two layers. (1) The pipeline's tool-owned deadline and `markApplied` effect classification are the guarantee the pilot relies on today, since the shipped MCP server cannot deliver client cancellation. (2) Propose a one-line upstream change passing the request signal through; once a release includes it, V6 gains the client-cancellation case with no change on the Kibana side, because the handler already honours its signal. `ontoolcancel` is not needed by the pipeline: the per-invocation signal is the contract.
+
+## Request seam: controller identity works, "next COMPLETE" does not
+
+[`data_state_seam.test.ts`](../../../discover/public/webmcp/data_state_seam.test.ts) runs the real `discover_data_state_container` with a deferred `fetchEsql` mock (4 tests, pass):
+
+- The per-fetch `AbortController` is created **asynchronously** after `fetch()`; synchronously at the dispatch boundary `getAbortController()` is still the previous value (or `undefined`). A waiter must capture the controller after it appears, not at dispatch.
+- The controller's signal is the one handed to `fetchEsql`; `cancel()` aborts it.
+- A second `fetch()` creates a new controller and **aborts the superseded one**; identity change detects replacement.
+- A superseded request that completes **still drives `main$` to COMPLETE** while the live request is pending, and the live request's later completion emits nothing new. "Wait for the next COMPLETE" is therefore wrong; the waiter must check `getAbortController() === captured` at the moment of completion and treat a mismatch as `stale_target`/replaced.
+
+**R5 decision (proposed):** no Discover change is needed for the pilot. The query tool: dispatch, poll until `getAbortController()` changes from its pre-dispatch value (bounded by the deadline), capture it, then wait for `main$` to leave LOADING **and** for the captured controller to still be live and unaborted; otherwise report `unknown_outcome` or `stale_target` with `effect: applied`. Add a small local completion-correlation helper if the polling proves fragile in tier 3.
+
+## Not run
+
+Client cancellation through the shipped MCP server (blocked upstream); the query tool itself; the hazard above under real backend timing.
