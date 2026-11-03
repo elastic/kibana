@@ -111,6 +111,7 @@ export async function buildDistributables(log: ToolingLog, options: BuildOptions
     await globalRun(Tasks.CleanExtraFilesFromModules);
 
     await globalRun(Tasks.CleanEmptyFolders);
+    await globalRun(Tasks.AssertNoDevOnlyPlugins);
     await globalRun(Tasks.FetchAgentVersionsList);
   }
 

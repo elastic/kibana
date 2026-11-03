@@ -13,6 +13,22 @@ const { getPackages } = require('@kbn/repo-packages');
 const { REPO_ROOT } = require('@kbn/repo-info');
 const { TESTABLE_COMPONENT_SCOUT_ROOT_PATH_GLOB } = require('@kbn/scout-info');
 
+/**
+ * Discover may only import types from the devOnly `webmcp` plugin; see the override below.
+ */
+const WEBMCP_RESTRICTED_PLUGIN_MESSAGE =
+  'webmcp is a devOnly plugin: Discover may import only types from it. Pilot code is reached through the NODE_ENV-guarded dynamic import() in use_discover_webmcp_tools.ts (see the webmcp plugin research/ENGINEERING_PLAN.md).';
+const WEBMCP_RESTRICTED_PLUGIN_PATHS = [
+  { name: '@kbn/webmcp-plugin', allowTypeImports: true, message: WEBMCP_RESTRICTED_PLUGIN_MESSAGE },
+];
+const WEBMCP_RESTRICTED_PLUGIN_PATTERNS = [
+  {
+    group: ['@kbn/webmcp-plugin/*'],
+    allowTypeImports: true,
+    message: WEBMCP_RESTRICTED_PLUGIN_MESSAGE,
+  },
+];
+
 const SCOUT_TEST_FILE_GLOBS = [
   `${TESTABLE_COMPONENT_SCOUT_ROOT_PATH_GLOB}/**/*.ts`,
   'packages/**/test/scout{_*,}/**/*.ts',
@@ -701,6 +717,57 @@ module.exports = {
       parserOptions: {
         ecmaVersion: 2022,
       },
+    },
+
+    /**
+     * WebMCP pilot production boundary (src/platform/plugins/shared/webmcp/research/ENGINEERING_PLAN.md,
+     * verification V2). `webmcp` is a devOnly plugin that is absent from the distributable, and
+     * Discover's `public/webmcp/` module must only ever be reached through the
+     * `process.env.NODE_ENV !== 'production'` dynamic `import()` in use_discover_webmcp_tools.ts.
+     * A value import of the plugin, or a static import of that module from anywhere else in
+     * Discover, would hoist pilot code into the production Discover bundle, so both are errors.
+     * Tests are exempt: they value-import the plugin's helpers (conformance, define_tool,
+     * pipeline, registry, adapter) and never ship.
+     */
+    {
+      files: ['src/platform/plugins/shared/discover/**/*.{js,mjs,ts,tsx}'],
+      excludedFiles: [
+        'src/platform/plugins/shared/discover/**/*.test.{js,mjs,ts,tsx}',
+        'src/platform/plugins/shared/discover/**/*.mock.{js,mjs,ts,tsx}',
+        'src/platform/plugins/shared/discover/**/__mocks__/**',
+      ],
+      rules: {
+        '@typescript-eslint/no-restricted-imports': [
+          'error',
+          {
+            paths: WEBMCP_RESTRICTED_PLUGIN_PATHS,
+            patterns: WEBMCP_RESTRICTED_PLUGIN_PATTERNS,
+          },
+        ],
+      },
+      overrides: [
+        {
+          files: ['src/platform/plugins/shared/discover/**/*.{js,mjs,ts,tsx}'],
+          excludedFiles: ['src/platform/plugins/shared/discover/public/webmcp/**'],
+          rules: {
+            '@typescript-eslint/no-restricted-imports': [
+              'error',
+              {
+                paths: WEBMCP_RESTRICTED_PLUGIN_PATHS,
+                patterns: [
+                  ...WEBMCP_RESTRICTED_PLUGIN_PATTERNS,
+                  {
+                    group: ['**/webmcp', '**/webmcp/**'],
+                    allowTypeImports: true,
+                    message:
+                      "Discover's public/webmcp/ module is dev-only pilot code and may only be loaded through the NODE_ENV-guarded dynamic import() in use_discover_webmcp_tools.ts; a static import would ship it in the production Discover bundle.",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
     },
 
     {
