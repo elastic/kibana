@@ -2,7 +2,8 @@
 
 The P2 comparative evaluation for the dev-only WebMCP Discover tools, as
 frozen in `src/platform/plugins/shared/webmcp/research/protocol/PROTOCOL.md`
-(protocol v1). It runs a developer agent against Kibana Discover through
+(protocol v2; the manifest in `protocol.json` beside it names the version and arm B's tool set,
+and the suite refuses an arm-B run on a page that registers a different set). It runs a developer agent against Kibana Discover through
 chrome-devtools-mcp in two arms:
 
 - **A** — browser tools only (`navigate_page`, `take_snapshot`, `click`, `fill`, `evaluate_script`, …).
@@ -62,7 +63,7 @@ export KIBANA_TESTING_AI_CONNECTORS=$(printf '%s' '{"webmcp-dry-run":{"name":"We
 WEBMCP_DRY_RUN=1 WEBMCP_MCP_ENTRY=<entry> node scripts/evals start --suite webmcp --profile local --skip-init --model webmcp-dry-run --judge webmcp-dry-run --repetitions 1
 ```
 
-## Deviations from protocol v1 to note in the record
+## Deviations from the protocol to note in the record
 
 - Order balancing: each dataset lists the A example before the B example; repetitions interleave
   arms per variant but do not produce a strict ABBA sequence.

@@ -8,10 +8,10 @@
  */
 
 /**
- * Protocol v1, frozen in
+ * Protocol v2, frozen in
  * `src/platform/plugins/shared/webmcp/research/protocol/PROTOCOL.md`. The
- * catalog is read from the frozen JSON at run time so this suite cannot drift
- * from it.
+ * protocol manifest and the catalog are read from the frozen JSON at run time
+ * so this suite cannot drift from them.
  */
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
@@ -38,6 +38,21 @@ export const CATALOG_PATH = resolve(
 );
 
 export const loadCatalog = (): Catalog => JSON.parse(readFileSync(CATALOG_PATH, 'utf8'));
+
+export interface Protocol {
+  version: string;
+  frozenAt: string;
+  catalogVersion: string;
+  /** The exact set of WebMCP tools the page must register for an arm-B run. */
+  armBTools: string[];
+}
+
+export const PROTOCOL_PATH = resolve(
+  REPO_ROOT,
+  'src/platform/plugins/shared/webmcp/research/protocol/protocol.json'
+);
+
+export const loadProtocol = (): Protocol => JSON.parse(readFileSync(PROTOCOL_PATH, 'utf8'));
 
 export type Arm = 'A' | 'B';
 export type VariantId = 'T1' | 'T2' | 'T3';

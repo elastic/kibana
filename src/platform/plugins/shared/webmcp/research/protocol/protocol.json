@@ -1,0 +1,12 @@
+{
+  "version": "2",
+  "frozenAt": "2026-11-04",
+  "supersedes": "1",
+  "catalogVersion": "1",
+  "armBTools": [
+    "discover_get_experiment_state",
+    "discover_run_fixture_query",
+    "discover_open_new_tab",
+    "discover_set_time_range"
+  ]
+}

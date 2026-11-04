@@ -11,7 +11,7 @@ import { evaluate, type Evaluator } from '@kbn/evals';
 import { tags } from '@kbn/scout';
 import { runAgentLoop } from '../src/agent_loop';
 import { startDryRun, type DryRun } from '../src/dry_run';
-import { openFreshDiscover, readPageState } from '../src/discover_page';
+import { openFreshDiscover, readPageState, registeredWebmcpTools } from '../src/discover_page';
 import { resetFixture, verifyOracle } from '../src/fixture';
 import { McpSession } from '../src/mcp_session';
 import { judge } from '../src/oracle';
@@ -19,6 +19,7 @@ import {
   MAX_TURNS,
   TASK_BUDGET_MS,
   loadCatalog,
+  loadProtocol,
   systemPrompt,
   variants,
   type Arm,
@@ -64,11 +65,17 @@ const evaluators: Evaluator[] = [
   },
 ];
 
-evaluate.describe('WebMCP Discover tools: A/B, protocol v1', { tag: tags.stateful.classic }, () => {
+evaluate.describe('WebMCP Discover tools: A/B, protocol v2', { tag: tags.stateful.classic }, () => {
   evaluate(
-    'browser tools alone (A) vs browser tools plus the two WebMCP tools (B)',
+    'browser tools alone (A) vs browser tools plus the four WebMCP Discover tools (B)',
     async ({ executorClient, inferenceClient, esClient, kbnClient, config, log, repetitions }) => {
+      const protocol = loadProtocol();
       const catalog = loadCatalog();
+      if (catalog.version !== protocol.catalogVersion) {
+        throw new Error(
+          `protocol v${protocol.version} pins catalog v${protocol.catalogVersion}, found v${catalog.version}`
+        );
+      }
       const kibanaUrl = config.hosts.kibana;
       const auth = { username: config.auth.username, password: config.auth.password };
       const mcp = await new McpSession().start();
@@ -91,7 +98,7 @@ evaluate.describe('WebMCP Discover tools: A/B, protocol v1', { tag: tags.statefu
 
         // One dataset per variant; arms alternate A, B so repetitions interleave them.
         const datasets = variants(catalog).map((variant) => ({
-          name: `webmcp-ab v${catalog.version}: ${variant.id}`,
+          name: `webmcp-ab v${protocol.version}: ${variant.id}`,
           description: variant.prompt,
           examples: (['A', 'B'] as Arm[]).map((arm) => ({
             input: { arm, variant: variant.id, prompt: variant.prompt } satisfies AbInput,
@@ -101,11 +108,13 @@ evaluate.describe('WebMCP Discover tools: A/B, protocol v1', { tag: tags.statefu
 
         const results = await executorClient.runExperiment(
           {
-            name: `webmcp-ab-v${catalog.version}`,
+            name: `webmcp-ab-v${protocol.version}`,
             datasets,
             concurrency: 1,
             metadata: {
-              protocol: catalog.version,
+              protocol: protocol.version,
+              catalog: catalog.version,
+              armBTools: protocol.armBTools,
               budgetMs: TASK_BUDGET_MS,
               maxTurns: MAX_TURNS,
               dryRun: Boolean(dryRun),
@@ -121,6 +130,26 @@ evaluate.describe('WebMCP Discover tools: A/B, protocol v1', { tag: tags.statefu
               for (let attempt = 1; attempt <= 2 && !opened; attempt++) {
                 try {
                   opened = await openFreshDiscover(mcp, kibanaUrl, auth, catalog);
+                  // An arm-B run is only valid against the frozen tool set: a page that
+                  // registers more, fewer or different tools is a protocol drift, not a result.
+                  if (arm === 'B') {
+                    // Registration follows mount by a second or so; wait for the set to settle.
+                    const expected = [...protocol.armBTools].sort();
+                    let registered: string[] = [];
+                    for (let poll = 0; poll < 40; poll++) {
+                      registered = [...(await registeredWebmcpTools(mcp, opened.pageId))].sort();
+                      if (JSON.stringify(registered) === JSON.stringify(expected)) break;
+                      await new Promise((r) => setTimeout(r, 250));
+                    }
+                    if (JSON.stringify(registered) !== JSON.stringify(expected)) {
+                      opened = undefined;
+                      throw new Error(
+                        `page registers [${registered.join(', ')}], protocol v${
+                          protocol.version
+                        } expects [${expected.join(', ')}]`
+                      );
+                    }
+                  }
                 } catch (error) {
                   setupFailure = `setup attempt ${attempt}: ${
                     error instanceof Error ? error.message : String(error)

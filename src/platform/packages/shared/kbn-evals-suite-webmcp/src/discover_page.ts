@@ -97,3 +97,18 @@ export async function openFreshDiscover(
 
 export const readPageState = (mcp: McpSession, pageId: number) =>
   mcp.evaluate<PageState>(pageId, READ_STATE);
+
+/**
+ * Names of the WebMCP tools the page has registered, read from the page's own
+ * API outside the task clock. Used to check an arm-B run against the frozen
+ * protocol manifest before the agent starts.
+ */
+export const registeredWebmcpTools = (mcp: McpSession, pageId: number) =>
+  mcp.evaluate<string[]>(
+    pageId,
+    `async () => {
+      const mc = document.modelContext;
+      if (!mc || typeof mc.getTools !== 'function') return [];
+      return (await mc.getTools()).map((t) => t.name);
+    }`
+  );

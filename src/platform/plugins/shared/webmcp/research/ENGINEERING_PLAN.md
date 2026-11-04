@@ -146,7 +146,7 @@ V2's required claim is runtime inactivity and no exposed pilot surface in produc
 
 ## P2. Comparative evaluation and decision
 
-Execute the protocol frozen in P0 against the P1 revision that passed G1. Arm A uses existing browser tools; arm B adds only the two WebMCP tools. Keep prompts, fixture knowledge, model/settings, task budgets, start/reset state, and allowed general browser tools equivalent. Use independent agent contexts and balance order. Capture discovery, navigation, failed attempts, recovery, and intervention time inside the task clock.
+Execute the frozen protocol (v2, [`protocol/protocol.json`](./protocol/protocol.json)) against the P1 revision that passed G1. Arm A uses existing browser tools; arm B adds only the four Discover WebMCP tools named in the manifest. Keep prompts, fixture knowledge, model/settings, task budgets, start/reset state, and allowed general browser tools equivalent. Use independent agent contexts and balance order. Capture discovery, navigation, failed attempts, recovery, and intervention time inside the task clock.
 
 Have the independent fixture oracle check final query identity and observable terminal outcome. Do not use the tool's own `ok` as the oracle. Save every run, including transport failures and abandoned tasks. Assign unsuccessful runs the full five-minute budget for the all-run timing comparison and report actual durations separately. Report success counts and successful-run times alongside the penalized comparison.
 
@@ -289,7 +289,7 @@ Limitations/deviations and next action: @kbn/evals has no agent loop or MCP supp
 
 ```text
 Gate/check and protocol version: P1 addition — discover_open_new_tab (protocol v2 draft)
-Status: implemented; unit checks pass; dry run 6/6 with the scripted model; not yet frozen as v2
+Status: implemented; unit checks pass; dry run 6/6 with the scripted model; frozen as part of protocol v2 on Nov 4, 2026
 Date, operator, reviewer disposition: Nov 3, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; tool requested by Eyo after the v1 dry run showed arm B spending its browser round-trips on snapshot + click to open a tab
 Kibana commit + local diff/artifact: branch feat/webmcp-plugin; discover/public/webmcp/definitions/open_new_tab.ts, tool_context.ts (openEsqlTab), single_tab_view/use_discover_webmcp_tools.ts (store-based context)
 Node, Chrome, MCP version/commit: Node v24.22.1; Scout stateful/classic with evals_tracing; chrome-devtools-mcp 1.12.0
@@ -305,7 +305,7 @@ Limitations/deviations and next action: scripted timings are not evidence for H1
 
 ```text
 Gate/check and protocol version: P1 additions — discover_set_time_range and query text in discover_get_experiment_state (protocol v2 draft)
-Status: implemented; unit checks pass (76 Discover webmcp tests); native check and dry run 6/6; v2 not yet frozen
+Status: implemented; unit checks pass (76 Discover webmcp tests); native check and dry run 6/6; frozen as part of protocol v2 on Nov 4, 2026
 Date, operator, reviewer disposition: Nov 3, 2026; Claude (Fable 5.1) with Eyo Okon Eyo; both changes requested by Eyo; slice 4 merged into the branch first (88adb2c13ab4)
 Kibana commit + local diff/artifact: branch feat/webmcp-plugin; discover/public/webmcp/definitions/set_time_range.ts, request_correlation.ts (shared R5 helpers and the per-tab lock), get_experiment_state.ts (query field), tool_context.ts (setTimeRange), the headless hook (timefilter.setTime)
 Node, Chrome, MCP version/commit: Node v24.22.1; Scout stateful/classic with evals_tracing; chrome-devtools-mcp 1.12.0 (session server for the native check)
@@ -339,4 +339,20 @@ Expected outcome: guarded import() and its chunk absent from dist and present in
 Actual outcome: optimizer test 12/12 (new case passes both modes); lint clean on 24 real files, 3/3 injected value imports flagged; dist bundles: 0 files with any pilot marker, no *webmcp* or *register_discover_tools* chunk, only residue is the hook's empty useEffect and a type-only field pass-through; forced webmcp.enabled → FATAL "Unknown configuration key(s)"; without it 211 plugins start with no webmcp; getTools() → [] (ModelContext present), pilot globals none, 245 bundles loaded none mentioning webmcp; list_webmcp_tools → none; Discover type check and src/dev type check pass; build task unit test 4/4
 Artifact paths (logs, assertions, screenshots, build evidence): research/p1/v2_production_boundary.md (full outputs); scratch (not committed): dist-build.log, bundle-check.txt, prod-run/runA.log, prod-run/runB.log
 Limitations/deviations and next action: full `node scripts/build` archive not produced (time); the archive-level absence claim rests on config.ts `!p.isDevOnly()` plus the new build task, which has not yet run inside a complete build; production run used the source checkout in non-dev mode, not an unpacked archive; dev-mode activation cases rely on slices 2–3 records. Next: V6/V8 pilot checks, then P2.
+```
+
+```text
+Gate/check and protocol version: protocol v2 freeze (arm B = four Discover tools), catalog v1 unchanged
+Status: frozen Nov 4, 2026; no scored runs yet
+Date, operator, reviewer disposition: Nov 4, 2026; Claude (Fable 5.1); freeze requested by Eyo Okon Eyo ("Freeze v2")
+Kibana commit + local diff/artifact: branch feat/webmcp-plugin; research/protocol/protocol.json (new manifest: version, frozenAt, catalogVersion, armBTools), PROTOCOL.md (v2 section on top, v1 retained), evals suite reads the manifest and refuses an arm-B run on a page whose registered set differs; Discover's registration test pins to the manifest
+Node, Chrome, MCP version/commit: Node v24.22.1; chrome-devtools-mcp 1.12.0
+Configuration and exact reproduction commands:
+  node scripts/jest src/platform/plugins/shared/discover/public/webmcp
+  node scripts/jest --config src/platform/packages/shared/kbn-evals-suite-webmcp/jest.config.js
+  node scripts/type_check --project src/platform/packages/shared/kbn-evals-suite-webmcp/tsconfig.json
+Expected outcome: v2 differs from v1 only in arm B's tool set and the T3 note; the manifest, the suite and Discover agree on the set; experiment names and metadata carry the protocol version
+Actual outcome: tests, type check and lint pass; the live Scout Discover page (getTools) reports exactly the four manifest tools
+Artifact paths: research/protocol/protocol.json, research/protocol/PROTOCOL.md
+Limitations/deviations and next action: only dry runs exist under v1 and v2 (no scored results to retain); any further tool or variant change creates v3 and needs fresh runs. Next: scored runs with a real connector, then apply the decision rule and record go/no-go.
 ```

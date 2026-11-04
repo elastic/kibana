@@ -7,6 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+import { REPO_ROOT } from '@kbn/repo-info';
 // Tests may value-import the devOnly plugin; bundled Discover code may not.
 import { createFakeAdapter } from '@kbn/webmcp-plugin/public/adapter/adapter';
 import { defineTool } from '@kbn/webmcp-plugin/public/define_tool';
@@ -28,7 +31,25 @@ const ctx: DiscoverToolContext = {
   setTimeRange: () => {},
 };
 
+const frozenProtocol = JSON.parse(
+  readFileSync(
+    resolve(REPO_ROOT, 'src/platform/plugins/shared/webmcp/research/protocol/protocol.json'),
+    'utf8'
+  )
+) as { version: string; armBTools: string[] };
+
 describe('registerDiscoverTools', () => {
+  it('registers exactly the tool set frozen in the protocol manifest, in order', async () => {
+    const adapter = createFakeAdapter();
+    const registry = createRegistry({ adapter });
+    const handles = await registerDiscoverTools(
+      { defineTool, register: registry.register },
+      ctx,
+      new AbortController().signal
+    );
+    expect(handles.map((h) => h.name)).toEqual(frozenProtocol.armBTools);
+  });
+
   it('registers the pilot tools through the plugin and they execute natively', async () => {
     const adapter = createFakeAdapter();
     const registry = createRegistry({ adapter });
