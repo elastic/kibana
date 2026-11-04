@@ -300,7 +300,7 @@ Configuration and exact reproduction commands:
 Expected outcome: arm B opens a tab with one call; the new tab is active, in ES|QL mode, on the fixture range; a query dispatched right after it completes normally
 Actual outcome: first dry run with the tool: 5/6 — B/T3 got `stale_target` ("Another query replaced this one") because the new tab's own initialization fetch superseded the query dispatched immediately after; the tool now returns only once that fetch has settled (COMPLETE/ERROR). Second dry run: 6/6, B/T3 in 3 tool calls versus 5 for A. Also found and fixed on the way: the tab view is keyed by tab id, so the hook's context must read the store at call time rather than render-captured refs, or a tool that switches tabs goes stale mid-call.
 Artifact paths: research/p2/dry_run/summary_v2_draft.json; research/protocol/PROTOCOL.md (v2 draft section)
-Limitations/deviations and next action: scripted timings are not evidence for H1; a Scout dev bundle corruption (stale sidebarExamples chunk after watch rebuilds) cost one restart and is unrelated to this code; freeze protocol v2 before scored runs.
+Limitations/deviations and next action: scripted timings are not evidence for H1; a Scout bundle corruption cost one restart and is unrelated to this code (root cause found Nov 4: two --dev instances on one checkout share target/public/bundles; see p2/scout_stale_chunk_issue_draft.md); freeze protocol v2 before scored runs.
 ```
 
 ```text
