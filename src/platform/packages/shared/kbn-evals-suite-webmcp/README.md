@@ -42,6 +42,15 @@ WEBMCP_MCP_ENTRY=<entry> node scripts/evals start --suite webmcp --model <connec
 
 `node scripts/evals run --suite webmcp` re-runs Playwright against servers that are already up.
 
+Do not combine `evals start` with a Scout you started by hand (`node scripts/scout.js start-server …`).
+`evals start` only recognises the Scout it manages itself (`target/evals/services.json`); it will start
+a second one, and that one's install step removes `.es/cluster-scout` underneath the running
+Elasticsearch, which breaks its node lock and leaves the first stack with unassigned system indices.
+Either let `evals start` own the servers, or start Scout by hand and use `evals run`.
+
+The entry must be the package's bin script, `build/src/bin/chrome-devtools-mcp.js`; its library
+module `build/src/index.js` exits silently and the suite then reports "MCP error -32000: Connection closed".
+
 Scores land in the evals UI of the Scout Kibana; the protocol's own aggregates (per-arm correctness,
 median charged and successful times, per-variant table, decision-rule inputs) are printed and written
 as JSON to `$EVAL_OUTPUT_DIR` (default: the OS temp dir under `kibana-webmcp-evals/`).
@@ -60,7 +69,7 @@ results say nothing about H1 and the run is tagged `dryRun: true` in the experim
 
 ```bash
 export KIBANA_TESTING_AI_CONNECTORS=$(printf '%s' '{"webmcp-dry-run":{"name":"WebMCP dry run","actionTypeId":".gen-ai","config":{"apiProvider":"OpenAI","apiUrl":"http://localhost:1","defaultModel":"gpt-4"},"secrets":{"apiKey":"dry-run"}}}' | base64)
-WEBMCP_DRY_RUN=1 WEBMCP_MCP_ENTRY=<entry> node scripts/evals start --suite webmcp --profile local --skip-init --model webmcp-dry-run --judge webmcp-dry-run --repetitions 1
+WEBMCP_DRY_RUN=1 WEBMCP_MCP_ENTRY=<entry> node scripts/evals start --suite webmcp --model webmcp-dry-run --judge webmcp-dry-run --repetitions 1
 ```
 
 ## Deviations from the protocol to note in the record
