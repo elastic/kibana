@@ -1,6 +1,6 @@
 # Draft: chrome-devtools-mcp issue
 
-Status: draft, not filed. Target repo: ChromeDevTools/chrome-devtools-mcp.
+Status: filed Nov 4, 2026 as https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3405. Target repo: ChromeDevTools/chrome-devtools-mcp. The text below is the draft as filed.
 
 ---
 
