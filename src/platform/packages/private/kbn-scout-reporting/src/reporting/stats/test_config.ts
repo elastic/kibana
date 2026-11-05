@@ -76,11 +76,8 @@ export class ScoutTestConfigStats {
   constructor(public data: ScoutTestConfigStatsData) {}
 
   writeToFile(outputPath: string) {
-    // lastUpdated shouldn't make it into the file because we read if from file attributes
-    const { lastUpdated, ...fileData } = this.data;
-
     fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-    fs.writeFileSync(outputPath, JSON.stringify(fileData, null, 2));
+    fs.writeFileSync(outputPath, JSON.stringify(this.data, null, 2));
   }
 
   static fromFile(statsFilePath: string): ScoutTestConfigStats {
@@ -90,11 +87,31 @@ export class ScoutTestConfigStats {
       );
     }
 
+    // Copies (e.g. baked into CI images) lose their mtime, so lastUpdated from the file wins
     const data = ScoutTestConfigStatsDataSchema.parse({
       lastUpdated: fs.statSync(statsFilePath).mtime,
       ...JSON.parse(fs.readFileSync(statsFilePath, 'utf8')),
     });
     return new ScoutTestConfigStats(data);
+  }
+
+  /** Lists the Buildkite pipelines that reported Scout config runs within the lookback window. */
+  static async fetchPipelineSlugs(
+    es: ESClient,
+    options: { lookbackDays: number }
+  ): Promise<string[]> {
+    const query = [
+      `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
+      `WHERE @timestamp >= NOW() - ${options.lookbackDays}day` +
+        ' AND event.action == "run-end" AND buildkite.pipeline.slug IS NOT NULL',
+      'STATS BY buildkite.pipeline.slug',
+      'RENAME buildkite.pipeline.slug AS slug',
+      'SORT slug',
+      'LIMIT 1000',
+    ].join(' | ');
+
+    const { records } = await es.helpers.esql({ query }).toRecords<{ slug: string }>();
+    return records.map(({ slug }) => slug);
   }
 
   static async fromElasticsearch(
