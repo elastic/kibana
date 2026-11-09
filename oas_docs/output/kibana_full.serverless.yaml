@@ -191552,6 +191552,7 @@ components:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyLegend'
         styling:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyStyling'
+          x-tf-flatten: true
         title:
           description: The title of the chart displayed in the panel. Optional. Any string value or undefined.
           type: string
@@ -191588,6 +191589,7 @@ components:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visFilterSimple'
         styling:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyStyling'
+          x-tf-flatten: true
         title:
           description: The title of the chart displayed in the panel. Optional. Any string value or undefined.
           type: string
@@ -191608,6 +191610,7 @@ components:
         emphasize:
           description: Visually distinguish fitted segments with a dashed line style and reduced area opacity
           type: boolean
+          x-tf-name: dotted
         extend:
           anyOf:
             - enum:
@@ -191620,6 +191623,7 @@ components:
                 - nearest
               type: string
           description: How to render line and area edges when data does not cover the full X domain
+          x-tf-name: end_value
         type:
           anyOf:
             - enum:
@@ -192858,10 +192862,16 @@ components:
       properties:
         areas:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyStylingAreas'
+          x-tf-flatten: true
+          x-tf-group: decorations
         bars:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyStylingBars'
+          x-tf-flatten: true
+          x-tf-group: decorations
         fitting:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyFitting'
+          x-tf-default:
+            type: none
         interpolation:
           anyOf:
             - enum:
@@ -192874,10 +192884,16 @@ components:
                 - stepped
               type: string
           description: Curve interpolation method for line and area series. Defaults to linear.
+          x-tf-group: decorations
+          x-tf-name: line_interpolation
         overlays:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyStylingOverlays'
+          x-tf-flatten: true
+          x-tf-group: decorations
         points:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyStylingPoints'
+          x-tf-flatten: true
+          x-tf-group: decorations
     Kibana_HTTP_APIs_visXyStylingAreas:
       additionalProperties: false
       description: Area-specific rendering settings
@@ -192891,6 +192907,7 @@ components:
             - gradient
           type: string
           x-state: ''
+          x-tf-omit: true
         fill_opacity:
           default: 0.3
           description: Area fill opacity (0-1 typical, max 2 for legacy)
@@ -192911,11 +192928,14 @@ components:
               default: false
               description: Display value labels on bar data points
               type: boolean
+              x-tf-name: show_value_labels
+          x-tf-flatten: true
         minimum_height:
           default: 1
           description: Minimum bar height in pixels
           minimum: 0
           type: number
+          x-tf-name: minimum_bar_height
     Kibana_HTTP_APIs_visXyStylingOverlays:
       additionalProperties: false
       description: Visual overlays drawn on top of the chart canvas
@@ -192930,6 +192950,8 @@ components:
               default: false
               description: Show current time marker line
               type: boolean
+              x-tf-name: show_current_time_marker
+          x-tf-flatten: true
         partial_buckets:
           additionalProperties: false
           description: Partial (incomplete) bucket indicator configuration
@@ -192939,6 +192961,8 @@ components:
               default: false
               description: Show partial bucket indicators at time range edges
               type: boolean
+              x-tf-name: show_end_zones
+          x-tf-flatten: true
     Kibana_HTTP_APIs_visXyStylingPoints:
       additionalProperties: false
       description: Data point marker settings for line and area series
@@ -192957,6 +192981,10 @@ components:
               type: string
           default: auto
           description: Data point marker visibility on line and area series
+          x-tf-name: point_visibility
+          x-tf-values:
+            hidden: never
+            visible: always
     Kibana_HTTP_APIs_visXyXDateHistogram:
       $ref: '#/components/schemas/Kibana_HTTP_APIs_visDateHistogramOperation'
     Kibana_HTTP_APIs_visXyXFilters:
@@ -194359,6 +194387,7 @@ components:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visFilterSimple'
         styling:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyStyling'
+          x-tf-flatten: true
         tags:
           default: []
           description: Tag IDs to associate with this visualization.

@@ -315,6 +315,65 @@ describe('createDashboardConverter', () => {
     ]);
   });
 
+  it('writes XY styling as the decorations and fitting the provider requires', () => {
+    const xyPanel = (y: number, type: string, styling: JsonObject): JsonObject => ({
+      type: 'vis',
+      grid: { x: 0, y, w: 24, h: 10 },
+      config: {
+        type: 'xy',
+        layers: [
+          {
+            type,
+            data_source: { type: 'esql', query: 'FROM logs | STATS count = COUNT() BY host' },
+            x: { column: 'host' },
+            y: [{ column: 'count' }],
+          },
+        ],
+        styling,
+      },
+    });
+    const overlays = {
+      partial_buckets: { visible: true },
+      current_time_marker: { visible: false },
+    };
+    const { body, droppedFields, skippedPanels } = convert({
+      title: 'Styling',
+      panels: [
+        xyPanel(0, 'area', {
+          overlays,
+          fitting: { type: 'carry', emphasize: true, extend: 'zero' },
+          interpolation: 'smooth',
+          points: { visibility: 'hidden' },
+          areas: { fill: 'gradient', fill_opacity: 0.4 },
+        }),
+        xyPanel(10, 'bar', {
+          overlays,
+          bars: { minimum_height: 2, data_labels: { visible: true } },
+        }),
+      ],
+    });
+
+    expect(skippedPanels).toEqual([]);
+    const chart = (i: number) => at(body, 'panels', i, 'vis_config', 'by_value', 'xy_chart_config');
+    expect(at(chart(0), 'decorations')).toEqual({
+      show_end_zones: true,
+      show_current_time_marker: false,
+      line_interpolation: 'smooth',
+      point_visibility: 'never',
+      fill_opacity: 0.4,
+    });
+    expect(at(chart(0), 'fitting')).toEqual({ type: 'carry', dotted: true, end_value: 'zero' });
+    expect(at(chart(1), 'decorations')).toEqual({
+      show_end_zones: true,
+      show_current_time_marker: false,
+      minimum_bar_height: 2,
+      show_value_labels: true,
+    });
+    expect(at(chart(1), 'fitting')).toEqual({ type: 'none' });
+    expect(chart(0)).not.toHaveProperty('styling');
+    expect(droppedFields).toEqual(['panels[0].config.styling.areas.fill']);
+  });
+
   it('writes each reference-line threshold whole as the value_json of an object', () => {
     const staticThreshold = {
       operation: 'static_value',

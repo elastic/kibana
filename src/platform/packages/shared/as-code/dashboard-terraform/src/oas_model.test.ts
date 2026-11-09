@@ -147,6 +147,31 @@ describe('Compiler', () => {
     ]);
   });
 
+  it('carries x-tf-group, x-tf-default and x-tf-values into the model', () => {
+    expect(
+      compile(
+        obj({
+          fitting: { ...obj({ type: str }), 'x-tf-default': { type: 'none' } },
+          points: {
+            ...str,
+            'x-tf-group': 'decorations',
+            'x-tf-values': { hidden: 'never' },
+          },
+        })
+      )
+    ).toEqual({
+      k: 'object',
+      props: [
+        expect.objectContaining({ apiName: 'fitting', default: { type: 'none' } }),
+        expect.objectContaining({
+          apiName: 'points',
+          group: 'decorations',
+          node: { k: 'prim', type: 'string', values: { hidden: 'never' } },
+        }),
+      ],
+    });
+  });
+
   it('names an attribute by x-tf-name', () => {
     const node = compile(obj({ position: { ...str, 'x-tf-name': 'alignment' } }));
     expect(node.k === 'object' && node.props.map(({ tfName }) => tfName)).toEqual(['alignment']);

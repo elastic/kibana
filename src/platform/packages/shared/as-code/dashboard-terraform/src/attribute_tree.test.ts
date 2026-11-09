@@ -100,7 +100,9 @@ describe('published OpenAPI document', () => {
     const found = new Set<string>();
     collectKeys(publishedOas.components.schemas, found);
     expect([...found].sort()).toEqual([
+      'x-tf-default',
       'x-tf-flatten',
+      'x-tf-group',
       'x-tf-json-leaf',
       'x-tf-name',
       'x-tf-omit',
@@ -108,6 +110,7 @@ describe('published OpenAPI document', () => {
       'x-tf-union',
       'x-tf-union-override',
       'x-tf-unwrap',
+      'x-tf-values',
       'x-tf-variant',
     ]);
   });

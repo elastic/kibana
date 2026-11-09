@@ -42,6 +42,9 @@ export interface OasSchema {
   'x-tf-json-leaf'?: true | { attribute: string };
   'x-tf-flatten'?: true;
   'x-tf-name'?: string;
+  'x-tf-group'?: string;
+  'x-tf-values'?: Readonly<Record<string, string>>;
+  'x-tf-default'?: Readonly<Record<string, string | number | boolean>>;
   'x-tf-unwrap'?: true;
   'x-tf-omit'?: true;
   'x-tf-ref'?: TfRefMeta;
@@ -79,6 +82,10 @@ export interface Prop {
   flatten?: boolean;
   /** The API value is an object with this single property; the attribute holds that property's value (`node`). */
   unwrap?: string;
+  /** The attribute sits inside this object attribute of the parent, not in the parent itself. */
+  group?: string;
+  /** Written when the API omits the property. */
+  default?: Readonly<Record<string, string | number | boolean>>;
 }
 
 export interface Variant {
@@ -95,7 +102,13 @@ export interface Variant {
 }
 
 export type TNode =
-  | { k: 'prim'; type: 'string' | 'number' | 'bool'; ref?: TfRefMeta }
+  | {
+      k: 'prim';
+      type: 'string' | 'number' | 'bool';
+      ref?: TfRefMeta;
+      /** API string values written as other Terraform values. */
+      values?: Readonly<Record<string, string>>;
+    }
   | { k: 'json'; attribute?: string; refs?: RefFinder }
   | { k: 'object'; props: Prop[] }
   | { k: 'list'; items: TNode }
@@ -393,7 +406,7 @@ export class Compiler {
       );
     }
     if (branches) {
-      if (branches.every((b) => this.isPrimitive(b))) return { k: 'prim', type: this.primType(s) };
+      if (branches.every((b) => this.isPrimitive(b))) return this.primNode(s);
       if (!unionMeta) {
         // Convention: unmapped union of objects -> JSON leaf.
         this.implicitJsonLeaves.add(at);
@@ -445,13 +458,20 @@ export class Compiler {
           required: (s.required ?? []).includes(propName),
           flatten: !!p['x-tf-flatten'],
           ...(unwrapName !== undefined && { unwrap: unwrapName }),
+          ...(p['x-tf-group'] !== undefined && { group: p['x-tf-group'] }),
+          ...(p['x-tf-default'] !== undefined && { default: p['x-tf-default'] }),
         });
       }
       return { k: 'object', props };
     }
     if (s.type === 'object') return { k: 'json' }; // free-form object
-    const prim: TNode = { k: 'prim', type: this.primType(s) };
+    const prim = this.primNode(s);
     return ref ? this.withRef(prim, ref, at) : prim;
+  }
+
+  private primNode(s: OasSchema): TNode {
+    const values = s['x-tf-values'];
+    return { k: 'prim', type: this.primType(s), ...(values && { values }) };
   }
 
   /** The single, required property an `x-tf-unwrap` object holds; anything else is a mapping mistake. */

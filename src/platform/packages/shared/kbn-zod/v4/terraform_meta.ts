@@ -76,6 +76,21 @@ export const tfJsonLeaf = (
 /** The Terraform attribute of this property has another name than the API property. */
 export const tfRename = (name: string): { 'x-tf-name': string } => ({ 'x-tf-name': name });
 
+/** The attribute is written inside the object attribute `name` of the object holding this property. */
+export const tfGroup = (name: string): { 'x-tf-group': string } => ({ 'x-tf-group': name });
+
+/** Maps the string values of this property to other Terraform values; unlisted values are written as they are. */
+export const tfValues = (
+  values: Readonly<Record<string, string>>
+): { 'x-tf-values': Readonly<Record<string, string>> } => ({ 'x-tf-values': values });
+
+/** The Terraform value written when the API omits this property (the provider requires what the API leaves out). */
+export const tfDefault = (
+  value: Readonly<Record<string, string | number | boolean>>
+): { 'x-tf-default': Readonly<Record<string, string | number | boolean>> } => ({
+  'x-tf-default': value,
+});
+
 /** Hoists this object's properties into the parent Terraform object. */
 export const tfFlatten = (): { 'x-tf-flatten': true } => ({ 'x-tf-flatten': true });
 

@@ -73,7 +73,12 @@ export const buildAttributeTree = (doc: OasDocument): AttributeTree => {
   };
 
   // `optional`: the attribute belongs to one of several variants written into the same object.
-  const emitProp = (prop: Prop, base: string, optional: boolean): void => {
+  const emitProp = (prop: Prop, parent: string, optional: boolean): void => {
+    let base = parent;
+    if (prop.group !== undefined) {
+      base = parent ? `${parent}.${prop.group}` : prop.group;
+      push({ path: base, kind: 'object', mode: 'optional' });
+    }
     if (prop.flatten) return emitFields(prop.node, base, optional);
     const path = base ? `${base}.${prop.tfName}` : prop.tfName;
     // Required in the API is required in Terraform. Computed-ness is not derivable from the OpenAPI document.

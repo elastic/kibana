@@ -221,7 +221,7 @@ const convertValue = (
         const { resource_type: resourceType, id_attribute: idAttribute } = node.ref;
         log.references.push({ path: tfPath, resourceType, idAttribute, id: value });
       }
-      return value;
+      return typeof value === 'string' ? node.values?.[value] ?? value : value;
     case 'json':
       return node.attribute
         ? { [node.attribute]: writeJson(value, node.refs, [...tfPath, node.attribute], log) }
@@ -233,7 +233,17 @@ const convertValue = (
       );
     case 'object': {
       const out: JsonObject = {};
-      for (const [key, child] of Object.entries(expectObject(value, path))) {
+      // The object a property's attribute is written into: this one, or the object attribute its group names.
+      const target = (group: string | undefined): JsonObject => {
+        if (group === undefined) return out;
+        const existing = out[group];
+        if (isObject(existing)) return existing;
+        const created: JsonObject = {};
+        out[group] = created;
+        return created;
+      };
+      const apiObject = expectObject(value, path);
+      for (const [key, child] of Object.entries(apiObject)) {
         const prop = node.props.find(({ apiName }) => apiName === key);
         if (!prop) {
           log.dropped.push(childPath(path, key));
@@ -242,15 +252,21 @@ const convertValue = (
         const [apiValue, apiPath] = prop.unwrap
           ? unwrapValue(prop.unwrap, child, childPath(path, key), log)
           : [child, childPath(path, key)];
+        const groupPath = prop.group === undefined ? tfPath : [...tfPath, prop.group];
         const converted = convertValue(
           prop.node,
           apiValue,
           apiPath,
-          prop.flatten ? tfPath : [...tfPath, prop.tfName],
+          prop.flatten ? groupPath : [...groupPath, prop.tfName],
           log
         );
-        if (prop.flatten && isObject(converted)) Object.assign(out, converted);
-        else out[prop.tfName] = converted;
+        if (prop.flatten && isObject(converted)) Object.assign(target(prop.group), converted);
+        else target(prop.group)[prop.tfName] = converted;
+      }
+      for (const prop of node.props) {
+        if (prop.default && apiObject[prop.apiName] === undefined) {
+          target(prop.group)[prop.tfName] = { ...prop.default };
+        }
       }
       return out;
     }

@@ -7,7 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z, lazySchema, tfVariant, tfUnion, tfUnwrap, tfFlatten, tfOmit, tfRename } from '@kbn/zod';
+import {
+  z,
+  lazySchema,
+  tfVariant,
+  tfUnion,
+  tfUnwrap,
+  tfFlatten,
+  tfOmit,
+  tfRename,
+  tfGroup,
+  tfValues,
+  tfDefault,
+} from '@kbn/zod';
 import {
   axisTitleSchema,
   collapseBySchema,
@@ -321,21 +333,30 @@ const visXyStylingOverlaysSchema = lazySchema(() =>
           visible: z
             .boolean()
             .default(DEFAULT_PARTIAL_BUCKETS_VISIBLE)
-            .meta({ description: 'Show partial bucket indicators at time range edges' }),
+            .meta({
+              description: 'Show partial bucket indicators at time range edges',
+              ...tfRename('show_end_zones'),
+            }),
         })
         .strict()
         .optional()
-        .meta({ description: 'Partial (incomplete) bucket indicator configuration' }),
+        .meta({
+          description: 'Partial (incomplete) bucket indicator configuration',
+          ...tfFlatten(),
+        }),
       current_time_marker: z
         .object({
           visible: z
             .boolean()
             .default(DEFAULT_CURRENT_TIME_MARKER_VISIBLE)
-            .meta({ description: 'Show current time marker line' }),
+            .meta({
+              description: 'Show current time marker line',
+              ...tfRename('show_current_time_marker'),
+            }),
         })
         .strict()
         .optional()
-        .meta({ description: 'Current time marker configuration' }),
+        .meta({ description: 'Current time marker configuration', ...tfFlatten() }),
     })
     .strict()
     .optional()
@@ -359,16 +380,21 @@ const visXyFittingSchema = lazySchema(() =>
           z.literal('nearest'),
         ])
         .meta({ description: 'Fitting function type for missing data' }),
-      emphasize: z.boolean().optional().meta({
-        description:
-          'Visually distinguish fitted segments with a dashed line style and reduced area opacity',
-      }),
+      emphasize: z
+        .boolean()
+        .optional()
+        .meta({
+          description:
+            'Visually distinguish fitted segments with a dashed line style and reduced area opacity',
+          ...tfRename('dotted'),
+        }),
       extend: z
         .union([z.literal('none'), z.literal('zero'), z.literal('nearest')])
         .optional()
         .meta({
           description:
             'How to render line and area edges when data does not cover the full X domain',
+          ...tfRename('end_value'),
         }),
     })
     .strict()
@@ -386,7 +412,11 @@ const visXyStylingPointsSchema = lazySchema(() =>
         .union([z.literal('auto'), z.literal('visible'), z.literal('hidden')])
         .default(DEFAULT_POINTS_VISIBILITY)
         .optional()
-        .meta({ description: 'Data point marker visibility on line and area series' }),
+        .meta({
+          description: 'Data point marker visibility on line and area series',
+          ...tfRename('point_visibility'),
+          ...tfValues({ visible: 'always', hidden: 'never' }),
+        }),
     })
     .strict()
     .optional()
@@ -417,6 +447,8 @@ const visXyStylingAreasSchema = lazySchema(() =>
               since: '9.6.0',
             },
           },
+          // The provider has no area fill type.
+          ...tfOmit(),
         }),
     })
     .strict()
@@ -435,17 +467,20 @@ const visXyStylingBarsSchema = lazySchema(() =>
         .min(0)
         .default(DEFAULT_BARS_MINIMUM_HEIGHT)
         .optional()
-        .meta({ description: 'Minimum bar height in pixels' }),
+        .meta({ description: 'Minimum bar height in pixels', ...tfRename('minimum_bar_height') }),
       data_labels: z
         .object({
           visible: z
             .boolean()
             .default(DEFAULT_DATA_LABELS_VISIBLE)
-            .meta({ description: 'Display value labels on bar data points' }),
+            .meta({
+              description: 'Display value labels on bar data points',
+              ...tfRename('show_value_labels'),
+            }),
         })
         .strict()
         .optional()
-        .meta({ description: 'Data label configuration for bar series' }),
+        .meta({ description: 'Data label configuration for bar series', ...tfFlatten() }),
     })
     .strict()
     .optional()
@@ -458,11 +493,13 @@ const visXyStylingBarsSchema = lazySchema(() =>
 const xyStylingSchema = lazySchema(() =>
   z
     .object({
+      // The provider splits styling into `decorations` (everything but fitting, flattened) and `fitting`.
       // Chart-level (always present)
-      overlays: visXyStylingOverlaysSchema,
+      overlays: visXyStylingOverlaysSchema.meta({ ...tfFlatten(), ...tfGroup('decorations') }),
 
       // Lines + areas shared (alphabetical)
-      fitting: visXyFittingSchema,
+      // The provider requires `fitting`; Lens leaves it out of charts with no lines or areas.
+      fitting: visXyFittingSchema.meta(tfDefault({ type: 'none' })),
       interpolation: z
         .union([
           z.literal(XY_API_LINE_INTERPOLATION.LINEAR),
@@ -472,12 +509,14 @@ const xyStylingSchema = lazySchema(() =>
         .optional()
         .meta({
           description: 'Curve interpolation method for line and area series. Defaults to linear.',
+          ...tfGroup('decorations'),
+          ...tfRename('line_interpolation'),
         }),
-      points: visXyStylingPointsSchema,
+      points: visXyStylingPointsSchema.meta({ ...tfFlatten(), ...tfGroup('decorations') }),
 
       // Series-type specific (alphabetical)
-      areas: visXyStylingAreasSchema,
-      bars: visXyStylingBarsSchema,
+      areas: visXyStylingAreasSchema.meta({ ...tfFlatten(), ...tfGroup('decorations') }),
+      bars: visXyStylingBarsSchema.meta({ ...tfFlatten(), ...tfGroup('decorations') }),
     })
     .strict()
     .meta({
@@ -579,7 +618,7 @@ const xySharedSettings = {
       description:
         'Axis configuration for X, Y, and Y2 axes. The Y axis is on the start (leading) side, the Y2 axis is on the end (trailing) side.',
     }),
-  styling: xyStylingSchema.optional(),
+  styling: xyStylingSchema.optional().meta(tfFlatten()),
 };
 
 const yMetricOnAxisSchema = lazySchema(() =>

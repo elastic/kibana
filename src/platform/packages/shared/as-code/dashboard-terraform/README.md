@@ -26,6 +26,10 @@ published OpenAPI file. This package reads only that document.
   `alignment`, and `layout.truncate.max_lines` is `truncate_after_lines`. A field the provider cannot hold is
   `tfOmit()` and reported as dropped (the legend's `series_header`, `layout.type` and `truncate.enabled`). A union
   mapped with `merge` also merges with a plain object of the same property in another variant.
+  `tfGroup()` (`x-tf-group`) writes an attribute inside an object attribute of its parent, `tfValues()`
+  (`x-tf-values`) maps string values, and `tfDefault()` (`x-tf-default`) is written when the API omits a property the
+  provider requires. The XY `styling` is flattened into the chart: `fitting` stays (`type: none` when Lens leaves it
+  out, for charts with no lines or areas) and everything else is grouped into `decorations`.
 - Sections are a documented special case in `compileDashboardRoot`: the API interleaves sections and panels in
   `panels[]`, while the provider keeps two lists.
 - `createDashboardConverter` turns a dashboard in the API's shape into the body of the resource in Terraform JSON
