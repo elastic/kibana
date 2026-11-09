@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z, lazySchema, tfVariant, tfUnion, tfUnwrap } from '@kbn/zod';
+import { z, lazySchema, tfVariant, tfUnion, tfUnwrap, tfFlatten, tfOmit, tfRename } from '@kbn/zod';
 import {
   axisTitleSchema,
   collapseBySchema,
@@ -267,7 +267,8 @@ const sharedLegendSchema = lazySchema(() =>
         .max(statisticsOptionsSize)
         .optional()
         .meta({ description: 'Statistics to display in legend' }),
-      series_header: legendSeriesHeaderSchema.optional(),
+      // The provider has no series header.
+      series_header: legendSeriesHeaderSchema.optional().meta(tfOmit()),
     })
     .strict()
 );
@@ -280,24 +281,26 @@ const legendTruncateEnabledSchema = lazySchema(() =>
     description: 'Enable truncation of legend items',
   })
 );
+// The provider holds the layout as one flat legend attribute, `truncate_after_lines`.
 const gridLayout = lazySchema(() =>
   z
     .object({
-      type: z.literal('grid'),
+      type: z.literal('grid').meta(tfOmit()),
       truncate: z
         .object({
-          max_lines: legendTruncateAfterLinesSchema,
-          enabled: legendTruncateEnabledSchema,
+          max_lines: legendTruncateAfterLinesSchema.meta(tfRename('truncate_after_lines')),
+          enabled: legendTruncateEnabledSchema.meta(tfOmit()),
         })
         .strict()
-        .optional(),
+        .optional()
+        .meta(tfFlatten()),
     })
     .strict()
 );
 const listLayout = lazySchema(() =>
   z
     .object({
-      type: z.literal('list'),
+      type: z.literal('list').meta(tfOmit()),
     })
     .strict()
 );
@@ -491,7 +494,10 @@ const xyLegendOutsideHorizontalSchema = lazySchema(() =>
   sharedLegendSchema
     .extend({
       placement: z.literal('outside').optional(),
-      layout: z.union([gridLayout, listLayout]).optional(),
+      layout: z
+        .union([gridLayout, listLayout])
+        .optional()
+        .meta({ ...tfUnion({ merge: true }), ...tfFlatten() }),
       position: z.enum(['top', 'bottom']).optional(),
     })
     .meta({
@@ -505,7 +511,7 @@ const xyLegendOutsideVerticalSchema = lazySchema(() =>
   sharedLegendSchema
     .extend({
       placement: z.literal('outside').optional(),
-      layout: gridLayout.optional(),
+      layout: gridLayout.optional().meta(tfFlatten()),
       position: z.enum(['left', 'right']).optional(),
       size: legendSizeSchema,
     })
@@ -520,7 +526,7 @@ const xyLegendInsideSchema = lazySchema(() =>
   sharedLegendSchema
     .extend({
       placement: z.literal('inside'),
-      layout: gridLayout.optional(),
+      layout: gridLayout.optional().meta(tfFlatten()),
       columns: z
         .number()
         .min(1)
@@ -529,6 +535,7 @@ const xyLegendInsideSchema = lazySchema(() =>
         .meta({ description: 'Number of legend columns' }),
       position: cornerPositionSchema.optional().meta({
         description: 'Legend position inside the chart',
+        ...tfRename('alignment'),
       }),
     })
     .meta({
@@ -549,6 +556,13 @@ const xySharedSettings = {
       id: 'visXyLegend',
       title: 'Legend',
       description: 'Legend configuration for XY chart',
+      // The provider holds every placement in one `legend` object, with `inside` as a boolean.
+      ...tfUnion({
+        discriminator: 'placement',
+        default_value: 'outside',
+        flatten_variants: true,
+        discriminator_attribute: { name: 'inside', values: { inside: true, outside: false } },
+      }),
     }),
 
   axis: z

@@ -262,6 +262,59 @@ describe('createDashboardConverter', () => {
     );
   });
 
+  it('writes every XY legend placement into one legend object, dropping what the provider cannot hold', () => {
+    const xyPanel = (y: number, legend: JsonObject): JsonObject => ({
+      type: 'vis',
+      grid: { x: 0, y, w: 24, h: 10 },
+      config: {
+        type: 'xy',
+        layers: [
+          {
+            type: 'line',
+            data_source: { type: 'esql', query: 'FROM logs | STATS count = COUNT() BY host' },
+            x: { column: 'host' },
+            y: [{ column: 'count' }],
+          },
+        ],
+        legend,
+      },
+    });
+    const { body, droppedFields, skippedPanels } = convert({
+      title: 'Legends',
+      panels: [
+        xyPanel(0, {
+          placement: 'outside',
+          position: 'right',
+          size: 'm',
+          visibility: 'visible',
+          statistics: ['avg', 'max'],
+          layout: { type: 'grid', truncate: { max_lines: 2, enabled: true } },
+        }),
+        xyPanel(10, { placement: 'inside', position: 'top_left', columns: 2 }),
+        xyPanel(20, { position: 'bottom', series_header: { visible: true, text: 'Series' } }),
+      ],
+    });
+
+    expect(skippedPanels).toEqual([]);
+    const legend = (i: number) =>
+      at(body, 'panels', i, 'vis_config', 'by_value', 'xy_chart_config', 'legend');
+    expect(legend(0)).toEqual({
+      inside: false,
+      position: 'right',
+      size: 'm',
+      visibility: 'visible',
+      statistics: ['avg', 'max'],
+      truncate_after_lines: 2,
+    });
+    expect(legend(1)).toEqual({ inside: true, alignment: 'top_left', columns: 2 });
+    expect(legend(2)).toEqual({ position: 'bottom' });
+    expect(droppedFields).toEqual([
+      'panels[0].config.legend.layout.type',
+      'panels[0].config.legend.layout.truncate.enabled',
+      'panels[2].config.legend.series_header',
+    ]);
+  });
+
   it('writes each reference-line threshold whole as the value_json of an object', () => {
     const staticThreshold = {
       operation: 'static_value',

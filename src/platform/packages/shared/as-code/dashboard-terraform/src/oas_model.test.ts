@@ -146,4 +146,51 @@ describe('Compiler', () => {
       ['grid', false],
     ]);
   });
+
+  it('names an attribute by x-tf-name', () => {
+    const node = compile(obj({ position: { ...str, 'x-tf-name': 'alignment' } }));
+    expect(node.k === 'object' && node.props.map(({ tfName }) => tfName)).toEqual(['alignment']);
+  });
+
+  it('merges a property that is a merged union in one variant and an object in another', () => {
+    const grid = obj({ type: { enum: ['grid'] }, lines: num }, ['type']);
+    const list = obj({ type: { enum: ['list'] } }, ['type']);
+    const node = compile({
+      anyOf: [
+        obj({ layout: { anyOf: [grid, list], 'x-tf-union': { merge: true } } }),
+        obj({ layout: grid }),
+      ],
+      'x-tf-union': { merge: true },
+    });
+    const layout = node.k === 'object' ? node.props[0].node : undefined;
+    expect(layout?.k === 'object' && layout.props.map(({ tfName }) => tfName)).toEqual([
+      'type',
+      'lines',
+    ]);
+  });
+
+  it.each<[string, OasSchema['x-tf-union'], string]>([
+    [
+      'a discriminator_attribute with the discriminator kept outside',
+      {
+        discriminator: 'type',
+        discriminator_placement: 'outside',
+        discriminator_attribute: { name: 'is_a', values: { a: true } },
+      },
+      'discriminator_attribute at',
+    ],
+    [
+      'flatten_variants with an extra JSON-string variant',
+      {
+        discriminator: 'type',
+        flatten_variants: true,
+        extra_json_variant: { key: 'config_json', values: ['a'] },
+      },
+      'flatten_variants at',
+    ],
+  ])('throws on %s', (_, meta, message) => {
+    expect(() =>
+      compile({ anyOf: [obj({ type: { enum: ['a'] } }, ['type'])], 'x-tf-union': meta })
+    ).toThrow(message);
+  });
 });

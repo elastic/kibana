@@ -35,6 +35,5 @@
   "Kibana_HTTP_APIs_visTreemapChart.data_source",
   "Kibana_HTTP_APIs_visTreemapChart.group_by[]",
   "Kibana_HTTP_APIs_visTreemapChart.metrics[]",
-  "Kibana_HTTP_APIs_visWaffleChart.data_source",
-  "Kibana_HTTP_APIs_visXyLegend"
+  "Kibana_HTTP_APIs_visWaffleChart.data_source"
 ]

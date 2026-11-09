@@ -19,6 +19,13 @@ published OpenAPI file. This package reads only that document.
 - `tfUnwrap()` (`x-tf-unwrap`) on an object with one required property makes the attribute that property's value,
   as the provider holds it: the XY axis `grid` and `ticks` (`{ visible }`) are booleans, the field statistics table's
   ES|QL `query` (`{ esql }`) is a string. Anything else under that mark is a mapping mistake and throws.
+- Where the provider's shape differs from the API's, the mapping follows the provider. `tfRename()` (`x-tf-name`) gives
+  a property another attribute name. A union with `flatten_variants` writes the recognized variant's attributes into
+  the object holding the union, with no variant keys, and `discriminator_attribute` writes its discriminator as a
+  mapped value. The XY `legend` uses all three: `placement: inside` is `inside: true`, the inside `position` is
+  `alignment`, and `layout.truncate.max_lines` is `truncate_after_lines`. A field the provider cannot hold is
+  `tfOmit()` and reported as dropped (the legend's `series_header`, `layout.type` and `truncate.enabled`). A union
+  mapped with `merge` also merges with a plain object of the same property in another variant.
 - Sections are a documented special case in `compileDashboardRoot`: the API interleaves sections and panels in
   `panels[]`, while the provider keeps two lists.
 - `createDashboardConverter` turns a dashboard in the API's shape into the body of the resource in Terraform JSON

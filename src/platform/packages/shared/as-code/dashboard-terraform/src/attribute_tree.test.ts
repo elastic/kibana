@@ -102,6 +102,7 @@ describe('published OpenAPI document', () => {
     expect([...found].sort()).toEqual([
       'x-tf-flatten',
       'x-tf-json-leaf',
+      'x-tf-name',
       'x-tf-omit',
       'x-tf-ref',
       'x-tf-union',

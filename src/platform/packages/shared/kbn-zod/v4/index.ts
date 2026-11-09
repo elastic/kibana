@@ -23,6 +23,7 @@ export {
   tfVariant,
   tfJsonLeaf,
   tfFlatten,
+  tfRename,
   tfUnwrap,
   tfOmit,
   tfRef,

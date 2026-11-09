@@ -313,6 +313,12 @@ const convertKeyed = (
   }
 
   const discriminatorValue = disc ? value[disc] : undefined;
+  const { discriminator_attribute: discAttribute } = m;
+  if (disc && discAttribute && typeof discriminatorValue === 'string') {
+    const mapped = discAttribute.values[discriminatorValue];
+    if (mapped === undefined) log.dropped.push(childPath(path, disc));
+    else out[discAttribute.name] = mapped;
+  }
   const jsonKey =
     typeof discriminatorValue === 'string' &&
     m.extra_json_variant?.values.includes(discriminatorValue)
@@ -328,6 +334,11 @@ const convertKeyed = (
     const reason = `${path}: no Terraform variant for ${preview(value)}`;
     if (jsonKey) return asJson(jsonKey, reason);
     throw new Error(reason);
+  }
+  if (m.flatten_variants) {
+    // The variant's attributes sit beside the union's own, with no variant key.
+    const converted = convertValue(variant.content, content, contentPath, tfPath, log);
+    return { ...out, ...expectObject(converted, contentPath) };
   }
   if (!jsonKey || !isObject(content)) {
     out[variant.key] = convertValue(

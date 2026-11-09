@@ -17899,7 +17899,19 @@
           }
         ],
         "description": "Legend configuration for XY chart",
-        "title": "Legend"
+        "title": "Legend",
+        "x-tf-union": {
+          "default_value": "outside",
+          "discriminator": "placement",
+          "discriminator_attribute": {
+            "name": "inside",
+            "values": {
+              "inside": true,
+              "outside": false
+            }
+          },
+          "flatten_variants": true
+        }
       },
       "Kibana_HTTP_APIs_visXyLegendInside": {
         "additionalProperties": false,
@@ -17921,23 +17933,28 @@
                 "properties": {
                   "enabled": {
                     "description": "Enable truncation of legend items",
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-tf-omit": true
                   },
                   "max_lines": {
-                    "$ref": "#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines"
+                    "$ref": "#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines",
+                    "x-tf-name": "truncate_after_lines"
                   }
-                }
+                },
+                "x-tf-flatten": true
               },
               "type": {
                 "enum": [
                   "grid"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-tf-omit": true
               }
             },
             "required": [
               "type"
-            ]
+            ],
+            "x-tf-flatten": true
           },
           "placement": {
             "enum": [
@@ -17953,10 +17970,12 @@
               "bottom_left",
               "bottom_right"
             ],
-            "type": "string"
+            "type": "string",
+            "x-tf-name": "alignment"
           },
           "series_header": {
-            "$ref": "#/components/schemas/Kibana_HTTP_APIs_visXyLegendSeriesHeader"
+            "$ref": "#/components/schemas/Kibana_HTTP_APIs_visXyLegendSeriesHeader",
+            "x-tf-omit": true
           },
           "statistics": {
             "description": "Statistics to display in legend",
@@ -18116,18 +18135,22 @@
                     "properties": {
                       "enabled": {
                         "description": "Enable truncation of legend items",
-                        "type": "boolean"
+                        "type": "boolean",
+                        "x-tf-omit": true
                       },
                       "max_lines": {
-                        "$ref": "#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines"
+                        "$ref": "#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines",
+                        "x-tf-name": "truncate_after_lines"
                       }
-                    }
+                    },
+                    "x-tf-flatten": true
                   },
                   "type": {
                     "enum": [
                       "grid"
                     ],
-                    "type": "string"
+                    "type": "string",
+                    "x-tf-omit": true
                   }
                 },
                 "required": [
@@ -18142,14 +18165,19 @@
                     "enum": [
                       "list"
                     ],
-                    "type": "string"
+                    "type": "string",
+                    "x-tf-omit": true
                   }
                 },
                 "required": [
                   "type"
                 ]
               }
-            ]
+            ],
+            "x-tf-flatten": true,
+            "x-tf-union": {
+              "merge": true
+            }
           },
           "placement": {
             "enum": [
@@ -18165,7 +18193,8 @@
             "type": "string"
           },
           "series_header": {
-            "$ref": "#/components/schemas/Kibana_HTTP_APIs_visXyLegendSeriesHeader"
+            "$ref": "#/components/schemas/Kibana_HTTP_APIs_visXyLegendSeriesHeader",
+            "x-tf-omit": true
           },
           "statistics": {
             "description": "Statistics to display in legend",
@@ -18320,23 +18349,28 @@
                 "properties": {
                   "enabled": {
                     "description": "Enable truncation of legend items",
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-tf-omit": true
                   },
                   "max_lines": {
-                    "$ref": "#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines"
+                    "$ref": "#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines",
+                    "x-tf-name": "truncate_after_lines"
                   }
-                }
+                },
+                "x-tf-flatten": true
               },
               "type": {
                 "enum": [
                   "grid"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-tf-omit": true
               }
             },
             "required": [
               "type"
-            ]
+            ],
+            "x-tf-flatten": true
           },
           "placement": {
             "enum": [
@@ -18352,7 +18386,8 @@
             "type": "string"
           },
           "series_header": {
-            "$ref": "#/components/schemas/Kibana_HTTP_APIs_visXyLegendSeriesHeader"
+            "$ref": "#/components/schemas/Kibana_HTTP_APIs_visXyLegendSeriesHeader",
+            "x-tf-omit": true
           },
           "size": {
             "$ref": "#/components/schemas/Kibana_HTTP_APIs_visLegendSize"

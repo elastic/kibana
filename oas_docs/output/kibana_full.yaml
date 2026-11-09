@@ -198377,6 +198377,15 @@ components:
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyLegendInside'
       description: Legend configuration for XY chart
       title: Legend
+      x-tf-union:
+        default_value: outside
+        discriminator: placement
+        discriminator_attribute:
+          name: inside
+          values:
+            inside: true
+            outside: false
+        flatten_variants: true
     Kibana_HTTP_APIs_visXyLegendInside:
       additionalProperties: false
       description: Inside legend
@@ -198397,14 +198406,19 @@ components:
                 enabled:
                   description: Enable truncation of legend items
                   type: boolean
+                  x-tf-omit: true
                 max_lines:
                   $ref: '#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines'
+                  x-tf-name: truncate_after_lines
+              x-tf-flatten: true
             type:
               enum:
                 - grid
               type: string
+              x-tf-omit: true
           required:
             - type
+          x-tf-flatten: true
         placement:
           enum:
             - inside
@@ -198417,8 +198431,10 @@ components:
             - bottom_left
             - bottom_right
           type: string
+          x-tf-name: alignment
         series_header:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyLegendSeriesHeader'
+          x-tf-omit: true
         statistics:
           description: Statistics to display in legend
           items:
@@ -198509,12 +198525,16 @@ components:
                     enabled:
                       description: Enable truncation of legend items
                       type: boolean
+                      x-tf-omit: true
                     max_lines:
                       $ref: '#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines'
+                      x-tf-name: truncate_after_lines
+                  x-tf-flatten: true
                 type:
                   enum:
                     - grid
                   type: string
+                  x-tf-omit: true
               required:
                 - type
             - additionalProperties: false
@@ -198524,8 +198544,12 @@ components:
                   enum:
                     - list
                   type: string
+                  x-tf-omit: true
               required:
                 - type
+          x-tf-flatten: true
+          x-tf-union:
+            merge: true
         placement:
           enum:
             - outside
@@ -198537,6 +198561,7 @@ components:
           type: string
         series_header:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyLegendSeriesHeader'
+          x-tf-omit: true
         statistics:
           description: Statistics to display in legend
           items:
@@ -198624,14 +198649,19 @@ components:
                 enabled:
                   description: Enable truncation of legend items
                   type: boolean
+                  x-tf-omit: true
                 max_lines:
                   $ref: '#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines'
+                  x-tf-name: truncate_after_lines
+              x-tf-flatten: true
             type:
               enum:
                 - grid
               type: string
+              x-tf-omit: true
           required:
             - type
+          x-tf-flatten: true
         placement:
           enum:
             - outside
@@ -198643,6 +198673,7 @@ components:
           type: string
         series_header:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyLegendSeriesHeader'
+          x-tf-omit: true
         size:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visLegendSize'
         statistics:

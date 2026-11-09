@@ -41,6 +41,7 @@ export interface OasSchema {
   'x-tf-variant'?: TfVariantMeta;
   'x-tf-json-leaf'?: true | { attribute: string };
   'x-tf-flatten'?: true;
+  'x-tf-name'?: string;
   'x-tf-unwrap'?: true;
   'x-tf-omit'?: true;
   'x-tf-ref'?: TfRefMeta;
@@ -243,8 +244,8 @@ export class Compiler {
    */
   mergeTwo(a: OasSchema, b: OasSchema, name: string, mode: 'all' | 'any'): OasSchema {
     if (JSON.stringify(a) === JSON.stringify(b)) return a;
-    const na = this.normalize(a);
-    const nb = this.normalize(b);
+    const na = this.asMergedObject(this.normalize(a));
+    const nb = this.asMergedObject(this.normalize(b));
     if (JSON.stringify(na) === JSON.stringify(nb)) return a;
     if (na['x-tf-json-leaf'] && nb['x-tf-json-leaf']) return a; // both already JSON leaves (json_leaves)
     const ua = this.unionBranches(na);
@@ -263,6 +264,20 @@ export class Compiler {
     if (mode === 'all') throw new Error(`allOf parts disagree on property ${name}`);
     // `compile` records it at its location.
     return { 'x-tf-json-leaf': true, implicitLeaf: true, leafOf: [a, b] };
+  }
+
+  /** A union mapped with `merge`, as the object its variants merge into, so it can merge with a plain object. */
+  private asMergedObject(s: OasSchema): OasSchema {
+    const branches = this.unionBranches(s);
+    const unionMeta = s['x-tf-union'];
+    if (!branches || !unionMeta?.merge) return s;
+    const parts = this.applyJsonLeaves(
+      branches.map((b) => this.normalize(b)),
+      unionMeta.json_leaves,
+      s.title ?? 'a merged union'
+    );
+    const { anyOf, oneOf, 'x-tf-union': _union, ...own } = s;
+    return { ...own, ...parts.reduce((acc, b) => this.mergeObjects(acc, b, 'any')) };
   }
 
   isPrimitive(s: OasSchema): boolean {
@@ -425,7 +440,7 @@ export class Compiler {
         const isPropLeaf = node.k === 'json' && !node.attribute;
         props.push({
           apiName: propName,
-          tfName: isPropLeaf ? p.jsonName ?? `${propName}_json` : propName,
+          tfName: p['x-tf-name'] ?? (isPropLeaf ? p.jsonName ?? `${propName}_json` : propName),
           node,
           required: (s.required ?? []).includes(propName),
           flatten: !!p['x-tf-flatten'],
@@ -480,6 +495,12 @@ export class Compiler {
   compileKeyed(branches: OasSchema[], m: TfUnionMeta, stack: string[], location = ''): KeyedNode {
     const disc = m.structural ? undefined : m.discriminator;
     const discOutside = m.discriminator_placement === 'outside';
+    if (m.discriminator_attribute && (!disc || discOutside)) {
+      throw new Error(`discriminator_attribute at ${location} needs a dropped discriminator`);
+    }
+    if (m.flatten_variants && m.extra_json_variant) {
+      throw new Error(`flatten_variants at ${location} cannot have an extra JSON-string variant`);
+    }
     const byKey = new Map<
       string,
       Pick<Variant, 'values' | 'match' | 'keepDiscriminator'> & {

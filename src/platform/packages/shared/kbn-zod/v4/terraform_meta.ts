@@ -36,6 +36,10 @@ export interface TfUnionMeta {
   merge?: true;
   /** Property paths (`a`, `a[]`, `a[].b`) of the merged object that become JSON-string attributes. */
   json_leaves?: Readonly<Record<string, string>>;
+  /** No variant keys: the recognized variant's attributes are written into the object holding the union. */
+  flatten_variants?: true;
+  /** The discriminator is written as this attribute, its value mapped (e.g. `placement: inside` → `inside: true`). */
+  discriminator_attribute?: { name: string; values: Readonly<Record<string, boolean>> };
 }
 
 /** Per-branch settings of a union. */
@@ -68,6 +72,9 @@ export const tfJsonLeaf = (
 ): { 'x-tf-json-leaf': true | { attribute: string } } => ({
   'x-tf-json-leaf': attribute === undefined ? true : { attribute },
 });
+
+/** The Terraform attribute of this property has another name than the API property. */
+export const tfRename = (name: string): { 'x-tf-name': string } => ({ 'x-tf-name': name });
 
 /** Hoists this object's properties into the parent Terraform object. */
 export const tfFlatten = (): { 'x-tf-flatten': true } => ({ 'x-tf-flatten': true });

@@ -54,38 +54,66 @@ export const buildAttributeTree = (doc: OasDocument): AttributeTree => {
   const attributes: AttributeTreeAttribute[] = [];
   const groups: AttributeTreeGroup[] = [];
 
-  const emitProp = (prop: Prop, base: string): void => {
-    if (prop.flatten) return emitFields(prop.node, base);
+  // Variants written into one object (`flatten_variants`) share attributes: one entry per path, optional unless
+  // every occurrence is required, and a path whose variants disagree on its kind is a mapping mistake.
+  const byPath = new Map<string, AttributeTreeAttribute>();
+  const push = (attribute: AttributeTreeAttribute): void => {
+    const existing = byPath.get(attribute.path);
+    if (!existing) {
+      byPath.set(attribute.path, attribute);
+      attributes.push(attribute);
+      return;
+    }
+    if (existing.kind !== attribute.kind || existing.element !== attribute.element) {
+      throw new Error(
+        `Attribute ${attribute.path} has two kinds: ${existing.kind}, ${attribute.kind}`
+      );
+    }
+    if (existing.mode !== attribute.mode) existing.mode = 'optional';
+  };
+
+  // `optional`: the attribute belongs to one of several variants written into the same object.
+  const emitProp = (prop: Prop, base: string, optional: boolean): void => {
+    if (prop.flatten) return emitFields(prop.node, base, optional);
     const path = base ? `${base}.${prop.tfName}` : prop.tfName;
     // Required in the API is required in Terraform. Computed-ness is not derivable from the OpenAPI document.
-    attributes.push({ path, ...kindOf(prop.node), mode: prop.required ? 'required' : 'optional' });
+    push({
+      path,
+      ...kindOf(prop.node),
+      mode: prop.required && !optional ? 'required' : 'optional',
+    });
     emitFields(prop.node, path);
   };
 
-  const emitFields = (n: TNode, base: string): void => {
+  const emitFields = (n: TNode, base: string, optional = false): void => {
     const p = (name: string) => (base ? `${base}.${name}` : name);
     if (n.k === 'json' && n.attribute) {
-      attributes.push({ path: p(n.attribute), kind: 'json-string', mode: 'required' });
+      push({ path: p(n.attribute), kind: 'json-string', mode: 'required' });
     } else if (n.k === 'object') {
-      for (const prop of n.props) emitProp(prop, base);
+      for (const prop of n.props) emitProp(prop, base, optional);
     } else if (n.k === 'list') {
       emitFields(n.items, `${base}[]`);
     } else if (n.k === 'keyed') {
-      for (const prop of n.outside) emitProp(prop, base);
-      if (n.discOutside && n.disc)
-        attributes.push({ path: p(n.disc), kind: 'string', mode: 'required' });
+      for (const prop of n.outside) emitProp(prop, base, optional);
+      if (n.discOutside && n.disc) push({ path: p(n.disc), kind: 'string', mode: 'required' });
+      const { discriminator_attribute: discAttribute, flatten_variants: flattenVariants } = n.m;
+      if (discAttribute) push({ path: p(discAttribute.name), kind: 'bool', mode: 'optional' });
+      if (flattenVariants) {
+        for (const v of n.variants) emitFields(v.content, base, true);
+        return;
+      }
       const members: string[] = [];
       const values: Record<string, readonly string[]> = {};
       for (const v of n.variants) {
         const variantKind = kindOf(v.content).kind === 'json-string' ? 'json-string' : 'object';
-        attributes.push({ path: p(v.key), kind: variantKind, mode: 'optional' });
+        push({ path: p(v.key), kind: variantKind, mode: 'optional' });
         emitFields(v.content, p(v.key));
         members.push(p(v.key));
         values[p(v.key)] = v.values;
       }
       if (n.m.extra_json_variant) {
         const key = p(n.m.extra_json_variant.key);
-        attributes.push({ path: key, kind: 'json-string', mode: 'optional' });
+        push({ path: key, kind: 'json-string', mode: 'optional' });
         members.push(key);
         values[key] = n.m.extra_json_variant.values;
       }
@@ -101,9 +129,9 @@ export const buildAttributeTree = (doc: OasDocument): AttributeTree => {
   emitFields(root, '');
 
   // Resource identity is provider plumbing, not part of the API.
-  attributes.push({ path: 'id', kind: 'string', mode: 'computed' });
-  attributes.push({ path: 'dashboard_id', kind: 'string', mode: 'optional_computed' });
-  attributes.push({ path: 'space_id', kind: 'string', mode: 'optional_computed' });
+  push({ path: 'id', kind: 'string', mode: 'computed' });
+  push({ path: 'dashboard_id', kind: 'string', mode: 'optional_computed' });
+  push({ path: 'space_id', kind: 'string', mode: 'optional_computed' });
 
   attributes.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   for (const g of groups) g.members.sort();
