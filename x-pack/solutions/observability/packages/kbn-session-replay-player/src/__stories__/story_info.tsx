@@ -30,7 +30,12 @@ const StoryInfoButton = ({ info }: { info: StoryInfoContent }) => {
         </EuiButtonEmpty>
       </div>
       {isOpen && (
-        <EuiModal onClose={close} aria-labelledby="storyInfoTitle" data-test-subj="storyInfoDialog">
+        <EuiModal
+          onClose={close}
+          outsideClickCloses
+          aria-labelledby="storyInfoTitle"
+          data-test-subj="storyInfoDialog"
+        >
           <EuiModalHeader>
             <EuiModalHeaderTitle id="storyInfoTitle">What is this story about?</EuiModalHeaderTitle>
           </EuiModalHeader>

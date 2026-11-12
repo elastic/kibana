@@ -18,6 +18,8 @@ const BUDGETS_BYTES: Record<string, number> = {
   canvas_chart: 60_000,
   canvas_commands: 40_000,
   hostile_content: 40_000,
+  idle_tail_varied: 40_000,
+  idle_tail_dense: 60_000,
 };
 const THUMBNAIL_BUDGET_BYTES = 40_000;
 const TOTAL_BUDGET_BYTES = 1_500_000;

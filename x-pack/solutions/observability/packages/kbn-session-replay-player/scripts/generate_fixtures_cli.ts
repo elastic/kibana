@@ -12,6 +12,7 @@ import { chromium } from 'playwright';
 import type { Page } from 'playwright';
 import { run } from '@kbn/dev-cli-runner';
 import { REPO_ROOT } from '@kbn/repo-info';
+import { buildDenseSession, buildVariedSession } from './build_idle_tail_sessions';
 import { buildHostileEvents } from './hostile_events';
 
 const PACKAGE_DIR = resolve(__dirname, '..');
@@ -243,6 +244,10 @@ run(
         log.info(`${name}: ${events.length} events, ${write(name, events)} bytes`);
         if (name === 'checkout_flow') {
           log.info(`long_session: ${write('long_session', buildLongSession(events))} bytes`);
+          log.info(
+            `idle_tail_varied: ${write('idle_tail_varied', buildVariedSession(events))} bytes`
+          );
+          log.info(`idle_tail_dense: ${write('idle_tail_dense', buildDenseSession(events))} bytes`);
         }
       }
       if (!only || only.startsWith('thumb_')) {

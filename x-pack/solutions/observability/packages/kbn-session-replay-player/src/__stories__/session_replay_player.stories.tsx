@@ -23,10 +23,8 @@ import {
   FIXTURES,
   Frame,
   ReplayStory,
-  denseMarkers,
   markersWithError,
-  variedMarkers,
-  withIdleStretch,
+  markersWithErrorsAt,
   withoutSnapshot,
 } from './story_data';
 
@@ -69,21 +67,23 @@ export const WithHostMarkers: Story = {
   },
 };
 
-const STRETCHED_CHECKOUT = withIdleStretch(FIXTURES.checkoutFlow);
-
 export const MarkersAndInactivity: Story = {
   args: {
-    events: STRETCHED_CHECKOUT,
-    markers: variedMarkers(STRETCHED_CHECKOUT),
+    events: FIXTURES.idleTailVaried,
+    markers: markersWithErrorsAt(FIXTURES.idleTailVaried, [
+      { offsetMs: 6_000, label: 'TypeError: cannot read properties of undefined' },
+      { offsetMs: 24_300, label: 'POST /api/orders 500' },
+    ]),
     withMeta: true,
   },
   parameters: {
     docs: {
       description: {
         story:
-          'Page changes, errors and clicks spread over the first half of a one-minute session, ' +
-          'then nothing until the last tenth, so the middle of the timeline is inactive. Markers ' +
-          'close together merge into one wider tick of the most important kind among them.',
+          'A one-minute session with activity through the first two thirds and nothing in the ' +
+          'last third. Every marker is backed by an event in the recording: clicks and page ' +
+          'changes are recorded events, and the errors sit on the clicks that caused them. ' +
+          'Markers close together merge into one wider tick of the most important kind.',
       },
     },
   },
@@ -118,16 +118,20 @@ export const WithHostActions: Story = {
 
 export const DenseMarkers: Story = {
   args: {
-    events: FIXTURES.checkoutFlow,
-    markers: denseMarkers(FIXTURES.checkoutFlow),
+    events: FIXTURES.idleTailDense,
+    markers: markersWithErrorsAt(FIXTURES.idleTailDense, [
+      { offsetMs: 5_567, label: 'TypeError: cannot read properties of undefined' },
+      { offsetMs: 23_300, label: 'POST /api/orders 500' },
+    ]),
     withMeta: true,
   },
   parameters: {
     docs: {
       description: {
         story:
-          'Markers closer than 8 pixels merge into one; the merged marker shows the most ' +
-          'important kind it holds, so an error is never hidden.',
+          'Three hundred recorded clicks in the first two thirds of a session, and nothing in the ' +
+          'last third. Markers closer than 8 pixels merge into one; the merged marker shows the ' +
+          'most important kind it holds, so an error is never hidden.',
       },
     },
   },

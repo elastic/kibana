@@ -31,11 +31,11 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
   },
   'markers-and-inactivity': {
     about:
-      'A one-minute session with page changes, errors and clicks in the first half, then no activity until the last tenth.',
+      'A one-minute session with clicks, page changes and errors in the first two thirds, then no activity at all in the last third. Every marker is backed by an event in the recording.',
     notice: [
       'Single events are 1px ticks behind the bar; events close together merge into one 2px tick coloured by the most important kind (error, then page change, then click).',
       'The page icon beside the start of the bar is the first page of the session, the one marker that carries an icon.',
-      'The orange stretch is the inactivity; turn on Skip inactivity and press Play to jump over it.',
+      'The orange stretch is the last third, where nothing a person did was recorded; turn on Skip inactivity and press Play to jump over it.',
     ],
     controls: [PLAYER_CONTROLS],
   },
@@ -59,7 +59,8 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
     controls: [PLAYER_CONTROLS],
   },
   'dense-markers': {
-    about: 'Three hundred markers on a short timeline, to show how markers merge when they crowd.',
+    about:
+      'Three hundred recorded clicks in the first two thirds of a one-minute session, to show how markers merge when they crowd. The last third has no activity.',
     notice: [
       'Markers closer than 8 pixels merge into one; resize the window and the grouping changes.',
       'A merged marker takes the kind of the most important marker in it (error, then page, then click), so an error is never hidden behind clicks.',

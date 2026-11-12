@@ -11,6 +11,8 @@ HTML file in `source/`, all addresses are rewritten to `https://shop.example/` (
 |---|---|---|
 | `checkout_flow.json` | `shop_list.html` → `checkout.html` | Default story, markers, skip idle (two 5 s idle gaps), the recorder's synthetic `type: 99` marker |
 | `long_session.json` | derived from `checkout_flow` | About two hours with a full snapshot every ten minutes: long timelines and windowed-loading design |
+| `idle_tail_varied.json` | derived from `checkout_flow` | A one-minute session: clicks and page changes through the first two thirds, nothing a person did in the last third (the markers-and-inactivity story) |
+| `idle_tail_dense.json` | derived from `checkout_flow` | The same shape with 300 clicks, for merged markers (the dense-markers story) |
 | `focus_and_input.json` | `checkout.html` | Focus events and masked inputs |
 | `canvas_chart.json` | `canvas_chart.html` | Canvas image snapshots (the recorder's default `sampling.canvas`); about six seconds with two clicks that redraw the chart |
 | `canvas_commands.json` | `canvas_chart.html` | The same journey recorded as canvas drawing commands (no canvas sampling) |
