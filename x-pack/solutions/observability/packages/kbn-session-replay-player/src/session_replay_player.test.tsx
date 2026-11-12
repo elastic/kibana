@@ -491,7 +491,7 @@ describe('SessionReplayPlayer', () => {
 
   describe('events that have not loaded yet', () => {
     it('waits for a seek target and then plays from it', async () => {
-      const { sessions } = setup({ pageSize: 4, latencyMs: 30, withMeta: true });
+      const { sessions } = setup({ pageSize: 4, latencyMs: 200, withMeta: true });
       await untilReady();
       const session = () => sessions.filter((s) => !s.destroyed())[0];
 
