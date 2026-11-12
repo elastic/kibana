@@ -5,13 +5,24 @@
  * 2.0.
  */
 
-import { clickEvent, fullSnapshotEvent, metaEvent, T0 } from '../test_helpers/replay_events';
+import {
+  clickEvent,
+  fullSnapshotEvent,
+  metaEvent,
+  mutationEvent,
+  T0,
+  toReplayEvent,
+} from '../test_helpers/replay_events';
 import {
   isFullSnapshotEvent,
   isMetaEvent,
   isReplayEvent,
+  isUserActivityEvent,
   parseReplayEvents,
 } from './replay_event_guards';
+
+const incrementalEvent = (source: number) =>
+  toReplayEvent({ type: 3, timestamp: T0, data: { source } });
 
 describe('replay event guards', () => {
   describe('isReplayEvent', () => {
@@ -53,6 +64,32 @@ describe('replay event guards', () => {
     it('returns an empty array for non-arrays', () => {
       expect(parseReplayEvents({ type: 4 })).toEqual([]);
       expect(parseReplayEvents(undefined)).toEqual([]);
+    });
+  });
+
+  describe('isUserActivityEvent', () => {
+    it.each([
+      ['a click', clickEvent(T0)],
+      ['pointer movement', incrementalEvent(1)],
+      ['scrolling', incrementalEvent(3)],
+      ['typing', incrementalEvent(5)],
+      ['touch movement', incrementalEvent(6)],
+      ['media interaction', incrementalEvent(7)],
+      ['dragging', incrementalEvent(12)],
+      ['selecting text', incrementalEvent(14)],
+    ])('counts %s as activity', (_name, event) => {
+      expect(isUserActivityEvent(event)).toBe(true);
+    });
+
+    it.each([
+      ['a page change', mutationEvent(T0)],
+      ['a viewport resize', incrementalEvent(4)],
+      ['a stylesheet change', incrementalEvent(8)],
+      ['a canvas drawing', incrementalEvent(9)],
+      ['a meta event', metaEvent(T0)],
+      ['a full snapshot', fullSnapshotEvent(T0)],
+    ])('does not count %s as activity', (_name, event) => {
+      expect(isUserActivityEvent(event)).toBe(false);
     });
   });
 

@@ -21,12 +21,12 @@ import {
 } from './test_helpers/replay_events';
 import type { ReplayEvent, ReplayRecording, SessionReplayPlayerHandle } from './types';
 
-/** Nine seconds long with a quiet stretch from 1 s to 8 s. */
+/** Nine seconds long, with no user activity from 1 s to 8 s. */
 const RECORDING: ReplayEvent[] = [
   metaEvent(T0),
   fullSnapshotEvent(T0 + 10),
   clickEvent(T0 + 1_000),
-  mutationEvent(T0 + 8_000),
+  clickEvent(T0 + 8_000),
   mutationEvent(T0 + 9_000),
 ];
 
@@ -245,8 +245,11 @@ describe('SessionReplayPlayer', () => {
       const { sessions } = setup();
       await untilReady();
 
-      fireEvent.change(screen.getByRole('combobox', { name: 'Playback speed' }), {
-        target: { value: '4' },
+      fireEvent.click(screen.getByRole('button', { name: 'Playback speed, 1x' }));
+      fireEvent.click(await screen.findByTestId('sessionReplaySpeedOption-4'));
+      // EuiPopover positions itself on timers after it opens or closes; let them run inside `act`.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
       });
 
       const session = sessions.filter((s) => !s.destroyed())[0];
@@ -291,15 +294,85 @@ describe('SessionReplayPlayer', () => {
       expect(session().calls.slice(-1)).toEqual(['play:0']);
     });
 
-    it('restarts', async () => {
-      const { sessions } = setup();
+    it('goes back by five seconds unless the host says otherwise', async () => {
+      const { sessions, onTimeUpdate } = setup();
       await untilReady();
       const session = () => sessions.filter((s) => !s.destroyed())[0];
       fireEvent.keyDown(slider(), { key: 'End' });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back 5 seconds' }));
 
-      expect(session().calls.slice(-2)).toEqual(['pause:0', 'play:0']);
+      expect(session().calls.slice(-1)).toEqual(['pause:4000']);
+      expect(onTimeUpdate).toHaveBeenLastCalledWith(4_000, 'seeked');
+    });
+
+    it('goes back by the interval the host asks for and stops at the start', async () => {
+      const { sessions } = setup({ props: { rewindMs: 2_000 } });
+      await untilReady();
+      const session = () => sessions.filter((s) => !s.destroyed())[0];
+      fireEvent.keyDown(slider(), { key: 'End' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Back 2 seconds' }));
+      expect(session().calls.slice(-1)).toEqual(['pause:7000']);
+
+      fireEvent.keyDown(slider(), { key: 'Home' });
+      fireEvent.click(screen.getByRole('button', { name: 'Back 2 seconds' }));
+      expect(session().calls.slice(-1)).toEqual(['pause:0']);
+    });
+
+    describe('host customisation', () => {
+      afterEach(() => {
+        Reflect.deleteProperty(document, 'fullscreenEnabled');
+        Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen');
+      });
+
+      const allowFullscreen = () => {
+        const requestFullscreen = jest.fn(() => Promise.resolve());
+        Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
+        Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+          value: requestFullscreen,
+          configurable: true,
+        });
+        return requestFullscreen;
+      };
+
+      it('shows the host actions after the clock', async () => {
+        setup({ props: { actions: <button type="button">Copy link</button> } });
+        await untilReady();
+
+        expect(screen.getByTestId('sessionReplayActions')).toHaveTextContent('Copy link');
+      });
+
+      it('leaves out the fullscreen button where the browser cannot do it', async () => {
+        setup();
+        await untilReady();
+
+        expect(screen.queryByTestId('sessionReplayFullscreen')).not.toBeInTheDocument();
+      });
+
+      it('takes the player fullscreen', async () => {
+        const requestFullscreen = allowFullscreen();
+        setup();
+        await untilReady();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Fullscreen' }));
+
+        expect(requestFullscreen).toHaveBeenCalledTimes(1);
+        expect(requestFullscreen.mock.contexts[0]).toBe(
+          screen.getByRole('region', { name: 'Session replay' })
+        );
+      });
+
+      it('takes the element the host names fullscreen instead', async () => {
+        const requestFullscreen = allowFullscreen();
+        const hostElement = document.createElement('div');
+        setup({ props: { fullscreenTarget: hostElement } });
+        await untilReady();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Fullscreen' }));
+
+        expect(requestFullscreen.mock.contexts[0]).toBe(hostElement);
+      });
     });
 
     it('opens at the requested offset', async () => {
@@ -376,6 +449,30 @@ describe('SessionReplayPlayer', () => {
       fireEvent.click(screen.getByTestId('sessionReplaySkipIdle'));
 
       expect(session.calls).toContain('play:8000');
+    });
+
+    it('skips a quiet stretch at the end of the recording once it has all loaded', async () => {
+      const { sessions } = setup({
+        events: [
+          metaEvent(T0),
+          fullSnapshotEvent(T0 + 10),
+          clickEvent(T0 + 1_000),
+          mutationEvent(T0 + 9_000),
+        ],
+      });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(50);
+      });
+      const session = sessions.filter((s) => !s.destroyed())[0];
+      fireEvent.click(screen.getByTestId('sessionReplayPlay'));
+      act(() => {
+        session.advanceTo(1_500);
+        jest.advanceTimersByTime(50);
+      });
+
+      fireEvent.click(screen.getByTestId('sessionReplaySkipIdle'));
+
+      expect(session.calls).toContain('play:9000');
     });
 
     it('keeps the last position available after it has been unmounted', async () => {

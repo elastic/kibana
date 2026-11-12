@@ -5,12 +5,34 @@
  * 2.0.
  */
 
+import { findIdleRanges, IDLE_THRESHOLD_MS } from './idle_ranges';
+import type { IdleRange } from './idle_ranges';
+
+/** Appends `values` to a sorted list, sorting again only when they arrive out of order. */
+const appendSorted = (target: number[], values: readonly number[]): void => {
+  if (values.length === 0) {
+    return;
+  }
+  const previousEnd = target[target.length - 1];
+  target.push(...values);
+  const appendedInOrder =
+    (previousEnd === undefined || values[0] >= previousEnd) &&
+    values.every((value, position) => position === 0 || value >= values[position - 1]);
+  if (!appendedInOrder) {
+    target.sort((a, b) => a - b);
+  }
+};
+
 /**
  * Sorted timestamps of the events handed to the player. Duration, idle skipping and marker
  * placement read from this index so they stay correct while pages are still being appended.
  */
 export class TimelineIndex {
   private timestamps: number[] = [];
+  /** The timestamps of the events that record something the viewer did. */
+  private activityTimestamps: number[] = [];
+  private version = 0;
+  private idleCache?: { version: number; thresholdMs: number; ranges: IdleRange[] };
 
   public get size(): number {
     return this.timestamps.length;
@@ -31,20 +53,38 @@ export class TimelineIndex {
     return start === undefined || end === undefined ? 0 : end - start;
   }
 
-  public add(timestamps: readonly number[]): void {
+  /**
+   * @param timestamps Timestamps of every event of the page.
+   * @param activityTimestamps The timestamps, out of those, of the events the viewer caused.
+   */
+  public add(timestamps: readonly number[], activityTimestamps: readonly number[] = []): void {
     if (timestamps.length === 0) {
       return;
     }
-    const previousEnd = this.endTimestamp;
-    this.timestamps.push(...timestamps);
-    const appendedInOrder =
-      (previousEnd === undefined || timestamps[0] >= previousEnd) &&
-      timestamps.every(
-        (timestamp, position) => position === 0 || timestamp >= timestamps[position - 1]
-      );
-    if (!appendedInOrder) {
-      this.timestamps.sort((a, b) => a - b);
+    appendSorted(this.timestamps, timestamps);
+    appendSorted(this.activityTimestamps, activityTimestamps);
+    this.version += 1;
+  }
+
+  /**
+   * The stretches of the recording without user activity, in offsets from its start. The result
+   * is reused until another page is added.
+   */
+  public idleRanges(thresholdMs: number = IDLE_THRESHOLD_MS): readonly IdleRange[] {
+    const start = this.startTimestamp;
+    if (start === undefined) {
+      return [];
     }
+    if (this.idleCache?.version === this.version && this.idleCache.thresholdMs === thresholdMs) {
+      return this.idleCache.ranges;
+    }
+    const ranges = findIdleRanges({
+      activityOffsetsMs: this.activityTimestamps.map((timestamp) => timestamp - start),
+      durationMs: this.durationMs,
+      thresholdMs,
+    });
+    this.idleCache = { version: this.version, thresholdMs, ranges };
+    return ranges;
   }
 
   /** The earliest known timestamp strictly after `timestamp`, if any. */

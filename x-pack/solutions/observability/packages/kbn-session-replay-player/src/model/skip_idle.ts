@@ -5,34 +5,32 @@
  * 2.0.
  */
 
-import type { TimelineIndex } from './timeline_index';
-
-/** Quiet stretch before skip idle jumps to the next recorded event. */
-export const SKIP_IDLE_THRESHOLD_MS = 2_000;
+import { idleRangeAt } from './idle_ranges';
+import type { IdleRange } from './idle_ranges';
 
 /**
- * Offset to seek to when skip idle is on: the next recorded event when the playhead sits in a gap
- * longer than the threshold. Returns `undefined` when there is nothing to skip, or when the next
- * event has not been loaded yet. rrweb's own `skipInactive` needs pointer events, which these
- * recordings often lack.
+ * Offset to seek to when skipping inactivity: the end of the inactive stretch the playhead is in.
+ * Returns `undefined` when the playhead is not inactive, or when the stretch runs to the end of what
+ * has loaded while more pages are coming (`isLoadingComplete` is false), since its real end is not
+ * known yet. rrweb's own `skipInactive` needs pointer events, which these recordings often lack.
  */
-export const nextSkipIdleOffsetMs = ({
-  index,
-  currentOffsetMs,
-  thresholdMs = SKIP_IDLE_THRESHOLD_MS,
+export const skipIdleTargetMs = ({
+  ranges,
+  offsetMs,
+  durationMs,
+  isLoadingComplete,
 }: {
-  index: TimelineIndex;
-  currentOffsetMs: number;
-  thresholdMs?: number;
+  ranges: readonly IdleRange[];
+  offsetMs: number;
+  durationMs: number;
+  isLoadingComplete: boolean;
 }): number | undefined => {
-  const start = index.startTimestamp;
-  if (start === undefined || !Number.isFinite(currentOffsetMs) || currentOffsetMs < 0) {
+  if (!Number.isFinite(offsetMs) || offsetMs < 0) {
     return undefined;
   }
-  const currentTimestamp = start + currentOffsetMs;
-  const next = index.firstTimestampAfter(currentTimestamp);
-  if (next === undefined || next - currentTimestamp <= thresholdMs) {
+  const range = idleRangeAt(ranges, offsetMs);
+  if (!range || (!isLoadingComplete && range.endMs >= durationMs)) {
     return undefined;
   }
-  return next - start;
+  return range.endMs;
 };

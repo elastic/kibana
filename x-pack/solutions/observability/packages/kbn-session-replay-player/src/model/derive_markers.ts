@@ -10,6 +10,8 @@ import type { ReplayEvent, ReplayMarker } from '../types';
 
 const MAX_LABEL_LENGTH = 64;
 
+const INITIAL_PAGE_ICON = 'document';
+
 const labelForHref = (href: string): string => {
   try {
     const { pathname, search } = new URL(href);
@@ -21,7 +23,8 @@ const labelForHref = (href: string): string => {
 
 /**
  * Derives basic markers from the recording itself: a navigation for each viewport event whose page
- * address differs from the previous one, and a click for each recorded click. Single-page route
+ * address differs from the previous one, and a click for each recorded click. The first page of the
+ * recording carries a page icon. Single-page route
  * changes do not produce viewport events, so a host's own timeline data stays the primary source.
  */
 export const deriveReplayMarkers = (events: readonly ReplayEvent[]): ReplayMarker[] => {
@@ -37,6 +40,7 @@ export const deriveReplayMarkers = (events: readonly ReplayEvent[]): ReplayMarke
           kind: 'navigation',
           timestamp: event.timestamp,
           label: labelForHref(href),
+          ...(lastHref === undefined ? { icon: INITIAL_PAGE_ICON } : {}),
         });
       }
       lastHref = href;

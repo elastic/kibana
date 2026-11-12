@@ -15,7 +15,7 @@ export interface StoryInfoContent {
 }
 
 const PLAYER_CONTROLS =
-  'The player has its own controls: play and pause, restart, a speed menu, a skip-idle switch, and the timeline (click, drag, or use the arrow, Page Up/Down, Home and End keys).';
+  'The player has its own controls: play and pause, back five seconds, a speed menu, a skip inactivity toggle, fullscreen, and the timeline (click, drag, or use the arrow, Page Up/Down, Home and End keys). Stretches without user activity show in orange on the timeline.';
 
 /** Keyed by Storybook story id (the part after `--`). */
 export const STORY_INFO: Record<string, StoryInfoContent> = {
@@ -29,12 +29,32 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
     ],
     controls: [PLAYER_CONTROLS],
   },
+  'markers-and-inactivity': {
+    about:
+      'A one-minute session with page changes, errors and clicks in the first half, then no activity until the last tenth.',
+    notice: [
+      'Single events are 1px ticks behind the bar; events close together merge into one 2px tick coloured by the most important kind (error, then page change, then click).',
+      'The page icon beside the start of the bar is the first page of the session, the one marker that carries an icon.',
+      'The orange stretch is the inactivity; turn on Skip inactivity and press Play to jump over it.',
+    ],
+    controls: [PLAYER_CONTROLS],
+  },
   'with-host-markers': {
     about:
       'The same recording with a marker a host supplied, an error at about 60% of the session.',
     notice: [
-      'The red diamond is the host-supplied error; clicking it jumps there and pauses on the frame.',
-      'Hover a marker to see its name; screen readers get the kind, the time and the label.',
+      'The red tick is the host-supplied error; pressing it jumps there. Markers sit behind the bar and never break it.',
+      'Hover or focus a marker to see a popup with its kind, time and details; screen readers get the same through the marker name.',
+      'The handle is solid at rest and turns hollow only while you hover it.',
+    ],
+    controls: [PLAYER_CONTROLS],
+  },
+  'with-host-actions': {
+    about:
+      'The player with a control a host added after the clock, and a longer back button interval.',
+    notice: [
+      '"Copy link" is host content passed through the `actions` prop; the player only gives it a place.',
+      'The back button jumps ten seconds, set through the `rewindMs` prop.',
     ],
     controls: [PLAYER_CONTROLS],
   },
@@ -43,7 +63,7 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
     notice: [
       'Markers closer than 8 pixels merge into one; resize the window and the grouping changes.',
       'A merged marker takes the kind of the most important marker in it (error, then page, then click), so an error is never hidden behind clicks.',
-      'The name of a merged marker says how many events it holds.',
+      'The popup of a merged marker says how many events it holds and lists the first five.',
     ],
     controls: [PLAYER_CONTROLS],
   },
@@ -52,7 +72,7 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
       'About two hours of recording with a full snapshot every ten minutes, loaded in large pages.',
     notice: [
       'The timeline runs to 1:52:17 and the clock switches to hours.',
-      'Turn on Skip idle and press Play: the clock jumps over quiet stretches longer than two seconds.',
+      'Turn on Skip inactivity and press Play: the clock jumps over stretches without user activity longer than four seconds, which show in orange on the timeline.',
       'Seeking far ahead is quick because the whole recording is already loaded.',
     ],
     controls: [PLAYER_CONTROLS],

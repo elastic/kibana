@@ -5,51 +5,48 @@
  * 2.0.
  */
 
-import { nextSkipIdleOffsetMs, SKIP_IDLE_THRESHOLD_MS } from './skip_idle';
-import { TimelineIndex } from './timeline_index';
+import { skipIdleTargetMs } from './skip_idle';
 
-const indexOf = (...timestamps: number[]): TimelineIndex => {
-  const index = new TimelineIndex();
-  index.add(timestamps);
-  return index;
-};
+const ranges = [
+  { startMs: 2_000, endMs: 12_000 },
+  { startMs: 20_000, endMs: 30_000 },
+];
 
-describe('nextSkipIdleOffsetMs', () => {
-  it('jumps to the next event when the gap exceeds the threshold', () => {
-    const index = indexOf(1_000, 1_500, 11_500);
+const target = (
+  offsetMs: number,
+  overrides: Partial<Parameters<typeof skipIdleTargetMs>[0]> = {}
+) =>
+  skipIdleTargetMs({ ranges, offsetMs, durationMs: 30_000, isLoadingComplete: true, ...overrides });
 
-    expect(nextSkipIdleOffsetMs({ index, currentOffsetMs: 600 })).toBe(10_500);
+describe('skipIdleTargetMs', () => {
+  it('jumps to the end of the inactive stretch the playhead is in', () => {
+    expect(target(2_000)).toBe(12_000);
+    expect(target(7_500)).toBe(12_000);
+    expect(target(25_000)).toBe(30_000);
   });
 
-  it('does not skip a gap at or below the threshold', () => {
-    const index = indexOf(0, SKIP_IDLE_THRESHOLD_MS);
-
-    expect(nextSkipIdleOffsetMs({ index, currentOffsetMs: 0 })).toBeUndefined();
+  it('does not move while the playhead is active', () => {
+    expect(target(1_999)).toBeUndefined();
+    expect(target(12_000)).toBeUndefined();
+    expect(target(15_000)).toBeUndefined();
   });
 
-  it('honours a custom threshold', () => {
-    const index = indexOf(0, 600);
-
-    expect(nextSkipIdleOffsetMs({ index, currentOffsetMs: 0, thresholdMs: 500 })).toBe(600);
+  it('waits when the stretch runs to the end of what has loaded and more is coming', () => {
+    expect(target(25_000, { isLoadingComplete: false })).toBeUndefined();
   });
 
-  it('returns nothing past the last loaded event', () => {
-    const index = indexOf(0, 100);
+  it('still skips a stretch that ends before the end of what has loaded while more is coming', () => {
+    expect(target(5_000, { isLoadingComplete: false })).toBe(12_000);
+  });
 
-    expect(nextSkipIdleOffsetMs({ index, currentOffsetMs: 100 })).toBeUndefined();
-    expect(nextSkipIdleOffsetMs({ index, currentOffsetMs: 5_000 })).toBeUndefined();
+  it('returns nothing without ranges', () => {
+    expect(target(5_000, { ranges: [] })).toBeUndefined();
   });
 
   it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
     'returns nothing for an invalid offset (%s)',
-    (currentOffsetMs) => {
-      expect(nextSkipIdleOffsetMs({ index: indexOf(0, 10_000), currentOffsetMs })).toBeUndefined();
+    (offsetMs) => {
+      expect(target(offsetMs)).toBeUndefined();
     }
   );
-
-  it('returns nothing for an empty index', () => {
-    expect(
-      nextSkipIdleOffsetMs({ index: new TimelineIndex(), currentOffsetMs: 0 })
-    ).toBeUndefined();
-  });
 });

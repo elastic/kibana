@@ -6,6 +6,7 @@
  */
 
 import type { ReactNode } from 'react';
+import type { IconType } from '@elastic/eui';
 import type { eventWithTime } from '@rrweb/types';
 
 /** A single rrweb event as recorded in the browser. */
@@ -64,6 +65,11 @@ export interface ReplayMarker {
   /** Epoch milliseconds on the recording browser's clock, the same clock as `ReplayEvent.timestamp`. */
   readonly timestamp: number;
   readonly label: string;
+  /**
+   * Draws the marker as this icon instead of a tick when it stands alone. An icon at the very start
+   * of the recording sits beside the line.
+   */
+  readonly icon?: IconType;
 }
 
 /** Why a position was reported. */
@@ -80,6 +86,18 @@ export interface SessionReplayPlayerProps {
    */
   readonly allowedRemoteOrigins?: readonly string[];
   readonly initialOffsetMs?: number;
+  /** How far the back button jumps, in milliseconds. Defaults to five seconds. */
+  readonly rewindMs?: number;
+  /**
+   * Host content shown in the controls after the clock, for example a button that copies a link to
+   * the current moment. The player knows nothing about it.
+   */
+  readonly actions?: ReactNode;
+  /**
+   * The element that goes fullscreen, for a host that wraps the player in its own chrome. Defaults
+   * to the player itself. The fullscreen button is left out where the browser cannot do it.
+   */
+  readonly fullscreenTarget?: HTMLElement | null;
   /** Throttled while playing; reported once for every pause, seek and end. */
   readonly onTimeUpdate?: (offsetMs: number, reason: ReplayTimeUpdateReason) => void;
   readonly 'data-test-subj'?: string;

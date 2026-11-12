@@ -27,17 +27,40 @@ export const REPLAY_LABEL = i18n.translate('xpack.sessionReplayPlayer.controls.r
   defaultMessage: 'Replay from the start',
 });
 
-export const RESTART_LABEL = i18n.translate('xpack.sessionReplayPlayer.controls.restart', {
-  defaultMessage: 'Restart',
-});
+export const formatRewindLabel = (seconds: number): string =>
+  i18n.translate('xpack.sessionReplayPlayer.controls.rewind', {
+    defaultMessage: 'Back {seconds, plural, one {# second} other {# seconds}}',
+    values: { seconds },
+  });
 
 export const SPEED_LABEL = i18n.translate('xpack.sessionReplayPlayer.controls.speed', {
   defaultMessage: 'Playback speed',
 });
 
-export const SKIP_IDLE_LABEL = i18n.translate('xpack.sessionReplayPlayer.controls.skipIdle', {
-  defaultMessage: 'Skip idle',
+export const formatSpeedButtonLabel = (speed: number): string =>
+  i18n.translate('xpack.sessionReplayPlayer.controls.speedButton', {
+    defaultMessage: 'Playback speed, {speed}x',
+    values: { speed },
+  });
+
+export const SKIP_INACTIVITY_LABEL = i18n.translate(
+  'xpack.sessionReplayPlayer.controls.skipInactivity',
+  { defaultMessage: 'Skip inactivity' }
+);
+
+export const SKIPPING_INACTIVITY_LABEL = i18n.translate(
+  'xpack.sessionReplayPlayer.controls.skippingInactivity',
+  { defaultMessage: 'Skipping inactivity' }
+);
+
+export const FULLSCREEN_LABEL = i18n.translate('xpack.sessionReplayPlayer.controls.fullscreen', {
+  defaultMessage: 'Fullscreen',
 });
+
+export const EXIT_FULLSCREEN_LABEL = i18n.translate(
+  'xpack.sessionReplayPlayer.controls.exitFullscreen',
+  { defaultMessage: 'Exit fullscreen' }
+);
 
 export const BUFFERING_LABEL = i18n.translate('xpack.sessionReplayPlayer.controls.buffering', {
   defaultMessage: 'Loading more of the recording',
@@ -47,16 +70,16 @@ export const TIMELINE_LABEL = i18n.translate('xpack.sessionReplayPlayer.timeline
   defaultMessage: 'Replay position',
 });
 
-export const TIMELINE_MARKERS_LABEL = i18n.translate(
-  'xpack.sessionReplayPlayer.timeline.markersAriaLabel',
-  { defaultMessage: 'Timeline markers' }
-);
-
-export const formatPositionText = (current: string, total: string): string =>
-  i18n.translate('xpack.sessionReplayPlayer.timeline.valueText', {
-    defaultMessage: '{current} of {total}',
-    values: { current, total },
-  });
+export const formatPositionText = (current: string, total: string, isInactive = false): string =>
+  isInactive
+    ? i18n.translate('xpack.sessionReplayPlayer.timeline.valueTextInactive', {
+        defaultMessage: '{current} of {total}, no activity',
+        values: { current, total },
+      })
+    : i18n.translate('xpack.sessionReplayPlayer.timeline.valueText', {
+        defaultMessage: '{current} of {total}',
+        values: { current, total },
+      });
 
 export const formatSpeedOption = (speed: number): string =>
   i18n.translate('xpack.sessionReplayPlayer.controls.speedOption', {
@@ -101,6 +124,45 @@ export const formatMarkerAriaLabel = ({
         defaultMessage: '{kind} at {clock}: {label}',
         values: { clock, kind: markerKindLabel(kind), label },
       });
+
+export const formatMarkerTooltipTitle = ({
+  kind,
+  clock,
+  count,
+}: {
+  kind: 'navigation' | 'error' | 'click';
+  clock: string;
+  count: number;
+}): string =>
+  count > 1
+    ? i18n.translate('xpack.sessionReplayPlayer.marker.groupTooltipTitle', {
+        defaultMessage: '{count} events from {clock}',
+        values: { count, clock },
+      })
+    : i18n.translate('xpack.sessionReplayPlayer.marker.tooltipTitle', {
+        defaultMessage: '{kind} at {clock}',
+        values: { kind: markerKindLabel(kind), clock },
+      });
+
+export const formatMarkerTooltipRow = ({
+  kind,
+  clock,
+  label,
+}: {
+  kind: 'navigation' | 'error' | 'click';
+  clock: string;
+  label: string;
+}): string =>
+  i18n.translate('xpack.sessionReplayPlayer.marker.tooltipRow', {
+    defaultMessage: '{clock} {kind}: {label}',
+    values: { clock, kind: markerKindLabel(kind), label },
+  });
+
+export const formatMoreMarkers = (count: number): string =>
+  i18n.translate('xpack.sessionReplayPlayer.marker.more', {
+    defaultMessage: 'and {count} more',
+    values: { count },
+  });
 
 export const LOADING_TITLE = i18n.translate('xpack.sessionReplayPlayer.state.loading', {
   defaultMessage: 'Loading the recording',

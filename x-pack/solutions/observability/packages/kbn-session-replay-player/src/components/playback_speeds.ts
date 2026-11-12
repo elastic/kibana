@@ -8,3 +8,6 @@
 export const PLAYBACK_SPEEDS: readonly number[] = [0.5, 1, 2, 4, 8];
 
 export const DEFAULT_PLAYBACK_SPEED = 1;
+
+/** How far the back button jumps unless the host says otherwise. */
+export const DEFAULT_REWIND_MS = 5_000;

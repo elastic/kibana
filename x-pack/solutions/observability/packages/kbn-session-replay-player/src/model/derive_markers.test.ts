@@ -59,4 +59,13 @@ describe('deriveReplayMarkers', () => {
   it('returns nothing for an empty recording', () => {
     expect(deriveReplayMarkers([])).toEqual([]);
   });
+
+  it('gives only the first page an icon', () => {
+    const markers = deriveReplayMarkers([
+      metaEvent(T0, 'https://shop.example/products'),
+      metaEvent(T0 + 1_000, 'https://shop.example/checkout'),
+    ]);
+
+    expect(markers.map(({ icon }) => icon)).toEqual(['document', undefined]);
+  });
 });

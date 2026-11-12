@@ -9,6 +9,7 @@ import React, { Suspense, useEffect, useRef, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import {
   EuiButton,
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyout,
@@ -24,6 +25,8 @@ import {
   ReplayStory,
   denseMarkers,
   markersWithError,
+  variedMarkers,
+  withIdleStretch,
   withoutSnapshot,
 } from './story_data';
 
@@ -66,6 +69,53 @@ export const WithHostMarkers: Story = {
   },
 };
 
+const STRETCHED_CHECKOUT = withIdleStretch(FIXTURES.checkoutFlow);
+
+export const MarkersAndInactivity: Story = {
+  args: {
+    events: STRETCHED_CHECKOUT,
+    markers: variedMarkers(STRETCHED_CHECKOUT),
+    withMeta: true,
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Page changes, errors and clicks spread over the first half of a one-minute session, ' +
+          'then nothing until the last tenth, so the middle of the timeline is inactive. Markers ' +
+          'close together merge into one wider tick of the most important kind among them.',
+      },
+    },
+  },
+};
+
+export const WithHostActions: Story = {
+  args: {
+    events: FIXTURES.checkoutFlow,
+    withMeta: true,
+    rewindMs: 10_000,
+    actions: (
+      <EuiButtonEmpty
+        data-test-subj="kbnSessionReplayPlayerCopyLinkButton"
+        size="s"
+        color="text"
+        iconType="link"
+      >
+        Copy link
+      </EuiButtonEmpty>
+    ),
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A host adds its own control after the clock through `actions` and changes how far the ' +
+          'back button jumps through `rewindMs`.',
+      },
+    },
+  },
+};
+
 export const DenseMarkers: Story = {
   args: {
     events: FIXTURES.checkoutFlow,
@@ -88,7 +138,8 @@ export const LongSession: Story = {
   parameters: {
     docs: {
       description: {
-        story: 'About two hours of recording. Turn on Skip idle to jump over quiet stretches.',
+        story:
+          'About two hours of recording. Turn on Skip inactivity to jump over stretches without user activity.',
       },
     },
   },

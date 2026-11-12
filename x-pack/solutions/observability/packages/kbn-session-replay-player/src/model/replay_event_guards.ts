@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EventType } from '@rrweb/types';
+import { EventType, IncrementalSource } from '@rrweb/types';
 import type { ReplayEvent } from '../types';
 
 type EventOfType<TType extends EventType> = Extract<ReplayEvent, { type: TType }>;
@@ -36,3 +36,23 @@ export const isMetaEvent = (event: ReplayEvent): event is EventOfType<EventType.
 export const isFullSnapshotEvent = (
   event: ReplayEvent
 ): event is EventOfType<EventType.FullSnapshot> => event.type === EventType.FullSnapshot;
+
+/** Incremental events the viewer's own input produces, as opposed to the page changing by itself. */
+const USER_ACTIVITY_SOURCES: ReadonlySet<IncrementalSource> = new Set([
+  IncrementalSource.MouseMove,
+  IncrementalSource.MouseInteraction,
+  IncrementalSource.Scroll,
+  IncrementalSource.Input,
+  IncrementalSource.TouchMove,
+  IncrementalSource.MediaInteraction,
+  IncrementalSource.Drag,
+  IncrementalSource.Selection,
+]);
+
+/**
+ * Whether an event records something the person using the page did: pointer movement, clicks,
+ * scrolling, typing and selection. Page changes of their own accord (timers, network updates) do not
+ * count, so a page that animates while nobody touches it is still inactive.
+ */
+export const isUserActivityEvent = (event: ReplayEvent): boolean =>
+  event.type === EventType.IncrementalSnapshot && USER_ACTIVITY_SOURCES.has(event.data.source);

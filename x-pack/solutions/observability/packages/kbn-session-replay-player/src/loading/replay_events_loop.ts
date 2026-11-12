@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { isFullSnapshotEvent, isMetaEvent, parseReplayEvents } from '../model/replay_event_guards';
+import {
+  isFullSnapshotEvent,
+  isMetaEvent,
+  isUserActivityEvent,
+  parseReplayEvents,
+} from '../model/replay_event_guards';
 import { MIN_PLAYABLE_EVENTS, sortByTimestamp } from '../model/playable_events';
 import { TimelineIndex } from '../model/timeline_index';
 import type { ReplayCursor, ReplayEvent, ReplayEventsLoader } from '../types';
@@ -135,7 +140,10 @@ export class ReplayEventsLoop {
     this.playableCount += events.length;
     this.hasMeta = this.hasMeta || events.some(isMetaEvent);
     this.hasSnapshot = this.hasSnapshot || events.some(isFullSnapshotEvent);
-    this.index.add(events.map(({ timestamp }) => timestamp));
+    this.index.add(
+      events.map(({ timestamp }) => timestamp),
+      events.filter(isUserActivityEvent).map(({ timestamp }) => timestamp)
+    );
 
     const start = this.index.startTimestamp;
     const end = this.index.endTimestamp;

@@ -47,9 +47,12 @@ its stylesheet load when the first recording is ready to play.
 |---|---|
 | `sessionId` | Identity of the recording. Changing it discards the player and starts over. |
 | `recording` | Either `{ status: 'available', loadEvents, meta? }` or `{ status: 'unavailable', reason, action? }`. |
-| `markers` | Optional `ReplayMarker[]` (`navigation`, `error`, `click`) shown on the timeline. |
+| `markers` | Optional `ReplayMarker[]` (`navigation`, `error`, `click`) shown on the timeline. A marker may carry an `icon` (an EUI icon type), drawn instead of its tick when it stands alone. |
 | `allowedRemoteOrigins` | Origins recorded content may load images from. See [Remote content](#remote-content). |
 | `initialOffsetMs` | Offset of the first frame, for deep links. |
+| `rewindMs` | How far the back button jumps. Defaults to five seconds. |
+| `actions` | Host content shown in the controls after the clock, for example a button that copies a link to the current moment. The player gives it a place and knows nothing else about it. |
+| `fullscreenTarget` | The element that goes fullscreen, for a host that wraps the player in its own chrome. Defaults to the player. The fullscreen button is left out where the browser cannot do it. |
 | `onTimeUpdate(offsetMs, reason)` | Reports the position, at most four times a second while playing and once for every pause, seek and end. |
 
 The ref exposes `seek(offsetMs)`, `play()`, `pause()` and `getCurrentOffsetMs()`. The position stays
@@ -135,11 +138,31 @@ The player never sees compressed payloads or storage chunks. Reassembling them i
 | Loading stops early | A notice that only part of the recording is available. |
 | Seek past what has loaded | Playback waits, shows a spinner, and continues from the target. |
 | Playback reaches the end of what has loaded while pages arrive | The same wait, from the end. |
-| Skip idle on | Gaps longer than two seconds between events are jumped over. |
+| Skip inactivity on | A stretch of more than four seconds without user activity is jumped over, to its end. A stretch that runs to the end of what has loaded while more is arriving waits, because its real end is not known. |
 
-The timeline is a slider (arrow keys move five seconds, Page Up and Page Down thirty, Home and End
-jump to the ends) with markers above it. Markers closer than eight pixels merge, and a merged
-marker takes the colour of the most important kind it holds (error, then navigation, then click).
+User activity is pointer movement, clicks, scrolling, typing, touch, dragging and text selection.
+Page changes that nobody caused, such as timers and network updates, do not count, so a page that
+animates while nobody touches it is still inactive. The same stretches are painted in orange on the
+timeline until the playhead passes them, whether or not skipping is on, and the clock turns orange
+while the playhead is inside one.
+
+The controls use EUI components throughout: icon buttons for play, pause, back and fullscreen, a
+popover with a selectable list for the speed (the current one is checked), and a toggle button for
+skipping inactivity, which reads "Skipping inactivity" with a check while it is on. A host adds its
+own control through `actions`. While the player is fullscreen, tooltips and popovers are placed
+inside it, because the browser shows nothing outside the fullscreen element.
+
+The timeline is a thin slider (arrow keys move five seconds, Page Up and Page Down thirty, Home and
+End jump to the ends). Its handle is solid at rest and hollow only while the handle itself is hovered, and it can always
+be dragged, whatever lies under the pointer. Every marker sits behind the bar and never interrupts
+it: a single event is a 1px tick and events closer than eight pixels merge into one 2px tick. A tick
+takes the colour of its kind (red for errors, blue for page changes, grey for clicks), and a merged
+tick takes the colour of the most important kind it holds: error, then page change, then click. That
+order is `MARKER_PRIORITY` in `src/model/marker_layout.ts`. Hovering a marker shows a popup with its
+kind, time and details (a merged one lists up to five events and counts the rest), and pressing one
+seeks to it. A marker that stands alone and carries an `icon` is drawn as that icon, in its kind's
+colour; `deriveReplayMarkers` gives the first page of the recording a page icon, which sits beside
+the start of the line, and no other marker has one. Markers are not keyboard-focusable; the arrow keys move the handle.
 
 ## Security model
 
