@@ -81,9 +81,9 @@ export const SessionReplayThumbnail = ({
     background-image: repeating-linear-gradient(
       45deg,
       ${euiTheme.colors.backgroundBaseDisabled} 0,
-      ${euiTheme.colors.backgroundBaseDisabled} 6px,
-      transparent 6px,
-      transparent 12px
+      ${euiTheme.colors.backgroundBaseDisabled} ${euiTheme.size.s},
+      transparent ${euiTheme.size.s},
+      transparent ${euiTheme.size.base}
     );
   `;
   const stageStyles = css`

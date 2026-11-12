@@ -6,7 +6,7 @@
  */
 
 import { css } from '@emotion/react';
-import { mathWithUnits } from '@elastic/eui';
+import { euiFocusRing, mathWithUnits } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 
 /**
@@ -21,24 +21,26 @@ export const getBarGutters = ({
   end: euiTheme.size.s,
 });
 
+/** How much the line and the handle grow, in pixels, while the bar is pointed at. */
+const ACTIVE_GROWTH_PX = 2;
+
 export const timelineStyles = {
   wrapper: ({ euiTheme }: UseEuiTheme) => css`
     position: relative;
     height: ${euiTheme.size.l};
     &:hover [data-part='line'],
     &:focus-within [data-part='line'] {
-      height: ${mathWithUnits(euiTheme.size.xs, (size) => size + 2)};
+      height: ${mathWithUnits(euiTheme.size.xs, (size) => size + ACTIVE_GROWTH_PX)};
     }
   `,
-  slider: ({ euiTheme }: UseEuiTheme) => css`
+  slider: (theme: UseEuiTheme) => css`
     position: absolute;
     inset: 0;
     cursor: pointer;
     touch-action: none;
+    ${euiFocusRing(theme, 'outset')};
     &:focus-visible {
-      outline: ${euiTheme.focus.width} solid ${euiTheme.focus.color};
-      outline-offset: 2px;
-      border-radius: ${euiTheme.border.radius.control};
+      border-radius: ${theme.euiTheme.border.radius.control};
     }
   `,
   /** The stretch of the bar that maps to the recording; every layer is aligned to it. */
@@ -108,8 +110,8 @@ export const timelineStyles = {
     }
     &:hover,
     &[data-dragging='true'] {
-      width: ${mathWithUnits(euiTheme.size.m, (size) => size + 2)};
-      height: ${mathWithUnits(euiTheme.size.m, (size) => size + 2)};
+      width: ${mathWithUnits(euiTheme.size.m, (size) => size + ACTIVE_GROWTH_PX)};
+      height: ${mathWithUnits(euiTheme.size.m, (size) => size + ACTIVE_GROWTH_PX)};
       background: ${euiTheme.colors.backgroundBasePlain};
     }
   `,

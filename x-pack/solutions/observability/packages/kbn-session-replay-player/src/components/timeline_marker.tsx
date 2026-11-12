@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { css } from '@emotion/react';
-import { EuiIcon, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import { EuiIcon, EuiToolTip, mathWithUnits, useEuiTheme } from '@elastic/eui';
 import type { EuiThemeComputed, IconType, UseEuiTheme } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import type { MarkerBucket } from '../model/marker_layout';
@@ -25,6 +25,9 @@ export const MARKER_OFFSET_ATTRIBUTE = 'data-offset-ms';
 
 /** A merged marker lists this many of its events in its popup; the rest are counted. */
 const MAX_TOOLTIP_ROWS = 5;
+
+/** The popup is at most this many base spacing units wide, so long labels wrap instead. */
+const TOOLTIP_MAX_WIDTH_UNITS = 20;
 
 const styles = {
   anchor: css`
@@ -52,8 +55,8 @@ const styles = {
       inset: -${euiTheme.size.xs};
     }
   `,
-  tooltip: css`
-    max-inline-size: 320px;
+  tooltip: ({ euiTheme }: UseEuiTheme) => css`
+    max-inline-size: ${mathWithUnits(euiTheme.size.base, (size) => size * TOOLTIP_MAX_WIDTH_UNITS)};
     overflow-wrap: anywhere;
     p {
       margin: 0;
