@@ -12,6 +12,7 @@ import type { FlakyTestReport, TestFramework } from '@kbn/scout-reporting';
 import { getIssueMetadata, updateIssueMetadata } from '../failed_tests_reporter/issue_metadata';
 import {
   BUILDKITE_ORG_URL,
+  buildkiteJobUrl,
   CATEGORY_LABELS,
   codeBlock,
   collapsed,
@@ -69,6 +70,8 @@ export interface FlakySuiteIssueCommentContext {
   report: FlakyTestReport;
   /** The issue is being reopened: the suite failed again after it was closed. */
   reopened: boolean;
+  /** Metadata of the issue before this refresh, for the flaky tests it has not shown yet. */
+  previous?: RecordedFlakySuiteIssueMetadata;
 }
 
 /** One report's numbers for the suite's worst test, kept in the body so the history survives. */
@@ -106,6 +109,12 @@ export interface FlakySuiteIssueMetadata {
    * it.
    */
   'report.commentedAt'?: string;
+  /**
+   * Tests the owners have seen flaky on the issue: those of the body as filed and of every comment
+   * since. The next comment names the flaky tests missing from it; absent on issues filed before
+   * it was recorded, until their next comment.
+   */
+  'report.shownTestIds'?: string[];
 }
 
 /** What an issue body records; older issues lack some of it. */
@@ -155,6 +164,7 @@ export const readFlakySuiteIssueMetadata = (
     'report.count': typeof count === 'number' ? count : undefined,
     'report.history': Array.isArray(history) ? history.filter(isSnapshot) : [],
     'report.commentedAt': typeof commentedAt === 'string' ? commentedAt : undefined,
+    'report.shownTestIds': stringsOf(metadataValue(body, 'report.shownTestIds')),
   };
 };
 
@@ -222,14 +232,16 @@ export const flakySuiteIssueMetadata = (
   const pipelines = failedPipelines(suite, report);
   const history = [...(previous?.['report.history'] ?? []), snapshot(suite, report)];
   const commentedAt = comment ? report.generatedAt.toISOString() : previous?.['report.commentedAt'];
+  const testIds = suite.tests.map((test) => test.testId);
+  const shownTestIds =
+    !previous || comment
+      ? union(testIds, previous?.['report.shownTestIds'])
+      : previous['report.shownTestIds'];
   return {
     'suite.filePath': suite.filePath,
     ...(suite.suiteTitle ? { 'suite.title': suite.suiteTitle } : {}),
     'suite.framework': suite.framework,
-    'suite.testIds': union(
-      suite.tests.map((test) => test.testId),
-      previous?.['suite.testIds']
-    ),
+    'suite.testIds': union(testIds, previous?.['suite.testIds']),
     'suite.branches': union(failedBranches(suite), previous?.['suite.branches']),
     'suite.pipelines': [
       ...(previous?.['suite.pipelines'] ?? []).filter((pipeline) => !pipelines.includes(pipeline)),
@@ -242,6 +254,7 @@ export const flakySuiteIssueMetadata = (
       : 1,
     'report.history': history.slice(-MAX_REPORT_HISTORY),
     ...(commentedAt ? { 'report.commentedAt': commentedAt } : {}),
+    ...(shownTestIds ? { 'report.shownTestIds': shownTestIds } : {}),
   };
 };
 
@@ -530,10 +543,8 @@ interface SuiteError {
   key: string;
   /** The newest failure's message across the tests. */
   message: string;
-  failures: number;
-  /** Only known when a single test hit the error; a build failing two tests would count twice. */
-  builds?: number;
-  byPipeline: Map<string, number>;
+  /** Build ids per pipeline; a build failing two tests counts once. */
+  byPipeline: Map<string, Set<string>>;
   branches: Set<string>;
   targets: Set<string>;
   /** Titles of the tests that hit the error, in ranking order. */
@@ -544,7 +555,11 @@ interface SuiteError {
   lastFailedJobId?: string;
 }
 
-/** The errors of every test in the suite, merged on the report's key, most failures first. */
+/** Distinct builds with the error; a build belongs to one pipeline, so the counts add up. */
+const errorBuilds = (error: SuiteError): number =>
+  [...error.byPipeline.values()].reduce((sum, builds) => sum + builds.size, 0);
+
+/** The errors of every test in the suite, merged on the report's key, most builds first. */
 const suiteErrors = (suite: FlakySuite): SuiteError[] => {
   const byKey = new Map<string, SuiteError>();
   for (const test of suite.tests) {
@@ -554,10 +569,8 @@ const suiteErrors = (suite: FlakySuite): SuiteError[] => {
         byKey.set(error.key, {
           key: error.key,
           message: error.message,
-          failures: error.failuresCount,
-          builds: error.buildsCount,
           byPipeline: new Map(
-            error.byPipeline.map(({ pipeline, failuresCount }) => [pipeline, failuresCount])
+            error.byPipeline.map(({ pipeline, buildIds }) => [pipeline, new Set(buildIds)])
           ),
           branches: new Set(error.branches),
           targets: new Set(error.targets),
@@ -569,10 +582,11 @@ const suiteErrors = (suite: FlakySuite): SuiteError[] => {
         });
         continue;
       }
-      current.failures += error.failuresCount;
-      current.builds = undefined;
-      for (const { pipeline, failuresCount } of error.byPipeline) {
-        current.byPipeline.set(pipeline, (current.byPipeline.get(pipeline) ?? 0) + failuresCount);
+      for (const { pipeline, buildIds } of error.byPipeline) {
+        current.byPipeline.set(
+          pipeline,
+          new Set([...(current.byPipeline.get(pipeline) ?? []), ...buildIds])
+        );
       }
       for (const branch of error.branches) current.branches.add(branch);
       for (const target of error.targets) current.targets.add(target);
@@ -588,7 +602,9 @@ const suiteErrors = (suite: FlakySuite): SuiteError[] => {
       }
     }
   }
-  return [...byKey.values()].sort((a, b) => b.failures - a.failures || a.key.localeCompare(b.key));
+  return [...byKey.values()].sort(
+    (a, b) => errorBuilds(b) - errorBuilds(a) || a.key.localeCompare(b.key)
+  );
 };
 
 /**
@@ -610,25 +626,30 @@ const escapeHtml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** `` `kibana-pull-request` (597), `kibana-on-merge` (128) ``, or `` `kibana-on-merge` only ``. */
-const formatErrorPipelines = (byPipeline: Map<string, number>): string => {
-  const entries = [...byPipeline.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+const formatErrorPipelines = (byPipeline: Map<string, Set<string>>): string => {
+  const entries = [...byPipeline.entries()]
+    .map(([pipeline, builds]): [string, number] => [pipeline, builds.size])
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   if (entries.length === 1) {
     return `${inlineCode(entries[0][0])} only`;
   }
-  return entries.map(([pipeline, failures]) => `${inlineCode(pipeline)} (${failures})`).join(', ');
+  return entries.map(([pipeline, builds]) => `${inlineCode(pipeline)} (${builds})`).join(', ');
 };
 
 /**
- * One error, collapsed under its share of the suite's failures and its first line; inside, the
- * full message, then where it was seen.
+ * One error, under its share of the suite's failed builds and its first line, collapsed unless
+ * `open`; inside, the full message, then where it was seen.
  */
-const errorSection = (suite: FlakySuite, error: SuiteError, totalFailures: number): string => {
-  const counts =
-    error.builds !== undefined
-      ? `${error.failures} in ${plural(error.builds, 'build')}`
-      : `${error.failures} across ${plural(error.tests.length, 'test')}`;
+const errorSection = (
+  suite: FlakySuite,
+  error: SuiteError,
+  failedBuilds: number,
+  open: boolean
+): string => {
+  const builds = errorBuilds(error);
+  const share = formatPercent(failedBuilds > 0 ? builds / failedBuilds : 0);
   const summary =
-    `<b>${formatPercent(error.failures / totalFailures)} of failures</b> (${counts}) · ` +
+    `<b>${share} of failed builds</b> (${builds} of ${failedBuilds}) · ` +
     `<code>${escapeHtml(errorTitle(error.message))}</code> · ` +
     formatDateRange(error.firstFailedAt, error.lastFailedAt);
   const targets = [...error.targets].filter((target) => target !== UNKNOWN_TARGET_MODE).sort();
@@ -657,7 +678,8 @@ const errorSection = (suite: FlakySuite, error: SuiteError, totalFailures: numbe
     summary,
     [codeBlock(formatFullFailureMessage(error.message)), table(['Field', 'Value'], rows)].join(
       '\n\n'
-    )
+    ),
+    { open }
   );
 };
 
@@ -669,9 +691,10 @@ const isPullRequestOnly = (error: SuiteError): boolean =>
   error.branches.size > 0 && [...error.branches].every(isPullRequestRef);
 
 /**
- * The suite's distinct errors over the window, most failures first, at most `MAX_ERRORS` shown.
- * Errors seen only on pull request builds are left out, and the section says so, so that it
- * describes what the suite does on real branches.
+ * The suite's distinct errors over the window, most builds first, at most `MAX_ERRORS` shown.
+ * The first is open, so the likely cause shows without a click. Errors seen only on pull request
+ * builds are left out, and the section says so, so that it describes what the suite does on real
+ * branches.
  */
 const failuresByErrorMessage = (suite: FlakySuite): string => {
   const all = suiteErrors(suite);
@@ -686,10 +709,13 @@ const failuresByErrorMessage = (suite: FlakySuite): string => {
   if (errors.length === 0) {
     return ['#### Failures by Error Message', leftOut].join('\n\n');
   }
-  const totalFailures = errors.reduce((sum, error) => sum + error.failures, 0);
+  // A build that hit two errors counts once, so the shares can add up to more than 100%
+  const failedBuilds = new Set(
+    errors.flatMap((error) => [...error.byPipeline.values()].flatMap((builds) => [...builds]))
+  ).size;
   const shown = errors
     .slice(0, MAX_ERRORS)
-    .map((error) => errorSection(suite, error, totalFailures));
+    .map((error, index) => errorSection(suite, error, failedBuilds, index === 0));
   const rest = errors.length - shown.length;
   return [
     '#### Failures by Error Message',
@@ -767,6 +793,11 @@ const failureSections = (suite: FlakySuite, report: FlakyTestReport): Array<stri
 const joinSections = (sections: ReadonlyArray<string | undefined>): string =>
   sections.filter((section) => section !== undefined).join('\n\n');
 
+export const SKIP_TIP =
+  '> [!TIP]\n' +
+  "> Review the failures. If you'd like to skip the test, ask the #kibana-operations team " +
+  'to `/skip` it, or skip the test case manually.';
+
 /** Full issue body for a new suite issue, including the hidden metadata. */
 export const renderFlakySuiteIssueBody = (suite: FlakySuite, ctx: FlakySuiteIssueContext): string =>
   updateIssueMetadata(
@@ -777,6 +808,7 @@ export const renderFlakySuiteIssueBody = (suite: FlakySuite, ctx: FlakySuiteIssu
       suiteDetails(suite),
       '### Failures',
       ...failureSections(suite, ctx.report),
+      SKIP_TIP,
       supersededIssues(ctx),
       relatedIssues(ctx),
     ]),
@@ -801,27 +833,98 @@ export const refreshFlakySuiteIssueMetadata = (
     FLAKY_TEST_SUITE_METADATA_PREFIX
   );
 
-export const SKIP_TIP =
-  '> [!TIP]\n' +
-  "> Review the failures. If you'd like to skip the test, ask the #kibana-operations team " +
-  'to `/skip` it, or skip the test case manually.';
+/** `[6 Nov](…#job)`, the day of the newest failure linked to its job when the build is known. */
+const lastFailedLink = ({
+  lastFailedAt,
+  lastFailedBuildUrl,
+  lastFailedJobId,
+}: BuildCounts): string | undefined => {
+  if (!lastFailedAt) {
+    return undefined;
+  }
+  const day = formatDay(lastFailedAt);
+  return lastFailedBuildUrl
+    ? `[${day}](${buildkiteJobUrl(lastFailedBuildUrl, lastFailedJobId)})`
+    : day;
+};
 
 /**
- * The comment of a refresh that found new failures: this report's numbers for the suite, as the
- * body keeps the ones it was filed with, then how to skip it.
+ * `Newly flaky:` and a bullet per flaky test the issue has not shown, as many as the body's tests
+ * table, when it records the ones it has.
  */
-export const renderFlakySuiteIssueComment = (
+const newlyFlakyList = (
+  suite: FlakySuite,
+  previous: RecordedFlakySuiteIssueMetadata | undefined
+): string | undefined => {
+  const shown = previous?.['report.shownTestIds'];
+  if (!shown) {
+    return undefined;
+  }
+  const newTests = suite.tests.filter(({ testId }) => !shown.includes(testId));
+  if (newTests.length === 0) {
+    return undefined;
+  }
+  const rest = newTests.length - MAX_TEST_ROWS;
+  return [
+    'Newly flaky:',
+    '',
+    ...newTests.slice(0, MAX_TEST_ROWS).map(({ title }) => `- ${title}`),
+    ...(rest > 0 ? ['', `and ${plural(rest, 'more test')}.`] : []),
+  ].join('\n');
+};
+
+/** Where the suite is still flaky, with the worst test's numbers on each branch. */
+const whereStillFlaky = (
   suite: FlakySuite,
   { report, reopened }: FlakySuiteIssueCommentContext
 ): string => {
-  const lead = reopened
-    ? 'This test suite appears to be flaky again after this issue was closed'
-    : 'This test suite still appears to be flaky';
-  return joinSections([
-    `${lead}, with ${plural(suite.tests.length, 'flaky test')} over ` +
-      `${formatDateRange(report.window.from, report.window.to)}:`,
-    ...reportSections(suite, report),
-    ...failureSections(suite, report),
-    SKIP_TIP,
-  ]);
+  const state = reopened ? 'flaky again after this issue was closed' : 'still flaky';
+  const lead =
+    suite.tests.length > 1
+      ? `${plural(suite.tests.length, 'test')} ${state}`
+      : `${state[0].toUpperCase()}${state.slice(1)}`;
+  const flaky = flakyBranches(suite, report.thresholds);
+  const skipped = branchSkips(suite);
+  const branches = worstPerKey(
+    suite,
+    (test) => test.byBranch,
+    (stats) => stats.branch
+  )
+    .filter(({ worst }) => flaky.has(worst.branch) && !skipped.has(worst.branch))
+    .map(({ worst, latest }) => {
+      const lastFailed = latest ? lastFailedLink(latest) : undefined;
+      return {
+        branch: inlineCode(worst.branch),
+        numbers:
+          `${formatPercent(worst.buildFailRate)} of builds ` +
+          `(${worst.failedBuilds} / ${worst.builds})${
+            lastFailed ? `, last failed ${lastFailed}` : ''
+          }`,
+      };
+    });
+  if (branches.length === 0) {
+    return `${lead}.`;
+  }
+  if (branches.length === 1) {
+    const [{ branch, numbers }] = branches;
+    return `${lead}${reopened ? ',' : ''} on ${branch}: ${numbers}.`;
+  }
+  return `${lead}:\n\n${branches
+    .map(({ branch, numbers }) => `- ${branch}: ${numbers}`)
+    .join('\n')}`;
+};
+
+/**
+ * The comment of a refresh that found new failures: where the suite is flaky and not skipped, with
+ * the worst test's numbers and its newest failure on each branch, in one sentence for a single
+ * branch and one line per branch otherwise, then a bullet per flaky test the issue has not shown
+ * yet. The body keeps the full tables.
+ */
+export const renderFlakySuiteIssueComment = (
+  suite: FlakySuite,
+  context: FlakySuiteIssueCommentContext
+): string => {
+  const where = whereStillFlaky(suite, context);
+  const newlyFlaky = newlyFlakyList(suite, context.previous);
+  return newlyFlaky ? `${where}\n\n${newlyFlaky}` : where;
 };
