@@ -55,6 +55,11 @@ export interface PlayerControlsProps {
   onSkipIdleChange: (skipIdle: boolean) => void;
 }
 
+/** Speed, skip and fullscreen wrap as one unit, so a divider is never left at the end of a row. */
+const trailingGroupStyles = css`
+  margin-inline-start: auto;
+`;
+
 export const PlayerControls = ({
   playback,
   offsetMs,
@@ -158,45 +163,48 @@ export const PlayerControls = ({
           </EuiFlexItem>
         </>
       )}
-      <EuiFlexItem grow />
-      <EuiFlexItem grow={false}>
-        <SpeedMenu speed={speed} onSpeedChange={onSpeedChange} />
-      </EuiFlexItem>
-      <ControlDivider />
-      <EuiFlexItem grow={false}>
-        <EuiButtonEmpty
-          size="s"
-          color="text"
-          iconType={skipIdle ? 'check' : undefined}
-          aria-pressed={skipIdle}
-          onClick={() => onSkipIdleChange(!skipIdle)}
-          data-test-subj="sessionReplaySkipIdle"
-        >
-          {skipIdle ? SKIPPING_INACTIVITY_LABEL : SKIP_INACTIVITY_LABEL}
-        </EuiButtonEmpty>
-      </EuiFlexItem>
-      {fullscreen && (
-        <>
+      <EuiFlexItem grow={false} css={trailingGroupStyles}>
+        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap={true}>
+          <EuiFlexItem grow={false}>
+            <SpeedMenu speed={speed} onSpeedChange={onSpeedChange} />
+          </EuiFlexItem>
           <ControlDivider />
           <EuiFlexItem grow={false}>
-            {fullscreen.isFullscreen ? (
-              <ControlIconButton
-                label={EXIT_FULLSCREEN_LABEL}
-                iconType="fullScreenExit"
-                onClick={fullscreen.onToggle}
-                data-test-subj="sessionReplayExitFullscreen"
-              />
-            ) : (
-              <ControlIconButton
-                label={FULLSCREEN_LABEL}
-                iconType="fullScreen"
-                onClick={fullscreen.onToggle}
-                data-test-subj="sessionReplayFullscreen"
-              />
-            )}
+            <EuiButtonEmpty
+              size="s"
+              color="text"
+              iconType={skipIdle ? 'check' : undefined}
+              aria-pressed={skipIdle}
+              onClick={() => onSkipIdleChange(!skipIdle)}
+              data-test-subj="sessionReplaySkipIdle"
+            >
+              {skipIdle ? SKIPPING_INACTIVITY_LABEL : SKIP_INACTIVITY_LABEL}
+            </EuiButtonEmpty>
           </EuiFlexItem>
-        </>
-      )}
+          {fullscreen && (
+            <>
+              <ControlDivider />
+              <EuiFlexItem grow={false}>
+                {fullscreen.isFullscreen ? (
+                  <ControlIconButton
+                    label={EXIT_FULLSCREEN_LABEL}
+                    iconType="fullScreenExit"
+                    onClick={fullscreen.onToggle}
+                    data-test-subj="sessionReplayExitFullscreen"
+                  />
+                ) : (
+                  <ControlIconButton
+                    label={FULLSCREEN_LABEL}
+                    iconType="fullScreen"
+                    onClick={fullscreen.onToggle}
+                    data-test-subj="sessionReplayFullscreen"
+                  />
+                )}
+              </EuiFlexItem>
+            </>
+          )}
+        </EuiFlexGroup>
+      </EuiFlexItem>
     </EuiFlexGroup>
   );
 };
