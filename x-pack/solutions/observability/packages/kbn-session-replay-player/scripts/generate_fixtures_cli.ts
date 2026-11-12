@@ -13,7 +13,7 @@ import type { Page } from 'playwright';
 import { run } from '@kbn/dev-cli-runner';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { buildDenseSession, buildVariedSession } from './build_idle_tail_sessions';
-import { buildHostileEvents } from './hostile_events';
+import { buildUntrustedContentEvents } from './untrusted_content_events';
 
 const PACKAGE_DIR = resolve(__dirname, '..');
 const SOURCE_DIR = join(PACKAGE_DIR, 'fixtures', 'source');
@@ -213,7 +213,7 @@ export const SCENARIOS: Record<string, (page: Page) => Promise<TimedEvent[]>> = 
       })
     );
     const lastRecorded = recorded[recorded.length - 1]?.timestamp ?? BASE_TIMESTAMP;
-    const handBuilt = buildHostileEvents(lastRecorded + 10_000).filter(isTimedEvent);
+    const handBuilt = buildUntrustedContentEvents(lastRecorded + 10_000).filter(isTimedEvent);
     return [...recorded, ...handBuilt];
   },
 };

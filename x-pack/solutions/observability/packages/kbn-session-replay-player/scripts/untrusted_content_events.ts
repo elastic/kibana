@@ -29,7 +29,7 @@ const EVIL = 'https://evil.example';
 // Built from parts so the repository's no-script-url lint rule does not flag the test data.
 const JAVASCRIPT_HREF = `${'javascript'}:window.parent.__pwned_js = 1`;
 
-export const buildHostileEvents = (t0: number): unknown[] => [
+export const buildUntrustedContentEvents = (t0: number): unknown[] => [
   { type: 4, timestamp: t0, data: { href: `${EVIL}/landing?token=abc`, width: 800, height: 600 } },
   {
     type: 2,
