@@ -388,7 +388,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       height: 100%;
       min-height: 0;
       &:fullscreen {
-        background: ${euiTheme.colors.body};
+        background: ${euiTheme.colors.backgroundBaseSubdued};
       }
     `;
     const emptyStyles = css`
@@ -413,7 +413,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
     const controlsStyles = css`
       flex: 0 0 auto;
       padding-block: ${euiTheme.size.xs} ${euiTheme.size.s};
-      background: ${euiTheme.colors.emptyShade};
+      background: ${euiTheme.colors.backgroundBasePlain};
       border-top: ${euiTheme.border.thin};
     `;
 

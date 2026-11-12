@@ -5,25 +5,30 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
+
+const subscribeToFullscreenChanges = (onChange: () => void): (() => void) => {
+  document.addEventListener('fullscreenchange', onChange);
+  return () => document.removeEventListener('fullscreenchange', onChange);
+};
 
 /**
  * Fullscreen state of `target`, which goes fullscreen through the browser's Fullscreen API.
- * `isSupported` is false where the API is missing or the page may not use it, so a host can leave
- * the control out instead of showing one that does nothing.
+ * The browser owns that state (the viewer can leave with Escape), so it is read from the document
+ * rather than kept as a toggle of our own. `isSupported` is false where the API is missing or the
+ * page may not use it, so a host can leave the control out instead of showing one that does
+ * nothing.
  */
 export const useFullscreen = (
   target: HTMLElement | null
 ): { isSupported: boolean; isFullscreen: boolean; toggle: () => void } => {
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const isSupported = typeof document !== 'undefined' && document.fullscreenEnabled === true;
 
-  useEffect(() => {
-    const sync = () => setIsFullscreen(target !== null && document.fullscreenElement === target);
-    sync();
-    document.addEventListener('fullscreenchange', sync);
-    return () => document.removeEventListener('fullscreenchange', sync);
-  }, [target]);
+  const isFullscreen = useSyncExternalStore(
+    subscribeToFullscreenChanges,
+    () => target !== null && document.fullscreenElement === target,
+    () => false
+  );
 
   const toggle = useCallback(() => {
     if (!target) {

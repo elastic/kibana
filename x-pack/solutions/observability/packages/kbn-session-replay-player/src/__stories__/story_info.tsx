@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import type { Decorator } from '@storybook/react';
 import {
   EuiButtonEmpty,
@@ -15,30 +15,22 @@ import {
   EuiModalHeaderTitle,
   EuiText,
 } from '@elastic/eui';
+import { useBoolean } from '@kbn/react-hooks';
 import { STORY_INFO } from './story_info_content';
 import type { StoryInfoContent } from './story_info_content';
 
 const StoryInfoButton = ({ info }: { info: StoryInfoContent }) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, { on: open, off: close }] = useBoolean(false);
 
   return (
     <>
       <div style={{ marginTop: 8 }}>
-        <EuiButtonEmpty
-          size="s"
-          iconType="info"
-          onClick={() => setIsOpen(true)}
-          data-test-subj="storyInfoButton"
-        >
+        <EuiButtonEmpty size="s" iconType="info" onClick={open} data-test-subj="storyInfoButton">
           What is this story about?
         </EuiButtonEmpty>
       </div>
       {isOpen && (
-        <EuiModal
-          onClose={() => setIsOpen(false)}
-          aria-labelledby="storyInfoTitle"
-          data-test-subj="storyInfoDialog"
-        >
+        <EuiModal onClose={close} aria-labelledby="storyInfoTitle" data-test-subj="storyInfoDialog">
           <EuiModalHeader>
             <EuiModalHeaderTitle id="storyInfoTitle">What is this story about?</EuiModalHeaderTitle>
           </EuiModalHeader>

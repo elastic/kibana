@@ -67,6 +67,8 @@ describe('PlayerControls', () => {
   it('offers a replay from the start once ended', () => {
     const { onRestart, onPlay } = renderControls({ playback: 'ended' });
 
+    expect(screen.getByTestId('sessionReplayReplay')).toBeInTheDocument();
+    expect(screen.queryByTestId('sessionReplayPlay')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Replay from the start' }));
 
     expect(onRestart).toHaveBeenCalledTimes(1);
@@ -241,6 +243,8 @@ describe('PlayerControls', () => {
       );
 
       expect(screen.getByRole('button', { name: 'Exit fullscreen' })).toBeInTheDocument();
+      expect(screen.getByTestId('sessionReplayExitFullscreen')).toBeInTheDocument();
+      expect(screen.queryByTestId('sessionReplayFullscreen')).not.toBeInTheDocument();
     });
   });
 

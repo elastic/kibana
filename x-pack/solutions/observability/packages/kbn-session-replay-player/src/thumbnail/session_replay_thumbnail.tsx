@@ -72,7 +72,7 @@ export const SessionReplayThumbnail = ({
     overflow: hidden;
     flex: none;
     border: ${euiTheme.border.thin};
-    border-radius: ${euiTheme.border.radius.small};
+    border-radius: ${euiTheme.border.radius.control};
     background-color: ${euiTheme.colors.backgroundBaseSubdued};
   `;
   const placeholderStyles = css`
@@ -80,8 +80,8 @@ export const SessionReplayThumbnail = ({
     inset: 0;
     background-image: repeating-linear-gradient(
       45deg,
-      ${euiTheme.colors.lightShade} 0,
-      ${euiTheme.colors.lightShade} 6px,
+      ${euiTheme.colors.backgroundBaseDisabled} 0,
+      ${euiTheme.colors.backgroundBaseDisabled} 6px,
       transparent 6px,
       transparent 12px
     );

@@ -7,23 +7,18 @@
 
 import React, { useCallback, useState } from 'react';
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { css } from '@emotion/react';
-import { EuiIcon, EuiToolTip, useEuiTheme } from '@elastic/eui';
-import type { EuiThemeComputed, IconType } from '@elastic/eui';
+import { useEuiTheme } from '@elastic/eui';
+import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
+import { useBoolean } from '@kbn/react-hooks';
 import { idleRangeAt } from '../model/idle_ranges';
 import type { IdleRange } from '../model/idle_ranges';
 import { layoutMarkers } from '../model/marker_layout';
 import type { MarkerBucket } from '../model/marker_layout';
 import { formatClock } from '../model/time_format';
-import {
-  TIMELINE_LABEL,
-  formatMarkerAriaLabel,
-  formatMarkerTooltipRow,
-  formatMarkerTooltipTitle,
-  formatMoreMarkers,
-  formatPositionText,
-} from '../translations';
-import type { ReplayMarker, ReplayMarkerKind } from '../types';
+import { TIMELINE_LABEL, formatPositionText } from '../translations';
+import type { ReplayMarker } from '../types';
+import { MARKER_OFFSET_ATTRIBUTE, TimelineMarker, iconOf } from './timeline_marker';
+import { getBarGutters, timelineStyles } from './timeline.styles';
 import { offsetForKey } from './timeline_keyboard';
 import { useElementSize } from './use_element_size';
 
@@ -40,35 +35,8 @@ export interface TimelineProps {
   onSeek: (offsetMs: number) => void;
 }
 
-/** A merged marker lists this many of its events in its popup; the rest are counted. */
-const MAX_TOOLTIP_ROWS = 5;
-
 /** Inactive stretches narrower than this on screen are not painted; they would be invisible. */
 const MIN_IDLE_RANGE_WIDTH_PX = 1;
-
-/** Identifies the offset a marker stands for, so pressing on it seeks there exactly. */
-const MARKER_OFFSET_ATTRIBUTE = 'data-offset-ms';
-
-const markerColor = (kind: ReplayMarkerKind, { colors }: EuiThemeComputed): string => {
-  switch (kind) {
-    case 'error':
-      return colors.danger;
-    case 'navigation':
-      return colors.primaryText;
-    case 'click':
-      return colors.textSubdued;
-  }
-};
-
-const markerLabel = (bucket: MarkerBucket): string => {
-  const lead = bucket.markers.find(({ kind }) => kind === bucket.kind) ?? bucket.markers[0];
-  return formatMarkerAriaLabel({
-    kind: bucket.kind,
-    label: lead.label,
-    clock: formatClock(bucket.offsetMs),
-    count: bucket.markers.length,
-  });
-};
 
 /** The offset of the marker a pointer event started on, if it started on one. */
 const markerOffsetOf = (target: EventTarget): number | undefined => {
@@ -100,11 +68,13 @@ export const Timeline = ({
   idleRanges = [],
   onSeek,
 }: TimelineProps) => {
-  const { euiTheme } = useEuiTheme();
+  const theme = useEuiTheme();
+  const styles = useMemoCss(timelineStyles);
+  const gutters = getBarGutters(theme);
   const [slider, setSlider] = useState<HTMLDivElement | null>(null);
   const [rail, setRail] = useState<HTMLDivElement | null>(null);
   const { width: railWidth } = useElementSize(rail);
-  const [dragging, setDragging] = useState(false);
+  const [dragging, { on: startDragging, off: stopDragging }] = useBoolean(false);
 
   const safeDuration = Math.max(durationMs, 0);
   const progress = safeDuration > 0 ? Math.min(offsetMs / safeDuration, 1) : 0;
@@ -154,7 +124,7 @@ export const Timeline = ({
   ) => {
     event.preventDefault();
     slider?.setPointerCapture?.(event.pointerId);
-    setDragging(true);
+    startDragging();
     if (seek === 'none') {
       return;
     }
@@ -174,184 +144,16 @@ export const Timeline = ({
     }
   };
 
-  const lineThickness = euiTheme.size.xs;
-  const lineThicknessActive = `calc(${euiTheme.size.xs} + 2px)`;
-  const handleSize = euiTheme.size.m;
-  const handleSizeActive = `calc(${euiTheme.size.m} + 2px)`;
-  /** Room before the line for an icon at the very start, close to it and clear of the handle. */
-  const barGutter = euiTheme.size.base;
-  /** Room after the line so the handle is not clipped at the end. */
-  const barEndGutter = euiTheme.size.s;
-
-  const wrapperStyles = css`
-    position: relative;
-    height: ${euiTheme.size.l};
-    &:hover [data-part='line'],
-    &:focus-within [data-part='line'] {
-      height: ${lineThicknessActive};
-    }
-  `;
-  const sliderStyles = css`
-    position: absolute;
-    inset: 0;
-    cursor: pointer;
-    touch-action: none;
-    &:focus-visible {
-      outline: ${euiTheme.focus.width} solid ${euiTheme.focus.color};
-      outline-offset: 2px;
-      border-radius: ${euiTheme.border.radius.small};
-    }
-  `;
-  /** The stretch of the bar that maps to the recording; every layer is aligned to it. */
-  const railStyles = css`
-    position: absolute;
-    inset-block: 0;
-    inset-inline: ${barGutter} ${barEndGutter};
-  `;
-  const layerStyles = css`
-    position: absolute;
-    inset-block: 0;
-    inset-inline: ${barGutter} ${barEndGutter};
-    pointer-events: none;
-  `;
-  const lineStyles = css`
-    position: absolute;
-    inset-inline: 0;
-    top: 50%;
-    height: ${lineThickness};
-    transform: translateY(-50%);
-    overflow: hidden;
-    border-radius: ${euiTheme.size.xs};
-    background: ${euiTheme.colors.lightShade};
-    pointer-events: none;
-    transition: height ${euiTheme.animation.fast} ease-out;
-  `;
-  const loadedStyles = css`
-    position: absolute;
-    inset: 0 auto 0 0;
-    background: ${euiTheme.colors.mediumShade};
-  `;
-  const idleStyles = css`
-    position: absolute;
-    inset-block: 0;
-    background: ${euiTheme.colors.vis.euiColorVis8};
-  `;
-  const progressStyles = css`
-    position: absolute;
-    inset: 0 auto 0 0;
-    background: ${euiTheme.colors.primary};
-  `;
-  const markerAnchorStyles = css`
-    position: absolute;
-    top: 50%;
-    transform: translate(-50%, -50%);
-  `;
-  const iconMarkerStyles = css`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: ${euiTheme.size.xxs};
-  `;
-  const tickStyles = css`
-    display: block;
-    width: 1px;
-    height: ${euiTheme.size.s};
-    border-radius: 1px;
-    &[data-merged='true'] {
-      width: 2px;
-    }
-    /* A wider invisible area eases pointing without making the tick look heavier. */
-    &::after {
-      content: '';
-      position: absolute;
-      inset: -${euiTheme.size.xs};
-    }
-  `;
-  const handleStyles = css`
-    position: absolute;
-    top: 50%;
-    box-sizing: border-box;
-    width: ${handleSize};
-    height: ${handleSize};
-    transform: translate(-50%, -50%);
-    border: 2px solid ${euiTheme.colors.primary};
-    border-radius: 50%;
-    background: ${euiTheme.colors.primary};
-    pointer-events: auto;
-    transition: width ${euiTheme.animation.fast} ease-out,
-      height ${euiTheme.animation.fast} ease-out;
-    /* A larger invisible area makes the handle easy to grab. */
-    &::after {
-      content: '';
-      position: absolute;
-      inset: -${euiTheme.size.xs};
-    }
-    /* Solid at rest, hollow while the handle itself is hovered or held. */
-    &:hover,
-    &[data-dragging='true'] {
-      width: ${handleSizeActive};
-      height: ${handleSizeActive};
-      background: ${euiTheme.colors.emptyShade};
-    }
-  `;
-  const tooltipStyles = css`
-    max-inline-size: 320px;
-    overflow-wrap: anywhere;
-    p {
-      margin: 0;
-    }
-  `;
-
-  const renderTooltip = (bucket: MarkerBucket) => {
-    if (startTimestamp === undefined) {
-      return null;
-    }
-    const shown = bucket.markers.slice(0, MAX_TOOLTIP_ROWS);
-    return (
-      <div css={tooltipStyles} data-test-subj="sessionReplayMarkerDetails">
-        {bucket.markers.length === 1 ? (
-          <p>{bucket.markers[0].label}</p>
-        ) : (
-          <>
-            {shown.map((marker) => (
-              <p key={marker.id}>
-                {formatMarkerTooltipRow({
-                  kind: marker.kind,
-                  clock: formatClock(Math.max(marker.timestamp - startTimestamp, 0)),
-                  label: marker.label,
-                })}
-              </p>
-            ))}
-            {bucket.markers.length > shown.length && (
-              <p>{formatMoreMarkers(bucket.markers.length - shown.length)}</p>
-            )}
-          </>
-        )}
-      </div>
-    );
-  };
-
-  const tooltipTitle = (bucket: MarkerBucket) =>
-    formatMarkerTooltipTitle({
-      kind: bucket.kind,
-      clock: formatClock(bucket.offsetMs),
-      count: bucket.markers.length,
-    });
-
-  /** The icon a bucket is drawn with: only a marker that stands alone and carries one. */
-  const iconOf = (bucket: MarkerBucket): IconType | undefined =>
-    bucket.markers.length === 1 ? bucket.markers[0].icon : undefined;
-
   const markerLeft = (bucket: MarkerBucket): string =>
     iconOf(bucket) !== undefined && bucket.positionPx < 1
-      ? `calc(${barGutter} / -2)`
+      ? gutters.startIconOffset
       : `${bucket.positionPx}px`;
 
   return (
-    <div css={wrapperStyles} data-test-subj="sessionReplayTimeline">
+    <div css={styles.wrapper} data-test-subj="sessionReplayTimeline">
       <div
         ref={setSlider}
-        css={sliderStyles}
+        css={styles.slider}
         role="slider"
         tabIndex={0}
         aria-label={TIMELINE_LABEL}
@@ -372,61 +174,27 @@ export const Timeline = ({
         }}
         onPointerUp={(event) => {
           event.currentTarget.releasePointerCapture?.(event.pointerId);
-          setDragging(false);
+          stopDragging();
         }}
-        onPointerCancel={() => setDragging(false)}
+        onPointerCancel={() => stopDragging()}
         data-test-subj="sessionReplayTimelineSlider"
       >
-        <div ref={setRail} css={railStyles}>
+        <div ref={setRail} css={styles.rail}>
           {startTimestamp !== undefined &&
-            buckets.map((bucket) => {
-              const icon = iconOf(bucket);
-              return (
-                <EuiToolTip
-                  key={bucket.id}
-                  position="top"
-                  title={tooltipTitle(bucket)}
-                  content={renderTooltip(bucket)}
-                  disableScreenReaderOutput
-                  anchorProps={{
-                    css: markerAnchorStyles,
-                    style: { left: markerLeft(bucket) },
-                  }}
-                >
-                  {icon !== undefined ? (
-                    <span
-                      css={iconMarkerStyles}
-                      tabIndex={-1}
-                      style={{ color: markerColor(bucket.kind, euiTheme) }}
-                      aria-label={markerLabel(bucket)}
-                      {...{ [MARKER_OFFSET_ATTRIBUTE]: bucket.offsetMs }}
-                      data-merged="false"
-                      data-test-subj="sessionReplayMarker"
-                      data-marker-kind={bucket.kind}
-                    >
-                      <EuiIcon type={icon} size="s" color="inherit" aria-hidden />
-                    </span>
-                  ) : (
-                    <span
-                      css={tickStyles}
-                      tabIndex={-1}
-                      style={{ backgroundColor: markerColor(bucket.kind, euiTheme) }}
-                      aria-label={markerLabel(bucket)}
-                      {...{ [MARKER_OFFSET_ATTRIBUTE]: bucket.offsetMs }}
-                      data-merged={bucket.markers.length > 1}
-                      data-test-subj="sessionReplayMarker"
-                      data-marker-kind={bucket.kind}
-                    />
-                  )}
-                </EuiToolTip>
-              );
-            })}
-          <div css={lineStyles} data-part="line">
-            <div css={loadedStyles} style={{ width: `${loaded * 100}%` }} />
+            buckets.map((bucket) => (
+              <TimelineMarker
+                key={bucket.id}
+                bucket={bucket}
+                startTimestamp={startTimestamp}
+                left={markerLeft(bucket)}
+              />
+            ))}
+          <div css={styles.line} data-part="line">
+            <div css={styles.loaded} style={{ width: `${loaded * 100}%` }} />
             {paintedIdleRanges.map(({ startMs, endMs }) => (
               <div
                 key={startMs}
-                css={idleStyles}
+                css={styles.idle}
                 style={{
                   left: `${(startMs / safeDuration) * 100}%`,
                   width: `${((endMs - startMs) / safeDuration) * 100}%`,
@@ -434,13 +202,13 @@ export const Timeline = ({
                 data-test-subj="sessionReplayIdleRange"
               />
             ))}
-            <div css={progressStyles} style={{ width: `${progress * 100}%` }} />
+            <div css={styles.progress} style={{ width: `${progress * 100}%` }} />
           </div>
         </div>
       </div>
-      <div css={layerStyles}>
+      <div css={styles.layer}>
         <div
-          css={handleStyles}
+          css={styles.handle}
           style={{ left: `${progress * 100}%` }}
           data-dragging={dragging}
           onPointerDown={(event) => beginDrag(event, { seek: 'none' })}

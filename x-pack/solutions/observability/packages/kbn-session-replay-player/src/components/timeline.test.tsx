@@ -273,7 +273,7 @@ describe('Timeline', () => {
 
       const icon = screen.getByTestId('sessionReplayMarker');
       expect(icon.querySelector('[data-euiicon-type="document"]')).not.toBeNull();
-      expect(icon.parentElement?.style.left).toMatch(/^calc\(.+ \/ -2\)$/);
+      expect(icon.parentElement?.style.left).toBe('-8px');
       restore();
     });
 

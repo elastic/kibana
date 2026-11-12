@@ -20,11 +20,12 @@
     "target/**/*"
   ],
   "kbn_references": [
+    "@kbn/css-utils",
     "@kbn/dev-cli-runner",
     "@kbn/i18n",
+    "@kbn/react-hooks",
     "@kbn/repo-info",
     "@kbn/storybook",
-    "@kbn/test-jest-helpers",
     "@kbn/ui-callout"
   ]
 }

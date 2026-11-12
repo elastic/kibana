@@ -96,4 +96,9 @@ describe('idleRangeAt', () => {
   it('returns nothing without ranges', () => {
     expect(idleRangeAt([], 1_000)).toBeUndefined();
   });
+
+  it('returns nothing for an offset that is not a finite number', () => {
+    expect(idleRangeAt(ranges, NaN)).toBeUndefined();
+    expect(idleRangeAt(ranges, Infinity)).toBeUndefined();
+  });
 });

@@ -17,9 +17,13 @@ project:
   owner: '@elastic/obs-signals-rum-team'
   sourceRoot: x-pack/solutions/observability/packages/kbn-session-replay-player
 dependsOn:
+  - '@kbn/css-utils'
+  - '@kbn/dev-cli-runner'
   - '@kbn/i18n'
+  - '@kbn/react-hooks'
+  - '@kbn/repo-info'
   - '@kbn/storybook'
-  - '@kbn/test-jest-helpers'
+  - '@kbn/ui-callout'
 tags:
   - shared-browser
   - package
@@ -31,8 +35,7 @@ fileGroups:
   src:
     - '**/*.ts'
     - '**/*.tsx'
+    - fixtures/*.json
     - .storybook/**/*.ts
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

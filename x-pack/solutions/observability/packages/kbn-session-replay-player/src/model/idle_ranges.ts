@@ -49,11 +49,19 @@ export const findIdleRanges = ({
   return ranges;
 };
 
-/** The range that contains `offsetMs`: its start is included, its end is not. */
+/**
+ * The range that contains `offsetMs`: its start is included, its end is not. Binary search over
+ * ranges sorted by start, as `findIdleRanges` returns them. Every pass either returns or moves
+ * `low` above or `high` below the middle it just inspected, so the window shrinks each time and the
+ * loop ends after at most log2(n) + 1 passes.
+ */
 export const idleRangeAt = (
   ranges: readonly IdleRange[],
   offsetMs: number
 ): IdleRange | undefined => {
+  if (!Number.isFinite(offsetMs)) {
+    return undefined;
+  }
   let low = 0;
   let high = ranges.length - 1;
   while (low <= high) {
