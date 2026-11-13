@@ -211,7 +211,12 @@ export const RETRY_LABEL = i18n.translate('xpack.sessionReplayPlayer.state.retry
 
 export const PARTIAL_FAILED_TITLE = i18n.translate(
   'xpack.sessionReplayPlayer.state.partialFailed.title',
-  { defaultMessage: 'Loading stopped before the end of the recording' }
+  { defaultMessage: 'Unable to load the rest of the recording' }
+);
+
+export const PARTIAL_FAILED_BODY = i18n.translate(
+  'xpack.sessionReplayPlayer.state.partialFailed.body',
+  { defaultMessage: 'You can keep watching what has loaded, or try again.' }
 );
 
 export const TRUNCATED_TITLE = i18n.translate('xpack.sessionReplayPlayer.state.truncated.title', {

@@ -526,6 +526,24 @@ describe('SessionReplayPlayer', () => {
     });
   });
 
+  describe('retrying after a page failed', () => {
+    it('continues playback from the end of the loaded part once the failed page loads', async () => {
+      const { sessions } = setup({ pageSize: 4, failOnRequests: [1], withMeta: true });
+      await untilReady();
+      const session = () => sessions.filter((s) => !s.destroyed())[0];
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+
+      fireEvent.click(screen.getByTestId('sessionReplayPlay'));
+      act(() => session().finish());
+      expect(await screen.findByTestId('sessionReplayReplay')).toBeInTheDocument();
+
+      fireEvent.click(retry);
+
+      await waitFor(() => expect(session().calls).toContain('play:8001'));
+      expect(screen.queryByTestId('sessionReplayReplay')).not.toBeInTheDocument();
+    });
+  });
+
   describe('lifecycle', () => {
     it('destroys the session on unmount', async () => {
       const { sessions, unmount } = setup({ strict: true });

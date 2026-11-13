@@ -17,6 +17,7 @@ import {
   LARGE_BODY,
   LARGE_TITLE,
   LOADING_TITLE,
+  PARTIAL_FAILED_BODY,
   PARTIAL_FAILED_TITLE,
   RETRY_LABEL,
   TRUNCATED_BODY,
@@ -93,6 +94,8 @@ export const LoadingNoticeCallout = ({ notice }: { notice: LoadingNotice }) => {
         <KbnDangerCallout
           size="s"
           title={PARTIAL_FAILED_TITLE}
+          text={PARTIAL_FAILED_BODY}
+          announceOnMount
           actionProps={{
             primary: { children: RETRY_LABEL, onClick: notice.onRetry },
           }}
@@ -104,23 +107,23 @@ export const LoadingNoticeCallout = ({ notice }: { notice: LoadingNotice }) => {
         <KbnWarningCallout
           size="s"
           title={TRUNCATED_TITLE}
+          text={TRUNCATED_BODY}
+          announceOnMount
           data-test-subj="sessionReplayTruncatedNotice"
-        >
-          {TRUNCATED_BODY}
-        </KbnWarningCallout>
+        />
       );
     case 'awaitingContinue':
       return (
         <KbnWarningCallout
           size="s"
           title={LARGE_TITLE}
+          text={LARGE_BODY}
+          announceOnMount
           actionProps={{
             primary: { children: CONTINUE_LABEL, onClick: notice.onContinue },
           }}
           data-test-subj="sessionReplayLargeNotice"
-        >
-          {LARGE_BODY}
-        </KbnWarningCallout>
+        />
       );
   }
 };

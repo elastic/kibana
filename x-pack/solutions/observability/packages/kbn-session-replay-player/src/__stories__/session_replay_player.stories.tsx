@@ -152,7 +152,7 @@ export const LongSession: Story = {
 export const ProgressiveLoading: Story = {
   args: {
     events: FIXTURES.checkoutFlow,
-    loader: { pageSize: 50, latencyMs: 300 },
+    loader: { pageSize: 8, latencyMs: 300 },
     withMeta: true,
   },
   parameters: {
@@ -169,7 +169,7 @@ export const ProgressiveLoading: Story = {
 export const LoaderFailureAndRetry: Story = {
   args: {
     events: FIXTURES.checkoutFlow,
-    loader: { pageSize: 50, latencyMs: 100, failOnRequests: [2] },
+    loader: { pageSize: 8, latencyMs: 100, failOnRequests: [2] },
     withMeta: true,
   },
 };

@@ -244,6 +244,24 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       // eslint-disable-next-line react-hooks/exhaustive-deps -- reads live values through refs
       [dispatch, report]
     );
+    /**
+     * Retries loading. When playback had stopped at the end of what was loaded because a page
+     * failed, it waits for the next page and continues from there, since that is not the end of the
+     * recording.
+     */
+    const retryLoading = useCallback(() => {
+      const current = latest.current.phase;
+      const resumeFrom =
+        current.kind === 'ready' && current.playback === 'ended' && current.loading === 'failed'
+          ? (loadedEndMs() ?? 0) + 1
+          : undefined;
+      retry();
+      if (resumeFrom !== undefined) {
+        bufferedSeekRef.current = resumeFrom;
+        dispatch({ type: 'seek', offsetMs: resumeFrom, loadedEndMs: loadedEndMs() });
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- reads live values through refs
+    }, [dispatch, retry]);
     const restart = useCallback(() => {
       seek(0);
       play();
@@ -372,7 +390,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       }
       switch (phase.loading) {
         case 'failed':
-          return { kind: 'failed', onRetry: retry };
+          return { kind: 'failed', onRetry: retryLoading };
         case 'truncated':
           return { kind: 'truncated' };
         case 'awaitingContinue':
