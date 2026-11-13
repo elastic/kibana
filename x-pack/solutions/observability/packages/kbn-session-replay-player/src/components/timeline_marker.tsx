@@ -19,9 +19,21 @@ import {
   formatMoreMarkers,
 } from '../translations';
 import type { ReplayMarkerKind } from '../types';
+import { hitArea } from './timeline.styles';
 
 /** Identifies the offset a marker stands for, so pressing on it seeks there exactly. */
 export const MARKER_OFFSET_ATTRIBUTE = 'data-offset-ms';
+
+/** The offset of the marker a pointer event started on, if it started on one. */
+export const markerOffsetOf = (target: EventTarget): number | undefined => {
+  if (!(target instanceof Element)) {
+    return undefined;
+  }
+  const value = target
+    .closest(`[${MARKER_OFFSET_ATTRIBUTE}]`)
+    ?.getAttribute(MARKER_OFFSET_ATTRIBUTE);
+  return value === null || value === undefined ? undefined : Number(value);
+};
 
 /** A merged marker lists this many of its events in its popup; the rest are counted. */
 const MAX_TOOLTIP_ROWS = 5;
@@ -41,19 +53,14 @@ const styles = {
     justify-content: center;
     padding: ${euiTheme.size.xxs};
   `,
-  tick: ({ euiTheme }: UseEuiTheme) => css`
+  tick: (theme: UseEuiTheme) => css`
     display: block;
-    width: ${euiTheme.border.width.thin};
-    height: ${euiTheme.size.s};
+    width: ${theme.euiTheme.border.width.thin};
+    height: ${theme.euiTheme.size.s};
     &[data-merged='true'] {
-      width: ${euiTheme.border.width.thick};
+      width: ${theme.euiTheme.border.width.thick};
     }
-    /* A wider invisible area eases pointing without making the tick look heavier. */
-    &::after {
-      content: '';
-      position: absolute;
-      inset: -${euiTheme.size.xs};
-    }
+    ${hitArea(theme)}
   `,
   tooltip: ({ euiTheme }: UseEuiTheme) => css`
     max-inline-size: ${mathWithUnits(euiTheme.size.base, (size) => size * TOOLTIP_MAX_WIDTH_UNITS)};

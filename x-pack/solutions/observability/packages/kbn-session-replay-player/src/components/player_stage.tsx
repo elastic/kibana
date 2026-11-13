@@ -6,11 +6,11 @@
  */
 
 import React, { useState } from 'react';
-import { css } from '@emotion/react';
-import { useEuiTheme } from '@elastic/eui';
-import { computeStageFit } from '../model/stage_fit';
+import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
+import { computeStageFit, stageTransform } from '../model/stage_fit';
 import type { Size } from '../model/stage_fit';
 import { STAGE_ARIA_LABEL } from '../translations';
+import { stageStyles } from './stage_styles';
 import { useElementSize } from './use_element_size';
 
 export interface PlayerStageProps {
@@ -30,42 +30,28 @@ export const PlayerStage = ({
   onRootChange,
   'data-test-subj': dataTestSubj = 'sessionReplayStage',
 }: PlayerStageProps) => {
-  const { euiTheme } = useEuiTheme();
+  const styles = useMemoCss(stageStyles);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const containerSize = useElementSize(container);
   const fit = viewport ? computeStageFit({ container: containerSize, viewport }) : undefined;
 
-  const containerStyles = css`
-    position: relative;
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: hidden;
-    background-color: ${euiTheme.colors.backgroundBaseSubdued};
-  `;
-  const rootStyles = css`
-    position: absolute;
-    top: 0;
-    left: 0;
-    transform-origin: 0 0;
-  `;
-
   return (
     <div
       ref={setContainer}
-      css={containerStyles}
+      css={[styles.frame, styles.fill]}
       role="region"
       aria-label={STAGE_ARIA_LABEL}
       data-test-subj={dataTestSubj}
     >
       <div
         ref={onRootChange}
-        css={rootStyles}
+        css={styles.viewport}
         style={
           viewport && fit
             ? {
                 width: viewport.width,
                 height: viewport.height,
-                transform: `translate(${fit.offsetX}px, ${fit.offsetY}px) scale(${fit.scale})`,
+                transform: stageTransform(fit),
               }
             : { width: '100%', height: '100%' }
         }

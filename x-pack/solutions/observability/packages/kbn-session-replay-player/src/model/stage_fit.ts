@@ -39,3 +39,7 @@ export const computeStageFit = ({
     offsetY: (container.height - viewport.height * scale) / 2,
   };
 };
+
+/** The CSS transform that places the scaled viewport inside its container. */
+export const stageTransform = ({ scale, offsetX, offsetY }: StageFit): string =>
+  `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;

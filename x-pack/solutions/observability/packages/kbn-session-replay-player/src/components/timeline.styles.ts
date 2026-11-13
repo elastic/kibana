@@ -24,6 +24,31 @@ export const getBarGutters = ({
 /** How much the line and the handle grow, in pixels, while the bar is pointed at. */
 const ACTIVE_GROWTH_PX = 2;
 
+/** The stretch of the bar that maps to the recording; layers that must line up with it share it. */
+const railBounds = (theme: UseEuiTheme) => {
+  const gutters = getBarGutters(theme);
+  return css`
+    position: absolute;
+    inset-block: 0;
+    inset-inline: ${gutters.start} ${gutters.end};
+  `;
+};
+
+/** A bar that grows from the start of the line. */
+const barFromStart = css`
+  position: absolute;
+  inset: 0 auto 0 0;
+`;
+
+/** A larger invisible area around a small target, so it is easy to point at. */
+export const hitArea = ({ euiTheme }: UseEuiTheme) => css`
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -${euiTheme.size.xs};
+  }
+`;
+
 export const timelineStyles = {
   wrapper: ({ euiTheme }: UseEuiTheme) => css`
     position: relative;
@@ -43,24 +68,12 @@ export const timelineStyles = {
       border-radius: ${theme.euiTheme.border.radius.control};
     }
   `,
-  /** The stretch of the bar that maps to the recording; every layer is aligned to it. */
-  rail: (theme: UseEuiTheme) => {
-    const gutters = getBarGutters(theme);
-    return css`
-      position: absolute;
-      inset-block: 0;
-      inset-inline: ${gutters.start} ${gutters.end};
-    `;
-  },
-  layer: (theme: UseEuiTheme) => {
-    const gutters = getBarGutters(theme);
-    return css`
-      position: absolute;
-      inset-block: 0;
-      inset-inline: ${gutters.start} ${gutters.end};
-      pointer-events: none;
-    `;
-  },
+  /** Every layer is aligned to this stretch of the bar. */
+  rail: railBounds,
+  layer: (theme: UseEuiTheme) => css`
+    ${railBounds(theme)}
+    pointer-events: none;
+  `,
   line: ({ euiTheme }: UseEuiTheme) => css`
     position: absolute;
     inset-inline: 0;
@@ -74,8 +87,7 @@ export const timelineStyles = {
     transition: height ${euiTheme.animation.fast} ease-out;
   `,
   loaded: ({ euiTheme }: UseEuiTheme) => css`
-    position: absolute;
-    inset: 0 auto 0 0;
+    ${barFromStart}
     background: ${euiTheme.colors.borderBaseProminent};
   `,
   idle: ({ euiTheme }: UseEuiTheme) => css`
@@ -84,35 +96,32 @@ export const timelineStyles = {
     background: ${euiTheme.colors.vis.euiColorVis8};
   `,
   progress: ({ euiTheme }: UseEuiTheme) => css`
-    position: absolute;
-    inset: 0 auto 0 0;
+    ${barFromStart}
     background: ${euiTheme.colors.primary};
   `,
   /** Solid at rest, hollow while the handle itself is hovered or held. */
-  handle: ({ euiTheme }: UseEuiTheme) => css`
-    position: absolute;
-    top: 50%;
-    box-sizing: border-box;
-    width: ${euiTheme.size.m};
-    height: ${euiTheme.size.m};
-    transform: translate(-50%, -50%);
-    border: ${euiTheme.border.width.thick} solid ${euiTheme.colors.primary};
-    border-radius: 50%;
-    background: ${euiTheme.colors.primary};
-    pointer-events: auto;
-    transition: width ${euiTheme.animation.fast} ease-out,
-      height ${euiTheme.animation.fast} ease-out;
-    /* A larger invisible area makes the handle easy to grab. */
-    &::after {
-      content: '';
+  handle: (theme: UseEuiTheme) => {
+    const { euiTheme } = theme;
+    return css`
       position: absolute;
-      inset: -${euiTheme.size.xs};
-    }
-    &:hover,
+      top: 50%;
+      box-sizing: border-box;
+      width: ${euiTheme.size.m};
+      height: ${euiTheme.size.m};
+      transform: translate(-50%, -50%);
+      border: ${euiTheme.border.width.thick} solid ${euiTheme.colors.primary};
+      border-radius: 50%;
+      background: ${euiTheme.colors.primary};
+      pointer-events: auto;
+      transition: width ${euiTheme.animation.fast} ease-out,
+        height ${euiTheme.animation.fast} ease-out;
+      ${hitArea(theme)}
+      &:hover,
     &[data-dragging='true'] {
-      width: ${mathWithUnits(euiTheme.size.m, (size) => size + ACTIVE_GROWTH_PX)};
-      height: ${mathWithUnits(euiTheme.size.m, (size) => size + ACTIVE_GROWTH_PX)};
-      background: ${euiTheme.colors.backgroundBasePlain};
-    }
-  `,
+        width: ${mathWithUnits(euiTheme.size.m, (size) => size + ACTIVE_GROWTH_PX)};
+        height: ${mathWithUnits(euiTheme.size.m, (size) => size + ACTIVE_GROWTH_PX)};
+        background: ${euiTheme.colors.backgroundBasePlain};
+      }
+    `;
+  },
 };

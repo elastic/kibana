@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { computeStageFit } from './stage_fit';
+import { computeStageFit, stageTransform } from './stage_fit';
 
 describe('computeStageFit', () => {
   it('scales a wide viewport down to the container width and centres it vertically', () => {
@@ -42,5 +42,13 @@ describe('computeStageFit', () => {
     ['a non-finite viewport', { width: 100, height: 100 }, { width: Number.NaN, height: 100 }],
   ])('returns a neutral fit for %s', (_name, container, viewport) => {
     expect(computeStageFit({ container, viewport })).toEqual({ scale: 1, offsetX: 0, offsetY: 0 });
+  });
+});
+
+describe('stageTransform', () => {
+  it('translates to the offset and then scales', () => {
+    expect(stageTransform({ scale: 0.5, offsetX: 100, offsetY: 20 })).toBe(
+      'translate(100px, 20px) scale(0.5)'
+    );
   });
 });

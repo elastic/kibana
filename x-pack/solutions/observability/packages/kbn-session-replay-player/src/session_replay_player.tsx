@@ -14,21 +14,21 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { ComponentProps } from 'react';
 import { css } from '@emotion/react';
-import { EuiComponentDefaultsProvider, EuiProgress, useEuiTheme } from '@elastic/eui';
+import { EuiProgress } from '@elastic/eui';
+import type { UseEuiTheme } from '@elastic/eui';
+import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { DEFAULT_PLAYBACK_SPEED, DEFAULT_REWIND_MS } from './components/playback_speeds';
-import { PlayerControls } from './components/player_controls';
+import { noticeForPhase, promptForPhase } from './components/phase_prompts';
+import { PlayerControlsBar } from './components/player_controls_bar';
 import { PlayerStage } from './components/player_stage';
 import { LoadingNoticeCallout, StatePrompt } from './components/state_prompt';
-import type { LoadingNotice, StagePrompt } from './components/state_prompt';
-import { Timeline } from './components/timeline';
 import { useFullscreen } from './components/use_fullscreen';
 import { usePlayingClock } from './components/use_playing_clock';
 import { useReplayEvents } from './loading/use_replay_events';
-import { idleRangeAt } from './model/idle_ranges';
 import { skipIdleTargetMs } from './model/skip_idle';
 import type { Size } from './model/stage_fit';
+import { deriveTimelineView } from './model/timeline_view';
 import { useReplayerSession } from './rrweb/use_replayer_session';
 import type { LoadSessionFactory } from './rrweb/use_replayer_session';
 import type { ReplayerSession, ReplayerSessionCallbacks } from './rrweb/types';
@@ -43,6 +43,24 @@ export interface SessionReplayPlayerInternals {
 
 type SessionReplayPlayerViewProps = SessionReplayPlayerProps & {
   internals?: SessionReplayPlayerInternals;
+};
+
+const styles = {
+  layout: ({ euiTheme }: UseEuiTheme) => css`
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    &:fullscreen {
+      background: ${euiTheme.colors.backgroundBaseSubdued};
+    }
+  `,
+  empty: css`
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+  `,
 };
 
 const clamp = (value: number, min: number, max: number): number =>
@@ -65,9 +83,8 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
     },
     ref
   ) {
-    const { euiTheme } = useEuiTheme();
+    const layout = useMemoCss(styles);
     const [section, setSection] = useState<HTMLElement | null>(null);
-    const [controlsElement, setControlsElement] = useState<HTMLDivElement | null>(null);
     const fullscreen = useFullscreen(fullscreenTarget ?? section);
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
     const [viewport, setViewport] = useState<Size>();
@@ -164,22 +181,18 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
     });
     sinkRef.current = sink;
 
-    const index = getTimelineIndex();
-    const metaDurationMs =
-      recording.status === 'available' && recording.meta
-        ? recording.meta.endTimestamp - recording.meta.startTimestamp
-        : 0;
-    const loadingComplete = phase.kind === 'ready' && phase.loading === 'complete';
-    const durationMs = Math.max(
-      index?.durationMs ?? 0,
-      loadingComplete ? 0 : Math.max(metaDurationMs, 0)
-    );
-    const startTimestamp =
-      index?.startTimestamp ??
-      (recording.status === 'available' ? recording.meta?.startTimestamp : undefined);
-    const loadedEnd = loadedEndMs();
-    const idleRanges = index?.idleRanges() ?? [];
-    const isInactive = idleRangeAt(idleRanges, offsetMs) !== undefined;
+    const {
+      durationMs,
+      startTimestamp,
+      loadedEndMs: loadedEnd,
+      idleRanges,
+      isInactive,
+    } = deriveTimelineView({
+      index: getTimelineIndex(),
+      meta: recording.status === 'available' ? recording.meta : undefined,
+      loadingComplete: phase.kind === 'ready' && phase.loading === 'complete',
+      offsetMs,
+    });
 
     const durationMsRef = useRef(durationMs);
     durationMsRef.current = durationMs;
@@ -365,86 +378,19 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       [seek, play, pause]
     );
 
-    const prompt = ((): StagePrompt | undefined => {
-      switch (phase.kind) {
-        case 'loading':
-          return { kind: 'loading' };
-        case 'unavailable':
-          return {
-            kind: 'unavailable',
-            reason: phase.reason,
-            action: recording.status === 'unavailable' ? recording.action : undefined,
-          };
-        case 'incomplete':
-          return { kind: 'incomplete' };
-        case 'failed':
-          return { kind: 'failed', error: phase.error, onRetry: retry };
-        case 'ready':
-          return undefined;
-      }
-    })();
-
-    const notice = ((): LoadingNotice | undefined => {
-      if (phase.kind !== 'ready') {
-        return undefined;
-      }
-      switch (phase.loading) {
-        case 'failed':
-          return { kind: 'failed', onRetry: retryLoading };
-        case 'truncated':
-          return { kind: 'truncated' };
-        case 'awaitingContinue':
-          return { kind: 'awaitingContinue', onContinue: continueLoading };
-        default:
-          return undefined;
-      }
-    })();
-
-    const layoutStyles = css`
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-      min-height: 0;
-      &:fullscreen {
-        background: ${euiTheme.colors.backgroundBaseSubdued};
-      }
-    `;
-    const emptyStyles = css`
-      display: flex;
-      flex: 1 1 auto;
-      align-items: center;
-      justify-content: center;
-    `;
-    /**
-     * Only the fullscreen element and its descendants are visible while fullscreen, so tooltips and
-     * popovers, which EUI appends to the document body, are placed inside the player instead.
-     */
-    const portalDefaults: ComponentProps<typeof EuiComponentDefaultsProvider>['componentDefaults'] =
-      fullscreen.isFullscreen && controlsElement
-        ? { EuiPortal: { insert: { sibling: controlsElement, position: 'after' } } }
-        : {};
-
-    const controlButtonsStyles = css`
-      padding-inline: ${euiTheme.size.base};
-    `;
-
-    const controlsStyles = css`
-      flex: 0 0 auto;
-      padding-block: ${euiTheme.size.xs} ${euiTheme.size.s};
-      background: ${euiTheme.colors.backgroundBasePlain};
-      border-top: ${euiTheme.border.thin};
-    `;
+    const prompt = promptForPhase(phase, recording, retry);
+    const notice = noticeForPhase(phase, { onRetry: retryLoading, onContinue: continueLoading });
 
     return (
       <section
         ref={setSection}
-        css={layoutStyles}
+        css={layout.layout}
         aria-label={PLAYER_ARIA_LABEL}
         data-test-subj={dataTestSubj}
         data-session-id={sessionId}
       >
         {prompt && (
-          <div css={emptyStyles}>
+          <div css={layout.empty}>
             <StatePrompt prompt={prompt} />
           </div>
         )}
@@ -454,42 +400,36 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
             {!session && <EuiProgress size="xs" color="primary" />}
             <PlayerStage viewport={viewport} onRootChange={setRoot} />
             {session && (
-              <EuiComponentDefaultsProvider componentDefaults={portalDefaults}>
-                <div ref={setControlsElement} css={controlsStyles}>
-                  <Timeline
-                    offsetMs={offsetMs}
-                    durationMs={durationMs}
-                    loadedEndMs={loadedEnd}
-                    startTimestamp={startTimestamp}
-                    markers={markers}
-                    idleRanges={idleRanges}
-                    onSeek={seek}
-                  />
-                  <div css={controlButtonsStyles}>
-                    <PlayerControls
-                      playback={phase.playback}
-                      offsetMs={offsetMs}
-                      durationMs={durationMs}
-                      speed={speed}
-                      skipIdle={skipIdle}
-                      isInactive={isInactive}
-                      rewindMs={rewindMs}
-                      actions={actions}
-                      fullscreen={
-                        fullscreen.isSupported
-                          ? { isFullscreen: fullscreen.isFullscreen, onToggle: fullscreen.toggle }
-                          : undefined
-                      }
-                      onPlay={play}
-                      onPause={pause}
-                      onRewind={rewind}
-                      onRestart={restart}
-                      onSpeedChange={setSpeed}
-                      onSkipIdleChange={onSkipIdleChange}
-                    />
-                  </div>
-                </div>
-              </EuiComponentDefaultsProvider>
+              <PlayerControlsBar
+                timeline={{
+                  offsetMs,
+                  durationMs,
+                  loadedEndMs: loadedEnd,
+                  startTimestamp,
+                  markers,
+                  idleRanges,
+                  onSeek: seek,
+                }}
+                controls={{
+                  playback: phase.playback,
+                  offsetMs,
+                  durationMs,
+                  speed,
+                  skipIdle,
+                  isInactive,
+                  rewindMs,
+                  actions,
+                  fullscreen: fullscreen.isSupported
+                    ? { isFullscreen: fullscreen.isFullscreen, onToggle: fullscreen.toggle }
+                    : undefined,
+                  onPlay: play,
+                  onPause: pause,
+                  onRewind: rewind,
+                  onRestart: restart,
+                  onSpeedChange: setSpeed,
+                  onSkipIdleChange,
+                }}
+              />
             )}
           </>
         )}

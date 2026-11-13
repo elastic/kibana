@@ -17,7 +17,7 @@ import type { MarkerBucket } from '../model/marker_layout';
 import { formatClock } from '../model/time_format';
 import { TIMELINE_LABEL, formatPositionText } from '../translations';
 import type { ReplayMarker } from '../types';
-import { MARKER_OFFSET_ATTRIBUTE, TimelineMarker, iconOf } from './timeline_marker';
+import { TimelineMarker, iconOf, markerOffsetOf } from './timeline_marker';
 import { getBarGutters, timelineStyles } from './timeline.styles';
 import { offsetForKey } from './timeline_keyboard';
 import { useElementSize } from './use_element_size';
@@ -37,17 +37,6 @@ export interface TimelineProps {
 
 /** Inactive stretches narrower than this on screen are not painted; they would be invisible. */
 const MIN_IDLE_RANGE_WIDTH_PX = 1;
-
-/** The offset of the marker a pointer event started on, if it started on one. */
-const markerOffsetOf = (target: EventTarget): number | undefined => {
-  if (!(target instanceof Element)) {
-    return undefined;
-  }
-  const value = target
-    .closest(`[${MARKER_OFFSET_ATTRIBUTE}]`)
-    ?.getAttribute(MARKER_OFFSET_ATTRIBUTE);
-  return value === null || value === undefined ? undefined : Number(value);
-};
 
 /**
  * A thin seek bar that doubles as the timeline.

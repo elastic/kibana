@@ -16,6 +16,8 @@ import {
   EuiText,
   useEuiTheme,
 } from '@elastic/eui';
+import type { UseEuiTheme } from '@elastic/eui';
+import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { formatClock } from '../model/time_format';
 import type { PlaybackState } from '../model/player_state';
 import {
@@ -55,10 +57,20 @@ export interface PlayerControlsProps {
   onSkipIdleChange: (skipIdle: boolean) => void;
 }
 
-/** Speed, skip and fullscreen wrap as one unit, so a divider is never left at the end of a row. */
-const trailingGroupStyles = css`
-  margin-inline-start: auto;
-`;
+const styles = {
+  root: ({ euiTheme }: UseEuiTheme) => css`
+    padding-inline: ${euiTheme.size.base};
+  `,
+  /** Speed, skip and fullscreen wrap as one unit, so a divider is never left at the end of a row. */
+  trailingGroup: css`
+    margin-inline-start: auto;
+  `,
+  clock: ({ euiTheme }: UseEuiTheme) => css`
+    /* Equal-width digits keep the clock from shifting the controls beside it as the time changes. */
+    font-variant-numeric: tabular-nums;
+    min-width: ${euiTheme.size.xxxl};
+  `,
+};
 
 export const PlayerControls = ({
   playback,
@@ -78,13 +90,9 @@ export const PlayerControls = ({
   onSkipIdleChange,
 }: PlayerControlsProps) => {
   const { euiTheme } = useEuiTheme();
+  const controlStyles = useMemoCss(styles);
   const isBuffering = playback === 'buffering';
   const rewindLabel = formatRewindLabel(Math.round(rewindMs / 1000));
-
-  const clockStyles = css`
-    font-variant-numeric: tabular-nums;
-    min-width: ${euiTheme.size.xxxl};
-  `;
 
   return (
     <EuiFlexGroup
@@ -92,6 +100,7 @@ export const PlayerControls = ({
       gutterSize="s"
       responsive={false}
       wrap
+      css={controlStyles.root}
       data-test-subj="sessionReplayControls"
     >
       <EuiFlexItem grow={false}>
@@ -132,7 +141,7 @@ export const PlayerControls = ({
         <EuiText
           size="s"
           color="subdued"
-          css={clockStyles}
+          css={controlStyles.clock}
           style={
             isInactive
               ? {
@@ -163,7 +172,7 @@ export const PlayerControls = ({
           </EuiFlexItem>
         </>
       )}
-      <EuiFlexItem grow={false} css={trailingGroupStyles}>
+      <EuiFlexItem grow={false} css={controlStyles.trailingGroup}>
         <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap={true}>
           <EuiFlexItem grow={false}>
             <SpeedMenu speed={speed} onSpeedChange={onSpeedChange} />
