@@ -1,5 +1,5 @@
 {
-  "sha1": "ca04dd289a3ec25451a31d7339a96f66c6719960",
+  "sha1": "2f3a5116c6ca3f84a6b34ff1fc1a03b5f8df64ca",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1607,8 +1607,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
-        "line": 77,
-        "column": 79
+        "line": 85,
+        "column": 13
       }
     },
     {
@@ -1621,8 +1621,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
-        "line": 88,
-        "column": 12
+        "line": 99,
+        "column": 5
       }
     },
     {
@@ -1635,8 +1635,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
-        "line": 103,
-        "column": 9
+        "line": 112,
+        "column": 14
       }
     },
     {
@@ -1649,7 +1649,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
-        "line": 119,
+        "line": 128,
         "column": 14
       }
     },
