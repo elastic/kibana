@@ -9,6 +9,12 @@ import type { PlayerPhase } from '../model/player_state';
 import type { ReplayRecording } from '../types';
 import type { LoadingNotice, StagePrompt } from './state_prompt';
 
+/**
+ * Ends a switch over a union. A case that is not handled leaves a value that is not `never`, so the
+ * call fails to compile; at runtime an unknown value shows nothing.
+ */
+const showNothing = (_unhandled: never): undefined => undefined;
+
 /** What replaces the stage when there is nothing to play, if anything does. */
 export const promptForPhase = (
   phase: PlayerPhase,
@@ -30,6 +36,8 @@ export const promptForPhase = (
       return { kind: 'failed', error: phase.error, onRetry };
     case 'ready':
       return undefined;
+    default:
+      return showNothing(phase);
   }
 };
 
@@ -48,7 +56,10 @@ export const noticeForPhase = (
       return { kind: 'truncated' };
     case 'awaitingContinue':
       return { kind: 'awaitingContinue', onContinue: handlers.onContinue };
-    default:
+    case 'more':
+    case 'complete':
       return undefined;
+    default:
+      return showNothing(phase.loading);
   }
 };
