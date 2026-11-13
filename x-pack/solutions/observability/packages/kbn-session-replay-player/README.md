@@ -35,7 +35,7 @@ const Replay = ({ sessionId, loadEvents }) => {
 };
 ```
 
-The player fills its parent, so give the parent a height. It scales the recorded viewport to fit,
+The player fills its parent, so give the parent a height. It draws no border and has square corners until `hasBorder` and `borderRadius` say otherwise, so a host that frames it already, for example in a flyout body, gets no second border. It scales the recorded viewport to fit,
 never above its recorded size, and refits when the parent or the recorded viewport changes size.
 
 `SessionReplayPlayer` is lazy: importing the package does not load the player or rrweb. rrweb and
@@ -53,6 +53,8 @@ its stylesheet load when the first recording is ready to play.
 | `rewindMs` | How far the back button jumps. Defaults to five seconds. |
 | `actions` | Host content shown in the controls after the clock, for example a button that copies a link to the current moment. The player gives it a place and knows nothing else about it. |
 | `fullscreenTarget` | The element that goes fullscreen, for a host that wraps the player in its own chrome. Defaults to the player. The fullscreen button is left out where the browser cannot do it. |
+| `hasBorder` | Draws the theme's thin border around the player. Off by default. Named after `EuiPanel`'s prop. |
+| `borderRadius` | `'none'` (default) or `'m'`, the corner radius of the player and of the notice above the recording, as `EuiPanel` offers it. |
 | `onTimeUpdate(offsetMs, reason)` | Reports the position, at most four times a second while playing and once for every pause, seek and end. |
 
 The ref exposes `seek(offsetMs)`, `play()`, `pause()` and `getCurrentOffsetMs()`. The position stays

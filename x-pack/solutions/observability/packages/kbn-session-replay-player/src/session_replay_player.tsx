@@ -55,6 +55,20 @@ const styles = {
       background: ${euiTheme.colors.backgroundBaseSubdued};
     }
   `,
+  border: ({ euiTheme }: UseEuiTheme) => css`
+    border: ${euiTheme.border.thin};
+    &:fullscreen {
+      border: none;
+    }
+  `,
+  /** Clips the content to the corners, so the stage and the controls follow the radius too. */
+  rounded: ({ euiTheme }: UseEuiTheme) => css`
+    overflow: hidden;
+    border-radius: ${euiTheme.border.radius.panel};
+    &:fullscreen {
+      border-radius: 0;
+    }
+  `,
   empty: css`
     display: flex;
     flex: 1 1 auto;
@@ -77,6 +91,8 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       rewindMs = DEFAULT_REWIND_MS,
       actions,
       fullscreenTarget,
+      hasBorder = false,
+      borderRadius = 'none',
       onTimeUpdate,
       internals,
       'data-test-subj': dataTestSubj = 'sessionReplayPlayer',
@@ -384,7 +400,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
     return (
       <section
         ref={setSection}
-        css={layout.layout}
+        css={[layout.layout, hasBorder && layout.border, borderRadius === 'm' && layout.rounded]}
         aria-label={PLAYER_ARIA_LABEL}
         data-test-subj={dataTestSubj}
         data-session-id={sessionId}
@@ -396,7 +412,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
         )}
         {phase.kind === 'ready' && (
           <>
-            {notice && <LoadingNoticeCallout notice={notice} />}
+            {notice && <LoadingNoticeCallout notice={notice} borderRadius={borderRadius} />}
             {!session && <EuiProgress size="xs" color="primary" />}
             <PlayerStage viewport={viewport} onRootChange={setRoot} />
             {session && (

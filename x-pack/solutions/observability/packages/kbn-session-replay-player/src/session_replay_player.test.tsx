@@ -575,4 +575,49 @@ describe('SessionReplayPlayer', () => {
       }
     });
   });
+
+  describe('frame', () => {
+    const player = () => screen.getByTestId('sessionReplayPlayer');
+    const radiusOf = (element: HTMLElement) =>
+      getComputedStyle(element).getPropertyValue('border-radius');
+
+    it('has no border and square corners by default', async () => {
+      setup();
+      await untilReady();
+
+      expect(getComputedStyle(player()).borderTopStyle).not.toBe('solid');
+      expect(radiusOf(player())).toBe('');
+    });
+
+    it('draws the theme border when asked to', async () => {
+      setup({ props: { hasBorder: true } });
+      await untilReady();
+
+      expect(getComputedStyle(player()).borderTopStyle).toBe('solid');
+    });
+
+    it('rounds its corners and the notice above the recording to the same radius', async () => {
+      setup({
+        pageSize: 4,
+        failOnRequests: [1],
+        withMeta: true,
+        props: { borderRadius: 'm' },
+      });
+      await untilReady();
+
+      const notice = await screen.findByTestId('sessionReplayLoadFailedNotice');
+
+      expect(radiusOf(player())).toMatch(/[1-9]/);
+      expect(radiusOf(notice)).toBe(radiusOf(player()));
+    });
+
+    it('keeps the notice square when the player is', async () => {
+      setup({ pageSize: 4, failOnRequests: [1], withMeta: true });
+      await untilReady();
+
+      const notice = await screen.findByTestId('sessionReplayLoadFailedNotice');
+
+      expect(radiusOf(notice)).toMatch(/^0(px)?$/);
+    });
+  });
 });

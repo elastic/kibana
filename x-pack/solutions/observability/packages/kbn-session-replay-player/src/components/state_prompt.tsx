@@ -7,7 +7,10 @@
 
 import React from 'react';
 import type { ReactNode } from 'react';
+import { css } from '@emotion/react';
 import { EuiButton, EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
+import type { EuiPanelProps, UseEuiTheme } from '@elastic/eui';
+import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import {
   CONTINUE_LABEL,
@@ -86,13 +89,36 @@ export type LoadingNotice =
   | { kind: 'truncated' }
   | { kind: 'awaitingContinue'; onContinue: () => void };
 
+const noticeStyles = {
+  /** Keeps the notice from reading as part of the replayed page below it. */
+  base: ({ euiTheme }: UseEuiTheme) => css`
+    margin-block-end: ${euiTheme.size.xs};
+  `,
+  rounded: ({ euiTheme }: UseEuiTheme) => css`
+    border-radius: ${euiTheme.border.radius.panel};
+  `,
+  square: css`
+    border-radius: 0;
+  `,
+};
+
 /** Shown above the controls while the recording is playable but loading did not go as planned. */
-export const LoadingNoticeCallout = ({ notice }: { notice: LoadingNotice }) => {
+export const LoadingNoticeCallout = ({
+  notice,
+  borderRadius = 'none',
+}: {
+  notice: LoadingNotice;
+  /** The callout's own radius is replaced so that it matches the player's. */
+  borderRadius?: NonNullable<EuiPanelProps['borderRadius']>;
+}) => {
+  const styles = useMemoCss(noticeStyles);
+  const calloutCss = [styles.base, borderRadius === 'm' ? styles.rounded : styles.square];
   switch (notice.kind) {
     case 'failed':
       return (
         <KbnDangerCallout
           size="s"
+          css={calloutCss}
           title={PARTIAL_FAILED_TITLE}
           text={PARTIAL_FAILED_BODY}
           announceOnMount
@@ -106,6 +132,7 @@ export const LoadingNoticeCallout = ({ notice }: { notice: LoadingNotice }) => {
       return (
         <KbnWarningCallout
           size="s"
+          css={calloutCss}
           title={TRUNCATED_TITLE}
           text={TRUNCATED_BODY}
           announceOnMount
@@ -116,6 +143,7 @@ export const LoadingNoticeCallout = ({ notice }: { notice: LoadingNotice }) => {
       return (
         <KbnWarningCallout
           size="s"
+          css={calloutCss}
           title={LARGE_TITLE}
           text={LARGE_BODY}
           announceOnMount

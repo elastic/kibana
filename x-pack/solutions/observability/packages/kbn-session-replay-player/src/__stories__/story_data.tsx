@@ -121,7 +121,7 @@ export const ReplayStory = forwardRef<SessionReplayPlayerHandle, ReplayStoryProp
   }
 );
 
-/** Gives the player the size a host would: it fills its parent. */
+/** Gives the player the size a host would: it fills its parent. The host frames it through props. */
 export const Frame = ({
   width = '100%',
   height = 640,
@@ -130,4 +130,7 @@ export const Frame = ({
   width?: number | string;
   height?: number | string;
   children: ReactNode;
-}) => <div style={{ width, height, border: '1px solid #d3dae6' }}>{children}</div>;
+}) => <div style={{ width, height }}>{children}</div>;
+
+/** What a host sets on the player to frame it as a section of a page. */
+export const FRAMED_PLAYER_PROPS = { hasBorder: true, borderRadius: 'none' } as const;

@@ -21,6 +21,7 @@ import type { ReplayTimeUpdateReason, SessionReplayPlayerHandle } from '../..';
 import { withStoryInfo } from './story_info';
 import {
   FIXTURES,
+  FRAMED_PLAYER_PROPS,
   Frame,
   ReplayStory,
   markersWithError,
@@ -31,6 +32,11 @@ import {
 const meta: Meta<typeof ReplayStory> = {
   title: 'Observability/Session replay player',
   component: ReplayStory,
+  args: FRAMED_PLAYER_PROPS,
+  argTypes: {
+    hasBorder: { control: 'boolean' },
+    borderRadius: { control: 'inline-radio', options: ['none', 'm'] },
+  },
   parameters: {
     docs: {
       description: {
@@ -181,7 +187,11 @@ export const FirstPageFailure: Story = {
 const unavailable = (reason: 'noRecording' | 'sampledOut' | 'pastRetention'): Story => ({
   render: () => (
     <Suspense fallback={null}>
-      <SessionReplayPlayer sessionId={reason} recording={{ status: 'unavailable', reason }} />
+      <SessionReplayPlayer
+        sessionId={reason}
+        recording={{ status: 'unavailable', reason }}
+        {...FRAMED_PLAYER_PROPS}
+      />
     </Suspense>
   ),
 });
@@ -195,6 +205,7 @@ export const NoRecordingWithAction: Story = {
     <Suspense fallback={null}>
       <SessionReplayPlayer
         sessionId="with-action"
+        {...FRAMED_PLAYER_PROPS}
         recording={{
           status: 'unavailable',
           reason: 'noRecording',

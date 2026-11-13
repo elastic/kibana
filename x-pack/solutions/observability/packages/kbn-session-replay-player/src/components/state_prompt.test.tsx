@@ -68,6 +68,33 @@ describe('LoadingNoticeCallout', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['failed', { kind: 'failed', onRetry: jest.fn() }, 'sessionReplayLoadFailedNotice'],
+    ['truncated', { kind: 'truncated' }, 'sessionReplayTruncatedNotice'],
+    [
+      'awaitingContinue',
+      { kind: 'awaitingContinue', onContinue: jest.fn() },
+      'sessionReplayLargeNotice',
+    ],
+  ] as const)('keeps a gap below the %s notice and squares it by default', (_, notice, testId) => {
+    render(<LoadingNoticeCallout notice={notice} />);
+
+    const callout = screen.getByTestId(testId);
+
+    expect(getComputedStyle(callout).getPropertyValue('margin-block-end')).toBe('4px');
+    expect(getComputedStyle(callout).getPropertyValue('border-radius')).toMatch(/^0(px)?$/);
+  });
+
+  it('rounds a notice to the radius it is given', () => {
+    render(<LoadingNoticeCallout notice={{ kind: 'truncated' }} borderRadius="m" />);
+
+    expect(
+      getComputedStyle(screen.getByTestId('sessionReplayTruncatedNotice')).getPropertyValue(
+        'border-radius'
+      )
+    ).toMatch(/[1-9]/);
+  });
+
   it('says only part of the recording is available', () => {
     render(<LoadingNoticeCallout notice={{ kind: 'truncated' }} />);
 

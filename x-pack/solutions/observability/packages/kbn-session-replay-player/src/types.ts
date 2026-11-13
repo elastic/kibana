@@ -6,7 +6,7 @@
  */
 
 import type { ReactNode } from 'react';
-import type { IconType } from '@elastic/eui';
+import type { EuiPanelProps, IconType } from '@elastic/eui';
 import type { eventWithTime } from '@rrweb/types';
 
 /** A single rrweb event as recorded in the browser. */
@@ -98,6 +98,17 @@ export interface SessionReplayPlayerProps {
    * to the player itself. The fullscreen button is left out where the browser cannot do it.
    */
   readonly fullscreenTarget?: HTMLElement | null;
+  /**
+   * Draws the theme's thin border around the player. Named and typed after `EuiPanel` so a host
+   * configures the player like any panel, but off by default: a host that already frames the player,
+   * for example in a flyout body, gets no second border.
+   */
+  readonly hasBorder?: boolean;
+  /**
+   * Corner radius of the player and of the notice above the recording, as `EuiPanel` offers it.
+   * Defaults to `'none'`.
+   */
+  readonly borderRadius?: NonNullable<EuiPanelProps['borderRadius']>;
   /** Throttled while playing; reported once for every pause, seek and end. */
   readonly onTimeUpdate?: (offsetMs: number, reason: ReplayTimeUpdateReason) => void;
   readonly 'data-test-subj'?: string;
