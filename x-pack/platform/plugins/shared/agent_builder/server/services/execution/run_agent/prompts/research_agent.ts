@@ -239,7 +239,7 @@ ${
 
 ${getFileSystemInstructions({ bashEnabled })}
 
-${experimentalFeatures.dynamicTools ? getDynamicToolsInstructions() : ''}
+${getDynamicToolsInstructions()}
 
 ${
   experimentalFeatures.skills && hasSkills
