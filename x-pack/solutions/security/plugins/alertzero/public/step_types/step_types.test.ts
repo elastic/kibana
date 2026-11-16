@@ -18,7 +18,7 @@ import {
   TRIAGE_REVOKE_FP_DECISION_STEP_ID,
   TRIAGE_STORE_FP_DECISIONS_STEP_ID,
   TRIAGE_TAG_PATTERN_KEYS_STEP_ID,
-} from '../../common/step_types/alert_triage';
+} from '../../common/workers/alert_triage/step_types';
 import { PACKAGE_REPORT_STEP_ID } from '../../common/step_types/package_report';
 import { REMOTE_INDEX_TARGETS_STEP_ID } from '../../common/step_types/remote_index_targets';
 import { RESOLVE_PROPOSALS_STEP_ID } from '../../common/step_types/resolve_proposals';
