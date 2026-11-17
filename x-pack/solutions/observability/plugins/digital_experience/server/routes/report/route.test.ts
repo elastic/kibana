@@ -10,7 +10,11 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import { getScorecardReport } from '../../lib/report/get_scorecard_report';
-import { APPLICATION_SCORECARD_ENDPOINT, reportRouteRepository } from './route';
+import {
+  APPLICATION_SCORECARD_ENDPOINT,
+  APPLICATION_SCORECARD_PDF_ENDPOINT,
+  reportRouteRepository,
+} from './route';
 
 jest.mock('../../lib/report/get_scorecard_report');
 
@@ -19,18 +23,29 @@ const mockedReport = jest.mocked(getScorecardReport);
 const START = '2021-01-18T12:00:00.000Z';
 const END = '2021-01-18T14:00:00.000Z';
 
-const REPORT = { serviceName: 'shop', sections: [] } as unknown as ScorecardReport;
+const REPORT = {
+  serviceName: 'shop',
+  period: { start: Date.parse(START), end: Date.parse(END) },
+  previousPeriod: { start: Date.parse(START) - 7200000, end: Date.parse(START) },
+  generatedAt: Date.parse(END),
+  sections: [],
+} as unknown as ScorecardReport;
 
 const esClient = { search: jest.fn() };
 
-const runHandler = (query: {
-  start: string;
-  end: string;
-  environment?: string;
-  filters?: string;
-  kuery?: string;
-}) => {
-  const handler = reportRouteRepository[APPLICATION_SCORECARD_ENDPOINT].handler as unknown as (
+const ok = jest.fn((options: unknown) => options);
+
+const runHandler = (
+  endpoint: typeof APPLICATION_SCORECARD_ENDPOINT | typeof APPLICATION_SCORECARD_PDF_ENDPOINT,
+  query: {
+    start: string;
+    end: string;
+    environment?: string;
+    filters?: string;
+    kuery?: string;
+  }
+) => {
+  const handler = reportRouteRepository[endpoint].handler as unknown as (
     resources: unknown
   ) => Promise<unknown>;
   return handler({
@@ -42,6 +57,7 @@ const runHandler = (query: {
       }),
     },
     request: { events: { aborted$: NEVER } },
+    response: { ok },
     plugins: {},
     isServerless: false,
     isUxEnabled: true,
@@ -59,7 +75,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/report/sco
     const encodedFilters = encodeOverviewFilters({
       device: [{ value: 'Mobile', exclude: false }],
     });
-    const result = await runHandler({
+    const result = await runHandler(APPLICATION_SCORECARD_ENDPOINT, {
       start: START,
       end: END,
       environment: 'production',
@@ -80,5 +96,16 @@ describe('GET /internal/digital_experience/applications/{serviceName}/report/sco
         esClient: expect.anything(),
       })
     );
+  });
+
+  it('answers with the scorecard as a PDF', async () => {
+    await runHandler(APPLICATION_SCORECARD_PDF_ENDPOINT, { start: START, end: END });
+
+    expect(ok).toHaveBeenCalledWith({
+      body: expect.any(Buffer),
+      headers: expect.objectContaining({ 'content-type': 'application/pdf' }),
+    });
+    const { body } = ok.mock.calls[0][0] as { body: Buffer };
+    expect(body.subarray(0, 5).toString()).toBe('%PDF-');
   });
 });
