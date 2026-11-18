@@ -13,6 +13,7 @@ import type { EuiFlyoutProps } from '@elastic/eui';
 import type { UseRuleCreateSearchOptions } from '../../hooks/use_rule_create_search';
 import type { RuleCreateSearchProps } from '../rule_create_search';
 import { RuleCreateOptionsFlyout } from './rule_create_options_flyout';
+import { applyRuleBuilderRegistrations } from '../../rule_builder_registration';
 
 type CapturedFlyoutOnClose = EuiFlyoutProps['onClose'];
 
@@ -70,6 +71,10 @@ const renderFlyout = () =>
   );
 
 describe('RuleCreateOptionsFlyout', () => {
+  beforeAll(async () => {
+    await applyRuleBuilderRegistrations();
+  });
+
   beforeEach(() => {
     latestFlyoutOnClose = undefined;
     jest.clearAllMocks();
@@ -79,7 +84,7 @@ describe('RuleCreateOptionsFlyout', () => {
     };
   });
 
-  it('renders the flyout with create rule options', async () => {
+  it('renders the flyout with create rule options', () => {
     renderFlyout();
 
     expect(screen.getByTestId('ruleCreateOptionsFlyout')).toBeInTheDocument();
@@ -89,7 +94,7 @@ describe('RuleCreateOptionsFlyout', () => {
     );
     expect(screen.getByText('ES|QL rule')).toBeInTheDocument();
     expect(screen.getByText('With AI Agent')).toBeInTheDocument();
-    expect(await screen.findByText('Threshold rule')).toBeInTheDocument();
+    expect(screen.getByText('Threshold rule')).toBeInTheDocument();
     expect(screen.queryByText(/welcome to the new alerting experience/i)).not.toBeInTheDocument();
   });
 
@@ -109,7 +114,7 @@ describe('RuleCreateOptionsFlyout', () => {
             onClose={onClose}
             onCreateEsqlRule={onCreateEsqlRule}
             onCreateWithAgent={onCreateWithAgent}
-            onCreateThresholdRule={onCreateThresholdRule}
+            onCreateBuilderRule={onCreateBuilderRule}
             onBuildSequence={onBuildSequence}
             showSearch
           />
@@ -136,9 +141,17 @@ describe('RuleCreateOptionsFlyout', () => {
       expect(mockUseRuleCreateSearch).toHaveBeenCalledWith({
         onClose,
         onCreateEsqlRule,
-        onCreateThresholdRule,
+        onCreateThresholdRule: expect.any(Function),
         onBuildSequence,
       });
+    });
+
+    it('routes the search threshold option to the registered builder', () => {
+      renderFlyoutWithSearch();
+
+      mockUseRuleCreateSearch.mock.calls[0][0].onCreateThresholdRule?.();
+
+      expect(onCreateBuilderRule).toHaveBeenCalledWith('threshold');
     });
 
     it('renders only the options while the search is not available', () => {

@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { RuleCreateOptionsPanel, getCreateWithAgentTooltipText } from './rule_create_options_panel';
+import { applyRuleBuilderRegistrations } from '../../rule_builder_registration';
 
 let mockAreAgentBuilderSkillsAvailable = true;
 let mockAgentBuilderSkillsRequirements = {
@@ -37,6 +38,10 @@ const renderPanel = () =>
   );
 
 describe('RuleCreateOptionsPanel', () => {
+  beforeAll(async () => {
+    await applyRuleBuilderRegistrations();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockAreAgentBuilderSkillsAvailable = true;

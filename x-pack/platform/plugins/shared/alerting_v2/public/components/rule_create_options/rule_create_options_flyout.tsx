@@ -162,7 +162,9 @@ export const RuleCreateOptionsFlyout = ({
           <RuleCreateSearchContainer
             onClose={onClose}
             onCreateEsqlRule={onCreateEsqlRule}
-            onCreateThresholdRule={onCreateThresholdRule}
+            onCreateThresholdRule={
+              onCreateBuilderRule ? () => onCreateBuilderRule('threshold') : undefined
+            }
             onBuildSequence={onBuildSequence}
           />
         ) : null}

@@ -9,7 +9,10 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { RuleCreateOptionsPanel } from '../components/rule_create_options/rule_create_options_panel';
-import { queueRuleBuilderRegistration } from '../rule_builder_registration';
+import {
+  applyRuleBuilderRegistrations,
+  queueRuleBuilderRegistration,
+} from '../rule_builder_registration';
 
 jest.mock('./use_are_agent_builder_skills_available', () => ({
   useAreAgentBuilderSkillsAvailable: () => true,
@@ -51,9 +54,10 @@ const laterBuilder = {
 };
 
 describe('useRuleBuilderCreateOptions', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     queueRuleBuilderRegistration(earlierBuilder);
     queueRuleBuilderRegistration(laterBuilder);
+    await applyRuleBuilderRegistrations();
   });
 
   it('shows builders registered through the plugin contract, in order, and opens the selected type', async () => {
