@@ -6,7 +6,7 @@
  */
 
 import { createPublicStepDefinition } from '@kbn/workflows-extensions/public';
-import { packageReportStepCommonDefinition } from '../../common/step_types/package_report';
+import { packageReportStepCommonDefinition } from '../../common/workers/continuous_threat_hunt/package_report';
 import { AlertZeroStepIcon } from './alertzero_step_icon';
 
 export const packageReportPublicStepDefinition = createPublicStepDefinition({
