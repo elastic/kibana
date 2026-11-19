@@ -22,4 +22,5 @@ toc:
   - file: index.md
   - toc: kbn-ui
   - toc: chrome
+  - toc: core
   - toc: feedback
