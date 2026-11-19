@@ -1722,6 +1722,7 @@
     "reselect": "5.1.0",
     "reselect-v4": "npm:reselect@4.1.8",
     "rison-node": "2.1.1",
+    "rrule-temporal": "2.2.8",
     "rrweb": "2.4.1",
     "rrweb-snapshot": "2.4.1",
     "rxjs": "7.8.2",
