@@ -18,6 +18,7 @@ import { i18n } from '@kbn/i18n';
 import type { SidebarPanelContextValue } from '@kbn/core-chrome-sidebar-context';
 import { SidebarPanelContext } from '@kbn/core-chrome-sidebar-context';
 import { PanelResizeHandle } from './panel_resize_handle';
+import { useSidebar, useSidebarWidth } from '../hooks';
 
 const sidebarWrapperStyles = (theme: UseEuiTheme) => css`
   display: flex;
@@ -48,6 +49,10 @@ export interface SidebarPanelProps {
 
 const defaultAriaLabel = i18n.translate('core.ui.chrome.sidebar.sidebarAriaLabel', {
   defaultMessage: 'Side panel',
+});
+
+const resizeAriaLabel = i18n.translate('core.ui.chrome.sidebar.resizePanelAriaLabel', {
+  defaultMessage: 'Resize side panel. Use left and right arrow keys to adjust width.',
 });
 
 const focusMainContent = () => {
@@ -87,6 +92,8 @@ const useFocusRescue = () => {
  */
 export const SidebarPanel: FC<SidebarPanelProps> = ({ children }) => {
   const chromeStyle = useChromeStyle();
+  const { setWidth } = useSidebar();
+  const width = useSidebarWidth();
   const headingId = useId();
   const { asideRef, setOnFocusRescue } = useFocusRescue();
   const contextValue = useMemo<SidebarPanelContextValue>(
@@ -103,7 +110,11 @@ export const SidebarPanel: FC<SidebarPanelProps> = ({ children }) => {
         aria-labelledby={headingId}
         aria-label={defaultAriaLabel}
       >
-        <PanelResizeHandle />
+        <PanelResizeHandle
+          {...{ width, setWidth }}
+          aria-label={resizeAriaLabel}
+          data-test-subj="sidebarResizeHandle"
+        />
         <EuiPanel
           paddingSize="none"
           css={panelContainerStyles(chromeStyle === 'project')}

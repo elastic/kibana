@@ -15,6 +15,7 @@ export type LayoutComponent =
   | 'footer'
   | 'navigation'
   | 'sidebar'
+  | 'secondary'
   | 'application';
 export type ApplicationComponent = 'topBar' | 'bottomBar' | 'content';
 export type LayoutProperty = keyof Pick<

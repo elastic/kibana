@@ -28,6 +28,7 @@ export const LayoutGlobalCSS = () => {
     headerHeight,
     navigationWidth,
     sidebarWidth,
+    secondaryWidth,
     applicationTopBarHeight,
     applicationBottomBarHeight,
     applicationMarginTop,
@@ -39,7 +40,7 @@ export const LayoutGlobalCSS = () => {
   const headerAndBannerHeight = bannerHeight + headerHeight;
   const applicationTop = headerAndBannerHeight + applicationMarginTop;
   const applicationBottom = footerHeight + applicationMarginBottom;
-  const applicationRight = applicationMarginRight + sidebarWidth;
+  const applicationRight = applicationMarginRight + secondaryWidth + sidebarWidth;
   const applicationHorizontalOffset = navigationWidth + applicationRight;
   const contentTop = applicationTop + applicationTopBarHeight;
   const contentBottom = applicationBottom + applicationBottomBarHeight;
@@ -88,6 +89,18 @@ export const LayoutGlobalCSS = () => {
     ${layoutVarName('sidebar.height')}: calc(100vh - ${headerAndBannerHeight + footerHeight}px);
     ${layoutVarName('sidebar.width')}: ${sidebarWidth}px;
     ${layoutVarName('sidebar.borderRadius')}: ${appearance === 'framed'
+      ? euiTheme.border.radius.frame
+      : '0px'};
+  `;
+
+  const secondary = css`
+    ${layoutVarName('secondary.top')}: ${headerAndBannerHeight}px;
+    ${layoutVarName('secondary.bottom')}: ${footerHeight}px;
+    ${layoutVarName('secondary.right')}: ${sidebarWidth}px;
+    ${layoutVarName('secondary.left')}: calc(100vw - ${sidebarWidth + secondaryWidth}px);
+    ${layoutVarName('secondary.height')}: calc(100vh - ${headerAndBannerHeight + footerHeight}px);
+    ${layoutVarName('secondary.width')}: ${secondaryWidth}px;
+    ${layoutVarName('secondary.borderRadius')}: ${appearance === 'framed'
       ? euiTheme.border.radius.frame
       : '0px'};
   `;
@@ -142,6 +155,7 @@ export const LayoutGlobalCSS = () => {
       ${header}
       ${navigation}
       ${sidebar}
+      ${secondary}
       ${application}
       ${applicationTopBar}
       ${applicationBottomBar}

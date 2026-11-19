@@ -9,6 +9,7 @@
 
 import type { ReactNode } from 'react';
 import React from 'react';
+import useObservable from 'react-use/lib/useObservable';
 import type { ChromeLayoutConfig } from '@kbn/ui-chrome-layout';
 import { ChromeLayout, ChromeLayoutConfigProvider } from '@kbn/ui-chrome-layout';
 import {
@@ -19,6 +20,7 @@ import {
   GridLayoutProjectSideNav,
   HeaderTopBanner,
   ChromelessHeader,
+  SecondaryPanel,
   Sidebar,
   useHasChromeAppHeaderContent,
   useHasInlineAppHeader,
@@ -35,7 +37,6 @@ import type { LayoutService, LayoutServiceStartDeps } from '../../layout_service
 import { AppWrapper } from '../../app_containers';
 import { APP_FIXED_VIEWPORT_ID } from '../../app_fixed_viewport';
 import { KibanaGridLayoutGlobalStyles } from './kibana_grid_global_styles';
-
 const layoutConfigs: {
   classic: ChromeLayoutConfig;
   project: ChromeLayoutConfig;
@@ -75,6 +76,7 @@ export class GridLayout implements LayoutService {
     const { application, overlays, http, docLinks, customBranding, notifications } = this.deps;
 
     const appComponent = application.getComponent();
+    const secondaryComponent = application.getSecondaryComponent();
     const appBannerComponent = overlays.banners.getComponent();
 
     const componentDeps: ChromeComponentsDeps = {
@@ -94,6 +96,11 @@ export class GridLayout implements LayoutService {
       const footer = useGlobalFooter();
       const sidebarWidth = useSidebarWidth();
       const navigationWidth = useSideNavWidth();
+      const secondaryApp = useObservable(application.secondary.currentSecondaryApp$, undefined);
+      const secondaryWidth = useObservable(
+        application.secondaryWidth$,
+        application.getSecondaryWidth()
+      );
 
       const layoutConfigKey = chromeStyle === 'classic' ? 'classic' : 'project';
 
@@ -101,7 +108,15 @@ export class GridLayout implements LayoutService {
         ...layoutConfigs[layoutConfigKey],
         sidebarWidth,
         navigationWidth,
+        secondaryWidth,
       };
+
+      const secondary =
+        secondaryApp && secondaryComponent ? (
+          <SecondaryPanel width={secondaryWidth} setWidth={application.setSecondaryWidth}>
+            {secondaryComponent}
+          </SecondaryPanel>
+        ) : null;
 
       // Assign main layout parts first
       let header: ReactNode;
@@ -133,6 +148,7 @@ export class GridLayout implements LayoutService {
             <ChromeLayout
               header={header}
               sidebar={<Sidebar />}
+              secondary={secondary}
               footer={footer}
               navigation={navigation}
               banner={banner}

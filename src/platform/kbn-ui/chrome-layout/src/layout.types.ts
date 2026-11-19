@@ -21,6 +21,8 @@ export interface LayoutDimensions {
   headerHeight: number;
   navigationWidth: number;
   sidebarWidth: number;
+  /** @experimental */
+  secondaryWidth: number;
   applicationTopBarHeight: number;
   applicationBottomBarHeight: number;
   applicationMarginTop: number;
@@ -39,6 +41,8 @@ export interface LayoutState extends LayoutDimensions {
   hasNavigation: boolean;
   hasApplicationTopBar: boolean;
   hasApplicationBottomBar: boolean;
+  /** @experimental */
+  hasSecondary: boolean;
 }
 
 /**
@@ -60,6 +64,8 @@ export interface ChromeLayoutSlots {
   banner?: Slot | null;
   footer?: Slot | null;
   sidebar?: Slot | null;
+  /** Renders between the application and the sidebar. @experimental */
+  secondary?: Slot | null;
   applicationTopBar?: Slot | null;
   applicationBottomBar?: Slot | null;
 }

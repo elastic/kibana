@@ -23,6 +23,7 @@ export type LayoutConfig = Pick<
   | 'footerHeight'
   | 'navigationWidth'
   | 'sidebarWidth'
+  | 'secondaryWidth'
   | 'applicationTopBarHeight'
   | 'applicationBottomBarHeight'
   | 'applicationMarginTop'

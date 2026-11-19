@@ -9,36 +9,41 @@
 
 import type { FC, MouseEvent, TouchEvent, KeyboardEvent } from 'react';
 import React, { useCallback, useRef } from 'react';
-import { EuiResizableButton, type UseEuiTheme } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
+import { EuiResizableButton } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { layoutVar } from '@kbn/ui-chrome-layout';
 import { css } from '@emotion/react';
-import { useSidebarWidth, useSidebar } from '../hooks';
 
 const resizeButtonStyles = {
-  button: ({ euiTheme }: UseEuiTheme) => css`
-    position: relative;
-    inset-inline-start: -${euiTheme.border.width.thin};
-    block-size: calc(100% - ${layoutVar('sidebar.borderRadius', '0px')} * 2);
+  // Spans the previous panel's right margin, so the button fills the gap between the two panels.
+  button: css`
+    margin-inline-start: calc(-1 * ${layoutVar('application.marginRight', '0px')});
     flex-shrink: 0;
-    align-self: center;
   `,
 };
 
 const KEYBOARD_RESIZE_STEP = 10;
 
+export interface PanelResizeHandleProps {
+  width: number;
+  setWidth: (width: number) => void;
+  'aria-label': string;
+  'data-test-subj': string;
+}
+
 /**
- * A resize handle component that can be placed on the edge of a panel
- * to allow users to resize it by dragging or using keyboard arrows.
+ * A resize handle placed on the left edge of a chrome panel, in the gap before it, to resize the
+ * panel by dragging or using keyboard arrows.
  *
  * Designed for panels positioned on the right side of the viewport,
  * where dragging left increases width and dragging right decreases width.
  */
-export const PanelResizeHandle: FC<{}> = () => {
-  const { setWidth } = useSidebar();
-  const currentWidth = useSidebarWidth();
-
+export const PanelResizeHandle: FC<PanelResizeHandleProps> = ({
+  width: currentWidth,
+  setWidth,
+  'aria-label': ariaLabel,
+  'data-test-subj': dataTestSubj,
+}) => {
   const startXRef = useRef<number>(0);
   const startWidthRef = useRef<number>(0);
 
@@ -111,15 +116,13 @@ export const PanelResizeHandle: FC<{}> = () => {
   return (
     <EuiResizableButton
       css={styles.button}
-      indicator="border"
       isHorizontal
+      accountForScrollbars="both"
       onMouseDown={handleMouseDown}
       onTouchStart={handleTouchStart}
       onKeyDown={handleKeyDown}
-      data-test-subj="sidebarResizeHandle"
-      aria-label={i18n.translate('core.ui.chrome.sidebar.resizePanelAriaLabel', {
-        defaultMessage: 'Resize side panel. Use left and right arrow keys to adjust width.',
-      })}
+      data-test-subj={dataTestSubj}
+      aria-label={ariaLabel}
     />
   );
 };

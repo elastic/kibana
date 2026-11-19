@@ -8,4 +8,5 @@
  */
 
 // Components that are meant for internal use only (chrome-internal)
-export { Sidebar } from './src/components';
+export { Sidebar, PanelResizeHandle } from './src/components';
+export type { PanelResizeHandleProps } from './src/components';

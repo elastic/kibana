@@ -8,6 +8,8 @@
  */
 
 export { Sidebar } from './sidebar';
+export { PanelResizeHandle } from './panel_resize_handle';
+export type { PanelResizeHandleProps } from './panel_resize_handle';
 export { SidebarHeader } from './sidebar_panel_header';
 export type { SidebarHeaderProps } from './sidebar_panel_header';
 export { SidebarBody } from './sidebar_panel_body';

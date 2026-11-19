@@ -14,6 +14,7 @@ export { ClassicHeader } from './src/classic';
 export { ChromeHeader, ChromeAppHeaderRenderer, useHasChromeAppHeaderContent } from './src/project';
 export { GridLayoutProjectSideNav } from './src/project/sidenav/grid_layout_sidenav';
 export { Sidebar } from './src/sidebar';
+export { SecondaryPanel, type SecondaryPanelProps } from './src/secondary';
 export { HeaderBreadcrumbsBadges, HeaderTopBanner, ChromelessHeader } from './src/shared';
 export { useHasInlineAppHeader } from './src/shared/chrome_hooks';
 export {

@@ -18,6 +18,7 @@ export const layoutLevels = {
 
   // 999 is chosen to be the same as old EuiCollapsibleNavBeta for backwards compatibility
   navigation: 999,
+  secondary: 999,
 
   // Interactive layout components that need higher priority than euiFlyout (1000)
   sidebar: 1050,

@@ -14,6 +14,7 @@ import { LayoutNavigation } from './navigation';
 import { LayoutFooter } from './footer';
 import { LayoutHeader } from './header';
 import { LayoutSidebar } from './sidebar';
+import { LayoutSecondary } from './secondary';
 
 import { useLayoutStyles } from './layout.styles';
 import type { ChromeLayoutSlots, Slot } from './layout.types';
@@ -61,6 +62,10 @@ export const ChromeLayoutComponent = ({ children, ...props }: ChromeLayoutCompon
     <LayoutNavigation>{renderSlot(props.navigation)}</LayoutNavigation>
   ) : null;
 
+  const secondary = layoutState.hasSecondary ? (
+    <LayoutSecondary>{renderSlot(props.secondary)}</LayoutSecondary>
+  ) : null;
+
   const application = (
     <LayoutApplication
       topBar={renderSlot(props.applicationTopBar)}
@@ -76,6 +81,7 @@ export const ChromeLayoutComponent = ({ children, ...props }: ChromeLayoutCompon
       {header}
       {navigation}
       {application}
+      {secondary}
       {footer}
       {sidebar}
     </div>
