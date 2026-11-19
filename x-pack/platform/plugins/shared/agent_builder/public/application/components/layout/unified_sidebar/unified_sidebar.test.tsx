@@ -80,7 +80,7 @@ const renderSidebar = (path: string) =>
   render(
     <EuiProvider>
       <MemoryRouter initialEntries={[path]}>
-        <UnifiedSidebar isCondensed={false} onToggleCondensed={jest.fn()} />
+        <UnifiedSidebar />
       </MemoryRouter>
     </EuiProvider>
   );

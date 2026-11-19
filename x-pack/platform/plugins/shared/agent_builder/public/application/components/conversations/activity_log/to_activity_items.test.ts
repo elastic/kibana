@@ -14,6 +14,7 @@ import {
 } from '@kbn/agent-builder-common';
 import {
   findTriggeringUser,
+  getAppNavigation,
   getEventParticipants,
   getTemplateDisplayName,
   isListedActivityEvent,
@@ -57,6 +58,49 @@ describe('isListedActivityEvent', () => {
     TimelineEventType.executionStarted,
   ])('does not list %s', (type) => {
     expect(isListedActivityEvent(event('e', type))).toBe(false);
+  });
+});
+
+describe('agent app navigations', () => {
+  const toolCallStepEvent = (
+    toolId: string,
+    params: Record<string, unknown>,
+    results: Array<{ type: string }> = [{ type: 'other' }]
+  ) =>
+    event('e', TimelineEventType.executionStep, undefined, {
+      actor: agent,
+      execution_id: 'x1',
+      data: {
+        sequence: 0,
+        step: { type: 'tool_call', tool_call_id: 'c1', tool_id: toolId, params, results },
+      },
+    } as Partial<ConversationEvent>);
+
+  it('lists a successful navigate_to step', () => {
+    expect(isListedActivityEvent(toolCallStepEvent('navigate_to', { app_id: 'discover' }))).toBe(
+      true
+    );
+  });
+
+  it("lists the agent mode host's navigation tool and reads both tools' locations", () => {
+    const hostStep = toolCallStepEvent('browser_navigate_primary_app', {
+      appId: 'discover',
+      path: '#/view/1',
+    });
+    expect(isListedActivityEvent(hostStep)).toBe(true);
+    expect(getAppNavigation(hostStep)).toEqual({ appId: 'discover', path: '#/view/1' });
+    expect(getAppNavigation(toolCallStepEvent('navigate_to', { app_id: 'dashboards' }))).toEqual({
+      appId: 'dashboards',
+    });
+  });
+
+  it('does not list a failed navigate_to step or other tool calls', () => {
+    expect(
+      isListedActivityEvent(
+        toolCallStepEvent('navigate_to', { app_id: 'discover' }, [{ type: 'error' }])
+      )
+    ).toBe(false);
+    expect(isListedActivityEvent(toolCallStepEvent('get_page_snapshot', {}))).toBe(false);
   });
 });
 

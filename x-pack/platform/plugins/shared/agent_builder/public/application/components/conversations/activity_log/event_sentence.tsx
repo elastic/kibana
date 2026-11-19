@@ -14,8 +14,8 @@ import {
   ConversationAccessControlMode,
   ConversationActivityEventType,
   TimelineEventType,
-  type ActivityEvent,
 } from '@kbn/agent-builder-common';
+import { getAppNavigation, type ListedActivityEvent } from './to_activity_items';
 
 const visibilityLabels: Record<ConversationAccessControlMode, string> = {
   [ConversationAccessControlMode.Private]: i18n.translate(
@@ -54,10 +54,12 @@ const UserCount = ({ count }: { count: number }) => (
 );
 
 interface EventSentenceProps {
-  event: ActivityEvent;
+  event: ListedActivityEvent;
   actor: React.ReactNode;
   templateName?: string;
   attachmentName?: string;
+  /** Title of the app an `AppNavigatedStepEvent` opened. */
+  appName?: string;
 }
 
 export const EventSentence: React.FC<EventSentenceProps> = ({
@@ -65,8 +67,23 @@ export const EventSentence: React.FC<EventSentenceProps> = ({
   actor,
   templateName,
   attachmentName,
+  appName,
 }) => {
   const actorNode = <Highlight>{actor}</Highlight>;
+
+  const navigation = getAppNavigation(event);
+  if (navigation) {
+    return (
+      <FormattedMessage
+        id="xpack.agentBuilder.activityLog.appNavigated"
+        defaultMessage="{actor} opened {app}"
+        values={{
+          actor: actorNode,
+          app: <Highlight>{appName ?? navigation.appId}</Highlight>,
+        }}
+      />
+    );
+  }
 
   switch (event.type) {
     case ConversationActivityEventType.conversationCreated:

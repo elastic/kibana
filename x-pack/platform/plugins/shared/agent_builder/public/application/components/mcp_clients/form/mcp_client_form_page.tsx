@@ -5,17 +5,9 @@
  * 2.0.
  */
 
-import type { UseEuiTheme } from '@elastic/eui';
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiImage,
-  EuiSpacer,
-} from '@elastic/eui';
-import { css } from '@emotion/react';
+import { EuiButton, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
+import { AppHeader } from '@kbn/app-header';
 import { getEbtProps } from '@kbn/ebt-click';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { useUnsavedChangesPrompt } from '@kbn/unsaved-changes-prompt';
@@ -26,16 +18,10 @@ import { useKibana } from '../../../hooks/use_kibana';
 import { useNavigation } from '../../../hooks/use_navigation';
 import { appPaths } from '../../../utils/app_paths';
 import { labels } from '../../../utils/i18n';
-import illustrationGenai from '../assets/illustration_genai.svg';
 import { McpClientForm } from './mcp_client_form';
 import type { McpClientFormData } from './types';
 import { McpClientFormMode } from './types';
 import { useMcpClientForm } from './use_mcp_client_form';
-
-const headerStyles = ({ euiTheme }: UseEuiTheme) => css`
-  background-color: ${euiTheme.colors.backgroundBasePlain};
-  border-block-end: none;
-`;
 
 interface ModeConfig {
   pageTitle: string;
@@ -72,14 +58,17 @@ export interface McpClientPageLayoutProps {
 
 export const McpClientPageLayout = ({ mode, children }: McpClientPageLayoutProps) => {
   const { pageTitle, pageTestSubj } = MODE_CONFIG[mode];
+  const { createAgentBuilderUrl } = useNavigation();
 
   return (
     <KibanaPageTemplate data-test-subj={pageTestSubj}>
-      <KibanaPageTemplate.Header
-        css={headerStyles}
-        pageTitle={pageTitle}
+      <AppHeader
+        title={pageTitle}
         description={labels.tools.mcpClients.form.pageDescription}
-        rightSideItems={[<EuiImage src={illustrationGenai} alt="" size="100px" />]}
+        back={{
+          href: createAgentBuilderUrl(appPaths.manage.mcpClients),
+          label: labels.tools.mcpClients.breadcrumb,
+        }}
       />
       <KibanaPageTemplate.Section>{children}</KibanaPageTemplate.Section>
     </KibanaPageTemplate>

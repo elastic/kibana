@@ -23,6 +23,8 @@ import { PageWrapper } from './page_wrapper';
 import { StreamingProvider } from './context/streaming/streaming_context';
 import { ConversationStreamService } from '../services/events';
 import { refreshListsOnAgentChanges } from './utils/refresh_lists_on_agent_changes';
+import { SecondarySlotProvider, type SecondarySlot } from '../secondary/secondary_slot_context';
+import { SecondaryFrame } from '../secondary/secondary_frame';
 
 export const mountApp = async ({
   core,
@@ -30,12 +32,15 @@ export const mountApp = async ({
   element,
   history,
   services,
+  secondary,
 }: {
   core: CoreStart;
   plugins: AgentBuilderStartDependencies;
   element: HTMLElement;
   history: ScopedHistory;
   services: AgentBuilderInternalService;
+  /** Set when mounting in the secondary slot, next to the primary app. */
+  secondary?: SecondarySlot;
 }) => {
   const ApplicationUsageTrackingProvider =
     services.usageCollection?.components.ApplicationUsageTrackingProvider ?? React.Fragment;
@@ -49,6 +54,12 @@ export const mountApp = async ({
     queryClient,
   });
 
+  const routes = (
+    <StreamingProvider conversationStreamService={conversationStreamService}>
+      <AgentBuilderRoutes />
+    </StreamingProvider>
+  );
+
   ReactDOM.render(
     core.rendering.addContext(
       <KibanaContextProvider services={kibanaServices}>
@@ -57,15 +68,21 @@ export const mountApp = async ({
             <QueryClientProvider client={queryClient}>
               <AgentBuilderServicesContext.Provider value={services}>
                 <ActiveSpaceProvider spaceId={activeSpaceId}>
-                  <RedirectAppLinks coreStart={core}>
-                    <PageWrapper>
-                      <Router history={history}>
-                        <StreamingProvider conversationStreamService={conversationStreamService}>
-                          <AgentBuilderRoutes />
-                        </StreamingProvider>
-                      </Router>
-                    </PageWrapper>
-                  </RedirectAppLinks>
+                  <SecondarySlotProvider value={secondary}>
+                    <RedirectAppLinks coreStart={core}>
+                      {secondary ? (
+                        <Router history={history}>
+                          <SecondaryFrame coreStart={core}>
+                            <PageWrapper>{routes}</PageWrapper>
+                          </SecondaryFrame>
+                        </Router>
+                      ) : (
+                        <PageWrapper>
+                          <Router history={history}>{routes}</Router>
+                        </PageWrapper>
+                      )}
+                    </RedirectAppLinks>
+                  </SecondarySlotProvider>
                 </ActiveSpaceProvider>
               </AgentBuilderServicesContext.Provider>
             </QueryClientProvider>

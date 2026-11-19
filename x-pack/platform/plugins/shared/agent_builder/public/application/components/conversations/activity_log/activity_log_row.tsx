@@ -6,15 +6,14 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiText, useEuiTheme } from '@elastic/eui';
+import { EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import moment from 'moment';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
-import type { ActivityEvent } from '@kbn/agent-builder-common';
 import { EventSentence } from './event_sentence';
 import { ParticipantList } from './participant_list';
-import { getEventParticipants } from './to_activity_items';
+import { getEventParticipants, type ListedActivityEvent } from './to_activity_items';
 
 const EventTimestamp = ({ value }: { value: string }) => {
   const time = moment(value).locale(i18n.getLocale());
@@ -30,18 +29,27 @@ const EventTimestamp = ({ value }: { value: string }) => {
 };
 
 interface ActivityLogRowProps {
-  event: ActivityEvent;
+  event: ListedActivityEvent;
   actorLabel: string;
   templateName?: string;
   attachmentName?: string;
+  appName?: string;
+  /** Restores the app location this event recorded. */
+  onOpen?: () => void;
   profiles: Map<string, UserProfileWithAvatar>;
 }
+
+const openLabel = i18n.translate('xpack.agentBuilder.activityLog.openLocation', {
+  defaultMessage: 'Open',
+});
 
 export const ActivityLogRow: React.FC<ActivityLogRowProps> = ({
   event,
   actorLabel,
   templateName,
   attachmentName,
+  appName,
+  onOpen,
   profiles,
 }) => {
   const { euiTheme } = useEuiTheme();
@@ -68,20 +76,36 @@ export const ActivityLogRow: React.FC<ActivityLogRowProps> = ({
           <EventSentence
             event={event}
             actor={actorLabel}
-            templateName={templateName}
-            attachmentName={attachmentName}
+            {...{ templateName, attachmentName, appName }}
           />
         </EuiText>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiText
-          size="xs"
-          css={css`
-            color: ${euiTheme.colors.textDisabled};
-          `}
-        >
-          <EventTimestamp value={event.created_at} />
-        </EuiText>
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiText
+              size="xs"
+              css={css`
+                color: ${euiTheme.colors.textDisabled};
+              `}
+            >
+              <EventTimestamp value={event.created_at} />
+            </EuiText>
+          </EuiFlexItem>
+          {onOpen && (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                flush="left"
+                iconType="external"
+                onClick={onOpen}
+                data-test-subj="agentBuilderActivityLogOpenLocation"
+              >
+                {openLabel}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
       </EuiFlexItem>
       {participants.length > 0 && (
         <EuiFlexItem

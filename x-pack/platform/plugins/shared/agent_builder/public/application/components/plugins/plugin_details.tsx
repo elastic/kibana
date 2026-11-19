@@ -7,7 +7,6 @@
 
 import React from 'react';
 import {
-  EuiButtonEmpty,
   EuiCode,
   EuiFlexGroup,
   EuiFlexItem,
@@ -17,9 +16,8 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
-  useEuiTheme,
 } from '@elastic/eui';
-import { css } from '@emotion/react';
+import { AppHeader } from '@kbn/app-header';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import type { PluginDefinition } from '@kbn/agent-builder-common';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
@@ -68,32 +66,16 @@ const FieldRow: React.FC<{
 );
 
 export const PluginDetails: React.FC<PluginDetailsProps> = ({ plugin }) => {
-  const { euiTheme } = useEuiTheme();
   const { createAgentBuilderUrl } = useNavigation();
 
   return (
     <KibanaPageTemplate data-test-subj="agentBuilderPluginDetailsPage">
-      <KibanaPageTemplate.Header
-        pageTitle={plugin.name}
-        css={css`
-          background-color: ${euiTheme.colors.backgroundBasePlain};
-          border-block-end: none;
-        `}
-        rightSideItems={[
-          <EuiButtonEmpty
-            key="back-to-plugins"
-            iconType="chevronSingleLeft"
-            href={createAgentBuilderUrl(appPaths.plugins.list)}
-            data-test-subj="agentBuilderBackToPluginsButton"
-            {...getEbtProps({
-              element: AGENT_BUILDER_UI_EBT.element.pageContent,
-              action: AGENT_BUILDER_UI_EBT.action.globalManagement.BACK_TO_LIST,
-              detail: AGENT_BUILDER_UI_EBT.entity.PLUGIN,
-            })}
-          >
-            {labels.plugins.backToPluginsButton}
-          </EuiButtonEmpty>,
-        ]}
+      <AppHeader
+        title={plugin.name}
+        back={{
+          href: createAgentBuilderUrl(appPaths.plugins.list),
+          label: labels.plugins.title,
+        }}
       />
       <KibanaPageTemplate.Section>
         {/* Identity section */}

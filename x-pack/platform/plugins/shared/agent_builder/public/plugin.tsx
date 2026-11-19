@@ -13,6 +13,7 @@ import {
   type AppUpdater,
 } from '@kbn/core/public';
 import type { Logger } from '@kbn/logging';
+import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import {
   CHAT_ATTACHMENT_IMAGES_FILE_KIND,
@@ -82,6 +83,8 @@ import { appPaths } from './application/utils/app_paths';
 import { searchParamNames } from './application/search_param_names';
 import { storageKeys } from './application/storage_keys';
 import { AGENTBUILDER_APP_ID } from '../common/features';
+import type { LocationState } from './application/hooks/use_navigation';
+import { SecondaryChat } from './secondary/secondary_chat';
 
 const getConversationPath = ({
   conversationId,
@@ -104,6 +107,18 @@ const getConversationPath = ({
   }
   const search = searchParams.toString();
   return search ? `${basePath}?${search}` : basePath;
+};
+
+/** The secondary app's path for `openChat` options, or `undefined` to keep its current page. */
+const getSecondaryConversationPath = ({
+  conversationId,
+  agentId = agentBuilderDefaultAgentId,
+  newConversation,
+  initialMessage,
+}: OpenSidebarInternalOptions): string | undefined => {
+  if (conversationId) return appPaths.agent.conversations.byId({ agentId, conversationId });
+  if (newConversation || initialMessage) return appPaths.agent.conversations.new({ agentId });
+  return undefined;
 };
 
 export class AgentBuilderPlugin
@@ -135,10 +150,17 @@ export class AgentBuilderPlugin
   private readonly isServerless: boolean;
   private experimentalDeepLinksSubscription?: Subscription;
   private sidebarOpenSubscription?: Subscription;
+  private secondarySubscription?: Subscription;
+  /** Set when Agent Builder can open as the secondary app, in place of the sidebar. */
+  private readonly secondaryChat?: SecondaryChat;
+  private isSecondaryOpen = false;
 
   constructor(context: PluginInitializerContext<ConfigSchema>) {
     this.logger = context.logger.get();
     this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
+    if (context.config.get().secondaryApp?.enabled === true) {
+      this.secondaryChat = new SecondaryChat();
+    }
   }
   setup(
     core: CoreSetup<AgentBuilderStartDependencies, AgentBuilderPluginStart>,
@@ -168,6 +190,7 @@ export class AgentBuilderPlugin
         return this.internalServices;
       },
       appUpdater$: this.appUpdater$,
+      secondaryChat: this.secondaryChat,
     });
 
     registerAnalytics({ analytics: core.analytics });
@@ -237,7 +260,35 @@ export class AgentBuilderPlugin
       }
     });
 
+    const { secondary } = core.application;
+    const secondaryChat = secondary?.getSecondaryAppIds().includes(AGENTBUILDER_APP_ID)
+      ? this.secondaryChat
+      : undefined;
+    this.secondarySubscription = secondary?.currentSecondaryApp$.subscribe((secondaryApp) => {
+      this.isSecondaryOpen = secondaryApp?.appId === AGENTBUILDER_APP_ID;
+    });
+
+    const secondaryRef: ConversationSidebarRef = { close: () => secondary?.close() };
+
+    const openSecondary = (chat: SecondaryChat, options: OpenSidebarInternalOptions = {}) => {
+      const { conversationId, initialMessage, autoSendInitialMessage, ...config } = options;
+      chat.mergeConfig(config);
+      const path = getSecondaryConversationPath(options);
+      const state: LocationState | undefined = initialMessage
+        ? { initialMessage, autoSendInitialMessage }
+        : undefined;
+      if (!this.isSecondaryOpen) {
+        secondary?.open(AGENTBUILDER_APP_ID, { path, state });
+      } else if (path) {
+        core.application.navigateToApp(AGENTBUILDER_APP_ID, { path, state });
+      }
+      return { chatRef: secondaryRef };
+    };
+
     const openSidebarInternal = (options?: OpenSidebarInternalOptions) => {
+      if (secondaryChat) {
+        return openSecondary(secondaryChat, options);
+      }
       const { conversationId, ...openOptions } = options ?? {};
       const config =
         Object.keys(openOptions).length > 0 ? openOptions : this.conversationActiveConfig;
@@ -394,11 +445,12 @@ export class AgentBuilderPlugin
           openSidebarConversation: (conversationId) => {
             openSidebarInternal({ conversationId });
           },
-          openFullscreenConversation: (location) => {
+          openFullscreenConversation: async (location) => {
             agentBuilderSidebar.close();
-            return core.application.navigateToApp(AGENTBUILDER_APP_ID, {
+            await core.application.navigateToApp(AGENTBUILDER_APP_ID, {
               path: getConversationPath(location),
             });
+            if (this.isSecondaryOpen) secondary?.promote();
           },
           getConversationUrl: (location) =>
             core.application.getUrlForApp(AGENTBUILDER_APP_ID, {
@@ -417,16 +469,28 @@ export class AgentBuilderPlugin
         application: core.application,
       }),
       addAttachment: (attachment: AttachmentInput) => {
+        if (secondaryChat) {
+          secondaryChat.addAttachment(attachment);
+          return;
+        }
         if (this.sidebarCallbacks) {
           this.sidebarCallbacks.addAttachment(attachment);
         }
       },
       removeAttachment: (attachmentId: string) => {
+        if (secondaryChat) {
+          secondaryChat.removeAttachment(attachmentId);
+          return;
+        }
         if (this.sidebarCallbacks) {
           this.sidebarCallbacks.removeAttachmentById(attachmentId);
         }
       },
       setChatConfig: (config: EmbeddableConversationProps) => {
+        if (secondaryChat) {
+          secondaryChat.setConfig(config);
+          return this.isSecondaryOpen ? { chatRef: secondaryRef } : undefined;
+        }
         // Set config until sidebar is next opened
         this.conversationActiveConfig = config;
         // If there is already an active sidebar, update its props
@@ -436,6 +500,7 @@ export class AgentBuilderPlugin
         }
       },
       clearChatConfig: () => {
+        secondaryChat?.clearConfig();
         this.conversationActiveConfig = {};
         if (this.activeSidebarRef && this.sidebarCallbacks) {
           // Removes stale browserApiTools from the sidebar
@@ -446,6 +511,14 @@ export class AgentBuilderPlugin
         return openSidebarInternal(options);
       },
       toggleChat: (options?: OpenConversationSidebarOptions) => {
+        if (secondaryChat) {
+          if (this.isSecondaryOpen) {
+            secondary?.close();
+          } else {
+            openSecondary(secondaryChat, options);
+          }
+          return;
+        }
         if (agentBuilderSidebar.isOpen()) {
           agentBuilderSidebar.close();
           return;
@@ -479,5 +552,6 @@ export class AgentBuilderPlugin
   stop() {
     this.experimentalDeepLinksSubscription?.unsubscribe();
     this.sidebarOpenSubscription?.unsubscribe();
+    this.secondarySubscription?.unsubscribe();
   }
 }

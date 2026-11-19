@@ -9,19 +9,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom';
 import {
   EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
-  EuiPopover,
-  EuiSpacer,
   EuiText,
-  EuiTitle,
 } from '@elastic/eui';
 import type { PluginDefinition } from '@kbn/agent-builder-common';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
+import { AppHeader, AppHeaderLoading, type AppHeaderMenu } from '@kbn/app-header';
 import { getEbtProps } from '@kbn/ebt-click';
 import { useQueryState } from '../../../hooks/use_query_state';
 import { searchParamNames } from '../../../search_param_names';
@@ -35,12 +31,13 @@ import { ActiveItemRow } from '../common/active_item_row';
 import { PluginLibraryPanel } from './plugin_library_panel';
 import { PluginDetailPanel } from './plugin_detail_panel';
 import { InstallPluginFlyout } from './install_plugin_flyout';
-import { PluginAddMenuPanel } from './plugin_add_menu_panel';
 import { PageWrapper } from '../common/page_wrapper';
 import { PluginsCustomizeEmptyState } from './plugins_customize_empty_state';
 import { useListDetailPageStyles } from '../common/styles';
 import { useCanUpdateAgent } from '../../../hooks/agents/use_can_update_agent';
 import { usePluginsMutation } from './use_plugins_mutation';
+
+const ebt = (action: string) => ({ action, detail: AGENT_BUILDER_UI_EBT.entity.PLUGIN });
 
 export const AgentPlugins: React.FC = () => {
   const { agentId } = useParams<{ agentId: string }>();
@@ -54,7 +51,6 @@ export const AgentPlugins: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPluginId, setSelectedPluginId] = useQueryState<string>(searchParamNames.pluginId);
   const pendingSelectPluginIdRef = useRef<string | null>(null);
-  const [isHeaderInstallMenuOpen, setIsHeaderInstallMenuOpen] = useState(false);
   const { handleAddPlugin, handleRemovePlugin } = usePluginsMutation({ agent });
   const {
     isOpen: isLibraryOpen,
@@ -66,16 +62,6 @@ export const AgentPlugins: React.FC = () => {
     openFlyout: openInstallFlyout,
     closeFlyout: closeInstallFlyout,
   } = useFlyoutState();
-
-  const handleOpenLibrary = useCallback(() => {
-    setIsHeaderInstallMenuOpen(false);
-    openLibrary();
-  }, [openLibrary]);
-
-  const handleOpenInstallFlyout = useCallback(() => {
-    setIsHeaderInstallMenuOpen(false);
-    openInstallFlyout();
-  }, [openInstallFlyout]);
 
   const agentPluginIds = useMemo(
     () => agent?.configuration?.plugin_ids,
@@ -189,9 +175,12 @@ export const AgentPlugins: React.FC = () => {
 
   if (isLoading) {
     return (
-      <EuiFlexGroup alignItems="center" justifyContent="center" css={styles.loadingSpinner}>
-        <EuiLoadingSpinner size="xl" />
-      </EuiFlexGroup>
+      <PageWrapper>
+        <AppHeaderLoading menu={{ buttonCount: 1, hasPrimary: true }} />
+        <EuiFlexGroup alignItems="center" justifyContent="center" css={styles.loadingSpinner}>
+          <EuiLoadingSpinner size="xl" />
+        </EuiFlexGroup>
+      </PageWrapper>
     );
   }
 
@@ -220,65 +209,64 @@ export const AgentPlugins: React.FC = () => {
     </>
   );
 
+  const menu: AppHeaderMenu = {
+    items: [
+      {
+        id: 'manageAllPlugins',
+        label: labels.agentPlugins.manageAllPlugins,
+        iconType: 'gear',
+        href: createAgentBuilderUrl(appPaths.manage.plugins),
+        testId: 'agentPluginsManageAllButton',
+      },
+    ],
+    ...(canEditAgent
+      ? {
+          primaryActionItem: {
+            id: 'installPlugin',
+            label: labels.agentPlugins.installPluginButton,
+            iconType: 'plusCircle',
+            testId: 'agentPluginsInstallButton',
+            items: [
+              {
+                id: 'fromUrlOrZip',
+                label: labels.agentPlugins.fromUrlOrZipMenuItem,
+                iconType: 'link',
+                testId: 'agentPluginsFromUrlOrZipMenuItem',
+                ebt: ebt(AGENT_BUILDER_UI_EBT.action.agentCustomization.ENTITY_CREATE_NEW),
+                run: openInstallFlyout,
+              },
+              {
+                id: 'fromLibrary',
+                label: labels.agentPlugins.fromLibraryMenuItem,
+                iconType: 'download',
+                testId: 'agentPluginsFromLibraryMenuItem',
+                ebt: ebt(AGENT_BUILDER_UI_EBT.action.agentCustomization.ENTITY_ADD_FROM_LIBRARY),
+                run: openLibrary,
+              },
+            ],
+          },
+        }
+      : {}),
+  };
+
   return (
     <PageWrapper>
       {showCustomizeEmptyState ? (
-        <PluginsCustomizeEmptyState
-          canEditAgent={canEditAgent}
-          onAddFromLibrary={handleOpenLibrary}
-          onInstallFromUrlOrZip={handleOpenInstallFlyout}
-        />
+        <>
+          <AppHeader title={labels.plugins.title} />
+          <PluginsCustomizeEmptyState
+            canEditAgent={canEditAgent}
+            onAddFromLibrary={openLibrary}
+            onInstallFromUrlOrZip={openInstallFlyout}
+          />
+        </>
       ) : (
         <>
-          <div css={styles.header}>
-            <EuiFlexGroup alignItems="center" justifyContent="spaceBetween">
-              <EuiFlexItem grow={false}>
-                <EuiTitle size="l">
-                  <h1>{labels.plugins.title}</h1>
-                </EuiTitle>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <EuiButtonEmpty href={createAgentBuilderUrl(appPaths.manage.plugins)}>
-                      {labels.agentPlugins.manageAllPlugins}
-                    </EuiButtonEmpty>
-                  </EuiFlexItem>
-                  {canEditAgent ? (
-                    <EuiFlexItem grow={false}>
-                      <EuiPopover
-                        aria-label={labels.agentPlugins.installPluginButton}
-                        button={
-                          <EuiButton
-                            fill
-                            iconType="plusCircle"
-                            iconSide="left"
-                            onClick={() => setIsHeaderInstallMenuOpen((prev) => !prev)}
-                          >
-                            {labels.agentPlugins.installPluginButton}
-                          </EuiButton>
-                        }
-                        isOpen={isHeaderInstallMenuOpen}
-                        closePopover={() => setIsHeaderInstallMenuOpen(false)}
-                        anchorPosition="downLeft"
-                        panelPaddingSize="none"
-                      >
-                        <PluginAddMenuPanel
-                          onInstallFromUrlOrZip={handleOpenInstallFlyout}
-                          onAddFromLibrary={handleOpenLibrary}
-                        />
-                      </EuiPopover>
-                    </EuiFlexItem>
-                  ) : null}
-                </EuiFlexGroup>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-
-            <EuiSpacer size="m" />
-            <EuiText size="m" color="default">
-              {labels.agentPlugins.pageDescription}
-            </EuiText>
-          </div>
+          <AppHeader
+            title={labels.plugins.title}
+            description={labels.agentPlugins.pageDescription}
+            menu={menu}
+          />
 
           <EuiFlexGroup gutterSize="none" responsive={false} css={styles.body}>
             <EuiFlexItem grow={false} css={styles.searchColumn}>

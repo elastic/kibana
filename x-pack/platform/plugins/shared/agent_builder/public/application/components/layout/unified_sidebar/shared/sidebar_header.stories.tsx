@@ -8,7 +8,6 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import type { Meta, StoryObj } from '@storybook/react';
-import { fn } from '@storybook/test';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import { AgentBuilderStorybookProvider } from '../../../../__storybook__/agent_builder_storybook_provider';
 import { SidebarHeader } from './sidebar_header';
@@ -30,8 +29,6 @@ const meta: Meta<typeof SidebarHeader> = {
   args: {
     agentId: agentBuilderDefaultAgentId,
     getNavigationPath: (newAgentId: string) => `/agents/${newAgentId}`,
-    isCondensed: false,
-    onToggleCondensed: fn(),
   },
 };
 export default meta;
@@ -44,8 +41,4 @@ export const ConversationView: Story = {
 
 export const ManageView: Story = {
   args: { sidebarView: 'manage' },
-};
-
-export const Condensed: Story = {
-  args: { sidebarView: 'conversation', isCondensed: true },
 };

@@ -6,22 +6,15 @@
  */
 
 import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
-  EuiPopover,
-  EuiSpacer,
   EuiText,
-  EuiTitle,
 } from '@elastic/eui';
 import type { PublicSkillSummary } from '@kbn/agent-builder-common';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
-import { getEbtProps } from '@kbn/ebt-click';
+import { AppHeader, AppHeaderLoading, type AppHeaderMenu } from '@kbn/app-header';
 import { useQueryClient } from '@kbn/react-query';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -47,6 +40,8 @@ import { SkillLibraryPanel } from './skill_library_panel';
 import { SkillsCustomizeEmptyState } from './skills_customize_empty_state';
 import { useSkillsMutation } from './use_skills_mutation';
 
+const ebt = (action: string) => ({ action, detail: AGENT_BUILDER_UI_EBT.entity.SKILL });
+
 export const AgentSkills: React.FC = () => {
   const { agentId } = useParams<{ agentId: string }>();
   const styles = useListDetailPageStyles();
@@ -63,23 +58,12 @@ export const AgentSkills: React.FC = () => {
   const pendingSelectSkillIdRef = useRef<string | null>(null);
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
   const [isCreateFlyoutOpen, setIsCreateFlyoutOpen] = useState(false);
-  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
   const { handleAddSkill, handleRemoveSkill } = useSkillsMutation({ agent });
   const {
     isOpen: isLibraryOpen,
     openFlyout: openLibrary,
     closeFlyout: closeLibrary,
   } = useFlyoutState();
-
-  const handleImportFromLibrary = () => {
-    setIsAddMenuOpen(false);
-    openLibrary();
-  };
-
-  const handleOpenCreateFlyout = () => {
-    setIsAddMenuOpen(false);
-    setIsCreateFlyoutOpen(true);
-  };
 
   const agentSkillIds = useMemo(
     () => agent?.configuration?.skill_ids,
@@ -183,9 +167,12 @@ export const AgentSkills: React.FC = () => {
 
   if (isLoading) {
     return (
-      <EuiFlexGroup alignItems="center" justifyContent="center" css={styles.loadingSpinner}>
-        <EuiLoadingSpinner size="xl" />
-      </EuiFlexGroup>
+      <PageWrapper>
+        <AppHeaderLoading menu={{ buttonCount: 1, hasPrimary: true }} />
+        <EuiFlexGroup alignItems="center" justifyContent="center" css={styles.loadingSpinner}>
+          <EuiLoadingSpinner size="xl" />
+        </EuiFlexGroup>
+      </PageWrapper>
     );
   }
 
@@ -226,93 +213,64 @@ export const AgentSkills: React.FC = () => {
     </>
   );
 
+  const menu: AppHeaderMenu = {
+    items: [
+      {
+        id: 'manageAllSkills',
+        label: labels.agentSkills.manageAllSkills,
+        iconType: 'gear',
+        href: createAgentBuilderUrl(appPaths.manage.skills),
+        testId: 'agentSkillsManageAllButton',
+      },
+    ],
+    ...(canEditAgent
+      ? {
+          primaryActionItem: {
+            id: 'addSkill',
+            label: labels.agentSkills.addSkillButton,
+            iconType: 'plusCircle',
+            testId: 'agentSkillsAddButton',
+            items: [
+              {
+                id: 'importFromLibrary',
+                label: labels.agentSkills.importFromLibraryMenuItem,
+                iconType: 'download',
+                testId: 'agentSkillsImportFromLibraryMenuItem',
+                ebt: ebt(AGENT_BUILDER_UI_EBT.action.agentCustomization.ENTITY_ADD_FROM_LIBRARY),
+                run: openLibrary,
+              },
+              ...(manageSkills
+                ? [
+                    {
+                      id: 'createSkill',
+                      label: labels.agentSkills.createSkillMenuItem,
+                      iconType: 'pencil',
+                      testId: 'agentSkillsCreateMenuItem',
+                      ebt: ebt(AGENT_BUILDER_UI_EBT.action.agentCustomization.ENTITY_CREATE_NEW),
+                      run: () => setIsCreateFlyoutOpen(true),
+                    },
+                  ]
+                : []),
+            ],
+          },
+        }
+      : {}),
+  };
+
   return (
     <PageWrapper>
       {showCustomizeEmptyState ? (
-        <SkillsCustomizeEmptyState canEditAgent={canEditAgent} onOpenLibrary={openLibrary} />
+        <>
+          <AppHeader title={labels.skills.title} />
+          <SkillsCustomizeEmptyState canEditAgent={canEditAgent} onOpenLibrary={openLibrary} />
+        </>
       ) : (
         <>
-          <div css={styles.header}>
-            <EuiFlexGroup alignItems="center" justifyContent="spaceBetween">
-              <EuiFlexItem grow={false}>
-                <EuiTitle size="l">
-                  <h1>{labels.skills.title}</h1>
-                </EuiTitle>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <EuiButtonEmpty href={createAgentBuilderUrl(appPaths.manage.skills)}>
-                      {labels.agentSkills.manageAllSkills}
-                    </EuiButtonEmpty>
-                  </EuiFlexItem>
-                  {canEditAgent && (
-                    <EuiFlexItem grow={false}>
-                      <EuiPopover
-                        aria-label={labels.agentSkills.addSkillButton}
-                        button={
-                          <EuiButton
-                            fill
-                            iconType="plusCircle"
-                            iconSide="left"
-                            onClick={() => setIsAddMenuOpen((prev) => !prev)}
-                          >
-                            {labels.agentSkills.addSkillButton}
-                          </EuiButton>
-                        }
-                        isOpen={isAddMenuOpen}
-                        closePopover={() => setIsAddMenuOpen(false)}
-                        anchorPosition="downLeft"
-                        panelPaddingSize="none"
-                      >
-                        <EuiContextMenuPanel
-                          items={[
-                            <EuiContextMenuItem
-                              key="importFromLibrary"
-                              icon="download"
-                              onClick={handleImportFromLibrary}
-                              {...getEbtProps({
-                                element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                                action:
-                                  AGENT_BUILDER_UI_EBT.action.agentCustomization
-                                    .ENTITY_ADD_FROM_LIBRARY,
-                                detail: AGENT_BUILDER_UI_EBT.entity.SKILL,
-                              })}
-                            >
-                              {labels.agentSkills.importFromLibraryMenuItem}
-                            </EuiContextMenuItem>,
-                            ...(manageSkills
-                              ? [
-                                  <EuiContextMenuItem
-                                    key="createSkill"
-                                    icon="pencil"
-                                    onClick={handleOpenCreateFlyout}
-                                    {...getEbtProps({
-                                      element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                                      action:
-                                        AGENT_BUILDER_UI_EBT.action.agentCustomization
-                                          .ENTITY_CREATE_NEW,
-                                      detail: AGENT_BUILDER_UI_EBT.entity.SKILL,
-                                    })}
-                                  >
-                                    {labels.agentSkills.createSkillMenuItem}
-                                  </EuiContextMenuItem>,
-                                ]
-                              : []),
-                          ]}
-                        />
-                      </EuiPopover>
-                    </EuiFlexItem>
-                  )}
-                </EuiFlexGroup>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-
-            <EuiSpacer size="m" />
-            <EuiText size="m" color="default">
-              {labels.agentSkills.pageDescription}
-            </EuiText>
-          </div>
+          <AppHeader
+            title={labels.skills.title}
+            description={labels.agentSkills.pageDescription}
+            menu={menu}
+          />
 
           <EuiFlexGroup gutterSize="none" responsive={false} css={styles.body}>
             <EuiFlexItem grow={false} css={styles.searchColumn}>

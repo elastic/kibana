@@ -15,7 +15,6 @@ import {
   EuiDragDropContext,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHorizontalRule,
   EuiPanel,
   EuiSpacer,
   EuiText,
@@ -243,8 +242,6 @@ export const ConversationSidebarView: React.FC = () => {
       data-test-subj="agentBuilderSidebar-conversation"
       className="eui-fullHeight"
     >
-      <EuiHorizontalRule margin="none" />
-
       <EuiFlexItem grow className="eui-fullHeight">
         <EuiFlexGroup
           direction="column"

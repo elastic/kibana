@@ -54,9 +54,7 @@ test.describe(
     test('agents list journeys', async ({ page, pageObjects }) => {
       await test.step('renders', async () => {
         await pageObjects.agentBuilder.navigateToApp('manage/agents');
-        await expect(page.testSubj.locator('agentBuilderAgentsListPageTitle')).toContainText(
-          'Agents'
-        );
+        await expect(page.testSubj.locator('appHeaderTitle')).toContainText('Agents');
         await expect(page.testSubj.locator('agentBuilderNewAgentButton')).toBeVisible();
         await expect(page.testSubj.locator('agentBuilderAgentsListTable')).toBeVisible();
       });

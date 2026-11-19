@@ -7,6 +7,8 @@
 
 import React, { useMemo, useCallback, useState, useEffect, useRef } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
+import { EMPTY } from 'rxjs';
+import useObservable from 'react-use/lib/useObservable';
 import { useQueryClient } from '@kbn/react-query';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
@@ -19,7 +21,9 @@ import { useKibana } from '../../hooks/use_kibana';
 import { useConversationActions } from './use_conversation_actions';
 import { upsertAttachmentsIntoList } from './upsert_attachments_into_list';
 import { removeAttachmentFromList } from './remove_attachment_from_list';
+import { removeAttachmentById } from './remove_attachment_by_id';
 import { ConversationChangeNotifier } from './conversation_change_notifier';
+import { useSecondarySlot } from '../../../secondary/secondary_slot_context';
 
 interface RoutedConversationsProviderProps {
   children: React.ReactNode;
@@ -117,6 +121,24 @@ export const RoutedConversationsProvider: React.FC<RoutedConversationsProviderPr
     });
   }, []);
 
+  const secondaryChat = useSecondarySlot()?.chat;
+  const secondaryConfig = useObservable(secondaryChat?.config$ ?? EMPTY);
+  const secondaryAttachments = secondaryConfig?.attachments;
+
+  useEffect(() => {
+    if (secondaryAttachments) upsertAttachments(secondaryAttachments);
+  }, [secondaryAttachments, upsertAttachments]);
+
+  useEffect(() => {
+    if (!secondaryChat) return;
+    secondaryChat.registerCallbacks({
+      addAttachment: (attachment) => upsertAttachments([attachment]),
+      removeAttachmentById: (attachmentId) =>
+        setAttachments((prev) => prev && removeAttachmentById(prev, attachmentId)),
+    });
+    return () => secondaryChat.registerCallbacks(undefined);
+  }, [secondaryChat, upsertAttachments]);
+
   const contextValue = useMemo(
     () => ({
       conversationId,
@@ -129,6 +151,7 @@ export const RoutedConversationsProvider: React.FC<RoutedConversationsProviderPr
       upsertAttachments,
       resetAttachments,
       removeAttachment,
+      browserApiTools: secondaryConfig?.browserApiTools,
     }),
     [
       conversationId,
@@ -140,6 +163,7 @@ export const RoutedConversationsProvider: React.FC<RoutedConversationsProviderPr
       upsertAttachments,
       resetAttachments,
       removeAttachment,
+      secondaryConfig?.browserApiTools,
     ]
   );
 

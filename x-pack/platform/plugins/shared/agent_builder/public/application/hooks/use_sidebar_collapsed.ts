@@ -5,40 +5,29 @@
  * 2.0.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useHistory } from 'react-router-dom';
 import type { Location } from 'history';
 import { searchParamNames } from '../search_param_names';
 
-const hasCollapsedHint = (search: string): boolean =>
-  new URLSearchParams(search).get(searchParamNames.sidebarCollapsed) === 'true';
-
 /**
- * Keeps the sidebar collapsed state. A `sidebarCollapsed=true` URL param collapses it once,
- * then the param is removed from the URL.
+ * Removes the `sidebarCollapsed` URL param. The menu follows the shared pin state, so the hint no
+ * longer applies.
  */
-export const useSidebarCollapsed = (): [boolean, React.Dispatch<React.SetStateAction<boolean>>] => {
+export const useStripSidebarCollapsedHint = (): void => {
   const history = useHistory();
-  const [isCondensed, setIsCondensed] = useState(() => hasCollapsedHint(history.location.search));
 
   useEffect(() => {
-    // `consumeHint` reads the URL param, collapses the sidebar, and removes the param.
-    // It runs once on mount, and again on each in-app URL change (the layout stays mounted).
-    const consumeHint = ({ pathname, search, hash, state }: Location) => {
+    const stripHint = ({ pathname, search, hash, state }: Location) => {
       const searchParams = new URLSearchParams(search);
       if (!searchParams.has(searchParamNames.sidebarCollapsed)) {
         return;
-      }
-      if (hasCollapsedHint(search)) {
-        setIsCondensed(true);
       }
       searchParams.delete(searchParamNames.sidebarCollapsed);
       history.replace({ pathname, search: searchParams.toString(), hash, state });
     };
 
-    consumeHint(history.location);
-    return history.listen(consumeHint);
+    stripHint(history.location);
+    return history.listen(stripHint);
   }, [history]);
-
-  return [isCondensed, setIsCondensed];
 };

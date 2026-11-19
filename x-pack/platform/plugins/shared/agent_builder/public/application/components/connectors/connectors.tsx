@@ -5,48 +5,45 @@
  * 2.0.
  */
 
-import { EuiBetaBadge, EuiButton, EuiText } from '@elastic/eui';
+import { AppHeader, type AppHeaderBadge, type AppHeaderMenu } from '@kbn/app-header';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
-import { getEbtProps } from '@kbn/ebt-click';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import React from 'react';
 import { useConnectorsActions } from '../../context/connectors_provider';
-import { connectorsTechPreviewBadgeProps, labels } from '../../utils/i18n';
+import { labels } from '../../utils/i18n';
 import { AgentBuilderConnectorsTable } from './table/connectors_table';
 import { useHasConnectorsAllPrivileges } from '../../hooks/use_has_connectors_all_privileges';
+
+const badges: AppHeaderBadge[] = [
+  {
+    label: labels.connectors.techPreviewBadgeLabel,
+    tooltip: labels.connectors.techPreviewBadgeDescription,
+    color: 'hollow',
+  },
+];
 
 export const AgentBuilderConnectors = () => {
   const { openCreateFlyout } = useConnectorsActions();
   const hasAllPrivileges = useHasConnectorsAllPrivileges();
 
+  const menu: AppHeaderMenu | undefined = hasAllPrivileges
+    ? {
+        primaryActionItem: {
+          id: 'createConnector',
+          label: labels.connectors.createButton,
+          iconType: 'plusCircle',
+          ebt: { action: AGENT_BUILDER_UI_EBT.action.connectors.CREATE_CONNECTOR },
+          run: () => openCreateFlyout(),
+        },
+      }
+    : undefined;
+
   return (
     <KibanaPageTemplate data-test-subj="agentBuilderConnectorsPage">
-      <KibanaPageTemplate.Header
-        pageTitle={labels.connectors.libraryTitle}
+      <AppHeader
+        title={labels.connectors.libraryTitle}
         description={labels.connectors.pageDescription}
-        css={({ euiTheme }) => ({
-          backgroundColor: euiTheme.colors.backgroundBasePlain,
-          borderBlockEnd: 'none',
-        })}
-        rightSideItems={[
-          <EuiBetaBadge key="tech-preview" {...connectorsTechPreviewBadgeProps} />,
-          ...(hasAllPrivileges
-            ? [
-                <EuiButton
-                  key="create"
-                  fill
-                  iconType="plusCircle"
-                  onClick={openCreateFlyout}
-                  {...getEbtProps({
-                    element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                    action: AGENT_BUILDER_UI_EBT.action.connectors.CREATE_CONNECTOR,
-                  })}
-                >
-                  <EuiText size="s">{labels.connectors.createButton}</EuiText>
-                </EuiButton>,
-              ]
-            : []),
-        ]}
+        {...{ badges, menu }}
       />
       <KibanaPageTemplate.Section>
         <AgentBuilderConnectorsTable />

@@ -16,6 +16,7 @@ const wrapperStyles = css`
   height: inherit;
   width: inherit;
   flex: 1 1 0%;
+  min-height: 0;
 `;
 
 export const PageWrapper: React.FC<{ children: ReactNode }> = ({ children }) => {

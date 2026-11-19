@@ -10,6 +10,9 @@ import { act, render } from '@testing-library/react';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import { RoutedConversationsProvider } from './routed_conversations_provider';
 import { useConversationContext } from './conversation_context';
+import type { AppSecondaryMountParameters } from '@kbn/core-application-browser';
+import { SecondaryChat } from '../../../secondary/secondary_chat';
+import { SecondarySlotProvider } from '../../../secondary/secondary_slot_context';
 
 const mockUseParams = jest.fn();
 const mockUseLocation = jest.fn();
@@ -150,5 +153,57 @@ describe('RoutedConversationsProvider — attachment lifecycle', () => {
     );
 
     expect(capture.attachments).toEqual(restored);
+  });
+});
+
+describe('RoutedConversationsProvider — in the secondary slot', () => {
+  beforeEach(() => {
+    mockUseParams.mockReturnValue({ conversationId: 'conv-1', agentId: 'agent-1' });
+    mockUseLocation.mockReturnValue({ state: {} });
+  });
+
+  const renderInSecondary = (chat: SecondaryChat) => {
+    const capture: ContextCapture & { browserApiTools?: unknown[] } = {
+      attachments: undefined,
+      upsertAttachments: undefined,
+    };
+    const Reader = () => {
+      const ctx = useConversationContext();
+      capture.attachments = ctx.attachments;
+      capture.browserApiTools = ctx.browserApiTools;
+      return null;
+    };
+    render(
+      <SecondarySlotProvider value={{ chat, params: {} as AppSecondaryMountParameters }}>
+        <RoutedConversationsProvider>
+          <Reader />
+        </RoutedConversationsProvider>
+      </SecondarySlotProvider>
+    );
+    return capture;
+  };
+
+  it("exposes the primary app's browser tools and attachments", async () => {
+    const chat = new SecondaryChat();
+    const tool = { id: 'discover_set_query', description: '', schema: {}, handler: jest.fn() };
+    chat.setConfig({ browserApiTools: [tool as never], attachments: [createMockAttachment()] });
+
+    const capture = renderInSecondary(chat);
+    await act(async () => {});
+
+    expect(capture.browserApiTools).toEqual([tool]);
+    expect(capture.attachments).toHaveLength(1);
+  });
+
+  it('adds and removes attachments sent through the chat API', async () => {
+    const chat = new SecondaryChat();
+    const capture = renderInSecondary(chat);
+    await act(async () => {});
+
+    act(() => chat.addAttachment({ ...createMockAttachment(), id: 'a1' }));
+    expect(capture.attachments).toEqual([expect.objectContaining({ id: 'a1' })]);
+
+    act(() => chat.removeAttachment('a1'));
+    expect(capture.attachments).toEqual([]);
   });
 });

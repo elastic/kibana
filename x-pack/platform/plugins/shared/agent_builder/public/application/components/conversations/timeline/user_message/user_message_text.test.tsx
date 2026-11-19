@@ -48,7 +48,7 @@ describe('UserMessageText', () => {
     jest.clearAllMocks();
     mockUseKibana.mockReturnValue({
       services: {
-        http: { externalUrl: { isInternalUrl } },
+        http: { externalUrl: { isInternalUrl }, basePath: { get: () => '' } },
         application: { navigateToUrl },
         analytics: { reportEvent },
       },

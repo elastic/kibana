@@ -11,6 +11,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { EuiProvider } from '@elastic/eui';
+import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
+import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { AgentTools } from './agent_tools';
 
 jest.mock('react-router-dom', () => ({
@@ -32,7 +34,6 @@ jest.mock('../common/page_wrapper', () => ({
 jest.mock('../common/styles', () => ({
   useListDetailPageStyles: () => ({
     loadingSpinner: {},
-    header: {},
     body: {},
     searchColumn: {},
     searchInputWrapper: {},
@@ -82,7 +83,9 @@ const renderComponent = () =>
   render(
     <EuiProvider>
       <IntlProvider locale="en">
-        <AgentTools />
+        <MockAppHeaderProvider>
+          <AgentTools />
+        </MockAppHeaderProvider>
       </IntlProvider>
     </EuiProvider>
   );
@@ -122,16 +125,16 @@ describe('AgentTools', () => {
     });
   });
 
-  it('renders the Add tool button', () => {
+  it('renders the Add tool button', async () => {
     renderComponent();
-    expect(screen.getByRole('button', { name: 'Add tool' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add tool' })).toBeInTheDocument();
   });
 
   it('opens dropdown with two menu items when Add tool is clicked', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderComponent();
 
-    await user.click(screen.getByRole('button', { name: 'Add tool' }));
+    await user.click(await screen.findByRole('button', { name: 'Add tool' }));
 
     expect(screen.getByText('Import from tool library')).toBeInTheDocument();
     expect(screen.getByText('Create a tool')).toBeInTheDocument();
@@ -144,7 +147,7 @@ describe('AgentTools', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderComponent();
 
-    await user.click(screen.getByRole('button', { name: 'Add tool' }));
+    await user.click(await screen.findByRole('button', { name: 'Add tool' }));
     await user.click(screen.getByText('Import from tool library'));
 
     expect(openFlyout).toHaveBeenCalledTimes(1);
@@ -156,7 +159,7 @@ describe('AgentTools', () => {
 
     expect(screen.queryByTestId('toolCreateFlyout')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Add tool' }));
+    await user.click(await screen.findByRole('button', { name: 'Add tool' }));
     expect(screen.getByText('Create a tool')).toBeInTheDocument();
 
     await user.click(screen.getByText('Create a tool'));
@@ -175,7 +178,7 @@ describe('AgentTools', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderComponent();
 
-    await user.click(screen.getByRole('button', { name: 'Add tool' }));
+    await user.click(await screen.findByRole('button', { name: 'Add tool' }));
     await user.click(screen.getByText('Create a tool'));
     await user.click(screen.getByRole('button', { name: 'Simulate tool created' }));
 
@@ -185,9 +188,11 @@ describe('AgentTools', () => {
     expect(setSelectedToolId).toHaveBeenCalledWith('new-tool');
   });
 
-  it('hides the Add tool button when canEditAgent is false', () => {
+  it('hides the Add tool button when canEditAgent is false', async () => {
     useCanUpdateAgent.mockReturnValue(false);
     renderComponent();
+    await openAppMenuOverflow();
+    expect(await screen.findByTestId('agentToolsManageAllButton')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add tool' })).not.toBeInTheDocument();
   });
 });

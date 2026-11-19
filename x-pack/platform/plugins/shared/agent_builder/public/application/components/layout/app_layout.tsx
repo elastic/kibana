@@ -7,21 +7,18 @@
 
 import React, { useCallback } from 'react';
 
-import { EuiWindowEvent, useEuiTheme } from '@elastic/eui';
+import { useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { AGENT_BUILDER_EVENT_TYPES, AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
-import { SuppressChromeBackButton } from '@kbn/app-header';
+import { i18n } from '@kbn/i18n';
+import { AppSideMenu, SuppressChromeBackButton } from '@kbn/app-header';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
-import { isMac } from '@kbn/shared-ux-utility';
 
-import { useKibana } from '../../hooks/use_kibana';
-import { useSidebarCollapsed } from '../../hooks/use_sidebar_collapsed';
+import { useStripSidebarCollapsedHint } from '../../hooks/use_sidebar_collapsed';
+import { UnifiedSidebar, usePersistAgentIdFromPath } from './unified_sidebar/unified_sidebar';
 
-import {
-  CONDENSED_SIDEBAR_WIDTH,
-  SIDEBAR_WIDTH,
-  UnifiedSidebar,
-} from './unified_sidebar/unified_sidebar';
+const menuLabel = i18n.translate('xpack.agentBuilder.sidebar.menuLabel', {
+  defaultMessage: 'Agent Builder menu',
+});
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -29,37 +26,18 @@ interface AppLayoutProps {
 
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { euiTheme } = useEuiTheme();
-  const {
-    services: { analytics },
-  } = useKibana();
-  const [isCondensed, setIsCondensed] = useSidebarCollapsed();
+  useStripSidebarCollapsedHint();
+  usePersistAgentIdFromPath();
 
-  const onKeyDown = useCallback(
-    (event: KeyboardEvent) => {
-      if (
-        (event.code === 'Period' || event.key === '.') &&
-        (isMac ? event.metaKey : event.ctrlKey)
-      ) {
-        event.preventDefault();
-        const nextIsCondensed = !isCondensed;
-        analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.UiClick, {
-          ebt_element: AGENT_BUILDER_UI_EBT.element.sidebar,
-          ebt_action: AGENT_BUILDER_UI_EBT.action.navSidebar.SIDEBAR_TOGGLE,
-          ebt_detail: nextIsCondensed
-            ? AGENT_BUILDER_UI_EBT.detail.sidebarToggle.CONDENSE
-            : AGENT_BUILDER_UI_EBT.detail.sidebarToggle.EXPAND,
-          element_kind: 'other',
-        });
-        setIsCondensed(nextIsCondensed);
-      }
-    },
-    [analytics, isCondensed, setIsCondensed]
+  const renderMenu = useCallback(
+    (pinButton: React.ReactNode) => <UnifiedSidebar headerAction={pinButton} />,
+    []
   );
 
-  const sidebarStyles = css`
-    @media (max-width: ${euiTheme.breakpoint.m - 1}px) {
-      display: none;
-    }
+  // Bounded to its container, so the section below scrolls and pins pages' sticky bottom bars.
+  const templateStyles = css`
+    flex: 1 1 0;
+    min-height: 0;
   `;
 
   const contentStyles = css`
@@ -70,26 +48,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   return (
     <>
       <SuppressChromeBackButton />
-      <EuiWindowEvent event="keydown" handler={onKeyDown} />
-      <KibanaPageTemplate
-        paddingSize="none"
-        restrictWidth={false}
-        responsive={[]}
-        pageSideBar={
-          <UnifiedSidebar
-            isCondensed={isCondensed}
-            onToggleCondensed={() => setIsCondensed((v) => !v)}
-          />
-        }
-        pageSideBarProps={{
-          minWidth: isCondensed ? CONDENSED_SIDEBAR_WIDTH : SIDEBAR_WIDTH,
-          css: sidebarStyles,
-        }}
-      >
-        <KibanaPageTemplate.Section paddingSize="none" grow={true} css={contentStyles}>
-          {children}
-        </KibanaPageTemplate.Section>
-      </KibanaPageTemplate>
+      <AppSideMenu ariaLabel={menuLabel} content={renderMenu}>
+        <KibanaPageTemplate
+          paddingSize="none"
+          restrictWidth={false}
+          responsive={[]}
+          css={templateStyles}
+        >
+          <KibanaPageTemplate.Section paddingSize="none" grow={true} css={contentStyles}>
+            {children}
+          </KibanaPageTemplate.Section>
+        </KibanaPageTemplate>
+      </AppSideMenu>
     </>
   );
 };

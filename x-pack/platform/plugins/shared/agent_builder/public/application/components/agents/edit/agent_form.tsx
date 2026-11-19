@@ -9,27 +9,26 @@ import type { EuiButtonProps, EuiTabbedContentTab } from '@elastic/eui';
 import {
   EuiButton,
   EuiButtonEmpty,
-  EuiButtonIcon,
   EuiCallOut,
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
   EuiFlexGroup,
   EuiFlexItem,
   EuiForm,
-  EuiLink,
   EuiLoadingSpinner,
   EuiNotificationBadge,
-  EuiPopover,
   EuiSpacer,
   EuiTabbedContent,
-  EuiText,
-  EuiTextTruncate,
   EuiToolTip,
   useEuiTheme,
   useGeneratedHtmlId,
-  useIsWithinBreakpoints,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import {
+  AppHeader,
+  AppHeaderLoading,
+  type AppHeaderBack,
+  type AppHeaderBadge,
+  type AppHeaderMenu,
+} from '@kbn/app-header';
 import { formatAgentBuilderErrorMessage } from '@kbn/agent-builder-browser';
 import {
   defaultAgentToolIds,
@@ -44,18 +43,15 @@ import { defer } from 'lodash';
 import { useUnsavedChangesPrompt } from '@kbn/unsaved-changes-prompt';
 
 import { css } from '@emotion/react';
-import { FormattedMessage } from '@kbn/i18n-react';
 import { pushFlyoutPaddingStyles } from '../../../../common.styles';
 import { useAgentEdit } from '../../../hooks/agents/use_agent_edit';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useNavigation } from '../../../hooks/use_navigation';
 import { searchParamNames } from '../../../search_param_names';
 import { appPaths } from '../../../utils/app_paths';
-import { isValidAgentAvatarColor } from '../../../utils/color';
 import { labels } from '../../../utils/i18n';
 import { zodResolver } from '../../../utils/zod_resolver';
-import { AgentAvatar } from '../../common/agent_avatar';
-import { AgentTypeBadge, isPreconfiguredAgentType } from '../list/agent_type_badge';
+import { isPreconfiguredAgentType } from '../list/agent_type_badge';
 import { agentFormSchema } from './agent_form_validation';
 import { AgentSettingsTab } from './tabs/settings_tab';
 import { ToolsTab } from './tabs/tools_tab';
@@ -75,6 +71,29 @@ const BUTTON_IDS = {
   SAVE_AND_CHAT: 'saveAndChat',
 } as const;
 
+const saveLabel = i18n.translate('xpack.agentBuilder.agents.form.saveButton', {
+  defaultMessage: 'Save',
+});
+
+const saveButtonTooltip = i18n.translate('xpack.agentBuilder.agents.form.saveButtonTooltip', {
+  defaultMessage: 'Resolve all form errors to save.',
+});
+
+const chatLabel = i18n.translate('xpack.agentBuilder.agents.form.chatButton', {
+  defaultMessage: 'Chat',
+});
+
+const saveAndChatLabel = i18n.translate('xpack.agentBuilder.agents.form.saveAndChatButton', {
+  defaultMessage: 'Save and chat',
+});
+
+const createAgentDescription = i18n.translate('xpack.agentBuilder.createAgent.pageDescription', {
+  defaultMessage:
+    'Create an AI agent with custom instructions, assign it tools to work with your data, and make it easily findable for your team.',
+});
+
+const ebt = (action: string) => ({ action, detail: AGENT_BUILDER_UI_EBT.entity.AGENT });
+
 // We can't use useDeleteAgent here because DeleteAgentContext is not available for create mode
 // so pass onDelete as prop for edit mode.
 interface EditingAgentFormProps {
@@ -93,11 +112,10 @@ export type AgentFormData = Omit<AgentDefinition, 'type' | 'readonly'>;
 
 export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }) => {
   const { euiTheme } = useEuiTheme();
-  const isMobile = useIsWithinBreakpoints(['xs', 's']);
   const { services } = useKibana();
   const isExperimentalFeaturesEnabled = useExperimentalFeatures();
   const { manageAgents } = useUiPrivileges();
-  const { navigateToAgentBuilderUrl } = useNavigation();
+  const { navigateToAgentBuilderUrl, createAgentBuilderUrl } = useNavigation();
   const { docLinksService } = useAgentBuilderServices();
   // Resolve state updates before navigation to avoid triggering unsaved changes prompt
   const deferNavigateToAgentBuilderUrl = useCallback(
@@ -222,9 +240,6 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
 
   const isFormDisabled = isLoading || isSubmitting;
   const isSaveDisabled = isFormDisabled || hasErrors || (!isCreateMode && !isDirty);
-
-  const [isContextMenuOpen, setContextMenuOpen] = useState(false);
-  const [isAdditionalActionsMenuOpen, setAdditionalActionsMenuOpen] = useState(false);
 
   const [submittingButtonId, setSubmittingButtonId] = useState<string | undefined>();
 
@@ -401,6 +416,12 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
     setSelectedTabId(tab.id);
   };
 
+  // Validation errors surface on the settings tab.
+  const submitForm = handleSubmit(
+    (data) => handleSave(data),
+    () => setSelectedTabId('settings')
+  );
+
   const renderSaveButton = useCallback(
     ({ size = 's' }: Pick<EuiButtonProps, 'size'> = {}) => {
       const saveButton = (
@@ -420,18 +441,11 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
             detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
           })}
         >
-          {i18n.translate('xpack.agentBuilder.agents.form.saveButton', {
-            defaultMessage: 'Save',
-          })}
+          {saveLabel}
         </EuiButton>
       );
       return hasErrors ? (
-        <EuiToolTip
-          display="block"
-          content={i18n.translate('xpack.agentBuilder.agents.form.saveButtonTooltip', {
-            defaultMessage: 'Resolve all form errors to save.',
-          })}
-        >
+        <EuiToolTip display="block" content={saveButtonTooltip}>
           {saveButton}
         </EuiToolTip>
       ) : (
@@ -461,9 +475,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
             detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
           })}
         >
-          {i18n.translate('xpack.agentBuilder.agents.form.chatButton', {
-            defaultMessage: 'Chat',
-          })}
+          {chatLabel}
         </EuiButton>
       ) : (
         <EuiButton
@@ -476,9 +488,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
             detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
           })}
         >
-          {i18n.translate('xpack.agentBuilder.agents.form.saveAndChatButton', {
-            defaultMessage: 'Save and chat',
-          })}
+          {saveAndChatLabel}
         </EuiButton>
       );
     },
@@ -494,13 +504,21 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
     ]
   );
 
+  const back: AppHeaderBack = {
+    href: createAgentBuilderUrl(appPaths.agents.list),
+    label: labels.agents.title,
+  };
+
   if (isLoading) {
     return (
-      <EuiFlexGroup justifyContent="center" alignItems="center" style={{ minHeight: '200px' }}>
-        <EuiFlexItem grow={false}>
-          <EuiLoadingSpinner size="xl" />
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <>
+        <AppHeaderLoading back={back} />
+        <EuiFlexGroup justifyContent="center" alignItems="center" style={{ minHeight: '200px' }}>
+          <EuiFlexItem grow={false}>
+            <EuiLoadingSpinner size="xl" />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </>
     );
   }
 
@@ -540,261 +558,141 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
   }
 
   const agentName = watch('name');
-  const agentDescription = watch('description');
-  const agentAvatarSymbol = watch('avatar_symbol');
-  const watchedAvatarColor = watch('avatar_color');
-  const agentAvatarColor =
-    watchedAvatarColor && isValidAgentAvatarColor(watchedAvatarColor)
-      ? watchedAvatarColor
-      : undefined;
+  const ownerUsername = isCreateMode ? undefined : agentState?.created_by?.username;
+  const { agentEdit } = AGENT_BUILDER_UI_EBT.action;
+
+  const badges: AppHeaderBadge[] =
+    !isCreateMode && isPreconfiguredAgentType(agentType)
+      ? [
+          {
+            label: i18n.translate('xpack.agentBuilder.agents.preconfiguredType.badge', {
+              defaultMessage: 'Preconfigured',
+            }),
+            tooltip: i18n.translate('xpack.agentBuilder.agents.preconfiguredType.tooltip', {
+              defaultMessage:
+                'This agent is based on a preconfigured type, which provides part of its configuration.',
+            }),
+            color: 'hollow',
+            'data-test-subj': 'agentBuilderAgentPreconfiguredTypeBadge',
+          },
+        ]
+      : [];
+
+  const saveAndChatAction = {
+    id: 'saveAndChat',
+    label: saveAndChatLabel,
+    iconType: 'comment',
+    ebt: ebt(agentEdit.SAVE_AND_CHAT),
+    run: () => handleSubmit(handleSaveAndChat)(),
+  };
+
+  const menu: AppHeaderMenu = {
+    items: [
+      isCreateMode
+        ? {
+            ...saveAndChatAction,
+            disableButton: isFormDisabled || hasErrors,
+            isLoading: submittingButtonId === BUTTON_IDS.SAVE_AND_CHAT,
+          }
+        : {
+            id: 'chat',
+            label: chatLabel,
+            iconType: 'comment',
+            disableButton: isFormDisabled || hasErrors,
+            ebt: ebt(agentEdit.CHAT),
+            href: createAgentBuilderUrl(
+              appPaths.agent.conversations.new({ agentId: editingAgentId })
+            ),
+          },
+      ...(canEditAgent && !isCreateMode
+        ? [
+            {
+              id: 'clone',
+              label: i18n.translate('xpack.agentBuilder.agents.form.cloneButton', {
+                defaultMessage: 'Clone',
+              }),
+              iconType: 'copy',
+              overflow: true as const,
+              ebt: ebt(agentEdit.CLONE),
+              run: () =>
+                navigateToAgentBuilderUrl(appPaths.agents.new, {
+                  [searchParamNames.sourceId]: editingAgentId,
+                }),
+            },
+            {
+              id: 'delete',
+              label: i18n.translate('xpack.agentBuilder.agents.form.deleteButton', {
+                defaultMessage: 'Delete',
+              }),
+              iconType: 'trash',
+              overflow: true as const,
+              isDestructive: true,
+              separator: 'above' as const,
+              ebt: ebt(agentEdit.DELETE),
+              run: () => onDelete?.(),
+            },
+          ]
+        : []),
+    ],
+    ...(canEditAgent
+      ? {
+          primaryActionItem: {
+            id: 'save',
+            label: saveLabel,
+            iconType: 'save',
+            testId: 'agentFormSaveButton',
+            disableButton: isSaveDisabled,
+            isLoading: submittingButtonId === BUTTON_IDS.SAVE,
+            tooltipContent: hasErrors ? saveButtonTooltip : undefined,
+            ebt: ebt(agentEdit.SAVE),
+            run: () => submitForm(),
+            ...(!isCreateMode
+              ? {
+                  splitButtonProps: {
+                    secondaryButtonAriaLabel: i18n.translate(
+                      'xpack.agentBuilder.agents.form.saveActionsMenuAriaLabel',
+                      { defaultMessage: 'Save actions' }
+                    ),
+                    isSecondaryButtonDisabled: isSaveDisabled,
+                    items: [{ ...saveAndChatAction, disableButton: isSaveDisabled }],
+                  },
+                }
+              : {}),
+          },
+        }
+      : {}),
+  };
 
   return (
     <KibanaPageTemplate panelled bottomBorder={false}>
-      <KibanaPageTemplate.Header
-        pageTitle={
-          <EuiFlexGroup alignItems="center" gutterSize="m">
-            {!isCreateMode && (
-              <EuiFlexItem grow={false}>
-                <AgentAvatar
-                  size="l"
-                  agentId={editingAgentId}
-                  name={agentName}
-                  symbol={agentAvatarSymbol}
-                  color={agentAvatarColor}
-                />
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem data-test-subj="agentFormPageTitle">
-              {isCreateMode ? labels.agents.newAgent : agentName}
-            </EuiFlexItem>
-            {!isCreateMode && isPreconfiguredAgentType(agentType) && (
-              <EuiFlexItem grow={false}>
-                <AgentTypeBadge agentType={agentType} />
-              </EuiFlexItem>
-            )}
-            {!isCreateMode && agentState?.created_by?.username && (
-              <EuiFlexItem grow={false}>
-                <EuiText size="xs" color="subdued" data-test-subj="agentFormOwnerLabel">
-                  <EuiTextTruncate
-                    text={i18n.translate('xpack.agentBuilder.agents.form.ownerLabel', {
-                      defaultMessage: 'Owner: {username}',
-                      values: {
-                        username: agentState.created_by.username,
-                      },
-                    })}
-                    truncation="end"
-                    width={160}
-                  />
-                </EuiText>
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-        }
-        description={
-          isCreateMode ? (
-            <FormattedMessage
-              id="xpack.agentBuilder.createAgent.description"
-              defaultMessage="Create an AI agent with custom instructions, assign it tools to work with your data, and make it easily findable for your team. {learnMoreLink}"
-              values={{
-                learnMoreLink: (
-                  <EuiLink
-                    href={docLinksService.agentBuilderAgents}
-                    target="_blank"
-                    aria-label={i18n.translate(
-                      'xpack.agentBuilder.agents.form.settings.systemReferencesLearnMoreAriaLabel',
-                      {
-                        defaultMessage: 'Learn more about agents in the documentation',
-                      }
-                    )}
-                    {...getEbtProps({
-                      element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                      action: AGENT_BUILDER_UI_EBT.action.agentEdit.LEARN_MORE_DOCS,
-                      detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
-                    })}
-                  >
-                    {i18n.translate(
-                      'xpack.agentBuilder.agents.form.settings.systemReferencesLearnMore',
-                      {
-                        defaultMessage: 'Learn more',
-                      }
-                    )}
-                  </EuiLink>
-                ),
-              }}
-            />
-          ) : (
-            agentDescription
-          )
-        }
-        rightSideItems={[
-          ...(!canEditAgent
-            ? []
-            : !isCreateMode
-            ? [
-                <EuiFlexGroup gutterSize="xs">
-                  {renderSaveButton({ size: 'm' })}
-                  <EuiPopover
-                    aria-label={i18n.translate(
-                      'xpack.agentBuilder.agents.form.saveActionsMenuAriaLabel',
-                      {
-                        defaultMessage: 'Save actions',
-                      }
-                    )}
-                    panelPaddingSize="xs"
-                    isOpen={isAdditionalActionsMenuOpen}
-                    closePopover={() => setAdditionalActionsMenuOpen(false)}
-                    zIndex={Number(euiTheme.levels.header) - 1}
-                    button={
-                      <EuiToolTip
-                        content={i18n.translate('xpack.agentBuilder.agents.form.openMenuLabel', {
-                          defaultMessage: 'Open menu',
-                        })}
-                        disableScreenReaderOutput
-                      >
-                        <EuiButtonIcon
-                          aria-label={i18n.translate(
-                            'xpack.agentBuilder.agents.form.openMenuLabel',
-                            {
-                              defaultMessage: 'Open menu',
-                            }
-                          )}
-                          size="m"
-                          isDisabled={isSaveDisabled}
-                          display="fill"
-                          iconType="chevronSingleDown"
-                          onClick={() => setAdditionalActionsMenuOpen((openState) => !openState)}
-                          {...getEbtProps({
-                            element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                            action: AGENT_BUILDER_UI_EBT.action.agentEdit.OPEN_MENU,
-                            detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
-                          })}
-                        />
-                      </EuiToolTip>
-                    }
-                  >
-                    <EuiContextMenuPanel
-                      items={[
-                        <EuiContextMenuItem
-                          icon="comment"
-                          disabled={isSaveDisabled}
-                          onClick={handleSubmit(handleSaveAndChat)}
-                          {...getEbtProps({
-                            element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                            action: AGENT_BUILDER_UI_EBT.action.agentEdit.SAVE_AND_CHAT,
-                            detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
-                          })}
-                        >
-                          {i18n.translate('xpack.agentBuilder.agents.form.saveAndChatButton', {
-                            defaultMessage: 'Save and chat',
-                          })}
-                        </EuiContextMenuItem>,
-                      ]}
-                    />
-                  </EuiPopover>
-                </EuiFlexGroup>,
-              ]
-            : [renderSaveButton({ size: 'm' })]),
-          renderChatButton({ size: 'm' }),
-          ...(!canEditAgent
-            ? []
-            : !isCreateMode
-            ? [
-                <EuiPopover
-                  aria-label={i18n.translate(
-                    'xpack.agentBuilder.agents.form.agentActionsMenuAriaLabel',
-                    {
-                      defaultMessage: 'Agent actions',
-                    }
-                  )}
-                  button={
-                    <EuiToolTip
-                      content={i18n.translate('xpack.agentBuilder.agents.form.openMenuLabel', {
-                        defaultMessage: 'Open menu',
-                      })}
-                      disableScreenReaderOutput
-                    >
-                      <EuiButtonIcon
-                        size="m"
-                        aria-label={i18n.translate('xpack.agentBuilder.agents.form.openMenuLabel', {
-                          defaultMessage: 'Open menu',
-                        })}
-                        iconType="boxesVertical"
-                        onClick={() => setContextMenuOpen(!isContextMenuOpen)}
-                        {...getEbtProps({
-                          element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                          action: AGENT_BUILDER_UI_EBT.action.agentEdit.OPEN_MENU,
-                          detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
-                        })}
-                      />
-                    </EuiToolTip>
-                  }
-                  isOpen={isContextMenuOpen}
-                  closePopover={() => setContextMenuOpen(false)}
-                  anchorPosition="downLeft"
-                  panelPaddingSize="xs"
-                  zIndex={Number(euiTheme.levels.header) - 1}
-                >
-                  <EuiContextMenuPanel
-                    items={[
-                      <EuiContextMenuItem
-                        icon="copy"
-                        onClick={() => {
-                          setContextMenuOpen(false);
-                          navigateToAgentBuilderUrl(appPaths.agents.new, {
-                            [searchParamNames.sourceId]: editingAgentId,
-                          });
-                        }}
-                        {...getEbtProps({
-                          element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                          action: AGENT_BUILDER_UI_EBT.action.agentEdit.CLONE,
-                          detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
-                        })}
-                      >
-                        {i18n.translate('xpack.agentBuilder.agents.form.cloneButton', {
-                          defaultMessage: 'Clone',
-                        })}
-                      </EuiContextMenuItem>,
-                      <EuiContextMenuItem
-                        icon="trash"
-                        css={css`
-                          color: ${euiTheme.colors.textDanger};
-                        `}
-                        onClick={() => {
-                          setContextMenuOpen(false);
-                          onDelete?.();
-                        }}
-                        {...getEbtProps({
-                          element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                          action: AGENT_BUILDER_UI_EBT.action.agentEdit.DELETE,
-                          detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
-                        })}
-                      >
-                        {i18n.translate('xpack.agentBuilder.agents.form.deleteButton', {
-                          defaultMessage: 'Delete',
-                        })}
-                      </EuiContextMenuItem>,
-                    ]}
-                  />
-                </EuiPopover>,
-              ]
-            : []),
-        ]}
-        rightSideGroupProps={{ gutterSize: 's' }}
+      <AppHeader
+        title={isCreateMode ? labels.agents.newAgent : agentName ?? ''}
+        {...{ back, badges, menu }}
+        {...(isCreateMode
+          ? {
+              description: {
+                text: createAgentDescription,
+                learnMoreUrl: docLinksService.agentBuilderAgents,
+              },
+            }
+          : ownerUsername
+          ? {
+              metadata: [
+                {
+                  type: 'text' as const,
+                  label: i18n.translate('xpack.agentBuilder.agents.form.ownerLabel', {
+                    defaultMessage: 'Owner: {username}',
+                    values: { username: ownerUsername },
+                  }),
+                  'data-test-subj': 'agentFormOwnerLabel',
+                },
+              ],
+            }
+          : {})}
       />
       <KibanaPageTemplate.Section>
         <FormProvider {...formMethods}>
-          <EuiForm
-            id={agentFormId}
-            component="form"
-            onSubmit={handleSubmit(
-              (data) => handleSave(data),
-              () => {
-                // Switch to first tab (settings) when validation fails
-                setSelectedTabId('settings');
-              }
-            )}
-            fullWidth
-          >
+          <EuiForm id={agentFormId} component="form" onSubmit={submitForm} fullWidth>
             <EuiTabbedContent
               tabs={tabs}
               selectedTab={tabs.find((tab) => tab.id === selectedTabId)}
@@ -802,18 +700,8 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
             />
           </EuiForm>
         </FormProvider>
-        <EuiSpacer
-          css={css`
-            height: ${!isMobile ? euiTheme.size.xxxxl : '144px'};
-          `}
-        />
       </KibanaPageTemplate.Section>
-      <KibanaPageTemplate.BottomBar
-        paddingSize="m"
-        restrictWidth={false}
-        position="fixed"
-        usePortal
-      >
+      <KibanaPageTemplate.BottomBar paddingSize="m" restrictWidth={false} position="sticky">
         <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" css={pushFlyoutPaddingStyles}>
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty

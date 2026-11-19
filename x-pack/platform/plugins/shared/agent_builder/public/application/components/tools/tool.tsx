@@ -7,21 +7,25 @@
 
 import type { EuiButtonProps } from '@elastic/eui';
 import {
-  EuiBadge,
   EuiButton,
   EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiLink,
   EuiLoadingSpinner,
-  EuiSpacer,
   EuiToolTip,
   useEuiTheme,
   useGeneratedHtmlId,
-  useIsWithinBreakpoints,
   useUpdateEffect,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import {
+  AppHeader,
+  AppHeaderLoading,
+  type AppHeaderBack,
+  type AppHeaderBadge,
+  type AppHeaderDescription,
+  type AppHeaderMenu,
+} from '@kbn/app-header';
 import type { ToolDefinitionWithSchema, ToolType } from '@kbn/agent-builder-common';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { useUnsavedChangesPrompt } from '@kbn/unsaved-changes-prompt';
@@ -31,7 +35,6 @@ import { defer } from 'lodash';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FormProvider, useWatch } from 'react-hook-form';
 import { i18n } from '@kbn/i18n';
-import { FormattedMessage } from '@kbn/i18n-react';
 import { pushFlyoutPaddingStyles } from '../../../common.styles';
 import type {
   CreateToolPayload,
@@ -52,7 +55,6 @@ import {
   getToolTypeDefaultValues,
 } from './form/registry/tools_form_registry';
 import { TOOL_TYPE_QUERY_PARAM, TEST_TOOL_ID_QUERY_PARAM } from './create_tool';
-import { ToolEditContextMenu } from './form/components/tool_edit_context_menu';
 import { ToolForm, ToolFormMode } from './form/tool_form';
 import type { ToolFormData } from './form/types/tool_form_types';
 import { useAgentBuilderServices } from '../../hooks/use_agent_builder_service';
@@ -62,6 +64,13 @@ const BUTTON_IDS = {
   SAVE: 'save',
   SAVE_AND_TEST: 'saveAndTest',
 } as const;
+
+const createToolDescription = i18n.translate('xpack.agentBuilder.tools.createToolPageDescription', {
+  defaultMessage:
+    'Give your new tool a unique ID and a clear description, so both humans and LLMs can understand its purpose. Add labels for organization, and write the index pattern or ES|QL query that powers its functionality.',
+});
+
+const ebt = (action: string) => ({ action, detail: AGENT_BUILDER_UI_EBT.entity.TOOL });
 
 interface ToolBaseProps {
   tool?: ToolDefinitionWithSchema;
@@ -90,8 +99,7 @@ export type ToolProps = ToolCreateProps | ToolEditProps | ToolViewProps;
 
 export const Tool: React.FC<ToolProps> = ({ mode, tool, isLoading, isSubmitting, saveTool }) => {
   const { euiTheme } = useEuiTheme();
-  const isMobile = useIsWithinBreakpoints(['xs', 's']);
-  const { navigateToAgentBuilderUrl } = useNavigation();
+  const { navigateToAgentBuilderUrl, createAgentBuilderUrl } = useNavigation();
   const { docLinksService } = useAgentBuilderServices();
   // Resolve state updates before navigation to avoid triggering unsaved changes prompt
   const deferNavigateToAgentBuilderUrl = useCallback(
@@ -114,7 +122,7 @@ export const Tool: React.FC<ToolProps> = ({ mode, tool, isLoading, isSubmitting,
   const { errors, isDirty, isSubmitSuccessful } = formState;
   const [isCancelling, setIsCancelling] = useState(false);
   const [submittingButtonId, setSubmittingButtonId] = useState<string | undefined>();
-  const { testTool } = useToolsActions();
+  const { testTool, cloneTool, deleteTool } = useToolsActions();
   const { services } = useKibana();
   const {
     application: { navigateToUrl },
@@ -224,89 +232,82 @@ export const Tool: React.FC<ToolProps> = ({ mode, tool, isLoading, isSubmitting,
   const isViewMode = mode === ToolFormMode.View;
   const hasErrors = Object.keys(errors).length > 0;
 
-  const renderSaveButton = useCallback(
-    ({ size = 's', testSubj }: { size?: EuiButtonProps['size']; testSubj?: string } = {}) => {
-      const saveButton = (
-        <EuiButton
-          size={size}
-          type="submit"
-          fill
-          iconType="save"
-          form={toolFormId}
-          disabled={hasErrors || isSubmitting || (mode === ToolFormMode.Edit && !isDirty)}
-          isLoading={submittingButtonId === BUTTON_IDS.SAVE}
-          minWidth="112px"
-          data-test-subj={testSubj}
-          {...getEbtProps({
-            element: AGENT_BUILDER_UI_EBT.element.pageContent,
-            action: AGENT_BUILDER_UI_EBT.action.globalManagement.MANAGE_ENTITY_EDIT,
-            detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
-          })}
-        >
-          {labels.tools.saveButtonLabel}
-        </EuiButton>
-      );
-      return hasErrors ? (
-        <EuiToolTip display="block" content={labels.tools.saveButtonTooltip}>
-          {saveButton}
-        </EuiToolTip>
-      ) : (
-        saveButton
-      );
-    },
-    [toolFormId, hasErrors, isSubmitting, mode, isDirty, submittingButtonId]
-  );
+  const isSaveDisabled =
+    hasErrors || Boolean(isSubmitting) || (mode === ToolFormMode.Edit && !isDirty);
+  const isSaveAndTest = mode === ToolFormMode.Create || isDirty;
 
-  const renderTestButton = useCallback(
-    ({ size = 's', testSubj }: Pick<EuiButtonProps, 'size'> & { testSubj?: string } = {}) => {
-      const isCreateMode = mode === ToolFormMode.Create;
-      const commonProps: EuiButtonProps = {
-        size,
-        iconType: 'play',
-        isDisabled: hasErrors || isSubmitting,
-      };
-      return isCreateMode || isDirty ? (
-        <EuiButton
-          {...commonProps}
-          onClick={handleSubmit(handleSaveAndTest)}
-          isLoading={submittingButtonId === BUTTON_IDS.SAVE_AND_TEST}
-          minWidth="124px"
-          data-test-subj={testSubj}
-          {...getEbtProps({
-            element: AGENT_BUILDER_UI_EBT.element.pageContent,
-            action: AGENT_BUILDER_UI_EBT.action.globalManagement.SAVE_AND_TEST_TOOL,
-            detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
-          })}
-        >
-          {labels.tools.saveAndTestButtonLabel}
-        </EuiButton>
-      ) : (
-        <EuiButton
-          {...commonProps}
-          onClick={handleTestTool}
-          minWidth="112px"
-          data-test-subj={testSubj}
-          {...getEbtProps({
-            element: AGENT_BUILDER_UI_EBT.element.pageContent,
-            action: AGENT_BUILDER_UI_EBT.action.globalManagement.TEST_TOOL,
-            detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
-          })}
-        >
-          {labels.tools.testButtonLabel}
-        </EuiButton>
-      );
-    },
-    [
-      mode,
-      handleSubmit,
-      handleSaveAndTest,
-      handleTestTool,
-      hasErrors,
-      isSubmitting,
-      submittingButtonId,
-      isDirty,
-    ]
-  );
+  const renderSaveButton = useCallback(() => {
+    const saveButton = (
+      <EuiButton
+        size="s"
+        type="submit"
+        fill
+        iconType="save"
+        form={toolFormId}
+        disabled={isSaveDisabled}
+        isLoading={submittingButtonId === BUTTON_IDS.SAVE}
+        minWidth="112px"
+        {...getEbtProps({
+          element: AGENT_BUILDER_UI_EBT.element.pageContent,
+          action: AGENT_BUILDER_UI_EBT.action.globalManagement.MANAGE_ENTITY_EDIT,
+          detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
+        })}
+      >
+        {labels.tools.saveButtonLabel}
+      </EuiButton>
+    );
+    return hasErrors ? (
+      <EuiToolTip display="block" content={labels.tools.saveButtonTooltip}>
+        {saveButton}
+      </EuiToolTip>
+    ) : (
+      saveButton
+    );
+  }, [toolFormId, hasErrors, isSaveDisabled, submittingButtonId]);
+
+  const renderTestButton = useCallback(() => {
+    const commonProps: EuiButtonProps = {
+      size: 's',
+      iconType: 'play',
+      isDisabled: hasErrors || isSubmitting,
+    };
+    return isSaveAndTest ? (
+      <EuiButton
+        {...commonProps}
+        onClick={handleSubmit(handleSaveAndTest)}
+        isLoading={submittingButtonId === BUTTON_IDS.SAVE_AND_TEST}
+        minWidth="124px"
+        {...getEbtProps({
+          element: AGENT_BUILDER_UI_EBT.element.pageContent,
+          action: AGENT_BUILDER_UI_EBT.action.globalManagement.SAVE_AND_TEST_TOOL,
+          detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
+        })}
+      >
+        {labels.tools.saveAndTestButtonLabel}
+      </EuiButton>
+    ) : (
+      <EuiButton
+        {...commonProps}
+        onClick={handleTestTool}
+        minWidth="112px"
+        {...getEbtProps({
+          element: AGENT_BUILDER_UI_EBT.element.pageContent,
+          action: AGENT_BUILDER_UI_EBT.action.globalManagement.TEST_TOOL,
+          detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
+        })}
+      >
+        {labels.tools.testButtonLabel}
+      </EuiButton>
+    );
+  }, [
+    isSaveAndTest,
+    handleSubmit,
+    handleSaveAndTest,
+    handleTestTool,
+    hasErrors,
+    isSubmitting,
+    submittingButtonId,
+  ]);
 
   useUnsavedChangesPrompt({
     hasUnsavedChanges: !isViewMode && isDirty && !isSubmitSuccessful && !isCancelling,
@@ -317,93 +318,107 @@ export const Tool: React.FC<ToolProps> = ({ mode, tool, isLoading, isSubmitting,
     shouldPromptOnReplace: false,
   });
 
+  const { globalManagement } = AGENT_BUILDER_UI_EBT.action;
+  const back: AppHeaderBack = {
+    href: createAgentBuilderUrl(appPaths.tools.list),
+    label: labels.tools.title,
+  };
+  const description: AppHeaderDescription | undefined =
+    mode === ToolFormMode.Create
+      ? { text: createToolDescription, learnMoreUrl: docLinksService.agentBuilderTools }
+      : undefined;
+  const badges: AppHeaderBadge[] = tool?.readonly
+    ? [
+        {
+          label: labels.tools.readOnly,
+          color: 'hollow',
+          'data-test-subj': 'agentBuilderToolReadOnlyBadge',
+        },
+      ]
+    : [];
+
+  const menu: AppHeaderMenu = {
+    items: [
+      {
+        id: 'test',
+        label: isSaveAndTest ? labels.tools.saveAndTestButtonLabel : labels.tools.testButtonLabel,
+        iconType: 'play',
+        testId: 'toolFormTestButton',
+        disableButton: hasErrors || Boolean(isSubmitting),
+        isLoading: isSaveAndTest && submittingButtonId === BUTTON_IDS.SAVE_AND_TEST,
+        ebt: ebt(isSaveAndTest ? globalManagement.SAVE_AND_TEST_TOOL : globalManagement.TEST_TOOL),
+        run: isSaveAndTest ? () => handleSubmit(handleSaveAndTest)() : handleTestTool,
+      },
+      ...(mode === ToolFormMode.Edit
+        ? [
+            {
+              id: 'clone',
+              label: labels.tools.cloneToolButtonLabel,
+              iconType: 'copy',
+              overflow: true as const,
+              testId: 'agentBuilderToolCloneButton',
+              ebt: ebt(globalManagement.MANAGE_ENTITY_CLONE),
+              run: () => cloneTool(currentToolId),
+            },
+            {
+              id: 'delete',
+              label: labels.tools.deleteToolButtonLabel,
+              iconType: 'trash',
+              overflow: true as const,
+              isDestructive: true,
+              separator: 'above' as const,
+              testId: 'agentBuilderToolDeleteButton',
+              ebt: ebt(globalManagement.MANAGE_ENTITY_DELETE),
+              run: () =>
+                deleteTool(currentToolId, {
+                  onConfirm: () => navigateToAgentBuilderUrl(appPaths.tools.list),
+                }),
+            },
+          ]
+        : []),
+    ],
+    ...(!isViewMode
+      ? {
+          primaryActionItem: {
+            id: 'save',
+            label: labels.tools.saveButtonLabel,
+            iconType: 'save',
+            testId: 'toolFormSaveButton',
+            disableButton: isSaveDisabled,
+            isLoading: submittingButtonId === BUTTON_IDS.SAVE,
+            tooltipContent: hasErrors ? labels.tools.saveButtonTooltip : undefined,
+            ebt: ebt(globalManagement.MANAGE_ENTITY_EDIT),
+            run: () => handleSubmit((data) => handleSave(data))(),
+          },
+        }
+      : {}),
+  };
+
   return (
     <>
       <FormProvider {...form}>
         <KibanaPageTemplate data-test-subj="agentBuilderToolFormPage">
-          <KibanaPageTemplate.Header
-            pageTitle={
-              <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-                <EuiFlexItem grow={false}>
-                  {[ToolFormMode.View, ToolFormMode.Edit].includes(mode)
-                    ? tool?.id
-                    : labels.tools.newToolTitle}
-                </EuiFlexItem>
-                {tool?.readonly && (
-                  <EuiFlexItem grow={false}>
-                    <EuiBadge
-                      color="hollow"
-                      iconType="lock"
-                      data-test-subj="agentBuilderToolReadOnlyBadge"
-                    >
-                      {labels.tools.readOnly}
-                    </EuiBadge>
-                  </EuiFlexItem>
-                )}
-              </EuiFlexGroup>
-            }
-            description={
-              mode === ToolFormMode.Create ? (
-                <FormattedMessage
-                  id="xpack.agentBuilder.tools.createToolDescription"
-                  defaultMessage="Give your new tool a unique ID and a clear description, so both humans and LLMs can understand its purpose. Add labels for organization, and write the index pattern or ES|QL query that powers its functionality. {learnMoreLink}"
-                  values={{
-                    learnMoreLink: (
-                      <EuiLink
-                        href={docLinksService.agentBuilderTools}
-                        target="_blank"
-                        aria-label={i18n.translate(
-                          'xpack.agentBuilder.tools.createToolDocumentationAriaLabel',
-                          {
-                            defaultMessage: 'Learn more about creating tools in the documentation',
-                          }
-                        )}
-                        {...getEbtProps({
-                          element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                          action: AGENT_BUILDER_UI_EBT.action.globalManagement.LEARN_MORE_DOCS,
-                          detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
-                        })}
-                      >
-                        {i18n.translate('xpack.agentBuilder.tools.createToolDocumentation', {
-                          defaultMessage: 'Learn more',
-                        })}
-                      </EuiLink>
-                    ),
-                  }}
-                />
-              ) : undefined
-            }
-            rightSideItems={[
-              ...(mode !== ToolFormMode.View
-                ? [renderSaveButton({ size: 'm', testSubj: 'toolFormSaveButton' })]
-                : []),
-              renderTestButton({ size: 'm', testSubj: 'toolFormTestButton' }),
-              ...(mode === ToolFormMode.Edit ? [<ToolEditContextMenu />] : []),
-            ]}
-            rightSideGroupProps={{ gutterSize: 's' }}
-            css={css`
-              background-color: ${euiTheme.colors.backgroundBasePlain};
-              border-block-end: none;
-            `}
-          />
+          {isLoading ? (
+            <AppHeaderLoading back={back} />
+          ) : (
+            <AppHeader
+              title={
+                isViewMode || mode === ToolFormMode.Edit
+                  ? tool?.id ?? ''
+                  : labels.tools.newToolTitle
+              }
+              {...{ back, description, badges, menu }}
+            />
+          )}
           <KibanaPageTemplate.Section>
             {isLoading ? (
               <EuiFlexGroup justifyContent="center" alignItems="center">
                 <EuiLoadingSpinner size="xxl" />
               </EuiFlexGroup>
+            ) : isViewMode ? (
+              <ToolForm mode={ToolFormMode.View} formId={toolFormId} />
             ) : (
-              <>
-                {isViewMode ? (
-                  <ToolForm mode={ToolFormMode.View} formId={toolFormId} />
-                ) : (
-                  <ToolForm mode={mode} formId={toolFormId} saveTool={handleSave} />
-                )}
-                <EuiSpacer
-                  css={css`
-                    height: ${!isMobile || isViewMode ? euiTheme.size.xxxxl : '144px'};
-                  `}
-                />
-              </>
+              <ToolForm mode={mode} formId={toolFormId} saveTool={handleSave} />
             )}
           </KibanaPageTemplate.Section>
           <KibanaPageTemplate.BottomBar
@@ -412,8 +427,7 @@ export const Tool: React.FC<ToolProps> = ({ mode, tool, isLoading, isSubmitting,
             `}
             paddingSize="m"
             restrictWidth={false}
-            position="fixed"
-            usePortal
+            position="sticky"
           >
             <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" css={pushFlyoutPaddingStyles}>
               {mode !== ToolFormMode.View && (

@@ -14,6 +14,7 @@ import {
   ConversationAccessControlRole,
   ConversationActivityEventType,
   EventActorType,
+  TimelineEventType,
   type ConversationEvent,
 } from '@kbn/agent-builder-common';
 import { EventSentence } from './event_sentence';
@@ -45,6 +46,51 @@ const renderSentence = (event: ConversationEvent) => {
     </IntlProvider>
   );
 };
+
+describe('EventSentence app navigation', () => {
+  const navigationEvent: ConversationEvent = {
+    id: 'event-2',
+    type: TimelineEventType.executionStep,
+    created_at: '2026-06-01T10:00:00Z',
+    actor: { type: EventActorType.agent, id: 'elastic-ai-agent' },
+    execution_id: 'x1',
+    data: {
+      sequence: 0,
+      step: {
+        type: 'tool_call',
+        tool_call_id: 'c1',
+        tool_id: 'navigate_to',
+        params: { app_id: 'discover' },
+        results: [{ type: 'other', data: {} }],
+      },
+    },
+  } as ConversationEvent;
+
+  const renderNavigation = (appName?: string) => {
+    const [activity] = toActivityItems([navigationEvent]);
+    return render(
+      <IntlProvider locale="en">
+        <EuiThemeProvider>
+          <EventSentence
+            event={activity}
+            actor="Alex Kim (via Elastic AI Agent)"
+            appName={appName}
+          />
+        </EuiThemeProvider>
+      </IntlProvider>
+    );
+  };
+
+  it('names the app the agent opened', () => {
+    expect(renderNavigation('Discover').container).toHaveTextContent(
+      'Alex Kim (via Elastic AI Agent) opened Discover'
+    );
+  });
+
+  it('falls back to the app id', () => {
+    expect(renderNavigation().container).toHaveTextContent('opened discover');
+  });
+});
 
 describe('EventSentence user count', () => {
   it.each([

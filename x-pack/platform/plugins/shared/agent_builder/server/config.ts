@@ -45,10 +45,19 @@ export const configSchema = schema.object({
       register: schema.boolean({ defaultValue: false }),
     })
   ),
+  /** Experimental: opens Agent Builder as the secondary app, alongside the primary app. */
+  secondaryApp: schema.maybe(
+    schema.object({
+      enabled: schema.boolean({ defaultValue: false }),
+    })
+  ),
 });
 
 export type AgentBuilderConfig = TypeOf<typeof configSchema>;
 
 export const config: PluginConfigDescriptor<AgentBuilderConfig> = {
   schema: configSchema,
+  exposeToBrowser: {
+    secondaryApp: true,
+  },
 };

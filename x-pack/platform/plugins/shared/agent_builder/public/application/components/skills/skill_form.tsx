@@ -7,8 +7,6 @@
 
 import type { IconType } from '@elastic/eui';
 import {
-  EuiBadge,
-  EuiButton,
   EuiComboBox,
   EuiFieldText,
   EuiFlexGroup,
@@ -23,13 +21,18 @@ import {
   EuiText,
   EuiTextArea,
   EuiTitle,
-  useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { PublicSkillDefinition } from '@kbn/agent-builder-common';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
-import { getEbtProps } from '@kbn/ebt-click';
+import {
+  AppHeader,
+  AppHeaderLoading,
+  type AppHeaderBack,
+  type AppHeaderBadge,
+  type AppHeaderMenu,
+} from '@kbn/app-header';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { useUnsavedChangesPrompt } from '@kbn/unsaved-changes-prompt';
 import { defer } from 'lodash';
@@ -116,7 +119,6 @@ export const SkillForm: React.FC<SkillFormProps> = ({
   isSubmitting,
   onSave,
 }) => {
-  const { euiTheme } = useEuiTheme();
   const {
     services: {
       http,
@@ -125,7 +127,7 @@ export const SkillForm: React.FC<SkillFormProps> = ({
       appParams: { history },
     },
   } = useKibana();
-  const { navigateToAgentBuilderUrl } = useNavigation();
+  const { navigateToAgentBuilderUrl, createAgentBuilderUrl } = useNavigation();
   const { tools } = useTools();
   const form = useSkillForm();
   const {
@@ -211,55 +213,47 @@ export const SkillForm: React.FC<SkillFormProps> = ({
     return skill?.name ?? '';
   }, [mode, skill]);
 
+  const back: AppHeaderBack = {
+    href: createAgentBuilderUrl(appPaths.skills.list),
+    label: labels.skills.title,
+  };
+
+  const badges: AppHeaderBadge[] | undefined = skill?.readonly
+    ? [
+        {
+          label: labels.skills.readOnly,
+          color: 'hollow',
+          'data-test-subj': 'agentBuilderSkillReadOnlyBadge',
+        },
+      ]
+    : undefined;
+
+  const menu: AppHeaderMenu | undefined = !isViewMode
+    ? {
+        primaryActionItem: {
+          id: 'save',
+          label: labels.skills.saveButtonLabel,
+          iconType: 'save',
+          run: () => handleSubmit(onSubmit)(),
+          disableButton: hasErrors || isSubmitting || (!isCreateMode && !isDirty),
+          isLoading: isSubmitting,
+          testId: 'agentBuilderSkillFormSaveButton',
+          ebt: {
+            action: AGENT_BUILDER_UI_EBT.action.globalManagement.MANAGE_ENTITY_EDIT,
+            detail: AGENT_BUILDER_UI_EBT.entity.SKILL,
+          },
+        },
+      }
+    : undefined;
+
   return (
     <FormProvider {...form}>
-      <KibanaPageTemplate bottomBorder={false} data-test-subj="agentBuilderSkillFormPage">
-        <KibanaPageTemplate.Header
-          pageTitle={
-            <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-              <EuiFlexItem grow={false}>{pageTitle}</EuiFlexItem>
-              {skill?.readonly && (
-                <EuiFlexItem grow={false}>
-                  <EuiBadge
-                    color="hollow"
-                    iconType="lock"
-                    data-test-subj="agentBuilderSkillReadOnlyBadge"
-                  >
-                    {labels.skills.readOnly}
-                  </EuiBadge>
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
-          }
-          rightSideItems={
-            !isViewMode
-              ? [
-                  <EuiButton
-                    key="save"
-                    size="m"
-                    fill
-                    iconType="save"
-                    onClick={handleSubmit(onSubmit)}
-                    disabled={hasErrors || isSubmitting || (!isCreateMode && !isDirty)}
-                    isLoading={isSubmitting}
-                    data-test-subj="agentBuilderSkillFormSaveButton"
-                    {...getEbtProps({
-                      element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                      action: AGENT_BUILDER_UI_EBT.action.globalManagement.MANAGE_ENTITY_EDIT,
-                      detail: AGENT_BUILDER_UI_EBT.entity.SKILL,
-                    })}
-                  >
-                    {labels.skills.saveButtonLabel}
-                  </EuiButton>,
-                ]
-              : []
-          }
-          rightSideGroupProps={{ gutterSize: 's' }}
-          css={css`
-            background-color: ${euiTheme.colors.backgroundBasePlain};
-            border-block-end: none;
-          `}
-        />
+      <KibanaPageTemplate data-test-subj="agentBuilderSkillFormPage">
+        {isLoading ? (
+          <AppHeaderLoading {...{ back }} menu={{ buttonCount: 0, hasPrimary: !isViewMode }} />
+        ) : (
+          <AppHeader title={pageTitle} {...{ back, badges, menu }} />
+        )}
         <KibanaPageTemplate.Section>
           {isLoading ? (
             <EuiFlexGroup justifyContent="center" alignItems="center">

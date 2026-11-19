@@ -203,6 +203,7 @@ export default function ({ getService }: PluginFunctionalProviderContext) {
         'xpack.actions.email.domain_allowlist (array?)',
         'xpack.actions.email.services.enabled (array?)',
         'xpack.actions.webhook.ssl.pfx.enabled (boolean?)',
+        'xpack.agentBuilder.secondaryApp.enabled (boolean?)',
         'xpack.apm.serviceMapEnabled (boolean?)',
         'xpack.apm.ui.enabled (boolean?)',
         'xpack.apm.ui.maxTraceItems (number?)',

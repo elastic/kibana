@@ -5,102 +5,124 @@
  * 2.0.
  */
 
-import { EuiButton, EuiText, EuiLink, useEuiTheme, EuiButtonEmpty } from '@elastic/eui';
-import { css } from '@emotion/react';
-import { ToolType, AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
-import { getEbtProps } from '@kbn/ebt-click';
+import { copyToClipboard } from '@elastic/eui';
+import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
+import { ToolType, AGENT_BUILDER_UI_EBT, MCP_SERVER_PATH } from '@kbn/agent-builder-common';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
-import { FormattedMessage } from '@kbn/i18n-react';
 import { useAgentBuilderServices } from '../../hooks/use_agent_builder_service';
 import { useToolsActions } from '../../context/tools_provider';
 import { useNavigation } from '../../hooks/use_navigation';
+import { useIsUIAMEnabled } from '../../hooks/use_is_uiam_enabled';
+import { useKibanaUrl } from '../../hooks/use_kibana_url';
+import { useToasts } from '../../hooks/use_toasts';
 import { appPaths } from '../../utils/app_paths';
 import { labels } from '../../utils/i18n';
 import { AgentBuilderToolsTable } from './table/tools_table';
-import { McpConnectionButton } from './mcp_server/mcp_connection_button';
 import { useUiPrivileges } from '../../hooks/use_ui_privileges';
 
 const manageAgentsLabel = i18n.translate('xpack.agentBuilder.tools.manageAgentsLabel', {
   defaultMessage: 'Manage agents',
 });
 
+const toolsDescription = i18n.translate('xpack.agentBuilder.tools.toolsPageDescription', {
+  defaultMessage:
+    'Tools are modular, reusable Elasticsearch operations. Agents use them to search, retrieve, and analyze your data. Use our built-in tools for common operations, and create your own for custom use cases.',
+});
+
+const mcpServerUrlCopiedToast = i18n.translate('xpack.agentBuilder.tools.mcpServerUrlCopiedToast', {
+  defaultMessage: 'MCP Server URL copied',
+});
+
+const ebt = (action: string) => ({ action, detail: AGENT_BUILDER_UI_EBT.entity.TOOL });
+
 export const AgentBuilderTools = () => {
-  const { euiTheme } = useEuiTheme();
   const { createTool } = useToolsActions();
   const { createAgentBuilderUrl } = useNavigation();
   const { docLinksService } = useAgentBuilderServices();
-
+  const { kibanaUrl } = useKibanaUrl();
+  const isUIAMEnabled = useIsUIAMEnabled();
+  const { addSuccessToast } = useToasts();
   const { manageTools } = useUiPrivileges();
+  const { globalManagement } = AGENT_BUILDER_UI_EBT.action;
+
+  const menu: AppHeaderMenu = {
+    items: [
+      {
+        id: 'manageAgents',
+        label: manageAgentsLabel,
+        iconType: 'productAgent',
+        href: createAgentBuilderUrl(appPaths.agents.list),
+        ebt: ebt(globalManagement.MANAGE_AGENTS_LINK),
+      },
+      {
+        id: 'manageMcp',
+        label: labels.tools.mcpServerConnectionButton,
+        iconType: 'plugs',
+        testId: 'agentBuilderManageMcpButton',
+        ebt: ebt(globalManagement.MANAGE_MCP),
+        items: [
+          {
+            id: 'copyMcpServerUrl',
+            label: labels.tools.copyMcpServerUrlButton,
+            iconType: 'copy',
+            ebt: ebt(globalManagement.COPY_MCP_URL),
+            run: () => {
+              copyToClipboard(`${kibanaUrl}${MCP_SERVER_PATH}`);
+              addSuccessToast({ title: mcpServerUrlCopiedToast });
+            },
+          },
+          {
+            id: 'bulkImportMcpTools',
+            label: labels.tools.bulkImportMcpToolsButton,
+            iconType: 'plus',
+            href: createAgentBuilderUrl(appPaths.tools.bulkImportMcp),
+            testId: 'agentBuilderBulkImportMcpMenuItem',
+            ebt: ebt(globalManagement.BULK_IMPORT_MCP),
+          },
+          ...(isUIAMEnabled
+            ? [
+                {
+                  id: 'manageMcpClients',
+                  label: labels.tools.manageMcpClientsButton,
+                  iconType: 'gear',
+                  href: createAgentBuilderUrl(appPaths.manage.mcpClients),
+                  testId: 'agentBuilderManageMcpClientsMenuItem',
+                  ebt: ebt(globalManagement.MANAGE_MCP_CLIENTS),
+                },
+              ]
+            : []),
+          {
+            id: 'mcpServerDocumentation',
+            label: labels.tools.aboutMcpServerDocumentationButton,
+            iconType: 'documentation',
+            href: docLinksService.mcpServer,
+            target: '_blank',
+            ebt: ebt(globalManagement.MCP_DOCS),
+          },
+        ],
+      },
+    ],
+    ...(manageTools
+      ? {
+          primaryActionItem: {
+            id: 'newTool',
+            label: labels.tools.newToolButton,
+            iconType: 'plus',
+            ebt: ebt(globalManagement.NEW_TOOL),
+            run: () => createTool(ToolType.esql),
+          },
+        }
+      : {}),
+  };
 
   return (
     <KibanaPageTemplate data-test-subj="agentBuilderToolsPage">
-      <KibanaPageTemplate.Header
-        pageTitle={labels.tools.libraryTitle}
-        description={
-          <FormattedMessage
-            id="xpack.agentBuilder.tools.toolsDescription"
-            defaultMessage="Tools are modular, reusable Elasticsearch operations. Agents use them to search, retrieve, and analyze your data. Use our built-in tools for common operations, and create your own for custom use cases. {learnMoreLink}"
-            values={{
-              learnMoreLink: (
-                <EuiLink
-                  href={docLinksService.agentBuilderTools}
-                  target="_blank"
-                  aria-label={i18n.translate(
-                    'xpack.agentBuilder.tools.toolsDocumentationAriaLabel',
-                    {
-                      defaultMessage: 'Learn more about tools in the documentation',
-                    }
-                  )}
-                  {...getEbtProps({
-                    element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                    action: AGENT_BUILDER_UI_EBT.action.globalManagement.LEARN_MORE_DOCS,
-                    detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
-                  })}
-                >
-                  {i18n.translate('xpack.agentBuilder.tools.toolsDocumentation', {
-                    defaultMessage: 'Learn more',
-                  })}
-                </EuiLink>
-              ),
-            }}
-          />
-        }
-        css={css`
-          background-color: ${euiTheme.colors.backgroundBasePlain};
-          border-block-end: none;
-        `}
-        rightSideItems={[
-          manageTools && (
-            <EuiButton
-              key="new-esql-tool-button"
-              fill
-              iconType="plus"
-              onClick={() => createTool(ToolType.esql)}
-              {...getEbtProps({
-                element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                action: AGENT_BUILDER_UI_EBT.action.globalManagement.NEW_TOOL,
-                detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
-              })}
-            >
-              <EuiText size="s">{labels.tools.newToolButton}</EuiText>
-            </EuiButton>
-          ),
-          <EuiButtonEmpty
-            key="agents-button"
-            href={createAgentBuilderUrl(appPaths.agents.list)}
-            aria-label={manageAgentsLabel}
-            {...getEbtProps({
-              element: AGENT_BUILDER_UI_EBT.element.pageContent,
-              action: AGENT_BUILDER_UI_EBT.action.globalManagement.MANAGE_AGENTS_LINK,
-              detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
-            })}
-          >
-            <EuiText size="s">{manageAgentsLabel}</EuiText>
-          </EuiButtonEmpty>,
-          <McpConnectionButton key="mcp-server-connection-button" />,
-        ]}
+      <AppHeader
+        title={labels.tools.libraryTitle}
+        description={{ text: toolsDescription, learnMoreUrl: docLinksService.agentBuilderTools }}
+        menu={menu}
       />
       <KibanaPageTemplate.Section>
         <AgentBuilderToolsTable />

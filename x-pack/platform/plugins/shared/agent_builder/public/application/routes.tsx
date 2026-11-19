@@ -17,6 +17,7 @@ import { LegacyConversationRedirect } from './components/redirects/legacy_conver
 import { AgentRouteGuard } from './components/redirects/agent_route_guard';
 import { getEnabledRoutes, getViewIdForPathname } from './route_config';
 import { useRouteAccessConfig } from './hooks/use_route_access_config';
+import { useSecondarySlot } from '../secondary/secondary_slot_context';
 import { useKibana } from './hooks/use_kibana';
 
 export const AgentBuilderRoutes: React.FC<{}> = () => {
@@ -33,7 +34,11 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
     [pathname, enabledRoutes]
   );
 
-  useExecutionContext(executionContext, { type: 'application', page: viewId });
+  const isSecondary = useSecondarySlot() !== undefined;
+  useExecutionContext(isSecondary ? undefined : executionContext, {
+    type: 'application',
+    page: viewId,
+  });
 
   return (
     <AppLayout>

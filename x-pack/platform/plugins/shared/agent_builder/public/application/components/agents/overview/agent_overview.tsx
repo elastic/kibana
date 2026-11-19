@@ -8,6 +8,7 @@
 import React, { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
+  EuiBadge,
   EuiFlexGroup,
   EuiHorizontalRule,
   EuiLoadingSpinner,
@@ -15,6 +16,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { AppHeaderLoading } from '@kbn/app-header';
 import { defaultAgentToolIds } from '@kbn/agent-builder-common';
 import { useAgentBuilderAgentById } from '../../../hooks/agents/use_agent_by_id';
 import { useCanUpdateAgent } from '../../../hooks/agents/use_can_update_agent';
@@ -26,8 +28,10 @@ import { useExperimentalFeatures } from '../../../hooks/use_experimental_feature
 import { useKibana } from '../../../hooks/use_kibana';
 import { useNavigation } from '../../../hooks/use_navigation';
 import { appPaths } from '../../../utils/app_paths';
+import { labels } from '../../../utils/i18n';
 import { isWorkflowsUiEnabled } from '../../../utils/is_workflows_ui_enabled';
-import { AgentHeader } from './agent_header';
+import { AgentDescription } from './agent_description';
+import { AgentOverviewAppHeader } from './agent_overview_app_header';
 import { CapabilitiesSection } from './capabilities_section';
 import { EditDetailsFlyout } from './edit_details_flyout';
 import { SettingsSection } from './settings_section';
@@ -96,16 +100,19 @@ export const AgentOverview: React.FC = () => {
 
   if (isLoading || !agent) {
     return (
-      <EuiFlexGroup
-        alignItems="center"
-        justifyContent="center"
-        css={css`
-          padding: ${euiTheme.size.xxl};
-          height: 100%;
-        `}
-      >
-        <EuiLoadingSpinner size="xl" />
-      </EuiFlexGroup>
+      <PageWrapper>
+        <AppHeaderLoading menu={{ buttonCount: 2, hasPrimary: false }} />
+        <EuiFlexGroup
+          alignItems="center"
+          justifyContent="center"
+          css={css`
+            padding: ${euiTheme.size.xxl};
+            height: 100%;
+          `}
+        >
+          <EuiLoadingSpinner size="xl" />
+        </EuiFlexGroup>
+      </PageWrapper>
     );
   }
 
@@ -117,15 +124,39 @@ export const AgentOverview: React.FC = () => {
 
   return (
     <PageWrapper>
+      <AgentOverviewAppHeader
+        agent={agent}
+        docsUrl={docLinksService.agentBuilderAgents}
+        canEditAgent={canEditAgent}
+        onEditDetails={() => setIsEditFlyoutOpen(true)}
+        canManageAccess={canUpdateAgentAccess}
+        onManageAccess={() => setIsAccessFlyoutOpen(true)}
+      />
       <div css={containerStyles} data-test-subj="agentOverviewPage">
-        <AgentHeader
-          agent={agent}
-          docsUrl={docLinksService.agentBuilderAgents}
-          canEditAgent={canEditAgent}
-          onEditDetails={() => setIsEditFlyoutOpen(true)}
-          canManageAccess={canUpdateAgentAccess}
-          onManageAccess={() => setIsAccessFlyoutOpen(true)}
-        />
+        <AgentDescription description={agent.description} />
+
+        {agent.labels && agent.labels.length > 0 && (
+          <>
+            <EuiSpacer size="s" />
+            <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+              {agent.labels.map((label) => (
+                <EuiBadge key={label} color="hollow">
+                  {label}
+                </EuiBadge>
+              ))}
+            </EuiFlexGroup>
+          </>
+        )}
+        {agent.service_account_id && (
+          <>
+            <EuiSpacer size="s" />
+            <div>
+              <EuiBadge color="hollow" iconType="user" data-test-subj="agentOverviewRunsAsBadge">
+                {labels.executionIdentity.runsAsBadge(agent.service_account_id)}
+              </EuiBadge>
+            </div>
+          </>
+        )}
 
         <EuiSpacer size="l" />
         <EuiHorizontalRule margin="none" />

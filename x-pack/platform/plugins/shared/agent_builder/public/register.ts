@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { AppDeepLink, AppMountParameters } from '@kbn/core-application-browser';
+import type {
+  AppDeepLink,
+  AppMountParameters,
+  AppSecondaryMountParameters,
+} from '@kbn/core-application-browser';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core-application-common';
 import type { CoreSetup } from '@kbn/core-lifecycle-browser';
 import type { AnalyticsServiceSetup, AppUpdater } from '@kbn/core/public';
@@ -20,6 +24,7 @@ import {
 } from '../common/features';
 import type { AgentBuilderInternalService } from './services';
 import type { AgentBuilderStartDependencies } from './types';
+import type { SecondaryChat } from './secondary/secondary_chat';
 
 type AgentBuilderDeepLinkSource = AppDeepLink & { readonly isExperimental?: boolean };
 
@@ -64,10 +69,13 @@ export const registerApp = ({
   core,
   getServices,
   appUpdater$,
+  secondaryChat,
 }: {
   core: CoreSetup<AgentBuilderStartDependencies>;
   getServices: () => AgentBuilderInternalService;
   appUpdater$: BehaviorSubject<AppUpdater>;
+  /** Lets Agent Builder open in the secondary slot, receiving chat API calls through it. */
+  secondaryChat?: SecondaryChat;
 }) => {
   core.application.register({
     id: AGENTBUILDER_APP_ID,
@@ -96,6 +104,21 @@ export const registerApp = ({
         plugins: startDependencies,
       });
     },
+    ...(secondaryChat && {
+      secondary: {
+        async mount(params: AppSecondaryMountParameters) {
+          const { mountSecondary } = await import('./secondary/mount_secondary');
+          const [coreStart, startDependencies] = await core.getStartServices();
+          return mountSecondary({
+            coreStart,
+            plugins: startDependencies,
+            services: getServices(),
+            params,
+            chat: secondaryChat,
+          });
+        },
+      },
+    }),
   });
 };
 

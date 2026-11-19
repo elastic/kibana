@@ -11,6 +11,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { EuiProvider } from '@elastic/eui';
+import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { AgentConnectors } from './agent_connectors';
 
 jest.mock('../../../hooks/use_kibana', () => ({
@@ -42,7 +43,6 @@ jest.mock('../common/page_wrapper', () => ({
 jest.mock('../common/styles', () => ({
   useListDetailPageStyles: () => ({
     loadingSpinner: {},
-    header: {},
     body: {},
     searchColumn: {},
     searchInputWrapper: {},
@@ -90,7 +90,9 @@ const renderComponent = () =>
   render(
     <EuiProvider>
       <IntlProvider locale="en">
-        <AgentConnectors agentId="agent-1" />
+        <MockAppHeaderProvider>
+          <AgentConnectors agentId="agent-1" />
+        </MockAppHeaderProvider>
       </IntlProvider>
     </EuiProvider>
   );
@@ -134,7 +136,7 @@ describe('AgentConnectors', () => {
 
     renderComponent();
 
-    await user.click(screen.getByTestId('agentBuilderAddConnectorButton'));
+    await user.click(await screen.findByTestId('agentBuilderAddConnectorButton'));
     await user.click(screen.getByText('Create new connector'));
 
     expect(openCreateFlyout).toHaveBeenCalledTimes(1);

@@ -11,6 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { AGENTBUILDER_APP_ID } from '../../../common/features';
 import { useKibana } from './use_kibana';
 import { appPaths } from '../utils/app_paths';
+import { useSecondarySlot } from '../../secondary/secondary_slot_context';
 
 interface AgentBuilderBreadcrumb {
   text: string;
@@ -61,12 +62,15 @@ export const useBreadcrumb = (breadcrumbs: AgentBuilderBreadcrumb[]) => {
     return isRootBreadcrumb ? additionalCrumbs : [...baseCrumbs, ...additionalCrumbs];
   }, [additionalCrumbs, baseCrumbs, breadcrumbs]);
 
+  const isSecondary = useSecondarySlot() !== undefined;
+
   useEffect(() => {
+    if (isSecondary) return;
     chrome.setBreadcrumbs(chromeBreadcrumbs, {
       project: { value: chromeBreadcrumbs, absolute: true },
     });
     return () => {
       chrome.setBreadcrumbs([]);
     };
-  }, [chrome, chromeBreadcrumbs]);
+  }, [chrome, chromeBreadcrumbs, isSecondary]);
 };

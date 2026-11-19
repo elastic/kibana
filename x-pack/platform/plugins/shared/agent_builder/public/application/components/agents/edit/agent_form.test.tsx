@@ -11,6 +11,8 @@ import { render, screen } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { AgentAccessControlMode } from '@kbn/agent-builder-common';
+import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
+import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { AgentForm } from './agent_form';
 import type { AgentEditState } from '../../../hooks/agents/use_agent_edit';
 
@@ -65,6 +67,7 @@ jest.mock('../../../hooks/use_kibana', () => ({
 jest.mock('../../../hooks/use_navigation', () => ({
   useNavigation: () => ({
     navigateToAgentBuilderUrl: jest.fn(),
+    createAgentBuilderUrl: (path: string) => `/app/agent_builder${path}`,
   }),
 }));
 
@@ -99,7 +102,9 @@ const renderWithIntl = (ui: React.ReactElement) => {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <IntlProvider locale="en">{ui}</IntlProvider>
+      <IntlProvider locale="en">
+        <MockAppHeaderProvider>{ui}</MockAppHeaderProvider>
+      </IntlProvider>
     </QueryClientProvider>
   );
 };
@@ -122,6 +127,33 @@ describe('AgentForm', () => {
         };
       }
     );
+  });
+
+  it('renders the agent name as the header title with a back link to the agents list', () => {
+    (useAgentEdit as jest.Mock).mockReturnValue({
+      state: editModeState,
+      isLoading: false,
+      isSubmitting: false,
+      submit: mockSubmit,
+      tools: [],
+      skills: [],
+      plugins: [],
+      error: undefined,
+    });
+
+    renderWithIntl(<AgentForm editingAgentId="test-agent-id" onDelete={jest.fn()} />);
+
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('Test Agent');
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.back)).toHaveAttribute(
+      'href',
+      '/app/agent_builder/manage/agents'
+    );
+  });
+
+  it('renders the new agent title in create mode', () => {
+    renderWithIntl(<AgentForm />);
+
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('New Agent');
   });
 
   it('displays owner name in edit mode when agent has created_by with username', () => {

@@ -136,6 +136,8 @@ export interface AgentSelectorDropdownProps {
   anchorPosition?: EuiPopoverProps['anchorPosition'];
   /** Shown in the trigger button when selectedAgent is undefined (e.g. deleted agent) */
   fallbackLabel?: string;
+  /** Renders the trigger as a menu row instead of a title. */
+  compact?: boolean;
 }
 
 export const AgentSelectorDropdown: React.FC<AgentSelectorDropdownProps> = ({
@@ -144,6 +146,7 @@ export const AgentSelectorDropdown: React.FC<AgentSelectorDropdownProps> = ({
   onAgentChange,
   anchorPosition = 'downLeft',
   fallbackLabel,
+  compact = false,
 }) => {
   const { euiTheme } = useEuiTheme();
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
@@ -186,13 +189,13 @@ export const AgentSelectorDropdown: React.FC<AgentSelectorDropdownProps> = ({
         action: AGENT_BUILDER_UI_EBT.action.navSidebar.AGENT_SELECTOR_OPEN,
       })}
     >
-      <EuiText size="m" color="inherit">
+      <EuiText size={compact ? 's' : 'm'} color="inherit">
         <strong>
           {
             <EuiTextTruncate
               text={selectedAgent?.name ?? fallbackLabel ?? ''}
               truncation="end"
-              width={180}
+              width={compact ? 160 : 180}
             />
           }
         </strong>

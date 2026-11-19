@@ -359,7 +359,7 @@ export class AgentBuilderApp {
   }
 
   async openToolContextMenu() {
-    await this.page.testSubj.click('agentBuilderToolContextMenuButton');
+    await this.page.testSubj.click('app-menu-overflow-button');
   }
 
   async clickToolCloneButton() {
@@ -456,9 +456,7 @@ export class AgentBuilderApp {
       .comboBox('agentSettingsLabelsComboBox')
       .setCustomSelectedOptions(agent.labels);
     await this.page.testSubj.click('agentFormSaveButton');
-    await this.page.testSubj
-      .locator('agentBuilderAgentsListPageTitle')
-      .waitFor({ state: 'visible' });
+    await this.page.testSubj.locator('agentBuilderAgentsListContent').waitFor({ state: 'visible' });
   }
 
   agentsListSearch() {
@@ -601,7 +599,7 @@ export class AgentBuilderApp {
   }
 
   async getAgentFormPageTitle() {
-    return this.page.testSubj.locator('agentFormPageTitle').innerText();
+    return this.page.testSubj.locator('appHeaderTitle').innerText();
   }
 
   getAgentIdInput() {
@@ -628,7 +626,7 @@ export class AgentBuilderApp {
       click: async () => {
         await this.page.testSubj.click(saveButtonSelector);
         await this.page.testSubj
-          .locator('agentBuilderAgentsListPageTitle')
+          .locator('agentBuilderAgentsListContent')
           .waitFor({ state: 'visible' });
       },
     };

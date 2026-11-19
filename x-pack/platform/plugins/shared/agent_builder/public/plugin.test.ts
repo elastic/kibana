@@ -123,6 +123,7 @@ const createMockInitializerContext = (): PluginInitializerContext<ConfigSchema> 
       })),
     },
     env: { packageInfo: { buildFlavor: 'traditional' } },
+    config: { get: jest.fn(() => ({})) },
   } as unknown as PluginInitializerContext<ConfigSchema>);
 
 const createMockSidebarApp = () => {

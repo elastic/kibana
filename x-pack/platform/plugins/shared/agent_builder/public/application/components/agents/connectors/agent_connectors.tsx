@@ -6,15 +6,18 @@
  */
 
 import {
-  EuiBetaBadge,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
-  EuiSpacer,
   EuiText,
-  EuiTitle,
 } from '@elastic/eui';
+import {
+  AppHeader,
+  AppHeaderLoading,
+  type AppHeaderBadge,
+  type AppHeaderMenu,
+} from '@kbn/app-header';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAgentBuilderAgentById } from '../../../hooks/agents/use_agent_by_id';
 import { useCanUpdateAgent } from '../../../hooks/agents/use_can_update_agent';
@@ -25,12 +28,11 @@ import { useHasConnectorsAllPrivileges } from '../../../hooks/use_has_connectors
 import { useFlyoutState } from '../../../hooks/use_flyout_state';
 import { useQueryState } from '../../../hooks/use_query_state';
 import { searchParamNames } from '../../../search_param_names';
-import { connectorsTechPreviewBadgeProps, labels } from '../../../utils/i18n';
+import { labels } from '../../../utils/i18n';
 import { useNavigation } from '../../../hooks/use_navigation';
 import { appPaths } from '../../../utils/app_paths';
 import { PageWrapper } from '../common/page_wrapper';
 import { useListDetailPageStyles } from '../common/styles';
-import { AddConnectorMenu } from './add_connector_menu';
 import { ActiveConnectorRow } from './active_connector_row';
 import { ConnectorDetailPanel } from './connector_detail_panel';
 import { ConnectorLibraryPanel } from './connector_library_panel';
@@ -128,9 +130,12 @@ export const AgentConnectors = ({ agentId }: AgentConnectorsProps) => {
 
   if (isLoading) {
     return (
-      <EuiFlexGroup alignItems="center" justifyContent="center" css={styles.loadingSpinner}>
-        <EuiLoadingSpinner size="xl" />
-      </EuiFlexGroup>
+      <PageWrapper>
+        <AppHeaderLoading menu={{ buttonCount: 1, hasPrimary: true }} />
+        <EuiFlexGroup alignItems="center" justifyContent="center" css={styles.loadingSpinner}>
+          <EuiLoadingSpinner size="xl" />
+        </EuiFlexGroup>
+      </PageWrapper>
     );
   }
 
@@ -138,57 +143,71 @@ export const AgentConnectors = ({ agentId }: AgentConnectorsProps) => {
     return null;
   }
 
+  const badges: AppHeaderBadge[] = [
+    {
+      label: labels.connectors.techPreviewBadgeLabel,
+      tooltip: labels.connectors.techPreviewBadgeDescription,
+      'data-test-subj': 'agentConnectorsTechPreviewBadge',
+    },
+  ];
+
+  const menu: AppHeaderMenu = {
+    items: [
+      {
+        id: 'manageAllConnectors',
+        label: labels.connectors.manageAllLink,
+        iconType: 'gear',
+        href: createAgentBuilderUrl(appPaths.manage.connectors),
+        testId: 'agentConnectorsManageAllButton',
+      },
+    ],
+    ...(hasAllPrivileges && canEditAgent
+      ? {
+          primaryActionItem: {
+            id: 'addConnector',
+            label: labels.connectors.addConnectorButton,
+            iconType: 'plusCircle',
+            testId: 'agentBuilderAddConnectorButton',
+            items: [
+              {
+                id: 'fromLibrary',
+                label: labels.connectors.fromLibraryMenuItem,
+                iconType: 'download',
+                testId: 'agentConnectorsAddFromLibraryMenuItem',
+                run: openLibrary,
+              },
+              {
+                id: 'createNew',
+                label: labels.connectors.createNewMenuItem,
+                iconType: 'plusCircle',
+                testId: 'agentConnectorsCreateNewMenuItem',
+                run: openCreateFlyout,
+              },
+            ],
+          },
+        }
+      : {}),
+  };
+
   return (
     <PageWrapper>
       {showCustomizeEmptyState ? (
-        <ConnectorsCustomizeEmptyState
-          canEditAgent={canEditAgent}
-          hasAllPrivileges={hasAllPrivileges}
-          onAddFromLibrary={openLibrary}
-          onCreateNew={openCreateFlyout}
-        />
+        <>
+          <AppHeader title={labels.connectors.title} />
+          <ConnectorsCustomizeEmptyState
+            canEditAgent={canEditAgent}
+            hasAllPrivileges={hasAllPrivileges}
+            onAddFromLibrary={openLibrary}
+            onCreateNew={openCreateFlyout}
+          />
+        </>
       ) : (
         <>
-          <div css={styles.header}>
-            <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <EuiTitle size="l">
-                      <h1>{labels.connectors.title}</h1>
-                    </EuiTitle>
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <EuiBetaBadge {...connectorsTechPreviewBadgeProps} />
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <EuiText size="s">
-                      <a href={createAgentBuilderUrl(appPaths.manage.connectors)}>
-                        {labels.connectors.manageAllLink}
-                      </a>
-                    </EuiText>
-                  </EuiFlexItem>
-                  {hasAllPrivileges && canEditAgent && (
-                    <EuiFlexItem grow={false}>
-                      <AddConnectorMenu
-                        onAddFromLibrary={openLibrary}
-                        onCreateNew={openCreateFlyout}
-                      />
-                    </EuiFlexItem>
-                  )}
-                </EuiFlexGroup>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-
-            <EuiSpacer size="m" />
-            <EuiText size="m" color="default">
-              {labels.connectors.pageDescription}
-            </EuiText>
-          </div>
+          <AppHeader
+            title={labels.connectors.title}
+            description={labels.connectors.pageDescription}
+            {...{ badges, menu }}
+          />
 
           <EuiFlexGroup gutterSize="none" responsive={false} css={styles.body}>
             <EuiFlexItem grow={false} css={styles.searchColumn}>

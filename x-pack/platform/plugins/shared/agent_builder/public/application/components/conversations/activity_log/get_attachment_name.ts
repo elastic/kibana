@@ -5,16 +5,17 @@
  * 2.0.
  */
 
-import { isAttachmentEvent, type ActivityEvent } from '@kbn/agent-builder-common';
+import { isAttachmentEvent } from '@kbn/agent-builder-common';
 import {
   getVersion,
   toAttachment,
   type UnknownAttachment,
   type VersionedAttachment,
 } from '@kbn/agent-builder-common/attachments';
+import type { ListedActivityEvent } from './to_activity_items';
 
 interface GetAttachmentNameParams {
-  event: ActivityEvent;
+  event: ListedActivityEvent;
   attachments?: VersionedAttachment[];
   getLabel: (attachment: UnknownAttachment) => string | undefined;
 }

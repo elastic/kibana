@@ -18,20 +18,25 @@ import {
   ConversationActivityEventType,
   EventActorType,
   TimelineEventType,
-  type ActivityEvent,
   type EventActor,
 } from '@kbn/agent-builder-common';
+import useObservable from 'react-use/lib/useObservable';
 import { useConversation } from '../../../hooks/use_conversation';
+import { useKibana } from '../../../hooks/use_kibana';
 import { useUserProfiles } from '../../../hooks/use_user_profiles';
 import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { ActivityLogRow } from './activity_log_row';
 import { getAttachmentName } from './get_attachment_name';
+import { openAppLocation } from '../../../../secondary/open_app_location';
+import { toConversationPath } from '../../../../secondary/conversation_path';
 import {
   findTriggeringUser,
   getEventParticipants,
   getTemplateDisplayName,
+  getAppNavigation,
   toActivityItems,
+  type ListedActivityEvent,
 } from './to_activity_items';
 
 const emptyTitle = i18n.translate('xpack.agentBuilder.activityLog.emptyTitle', {
@@ -44,6 +49,7 @@ const EVENT_ICONS: Record<string, string> = {
   [ConversationActivityEventType.participantsAdded]: 'users',
   [ConversationActivityEventType.participantsRemoved]: 'users',
   [ConversationActivityEventType.visibilityUpdated]: 'eye',
+  [TimelineEventType.executionStep]: 'popout',
   [TimelineEventType.attachmentAdded]: 'sparkles',
   [TimelineEventType.attachmentUpdated]: 'sparkles',
 };
@@ -51,6 +57,13 @@ const EVENT_ICONS: Record<string, string> = {
 export const ActivityLogContent: React.FC = () => {
   const { conversation } = useConversation();
   const { attachmentsService, conversationTemplatesService } = useAgentBuilderServices();
+  const {
+    services: { application },
+  } = useKibana();
+  const applications = useObservable(application.applications$);
+  const conversationPath =
+    conversation &&
+    toConversationPath({ agentId: conversation.agent_id, conversationId: conversation.id });
 
   const allEvents = conversation?.events;
   const rows = useMemo(
@@ -89,7 +102,7 @@ export const ActivityLogContent: React.FC = () => {
       return profile ? getUserDisplayName(profile.user) : fullName || username || id;
     };
 
-    const actorLabel = ({ actor }: ActivityEvent, triggeringUser?: EventActor): string => {
+    const actorLabel = ({ actor }: ListedActivityEvent, triggeringUser?: EventActor): string => {
       if (actor.type !== EventActorType.agent) return userName(actor);
 
       const agentName = agentNames.get(actor.id) ?? actor.id;
@@ -112,6 +125,8 @@ export const ActivityLogContent: React.FC = () => {
             conversationTemplatesService.getTemplateUIDefinition(templateId)?.name
           )
         : undefined;
+      const navigation = getAppNavigation(event);
+      const appName = navigation ? applications?.get(navigation.appId)?.title : undefined;
 
       return {
         key: event.id,
@@ -120,6 +135,12 @@ export const ActivityLogContent: React.FC = () => {
           <ActivityLogRow
             event={event}
             actorLabel={actorLabel(event, triggeringUser)}
+            appName={appName}
+            onOpen={
+              navigation
+                ? () => openAppLocation(application, navigation, conversationPath)
+                : undefined
+            }
             templateName={templateName}
             attachmentName={getAttachmentName({
               event,
@@ -139,6 +160,9 @@ export const ActivityLogContent: React.FC = () => {
     conversationTemplatesService,
     attachmentsService,
     conversation?.attachments,
+    applications,
+    application,
+    conversationPath,
   ]);
 
   if (isInitialLoading) {

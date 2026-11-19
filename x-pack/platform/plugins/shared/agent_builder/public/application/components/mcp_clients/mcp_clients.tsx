@@ -7,23 +7,15 @@
 
 import React, { useEffect, useMemo } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
+import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
-import type { UseEuiTheme } from '@elastic/eui';
-import { EuiButton, EuiButtonEmpty } from '@elastic/eui';
-import { css } from '@emotion/react';
 import { MANAGEMENT_APP_ID } from '@kbn/management-plugin/public';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
-import { getEbtProps } from '@kbn/ebt-click';
 import { McpClientsTable } from './mcp_clients_table';
 import { labels } from '../../utils/i18n';
 import { useMcpClientsActions } from '../../context/mcp_clients_provider';
 import { useKibana } from '../../hooks/use_kibana';
 import type { LocationState } from '../../hooks/use_navigation';
-
-const headerStyles = ({ euiTheme }: UseEuiTheme) => css`
-  background-color: ${euiTheme.colors.backgroundBasePlain};
-  border-style: none;
-`;
 
 export const AgentBuilderMcpClients = () => {
   const { createMcpClient, viewClientDetails } = useMcpClientsActions();
@@ -51,38 +43,39 @@ export const AgentBuilderMcpClients = () => {
     history.replace({ ...location, state: hasOtherState ? remainingState : undefined });
   }, [location, history, viewClientDetails]);
 
+  const menu: AppHeaderMenu = {
+    items: [
+      {
+        id: 'manageApplicationConnections',
+        label: labels.tools.mcpClients.manageApplicationConnectionsButtonLabel,
+        iconType: 'link',
+        href: applicationConnectionsUrl,
+        testId: 'mcpClientsManageApplicationConnectionsButton',
+        ebt: {
+          action: AGENT_BUILDER_UI_EBT.action.globalManagement.MANAGE_APPLICATION_CONNECTIONS_LINK,
+          detail: AGENT_BUILDER_UI_EBT.entity.MCP_CLIENT,
+        },
+      },
+    ],
+    primaryActionItem: {
+      id: 'addMcpClient',
+      label: labels.tools.mcpClients.addMcpClientButtonLabel,
+      iconType: 'plusCircle',
+      testId: 'mcpClientsAddButton',
+      ebt: {
+        action: AGENT_BUILDER_UI_EBT.action.globalManagement.MCP_CLIENT_CREATE_OPEN,
+        detail: AGENT_BUILDER_UI_EBT.entity.MCP_CLIENT,
+      },
+      run: () => createMcpClient(),
+    },
+  };
+
   return (
     <KibanaPageTemplate data-test-subj="agentBuilderMcpClientsListPage">
-      <KibanaPageTemplate.Header
-        css={headerStyles}
-        pageTitle={labels.tools.mcpClients.title}
+      <AppHeader
+        title={labels.tools.mcpClients.title}
         description={labels.tools.mcpClients.description}
-        rightSideItems={[
-          <EuiButton
-            fill
-            onClick={createMcpClient}
-            data-test-subj="mcpClientsAddButton"
-            {...getEbtProps({
-              element: AGENT_BUILDER_UI_EBT.element.pageContent,
-              action: AGENT_BUILDER_UI_EBT.action.globalManagement.MCP_CLIENT_CREATE_OPEN,
-              detail: AGENT_BUILDER_UI_EBT.entity.MCP_CLIENT,
-            })}
-          >
-            {labels.tools.mcpClients.addMcpClientButtonLabel}
-          </EuiButton>,
-          <EuiButtonEmpty
-            href={applicationConnectionsUrl}
-            data-test-subj="mcpClientsManageApplicationConnectionsButton"
-            {...getEbtProps({
-              element: AGENT_BUILDER_UI_EBT.element.pageContent,
-              action:
-                AGENT_BUILDER_UI_EBT.action.globalManagement.MANAGE_APPLICATION_CONNECTIONS_LINK,
-              detail: AGENT_BUILDER_UI_EBT.entity.MCP_CLIENT,
-            })}
-          >
-            {labels.tools.mcpClients.manageApplicationConnectionsButtonLabel}
-          </EuiButtonEmpty>,
-        ]}
+        menu={menu}
       />
       <KibanaPageTemplate.Section>
         <McpClientsTable />

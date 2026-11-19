@@ -9,7 +9,7 @@ import React, { useCallback, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
 
-import { EuiFlexGroup, EuiPanel } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 
 import { storageKeys } from '../../../storage_keys';
@@ -26,74 +26,77 @@ import { ConversationSidebarView } from './views/conversation_view';
 import { ManageSidebarView } from './views/manage_view';
 import { SidebarHeader } from './shared/sidebar_header';
 
-export const SIDEBAR_WIDTH = 300;
-export const CONDENSED_SIDEBAR_WIDTH = 64;
+const contentStyles = css`
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+`;
 
-interface UnifiedSidebarProps {
-  isCondensed: boolean;
-  onToggleCondensed: () => void;
-}
-
-export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
-  isCondensed,
-  onToggleCondensed,
-}) => {
-  const location = useLocation();
-  const sidebarView = getSidebarViewForRoute(location.pathname);
-  const agentIdFromUrl = getAgentIdFromPath(location.pathname);
+/** Remembers the agent in the URL path as the last used agent. */
+export const usePersistAgentIdFromPath = () => {
+  const { pathname } = useLocation();
+  const agentIdFromUrl = getAgentIdFromPath(pathname);
   const spaceId = useActiveSpaceId();
   const [, setStoredAgentId] = useLocalStorage<string>(storageKeys.getAgentIdKey(spaceId));
   const { isFetched: isAgentsFetched } = useAgentBuilderAgents();
   const validateAgentId = useValidateAgentId();
 
   useEffect(() => {
-    // Only persist agent ID when it's explicitly in the URL path
     if (isAgentsFetched && agentIdFromUrl && validateAgentId(agentIdFromUrl)) {
       setStoredAgentId(agentIdFromUrl);
     }
   }, [isAgentsFetched, agentIdFromUrl, validateAgentId, setStoredAgentId]);
+};
 
+/** The menu title: the agent selector, or the way back from managing components. */
+export const UnifiedSidebarTitle: React.FC = () => {
+  const { pathname } = useLocation();
   const getNavigationPath = useCallback(
-    (newAgentId: string) => getPathWithSwitchedAgent(location.pathname, newAgentId),
-    [location.pathname]
+    (newAgentId: string) => getPathWithSwitchedAgent(pathname, newAgentId),
+    [pathname]
   );
 
-  const sidebarStyles = css`
-    width: ${isCondensed ? CONDENSED_SIDEBAR_WIDTH : SIDEBAR_WIDTH}px;
-    height: 100%;
-    border-radius: 0;
-    display: flex;
-    flex-direction: column;
-  `;
+  return (
+    <SidebarHeader
+      sidebarView={getSidebarViewForRoute(pathname)}
+      agentId={getAgentIdFromPath(pathname) ?? getLastAgentId()}
+      getNavigationPath={getNavigationPath}
+    />
+  );
+};
 
-  const sidebarContentStyles = css`
-    flex: 1;
-    position: relative;
-    overflow: hidden;
+interface UnifiedSidebarProps {
+  /** Rendered beside the agent selector, e.g. the menu's pin button. */
+  headerAction?: React.ReactNode;
+}
+
+/** The menu body for the current route, led by the agent selector. */
+export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({ headerAction }) => {
+  const { euiTheme } = useEuiTheme();
+  const { pathname } = useLocation();
+  const sidebarView = getSidebarViewForRoute(pathname);
+
+  const topRowStyles = css`
+    padding: ${euiTheme.size.s} ${euiTheme.size.base} 0;
   `;
 
   return (
-    <EuiPanel
-      css={sidebarStyles}
-      paddingSize="none"
-      hasShadow={false}
-      hasBorder={false}
-      role="navigation"
-      aria-label="Agent Builder navigation"
-    >
-      <SidebarHeader
-        sidebarView={sidebarView}
-        agentId={agentIdFromUrl ?? getLastAgentId()}
-        getNavigationPath={getNavigationPath}
-        isCondensed={isCondensed}
-        onToggleCondensed={onToggleCondensed}
-      />
-      {!isCondensed && (
-        <EuiFlexGroup css={sidebarContentStyles}>
-          {sidebarView === 'conversation' && <ConversationSidebarView />}
-          {sidebarView === 'manage' && <ManageSidebarView pathname={location.pathname} />}
-        </EuiFlexGroup>
-      )}
-    </EuiPanel>
+    <EuiFlexGroup direction="column" gutterSize="none" responsive={false} css={contentStyles}>
+      <EuiFlexGroup
+        alignItems="center"
+        justifyContent="spaceBetween"
+        gutterSize="s"
+        responsive={false}
+        css={topRowStyles}
+      >
+        <EuiFlexItem grow={false}>
+          <UnifiedSidebarTitle />
+        </EuiFlexItem>
+        {headerAction && <EuiFlexItem grow={false}>{headerAction}</EuiFlexItem>}
+      </EuiFlexGroup>
+      {sidebarView === 'conversation' && <ConversationSidebarView />}
+      {sidebarView === 'manage' && <ManageSidebarView pathname={pathname} />}
+    </EuiFlexGroup>
   );
 };

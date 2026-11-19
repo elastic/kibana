@@ -54,6 +54,7 @@ export const AgentSelector: React.FC<AgentSelectorProps> = ({ agentId, getNaviga
       selectedAgent={currentAgent}
       onAgentChange={handleAgentChange}
       anchorPosition="downLeft"
+      compact
       fallbackLabel={!isLoading && !isLoadingById && !currentAgent ? deletedAgentLabel : undefined}
     />
   );

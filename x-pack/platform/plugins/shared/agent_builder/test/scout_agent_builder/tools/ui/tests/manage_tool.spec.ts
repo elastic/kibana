@@ -115,7 +115,12 @@ test.describe(
       await pageObjects.agentBuilder.navigateToTool(builtInToolId);
       await expect(page.testSubj.locator('agentBuilderToolFormPage')).toBeVisible();
       await expect(page.testSubj.locator('agentBuilderToolReadOnlyBadge')).toBeVisible();
-      await expect(page.testSubj.locator('agentBuilderToolContextMenuButton')).toHaveCount(0);
+      const overflowButton = page.testSubj.locator('app-menu-overflow-button');
+      if (await overflowButton.isVisible()) {
+        await overflowButton.click();
+      }
+      await expect(page.testSubj.locator('agentBuilderToolCloneButton')).toHaveCount(0);
+      await expect(page.testSubj.locator('agentBuilderToolDeleteButton')).toHaveCount(0);
       await expect(page.testSubj.locator('toolFormSaveButton')).toHaveCount(0);
     });
   }

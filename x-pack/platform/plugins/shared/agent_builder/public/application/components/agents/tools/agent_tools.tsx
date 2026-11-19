@@ -9,21 +9,15 @@ import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
-  EuiPopover,
-  EuiSpacer,
   EuiText,
-  EuiTitle,
 } from '@elastic/eui';
 import type { ToolDefinition } from '@kbn/agent-builder-common';
 import { defaultAgentToolIds, AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
+import { AppHeader, AppHeaderLoading, type AppHeaderMenu } from '@kbn/app-header';
 import { getEbtProps } from '@kbn/ebt-click';
 import { useQueryState } from '../../../hooks/use_query_state';
 import { searchParamNames } from '../../../search_param_names';
@@ -43,6 +37,8 @@ import { useListDetailPageStyles } from '../common/styles';
 import { useCanUpdateAgent } from '../../../hooks/agents/use_can_update_agent';
 import { ToolsCustomizeEmptyState } from './tools_customize_empty_state';
 import { useToolsMutation } from './use_tools_mutation';
+
+const ebt = (action: string) => ({ action, detail: AGENT_BUILDER_UI_EBT.entity.TOOL });
 
 const ActiveToolsList: React.FC<{
   filteredActiveTools: ToolDefinition[];
@@ -134,7 +130,6 @@ export const AgentTools: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedToolId, setSelectedToolId] = useQueryState<string>(searchParamNames.toolId);
-  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
   const [isCreateToolOpen, setIsCreateToolOpen] = useState(false);
   const {
     isOpen: isLibraryOpen,
@@ -145,16 +140,6 @@ export const AgentTools: React.FC = () => {
   const openLibrary = useCallback(() => {
     openLibraryFlyout();
   }, [openLibraryFlyout]);
-
-  const handleAddFromLibrary = useCallback(() => {
-    setIsAddMenuOpen(false);
-    openLibraryFlyout();
-  }, [openLibraryFlyout]);
-
-  const handleCreateNewTool = useCallback(() => {
-    setIsAddMenuOpen(false);
-    setIsCreateToolOpen(true);
-  }, []);
 
   const agentToolSelections = useMemo(
     () => agent?.configuration?.tools ?? [],
@@ -248,9 +233,12 @@ export const AgentTools: React.FC = () => {
 
   if (isLoading) {
     return (
-      <EuiFlexGroup alignItems="center" justifyContent="center" css={styles.loadingSpinner}>
-        <EuiLoadingSpinner size="xl" />
-      </EuiFlexGroup>
+      <PageWrapper>
+        <AppHeaderLoading menu={{ buttonCount: 1, hasPrimary: true }} />
+        <EuiFlexGroup alignItems="center" justifyContent="center" css={styles.loadingSpinner}>
+          <EuiLoadingSpinner size="xl" />
+        </EuiFlexGroup>
+      </PageWrapper>
     );
   }
 
@@ -278,88 +266,60 @@ export const AgentTools: React.FC = () => {
     </>
   );
 
+  const menu: AppHeaderMenu = {
+    items: [
+      {
+        id: 'manageAllTools',
+        label: labels.agentTools.manageAllTools,
+        iconType: 'gear',
+        href: createAgentBuilderUrl(appPaths.manage.tools),
+        testId: 'agentToolsManageAllButton',
+      },
+    ],
+    ...(canEditAgent
+      ? {
+          primaryActionItem: {
+            id: 'addTool',
+            label: labels.agentTools.addToolButton,
+            iconType: 'plusCircle',
+            testId: 'agentToolsAddButton',
+            items: [
+              {
+                id: 'importFromLibrary',
+                label: labels.agentTools.importFromLibraryMenuItem,
+                iconType: 'download',
+                testId: 'agentToolsImportFromLibraryMenuItem',
+                ebt: ebt(AGENT_BUILDER_UI_EBT.action.agentCustomization.ENTITY_ADD_FROM_LIBRARY),
+                run: openLibrary,
+              },
+              {
+                id: 'createTool',
+                label: labels.agentTools.createToolMenuItem,
+                iconType: 'pencil',
+                testId: 'agentToolsCreateMenuItem',
+                ebt: ebt(AGENT_BUILDER_UI_EBT.action.agentCustomization.ENTITY_CREATE_NEW),
+                run: () => setIsCreateToolOpen(true),
+              },
+            ],
+          },
+        }
+      : {}),
+  };
+
   return (
     <PageWrapper>
       {showCustomizeEmptyState ? (
-        <ToolsCustomizeEmptyState canEditAgent={canEditAgent} onOpenLibrary={openLibrary} />
+        <>
+          <AppHeader title={labels.tools.title} />
+          <ToolsCustomizeEmptyState canEditAgent={canEditAgent} onOpenLibrary={openLibrary} />
+        </>
       ) : (
         <>
-          <div css={styles.header}>
-            <EuiFlexGroup alignItems="center" justifyContent="spaceBetween">
-              <EuiFlexItem grow={false}>
-                <EuiTitle size="l">
-                  <h1>{labels.tools.title}</h1>
-                </EuiTitle>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <EuiButtonEmpty href={createAgentBuilderUrl(appPaths.manage.tools)}>
-                      {labels.agentTools.manageAllTools}
-                    </EuiButtonEmpty>
-                  </EuiFlexItem>
-                  {canEditAgent && (
-                    <EuiFlexItem grow={false}>
-                      <EuiPopover
-                        aria-label={labels.agentTools.addToolButton}
-                        button={
-                          <EuiButton
-                            fill
-                            iconType="plusCircle"
-                            iconSide="left"
-                            onClick={() => setIsAddMenuOpen((prev) => !prev)}
-                          >
-                            {labels.agentTools.addToolButton}
-                          </EuiButton>
-                        }
-                        isOpen={isAddMenuOpen}
-                        closePopover={() => setIsAddMenuOpen(false)}
-                        anchorPosition="downLeft"
-                        panelPaddingSize="none"
-                      >
-                        <EuiContextMenuPanel
-                          items={[
-                            <EuiContextMenuItem
-                              key="importFromLibrary"
-                              icon="download"
-                              onClick={handleAddFromLibrary}
-                              {...getEbtProps({
-                                element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                                action:
-                                  AGENT_BUILDER_UI_EBT.action.agentCustomization
-                                    .ENTITY_ADD_FROM_LIBRARY,
-                                detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
-                              })}
-                            >
-                              {labels.agentTools.importFromLibraryMenuItem}
-                            </EuiContextMenuItem>,
-                            <EuiContextMenuItem
-                              key="createTool"
-                              icon="pencil"
-                              onClick={handleCreateNewTool}
-                              {...getEbtProps({
-                                element: AGENT_BUILDER_UI_EBT.element.pageContent,
-                                action:
-                                  AGENT_BUILDER_UI_EBT.action.agentCustomization.ENTITY_CREATE_NEW,
-                                detail: AGENT_BUILDER_UI_EBT.entity.TOOL,
-                              })}
-                            >
-                              {labels.agentTools.createToolMenuItem}
-                            </EuiContextMenuItem>,
-                          ]}
-                        />
-                      </EuiPopover>
-                    </EuiFlexItem>
-                  )}
-                </EuiFlexGroup>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-
-            <EuiSpacer size="m" />
-            <EuiText size="m" color="default">
-              {labels.agentTools.pageDescription}
-            </EuiText>
-          </div>
+          <AppHeader
+            title={labels.tools.title}
+            description={labels.agentTools.pageDescription}
+            menu={menu}
+          />
 
           <EuiFlexGroup gutterSize="none" responsive={false} css={styles.body}>
             <EuiFlexItem grow={false} css={styles.searchColumn}>

@@ -77,9 +77,7 @@ test.describe(
           page.getByTestId('agentBuilderWrapper').getByTestId('agentFormSaveButton')
         ).toBeEnabled();
         await page.getByTestId('agentBuilderWrapper').getByTestId('agentFormSaveButton').click();
-        await page.testSubj
-          .locator('agentBuilderAgentsListPageTitle')
-          .waitFor({ state: 'visible' });
+        await page.testSubj.locator('agentBuilderAgentsListContent').waitFor({ state: 'visible' });
         // The list page renders before React-Query's background refetch lands, so
         // the row can briefly show the previous name. Poll until the refresh hits.
         await expect(async () => {

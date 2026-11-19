@@ -15,14 +15,10 @@ export const useListDetailPageStyles = () => {
 
   return useMemo(
     () => ({
-      header: css`
-        padding: ${euiTheme.size.l};
-        flex-shrink: 0;
-      `,
       body: css`
         flex: 1;
         overflow: hidden;
-        padding: 0 ${euiTheme.size.l};
+        padding: ${euiTheme.size.l} ${euiTheme.size.l} 0;
       `,
       searchColumn: css`
         width: ${SEARCH_LIST_WIDTH};

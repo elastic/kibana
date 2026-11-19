@@ -7,7 +7,6 @@
 
 import React, { useCallback, useState } from 'react';
 import {
-  EuiBetaBadge,
   EuiButton,
   EuiButtonEmpty,
   EuiFlexGroup,
@@ -15,9 +14,10 @@ import {
   EuiSpacer,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import type { EuiButtonProps, UseEuiTheme } from '@elastic/eui';
+import type { UseEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
+import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
@@ -35,11 +35,6 @@ import type { BulkImportMcpToolsFormData } from './types';
 import { zodResolver } from '../../../utils/zod_resolver';
 import { useBulkImportMcpToolFormValidationSchema } from '../form/validation/bulk_import_mcp_tool_form_validation';
 import { useKibana } from '../../../hooks/use_kibana';
-
-const headerStyles = ({ euiTheme }: UseEuiTheme) => css`
-  background-color: ${euiTheme.colors.backgroundBasePlain};
-  border-block-end: none;
-`;
 
 const TECH_PREVIEW_LABEL = i18n.translate(
   'xpack.agentBuilder.tools.bulkImportMcp.techPreviewBadgeLabel',
@@ -73,7 +68,7 @@ export const BulkImportMcpTools: React.FC = () => {
     http,
     appParams: { history },
   } = services;
-  const { navigateToAgentBuilderUrl } = useNavigation();
+  const { navigateToAgentBuilderUrl, createAgentBuilderUrl } = useNavigation();
   const { addSuccessToast, addErrorToast } = useToasts();
 
   const [isCancelling, setIsCancelling] = useState(false);
@@ -85,7 +80,7 @@ export const BulkImportMcpTools: React.FC = () => {
     mode: 'onBlur',
     resolver: zodResolver(bulkImportMcpToolFormValidationSchema),
   });
-  const { control, formState } = form;
+  const { control, formState, handleSubmit } = form;
   const { errors, isSubmitting, isDirty, isSubmitSuccessful } = formState;
 
   const { mutateAsync: bulkImportTools } = useBulkImportMcpTools();
@@ -144,51 +139,30 @@ export const BulkImportMcpTools: React.FC = () => {
     [bulkImportTools, deferNavigateToAgentBuilderUrl, addSuccessToast, addErrorToast]
   );
 
-  const renderImportToolsButton = ({
-    size = 's',
-    testSubj,
-  }: { size?: EuiButtonProps['size']; testSubj?: string } = {}) => {
-    return (
-      <EuiButton
-        size={size}
-        type="submit"
-        form={formId}
-        fill
-        iconType="download"
-        isLoading={isSubmitting}
-        disabled={isSubmitDisabled}
-        data-test-subj={testSubj}
-        {...getEbtProps({
-          element: AGENT_BUILDER_UI_EBT.element.pageContent,
-          action: AGENT_BUILDER_UI_EBT.action.globalManagement.BULK_IMPORT_SUBMIT,
-        })}
-      >
-        {labels.tools.bulkImportMcp.importToolsButton}
-      </EuiButton>
-    );
+  const menu: AppHeaderMenu = {
+    primaryActionItem: {
+      id: 'importTools',
+      label: labels.tools.bulkImportMcp.importToolsButton,
+      iconType: 'download',
+      testId: 'bulkImportMcpToolsImportButton',
+      isLoading: isSubmitting,
+      disableButton: isSubmitDisabled,
+      ebt: { action: AGENT_BUILDER_UI_EBT.action.globalManagement.BULK_IMPORT_SUBMIT },
+      run: () => handleSubmit(handleImport)(),
+    },
   };
 
   return (
     <FormProvider {...form}>
       <KibanaPageTemplate data-test-subj="agentBuilderBulkImportMcpToolsPage">
-        <KibanaPageTemplate.Header
-          pageTitle={
-            <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-              <EuiFlexItem grow={false}>{labels.tools.bulkImportMcp.title}</EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiBetaBadge
-                  label={TECH_PREVIEW_LABEL}
-                  tooltipContent={TECH_PREVIEW_DESCRIPTION}
-                  size="m"
-                />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          }
+        <AppHeader
+          title={labels.tools.bulkImportMcp.title}
+          back={{ href: createAgentBuilderUrl(appPaths.tools.list), label: labels.tools.title }}
           description={labels.tools.bulkImportMcp.description}
-          rightSideItems={[
-            renderImportToolsButton({ size: 'm', testSubj: 'bulkImportMcpToolsImportButton' }),
+          badges={[
+            { label: TECH_PREVIEW_LABEL, tooltip: TECH_PREVIEW_DESCRIPTION, color: 'hollow' },
           ]}
-          css={headerStyles}
+          menu={menu}
         />
         <KibanaPageTemplate.Section>
           <BulkImportMcpToolsForm formId={formId} onSubmit={handleImport} />
@@ -199,8 +173,7 @@ export const BulkImportMcpTools: React.FC = () => {
           css={bottomBarStyles}
           paddingSize="m"
           restrictWidth={false}
-          position="fixed"
-          usePortal
+          position="sticky"
         >
           <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" css={pushFlyoutPaddingStyles}>
             <EuiFlexItem grow={false}>
@@ -218,7 +191,23 @@ export const BulkImportMcpTools: React.FC = () => {
                 {labels.tools.bulkImportMcp.cancelButton}
               </EuiButtonEmpty>
             </EuiFlexItem>
-            <EuiFlexItem grow={false}>{renderImportToolsButton()}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                size="s"
+                type="submit"
+                form={formId}
+                fill
+                iconType="download"
+                isLoading={isSubmitting}
+                disabled={isSubmitDisabled}
+                {...getEbtProps({
+                  element: AGENT_BUILDER_UI_EBT.element.pageContent,
+                  action: AGENT_BUILDER_UI_EBT.action.globalManagement.BULK_IMPORT_SUBMIT,
+                })}
+              >
+                {labels.tools.bulkImportMcp.importToolsButton}
+              </EuiButton>
+            </EuiFlexItem>
           </EuiFlexGroup>
         </KibanaPageTemplate.BottomBar>
       </KibanaPageTemplate>

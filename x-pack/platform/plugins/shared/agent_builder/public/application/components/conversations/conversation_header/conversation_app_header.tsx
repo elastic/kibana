@@ -22,6 +22,7 @@ import {
   normalizeConversationAccessControl,
 } from '@kbn/agent-builder-common';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
+import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import {
   useConversation,
   useConversationPermissions,
@@ -51,7 +52,10 @@ const getDisplayTitle = (title: string | undefined): string =>
   !title || title === DEFAULT_CONVERSATION_TITLE ? labels.newChat : title;
 
 export const ConversationAppHeader: React.FC = () => {
-  const { conversation, isLoading } = useConversation();
+  const conversationId = useConversationId();
+  const { conversation, isLoading: isQueryLoading } = useConversation();
+  // React Query v4 reports `isLoading` for the disabled query of a new conversation.
+  const isLoading = Boolean(conversationId) && isQueryLoading;
   const hasPersistedConversation = useHasPersistedConversation();
   const { isReadOnly } = useConversationReadOnly();
   const {
