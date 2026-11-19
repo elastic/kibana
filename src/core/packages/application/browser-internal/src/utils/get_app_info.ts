@@ -17,7 +17,7 @@ import {
 import { DEFAULT_APP_VISIBILITY, DEFAULT_LINK_VISIBILITY } from './constants';
 
 export function getAppInfo(app: App): PublicAppInfo {
-  const { updater$, mount, visibleIn = DEFAULT_APP_VISIBILITY, ...infos } = app;
+  const { updater$, mount, secondary, visibleIn = DEFAULT_APP_VISIBILITY, ...infos } = app;
   return {
     ...infos,
     status: app.status ?? AppStatus.accessible,

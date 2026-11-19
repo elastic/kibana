@@ -21,10 +21,12 @@ jest.doMock('@kbn/core-capabilities-browser-internal', () => ({
 export const MockHistory = {
   push: jest.fn(),
   replace: jest.fn(),
+  listen: () => () => {},
 };
 export const createBrowserHistoryMock = jest.fn().mockReturnValue(MockHistory);
 jest.doMock('history', () => ({
   createBrowserHistory: createBrowserHistoryMock,
+  createLocation: jest.requireActual('history').createLocation,
 }));
 
 export const parseAppUrlMock = jest.fn();

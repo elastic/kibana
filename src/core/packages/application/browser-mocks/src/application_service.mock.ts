@@ -16,10 +16,12 @@ import { capabilitiesServiceMock } from '@kbn/core-capabilities-browser-mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
 import { scopedHistoryMock } from './scoped_history.mock';
 import type {
+  ApplicationSecondaryStart,
   ApplicationSetup,
   ApplicationStart,
   PublicAppInfo,
   AppMountParameters,
+  SecondaryAppInfo,
 } from '@kbn/core-application-browser';
 import type {
   ApplicationService,
@@ -40,6 +42,17 @@ const createInternalSetupContractMock = (): jest.Mocked<InternalApplicationSetup
   lazyObject({
     register: jest.fn(),
     registerAppUpdater: jest.fn(),
+  });
+
+const createSecondaryStartContractMock = (): jest.Mocked<ApplicationSecondaryStart> =>
+  lazyObject({
+    currentSecondaryApp$: new BehaviorSubject<SecondaryAppInfo | undefined>(
+      undefined
+    ).asObservable(),
+    getSecondaryAppIds: jest.fn().mockReturnValue([]),
+    open: jest.fn(),
+    close: jest.fn(),
+    promote: jest.fn(),
   });
 
 const createStartContractMock = (): jest.Mocked<ApplicationStart> => {
@@ -96,6 +109,11 @@ const createInternalStartContractMock = (
     appNotFound$: new BehaviorSubject(false).asObservable(),
     currentActionMenu$: new BehaviorSubject<MountPoint | undefined>(undefined),
     getComponent: jest.fn(),
+    getSecondaryComponent: jest.fn().mockReturnValue(null),
+    secondary: createSecondaryStartContractMock(),
+    secondaryWidth$: new BehaviorSubject(420).asObservable(),
+    getSecondaryWidth: jest.fn().mockReturnValue(420),
+    setSecondaryWidth: jest.fn(),
     getRegisteredAppsInfo: jest.fn().mockReturnValue([]),
     getUrlForApp: jest.fn(),
     isAppRegistered: jest.fn(),
@@ -131,5 +149,6 @@ export const applicationServiceMock = {
   createStartContract: createStartContractMock,
   createInternalSetupContract: createInternalSetupContractMock,
   createInternalStartContract: createInternalStartContractMock,
+  createSecondaryStartContract: createSecondaryStartContractMock,
   createAppMountParameters: createAppMountParametersMock,
 };

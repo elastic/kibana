@@ -11,6 +11,7 @@ import type { Observable } from 'rxjs';
 import type { RecursiveReadonly } from '@kbn/utility-types';
 import type { Capabilities } from '@kbn/core-capabilities-common';
 import type { App, AppUpdater, PublicAppInfo } from './application';
+import type { OpenSecondaryAppOptions, SecondaryAppInfo } from './secondary_app';
 
 /** @public */
 export interface ApplicationSetup {
@@ -163,6 +164,33 @@ export interface ApplicationStart {
    * An observable that emits the current path#hash and each subsequent update using the global history instance
    */
   currentLocation$: Observable<string>;
+
+  /**
+   * Secondary app APIs. Optional while experimental.
+   * @experimental
+   */
+  secondary?: ApplicationSecondaryStart;
+}
+
+/**
+ * Secondary app APIs on {@link ApplicationStart.secondary}.
+ *
+ * While an app is open in the secondary slot, `navigateToApp` and `getUrlForApp` for that app
+ * target the secondary slot. Every other app targets the primary slot and keeps the secondary open.
+ *
+ * @experimental
+ */
+export interface ApplicationSecondaryStart {
+  /** Emits the app open in the secondary slot, or `undefined` when the slot is closed. */
+  currentSecondaryApp$: Observable<SecondaryAppInfo | undefined>;
+  /** Returns the ids of apps that can open in the secondary slot for the current user. */
+  getSecondaryAppIds(): string[];
+  /** Opens `appId` in the secondary slot, keeping the primary app's URL and state. */
+  open(appId: string, options?: OpenSecondaryAppOptions): void;
+  /** Closes the secondary slot, keeping the primary app's URL and state. */
+  close(): void;
+  /** Moves the secondary app into the primary slot and closes the secondary slot. */
+  promote(): void;
 }
 
 /**

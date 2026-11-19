@@ -9,3 +9,4 @@
 
 export { AppRouter } from './app_router';
 export { AppNotFound } from './app_not_found_screen';
+export { SecondaryAppContainer } from './secondary_app_container';

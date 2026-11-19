@@ -90,9 +90,25 @@ exports[`#start() getComponent returns renderable JSX tree 1`] = `
     }
   }
   history={
-    Object {
-      "push": [MockFunction],
-      "replace": [MockFunction],
+    PrimaryHistory {
+      "block": [Function],
+      "browserHistory": Object {
+        "listen": [Function],
+        "push": [MockFunction],
+        "replace": [MockFunction],
+      },
+      "createHref": [Function],
+      "go": [Function],
+      "goBack": [Function],
+      "goForward": [Function],
+      "listen": [Function],
+      "push": [Function],
+      "replace": [Function],
+      "translator": Object {
+        "isActive": [Function],
+        "toBrowserLocation": [Function],
+        "toPrimaryLocation": [Function],
+      },
     }
   }
   mounters={Map {}}

@@ -11,6 +11,7 @@ import type { Observable } from 'rxjs';
 import type { Capabilities } from '@kbn/core-capabilities-common';
 import type { AppCategory } from '@kbn/core-application-common';
 import type { AppMount } from './app_mount';
+import type { AppSecondary } from './secondary_app';
 
 /**
  * Accessibility status of an application.
@@ -181,6 +182,13 @@ export interface App<HistoryLocationState = unknown> extends AppNavOptions {
   mount: AppMount<HistoryLocationState>;
 
   /**
+   * Lets the app open in the secondary slot, alongside the primary app. Requires the default `appRoute`.
+   *
+   * @experimental
+   */
+  secondary?: AppSecondary<HistoryLocationState>;
+
+  /**
    * Override the application's routing path from `/app/${id}`.
    * Must be unique across registered applications. Should not include the
    * base path from HTTP.
@@ -317,7 +325,7 @@ export type AppDeepLink<Id extends string = string> = {
  */
 export type PublicAppInfo = Omit<
   App,
-  'mount' | 'updater$' | 'keywords' | 'deepLinks' | 'visibleIn'
+  'mount' | 'secondary' | 'updater$' | 'keywords' | 'deepLinks' | 'visibleIn'
 > & {
   // remove optional on fields populated with default values
   status: AppStatus;

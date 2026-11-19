@@ -14,6 +14,7 @@ import type { PluginOpaqueId } from '@kbn/core-base-common';
 import type {
   App,
   AppMount,
+  ApplicationSecondaryStart,
   ApplicationSetup,
   ApplicationStart,
 } from '@kbn/core-application-browser';
@@ -66,6 +67,16 @@ export interface RegisteredAppInfo {
 export interface InternalApplicationStart extends ApplicationStart {
   // Internal APIs
   getComponent(): JSX.Element | null;
+
+  /** Renders the secondary app, if any. Placed by the chrome layout. @experimental */
+  getSecondaryComponent(): JSX.Element | null;
+
+  secondary: ApplicationSecondaryStart;
+
+  /** The secondary slot's width. @experimental */
+  secondaryWidth$: Observable<number>;
+  getSecondaryWidth(): number;
+  setSecondaryWidth(width: number): void;
 
   /**
    * Returns ownership and deep-link metadata for every registered application, unfiltered by

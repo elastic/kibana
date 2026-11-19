@@ -30,7 +30,16 @@ export { AppStatus } from './src/application';
 export type {
   ApplicationSetup,
   ApplicationStart,
+  ApplicationSecondaryStart,
   NavigateToAppOptions,
   NavigateToUrlOptions,
 } from './src/contracts';
 export type { ScopedHistory } from './src/scoped_history';
+export type {
+  AppSecondary,
+  AppSecondaryMountParameters,
+  OpenSecondaryAppOptions,
+  PrimaryAppInfo,
+  SecondaryAppInfo,
+} from './src/secondary_app';
+export { SECONDARY_APP_MIN_PANEL_WIDTH } from './src/secondary_app';

@@ -12,7 +12,7 @@ import { flushSync } from 'react-dom';
 import { BehaviorSubject, firstValueFrom, type Observable, Subject, type Subscription } from 'rxjs';
 import { map, shareReplay, takeUntil, distinctUntilChanged, filter, take } from 'rxjs';
 import type { History } from 'history';
-import { createBrowserHistory } from 'history';
+import { createBrowserHistory, createPath } from 'history';
 
 import type { PluginOpaqueId } from '@kbn/core-base-common';
 import type { ThemeServiceStart } from '@kbn/core-theme-browser';
@@ -34,8 +34,10 @@ import type {
 import { CapabilitiesService } from '@kbn/core-capabilities-browser-internal';
 import { AppStatus } from '@kbn/core-application-browser';
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-browser';
-import { AppRouter } from './ui';
+import { AppRouter, SecondaryAppContainer } from './ui';
 import type { InternalApplicationSetup, InternalApplicationStart, Mounter } from './types';
+import { SecondaryAppController } from './secondary/secondary_app_controller';
+import type { UrlParts } from './secondary/secondary_url';
 
 import { getLeaveAction, isConfirmAction } from './application_leave';
 import { getUserConfirmationHandler } from './navigation_confirm';
@@ -118,6 +120,8 @@ export class ApplicationService {
   private stop$ = new Subject<void>();
   private registrationClosed = false;
   private history?: History<any>;
+  private browserHistory?: History<any>;
+  private readonly secondaryController = new SecondaryAppController();
   private location$?: Observable<string>;
   private navigate?: (url: string, state: unknown, replace: boolean) => void;
   private openInNewTab?: (url: string) => void;
@@ -134,7 +138,7 @@ export class ApplicationService {
     history,
   }: SetupDeps): InternalApplicationSetup {
     const basename = basePath.get();
-    this.history =
+    this.browserHistory =
       history ||
       createBrowserHistory({
         basename,
@@ -142,8 +146,10 @@ export class ApplicationService {
           overlayPromise: firstValueFrom(this.overlayStart$.pipe(take(1))),
         }),
       });
+    this.history = this.secondaryController.attach(this.browserHistory);
 
-    this.location$ = getLocationObservable(window.location, this.history);
+    // Browser URL, so analytics and page announcements see the secondary app.
+    this.location$ = getLocationObservable(window.location, this.browserHistory);
     registerAnalyticsContextProvider({
       analytics,
       location$: this.location$,
@@ -159,7 +165,10 @@ export class ApplicationService {
 
     this.openInNewTab = (url) => {
       // window.open shares session information if base url is same
-      return window.open(appendAppPath(basename, url), '_blank');
+      return window.open(
+        appendAppPath(basename, this.secondaryController.formatAppPath(url)),
+        '_blank'
+      );
     };
 
     this.redirectTo = redirectTo;
@@ -232,6 +241,12 @@ export class ApplicationService {
           mount: wrapMount(plugin, app),
           unmountBeforeMounting: false,
         });
+        if (app.secondary) {
+          if (app.appRoute !== `/app/${app.id}`) {
+            throw new Error(`Secondary app "${app.id}" must use the default appRoute`);
+          }
+          this.secondaryController.register(app.id, app.secondary);
+        }
       },
       registerAppUpdater: (appUpdater$: Observable<AppUpdater>) =>
         registerStatusUpdater(allApplicationsFilter, appUpdater$),
@@ -263,6 +278,10 @@ export class ApplicationService {
     });
     const availableMounters = filterAvailable(this.mounters, capabilities);
     const availableApps = filterAvailable(this.apps, capabilities);
+    this.secondaryController.setAvailableAppIds(
+      [...availableMounters.keys()],
+      [...this.apps.keys()]
+    );
 
     const applications$ = new BehaviorSubject(availableApps);
     this.statusUpdaters$
@@ -298,8 +317,12 @@ export class ApplicationService {
     ) => {
       const currentAppId = this.currentAppId$.value;
       const navigatingToSameApp = currentAppId === appId;
+      const navigatingSecondary =
+        !openInNewTab && this.secondaryController.currentSecondaryAppId === appId;
       const shouldNavigate =
-        navigatingToSameApp || skipAppLeave ? true : await this.shouldNavigate(overlays, appId);
+        navigatingToSameApp || navigatingSecondary || skipAppLeave
+          ? true
+          : await this.shouldNavigate(overlays, appId);
 
       const targetApp = applications$.value.get(appId);
 
@@ -315,6 +338,13 @@ export class ApplicationService {
         }
         if (openInNewTab) {
           this.openInNewTab!(getAppUrl(availableMounters, appId, path));
+        } else if (navigatingSecondary) {
+          const secondaryPath = getAppUrl(availableMounters, appId, path).slice(
+            `/app/${appId}`.length
+          );
+          flushSync(() =>
+            this.secondaryController.open(appId, { path: secondaryPath, state, replace })
+          );
         } else {
           this.navigate!(getAppUrl(availableMounters, appId, path), state, replace);
         }
@@ -366,7 +396,11 @@ export class ApplicationService {
           }
         }
 
-        const relUrl = http.basePath.prepend(getAppUrl(availableMounters, appId, path));
+        const appUrl = getAppUrl(availableMounters, appId, path);
+        // `prepend` re-serializes the query, which would re-encode the primary app's own params.
+        const relUrl = this.secondaryController.isActive
+          ? appendAppPath(http.basePath.get(), this.secondaryController.formatAppPath(appUrl))
+          : http.basePath.prepend(appUrl);
         return absolute ? relativeToAbsolute(relUrl) : relUrl;
       },
       navigateToApp,
@@ -374,6 +408,25 @@ export class ApplicationService {
         url: string,
         { skipAppLeave = false, forceRedirect = false, state }: NavigateToUrlOptions = {}
       ) => {
+        const splitUrl = forceRedirect
+          ? undefined
+          : this.parseSecondaryUrl(url, http.basePath.get());
+        if (splitUrl) {
+          const { url: browserUrl, primary } = splitUrl;
+          const primaryAppInfo = parseAppUrl(
+            http.basePath.prepend(createPath(primary)),
+            http.basePath,
+            this.apps
+          );
+          const shouldNavigate =
+            skipAppLeave || !primaryAppInfo
+              ? true
+              : await this.shouldNavigate(overlays, primaryAppInfo.app);
+          if (shouldNavigate) {
+            flushSync(() => this.browserHistory!.push({ ...browserUrl, state }));
+          }
+          return;
+        }
         const appInfo = parseAppUrl(url, http.basePath, this.apps);
         if ((forceRedirect || !appInfo) === true) {
           if (skipAppLeave) {
@@ -404,7 +457,38 @@ export class ApplicationService {
           />
         );
       },
+      getSecondaryComponent: () => (
+        <SecondaryAppContainer controller={this.secondaryController} theme$={theme.theme$} />
+      ),
+      secondaryWidth$: this.secondaryController.width$.pipe(takeUntil(this.stop$)),
+      getSecondaryWidth: this.secondaryController.getWidth,
+      setSecondaryWidth: this.secondaryController.setWidth,
+      secondary: {
+        currentSecondaryApp$: this.secondaryController.currentSecondaryApp$.pipe(
+          takeUntil(this.stop$)
+        ),
+        getSecondaryAppIds: () => this.secondaryController.getSecondaryAppIds(),
+        open: (appId, options) => flushSync(() => this.secondaryController.open(appId, options)),
+        close: () => flushSync(() => this.secondaryController.close()),
+        promote: () => flushSync(() => this.secondaryController.promote()),
+      },
     };
+  }
+
+  /** Splits `url` when it carries a secondary app and is within the current base path. */
+  private parseSecondaryUrl(
+    url: string,
+    basePath: string
+  ): { url: UrlParts; primary: UrlParts } | undefined {
+    const resolved = new URL(url, window.location.href);
+    if (resolved.origin !== window.location.origin) return undefined;
+    const { pathname, search, hash } = resolved;
+    if (basePath && pathname !== basePath && !pathname.startsWith(`${basePath}/`)) {
+      return undefined;
+    }
+    const parts = { pathname: pathname.slice(basePath.length) || '/', search, hash };
+    const { primary, secondary } = this.secondaryController.parseUrl(parts);
+    return secondary ? { url: parts, primary } : undefined;
   }
 
   private setAppLeaveHandler = (appId: string, handler: AppLeaveHandler) => {
@@ -479,6 +563,7 @@ export class ApplicationService {
     this.currentAppId$.complete();
     this.currentActionMenu$.complete();
     this.statusUpdaters$.complete();
+    this.secondaryController.stop();
     this.subscriptions.forEach((sub) => sub.unsubscribe());
     window.removeEventListener('beforeunload', this.onBeforeUnload);
   }
