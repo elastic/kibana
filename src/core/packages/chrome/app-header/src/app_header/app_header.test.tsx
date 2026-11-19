@@ -19,6 +19,8 @@ import type { MountPoint } from '@kbn/core-mount-utils-browser';
 import { APP_MENU_TEST_SUBJECTS } from '@kbn/app-menu';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/ui-app-header';
 import { AppHeader, AppHeaderView, DiscoverAppHeader } from './app_header';
+import { SecondaryAppHeaderScope } from './secondary_app_header_scope';
+import { AppSideMenu } from './app_side_menu';
 
 const createChromeWithIntegrationsAccess = (canAccessIntegrations: boolean) => {
   const chrome = chromeServiceMock.createStartContract();
@@ -64,6 +66,104 @@ describe('AppHeader adapter', () => {
       'href',
       '/base/app/dashboards'
     );
+  });
+
+  it('renders the chrome secondary nav toggle before the title', () => {
+    const chrome = chromeServiceMock.createStartContract();
+    chrome.secondaryNav.getHeaderToggle$.mockReturnValue(
+      new BehaviorSubject<React.ReactNode>(<button type="button">Menu</button>)
+    );
+
+    renderAppHeader(<AppHeader title="Rules" />, chrome);
+
+    const elements = Array.from(
+      screen.getByTestId(APP_HEADER_TEST_SUBJECTS.root).querySelectorAll('*')
+    );
+    const toggleIndex = elements.indexOf(screen.getByRole('button', { name: 'Menu' }));
+    expect(toggleIndex).toBeGreaterThanOrEqual(0);
+    expect(toggleIndex).toBeLessThan(
+      elements.indexOf(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title))
+    );
+  });
+
+  it('portals into the chrome top bar while chrome provides a target', () => {
+    const chrome = chromeServiceMock.createStartContract();
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    chrome.inlineAppHeader.getPortalTarget$.mockReturnValue(
+      new BehaviorSubject<HTMLElement | null>(target)
+    );
+
+    const { container } = renderAppHeader(<AppHeader title="Rules" spacing="bleed" />, chrome);
+
+    expect(container).toBeEmptyDOMElement();
+    expect(target).toContainElement(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title));
+    target.remove();
+  });
+
+  it('opens an undocked AppSideMenu from the header toggle instead of the chrome toggle', async () => {
+    const chrome = chromeServiceMock.createStartContract();
+    chrome.secondaryNav.getHeaderToggle$.mockReturnValue(
+      new BehaviorSubject<React.ReactNode>(<button type="button">Chrome menu</button>)
+    );
+
+    renderAppHeader(
+      <AppSideMenu title="Agents" ariaLabel="Agent menu" content={<a href="/chat">Chat one</a>}>
+        <AppHeader title="Chat" />
+      </AppSideMenu>,
+      chrome
+    );
+
+    expect(screen.queryByRole('button', { name: 'Chrome menu' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Chat one')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.menuToggle));
+    expect(await screen.findByText('Chat one')).toBeInTheDocument();
+  });
+
+  it('docks an AppSideMenu in the chrome column in project chrome', () => {
+    const chrome = chromeServiceMock.createStartContract();
+    const dockTarget = document.createElement('div');
+    document.body.appendChild(dockTarget);
+    chrome.getChromeStyle.mockReturnValue('project');
+    chrome.getChromeStyle$.mockReturnValue(new BehaviorSubject('project'));
+    chrome.secondaryNav.getIsDocked$.mockReturnValue(new BehaviorSubject(true));
+    chrome.secondaryNav.getDockTarget$.mockReturnValue(
+      new BehaviorSubject<HTMLElement | null>(dockTarget)
+    );
+
+    renderAppHeader(
+      <AppSideMenu title="Agents" ariaLabel="Agent menu" content={<a href="/chat">Chat one</a>}>
+        <AppHeader title="Chat" />
+      </AppSideMenu>,
+      chrome
+    );
+
+    expect(chrome.secondaryNav.registerAppMenu).toHaveBeenCalled();
+    expect(dockTarget).toContainElement(screen.getByText('Chat one'));
+    expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.menuToggle)).not.toBeInTheDocument();
+    dockTarget.remove();
+  });
+
+  it('leaves chrome to the primary app inside SecondaryAppHeaderScope', () => {
+    const chrome = chromeServiceMock.createStartContract();
+    const target = document.createElement('div');
+    chrome.inlineAppHeader.getPortalTarget$.mockReturnValue(
+      new BehaviorSubject<HTMLElement | null>(target)
+    );
+    chrome.secondaryNav.getHeaderToggle$.mockReturnValue(
+      new BehaviorSubject<React.ReactNode>(<button type="button">Chrome menu</button>)
+    );
+
+    const { container } = renderAppHeader(
+      <SecondaryAppHeaderScope>
+        <AppHeader title="Chat" />
+      </SecondaryAppHeaderScope>,
+      chrome
+    );
+
+    expect(container).toContainElement(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title));
+    expect(screen.queryByRole('button', { name: 'Chrome menu' })).not.toBeInTheDocument();
+    expect(chrome.inlineAppHeader.register).not.toHaveBeenCalled();
   });
 
   it('renders legacy badge fallback content', () => {

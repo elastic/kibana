@@ -30,7 +30,7 @@ export interface AppHeaderLoadingMenu {
   hasPrimary?: boolean;
 }
 
-export type AppHeaderLoadingViewProps = Pick<AppHeaderViewProps, 'back' | 'sticky'> & {
+export type AppHeaderLoadingViewProps = Pick<AppHeaderViewProps, 'back' | 'sticky' | 'leading'> & {
   menu?: AppHeaderLoadingMenu;
   /**
    * Defaults to `standard` so the skeleton matches a typical title + app menu header.
@@ -39,11 +39,12 @@ export type AppHeaderLoadingViewProps = Pick<AppHeaderViewProps, 'back' | 'stick
 };
 
 export const AppHeaderLoadingView = React.memo<AppHeaderLoadingViewProps>(
-  ({ back, menu, sticky, spacing = 'standard' }) => {
+  ({ back, leading, menu, sticky, spacing = 'standard' }) => {
     const titleSize = spacing === 'compact' ? 'xs' : 's';
 
     return (
       <AppHeaderShell
+        leading={leading}
         title={
           <TitleArea
             back={back}

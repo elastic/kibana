@@ -12,7 +12,9 @@ export type { AppHeaderViewProps } from './app_header';
 export { AppHeaderLoadingView } from './app_header_loading';
 export type { AppHeaderLoadingViewProps, AppHeaderLoadingMenu } from './app_header_loading';
 export { APP_HEADER_TEST_SUBJECTS } from './test_subjects';
+export { AppHeaderMenuToggleButton } from './menu_toggle';
 export type {
+  AppHeaderMenuToggle,
   AppHeaderBack,
   AppHeaderBackTarget,
   AppHeaderBadge,

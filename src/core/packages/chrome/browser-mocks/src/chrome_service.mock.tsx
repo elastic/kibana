@@ -108,6 +108,8 @@ const createStartContractMock = () => {
         },
       };
     }),
+    getPortalTarget$: jest.fn().mockReturnValue(new BehaviorSubject<HTMLElement | null>(null)),
+    setPortalTarget: jest.fn(),
   });
   const appHeader = lazyObject({
     get$: jest.fn().mockReturnValue(nextAppHeaderState$),
@@ -201,6 +203,20 @@ const createStartContractMock = () => {
       getWidth: jest.fn().mockReturnValue(0),
       getWidth$: jest.fn().mockReturnValue(new BehaviorSubject(0)),
       setWidth: jest.fn(),
+    }),
+    secondaryNav: lazyObject({
+      getIsPinned$: jest.fn().mockReturnValue(new BehaviorSubject(true)),
+      setIsPinned: jest.fn(),
+      getIsDocked$: jest.fn().mockReturnValue(new BehaviorSubject(false)),
+      setIsDocked: jest.fn(),
+      getCanDock$: jest.fn().mockReturnValue(new BehaviorSubject(false)),
+      setCanDock: jest.fn(),
+      registerAppMenu: jest.fn().mockReturnValue(() => {}),
+      getHasAppMenu$: jest.fn().mockReturnValue(new BehaviorSubject(false)),
+      getDockTarget$: jest.fn().mockReturnValue(new BehaviorSubject<HTMLElement | null>(null)),
+      setDockTarget: jest.fn(),
+      getHeaderToggle$: jest.fn().mockReturnValue(new BehaviorSubject<ReactNode>(null)),
+      setHeaderToggle: jest.fn(),
     }),
     getBreadcrumbsAppendExtensions$: jest.fn().mockReturnValue(new BehaviorSubject([])),
     getBreadcrumbsAppendExtensionsWithBadges$: jest.fn().mockReturnValue(new BehaviorSubject([])),

@@ -15,7 +15,10 @@ export {
   ChromeAppHeaderRegistration,
   useChromeAppHeaderRegistration,
   SuppressChromeBackButton,
+  SecondaryAppHeaderScope,
+  AppSideMenu,
 } from './app_header';
+export type { AppSideMenuProps } from './app_header';
 export { APP_HEADER_TEST_SUBJECTS } from '@kbn/ui-app-header';
 export {
   APP_MENU_TEST_SUBJECTS,

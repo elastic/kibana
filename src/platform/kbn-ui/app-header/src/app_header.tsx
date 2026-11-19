@@ -42,6 +42,8 @@ export type AppHeaderViewProps = DistributiveOmit<AppHeaderConfig, 'back'> & {
    */
   titleAppend?: ReactNode;
   borderless?: boolean;
+  /** Chrome-owned control rendered before the title, e.g. the secondary nav toggle. */
+  leading?: ReactNode;
 };
 
 const getPublicAppHeaderViewProps = ({
@@ -61,10 +63,12 @@ const getPublicAppHeaderViewProps = ({
   fallbackMenu,
   titleAppend,
   borderless,
+  leading,
 }: AppHeaderViewProps): AppHeaderViewProps => {
   const secondaryContent = description ? { description } : metadata ? { metadata } : {};
 
   return {
+    leading,
     title,
     back,
     tabs,
@@ -101,6 +105,7 @@ const AppHeaderViewInternal = React.memo<AppHeaderViewProps>(
     borderless,
     staticItems,
     fallbackMenu,
+    leading,
   }) => {
     const hasStaticItems = !!staticItems?.some((item) => !item.global);
 
@@ -136,7 +141,8 @@ const AppHeaderViewInternal = React.memo<AppHeaderViewProps>(
       !!description ||
       !!metadata?.length ||
       hasStaticItems ||
-      !!fallbackMenu;
+      !!fallbackMenu ||
+      !!leading;
 
     if (!show) {
       return null;
@@ -144,6 +150,7 @@ const AppHeaderViewInternal = React.memo<AppHeaderViewProps>(
 
     return (
       <AppHeaderShell
+        leading={leading}
         title={
           <TitleArea
             title={title}

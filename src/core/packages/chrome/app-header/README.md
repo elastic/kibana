@@ -117,6 +117,24 @@ active nav item. Project breadcrumbs are never announced.
 Classic Chrome still announces its visible breadcrumb trail. Back navigation is separate; see
 [Back navigation](#back-navigation).
 
+## Menu toggle
+
+In project chrome, when the active nav item has a secondary menu that is not docked, Chrome renders a hamburger before the title that opens it. While the menu is docked, Chrome renders the inline header in its top bar, above the menu, instead of in the page.
+
+An app with its own menu wraps its pages in `AppSideMenu`. The menu then behaves like the primary nav's: docked below the app header when pinned and there is room, otherwise opened from the header's hamburger. The app owns the menu body, including its scrolling and keyboard navigation:
+
+```tsx
+<AppSideMenu title={<AgentSelector />} ariaLabel="Agent Builder menu" content={<AgentMenu />}>
+  <Routes />
+</AppSideMenu>
+```
+
+In project chrome, the primary app's `AppSideMenu` replaces the active nav item's menu and shares its pin state. In classic chrome and in the secondary slot, it lays out its own header area, docked menu, and content.
+
+## Secondary slot
+
+Wrap an app rendered in the secondary slot with `SecondaryAppHeaderScope`. Its headers then render in place, or above its own `AppSideMenu`, and leave Chrome's header slot, top bar, and menu toggle to the primary app.
+
 ## Discover tabs
 
 Discover uses `DiscoverAppHeader` from `@kbn/app-header/discover` to place its UnifiedTabs bar beside

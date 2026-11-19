@@ -12,6 +12,8 @@ import { useEffect } from 'react';
 export const COLLAPSED_WIDTH = 48;
 export const EXPANDED_WIDTH = 100;
 export const SIDE_PANEL_WIDTH = 248;
+/** Narrower panels open their secondary menu from the app header toggle, even when pinned. */
+export const SECONDARY_MENU_DOCK_MIN_PANEL_WIDTH = 640;
 
 interface UseLayoutWidthArgs {
   isCollapsed: boolean;

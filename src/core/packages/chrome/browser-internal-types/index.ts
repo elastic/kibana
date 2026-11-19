@@ -72,6 +72,27 @@ export interface InternalChromeStart extends ChromeStart {
     setWidth(width: number): void;
   };
 
+  /** The active nav item's secondary menu, rendered in the application panel. */
+  secondaryNav: {
+    getIsPinned$(): Observable<boolean>;
+    setIsPinned(isPinned: boolean): void;
+    /** Whether the menu is docked below the app header, rather than opened from the toggle. */
+    getIsDocked$(): Observable<boolean>;
+    setIsDocked(isDocked: boolean): void;
+    /** Whether the application panel is wide enough to dock the menu. */
+    getCanDock$(): Observable<boolean>;
+    setCanDock(canDock: boolean): void;
+    /** Registers an app-owned menu (`AppSideMenu`), which replaces the active nav item's menu. */
+    registerAppMenu(): () => void;
+    getHasAppMenu$(): Observable<boolean>;
+    /** The docked column an app-owned menu portals into. */
+    getDockTarget$(): Observable<HTMLElement | null>;
+    setDockTarget(target: HTMLElement | null): void;
+    /** Rendered at the start of the app header while the secondary menu is not docked. */
+    getHeaderToggle$(): Observable<ReactNode>;
+    setHeaderToggle(toggle: ReactNode): void;
+  };
+
   /**
    * Get an observable of the current badge.
    * Only consumed by chrome components; plugins use `setBadge()`.
@@ -189,6 +210,9 @@ export interface InternalChromeStart extends ChromeStart {
   inlineAppHeader: {
     get$(): Observable<InlineAppHeaderState | undefined>;
     register(title?: AppHeaderTitle): InlineAppHeaderRegistration;
+    /** Chrome's top-bar element; when set, the inline `AppHeader` portals into it. */
+    getPortalTarget$(): Observable<HTMLElement | null>;
+    setPortalTarget(target: HTMLElement | null): void;
   };
 }
 

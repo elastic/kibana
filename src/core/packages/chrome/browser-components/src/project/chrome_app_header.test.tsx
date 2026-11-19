@@ -21,6 +21,21 @@ const HasContent = () => {
 };
 
 describe('useHasChromeAppHeaderContent', () => {
+  it('detects a secondary nav toggle as content', () => {
+    const chrome = chromeServiceMock.createStartContract();
+    chrome.secondaryNav.getHeaderToggle$.mockReturnValue(
+      new BehaviorSubject<React.ReactNode>(<button type="button">Menu</button>)
+    );
+
+    render(
+      <TestChromeProviders chrome={chrome}>
+        <HasContent />
+      </TestChromeProviders>
+    );
+
+    expect(screen.getByText('has content')).toBeInTheDocument();
+  });
+
   it('detects app-menu-only registered content', () => {
     const chrome = chromeServiceMock.createStartContract();
     chrome.appHeader.set({

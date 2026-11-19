@@ -12,6 +12,8 @@ import { css, Global } from '@emotion/react';
 import { useSideNavCollapsed, useSidebarWidth } from '@kbn/core-chrome-browser-hooks';
 import { useChromeService } from '@kbn/core-chrome-browser-context';
 import { Navigation } from './navigation';
+
+export { ApplicationSecondaryNav } from './navigation';
 import { useAutoCollapse } from './use_auto_collapse';
 
 function useSideNavSetWidth(): (width: number) => void {

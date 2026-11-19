@@ -11,8 +11,9 @@ export { AppHeaderView } from './src';
 export type { AppHeaderViewProps } from './src';
 export { AppHeaderLoadingView } from './src';
 export type { AppHeaderLoadingViewProps, AppHeaderLoadingMenu } from './src';
-export { APP_HEADER_TEST_SUBJECTS } from './src';
+export { APP_HEADER_TEST_SUBJECTS, AppHeaderMenuToggleButton } from './src';
 export type {
+  AppHeaderMenuToggle,
   AppHeaderBack,
   AppHeaderBackTarget,
   AppHeaderBadge,

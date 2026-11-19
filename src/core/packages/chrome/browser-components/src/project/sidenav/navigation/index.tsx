@@ -17,6 +17,17 @@ export type { ChromeNavigationProps } from './navigation';
 
 const NavigationComponentLazy = React.lazy(() => import('./navigation'));
 
+const ApplicationSecondaryNavLazy = React.lazy(async () => {
+  const { ApplicationSecondaryNav } = await import('./application_secondary_nav');
+  return { default: ApplicationSecondaryNav };
+});
+
+export const ApplicationSecondaryNav: FC = React.memo(() => (
+  <Suspense fallback={null}>
+    <ApplicationSecondaryNavLazy />
+  </Suspense>
+));
+
 export const Navigation: FC<ChromeNavigationProps> = React.memo((props) => {
   const { euiTheme } = useEuiTheme();
   return (

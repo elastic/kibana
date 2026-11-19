@@ -67,6 +67,27 @@ const root = (appearance: LayoutAppearance = 'plain'): EmotionFn => {
   };
 };
 
+// Holds the application navigation and the content side by side, below the top bar.
+const body: EmotionFn = () => css`
+  display: flex;
+  flex-grow: 1;
+`;
+
+const navigation: EmotionFn = () => css`
+  position: sticky;
+  top: ${layoutVar('application.topBar.height', '0px')};
+  align-self: flex-start;
+  flex-shrink: 0;
+  display: flex;
+  width: ${layoutVar('application.navigation.width', '0px')};
+  height: ${layoutVar('application.navigation.height', '0px')};
+  border-end-start-radius: inherit;
+
+  @media print {
+    display: none;
+  }
+`;
+
 const scrollContainer: EmotionFn = (useEuiTheme) => css`
   border-radius: inherit;
   display: flex;
@@ -94,7 +115,8 @@ const scrollContainer: EmotionFn = (useEuiTheme) => css`
 const content: EmotionFn = () => css`
   display: flex;
   flex-direction: column;
-  flex-grow: 1;
+  flex: 1 1 0;
+  min-width: 0;
 `;
 
 const topBar: EmotionFn = ({ euiTheme }) => css`
@@ -115,6 +137,8 @@ const bottomBar: EmotionFn = ({ euiTheme }) => css`
 
 export const styles = {
   root,
+  body,
+  navigation,
   scrollContainer,
   content,
   topBar,

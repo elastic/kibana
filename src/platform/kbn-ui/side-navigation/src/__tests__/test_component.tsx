@@ -10,11 +10,11 @@
 import React, { useState } from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 
-import { Navigation } from '../components/navigation';
+import { Navigation, type NavigationProps } from '../components/navigation';
 import type { MenuItem, NavigationStructure, SecondaryMenuItem } from '../../types';
 import { usePreventLinkNavigation } from '../hooks/use_prevent_link_navigation';
 
-interface TestComponentProps {
+interface TestComponentProps extends Pick<NavigationProps, 'secondaryMenuPlacement'> {
   isCollapsed?: boolean;
   initialActiveItemId?: string;
   items: NavigationStructure;
@@ -24,6 +24,7 @@ export const TestComponent = ({
   isCollapsed: isCollapsedProp = false,
   initialActiveItemId,
   items,
+  secondaryMenuPlacement,
 }: TestComponentProps) => {
   const [activeItemId, setActiveItemId] = useState(initialActiveItemId);
   const [isCollapsed, setIsCollapsed] = useState(isCollapsedProp);
@@ -43,6 +44,7 @@ export const TestComponent = ({
           items={items}
           onItemClick={handleItemClick}
           onToggleCollapsed={setIsCollapsed}
+          secondaryMenuPlacement={secondaryMenuPlacement}
           setWidth={() => {}}
         />
         <main tabIndex={-1}>Main content</main>

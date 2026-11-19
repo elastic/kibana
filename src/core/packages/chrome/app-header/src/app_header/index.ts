@@ -16,3 +16,5 @@ export {
   useChromeAppHeaderRegistration,
 } from './chrome_app_header_registration';
 export { SuppressChromeBackButton } from './suppress_chrome_back_button';
+export { SecondaryAppHeaderScope } from './secondary_app_header_scope';
+export { AppSideMenu, type AppSideMenuProps } from './app_side_menu';

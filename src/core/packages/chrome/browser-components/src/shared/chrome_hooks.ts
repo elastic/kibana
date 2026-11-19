@@ -276,6 +276,12 @@ export function useHasInlineAppHeader(): boolean {
   return useObservable(inlineAppHeader$, undefined) !== undefined;
 }
 
+export function useIsSecondaryNavDocked(): boolean {
+  const chrome = useChromeService();
+  const isDocked$ = useMemo(() => chrome.secondaryNav.getIsDocked$(), [chrome]);
+  return useObservable(isDocked$, false);
+}
+
 export function useInternalLegacyActionMenu(): MountPoint | undefined {
   const { legacyActionMenu$ } = useChromeService().componentDeps;
   return useObservable(legacyActionMenu$, undefined);

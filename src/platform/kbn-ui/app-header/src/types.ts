@@ -233,6 +233,13 @@ export interface AppHeaderFavoriteAction {
  * Share action for the app-header title-actions area.
  * Apps own behavior and menu placement; App Header owns title presentation.
  */
+/** Opens the app's own menu, e.g. a collapsed app sidebar, from the start of the header. */
+export interface AppHeaderMenuToggle {
+  /** Accessible label and tooltip. */
+  label: string;
+  onClick: () => void;
+}
+
 export interface AppHeaderShareAction {
   /** Accessible label and default tooltip; defaults to Share. */
   label?: string;

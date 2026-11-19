@@ -11,7 +11,9 @@ export {
   useBasePath,
   useCanAccessIntegrations,
   useCapabilities,
+  useInlineAppHeaderPortalTarget,
   useLegacyActionMenu,
+  useSecondaryNavHeaderToggle,
 } from './chrome';
 export { useBackNavTargets } from './use_back_navigation';
 export { useResolvedBadges } from './use_app_badges';

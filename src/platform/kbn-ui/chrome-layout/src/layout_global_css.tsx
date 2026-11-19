@@ -31,6 +31,7 @@ export const LayoutGlobalCSS = () => {
     secondaryWidth,
     applicationTopBarHeight,
     applicationBottomBarHeight,
+    applicationNavigationWidth,
     applicationMarginTop,
     applicationMarginBottom,
     applicationMarginRight,
@@ -42,6 +43,9 @@ export const LayoutGlobalCSS = () => {
   const applicationBottom = footerHeight + applicationMarginBottom;
   const applicationRight = applicationMarginRight + secondaryWidth + sidebarWidth;
   const applicationHorizontalOffset = navigationWidth + applicationRight;
+  // The content sits to the right of the application navigation, below the top bar.
+  const contentLeft = navigationWidth + applicationNavigationWidth;
+  const contentHorizontalOffset = applicationHorizontalOffset + applicationNavigationWidth;
   const contentTop = applicationTop + applicationTopBarHeight;
   const contentBottom = applicationBottom + applicationBottomBarHeight;
 
@@ -117,6 +121,15 @@ export const LayoutGlobalCSS = () => {
     ${layoutVarName('application.width')}: calc(100vw - ${applicationHorizontalOffset}px);
   `;
 
+  const applicationNavigation = css`
+    ${layoutVarName('application.navigation.top')}: ${contentTop}px;
+    ${layoutVarName('application.navigation.bottom')}: ${applicationBottom}px;
+    ${layoutVarName('application.navigation.left')}: ${navigationWidth}px;
+    ${layoutVarName('application.navigation.width')}: ${applicationNavigationWidth}px;
+    ${layoutVarName('application.navigation.height')}: calc(100vh - ${contentTop +
+    applicationBottom}px);
+  `;
+
   const applicationTopBar = css`
     ${layoutVarName('application.topBar.height')}: ${applicationTopBarHeight}px;
     ${layoutVarName('application.topBar.top')}: ${applicationTop}px;
@@ -143,10 +156,10 @@ export const LayoutGlobalCSS = () => {
   const applicationContent = css`
     ${layoutVarName('application.content.top')}: ${contentTop}px;
     ${layoutVarName('application.content.bottom')}: ${contentBottom}px;
-    ${layoutVarName('application.content.left')}: ${navigationWidth}px;
+    ${layoutVarName('application.content.left')}: ${contentLeft}px;
     ${layoutVarName('application.content.right')}: ${applicationRight}px;
     ${layoutVarName('application.content.height')}: calc(100vh - ${contentTop + contentBottom}px);
-    ${layoutVarName('application.content.width')}: calc(100vw - ${applicationHorizontalOffset}px);
+    ${layoutVarName('application.content.width')}: calc(100vw - ${contentHorizontalOffset}px);
   `;
 
   const styles = css`
@@ -157,6 +170,7 @@ export const LayoutGlobalCSS = () => {
       ${sidebar}
       ${secondary}
       ${application}
+      ${applicationNavigation}
       ${applicationTopBar}
       ${applicationBottomBar}
       ${applicationContent}

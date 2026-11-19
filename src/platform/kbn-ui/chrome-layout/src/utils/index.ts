@@ -31,3 +31,5 @@ export {
   useCurrentChromeApplicationBreakpoint,
   useIsWithinChromeApplicationBreakpoints,
 } from './application_breakpoints';
+
+export { useChromeApplicationPanelWidth } from './application_panel_width';

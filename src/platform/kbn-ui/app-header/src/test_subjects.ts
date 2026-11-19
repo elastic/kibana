@@ -30,6 +30,7 @@ export const APP_HEADER_TEST_SUBJECTS = {
   tabs: 'appHeaderTabs',
   badgesOverflow: 'appHeaderBadgesOverflow',
   back: 'appHeaderBack',
+  menuToggle: 'appHeaderMenuToggle',
   skeleton: 'appHeaderSkeleton',
   menuDocumentation: 'appHeaderMenuDocumentation',
   menuFeedback: 'appHeaderMenuFeedback',

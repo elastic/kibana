@@ -8,18 +8,12 @@
  */
 
 import React, { useMemo } from 'react';
-import { combineLatest, distinctUntilChanged, map, switchMap } from 'rxjs';
 import { Navigation as NavigationComponent } from '@kbn/ui-side-navigation';
 import classnames from 'classnames';
-import type { SolutionId } from '@kbn/core-chrome-browser';
 import { useObservable } from '@kbn/use-observable';
 import { useChromeService } from '@kbn/core-chrome-browser-context';
 import { KibanaSectionErrorBoundary } from '@kbn/shared-ux-error-boundary';
-import { useBasePath } from '../../../shared/chrome_hooks';
-import type { NavigationItems } from './to_navigation_items';
-import { toNavigationItems } from './to_navigation_items';
-import { joinNavigationContent, resolveLinksContent } from './resolve_navigation_content';
-import { PanelStateManager } from './panel_state_manager';
+import { useNavigationItems } from './use_navigation_items';
 
 export interface ChromeNavigationProps {
   isCollapsed: boolean;
@@ -46,6 +40,7 @@ export const Navigation = (props: ChromeNavigationProps) => {
         onToggleCollapsed={props.onToggleCollapsed}
         onCustomizeNavigation={onCustomizeNavigation}
         activeItemId={activeItemId}
+        secondaryMenuPlacement="application"
         data-test-subj={classnames(`${solutionId}SideNav`, 'projectSideNav', 'projectSideNavV2')}
       />
     </KibanaSectionErrorBoundary>
@@ -55,48 +50,6 @@ export const Navigation = (props: ChromeNavigationProps) => {
 // For the React.Lazy import to work correctly, we need to export the component as default
 // eslint-disable-next-line import/no-default-export
 export default Navigation;
-
-const useNavigationItems = (): (NavigationItems & { solutionId: SolutionId }) | null => {
-  const chrome = useChromeService();
-  const basePath = useBasePath();
-
-  const items$ = useMemo(() => {
-    const panelStateManager = new PanelStateManager(basePath.get());
-    const navigation$ = chrome.project.getNavigation$();
-    const registeredLinks$ = chrome.project.getRegisteredNavigationLinks$();
-
-    const tree$ = navigation$.pipe(
-      map(({ navigationTree }) => navigationTree),
-      distinctUntilChanged()
-    );
-
-    const navigationItems$ = navigation$.pipe(
-      map((nav) => ({
-        tree: nav.navigationTree,
-        solutionId: nav.solutionId,
-        items: toNavigationItems(
-          nav.navigationTree,
-          nav.activeNodes,
-          nav.overflowItemIds,
-          panelStateManager
-        ),
-      }))
-    );
-
-    const resolvedLinks$ = combineLatest([
-      tree$,
-      registeredLinks$.pipe(distinctUntilChanged()),
-    ]).pipe(
-      switchMap(([tree, registrations]) =>
-        resolveLinksContent(tree, registrations).pipe(map((resolved) => ({ tree, resolved })))
-      )
-    );
-
-    return joinNavigationContent(navigationItems$, resolvedLinks$);
-  }, [chrome, basePath]);
-
-  return useObservable(items$, null);
-};
 
 const useCustomizeNavigation = (): (() => void) | undefined => {
   const chrome = useChromeService();

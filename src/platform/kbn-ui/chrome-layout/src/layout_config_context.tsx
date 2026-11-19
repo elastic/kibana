@@ -26,6 +26,7 @@ export type LayoutConfig = Pick<
   | 'secondaryWidth'
   | 'applicationTopBarHeight'
   | 'applicationBottomBarHeight'
+  | 'applicationNavigationWidth'
   | 'applicationMarginTop'
   | 'applicationMarginBottom'
   | 'applicationMarginRight'

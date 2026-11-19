@@ -13,16 +13,18 @@ import {
   type AppHeaderLoadingViewProps,
 } from '@kbn/ui-app-header';
 import { useBackNavTargets, useInlineAppHeader } from './hooks';
+import { useHeaderLeading, useInlinePlacement } from './inline_placement';
 
 export type { AppHeaderLoadingMenu } from '@kbn/ui-app-header';
-export type AppHeaderLoadingProps = AppHeaderLoadingViewProps;
+export type AppHeaderLoadingProps = Omit<AppHeaderLoadingViewProps, 'leading'>;
 
 /**
  * Loading-state header view without claiming the inline slot. Prefer {@link AppHeaderLoading}.
  */
 export const AppHeaderLoadingView = React.memo<AppHeaderLoadingProps>((props) => {
   const back = useBackNavTargets(props.back);
-  return <AppHeaderLoadingPresentation {...props} back={back} />;
+  const leading = useHeaderLeading();
+  return <AppHeaderLoadingPresentation {...props} back={back} leading={leading} />;
 });
 
 AppHeaderLoadingView.displayName = 'AppHeaderLoadingView';
@@ -33,7 +35,8 @@ AppHeaderLoadingView.displayName = 'AppHeaderLoadingView';
  */
 export const AppHeaderLoading = React.memo<AppHeaderLoadingProps>((props) => {
   useInlineAppHeader();
-  return <AppHeaderLoadingView {...props} />;
+  const { overrides, place } = useInlinePlacement(props.spacing);
+  return place(<AppHeaderLoadingView {...props} {...overrides} />);
 });
 
 AppHeaderLoading.displayName = 'AppHeaderLoading';

@@ -41,6 +41,7 @@ import { createVisibilityState, type VisibilityState } from './visibility_state'
 import { createChromeStyleState, type ChromeStyleState } from './chrome_style_state';
 
 const IS_SIDENAV_COLLAPSED_KEY = 'core.chrome.isSideNavCollapsed';
+const IS_SECONDARY_NAV_PINNED_KEY = 'core.chrome.isSecondaryNavPinned';
 const INITIAL_SIDENAV_WIDTH = 0;
 
 export interface ChromeState {
@@ -54,6 +55,16 @@ export interface ChromeState {
   sideNav: {
     collapsed: State<boolean>;
     width: State<number>;
+  };
+
+  /** Secondary menu rendered in the application panel */
+  secondaryNav: {
+    pinned: State<boolean>;
+    docked: State<boolean>;
+    canDock: State<boolean>;
+    appMenuCount: State<number>;
+    dockTarget: State<HTMLElement | null>;
+    headerToggle: State<ReactNode>;
   };
 
   /** Breadcrumbs state (includes legacy badge from setBadge()) */
@@ -77,6 +88,7 @@ export interface ChromeState {
   subscriptionBadge: State<ReactNode>;
   inlineAppHeader: State<InlineAppHeaderState | undefined>;
   inlineAppHeaderOwnerId: number;
+  inlineAppHeaderPortalTarget: State<HTMLElement | null>;
   appHeader: State<ChromeAppHeaderConfig | undefined>;
   userMenu: State<ReactNode>;
 
@@ -114,6 +126,9 @@ export function createChromeState({ application, docLinks }: ChromeStateDeps): C
   // Side Nav
   const sideNavCollapsed = createPersistedState(IS_SIDENAV_COLLAPSED_KEY, false);
   const sideNavWidth = createState<number>(INITIAL_SIDENAV_WIDTH);
+  const secondaryNavPinned = createPersistedState(IS_SECONDARY_NAV_PINNED_KEY, true);
+  const secondaryNavDocked = createState<boolean>(false);
+  const secondaryNavHeaderToggle = createState<ReactNode>(null);
 
   // Breadcrumbs (legacyBadge powers setBadge() -> breadcrumbs badge pipeline)
   const {
@@ -158,6 +173,14 @@ export function createChromeState({ application, docLinks }: ChromeStateDeps): C
       collapsed: sideNavCollapsed,
       width: sideNavWidth,
     },
+    secondaryNav: {
+      pinned: secondaryNavPinned,
+      docked: secondaryNavDocked,
+      canDock: createState<boolean>(false),
+      appMenuCount: createState<number>(0),
+      dockTarget: createState<HTMLElement | null>(null),
+      headerToggle: secondaryNavHeaderToggle,
+    },
     breadcrumbs: {
       classic: breadcrumbs,
       appendExtensions: breadcrumbsAppendExtensions,
@@ -173,6 +196,7 @@ export function createChromeState({ application, docLinks }: ChromeStateDeps): C
     appMenu,
     inlineAppHeader,
     inlineAppHeaderOwnerId: 0,
+    inlineAppHeaderPortalTarget: createState<HTMLElement | null>(null),
     appHeader,
     help: {
       extension: helpExtension,

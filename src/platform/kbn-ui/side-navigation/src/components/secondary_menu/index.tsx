@@ -23,6 +23,8 @@ export interface SecondaryMenuProps {
   badgeType?: BadgeType;
   children: ReactNode;
   footer?: ReactNode;
+  /** Rendered at the end of the title row. */
+  headerAction?: ReactNode;
   isNew?: boolean;
   isPanel?: boolean;
   title: string;
@@ -35,7 +37,7 @@ interface SecondaryMenuComponent
 }
 
 const SecondaryMenuBase = forwardRef<HTMLDivElement, SecondaryMenuProps>(
-  ({ badgeType, children, footer, title, isNew = false, isPanel = false }, ref) => {
+  ({ badgeType, children, footer, headerAction, title, isNew = false, isPanel = false }, ref) => {
     const { euiTheme } = useEuiTheme();
     const headerStyle = useMenuHeaderStyle(isPanel);
     const scrollStyles = useScroll(true);
@@ -44,6 +46,11 @@ const SecondaryMenuBase = forwardRef<HTMLDivElement, SecondaryMenuProps>(
       display: flex;
       align-items: center;
       gap: ${euiTheme.size.xs};
+    `;
+
+    const headerActionStyles = css`
+      margin-inline-start: auto;
+      margin-block: -${euiTheme.size.xs};
     `;
 
     return (
@@ -55,6 +62,7 @@ const SecondaryMenuBase = forwardRef<HTMLDivElement, SecondaryMenuProps>(
             {badgeType && (badgeType !== 'new' || isNew) && (
               <BetaBadge type={badgeType} alignment="text-bottom" />
             )}
+            {headerAction && <div css={headerActionStyles}>{headerAction}</div>}
           </div>
         </EuiTitle>
         <div css={scrollStyles}>{children}</div>

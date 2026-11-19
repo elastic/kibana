@@ -62,4 +62,5 @@ export {
   getHighContrastSeparator,
   useCurrentChromeApplicationBreakpoint,
   useIsWithinChromeApplicationBreakpoints,
+  useChromeApplicationPanelWidth,
 } from './src/utils';

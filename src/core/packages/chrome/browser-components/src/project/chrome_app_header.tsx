@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { Suspense, useMemo, useState, useLayoutEffect } from 'react';
+import React, { Suspense, useCallback, useMemo, useState, useLayoutEffect } from 'react';
 import { css } from '@emotion/react';
 import type {
   ChromeBreadcrumb,
@@ -149,9 +149,16 @@ function hasExplicitAppHeaderContent(config: ChromeAppHeaderConfig | undefined):
   );
 }
 
+function useHasSecondaryNavHeaderToggle(): boolean {
+  const { secondaryNav } = useChromeService();
+  const toggle$ = useMemo(() => secondaryNav.getHeaderToggle$(), [secondaryNav]);
+  return !!useObservable(toggle$, null);
+}
+
 function useResolvedChromeAppHeader() {
   const config = useAppHeaderConfig();
   const fallback = useFallbackProps();
+  const hasSecondaryNavToggle = useHasSecondaryNavHeaderToggle();
 
   const back = resolveEffectiveBack(config, fallback.back);
   const menu = config?.menu ?? fallback.menu;
@@ -160,7 +167,8 @@ function useResolvedChromeAppHeader() {
     hasEffectiveBack(back) ||
     !!menu?.items?.length ||
     fallback.hasBadges ||
-    fallback.hasLegacyActionMenu;
+    fallback.hasLegacyActionMenu ||
+    hasSecondaryNavToggle;
 
   return { config, back, menu, hasContent };
 }
@@ -189,6 +197,23 @@ function useMeasuredAppHeaderHeight(): React.RefCallback<HTMLDivElement> {
 
   return setEl;
 }
+
+/** Top-bar slot the inline `AppHeader` portals into while the secondary nav is docked below it. */
+export const InlineAppHeaderPortalTarget = React.memo(() => {
+  const { inlineAppHeader } = useChromeService();
+  const measureRef = useMeasuredAppHeaderHeight();
+  const ref = useCallback(
+    (el: HTMLDivElement | null) => {
+      measureRef(el);
+      inlineAppHeader.setPortalTarget(el);
+    },
+    [measureRef, inlineAppHeader]
+  );
+
+  return <div ref={ref} data-test-subj="chromeInlineAppHeaderPortalTarget" />;
+});
+
+InlineAppHeaderPortalTarget.displayName = 'InlineAppHeaderPortalTarget';
 
 export const ChromeAppHeaderRenderer = React.memo(() => {
   const { config, back, menu, hasContent } = useResolvedChromeAppHeader();

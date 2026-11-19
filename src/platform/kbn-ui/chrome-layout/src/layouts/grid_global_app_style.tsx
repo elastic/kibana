@@ -105,7 +105,10 @@ const globalTempHackStyles = (
 
   // make sure fixed bottom bars are positioned relative to the application area
   .euiBottomBar.euiBottomBar--fixed {
-    left: ${layoutVar('application.left', '0px')} !important; /* override EUI inline style */
+    left: ${layoutVar(
+      'application.content.left',
+      '0px'
+    )} !important; /* override EUI inline style */
     right: ${layoutVar('application.right', '0px')} !important; /* override EUI inline style */
     bottom: ${layoutVar('application.bottom', '0px')} !important; /* override EUI inline style */
     border-bottom-left-radius: ${appearance === 'framed'

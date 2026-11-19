@@ -70,6 +70,7 @@ export const ChromeLayoutComponent = ({ children, ...props }: ChromeLayoutCompon
     <LayoutApplication
       topBar={renderSlot(props.applicationTopBar)}
       bottomBar={renderSlot(props.applicationBottomBar)}
+      navigation={renderSlot(props.applicationNavigation)}
     >
       {renderSlot(children)}
     </LayoutApplication>

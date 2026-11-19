@@ -13,6 +13,7 @@ import useObservable from 'react-use/lib/useObservable';
 import type { ChromeLayoutConfig } from '@kbn/ui-chrome-layout';
 import { ChromeLayout, ChromeLayoutConfigProvider } from '@kbn/ui-chrome-layout';
 import {
+  ApplicationSecondaryNav,
   ChromeComponentsProvider,
   ClassicHeader,
   ChromeHeader,
@@ -20,10 +21,12 @@ import {
   GridLayoutProjectSideNav,
   HeaderTopBanner,
   ChromelessHeader,
+  InlineAppHeaderPortalTarget,
   SecondaryPanel,
   Sidebar,
   useHasChromeAppHeaderContent,
   useHasInlineAppHeader,
+  useIsSecondaryNavDocked,
 } from '@kbn/core-chrome-browser-components';
 import type { ChromeComponentsDeps } from '@kbn/core-chrome-browser-components';
 import {
@@ -93,6 +96,7 @@ export class GridLayout implements LayoutService {
       const chromeStyle = useChromeStyle();
       const hasInlineAppHeader = useHasInlineAppHeader();
       const hasChromeAppHeaderContent = useHasChromeAppHeaderContent();
+      const isSecondaryNavDocked = useIsSecondaryNavDocked();
       const footer = useGlobalFooter();
       const sidebarWidth = useSidebarWidth();
       const navigationWidth = useSideNavWidth();
@@ -123,17 +127,24 @@ export class GridLayout implements LayoutService {
       let navigation: ReactNode;
       let banner: ReactNode;
       let applicationTopBar: ReactNode;
+      let applicationNavigation: ReactNode;
 
       if (chromeVisible) {
         if (chromeStyle === 'classic') {
           header = <ClassicHeader />;
         } else {
           header = <ChromeHeader />;
-          if (!hasInlineAppHeader && hasChromeAppHeaderContent) {
+          if (hasInlineAppHeader) {
+            // The docked secondary nav sits below the header, so the inline header moves up.
+            if (isSecondaryNavDocked) {
+              applicationTopBar = <InlineAppHeaderPortalTarget />;
+            }
+          } else if (hasChromeAppHeaderContent) {
             applicationTopBar = <ChromeAppHeaderRenderer />;
           }
 
           navigation = <GridLayoutProjectSideNav />;
+          applicationNavigation = <ApplicationSecondaryNav />;
         }
       }
 
@@ -153,6 +164,7 @@ export class GridLayout implements LayoutService {
               navigation={navigation}
               banner={banner}
               applicationTopBar={applicationTopBar}
+              applicationNavigation={applicationNavigation}
             >
               <>
                 {!chromeVisible && <ChromelessHeader />}

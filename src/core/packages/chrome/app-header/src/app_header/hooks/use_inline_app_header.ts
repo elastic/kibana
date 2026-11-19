@@ -10,18 +10,25 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useChromeService } from '@kbn/core-chrome-browser-context';
 import type { AppHeaderTitle } from '../../types';
+import { useIsSecondaryAppHeader } from '../secondary_app_header_scope';
 
 /**
  * Claims the inline app-header slot so Chrome does not also render a chrome-owned header.
+ * Headers in the secondary slot do not claim it; it belongs to the primary app.
  */
 export const useInlineAppHeader = (title?: AppHeaderTitle): void => {
   const chrome = useChromeService();
+  const isSecondary = useIsSecondaryAppHeader();
   const registrationRef = useRef<ReturnType<typeof chrome.inlineAppHeader.register>>();
   const titleRef = useRef(title);
   const publishedTitleRef = useRef(title);
   titleRef.current = title;
 
   useLayoutEffect(() => {
+    if (isSecondary) {
+      return;
+    }
+
     const registration = chrome.inlineAppHeader.register(titleRef.current);
     registrationRef.current = registration;
     publishedTitleRef.current = titleRef.current;
@@ -30,7 +37,7 @@ export const useInlineAppHeader = (title?: AppHeaderTitle): void => {
       registration.unregister();
       registrationRef.current = undefined;
     };
-  }, [chrome]);
+  }, [chrome, isSecondary]);
 
   useLayoutEffect(() => {
     if (Object.is(publishedTitleRef.current, title)) {

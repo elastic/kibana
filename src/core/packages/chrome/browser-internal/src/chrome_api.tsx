@@ -118,6 +118,8 @@ export function createChromeApi({
         },
       };
     },
+    getPortalTarget$: () => state.inlineAppHeaderPortalTarget.$,
+    setPortalTarget: state.inlineAppHeaderPortalTarget.set,
   };
 
   const controls: InternalChromeStart['controls'] = {
@@ -262,6 +264,32 @@ export function createChromeApi({
       getWidth$: () => state.sideNav.width.$,
       getWidth: () => state.sideNav.width.get(),
       setWidth: state.sideNav.width.set,
+    },
+    secondaryNav: {
+      getIsPinned$: () => state.secondaryNav.pinned.$,
+      setIsPinned: state.secondaryNav.pinned.set,
+      getIsDocked$: () => state.secondaryNav.docked.$,
+      setIsDocked: state.secondaryNav.docked.set,
+      getCanDock$: () => state.secondaryNav.canDock.$,
+      setCanDock: state.secondaryNav.canDock.set,
+      registerAppMenu: () => {
+        state.secondaryNav.appMenuCount.update((count) => count + 1);
+        let isRegistered = true;
+        return () => {
+          if (!isRegistered) return;
+          isRegistered = false;
+          state.secondaryNav.appMenuCount.update((count) => count - 1);
+        };
+      },
+      getHasAppMenu$: () =>
+        state.secondaryNav.appMenuCount.$.pipe(
+          map((count) => count > 0),
+          distinctUntilChanged()
+        ),
+      getDockTarget$: () => state.secondaryNav.dockTarget.$,
+      setDockTarget: state.secondaryNav.dockTarget.set,
+      getHeaderToggle$: () => state.secondaryNav.headerToggle.$,
+      setHeaderToggle: state.secondaryNav.headerToggle.set,
     },
 
     // Project Navigation

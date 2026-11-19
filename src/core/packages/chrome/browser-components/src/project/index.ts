@@ -8,4 +8,8 @@
  */
 
 export { ChromeHeader } from './header';
-export { ChromeAppHeaderRenderer, useHasChromeAppHeaderContent } from './chrome_app_header';
+export {
+  ChromeAppHeaderRenderer,
+  InlineAppHeaderPortalTarget,
+  useHasChromeAppHeaderContent,
+} from './chrome_app_header';

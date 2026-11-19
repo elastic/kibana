@@ -10,6 +10,7 @@
     "@kbn/core-capabilities-common",
     "@kbn/app-menu",
     "@kbn/ui-app-header",
+    "@kbn/ui-side-navigation",
     "@kbn/core-chrome-browser",
     "@kbn/core-chrome-browser-context",
     "@kbn/core-chrome-browser-context-mocks",

@@ -37,6 +37,7 @@ export const LayoutStateProvider = ({ children, ...props }: LayoutStateProps) =>
     Secondary: props.secondary || null,
     ApplicationTopBar: props.applicationTopBar || null,
     ApplicationBottomBar: props.applicationBottomBar || null,
+    ApplicationNavigation: props.applicationNavigation || null,
   };
 
   const hasBanner = !!slots.Banner;
@@ -47,6 +48,7 @@ export const LayoutStateProvider = ({ children, ...props }: LayoutStateProps) =>
   const hasSecondary = !!slots.Secondary;
   const hasApplicationTopBar = !!slots.ApplicationTopBar;
   const hasApplicationBottomBar = !!slots.ApplicationBottomBar;
+  const hasApplicationNavigation = !!slots.ApplicationNavigation;
 
   const layoutState: LayoutState = {
     hasBanner,
@@ -66,6 +68,10 @@ export const LayoutStateProvider = ({ children, ...props }: LayoutStateProps) =>
     hasApplicationBottomBar,
     applicationBottomBarHeight: hasApplicationBottomBar
       ? layoutConfig.applicationBottomBarHeight ?? 0
+      : 0,
+    hasApplicationNavigation,
+    applicationNavigationWidth: hasApplicationNavigation
+      ? layoutConfig.applicationNavigationWidth ?? 0
       : 0,
     applicationMarginTop: layoutConfig.applicationMarginTop ?? 0,
     applicationMarginRight: layoutConfig.applicationMarginRight ?? 0,

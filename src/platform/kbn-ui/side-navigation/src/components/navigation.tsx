@@ -79,6 +79,12 @@ export interface NavigationProps {
    */
   onCustomizeNavigation?: () => void;
   /**
+   * Where the active item's secondary menu is shown. With `sidePanel` (the default), it is docked
+   * beside the expanded nav. With `application`, the host renders it (see `SecondaryNavigation`),
+   * so the nav renders no side panel and the active item opens no popover.
+   */
+  secondaryMenuPlacement?: 'sidePanel' | 'application';
+  /**
    * (optional) data-test-subj attribute for testing purposes.
    */
   'data-test-subj'?: string;
@@ -91,6 +97,7 @@ export const Navigation = ({
   onCustomizeNavigation,
   onItemClick,
   onToggleCollapsed,
+  secondaryMenuPlacement = 'sidePanel',
   setWidth,
   showTopSeparator = true,
   sidePanelFooter,
@@ -115,9 +122,14 @@ export const Navigation = ({
     actualActiveItemId,
     visuallyActivePageId,
     visuallyActiveSubpageId,
-    isSidePanelOpen,
+    isSidePanelOpen: isExpandedWithOpener,
     openerNode,
   } = useNavigation(isCollapsed, items, activeItemId);
+
+  const isSidePanelOpen = secondaryMenuPlacement === 'sidePanel' && isExpandedWithOpener;
+  // The opener's popover is suppressed while its secondary menu is visible elsewhere.
+  const isOpenerMenuShown =
+    secondaryMenuPlacement === 'application' ? !!openerNode?.sections : isSidePanelOpen;
 
   const [isAnyPopoverLocked, setIsAnyPopoverLocked] = useState(false);
 
@@ -175,7 +187,7 @@ export const Navigation = ({
                   <SideNav.Popover
                     key={item.id}
                     hasContent={getHasSubmenu(item)}
-                    isSidePanelOpen={isSidePanelOpen && item.id === openerNode?.id}
+                    isSidePanelOpen={isOpenerMenuShown && item.id === openerNode?.id}
                     isAnyPopoverLocked={isAnyPopoverLocked}
                     label={item.label}
                     secondaryMenuTitle={secondaryMenuTitle}
@@ -396,7 +408,7 @@ export const Navigation = ({
                   <SideNav.Popover
                     key={item.id}
                     hasContent={getHasSubmenu(item)}
-                    isSidePanelOpen={isSidePanelOpen && item.id === openerNode?.id}
+                    isSidePanelOpen={isOpenerMenuShown && item.id === openerNode?.id}
                     isAnyPopoverLocked={isAnyPopoverLocked}
                     label={item.label}
                     secondaryMenuTitle={secondaryMenuTitle}

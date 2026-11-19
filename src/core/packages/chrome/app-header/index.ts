@@ -15,7 +15,10 @@ export {
   ChromeAppHeaderRegistration,
   useChromeAppHeaderRegistration,
   SuppressChromeBackButton,
+  SecondaryAppHeaderScope,
+  AppSideMenu,
 } from './src';
+export type { AppSideMenuProps } from './src';
 export {
   APP_HEADER_TEST_SUBJECTS,
   APP_MENU_TEST_SUBJECTS,

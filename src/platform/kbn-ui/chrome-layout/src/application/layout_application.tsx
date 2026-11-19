@@ -25,10 +25,12 @@ export const LayoutApplication = ({
   children,
   topBar,
   bottomBar,
+  navigation,
 }: {
   children: ReactNode;
   topBar?: ReactNode;
   bottomBar?: ReactNode;
+  navigation?: ReactNode;
 }) => {
   const { appearance } = useLayoutConfig();
 
@@ -42,7 +44,10 @@ export const LayoutApplication = ({
         tabIndex={-1}
       >
         {topBar && <div css={styles.topBar}>{topBar}</div>}
-        <div css={[styles.content]}>{children}</div>
+        <div css={styles.body}>
+          {navigation && <div css={styles.navigation}>{navigation}</div>}
+          <div css={[styles.content]}>{children}</div>
+        </div>
         {bottomBar && <div css={styles.bottomBar}>{bottomBar}</div>}
       </div>
     </div>

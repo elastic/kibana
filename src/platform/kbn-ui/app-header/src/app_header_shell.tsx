@@ -21,6 +21,8 @@ const STANDARD_MIN_HEIGHT_PX = 64;
 const COMPACT_MIN_HEIGHT_PX = 48;
 
 export interface AppHeaderShellProps {
+  /** Rendered before the title, e.g. the secondary nav toggle. */
+  leading?: ReactNode;
   title?: ReactNode;
   badges?: ReactNode;
   titleActions?: ReactNode;
@@ -155,6 +157,13 @@ const useHeaderStyles = (
       min-width: 0;
     `;
 
+    const leadingSlot = css`
+      display: flex;
+      flex-shrink: 0;
+      align-items: center;
+      margin-inline-end: -${euiTheme.size.xs};
+    `;
+
     const titleGroup = css`
       display: flex;
       align-items: center;
@@ -209,6 +218,7 @@ const useHeaderStyles = (
     return {
       root,
       primaryRow,
+      leadingSlot,
       titleCluster,
       titleGroup,
       titleClusterSpacer,
@@ -223,6 +233,7 @@ const useHeaderStyles = (
 
 export const AppHeaderShell = React.memo<AppHeaderShellProps>(
   ({
+    leading,
     title,
     badges,
     titleActions,
@@ -248,6 +259,7 @@ export const AppHeaderShell = React.memo<AppHeaderShellProps>(
     return (
       <div css={styles.root} data-test-subj={APP_HEADER_TEST_SUBJECTS.root}>
         <div css={styles.primaryRow}>
+          {leading && <div css={styles.leadingSlot}>{leading}</div>}
           <div css={styles.titleCluster}>
             <div css={styles.titleGroup}>
               {title}

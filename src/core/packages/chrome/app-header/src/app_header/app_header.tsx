@@ -23,10 +23,11 @@ import {
   useResolvedBadges,
 } from './hooks';
 import { LegacyHeaderActionMenu } from './legacy_action_menu';
+import { useHeaderLeading, useInlinePlacement } from './inline_placement';
 
 export type AppHeaderViewProps = DistributiveOmit<
   AppHeaderPresentationProps,
-  'staticItems' | 'fallbackMenu' | 'titleAppend' | 'borderless'
+  'staticItems' | 'fallbackMenu' | 'titleAppend' | 'borderless' | 'leading'
 > & {
   docLink?: string;
   showAddIntegrations?: boolean;
@@ -79,10 +80,12 @@ const usePresentationProps = (
     showAddIntegrations: publicProps.showAddIntegrations,
   });
   const legacyActionMenu = useLegacyActionMenu();
+  const leading = useHeaderLeading();
   const { docLink, showAddIntegrations, ...rest } = publicProps;
 
   return {
     ...rest,
+    leading,
     back,
     badges: resolvedBadges,
     staticItems,
@@ -106,7 +109,8 @@ export type AppHeaderProps = AppHeaderViewProps & { title: AppHeaderTitle };
 export const AppHeader = React.memo<AppHeaderProps>((props) => {
   useInlineAppHeader(props.title);
   const presentationProps = usePresentationProps(props);
-  return <AppHeaderPresentation {...presentationProps} title={props.title} />;
+  const { overrides, place } = useInlinePlacement(props.spacing);
+  return place(<AppHeaderPresentation {...presentationProps} {...overrides} title={props.title} />);
 });
 
 AppHeader.displayName = 'AppHeader';
@@ -121,7 +125,8 @@ export const DiscoverAppHeader = React.memo<DiscoverAppHeaderProps>(({ tabsBar, 
     titleAppend: tabsBar,
     borderless: tabsBar != null,
   });
-  return <AppHeaderPresentation {...presentationProps} title={props.title} />;
+  const { overrides, place } = useInlinePlacement(props.spacing);
+  return place(<AppHeaderPresentation {...presentationProps} {...overrides} title={props.title} />);
 });
 
 DiscoverAppHeader.displayName = 'DiscoverAppHeader';

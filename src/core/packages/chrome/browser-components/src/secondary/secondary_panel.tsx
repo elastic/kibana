@@ -8,12 +8,17 @@
  */
 
 import type { FC, ReactNode } from 'react';
-import React from 'react';
+import React, { useCallback, useEffect } from 'react';
 import type { UseEuiTheme } from '@elastic/eui';
 import { EuiPanel, euiShadow } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import { getHighContrastBorder, layoutVar } from '@kbn/ui-chrome-layout';
+import { SECONDARY_APP_MIN_PANEL_WIDTH } from '@kbn/core-application-browser';
+import {
+  getHighContrastBorder,
+  layoutVar,
+  useChromeApplicationPanelWidth,
+} from '@kbn/ui-chrome-layout';
 import { useChromeStyle } from '@kbn/core-chrome-browser-hooks';
 import { PanelResizeHandle } from '@kbn/core-chrome-sidebar-components/internal';
 
@@ -62,11 +67,34 @@ export interface SecondaryPanelProps {
  */
 export const SecondaryPanel: FC<SecondaryPanelProps> = ({ width, setWidth, children }) => {
   const chromeStyle = useChromeStyle();
+  const primaryWidth = useChromeApplicationPanelWidth();
+
+  // Both panels keep the same minimum width within the space they share.
+  const maxWidth =
+    primaryWidth === undefined ? undefined : primaryWidth + width - SECONDARY_APP_MIN_PANEL_WIDTH;
+  const setBoundedWidth = useCallback(
+    (next: number) =>
+      setWidth(
+        Math.max(
+          SECONDARY_APP_MIN_PANEL_WIDTH,
+          Math.min(next, maxWidth ?? Number.POSITIVE_INFINITY)
+        )
+      ),
+    [setWidth, maxWidth]
+  );
+
+  // Keeps the primary panel at its minimum when the shared space shrinks.
+  useEffect(() => {
+    if (maxWidth !== undefined && width > maxWidth) {
+      setWidth(Math.max(SECONDARY_APP_MIN_PANEL_WIDTH, maxWidth));
+    }
+  }, [width, maxWidth, setWidth]);
 
   return (
     <section css={wrapperStyles} aria-label={ariaLabel} data-test-subj="secondaryPanel">
       <PanelResizeHandle
-        {...{ width, setWidth }}
+        width={width}
+        setWidth={setBoundedWidth}
         aria-label={resizeAriaLabel}
         data-test-subj="secondaryPanelResizeHandle"
       />

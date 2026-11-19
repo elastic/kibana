@@ -8,8 +8,21 @@
  */
 
 export { Navigation, type NavigationProps } from './src/components/navigation';
+export {
+  SecondaryNavigation,
+  SecondaryNavigationFrame,
+  type SecondaryNavigationProps,
+  type SecondaryNavigationFrameProps,
+  type SecondaryNavigationVariant,
+} from './src/components/secondary_navigation';
 export { useNavigation } from './src/hooks/use_navigation';
-export { COLLAPSED_WIDTH, EXPANDED_WIDTH } from './src/hooks/use_layout_width';
+export { getActiveItems } from './src/utils/get_initial_active_items';
+export {
+  COLLAPSED_WIDTH,
+  EXPANDED_WIDTH,
+  SECONDARY_MENU_DOCK_MIN_PANEL_WIDTH,
+  SIDE_PANEL_WIDTH,
+} from './src/hooks/use_layout_width';
 export type {
   BadgeType,
   MenuItem,
