@@ -48,13 +48,13 @@ const i18nStrings = {
     'xpack.securitySolution.entityAnalytics.home.rowActions.addToChatLabel',
     { defaultMessage: 'Add to chat' }
   ),
-  pinToNavigation: i18n.translate(
-    'xpack.securitySolution.entityAnalytics.home.rowActions.pinToNavigationLabel',
-    { defaultMessage: 'Pin to navigation' }
+  pinToSideMenu: i18n.translate(
+    'xpack.securitySolution.entityAnalytics.home.rowActions.pinToSideMenuTooltip',
+    { defaultMessage: 'Pin to side menu' }
   ),
-  unpinFromNavigation: i18n.translate(
-    'xpack.securitySolution.entityAnalytics.home.rowActions.unpinFromNavigationLabel',
-    { defaultMessage: 'Unpin from navigation' }
+  unpinFromSideMenu: i18n.translate(
+    'xpack.securitySolution.entityAnalytics.home.rowActions.unpinFromSideMenuTooltip',
+    { defaultMessage: 'Unpin from side menu' }
   ),
 };
 
@@ -68,7 +68,6 @@ export interface RowActions {
   onAddToCase?: (row: Row) => void;
   /** Absent when the row can't be pinned to the navigation, which hides the item. */
   onTogglePin?: (row: Row) => void;
-  /** Read when the menu opens, so the grid doesn't re-render on every pin. */
   getIsPinned?: (row: Row) => boolean;
 }
 
@@ -78,7 +77,7 @@ interface RowActionsCellProps {
   onAddToChat?: () => void;
   onAddToCase?: () => void;
   onTogglePin?: () => void;
-  getIsPinned?: () => boolean;
+  isPinned?: boolean;
 }
 
 export const RowActionsCell: React.FC<RowActionsCellProps> = ({
@@ -87,7 +86,7 @@ export const RowActionsCell: React.FC<RowActionsCellProps> = ({
   onAddToChat,
   onAddToCase,
   onTogglePin,
-  getIsPinned,
+  isPinned = false,
 }) => {
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
   const moreActionsButton = (
@@ -103,8 +102,25 @@ export const RowActionsCell: React.FC<RowActionsCellProps> = ({
     </EuiToolTip>
   );
 
+  const pinLabel = isPinned ? i18nStrings.unpinFromSideMenu : i18nStrings.pinToSideMenu;
+
   return (
     <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+      {onTogglePin && (
+        <EuiFlexItem grow={false}>
+          <EuiToolTip content={pinLabel} disableScreenReaderOutput>
+            <EuiButtonIcon
+              data-test-subj="eaGridRowTogglePin"
+              iconType={isPinned ? 'pinFilled' : 'pin'}
+              aria-label={pinLabel}
+              aria-pressed={isPinned}
+              color={isPinned ? 'primary' : 'text'}
+              size="xs"
+              onClick={onTogglePin}
+            />
+          </EuiToolTip>
+        </EuiFlexItem>
+      )}
       {onInvestigateInTimeline && (
         <EuiFlexItem grow={false}>
           <EuiToolTip content={i18nStrings.investigateInTimeline} disableScreenReaderOutput>
@@ -131,7 +147,7 @@ export const RowActionsCell: React.FC<RowActionsCellProps> = ({
           />
         </EuiToolTip>
       </EuiFlexItem>
-      {(onAddToChat || onAddToCase || onTogglePin) && (
+      {(onAddToChat || onAddToCase) && (
         <EuiFlexItem grow={false}>
           {/* Mounted only once opened: a mounted popover scans its button for focusables, too costly per row. */}
           {isMoreActionsOpen ? (
@@ -170,23 +186,6 @@ export const RowActionsCell: React.FC<RowActionsCellProps> = ({
                           }}
                         >
                           {ADD_TO_CASE}
-                        </EuiContextMenuItem>,
-                      ]
-                    : []),
-                  ...(onTogglePin
-                    ? [
-                        <EuiContextMenuItem
-                          key="togglePin"
-                          data-test-subj="eaGridRowTogglePin"
-                          icon={getIsPinned?.() ? 'pinFilled' : 'pin'}
-                          onClick={() => {
-                            setIsMoreActionsOpen(false);
-                            onTogglePin();
-                          }}
-                        >
-                          {getIsPinned?.()
-                            ? i18nStrings.unpinFromNavigation
-                            : i18nStrings.pinToNavigation}
                         </EuiContextMenuItem>,
                       ]
                     : []),

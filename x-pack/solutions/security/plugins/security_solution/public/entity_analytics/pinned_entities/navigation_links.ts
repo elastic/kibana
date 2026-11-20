@@ -20,7 +20,7 @@ import { pinnedEntities } from './pinned_entities_service';
 
 const ENTITIES_LIST_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.navigation.pinnedEntitiesTitle',
-  { defaultMessage: 'Entities' }
+  { defaultMessage: 'Pinned entities' }
 );
 
 const EMPTY_MESSAGE = i18n.translate(

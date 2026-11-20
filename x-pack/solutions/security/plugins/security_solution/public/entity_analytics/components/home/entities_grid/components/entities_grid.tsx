@@ -31,6 +31,7 @@ import {
 } from './entities_cell_renderer';
 import type { CellHandlers, EntityGridCellContext, EntityGridRows } from './entities_cell_renderer';
 import { RowActionsCell } from './cells/row_actions_cell';
+import { usePinnedEntities } from '../../../../pinned_entities/use_pinned_entities';
 import type { RowActions } from './cells/row_actions_cell';
 import { EXPANDER_COLUMN, getGroupRecordsOptions } from './entities_expanded_row';
 import { EntityGridCustomBody } from './entities_grid_custom_body';
@@ -74,6 +75,7 @@ const EntityGridActionsHeader = () => <>{ACTIONS_HEADER_LABEL}</>;
 
 const EntityGridActionsCell = ({ rowIndex }: EuiDataGridCellValueElementProps) => {
   const { rows, rowActions } = useEntityGridView();
+  usePinnedEntities(); // re-renders the cell when pins change, also from the side menu
   const row = rows[rowIndex];
   if (!row || !rowActions) return null;
   const {
@@ -91,14 +93,14 @@ const EntityGridActionsCell = ({ rowIndex }: EuiDataGridCellValueElementProps) =
       onAddToChat={onAddToChat && (() => onAddToChat(row))}
       onAddToCase={onAddToCase && (() => onAddToCase(row))}
       onTogglePin={onTogglePin && (() => onTogglePin(row))}
-      getIsPinned={getIsPinned && (() => getIsPinned(row))}
+      isPinned={getIsPinned?.(row)}
     />
   );
 };
 
 const ACTIONS_COLUMN: EuiDataGridControlColumn = {
   id: 'actions',
-  width: 110,
+  width: 136,
   headerCellRender: EntityGridActionsHeader,
   rowCellRender: EntityGridActionsCell,
 };
