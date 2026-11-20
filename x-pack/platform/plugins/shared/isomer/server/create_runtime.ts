@@ -12,7 +12,7 @@ export const createRuntime = async (): Promise<KibanaIsomerRuntime> => {
   const [{ createKibanaIsomerRuntime }, { componentsPack }, { chartsPack }] = await Promise.all([
     import('@kbn/isomer'),
     import('@kbn/isomer-components'),
-    import('@kbn/isomer-primitives-charts'),
+    import('@elastic/isomer-primitives-charts'),
   ]);
   return createKibanaIsomerRuntime({ packs: [componentsPack, chartsPack] });
 };
