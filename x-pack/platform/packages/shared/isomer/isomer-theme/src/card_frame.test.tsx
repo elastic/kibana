@@ -16,12 +16,12 @@ import {
   createKibanaCardFrame,
   kibanaCardFrame,
 } from './card_frame';
-import { isomerStyleAdapter } from './style_adapter';
+import { isomerPackDistillery } from './pack_distillery';
 
 const markdown = { type: 'markdown', text: 'There are **3** open alerts.' };
 
 const dispatcher = (height = 0): FrameDispatcher => ({
-  renderSnapshot: (node, key) => <p key={key}>{node.type}</p>,
+  renderSnapshotNode: (node, key) => <p key={key}>{node.type}</p>,
   estimateSnapshotHeight: () => height,
 });
 
@@ -49,8 +49,13 @@ describe('kibanaCardFrame', () => {
   });
 
   it("emits the body styles that drop its first and last nodes' outer margins", () => {
-    const collector = isomerStyleAdapter.createCollector({});
-    const css = isomerStyleAdapter.renderStyles(collector, { scheme: 'light' });
+    const css = isomerPackDistillery.renderStyles(
+      isomerPackDistillery.artifactCollector('readable'),
+      undefined,
+      {
+        scheme: 'light',
+      }
+    );
 
     expect(css).toContain('.isomerCardBody-root>:first-child{margin-top:0}');
     expect(css).toContain('.isomerCardBody-root>:last-child{margin-bottom:0}');
@@ -84,7 +89,7 @@ describe('createKibanaCardFrame', () => {
     createKibanaCardFrame({ width }).estimateHeight(
       { body: [markdown] },
       {
-        renderSnapshot: () => null,
+        renderSnapshotNode: () => null,
         estimateSnapshotHeight: () => {
           seen = cardContentWidth();
           return 0;
@@ -115,7 +120,7 @@ describe('createKibanaCardFrame', () => {
       frame.estimateHeight(
         { body: [markdown] },
         {
-          renderSnapshot: () => null,
+          renderSnapshotNode: () => null,
           estimateSnapshotHeight: () => {
             throw new Error('estimate failed');
           },

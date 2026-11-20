@@ -34,7 +34,7 @@ describe('wrappedLines', () => {
       createKibanaCardFrame({ width }).estimateHeight(
         { body: [{ type: 'probe' }] },
         {
-          renderSnapshot: () => null,
+          renderSnapshotNode: () => null,
           estimateSnapshotHeight: () => {
             counted = wrappedLines(line, TEXT.m.fontSize);
             return 0;
