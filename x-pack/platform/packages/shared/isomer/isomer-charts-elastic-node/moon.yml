@@ -16,9 +16,7 @@ project:
   channel: ''
   owner: '@elastic/appex-sharedux'
   sourceRoot: x-pack/platform/packages/shared/isomer/isomer-charts-elastic-node
-dependsOn:
-  - '@kbn/isomer-charts-elastic'
-  - '@kbn/isomer-primitives-charts'
+dependsOn: []
 tags:
   - shared-server
   - package
@@ -29,7 +27,6 @@ tags:
 fileGroups:
   src:
     - '**/*.ts'
+    - '**/*.tsx'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

@@ -1729,8 +1729,6 @@
       "@kbn/ipynb/*": ["./x-pack/solutions/search/packages/kbn-ipynb/*"],
       "@kbn/isomer": ["./x-pack/platform/packages/shared/isomer/isomer"],
       "@kbn/isomer/*": ["./x-pack/platform/packages/shared/isomer/isomer/*"],
-      "@kbn/isomer-charts-elastic": ["./x-pack/platform/packages/shared/isomer/isomer-charts-elastic"],
-      "@kbn/isomer-charts-elastic/*": ["./x-pack/platform/packages/shared/isomer/isomer-charts-elastic/*"],
       "@kbn/isomer-charts-elastic-node": ["./x-pack/platform/packages/shared/isomer/isomer-charts-elastic-node"],
       "@kbn/isomer-charts-elastic-node/*": ["./x-pack/platform/packages/shared/isomer/isomer-charts-elastic-node/*"],
       "@kbn/isomer-components": ["./x-pack/platform/packages/shared/isomer/isomer-components"],

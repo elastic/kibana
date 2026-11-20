@@ -7,95 +7,69 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createChildNodeWalker, type Composition } from '@elastic/isomer-sdk';
+import type { Composition } from '@elastic/isomer-sdk';
 import { createTakumiImageBackend } from '@elastic/isomer-image-takumi';
+import { createChartsPack } from '@elastic/isomer-primitives-charts';
 import { createKibanaIsomerRuntime, type KibanaIsomerRuntime } from '@kbn/isomer';
-import type { ChartHints } from '@kbn/isomer-charts-elastic';
+import {
+  createElasticChartsNodeRenderer,
+  elasticChartsNodeStylesheet,
+} from '@kbn/isomer-charts-elastic-node';
 import { componentsPack } from '@kbn/isomer-components';
-import { defineChartsPack, prepareCharts } from '@kbn/isomer-primitives-charts';
-import { cardContentWidth } from '@kbn/isomer-theme';
 import { fromRoot } from '@kbn/repo-info';
 
 const FONTS = fromRoot('src/core/packages/apps/server-internal/assets/fonts');
 
 /** The faces Elastic Charts' Borealis theme names, from Kibana's own assets. */
 const FACES = [
-  ['Inter', 'inter/Inter-Regular.woff2'],
-  ['Inter', 'inter/Inter-Medium.woff2'],
-  ['Inter', 'inter/Inter-SemiBold.woff2'],
-  ['Inter', 'inter/Inter-Bold.woff2'],
-  ['Elastic UI Numeric', 'elastic_ui_numeric/ElasticUINumeric-Variable.woff2'],
+  'inter/Inter-Regular.woff2',
+  'inter/Inter-Medium.woff2',
+  'inter/Inter-SemiBold.woff2',
+  'inter/Inter-Bold.woff2',
+  'elastic_ui_numeric/ElasticUINumeric-Variable.woff2',
 ] as const;
-
-/** The size every chart draws at: the snapshot card frame's content width. */
-export const DEFAULT_CHART_SIZE = { width: cardContentWidth(), height: 300 };
 
 export interface DrawnRender {
   /** `html` markup, or a base64 PNG of the `snapshot` surface. */
   output: string;
-  timings: { prepareMs: number; renderMs: number };
+  timings: { renderMs: number };
 }
 
 export interface ChartsDrawing {
   runtime: KibanaIsomerRuntime;
-  /** Stops the drawing thread. */
-  close(): Promise<void>;
-  render(
-    composition: Composition,
-    surface: 'html' | 'snapshot',
-    size?: { width: number; height: number }
-  ): Promise<DrawnRender>;
+  render(composition: Composition, surface: 'html' | 'snapshot'): Promise<DrawnRender>;
 }
 
 /**
- * Draws the charts pack server side with Elastic Charts in a jsdom window, in a worker thread, and the snapshot
- * surface to PNG with takumi. Resolves once that thread can draw.
+ * Draws the charts pack on the server with Elastic Charts' headless renderer, and the snapshot surface to PNG with
+ * takumi.
  */
-export const createChartsDrawing = async ({
-  hints,
-}: { hints?: ChartHints } = {}): Promise<ChartsDrawing> => {
-  const { defineElasticChartsNodeEngine } = await import('@kbn/isomer-charts-elastic-node');
-  const engine = await defineElasticChartsNodeEngine({
-    ...(hints ? { hints } : {}),
-    fonts: FACES.map(([family, file]) => ({ family, path: join(FONTS, file) })),
-  });
-  // The snapshot surface draws in the runtime's default card frame; charts size themselves for it at DEFAULT_CHART_SIZE.
+export const createChartsDrawing = (): ChartsDrawing => {
   const runtime = createKibanaIsomerRuntime({
-    packs: [componentsPack, defineChartsPack(engine, { drawHeight: DEFAULT_CHART_SIZE.height })],
+    packs: [
+      componentsPack,
+      createChartsPack({ sceneRenderers: [createElasticChartsNodeRenderer()] }),
+    ],
   });
-  const walk = createChildNodeWalker(runtime.primitives);
   const takumi = createTakumiImageBackend({
-    fonts: FACES.map(([, file]) => readFileSync(join(FONTS, file))),
+    fonts: FACES.map((file) => readFileSync(join(FONTS, file))),
   });
+  const chartsCss = elasticChartsNodeStylesheet('light');
   return {
     runtime,
-    close: () => engine.close(),
-    render: async (composition, surface, { width, height } = DEFAULT_CHART_SIZE) => {
+    render: async (composition, surface) => {
       const started = performance.now();
-      const { release } = await prepareCharts(engine, composition, {
-        walk,
-        mode: 'light',
-        width,
-        height,
-      });
-      const prepared = performance.now();
-      try {
-        const output =
-          surface === 'html'
-            ? runtime.surfaces.html.render(composition).html
-            : (
-                await takumi.png(runtime.surfaces.snapshot!.render(composition, { frame: 'card' }))
-              ).toString('base64');
-        return {
-          output,
-          timings: {
-            prepareMs: Math.round(prepared - started),
-            renderMs: Math.round(performance.now() - prepared),
-          },
-        };
-      } finally {
-        release();
+      let output: string;
+      if (surface === 'html') {
+        const { html, css } = runtime.surfaces.html.render(composition);
+        output = `<style>${chartsCss}\n${css}</style>${html}`;
+      } else {
+        const snapshot = runtime.surfaces.snapshot!.render(composition, { frame: 'card' });
+        output = (await takumi.png({ ...snapshot, css: `${chartsCss}\n${snapshot.css}` })).toString(
+          'base64'
+        );
       }
+      return { output, timings: { renderMs: Math.round(performance.now() - started) } };
     },
   };
 };

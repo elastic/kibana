@@ -10,7 +10,7 @@ import type { PluginConfigDescriptor } from '@kbn/core-plugins-server';
 
 const configSchema = schema.object({
   charts: schema.object({
-    // Draws charts on the server with Elastic Charts in a jsdom window installed as process globals.
+    // Draws charts on the server with Elastic Charts headless renderChart.
     serverDraw: schema.boolean({ defaultValue: false }),
   }),
 });

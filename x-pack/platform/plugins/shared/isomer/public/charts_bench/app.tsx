@@ -12,11 +12,15 @@ import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { Composition } from '@kbn/isomer';
 import { createKibanaIsomerRuntime, type KibanaIsomerRuntime } from '@kbn/isomer';
 import {
-  type ChartHints,
-  defineElasticChartsEngine,
-  kibanaBaseTheme,
-} from '@kbn/isomer-charts-elastic';
-import { type ChartNode, defineChartsPack, resolveChartTheme } from '@kbn/isomer-primitives-charts';
+  createElasticChartsRenderer,
+  elasticChartsStylesheet,
+} from '@elastic/isomer-charts-elastic';
+import { kibanaBaseTheme } from '@elastic/isomer-charts-elastic/engine';
+import {
+  type ChartNode,
+  chartsStylesheet,
+  createChartsPack,
+} from '@elastic/isomer-primitives-charts';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 
 interface BenchPanel {
@@ -28,8 +32,8 @@ interface BenchPanel {
 
 /** `panels` mounts each node's live chart at its reference size; `composition` renders the whole composition. */
 export type Bench =
-  | { mode: 'panels'; panels: BenchPanel[]; hints: ChartHints }
-  | { mode: 'composition'; composition: Composition; hints: ChartHints };
+  | { mode: 'panels'; panels: BenchPanel[] }
+  | { mode: 'composition'; composition: Composition };
 
 interface BenchResult {
   states: Record<string, 'drawn' | 'unsupported'>;
@@ -69,14 +73,14 @@ const loadChartFonts = () =>
     ].map((font) => document.fonts.load(font, '0123456789%.,-+ Aa'))
   );
 
-/**
- * The charts pack ships no stylesheet a React host can mount; its react renderer uses the same readable class
- * names the html surface styles, so the bench borrows that surface's CSS.
- */
-const packStylesheet = (runtime: KibanaIsomerRuntime, composition: Composition) =>
-  [...runtime.surfaces.html.render(composition).html.matchAll(/<style>([\s\S]*?)<\/style>/g)]
-    .map(([, css]) => css)
-    .join('\n');
+const runtime: KibanaIsomerRuntime = createKibanaIsomerRuntime({
+  packs: [createChartsPack({ sceneRenderers: [createElasticChartsRenderer()] })],
+});
+
+const stylesheet = `${chartsStylesheet()}\n${elasticChartsStylesheet()}`;
+
+/** A composition of one node; the browser engine fills the panel it draws in. */
+const panelView = (node: ChartNode): Composition => ({ type: 'view', body: [node] });
 
 /** Paths where two values differ, e.g. `axes.tickLabel.fontFamily`. */
 const differences = (a: unknown, b: unknown, path = ''): string[] => {
@@ -103,15 +107,6 @@ const ChartsBench = ({ charts }: { charts: ChartsPluginStart }) => {
     };
   }, [chartsBaseTheme]);
   const [bench, setBench] = useState<Bench>();
-  const engine = useMemo(
-    () => defineElasticChartsEngine({ hints: bench?.hints ?? {}, baseTheme: chartsBaseTheme }),
-    [bench, chartsBaseTheme]
-  );
-  const theme = useMemo(() => resolveChartTheme('light'), []);
-  const runtime = useMemo(
-    () => createKibanaIsomerRuntime({ packs: [defineChartsPack(engine, { render: 'live' })] }),
-    [engine]
-  );
 
   useEffect(() => {
     window.isomerChartsBench = async (next) => {
@@ -119,11 +114,13 @@ const ChartsBench = ({ charts }: { charts: ChartsPluginStart }) => {
         next.mode === 'panels'
           ? next.panels.map(({ node }) => node)
           : (next.composition.body as ChartNode[]);
-      const live = defineElasticChartsEngine({ hints: next.hints }).live ?? {};
       const states = Object.fromEntries(
         nodes.map(
           (node, index) =>
-            [node.id ?? `panel-${index}`, live[node.type] ? 'drawn' : 'unsupported'] as const
+            [
+              node.id ?? `panel-${index}`,
+              node.type === 'dataTable' ? 'unsupported' : 'drawn',
+            ] as const
         )
       );
       await loadChartFonts();
@@ -136,36 +133,37 @@ const ChartsBench = ({ charts }: { charts: ChartsPluginStart }) => {
     };
   }, []);
 
-  if (!bench) {
-    return null;
-  }
-  if (bench.mode === 'composition') {
+  const content = useMemo(() => {
+    if (!bench) {
+      return null;
+    }
+    if (bench.mode === 'composition') {
+      return (
+        <div data-test-subj="isomerChartsBenchComposition" style={{ width: 1200, padding: 16 }}>
+          {runtime.surfaces.react.render(bench.composition, { wrapper: true })}
+        </div>
+      );
+    }
     return (
-      <div data-test-subj="isomerChartsBenchComposition" style={{ width: 1200, padding: 16 }}>
-        <style>{packStylesheet(runtime, bench.composition)}</style>
-        {/* A live chart fills its container, which the host sizes, as a dashboard cell would. */}
-        <style>{`[data-chart-state='live'] > .figure-drawing { height: 320px; }`}</style>
-        {runtime.surfaces.react.render(bench.composition, { wrapper: true })}
-      </div>
-    );
-  }
-  return (
-    <div data-test-subj="isomerChartsBenchPanels">
-      {bench.panels.map(({ id, node, width, height }) => {
-        const Live = engine.live?.[node.type] as
-          | React.ComponentType<Record<string, unknown>>
-          | undefined;
-        return (
+      <div data-test-subj="isomerChartsBenchPanels">
+        {bench.panels.map(({ id, node, width, height }) => (
           <section
             key={id}
             id={`panel-${id}`}
             style={{ width, height, margin: 8, display: 'inline-block', verticalAlign: 'top' }}
           >
-            {Live ? <Live {...{ node, theme, width, height }} /> : null}
+            {runtime.surfaces.react.render(panelView(node))}
           </section>
-        );
-      })}
-    </div>
+        ))}
+      </div>
+    );
+  }, [bench]);
+
+  return (
+    <>
+      <style>{stylesheet}</style>
+      {content}
+    </>
   );
 };
 

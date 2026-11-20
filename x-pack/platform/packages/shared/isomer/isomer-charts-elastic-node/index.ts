@@ -5,9 +5,5 @@
  * 2.0.
  */
 
-export {
-  type FontFile,
-  type NodeChartEngine,
-  type NodeDrawOptions,
-  defineElasticChartsNodeEngine,
-} from './src/node';
+export { createElasticChartsNodeRenderer } from './src/node_renderer';
+export { elasticChartsNodeStylesheet } from './src/stylesheet';
