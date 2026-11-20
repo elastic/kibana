@@ -21,6 +21,10 @@ import { useConversationId } from '../../../context/conversation/use_conversatio
 import { ResponseMessage } from './response/response_message';
 import { EventSteps } from './event_steps/event_steps';
 import { groupSteps } from './event_steps/group_steps';
+import {
+  ModelReasoningStep,
+  findAnswerModelReasoning,
+} from './event_steps/steps/model_reasoning_step';
 import { AttachmentReferences } from './attachments/attachment_references';
 
 interface AgentResponseProps {
@@ -50,6 +54,7 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
   executionId,
 }) => {
   const conversationId = useConversationId();
+  const answerModelReasoning = findAnswerModelReasoning(steps);
 
   return (
     <EuiFlexGroup direction="column" gutterSize="m">
@@ -61,6 +66,11 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
             attachmentRefs={attachmentRefs}
             conversationId={conversationId}
           />
+        </EuiFlexItem>
+      )}
+      {answerModelReasoning && (
+        <EuiFlexItem grow={false}>
+          <ModelReasoningStep step={answerModelReasoning} />
         </EuiFlexItem>
       )}
       <EuiFlexItem grow={false}>
