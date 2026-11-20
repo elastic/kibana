@@ -17,9 +17,12 @@ import {
   ENTITY_ANALYTICS_HOME_PAGE_PATH,
   ENTITY_ANALYTICS_LANDING_PATH,
   ENTITY_ANALYTICS_OVERVIEW_PATH,
+  ENTITY_ANALYTICS_RISK_LANDSCAPE_PATH,
   SecurityPageName,
   USE_NEW_ENTITY_ANALYTICS_HOME_PAGE_FLAG,
 } from '../../common/constants';
+import { EntityAnalyticsOverviewPage } from './pages/entity_analytics_overview_page';
+import { EntityAnalyticsRiskLandscapePage } from './pages/entity_analytics_risk_landscape_page';
 import { EntityAnalyticsManagementPage } from './pages/entity_analytics_management_page';
 import { PluginTemplateWrapper } from '../common/components/plugin_template_wrapper';
 import { EntityAnalyticsPrivilegedUserMonitoringPage } from './pages/entity_analytics_privileged_user_monitoring_page';
@@ -163,8 +166,43 @@ const EntityAnalyticsHomePageContainer: React.FC = React.memo(() => {
 
 EntityAnalyticsHomePageContainer.displayName = 'EntityAnalyticsHomePageContainer';
 
-const RedirectToEntityAnalyticsHome: React.FC = () => (
-  <Redirect to={ENTITY_ANALYTICS_HOME_PAGE_PATH} />
+// ---- Overview and Risk landscape routes ----
+const EntityAnalyticsOverviewContainer: React.FC = React.memo(() => (
+  <Routes>
+    <Route
+      path={ENTITY_ANALYTICS_OVERVIEW_PATH}
+      exact
+      render={() => (
+        <PluginTemplateWrapper paddingSize="none">
+          <EntityAnalyticsOverviewPage />
+        </PluginTemplateWrapper>
+      )}
+    />
+    <Route component={NotFoundPage} />
+  </Routes>
+));
+
+EntityAnalyticsOverviewContainer.displayName = 'EntityAnalyticsOverviewContainer';
+
+const EntityAnalyticsRiskLandscapeContainer: React.FC = React.memo(() => (
+  <Routes>
+    <Route
+      path={ENTITY_ANALYTICS_RISK_LANDSCAPE_PATH}
+      exact
+      render={() => (
+        <PluginTemplateWrapper paddingSize="none">
+          <EntityAnalyticsRiskLandscapePage />
+        </PluginTemplateWrapper>
+      )}
+    />
+    <Route component={NotFoundPage} />
+  </Routes>
+));
+
+EntityAnalyticsRiskLandscapeContainer.displayName = 'EntityAnalyticsRiskLandscapeContainer';
+
+const RedirectToEntityAnalyticsOverview: React.FC = () => (
+  <Redirect to={ENTITY_ANALYTICS_OVERVIEW_PATH} />
 );
 
 // ---- Route definitions ----
@@ -200,10 +238,20 @@ export const routes = [
   },
   {
     path: ENTITY_ANALYTICS_LANDING_PATH,
-    component: RedirectToEntityAnalyticsHome,
+    component: RedirectToEntityAnalyticsOverview,
   },
   {
     path: ENTITY_ANALYTICS_OVERVIEW_PATH,
-    component: RedirectToEntityAnalyticsHome,
+    component: withSecurityRoutePageWrapper(
+      EntityAnalyticsOverviewContainer,
+      SecurityPageName.entityAnalyticsOverview
+    ),
+  },
+  {
+    path: ENTITY_ANALYTICS_RISK_LANDSCAPE_PATH,
+    component: withSecurityRoutePageWrapper(
+      EntityAnalyticsRiskLandscapeContainer,
+      SecurityPageName.entityAnalyticsRiskLandscape
+    ),
   },
 ];

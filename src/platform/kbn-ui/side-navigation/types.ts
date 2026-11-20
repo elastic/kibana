@@ -40,6 +40,35 @@ export interface SecondaryMenuItem {
    * (optional) Whether the link opens in a new tab.
    */
   isExternal?: boolean;
+  /**
+   * (optional) The icon shown before the label.
+   */
+  iconType?: IconType;
+  /**
+   * (optional) A button shown at the end of the item on hover and focus, e.g. to remove the item
+   * from a user-managed list.
+   */
+  action?: SecondaryMenuItemAction;
+}
+
+/**
+ * A button shown at the end of a secondary menu item.
+ */
+export interface SecondaryMenuItemAction {
+  iconType: IconType;
+  /**
+   * Accessible label; also shown as the tooltip.
+   */
+  label: string;
+  onClick: () => void;
+}
+
+/**
+ * What a section shows when it has no items.
+ */
+export interface SecondaryMenuSectionEmptyState {
+  iconType?: IconType;
+  message: string;
 }
 
 /**
@@ -63,6 +92,11 @@ export interface SecondaryMenuSection {
    * (optional) Page the items behind "Show more". For dynamic lists; static navigation shows all links.
    */
   isPaginated?: boolean;
+  /**
+   * (optional) Shown instead of the items when there are none. Without it, an empty section is
+   * not rendered.
+   */
+  emptyState?: SecondaryMenuSectionEmptyState;
 }
 
 /**
@@ -108,6 +142,12 @@ export interface MenuItem {
    * the expanded side panel. Does not open the expanded side panel. Not shown in More.
    */
   supplementarySections?: SecondaryMenuSection[];
+  /**
+   * (optional) Structural section pinned to the bottom of the expanded side panel, e.g. for the
+   * feature's settings. Its items show their icon. In the popover and in More, it follows the other
+   * sections.
+   */
+  footerSection?: SecondaryMenuSection;
 }
 
 /**

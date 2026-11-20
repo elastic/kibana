@@ -24,10 +24,19 @@ const appendSupplementarySections = (
 };
 
 /**
- * Sections shown in the hover popover. Supplementary sections follow structural sections.
+ * Sections shown in the hover popover. Supplementary sections follow structural sections, and the
+ * footer section comes last.
  */
-export const getPopoverSections = (item: MenuItem): SecondaryMenuSection[] | undefined =>
-  appendSupplementarySections(item.sections, item.supplementarySections);
+export const getPopoverSections = (item: MenuItem): SecondaryMenuSection[] | undefined => {
+  const sections = appendSupplementarySections(item.sections, item.supplementarySections);
+  return item.footerSection ? [...(sections ?? []), item.footerSection] : sections;
+};
+
+/**
+ * Structural sections shown in More, with the footer section last.
+ */
+export const getMoreSections = (item: MenuItem): SecondaryMenuSection[] | undefined =>
+  item.footerSection ? [...(item.sections ?? []), item.footerSection] : item.sections;
 
 /**
  * Sections shown in the expanded side panel. Supplementary sections are appended only when the item

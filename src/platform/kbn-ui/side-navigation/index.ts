@@ -15,5 +15,7 @@ export type {
   MenuItem,
   NavigationStructure,
   SecondaryMenuItem,
+  SecondaryMenuItemAction,
   SecondaryMenuSection,
+  SecondaryMenuSectionEmptyState,
 } from './types';

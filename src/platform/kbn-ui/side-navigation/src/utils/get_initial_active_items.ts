@@ -8,6 +8,7 @@
  */
 
 import type { MenuItem, NavigationStructure, SecondaryMenuItem } from '../../types';
+import { getMoreSections } from './get_menu_item_sections';
 
 export interface ActiveItemsState {
   primaryItem: MenuItem | null;
@@ -33,7 +34,7 @@ export const getActiveItems = (
   for (const primary of [...items.primaryItems, ...(items.overflowItems ?? [])]) {
     if (!primary.sections) continue;
 
-    for (const section of primary.sections) {
+    for (const section of getMoreSections(primary) ?? []) {
       const secondaryItem = section.items.find((item) => item.id === activeItemId);
       if (secondaryItem) {
         return { primaryItem: primary, secondaryItem };
@@ -45,7 +46,7 @@ export const getActiveItems = (
   for (const footer of items.footerItems) {
     if (!footer.sections) continue;
 
-    for (const section of footer.sections) {
+    for (const section of getMoreSections(footer) ?? []) {
       const secondaryItem = section.items.find((item) => item.id === activeItemId);
       if (secondaryItem) {
         return { primaryItem: footer, secondaryItem };

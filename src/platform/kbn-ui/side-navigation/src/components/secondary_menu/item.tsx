@@ -11,6 +11,7 @@ import React from 'react';
 import type { ReactNode } from 'react';
 import {
   EuiButtonEmpty,
+  EuiButtonIcon,
   EuiIcon,
   EuiToolTip,
   useEuiButtonColorCSS,
@@ -43,6 +44,7 @@ export interface SecondaryMenuItemProps extends Omit<SecondaryMenuItem, 'href'> 
  * takes `EuiButton`'s colors instead of switching components, so the item does not remount.
  */
 export const SecondaryMenuItemComponent = ({
+  action,
   badgeType,
   children,
   hasSubmenu,
@@ -69,11 +71,13 @@ export const SecondaryMenuItemComponent = ({
     ...(isExternal && { target: '_blank' }),
   };
   const submenuIconClassName = `${NAVIGATION_SELECTOR_PREFIX}-submenuIcon`;
+  const actionClassName = `${NAVIGATION_SELECTOR_PREFIX}-secondaryItemAction`;
 
   const buttonStyles = css`
     font-weight: ${isHighlighted ? euiTheme.font.weight.semiBold : euiTheme.font.weight.regular};
     // 6px comes from Figma, no token
     padding: 6px ${euiTheme.size.s};
+    ${action ? `padding-inline-end: ${euiTheme.size.xl};` : ''}
     width: 100%;
 
     > span {
@@ -102,6 +106,22 @@ export const SecondaryMenuItemComponent = ({
     flex-shrink: 0;
     margin-left: auto;
     opacity: 0.6;
+  `;
+
+  // Revealed on hover and focus, like row actions.
+  const actionItemStyles = css`
+    position: relative;
+
+    &:not(:hover):not(:focus-within) .${actionClassName} {
+      opacity: 0;
+    }
+  `;
+
+  const actionStyles = css`
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: ${euiTheme.size.xs};
+    transform: translateY(-50%);
   `;
 
   /* Always show non-new badges. Show new ones if isNew check allows it
@@ -143,7 +163,7 @@ export const SecondaryMenuItemComponent = ({
   );
 
   return (
-    <li ref={activeItemRef} role="none">
+    <li ref={activeItemRef} role="none" css={action && actionItemStyles}>
       {/* Always rendered so the measured label never remounts; empty content never shows. */}
       <EuiToolTip
         content={isLabelOverflowing ? children : undefined}
@@ -169,6 +189,20 @@ export const SecondaryMenuItemComponent = ({
           {content}
         </EuiButtonEmpty>
       </EuiToolTip>
+      {action && (
+        <span className={actionClassName} css={actionStyles}>
+          <EuiToolTip content={action.label} disableScreenReaderOutput position="right">
+            <EuiButtonIcon
+              aria-label={action.label}
+              color="text"
+              data-test-subj={`${resolvedTestSubjPrefix}-${id}-action`}
+              iconType={action.iconType}
+              onClick={action.onClick}
+              size="xs"
+            />
+          </EuiToolTip>
+        </span>
+      )}
     </li>
   );
 };

@@ -128,6 +128,7 @@ export const toNavigationItems = (
     }
 
     let secondarySections: SecondaryMenuSection[] | undefined;
+    let footerSection: SecondaryMenuSection | undefined;
 
     // Helper function to filter out hidden and custom render items
     const filterValidSecondaryChildren = (
@@ -175,10 +176,25 @@ export const toNavigationItems = (
           },
         ];
       } else {
+        const footerNode = navNode.children.find(
+          (child) => child.panelPlacement === 'footer' && child.sideNavStatus !== 'hidden'
+        );
+        const footerItems = filterValidSecondaryChildren(footerNode?.children ?? []).map(
+          (child) => ({ ...createSecondaryMenuItem(child), iconType: child.icon })
+        );
+        if (footerNode && footerItems.length > 0) {
+          footerSection = {
+            id: footerNode.id,
+            label: footerNode.title && toSentenceCase(footerNode.title),
+            items: footerItems,
+          };
+        }
+
         // Otherwise, we need to create sections for each child
         secondarySections = filterEmpty(
           navNode.children.map((child) => {
             if (child.sideNavStatus === 'hidden') return null;
+            if (child.panelPlacement === 'footer') return null;
             if (!child.children?.length) return null;
 
             const validChildren = filterValidSecondaryChildren(child.children);
@@ -220,6 +236,7 @@ export const toNavigationItems = (
       iconType: getNavigationNodeIcon(navNode),
       href: itemHref,
       sections: secondarySections,
+      ...(footerSection && { footerSection }),
       'data-test-subj': getTestSubj(navNode),
       badgeType: navNode.badgeType,
     } as MenuItem;

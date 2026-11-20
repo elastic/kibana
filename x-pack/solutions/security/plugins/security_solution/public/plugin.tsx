@@ -112,6 +112,7 @@ import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/r
 import { registerSecurityWorkflowTriggers } from './workflows/triggers';
 import { registerThreatIntelWorkflowSteps } from './threat_intel/workflows/step_types';
 import { flyoutV2DocViewerStateSchema } from './flyout_v2/shared/url_state/flyout_v2_doc_viewer_state_schema';
+import { getPinnedEntitiesNavigationLinks } from './entity_analytics/pinned_entities/navigation_links';
 
 export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, StartPlugins> {
   private config: SecuritySolutionUiConfigType;
@@ -371,6 +372,7 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
     this.services.start(core, plugins);
     this.registerFleetExtensions(core, plugins);
     this.registerPluginUpdates(core, plugins); // Not awaiting to prevent blocking start execution
+    plugins.navigation.registerNavigationLinks(getPinnedEntitiesNavigationLinks(core.application));
 
     if (this.experimentalFeatures.aiRuleCreationEnabled) {
       registerAiRuleCreationHandler({

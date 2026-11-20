@@ -48,6 +48,14 @@ const i18nStrings = {
     'xpack.securitySolution.entityAnalytics.home.rowActions.addToChatLabel',
     { defaultMessage: 'Add to chat' }
   ),
+  pinToNavigation: i18n.translate(
+    'xpack.securitySolution.entityAnalytics.home.rowActions.pinToNavigationLabel',
+    { defaultMessage: 'Pin to navigation' }
+  ),
+  unpinFromNavigation: i18n.translate(
+    'xpack.securitySolution.entityAnalytics.home.rowActions.unpinFromNavigationLabel',
+    { defaultMessage: 'Unpin from navigation' }
+  ),
 };
 
 export interface RowActions {
@@ -58,6 +66,10 @@ export interface RowActions {
   onAddToChat?: (row: Row) => void;
   /** Absent when attaching to cases is unavailable, which hides the item. */
   onAddToCase?: (row: Row) => void;
+  /** Absent when the row can't be pinned to the navigation, which hides the item. */
+  onTogglePin?: (row: Row) => void;
+  /** Read when the menu opens, so the grid doesn't re-render on every pin. */
+  getIsPinned?: (row: Row) => boolean;
 }
 
 interface RowActionsCellProps {
@@ -65,6 +77,8 @@ interface RowActionsCellProps {
   onOpenEntityGraph: () => void;
   onAddToChat?: () => void;
   onAddToCase?: () => void;
+  onTogglePin?: () => void;
+  getIsPinned?: () => boolean;
 }
 
 export const RowActionsCell: React.FC<RowActionsCellProps> = ({
@@ -72,6 +86,8 @@ export const RowActionsCell: React.FC<RowActionsCellProps> = ({
   onOpenEntityGraph,
   onAddToChat,
   onAddToCase,
+  onTogglePin,
+  getIsPinned,
 }) => {
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
   const moreActionsButton = (
@@ -115,7 +131,7 @@ export const RowActionsCell: React.FC<RowActionsCellProps> = ({
           />
         </EuiToolTip>
       </EuiFlexItem>
-      {(onAddToChat || onAddToCase) && (
+      {(onAddToChat || onAddToCase || onTogglePin) && (
         <EuiFlexItem grow={false}>
           {/* Mounted only once opened: a mounted popover scans its button for focusables, too costly per row. */}
           {isMoreActionsOpen ? (
@@ -154,6 +170,23 @@ export const RowActionsCell: React.FC<RowActionsCellProps> = ({
                           }}
                         >
                           {ADD_TO_CASE}
+                        </EuiContextMenuItem>,
+                      ]
+                    : []),
+                  ...(onTogglePin
+                    ? [
+                        <EuiContextMenuItem
+                          key="togglePin"
+                          data-test-subj="eaGridRowTogglePin"
+                          icon={getIsPinned?.() ? 'pinFilled' : 'pin'}
+                          onClick={() => {
+                            setIsMoreActionsOpen(false);
+                            onTogglePin();
+                          }}
+                        >
+                          {getIsPinned?.()
+                            ? i18nStrings.unpinFromNavigation
+                            : i18nStrings.pinToNavigation}
                         </EuiContextMenuItem>,
                       ]
                     : []),

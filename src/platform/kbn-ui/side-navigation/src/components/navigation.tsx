@@ -25,7 +25,11 @@ import { SideNav } from './side_nav';
 import { SideNavCollapseButton } from './collapse_button';
 import { focusMainContent } from '../utils/focus_main_content';
 import { getHasMoreSubmenu, getHasSubmenu } from '../utils/get_has_submenu';
-import { getPopoverSections, getSidePanelSections } from '../utils/get_menu_item_sections';
+import {
+  getMoreSections,
+  getPopoverSections,
+  getSidePanelSections,
+} from '../utils/get_menu_item_sections';
 import { useLayoutWidth } from '../hooks/use_layout_width';
 import { useNavigation } from '../hooks/use_navigation';
 import { useNewItems } from '../hooks/use_new_items';
@@ -105,6 +109,20 @@ export const Navigation = ({
     position: relative;
     flex-shrink: 0;
     ${getHighContrastSeparator(euiThemeContext, { side: 'bottom' })}
+  `;
+
+  // Same separator as between panel sections.
+  const sidePanelFooterSectionStyles = css`
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline: ${euiThemeContext.euiTheme.size.m};
+      height: ${euiThemeContext.euiTheme.border.width.thin};
+      background-color: ${euiThemeContext.euiTheme.colors.borderBaseSubdued};
+    }
   `;
 
   const popoverItemPrefix = `${NAVIGATION_SELECTOR_PREFIX}-popoverItem`;
@@ -212,6 +230,7 @@ export const Navigation = ({
                             <SideNav.SecondaryMenu.Section
                               key={section.id}
                               id={section.id}
+                              emptyState={section.emptyState}
                               isPaginated={section.isPaginated}
                               label={section.label}
                             >
@@ -355,7 +374,7 @@ export const Navigation = ({
                             />
                           )}
                         >
-                          {item.sections?.map((section) => (
+                          {getMoreSections(item)?.map((section) => (
                             <SideNav.NestedSecondaryMenu.Section
                               key={section.id}
                               label={section.label}
@@ -428,6 +447,7 @@ export const Navigation = ({
                             <SideNav.SecondaryMenu.Section
                               key={section.id}
                               id={section.id}
+                              emptyState={section.emptyState}
                               isPaginated={section.isPaginated}
                               label={section.label}
                             >
@@ -467,7 +487,38 @@ export const Navigation = ({
       </SideNav>
 
       {isSidePanelOpen && openerNode && (
-        <SideNav.SidePanel footer={sidePanelFooter} openerNode={openerNode}>
+        <SideNav.SidePanel
+          footer={
+            (openerNode.footerSection || sidePanelFooter) && (
+              <>
+                {openerNode.footerSection && (
+                  <div css={sidePanelFooterSectionStyles}>
+                    <SideNav.SecondaryMenu.Section
+                      id={openerNode.footerSection.id}
+                      label={openerNode.footerSection.label}
+                    >
+                      {openerNode.footerSection.items.map((subItem) => (
+                        <SideNav.SecondaryMenu.Item
+                          key={subItem.id}
+                          isCurrent={actualActiveItemId === subItem.id}
+                          isHighlighted={subItem.id === visuallyActiveSubpageId}
+                          isNew={getIsNewSecondary(subItem.id)}
+                          onClick={() => handleItemClick(subItem)}
+                          testSubjPrefix={sidePanelItemPrefix}
+                          {...subItem}
+                        >
+                          {subItem.label}
+                        </SideNav.SecondaryMenu.Item>
+                      ))}
+                    </SideNav.SecondaryMenu.Section>
+                  </div>
+                )}
+                {sidePanelFooter}
+              </>
+            )
+          }
+          openerNode={openerNode}
+        >
           {({ secondaryNavigationInstructionsId }) => {
             const sidePanelSections = getSidePanelSections(openerNode);
             const firstNonEmptySectionIndex = sidePanelSections?.findIndex(
@@ -485,6 +536,7 @@ export const Navigation = ({
                   <SideNav.SecondaryMenu.Section
                     key={section.id}
                     id={section.id}
+                    emptyState={section.emptyState}
                     isPaginated={section.isPaginated}
                     label={section.label}
                   >

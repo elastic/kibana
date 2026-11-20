@@ -35,9 +35,7 @@ describe('EntityAnalyticsHomeHeader', () => {
   it('renders the shared page title and management menu item', async () => {
     render(<EntityAnalyticsHomeHeader />, { wrapper: Wrapper });
 
-    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent(
-      'Entity analytics'
-    );
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('All entities');
     expect(
       screen.queryByTestId(ENTITY_ANALYTICS_HOME_MANAGEMENT_MENU_ITEM_TEST_ID)
     ).not.toBeInTheDocument();

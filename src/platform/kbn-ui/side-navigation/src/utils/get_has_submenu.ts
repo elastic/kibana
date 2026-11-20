@@ -8,7 +8,7 @@
  */
 
 import type { MenuItem } from '../../types';
-import { getPopoverSections } from './get_menu_item_sections';
+import { getMoreSections, getPopoverSections } from './get_menu_item_sections';
 
 /**
  * Whether the hover popover has content.
@@ -20,4 +20,5 @@ export const getHasSubmenu = (item: MenuItem): boolean => {
 /**
  * Nested submenu in More. Structural `sections` only — supplementary sections stay out.
  */
-export const getHasMoreSubmenu = (item: MenuItem): boolean => (item.sections?.length ?? 0) > 0;
+export const getHasMoreSubmenu = (item: MenuItem): boolean =>
+  (getMoreSections(item)?.length ?? 0) > 0;

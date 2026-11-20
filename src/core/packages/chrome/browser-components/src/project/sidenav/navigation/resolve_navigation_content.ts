@@ -24,6 +24,7 @@ interface ResolvedLinkList {
   id: string;
   title: string;
   items: SecondaryMenuItem[];
+  emptyState?: ProjectNavigationLinkList['emptyState'];
 }
 
 export interface ResolvedLinksPlacement {
@@ -51,23 +52,27 @@ const toSecondaryMenuItem = (
   label: item.label,
   badgeType: item.badgeType,
   isExternal: item.isExternal,
+  iconType: item.iconType,
+  action: item.action,
 });
 
 const walkNodes = (
   nodes: ChromeProjectNavigationNode[] | undefined,
-  visit: (node: ChromeProjectNavigationNode) => void
+  visit: (node: ChromeProjectNavigationNode, panelOpener?: ChromeProjectNavigationNode) => void,
+  panelOpener?: ChromeProjectNavigationNode
 ): void => {
   for (const node of nodes ?? []) {
-    visit(node);
-    walkNodes(node.children, visit);
+    visit(node, panelOpener);
+    walkNodes(node.children, visit, node.renderAs === 'panelOpener' ? node : panelOpener);
   }
 };
 
+/** Ids of the items that show `target`: the node itself, or the panel opener it sits under. */
 const findMatchingNodeIds = (tree: NavigationTreeDefinitionUI, target: AppDeepLinkId): string[] => {
   const ids = new Set<string>();
-  walkNodes([...tree.body, ...(tree.footer ?? [])], (node) => {
+  walkNodes([...tree.body, ...(tree.footer ?? [])], (node, panelOpener) => {
     if (node.deepLink?.id === target) {
-      ids.add(node.id);
+      ids.add(panelOpener?.id ?? node.id);
     }
   });
   return [...ids];
@@ -81,6 +86,7 @@ const resolveList = (list: ProjectNavigationLinkList): Observable<ResolvedLinkLi
       id: list.id,
       title: list.title,
       items: items.map((item) => toSecondaryMenuItem(list.id, item)),
+      emptyState: list.emptyState,
     }))
   );
 
@@ -95,7 +101,7 @@ const resolvePlacement = (
   return combineLatest(registration.lists.map(resolveList)).pipe(
     map((lists) => ({
       nodeId,
-      lists: lists.filter((list) => list.items.length > 0),
+      lists: lists.filter((list) => list.items.length > 0 || Boolean(list.emptyState)),
     }))
   );
 };
@@ -144,6 +150,7 @@ export const attachSupplementarySections = (
       label: list.title,
       items: list.items,
       isPaginated: true,
+      emptyState: list.emptyState,
     }));
 
     // Keep supplementary content separate from structural sections so it can appear

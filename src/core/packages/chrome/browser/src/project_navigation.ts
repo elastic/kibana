@@ -159,6 +159,11 @@ interface NodeDefinitionCommon<LinkId extends AppDeepLinkId, Id extends string> 
    * (optional) The type of badge shown next to the item (e.g. `beta`, `techPreview`, `new`).
    */
   badgeType?: BadgeType;
+  /**
+   * (optional) Only for the sections of a panel opener: `footer` pins the section to the bottom of
+   * the side panel, where its items show their `icon`.
+   */
+  panelPlacement?: 'footer';
 }
 
 interface ChromeNavigationNodeCommon
@@ -302,6 +307,14 @@ export interface ProjectNavigationLinkItem {
   label: string;
   badgeType?: BadgeType;
   isExternal?: boolean;
+  /** Shown before the label. */
+  iconType?: IconType;
+  /** A button shown at the end of the item on hover and focus, e.g. to remove it from the list. */
+  action?: {
+    iconType: IconType;
+    label: string;
+    onClick: () => void;
+  };
 }
 
 /** One titled supplementary list registered against a navigation target. */
@@ -310,12 +323,18 @@ export interface ProjectNavigationLinkList {
   id: string;
   title: string;
   items$: Observable<readonly ProjectNavigationLinkItem[]>;
+  /** Shown while the list has no items. Without it, an empty list is not rendered. */
+  emptyState?: {
+    iconType?: IconType;
+    message: string;
+  };
 }
 
 /**
  * Everything one feature contributes to an existing deep link's supplementary navigation. One per
  * target. Chrome attaches the lists to primary and footer items, where they render in the hover
- * popover and in an existing side panel, but not in More.
+ * popover and in an existing side panel, but not in More. When the target sits in a panel, the
+ * lists attach to the item that opens that panel.
  */
 export interface ProjectNavigationLinks {
   id: string;

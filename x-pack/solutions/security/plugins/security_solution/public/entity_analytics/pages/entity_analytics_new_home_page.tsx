@@ -62,6 +62,7 @@ import {
   ENTITY_TYPE_FIELD,
   RISK_SCORE_NORM_FIELD,
 } from '../components/home/entities_grid';
+import { pinnedEntities } from '../pinned_entities/pinned_entities_service';
 import { toDsl, toEsql } from '../components/home/entities_grid/active_filters';
 import type { ActiveFilters } from '../components/home/entities_grid/active_filters';
 import { useEntityFilterOverrides } from '../components/home/entities_grid/hooks/use_entity_grid_data';
@@ -576,6 +577,17 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
             });
           }
         : undefined,
+      onTogglePin: (row) => {
+        const entity = getRowEntity(row);
+        if (!entity?.entityName || !isStoreEntityType(entity.entityType)) return;
+        const { entityId, entityName, entityType } = entity;
+        if (pinnedEntities.isPinned(entityId)) pinnedEntities.unpin(entityId);
+        else pinnedEntities.pin({ id: entityId, name: entityName, type: entityType });
+      },
+      getIsPinned: (row) => {
+        const entityId = getEntityId(row);
+        return entityId ? pinnedEntities.isPinned(entityId) : false;
+      },
     }),
     [
       agentBuilder,

@@ -7,17 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { Children } from 'react';
 import type { ReactNode } from 'react';
-import { EuiButtonEmpty, EuiText, useEuiTheme } from '@elastic/eui';
+import { EuiButtonEmpty, EuiIcon, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 
+import type { SecondaryMenuSectionEmptyState } from '../../../types';
 import { NAVIGATION_SELECTOR_PREFIX } from '../../constants';
 import { useShowMore } from '../../hooks/use_show_more';
 
 export interface SecondaryMenuSectionProps {
   children: ReactNode;
+  emptyState?: SecondaryMenuSectionEmptyState;
   id?: string;
   isPaginated?: boolean;
   label?: string;
@@ -25,6 +27,7 @@ export interface SecondaryMenuSectionProps {
 
 export const SecondaryMenuSectionComponent = ({
   children,
+  emptyState,
   id,
   isPaginated = false,
   label,
@@ -82,11 +85,33 @@ export const SecondaryMenuSectionComponent = ({
     width: 100%;
   `;
 
+  const emptyStateStyles = css`
+    display: flex;
+    align-items: flex-start;
+    gap: ${euiTheme.size.s};
+    padding: ${euiTheme.size.xs} ${euiTheme.size.s};
+  `;
+
+  const isEmpty = Children.count(children) === 0;
+
   return (
     <div css={secondaryMenuWrapperStyles} role="group" aria-labelledby={sectionId || undefined}>
       {label && (
         <EuiText id={sectionId} css={labelStyles} component="span">
           {label}
+        </EuiText>
+      )}
+      {isEmpty && emptyState && (
+        <EuiText
+          color="subdued"
+          css={emptyStateStyles}
+          data-test-subj={`${NAVIGATION_SELECTOR_PREFIX}-section-${
+            id ?? sectionId ?? 'untitled'
+          }-emptyState`}
+          size="xs"
+        >
+          {emptyState.iconType && <EuiIcon aria-hidden type={emptyState.iconType} />}
+          <span>{emptyState.message}</span>
         </EuiText>
       )}
       <ul css={listStyles} ref={listRef} role="none">

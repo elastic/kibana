@@ -13,10 +13,7 @@ import { SecurityPageName } from '../../app/types';
 import { SecurityAppHeader } from '../../common/components/app_header';
 import { useKibana } from '../../common/lib/kibana';
 import { useGetSecuritySolutionUrl } from '../../common/components/link_to';
-
-const PAGE_TITLE = i18n.translate('xpack.securitySolution.entityAnalytics.homePage.pageTitle', {
-  defaultMessage: 'Entity analytics',
-});
+import { ALL_ENTITIES_PAGE_TITLE } from './translations';
 
 const SETTINGS_LABEL = i18n.translate(
   'xpack.securitySolution.entityAnalytics.homePage.settingsMenuItemLabel',
@@ -82,7 +79,7 @@ export const EntityAnalyticsHomeHeader = React.memo(
 
     return (
       <SecurityAppHeader
-        title={PAGE_TITLE}
+        title={ALL_ENTITIES_PAGE_TITLE}
         menu={menu}
         spacing={isNewHomePageEnabled ? 'standard' : 'largeBleed'}
         docLink={docLinks.links.securitySolution.entityAnalytics.entityRiskScoring}

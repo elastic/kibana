@@ -194,6 +194,9 @@ export const i18nStrings = {
     title: i18n.translate('securitySolutionPackages.navLinks.entityAnalytics', {
       defaultMessage: 'Entity analytics',
     }),
+    settings: i18n.translate('securitySolutionPackages.navLinks.entityAnalytics.settings', {
+      defaultMessage: 'Settings',
+    }),
   },
   devTools: i18n.translate('securitySolutionPackages.navLinks.devTools', {
     defaultMessage: 'Developer tools',
