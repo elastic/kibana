@@ -5,17 +5,184 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { EuiFlexGrid, EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
+import type { AppHeaderMenu } from '@kbn/app-header';
+import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { SecurityPageName } from '../../app/types';
 import { SecurityAppHeader } from '../../common/components/app_header';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
+import { useSpaceId } from '../../common/hooks/use_space_id';
+import { useInvestigateInTimeline } from '../../common/hooks/timeline/use_investigate_in_timeline';
+import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
+import { FLYOUT_ORIGIN } from '../../common/lib/telemetry';
+import { FACELIFT_WATCHLISTS } from '../../../scripts/ea_vision/corpus';
+import { useGetWatchlists } from '../api/hooks/use_get_watchlists';
+import { useWatchlistFlyout } from '../components/watchlists/flyout/use_watchlist_flyout';
+import { getEntityAnalyticsNewHomeScopeId } from '../common/scope_time_ranges';
 import { OVERVIEW_PAGE_TITLE } from './translations';
+import {
+  buildOverviewData,
+  getHighRiskTrend,
+  getReviewQueue,
+  getReviewedIds,
+  type OverviewEntity,
+} from './overview/overview_data';
+import { useOverviewSignals } from './overview/use_overview_signals';
+import {
+  AssetCriticalityCard,
+  CoverageStrip,
+  NeedsAttentionCard,
+  RiskPostureCard,
+  RiskiestEntitiesCard,
+  WatchlistsCard,
+  useOverviewLinks,
+} from './overview/overview_cards';
+import { AiBriefPopover } from './overview/ai_brief';
 
-export const EntityAnalyticsOverviewPage = React.memo(() => (
-  <>
-    <SecurityAppHeader title={OVERVIEW_PAGE_TITLE} spacing="standard" />
-    <SpyRoute pageName={SecurityPageName.entityAnalyticsOverview} />
-  </>
-));
+const SCOPE_ID = getEntityAnalyticsNewHomeScopeId('24h');
+/** Demo: the risk engine runs hourly and last ran a few minutes before the page opened. */
+const ENGINE_RAN_AT = Date.now() - 4 * 60_000;
+
+/** Used when the EUID helper can't build a filter for the mock identity. */
+const getIdentityKql = (doc: Record<string, unknown>): string | undefined => {
+  const { user, host, service } = doc as Record<string, Record<string, string> | undefined>;
+  if (host?.name) return `host.name: "${host.name}"`;
+  if (service?.name) return `service.name: "${service.name}"`;
+  if (user?.email) return `user.email: "${user.email}"`;
+  if (user?.name) return `user.name: "${user.name}"`;
+  return undefined;
+};
+
+export const EntityAnalyticsOverviewPage = React.memo(() => {
+  const { euiTheme } = useEuiTheme();
+  const euidApi = useEntityStoreEuidApi();
+  const spaceId = useSpaceId();
+  const links = useOverviewLinks();
+  const { openEntityFlyout } = useFlyoutApi();
+  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { signals, entityCount } = useOverviewSignals();
+  const { data: watchlistsData } = useGetWatchlists();
+  const { openCreate, flyout: watchlistFlyout } = useWatchlistFlyout(spaceId);
+  const [briefAnchor, setBriefAnchor] = useState<HTMLElement | null>(null);
+
+  const data = useMemo(
+    () =>
+      euidApi
+        ? buildOverviewData((type, doc) =>
+            euidApi.euid.getEuidFromObjectForSearch(euidApi.getBuiltInEntityDefinition(type), doc)
+          )
+        : undefined,
+    [euidApi]
+  );
+  const trend = useMemo(() => (data ? getHighRiskTrend(data.entities) : []), [data]);
+  const queue = useMemo(() => (data ? getReviewQueue(data.entities) : []), [data]);
+  const watchlists = useMemo(() => {
+    if (!watchlistsData?.length) return FACELIFT_WATCHLISTS.map((name) => ({ name }));
+    const hasMembers = (name: string) =>
+      data?.entities.some((entity) => entity.watchlists.includes(name)) ?? false;
+    // The prebuilt "Privileged Users" list stays empty next to the mock data's "Privileged users".
+    return watchlistsData
+      .filter(
+        ({ name }) =>
+          hasMembers(name) ||
+          !watchlistsData.some(
+            (other) => other.name !== name && other.name.toLowerCase() === name.toLowerCase()
+          )
+      )
+      .map(({ id, name }) => ({ id, name }));
+  }, [watchlistsData, data]);
+
+  const openFlyout = useCallback(
+    (entity: OverviewEntity) =>
+      openEntityFlyout({
+        entityId: entity.id,
+        entityName: entity.name,
+        engineType: entity.type,
+        scopeId: SCOPE_ID,
+        contextID: SCOPE_ID,
+        origin: FLYOUT_ORIGIN.ENTITIES_TABLE,
+        mode: 'resolved',
+      }),
+    [openEntityFlyout]
+  );
+  const investigate = useCallback(
+    (entity: OverviewEntity) => {
+      const query =
+        euidApi?.euid.kql.getEuidFilterBasedOnDocument(
+          euidApi.getBuiltInEntityDefinition(entity.type),
+          entity.identityDoc
+        ) ?? getIdentityKql(entity.identityDoc);
+      if (query) investigateInTimeline({ query: { query, language: 'kuery' } });
+    },
+    [euidApi, investigateInTimeline]
+  );
+
+  const menu = useMemo<AppHeaderMenu>(
+    () => ({
+      items: [
+        {
+          id: 'eaOverviewAiBrief',
+          label: 'AI brief',
+          iconType: 'sparkles',
+          order: 1,
+          testId: 'eaOverviewAiBrief',
+          run: (params) => setBriefAnchor((current) => (current ? null : params?.triggerElement ?? null)),
+        },
+      ],
+    }),
+    []
+  );
+
+  return (
+    <>
+      <SecurityAppHeader title={OVERVIEW_PAGE_TITLE} menu={menu} spacing="standard" />
+      {data ? (
+        <EuiFlexGroup direction="column" gutterSize="l" css={{ padding: euiTheme.size.l }}>
+          <EuiFlexItem grow={false}>
+            <RiskPostureCard entities={data.entities} trend={trend} links={links} />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiFlexGrid columns={2} gutterSize="l">
+              <RiskiestEntitiesCard
+                queue={queue}
+                reviewed={getReviewedIds()}
+                links={links}
+                onOpen={openFlyout}
+                onInvestigate={investigate}
+              />
+              <NeedsAttentionCard signals={signals} entityCount={entityCount} links={links} />
+              <WatchlistsCard
+                entities={data.entities}
+                watchlists={watchlists}
+                links={links}
+                onCreate={openCreate}
+              />
+              <AssetCriticalityCard entities={data.entities} links={links} />
+            </EuiFlexGrid>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <CoverageStrip data={data} links={links} engineRanAt={ENGINE_RAN_AT} />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ) : (
+        <EuiFlexGroup justifyContent="center" css={{ padding: euiTheme.size.xxl }}>
+          <EuiLoadingSpinner size="xl" />
+        </EuiFlexGroup>
+      )}
+      {briefAnchor && data && (
+        <AiBriefPopover
+          anchor={briefAnchor}
+          onClose={() => setBriefAnchor(null)}
+          entities={data.entities}
+          trend={trend}
+          signals={signals}
+        />
+      )}
+      {watchlistFlyout}
+      <SpyRoute pageName={SecurityPageName.entityAnalyticsOverview} />
+    </>
+  );
+});
 
 EntityAnalyticsOverviewPage.displayName = 'EntityAnalyticsOverviewPage';
