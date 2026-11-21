@@ -20,6 +20,7 @@ import type { SkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import { ToolOrigin, ToolType } from '@kbn/agent-builder-common';
 import type { AnalyticsService, TrackingService } from '../../telemetry';
 import { createToolHandlerContextMock, type ToolHandlerContextMock } from '../../test_utils/runner';
+import { createMockedExecutableTool } from '../../test_utils/tools';
 import { createLoadSkillToolsAfterRead } from './load_skill_tools_after_read';
 
 const createAnalyticsServiceMock = (): jest.Mocked<
@@ -178,7 +179,7 @@ describe('createLoadSkillToolsAfterRead', () => {
   describe('skill tool loading', () => {
     /** A converted tool, with what its definition is rendered from. */
     const executableTool = (id: string) =>
-      ({ id, description: `${id} tool`, getSchema: () => z.object({}) } as any);
+      ({ id, description: `${id} tool`, getSchema: () => z.object({}) }) as any;
 
     it('loads inline tools as dynamic tools into the tool manager', async () => {
       const inlineTool = { id: 'inline-1', type: ToolType.builtin } as SkillBoundedTool;
@@ -325,7 +326,7 @@ describe('createLoadSkillToolsAfterRead', () => {
       toolHandlerContext.skillsStore.getEntry.mockResolvedValue(createSkillFileEntry());
       toolHandlerContext.skills.get.mockResolvedValue(skill);
       toolHandlerContext.toolProvider.list.mockResolvedValue(
-        toolIds.map((id) => ({ id, description: id, getSchema: () => z.object({}) } as any))
+        toolIds.map((id) => createMockedExecutableTool({ id }))
       );
 
       const context = createHookContext({ toolHandlerContext });
