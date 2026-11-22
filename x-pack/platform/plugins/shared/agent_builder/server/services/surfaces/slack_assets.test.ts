@@ -15,7 +15,6 @@ const context = {
   request: httpServerMock.createKibanaRequest(),
   spaceId: 'space-1',
   agentId: 'agent-1',
-  kibanaUrl: undefined,
 };
 
 interface SizedNode extends PrimitiveNode {

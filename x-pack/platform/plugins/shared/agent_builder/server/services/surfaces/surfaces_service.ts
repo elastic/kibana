@@ -103,7 +103,7 @@ export class SurfacesServiceImpl implements SurfacesService {
 
       return await renderer.render(composition, {
         runtime,
-        context: { request, spaceId, agentId, kibanaUrl },
+        context: { request, spaceId, agentId },
         assets,
         assetSources: this.assetSources,
         logger: this.logger,

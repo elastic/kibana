@@ -161,7 +161,6 @@ describe('image attachment type', () => {
       const composition = await toSurfaceComposition(attachment, {
         ...formatContext,
         agentId: 'agent-1',
-        kibanaUrl: undefined,
       });
       expect(asScoped).not.toHaveBeenCalled();
       return composition;

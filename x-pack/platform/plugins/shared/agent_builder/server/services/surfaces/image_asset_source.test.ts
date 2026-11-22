@@ -39,7 +39,6 @@ const load = (files: FilesStart, maxBytes = 100) =>
     request,
     spaceId: 'default',
     agentId: 'agent-1',
-    kibanaUrl: undefined,
     maxBytes,
   });
 
