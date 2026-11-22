@@ -1,0 +1,12 @@
+# isomerDashboards (demo only)
+
+Exports a saved dashboard as a PDF drawn by Isomer, and as an HTML view. It's in the Dashboard share menu as **Export → PDF (Isomer)**.
+
+- `POST /internal/isomer_dashboards/{id}/pdf` takes `{ timeRange? }` and returns the PDF.
+- `GET /internal/isomer_dashboards/{id}/view?from&to` returns the HTML view.
+
+Both routes export the dashboard and its references with the requesting user's saved objects client. They lower it with `@kbn/isomer-lowering`, running its ES|QL and searches as that user, and draw it as the charts pack's `grid` with the `isomer` plugin's `getDrawing()`, on the pack's 960-pixel page. That needs `xpack.isomer.charts.serverDraw: true`.
+
+A `grid` only stacks into one column when its host gives it a width, which neither `html` nor `snapshot` can, so the view is the same page, scaled to the screen.
+
+This is a separate plugin because `dashboard` is an OSS plugin and can't depend on the x-pack `isomer` plugin. Where the export lives for real (D3) is Presentation's call.
