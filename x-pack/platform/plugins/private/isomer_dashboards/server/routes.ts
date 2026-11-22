@@ -11,6 +11,7 @@ import { convertDashboard, type EsqlResponse, type PinnedControl } from '@kbn/is
 
 import { API_BASE, PAGE_WIDTH, VIEW_BASE } from '../common';
 import type { IsomerDashboardsStartDeps } from './types';
+import { GRID_WIDTH, panelSize } from './panel_size';
 import { toDashboardComposition } from './to_composition';
 
 const params = schema.object({ id: schema.string({ minLength: 1, maxLength: 1000 }) });
@@ -117,6 +118,8 @@ export const registerRoutes = (
         const field = dataView?.getFieldByName(fieldName);
         return dataView && field ? { dataView, field } : undefined;
       },
+      // Every panel's content is lowered at the box the grid draws it in.
+      panelSize: panelSize(GRID_WIDTH),
       esQueryConfig: {
         ignoreFilterIfFieldNotInIndex,
         allowLeadingWildcards,
