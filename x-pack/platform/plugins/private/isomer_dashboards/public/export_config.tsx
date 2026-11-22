@@ -27,7 +27,7 @@ import {
   useShareTypeContext,
 } from '@kbn/share-plugin/public';
 
-import { API_BASE } from '../common';
+import { API_BASE, VIEW_BASE } from '../common';
 
 interface PinnedPanel {
   id?: string;
@@ -97,14 +97,18 @@ const IsomerExportFlyout = ({
   };
 
   const openView = () => {
-    if (!path) {
+    if (!objectId) {
       return;
     }
     const query = new URLSearchParams({
       ...(timeRange ?? {}),
       ...(controls?.length ? { controls: JSON.stringify(controls) } : {}),
     });
-    window.open(core.http.basePath.prepend(`${path}/view?${query}`), '_blank', 'noopener');
+    window.open(
+      core.http.basePath.prepend(`${VIEW_BASE}/${encodeURIComponent(objectId)}/view?${query}`),
+      '_blank',
+      'noopener'
+    );
   };
 
   return (

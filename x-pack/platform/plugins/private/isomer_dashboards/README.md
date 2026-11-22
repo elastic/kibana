@@ -2,8 +2,8 @@
 
 Exports a saved dashboard as a PDF drawn by Isomer, and as an HTML view. It's in the Dashboard share menu as **Export → PDF (Isomer)**.
 
-- `POST /internal/isomer_dashboards/{id}/pdf` takes `{ timeRange? }` and returns the PDF.
-- `GET /internal/isomer_dashboards/{id}/view?from&to` returns the HTML view.
+- `POST /internal/isomer_dashboards/{id}/pdf` takes `{ timeRange?, controls? }` and returns the PDF.
+- `GET /isomer_dashboards/{id}/view?from&to&controls` returns the HTML view. A browser opens it in a tab, so it's an HTTP resource (`http.resources`), not an internal route, which `server.restrictInternalApis` would refuse without `x-elastic-internal-origin`.
 
 Both routes export the dashboard and its references with the requesting user's saved objects client. They lower it with `@kbn/isomer-lowering`, running its ES|QL and searches as that user, and draw it as the charts pack's `grid` with the `isomer` plugin's `getDrawing()`, on the pack's 960-pixel page. That needs `xpack.isomer.charts.serverDraw: true`.
 
