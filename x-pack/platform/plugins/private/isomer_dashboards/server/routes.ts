@@ -83,6 +83,7 @@ export const registerRoutes = (
   ) => {
     const [, { isomer, dataViews }] = await getStartServices();
     const drawing = await isomer.getDrawing();
+    const ems = isomer.getEms();
     const core = await context.core;
     const exporter = core.savedObjects.getExporter(core.savedObjects.client);
     const stream = await exporter.exportByObjects({
@@ -131,6 +132,8 @@ export const registerRoutes = (
         return { columns, values } as unknown as EsqlResponse;
       },
       search: (index, body) => es.search({ index, ...body }),
+      // The drawing is light, so an auto-selected basemap is too.
+      ...(ems ? { mapServices: ems } : {}),
     });
     const href = `${request.url.origin}${http.basePath.get(
       request
