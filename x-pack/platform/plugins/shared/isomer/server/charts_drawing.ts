@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Composition } from '@elastic/isomer-sdk';
-import { createTakumiImageBackend } from '@elastic/isomer-image-takumi';
+import { createTakumiImageBackend, type TakumiPdfMetadata } from '@elastic/isomer-image-takumi';
 import { createChartsPack } from '@elastic/isomer-primitives-charts';
 import { createKibanaIsomerRuntime, type KibanaIsomerRuntime } from '@kbn/isomer';
 import {
@@ -48,12 +48,24 @@ export interface DrawOptions {
   theme?: 'light' | 'dark';
 }
 
-export interface ChartsDrawing {
+/** The drawing contract on the `isomer` plugin's start contract. */
+export interface IsomerDrawing {
+  /** The drawing runtime: the plugin's packs, with charts drawn by Elastic Charts. */
   runtime: KibanaIsomerRuntime;
   /** The `html` surface with its charts drawn, and the stylesheet they need. */
   drawHtml(composition: Composition, options?: Pick<DrawOptions, 'theme'>): Promise<string>;
   /** The `snapshot` surface as a PNG. `scale` 2 gives a 2x raster. */
   drawPng(composition: Composition, options?: DrawOptions & { scale?: number }): Promise<Buffer>;
+  /** The `snapshot` surface as a one-page PDF, the page the frame's size, with selectable text. */
+  drawPdf(
+    composition: Composition,
+    options?: DrawOptions & { metadata?: TakumiPdfMetadata }
+  ): Promise<Buffer>;
+}
+
+export interface ChartsDrawing extends IsomerDrawing {
+  /** Stops takumi's PDF thread, if a PDF started one. */
+  close(): Promise<void>;
   render(composition: Composition, surface: 'html' | 'snapshot'): Promise<DrawnRender>;
 }
 
@@ -88,6 +100,14 @@ export const createChartsDrawing = ({ geometry }: { geometry?: MapGeometry } = {
     runtime,
     drawHtml,
     drawPng,
+    drawPdf: (composition, { metadata, ...options } = {}) => {
+      const { html, ...page } = snapshot(composition, options);
+      return takumi.pdf(
+        { ...page, pages: [{ html }] },
+        { uncoveredText: 'placeholder', ...(metadata ? { metadata } : {}) }
+      );
+    },
+    close: () => takumi.close(),
     render: async (composition, surface) => {
       const started = performance.now();
       const output =

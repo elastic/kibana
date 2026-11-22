@@ -9,7 +9,7 @@ import type { CoreSetup, Logger, Plugin, PluginInitializerContext } from '@kbn/c
 import { schema } from '@kbn/config-schema';
 import type { KibanaIsomerRuntime } from '@kbn/isomer';
 import type { IsomerPluginConfig } from './config';
-import { createChartsDrawing, type ChartsDrawing } from './charts_drawing';
+import { type ChartsDrawing, createChartsDrawing, type IsomerDrawing } from './charts_drawing';
 import { createRuntime } from './create_runtime';
 
 export type IsomerPluginSetup = Record<string, never>;
@@ -20,13 +20,18 @@ export interface IsomerPluginStart {
    * packs. The first call loads the packs and builds it; later calls share it.
    */
   getRuntime: () => Promise<KibanaIsomerRuntime>;
+  /**
+   * Resolves server drawing: PNG and PDF from the `snapshot` surface, and `html` with charts drawn.
+   * The first call builds it. Rejects unless `xpack.isomer.charts.serverDraw` is on.
+   */
+  getDrawing: () => Promise<IsomerDrawing>;
 }
 
 export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart> {
   private readonly logger: Logger;
   private readonly serverDraw: boolean;
   private runtime?: Promise<KibanaIsomerRuntime>;
-  private chartsDrawing?: ChartsDrawing;
+  private drawing?: ChartsDrawing;
 
   constructor(private readonly initializerContext: PluginInitializerContext<IsomerPluginConfig>) {
     this.logger = initializerContext.logger.get();
@@ -41,10 +46,14 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
   }
 
   start(): IsomerPluginStart {
-    return { getRuntime: this.getRuntime };
+    return { getRuntime: this.getRuntime, getDrawing: this.getDrawing };
   }
 
-  stop() {}
+  async stop() {
+    const { drawing } = this;
+    this.drawing = undefined;
+    await drawing?.close().catch(() => undefined);
+  }
 
   /** Dev only: draws a composition with server charts, for comparison with Lens. */
   private registerDevRenderRoute(core: CoreSetup) {
@@ -62,12 +71,20 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
       },
       async (_context, request, response) => {
         const { composition, surface } = request.body;
-        this.chartsDrawing ??= createChartsDrawing();
-        const { output, timings } = await this.chartsDrawing.render(composition, surface);
+        this.drawing ??= createChartsDrawing();
+        const { output, timings } = await this.drawing.render(composition, surface);
         return response.ok({ body: { output, timings, memory: process.memoryUsage() } });
       }
     );
   }
+
+  private readonly getDrawing = async (): Promise<IsomerDrawing> => {
+    if (!this.serverDraw) {
+      throw new Error('Server drawing is off: set xpack.isomer.charts.serverDraw');
+    }
+    this.drawing ??= createChartsDrawing();
+    return this.drawing;
+  };
 
   private readonly getRuntime = (): Promise<KibanaIsomerRuntime> => {
     this.runtime ??= createRuntime().then(

@@ -10,7 +10,7 @@ Its start contract carries `getRuntime()`, which resolves a `createKibanaIsomerR
 xpack.isomer.charts.serverDraw: true
 ```
 
-`server/charts_drawing.ts` draws charts with Elastic Charts' headless `renderChart` (`@kbn/isomer-charts-elastic-node`): `html` carries each chart as drawn, and `snapshot` is rasterized to a PNG by takumi. A chart takes its size from the render context: the box a container such as `grid` gives it, else its own size spec. With this setting, the dev tools below use it; it isn't on the start contract yet.
+`server/charts_drawing.ts` draws charts with Elastic Charts' headless `renderChart` (`@kbn/isomer-charts-elastic-node`): `html` carries each chart as drawn, and `snapshot` is rasterized to a PNG by takumi. A chart takes its size from the render context: the box a container such as `grid` gives it, else its own size spec. The start contract's `getDrawing()` resolves it as `drawHtml`, `drawPng` and `drawPdf`, a one-page PDF the frame's size, and rejects unless this setting is on.
 
 ## Dev tools
 

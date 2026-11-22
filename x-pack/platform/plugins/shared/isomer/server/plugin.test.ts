@@ -16,13 +16,15 @@ jest.mock('@kbn/isomer', () => {
   return { ...actual, createKibanaIsomerRuntime: jest.fn(actual.createKibanaIsomerRuntime) };
 });
 
-const startPlugin = () => {
+const createPlugin = ({ serverDraw = false } = {}) => {
   const plugin = new IsomerPlugin(
-    coreMock.createPluginInitializerContext({ charts: { serverDraw: false } })
+    coreMock.createPluginInitializerContext({ charts: { serverDraw } })
   );
   plugin.setup(coreMock.createSetup());
-  return plugin.start();
+  return plugin;
 };
+
+const startPlugin = () => createPlugin().start();
 
 const markdown: MarkdownNode = { type: 'markdown', text: 'There are **3** open alerts.' };
 const composition = { type: 'view' as const, body: [markdown] };
@@ -89,5 +91,18 @@ describe('IsomerPlugin', () => {
     expect(JSON.stringify(surfaces.slack.render(vegaComposition).blocks)).toContain(
       vegaExample.caption
     );
+  });
+
+  it('rejects getDrawing while server drawing is off', async () => {
+    await expect(startPlugin().getDrawing()).rejects.toThrow('Server drawing is off');
+  });
+
+  it('builds the drawing on the first getDrawing call and shares it after', async () => {
+    const plugin = createPlugin({ serverDraw: true });
+    const { getDrawing } = plugin.start();
+    const [first, second] = await Promise.all([getDrawing(), getDrawing()]);
+    expect(first).toBe(second);
+    expect(await first.drawHtml(composition)).toContain('<strong>3</strong>');
+    await plugin.stop();
   });
 });
