@@ -14,9 +14,7 @@ xpack.isomer.charts.serverDraw: true
 
 ## Dev tools
 
-- In dev mode, a hidden `isomerChartsBench` app draws compositions in the browser with the Elastic Charts engine, for comparison with Lens.
-- In dev mode with server drawing on, `POST /internal/isomer/charts/render` renders a composition on the server.
-- `scripts/render_dashboards.js`, a dev tool rather than for general use, draws converted dashboards on the server through the plugin's own drawing: each as a `grid` of its panels, written as a self-contained HTML page and a 2x PNG. With `--compare` it also diffs each drawn panel against its Lens reference.
+`scripts/render_dashboards.js`, a dev tool rather than for general use, draws converted dashboards on the server through the plugin's own drawing: each as a `grid` of its panels, written as a self-contained HTML page and a 2x PNG. With `--compare` it also diffs each drawn panel against its Lens reference.
 
 ## Follow-ups
 
@@ -39,4 +37,3 @@ These are gaps the dev tools work around or leave open. Each needs a decision in
 - **Server drawing.**
   - Tag clouds draw as their summary: `renderChart` can't draw word clouds.
   - `@takumi-rs/core` installs only the host platform's binaries.
-  - The `isomer` page-load limit is unverified.

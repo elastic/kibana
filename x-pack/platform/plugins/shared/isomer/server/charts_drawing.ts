@@ -31,12 +31,6 @@ const FACES = [
   'elastic_ui_numeric/ElasticUINumeric-Variable.woff2',
 ] as const;
 
-export interface DrawnRender {
-  /** `html` markup, or a base64 PNG of the `snapshot` surface. */
-  output: string;
-  timings: { renderMs: number };
-}
-
 /** The page a composition is drawn on. */
 export interface DrawOptions {
   /** The `snapshot` frame; defaults to the runtime's card. */
@@ -66,15 +60,15 @@ export interface IsomerDrawing {
 export interface ChartsDrawing extends IsomerDrawing {
   /** Stops takumi's PDF thread, if a PDF started one. */
   close(): Promise<void>;
-  render(composition: Composition, surface: 'html' | 'snapshot'): Promise<DrawnRender>;
 }
 
 /**
- * Draws the charts pack on the server with Elastic Charts' headless renderer, and the snapshot surface to PNG with
- * takumi.
+ * Draws the charts pack on the server with Elastic Charts' headless renderer, and the snapshot surface to PNG and
+ * PDF with takumi. `geometry` is the maps pack's boundary files; it ships none.
  */
-/** `geometry`: boundary files for the maps pack, which ships none. */
-export const createChartsDrawing = ({ geometry }: { geometry?: MapGeometry } = {}): ChartsDrawing => {
+export const createChartsDrawing = ({
+  geometry,
+}: { geometry?: MapGeometry } = {}): ChartsDrawing => {
   const runtime = createKibanaIsomerRuntime({
     packs: [
       componentsPack,
@@ -108,13 +102,5 @@ export const createChartsDrawing = ({ geometry }: { geometry?: MapGeometry } = {
       );
     },
     close: () => takumi.close(),
-    render: async (composition, surface) => {
-      const started = performance.now();
-      const output =
-        surface === 'html'
-          ? await drawHtml(composition)
-          : (await drawPng(composition, { frame: 'card' })).toString('base64');
-      return { output, timings: { renderMs: Math.round(performance.now() - started) } };
-    },
   };
 };

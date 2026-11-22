@@ -6,13 +6,12 @@
  */
 
 import type { CoreSetup, Logger, Plugin, PluginInitializerContext } from '@kbn/core/server';
-import { schema } from '@kbn/config-schema';
 import type { KibanaIsomerRuntime } from '@kbn/isomer';
 import { existsSync, readFileSync } from 'node:fs';
 import { fromRoot } from '@kbn/repo-info';
 import type { MapGeometry } from '@kbn/isomer-primitives-maps';
 import type { MapsEmsPluginServerSetup } from '@kbn/maps-ems-plugin/server';
-import { type ChartsDrawing, createChartsDrawing, type IsomerDrawing } from './charts_drawing';
+import type { ChartsDrawing, IsomerDrawing } from './charts_drawing';
 import { createRuntime } from './create_runtime';
 import type { IsomerPluginConfig } from './config';
 import { createIsomerEms, type IsomerEms } from './ems';
@@ -60,7 +59,7 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
     this.serverDraw = initializerContext.config.get().charts.serverDraw;
   }
 
-  setup(core: CoreSetup, { mapsEms }: IsomerSetupDependencies = {}): IsomerPluginSetup {
+  setup(_core: CoreSetup, { mapsEms }: IsomerSetupDependencies = {}): IsomerPluginSetup {
     const settings = mapsEms?.createEMSSettings();
     if (settings?.isEMSEnabled()) {
       this.ems = createIsomerEms({
@@ -72,9 +71,6 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
         kibanaVersion: this.initializerContext.env.packageInfo.version,
         geometry: this.geometry,
       });
-    }
-    if (this.serverDraw && this.initializerContext.env.mode.dev) {
-      this.registerDevRenderRoute(core);
     }
     return {};
   }
@@ -89,35 +85,13 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
     await drawing?.then(({ close }) => close()).catch(() => undefined);
   }
 
-  /** Dev only: draws a composition with server charts, for comparison with Lens. */
-  private registerDevRenderRoute(core: CoreSetup) {
-    core.http.createRouter().post(
-      {
-        path: '/internal/isomer/charts/render',
-        security: { authz: { enabled: false, reason: 'A dev-only route that reads no data.' } },
-        options: { access: 'internal', body: { maxBytes: 20_000_000 } },
-        validate: {
-          body: schema.object({
-            composition: schema.any(),
-            surface: schema.oneOf([schema.literal('html'), schema.literal('snapshot')]),
-          }),
-        },
-      },
-      async (_context, request, response) => {
-        const { composition, surface } = request.body;
-        const { render } = await this.getDrawing();
-        const { output, timings } = await render(composition, surface);
-        return response.ok({ body: { output, timings, memory: process.memoryUsage() } });
-      }
-    );
-  }
-
-  private readonly getDrawing = async (): Promise<ChartsDrawing> => {
+  private readonly getDrawing = async (): Promise<IsomerDrawing> => {
     if (!this.serverDraw) {
       throw new Error('Server drawing is off: set xpack.isomer.charts.serverDraw');
     }
-    this.drawing ??= this.loadWorld()
-      .then(() => createChartsDrawing({ geometry: this.geometry }))
+    // Loaded on the first call: the drawing brings Elastic Charts and takumi with it.
+    this.drawing ??= Promise.all([import('./charts_drawing'), this.loadWorld()])
+      .then(([{ createChartsDrawing }]) => createChartsDrawing({ geometry: this.geometry }))
       .then(
         (drawing) => {
           this.logger.debug('Built server drawing.');
