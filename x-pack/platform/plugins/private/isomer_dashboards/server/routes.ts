@@ -150,6 +150,49 @@ export const registerRoutes = (
 
   router.post(
     {
+      path: `${API_BASE}/{id}/composition`,
+      security: {
+        authz: {
+          enabled: false,
+          reason:
+            'Reads the dashboard and runs its queries only through the requesting user’s scoped clients.',
+        },
+      },
+      options: { access: 'internal' },
+      validate: { params, body: pdfBody },
+    },
+    async (context, request, response) => {
+      const { id } = request.params;
+      const { timeRange, controls } = request.body as TypeOf<typeof pdfBody>;
+      try {
+        const { converted, composition } = await prepare(context, request, {
+          id,
+          ...(timeRange ? { timeRange } : {}),
+          ...(controls ? { controls: controls as PinnedControl[] } : {}),
+        });
+        // What the PDF draws: the composition, as `render_composition` takes it.
+        return response.ok({
+          body: { composition },
+          headers: {
+            'content-disposition': `attachment; filename="${fileName(converted.title).replace(
+              /\.pdf$/,
+              ''
+            )}.isomer.json"`,
+          },
+        });
+      } catch (error) {
+        return notFound(error)
+          ? response.notFound({ body: { message: `Dashboard ${id} not found` } })
+          : response.customError({
+              statusCode: 500,
+              body: { message: String((error as Error)?.message ?? error) },
+            });
+      }
+    }
+  );
+
+  router.post(
+    {
       path: `${API_BASE}/{id}/pdf`,
       security: {
         authz: {
