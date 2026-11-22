@@ -14,3 +14,9 @@ export const VIEW_BASE = '/isomer_dashboards';
  * for that page whatever width it is drawn at.
  */
 export const PAGE_WIDTH = 960;
+
+/** The widths an on-screen dashboard is taken at, in CSS pixels. */
+export const SCREEN_WIDTH = { min: 320, max: 2400 } as const;
+
+/** The largest composition the draw route takes, after the flyout's gzip is undone. */
+export const DRAW_MAX_BYTES = 20_000_000;

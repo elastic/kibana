@@ -9,7 +9,7 @@ import { schema, type TypeOf } from '@kbn/config-schema';
 import type { CoreSetup, IRouter, KibanaRequest, RequestHandlerContext } from '@kbn/core/server';
 import { convertDashboard, type EsqlResponse, type PinnedControl } from '@kbn/isomer-lowering';
 
-import { API_BASE, PAGE_WIDTH, VIEW_BASE } from '../common';
+import { API_BASE, DRAW_MAX_BYTES, PAGE_WIDTH, SCREEN_WIDTH, VIEW_BASE } from '../common';
 import type { IsomerDashboardsStartDeps } from './types';
 import { GRID_WIDTH, panelSize } from './panel_size';
 import { toDashboardComposition } from './to_composition';
@@ -32,7 +32,15 @@ const controlsSchema = schema.maybe(schema.arrayOf(controlSchema, { maxSize: MAX
 
 const pdfBody = schema.object({
   timeRange: schema.maybe(schema.object({ from: time, to: time })),
+  // The on-screen dashboard grid's width, so maps draw the area Kibana showed.
+  screenWidth: schema.maybe(schema.number(SCREEN_WIDTH)),
   controls: controlsSchema,
+});
+// A composition from the composition route, gzipped by the flyout; DRAW_MAX_BYTES bounds it.
+const drawBody = schema.object({
+  composition: schema.recordOf(schema.string({ maxLength: 100 }), schema.any()),
+  format: schema.oneOf([schema.literal('png'), schema.literal('pdf')]),
+  title: schema.maybe(schema.string({ maxLength: 1000 })),
 });
 const viewQuery = schema.object({
   from: schema.maybe(time),
@@ -44,6 +52,7 @@ const viewQuery = schema.object({
 interface RenderRequest {
   id: string;
   timeRange?: { from: string; to: string };
+  screenWidth?: number;
   controls?: PinnedControl[];
 }
 
@@ -53,6 +62,8 @@ const parseControls = (json: string): PinnedControl[] =>
 
 // The view is the page at its drawn width; a narrower screen scales it down.
 const VIEW_PADDING = 16;
+// The page is drawn at `PAGE_WIDTH` whatever its pixels, so the preview's sharpness comes from its scale.
+const PREVIEW_SCALE = 2;
 
 const escapeHtml = (text: string) =>
   text.replace(
@@ -80,7 +91,7 @@ export const registerRoutes = (
   const prepare = async (
     context: RequestHandlerContext,
     request: KibanaRequest,
-    { id, timeRange, controls }: RenderRequest
+    { id, timeRange, screenWidth, controls }: RenderRequest
   ) => {
     const [, { isomer, dataViews }] = await getStartServices();
     const drawing = await isomer.getDrawing();
@@ -120,6 +131,7 @@ export const registerRoutes = (
       },
       // Every panel's content is lowered at the box the grid draws it in.
       panelSize: panelSize(GRID_WIDTH),
+      ...(screenWidth ? { liveSize: panelSize(screenWidth) } : {}),
       esQueryConfig: {
         ignoreFilterIfFieldNotInIndex,
         allowLeadingWildcards,
@@ -166,11 +178,12 @@ export const registerRoutes = (
     },
     async (context, request, response) => {
       const { id } = request.params;
-      const { timeRange, controls } = request.body as TypeOf<typeof pdfBody>;
+      const { timeRange, screenWidth, controls } = request.body as TypeOf<typeof pdfBody>;
       try {
         const { converted, composition } = await prepare(context, request, {
           id,
           ...(timeRange ? { timeRange } : {}),
+          ...(screenWidth ? { screenWidth } : {}),
           ...(controls ? { controls: controls as PinnedControl[] } : {}),
         });
         // What the PDF draws: the composition, as `render_composition` takes it.
@@ -209,11 +222,12 @@ export const registerRoutes = (
     },
     async (context, request, response) => {
       const { id } = request.params;
-      const { timeRange, controls } = request.body as TypeOf<typeof pdfBody>;
+      const { timeRange, screenWidth, controls } = request.body as TypeOf<typeof pdfBody>;
       try {
         const { drawing, converted, composition } = await prepare(context, request, {
           id,
           ...(timeRange ? { timeRange } : {}),
+          ...(screenWidth ? { screenWidth } : {}),
           ...(controls ? { controls: controls as PinnedControl[] } : {}),
         });
         const pdf = await drawing.drawPdf(composition as never, {
@@ -234,6 +248,56 @@ export const registerRoutes = (
               statusCode: 500,
               body: { message: String((error as Error)?.message ?? error) },
             });
+      }
+    }
+  );
+
+  // Draws a composition the composition route made, so the PDF is the page the flyout previewed. It reads
+  // nothing: the composition carries its data, and the drawing fetches no resource.
+  router.post(
+    {
+      path: `${API_BASE}/draw`,
+      security: {
+        authz: { enabled: false, reason: 'Draws the posted composition; reads no data.' },
+      },
+      options: { access: 'internal', body: { maxBytes: DRAW_MAX_BYTES } },
+      validate: { body: drawBody },
+    },
+    async (_context, request, response) => {
+      const { composition, format, title } = request.body as TypeOf<typeof drawBody>;
+      const [, { isomer }] = await getStartServices();
+      try {
+        const drawing = await isomer.getDrawing();
+        const [error] = drawing.runtime.validate(composition as never).errors;
+        if (error) {
+          return response.badRequest({
+            body: { message: `Invalid composition: ${error.path}: ${error.message}` },
+          });
+        }
+        if (format === 'png') {
+          return response.ok({
+            body: await drawing.drawPng(composition as never, {
+              width: PAGE_WIDTH,
+              scale: PREVIEW_SCALE,
+            }),
+            headers: { 'content-type': 'image/png' },
+          });
+        }
+        return response.ok({
+          body: await drawing.drawPdf(composition as never, {
+            width: PAGE_WIDTH,
+            metadata: { title: title ?? 'Dashboard', creator: 'Kibana (Isomer)' },
+          }),
+          headers: {
+            'content-type': 'application/pdf',
+            'content-disposition': `attachment; filename="${fileName(title ?? '')}"`,
+          },
+        });
+      } catch (error) {
+        return response.customError({
+          statusCode: 500,
+          body: { message: String((error as Error)?.message ?? error) },
+        });
       }
     }
   );
