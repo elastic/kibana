@@ -7,7 +7,7 @@
 
 import type { CoreSetup, Logger, Plugin, PluginInitializerContext } from '@kbn/core/server';
 import { firstValueFrom } from 'rxjs';
-import { WEB_CRAWLER_ENABLED_FLAG } from '../common/constants';
+import { MANAGEMENT_APP_ID, WEB_CRAWLER_ENABLED_FLAG } from '../common/constants';
 import { registerWebCrawlRoutes } from './routes/web_crawl';
 import type { WebCrawlerServerSetupDependencies, WebCrawlerServerStartDependencies } from './types';
 import { registerWebCrawlTask } from './web_crawl/task';
@@ -27,8 +27,15 @@ export class WebCrawlerPlugin implements Plugin<
 
   public setup(
     core: CoreSetup<WebCrawlerServerStartDependencies>,
-    { taskManager, workflowsExtensions }: WebCrawlerServerSetupDependencies
+    { features, taskManager, workflowsExtensions }: WebCrawlerServerSetupDependencies
   ) {
+    // Only grants access to the page. Index privileges decide what a user can crawl.
+    features.registerElasticsearchFeature({
+      id: MANAGEMENT_APP_ID,
+      management: { data: [MANAGEMENT_APP_ID] },
+      privileges: [{ requiredClusterPrivileges: ['monitor'], ui: [] }],
+    });
+
     registerWebCrawlTask({ core, taskManager, logger: this.logger });
     registerWebCrawlRoutes(core.http.createRouter(), this.logger, core.getStartServices);
     workflowsExtensions?.registerStepDefinition(async () => {

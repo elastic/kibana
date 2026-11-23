@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
@@ -12,6 +13,7 @@ import type {
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 
 export interface WebCrawlerServerSetupDependencies {
+  features: FeaturesPluginSetup;
   taskManager: TaskManagerSetupContract;
   workflowsExtensions?: WorkflowsExtensionsServerPluginSetup;
 }

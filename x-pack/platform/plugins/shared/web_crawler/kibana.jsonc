@@ -6,7 +6,7 @@
   ],
   "group": "platform",
   "visibility": "shared",
-  "description": "Crawls websites into Elasticsearch indices.",
+  "description": "Crawls websites into Elasticsearch indices, with a page to manage and schedule crawls.",
   "plugin": {
     "id": "webCrawler",
     "configPath": [
@@ -16,6 +16,8 @@
     "browser": true,
     "server": true,
     "requiredPlugins": [
+      "features",
+      "management",
       "share",
       "taskManager"
     ],

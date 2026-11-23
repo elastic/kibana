@@ -6,10 +6,12 @@
  */
 
 import type { CoreStart } from '@kbn/core/public';
+import type { ManagementSetup } from '@kbn/management-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 
 export interface WebCrawlerSetupDependencies {
+  management: ManagementSetup;
   workflowsExtensions?: WorkflowsExtensionsPublicPluginSetup;
 }
 
