@@ -5,8 +5,16 @@
  * 2.0.
  */
 
+import type { CoreStart } from '@kbn/core/public';
+import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 
 export interface WebCrawlerSetupDependencies {
   workflowsExtensions?: WorkflowsExtensionsPublicPluginSetup;
 }
+
+export interface WebCrawlerStartDependencies {
+  share: SharePluginStart;
+}
+
+export type WebCrawlerServices = CoreStart & WebCrawlerStartDependencies;

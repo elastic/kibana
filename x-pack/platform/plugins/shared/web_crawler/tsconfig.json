@@ -24,6 +24,9 @@
     "@kbn/zod",
     "@kbn/repo-info",
     "@kbn/crypto",
-    "@kbn/std"
+    "@kbn/std",
+    "@kbn/share-plugin",
+    "@kbn/i18n-react",
+    "@kbn/react-query"
   ]
 }

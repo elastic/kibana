@@ -30,6 +30,9 @@ dependsOn:
   - '@kbn/repo-info'
   - '@kbn/crypto'
   - '@kbn/std'
+  - '@kbn/share-plugin'
+  - '@kbn/i18n-react'
+  - '@kbn/react-query'
 tags:
   - plugin
   - prod

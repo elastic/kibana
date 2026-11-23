@@ -16,6 +16,7 @@
     "browser": true,
     "server": true,
     "requiredPlugins": [
+      "share",
       "taskManager"
     ],
     "optionalPlugins": [
