@@ -24,9 +24,6 @@ feature_flags.overrides:
   webCrawler.enabled: true
 ```
 
-For now this only loads the plugin. Nothing starts a crawl yet: the task, routes and page come in
-later changes.
-
 ## Finding pages
 
 A crawl follows same-site links. Links are normalized to absolute http(s) URLs without fragment or
@@ -80,3 +77,33 @@ different sections of a site can share an index. A page that two such crawls bot
 the one that indexed it last, and only that one deletes it. A crawl that failed on a page or a sitemap,
 reached the page maximum or another of its limits, or was stopped deletes nothing, because it
 cannot tell a removed page from one it did not get to.
+
+## Starting and following crawls
+
+A crawl runs as a Task Manager task, so it survives the request, runs on background task nodes
+where a deployment has them, and stays off the request path. By default it writes to
+`web-crawl-<host>` for the host of its URL; a crawl can name another index, which is how several
+sites end up in the same one. One crawl at a time runs into an index.
+
+Every crawl is one document in the `.kibana_web_crawls` index, written when the crawl starts and
+updated in place until it ends, so the same index holds the crawls in progress and the history. A
+data stream would not work: a running crawl rewrites its progress every few seconds and reads stop
+requests from the same document. The
+`.kibana_` prefix makes it an Elasticsearch system index: hidden from users and writable by the
+Kibana system user.
+
+A crawl whose task disappeared without recording an outcome, as after a restart, is reported as
+failed once it has been silent for a minute.
+
+The state index is written by the Kibana system user, so access is decided by the index a crawl
+writes to: listing shows the crawls into indices the user can `read`, and stopping, deleting from
+the history and crawling into an existing index need `write` on it. The task itself runs with an API
+key granted from the request that started it, so the user also needs to be allowed to use the
+inference endpoint and to create the index.
+
+## Server
+
+- `POST` and `GET /internal/web_crawler/crawls`, `GET` and `DELETE
+  /internal/web_crawler/crawls/{id}` and `POST /internal/web_crawler/crawls/{id}/_cancel` — start,
+  list, read, remove from the history and stop crawls.
+- The `web_crawler:crawl` task type.

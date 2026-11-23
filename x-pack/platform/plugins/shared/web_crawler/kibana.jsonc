@@ -14,6 +14,9 @@
       "webCrawler"
     ],
     "browser": false,
-    "server": true
+    "server": true,
+    "requiredPlugins": [
+      "taskManager"
+    ]
   }
 }

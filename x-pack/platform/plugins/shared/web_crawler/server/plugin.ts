@@ -5,10 +5,30 @@
  * 2.0.
  */
 
-import type { Plugin } from '@kbn/core/server';
+import type { CoreSetup, Logger, Plugin, PluginInitializerContext } from '@kbn/core/server';
+import { registerWebCrawlRoutes } from './routes/web_crawl';
+import type { WebCrawlerServerSetupDependencies, WebCrawlerServerStartDependencies } from './types';
+import { registerWebCrawlTask } from './web_crawl/task';
 
-export class WebCrawlerPlugin implements Plugin {
-  public setup() {}
+export class WebCrawlerPlugin implements Plugin<
+  void,
+  void,
+  WebCrawlerServerSetupDependencies,
+  WebCrawlerServerStartDependencies
+> {
+  private readonly logger: Logger;
+
+  constructor(initializerContext: PluginInitializerContext) {
+    this.logger = initializerContext.logger.get();
+  }
+
+  public setup(
+    core: CoreSetup<WebCrawlerServerStartDependencies>,
+    { taskManager }: WebCrawlerServerSetupDependencies
+  ) {
+    registerWebCrawlTask({ core, taskManager, logger: this.logger });
+    registerWebCrawlRoutes(core.http.createRouter(), this.logger, core.getStartServices);
+  }
 
   public start() {}
 

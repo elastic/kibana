@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import type { PluginInitializerContext } from '@kbn/core/server';
+
 export { config } from './config';
 
-export const plugin = async () => {
+export const plugin = async (initializerContext: PluginInitializerContext) => {
   const { WebCrawlerPlugin } = await import('./plugin');
-  return new WebCrawlerPlugin();
+  return new WebCrawlerPlugin(initializerContext);
 };

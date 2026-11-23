@@ -14,5 +14,9 @@
   "kbn_references": [
     "@kbn/core",
     "@kbn/config-schema",
+    "@kbn/task-manager-plugin",
+    "@kbn/core-security-server",
+    "@kbn/core-security-common",
+    "@kbn/storage-adapter"
   ]
 }

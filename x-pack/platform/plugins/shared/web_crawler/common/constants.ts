@@ -12,6 +12,7 @@ export const MANAGEMENT_APP_ID = 'web_crawls';
 export const WEB_CRAWLS_PATH = '/internal/web_crawler/crawls';
 export const WEB_CRAWL_PATH = '/internal/web_crawler/crawls/{id}';
 export const WEB_CRAWL_CANCEL_PATH = '/internal/web_crawler/crawls/{id}/_cancel';
+export const WEB_CRAWL_INFERENCE_ENDPOINTS_PATH = '/internal/web_crawler/inference_endpoints';
 export const WEB_CRAWLS_LIST_SIZE = 200;
 export const WEB_CRAWL_DEFAULT_MAX_DEPTH = 2;
 export const WEB_CRAWL_DEFAULT_MAX_DOCUMENTS = 500;
@@ -23,6 +24,7 @@ export const WEB_CRAWL_MAX_SEED_URLS = 20;
 export const WEB_CRAWL_MAX_SITEMAP_URLS = 20;
 export const WEB_CRAWL_MAX_URL_LENGTH = 2048;
 export const WEB_CRAWL_MAX_INDEX_NAME_LENGTH = 255;
+export const WEB_CRAWL_MAX_INFERENCE_ID_LENGTH = 512;
 export const WEB_CRAWL_FILE_EXTENSIONS = [
   'pdf',
   'doc',
