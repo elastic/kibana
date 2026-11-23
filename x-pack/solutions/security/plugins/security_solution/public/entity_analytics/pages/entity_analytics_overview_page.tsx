@@ -138,12 +138,12 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
     <>
       <SecurityAppHeader title={OVERVIEW_PAGE_TITLE} menu={menu} spacing="standard" />
       {data ? (
-        <EuiFlexGroup direction="column" gutterSize="l" css={{ padding: euiTheme.size.l }}>
+        <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
           <EuiFlexItem grow={false}>
             <RiskPostureCard entities={data.entities} trend={trend} links={links} />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiFlexGrid columns={2} gutterSize="l">
+            <EuiFlexGrid columns={2} gutterSize="m">
               <RiskiestEntitiesCard
                 queue={queue}
                 reviewed={getReviewedIds()}
