@@ -92,4 +92,15 @@ export interface ChromeControls {
      */
     set(content?: ReactNode): void;
   };
+  /**
+   * Global notifications control, rendered to the left of the AI actions.
+   * The registering plugin owns the button, badge, and popover.
+   */
+  notifications: {
+    /**
+     * Set the notifications control content.
+     * Pass `undefined` to remove. Global — persists across app changes.
+     */
+    set(content?: ReactNode): void;
+  };
 }

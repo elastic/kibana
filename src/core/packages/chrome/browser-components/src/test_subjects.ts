@@ -18,6 +18,7 @@ export const CHROME_HEADER_TEST_SUBJECTS = {
   help: 'kbnChromeHeader-help',
   helpButton: 'kbnChromeHeader-helpButton',
   actions: 'kbnChromeHeader-actions',
+  notifications: 'kbnChromeHeader-notifications',
   userMenu: 'kbnChromeHeader-userMenu',
   switcher: 'kbnChromeHeader-switcher',
   projectPicker: 'kbnChromeHeader-projectPicker',

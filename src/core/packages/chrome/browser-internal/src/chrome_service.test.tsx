@@ -740,6 +740,13 @@ describe('start', () => {
       chrome.controls.globalSearch.set(undefined);
       expect(await firstValueFrom(chrome.controls.globalSearch.get$())).toBeUndefined();
 
+      const bell = <span>Notifications</span>;
+      chrome.controls.notifications.set(bell);
+      expect(await firstValueFrom(chrome.controls.notifications.get$())).toBe(bell);
+
+      chrome.controls.notifications.set(undefined);
+      expect(await firstValueFrom(chrome.controls.notifications.get$())).toBeUndefined();
+
       service.stop();
     });
 

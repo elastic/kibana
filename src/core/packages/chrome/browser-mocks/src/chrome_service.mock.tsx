@@ -43,6 +43,7 @@ const createStartContractMock = () => {
   const nextContextSwitcherState$ = new BehaviorSubject<ReactNode>(null);
   const nextProjectPickerState$ = new BehaviorSubject<ReactNode>(null);
   const nextSubscriptionBadgeState$ = new BehaviorSubject<ReactNode>(null);
+  const nextNotificationsState$ = new BehaviorSubject<ReactNode>(null);
   const nextAppHeaderState$ = new BehaviorSubject<ChromeAppHeaderConfig | undefined>(undefined);
   const inlineAppHeaderState$ = new BehaviorSubject<InlineAppHeaderState | undefined>(undefined);
   const docTitleBase = 'Elastic';
@@ -84,6 +85,12 @@ const createStartContractMock = () => {
     get$: jest.fn().mockReturnValue(nextSubscriptionBadgeState$),
     set: jest.fn((content?: ReactNode) => {
       nextSubscriptionBadgeState$.next(content ?? null);
+    }),
+  });
+  const notifications = lazyObject({
+    get$: jest.fn().mockReturnValue(nextNotificationsState$),
+    set: jest.fn((content?: ReactNode) => {
+      nextNotificationsState$.next(content ?? null);
     }),
   });
   const registerFeedbackHandler = jest.fn().mockReturnValue(() => {});
@@ -129,6 +136,7 @@ const createStartContractMock = () => {
     contextSwitcher,
     projectPicker,
     subscriptionBadge,
+    notifications,
   });
   const help = lazyObject({
     registerFeedbackHandler,

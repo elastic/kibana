@@ -59,6 +59,22 @@ describe('ChromeHeader', () => {
     );
   });
 
+  it('renders the notifications control to the left of the AI actions', () => {
+    const chrome = chromeServiceMock.createStartContract();
+    chrome.controls.notifications.set(<span>Notifications bell</span>);
+
+    renderWithI18n(
+      <TestChromeProviders chrome={chrome}>
+        <ChromeHeader />
+      </TestChromeProviders>
+    );
+
+    const notifications = screen.getByTestId(CHROME_HEADER_TEST_SUBJECTS.notifications);
+    const actions = screen.getByTestId(CHROME_HEADER_TEST_SUBJECTS.actions);
+    expect(notifications).toHaveTextContent('Notifications bell');
+    expect(notifications.compareDocumentPosition(actions)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('renders the help menu button', async () => {
     renderWithI18n(
       <TestChromeProviders>

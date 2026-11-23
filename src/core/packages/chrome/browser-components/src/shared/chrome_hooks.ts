@@ -290,3 +290,13 @@ export function useUserMenu(): ReactNode {
   const content$ = useMemo(() => chrome.controls.userMenu.get$(), [chrome]);
   return useObservable(content$, null);
 }
+
+/**
+ * Returns the notifications control set via `chrome.controls.notifications.set()`,
+ * or null if not set.
+ */
+export function useNotifications(): ReactNode {
+  const chrome = useChromeService();
+  const content$ = useMemo(() => chrome.controls.notifications.get$(), [chrome]);
+  return useObservable(content$, null);
+}
