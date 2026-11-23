@@ -16,6 +16,7 @@ Every drawing happens in a forked render process (`server/render_host`), never i
 
 - `server/render_host/child/` is that process. It alone loads Elastic Charts' headless `renderChart` (`@kbn/isomer-charts-elastic-node`) and takumi; `server/import_boundary.test.ts` fails if any other Kibana code imports them.
 - The process is forked when the plugin starts and stays up, under a V8 heap cap (256 MB) and a 2 MB semi-space, which keeps its resident memory closer to its live heap. It draws one composition at a time.
+- On Linux the process runs glibc's allocator with two arenas and an early trim (`MALLOC_ARENA_MAX=2`, `MALLOC_TRIM_THRESHOLD_=131072`, unless Kibana's environment sets them), and raises its own `oom_score_adj` to 1000: at a container's memory limit the kernel kills it, failing one draw, before Kibana.
 - A draw rejects if the process dies, runs out of memory or takes over a minute, and the next draw forks a new process. Callers turn the rejection into text.
 - The process keeps the markup of the charts it drew last (8 million characters), keyed by the chart's Scene, which carries its size, so a dashboard previewed and then exported draws its charts once.
 

@@ -8,6 +8,9 @@
 // The render process's entry: it alone loads the drawing engines (Elastic Charts' headless renderer and takumi),
 // so their memory and their synchronous work stay out of Kibana's process.
 
+// `@kbn/fs` writes only under Kibana's data directory.
+/* eslint-disable-next-line @kbn/eslint/require_kbn_fs */
+import { writeFileSync } from 'node:fs';
 import type { MapGeometry } from '@kbn/isomer-primitives-maps';
 import type { DrawMessage, HostReply } from '../protocol';
 import { createChartsDrawing, type ChartsDrawing } from './charts_drawing';
@@ -48,6 +51,13 @@ process.on('message', (message: DrawMessage) => {
     )
     .then(send);
 });
+
+// Linux only: at a memory limit the kernel kills this process, which a draw survives, before Kibana's.
+try {
+  writeFileSync('/proc/self/oom_score_adj', '1000');
+} catch {
+  // No procfs, or not permitted.
+}
 
 // Without a parent there is no one to draw for.
 process.on('disconnect', () => process.exit(0));

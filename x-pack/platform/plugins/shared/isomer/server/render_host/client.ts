@@ -19,6 +19,9 @@ const entry = join(
   __filename.endsWith('.ts') ? 'main_src_harness.js' : 'main.js'
 );
 
+/** Few arenas and an early trim: glibc otherwise keeps freed raster buffers, and resident memory climbs draw over draw. */
+const GLIBC_MALLOC = { MALLOC_ARENA_MAX: '2', MALLOC_TRIM_THRESHOLD_: '131072' };
+
 export interface RenderHostOptions {
   /** Boundary files for the maps pack. Each is sent to the process once, with the first draw after it is set. */
   geometry?: MapGeometry;
@@ -32,7 +35,7 @@ export interface RenderHostOptions {
   semiSpaceMb?: number;
   /** How long one draw may take, starting the process included, before it is killed. Defaults to a minute. */
   jobTimeoutMs?: number;
-  /** Extra environment for the process. */
+  /** Extra environment for the process, over Kibana's own and the glibc allocator defaults. */
   env?: NodeJS.ProcessEnv;
 }
 
@@ -97,7 +100,7 @@ export const createRenderHost = ({
       ],
       serialization: 'advanced',
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
-      ...(env ? { env: { ...process.env, ...env } } : {}),
+      env: { ...GLIBC_MALLOC, ...process.env, ...env },
     });
     child.on('exit', () => {
       if (running?.child === child) {
