@@ -64,15 +64,18 @@ export const OverviewCard: React.FC<{
   footer?: React.ReactNode;
   children: React.ReactNode;
   'aria-label'?: string;
-}> = ({ title, description, actions, footer, children, ...rest }) => (
+}> = ({ title, description, actions, footer, children, ...rest }) => {
+  const { euiTheme } = useEuiTheme();
+  const sectionCss = { padding: euiTheme.size.m };
+  return (
   <EuiPanel
     hasBorder
     paddingSize="none"
     component="section"
     aria-label={rest['aria-label'] ?? title}
-    css={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+    css={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}
   >
-    <EuiPanel color="transparent" paddingSize="m" grow={false}>
+    <div css={sectionCss}>
       <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="m">
         <EuiFlexItem>
           <EuiTitle size="xs">
@@ -84,19 +87,20 @@ export const OverviewCard: React.FC<{
         </EuiFlexItem>
         {actions && <EuiFlexItem grow={false}>{actions}</EuiFlexItem>}
       </EuiFlexGroup>
-    </EuiPanel>
+    </div>
     <EuiHorizontalRule margin="none" />
     <div css={{ flexGrow: 1 }}>{children}</div>
     {footer && (
       <>
         <EuiHorizontalRule margin="none" />
-        <EuiPanel color="transparent" paddingSize="m" grow={false}>
+        <div css={sectionCss}>
           <EuiText size="xs">{footer}</EuiText>
-        </EuiPanel>
+        </div>
       </>
     )}
   </EuiPanel>
-);
+  );
+};
 
 /** A whole-row link in a card list: hover tint, a hairline between rows. */
 export const useRowCss = () => {

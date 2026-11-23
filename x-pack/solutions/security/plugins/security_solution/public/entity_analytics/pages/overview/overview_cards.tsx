@@ -101,7 +101,7 @@ export const RiskPostureCard: React.FC<{
   const change = now - (trend.at(-2)?.high ?? now);
   return (
     <EuiPanel hasBorder paddingSize="none" component="section" aria-label="Risk posture">
-      <EuiPanel color="transparent" paddingSize="l">
+      <div css={{ padding: euiTheme.size.l }}>
         <EuiFlexGroup gutterSize="xl" alignItems="center" responsive={false}>
           <EuiFlexItem grow={false} css={{ minWidth: 220 }}>
             <EuiToolTip content="Show the high- and critical-risk entities in All entities">
@@ -133,7 +133,7 @@ export const RiskPostureCard: React.FC<{
             <HighRiskTrendChart points={trend} />
           </EuiFlexItem>
         </EuiFlexGroup>
-      </EuiPanel>
+      </div>
       <EuiHorizontalRule margin="none" />
       <EuiFlexGroup gutterSize="none" responsive={false}>
         {RISK_LEVELS.map((level, i) => {
@@ -236,7 +236,7 @@ export const RiskiestEntitiesCard: React.FC<{
                   name={entity.type}
                   type="space"
                   size="m"
-                  color="subdued"
+                  color={euiTheme.colors.backgroundBaseSubdued}
                   iconType={EntityIconByType[entity.type as EntityType]}
                   iconColor="primary"
                 />
