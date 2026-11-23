@@ -546,11 +546,13 @@ The **Security - Attack discovery - Run example** workflow (`system-attack-disco
 2. **`genAiSettings:defaultAIConnector`** — the configured default AI connector (read via request-scoped `uiSettings`). The `NO_DEFAULT_CONNECTOR` sentinel and empty values are treated as unset.
 3. **`inference.getDefaultConnector`** — the platform default inference connector, used as a fallback when no default AI connector is configured.
 
-If neither source yields a connector, the step fails with a clear error asking the caller to configure a default or provide `connector_id`. Workflow-engine surfaces (the run step and the example workflow) have no agent execution context, so they always use this server-side resolution. Pass an explicit `connector_id` to override the configured default. The examples below include `connector_id` to show the override; drop it to use the configured default.
+While _Feature specific models_ is on (the default), the feature's models in step 1 win over the Global model (`genAiSettings:defaultAIConnector`). When an admin turns off _Feature specific models_ in Model Settings (`genAiSettings:defaultAIConnectorOnly`), every feature resolves to the Global model, so step 1 resolves the Global model (or nothing, when no Global model is set).
+
+If no source yields a connector, the step fails with a clear error asking the caller to configure a default or provide `connector_id`. Workflow-engine surfaces (the run step and the example workflow) have no agent execution context, so they always use this server-side resolution. Pass an explicit `connector_id` to override the configured default. The examples below include `connector_id` to show the override; drop it to use the configured default.
 
 ### Quick Start (Minimal Input)
 
-Retrieve the 100 most recent security alerts and generate discoveries using all defaults (including the configured default AI connector):
+Retrieve the 100 most recent security alerts and generate discoveries using all defaults (including the connector, resolved as described in [Connector resolution](#connector-resolution)):
 
 ```json
 {}

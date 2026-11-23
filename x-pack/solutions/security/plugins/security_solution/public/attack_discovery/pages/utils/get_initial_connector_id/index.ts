@@ -26,6 +26,11 @@ export interface InitialConnectorCandidate {
  * the two lists apart needs the connectors route's `soEntryFound`, which `useLoadConnectors` does
  * not report reliably here (on the Attacks page another caller runs the same query first), so this
  * is left to a follow-up.
+ *
+ * Known limitation: the global default is matched by exact id. When it is a stack `.inference`
+ * connector, the list holds only its underlying inference endpoint (a different id), so when no
+ * recommended model is listed the first connector is selected, while the run step resolves the
+ * connector to its endpoint and uses the global default. Also left to the follow-up.
  */
 export const getInitialConnectorId = ({
   aiConnectors,
