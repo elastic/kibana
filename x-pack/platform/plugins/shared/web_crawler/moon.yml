@@ -23,6 +23,13 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/core-security-common'
   - '@kbn/storage-adapter'
+  - '@kbn/workflows-extensions'
+  - '@kbn/i18n'
+  - '@kbn/workflows'
+  - '@kbn/zod'
+  - '@kbn/repo-info'
+  - '@kbn/crypto'
+  - '@kbn/std'
 tags:
   - plugin
   - prod

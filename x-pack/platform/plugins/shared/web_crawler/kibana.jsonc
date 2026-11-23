@@ -13,10 +13,13 @@
       "xpack",
       "webCrawler"
     ],
-    "browser": false,
+    "browser": true,
     "server": true,
     "requiredPlugins": [
       "taskManager"
+    ],
+    "optionalPlugins": [
+      "workflowsExtensions"
     ]
   }
 }

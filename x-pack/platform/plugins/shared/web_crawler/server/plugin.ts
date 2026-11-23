@@ -6,9 +6,12 @@
  */
 
 import type { CoreSetup, Logger, Plugin, PluginInitializerContext } from '@kbn/core/server';
+import { firstValueFrom } from 'rxjs';
+import { WEB_CRAWLER_ENABLED_FLAG } from '../common/constants';
 import { registerWebCrawlRoutes } from './routes/web_crawl';
 import type { WebCrawlerServerSetupDependencies, WebCrawlerServerStartDependencies } from './types';
 import { registerWebCrawlTask } from './web_crawl/task';
+import { getWebCrawlStepDefinition } from './web_crawl/workflow_step';
 
 export class WebCrawlerPlugin implements Plugin<
   void,
@@ -24,10 +27,23 @@ export class WebCrawlerPlugin implements Plugin<
 
   public setup(
     core: CoreSetup<WebCrawlerServerStartDependencies>,
-    { taskManager }: WebCrawlerServerSetupDependencies
+    { taskManager, workflowsExtensions }: WebCrawlerServerSetupDependencies
   ) {
     registerWebCrawlTask({ core, taskManager, logger: this.logger });
     registerWebCrawlRoutes(core.http.createRouter(), this.logger, core.getStartServices);
+    workflowsExtensions?.registerStepDefinition(async () => {
+      const [{ featureFlags }] = await core.getStartServices();
+      // oxlint-disable-next-line @kbn/eslint/no_feature_flag_snapshot -- steps are registered once, at startup
+      const isEnabled = await firstValueFrom(
+        featureFlags.getBooleanValue$(WEB_CRAWLER_ENABLED_FLAG, false)
+      );
+      return isEnabled
+        ? getWebCrawlStepDefinition({
+            getStartServices: core.getStartServices,
+            logger: this.logger,
+          })
+        : undefined;
+    });
   }
 
   public start() {}

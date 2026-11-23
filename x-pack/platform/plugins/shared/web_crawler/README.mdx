@@ -116,9 +116,17 @@ the history and crawling into an existing index need `write` on it. The task its
 key granted from the request that started it, so the user also needs to be allowed to use the
 inference endpoint and to create the index.
 
+## Crawling from a workflow
+
+With the optional `workflowsExtensions` plugin, this plugin registers the `webCrawl.run` step, which
+starts a crawl as the workflow's user and waits for it to finish, so later steps can use its
+outcome. Together with a scheduled trigger it re-crawls a site on an interval.
+
 ## Server
 
 - `POST` and `GET /internal/web_crawler/crawls`, `GET` and `DELETE
   /internal/web_crawler/crawls/{id}` and `POST /internal/web_crawler/crawls/{id}/_cancel` — start,
   list, read, remove from the history and stop crawls.
 - The `web_crawler:crawl` task type.
+- The `webCrawl.run` workflow step, when `workflowsExtensions` is available and the feature flag is
+  on at startup.

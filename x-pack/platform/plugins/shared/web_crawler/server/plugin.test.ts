@@ -5,14 +5,17 @@
  * 2.0.
  */
 
+import { of } from 'rxjs';
 import { coreMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 import {
   WEB_CRAWLS_PATH,
   WEB_CRAWL_CANCEL_PATH,
   WEB_CRAWL_INFERENCE_ENDPOINTS_PATH,
   WEB_CRAWL_PATH,
 } from '../common/constants';
+import { WEB_CRAWL_STEP_ID } from '../common/web_crawl_step';
 import { WebCrawlerPlugin } from './plugin';
 import { WEB_CRAWL_TASK_TYPE } from './web_crawl/task';
 
@@ -51,5 +54,34 @@ describe('WebCrawlerPlugin', () => {
     ]);
     expect(getPaths(jest.mocked(router.delete).mock.calls)).toEqual([WEB_CRAWL_PATH]);
     expect(core.getStartServices).not.toHaveBeenCalled();
+  });
+
+  describe('workflow step', () => {
+    const loadStep = async (isEnabled: boolean) => {
+      const coreStart = coreMock.createStart();
+      coreStart.featureFlags.getBooleanValue$.mockReturnValue(of(isEnabled));
+      core.getStartServices.mockResolvedValue([coreStart, { taskManager: {} }, undefined]);
+      const workflowsExtensions = workflowsExtensionsMock.createSetup();
+      plugin.setup(core, { taskManager, workflowsExtensions });
+      const [definitionOrLoader] = workflowsExtensions.registerStepDefinition.mock.calls[0];
+      const definition = await (typeof definitionOrLoader === 'function'
+        ? definitionOrLoader()
+        : definitionOrLoader);
+      expect(coreStart.featureFlags.getBooleanValue$).toHaveBeenCalledWith(
+        'webCrawler.enabled',
+        false
+      );
+      return definition;
+    };
+
+    it('is registered when the feature flag is on', async () => {
+      await expect(loadStep(true)).resolves.toEqual(
+        expect.objectContaining({ id: WEB_CRAWL_STEP_ID, start: expect.any(Function) })
+      );
+    });
+
+    it('is not registered when the feature flag is off', async () => {
+      await expect(loadStep(false)).resolves.toBeUndefined();
+    });
   });
 });
