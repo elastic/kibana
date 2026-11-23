@@ -10,7 +10,7 @@
 // which stands in for Kibana's (it loads the render host's client, never an engine).
 //
 //   node x-pack/platform/plugins/shared/isomer/scripts/probe_memory.js --composition flights.isomer.json \
-//     [--format png|pdf|html] [--runs 3] [--width 960] [--scale 2] [--heap-mb 256] [--fresh] [--warm] \
+//     [--format png|pdf|html] [--runs 3] [--width 960] [--scale 2] [--heap-mb 256] [--semi-space-mb 2] [--fresh] [--warm] \
 //     [--stages [file.log]]
 //
 // `--fresh` forks a new render process for each run, so every run is a first draw. `--warm` has each new process
@@ -71,6 +71,9 @@ export const run = async () => {
     createRenderHost({
       geometry,
       ...(args['heap-mb'] === undefined ? {} : { heapMb: Number(args['heap-mb']) }),
+      ...(args['semi-space-mb'] === undefined
+        ? {}
+        : { semiSpaceMb: Number(args['semi-space-mb']) }),
       ...(stages ? { env: { ISOMER_MEMORY_PROBE: stages === true ? '1' : stages } } : {}),
     });
   const draw = async (host: ReturnType<typeof createHost>) => {

@@ -28,6 +28,8 @@ export interface RenderHostOptions {
   keepAlive?: boolean;
   /** The process's V8 old-space cap, in MB. Defaults to 256. */
   heapMb?: number;
+  /** The process's V8 semi-space cap, in MB: a small one keeps resident memory near the live heap. Defaults to 2. */
+  semiSpaceMb?: number;
   /** How long one draw may take, starting the process included, before it is killed. Defaults to a minute. */
   jobTimeoutMs?: number;
   /** Extra environment for the process. */
@@ -68,6 +70,7 @@ export const createRenderHost = ({
   idleMs = 60_000,
   keepAlive = false,
   heapMb = 256,
+  semiSpaceMb = 2,
   jobTimeoutMs = 60_000,
   env,
 }: RenderHostOptions = {}): RenderHost => {
@@ -87,7 +90,11 @@ export const createRenderHost = ({
 
   const start = (): Running => {
     const child = fork(entry, [], {
-      execArgv: ['--disallow-code-generation-from-strings', `--max-old-space-size=${heapMb}`],
+      execArgv: [
+        '--disallow-code-generation-from-strings',
+        `--max-old-space-size=${heapMb}`,
+        `--max-semi-space-size=${semiSpaceMb}`,
+      ],
       serialization: 'advanced',
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
       ...(env ? { env: { ...process.env, ...env } } : {}),
