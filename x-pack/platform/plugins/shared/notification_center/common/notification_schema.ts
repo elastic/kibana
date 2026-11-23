@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z, isoDateTime } from '@kbn/zod';
+import { z, isoDateTime, lazySchema } from '@kbn/zod';
 import { isInternalURL } from '@kbn/std';
 import {
   NOTIFICATION_NAMESPACES,
@@ -57,6 +57,18 @@ export const SEVERITY_TTL_GROUPS: ReadonlyMap<number, Severity[]> = SEVERITIES.r
 /** Longest severity TTL. Unknown/future tiers fall back to it so they are never hidden early. */
 export const MAX_SEVERITY_TTL_DAYS = Math.max(...Object.values(SEVERITY_TTL_DAYS));
 
+/** Who produced the notification. Distinct from the target `profile_uid`. */
+export const notificationSenderSchema = lazySchema(() =>
+  z
+    .object({
+      /** Stable id of the producing principal: a profile uid or a component id. */
+      id: z.string().min(1).max(256),
+      /** Display name captured at send time. */
+      name: z.string().min(1).max(256).optional(),
+    })
+    .strict()
+);
+
 /** Call-to-action: an internal link and its display text. */
 export const ctaSchema = z
   .object({
@@ -79,25 +91,28 @@ export const notificationIdSchema = z.string().min(1).max(512);
  * Field shape shared by the write and read schemas. `namespace` and `type` are
  * both drawn from the notification registry
  */
-const notificationObject = z
-  .object({
-    notification_id: notificationIdSchema,
-    /** Occurrence time, set by NC for `timeseries` notification kind */
-    event_timestamp: isoDateTime().optional(),
-    /** Registry namespace that owns this notification, e.g. `inference`. */
-    namespace: z.enum(NOTIFICATION_NAMESPACES),
-    /** Registry type within `namespace`, e.g. `modelStatus` */
-    type: z.string().min(1).max(64),
-    title: z.string().min(1).max(256),
-    description: z.string().min(1).max(2000),
-    severity: z.enum(SEVERITIES).default('info'),
-    cta: ctaSchema.optional(),
-    /** Target user; absent means every user sees it. */
-    profile_uid: z.string().min(1).max(256).optional(),
-    /** Target spaces; absent means the notification is not space-scoped. */
-    space_ids: z.array(z.string().min(1).max(1024)).min(1).max(100).optional(),
-  })
-  .strict();
+const notificationObject = lazySchema(() =>
+  z
+    .object({
+      notification_id: notificationIdSchema,
+      /** Occurrence time, set by NC for `timeseries` notification kind */
+      event_timestamp: isoDateTime().optional(),
+      /** Registry namespace that owns this notification, e.g. `inference`. */
+      namespace: z.enum(NOTIFICATION_NAMESPACES),
+      /** Registry type within `namespace`, e.g. `modelStatus` */
+      type: z.string().min(1).max(64),
+      title: z.string().min(1).max(256),
+      severity: z.enum(SEVERITIES).default('info'),
+      cta: ctaSchema.optional(),
+      /** Who produced this notification. */
+      sender: notificationSenderSchema.optional(),
+      /** Target user; absent means the notification is system-level and not addressed to one user. */
+      profile_uid: z.string().min(1).max(256).optional(),
+      /** Target spaces; absent means the notification is visible in every space. */
+      space_ids: z.array(z.string().min(1).max(1024)).min(1).max(100).optional(),
+    })
+    .strict()
+);
 
 /**
  * The assembled write payload, validated before append.

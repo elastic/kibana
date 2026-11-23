@@ -5,21 +5,23 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import type { NotificationNamespaceDefinition } from './notification_registry_types';
 
 /**
- * This registry is a static store where plugins declare which notifications they produce.
- * Each notification is identified by a unique `(namespace, type)` pair.
- * This registry ensures plugins only submit notifications that have been declared here.
+ * Applications allowed to produce notifications. A producer can submit only a
+ * `(namespace, type)` pair declared here. Namespaces are product areas we own,
+ * not Kibana space ids. A namespace with no types yet accepts no submissions
+ * until a type is added under it.
  *
- * Notification Center uses this to build query filters, display metadata in the UI,
- * and properly gate notifications based on feature flags. A type's `feature_flag`
- * is optional — omit it to send that type immediately with no gate.
+ * Each namespace carries the icon and pretty name the UI shows for that application.
  */
 export const NOTIFICATION_REGISTRY = {
   inference: {
-    display_name: 'Elastic Inference Service',
-    description: 'Lifecycle changes to inference models.',
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.inference.prettyName', {
+      defaultMessage: 'Inference',
+    }),
+    icon: 'machineLearningApp',
     types: {
       modelStatus: {
         display_name: 'Model status',
@@ -28,5 +30,26 @@ export const NOTIFICATION_REGISTRY = {
         kind: 'state',
       },
     },
+  },
+  agents: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.agents.prettyName', {
+      defaultMessage: 'Agents',
+    }),
+    icon: 'productAgent',
+    types: {},
+  },
+  workflows: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.workflows.prettyName', {
+      defaultMessage: 'Workflows',
+    }),
+    icon: 'workflow',
+    types: {},
+  },
+  alerts: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.alerts.prettyName', {
+      defaultMessage: 'Alerts',
+    }),
+    icon: 'bell',
+    types: {},
   },
 } as const satisfies Record<string, NotificationNamespaceDefinition>;

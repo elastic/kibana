@@ -10,8 +10,9 @@ import { expect } from '@kbn/scout/api';
 import { apiTest } from '../fixtures';
 import { createHelpers } from '../fixtures/helpers';
 
-// API-key auth carries no user profile, so `userStorage.asScoped` yields no client and the
-// read-state routes have nowhere to persist. GET carries no read-state and stays available.
+// An admin API key holds the All privilege, so it can read system notifications, but it has
+// no user profile. Read-state routes have nowhere to persist and stay forbidden. The list
+// stays available and omits `isRead`.
 apiTest.describe(
   'Notification Center - read-state routes without a user profile',
   { tag: [...tags.stateful.classic] },
@@ -37,8 +38,8 @@ apiTest.describe(
       expect(await h.getUnreadStatus(apiClient)).toHaveStatusCode(403);
     });
 
-    // Listing must stay open to profile-less callers: they get items with `isRead`
-    // omitted rather than a 403.
+    // System notifications (no profile_uid) are visible to All. `isRead` is omitted
+    // because an API key has no user profile to attach read state to.
     apiTest('listing notifications stays available', async ({ apiClient }) => {
       const response = await h.getNotifications(apiClient);
       expect(response).toHaveStatusCode(200);

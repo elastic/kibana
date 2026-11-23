@@ -8,6 +8,8 @@
   "exclude": ["target/**/*", "scripts/*.js"],
   "kbn_references": [
     "@kbn/core",
+    "@kbn/features-plugin",
+    "@kbn/i18n",
     "@kbn/core-elasticsearch-server-mocks",
     "@kbn/dev-cli-errors",
     "@kbn/dev-cli-runner",

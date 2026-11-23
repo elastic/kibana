@@ -19,7 +19,6 @@ const validInput = {
   namespace: 'inference',
   type: 'modelStatus',
   title: 'Inference endpoint deprecated',
-  description: 'Your inference endpoint is deprecated and will stop working in a future version.',
   severity: 'warning',
   cta: {
     link: '/app/management/data/inference_endpoints',
@@ -48,20 +47,17 @@ describe('notificationWriteSchema', () => {
     ).toThrow();
   });
 
-  it.each(['notification_id', 'namespace', 'type', 'title', 'description'] as const)(
+  it.each(['notification_id', 'namespace', 'type', 'title'] as const)(
     'rejects an empty %s',
     (field) => {
       expect(() => notificationWriteSchema.parse({ ...validInput, [field]: '' })).toThrow();
     }
   );
 
-  it.each(['notification_id', 'namespace', 'type', 'title', 'description'] as const)(
-    'requires %s',
-    (field) => {
-      const { [field]: _omitted, ...rest } = validInput;
-      expect(() => notificationWriteSchema.parse(rest)).toThrow();
-    }
-  );
+  it.each(['notification_id', 'namespace', 'type', 'title'] as const)('requires %s', (field) => {
+    const { [field]: _omitted, ...rest } = validInput;
+    expect(() => notificationWriteSchema.parse(rest)).toThrow();
+  });
 
   it('accepts an omitted event_timestamp (state notifications carry none)', () => {
     const { event_timestamp: _omitted, ...rest } = validInput;
@@ -160,6 +156,33 @@ describe('notificationWriteSchema', () => {
           ...validInput,
           cta: { ...validInput.cta, link },
         })
+      ).toThrow();
+    });
+  });
+
+  it('rejects a description (title is the only body field)', () => {
+    expect(() =>
+      notificationWriteSchema.parse({ ...validInput, description: 'not supported' })
+    ).toThrow();
+  });
+
+  describe('sender', () => {
+    it('is optional', () => {
+      expect(notificationWriteSchema.parse(validInput)).not.toHaveProperty('sender');
+    });
+
+    it('accepts an id and an optional name', () => {
+      const sender = { id: 'inference.lifecycle', name: 'Inference' };
+      expect(notificationWriteSchema.parse({ ...validInput, sender }).sender).toEqual(sender);
+    });
+
+    it('rejects an empty sender id', () => {
+      expect(() => notificationWriteSchema.parse({ ...validInput, sender: { id: '' } })).toThrow();
+    });
+
+    it('rejects unknown sender fields', () => {
+      expect(() =>
+        notificationWriteSchema.parse({ ...validInput, sender: { id: 'svc', extra: true } })
       ).toThrow();
     });
   });

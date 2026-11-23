@@ -39,13 +39,26 @@ export type NotificationInput = Omit<
  */
 export type NotificationDraft = z.input<typeof notificationWriteSchema>;
 
-/** Custom fields a producer supplies for every notification to give it context. */
+/** Who produced a notification. Distinct from the user it is addressed to. */
+export interface NotificationSender {
+  id: string;
+  name?: string;
+}
+
+/**
+ * Custom fields a producer supplies for every notification.
+ * Body copy is a title only; a separate description is not part of the contract.
+ */
 export interface NotificationContent {
   title: string;
-  description: string;
   /** Defaults to `info`; reference the exported `SEVERITY` members. */
   severity?: Severity;
   cta?: Cta;
+  /** Omit for a system notification that is not addressed to one user. */
+  profile_uid?: string;
+  /** Omit to show the notification in every space. */
+  space_ids?: string[];
+  sender?: NotificationSender;
 }
 
 /** Producer id parts for a `state` type: the current state of an entity. */

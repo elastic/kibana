@@ -139,7 +139,7 @@ export const buildForType =
   (core: NotificationCenterCore): NotificationCenterPluginSetup['forType'] =>
   ({ namespace, type, kind }) => ({
     submit: (input) => {
-      const { title, description, severity, cta } = input;
+      const { title, severity, cta, profile_uid: profileUid, space_ids: spaceIds, sender } = input;
       const { notification_id, event_timestamp } = buildIdAndTimestamp(
         kind,
         namespace,
@@ -152,10 +152,12 @@ export const buildForType =
         namespace,
         type,
         title,
-        description,
         severity,
         cta,
         ...(event_timestamp && { event_timestamp }),
+        ...(profileUid && { profile_uid: profileUid }),
+        ...(spaceIds && { space_ids: spaceIds }),
+        ...(sender && { sender }),
       });
     },
   });

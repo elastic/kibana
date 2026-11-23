@@ -7,7 +7,7 @@
 
 import { MARK_ALL_READ_PATH, NOTIFICATION_CENTER_API_VERSION } from '../../common/routes';
 import { markAllRead } from '../lib/read_state';
-import { NC_AUTHZ_OPT_OUT_REASON, type NotificationRouteDeps } from './route_deps';
+import { NOTIFICATION_MARK_AUTHZ, type NotificationRouteDeps } from './route_deps';
 
 /**
  * `POST /internal/notification_center/notifications/_mark_all_read`
@@ -19,7 +19,7 @@ export const registerMarkAllReadRoute = ({ router, core }: NotificationRouteDeps
     .post({
       access: 'internal',
       path: MARK_ALL_READ_PATH,
-      security: { authz: { enabled: false, reason: NC_AUTHZ_OPT_OUT_REASON } },
+      security: NOTIFICATION_MARK_AUTHZ,
     })
     .addVersion(
       { version: NOTIFICATION_CENTER_API_VERSION, validate: false },

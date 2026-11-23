@@ -37,7 +37,6 @@ interface StateFixture {
   entity: string;
   state: string;
   title: string;
-  description: string;
   severity: Severity;
   age: number;
   cta?: Cta;
@@ -45,21 +44,20 @@ interface StateFixture {
 
 const modelStatus = (fixture: StateFixture): Notification => {
   const { namespace, type } = NOTIFICATION_TYPES.inference.modelStatus;
-  const { entity, state, title, description, severity, age, cta } = fixture;
+  const { entity, state, title, severity, age, cta } = fixture;
   return {
     '@timestamp': ago(age),
     notification_id: buildStateNotificationId({ namespace, type, entity, state }),
     namespace,
     type,
     title,
-    description,
     severity,
     ...(cta && { cta }),
   };
 };
 
 /**
- * The `(inference, modelStatus)` pair is the only one in `NOTIFICATION_REGISTRY` today, so
+ * The `(inference, modelStatus)` pair is the only registered type today, so
  * variety here comes from severity, age and content shape rather than from distinct types.
  */
 const REGISTERED_FIXTURES: Notification[] = [
@@ -67,8 +65,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     entity: 'elser-v2',
     state: 'deprecated',
     title: 'ELSER v2 is deprecated',
-    description:
-      'The elser-v2 endpoint is deprecated and will stop accepting requests in a future release. Migrate to elser-v3.',
     severity: SEVERITY.warning,
     age: 2 * DAY,
     cta: INFERENCE_ENDPOINTS_CTA,
@@ -79,7 +75,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     entity: 'elser-v2',
     state: 'deprecated',
     title: 'ELSER v2 is deprecated (earlier copy)',
-    description: 'Superseded copy — visible only in the raw data stream, never in the list route.',
     severity: SEVERITY.info,
     age: 9 * DAY,
   }),
@@ -87,8 +82,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     entity: 'e5-small-multilingual',
     state: 'eol',
     title: 'e5-small-multilingual has reached end of life',
-    description:
-      'This endpoint no longer serves inference requests. Recreate it against a supported model to restore semantic search.',
     severity: SEVERITY.critical,
     age: 6 * HOUR,
     cta: INFERENCE_ENDPOINTS_CTA,
@@ -97,7 +90,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     entity: 'rerank-v1',
     state: 'preview',
     title: 'Reranking is available in preview',
-    description: 'The rerank-v1 endpoint is in technical preview and is not covered by the SLA.',
     severity: SEVERITY.info,
     age: 3 * DAY,
   }),
@@ -105,8 +97,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     entity: 'my-openai-gpt4',
     state: 'deprecated',
     title: 'my-openai-gpt4 points at a deprecated provider model',
-    description:
-      'The upstream provider has deprecated the model behind this endpoint. Requests keep succeeding until the provider removes it.',
     severity: SEVERITY.error,
     age: 20 * DAY,
     cta: INFERENCE_ENDPOINTS_CTA,
@@ -117,8 +107,6 @@ const REGISTERED_FIXTURES: Notification[] = [
     state: 'deprecated',
     title:
       'multilingual-e5-large-with-a-deliberately-long-endpoint-identifier is deprecated and scheduled for removal',
-    description:
-      'This endpoint is deprecated. It remains available for now, but every deployment that references it should be migrated before the next minor release, because the removal is not gated on usage. Affected features include semantic_text fields, the inference processor in ingest pipelines, and any retriever that names this endpoint directly. Re-indexing is required after the migration.',
     severity: SEVERITY.warning,
     age: 45 * DAY,
   }),
@@ -141,8 +129,6 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     namespace: 'cloud',
     type: 'maintenance',
     title: 'Scheduled maintenance for aws-us-east-1',
-    description:
-      'Your deployment will be upgraded during the next maintenance window. Expect a brief failover.',
     severity: SEVERITY.info,
   },
   {
@@ -156,7 +142,6 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     namespace: 'alerting',
     type: 'ruleStatus',
     title: 'Rule "Disk usage above 90%" is failing',
-    description: 'The rule has failed its last 5 executions with a search phase execution error.',
     severity: SEVERITY.error,
     cta: {
       link: '/app/management/insightsAndAlerting/triggersActions/rules',
@@ -174,7 +159,6 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     namespace: 'reporting',
     type: 'reportStatus',
     title: 'Your PDF report is ready',
-    description: '"Weekly search relevance" finished generating and is available for download.',
     severity: SEVERITY.info,
     cta: { link: '/app/management/insightsAndAlerting/reporting', linkText: 'Download report' },
   },
@@ -190,8 +174,6 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     namespace: 'alerting',
     type: 'ruleTriggered',
     title: 'Disk usage above 90% on node-2',
-    description:
-      'A timeseries notification: every occurrence carries its own id, so these never collapse into one another.',
     severity: SEVERITY.critical,
   },
 ];
@@ -221,8 +203,6 @@ export const buildTick = (tick: number): Notification => {
       namespace,
       type,
       title: `ELSER v2 is deprecated (re-pushed, tick ${tick})`,
-      description:
-        'Same notification_id as an existing group — collapses into it as the newest copy.',
       severity,
     };
   }
@@ -231,7 +211,6 @@ export const buildTick = (tick: number): Notification => {
     entity: `streamed-endpoint-${tick}`,
     state: 'deprecated',
     title: `Streamed notification ${tick}`,
-    description: `Emitted by the seed script's cadence mode at ${new Date().toISOString()}.`,
     severity,
     age: 0,
   });

@@ -7,6 +7,7 @@
 
 import type { CoreSetup, IRouter, Logger } from '@kbn/core/server';
 import type { NotificationCenterPluginStart, NotificationCenterStartDependencies } from '../types';
+import { apiPrivileges } from '../../common/features';
 
 export type NotificationCenterCoreSetup = CoreSetup<
   NotificationCenterStartDependencies,
@@ -20,10 +21,20 @@ export interface NotificationRouteDeps {
 }
 
 /**
- * v1 has no per-notification authorization, notifications are broadcast to every
- * authenticated user, and read-state reads/writes are scoped to the user's own
- * profile via `core.userStorage.asScoped`. There is no Kibana feature privilege to gate on yet.
+ * Read privilege is required. The All privilege's system-notification API is
+ * checked and reported on `request.authzResult` but does not gate the route:
+ * a read user still gets the notifications addressed to them.
  */
-export const NC_AUTHZ_OPT_OUT_REASON =
-  'Notification Center v1 broadcasts to every authenticated user with no per-notification ' +
-  'authorization; read-state is scoped to the caller’s own profile via core.userStorage.asScoped.';
+export const NOTIFICATION_READ_AUTHZ = {
+  authz: {
+    requiredPrivileges: [apiPrivileges.readNotifications],
+    extendedPrivileges: [apiPrivileges.readSystemNotifications],
+  },
+};
+
+/** Mark routes write the caller's own read state, which the read privilege covers. */
+export const NOTIFICATION_MARK_AUTHZ = {
+  authz: {
+    requiredPrivileges: [apiPrivileges.readNotifications],
+  },
+};

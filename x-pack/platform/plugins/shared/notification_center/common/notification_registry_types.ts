@@ -5,7 +5,17 @@
  * 2.0.
  */
 
-/** Display metadata shared by every registry entry (namespace or type). */
+/** EUI icon type shown beside the namespace in the Notification Center. */
+export const NOTIFICATION_NAMESPACE_ICONS = [
+  'machineLearningApp',
+  'productAgent',
+  'workflow',
+  'bell',
+] as const;
+
+export type NotificationNamespaceIcon = (typeof NOTIFICATION_NAMESPACE_ICONS)[number];
+
+/** Display metadata for one notification type within a namespace. */
 export interface NotificationDisplayMetadata {
   /** Human-readable label shown in UI filters and notification detail. */
   display_name: string;
@@ -33,7 +43,14 @@ export interface NotificationTypeDefinition extends NotificationDisplayMetadata 
   kind?: NotificationKind;
 }
 
-/** UI-facing definition of a namespace and the types it owns. */
-export interface NotificationNamespaceDefinition extends NotificationDisplayMetadata {
+/**
+ * An application that is allowed to produce notifications.
+ * Namespaces are product areas (inference, agents, workflows, alerts), not Kibana space ids.
+ */
+export interface NotificationNamespaceDefinition {
+  /** User-facing name of the producing application. */
+  pretty_name: string;
+  /** EUI icon type for the producing application. */
+  icon: NotificationNamespaceIcon;
   types: Readonly<Record<string, NotificationTypeDefinition>>;
 }

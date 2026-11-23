@@ -9,6 +9,7 @@ import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
+import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type {
   NotificationNamespace,
   NotificationTypeName,
@@ -58,6 +59,7 @@ export interface NotificationCenterPluginSetup {
 export type NotificationCenterPluginStart = Record<string, never>;
 
 export interface NotificationCenterSetupDependencies {
+  features: FeaturesPluginSetup;
   taskManager: TaskManagerSetupContract;
 }
 

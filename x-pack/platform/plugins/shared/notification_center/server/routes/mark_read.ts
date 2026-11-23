@@ -10,7 +10,7 @@ import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { notificationIdSchema } from '../../common/notification_schema';
 import { MARK_READ_PATH, NOTIFICATION_CENTER_API_VERSION } from '../../common/routes';
 import { markRead } from '../lib/read_state';
-import { NC_AUTHZ_OPT_OUT_REASON, type NotificationRouteDeps } from './route_deps';
+import { NOTIFICATION_MARK_AUTHZ, type NotificationRouteDeps } from './route_deps';
 
 const markReadBodySchema = z.object({ notification_id: notificationIdSchema }).strict();
 
@@ -24,7 +24,7 @@ export const registerMarkReadRoute = ({ router, core }: NotificationRouteDeps) =
     .post({
       access: 'internal',
       path: MARK_READ_PATH,
-      security: { authz: { enabled: false, reason: NC_AUTHZ_OPT_OUT_REASON } },
+      security: NOTIFICATION_MARK_AUTHZ,
     })
     .addVersion(
       {

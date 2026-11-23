@@ -20,6 +20,7 @@ import {
 import { buildForType } from './lib/submit';
 import { registerNotificationUserStorage } from './storage/user_storage';
 import { registerNotificationRoutes } from './routes';
+import { registerFeatures } from './features';
 import type {
   NotificationCenterPluginSetup,
   NotificationCenterPluginStart,
@@ -49,6 +50,7 @@ export class NotificationCenterPlugin
     // core gates the plugin on xpack.notificationCenter.enabled;
     this.logger.debug('Setting up Notification Center plugin');
 
+    registerFeatures(plugins.features);
     registerNotificationUserStorage(core.userStorage);
     registerNotificationCleanupTask(core, plugins.taskManager, this.logger);
     registerNotificationRoutes({ router: core.http.createRouter(), core, logger: this.logger });

@@ -11,6 +11,7 @@ import type { NotificationUnreadStatus } from '../../common/types';
 import { NOTIFICATION_DATA_STREAM_NAME } from '../storage/notification_data_stream';
 import type { NotificationQueryDeps } from './query_notifications';
 import { isReadAt, type NotificationReadState } from './read_state';
+import { buildNotificationVisibilityFilters, type NotificationVisibility } from './visibility';
 
 const unreadStatusSourceSchema = z.object({
   notification_id: notificationIdSchema,
@@ -28,6 +29,7 @@ type UnreadStatusSource = z.infer<typeof unreadStatusSourceSchema>;
  */
 export const queryUnreadStatus = async (
   { esClient, logger }: NotificationQueryDeps,
+  visibility: NotificationVisibility,
   readState: NotificationReadState
 ): Promise<NotificationUnreadStatus> => {
   const { overrides, readAllBefore } = readState;
@@ -38,7 +40,14 @@ export const queryUnreadStatus = async (
     // Encodes the read-state invariant that nothing at or before the marker can be unread, which
     // `isReadAt` still enforces per hit. An override can only postdate the marker, never precede
     // it. Pruning here is what makes polling cheap: `can_match` skips whole backing indices.
-    query: { bool: { filter: [{ range: { '@timestamp': { gt: readAllBefore } } }] } },
+    query: {
+      bool: {
+        filter: [
+          { range: { '@timestamp': { gt: readAllBefore } } },
+          ...buildNotificationVisibilityFilters(visibility),
+        ],
+      },
+    },
     _source: ['notification_id', '@timestamp'],
     collapse: { field: 'notification_id' },
     sort: [{ '@timestamp': 'desc' }, { notification_id: 'asc' }],

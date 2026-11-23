@@ -9,6 +9,13 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { NOTIFICATION_DATA_STREAM_NAME } from '../storage/notification_data_stream';
 import { queryUnreadStatus } from './query_unread_status';
+import type { NotificationVisibility } from './visibility';
+
+const visibility: NotificationVisibility = {
+  spaceId: 'default',
+  profileUid: 'u_caller',
+  includeSystem: true,
+};
 
 const setup = (documents: Array<{ notification_id: string; '@timestamp': string }>) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -26,7 +33,7 @@ describe('queryUnreadStatus', () => {
   it('reports unread for a representative newer than the read horizon', async () => {
     const { deps } = setup([{ notification_id: 'new', '@timestamp': '2026-07-20T00:00:00.000Z' }]);
 
-    const result = await queryUnreadStatus(deps, {
+    const result = await queryUnreadStatus(deps, visibility, {
       overrides: {},
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
@@ -37,7 +44,7 @@ describe('queryUnreadStatus', () => {
   it('reports no unread when the horizon covers everything returned', async () => {
     const { deps } = setup([]);
 
-    const result = await queryUnreadStatus(deps, {
+    const result = await queryUnreadStatus(deps, visibility, {
       overrides: {},
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
@@ -48,7 +55,7 @@ describe('queryUnreadStatus', () => {
   it('prunes to the read horizon and asks for one group beyond the overrides', async () => {
     const { deps, search } = setup([]);
 
-    await queryUnreadStatus(deps, {
+    await queryUnreadStatus(deps, visibility, {
       overrides: {
         a: { read: true, markedAt: '2026-07-16T00:00:00.000Z' },
         b: { read: true, markedAt: '2026-07-16T00:00:00.000Z' },
@@ -60,7 +67,29 @@ describe('queryUnreadStatus', () => {
       index: NOTIFICATION_DATA_STREAM_NAME,
       ignore_unavailable: true,
       query: {
-        bool: { filter: [{ range: { '@timestamp': { gt: '2026-07-15T00:00:00.000Z' } } }] },
+        bool: {
+          filter: [
+            { range: { '@timestamp': { gt: '2026-07-15T00:00:00.000Z' } } },
+            {
+              bool: {
+                should: [
+                  { term: { space_ids: 'default' } },
+                  { bool: { must_not: { exists: { field: 'space_ids' } } } },
+                ],
+                minimum_should_match: 1,
+              },
+            },
+            {
+              bool: {
+                should: [
+                  { term: { profile_uid: 'u_caller' } },
+                  { bool: { must_not: { exists: { field: 'profile_uid' } } } },
+                ],
+                minimum_should_match: 1,
+              },
+            },
+          ],
+        },
       },
       _source: ['notification_id', '@timestamp'],
       collapse: { field: 'notification_id' },
@@ -73,7 +102,7 @@ describe('queryUnreadStatus', () => {
   it('asks for a single group when the user has no overrides', async () => {
     const { deps, search } = setup([]);
 
-    await queryUnreadStatus(deps, {
+    await queryUnreadStatus(deps, visibility, {
       overrides: {},
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
@@ -87,7 +116,7 @@ describe('queryUnreadStatus', () => {
       { notification_id: 'still-unread', '@timestamp': '2026-07-16T00:00:00.000Z' },
     ]);
 
-    const result = await queryUnreadStatus(deps, {
+    const result = await queryUnreadStatus(deps, visibility, {
       overrides: { acknowledged: { read: true, markedAt: '2026-07-19T00:00:00.000Z' } },
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
@@ -100,7 +129,7 @@ describe('queryUnreadStatus', () => {
       { notification_id: 're-pushed', '@timestamp': '2026-07-20T00:00:00.000Z' },
     ]);
 
-    const result = await queryUnreadStatus(deps, {
+    const result = await queryUnreadStatus(deps, visibility, {
       overrides: { 're-pushed': { read: true, markedAt: '2026-07-17T00:00:00.000Z' } },
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
@@ -113,7 +142,7 @@ describe('queryUnreadStatus', () => {
       { notification_id: 'acknowledged', '@timestamp': '2026-07-16T00:00:00.000Z' },
     ]);
 
-    const result = await queryUnreadStatus(deps, {
+    const result = await queryUnreadStatus(deps, visibility, {
       overrides: { acknowledged: { read: true, markedAt: '2026-07-17T00:00:00.000Z' } },
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
@@ -124,7 +153,7 @@ describe('queryUnreadStatus', () => {
   it('treats a malformed document as unread rather than hiding the badge', async () => {
     const { deps } = setup([{ '@timestamp': '2026-07-20T00:00:00.000Z' } as never]);
 
-    const result = await queryUnreadStatus(deps, {
+    const result = await queryUnreadStatus(deps, visibility, {
       overrides: {},
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });

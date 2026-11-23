@@ -27,6 +27,7 @@ describe('GET /internal/notification_center/notifications/_unread_status', () =>
     const getStartServices = jest.fn().mockResolvedValue([
       {
         userStorage: { asScoped: jest.fn().mockReturnValue(undefined) },
+        security: { authc: { getCurrentUser: jest.fn().mockReturnValue(null) } },
       },
     ]);
     registerGetUnreadStatusRoute({
@@ -54,6 +55,7 @@ describe('GET /internal/notification_center/notifications/_unread_status', () =>
     const getStartServices = jest.fn().mockResolvedValue([
       {
         userStorage: { asScoped: jest.fn().mockReturnValue(client) },
+        security: { authc: { getCurrentUser: jest.fn().mockReturnValue(null) } },
       },
     ]);
     registerGetUnreadStatusRoute({
@@ -101,6 +103,7 @@ describe('GET /internal/notification_center/notifications/_unread_status', () =>
       {
         elasticsearch,
         userStorage: { asScoped: jest.fn().mockReturnValue(client) },
+        security: { authc: { getCurrentUser: jest.fn().mockReturnValue(null) } },
       },
     ]);
     registerGetUnreadStatusRoute({

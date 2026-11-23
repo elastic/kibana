@@ -19,10 +19,13 @@ export {
   notificationIdSchema,
   notificationWriteSchema,
   notificationReadSchema,
+  notificationSenderSchema,
   ctaSchema,
   SEVERITY,
   SEVERITIES,
 } from './notification_schema';
+
+export { NOTIFICATION_CENTER_FEATURE_ID, apiPrivileges, uiPrivileges } from './features';
 
 export {
   NOTIFICATION_CENTER_API_BASE,
@@ -49,6 +52,7 @@ export type {
   NotificationNamespaceDefinition,
   NotificationTypeDefinition,
   NotificationKind,
+  NotificationNamespaceIcon,
 } from './notification_registry_types';
 
 export type {
@@ -57,6 +61,7 @@ export type {
   NotificationInput,
   NotificationDocument,
   NotificationContent,
+  NotificationSender,
   NotificationSubmitInput,
   NotificationQueryParams,
   NotificationQueryResult,

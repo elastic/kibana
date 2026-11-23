@@ -9,6 +9,13 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { READ_ALL_BEFORE_DEFAULT } from '../storage/user_storage';
 import { queryNotifications, NOTIFICATION_QUERY_RESULT_LIMIT } from './query_notifications';
+import type { NotificationVisibility } from './visibility';
+
+const visibility: NotificationVisibility = {
+  spaceId: 'default',
+  profileUid: 'u_caller',
+  includeSystem: false,
+};
 
 const doc = (id: string, ts: string, overrides: Record<string, unknown> = {}) => ({
   '@timestamp': ts,
@@ -16,7 +23,6 @@ const doc = (id: string, ts: string, overrides: Record<string, unknown> = {}) =>
   namespace: 'inference',
   type: 'modelStatus',
   title: 'Model deprecated',
-  description: 'Your endpoint model is deprecated.',
   severity: 'info',
   ...overrides,
 });
@@ -35,7 +41,7 @@ describe('queryNotifications', () => {
   it('collapses on notification_id sorted by latest, capped at the group limit', async () => {
     const { deps, search } = setup();
 
-    await queryNotifications(deps);
+    await queryNotifications(deps, visibility);
 
     expect(search).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -50,7 +56,7 @@ describe('queryNotifications', () => {
   it('composes namespace, type, and time-range filters', async () => {
     const { deps, search } = setup();
 
-    await queryNotifications(deps, {
+    await queryNotifications(deps, visibility, {
       namespace: 'inference',
       type: 'modelStatus',
       from: '2026-07-01T00:00:00.000Z',
@@ -71,13 +77,53 @@ describe('queryNotifications', () => {
     );
   });
 
-  it('omits attribute filters that are not provided', async () => {
+  it('limits the query to the caller space and profile before any attribute filters', async () => {
     const { deps, search } = setup();
 
-    await queryNotifications(deps);
+    await queryNotifications(deps, visibility);
 
     const [request] = search.mock.calls[0];
-    expect(request?.query?.bool?.filter).toEqual([]);
+    expect(request?.query?.bool?.filter).toEqual([
+      {
+        bool: {
+          should: [
+            { term: { space_ids: 'default' } },
+            { bool: { must_not: { exists: { field: 'space_ids' } } } },
+          ],
+          minimum_should_match: 1,
+        },
+      },
+      { bool: { should: [{ term: { profile_uid: 'u_caller' } }], minimum_should_match: 1 } },
+    ]);
+  });
+
+  it('includes system notifications only when the caller holds the All privilege', async () => {
+    const { deps, search } = setup();
+
+    await queryNotifications(deps, { ...visibility, includeSystem: true });
+
+    const [request] = search.mock.calls[0];
+    const filters = request?.query?.bool?.filter;
+    const audience = Array.isArray(filters) ? filters[1] : undefined;
+    expect(audience).toEqual({
+      bool: {
+        should: [
+          { term: { profile_uid: 'u_caller' } },
+          { bool: { must_not: { exists: { field: 'profile_uid' } } } },
+        ],
+        minimum_should_match: 1,
+      },
+    });
+  });
+
+  it('matches nothing when the caller has no profile and no system access', async () => {
+    const { deps, search } = setup();
+
+    await queryNotifications(deps, { spaceId: 'default', includeSystem: false });
+
+    const [request] = search.mock.calls[0];
+    const filters = request?.query?.bool?.filter;
+    expect(Array.isArray(filters) ? filters[1] : undefined).toEqual({ match_none: {} });
   });
 
   it('returns the full collapsed set for the client to paginate', async () => {
@@ -85,7 +131,7 @@ describe('queryNotifications', () => {
       ['a', 'b', 'c', 'd', 'e'].map((id, i) => doc(id, `2026-07-1${i}T00:00:00.000Z`))
     );
 
-    const result = await queryNotifications(deps);
+    const result = await queryNotifications(deps, visibility);
 
     expect(result.items.map(({ notification_id: id }) => id)).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(result.truncated).toBe(false);
@@ -98,7 +144,7 @@ describe('queryNotifications', () => {
       )
     );
 
-    const result = await queryNotifications(deps);
+    const result = await queryNotifications(deps, visibility);
 
     expect(result.items).toHaveLength(NOTIFICATION_QUERY_RESULT_LIMIT);
     expect(result.truncated).toBe(false);
@@ -111,7 +157,7 @@ describe('queryNotifications', () => {
       )
     );
 
-    const result = await queryNotifications(deps);
+    const result = await queryNotifications(deps, visibility);
 
     expect(result.items).toHaveLength(NOTIFICATION_QUERY_RESULT_LIMIT);
     expect(result.truncated).toBe(true);
@@ -120,17 +166,30 @@ describe('queryNotifications', () => {
   it('rejects params that fail schema validation before querying', async () => {
     const { deps, search } = setup();
 
-    await expect(queryNotifications(deps, { from: 'not-a-date' })).rejects.toThrow();
+    await expect(queryNotifications(deps, visibility, { from: 'not-a-date' })).rejects.toThrow();
     expect(search).not.toHaveBeenCalled();
   });
 
   it('drops malformed docs instead of failing the response', async () => {
     const { deps } = setup([doc('good', '2026-07-15T00:00:00.000Z'), { notification_id: 'bad' }]);
 
-    const result = await queryNotifications(deps);
+    const result = await queryNotifications(deps, visibility);
 
     expect(result.items.map(({ notification_id: id }) => id)).toEqual(['good']);
     expect(deps.logger.debug).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a legacy description instead of returning it', async () => {
+    const { deps } = setup([
+      doc('legacy', '2026-07-15T00:00:00.000Z', {
+        description: 'Written before description was removed.',
+      }),
+    ]);
+
+    const result = await queryNotifications(deps, visibility);
+
+    expect(result.items[0]).not.toHaveProperty('description');
+    expect(result.items[0].title).toBe('Model deprecated');
   });
 
   it('normalizes an unknown severity tier to info on read', async () => {
@@ -138,7 +197,7 @@ describe('queryNotifications', () => {
       doc('future', '2026-07-15T00:00:00.000Z', { severity: 'catastrophic' }),
     ]);
 
-    const result = await queryNotifications(deps);
+    const result = await queryNotifications(deps, visibility);
 
     expect(result.items[0].severity).toBe('info');
   });
@@ -153,6 +212,7 @@ describe('queryNotifications', () => {
 
       const result = await queryNotifications(
         deps,
+        visibility,
         {},
         {
           overrides: { a: readOverride('2026-07-16T00:00:00.000Z') },
@@ -176,6 +236,7 @@ describe('queryNotifications', () => {
 
       const result = await queryNotifications(
         deps,
+        visibility,
         {},
         { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' }
       );
@@ -193,6 +254,7 @@ describe('queryNotifications', () => {
 
       const result = await queryNotifications(
         deps,
+        visibility,
         {},
         {
           overrides: { acknowledged: readOverride('2026-07-18T00:00:00.000Z') },
@@ -216,6 +278,7 @@ describe('queryNotifications', () => {
 
       const result = await queryNotifications(
         deps,
+        visibility,
         {},
         {
           overrides: {
@@ -239,6 +302,7 @@ describe('queryNotifications', () => {
 
       const result = await queryNotifications(
         deps,
+        visibility,
         {},
         Promise.resolve({
           overrides: { a: readOverride('2026-07-16T00:00:00.000Z') },
@@ -252,7 +316,7 @@ describe('queryNotifications', () => {
     it('returns an unannotated list when the read-state promise resolves to undefined', async () => {
       const { deps } = setup([doc('a', '2026-07-15T00:00:00.000Z')]);
 
-      const result = await queryNotifications(deps, {}, Promise.resolve(undefined));
+      const result = await queryNotifications(deps, visibility, {}, Promise.resolve(undefined));
 
       expect(result.items[0]).not.toHaveProperty('isRead');
     });
@@ -262,7 +326,7 @@ describe('queryNotifications', () => {
     it('omits isRead entirely when no read state is provided', async () => {
       const { deps } = setup([doc('a', '2026-07-15T00:00:00.000Z')]);
 
-      const result = await queryNotifications(deps);
+      const result = await queryNotifications(deps, visibility);
 
       expect(result.items[0]).not.toHaveProperty('isRead');
     });

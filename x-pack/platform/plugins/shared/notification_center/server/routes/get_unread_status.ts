@@ -8,7 +8,8 @@
 import { GET_UNREAD_STATUS_PATH, NOTIFICATION_CENTER_API_VERSION } from '../../common/routes';
 import { queryUnreadStatus } from '../lib/query_unread_status';
 import { getReadState } from '../lib/read_state';
-import { NC_AUTHZ_OPT_OUT_REASON, type NotificationRouteDeps } from './route_deps';
+import { resolveNotificationVisibility } from '../lib/visibility';
+import { NOTIFICATION_READ_AUTHZ, type NotificationRouteDeps } from './route_deps';
 
 /** Register the unread-status endpoint for callers with profile-scoped read state. */
 export const registerGetUnreadStatusRoute = ({
@@ -20,12 +21,13 @@ export const registerGetUnreadStatusRoute = ({
     .get({
       access: 'internal',
       path: GET_UNREAD_STATUS_PATH,
-      security: { authz: { enabled: false, reason: NC_AUTHZ_OPT_OUT_REASON } },
+      security: NOTIFICATION_READ_AUTHZ,
     })
     .addVersion(
       { version: NOTIFICATION_CENTER_API_VERSION, validate: false },
       async (_context, request, response) => {
-        const [{ elasticsearch, userStorage }] = await core.getStartServices();
+        const [{ elasticsearch, userStorage, security }] = await core.getStartServices();
+        const visibility = resolveNotificationVisibility(request, security);
         const client = userStorage.asScoped(request);
         if (!client) {
           return response.forbidden({
@@ -43,6 +45,7 @@ export const registerGetUnreadStatusRoute = ({
 
         const result = await queryUnreadStatus(
           { esClient: elasticsearch.client.asInternalUser, logger },
+          visibility,
           readState
         );
         return response.ok({ body: result });

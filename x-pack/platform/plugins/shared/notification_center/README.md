@@ -42,6 +42,19 @@ xpack.notificationCenter.enabled: true
 
 Once enabled, the dynamic flags determine further plugin behavior
 
+## Feature privileges
+
+The plugin registers the Kibana feature `notificationCenter`, so a space administrator can
+turn it off for a space. While it is off, the API privileges are not granted in that space
+and every Notification Center route returns 403.
+
+| Privilege | Who can see what |
+| --------- | ---------------- |
+| Read      | Notifications whose `profile_uid` is the caller |
+| All       | Those, plus system notifications that name no `profile_uid` |
+
+A notification addressed to someone else is never returned. Read state stays per user either way.
+
 ## Notification-type flag strategy
 
 Each notification type has its own boolean feature flag defined.
@@ -54,14 +67,19 @@ touch the Feature Flags service themselves.
 ### Registering a type is two edits:
 
 1. Add the type to `NOTIFICATION_REGISTRY` in
-   [`common/notification_registry.ts`](./common/notification_registry.ts) under its
-   namespace, with a static `feature_flag` key. Use this convention for features flags:
-   `notificationCenter.types.<namespace>.<typeId>`. omit `feature_flag` to send this type of notification without a feature flag check:
+   [`common/notification_registry.ts`](./common/notification_registry.ts) under a namespace
+   Notification Center already owns. Namespaces are applications (`inference`, `agents`,
+   `workflows`, `alerts`), not Kibana space ids, and each one declares an `icon` and a
+   `pretty_name`. A namespace that is not in the registry cannot produce notifications.
+   Use this convention for feature flags: `notificationCenter.types.<namespace>.<typeId>`.
+   Omit `feature_flag` to send this type of notification without a feature flag check:
    ```ts
    export const NOTIFICATION_REGISTRY = {
      inference: {
-       display_name: 'Elastic Inference Service',
-       description: 'Lifecycle changes to inference models.',
+       pretty_name: i18n.translate('xpack.notificationCenter.namespaces.inference.prettyName', {
+         defaultMessage: 'Inference',
+       }),
+       icon: 'machineLearningApp',
        types: {
          modelStatus: {
            display_name: 'Model status',
@@ -101,7 +119,16 @@ The structure of the notification document is defined in [`common/`](./common):
 - [`notification_schema.ts`](./common/notification_schema.ts) — the Zod
   `notificationSchema` for the document stored in the append-only
   `.kibana-notifications` data stream. We use Zod because the shape is shared across
-  server and browser code.
+  server and browser code. The body is a `title` only.
+
+### Sender
+
+`sender` is optional: `{ id, name? }`. It records who produced the notification and is
+independent of the user the notification is addressed to (`profile_uid`). `id` and `name`
+are keywords on the Elasticsearch index template (`kibana-notifications.json` in the
+Elasticsearch repo), same as `profile_uid`, so a `term` query can match them. The template
+maps `profile_uid` as `keyword` specifically so at-user filtering works; `dynamic: false`
+would otherwise leave an unmapped id unsearchable.
 
 ### Severity
 
@@ -153,12 +180,20 @@ result cap.
 
 | Candidate           | On document | Defines the set                             | Where          |
 | ------------------- | ----------- | ------------------------------------------- | -------------- |
+| current space       | `space_ids` | yes — other spaces are a different set      | server, from the request |
+| audience            | `profile_uid` | yes — Read vs All changes who is in the set | server, from the caller |
 | `namespace`, `type` | yes         | yes — both are encoded in `notification_id` | server param   |
 | `from` / `to`       | yes         | yes — the window is the set                 | server param   |
 | `severity`          | yes         | no — picks an arbitrary copy                | response field |
 | read state, mute    | no          | n/a                                         | response field |
 
-The server annotates per-user read state, it does not filter or order by it.
+`space_ids` lists the spaces a notification belongs to. When the field is absent the
+notification is visible in every space. A caller only receives notifications for the space
+they are currently in, plus those unscoped notifications.
+
+`profile_uid` addresses one user. Read privilege matches that field to the caller. All
+privilege also includes documents with no `profile_uid` (system notifications). The server
+annotates per-user read state; it does not filter or order by it.
 
 An older high-severity notification can now fall outside the cap; server-side pagination and/or a higher cap will address this.
 
@@ -221,8 +256,10 @@ export const reportDeprecatedEndpoint = async (
     state: 'deprecated',
     severity: SEVERITY.warning,
     title: `${endpoint.name} is deprecated`,
-    description: `${endpoint.name} is deprecated and will be removed in a future release.`,
-    // cta is optional — see common/notification_schema.ts
+    // optional: address one user, limit to spaces, and record who sent it
+    // profile_uid: user.profile_uid,
+    // space_ids: [spaceId],
+    // sender: { id: 'inference.lifecycle', name: 'Inference' },
   });
 };
 ```
