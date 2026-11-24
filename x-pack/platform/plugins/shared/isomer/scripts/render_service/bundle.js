@@ -129,6 +129,11 @@ const run = async () => {
   });
 
   copyAssets();
+  // The memory probe starts its sampler thread from this file, beside the bundle that loads the probe.
+  cpSync(
+    join(PLUGIN, 'server/memory_probe/sampler_worker.js'),
+    join(DIST, 'child/sampler_worker.js')
+  );
 
   writeFileSync(
     join(OUT, 'package.json'),
