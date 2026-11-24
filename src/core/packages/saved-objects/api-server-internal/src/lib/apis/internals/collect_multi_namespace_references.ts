@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { ACL_FIELD } from '@kbn/ols';
 import { isNotFoundFromUnsupportedServer } from '@kbn/core-elasticsearch-server-internal';
 import type {
   SavedObjectsCollectMultiNamespaceReferencesObject,
@@ -14,7 +15,7 @@ import type {
   SavedObjectsCollectMultiNamespaceReferencesResponse,
   SavedObjectReferenceWithContext,
 } from '@kbn/core-saved-objects-api-server';
-import type { WithAuditName } from '@kbn/core-saved-objects-server';
+import type { SavedObjectsRawDocSource, WithAuditName } from '@kbn/core-saved-objects-server';
 import {
   type ISavedObjectsSecurityExtension,
   type ISavedObjectTypeRegistry,
@@ -27,6 +28,7 @@ import { getObjectKey, parseObjectKey } from '@kbn/core-saved-objects-base-serve
 import { findLegacyUrlAliases } from './find_legacy_url_aliases';
 import { getRootFields } from '../../utils';
 import type { CreatePointInTimeFinderFn } from '../../point_in_time_finder';
+import type { IOlsHelper } from '../helpers';
 import type { RepositoryEsClient } from '../../repository_es_client';
 import {
   findSharedOriginObjects,
@@ -61,6 +63,7 @@ export interface CollectMultiNamespaceReferencesParams {
   getIndexForType: (type: string) => string;
   createPointInTimeFinder: CreatePointInTimeFinderFn;
   securityExtension: ISavedObjectsSecurityExtension | undefined;
+  olsHelper: IOlsHelper;
   objects: SavedObjectsCollectMultiNamespaceReferencesObject[];
   options?: SavedObjectsCollectMultiNamespaceReferencesOptions;
 }
@@ -164,6 +167,7 @@ async function getObjectsAndReferences({
   client,
   serializer,
   getIndexForType,
+  olsHelper,
   objects,
   options = {},
 }: CollectMultiNamespaceReferencesParams) {
@@ -180,7 +184,9 @@ async function getObjectsAndReferences({
     objectsToGet.map(({ type, id }) => ({
       _id: serializer.generateRawId(undefined, type, id),
       _index: getIndexForType(type),
-      _source: rootFields, // Optimized to only retrieve root fields (ignoring type-specific fields)
+      // Optimized to only retrieve root fields (ignoring type-specific fields). A type with an access
+      // policy also needs its ACL for the OLS check.
+      _source: registry.getAccessPolicy(type) ? [...rootFields, ACL_FIELD] : rootFields,
     }));
   const validObjectTypesFilter = ({ type }: SavedObjectsCollectMultiNamespaceReferencesObject) =>
     allowedTypes.includes(type) &&
@@ -209,14 +215,32 @@ async function getObjectsAndReferences({
     ) {
       throw SavedObjectsErrorHelpers.createGenericNotFoundEsUnavailableError();
     }
+    // An object the caller cannot view counts as missing, and its references are not followed, so
+    // hidden objects never appear as the source of a reference.
+    const aclDecisions = await olsHelper.authorize(
+      'view',
+      namespace,
+      bulkGetObjects.flatMap(({ type, id }, index) => {
+        const doc = bulkGetResponse.body.docs[index];
+        return 'found' in doc && doc.found
+          ? [{ type, id, source: doc._source as SavedObjectsRawDocSource }]
+          : [];
+      })
+    );
+
     const newObjectsToGet = new Set<string>();
     for (let i = 0; i < bulkGetObjects.length; i++) {
       // For every element in bulkGetObjects, there should be a matching element in bulkGetResponse.body.docs
       const { type, id } = bulkGetObjects[i];
       const objectKey = getObjectKey({ type, id });
       const doc = bulkGetResponse.body.docs[i];
-      // @ts-expect-error MultiGetHit._source is optional
-      if (!doc.found || !rawDocExistsInNamespace(registry, doc, namespace)) {
+      if (
+        // @ts-expect-error MultiGetHit._source is optional
+        !doc.found ||
+        // @ts-expect-error MultiGetHit._source is optional
+        !rawDocExistsInNamespace(registry, doc, namespace) ||
+        olsHelper.getError(aclDecisions, { type, id })
+      ) {
         objectMap.set(objectKey, null);
         continue;
       }

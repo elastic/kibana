@@ -75,6 +75,7 @@ const createOlsExtension = (): jest.Mocked<ISavedObjectsOlsExtension> => ({
   authorizeObjects: jest.fn().mockResolvedValue(new Map()),
   getInitialAcl: jest.fn().mockResolvedValue(undefined),
   authorizeAclChange: jest.fn(),
+  runInAuditScope: jest.fn().mockImplementation((operation) => operation()),
 });
 
 const create = () => ({

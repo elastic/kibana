@@ -8,4 +8,4 @@
  */
 
 export { SavedObjectsSerializer } from './serializer';
-export { readAclFromRawSource } from './acl';
+export { readAclFromRawSource, shouldIncludeAcl } from './acl';

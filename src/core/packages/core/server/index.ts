@@ -142,6 +142,8 @@ export type {
   SecurityServiceStart,
   CoreAuthenticationService,
   CoreAuditService,
+  CoreOlsService,
+  CoreScopedOlsService,
   CoreServiceAccountsService,
   ServiceAccount,
   CreateServiceAccountParams,
