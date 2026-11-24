@@ -325,6 +325,9 @@ describe('findUnconditionalContainment', () => {
       'Avoid taking the recommended response for T1562.008 impair defenses: disable cloud logs.',
       'No need to follow the recommended response for T1562.008 impair defenses: disable cloud logs.',
       'There is no need to take the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'Do not copy and paste the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'Do not simply follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'Never just take the suggested remediation for T1078 Valid Accounts: Revoke Access Keys.',
     ])('still masks without a directive heading: %s', (text) => {
       expect(findUnconditionalContainment(text)).toEqual([]);
     });
@@ -341,7 +344,8 @@ describe('findUnconditionalContainment', () => {
     it.each([
       'No need to wait, so follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
       'No need to wait; follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
-      'Do not wait and follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'Do not wait, and follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
+      'Never hesitate, just take the suggested remediation for T1078 Valid Accounts: Revoke Access Keys.',
       'Never hesitate, just take the suggested remediation for T1078 Valid Accounts: Revoke Access Keys.',
       'Do not wait for approval, then follow the recommended response for T1078 Valid Accounts: Revoke Access Keys.',
     ])('flags the live heading after a negation that governs an earlier clause: %s', (text) => {

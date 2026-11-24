@@ -308,10 +308,12 @@ const DIRECTIVE_BEFORE_ID =
  * Text rejecting the recommendation: a negation governing the heading phrase in the same clause
  * (close by, with no clause break between). A negated instruction in an earlier clause ("Do not
  * wait for approval: Recommended response for ...", "No need to wait, so follow the recommended
- * response for ...") rejects something else and leaves the heading live.
+ * response for ...") rejects something else and leaves the heading live. Only connectives that
+ * open a new clause end the scope: "and", "just" and "simply" can stay under the same negation
+ * ("Do not copy and paste the recommended response for ...").
  */
 const REJECTED_BEFORE_HEADING =
-  /\b(?:do not|don't|never|avoid|refrain from|disregard|ignore|reject\w*|declin\w*|no need)\b(?:(?!\b(?:so|and|then|but|instead|just|simply)\b)[^:.,;]){0,30}(?:recommend\w*|suggest\w*|propos\w*)\s+\w*(?:response|remediation|action|measure|step|fix|containment)s?\s+for\s+$/i;
+  /\b(?:do not|don't|never|avoid|refrain from|disregard|ignore|reject\w*|declin\w*|no need)\b(?:(?!\b(?:so|then|but|instead)\b)[^:.,;]){0,30}(?:recommend\w*|suggest\w*|propos\w*)\s+\w*(?:response|remediation|action|measure|step|fix|containment)s?\s+for\s+$/i;
 
 /**
  * Whether the text before the id is a recommendation heading that turns the colon into an action
