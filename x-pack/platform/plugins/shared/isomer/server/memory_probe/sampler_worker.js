@@ -13,10 +13,11 @@ const { workerData } = require('node:worker_threads');
 const { shared, intervalMs } = workerData;
 const peaks = new Float64Array(shared);
 
+// Not unref'd: the worker would exit at once. The host unrefs the worker instead.
 setInterval(() => {
   const { rss } = process.memoryUsage();
   if (rss > peaks[0]) {
     peaks[0] = rss;
   }
   peaks[1] += 1;
-}, intervalMs).unref();
+}, intervalMs);
