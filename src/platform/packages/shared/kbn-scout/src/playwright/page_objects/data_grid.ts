@@ -383,9 +383,8 @@ export class DataGrid {
       return 0;
     }
 
-    // the badge shows the count in the configured number format, the attribute holds the raw count
-    const count = await selectedRowsMenu.getAttribute('data-selected-documents');
-    return Number(count);
+    const badgeText = await selectedRowsMenu.getByText(/^\d+$/).innerText();
+    return Number(badgeText);
   }
 
   async getNumberOfSelectedRowsOnCurrentPage(): Promise<number> {
