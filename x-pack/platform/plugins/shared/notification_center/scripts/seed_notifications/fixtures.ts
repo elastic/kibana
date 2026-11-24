@@ -40,11 +40,12 @@ interface StateFixture {
   severity: Severity;
   age: number;
   cta?: Cta;
+  sender?: Notification['sender'];
 }
 
 const modelStatus = (fixture: StateFixture): Notification => {
   const { namespace, type } = NOTIFICATION_TYPES.inference.modelStatus;
-  const { entity, state, title, severity, age, cta } = fixture;
+  const { entity, state, title, severity, age, cta, sender } = fixture;
   return {
     '@timestamp': ago(age),
     notification_id: buildStateNotificationId({ namespace, type, entity, state }),
@@ -53,6 +54,7 @@ const modelStatus = (fixture: StateFixture): Notification => {
     title,
     severity,
     ...(cta && { cta }),
+    ...(sender && { sender }),
   };
 };
 
@@ -68,6 +70,7 @@ const REGISTERED_FIXTURES: Notification[] = [
     severity: SEVERITY.warning,
     age: 2 * DAY,
     cta: INFERENCE_ENDPOINTS_CTA,
+    sender: { id: 'inference.lifecycle', name: 'Model lifecycle' },
   }),
   // A second, older copy of the id above: the list route collapses on `notification_id` and
   // returns only this group's newest copy, so the seed should contain a group with history.

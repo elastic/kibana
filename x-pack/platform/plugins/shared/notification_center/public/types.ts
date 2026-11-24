@@ -6,7 +6,8 @@
  */
 
 /**
- * UI plugin setup is gated on `notificationCenter.uiEnabled` feature flag
+ * The bell is mounted from `start` when `notificationCenter.uiEnabled` is on
+ * and the space grants the Notification Center `show` privilege.
  */
 export type NotificationCenterPublicSetup = Record<string, never>;
 

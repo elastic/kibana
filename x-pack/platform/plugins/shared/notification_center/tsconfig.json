@@ -10,6 +10,8 @@
     "@kbn/core",
     "@kbn/features-plugin",
     "@kbn/i18n",
+    "@kbn/i18n-react",
+    "@kbn/test-jest-helpers",
     "@kbn/core-elasticsearch-server-mocks",
     "@kbn/dev-cli-errors",
     "@kbn/dev-cli-runner",

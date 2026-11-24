@@ -32,6 +32,21 @@ feature_flags.overrides:
 > ⚠️ Feature flags are dynamic config and cannot be used to decide plugin
 > setup lifecycle
 
+## Bell
+
+When `notificationCenter.uiEnabled` is on and the space grants the `show` privilege,
+the plugin mounts a bell in the global header, to the left of the AI Agent button. A dot means
+`_unread_status` reported something unread. Opening the bell shows a popover of
+every notification for the current user and space. Read rows stay in the list.
+
+Choosing a notification follows its call-to-action link, when it has one, and marks
+that notification read. **Clear all** advances the user's catch-up marker.
+Each row shows an avatar: Machine Learning uses the Elastic logo with the ML icon
+overlapping the bottom-right corner. Other rows show the sender's initials when
+`sender` is present, plus the namespace icon, or the namespace icon alone otherwise.
+The timestamp sits inline
+after the title. Unread rows use a highlighted background.
+
 ## Static plugin enablement
 
 `xpack.notificationCenter.enabled` (default `false`) is set in `kibana.yml` config
