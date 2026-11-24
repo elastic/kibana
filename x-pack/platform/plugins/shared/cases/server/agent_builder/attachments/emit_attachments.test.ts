@@ -502,6 +502,51 @@ describe('emitCaseAttachment', () => {
     expect(attachments.getAll()).toHaveLength(2);
   });
 
+  it('does not let an older case snapshot replace a newer one', async () => {
+    const attachments = buildRealManager();
+    const newer = { ...buildCase('c1'), updated_at: '2026-01-02T00:00:00.000Z', status: 'closed' };
+    const older = { ...buildCase('c1'), updated_at: '2026-01-01T12:00:00.000Z' };
+    const id = await emitCaseAttachment(attachments, toCaseAttachmentData(newer as Case));
+
+    const returned = await emitCaseAttachment(attachments, toCaseAttachmentData(older as Case));
+    const neverUpdated = await emitCaseAttachment(
+      attachments,
+      toCaseAttachmentData(buildCase('c1'))
+    );
+
+    expect([returned, neverUpdated]).toEqual([id, id]);
+    const [active] = attachments.getActive();
+    expect(active.versions).toHaveLength(1);
+    expect(active.versions[0].data).toMatchObject({ status: 'closed' });
+  });
+
+  it('applies a newer case snapshot over an older one', async () => {
+    const attachments = buildRealManager();
+    await emitCaseAttachment(attachments, toCaseAttachmentData(buildCase('c1')));
+    const updated = { ...buildCase('c1'), updated_at: '2026-01-02T00:00:00.000Z' };
+
+    await emitCaseAttachment(attachments, toCaseAttachmentData(updated as Case));
+
+    const [active] = attachments.getActive();
+    expect(active.versions).toHaveLength(2);
+    expect(active.versions[1].data).toMatchObject({ updated_at: '2026-01-02T00:00:00.000Z' });
+  });
+
+  it('drops a carried totalAttachments once the case changed, for example after a deletion', async () => {
+    const attachments = buildRealManager();
+    await attachments.add({
+      type: CASE_ATTACHMENT_TYPE,
+      data: { ...toCaseAttachmentData(buildCase('c1')), totalAttachments: 1 },
+    });
+    // Deleting the attachment bumps the case's updated_at; the read that follows has no count.
+    const afterDelete = { ...buildCase('c1'), updated_at: '2026-01-02T00:00:00.000Z' };
+
+    await emitCaseAttachment(attachments, toCaseAttachmentData(afterDelete as Case));
+
+    const latest = getLatestVersion(attachments.getActive()[0])?.data as CaseAttachmentData;
+    expect(latest.totalAttachments).toBeUndefined();
+  });
+
   it('does not update an active attachment of a different type that carries the same data id', async () => {
     const attachments = buildAttachments();
     const events = buildEvents();

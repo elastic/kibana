@@ -137,6 +137,20 @@ const withCaseEmitLock = async <T>(
   }
 };
 
+// `updated_at` is null until the case's first update, so a null snapshot predates any dated one.
+const isOlderCaseSnapshot = (
+  next: CaseAttachmentData,
+  previous: Partial<CaseAttachmentData> | undefined
+): boolean => {
+  if (!previous?.updated_at) {
+    return false;
+  }
+  if (!next.updated_at) {
+    return true;
+  }
+  return Date.parse(next.updated_at) < Date.parse(previous.updated_at);
+};
+
 export const emitCaseAttachment = async (
   attachments: ToolHandlerContext['attachments'],
   data: CaseAttachmentData,
@@ -154,11 +168,17 @@ export const emitCaseAttachment = async (
       return added.id;
     }
 
-    // `update` replaces the whole version's data. The UI ("Add to chat") supplies
-    // `totalAttachments` and `url`, which server-side emits don't know: carry them forward from
-    // the latest state read inside the lock, not from a snapshot taken before waiting for it.
     const previous = getLatestVersion(existing)?.data as Partial<CaseAttachmentData> | undefined;
-    const totalAttachments = data.totalAttachments ?? previous?.totalAttachments;
+    // A parallel read can finish after a write to the same case: keep the newer snapshot.
+    if (isOlderCaseSnapshot(data, previous)) {
+      return existing.id;
+    }
+    // `update` replaces the whole version's data, so carry forward the UI-supplied `url` and
+    // `totalAttachments` (read inside the lock). The count only holds while `updated_at` is
+    // unchanged: deleting an attachment bumps it, and a stale number is worse than none.
+    const totalAttachments =
+      data.totalAttachments ??
+      (data.updated_at === previous?.updated_at ? previous?.totalAttachments : undefined);
     await attachments.update(existing.id, {
       data: {
         ...data,
