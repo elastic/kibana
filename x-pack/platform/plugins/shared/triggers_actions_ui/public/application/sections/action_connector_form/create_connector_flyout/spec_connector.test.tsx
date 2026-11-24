@@ -375,8 +375,12 @@ describe('spec connector with API fetch', () => {
 
       await fillAndSave();
 
-      const [getPath, getOptions] = (appMockRenderer.coreStart.http.get as jest.Mock).mock.calls[0];
-      expect(getPath).toBe('/internal/actions/connector_types/spec-connector-test/spec');
+      // The flyout also reads the OLS access policy, so find the spec request by its path.
+      const specPath = '/internal/actions/connector_types/spec-connector-test/spec';
+      const [getPath, getOptions] = (
+        appMockRenderer.coreStart.http.get as jest.Mock
+      ).mock.calls.find(([path]) => path === specPath)!;
+      expect(getPath).toBe(specPath);
       expect(getOptions).not.toHaveProperty(['query', 'version']);
 
       await waitFor(() => {

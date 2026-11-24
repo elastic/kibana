@@ -17,6 +17,7 @@ project:
   owner: '@elastic/response-ops'
   sourceRoot: x-pack/platform/plugins/shared/actions
 dependsOn:
+  - '@kbn/ols'
   - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/core'
   - '@kbn/crypto'
@@ -75,6 +76,7 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/core-test-helpers-model-versions'
   - '@kbn/kibana-utils-common'
+  - '@kbn/core-security-server-mocks'
 tags:
   - plugin
   - prod
@@ -82,6 +84,7 @@ tags:
   - shared
   - jest-unit-tests
   - jest-integration-tests
+  - scout-tests
 fileGroups:
   src:
     - server/**/*
