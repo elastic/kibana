@@ -38,7 +38,13 @@ import type {
   ProfileLogMeta,
   WatchdogWorkerData,
 } from './types';
-import { POLL_INTERVAL_MS, Slot, WATCHDOG_WORKER_NAME, monotonicUs } from './constants';
+import {
+  POLL_INTERVAL_MS,
+  START_AFTER_SLOTS,
+  Slot,
+  WATCHDOG_WORKER_NAME,
+  monotonicUs,
+} from './constants';
 
 export interface WatchdogWorkerDeps {
   logger: WorkerLogger;
@@ -136,6 +142,10 @@ export const runWatchdogWorker = (
     const runningSince = Number(Atomics.load(shared, Slot.runningSince));
     return runningSince > 0 && heartbeatUs >= runningSince ? 'running' : 'starting';
   };
+
+  /** Read on every use: the main thread updates it while the worker runs. */
+  const startAfterMs = (phase: Phase): number =>
+    Number(Atomics.load(shared, START_AFTER_SLOTS[phase]));
 
   const onBlock = (block: DetectedBlock, nowMs: number) => {
     if (!block.report) {
@@ -370,7 +380,7 @@ export const runWatchdogWorker = (
       !profilingOn ||
       !block ||
       block.startedAt === lastProfiledBlock ||
-      nowMs - block.startedAt < profiling.startAfterMs[block.phase]
+      nowMs - block.startedAt < startAfterMs(block.phase)
     ) {
       return;
     }

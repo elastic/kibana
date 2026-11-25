@@ -17,6 +17,7 @@ import { EventLoopWatchdog } from './event_loop_watchdog';
 import {
   EVENT_LOOP_WATCHDOG_FEATURE_FLAG,
   EVENT_LOOP_WATCHDOG_PROFILING_FEATURE_FLAGS,
+  EVENT_LOOP_WATCHDOG_START_AFTER_FEATURE_FLAGS,
   EventLoopWatchdogService,
 } from './event_loop_watchdog_service';
 import { RUNNING_FALLBACK_MS, RUNNING_GRACE_MS } from './constants';
@@ -32,12 +33,16 @@ const available: ServiceStatus = { level: ServiceStatusLevels.available, summary
 const degraded: ServiceStatus = { level: ServiceStatusLevels.degraded, summary: '' };
 const BG_PROFILING_FLAG = 'core.eventLoopWatchdog.profiling.backgroundTasks.enabled';
 const UI_PROFILING_FLAG = 'core.eventLoopWatchdog.profiling.ui.enabled';
+const STARTING_START_AFTER_FLAG = 'core.eventLoopWatchdog.profiling.starting.startAfterMs';
+const RUNNING_START_AFTER_FLAG = 'core.eventLoopWatchdog.profiling.running.startAfterMs';
 
 describe('EventLoopWatchdogService', () => {
   let overall$: BehaviorSubject<ServiceStatus>;
   let flag$: Subject<boolean>;
   let profilingFlags: Record<string, Subject<boolean>>;
   let getBooleanValue$: jest.Mock;
+  let numberFlags: Record<string, Subject<number>>;
+  let getNumberValue$: jest.Mock;
   let logger: ReturnType<typeof loggingSystemMock.create>;
 
   const watchdog = () => EventLoopWatchdogMock.mock.instances[0] as jest.Mocked<EventLoopWatchdog>;
@@ -65,7 +70,7 @@ describe('EventLoopWatchdogService', () => {
     nodeRoles?: readonly string[]
   ) => {
     const service = await setup(eventLoopWatchdog, nodeRoles);
-    service.start({ featureFlags: { getBooleanValue$ } });
+    service.start({ featureFlags: { getBooleanValue$, getNumberValue$ } });
     return service;
   };
 
@@ -76,6 +81,8 @@ describe('EventLoopWatchdogService', () => {
     overall$ = new BehaviorSubject(degraded);
     flag$ = new Subject();
     profilingFlags = {};
+    numberFlags = {};
+    getNumberValue$ = jest.fn((name: string) => (numberFlags[name] ??= new Subject()));
     getBooleanValue$ = jest.fn((name: string) =>
       name === EVENT_LOOP_WATCHDOG_FEATURE_FLAG ? flag$ : (profilingFlags[name] ??= new Subject())
     );
@@ -126,10 +133,10 @@ describe('EventLoopWatchdogService', () => {
     it('falls back to each running profiling setting on its own', async () => {
       await setup({
         profiling: { startAfter: '1m' },
-        startup: { profiling: { startAfter: '2m', cooldown: '30s' } },
+        startup: { profiling: { cooldown: '30s' } },
       });
       expect(params().profiling).toMatchObject({
-        startAfterMs: { starting: 120_000, running: 60_000 },
+        startAfterMs: { starting: 60_000, running: 60_000 },
         maxDurationMs: { starting: 10_000, running: 10_000 },
         cooldownMs: { starting: 30_000, running: 60_000 },
       });
@@ -163,7 +170,7 @@ describe('EventLoopWatchdogService', () => {
   describe('#start()', () => {
     it('throws before setup', () => {
       const service = new EventLoopWatchdogService(mockCoreContext.create({ logger }));
-      expect(() => service.start({ featureFlags: { getBooleanValue$ } })).toThrow(
+      expect(() => service.start({ featureFlags: { getBooleanValue$, getNumberValue$ } })).toThrow(
         'EventLoopWatchdogService#setup() must be called before #start()'
       );
     });
@@ -261,7 +268,7 @@ describe('EventLoopWatchdogService', () => {
     it('counts the fallback from start, not setup', async () => {
       const service = await setup();
       jest.advanceTimersByTime(RUNNING_FALLBACK_MS);
-      service.start({ featureFlags: { getBooleanValue$ } });
+      service.start({ featureFlags: { getBooleanValue$, getNumberValue$ } });
       jest.advanceTimersByTime(RUNNING_FALLBACK_MS - 1);
       expect(watchdog().markRunning).not.toHaveBeenCalled();
       jest.advanceTimersByTime(1);
@@ -414,6 +421,130 @@ describe('EventLoopWatchdogService', () => {
       profilingFlags[UI_PROFILING_FLAG].next(true);
       expect(watchdog().setProfiling).toHaveBeenLastCalledWith(true);
       expect(watchdog().stop).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('startAfter flags', () => {
+    const setFlags = (starting: number, running: number) => {
+      numberFlags[STARTING_START_AFTER_FLAG].next(starting);
+      numberFlags[RUNNING_START_AFTER_FLAG].next(running);
+    };
+    const messages = (level: 'info' | 'warn' | 'error'): string[] =>
+      loggingSystemMock.collect(logger)[level].map(([message]) => String(message));
+    const infoLines = () => messages('info');
+
+    it('names one flag per phase', () => {
+      expect(EVENT_LOOP_WATCHDOG_START_AFTER_FEATURE_FLAGS).toEqual({
+        starting: STARTING_START_AFTER_FLAG,
+        running: RUNNING_START_AFTER_FLAG,
+      });
+    });
+
+    it('reads both flags with -1 as the fallback', async () => {
+      await start();
+      expect(getNumberValue$.mock.calls).toEqual([
+        [STARTING_START_AFTER_FLAG, -1],
+        [RUNNING_START_AFTER_FLAG, -1],
+      ]);
+    });
+
+    it('starts the worker with the config value for both phases', async () => {
+      await start({ profiling: { startAfter: '10s' } });
+      expect(params().profiling.startAfterMs).toEqual({ starting: 10_000, running: 10_000 });
+    });
+
+    it('uses the config value until both flags have a value (flag not loaded yet)', async () => {
+      await start({ profiling: { startAfter: '10s' } });
+      numberFlags[STARTING_START_AFTER_FLAG].next(5_000);
+      expect(watchdog().setStartAfter).not.toHaveBeenCalled();
+    });
+
+    it('uses each flag value for its phase', async () => {
+      await start({ profiling: { startAfter: '10s' } });
+      setFlags(5_000, 1_000);
+      expect(watchdog().setStartAfter).toHaveBeenCalledWith({ starting: 5_000, running: 1_000 });
+      expect(infoLines()).toContain(
+        'Event loop watchdog profiling startAfter: starting 5000ms (flag), running 1000ms (flag)'
+      );
+    });
+
+    it('uses the config value for a phase whose flag is missing (-1)', async () => {
+      await start({ profiling: { startAfter: '10s' } });
+      setFlags(-1, 1_000);
+      expect(watchdog().setStartAfter).toHaveBeenCalledWith({ starting: 10_000, running: 1_000 });
+      expect(infoLines()).toContain(
+        'Event loop watchdog profiling startAfter: starting 10000ms (config), running 1000ms (flag)'
+      );
+    });
+
+    it('applies nothing while both flags are missing', async () => {
+      await start({ profiling: { startAfter: '10s' } });
+      setFlags(-1, -1);
+      expect(watchdog().setStartAfter).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['below the minimum', 499],
+      ['above the maximum', 240_001],
+      ['not a whole number', 1_000.5],
+      ['zero', 0],
+      ['negative', -5],
+      ['a string', '10s'],
+    ])('uses the config value and warns when the flag value is %s', async (_, value) => {
+      await start({ profiling: { startAfter: '10s' } });
+      setFlags(value as number, 1_000);
+      expect(watchdog().setStartAfter).toHaveBeenCalledWith({ starting: 10_000, running: 1_000 });
+      expect(messages('warn')).toContain(
+        `Ignoring invalid value ${JSON.stringify(
+          value
+        )} of feature flag ${STARTING_START_AFTER_FLAG}, using the config value 10000ms`
+      );
+    });
+
+    it('accepts the bounds', async () => {
+      await start();
+      setFlags(500, 240_000);
+      expect(watchdog().setStartAfter).toHaveBeenCalledWith({ starting: 500, running: 240_000 });
+    });
+
+    it('uses the config value for a phase whose flag fails', async () => {
+      await start({ profiling: { startAfter: '10s' } });
+      numberFlags[STARTING_START_AFTER_FLAG].error(new Error('boom'));
+      numberFlags[RUNNING_START_AFTER_FLAG].next(1_000);
+      expect(watchdog().setStartAfter).toHaveBeenCalledWith({ starting: 10_000, running: 1_000 });
+      expect(messages('error')).toContain(
+        `startAfter flag ${STARTING_START_AFTER_FLAG} failed, using the config value: boom`
+      );
+    });
+
+    it('updates the watchdog live when a flag changes, once per change', async () => {
+      await start({ profiling: { startAfter: '10s' } });
+      setFlags(5_000, 3_000);
+      numberFlags[RUNNING_START_AFTER_FLAG].next(3_000);
+      numberFlags[RUNNING_START_AFTER_FLAG].next(2_000);
+      numberFlags[STARTING_START_AFTER_FLAG].next(-1);
+      expect(watchdog().setStartAfter.mock.calls).toEqual([
+        [{ starting: 5_000, running: 3_000 }],
+        [{ starting: 5_000, running: 2_000 }],
+        [{ starting: 10_000, running: 2_000 }],
+      ]);
+      expect(
+        infoLines().filter((line) => line.startsWith('Event loop watchdog profiling startAfter'))
+      ).toHaveLength(3);
+    });
+
+    it('warns once for an invalid value evaluated again', async () => {
+      await start();
+      setFlags(1, 1_000);
+      numberFlags[STARTING_START_AFTER_FLAG].next(1);
+      expect(logger.get().warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops following the flags on stop', async () => {
+      const service = await start();
+      await service.stop();
+      expect(numberFlags[STARTING_START_AFTER_FLAG].observed).toBe(false);
+      expect(numberFlags[RUNNING_START_AFTER_FLAG].observed).toBe(false);
     });
   });
 

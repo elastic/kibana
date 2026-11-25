@@ -23,6 +23,10 @@ export type Phase = 'starting' | 'running';
 export type AdmissionOutcome = 'admitted' | 'same_frame' | 'hour_limit';
 
 export interface WatchdogProfilingData {
+  /**
+   * Initial `startAfter` per phase. The main thread writes the current values to shared slots, and
+   * the worker reads those slots, so changes apply without a restart.
+   */
   startAfterMs: Readonly<Record<Phase, number>>;
   maxDurationMs: Readonly<Record<Phase, number>>;
   cooldownMs: Readonly<Record<Phase, number>>;

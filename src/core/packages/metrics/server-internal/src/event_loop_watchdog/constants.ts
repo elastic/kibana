@@ -47,7 +47,17 @@ export const Slot = {
   runningSince: 1,
   /** 1 while CPU profiling is on for one of this node's roles, 0 otherwise. */
   profiling: 2,
+  /** `startAfter` in milliseconds for blocks in the `starting` phase. */
+  startAfterStarting: 3,
+  /** `startAfter` in milliseconds for blocks in the `running` phase. */
+  startAfterRunning: 4,
 } as const;
-export const SLOT_COUNT = 3;
+export const SLOT_COUNT = 5;
+
+/** Slot holding each phase's `startAfter`. */
+export const START_AFTER_SLOTS = {
+  starting: Slot.startAfterStarting,
+  running: Slot.startAfterRunning,
+} as const;
 
 export const monotonicUs = (): number => Number(process.hrtime.bigint() / 1000n);

@@ -23,6 +23,7 @@ import {
   HOUR_MS,
   REPORT_AFTER_MS,
   SLOT_COUNT,
+  START_AFTER_SLOTS,
   Slot,
   WATCHDOG_WORKER_NAME,
 } from './constants';
@@ -76,11 +77,18 @@ describe('runWatchdogWorker', () => {
     resume();
   };
 
+  /** Sets each phase's `startAfter` the way the main thread does. */
+  const setStartAfter = ({ starting, running }: { starting: number; running: number }) => {
+    setSlot(START_AFTER_SLOTS.starting, starting);
+    setSlot(START_AFTER_SLOTS.running, running);
+  };
   const start = (
     overrides: Partial<WatchdogWorkerData> = {},
     readClock = () => nowUs,
     depOverrides: Partial<WatchdogWorkerDeps> = {}
   ) => {
+    // The main thread writes the initial values to the slots before the worker starts.
+    setStartAfter(overrides.profiling?.startAfterMs ?? { starting: 30_000, running: 30_000 });
     stop = runWatchdogWorker(
       {
         shared: shared.buffer as SharedArrayBuffer,
@@ -368,6 +376,61 @@ describe('runWatchdogWorker', () => {
 
       await profiledBlock(4_000, 3_000);
       expect(profileMeta()).toMatchObject({ profiledAfterMs: 3_000 });
+    });
+
+    it('reads startAfter from the shared slots, not the worker data', async () => {
+      startProfiling();
+      setStartAfter({ starting: 3_000, running: 3_000 });
+      block(2_000);
+      await settle();
+      expect(sessions).toHaveLength(0);
+
+      await profiledBlock(4_000, 3_000);
+      expect(profileMeta()).toMatchObject({ profiledAfterMs: 3_000 });
+    });
+
+    it('applies a startAfter change to the next block without a restart', async () => {
+      startProfiling();
+      await profiledBlock(2_000);
+      expect(profileMeta()).toMatchObject({ profiledAfterMs: 1_000 });
+
+      // Past the cooldown, so only startAfter decides.
+      idle(profilingData.cooldownMs.starting);
+      setStartAfter({ starting: 600, running: 600 });
+      await profiledBlock(2_000, 600);
+      expect(profileMeta(1)).toMatchObject({ profiledAfterMs: 600 });
+    });
+
+    it('starts a capture right away when startAfter drops below the length of a block in progress', async () => {
+      startProfiling();
+      setStartAfter({ starting: 10_000, running: 10_000 });
+      beat();
+      stall(2_000);
+      await settle();
+      expect(sessions).toHaveLength(0);
+
+      setStartAfter({ starting: 1_000, running: 1_000 });
+      stall(25);
+      await settle();
+      expect(sessions).toHaveLength(1);
+      stall(500);
+      resume();
+      await settle();
+      expect(profileMeta()).toMatchObject({ profiledAfterMs: 2_025, stopReason: 'block_ended' });
+    });
+
+    it('leaves a running capture alone when startAfter changes', async () => {
+      startProfiling();
+      beat();
+      stall(1_000);
+      await settle();
+      expect(sessions).toHaveLength(1);
+      setStartAfter({ starting: 60_000, running: 60_000 });
+      stall(500);
+      resume();
+      await settle();
+      expect(profileLines()).toHaveLength(1);
+      expect(profileMeta()).toMatchObject({ profiledAfterMs: 1_000, stopReason: 'block_ended' });
     });
 
     it('judges each phase against its own start threshold', async () => {
