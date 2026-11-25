@@ -7,8 +7,8 @@
 
 import { switchMap } from 'rxjs';
 import {
+  PinnedEntitiesService,
   pinnedEntities as v0PinnedEntities,
-  type PinnedEntitiesService,
 } from '../pinned_entities/pinned_entities_service';
 import {
   activePrototypeVersion$,
@@ -22,6 +22,7 @@ import {
  */
 export const PINNED_ENTITIES_BY_VERSION: Record<PrototypeVersion, PinnedEntitiesService> = {
   v0: v0PinnedEntities,
+  v1: new PinnedEntitiesService('securitySolution.entityAnalytics.pinnedEntities.v1'),
 };
 
 export const getActivePinnedEntities = (): PinnedEntitiesService =>

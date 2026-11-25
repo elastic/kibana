@@ -17,12 +17,14 @@
 import { useEffect, useState } from 'react';
 import { BehaviorSubject, type Observable } from 'rxjs';
 
-export type PrototypeVersion = 'v0';
+export type PrototypeVersion = 'v0' | 'v1';
 
-export const DEFAULT_PROTOTYPE_VERSION: PrototypeVersion = 'v0';
+/** The newest version. */
+export const DEFAULT_PROTOTYPE_VERSION: PrototypeVersion = 'v1';
 
 /** Newest first, as listed in the menu. */
 export const PROTOTYPE_VERSION_OPTIONS: Array<{ key: PrototypeVersion; label: string }> = [
+  { key: 'v1', label: 'v.1' },
   { key: 'v0', label: 'v.0' },
 ];
 

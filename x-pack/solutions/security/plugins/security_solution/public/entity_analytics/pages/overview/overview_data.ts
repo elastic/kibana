@@ -121,6 +121,28 @@ export const getHighRiskTrend = (entities: OverviewEntity[], days = 30): TrendPo
   });
 };
 
+export type RiskLevelTrendPoint = { x: number } & Record<EntityRiskLevels, number>;
+
+/** Entities at each risk level per day, oldest first, today last. Unscored entities stay unscored. */
+export const getRiskLevelTrend = (entities: OverviewEntity[], days = 30): RiskLevelTrendPoint[] => {
+  const today = Date.now();
+  return Array.from({ length: days }, (_, i) => {
+    const daysAgo = days - 1 - i;
+    const point: RiskLevelTrendPoint = {
+      x: today - daysAgo * DAY_MS,
+      Critical: 0,
+      High: 0,
+      Moderate: 0,
+      Low: 0,
+      Unknown: 0,
+    };
+    entities.forEach((entity) => {
+      point[entity.level === 'Unknown' ? 'Unknown' : getRiskLevel(scoreOn(entity, daysAgo))]++;
+    });
+    return point;
+  });
+};
+
 /** The Risk landscape's review queue: the riskiest scored entities. */
 export const getReviewQueue = (entities: OverviewEntity[], size = 10) =>
   entities

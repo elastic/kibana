@@ -71,7 +71,7 @@ export const useOverviewLinks = () => {
 };
 export type OverviewLinks = ReturnType<typeof useOverviewLinks>;
 
-const LEVEL_LABEL: Record<EntityRiskLevels, string> = {
+export const LEVEL_LABEL: Record<EntityRiskLevels, string> = {
   Critical: 'Critical',
   High: 'High',
   Moderate: 'Moderate',
@@ -81,7 +81,7 @@ const LEVEL_LABEL: Record<EntityRiskLevels, string> = {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-const blockLinkCss = css`
+export const blockLinkCss = css`
   display: block;
   color: inherit;
   &:hover {

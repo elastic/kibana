@@ -54,7 +54,12 @@ export const getIdentityKql = (doc: Record<string, unknown>): string | undefined
   return undefined;
 };
 
-export const EntityAnalyticsOverviewPage = React.memo(() => {
+type RiskPostureProps = React.ComponentProps<typeof RiskPostureCard>;
+
+/** `RiskPosture` lets a later prototype version swap the top panel. */
+export const EntityAnalyticsOverviewPage = React.memo<{
+  RiskPosture?: React.ComponentType<RiskPostureProps>;
+}>(({ RiskPosture = RiskPostureCard }) => {
   const { euiTheme } = useEuiTheme();
   const euidApi = useEntityStoreEuidApi();
   const spaceId = useSpaceId();
@@ -140,7 +145,7 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
       {data ? (
         <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
           <EuiFlexItem grow={false}>
-            <RiskPostureCard entities={data.entities} trend={trend} links={links} />
+            <RiskPosture entities={data.entities} trend={trend} links={links} />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiFlexGrid columns={2} gutterSize="m">
