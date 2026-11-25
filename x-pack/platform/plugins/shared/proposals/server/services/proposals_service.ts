@@ -32,6 +32,7 @@ import {
   isGatelessProposal,
   isTodoProposal,
   isTerminal,
+  OPEN_PROPOSAL_STATUSES,
   PROPOSAL_CATEGORY_TODO,
   PROPOSAL_ATTACHMENT_TYPE,
   PROPOSALS_INDEX_NAME,
@@ -510,6 +511,8 @@ export class ProposalsService {
     /** Replaces the default priority sort; the queues page by recency instead. */
     sort?: SortCombinations[]
   ): Promise<ListProposalsResponse> {
+    const swept = await this.sweepOrphans(query, spaceId, request);
+
     const response = await this.deps.storage.search({
       track_total_hits: true,
       size: query.size,
@@ -518,16 +521,14 @@ export class ProposalsService {
       sort: sort ?? (query.order === 'newest' ? NEWEST_SORT : PRIORITY_SORT),
     });
 
-    const current = await this.settleOrphans(
-      response.hits.hits.reduce<Proposal[]>((proposals, hit) => {
-        if (hit._id !== undefined) {
-          proposals.push(toProposal(hit._id, hit._source));
-        }
-        return proposals;
-      }, []),
-      spaceId,
-      request
-    );
+    const read = response.hits.hits.reduce<Proposal[]>((proposals, hit) => {
+      if (hit._id !== undefined) {
+        proposals.push(toProposal(hit._id, hit._source));
+      }
+      return proposals;
+    }, []);
+    // A complete sweep already read every gate on this page.
+    const current = await this.settleOrphans(read, spaceId, request, swept);
     // A proposal settled on this read no longer matches the status it was searched by.
     const matching = current.filter(
       ({ status }) =>
@@ -2431,50 +2432,136 @@ export class ProposalsService {
   private async settleOrphans(
     proposals: Proposal[],
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    /** What a complete sweep already settled, so the runs are not read twice. */
+    swept?: Map<string, Proposal>
   ): Promise<Proposal[]> {
-    const settlements = new Map<string, Settlement>();
-    const awaitingRun: Array<{ proposal: Proposal; executionId: string }> = [];
+    const awaitingRun: GateCandidate[] = [];
+    if (swept === undefined) {
+      for (const proposal of proposals) {
+        const executionId = awaitedExecutionId(proposal);
+        if (isUnsettled(proposal) && executionId) {
+          awaitingRun.push({ id: proposal.id, executionId });
+        }
+      }
+    }
     const now = Date.now();
     const unrecorded = proposals.filter((proposal) => isUnrecordedRelease(proposal, now));
-    for (const proposal of proposals) {
-      const executionId = isGatelessProposal(proposal)
-        ? proposal.resolveExecutionId
-        : proposal.workflowExecutionId;
-      if (isUnsettled(proposal) && executionId) {
-        awaitingRun.push({ proposal, executionId });
+
+    const [settled, lifted] = await Promise.all([
+      swept ?? this.settleEndedGates(awaitingRun, spaceId, request),
+      asyncMapWithLimit(
+        unrecorded,
+        10,
+        async ({ id, gateReleasedAt }) =>
+          [id, await this.liftUnrecordedRelease(id, gateReleasedAt, spaceId)] as const
+      ),
+    ]);
+    const liftedById = new Map(lifted);
+    return proposals.map(
+      (proposal) => liftedById.get(proposal.id) ?? settled.get(proposal.id) ?? proposal
+    );
+  }
+
+  /**
+   * Settles every orphan a list read could count, not just the page it returns:
+   * a count-only read returns no rows, so settling the page alone would leave a
+   * collapsed queue counting proposals that opening it then settles away.
+   *
+   * Returns the proposals it settled, or undefined when it did not see every
+   * candidate (more than `MAX_ORPHAN_SWEEP`, or a failed search), in which case
+   * the caller still settles its own page.
+   */
+  private async sweepOrphans(
+    query: ListProposalsQuery & InProcessProposalFilters,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<Map<string, Proposal> | undefined> {
+    if (!admitsUnsettled(query)) {
+      return new Map();
+    }
+    let hits;
+    try {
+      ({ hits } = await this.deps.storage.search({
+        track_total_hits: false,
+        size: MAX_ORPHAN_SWEEP,
+        _source: ['status', 'supersededBy', 'gate', 'workflowExecutionId', 'resolveExecutionId'],
+        query: {
+          bool: {
+            filter: [
+              ...toFilterClauses(query, spaceId),
+              { terms: { status: OPEN_PROPOSAL_STATUSES } },
+              {
+                bool: {
+                  should: [
+                    { exists: { field: 'workflowExecutionId' } },
+                    { exists: { field: 'resolveExecutionId' } },
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
+              { bool: { must_not: { exists: { field: 'supersededBy' } } } },
+            ],
+          },
+        },
+      }));
+    } catch (error) {
+      this.deps.logger.warn(`Could not look up unsettled proposals to settle: ${error}`);
+      return undefined;
+    }
+
+    const awaitingRun: GateCandidate[] = [];
+    for (const { _id: id, _source: source } of hits.hits) {
+      const { status, supersededBy, gate, workflowExecutionId, resolveExecutionId } = (source ??
+        {}) as Partial<Proposal>;
+      const executionId = awaitedExecutionId({ gate, workflowExecutionId, resolveExecutionId });
+      if (
+        id !== undefined &&
+        executionId &&
+        status !== undefined &&
+        isUnsettled({ status, supersededBy })
+      ) {
+        awaitingRun.push({ id, executionId });
       }
     }
 
+    const settled = await this.settleEndedGates(awaitingRun, spaceId, request);
+    return hits.hits.length < MAX_ORPHAN_SWEEP ? settled : undefined;
+  }
+
+  /**
+   * Settles each candidate whose gate (or, for a gateless proposal, resolve
+   * run) has ended; returns the records it wrote or found settled.
+   */
+  private async settleEndedGates(
+    awaitingRun: GateCandidate[],
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<Map<string, Proposal>> {
     const endedRuns = await this.findEndedGates(
       awaitingRun.map(({ executionId }) => executionId),
       spaceId,
       request
     );
-    for (const { proposal, executionId } of awaitingRun) {
+    const settlements: Array<[string, Settlement]> = [];
+    for (const { id, executionId } of awaitingRun) {
       const status = endedRuns.get(executionId);
       if (status !== undefined) {
-        settlements.set(proposal.id, { executionId, status });
+        settlements.push([id, { executionId, status }]);
       }
     }
 
-    if (settlements.size === 0 && unrecorded.length === 0) {
-      return proposals;
+    const settled = new Map<string, Proposal>();
+    if (settlements.length === 0) {
+      return settled;
     }
-    const settled = new Map([
-      ...(await asyncMapWithLimit(
-        [...settlements],
-        10,
-        async ([id, settlement]) => [id, await this.settleOrphan(id, settlement, spaceId)] as const
-      )),
-      ...(await asyncMapWithLimit(
-        unrecorded,
-        10,
-        async ({ id, gateReleasedAt }) =>
-          [id, await this.liftUnrecordedRelease(id, gateReleasedAt, spaceId)] as const
-      )),
-    ]);
-    return proposals.map((proposal) => settled.get(proposal.id) ?? proposal);
+    await asyncMapWithLimit(settlements, 10, async ([id, settlement]) => {
+      const proposal = await this.settleOrphan(id, settlement, spaceId);
+      if (proposal !== undefined) {
+        settled.set(id, proposal);
+      }
+    });
+    return settled;
   }
 
   /**
@@ -2767,8 +2854,36 @@ const toProposal = (id: string, document: ProposalDocument): Proposal =>
   stripRanks({ id, ...document });
 
 /** Still waiting on its gate: undecided, or approved with the action running. */
-const isUnsettled = ({ status, supersededBy }: Proposal): boolean =>
+const isUnsettled = ({
+  status,
+  supersededBy,
+}: Pick<Proposal, 'status' | 'supersededBy'>): boolean =>
   (status === 'pending' || status === 'executing') && supersededBy === undefined;
+
+/**
+ * How many unsettled proposals a list read checks the gates of. Past it, the
+ * rest settle as the pages that show them are read.
+ */
+const MAX_ORPHAN_SWEEP = 1_000;
+
+interface GateCandidate {
+  id: string;
+  executionId: string;
+}
+
+/** The run an unsettled proposal waits on: its gate, or a gateless approval's resolve run. */
+const awaitedExecutionId = (
+  proposal: Pick<Proposal, 'gate' | 'workflowExecutionId' | 'resolveExecutionId'>
+): string | undefined =>
+  isGatelessProposal(proposal) ? proposal.resolveExecutionId : proposal.workflowExecutionId;
+
+/** Whether a list read's status filters let an unsettled proposal through. */
+const admitsUnsettled = ({
+  status,
+  statuses,
+}: ProposalFilters & InProcessProposalFilters): boolean =>
+  (status === undefined || OPEN_PROPOSAL_STATUSES.includes(status)) &&
+  (statuses === undefined || statuses.some((value) => OPEN_PROPOSAL_STATUSES.includes(value)));
 
 /** Only an undecided proposal has a deadline to pass: an executing action runs past it. */
 const isPastDeadline = ({ status, expiresAt }: Proposal, now: number): boolean =>
