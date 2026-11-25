@@ -56,6 +56,29 @@ export const ChangeIndicator: React.FC<{ value?: number; title: string; decimals
   );
 };
 
+type SizeToken = keyof EuiThemeComputed['size'];
+
+/** The spacing a prototype version can change for every panel of the Overview at once. */
+export interface OverviewSpacing {
+  /** Inset of the panels' content: headers, footers, list rows, coverage cells. */
+  panelPadding: SizeToken;
+  /** Space between a panel's title and the description under it. */
+  titleGap?: SizeToken;
+}
+
+const DEFAULT_SPACING: OverviewSpacing = { panelPadding: 'm' };
+const OverviewSpacingContext = React.createContext<OverviewSpacing>(DEFAULT_SPACING);
+export const OverviewSpacingProvider = OverviewSpacingContext.Provider;
+
+export const useOverviewSpacing = () => {
+  const { euiTheme } = useEuiTheme();
+  const { panelPadding, titleGap } = React.useContext(OverviewSpacingContext);
+  return {
+    panelPadding: euiTheme.size[panelPadding],
+    titleGap: titleGap ? euiTheme.size[titleGap] : 0,
+  };
+};
+
 /** A bordered card with a title, a description, actions on the right and an optional footer link. */
 export const OverviewCard: React.FC<{
   title: string;
@@ -65,8 +88,8 @@ export const OverviewCard: React.FC<{
   children: React.ReactNode;
   'aria-label'?: string;
 }> = ({ title, description, actions, footer, children, ...rest }) => {
-  const { euiTheme } = useEuiTheme();
-  const sectionCss = { padding: euiTheme.size.m };
+  const { panelPadding, titleGap } = useOverviewSpacing();
+  const sectionCss = { padding: panelPadding };
   return (
   <EuiPanel
     hasBorder
@@ -81,7 +104,7 @@ export const OverviewCard: React.FC<{
           <EuiTitle size="xs">
             <h2>{title}</h2>
           </EuiTitle>
-          <EuiText size="xs" color="subdued">
+          <EuiText size="xs" color="subdued" css={{ marginTop: titleGap }}>
             {description}
           </EuiText>
         </EuiFlexItem>
@@ -105,11 +128,12 @@ export const OverviewCard: React.FC<{
 /** A whole-row link in a card list: hover tint, a hairline between rows. */
 export const useRowCss = () => {
   const { euiTheme } = useEuiTheme();
+  const { panelPadding } = useOverviewSpacing();
   return css`
     display: flex;
     align-items: center;
     gap: ${euiTheme.size.m};
-    padding: ${euiTheme.size.s} ${euiTheme.size.m};
+    padding: ${euiTheme.size.s} ${panelPadding};
     min-height: 56px;
     color: inherit;
     cursor: pointer;

@@ -51,6 +51,7 @@ import {
   ReviewTrack,
   getRiskLevelColor,
   listCss,
+  useOverviewSpacing,
   useRowCss,
 } from './overview_parts';
 
@@ -525,6 +526,7 @@ export const CoverageStrip: React.FC<{
   engineRanAt: number;
 }> = ({ data, links, engineRanAt }) => {
   const { euiTheme } = useEuiTheme();
+  const { panelPadding } = useOverviewSpacing();
   const { entities, recordCount } = data;
   const unscored = entities.filter(({ level }) => level === 'Unknown').length;
   const sources = Array.from(new Set(entities.flatMap((entity) => entity.sources)));
@@ -576,7 +578,7 @@ export const CoverageStrip: React.FC<{
         {cells.map(([label, value, sub], i) => (
           <EuiFlexItem
             key={label}
-            css={{ padding: euiTheme.size.m, borderLeft: i ? euiTheme.border.thin : 'none' }}
+            css={{ padding: panelPadding, borderLeft: i ? euiTheme.border.thin : 'none' }}
           >
             <EuiText size="xs" color="subdued">
               {label}

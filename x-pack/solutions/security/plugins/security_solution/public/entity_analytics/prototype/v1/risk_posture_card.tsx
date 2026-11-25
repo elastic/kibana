@@ -265,8 +265,8 @@ const AiSummary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       aria-label={AI_SUMMARY}
       data-test-subj="eaRiskPostureAiSummary"
       css={{
-        padding: euiTheme.size.m,
-        borderRadius: euiTheme.border.radius.medium,
+        padding: euiTheme.size.base,
+        borderRadius: euiTheme.border.radius.control,
         background: euiTheme.colors.backgroundBaseSubdued,
         border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseAssistance}`,
       }}
@@ -277,7 +277,7 @@ const AiSummary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           <strong>{AI_SUMMARY}</strong>
         </EuiText>
       </EuiFlexGroup>
-      <EuiText size="s" css={{ marginTop: euiTheme.size.xs }}>
+      <EuiText size="xs" css={{ marginTop: euiTheme.size.xs }}>
         {children}
       </EuiText>
     </section>

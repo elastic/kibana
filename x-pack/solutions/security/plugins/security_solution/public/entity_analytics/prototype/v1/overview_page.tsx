@@ -7,9 +7,18 @@
 
 import React from 'react';
 import { EntityAnalyticsOverviewPage } from '../../pages/entity_analytics_overview_page';
+import {
+  OverviewSpacingProvider,
+  type OverviewSpacing,
+} from '../../pages/overview/overview_parts';
 import { RiskPostureCardV1 } from './risk_posture_card';
 
-/** v.1 Overview: the v.0 page with the reworked top panel. */
+/** Roomier panels than v.0: 16px insets instead of 12px, and air between title and description. */
+const SPACING: OverviewSpacing = { panelPadding: 'base', titleGap: 'xs' };
+
+/** v.1 Overview: the v.0 page with the reworked top panel and roomier panels. */
 export const EntityAnalyticsOverviewPageV1: React.FC = () => (
-  <EntityAnalyticsOverviewPage RiskPosture={RiskPostureCardV1} />
+  <OverviewSpacingProvider value={SPACING}>
+    <EntityAnalyticsOverviewPage RiskPosture={RiskPostureCardV1} />
+  </OverviewSpacingProvider>
 );
