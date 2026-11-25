@@ -11,12 +11,14 @@ import {
   Panel,
   ReactFlow,
   ReactFlowProvider,
+  useNodesInitialized,
   useNodesState,
   useReactFlow,
   useStore,
   type Edge,
   type Node,
   type NodeChange,
+  type NodeTypes,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { css } from '@emotion/react';
@@ -53,7 +55,7 @@ import {
 import { QueueStepper } from './queue_stepper';
 import { EntitySearch } from './entity_search';
 
-const nodeTypes = {
+export const SPOTLIGHT_NODE_TYPES: NodeTypes = {
   entity: EntityCardNode,
   relationship: RelationshipNode,
   hero: HeroNode,
@@ -75,7 +77,7 @@ const DISPLAY_OPTIONS = {
   },
 };
 
-const SOURCE_LABEL: Record<string, string> = {
+export const SOURCE_LABEL: Record<string, string> = {
   AD: 'Active Directory',
   'Entra ID': 'Microsoft Entra ID',
   Okta: 'Okta',
@@ -84,7 +86,7 @@ const SOURCE_LABEL: Record<string, string> = {
   CrowdStrike: 'CrowdStrike',
   Network: 'Network',
 };
-const SOURCE_ICON: Record<string, string> = {
+export const SOURCE_ICON: Record<string, string> = {
   AD: 'logoWindows',
   'Entra ID': 'logoAzure',
   Endpoint: 'logoSecurity',
@@ -93,18 +95,18 @@ const SOURCE_ICON: Record<string, string> = {
   Workday: 'users',
   CrowdStrike: 'shield',
 };
-const TYPE_LABEL: Record<string, string> = { user: 'User', host: 'Host', service: 'Service' };
+export const TYPE_LABEL: Record<string, string> = { user: 'User', host: 'Host', service: 'Service' };
 
-const CARD_H = 60;
-const RECORD_GAP = 16;
-const ITEM_GAP = 24;
-const LABEL_OFFSET = 28;
+export const CARD_H = 60;
+export const RECORD_GAP = 16;
+export const ITEM_GAP = 24;
+export const LABEL_OFFSET = 28;
 const HERO_X = CARD_WIDTH + 96;
 const PILL_X = HERO_X + HERO_WIDTH + 48;
 const RIGHT_X = PILL_X + NODE_LABEL_WIDTH + 48;
 const FIT = { padding: 0.08, duration: 300 };
 
-const edgeData = (sourceKind: string, targetKind: string) => ({
+export const edgeData = (sourceKind: string, targetKind: string) => ({
   color: 'subdued',
   type: 'solid',
   sourceKind,
@@ -124,7 +126,22 @@ export interface SpotlightCanvasProps {
   onShowDetails: (entity: SpotlightEntity) => void;
 }
 
-const useLayout = (
+/** Where the nodes go and what joins them. `sizes` are the measured heights of the custom cards. */
+export type UseSpotlightLayout = (
+  props: SpotlightCanvasProps,
+  sizes: Record<string, number>
+) => { nodes: Node[]; edges: Edge[] };
+
+/** What a later prototype version can swap in the canvas. */
+export interface SpotlightCanvasOptions {
+  useLayout?: UseSpotlightLayout;
+  nodeTypes?: NodeTypes;
+}
+
+/** The custom cards whose height the layout needs. */
+const MEASURED_NODES = ['hero', 'alerts', 'attacks'];
+
+const useDefaultLayout: UseSpotlightLayout = (
   {
     entity,
     hero,
@@ -132,8 +149,8 @@ const useLayout = (
     alerts,
     onSelect,
     onShowDetails,
-  }: SpotlightCanvasProps,
-  sizes: Record<string, number>
+  },
+  sizes
 ) =>
   useMemo(() => {
     const heroH = sizes.hero ?? 620;
@@ -261,11 +278,17 @@ const useLayout = (
     return { nodes, edges };
   }, [entity, hero, connections, alerts, onSelect, onShowDetails, sizes]);
 
-const SpotlightFlow: React.FC<SpotlightCanvasProps> = (props) => {
+const SpotlightFlow: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = ({
+  useLayout = useDefaultLayout,
+  nodeTypes = SPOTLIGHT_NODE_TYPES,
+  ...props
+}) => {
   const { entity, queue, reviewed, entities, allEntitiesLink, onSelect } = props;
   const { fitView } = useReactFlow();
   const flowWidth = useStore((state) => state.width);
   const flowHeight = useStore((state) => state.height);
+  // Flips once newly added nodes are measured, so the view refits to them too.
+  const isMeasured = useNodesInitialized();
   const [sizes, setSizes] = useState<Record<string, number>>({});
   const { nodes: layoutNodes, edges } = useLayout(props, sizes);
   const [nodes, setNodes, onNodesChangeBase] = useNodesState<Node>([]);
@@ -275,14 +298,14 @@ const SpotlightFlow: React.FC<SpotlightCanvasProps> = (props) => {
   useEffect(() => {
     const timer = setTimeout(() => fitView(FIT), 60);
     return () => clearTimeout(timer);
-  }, [entity.id, sizes.hero, fitView, flowWidth, flowHeight]);
+  }, [entity.id, sizes.hero, layoutNodes.length, isMeasured, fitView, flowWidth, flowHeight]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
       onNodesChangeBase(changes);
       const measured: Record<string, number> = {};
       changes.forEach((change) => {
-        if (change.type === 'dimensions' && change.dimensions && ['hero', 'alerts'].includes(change.id)) {
+        if (change.type === 'dimensions' && change.dimensions && MEASURED_NODES.includes(change.id)) {
           measured[change.id] = Math.round(change.dimensions.height);
         }
       });
@@ -332,7 +355,8 @@ const SpotlightFlow: React.FC<SpotlightCanvasProps> = (props) => {
           left: 0;
         }
         .react-flow__node-hero,
-        .react-flow__node-alerts {
+        .react-flow__node-alerts,
+        .react-flow__node-attacks {
           cursor: default;
         }
       `}
@@ -352,7 +376,7 @@ const SpotlightFlow: React.FC<SpotlightCanvasProps> = (props) => {
   );
 };
 
-export const SpotlightCanvas: React.FC<SpotlightCanvasProps> = (props) => (
+export const SpotlightCanvas: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = (props) => (
   <GraphDisplayOptionsContext.Provider value={DISPLAY_OPTIONS}>
     <SvgDefsMarker />
     <ReactFlowProvider>

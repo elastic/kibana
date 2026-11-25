@@ -40,12 +40,15 @@ import {
   type SpotlightEntity,
 } from './risk_landscape/landscape_data';
 import { useEntityAlertGroups } from './risk_landscape/use_entity_alert_groups';
-import { SpotlightCanvas } from './risk_landscape/spotlight_canvas';
+import { SpotlightCanvas, type SpotlightCanvasProps } from './risk_landscape/spotlight_canvas';
 
 const SCOPE_ID = getEntityAnalyticsNewHomeScopeId('24h');
 const TIMELINE_BAR_HEIGHT = 66;
 
-export const EntityAnalyticsRiskLandscapePage = React.memo(() => {
+/** `Canvas` lets a later prototype version swap what the spotlight draws. */
+export const EntityAnalyticsRiskLandscapePage = React.memo<{
+  Canvas?: React.ComponentType<SpotlightCanvasProps>;
+}>(({ Canvas = SpotlightCanvas }) => {
   const { euiTheme } = useEuiTheme();
   const euidApi = useEntityStoreEuidApi();
   const history = useHistory();
@@ -243,7 +246,7 @@ export const EntityAnalyticsRiskLandscapePage = React.memo(() => {
       />
       {data && entity && hero ? (
         <div ref={canvasRef} css={{ height: canvasHeight }}>
-          <SpotlightCanvas
+          <Canvas
             entity={entity}
             hero={hero}
             connections={connections}

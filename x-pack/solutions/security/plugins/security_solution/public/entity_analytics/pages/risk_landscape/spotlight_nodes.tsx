@@ -42,7 +42,7 @@ const RADIUS = 12;
 
 const TYPE_LABEL: Record<string, string> = { user: 'User', host: 'Host', service: 'Service' };
 
-const useCardCss = () => {
+export const useCardCss = () => {
   const { euiTheme } = useEuiTheme();
   return css`
     position: relative;
@@ -53,7 +53,7 @@ const useCardCss = () => {
   `;
 };
 
-const IconBox: React.FC<{ children: React.ReactNode; color?: string; size?: number }> = ({
+export const IconBox: React.FC<{ children: React.ReactNode; color?: string; size?: number }> = ({
   children,
   color,
   size = 40,
@@ -77,7 +77,7 @@ const IconBox: React.FC<{ children: React.ReactNode; color?: string; size?: numb
   );
 };
 
-const Handles: React.FC<{ source?: boolean }> = ({ source }) => (
+export const Handles: React.FC<{ source?: boolean }> = ({ source }) => (
   <>
     <Handle
       type="target"
@@ -406,7 +406,7 @@ export interface AlertsNodeData extends Record<string, unknown> {
   onClick: (event: React.MouseEvent) => void;
 }
 
-const SEVERITY_COLOR: Record<AlertSeverity, 'danger' | 'risk' | 'warning' | 'neutral'> = {
+export const SEVERITY_COLOR: Record<AlertSeverity, 'danger' | 'risk' | 'warning' | 'neutral'> = {
   critical: 'danger',
   high: 'risk',
   medium: 'warning',
