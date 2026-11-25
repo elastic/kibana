@@ -12,6 +12,7 @@ import { EntityAnalyticsNewHomePage } from '../pages/entity_analytics_new_home_p
 import { EntityAnalyticsManagementPage } from '../pages/entity_analytics_management_page';
 import { EntityAnalyticsOverviewPageV1 } from './v1/overview_page';
 import { EntityAnalyticsRiskLandscapePageV1 } from './v1/risk_landscape_page';
+import { EntityAnalyticsAllEntitiesPageV1 } from './v1/all_entities_page';
 import { useActivePrototypeVersion, type PrototypeVersion } from './active_version';
 
 /** The pages behind the Entity analytics secondary navigation, as one prototype version draws them. */
@@ -29,11 +30,11 @@ export const PROTOTYPE_PAGES: Record<PrototypeVersion, EntityAnalyticsPrototypeP
     allEntities: EntityAnalyticsNewHomePage,
     settings: EntityAnalyticsManagementPage,
   },
-  // v.1 reworks the Overview and the Risk landscape's spotlight; the other pages are v.0's.
+  // v.1 reworks the Overview, the Risk landscape's spotlight and details of All entities.
   v1: {
     overview: EntityAnalyticsOverviewPageV1,
     riskLandscape: EntityAnalyticsRiskLandscapePageV1,
-    allEntities: EntityAnalyticsNewHomePage,
+    allEntities: EntityAnalyticsAllEntitiesPageV1,
     settings: EntityAnalyticsManagementPage,
   },
 };

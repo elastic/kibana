@@ -55,11 +55,13 @@ export const getIdentityKql = (doc: Record<string, unknown>): string | undefined
 };
 
 type RiskPostureProps = React.ComponentProps<typeof RiskPostureCard>;
+type RiskiestEntitiesProps = React.ComponentProps<typeof RiskiestEntitiesCard>;
 
-/** `RiskPosture` lets a later prototype version swap the top panel. */
+/** `RiskPosture` and `RiskiestEntities` let a later prototype version swap those panels. */
 export const EntityAnalyticsOverviewPage = React.memo<{
   RiskPosture?: React.ComponentType<RiskPostureProps>;
-}>(({ RiskPosture = RiskPostureCard }) => {
+  RiskiestEntities?: React.ComponentType<RiskiestEntitiesProps>;
+}>(({ RiskPosture = RiskPostureCard, RiskiestEntities = RiskiestEntitiesCard }) => {
   const { euiTheme } = useEuiTheme();
   const euidApi = useEntityStoreEuidApi();
   const spaceId = useSpaceId();
@@ -149,7 +151,7 @@ export const EntityAnalyticsOverviewPage = React.memo<{
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiFlexGrid columns={2} gutterSize="m">
-              <RiskiestEntitiesCard
+              <RiskiestEntities
                 queue={queue}
                 reviewed={getReviewedIds()}
                 links={links}

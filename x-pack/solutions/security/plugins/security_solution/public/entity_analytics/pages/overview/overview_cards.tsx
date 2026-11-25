@@ -167,7 +167,7 @@ export const RiskPostureCard: React.FC<{
 
 // ---------- Riskiest entities ----------
 
-const whyFacts = (entity: OverviewEntity): string[] => {
+export const whyFacts = (entity: OverviewEntity): string[] => {
   const facts = [
     entity.alerts ? plural(entity.alerts, 'alert') : '',
     entity.watchlists[0] ?? '',
@@ -526,7 +526,7 @@ export const CoverageStrip: React.FC<{
   engineRanAt: number;
 }> = ({ data, links, engineRanAt }) => {
   const { euiTheme } = useEuiTheme();
-  const { panelPadding } = useOverviewLayout();
+  const { panelPadding, subduedCoverage } = useOverviewLayout();
   const { entities, recordCount } = data;
   const unscored = entities.filter(({ level }) => level === 'Unknown').length;
   const sources = Array.from(new Set(entities.flatMap((entity) => entity.sources)));
@@ -573,7 +573,13 @@ export const CoverageStrip: React.FC<{
     ],
   ];
   return (
-    <EuiPanel hasBorder paddingSize="none" component="section" aria-label="Coverage">
+    <EuiPanel
+      hasBorder={!subduedCoverage}
+      color={subduedCoverage ? 'subdued' : 'plain'}
+      paddingSize="none"
+      component="section"
+      aria-label="Coverage"
+    >
       <EuiFlexGroup gutterSize="none" responsive={false}>
         {cells.map(([label, value, sub], i) => (
           <EuiFlexItem

@@ -23,6 +23,7 @@ import { useElasticChartsTheme } from '@kbn/charts-theme';
 import { i18n } from '@kbn/i18n';
 
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
+import { useAllEntitiesOptions } from '../../../prototype/all_entities_options';
 import type { SignalCardData, TileDeltaFailure } from './data';
 
 export interface SignalCardProps {
@@ -108,6 +109,9 @@ const getVsPreviousPeriod = (timeRange: TimeRange) =>
     defaultMessage: 'vs. previous {window}',
     values: { window: timeRange },
   });
+
+/** EA vision prototype (v.1): the comparison label without the range, which a date picker can't name. */
+const VS_PREVIOUS_PERIOD = 'vs. previous period';
 
 /** Matches Elastic Charts metric title/subtitle truncation (line clamp). */
 const metricLineClamp = (maxLines: number) => css`
@@ -545,7 +549,10 @@ const renderValueRow = (card: SignalCardData, isZero: boolean) => {
  */
 export const SignalCard: React.FC<SignalCardProps> = ({ card, selected, timeRange, onToggle }) => {
   const { euiTheme } = useEuiTheme();
-  const vsPreviousPeriod = getVsPreviousPeriod(timeRange);
+  const { genericComparisonLabel } = useAllEntitiesOptions();
+  const vsPreviousPeriod = genericComparisonLabel
+    ? VS_PREVIOUS_PERIOD
+    : getVsPreviousPeriod(timeRange);
   const { fontSize: titleFontSize } = useEuiFontSize('s');
   const { fontSize: subtitleFontSize } = useEuiFontSize('xs');
   const [hovered, setHovered] = useState(false);

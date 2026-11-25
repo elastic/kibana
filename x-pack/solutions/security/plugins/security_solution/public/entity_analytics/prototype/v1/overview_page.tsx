@@ -9,21 +9,30 @@ import React from 'react';
 import { EntityAnalyticsOverviewPage } from '../../pages/entity_analytics_overview_page';
 import { OverviewLayoutProvider, type OverviewLayout } from '../../pages/overview/overview_parts';
 import { RiskPostureCardV1 } from './risk_posture_card';
+import { RiskiestEntitiesCardV1 } from './riskiest_entities_card';
 
 /**
  * Roomier panels than v.0: insets of 16px vertically and 24px horizontally instead of 12px, air
- * between title and description, and no footer links under Riskiest entities and Needs attention.
+ * between title and description, no footer links under Riskiest entities and Needs attention, and
+ * a borderless coverage strip on a subdued background.
  */
 const LAYOUT: OverviewLayout = {
   panelPadding: 'base',
   panelPaddingHorizontal: 'l',
   titleGap: 'xs',
   hideCardFooters: true,
+  subduedCoverage: true,
 };
 
-/** v.1 Overview: the v.0 page with the reworked top panel and roomier, footerless panels. */
+/**
+ * v.1 Overview: the v.0 page with the reworked top panel, the scrolling Riskiest entities list and
+ * roomier, footerless panels.
+ */
 export const EntityAnalyticsOverviewPageV1: React.FC = () => (
   <OverviewLayoutProvider value={LAYOUT}>
-    <EntityAnalyticsOverviewPage RiskPosture={RiskPostureCardV1} />
+    <EntityAnalyticsOverviewPage
+      RiskPosture={RiskPostureCardV1}
+      RiskiestEntities={RiskiestEntitiesCardV1}
+    />
   </OverviewLayoutProvider>
 );

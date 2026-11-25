@@ -68,6 +68,8 @@ export interface OverviewLayout {
   titleGap?: SizeToken;
   /** Drop the footer link of the cards that have one. */
   hideCardFooters?: boolean;
+  /** Draw the coverage strip at the bottom on a subdued background, without a border. */
+  subduedCoverage?: boolean;
 }
 
 const DEFAULT_LAYOUT: OverviewLayout = { panelPadding: 'm' };
@@ -76,7 +78,7 @@ export const OverviewLayoutProvider = OverviewLayoutContext.Provider;
 
 export const useOverviewLayout = () => {
   const { euiTheme } = useEuiTheme();
-  const { panelPadding, panelPaddingHorizontal, titleGap, hideCardFooters } =
+  const { panelPadding, panelPaddingHorizontal, titleGap, hideCardFooters, subduedCoverage } =
     React.useContext(OverviewLayoutContext);
   const panelPaddingX = euiTheme.size[panelPaddingHorizontal ?? panelPadding];
   return {
@@ -85,6 +87,7 @@ export const useOverviewLayout = () => {
     panelPaddingX,
     titleGap: titleGap ? euiTheme.size[titleGap] : 0,
     hideCardFooters: Boolean(hideCardFooters),
+    subduedCoverage: Boolean(subduedCoverage),
   };
 };
 
