@@ -99,7 +99,7 @@ const pollWithinBudget = async (
     );
   });
   const poll = (async () => {
-    const pollDeps = await alertOutcomes.getPollDeps(request);
+    const pollDeps = await alertOutcomes.getPollDeps(request, spaceId);
     return pollAlertOutcomes(pollDeps, { spaceId, deadline, abortSignal: controller.signal });
   })();
   // Settles the losing promise of the race, so a late failure is never unhandled.

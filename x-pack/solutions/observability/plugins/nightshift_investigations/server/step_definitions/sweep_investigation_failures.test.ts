@@ -422,7 +422,7 @@ describe('nightshift.sweepInvestigationFailures', () => {
       const { run, request } = setup({ alertOutcomes });
       const before = Date.now();
       expect(await run()).toEqual(checkpointOutput);
-      expect(alertOutcomes.getPollDeps).toHaveBeenCalledWith(request);
+      expect(alertOutcomes.getPollDeps).toHaveBeenCalledWith(request, 'ops');
       const [, { deadline, spaceId }] = poll.mock.calls[0];
       expect(spaceId).toBe('ops');
       expect(deadline).toBeGreaterThanOrEqual(before);
