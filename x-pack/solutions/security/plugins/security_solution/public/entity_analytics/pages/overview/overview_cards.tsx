@@ -51,7 +51,7 @@ import {
   ReviewTrack,
   getRiskLevelColor,
   listCss,
-  useOverviewSpacing,
+  useOverviewLayout,
   useRowCss,
 } from './overview_parts';
 
@@ -526,7 +526,7 @@ export const CoverageStrip: React.FC<{
   engineRanAt: number;
 }> = ({ data, links, engineRanAt }) => {
   const { euiTheme } = useEuiTheme();
-  const { panelPadding } = useOverviewSpacing();
+  const { panelPadding } = useOverviewLayout();
   const { entities, recordCount } = data;
   const unscored = entities.filter(({ level }) => level === 'Unknown').length;
   const sources = Array.from(new Set(entities.flatMap((entity) => entity.sources)));

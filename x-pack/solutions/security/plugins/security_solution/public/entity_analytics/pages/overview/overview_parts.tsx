@@ -58,24 +58,27 @@ export const ChangeIndicator: React.FC<{ value?: number; title: string; decimals
 
 type SizeToken = keyof EuiThemeComputed['size'];
 
-/** The spacing a prototype version can change for every panel of the Overview at once. */
-export interface OverviewSpacing {
+/** What a prototype version can change for every panel of the Overview at once. */
+export interface OverviewLayout {
   /** Inset of the panels' content: headers, footers, list rows, coverage cells. */
   panelPadding: SizeToken;
   /** Space between a panel's title and the description under it. */
   titleGap?: SizeToken;
+  /** Drop the footer link of the cards that have one. */
+  hideCardFooters?: boolean;
 }
 
-const DEFAULT_SPACING: OverviewSpacing = { panelPadding: 'm' };
-const OverviewSpacingContext = React.createContext<OverviewSpacing>(DEFAULT_SPACING);
-export const OverviewSpacingProvider = OverviewSpacingContext.Provider;
+const DEFAULT_LAYOUT: OverviewLayout = { panelPadding: 'm' };
+const OverviewLayoutContext = React.createContext<OverviewLayout>(DEFAULT_LAYOUT);
+export const OverviewLayoutProvider = OverviewLayoutContext.Provider;
 
-export const useOverviewSpacing = () => {
+export const useOverviewLayout = () => {
   const { euiTheme } = useEuiTheme();
-  const { panelPadding, titleGap } = React.useContext(OverviewSpacingContext);
+  const { panelPadding, titleGap, hideCardFooters } = React.useContext(OverviewLayoutContext);
   return {
     panelPadding: euiTheme.size[panelPadding],
     titleGap: titleGap ? euiTheme.size[titleGap] : 0,
+    hideCardFooters: Boolean(hideCardFooters),
   };
 };
 
@@ -88,7 +91,7 @@ export const OverviewCard: React.FC<{
   children: React.ReactNode;
   'aria-label'?: string;
 }> = ({ title, description, actions, footer, children, ...rest }) => {
-  const { panelPadding, titleGap } = useOverviewSpacing();
+  const { panelPadding, titleGap, hideCardFooters } = useOverviewLayout();
   const sectionCss = { padding: panelPadding };
   return (
   <EuiPanel
@@ -113,7 +116,7 @@ export const OverviewCard: React.FC<{
     </div>
     <EuiHorizontalRule margin="none" />
     <div css={{ flexGrow: 1 }}>{children}</div>
-    {footer && (
+    {footer && !hideCardFooters && (
       <>
         <EuiHorizontalRule margin="none" />
         <div css={sectionCss}>
@@ -128,7 +131,7 @@ export const OverviewCard: React.FC<{
 /** A whole-row link in a card list: hover tint, a hairline between rows. */
 export const useRowCss = () => {
   const { euiTheme } = useEuiTheme();
-  const { panelPadding } = useOverviewSpacing();
+  const { panelPadding } = useOverviewLayout();
   return css`
     display: flex;
     align-items: center;
