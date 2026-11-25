@@ -21,20 +21,17 @@ import {
   SecurityPageName,
   USE_NEW_ENTITY_ANALYTICS_HOME_PAGE_FLAG,
 } from '../../common/constants';
-import { EntityAnalyticsOverviewPage } from './pages/entity_analytics_overview_page';
-import { EntityAnalyticsRiskLandscapePage } from './pages/entity_analytics_risk_landscape_page';
-import { EntityAnalyticsManagementPage } from './pages/entity_analytics_management_page';
+import { PrototypePage } from './prototype/versions';
 import { PluginTemplateWrapper } from '../common/components/plugin_template_wrapper';
 import { EntityAnalyticsPrivilegedUserMonitoringPage } from './pages/entity_analytics_privileged_user_monitoring_page';
 import { EntityAnalyticsHomePage } from './pages/entity_analytics_home_page';
-import { EntityAnalyticsNewHomePage } from './pages/entity_analytics_new_home_page';
 import { useIsExperimentalFeatureEnabled } from '../common/hooks/use_experimental_features';
 import { useKibana } from '../common/lib/kibana';
 
 // ---- Management routes ----
 const EntityAnalyticsManagementWrapper = () => (
   <PluginTemplateWrapper>
-    <EntityAnalyticsManagementPage />
+    <PrototypePage page="settings" />
   </PluginTemplateWrapper>
 );
 
@@ -146,7 +143,6 @@ const EntityAnalyticsHomePageContainer: React.FC = React.memo(() => {
     true
   );
 
-  const PageComponent = isNewHomePageEnabled ? EntityAnalyticsNewHomePage : EntityAnalyticsHomePage;
 
   return (
     <Routes>
@@ -155,7 +151,7 @@ const EntityAnalyticsHomePageContainer: React.FC = React.memo(() => {
         exact
         render={() => (
           <PluginTemplateWrapper paddingSize={isNewHomePageEnabled ? 'none' : undefined}>
-            <PageComponent />
+            {isNewHomePageEnabled ? <PrototypePage page="allEntities" /> : <EntityAnalyticsHomePage />}
           </PluginTemplateWrapper>
         )}
       />
@@ -174,7 +170,7 @@ const EntityAnalyticsOverviewContainer: React.FC = React.memo(() => (
       exact
       render={() => (
         <PluginTemplateWrapper paddingSize="none">
-          <EntityAnalyticsOverviewPage />
+          <PrototypePage page="overview" />
         </PluginTemplateWrapper>
       )}
     />
@@ -191,7 +187,7 @@ const EntityAnalyticsRiskLandscapeContainer: React.FC = React.memo(() => (
       exact
       render={() => (
         <PluginTemplateWrapper paddingSize="none">
-          <EntityAnalyticsRiskLandscapePage />
+          <PrototypePage page="riskLandscape" />
         </PluginTemplateWrapper>
       )}
     />

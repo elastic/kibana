@@ -33,23 +33,27 @@ const DEFAULT_PINNED_ENTITIES: PinnedEntity[] = [
   { id: 'host:ep-b7c3-11aa-40de-92f1', name: 'db-core-003', type: 'host' },
 ];
 
-const read = (): PinnedEntity[] => {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored === null ? DEFAULT_PINNED_ENTITIES : JSON.parse(stored);
-  } catch {
-    return DEFAULT_PINNED_ENTITIES;
-  }
-};
-
 /** Entities the user pinned to the Entity analytics navigation, kept in this browser. */
-class PinnedEntitiesService {
-  private readonly pinned$ = new BehaviorSubject<PinnedEntity[]>(read());
+export class PinnedEntitiesService {
+  private readonly pinned$: BehaviorSubject<PinnedEntity[]>;
 
-  constructor() {
+  constructor(
+    private readonly storageKey: string = STORAGE_KEY,
+    private readonly defaults: PinnedEntity[] = DEFAULT_PINNED_ENTITIES
+  ) {
+    this.pinned$ = new BehaviorSubject<PinnedEntity[]>(this.read());
     window.addEventListener('storage', (event) => {
-      if (event.key === STORAGE_KEY) this.pinned$.next(read());
+      if (event.key === this.storageKey) this.pinned$.next(this.read());
     });
+  }
+
+  private read(): PinnedEntity[] {
+    try {
+      const stored = window.localStorage.getItem(this.storageKey);
+      return stored === null ? this.defaults : JSON.parse(stored);
+    } catch {
+      return this.defaults;
+    }
   }
 
   public get$(): Observable<PinnedEntity[]> {
@@ -74,7 +78,7 @@ class PinnedEntitiesService {
 
   private set(entities: PinnedEntity[]): void {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entities));
+      window.localStorage.setItem(this.storageKey, JSON.stringify(entities));
     } catch {
       // Storage full or disabled: the pins still apply to this page load.
     }
@@ -82,4 +86,5 @@ class PinnedEntitiesService {
   }
 }
 
+/** The v.0 prototype's pinned entities. */
 export const pinnedEntities = new PinnedEntitiesService();

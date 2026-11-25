@@ -6,7 +6,11 @@
  */
 
 import useObservable from 'react-use/lib/useObservable';
-import { pinnedEntities, type PinnedEntity } from './pinned_entities_service';
+import type { PinnedEntity } from './pinned_entities_service';
+import {
+  activePinnedEntities$,
+  getActivePinnedEntities,
+} from '../prototype/pinned_entities_by_version';
 
 export const usePinnedEntities = (): PinnedEntity[] =>
-  useObservable(pinnedEntities.get$(), pinnedEntities.get());
+  useObservable(activePinnedEntities$, getActivePinnedEntities().get());

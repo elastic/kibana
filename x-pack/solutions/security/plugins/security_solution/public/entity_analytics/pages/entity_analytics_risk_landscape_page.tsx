@@ -24,7 +24,7 @@ import { useInvestigateInTimeline } from '../../common/hooks/timeline/use_invest
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
 import { FLYOUT_ORIGIN } from '../../common/lib/telemetry';
 import { getEntityAnalyticsNewHomeScopeId } from '../common/scope_time_ranges';
-import { pinnedEntities } from '../pinned_entities/pinned_entities_service';
+import { getActivePinnedEntities } from '../prototype/pinned_entities_by_version';
 import { usePinnedEntities } from '../pinned_entities/use_pinned_entities';
 import { RISK_LANDSCAPE_PAGE_TITLE } from './translations';
 import { getIdentityKql } from './entity_analytics_overview_page';
@@ -173,8 +173,8 @@ export const EntityAnalyticsRiskLandscapePage = React.memo(() => {
       },
       onTogglePin: () =>
         isPinned
-          ? pinnedEntities.unpin(entity.id)
-          : pinnedEntities.pin({ id: entity.id, name: entity.name, type: entity.type }),
+          ? getActivePinnedEntities().unpin(entity.id)
+          : getActivePinnedEntities().pin({ id: entity.id, name: entity.name, type: entity.type }),
       onToggleReviewed: () => setReviewed(toggleReviewed(entity.id)),
     };
   }, [

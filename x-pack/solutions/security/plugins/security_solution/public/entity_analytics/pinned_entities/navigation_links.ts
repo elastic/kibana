@@ -16,7 +16,10 @@ import {
   SecurityPageName,
 } from '../../../common/constants';
 import { EntityIconByType } from '../components/entity_store/entity_icon_by_type';
-import { pinnedEntities } from './pinned_entities_service';
+import {
+  activePinnedEntities$,
+  getActivePinnedEntities,
+} from '../prototype/pinned_entities_by_version';
 
 const ENTITIES_LIST_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.navigation.pinnedEntitiesTitle',
@@ -45,7 +48,7 @@ export const getPinnedEntitiesNavigationLinks = (
       id: 'pinnedEntities',
       title: ENTITIES_LIST_TITLE,
       emptyState: { iconType: 'pin', message: EMPTY_MESSAGE },
-      items$: pinnedEntities.get$().pipe(
+      items$: activePinnedEntities$.pipe(
         map((entities) =>
           entities.map(({ id, name, type }) => ({
             id,
@@ -57,7 +60,7 @@ export const getPinnedEntitiesNavigationLinks = (
             action: {
               iconType: 'cross',
               label: getUnpinLabel(name),
-              onClick: () => pinnedEntities.unpin(id),
+              onClick: () => getActivePinnedEntities().unpin(id),
             },
           }))
         )
