@@ -11,10 +11,15 @@ import { OverviewLayoutProvider, type OverviewLayout } from '../../pages/overvie
 import { RiskPostureCardV1 } from './risk_posture_card';
 
 /**
- * Roomier panels than v.0: 16px insets instead of 12px, air between title and description, and no
- * footer links under Riskiest entities and Needs attention.
+ * Roomier panels than v.0: insets of 16px vertically and 24px horizontally instead of 12px, air
+ * between title and description, and no footer links under Riskiest entities and Needs attention.
  */
-const LAYOUT: OverviewLayout = { panelPadding: 'base', titleGap: 'xs', hideCardFooters: true };
+const LAYOUT: OverviewLayout = {
+  panelPadding: 'base',
+  panelPaddingHorizontal: 'l',
+  titleGap: 'xs',
+  hideCardFooters: true,
+};
 
 /** v.1 Overview: the v.0 page with the reworked top panel and roomier, footerless panels. */
 export const EntityAnalyticsOverviewPageV1: React.FC = () => (

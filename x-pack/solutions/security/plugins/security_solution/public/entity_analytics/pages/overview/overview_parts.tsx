@@ -62,6 +62,8 @@ type SizeToken = keyof EuiThemeComputed['size'];
 export interface OverviewLayout {
   /** Inset of the panels' content: headers, footers, list rows, coverage cells. */
   panelPadding: SizeToken;
+  /** The same inset on the left and right only, when it differs from the top and bottom. */
+  panelPaddingHorizontal?: SizeToken;
   /** Space between a panel's title and the description under it. */
   titleGap?: SizeToken;
   /** Drop the footer link of the cards that have one. */
@@ -74,9 +76,13 @@ export const OverviewLayoutProvider = OverviewLayoutContext.Provider;
 
 export const useOverviewLayout = () => {
   const { euiTheme } = useEuiTheme();
-  const { panelPadding, titleGap, hideCardFooters } = React.useContext(OverviewLayoutContext);
+  const { panelPadding, panelPaddingHorizontal, titleGap, hideCardFooters } =
+    React.useContext(OverviewLayoutContext);
+  const panelPaddingX = euiTheme.size[panelPaddingHorizontal ?? panelPadding];
   return {
-    panelPadding: euiTheme.size[panelPadding],
+    /** Top/bottom and left/right, as a `padding` value. */
+    panelPadding: `${euiTheme.size[panelPadding]} ${panelPaddingX}`,
+    panelPaddingX,
     titleGap: titleGap ? euiTheme.size[titleGap] : 0,
     hideCardFooters: Boolean(hideCardFooters),
   };
@@ -131,12 +137,12 @@ export const OverviewCard: React.FC<{
 /** A whole-row link in a card list: hover tint, a hairline between rows. */
 export const useRowCss = () => {
   const { euiTheme } = useEuiTheme();
-  const { panelPadding } = useOverviewLayout();
+  const { panelPaddingX } = useOverviewLayout();
   return css`
     display: flex;
     align-items: center;
     gap: ${euiTheme.size.m};
-    padding: ${euiTheme.size.s} ${panelPadding};
+    padding: ${euiTheme.size.s} ${panelPaddingX};
     min-height: 56px;
     color: inherit;
     cursor: pointer;

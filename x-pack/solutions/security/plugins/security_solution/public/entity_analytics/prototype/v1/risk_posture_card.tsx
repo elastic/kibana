@@ -265,7 +265,7 @@ const AiSummary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       aria-label={AI_SUMMARY}
       data-test-subj="eaRiskPostureAiSummary"
       css={{
-        padding: euiTheme.size.base,
+        padding: `${euiTheme.size.base} ${euiTheme.size.l}`,
         borderRadius: euiTheme.border.radius.control,
         background: euiTheme.colors.backgroundBaseSubdued,
         border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseAssistance}`,
