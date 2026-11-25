@@ -17,6 +17,7 @@ import { assertStreamsCanvasEnabled } from './assert_streams_canvas_enabled';
 import { indexMetadataRoute } from './index_metadata';
 import { assertUnitPutEnvelope, parseUnitPutBody } from './parse_unit_put_body';
 import { unitPreviewRoutes } from './preview_route';
+import { unitHealthRoutes } from './health_route';
 import { resolveUnitIndicesRoute } from './resolve_indices';
 import { unitStatsRoutes } from './stats_route';
 
@@ -217,5 +218,9 @@ export const unitRoutes = {
   ...resolveUnitIndicesRoute,
   ...indexMetadataRoute,
   ...unitStatsRoutes,
+<<<<<<< HEAD
   ...unitPreviewRoutes,
+=======
+  ...unitHealthRoutes,
+>>>>>>> 62e29312e947 (Add unit health route, relocate schema defs)
 };

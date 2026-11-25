@@ -58,7 +58,6 @@ export type {
   ResolvedDestinationIndexHealth,
   ResolveUnitIndicesResponse,
 } from './resolve_unit_indices';
-export type { UnitHealthResponse, UnitLivenessState } from './unit_health';
 
 // Types only: the request schemas pull in zod, and the server imports them from the module.
 export type {
