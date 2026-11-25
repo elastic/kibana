@@ -45,7 +45,7 @@ const SCOPE_ID = getEntityAnalyticsNewHomeScopeId('24h');
 const ENGINE_RAN_AT = Date.now() - 4 * 60_000;
 
 /** Used when the EUID helper can't build a filter for the mock identity. */
-const getIdentityKql = (doc: Record<string, unknown>): string | undefined => {
+export const getIdentityKql = (doc: Record<string, unknown>): string | undefined => {
   const { user, host, service } = doc as Record<string, Record<string, string> | undefined>;
   if (host?.name) return `host.name: "${host.name}"`;
   if (service?.name) return `service.name: "${service.name}"`;
