@@ -665,6 +665,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             getAutomationsSoClient: this.getAutomationsSoClient,
             getTriggerEmitter,
             getWorkflowsManagement: () => this.workflowsManagement,
+            getAlertOutcomePollDeps: alertOutcomeServices.getPollDeps,
           })
         );
         plugins.workflowsExtensions.registerStepDefinition(
