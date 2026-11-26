@@ -313,6 +313,15 @@ export const RiskiestEntitiesCard: React.FC<{
 
 // ---------- Needs attention ----------
 
+/** A row that leads nowhere: no pointer, no hover tint. */
+const staticRowCss = css`
+  cursor: default;
+  &:hover,
+  &:focus-within {
+    background: transparent;
+  }
+`;
+
 export const NeedsAttentionCard: React.FC<{
   signals: OverviewSignal[];
   entityCount: number;
@@ -349,18 +358,29 @@ export const NeedsAttentionCard: React.FC<{
       <ul css={listCss}>
         {signals.map((signal) => {
           const linkProps = links.allEntities({ eaActiveTile: signal.id });
+          // All entities can't be filtered by a signal that matches nothing or has no count.
+          const isStatic = signalNameLinks && !signal.count;
           return (
           <li key={signal.id}>
             <RowTag
-              {...(signalNameLinks
+              {...(isStatic
+                ? {}
+                : signalNameLinks
                 ? { onClick: linkProps.onClick, role: 'presentation' }
                 : { ...linkProps, title: 'Show them in All entities' })}
-              css={rowCss}
+              css={[rowCss, isStatic && staticRowCss]}
               data-test-subj="eaOverviewSignalRow"
             >
               <EuiFlexItem>
                 <EuiText size="s">
-                  {signalNameLinks ? (
+                  {isStatic ? (
+                    <span
+                      css={{ fontWeight: euiTheme.font.weight.medium }}
+                      data-test-subj="eaOverviewSignalName"
+                    >
+                      {signal.title}
+                    </span>
+                  ) : signalNameLinks ? (
                     <EuiLink
                       href={linkProps.href}
                       onClick={(event: React.MouseEvent) => {
