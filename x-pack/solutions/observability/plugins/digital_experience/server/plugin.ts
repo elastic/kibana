@@ -7,6 +7,7 @@
 
 import type {
   CoreSetup,
+  CoreStart,
   Logger,
   PluginInitializerContext,
   Plugin as PluginType,
@@ -21,9 +22,14 @@ import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
-import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
+import type {
+  WorkflowsExtensionsServerPluginSetup,
+  WorkflowsExtensionsServerPluginStart,
+} from '@kbn/workflows-extensions/server';
+import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { DigitalExperienceLocatorDefinition } from '../common/locator';
 import type { DigitalExperienceConfig } from './config';
+import { describeError } from './lib/helpers/errors';
 import { registerDigitalExperienceFeature } from './register_feature';
 import { getGlobalDigitalExperienceServerRouteRepository } from './routes/get_global_digital_experience_route_repository';
 import { savedViewSavedObjectType } from './saved_objects/saved_view';
@@ -31,6 +37,8 @@ import { SESSIONS_PLATFORMS } from './services/sessions/sessions_platforms';
 import { createSessionsSetUpBackoff } from './services/sessions/sessions_set_up_backoff';
 import { registerSessionsTask } from './services/sessions/sessions_task';
 import { getScorecardReportStepDefinition } from './step_types/get_scorecard_report_step';
+
+const MANAGED_WORKFLOW_OWNER = 'digitalExperience';
 
 interface DigitalExperienceSetupDeps {
   features: FeaturesPluginSetup;
@@ -43,14 +51,17 @@ interface DigitalExperienceSetupDeps {
   taskManager?: TaskManagerSetupContract;
   /** Optional: without it, or without an encryption key, the task's API key can't be stored. */
   encryptedSavedObjects?: EncryptedSavedObjectsPluginSetup;
-  /** Optional: the scorecard step is only registered where Workflows is. */
+  /** Optional: the scorecard step and managed reports are only registered where Workflows is. */
   workflowsExtensions?: WorkflowsExtensionsServerPluginSetup;
+  /** Optional: manages schedule enablement, execution history, and email connectors. */
+  workflowsManagement?: WorkflowsServerPluginSetup;
 }
 
 interface DigitalExperienceStartDeps {
   taskManager?: TaskManagerStartContract;
   /** Optional: checks the manage sessions privilege in all spaces. */
   security?: SecurityPluginStart;
+  workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
 }
 
 export class Plugin implements PluginType<
@@ -74,6 +85,7 @@ export class Plugin implements PluginType<
     // A short URL names its locator, and the server looks it up to create one.
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
 
+    plugins.workflowsExtensions?.registerManagedWorkflowOwner(MANAGED_WORKFLOW_OWNER);
     plugins.workflowsExtensions?.registerStepDefinition(
       getScorecardReportStepDefinition(this.logger, async () => {
         const [, pluginsStart] = await core.getStartServices();
@@ -107,6 +119,17 @@ export class Plugin implements PluginType<
             authz: pluginsStart.security?.authz,
           };
         },
+        getScheduledReportsServices: async () => {
+          const [, pluginsStart] = await core.getStartServices();
+          const { workflowsExtensions } = pluginsStart;
+          return {
+            workflowsExtensions,
+            workflowsManagement: plugins.workflowsManagement?.management,
+            // Init per call because the managed client captures license availability at init time.
+            getManagedWorkflowsClient: async () =>
+              workflowsExtensions?.initManagedWorkflowsClient(MANAGED_WORKFLOW_OWNER),
+          };
+        },
       },
       runDevModeChecks: this.initializerContext.env.mode.dev,
     });
@@ -124,7 +147,19 @@ export class Plugin implements PluginType<
     }
   }
 
-  public start() {}
+  public start(_core: CoreStart, plugins: DigitalExperienceStartDeps) {
+    if (plugins.workflowsExtensions) {
+      // Signals startup completion so Workflows runs auto-upgrades for dynamic report instances.
+      void plugins.workflowsExtensions
+        .initManagedWorkflowsClient(MANAGED_WORKFLOW_OWNER)
+        .then((client) => client.ready())
+        .catch((error) => {
+          this.logger.warn(
+            `Could not initialize Digital Experience managed workflows: ${describeError(error)}`
+          );
+        });
+    }
+  }
 
   public stop() {}
 }
