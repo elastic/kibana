@@ -102,6 +102,10 @@
     "@kbn/core-security-server",
     "@kbn/rrule",
     "@kbn/cps-utils",
-    "@kbn/cps"
+    "@kbn/cps",
+    "@kbn/core-chrome-browser-mocks",
+    "@kbn/app-menu",
+    "@kbn/ui-callout",
+    "@kbn/core-application-browser"
   ]
 }
