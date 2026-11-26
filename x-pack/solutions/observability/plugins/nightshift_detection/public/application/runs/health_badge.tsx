@@ -26,32 +26,22 @@ interface HealthBadgeProps {
 
 /** The engine's health in the space, with the reasons it is not healthy on hover. */
 export function HealthBadge({ health, error }: HealthBadgeProps) {
-  if (error !== undefined) {
-    return (
-      <EuiToolTip content={`Could not read the health: ${error}`}>
-        <EuiBadge
-          tabIndex={0}
-          color="hollow"
-          data-test-subj="nightshiftDetectionInspectorHealthBadge"
-        >
-          Engine: health unknown
-        </EuiBadge>
-      </EuiToolTip>
-    );
-  }
-  if (health === undefined) {
+  if (error === undefined && health === undefined) {
     return null;
   }
 
-  const { status, reasons } = health;
+  const { color, label, tooltip } =
+    error !== undefined || health === undefined
+      ? { color: 'hollow', label: 'health unknown', tooltip: `Could not read the health: ${error}` }
+      : {
+          color: STATUS_COLOR[health.status],
+          label: health.status.replace(/_/g, ' '),
+          tooltip: health.reasons.join(' ') || 'Every strategy is keeping up.',
+        };
   return (
-    <EuiToolTip content={reasons.length > 0 ? reasons.join(' ') : 'Every strategy is keeping up.'}>
-      <EuiBadge
-        tabIndex={0}
-        color={STATUS_COLOR[status]}
-        data-test-subj="nightshiftDetectionInspectorHealthBadge"
-      >
-        Engine: {status.replace(/_/g, ' ')}
+    <EuiToolTip content={tooltip}>
+      <EuiBadge tabIndex={0} color={color} data-test-subj="nightshiftDetectionInspectorHealthBadge">
+        Engine: {label}
       </EuiBadge>
     </EuiToolTip>
   );

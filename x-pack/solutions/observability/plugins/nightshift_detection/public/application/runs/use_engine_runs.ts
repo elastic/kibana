@@ -10,26 +10,22 @@ import type { HttpStart } from '@kbn/core/public';
 import { DETECTION_ENGINE_API_PATH } from '../../../common/constants';
 import type { EngineHealth } from '../../../common/health';
 import type { RunSummary, RunsResponse } from '../../../common/run_summary';
+import { toMessage } from './to_message';
 
 /** How often the runs and the health are read again while live. */
 export const RUNS_REFRESH_MS = 20_000;
-/** Newest runs the list shows. */
-const MAX_RUNS = 50;
 
 export interface EngineRuns {
   runs: RunSummary[];
   health?: EngineHealth;
   /** Why the runs could not be read; the list keeps the last runs read. */
   error?: string;
-  /** Why the health could not be read; read apart from the runs, which need another privilege. */
+  /** Why the latest health read failed; read apart from the runs, which need another privilege. */
   healthError?: string;
   isLoading: boolean;
   /** Reads again now. */
   refresh: () => void;
 }
-
-const toMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 /**
  * The space's newest runs and the engine's health, read again {@link RUNS_REFRESH_MS} after each
@@ -52,7 +48,6 @@ export function useEngineRuns({ http, isLive }: { http: HttpStart; isLive: boole
     setIsLoading(true);
     Promise.allSettled([
       http.get<RunsResponse>(`${DETECTION_ENGINE_API_PATH}/_debug/runs`, {
-        query: { size: MAX_RUNS },
         signal: controller.signal,
       }),
       http.get<EngineHealth>(`${DETECTION_ENGINE_API_PATH}/health`, { signal: controller.signal }),

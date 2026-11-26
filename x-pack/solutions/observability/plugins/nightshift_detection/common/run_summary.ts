@@ -52,9 +52,6 @@ export interface RunSummary {
   cost?: { usd: number };
 }
 
-/** The largest page `GET /internal/nightshift/detection/_debug/runs` returns. */
-export const MAX_RUNS_PAGE_SIZE = 200;
-
 /** Response of `GET /internal/nightshift/detection/_debug/runs`, newest first. */
 export interface RunsResponse {
   runs: RunSummary[];

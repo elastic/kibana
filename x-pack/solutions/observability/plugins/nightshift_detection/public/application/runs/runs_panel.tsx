@@ -101,7 +101,7 @@ function RunDetails({ http, run }: { http: HttpStart; run: RunSummary }) {
       <EuiSpacer size="s" />
       <EuiText size="xs">
         <strong>Activity</strong>
-        {isTruncated && ` (only the newest ${MAX_ACTIVITY_PAGE_SIZE} entries)`}
+        {isTruncated && ` (the newest ${MAX_ACTIVITY_PAGE_SIZE}; older entries may be missing)`}
       </EuiText>
       {error !== undefined && (
         <KbnDangerCallout size="s" title="Could not read the run's activity" text={error} />
@@ -172,13 +172,14 @@ export function RunsPanel({ http, engineRuns }: RunsPanelProps) {
       width: '40px',
       isExpander: true,
       render: ({ run_id: runId }: RunSummary) => {
-        const label = expandedRunIds.has(runId) ? 'Hide the run' : 'Show the run';
+        const isExpanded = expandedRunIds.has(runId);
+        const label = isExpanded ? 'Hide the run' : 'Show the run';
         return (
           <EuiToolTip content={label} disableScreenReaderOutput>
             <EuiButtonIcon
               data-test-subj="nightshiftDetectionInspectorRunToggle"
               aria-label={label}
-              iconType={expandedRunIds.has(runId) ? 'chevronSingleDown' : 'chevronSingleRight'}
+              iconType={isExpanded ? 'chevronSingleDown' : 'chevronSingleRight'}
               onClick={() => toggleExpanded(runId)}
             />
           </EuiToolTip>

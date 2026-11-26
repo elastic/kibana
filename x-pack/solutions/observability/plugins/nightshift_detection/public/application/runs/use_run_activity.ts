@@ -10,11 +10,12 @@ import type { HttpStart } from '@kbn/core/public';
 import type { ActivityEntry, ActivityResponse } from '../../../common/activity';
 import { MAX_ACTIVITY_PAGE_SIZE } from '../../../common/activity';
 import { DETECTION_ENGINE_API_PATH } from '../../../common/constants';
+import { toMessage } from './to_message';
 
 export interface RunActivity {
   /** Oldest first, the order the run recorded them in. */
   entries: ActivityEntry[];
-  /** The run recorded more than one page, so only its newest entries are shown. */
+  /** The read filled a whole page, so older entries may be missing. */
   isTruncated: boolean;
   error?: string;
   isLoading: boolean;
@@ -22,10 +23,8 @@ export interface RunActivity {
 
 /** One run's activity entries, read once: the newest page of them. */
 export function useRunActivity({ http, runId }: { http: HttpStart; runId: string }): RunActivity {
-  const [entries, setEntries] = useState<ActivityEntry[]>([]);
-  const [isTruncated, setIsTruncated] = useState(false);
+  const [page, setPage] = useState<{ entries: ActivityEntry[]; isTruncated: boolean }>();
   const [error, setError] = useState<string>();
-  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,24 +34,27 @@ export function useRunActivity({ http, runId }: { http: HttpStart; runId: string
         query: { run_id: runId, size: MAX_ACTIVITY_PAGE_SIZE },
         signal: controller.signal,
       })
-      .then((response) => {
-        // Ordered by the recorder's sequence, not by timestamps, which can tie or step back.
-        setEntries([...response.entries].sort((left, right) => left.sequence - right.sequence));
-        setIsTruncated(response.search_after !== undefined);
-      })
-      .catch((readError: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(readError instanceof Error ? readError.message : String(readError));
+      .then(
+        ({ entries, search_after: searchAfter }) =>
+          setPage({
+            // Ordered by the recorder's sequence, not by timestamps, which can tie or step back.
+            entries: [...entries].sort((left, right) => left.sequence - right.sequence),
+            isTruncated: searchAfter !== undefined,
+          }),
+        (readError: unknown) => {
+          if (!controller.signal.aborted) {
+            setError(toMessage(readError));
+          }
         }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsLoading(false);
-        }
-      });
+      );
 
     return () => controller.abort();
   }, [http, runId]);
 
-  return { entries, isTruncated, error, isLoading };
+  return {
+    entries: page?.entries ?? [],
+    isTruncated: page?.isTruncated ?? false,
+    error,
+    isLoading: page === undefined && error === undefined,
+  };
 }
