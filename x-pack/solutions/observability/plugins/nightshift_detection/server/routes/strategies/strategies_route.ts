@@ -1,0 +1,85 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { v4 as uuidv4 } from 'uuid';
+import { inject, injectable } from 'inversify';
+import type { IKibanaResponse, KibanaRequest } from '@kbn/core/server';
+import type { RouteSecurity } from '@kbn/core-http-server';
+import { Request } from '@kbn/core-di-server';
+import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
+import { DETECTION_ENGINE_API_PATH } from '../../../common/constants';
+import { AccountScope } from '../../lib/engine/account_scope';
+import { EngineHealthService } from '../../lib/health/engine_health_service';
+import { ManagedRuleReader, type ManagedRule } from '../../lib/rules/managed_rule_reader';
+import { DetectionAccountService } from '../../lib/service_account/detection_account';
+import { StrategyCatalog } from '../../lib/strategies/strategy_catalog';
+import { BaseEngineRoute } from '../base_engine_route';
+import { EngineRouteContext } from '../engine_route_context';
+import { toStrategiesResponse } from './to_strategies_response';
+
+/**
+ * The registered strategies with their rules and health in the current space. A user who can read
+ * Nightshift reads it: the rules are read as the space's detection service account, so the user needs
+ * no Alerting privilege, and the health as kibana_system.
+ */
+@injectable()
+export class StrategiesRoute extends BaseEngineRoute {
+  static method = 'get' as const;
+  static path = `${DETECTION_ENGINE_API_PATH}/strategies`;
+  static security: RouteSecurity = {
+    authz: { requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read] },
+  };
+  static options = {
+    access: 'internal' as const,
+    summary: 'List the detection strategies with their rules and health in this space',
+    description:
+      'Returns every registered strategy with its description, cadence, the alerting rules it owns and its health. In a space that is not set up the strategies are listed with rules null and rules_unavailable_reason not_set_up.',
+  };
+  static validate = false as const;
+
+  constructor(
+    @inject(EngineRouteContext) ctx: EngineRouteContext,
+    @inject(Request) request: KibanaRequest,
+    @inject(StrategyCatalog) private readonly catalog: StrategyCatalog,
+    @inject(EngineHealthService) private readonly health: EngineHealthService,
+    @inject(DetectionAccountService) private readonly account: DetectionAccountService,
+    @inject(AccountScope) private readonly accountScope: AccountScope
+  ) {
+    super(ctx, request);
+  }
+
+  protected async execute(): Promise<IKibanaResponse> {
+    const spaceId = this.getSpaceId();
+    const health = await this.health.getHealth({ spaceId, now: Date.now() });
+    // Health already looked the account up: a space without one has no rules to read.
+    const rules = health.status === 'not_set_up' ? null : await this.readRules(spaceId);
+
+    return this.ctx.response.ok({
+      body: toStrategiesResponse({
+        descriptors: this.catalog.list().map(({ descriptor }) => descriptor),
+        health: health.strategies,
+        rules,
+      }),
+    });
+  }
+
+  /** The space's managed rules, read as its detection service account. */
+  private readRules(spaceId: string): Promise<ManagedRule[]> {
+    return this.account.asDetectionEngineAccount({
+      request: this.request,
+      spaceId,
+      fn: (accountRequest) =>
+        this.accountScope.run({
+          accountRequest,
+          spaceId,
+          // Nothing here records activity; the scope still wants a run id for its log.
+          runId: uuidv4(),
+          fn: async (scope) => scope.get(ManagedRuleReader).listManaged(),
+        }),
+    });
+  }
+}

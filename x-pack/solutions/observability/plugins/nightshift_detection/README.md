@@ -95,6 +95,12 @@ delay), failures in a row, last error and signals in the last hour. The space re
 strategy lags more than three cadences or failed three runs in a row, `stalled` when no run ended in
 the last 5 minutes, and `not_set_up` without a service account; `reasons` says why in words.
 
+`GET /internal/nightshift/detection/strategies` (`read_nightshift`) lists every registered strategy
+with its description, cadence and settle delay, the alerting rules it owns (read as the space's
+detection service account, so the reader needs no Alerting privilege) and its health, including what
+its last run noted. In a space that is not set up, every strategy has `rules: null` and the response
+says `rules_unavailable_reason: 'not_set_up'`.
+
 ## Running it locally
 
 Add to `config/kibana.dev.yml`:

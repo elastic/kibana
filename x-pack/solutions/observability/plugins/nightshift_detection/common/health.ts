@@ -33,6 +33,8 @@ export interface StrategyHealth {
   /** The newest error within the last hour. */
   last_error: string | null;
   signals_last_hour: number;
+  /** What the strategy's last run within the hour noted, such as a source it could not read. */
+  last_run_notes: string[];
 }
 
 /** Response of `GET /internal/nightshift/detection/health`. */

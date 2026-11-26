@@ -84,6 +84,7 @@ describe('computeHealth', () => {
           consecutive_failures: 0,
           last_error: null,
           signals_last_hour: 2,
+          last_run_notes: [],
         },
       ],
     });
