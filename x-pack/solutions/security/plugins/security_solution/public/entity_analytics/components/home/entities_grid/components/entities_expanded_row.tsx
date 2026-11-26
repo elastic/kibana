@@ -42,6 +42,7 @@ import {
   getNumber,
 } from '../common';
 import type { TimeRange } from '../../queries/time_range';
+import { useAllEntitiesOptions } from '../../../../prototype/all_entities_options';
 import type { Row } from '../common';
 
 const MAX_GROUP_RECORDS = 100;
@@ -170,6 +171,20 @@ const treeConnectorCss = css`
   flex-shrink: 0;
 `;
 
+/**
+ * EA vision prototype: v.1 draws a group's records in the facelift prototype's colours, on the
+ * subdued background and joined by lines in the plain border colour.
+ */
+const useGroupRecordColors = (euiTheme: EuiThemeComputed) => {
+  const { faceliftGroupRecordColors } = useAllEntitiesOptions();
+  return faceliftGroupRecordColors
+    ? {
+        background: euiTheme.colors.backgroundBaseSubdued,
+        connector: euiTheme.colors.borderBasePlain,
+      }
+    : { background: euiTheme.colors.body, connector: euiTheme.border.color };
+};
+
 const ExpandedEntityRow: React.FC<ExpandedEntityRowProps> = ({
   child,
   isLast,
@@ -183,9 +198,10 @@ const ExpandedEntityRow: React.FC<ExpandedEntityRowProps> = ({
   handlers,
 }) => {
   const paddingBlock = getCellPaddingBlock(euiTheme, cellPadding);
+  const colors = useGroupRecordColors(euiTheme);
   const rowCss = css`
     height: ${ROW_HEIGHT_PX[cellPadding]}px;
-    background: ${euiTheme.colors.body};
+    background: ${colors.background};
   `;
   const valueCellPaddingCss = css`
     padding: ${paddingBlock};
@@ -216,7 +232,7 @@ const ExpandedEntityRow: React.FC<ExpandedEntityRowProps> = ({
             return (
               <div key={col.id} role="gridcell" css={columnCellCss} style={{ width: w }}>
                 <div css={nameCellCss}>
-                  <ExpandedEntityTreeConnector isLast={isLast} euiTheme={euiTheme} />
+                  <ExpandedEntityTreeConnector isLast={isLast} color={colors.connector} />
                   <div
                     title={typeof value === 'string' ? value : undefined}
                     css={[nameContentCss, nameContentPaddingCss]}
@@ -255,10 +271,10 @@ const ExpandedEntityRow: React.FC<ExpandedEntityRowProps> = ({
 
 interface ChildTreeConnectorProps {
   isLast: boolean;
-  euiTheme: EuiThemeComputed;
+  color: string;
 }
 
-const ExpandedEntityTreeConnector: React.FC<ChildTreeConnectorProps> = ({ isLast, euiTheme }) => (
+const ExpandedEntityTreeConnector: React.FC<ChildTreeConnectorProps> = ({ isLast, color }) => (
   <div css={treeConnectorCss}>
     <div
       css={css`
@@ -267,7 +283,7 @@ const ExpandedEntityTreeConnector: React.FC<ChildTreeConnectorProps> = ({ isLast
         top: 0;
         bottom: ${isLast ? '50%' : '0'};
         width: 1px;
-        background: ${euiTheme.border.color};
+        background: ${color};
       `}
     />
     <div
@@ -277,7 +293,7 @@ const ExpandedEntityTreeConnector: React.FC<ChildTreeConnectorProps> = ({ isLast
         top: 50%;
         right: 0;
         height: 1px;
-        background: ${euiTheme.border.color};
+        background: ${color};
       `}
     />
   </div>
@@ -323,6 +339,7 @@ export const ExpandedEntityGroup: React.FC<ExpandedEntityGroupProps> = ({
     [columns]
   );
   const { euiTheme, cellPadding } = rowProps;
+  const colors = useGroupRecordColors(euiTheme);
   const rowHeight = ROW_HEIGHT_PX[cellPadding];
   // Only the records in view render: rendering all 100 blocked the page on every update.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
@@ -340,7 +357,7 @@ export const ExpandedEntityGroup: React.FC<ExpandedEntityGroupProps> = ({
           ${groupRecordsCss}
           max-block-size: ${rowHeight * MAX_VISIBLE_GROUP_RECORDS}px;
           /* A record not rendered yet shows as an empty record, not as the page behind it. */
-          background: ${euiTheme.colors.body};
+          background: ${colors.background};
         `}
       >
         <div style={{ blockSize: virtualizer.getTotalSize(), position: 'relative' }}>
@@ -369,7 +386,7 @@ export const ExpandedEntityGroup: React.FC<ExpandedEntityGroupProps> = ({
         <div
           role="row"
           css={css`
-            background: ${euiTheme.colors.body};
+            background: ${colors.background};
             padding: ${getCellPaddingBlock(euiTheme, cellPadding)} ${euiTheme.size.xl};
           `}
         >

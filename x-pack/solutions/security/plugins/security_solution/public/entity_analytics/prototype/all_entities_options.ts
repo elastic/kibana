@@ -13,11 +13,20 @@ export interface AllEntitiesPrototypeOptions {
   kibanaDatePicker: boolean;
   /** "vs. previous period" under the tiles' counts instead of "vs. previous 7d". */
   genericComparisonLabel: boolean;
+  /** The table's pin of a pinned entity in the text colour, as pinned fields in the alert flyout. */
+  neutralPinnedIcon: boolean;
+  /**
+   * The records of an expanded resolved entity as the EA facelift prototype draws them: on the
+   * subdued background, joined by lines in the plain border colour.
+   */
+  faceliftGroupRecordColors: boolean;
 }
 
 const DEFAULT_OPTIONS: AllEntitiesPrototypeOptions = {
   kibanaDatePicker: false,
   genericComparisonLabel: false,
+  neutralPinnedIcon: false,
+  faceliftGroupRecordColors: false,
 };
 
 const AllEntitiesOptionsContext = createContext<AllEntitiesPrototypeOptions>(DEFAULT_OPTIONS);

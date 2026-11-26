@@ -15,11 +15,14 @@ import {
 const OPTIONS: AllEntitiesPrototypeOptions = {
   kibanaDatePicker: true,
   genericComparisonLabel: true,
+  neutralPinnedIcon: true,
+  faceliftGroupRecordColors: true,
 };
 
 /**
- * v.1 All entities: the v.0 page with the standard Kibana date picker in the search bar and
- * "vs. previous period" on the tiles.
+ * v.1 All entities: the v.0 page with the standard Kibana date picker in the search bar,
+ * "vs. previous period" on the tiles, and in the table a text-coloured pin for pinned entities and
+ * the facelift colours for the records of an expanded resolved entity.
  */
 export const EntityAnalyticsAllEntitiesPageV1: React.FC = () => (
   <AllEntitiesOptionsProvider value={OPTIONS}>

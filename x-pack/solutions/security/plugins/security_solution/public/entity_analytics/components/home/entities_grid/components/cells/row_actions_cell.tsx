@@ -17,6 +17,7 @@ import {
   EuiPopover,
   EuiToolTip,
 } from '@elastic/eui';
+import { useAllEntitiesOptions } from '../../../../../prototype/all_entities_options';
 import type { Row } from '../../common';
 
 /** Takes its color from the button, so it follows the theme without reading it per row. */
@@ -89,6 +90,7 @@ export const RowActionsCell: React.FC<RowActionsCellProps> = ({
   isPinned = false,
 }) => {
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
+  const { neutralPinnedIcon } = useAllEntitiesOptions();
   const moreActionsButton = (
     <EuiToolTip content={i18nStrings.moreActions} disableScreenReaderOutput>
       <EuiButtonIcon
@@ -114,7 +116,7 @@ export const RowActionsCell: React.FC<RowActionsCellProps> = ({
               iconType={isPinned ? 'pinFilled' : 'pin'}
               aria-label={pinLabel}
               aria-pressed={isPinned}
-              color={isPinned ? 'primary' : 'text'}
+              color={isPinned && !neutralPinnedIcon ? 'primary' : 'text'}
               size="xs"
               onClick={onTogglePin}
             />
