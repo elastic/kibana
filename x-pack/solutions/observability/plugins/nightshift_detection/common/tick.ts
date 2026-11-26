@@ -29,7 +29,7 @@ export interface StrategyRunResult {
   to: number;
   /** Signals written. */
   signals: number;
-  /** Signals written whose status is `breached`. */
+  /** Breached signals of a window stored in full; 0 when some signals could not be stored. */
   breached: number;
   /**
    * Minutes before `from` the strategy never read: it was too far behind, or the tick skipped the

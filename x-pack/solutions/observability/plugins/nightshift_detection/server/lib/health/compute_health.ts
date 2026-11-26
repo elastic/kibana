@@ -44,8 +44,14 @@ const getStrategyHealth = ({
   processedUntil: number | undefined;
   now: number;
 }): StrategyHealth => {
-  const runs = summaries.flatMap(({ started_at: startedAt, strategies }) =>
-    strategies.filter((run) => run.id === id).map((run) => ({ ...run, startedAt }))
+  // A run that threw before it finished counts as a failed run of every strategy: none could run.
+  const runs: Array<{ startedAt: string; signals: number; error?: string }> = summaries.flatMap(
+    ({ started_at: startedAt, error, strategies }) =>
+      error !== undefined
+        ? [{ startedAt, error, signals: 0 }]
+        : strategies
+            .filter((run) => run.id === id)
+            .map(({ signals, error: failure }) => ({ startedAt, signals, error: failure }))
   );
   const firstSuccess = runs.findIndex(({ error }) => error === undefined);
 
@@ -56,7 +62,11 @@ const getStrategyHealth = ({
     lag_minutes:
       processedUntil === undefined
         ? null
-        : Math.max(0, Math.round((now - processedUntil) / ONE_MINUTE_MS - settleMinutes)),
+        : // A tenth of a minute, so the degraded boundary is off by 3 seconds at most.
+          Math.max(
+            0,
+            Math.round(((now - processedUntil) / ONE_MINUTE_MS - settleMinutes) * 10) / 10
+          ),
     consecutive_failures: firstSuccess === -1 ? runs.length : firstSuccess,
     last_error: runs.find(({ error }) => error !== undefined)?.error ?? null,
     signals_last_hour: runs.reduce((sum, { signals }) => sum + signals, 0),
@@ -116,17 +126,17 @@ export const computeHealth = ({
   isSetUp,
   isPaused,
 }: HealthInputs): ComputedHealth => {
-  const strategies = descriptors.map((descriptor) =>
-    getStrategyHealth({
+  const evaluated = descriptors.map((descriptor) => ({
+    cadenceMinutes: descriptor.cadence_minutes,
+    health: getStrategyHealth({
       descriptor,
       summaries,
       processedUntil: processedUntil.get(descriptor.id),
       now,
-    })
-  );
-  const degradedReasons = strategies.flatMap((health, index) =>
-    getDegradedReasons({ health, cadenceMinutes: descriptors[index].cadence_minutes })
-  );
+    }),
+  }));
+  const strategies = evaluated.map(({ health }) => health);
+  const degradedReasons = evaluated.flatMap(getDegradedReasons);
   const [latest] = summaries;
   const isStalled =
     latest === undefined || now - Date.parse(latest['@timestamp']) > STALLED_AFTER_MS;
@@ -148,7 +158,8 @@ export const computeHealth = ({
       ...(status === 'stalled' ? [stalledReason] : []),
       ...(status === 'stalled' || status === 'degraded' ? degradedReasons : []),
     ],
-    last_run_at: latest?.started_at ?? null,
+    // A busy run did nothing, so it is not the space's last run.
+    last_run_at: summaries.find((summary) => summary.status !== 'busy')?.started_at ?? null,
     events_opened_last_hour: summaries.reduce((sum, { events }) => sum + (events?.opened ?? 0), 0),
     strategies,
   };

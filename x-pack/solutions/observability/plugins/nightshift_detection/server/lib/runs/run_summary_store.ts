@@ -57,7 +57,8 @@ export class RunSummaryStore {
       // Not refreshed: health tolerates a summary that shows up a second late.
       const { errors, items } = await client.create({ documents: [summary], refresh: false });
       if (errors) {
-        throw new Error(items[0]?.create?.error?.reason ?? 'the write was refused');
+        const [{ create }] = items;
+        throw new Error(create?.error?.reason ?? 'the write was refused');
       }
     } catch (error) {
       this.logger.warn(
@@ -107,10 +108,13 @@ export class RunSummaryStore {
       sort: [{ '@timestamp': 'desc' }],
     });
 
+    // No aggregations when the stream does not exist yet.
+    const { judge_calls: judgeCalls, cost_usd: costUsd } = aggregations?.today ?? {};
+
     return {
       lastHour: hits.hits.flatMap(({ _source: source }) => (source ? [source] : [])),
-      judgeCallsToday: aggregations?.today.judge_calls.value ?? 0,
-      costTodayUsd: aggregations?.today.cost_usd.value ?? 0,
+      judgeCallsToday: judgeCalls?.value ?? 0,
+      costTodayUsd: costUsd?.value ?? 0,
     };
   }
 }

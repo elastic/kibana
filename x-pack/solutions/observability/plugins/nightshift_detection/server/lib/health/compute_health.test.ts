@@ -104,6 +104,8 @@ describe('computeHealth', () => {
           createSummary({ minutesAgo: 6, strategy: { error: 'ES|QL timed out' } }),
           createSummary({ minutesAgo: 11, strategy: { error: 'source missing' } }),
           createSummary({ minutesAgo: 16 }),
+          // Before the success, so not part of the streak.
+          createSummary({ minutesAgo: 21, strategy: { error: 'older' } }),
         ],
       })
     );
@@ -112,6 +114,22 @@ describe('computeHealth', () => {
       status: 'degraded',
       reasons: ['Known failures failed its last 3 runs: ES|QL timed out'],
       strategies: [{ consecutive_failures: 3, last_error: 'ES|QL timed out' }],
+    });
+  });
+
+  it('counts a run that threw before any strategy ran as a failure of every strategy', () => {
+    const thrown = (minutesAgo: number): RunSummary => ({
+      ...createSummary({ minutesAgo }),
+      status: 'failed',
+      error: 'state unreadable',
+      strategies: [],
+    });
+
+    expect(
+      computeHealth(healthyInputs({ summaries: [thrown(1), thrown(2), thrown(3)] }))
+    ).toMatchObject({
+      status: 'degraded',
+      reasons: ['Known failures failed its last 3 runs: state unreadable'],
     });
   });
 

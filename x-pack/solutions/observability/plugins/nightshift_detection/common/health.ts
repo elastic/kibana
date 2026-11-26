@@ -19,11 +19,14 @@ export type EngineHealthStatus = 'paused' | 'not_set_up' | 'stalled' | 'degraded
 export interface StrategyHealth {
   id: string;
   name: string;
-  /** When the last run that had the strategy due started, within the last hour. */
+  /**
+   * When the last run that had the strategy due, or that failed before any strategy ran, started,
+   * within the last hour.
+   */
   last_run_at: string | null;
   /**
    * Minutes between now and the end of the last window the strategy covered, less its settle
-   * delay. `null` when it never covered one.
+   * delay, to a tenth. `null` when it never covered one.
    */
   lag_minutes: number | null;
   /** Failed runs in a row, newest first, within the last hour. */
@@ -38,7 +41,7 @@ export interface EngineHealth {
   status: EngineHealthStatus;
   /** Why the status is not `healthy`, in words for people. */
   reasons: string[];
-  /** When the last run of the space started, within the last hour. */
+  /** When the last run of the space that was not busy started, within the last hour. */
   last_run_at: string | null;
   /** Events opened in the last hour (#2083). */
   events_opened_last_hour: number;

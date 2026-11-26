@@ -14,15 +14,15 @@ export type SummarizedTickResult = Extract<TickResult, { status: 'completed' | '
 
 const getRunStatus = ({
   result,
-  aborted,
+  isAborted,
 }: {
   result: SummarizedTickResult | undefined;
-  aborted: boolean;
+  isAborted: boolean;
 }): RunStatus => {
   if (result?.status === 'busy') {
     return 'busy';
   }
-  if (aborted) {
+  if (isAborted) {
     return 'aborted';
   }
   if (result === undefined) {
@@ -47,7 +47,7 @@ export const createRunSummary = ({
   endedAt,
   result,
   error,
-  aborted,
+  isAborted,
 }: {
   runId: string;
   spaceId: string;
@@ -55,14 +55,14 @@ export const createRunSummary = ({
   endedAt: number;
   result?: SummarizedTickResult;
   error?: unknown;
-  aborted: boolean;
+  isAborted: boolean;
 }): RunSummary => ({
   '@timestamp': new Date(endedAt).toISOString(),
   run_id: runId,
   space_id: spaceId,
   started_at: new Date(startedAt).toISOString(),
   duration_ms: endedAt - startedAt,
-  status: getRunStatus({ result, aborted }),
+  status: getRunStatus({ result, isAborted }),
   ...(result === undefined ? { error: getErrorMessage(error) } : {}),
   // Field by field: the mapping is strict, so a field added to the tick result must not reach the
   // summary before it is mapped.

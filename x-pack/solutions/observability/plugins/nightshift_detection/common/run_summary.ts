@@ -24,7 +24,7 @@ export interface StrategyRunSummary {
   to: number;
   /** Signals stored. */
   signals: number;
-  /** Stored signals whose status is `breached`. */
+  /** Breached signals of a window stored in full; 0 when some signals could not be stored. */
   breached: number;
   skipped_minutes: number;
   notes: string[];

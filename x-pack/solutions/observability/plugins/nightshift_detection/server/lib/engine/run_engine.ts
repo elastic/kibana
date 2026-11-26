@@ -164,7 +164,7 @@ export class EngineRunner {
           endedAt: Date.now(),
           result,
           error,
-          aborted: abortSignal?.aborted === true,
+          isAborted: abortSignal?.aborted === true,
         })
       );
     }

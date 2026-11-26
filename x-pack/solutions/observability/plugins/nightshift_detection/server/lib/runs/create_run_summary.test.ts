@@ -28,7 +28,7 @@ const summarize = (strategies: StrategyRunResult[]) =>
     startedAt: STARTED_AT,
     endedAt: STARTED_AT + 1_500,
     result: { run_id: 'run-1', status: 'completed', strategies },
-    aborted: false,
+    isAborted: false,
   });
 
 describe('createRunSummary', () => {

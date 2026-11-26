@@ -107,7 +107,7 @@ describe('Activity log of a tick', () => {
     });
   });
 
-  it('stores a summary per tick that the strict mapping accepts', async () => {
+  it("stores a tick's summary, which the strict mapping accepts", async () => {
     const logger = await runTick('run-3');
     await esClient.indices.refresh({ index: runSummariesDataStream.name });
 

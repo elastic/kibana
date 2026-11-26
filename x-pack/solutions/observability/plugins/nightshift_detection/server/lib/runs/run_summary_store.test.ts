@@ -1,0 +1,42 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { createRunSummary } from './create_run_summary';
+import { RunSummaryStore } from './run_summary_store';
+
+const SUMMARY = createRunSummary({
+  runId: 'run-1',
+  spaceId: 'default',
+  startedAt: 0,
+  endedAt: 100,
+  result: { run_id: 'run-1', status: 'busy', strategies: [] },
+  isAborted: false,
+});
+
+describe('RunSummaryStore', () => {
+  describe('write', () => {
+    // Every tick takes this path on a cluster that lacks the kibana_system grant.
+    it('logs and drops the summary when the stream cannot be written, without throwing', async () => {
+      const logger = loggingSystemMock.createLogger();
+      const store = new RunSummaryStore(
+        {
+          initializeClient: async () => {
+            throw new Error('security_exception: unauthorized for user [kibana_system]');
+          },
+        },
+        elasticsearchServiceMock.createElasticsearchClient(),
+        logger
+      );
+
+      await expect(store.write(SUMMARY)).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Could not store the summary of run [run-1] in space [default]: security_exception: unauthorized for user [kibana_system]'
+      );
+    });
+  });
+});
