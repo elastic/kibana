@@ -145,7 +145,8 @@ const edge = (source: string, target: string, sourceKind: string, targetKind: st
  * - every entity node has the Graph's hover actions;
  * - alerts and attacks hang off one "Appears in" connector, their counts in their titles;
  * - the alerts expand into single alerts from hover actions on the Alerts card;
- * - "Investigate activity" on the spotlighted entity opens its flyout on the Activity tab.
+ * - "Investigate activity" on the spotlighted entity opens its flyout on the Activity tab;
+ * - pinning the spotlighted entity to the side menu is the last of its hover actions.
  */
 export const useLayoutV1: UseSpotlightLayout = (
   { entity, hero, connections, alerts, onSelect, onShowDetails },
@@ -199,13 +200,23 @@ export const useLayoutV1: UseSpotlightLayout = (
               initialTabId: ACTIVITY_TAB_ID,
             }),
         },
-        toolbarItems: entityToolbar({
-          nodeId: 'hero',
-          isDarkMode,
-          isSpotlighted: true,
-          onShowRelatedEvents: hero.onInvestigate,
-          onShowDetails: hero.onOpen,
-        }),
+        hidePinButton: true,
+        toolbarItems: [
+          ...entityToolbar({
+            nodeId: 'hero',
+            isDarkMode,
+            isSpotlighted: true,
+            onShowRelatedEvents: hero.onInvestigate,
+            onShowDetails: hero.onOpen,
+          }),
+          // Same icon and colour as the pin of an All entities row: filled when pinned, never blue.
+          {
+            iconType: hero.isPinned ? 'pinFilled' : 'pin',
+            label: hero.isPinned ? 'Unpin from side menu' : 'Pin to side menu',
+            onClick: hero.onTogglePin,
+            testSubject: 'eaSpotlightTogglePin',
+          },
+        ],
       },
     });
 

@@ -113,6 +113,8 @@ export interface HeroNodeData extends Record<string, unknown> {
   /** Replaces the filled "Investigate" (in Timeline) button. v.1 has "Investigate activity". */
   investigateButton?: { label: string; iconType: string; fill: boolean; onClick: () => void };
   onTogglePin: () => void;
+  /** v.1 has the pin among the node's hover actions instead of on the card. */
+  hidePinButton?: boolean;
   onToggleReviewed: () => void;
 }
 
@@ -157,6 +159,7 @@ export const HeroNode = memo(({ data }: NodeProps) => {
     onInvestigate,
     investigateButton,
     onTogglePin,
+    hidePinButton,
     onToggleReviewed,
   } = data as HeroNodeData;
   const { euiTheme } = useEuiTheme();
@@ -210,17 +213,19 @@ export const HeroNode = memo(({ data }: NodeProps) => {
             <EuiTextTruncate text={tag} />
           </EuiText>
         </EuiFlexItem>
-        <EuiToolTip content={isPinned ? 'Unpin from side menu' : 'Pin to side menu'}>
-          <EuiButtonIcon
-            className="eaSpotlightHero__pin"
-            css={{ opacity: isPinned ? 1 : 0 }}
-            iconType={isPinned ? 'pinFilled' : 'pin'}
-            color={isPinned ? 'primary' : 'text'}
-            aria-pressed={isPinned}
-            aria-label={isPinned ? 'Unpin from side menu' : 'Pin to side menu'}
-            onClick={onTogglePin}
-          />
-        </EuiToolTip>
+        {!hidePinButton && (
+          <EuiToolTip content={isPinned ? 'Unpin from side menu' : 'Pin to side menu'}>
+            <EuiButtonIcon
+              className="eaSpotlightHero__pin"
+              css={{ opacity: isPinned ? 1 : 0 }}
+              iconType={isPinned ? 'pinFilled' : 'pin'}
+              color={isPinned ? 'primary' : 'text'}
+              aria-pressed={isPinned}
+              aria-label={isPinned ? 'Unpin from side menu' : 'Pin to side menu'}
+              onClick={onTogglePin}
+            />
+          </EuiToolTip>
+        )}
       </EuiFlexGroup>
 
       {(isReviewed || reasons.length > 0) && (
