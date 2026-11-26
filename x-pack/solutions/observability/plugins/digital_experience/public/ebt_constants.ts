@@ -71,6 +71,18 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   TOGGLE_COMPARE: 'toggleCompare',
   /** The user moves to another page of a list. */
   CHANGE_PAGE: 'changePage',
+  /** The user opens the flyout to schedule a report. */
+  SCHEDULE_REPORT: 'scheduleReport',
+  /** The user opens the flyout to edit a scheduled report. */
+  EDIT_SCHEDULED_REPORT: 'editScheduledReport',
+  /** The user changes a field in the schedule report form. */
+  CONFIGURE_SCHEDULED_REPORT: 'configureScheduledReport',
+  /** The user submits the schedule report form. */
+  SAVE_SCHEDULED_REPORT: 'saveScheduledReport',
+  /** The user closes the schedule report form without saving. */
+  CANCEL_SCHEDULED_REPORT: 'cancelScheduledReport',
+  /** The user navigates to Stack Management Connectors to configure email delivery. */
+  OPEN_CONNECTORS: 'openConnectors',
 } as const;
 
 /*
@@ -156,6 +168,23 @@ export const ERRORS_EBT_ELEMENTS = {
 
 export const REPORTS_EBT_ELEMENTS = {
   SCORECARD_RETRY: 'reportsScorecardRetry',
+  SCORECARD_SCHEDULE: 'reportsScorecardSchedule',
+  SCHEDULED_REPORT_CREATE: 'reportsScheduledReportCreate',
+  SCHEDULED_REPORT_EDIT: 'reportsScheduledReportEdit',
+  SCHEDULED_REPORTS_RETRY: 'reportsScheduledReportsRetry',
+  SCHEDULED_REPORT_ENVIRONMENT: 'reportsScheduledReportEnvironment',
+  SCHEDULED_REPORT_LOOKBACK: 'reportsScheduledReportLookback',
+  SCHEDULED_REPORT_FREQUENCY: 'reportsScheduledReportFrequency',
+  SCHEDULED_REPORT_WEEKDAY: 'reportsScheduledReportWeekday',
+  SCHEDULED_REPORT_MONTHDAY: 'reportsScheduledReportMonthday',
+  SCHEDULED_REPORT_HOUR: 'reportsScheduledReportHour',
+  SCHEDULED_REPORT_MINUTE: 'reportsScheduledReportMinute',
+  SCHEDULED_REPORT_CONNECTOR: 'reportsScheduledReportConnector',
+  SCHEDULED_REPORT_CONNECTORS_RETRY: 'reportsScheduledReportConnectorsRetry',
+  SCHEDULED_REPORT_CONNECTORS_OPEN: 'reportsScheduledReportConnectorsOpen',
+  SCHEDULED_REPORT_CONNECTORS_REFRESH: 'reportsScheduledReportConnectorsRefresh',
+  SCHEDULED_REPORT_CANCEL: 'reportsScheduledReportCancel',
+  SCHEDULED_REPORT_SAVE: 'reportsScheduledReportSave',
 } as const;
 
 export const NETWORK_EBT_ELEMENTS = {
