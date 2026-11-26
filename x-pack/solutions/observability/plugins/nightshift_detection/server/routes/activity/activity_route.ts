@@ -24,8 +24,9 @@ const activityQuerySchema = schema.object({
   run_id: schema.maybe(schema.string({ minLength: 1, maxLength: 64 })),
   event_id: schema.maybe(schema.string({ minLength: 1, maxLength: 256 })),
   strategy: schema.maybe(schema.string({ minLength: 1, maxLength: 128 })),
-  from: schema.maybe(schema.number({ min: 0 })),
-  to: schema.maybe(schema.number({ min: 0 })),
+  // Bounded so ES always parses them as a date.
+  from: schema.maybe(schema.number({ min: 0, max: Number.MAX_SAFE_INTEGER })),
+  to: schema.maybe(schema.number({ min: 0, max: Number.MAX_SAFE_INTEGER })),
   size: schema.number({
     min: 1,
     max: MAX_ACTIVITY_PAGE_SIZE,

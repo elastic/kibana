@@ -32,6 +32,9 @@ const SORT: estypes.SortCombinations[] = [
   { run_id: 'desc' },
 ];
 
+/** The type of each sort value ES returns: `@timestamp` as epoch milliseconds, then `sequence`, then `run_id`. */
+const CURSOR_VALUE_TYPES = ['number', 'number', 'string'] as const;
+
 /** A cursor is the sort values of a page's last entry; anything else is the caller's mistake. */
 const parseCursor = (cursor: string): estypes.SortResults => {
   let values: unknown;
@@ -42,8 +45,8 @@ const parseCursor = (cursor: string): estypes.SortResults => {
   }
   if (
     !Array.isArray(values) ||
-    values.length !== SORT.length ||
-    !values.every((value) => typeof value === 'string' || typeof value === 'number')
+    values.length !== CURSOR_VALUE_TYPES.length ||
+    !values.every((value, index) => typeof value === CURSOR_VALUE_TYPES[index])
   ) {
     throw new EngineHttpError('search_after is not a cursor this route returned.', 400);
   }
