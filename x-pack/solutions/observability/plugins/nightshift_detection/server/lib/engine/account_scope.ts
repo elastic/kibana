@@ -25,7 +25,7 @@ import { DetectionEngineDataClient, KnowledgeIndicators, Sources } from './token
 const MAX_LISTED_SOURCES = 10_000;
 
 /** A container forked for one piece of work done as the space's detection service account. */
-export type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
+type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
 
 /**
  * Runs a tick or a rule reconciliation in its own scope: it forks the container, binds what is read

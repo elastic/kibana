@@ -59,6 +59,12 @@ interface ScheduleBudget {
   refusal?: { reason: string; runsPerMinute: number };
 }
 
+/** What an activity log entry says about a rule. */
+interface RuleLabel {
+  name: string;
+  tags: string[];
+}
+
 /** What a reconciliation did to a rule, as its activity log entry names it. */
 type RuleChange = 'created' | 'deleted' | 'enabled' | 'disabled' | 'skipped' | 'failed';
 
@@ -247,7 +253,7 @@ export class AlertingRuleReconciler {
   ) {}
 
   /** Name and tags of every rule the current reconciliation knows, for its activity log entries. */
-  private ruleLabels = new Map<string, { name: string; tags: string[] }>();
+  private ruleLabels = new Map<string, RuleLabel>();
 
   /**
    * Reconciles the space's managed rules:
@@ -296,16 +302,11 @@ export class AlertingRuleReconciler {
     const existing = await this.reader.listManaged();
     const desiredRules = desired.map((rule) => toDesiredRule({ spaceId, rule }));
     this.ruleLabels = new Map([
-      ...existing.map(({ id, name, tags }): [string, { name: string; tags: string[] }] => [
+      ...existing.map(({ id, name, tags }): [string, RuleLabel] => [id, { name, tags }]),
+      ...desiredRules.map(({ id, data: { metadata } }): [string, RuleLabel] => [
         id,
-        { name, tags },
+        { name: metadata.name, tags: metadata.tags ?? [] },
       ]),
-      ...desiredRules.map(
-        ({ id, data: { metadata } }): [string, { name: string; tags: string[] }] => [
-          id,
-          { name: metadata.name, tags: metadata.tags ?? [] },
-        ]
-      ),
     ]);
 
     // 2.

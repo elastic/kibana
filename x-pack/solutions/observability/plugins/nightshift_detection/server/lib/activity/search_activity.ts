@@ -34,19 +34,20 @@ const SORT: estypes.SortCombinations[] = [
 
 /** A cursor is the sort values of a page's last entry; anything else is the caller's mistake. */
 const parseCursor = (cursor: string): estypes.SortResults => {
+  let values: unknown;
   try {
-    const values: unknown = JSON.parse(cursor);
-    if (
-      Array.isArray(values) &&
-      values.length === SORT.length &&
-      values.every((value) => typeof value === 'string' || typeof value === 'number')
-    ) {
-      return values;
-    }
+    values = JSON.parse(cursor);
   } catch (error) {
-    // Reported below with the same message as a cursor of the wrong shape.
+    values = undefined;
   }
-  throw new EngineHttpError('search_after is not a cursor this route returned.', 400);
+  if (
+    !Array.isArray(values) ||
+    values.length !== SORT.length ||
+    !values.every((value) => typeof value === 'string' || typeof value === 'number')
+  ) {
+    throw new EngineHttpError('search_after is not a cursor this route returned.', 400);
+  }
+  return values;
 };
 
 /**
