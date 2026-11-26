@@ -46,7 +46,7 @@ export interface GetExecutionsIoByIdsOptions {
   sourceIncludes?: string[];
 }
 
-/** Public IO client. Both storage bundles and the deferred wrapper implement this. */
+/** Client for execution IO documents. */
 export interface ExecutionsIoClient {
   getByIds(
     ids: string[],

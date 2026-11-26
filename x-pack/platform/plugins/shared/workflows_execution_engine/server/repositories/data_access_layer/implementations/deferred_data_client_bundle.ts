@@ -7,12 +7,25 @@
 
 import { withSpan } from '@kbn/apm-utils';
 import type { CoreSetup, CoreStart, Logger } from '@kbn/core/server';
-import { DataStreamDataClientBundle } from './data_stream/data_stream_data_client_bundle';
+import type { EsWorkflowExecution, EsWorkflowStepExecution } from '@kbn/workflows';
+import {
+  STEP_EXECUTIONS_DATA_STREAM_DEFINITION,
+  WORKFLOW_EXECUTIONS_DATA_STREAM_DEFINITION,
+} from './data_stream/data_stream_definitions';
+import { DataStreamEntityDataClient } from './data_stream/data_stream_entity_data_client';
+import { ExecutionIoDataClientBundle } from './executions_io/execution_io_data_client_bundle';
 import type { ExecutionsIoClient } from './executions_io/executions_io_data_client';
-import { PlainIndexDataClientBundle } from './plain_index/plain_index_data_client_bundle';
+import { PlainIndexEntityDataClient } from './plain_index/plain_index_entity_data_client';
+import {
+  WORKFLOWS_EXECUTIONS_INDEX,
+  WORKFLOWS_STEP_EXECUTIONS_INDEX,
+} from '../constants/execution_indexes';
+import { WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS } from '../mappings/step_executions_mappings';
+import { WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS } from '../mappings/workflow_executions_mappings';
 import type {
   DataClient,
   DataClientBundle,
+  EntityDataClient,
   ExecutionStorageSource,
   StepExecutionsDataClient,
   WorkflowExecutionsDataClient,
@@ -24,8 +37,15 @@ export interface DeferredDataClientBundleDeps {
   logger: Logger;
 }
 
+interface StoragePair {
+  workflow: EntityDataClient<WorkflowExecutionsDataClient>;
+  step: EntityDataClient<StepExecutionsDataClient>;
+}
+
 export class DeferredDataClientBundle implements DataClientBundle {
-  private dataClientBundle: DataClientBundle;
+  private workflow: EntityDataClient<WorkflowExecutionsDataClient>;
+  private step: EntityDataClient<StepExecutionsDataClient>;
+  private readonly io: EntityDataClient<ExecutionsIoClient>;
   private source: ExecutionStorageSource;
   private generation = 0;
   private switchChain: Promise<void> = Promise.resolve();
@@ -33,7 +53,7 @@ export class DeferredDataClientBundle implements DataClientBundle {
   private setupPromise: Promise<void> | undefined;
   private coreStart: CoreStart | undefined;
   private stopped = false;
-  private pendingBundle: DataClientBundle | undefined;
+  private pending: StoragePair | undefined;
   /** Resolves for the backend that is active. An aborted startup init does not reject it. */
   private ready: Promise<void>;
   private markReady!: () => void;
@@ -42,18 +62,24 @@ export class DeferredDataClientBundle implements DataClientBundle {
 
   constructor(private readonly deps: DeferredDataClientBundleDeps) {
     this.source = deps.source;
-    this.dataClientBundle = this.createDataClientBundle(deps.source);
+    this.io = new ExecutionIoDataClientBundle(deps);
+    const active = this.createStoragePair(deps.source);
+    this.workflow = active.workflow;
+    this.step = active.step;
     this.ready = this.createReady();
   }
 
-  /** Registers both backends once. Later switches only start the selected one. */
+  /** Registers every storage entity and the single IO client. Later switches only start the selected storage. */
   initSetup(coreSetup: CoreSetup): Promise<void> {
     if (!this.setupPromise) {
-      const plain = new PlainIndexDataClientBundle(this.deps);
-      const dataStream = new DataStreamDataClientBundle(this.deps);
+      const plain = this.createStoragePair('plain_index');
+      const dataStream = this.createStoragePair('data_stream');
       this.setupPromise = Promise.all([
-        plain.initSetup(coreSetup),
-        dataStream.initSetup(coreSetup),
+        plain.workflow.initSetup(coreSetup),
+        plain.step.initSetup(coreSetup),
+        dataStream.workflow.initSetup(coreSetup),
+        dataStream.step.initSetup(coreSetup),
+        this.io.initSetup(coreSetup),
       ]).then(() => undefined);
     }
     return this.setupPromise;
@@ -70,18 +96,25 @@ export class DeferredDataClientBundle implements DataClientBundle {
       return this.initialStart;
     }
 
-    const bundle = this.dataClientBundle;
+    const workflow = this.workflow;
+    const step = this.step;
     const setupPromise = this.setupPromise;
-    const run = setupPromise.then(() => bundle.initStart(coreStart));
+    const run = setupPromise.then(() =>
+      Promise.all([
+        workflow.initStart(coreStart),
+        step.initStart(coreStart),
+        this.io.initStart(coreStart),
+      ]).then(() => undefined)
+    );
     this.initialStart = run;
     void run.then(
       () => {
-        if (this.dataClientBundle === bundle) {
+        if (this.workflow === workflow) {
           this.markReady();
         }
       },
       (error: unknown) => {
-        if (this.dataClientBundle === bundle && !this.stopped) {
+        if (this.workflow === workflow && !this.stopped) {
           this.failReady(error);
         }
       }
@@ -89,26 +122,26 @@ export class DeferredDataClientBundle implements DataClientBundle {
     return run;
   }
 
-  /** Stops the active backend and cancels a switch that is still initializing. */
+  /** Stops the active storage pair, a switch that is still initializing, and the IO client. */
   stop(): Promise<void> {
     this.stopped = true;
     this.failReady(new Error('Workflow execution storage has stopped'));
-    const pending = this.pendingBundle?.stop() ?? Promise.resolve();
-    const current = this.dataClientBundle.stop();
-    return Promise.all([pending, current]).then(() => undefined);
+    const pending = this.stopPair(this.pending);
+    const current = this.stopPair({ workflow: this.workflow, step: this.step });
+    return Promise.all([pending, current, this.io.stop()]).then(() => undefined);
   }
 
-  /** Points deferred clients at `source`, initializing that backend when setup or start has already run. */
+  /** Points deferred workflow and step clients at `source`. The IO client stays. */
   switchSource(source: ExecutionStorageSource): Promise<void> {
     return this.enqueue(() => this.applySource(source));
   }
 
   createWorkflowDataClient(): WorkflowExecutionsDataClient {
-    return this.deferClient(() => this.dataClientBundle.createWorkflowDataClient());
+    return this.deferClient(() => this.workflow.createClient());
   }
 
   createStepDataClient(): StepExecutionsDataClient {
-    return this.deferClient(() => this.dataClientBundle.createStepDataClient());
+    return this.deferClient(() => this.step.createClient());
   }
 
   createIoDataClient(): ExecutionsIoClient {
@@ -117,28 +150,21 @@ export class DeferredDataClientBundle implements DataClientBundle {
     }
 
     let resolved: ExecutionsIoClient | undefined;
-    let resolvedGeneration = -1;
-    const get = (): Promise<{ client: ExecutionsIoClient; source: ExecutionStorageSource }> =>
+    const get = (): Promise<ExecutionsIoClient> =>
       this.ready.then(() => {
         if (this.stopped) {
           throw new Error('Workflow execution storage has stopped');
         }
-        const source = this.source;
-        const client =
-          resolved !== undefined && resolvedGeneration === this.generation
-            ? resolved
-            : this.dataClientBundle.createIoDataClient();
-        resolved = client;
-        resolvedGeneration = this.generation;
-        return { client, source };
+        if (resolved === undefined) {
+          resolved = this.io.createClient();
+        }
+        return resolved;
       });
     const call = <T>(
       method: string,
       operation: (client: ExecutionsIoClient) => Promise<T>
     ): Promise<T> =>
-      get().then(({ client, source }) =>
-        withSpan(`DataClientBundle(${source}).${method}`, () => operation(client))
-      );
+      get().then((client) => withSpan(`ExecutionsIo.${method}`, () => operation(client)));
 
     return {
       getByIds: (ids, options) => call('getByIds', (client) => client.getByIds(ids, options)),
@@ -160,43 +186,82 @@ export class DeferredDataClientBundle implements DataClientBundle {
       return;
     }
 
-    const next = this.createDataClientBundle(source);
+    const next = this.createStoragePair(source);
     if (this.coreStart) {
-      this.pendingBundle = next;
+      this.pending = next;
       try {
-        await next.initStart(this.coreStart);
+        await Promise.all([
+          next.workflow.initStart(this.coreStart),
+          next.step.initStart(this.coreStart),
+        ]);
       } finally {
-        if (this.pendingBundle === next) {
-          this.pendingBundle = undefined;
+        if (this.pending === next) {
+          this.pending = undefined;
         }
       }
     }
 
     if (this.stopped) {
-      await next.stop();
+      await this.stopPair(next);
       return;
     }
 
-    const previous = this.dataClientBundle;
-    this.dataClientBundle = next;
+    const previous = { workflow: this.workflow, step: this.step };
+    this.workflow = next.workflow;
+    this.step = next.step;
     this.source = source;
     this.generation += 1;
     this.markReady();
-    await previous.stop();
+    await this.stopPair(previous);
   }
 
-  private createDataClientBundle(source: ExecutionStorageSource): DataClientBundle {
-    const deps = { ...this.deps, source };
+  private createStoragePair(source: ExecutionStorageSource): StoragePair {
+    const { logger, dataRetention } = this.deps;
     switch (source) {
       case 'plain_index':
-        return new PlainIndexDataClientBundle(deps);
+        return {
+          workflow: new PlainIndexEntityDataClient<EsWorkflowExecution>({
+            logger,
+            indexName: WORKFLOWS_EXECUTIONS_INDEX,
+            mappings: WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS,
+          }),
+          step: new PlainIndexEntityDataClient<EsWorkflowStepExecution>({
+            logger,
+            indexName: WORKFLOWS_STEP_EXECUTIONS_INDEX,
+            mappings: WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS,
+            stampExecutionIoIds: true,
+          }),
+        };
       case 'data_stream':
-        return new DataStreamDataClientBundle(deps);
+        return {
+          workflow: new DataStreamEntityDataClient<EsWorkflowExecution>({
+            logger,
+            dataRetention,
+            definition: WORKFLOW_EXECUTIONS_DATA_STREAM_DEFINITION,
+            dateField: 'createdAt',
+            additionalIndexesToQuery: [WORKFLOWS_EXECUTIONS_INDEX],
+          }),
+          step: new DataStreamEntityDataClient<EsWorkflowStepExecution>({
+            logger,
+            dataRetention,
+            definition: STEP_EXECUTIONS_DATA_STREAM_DEFINITION,
+            dateField: 'startedAt',
+            additionalIndexesToQuery: [WORKFLOWS_STEP_EXECUTIONS_INDEX],
+            stampExecutionIoIds: true,
+          }),
+        };
       default: {
         const unexpected: never = source;
         throw new Error(`Unsupported storage source: ${unexpected}`);
       }
     }
+  }
+
+  private stopPair(pair: StoragePair | undefined): Promise<void> {
+    if (!pair) {
+      return Promise.resolve();
+    }
+    return Promise.all([pair.workflow.stop(), pair.step.stop()]).then(() => undefined);
   }
 
   private createReady(): Promise<void> {

@@ -1,10 +1,8 @@
 /*
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
- * or more contributor license agreements. Licensed under the "Elastic License
- * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
- * Public License v 1"; you may not use this file except in compliance with, at
- * your election, the "Elastic License 2.0", the "GNU Affero General Public
- * License v3.0 only", or the "Server Side Public License, v 1".
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
  */
 
 /*
@@ -22,7 +20,7 @@ import { ExecutionsIoDataClient } from './executions_io_data_client';
 import type { ExecutionsIoClient } from './executions_io_data_client';
 import { registerExecutionsIoDataStream } from './executions_io_data_stream';
 import { createRetryingEsClient } from '../../../../lib/create_retrying_es_client';
-import type { CreateDataClientDeps } from '../../types';
+import type { CreateDataClientDeps, EntityDataClient } from '../../types';
 import { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_manager';
 
 /**
@@ -30,7 +28,7 @@ import { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_m
  * back to the plain execution indexes inside {@link ExecutionsIoDataClient}.
  * This bundle is used to create a single instance of the {@link ExecutionsIoDataClient}
  */
-export class ExecutionIoDataClientBundle {
+export class ExecutionIoDataClientBundle implements EntityDataClient<ExecutionsIoClient> {
   private esClient!: ElasticsearchClient;
   private metadataManager: DataStreamMetadataManager | undefined;
 
@@ -59,7 +57,7 @@ export class ExecutionIoDataClientBundle {
     this.metadataManager?.dispose();
   }
 
-  createIoDataClient(): ExecutionsIoClient {
+  createClient(): ExecutionsIoClient {
     if (!this.esClient || !this.metadataManager) {
       throw new Error(
         'ExecutionIoDataClientBundle.initStart() must complete before creating clients'

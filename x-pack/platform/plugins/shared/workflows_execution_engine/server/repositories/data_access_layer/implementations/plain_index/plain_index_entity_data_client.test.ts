@@ -10,14 +10,16 @@ import { coreMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 
-import { PlainIndexDataClientBundle } from './plain_index_data_client_bundle';
+import { PlainIndexEntityDataClient } from './plain_index_entity_data_client';
 import {
   WORKFLOWS_EXECUTIONS_INDEX,
   WORKFLOWS_STEP_EXECUTIONS_INDEX,
 } from '../../constants/execution_indexes';
+import { WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS } from '../../mappings/step_executions_mappings';
+import { WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS } from '../../mappings/workflow_executions_mappings';
 
-describe('PlainIndexDataClientBundle', () => {
-  it('creates workflow and step DAL instances backed by their system indices', async () => {
+describe('PlainIndexEntityDataClient', () => {
+  it('creates workflow and step clients backed by their system indices', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     esClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
     esClient.indices.exists.mockResolvedValue(true as never);
@@ -31,22 +33,32 @@ describe('PlainIndexDataClientBundle', () => {
     });
 
     const logger = loggerMock.create();
-    const bundle = new PlainIndexDataClientBundle({
-      source: 'plain_index',
-      dataRetention: '90d',
+    const workflow = new PlainIndexEntityDataClient({
       logger,
+      indexName: WORKFLOWS_EXECUTIONS_INDEX,
+      mappings: WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS,
+    });
+    const step = new PlainIndexEntityDataClient({
+      logger,
+      indexName: WORKFLOWS_STEP_EXECUTIONS_INDEX,
+      mappings: WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS,
+      stampExecutionIoIds: true,
     });
 
-    await expect(bundle.initSetup(coreSetup)).resolves.toBeUndefined();
-    await expect(bundle.initStart(coreStart)).resolves.toBeUndefined();
+    await expect(workflow.initSetup(coreSetup)).resolves.toBeUndefined();
+    await expect(step.initSetup(coreSetup)).resolves.toBeUndefined();
+    expect(coreSetup.dataStreams.registerDataStream).not.toHaveBeenCalled();
+
+    await expect(workflow.initStart(coreStart)).resolves.toBeUndefined();
+    await expect(step.initStart(coreStart)).resolves.toBeUndefined();
 
     expect(esClient.indices.exists).toHaveBeenCalledWith({ index: WORKFLOWS_EXECUTIONS_INDEX });
     expect(esClient.indices.exists).toHaveBeenCalledWith({
       index: WORKFLOWS_STEP_EXECUTIONS_INDEX,
     });
 
-    const workflowExecutionsDataClient = bundle.createWorkflowDataClient();
-    const stepExecutionsDataClient = bundle.createStepDataClient();
+    const workflowExecutionsDataClient = workflow.createClient();
+    const stepExecutionsDataClient = step.createClient();
 
     await workflowExecutionsDataClient.search({ query: { match_all: {} } });
     await stepExecutionsDataClient.search({ query: { match_all: {} } });
@@ -60,7 +72,8 @@ describe('PlainIndexDataClientBundle', () => {
       query: { match_all: {} },
     });
 
-    await bundle.stop();
+    await workflow.stop();
+    await step.stop();
   });
 
   describe('index initialization retries', () => {
@@ -85,7 +98,7 @@ describe('PlainIndexDataClientBundle', () => {
       jest.useRealTimers();
     });
 
-    const createBundle = () => {
+    const createClient = () => {
       const esClient = elasticsearchServiceMock.createElasticsearchClient();
       esClient.indices.exists.mockResolvedValue(false as never);
       const coreStart = coreMock.createStart();
@@ -94,22 +107,22 @@ describe('PlainIndexDataClientBundle', () => {
         value: esClient,
       });
       const logger = loggerMock.create();
-      const bundle = new PlainIndexDataClientBundle({
-        source: 'plain_index',
-        dataRetention: '90d',
+      const client = new PlainIndexEntityDataClient({
         logger,
+        indexName: WORKFLOWS_EXECUTIONS_INDEX,
+        mappings: WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS,
       });
 
-      return { bundle, coreStart, esClient, logger };
+      return { client, coreStart, esClient, logger };
     };
 
     it('retries an unknown resource response without logging an error', async () => {
-      const { bundle, coreStart, esClient, logger } = createBundle();
+      const { client, coreStart, esClient, logger } = createClient();
       esClient.indices.create
         .mockRejectedValueOnce(unknownResourceError)
         .mockResolvedValue({ acknowledged: true } as never);
 
-      const initialization = bundle.initStart(coreStart);
+      const initialization = client.initStart(coreStart);
       await jest.advanceTimersByTimeAsync(2_000);
 
       await expect(initialization).resolves.toBeUndefined();
@@ -118,10 +131,10 @@ describe('PlainIndexDataClientBundle', () => {
     });
 
     it('logs one error when unknown resource responses continue for 20 minutes', async () => {
-      const { bundle, coreStart, esClient, logger } = createBundle();
+      const { client, coreStart, esClient, logger } = createClient();
       esClient.indices.create.mockRejectedValue(unknownResourceError);
 
-      const initialization = expect(bundle.initStart(coreStart)).rejects.toBe(unknownResourceError);
+      const initialization = expect(client.initStart(coreStart)).rejects.toBe(unknownResourceError);
       await jest.advanceTimersByTimeAsync(21 * 60 * 1000);
 
       await initialization;
@@ -129,7 +142,7 @@ describe('PlainIndexDataClientBundle', () => {
     });
 
     it('keeps retrying other transient errors after 20 minutes', async () => {
-      const { bundle, coreStart, esClient, logger } = createBundle();
+      const { client, coreStart, esClient, logger } = createClient();
       const recoversAt = Date.now() + 25 * 60 * 1000;
       esClient.indices.create.mockImplementation(({ index }) =>
         Date.now() < recoversAt
@@ -137,7 +150,7 @@ describe('PlainIndexDataClientBundle', () => {
           : Promise.resolve({ acknowledged: true, shards_acknowledged: true, index: String(index) })
       );
 
-      const initialization = bundle.initStart(coreStart);
+      const initialization = client.initStart(coreStart);
       await jest.advanceTimersByTimeAsync(26 * 60 * 1000);
 
       await expect(initialization).resolves.toBeUndefined();

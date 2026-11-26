@@ -111,7 +111,15 @@ export type DataClient<TExecution extends { id: string }> = ReadonlyDataClient<T
 export type WorkflowExecutionsDataClient = DataClient<EsWorkflowExecution>;
 export type StepExecutionsDataClient = DataClient<EsWorkflowStepExecution>;
 
-/** Workflow, step, and IO data access plus lifecycle hooks from `createDataClientBundle`. */
+/** Lifecycle and factory for one execution entity (workflow, step, or IO). */
+export interface EntityDataClient<TClient> {
+  initSetup: (coreSetup: CoreSetup) => Promise<void>;
+  initStart: (coreStart: CoreStart) => Promise<void>;
+  stop: () => Promise<void>;
+  createClient: () => TClient;
+}
+
+/** Assembled workflow, step, and IO access. Implemented by `DeferredDataClientBundle`. */
 export interface DataClientBundle {
   initSetup: (coreSetup: CoreSetup) => Promise<void>;
   initStart: (coreStart: CoreStart) => Promise<void>;
