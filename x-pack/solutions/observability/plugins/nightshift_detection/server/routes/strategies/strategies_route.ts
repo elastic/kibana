@@ -54,12 +54,13 @@ export class StrategiesRoute extends BaseEngineRoute {
 
   protected async execute(): Promise<IKibanaResponse> {
     const spaceId = this.getSpaceId();
-    const [health, accountId] = await Promise.all([
+    const [health, rules] = await Promise.all([
       this.health.getHealth({ spaceId, now: Date.now() }),
-      this.account.getDetectionEngineAccountId({ spaceId }),
+      // From the binding, not from the health status, which a paused space would hide.
+      this.account
+        .getDetectionEngineAccountId({ spaceId })
+        .then((accountId) => (accountId === undefined ? null : this.readRules(spaceId))),
     ]);
-    // Read from the binding, not from the health status, which a paused space would hide.
-    const rules = accountId === undefined ? null : await this.readRules(spaceId);
 
     return this.ctx.response.ok({
       body: toStrategiesResponse({
@@ -81,7 +82,7 @@ export class StrategiesRoute extends BaseEngineRoute {
           spaceId,
           // Nothing here records activity; the scope still wants a run id for its log.
           runId: uuidv4(),
-          fn: async (scope) => scope.get(ManagedRuleReader).listManaged(),
+          fn: (scope) => scope.get(ManagedRuleReader).listManaged(),
         }),
     });
   }
