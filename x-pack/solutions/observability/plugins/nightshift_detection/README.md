@@ -52,7 +52,31 @@ Two clients, two identities:
   customer data with it.
 - `DetectionEngineSystemClient`: `asInternalUser` (kibana_system). Every read and write on
   `.nightshift-detection_engine-*` goes through it, and so does the per-space run lock that
-  `SpaceRunLock` takes in `.kibana_locks` (`@kbn/lock-manager`).
+  `SpaceRunLock` takes in `.kibana_locks` (`@kbn/lock-manager`). The engine's data streams are
+  registered with Core, which installs a stream's template only on its first `initializeClient`, so
+  their writes go through Core's data stream client: the same kibana_system user.
+
+## Activity log
+
+Every run records what it decided, in words for people, in the hidden
+`.nightshift-detection_engine-activity` data stream (30 days). A tick records, per strategy, the window
+it `generate`d (`covered`, `failed`, `aborted`, `backlog_skipped`) and what it could `write`
+(`stored`, `dropped`, `failed`); a rule reconciliation records one `rules` entry per rule it created,
+deleted, turned on or off, skipped or failed to change, and per strategy whose resources failed. A
+reconciliation has a run id of its own, returned by `_reconcile`. Entries carry a `sequence`, their
+order within the run.
+
+A step that wants entries injects `ActivityLog` from the run's scope and calls `record`; the run
+flushes once at its end, however it ends. Writing is best effort: a failed flush is logged and the
+entries are dropped, and the run, its signals and its generator state are not affected. Tests pass
+`InMemoryActivityLog` and assert on what it holds.
+
+`GET /internal/nightshift/detection/activity` (`read_nightshift`) reads the current space's entries,
+newest first, filtered by `run_id`, `event_id`, `strategy`, `from` and `to` (epoch milliseconds), up to
+`size` (100 by default, 500 at most) per page; pass the returned `search_after` back for the next page.
+
+The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
+fields are mapped already.
 
 ## Running it locally
 

@@ -34,13 +34,13 @@ export interface ActivityJudge {
   corrections: string[];
 }
 
-/** What a call to a model cost; `usd` is null when the model has no known price. */
+/** What a call to a model cost; `usd` is absent when the model has no known price. */
 export interface ActivityCost {
   model: string;
   prompt_tokens: number;
   cached_tokens: number;
   completion_tokens: number;
-  usd: number | null;
+  usd?: number;
 }
 
 /** What a step records: one decision of a run, in words for people. */

@@ -1,0 +1,82 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { loggingSystemMock } from '@kbn/core/server/mocks';
+import type { DataStreamsStart } from '@kbn/core-data-streams-server';
+import { DataStreamActivityLog } from './activity_log';
+
+const createLog = (initializeClient: DataStreamsStart['initializeClient']) => {
+  const logger = loggingSystemMock.createLogger();
+  const log = new DataStreamActivityLog({
+    spaceId: 'default',
+    runId: 'run-1',
+    dataStreams: { initializeClient },
+    logger,
+  });
+  log.record({ step: 'generate', action: 'covered', message: 'first' });
+  log.record({ step: 'write', action: 'stored', message: 'second' });
+
+  return { log, logger };
+};
+
+describe('DataStreamActivityLog', () => {
+  it('writes the entries in recorded order with the run and space, once', async () => {
+    const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
+    const { log } = createLog(jest.fn().mockResolvedValue({ create }));
+
+    await log.flush();
+    await log.flush();
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][0].documents).toEqual([
+      expect.objectContaining({
+        run_id: 'run-1',
+        space_id: 'default',
+        sequence: 0,
+        message: 'first',
+      }),
+      expect.objectContaining({
+        run_id: 'run-1',
+        space_id: 'default',
+        sequence: 1,
+        message: 'second',
+      }),
+    ]);
+  });
+
+  it('logs and drops the entries when the data stream cannot be written, without throwing', async () => {
+    const { log, logger } = createLog(
+      jest
+        .fn()
+        .mockRejectedValue(new Error('action [indices:admin/data_stream/create] is unauthorized'))
+    );
+
+    await expect(log.flush()).resolves.toBeUndefined();
+
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('is unauthorized'));
+  });
+
+  it('logs the entries Elasticsearch refused', async () => {
+    const create = jest.fn().mockResolvedValue({
+      errors: true,
+      items: [
+        { create: { status: 201 } },
+        {
+          create: {
+            status: 400,
+            error: { type: 'strict_dynamic_mapping_exception', reason: 'field [x] not allowed' },
+          },
+        },
+      ],
+    });
+    const { log, logger } = createLog(jest.fn().mockResolvedValue({ create }));
+
+    await log.flush();
+
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('1 of 2'));
+  });
+});

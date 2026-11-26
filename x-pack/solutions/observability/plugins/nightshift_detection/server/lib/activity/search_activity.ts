@@ -1,0 +1,91 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { estypes } from '@elastic/elasticsearch';
+import type { ElasticsearchClient } from '@kbn/core/server';
+import type { ActivityEntry, ActivityResponse } from '../../../common/activity';
+import { EngineHttpError } from '../errors/engine_http_error';
+import { ACTIVITY_DATA_STREAM } from './activity_data_stream';
+
+/** What `GET /activity` filters the space's entries by. */
+export interface ActivityFilters {
+  spaceId: string;
+  runId?: string;
+  eventId?: string;
+  strategy?: string;
+  /** `[from, to)` on `@timestamp`, in epoch milliseconds. */
+  from?: number;
+  to?: number;
+  size: number;
+  /** The cursor the previous page returned. */
+  searchAfter?: string;
+}
+
+/** Newest first; within a run the recorder's sequence keeps the order, and the run id breaks ties. */
+const SORT: estypes.SortCombinations[] = [
+  { '@timestamp': 'desc' },
+  { sequence: 'desc' },
+  { run_id: 'desc' },
+];
+
+/** A cursor is the sort values of a page's last entry; anything else is the caller's mistake. */
+const parseCursor = (cursor: string): estypes.SortResults => {
+  try {
+    const values: unknown = JSON.parse(cursor);
+    if (
+      Array.isArray(values) &&
+      values.length === SORT.length &&
+      values.every((value) => typeof value === 'string' || typeof value === 'number')
+    ) {
+      return values;
+    }
+  } catch (error) {
+    // Reported below with the same message as a cursor of the wrong shape.
+  }
+  throw new EngineHttpError('search_after is not a cursor this route returned.', 400);
+};
+
+/**
+ * Reads a page of the space's activity entries, newest first, as kibana_system. A space whose
+ * engine never stored an entry reads as empty, and the read never creates the data stream.
+ */
+export const searchActivity = async ({
+  esClient,
+  filters: { spaceId, runId, eventId, strategy, from, to, size, searchAfter },
+}: {
+  esClient: ElasticsearchClient;
+  filters: ActivityFilters;
+}): Promise<ActivityResponse> => {
+  const filter: estypes.QueryDslQueryContainer[] = [
+    { term: { space_id: spaceId } },
+    ...(runId !== undefined ? [{ term: { run_id: runId } }] : []),
+    ...(eventId !== undefined ? [{ term: { event_id: eventId } }] : []),
+    ...(strategy !== undefined ? [{ term: { strategy } }] : []),
+    ...(from !== undefined || to !== undefined
+      ? [{ range: { '@timestamp': { gte: from, lt: to, format: 'epoch_millis' } } }]
+      : []),
+  ];
+
+  const { hits } = await esClient.search<ActivityEntry>({
+    index: ACTIVITY_DATA_STREAM,
+    ignore_unavailable: true,
+    allow_no_indices: true,
+    size,
+    sort: SORT,
+    query: { bool: { filter } },
+    ...(searchAfter !== undefined ? { search_after: parseCursor(searchAfter) } : {}),
+  });
+
+  const entries = hits.hits.flatMap(({ _source: source }) => (source ? [source] : []));
+  const last = hits.hits[hits.hits.length - 1];
+
+  return {
+    entries,
+    // A full page may have more after it; a short one is the last.
+    ...(hits.hits.length === size && last?.sort ? { search_after: JSON.stringify(last.sort) } : {}),
+  };
+};

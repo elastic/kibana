@@ -6,11 +6,13 @@
  */
 
 import { setTimeout as sleep } from 'timers/promises';
+import { v4 as uuidv4 } from 'uuid';
 import { inject, injectable, optional } from 'inversify';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { Logger as CoreLogger, PluginSetup } from '@kbn/core-di';
 import type { CPSServerSetup } from '@kbn/cps/server';
-import { AccountScope } from '../engine/account_scope';
+import { ActivityLog } from '../activity/activity_log';
+import { AccountScope, type AccountScopeContainer } from '../engine/account_scope';
 import { DetectionEngineDataClient, KnowledgeIndicators, Sources } from '../engine/tokens';
 import { getErrorMessage } from '../errors/get_error_message';
 import { StrategyCatalog } from '../strategies/strategy_catalog';
@@ -67,15 +69,16 @@ export class ScopedReconcileRunner {
     abortSignal: AbortSignal;
   }): Promise<ReconcileRulesResponse> {
     let attemptsLeft = LOCK_WAIT_ATTEMPTS;
+    const runId = uuidv4();
 
     // An attempt at a time: each one waits for the previous holder to let go.
     while (attemptsLeft > 0 && !abortSignal.aborted) {
       const outcome = await this.lock.run({
         spaceId,
-        callback: () => this.reconcile({ accountRequest, spaceId, abortSignal }),
+        callback: () => this.reconcile({ accountRequest, spaceId, runId, abortSignal }),
       });
       if (outcome.ran) {
-        return { status: 'completed', ...outcome.result };
+        return { status: 'completed', run_id: runId, ...outcome.result };
       }
 
       attemptsLeft--;
@@ -93,41 +96,62 @@ export class ScopedReconcileRunner {
   private async reconcile({
     accountRequest,
     spaceId,
+    runId,
     abortSignal,
   }: {
     accountRequest: KibanaRequest;
     spaceId: string;
+    runId: string;
     abortSignal: AbortSignal;
   }): Promise<ReconcileRulesResult> {
     return this.accountScope.run({
       accountRequest,
       spaceId,
+      runId,
       fn: async (scope) => {
-        // Reads the rules client bound in the fork, so it lives and dies with it.
-        scope.bind(AlertingRuleReconciler).toSelf();
-
-        const context: ResourceContext = {
-          spaceId,
-          // Disabled sources too: their rules are disabled, while a rule whose source is missing is
-          // deleted.
-          sources: await scope.get(Sources).list({ enabledOnly: false }),
-          esClient: scope.get(DetectionEngineDataClient),
-          abortSignal,
-          knowledge: scope.get(KnowledgeIndicators),
-          cpsEnabled: this.cps?.getCpsEnabled() ?? false,
-        };
-        const { desired, strategyErrors, skippedSources } = await this.collectDesiredRules(context);
-
-        // Never paused yet: nothing sets the space's maintenance state so far.
-        return scope.get(AlertingRuleReconciler).reconcile({
-          spaceId,
-          desired,
-          paused: false,
-          strategyErrors,
-          skippedSources,
-          abortSignal,
-        });
+        // Inside the lock, so the entries are stored before the next reconciliation of the space.
+        // Never throws: the rules are changed already, and a lost entry must not fail the call.
+        try {
+          return await this.reconcileInScope({ scope, spaceId, abortSignal });
+        } finally {
+          await scope.get(ActivityLog).flush();
+        }
       },
+    });
+  }
+
+  private async reconcileInScope({
+    scope,
+    spaceId,
+    abortSignal,
+  }: {
+    scope: AccountScopeContainer;
+    spaceId: string;
+    abortSignal: AbortSignal;
+  }): Promise<ReconcileRulesResult> {
+    // Reads the rules client bound in the fork, so it lives and dies with it.
+    scope.bind(AlertingRuleReconciler).toSelf();
+
+    const context: ResourceContext = {
+      spaceId,
+      // Disabled sources too: their rules are disabled, while a rule whose source is missing is
+      // deleted.
+      sources: await scope.get(Sources).list({ enabledOnly: false }),
+      esClient: scope.get(DetectionEngineDataClient),
+      abortSignal,
+      knowledge: scope.get(KnowledgeIndicators),
+      cpsEnabled: this.cps?.getCpsEnabled() ?? false,
+    };
+    const { desired, strategyErrors, skippedSources } = await this.collectDesiredRules(context);
+
+    // Never paused yet: nothing sets the space's maintenance state so far.
+    return scope.get(AlertingRuleReconciler).reconcile({
+      spaceId,
+      desired,
+      paused: false,
+      strategyErrors,
+      skippedSources,
+      abortSignal,
     });
   }
 

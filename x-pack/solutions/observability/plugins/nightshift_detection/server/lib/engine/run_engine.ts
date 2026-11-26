@@ -12,6 +12,7 @@ import type { KnowledgeIndicatorReader } from '@kbn/significant-events-plugin/se
 import { memoize } from 'lodash';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import { inject, injectable, optional } from 'inversify';
+import { ActivityLog } from '../activity/activity_log';
 import { getErrorMessage } from '../errors/get_error_message';
 import { AvailabilityService } from '../availability/availability_service';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
@@ -42,6 +43,8 @@ function assertRunOpen(runSignal: AbortSignal): void {
     throw new Error('the run ended before the result could be stored');
   }
 }
+
+const toIso = (epochMs: number): string => new Date(epochMs).toISOString();
 
 function createAbortError(signal: AbortSignal): Error {
   return new Error(String(signal.reason ?? 'aborted'));
@@ -91,6 +94,7 @@ export class EngineRunner {
     @inject(DetectionEngineDataClient) private readonly dataClient: ElasticsearchClient,
     @inject(KnowledgeIndicators) knowledge: KnowledgeIndicatorReader,
     @inject(ManagedRuleReader) private readonly rules: ManagedRuleReader,
+    @inject(ActivityLog) private readonly activity: ActivityLog,
     @inject(CoreLogger) private readonly logger: Logger,
     @inject(PluginSetup<CPSServerSetup>('cps'))
     @optional()
@@ -182,6 +186,9 @@ export class EngineRunner {
       abortSignal?.removeEventListener('abort', abortRun);
       // Ends the run for a generator that ignores its signal and comes back after the lock is free.
       budget.abort('the run ended');
+      // Inside the lock, so the run's entries are stored before the next run of the space starts.
+      // Never throws: a lost entry must not fail a run whose signals are stored.
+      await this.activity.flush();
     }
   }
 
@@ -204,6 +211,9 @@ export class EngineRunner {
     const { strategy, from, to, skipped_minutes: skippedMinutes } = window;
     const strategyId = strategy.descriptor.id;
     const notes: string[] = [];
+    const span = `${toIso(from)} to ${toIso(to)}`;
+    // Which step a thrown error belongs to in the activity log.
+    let step: 'generate' | 'write' = 'generate';
     const result: StrategyRunResult = {
       id: strategyId,
       from,
@@ -219,6 +229,18 @@ export class EngineRunner {
     runSignal.addEventListener('abort', abortStrategy, { once: true });
     if (runSignal.aborted) {
       abortStrategy();
+    }
+
+    if (skippedMinutes > 0) {
+      this.activity.record({
+        step: 'generate',
+        action: 'backlog_skipped',
+        strategy: strategyId,
+        message: `Skipped ${skippedMinutes} minute(s) before ${toIso(
+          from
+        )}: the strategy was too far behind, or the tick skipped the backlog.`,
+        count: skippedMinutes,
+      });
     }
 
     try {
@@ -262,6 +284,17 @@ export class EngineRunner {
         // The same cap would cut the same window again, so the generator state still moves.
         notes.push(`${strategyId}: reading stopped at a cap, so the window is partly covered`);
       }
+      this.activity.record({
+        step: 'generate',
+        action: 'covered',
+        strategy: strategyId,
+        message: `Covered ${span}: ${generated.readings.length} reading(s).`,
+        window: { from, to },
+        count: generated.readings.length,
+        notes: [...notes],
+      });
+      step = 'write';
+      const dropNotes: string[] = [];
 
       const signals = generated.readings.flatMap((reading) => {
         const wrapped = wrapReading({
@@ -275,10 +308,21 @@ export class EngineRunner {
           // Not an error, and the generator state still moves: the reading fails the signal
           // schema, so reading the window again would drop it again.
           notes.push(wrapped.note);
+          dropNotes.push(wrapped.note);
           return [];
         }
         return [wrapped.signal];
       });
+      if (dropNotes.length > 0) {
+        this.activity.record({
+          step: 'write',
+          action: 'dropped',
+          strategy: strategyId,
+          message: `Dropped ${dropNotes.length} reading(s) that do not fit the signal format.`,
+          count: dropNotes.length,
+          notes: dropNotes,
+        });
+      }
 
       // A generator that ignores its abort signal can come back after the run ended, when the lock
       // is free and another node may be running this space. Nothing is stored or advanced from here.
@@ -296,14 +340,41 @@ export class EngineRunner {
           )
         );
         result.error = `${failures.length} signal(s) could not be stored`;
+        this.activity.record({
+          step: 'write',
+          action: 'failed',
+          strategy: strategyId,
+          message: `Stored ${written} signal(s) of ${span}, ${failures.length} could not be stored; the window is read again next run.`,
+          count: failures.length,
+          notes: failures.map(({ fingerprint, reason }) => `${fingerprint}: ${reason}`),
+        });
         return result;
       }
 
       assertRunOpen(runSignal);
       await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
+      this.activity.record({
+        step: 'write',
+        action: 'stored',
+        strategy: strategyId,
+        message: `Stored ${written} signal(s) of ${span}.`,
+        count: written,
+      });
     } catch (error) {
       result.error = getErrorMessage(error);
       this.logger.warn(`Strategy ${strategyId} failed in space ${spaceId}: ${result.error}`);
+      const aborted = step === 'generate' && controller.signal.aborted;
+      this.activity.record({
+        step,
+        action: aborted ? 'aborted' : 'failed',
+        strategy: strategyId,
+        message: aborted
+          ? `Stopped before covering ${span}: ${result.error}. The window is read again next run.`
+          : `Could not ${step === 'generate' ? 'cover' : 'store the signals of'} ${span}: ${
+              result.error
+            }. The window is read again next run.`,
+        window: { from, to },
+      });
     } finally {
       runSignal.removeEventListener('abort', abortStrategy);
     }

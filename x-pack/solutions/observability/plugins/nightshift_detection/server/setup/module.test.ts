@@ -16,6 +16,7 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { DetectionSignal } from '../../common/detection_signal';
 import { NIGHTSHIFT_DETECTION_TIERED_FEATURES } from '../../common/constants';
 import { module } from '..';
+import { activityDataStream } from '../lib/activity/activity_data_stream';
 import { AvailabilityService } from '../lib/availability/availability_service';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
@@ -44,6 +45,8 @@ function createContainer() {
   container.bind(CoreSetup('savedObjects')).toConstantValue(coreSetup.savedObjects);
   container.bind(CoreStart('savedObjects')).toConstantValue(core.savedObjects);
   container.bind(CoreStart('elasticsearch')).toConstantValue(core.elasticsearch);
+  container.bind(CoreStart('dataStreams')).toConstantValue(core.dataStreams);
+  container.bind(CoreSetup('dataStreams')).toConstantValue(coreSetup.dataStreams);
   container.bind(CoreStart('featureFlags')).toConstantValue(core.featureFlags);
   container.bind(Logger).toConstantValue(loggingSystemMock.createLogger());
   container.bind(CoreStart('pricing')).toConstantValue(core.pricing);
@@ -123,6 +126,7 @@ describe('module', () => {
       NIGHTSHIFT_DETECTION_TIERED_FEATURES
     );
     expect(coreSetup.savedObjects.registerType).toHaveBeenCalledWith(detectionStateSavedObjectType);
+    expect(coreSetup.dataStreams.registerDataStream).toHaveBeenCalledWith(activityDataStream);
     // Without the registration, every `bindWorkload` of the engine is refused at runtime.
     expect(coreSetup.security.serviceAccounts.registerWorkloadType).toHaveBeenCalledWith(
       expect.objectContaining({ type: DETECTION_ENGINE_WORKLOAD_TYPE })

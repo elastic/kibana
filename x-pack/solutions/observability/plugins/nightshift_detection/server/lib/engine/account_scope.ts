@@ -14,6 +14,7 @@ import { CoreStart, Request } from '@kbn/core-di-server';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import type { NightshiftSourcesServerStart } from '@kbn/nightshift-sources-plugin/server';
 import type { SignificantEventsServerStart } from '@kbn/significant-events-plugin/server';
+import { ActivityLog, DataStreamActivityLog } from '../activity/activity_log';
 import { EngineHttpError } from '../errors/engine_http_error';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { getErrorMessage } from '../errors/get_error_message';
@@ -24,7 +25,7 @@ import { DetectionEngineDataClient, KnowledgeIndicators, Sources } from './token
 const MAX_LISTED_SOURCES = 10_000;
 
 /** A container forked for one piece of work done as the space's detection service account. */
-type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
+export type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
 
 /**
  * Runs a tick or a rule reconciliation in its own scope: it forks the container, binds what is read
@@ -37,6 +38,8 @@ export class AccountScope {
     @inject(CoreStart('injection')) private readonly injection: CoreDiServiceStart,
     @inject(CoreStart('elasticsearch'))
     private readonly elasticsearch: CoreStartContract['elasticsearch'],
+    @inject(CoreStart('dataStreams'))
+    private readonly dataStreams: CoreStartContract['dataStreams'],
     @inject(PluginStart<NightshiftSourcesServerStart>('nightshiftSources'))
     private readonly nightshiftSources: NightshiftSourcesServerStart,
     @inject(PluginStart<SignificantEventsServerStart>('significantEvents'))
@@ -50,17 +53,20 @@ export class AccountScope {
    * Runs `fn` in a scope built for the account, then releases the scope, whether `fn` succeeded or
    * not.
    * @param accountRequest A request authenticated as the space's detection service account.
+   * @param runId Stamped on what the work records in the activity log.
    */
   public async run<T>({
     accountRequest,
     spaceId,
+    runId,
     fn,
   }: {
     accountRequest: KibanaRequest;
     spaceId: string;
+    runId: string;
     fn: (scope: AccountScopeContainer) => Promise<T>;
   }): Promise<T> {
-    const scope = await this.fork({ accountRequest, spaceId });
+    const scope = await this.fork({ accountRequest, spaceId, runId });
 
     try {
       return await fn(scope);
@@ -77,15 +83,26 @@ export class AccountScope {
   private async fork({
     accountRequest,
     spaceId,
+    runId,
   }: {
     accountRequest: KibanaRequest;
     spaceId: string;
+    runId: string;
   }): Promise<AccountScopeContainer> {
     // Branded before forking, so a malformed id throws without leaving a forked container behind.
     const space = asSpaceId(spaceId);
     const scope = this.injection.fork();
 
     scope.bind(Request).toConstantValue(accountRequest);
+    // One log per run: its entries carry the run id, and the work flushes it once at its end.
+    scope.bind(ActivityLog).toConstantValue(
+      new DataStreamActivityLog({
+        spaceId,
+        runId,
+        dataStreams: this.dataStreams,
+        logger: this.logger.get('activity'),
+      })
+    );
     // Customer data is read as the account, never as kibana_system.
     scope
       .bind(DetectionEngineDataClient)

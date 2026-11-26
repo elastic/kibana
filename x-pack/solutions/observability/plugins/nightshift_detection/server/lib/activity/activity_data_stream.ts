@@ -54,6 +54,8 @@ const activityMappings = {
   },
 } satisfies MappingsDefinition;
 
+export type ActivityMappings = typeof activityMappings;
+
 export const activityDataStream: DataStreamDefinition<typeof activityMappings> = {
   name: ACTIVITY_DATA_STREAM,
   version: 1,

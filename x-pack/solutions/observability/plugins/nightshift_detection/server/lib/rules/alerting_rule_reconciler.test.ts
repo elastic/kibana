@@ -7,6 +7,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { InMemoryActivityLog } from '../../test_utils/in_memory_activity_log';
 import { InMemoryRulesClient } from '../../test_utils/in_memory_rules_client';
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import { AlertingRuleReconciler, type StrategyAlertingRule } from './alerting_rule_reconciler';
@@ -57,9 +58,11 @@ const getRuleId = ({ strategy, resource }: StrategyAlertingRule) =>
 const setUp = (options?: ConstructorParameters<typeof InMemoryRulesClient>[0]) => {
   const rulesClient = new InMemoryRulesClient(options);
   const client = rulesClient as unknown as RulesClientApi;
+  const activity = new InMemoryActivityLog();
   const reconciler = new AlertingRuleReconciler(
     client,
     new ManagedRuleReader(client, {} as ElasticsearchClient, loggingSystemMock.createLogger()),
+    activity,
     loggingSystemMock.createLogger()
   );
   const reconcile = (
@@ -83,7 +86,7 @@ const setUp = (options?: ConstructorParameters<typeof InMemoryRulesClient>[0]) =
       })),
     });
 
-  return { rulesClient, reconcile };
+  return { rulesClient, reconcile, activity };
 };
 
 describe('AlertingRuleReconciler', () => {
@@ -272,6 +275,40 @@ describe('AlertingRuleReconciler', () => {
       message: 'create failed',
     });
     expect([...rulesClient.rules.keys()]).toEqual([getRuleId(rules[100])]);
+  });
+
+  it('records one entry per rule change, failure and failed strategy', async () => {
+    const kept = createRule({ sourceId: 'kept' });
+    const removed = createRule({ sourceId: 'removed' });
+    const invalid = createRule({ sourceId: 'invalid' });
+    const { reconcile, activity } = setUp({ invalidRuleIds: new Set([getRuleId(invalid)]) });
+    await reconcile([kept, removed]);
+    await reconcile([createRule({ sourceId: 'kept', enabled: false }), invalid], {
+      failed: ['other_strategy'],
+    });
+    await reconcile([kept]);
+
+    expect(activity.pending.map(({ action, rule_id: ruleId }) => [action, ruleId])).toEqual([
+      ['created', getRuleId(kept)],
+      ['created', getRuleId(removed)],
+      ['strategy_error', undefined],
+      ['deleted', getRuleId(removed)],
+      ['disabled', getRuleId(kept)],
+      ['failed', getRuleId(invalid)],
+      ['enabled', getRuleId(kept)],
+    ]);
+    expect(activity.pending[0]).toEqual({
+      step: 'rules',
+      action: 'created',
+      rule_id: getRuleId(kept),
+      strategy: STRATEGY.id,
+      message: expect.stringMatching(
+        /^Created rule 'Known failures: Timeouts \([0-9a-f]{8}\)' for source kept\.$/
+      ),
+    });
+    expect(activity.pending[5].message).toMatch(
+      /^Could not create rule .* for source invalid: Invalid rule data\.$/
+    );
   });
 
   it('never deletes a rule it does not manage', async () => {
