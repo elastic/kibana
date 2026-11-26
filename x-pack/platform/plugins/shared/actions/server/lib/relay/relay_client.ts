@@ -55,6 +55,8 @@ export interface RelayClientOptions {
 /** Largest page size the Relay accepts on its cursor-paginated list endpoints. */
 const RELAY_MAX_PAGE_LIMIT = 200;
 
+const RELAY_NOT_BOUND_REASON = 'not_bound';
+
 interface RelayErrorResponse {
   message?: string;
   reason?: string;
@@ -95,6 +97,20 @@ interface RelayReadResponseBody {
 const parseRetryAfterSeconds = (value: unknown): number | undefined => {
   const seconds = Number(Array.isArray(value) ? value[0] : value);
   return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+};
+
+const toHeaders = (axiosHeaders: Record<string, unknown> = {}): Headers => {
+  const headers = new Headers();
+
+  for (const [name, value] of Object.entries(axiosHeaders)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined && item !== null) {
+        headers.append(name, String(item));
+      }
+    }
+  }
+
+  return headers;
 };
 
 export class RelayClient implements RelayClientContract {
@@ -203,6 +219,26 @@ export class RelayClient implements RelayClientContract {
     );
 
     return { bindings, nextCursor: body?.next_cursor };
+  }
+
+  async isChannelBound(tenantKey: string, channelId: string): Promise<boolean> {
+    try {
+      await this.get(
+        `/v1/slack/tenants/${encodeURIComponent(tenantKey)}/bindings/${encodeURIComponent(
+          channelId
+        )}`
+      );
+      return true;
+    } catch (error) {
+      if (
+        error instanceof RelayRequestError &&
+        error.statusCode === 404 &&
+        error.reason === RELAY_NOT_BOUND_REASON
+      ) {
+        return false;
+      }
+      throw error;
+    }
   }
 
   async listAvailableChannels(tenantKey: string): Promise<RelayAvailableChannelsPage> {
@@ -355,7 +391,7 @@ export class RelayClient implements RelayClientContract {
     }
 
     const response = await this.sendRequest(url, body, 'post', signal);
-    return { status: response.status };
+    return { status: response.status, headers: toHeaders(response.headers) };
   }
 
   private async post(path: string, body: unknown): Promise<AxiosResponse> {
