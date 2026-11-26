@@ -61,6 +61,8 @@ const healthyInputs = (overrides: Partial<HealthInputs> = {}): HealthInputs => (
   processedUntil: new Map([[DESCRIPTOR.id, NOW - 6 * MINUTE_MS]]),
   isSetUp: true,
   isPaused: false,
+  judgeCallsToday: 0,
+  costTodayUsd: 0,
   ...overrides,
 });
 
@@ -71,6 +73,8 @@ describe('computeHealth', () => {
       reasons: [],
       last_run_at: '2026-11-26T09:59:00.000Z',
       events_opened_last_hour: 0,
+      judge_calls_today: 0,
+      cost_today_usd: 0,
       strategies: [
         {
           id: 'known_failures',
@@ -117,7 +121,7 @@ describe('computeHealth', () => {
     });
   });
 
-  it('counts a run that threw before any strategy ran as a failure of every strategy', () => {
+  it('is degraded by three runs in a row that threw before any strategy ran, busy runs aside', () => {
     const thrown = (minutesAgo: number): RunSummary => ({
       ...createSummary({ minutesAgo }),
       status: 'failed',
@@ -126,10 +130,21 @@ describe('computeHealth', () => {
     });
 
     expect(
-      computeHealth(healthyInputs({ summaries: [thrown(1), thrown(2), thrown(3)] }))
+      computeHealth(
+        healthyInputs({
+          summaries: [
+            thrown(1),
+            { ...createSummary({ minutesAgo: 2 }), status: 'busy', strategies: [] },
+            thrown(3),
+            thrown(4),
+          ],
+        })
+      )
     ).toMatchObject({
       status: 'degraded',
-      reasons: ['Known failures failed its last 3 runs: state unreadable'],
+      reasons: ['The last 3 runs failed before any strategy ran: state unreadable'],
+      // No strategy ran, so none of them failed.
+      strategies: [{ consecutive_failures: 0 }],
     });
   });
 

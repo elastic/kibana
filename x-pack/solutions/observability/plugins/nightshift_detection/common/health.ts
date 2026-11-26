@@ -20,8 +20,7 @@ export interface StrategyHealth {
   id: string;
   name: string;
   /**
-   * When the last run that had the strategy due, or that failed before any strategy ran, started,
-   * within the last hour.
+   * When the last run that had the strategy due started, within the last hour.
    */
   last_run_at: string | null;
   /**

@@ -10,11 +10,11 @@ import type { RunSummary } from '../../../common/run_summary';
 import type { DetectionStrategyDescriptor } from '../strategies/types';
 
 const ONE_MINUTE_MS = 60_000;
-/** A space whose last run is older than this is stalled. */
-export const STALLED_AFTER_MS = 5 * ONE_MINUTE_MS;
+/** A space whose last run ended longer ago than this is stalled. */
+const STALLED_AFTER_MINUTES = 5;
 /** A strategy behind by more than this many of its cadences degrades the engine. */
 const LAGGING_CADENCES = 3;
-/** A strategy that failed this many runs in a row degrades the engine. */
+/** A strategy, or the whole run, failing this many runs in a row degrades the engine. */
 const FAILURES_IN_A_ROW = 3;
 
 /** Everything health is computed from; `summaries` cover the last hour, newest first. */
@@ -28,10 +28,17 @@ export interface HealthInputs {
   isSetUp: boolean;
   /** Always false until #2086 can pause a space. */
   isPaused: boolean;
+  /** Judge calls since midnight UTC. */
+  judgeCallsToday: number;
+  /** Judge cost since midnight UTC, in US dollars. */
+  costTodayUsd: number;
 }
 
-/** What `computeHealth` derives; the day's judge sums are added by the caller. */
-export type ComputedHealth = Omit<EngineHealth, 'judge_calls_today' | 'cost_today_usd'>;
+/** How many items lead the list, newest first, before the first one that does not match. */
+const countLeading = <T>(items: T[], isMatch: (item: T) => boolean): number => {
+  const firstMiss = items.findIndex((item) => !isMatch(item));
+  return firstMiss === -1 ? items.length : firstMiss;
+};
 
 const getStrategyHealth = ({
   descriptor: { id, name, settle_minutes: settleMinutes },
@@ -44,16 +51,9 @@ const getStrategyHealth = ({
   processedUntil: number | undefined;
   now: number;
 }): StrategyHealth => {
-  // A run that threw before it finished counts as a failed run of every strategy: none could run.
-  const runs: Array<{ startedAt: string; signals: number; error?: string }> = summaries.flatMap(
-    ({ started_at: startedAt, error, strategies }) =>
-      error !== undefined
-        ? [{ startedAt, error, signals: 0 }]
-        : strategies
-            .filter((run) => run.id === id)
-            .map(({ signals, error: failure }) => ({ startedAt, signals, error: failure }))
+  const runs = summaries.flatMap(({ started_at: startedAt, strategies }) =>
+    strategies.filter((run) => run.id === id).map((run) => ({ ...run, startedAt }))
   );
-  const firstSuccess = runs.findIndex(({ error }) => error === undefined);
 
   return {
     id,
@@ -67,7 +67,7 @@ const getStrategyHealth = ({
             0,
             Math.round(((now - processedUntil) / ONE_MINUTE_MS - settleMinutes) * 10) / 10
           ),
-    consecutive_failures: firstSuccess === -1 ? runs.length : firstSuccess,
+    consecutive_failures: countLeading(runs, ({ error }) => error !== undefined),
     last_error: runs.find(({ error }) => error !== undefined)?.error ?? null,
     signals_last_hour: runs.reduce((sum, { signals }) => sum + signals, 0),
   };
@@ -125,7 +125,9 @@ export const computeHealth = ({
   processedUntil,
   isSetUp,
   isPaused,
-}: HealthInputs): ComputedHealth => {
+  judgeCallsToday,
+  costTodayUsd,
+}: HealthInputs): EngineHealth => {
   const evaluated = descriptors.map((descriptor) => ({
     cadenceMinutes: descriptor.cadence_minutes,
     health: getStrategyHealth({
@@ -136,10 +138,19 @@ export const computeHealth = ({
     }),
   }));
   const strategies = evaluated.map(({ health }) => health);
-  const degradedReasons = evaluated.flatMap(getDegradedReasons);
+  // A run that threw before any strategy ran fails the space, not a strategy. Busy runs did nothing.
+  const ran = summaries.filter(({ status }) => status !== 'busy');
+  const thrownInARow = countLeading(ran, ({ error }) => error !== undefined);
+  const degradedReasons = [
+    ...(thrownInARow >= FAILURES_IN_A_ROW
+      ? [`The last ${thrownInARow} runs failed before any strategy ran: ${ran[0].error}`]
+      : []),
+    ...evaluated.flatMap(getDegradedReasons),
+  ];
   const [latest] = summaries;
   const isStalled =
-    latest === undefined || now - Date.parse(latest['@timestamp']) > STALLED_AFTER_MS;
+    latest === undefined ||
+    now - Date.parse(latest['@timestamp']) > STALLED_AFTER_MINUTES * ONE_MINUTE_MS;
   const status = getStatus({
     isPaused,
     isSetUp,
@@ -149,7 +160,7 @@ export const computeHealth = ({
   const stalledReason =
     latest === undefined
       ? 'No run in the last hour.'
-      : `No run in the last 5 minutes; the last one ended at ${latest['@timestamp']}.`;
+      : `No run in the last ${STALLED_AFTER_MINUTES} minutes; the last one ended at ${latest['@timestamp']}.`;
 
   return {
     status,
@@ -158,9 +169,10 @@ export const computeHealth = ({
       ...(status === 'stalled' ? [stalledReason] : []),
       ...(status === 'stalled' || status === 'degraded' ? degradedReasons : []),
     ],
-    // A busy run did nothing, so it is not the space's last run.
-    last_run_at: summaries.find((summary) => summary.status !== 'busy')?.started_at ?? null,
+    last_run_at: ran[0]?.started_at ?? null,
     events_opened_last_hour: summaries.reduce((sum, { events }) => sum + (events?.opened ?? 0), 0),
+    judge_calls_today: judgeCallsToday,
+    cost_today_usd: costTodayUsd,
     strategies,
   };
 };

@@ -40,18 +40,16 @@ export class EngineHealthService {
       this.account.getDetectionEngineAccountId({ spaceId }),
     ]);
 
-    return {
-      ...computeHealth({
-        now,
-        descriptors,
-        summaries: recent.lastHour,
-        processedUntil,
-        isSetUp: accountId !== undefined,
-        // Nothing pauses a space before #2086.
-        isPaused: false,
-      }),
-      judge_calls_today: recent.judgeCallsToday,
-      cost_today_usd: recent.costTodayUsd,
-    };
+    return computeHealth({
+      now,
+      descriptors,
+      summaries: recent.lastHour,
+      processedUntil,
+      isSetUp: accountId !== undefined,
+      // Nothing pauses a space before #2086.
+      isPaused: false,
+      judgeCallsToday: recent.judgeCallsToday,
+      costTodayUsd: recent.costTodayUsd,
+    });
   }
 }

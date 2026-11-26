@@ -82,10 +82,11 @@ describe('Activity log of a tick', () => {
     return logger;
   };
 
-  it('stores every entry of a tick and reads the run back in order', async () => {
+  it('stores every entry of a tick and its summary, and reads the run back in order', async () => {
     const logger = await runTick('run-1');
     await runTick('run-2');
     await esClient.indices.refresh({ index: activityDataStream.name });
+    await esClient.indices.refresh({ index: runSummariesDataStream.name });
 
     const { entries } = await searchActivity({
       esClient,
@@ -105,21 +106,14 @@ describe('Activity log of a tick', () => {
       count: 2,
       window: { from: expect.any(Number), to: NOW },
     });
-  });
-
-  it("stores a tick's summary, which the strict mapping accepts", async () => {
-    const logger = await runTick('run-3');
-    await esClient.indices.refresh({ index: runSummariesDataStream.name });
-
+    // The strict mapping accepts the summary.
     const { lastHour } = await new RunSummaryStore(dataStreams, esClient, logger).readRecent({
       spaceId: SPACE_ID,
       now: Date.now(),
     });
-
-    expect(logger.warn).not.toHaveBeenCalled();
-    expect(lastHour.find(({ run_id: runId }) => runId === 'run-3')).toMatchObject({
+    expect(lastHour.find(({ run_id: runId }) => runId === 'run-1')).toMatchObject({
       status: 'ok',
-      strategies: [{ id: TEST_STRATEGY_ID, signals: 2, to: NOW }],
+      strategies: [{ id: TEST_STRATEGY_ID, signals: 2, breached: 1, to: NOW }],
     });
   });
 

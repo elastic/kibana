@@ -105,6 +105,7 @@ export class RunSummaryStore {
       },
       post_filter: sinceGte(hourAgo),
       size: MAX_SUMMARIES_PER_HOUR,
+      track_total_hits: false,
       sort: [{ '@timestamp': 'desc' }],
     });
 

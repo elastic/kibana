@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { StrategyRunResult } from './tick';
+
 /**
  * How a run ended:
  * - `ok`: every due strategy covered its window.
@@ -16,21 +18,14 @@
  */
 export type RunStatus = 'ok' | 'partial' | 'failed' | 'aborted' | 'busy' | 'paused';
 
-/** What one strategy did in a run. */
-export interface StrategyRunSummary {
-  id: string;
-  /** The window the strategy covered, `[from, to)` in epoch milliseconds. */
-  from: number;
-  to: number;
-  /** Signals stored. */
-  signals: number;
-  /** Breached signals of a window stored in full; 0 when some signals could not be stored. */
-  breached: number;
-  skipped_minutes: number;
-  notes: string[];
-  /** Set when the strategy failed; its window is read again next run. */
-  error?: string;
-}
+/**
+ * What one strategy did in a run. Its fields are listed, not the whole tick result, so a field added
+ * to the tick result does not reach the strict mapping before it is mapped.
+ */
+export type StrategyRunSummary = Pick<
+  StrategyRunResult,
+  'id' | 'from' | 'to' | 'signals' | 'breached' | 'skipped_minutes' | 'notes' | 'error'
+>;
 
 /**
  * One document per run in `.nightshift-detection_engine-run_summaries`. The optional counts are

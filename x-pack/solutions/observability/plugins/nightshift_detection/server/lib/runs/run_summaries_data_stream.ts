@@ -12,8 +12,6 @@ import { mappings } from '@kbn/es-mappings';
 /** The hidden data stream every run's summary goes to. */
 export const RUN_SUMMARIES_DATA_STREAM = '.nightshift-detection_engine-run_summaries';
 
-const count = () => mappings.long();
-
 /**
  * Strict like the activity log, objects included. The Phase 3/4 counts are mapped before anything
  * fills them, to keep `version` bumps rare; `outcomes` is keyed by outcome names that land with
@@ -35,9 +33,9 @@ const runSummaryMappings = {
         id: mappings.keyword(),
         from: mappings.date(),
         to: mappings.date(),
-        signals: count(),
-        breached: count(),
-        skipped_minutes: count(),
+        signals: mappings.long(),
+        breached: mappings.long(),
+        skipped_minutes: mappings.long(),
         notes: mappings.text(),
         error: mappings.text(),
       },
@@ -45,15 +43,19 @@ const runSummaryMappings = {
     outcomes: mappings.object({ enabled: false, properties: {} }),
     events: mappings.object({
       dynamic: 'strict',
-      properties: { opened: count(), changed: count(), closed: count() },
+      properties: { opened: mappings.long(), changed: mappings.long(), closed: mappings.long() },
     }),
     judge: mappings.object({
       dynamic: 'strict',
-      properties: { calls: count(), template_fallbacks: count() },
+      properties: { calls: mappings.long(), template_fallbacks: mappings.long() },
     }),
     tokens: mappings.object({
       dynamic: 'strict',
-      properties: { prompt_tokens: count(), cached_tokens: count(), completion_tokens: count() },
+      properties: {
+        prompt_tokens: mappings.long(),
+        cached_tokens: mappings.long(),
+        completion_tokens: mappings.long(),
+      },
     }),
     cost: mappings.object({
       dynamic: 'strict',
@@ -66,7 +68,7 @@ const runSummaryMappings = {
 export type RunSummaryMappings = typeof runSummaryMappings;
 
 /** Registered with Core at setup; Core creates the template and the stream on the first write. */
-export const runSummariesDataStream: DataStreamDefinition<typeof runSummaryMappings> = {
+export const runSummariesDataStream: DataStreamDefinition<RunSummaryMappings> = {
   name: RUN_SUMMARIES_DATA_STREAM,
   version: 1,
   hidden: true,
