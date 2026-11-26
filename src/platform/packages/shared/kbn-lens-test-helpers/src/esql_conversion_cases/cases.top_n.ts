@@ -71,7 +71,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${logsFrom} | ${logsWhere} | STATS AVG(bytes) BY host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3`,
+        esql: `${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3`,
         columnNames: ['AVG(bytes)', 'host.keyword'],
         expectedSourceIds: { 'AVG(bytes)': ['col2'], 'host.keyword': ['col1'] },
       },
@@ -94,7 +94,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
         success: true,
         // STATS quotes the dotted field; SORT quotes the whole MEDIAN(...) output name as one
         // identifier, so inner backticks are escaped by doubling (``).
-        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS MEDIAN(\`products.base_price\`) BY category.keyword | SORT \`MEDIAN(\`\`products.base_price\`\`)\` DESC | LIMIT 9`,
+        esql: `${ecommerceFrom} | ${ecommerceWhere} | WHERE category.keyword IS NOT NULL | STATS MEDIAN(\`products.base_price\`) BY category.keyword | SORT \`MEDIAN(\`\`products.base_price\`\`)\` DESC | LIMIT 9`,
         columnNames: ['MEDIAN(`products.base_price`)', 'category.keyword'],
         expectedSourceIds: {
           'MEDIAN(`products.base_price`)': ['col2'],
@@ -113,7 +113,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${logsFrom} | ${logsWhere} | STATS AVG(bytes) BY host.keyword | SORT host.keyword ASC | LIMIT 5`,
+        esql: `${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY host.keyword | SORT host.keyword ASC | LIMIT 5`,
         columnNames: ['AVG(bytes)', 'host.keyword'],
         expectedSourceIds: { 'AVG(bytes)': ['col2'], 'host.keyword': ['col1'] },
       },
@@ -133,9 +133,31 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
       columnRoles: { col2: 'avg_bytes' },
       expected: {
         success: true,
-        esql: `${logsFrom} | ${logsWhere} | STATS avg_bytes = AVG(bytes) BY host.keyword | SORT avg_bytes DESC | LIMIT 5`,
+        esql: `${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | STATS avg_bytes = AVG(bytes) BY host.keyword | SORT avg_bytes DESC | LIMIT 5`,
         columnNames: ['avg_bytes', 'host.keyword'],
         expectedSourceIds: { avg_bytes: ['col2'], 'host.keyword': ['col1'] },
+      },
+    },
+    // Most documents have no `memory`, so without the null filter the null group would be the
+    // top value by count and the only row kept; DSL terms never rank missing documents.
+    {
+      group: 'top_n',
+      dataset: logs,
+      description: 'top values on a sparse field excludes the null group',
+      columns: {
+        col1: terms(
+          'memory',
+          { size: 1, orderBy: { type: 'column', columnId: 'col2' }, orderDirection: 'desc' },
+          { dataType: 'number' }
+        ),
+        col2: count(),
+      },
+      columnOrder: ['col1', 'col2'],
+      expected: {
+        success: true,
+        esql: `${logsFrom} | ${logsWhere} | WHERE memory IS NOT NULL | STATS COUNT(*) BY memory | SORT \`COUNT(*)\` DESC | LIMIT 1`,
+        columnNames: ['COUNT(*)', 'memory'],
+        expectedSourceIds: { 'COUNT(*)': ['col2'], memory: ['col1'] },
       },
     },
     {
@@ -384,7 +406,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2', 'col3'],
       expected: {
         success: true,
-        esql: `${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | EVAL key_machine_os_keyword = CASE(machine.os.keyword IN (${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | STATS rank_machine_os_keyword = AVG(bytes) BY machine.os.keyword | SORT rank_machine_os_keyword DESC, machine.os.keyword ASC | LIMIT 2 | KEEP machine.os.keyword), machine.os.keyword, NULL) | INLINE STATS rank_machine_os_keyword = AVG(bytes) BY key_machine_os_keyword | STATS AVG(bytes) BY rank_machine_os_keyword, key_machine_os_keyword, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY key_machine_os_keyword | EVAL named_machine_os_keyword = CASE(key_machine_os_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_machine_os_keyword DESC, rank_machine_os_keyword DESC, key_machine_os_keyword ASC, \`AVG(bytes)\` DESC | EVAL machine.os.keyword = COALESCE(TO_STRING(key_machine_os_keyword), "Other"::KEYWORD) | DROP named_machine_os_keyword, key_machine_os_keyword, rank_machine_os_keyword`,
+        esql: `${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | EVAL key_machine_os_keyword = CASE(machine.os.keyword IN (${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | STATS rank_machine_os_keyword = AVG(bytes) BY machine.os.keyword | SORT rank_machine_os_keyword DESC, machine.os.keyword ASC | LIMIT 2 | KEEP machine.os.keyword), machine.os.keyword, NULL) | INLINE STATS rank_machine_os_keyword = AVG(bytes) BY key_machine_os_keyword | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY rank_machine_os_keyword, key_machine_os_keyword, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY key_machine_os_keyword | EVAL named_machine_os_keyword = CASE(key_machine_os_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_machine_os_keyword DESC, rank_machine_os_keyword DESC, key_machine_os_keyword ASC, \`AVG(bytes)\` DESC | EVAL machine.os.keyword = COALESCE(TO_STRING(key_machine_os_keyword), "Other"::KEYWORD) | DROP named_machine_os_keyword, key_machine_os_keyword, rank_machine_os_keyword`,
         columnNames: ['AVG(bytes)', 'host.keyword', 'machine.os.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col3'],
@@ -421,7 +443,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2', 'col3'],
       expected: {
         success: true,
-        esql: `${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | EVAL key_machine_os_keyword = CASE(machine.os.keyword IN (${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | STATS rank_machine_os_keyword = AVG(bytes) BY machine.os.keyword | SORT rank_machine_os_keyword ASC, machine.os.keyword ASC | LIMIT 2 | KEEP machine.os.keyword), machine.os.keyword, NULL) | INLINE STATS rank_machine_os_keyword = AVG(bytes) BY key_machine_os_keyword | STATS AVG(bytes) BY rank_machine_os_keyword, key_machine_os_keyword, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY key_machine_os_keyword | EVAL named_machine_os_keyword = CASE(key_machine_os_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_machine_os_keyword DESC, rank_machine_os_keyword ASC, key_machine_os_keyword ASC, \`AVG(bytes)\` DESC | EVAL machine.os.keyword = COALESCE(TO_STRING(key_machine_os_keyword), "Other"::KEYWORD) | DROP named_machine_os_keyword, key_machine_os_keyword, rank_machine_os_keyword`,
+        esql: `${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | EVAL key_machine_os_keyword = CASE(machine.os.keyword IN (${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | STATS rank_machine_os_keyword = AVG(bytes) BY machine.os.keyword | SORT rank_machine_os_keyword ASC, machine.os.keyword ASC | LIMIT 2 | KEEP machine.os.keyword), machine.os.keyword, NULL) | INLINE STATS rank_machine_os_keyword = AVG(bytes) BY key_machine_os_keyword | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY rank_machine_os_keyword, key_machine_os_keyword, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY key_machine_os_keyword | EVAL named_machine_os_keyword = CASE(key_machine_os_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_machine_os_keyword DESC, rank_machine_os_keyword ASC, key_machine_os_keyword ASC, \`AVG(bytes)\` DESC | EVAL machine.os.keyword = COALESCE(TO_STRING(key_machine_os_keyword), "Other"::KEYWORD) | DROP named_machine_os_keyword, key_machine_os_keyword, rank_machine_os_keyword`,
         columnNames: ['AVG(bytes)', 'host.keyword', 'machine.os.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col3'],
@@ -458,7 +480,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2', 'col3'],
       expected: {
         success: true,
-        esql: `${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | EVAL key_machine_os_keyword = CASE(machine.os.keyword IN (${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | STATS COUNT(*) BY machine.os.keyword | SORT machine.os.keyword ASC | LIMIT 2 | KEEP machine.os.keyword), machine.os.keyword, NULL) | STATS AVG(bytes) BY key_machine_os_keyword, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY key_machine_os_keyword | EVAL named_machine_os_keyword = CASE(key_machine_os_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_machine_os_keyword DESC, key_machine_os_keyword ASC, \`AVG(bytes)\` DESC | EVAL machine.os.keyword = COALESCE(TO_STRING(key_machine_os_keyword), "Other"::KEYWORD) | DROP named_machine_os_keyword, key_machine_os_keyword`,
+        esql: `${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | EVAL key_machine_os_keyword = CASE(machine.os.keyword IN (${logsFrom} | ${logsWhere} | WHERE machine.os.keyword IS NOT NULL | STATS COUNT(*) BY machine.os.keyword | SORT machine.os.keyword ASC | LIMIT 2 | KEEP machine.os.keyword), machine.os.keyword, NULL) | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY key_machine_os_keyword, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY key_machine_os_keyword | EVAL named_machine_os_keyword = CASE(key_machine_os_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_machine_os_keyword DESC, key_machine_os_keyword ASC, \`AVG(bytes)\` DESC | EVAL machine.os.keyword = COALESCE(TO_STRING(key_machine_os_keyword), "Other"::KEYWORD) | DROP named_machine_os_keyword, key_machine_os_keyword`,
         columnNames: ['AVG(bytes)', 'host.keyword', 'machine.os.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col3'],
@@ -471,6 +493,39 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           'machine.os.keyword': 'Other',
           'host.keyword': 'www.elastic.co',
           'AVG(bytes)': 14884033 / 2894,
+        },
+      },
+    },
+    // The inner null filter runs after the outer rank, so documents without `memory` still count
+    // towards which hosts are named, while no null `memory` row takes an inner slot.
+    {
+      group: 'top_n',
+      dataset: logs,
+      description:
+        'nested terms with other bucket on the outer dimension and a sparse inner field excludes the null group',
+      columns: {
+        col1: terms('host.keyword', {
+          size: 2,
+          orderBy: { type: 'column', columnId: 'col3' },
+          orderDirection: 'desc',
+          otherBucket: true,
+        }),
+        col2: terms(
+          'memory',
+          { size: 2, orderBy: { type: 'column', columnId: 'col3' }, orderDirection: 'desc' },
+          { dataType: 'number' }
+        ),
+        col3: count(),
+      },
+      columnOrder: ['col1', 'col2', 'col3'],
+      expected: {
+        success: true,
+        esql: `${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | EVAL key_host_keyword = CASE(host.keyword IN (${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | STATS rank_host_keyword = COUNT(*) BY host.keyword | SORT rank_host_keyword DESC, host.keyword ASC | LIMIT 2 | KEEP host.keyword), host.keyword, NULL) | INLINE STATS rank_host_keyword = COUNT(*) BY key_host_keyword | WHERE memory IS NOT NULL | STATS COUNT(*) BY rank_host_keyword, key_host_keyword, memory | SORT \`COUNT(*)\` DESC | LIMIT 2 BY key_host_keyword | EVAL named_host_keyword = CASE(key_host_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_host_keyword DESC, rank_host_keyword DESC, key_host_keyword ASC, \`COUNT(*)\` DESC | EVAL host.keyword = COALESCE(TO_STRING(key_host_keyword), "Other"::KEYWORD) | DROP named_host_keyword, key_host_keyword, rank_host_keyword`,
+        columnNames: ['COUNT(*)', 'memory', 'host.keyword'],
+        expectedSourceIds: {
+          'COUNT(*)': ['col3'],
+          'host.keyword': ['col1'],
+          memory: ['col2'],
         },
       },
     },
@@ -1010,7 +1065,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2', 'col3'],
       expected: {
         success: true,
-        esql: `${logsFrom} | ${logsWhere} | STATS AVG(bytes) BY BUCKET(timestamp, 1 day), host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 5 BY \`BUCKET(timestamp, 1 day)\` | SORT \`BUCKET(timestamp, 1 day)\` ASC, \`AVG(bytes)\` DESC`,
+        esql: `${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY BUCKET(timestamp, 1 day), host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 5 BY \`BUCKET(timestamp, 1 day)\` | SORT \`BUCKET(timestamp, 1 day)\` ASC, \`AVG(bytes)\` DESC`,
         columnNames: ['AVG(bytes)', 'BUCKET(timestamp, 1 day)', 'host.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col3'],
@@ -1036,7 +1091,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
       expected: {
         success: true,
         // The auto-interval bucket is aliased to its source field, so it needs no quoting.
-        esql: `${logsFrom} | ${logsWhere} | STATS COUNT(*) BY timestamp = BUCKET(timestamp, 75, ?_tstart, ?_tend), host.keyword | SORT host.keyword DESC | LIMIT 4 BY timestamp | SORT timestamp ASC, host.keyword DESC`,
+        esql: `${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | STATS COUNT(*) BY timestamp = BUCKET(timestamp, 75, ?_tstart, ?_tend), host.keyword | SORT host.keyword DESC | LIMIT 4 BY timestamp | SORT timestamp ASC, host.keyword DESC`,
         columnNames: ['COUNT(*)', 'timestamp', 'host.keyword'],
         expectedSourceIds: {
           'COUNT(*)': ['col3'],
@@ -1072,7 +1127,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           score: 'rank_geo_src = AVG(bytes)',
           sort: 'rank_geo_src DESC',
           size: 5,
-        })} | INLINE STATS rank_geo_src = AVG(bytes) BY geo.src | STATS AVG(bytes) BY rank_geo_src, geo.src, BUCKET(timestamp, 1 day), host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY geo.src, \`BUCKET(timestamp, 1 day)\` | SORT rank_geo_src DESC, \`BUCKET(timestamp, 1 day)\` ASC, \`AVG(bytes)\` DESC | DROP rank_geo_src`,
+        })} | INLINE STATS rank_geo_src = AVG(bytes) BY geo.src | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY rank_geo_src, geo.src, BUCKET(timestamp, 1 day), host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY geo.src, \`BUCKET(timestamp, 1 day)\` | SORT rank_geo_src DESC, \`BUCKET(timestamp, 1 day)\` ASC, \`AVG(bytes)\` DESC | DROP rank_geo_src`,
         columnNames: ['AVG(bytes)', 'geo.src', 'BUCKET(timestamp, 1 day)', 'host.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col4'],
@@ -1175,7 +1230,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           score: 'rank_geo_src = AVG(bytes)',
           sort: 'rank_geo_src DESC',
           size: 5,
-        })} | INLINE STATS rank_geo_src = AVG(bytes) BY geo.src | STATS AVG(bytes) BY rank_geo_src, geo.src, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY geo.src | SORT rank_geo_src DESC, \`AVG(bytes)\` DESC | DROP rank_geo_src`,
+        })} | INLINE STATS rank_geo_src = AVG(bytes) BY geo.src | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY rank_geo_src, geo.src, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY geo.src | SORT rank_geo_src DESC, \`AVG(bytes)\` DESC | DROP rank_geo_src`,
         columnNames: ['AVG(bytes)', 'geo.src', 'host.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col3'],
@@ -1211,7 +1266,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           score: 'rank_host_keyword = AVG(bytes)',
           sort: 'rank_host_keyword DESC',
           size: 2,
-        })} | INLINE STATS rank_host_keyword = AVG(bytes) BY host.keyword | STATS AVG(bytes) BY rank_host_keyword, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY host.keyword | SORT rank_host_keyword DESC, \`AVG(bytes)\` DESC | DROP rank_host_keyword`,
+        })} | INLINE STATS rank_host_keyword = AVG(bytes) BY host.keyword | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY rank_host_keyword, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY host.keyword | SORT rank_host_keyword DESC, \`AVG(bytes)\` DESC | DROP rank_host_keyword`,
         columnNames: ['AVG(bytes)', 'host.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col3'],
@@ -1222,6 +1277,42 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
         expectedLastRow: {
           'host.keyword': 'cdn.elastic-elastic-elastic.org',
           'AVG(bytes)': 12602429 / 2255,
+        },
+      },
+    },
+    // The inner null filter runs after the outer rank, so documents without `memory` still count
+    // towards the outer top N, while no null `memory` row takes an inner slot.
+    {
+      group: 'top_n',
+      dataset: logs,
+      description: 'two terms with a sparse inner field exclude the inner null group',
+      columns: {
+        col1: terms('host.keyword', {
+          size: 2,
+          orderBy: { type: 'column', columnId: 'col3' },
+          orderDirection: 'desc',
+        }),
+        col2: terms(
+          'memory',
+          { size: 2, orderBy: { type: 'column', columnId: 'col3' }, orderDirection: 'desc' },
+          { dataType: 'number' }
+        ),
+        col3: count(),
+      },
+      columnOrder: ['col1', 'col2', 'col3'],
+      expected: {
+        success: true,
+        esql: `${logsFrom} | ${logsWhere} | ${outerTopNFilter({
+          field: 'host.keyword',
+          score: 'rank_host_keyword = COUNT(*)',
+          sort: 'rank_host_keyword DESC',
+          size: 2,
+        })} | INLINE STATS rank_host_keyword = COUNT(*) BY host.keyword | WHERE memory IS NOT NULL | STATS COUNT(*) BY rank_host_keyword, host.keyword, memory | SORT \`COUNT(*)\` DESC | LIMIT 2 BY host.keyword | SORT rank_host_keyword DESC, \`COUNT(*)\` DESC | DROP rank_host_keyword`,
+        columnNames: ['COUNT(*)', 'host.keyword', 'memory'],
+        expectedSourceIds: {
+          'COUNT(*)': ['col3'],
+          'host.keyword': ['col1'],
+          memory: ['col2'],
         },
       },
     },
@@ -1250,7 +1341,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           score: 'rank_agent_keyword = COUNT(*)',
           sort: 'rank_agent_keyword DESC',
           size: 9,
-        })} | INLINE STATS rank_agent_keyword = COUNT(*) BY agent.keyword | STATS COUNT(*) BY rank_agent_keyword, agent.keyword, host.keyword | SORT \`COUNT(*)\` DESC | LIMIT 9 BY agent.keyword | SORT rank_agent_keyword DESC, \`COUNT(*)\` DESC | DROP rank_agent_keyword`,
+        })} | INLINE STATS rank_agent_keyword = COUNT(*) BY agent.keyword | WHERE host.keyword IS NOT NULL | STATS COUNT(*) BY rank_agent_keyword, agent.keyword, host.keyword | SORT \`COUNT(*)\` DESC | LIMIT 9 BY agent.keyword | SORT rank_agent_keyword DESC, \`COUNT(*)\` DESC | DROP rank_agent_keyword`,
         columnNames: ['COUNT(*)', 'agent.keyword', 'host.keyword'],
         expectedSourceIds: {
           'COUNT(*)': ['col3'],
@@ -1285,7 +1376,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           score: 'rank_geo_src = COUNT(*)',
           sort: 'rank_geo_src DESC',
           size: 5,
-        })} | INLINE STATS rank_geo_src = COUNT(*) BY geo.src | STATS AVG(bytes), COUNT(*) BY rank_geo_src, geo.src, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY geo.src | SORT rank_geo_src DESC, \`AVG(bytes)\` DESC | DROP rank_geo_src`,
+        })} | INLINE STATS rank_geo_src = COUNT(*) BY geo.src | WHERE host.keyword IS NOT NULL | STATS AVG(bytes), COUNT(*) BY rank_geo_src, geo.src, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY geo.src | SORT rank_geo_src DESC, \`AVG(bytes)\` DESC | DROP rank_geo_src`,
         columnNames: ['AVG(bytes)', 'COUNT(*)', 'geo.src', 'host.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col3'],
@@ -1320,7 +1411,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           score: 'rank_geo_src = COUNT(*) WHERE KQL("bytes > 1000")',
           sort: 'rank_geo_src DESC',
           size: 5,
-        })} | INLINE STATS rank_geo_src = COUNT(*) WHERE KQL("bytes > 1000") BY geo.src | STATS COUNT(*) WHERE KQL("bytes > 1000") BY rank_geo_src, geo.src, host.keyword | SORT \`COUNT(*) WHERE KQL("bytes > 1000")\` DESC | LIMIT 3 BY geo.src | SORT rank_geo_src DESC, \`COUNT(*) WHERE KQL("bytes > 1000")\` DESC | DROP rank_geo_src`,
+        })} | INLINE STATS rank_geo_src = COUNT(*) WHERE KQL("bytes > 1000") BY geo.src | WHERE host.keyword IS NOT NULL | STATS COUNT(*) WHERE KQL("bytes > 1000") BY rank_geo_src, geo.src, host.keyword | SORT \`COUNT(*) WHERE KQL("bytes > 1000")\` DESC | LIMIT 3 BY geo.src | SORT rank_geo_src DESC, \`COUNT(*) WHERE KQL("bytes > 1000")\` DESC | DROP rank_geo_src`,
         columnNames: ['COUNT(*) WHERE KQL("bytes > 1000")', 'geo.src', 'host.keyword'],
         expectedSourceIds: {
           'COUNT(*) WHERE KQL("bytes > 1000")': ['col3'],
@@ -1355,7 +1446,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           score: 'rank_geo_src = AVG(bytes)',
           sort: 'rank_geo_src DESC',
           size: 5,
-        })} | INLINE STATS rank_geo_src = AVG(bytes) BY geo.src | STATS avg_bytes = AVG(bytes) BY rank_geo_src, geo.src, host.keyword | SORT avg_bytes DESC | LIMIT 3 BY geo.src | SORT rank_geo_src DESC, avg_bytes DESC | DROP rank_geo_src`,
+        })} | INLINE STATS rank_geo_src = AVG(bytes) BY geo.src | WHERE host.keyword IS NOT NULL | STATS avg_bytes = AVG(bytes) BY rank_geo_src, geo.src, host.keyword | SORT avg_bytes DESC | LIMIT 3 BY geo.src | SORT rank_geo_src DESC, avg_bytes DESC | DROP rank_geo_src`,
         columnNames: ['avg_bytes', 'geo.src', 'host.keyword'],
         expectedSourceIds: {
           avg_bytes: ['col3'],
@@ -1389,7 +1480,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           score: 'COUNT(*)',
           sort: 'geo.src ASC',
           size: 5,
-        })} | STATS AVG(bytes) BY geo.src, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY geo.src | SORT geo.src ASC, \`AVG(bytes)\` DESC`,
+        })} | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY geo.src, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY geo.src | SORT geo.src ASC, \`AVG(bytes)\` DESC`,
         columnNames: ['AVG(bytes)', 'geo.src', 'host.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col3'],
@@ -1422,7 +1513,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           score: 'COUNT(*)',
           sort: 'geo.src ASC',
           size: 5,
-        })} | STATS AVG(bytes) BY geo.src, host.keyword | SORT host.keyword DESC | LIMIT 4 BY geo.src | SORT geo.src ASC, host.keyword DESC`,
+        })} | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY geo.src, host.keyword | SORT host.keyword DESC | LIMIT 4 BY geo.src | SORT geo.src ASC, host.keyword DESC`,
         columnNames: ['AVG(bytes)', 'geo.src', 'host.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col3'],
@@ -1456,7 +1547,7 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           score: 'rank_geo_src = AVG(bytes)',
           sort: 'rank_geo_src ASC',
           size: 5,
-        })} | INLINE STATS rank_geo_src = AVG(bytes) BY geo.src | STATS AVG(bytes) BY rank_geo_src, geo.src, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY geo.src | SORT rank_geo_src ASC, \`AVG(bytes)\` DESC | DROP rank_geo_src`,
+        })} | INLINE STATS rank_geo_src = AVG(bytes) BY geo.src | WHERE host.keyword IS NOT NULL | STATS AVG(bytes) BY rank_geo_src, geo.src, host.keyword | SORT \`AVG(bytes)\` DESC | LIMIT 3 BY geo.src | SORT rank_geo_src ASC, \`AVG(bytes)\` DESC | DROP rank_geo_src`,
         columnNames: ['AVG(bytes)', 'geo.src', 'host.keyword'],
         expectedSourceIds: {
           'AVG(bytes)': ['col3'],

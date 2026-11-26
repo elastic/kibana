@@ -1036,7 +1036,10 @@ export function generateEsqlQuery(
             if (rankAlias) {
               queryParts.push(`INLINE STATS ${scoreFragment} BY ${keyAlias}`);
             }
+            // DSL inner terms skip documents without the field; filtering after the outer rank
+            // keeps those documents in the outer ranking, as DSL does.
             queryParts.push(
+              `WHERE ${fieldExpr} IS NOT NULL`,
               buildOtherBucketStatsClause(rankAlias ? [rankAlias] : [], {
                 groupExpr: outerExpr,
                 keyAlias,
@@ -1059,7 +1062,14 @@ export function generateEsqlQuery(
             );
           } else {
             // Filters run before STATS so the aggregation only sees the kept outer values.
-            queryParts.push(...outerTopNFilters, ...outerRankStats);
+            // Outer values are already non-null through `IN`; the inner field is filtered after
+            // the outer rank so documents without it still count towards that rank, as in DSL,
+            // and a null group cannot take a top-N slot that DSL terms never rank.
+            queryParts.push(
+              ...outerTopNFilters,
+              ...outerRankStats,
+              `WHERE ${fieldExpr} IS NOT NULL`
+            );
             // Rank columns are constant per outer value, so grouping by them keeps the same groups
             // and only carries them through STATS.
             const statsClause = buildStatsClause(outerRankAliases);
