@@ -56,11 +56,17 @@ export const useConversationStream = () => {
       message,
       conversationId: targetConversationId,
       onRejected,
+      includeComposerAttachments = true,
     }: {
       message: string;
       conversationId: string;
       /** Handles a request the server rejected before running anything; see `SendMessageVars`. */
       onRejected?: (error: unknown) => boolean;
+      /**
+       * Whether the attachments staged in the composer go with the message, and are cleared from
+       * the composer once it is sent. Defaults to true.
+       */
+      includeComposerAttachments?: boolean;
     }) => {
       if (!agentId) {
         throw new Error('agentId is required to send a message');
@@ -71,9 +77,8 @@ export const useConversationStream = () => {
         conversationId: targetConversationId,
         agentId,
         connectorId,
-        attachments,
         conversationAttachments: conversation?.attachments,
-        resetAttachments,
+        ...(includeComposerAttachments ? { attachments, resetAttachments } : {}),
         browserApiTools,
         ...(onRejected ? { onRejected } : {}),
       });
