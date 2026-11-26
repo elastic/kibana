@@ -112,7 +112,7 @@ function RunDetails({ http, run }: { http: HttpStart; run: RunSummary }) {
         items={entries}
         columns={activityColumns}
         loading={isLoading}
-        noItemsMessage="The run recorded no activity."
+        noItemsMessage={isLoading ? 'Reading the activity…' : 'The run recorded no activity.'}
         compressed
       />
     </div>
@@ -233,7 +233,7 @@ export function RunsPanel({ http, engineRuns }: RunsPanelProps) {
         itemIdToExpandedRowMap={itemIdToExpandedRowMap}
         columns={columns}
         loading={isLoading && runs.length === 0}
-        noItemsMessage="No run summarized in this space yet."
+        noItemsMessage={isLoading ? 'Reading the runs…' : 'No run summarized in this space yet.'}
         compressed
       />
     </EuiPanel>
