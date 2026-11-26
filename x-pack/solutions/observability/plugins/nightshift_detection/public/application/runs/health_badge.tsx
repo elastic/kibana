@@ -20,10 +20,25 @@ const STATUS_COLOR: Record<EngineHealthStatus, string> = {
 
 interface HealthBadgeProps {
   health?: EngineHealth;
+  /** Why the latest read failed; the badge then says the health is unknown. */
+  error?: string;
 }
 
 /** The engine's health in the space, with the reasons it is not healthy on hover. */
-export function HealthBadge({ health }: HealthBadgeProps) {
+export function HealthBadge({ health, error }: HealthBadgeProps) {
+  if (error !== undefined) {
+    return (
+      <EuiToolTip content={`Could not read the health: ${error}`}>
+        <EuiBadge
+          tabIndex={0}
+          color="hollow"
+          data-test-subj="nightshiftDetectionInspectorHealthBadge"
+        >
+          Engine: health unknown
+        </EuiBadge>
+      </EuiToolTip>
+    );
+  }
   if (health === undefined) {
     return null;
   }
@@ -36,7 +51,7 @@ export function HealthBadge({ health }: HealthBadgeProps) {
         color={STATUS_COLOR[status]}
         data-test-subj="nightshiftDetectionInspectorHealthBadge"
       >
-        Engine: {status.replace('_', ' ')}
+        Engine: {status.replace(/_/g, ' ')}
       </EuiBadge>
     </EuiToolTip>
   );

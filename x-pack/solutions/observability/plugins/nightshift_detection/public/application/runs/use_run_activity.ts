@@ -14,13 +14,16 @@ import { DETECTION_ENGINE_API_PATH } from '../../../common/constants';
 export interface RunActivity {
   /** Oldest first, the order the run recorded them in. */
   entries: ActivityEntry[];
+  /** The run recorded more than one page, so only its newest entries are shown. */
+  isTruncated: boolean;
   error?: string;
   isLoading: boolean;
 }
 
-/** One run's activity entries, read once; a run records far fewer than a page holds. */
+/** One run's activity entries, read once: the newest page of them. */
 export function useRunActivity({ http, runId }: { http: HttpStart; runId: string }): RunActivity {
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
+  const [isTruncated, setIsTruncated] = useState(false);
   const [error, setError] = useState<string>();
   const [isLoading, setIsLoading] = useState(true);
 
@@ -32,8 +35,11 @@ export function useRunActivity({ http, runId }: { http: HttpStart; runId: string
         query: { run_id: runId, size: MAX_ACTIVITY_PAGE_SIZE },
         signal: controller.signal,
       })
-      // The route answers newest first; a timeline reads oldest first.
-      .then(({ entries: newestFirst }) => setEntries([...newestFirst].reverse()))
+      .then((response) => {
+        // Ordered by the recorder's sequence, not by timestamps, which can tie or step back.
+        setEntries([...response.entries].sort((left, right) => left.sequence - right.sequence));
+        setIsTruncated(response.search_after !== undefined);
+      })
       .catch((readError: unknown) => {
         if (!controller.signal.aborted) {
           setError(readError instanceof Error ? readError.message : String(readError));
@@ -48,5 +54,5 @@ export function useRunActivity({ http, runId }: { http: HttpStart; runId: string
     return () => controller.abort();
   }, [http, runId]);
 
-  return { entries, error, isLoading };
+  return { entries, isTruncated, error, isLoading };
 }

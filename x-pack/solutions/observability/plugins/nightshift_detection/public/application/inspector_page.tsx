@@ -175,12 +175,13 @@ export function InspectorPage({
 
     try {
       record(true, await action.run(http));
-      // A tick may have written signals and a run; show them without waiting for the next read.
+      // A tick may have written signals; show them without waiting for the next read.
       liveSignals.refresh();
-      engineRuns.refresh();
     } catch (error) {
       record(false, { view: 'raw', response: toErrorResponse(error) });
     } finally {
+      // A tick that fails still writes a failed run, the one most worth reading.
+      engineRuns.refresh();
       setRunningActionId(null);
     }
   };
@@ -190,7 +191,7 @@ export function InspectorPage({
       <EuiPageTemplate.Header
         pageTitle="Detection engine inspector"
         rightSideItems={[
-          <HealthBadge key="health" health={engineRuns.health} />,
+          <HealthBadge key="health" health={engineRuns.health} error={engineRuns.healthError} />,
           ...(discoverLinks
             ? [
                 <EuiButtonEmpty

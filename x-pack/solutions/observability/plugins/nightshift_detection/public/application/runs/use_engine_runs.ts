@@ -19,20 +19,27 @@ const MAX_RUNS = 50;
 export interface EngineRuns {
   runs: RunSummary[];
   health?: EngineHealth;
+  /** Why the runs could not be read; the list keeps the last runs read. */
   error?: string;
+  /** Why the health could not be read; read apart from the runs, which need another privilege. */
+  healthError?: string;
   isLoading: boolean;
   /** Reads again now. */
   refresh: () => void;
 }
 
+const toMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 /**
  * The space's newest runs and the engine's health, read again {@link RUNS_REFRESH_MS} after each
- * read settles while `isLive`. A read that fails keeps the last ones.
+ * read settles while `isLive`. Each read fails on its own and keeps its last result.
  */
 export function useEngineRuns({ http, isLive }: { http: HttpStart; isLive: boolean }): EngineRuns {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [health, setHealth] = useState<EngineHealth>();
   const [error, setError] = useState<string>();
+  const [healthError, setHealthError] = useState<string>();
   const [isLoading, setIsLoading] = useState(false);
   // Bumped to read again. The effect below owns every read, so a slow read is cancelled, not raced.
   const [readCount, setReadCount] = useState(0);
@@ -43,28 +50,30 @@ export function useEngineRuns({ http, isLive }: { http: HttpStart; isLive: boole
     const controller = new AbortController();
 
     setIsLoading(true);
-    Promise.all([
+    Promise.allSettled([
       http.get<RunsResponse>(`${DETECTION_ENGINE_API_PATH}/_debug/runs`, {
         query: { size: MAX_RUNS },
         signal: controller.signal,
       }),
       http.get<EngineHealth>(`${DETECTION_ENGINE_API_PATH}/health`, { signal: controller.signal }),
-    ])
-      .then(([runsResponse, healthResponse]) => {
-        setRuns(runsResponse.runs);
-        setHealth(healthResponse);
+    ]).then(([runsResult, healthResult]) => {
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (runsResult.status === 'fulfilled') {
+        setRuns(runsResult.value.runs);
         setError(undefined);
-      })
-      .catch((readError: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(readError instanceof Error ? readError.message : String(readError));
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsLoading(false);
-        }
-      });
+      } else {
+        setError(toMessage(runsResult.reason));
+      }
+      if (healthResult.status === 'fulfilled') {
+        setHealth(healthResult.value);
+        setHealthError(undefined);
+      } else {
+        setHealthError(toMessage(healthResult.reason));
+      }
+      setIsLoading(false);
+    });
 
     return () => controller.abort();
   }, [http, readCount]);
@@ -78,5 +87,5 @@ export function useEngineRuns({ http, isLive }: { http: HttpStart; isLive: boole
     return () => clearTimeout(timeout);
   }, [isLive, isLoading, refresh]);
 
-  return { runs, health, error, isLoading, refresh };
+  return { runs, health, error, healthError, isLoading, refresh };
 }

@@ -23,6 +23,7 @@ import {
 import type { HttpStart } from '@kbn/core/public';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { ActivityEntry } from '../../../common/activity';
+import { MAX_ACTIVITY_PAGE_SIZE } from '../../../common/activity';
 import type { RunStatus, RunSummary, StrategyRunSummary } from '../../../common/run_summary';
 import { formatMinute } from '../format_minute';
 import type { EngineRuns } from './use_engine_runs';
@@ -76,7 +77,7 @@ const strategyColumns: Array<EuiBasicTableColumn<StrategyRunSummary>> = [
 
 /** What one run did per strategy, and its activity timeline in the order it was recorded. */
 function RunDetails({ http, run }: { http: HttpStart; run: RunSummary }) {
-  const { entries, error, isLoading } = useRunActivity({ http, runId: run.run_id });
+  const { entries, isTruncated, error, isLoading } = useRunActivity({ http, runId: run.run_id });
 
   return (
     <div style={{ width: '100%' }} data-test-subj="nightshiftDetectionInspectorRunDetails">
@@ -100,6 +101,7 @@ function RunDetails({ http, run }: { http: HttpStart; run: RunSummary }) {
       <EuiSpacer size="s" />
       <EuiText size="xs">
         <strong>Activity</strong>
+        {isTruncated && ` (only the newest ${MAX_ACTIVITY_PAGE_SIZE} entries)`}
       </EuiText>
       {error !== undefined && (
         <KbnDangerCallout size="s" title="Could not read the run's activity" text={error} />
