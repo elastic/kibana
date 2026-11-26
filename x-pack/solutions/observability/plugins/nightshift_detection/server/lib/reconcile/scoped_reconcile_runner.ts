@@ -130,7 +130,8 @@ export class ScopedReconcileRunner {
           );
 
           // Never paused yet: nothing sets the space's maintenance state so far.
-          return scope.get(AlertingRuleReconciler).reconcile({
+          // Awaited, so the flush below runs once the reconciler has recorded every change.
+          return await scope.get(AlertingRuleReconciler).reconcile({
             spaceId,
             desired,
             paused: false,

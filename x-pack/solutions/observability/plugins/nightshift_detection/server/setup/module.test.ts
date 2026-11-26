@@ -22,6 +22,7 @@ import { SpaceRunLock } from '../lib/engine/space_run_lock';
 import { ScopedTickRunner } from '../lib/engine/scoped_tick_runner';
 import { ScopedReconcileRunner } from '../lib/reconcile/scoped_reconcile_runner';
 import { SpaceReconcileLock } from '../lib/reconcile/space_reconcile_lock';
+import { getStrategyTag, MANAGED_RULE_TAG } from '../lib/rules/rule_identity';
 import { DetectionAccountService } from '../lib/service_account/detection_account';
 import { DetectionSetupService } from '../lib/service_account/setup_service';
 import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
@@ -173,9 +174,24 @@ describe('module', () => {
 
   // Same reason as the tick: the reconciler and its rule reader are bound in the fork.
   it('reconciles rules through a forked scope and reports a strategy whose resources fail', async () => {
-    const { container, core } = createContainer();
+    const { container, core, alerting } = createContainer();
     const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
     core.dataStreams.initializeClient.mockResolvedValue({ create } as never);
+    // A rule of a strategy that is gone: nobody wants it, so it is deleted.
+    jest.mocked(alerting.getRulesClientWithRequestInSpace).mockResolvedValue({
+      findRules: async () => ({
+        items: [
+          {
+            id: 'orphan',
+            enabled: true,
+            created_at: '2026-11-13T10:00:00.000Z',
+            metadata: { name: 'Gone: orphan', tags: [MANAGED_RULE_TAG, getStrategyTag('gone')] },
+          },
+        ],
+        total: 1,
+      }),
+      bulkDeleteRules: async () => ({ affected_count: 1, errors: [] }),
+    } as never);
     // Reported, the reconciler keeps the strategy's rules; dropped, it would delete them all.
     container.bind(DetectionStrategy).toConstantValue({
       descriptor: {
@@ -207,19 +223,17 @@ describe('module', () => {
     expect(result).toMatchObject({
       status: 'completed',
       created: 0,
+      deleted: 1,
       failures: [],
       strategy_errors: [{ strategy: 'flaky', message: 'knowledge unreadable' }],
     });
-    // The reconciliation's entries are flushed under the run id it answers with.
+    // The reconciliation's entries are flushed once it is done, under the run id it answers with.
+    const runId = result.status === 'completed' ? result.run_id : undefined;
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         documents: [
-          expect.objectContaining({
-            step: 'rules',
-            action: 'strategy_error',
-            strategy: 'flaky',
-            run_id: result.status === 'completed' ? result.run_id : undefined,
-          }),
+          expect.objectContaining({ action: 'strategy_error', strategy: 'flaky', run_id: runId }),
+          expect.objectContaining({ action: 'deleted', rule_id: 'orphan', run_id: runId }),
         ],
       })
     );
