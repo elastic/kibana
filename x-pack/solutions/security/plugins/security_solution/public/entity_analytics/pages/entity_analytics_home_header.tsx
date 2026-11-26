@@ -36,6 +36,25 @@ export const ENTITY_ANALYTICS_HOME_MANAGEMENT_MENU_ITEM_TEST_ID =
 export const ENTITY_ANALYTICS_HOME_PRODUCT_TOUR_MENU_ITEM_TEST_ID =
   'entityAnalyticsHomeProductTourMenuItem';
 
+/** The header menu's link to the Entity analytics settings, behind the three dots. */
+export const useEntityAnalyticsSettingsMenuItem = () => {
+  const getSecuritySolutionUrl = useGetSecuritySolutionUrl();
+  return useMemo(
+    () => ({
+      id: 'entityAnalyticsSettings',
+      label: SETTINGS_LABEL,
+      iconType: 'gear' as const,
+      href: getSecuritySolutionUrl({
+        deepLinkId: SecurityPageName.entityAnalyticsManagement,
+      }),
+      overflow: true as const,
+      order: 1,
+      testId: ENTITY_ANALYTICS_HOME_MANAGEMENT_MENU_ITEM_TEST_ID,
+    }),
+    [getSecuritySolutionUrl]
+  );
+};
+
 export interface EntityAnalyticsHomeHeaderProps {
   /** Adds a Product tour menu item that starts the page tour. */
   onStartTour?: () => void;
@@ -43,7 +62,7 @@ export interface EntityAnalyticsHomeHeaderProps {
 
 export const EntityAnalyticsHomeHeader = React.memo(
   ({ onStartTour }: EntityAnalyticsHomeHeaderProps) => {
-    const getSecuritySolutionUrl = useGetSecuritySolutionUrl();
+    const settingsItem = useEntityAnalyticsSettingsMenuItem();
     const { docLinks, featureFlags } = useKibana().services;
     // The new page's route drops the template padding that `largeBleed` reaches out of.
     const isNewHomePageEnabled = featureFlags.useBooleanValue(
@@ -68,17 +87,7 @@ export const EntityAnalyticsHomeHeader = React.memo(
           },
         }),
         items: [
-          {
-            id: 'entityAnalyticsSettings',
-            label: SETTINGS_LABEL,
-            iconType: 'gear' as const,
-            href: getSecuritySolutionUrl({
-              deepLinkId: SecurityPageName.entityAnalyticsManagement,
-            }),
-            overflow: true,
-            order: 1,
-            testId: ENTITY_ANALYTICS_HOME_MANAGEMENT_MENU_ITEM_TEST_ID,
-          },
+          settingsItem,
           ...(onStartTour
             ? [
                 {
@@ -94,7 +103,7 @@ export const EntityAnalyticsHomeHeader = React.memo(
             : []),
         ],
       }),
-      [getSecuritySolutionUrl, onStartTour, hasHuntWithAi, huntWithAi]
+      [settingsItem, onStartTour, hasHuntWithAi, huntWithAi]
     );
 
     return (

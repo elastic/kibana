@@ -10,7 +10,6 @@ import { useHistory, useLocation } from 'react-router-dom';
 import moment from 'moment';
 import { encode } from '@kbn/rison';
 import { EuiFlexGroup, EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
-import type { AppHeaderMenu } from '@kbn/app-header';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { useGetLinkProps } from '@kbn/security-solution-navigation/links';
 import { useNavigation } from '@kbn/security-solution-navigation';
@@ -31,6 +30,7 @@ import { getIdentityKql } from './entity_analytics_overview_page';
 import { getHighRiskTrend, getReviewQueue, getReviewedIds } from './overview/overview_data';
 import { useOverviewSignals } from './overview/use_overview_signals';
 import { AiBriefPopover } from './overview/ai_brief';
+import { useAiBriefHeader } from './overview/use_ai_brief_header';
 import {
   buildSpotlightData,
   getAiSummary,
@@ -44,13 +44,23 @@ import { SpotlightCanvas, type SpotlightCanvasProps } from './risk_landscape/spo
 
 const SCOPE_ID = getEntityAnalyticsNewHomeScopeId('24h');
 const TIMELINE_BAR_HEIGHT = 66;
+const AI_REPORT_ITEM = {
+  id: 'eaRiskLandscapeAiReport',
+  label: 'AI report',
+  testId: 'eaRiskLandscapeAiReport',
+};
 
 /** `Canvas` lets a later prototype version swap what the spotlight draws. */
 export const EntityAnalyticsRiskLandscapePage = React.memo<{
   Canvas?: React.ComponentType<SpotlightCanvasProps>;
   /** The page's name, when a version calls it something else. */
   title?: string;
-}>(({ Canvas = SpotlightCanvas, title = RISK_LANDSCAPE_PAGE_TITLE }) => {
+  /**
+   * The Overview's header as v.1 has it: "Generate AI brief" as the primary action, the same menu
+   * behind the three dots, and no description under the title.
+   */
+  overviewHeader?: boolean;
+}>(({ Canvas = SpotlightCanvas, title = RISK_LANDSCAPE_PAGE_TITLE, overviewHeader = false }) => {
   const { euiTheme } = useEuiTheme();
   const euidApi = useEntityStoreEuidApi();
   const history = useHistory();
@@ -62,7 +72,6 @@ export const EntityAnalyticsRiskLandscapePage = React.memo<{
   const { signals, entityCount } = useOverviewSignals();
   const pinned = usePinnedEntities();
   const [reviewed, setReviewed] = useState(getReviewedIds);
-  const [reportAnchor, setReportAnchor] = useState<HTMLElement | null>(null);
 
   const data = useMemo(
     () =>
@@ -207,22 +216,12 @@ export const EntityAnalyticsRiskLandscapePage = React.memo<{
     [getLinkProps]
   );
 
-  const menu = useMemo<AppHeaderMenu>(
-    () => ({
-      items: [
-        {
-          id: 'eaRiskLandscapeAiReport',
-          label: 'AI report',
-          iconType: 'sparkles',
-          order: 1,
-          testId: 'eaRiskLandscapeAiReport',
-          run: (params) =>
-            setReportAnchor((current) => (current ? null : params?.triggerElement ?? null)),
-        },
-      ],
-    }),
-    []
-  );
+  const {
+    menu,
+    docLink,
+    briefAnchor: reportAnchor,
+    closeBrief: closeReport,
+  } = useAiBriefHeader({ isPrimaryAction: overviewHeader, item: AI_REPORT_ITEM });
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const [canvasHeight, setCanvasHeight] = useState(600);
@@ -241,9 +240,12 @@ export const EntityAnalyticsRiskLandscapePage = React.memo<{
       <SecurityAppHeader
         title={title}
         description={
-          data ? `${data.entities.length} entities · ${entityCount} need attention` : undefined
+          data && !overviewHeader
+            ? `${data.entities.length} entities · ${entityCount} need attention`
+            : undefined
         }
         menu={menu}
+        docLink={docLink}
         spacing="standard"
       />
       {data && entity && hero ? (
@@ -269,7 +271,7 @@ export const EntityAnalyticsRiskLandscapePage = React.memo<{
       {reportAnchor && data && (
         <AiBriefPopover
           anchor={reportAnchor}
-          onClose={() => setReportAnchor(null)}
+          onClose={closeReport}
           entities={data.entities}
           trend={trend}
           signals={signals}

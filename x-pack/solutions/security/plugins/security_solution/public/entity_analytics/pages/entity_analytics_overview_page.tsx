@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { EuiFlexGrid, EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
-import type { AppHeaderMenu } from '@kbn/app-header';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { SecurityPageName } from '../../app/types';
 import { SecurityAppHeader } from '../../common/components/app_header';
@@ -41,8 +40,10 @@ import {
   useOverviewLinks,
 } from './overview/overview_cards';
 import { AiBriefPopover } from './overview/ai_brief';
+import { useAiBriefHeader } from './overview/use_ai_brief_header';
 
 const SCOPE_ID = getEntityAnalyticsNewHomeScopeId('24h');
+const AI_BRIEF_ITEM = { id: 'eaOverviewAiBrief', label: 'AI brief', testId: 'eaOverviewAiBrief' };
 /** Demo: the risk engine runs hourly and last ran a few minutes before the page opened. */
 const ENGINE_RAN_AT = Date.now() - 4 * 60_000;
 
@@ -75,7 +76,6 @@ export const EntityAnalyticsOverviewPage = React.memo<{
   const { signals, entityCount } = useOverviewSignals(period.signalRange);
   const { data: watchlistsData } = useGetWatchlists();
   const { openCreate, flyout: watchlistFlyout } = useWatchlistFlyout(spaceId);
-  const [briefAnchor, setBriefAnchor] = useState<HTMLElement | null>(null);
 
   const data = useMemo(
     () =>
@@ -132,23 +132,20 @@ export const EntityAnalyticsOverviewPage = React.memo<{
     [euidApi, investigateInTimeline]
   );
 
-  const menu = useMemo<AppHeaderMenu>(() => {
-    const aiBrief = {
-      id: 'eaOverviewAiBrief',
-      iconType: 'sparkles',
-      testId: 'eaOverviewAiBrief',
-      run: (params?: { triggerElement: HTMLElement }) =>
-        setBriefAnchor((current) => (current ? null : params?.triggerElement ?? null)),
-    };
-    // The app menu's own primary action slot: the header decides how and where it is drawn.
-    return aiBriefPrimaryAction
-      ? { primaryActionItem: { ...aiBrief, label: 'Generate AI brief' } }
-      : { items: [{ ...aiBrief, label: 'AI brief', order: 1 }] };
-  }, [aiBriefPrimaryAction]);
+  // As a primary action it sits in the app menu's own slot: the header decides how it is drawn.
+  const { menu, docLink, briefAnchor, closeBrief } = useAiBriefHeader({
+    isPrimaryAction: aiBriefPrimaryAction,
+    item: AI_BRIEF_ITEM,
+  });
 
   return (
     <>
-      <SecurityAppHeader title={OVERVIEW_PAGE_TITLE} menu={menu} spacing="standard" />
+      <SecurityAppHeader
+        title={OVERVIEW_PAGE_TITLE}
+        menu={menu}
+        docLink={docLink}
+        spacing="standard"
+      />
       {data ? (
         <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
           <EuiFlexItem grow={false}>
@@ -190,7 +187,7 @@ export const EntityAnalyticsOverviewPage = React.memo<{
       {briefAnchor && data && (
         <AiBriefPopover
           anchor={briefAnchor}
-          onClose={() => setBriefAnchor(null)}
+          onClose={closeBrief}
           entities={data.entities}
           trend={trend}
           signals={signals}

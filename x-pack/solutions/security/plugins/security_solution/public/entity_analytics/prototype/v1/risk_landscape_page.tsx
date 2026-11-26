@@ -10,7 +10,14 @@ import { EntityAnalyticsRiskLandscapePage } from '../../pages/entity_analytics_r
 import { RISK_GRAPH_PAGE_TITLE } from '../../pages/translations';
 import { SpotlightCanvasV1 } from './risk_landscape/spotlight_canvas';
 
-/** v.1 Risk graph: the v.0 Risk landscape page, renamed, with the reworked spotlight canvas. */
+/**
+ * v.1 Risk graph: the v.0 Risk landscape page, renamed, with the reworked spotlight canvas and the
+ * Overview's header.
+ */
 export const EntityAnalyticsRiskLandscapePageV1: React.FC = () => (
-  <EntityAnalyticsRiskLandscapePage Canvas={SpotlightCanvasV1} title={RISK_GRAPH_PAGE_TITLE} />
+  <EntityAnalyticsRiskLandscapePage
+    Canvas={SpotlightCanvasV1}
+    title={RISK_GRAPH_PAGE_TITLE}
+    overviewHeader
+  />
 );

@@ -29,6 +29,11 @@ export const PROTOTYPE_VERSION_OPTIONS: Array<{ key: PrototypeVersion; label: st
 ];
 
 const STORAGE_KEY = 'securitySolution.entityAnalytics.prototypeVersion';
+/**
+ * Fired on `window` after the version changes, for code outside this plugin's bundle: the
+ * navigation tree, which reads the stored version (see `entity_analytics_navigation_tree.ts`).
+ */
+const CHANGE_EVENT = 'securitySolution:entityAnalyticsPrototypeVersionChange';
 
 const isVersion = (value: unknown): value is PrototypeVersion =>
   PROTOTYPE_VERSION_OPTIONS.some(({ key }) => key === value);
@@ -56,6 +61,7 @@ export const setActivePrototypeVersion = (version: PrototypeVersion): void => {
     // Storage full or disabled: the version still applies to this page load.
   }
   version$.next(version);
+  window.dispatchEvent(new Event(CHANGE_EVENT));
 };
 
 export const useActivePrototypeVersion = (): [

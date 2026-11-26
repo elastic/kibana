@@ -5,8 +5,11 @@
  * 2.0.
  */
 
-import { map, combineLatest, distinctUntilChanged } from 'rxjs';
-import { defaultNavigationTree } from '@kbn/security-solution-navigation/navigation_tree';
+import { map, combineLatest, distinctUntilChanged, fromEvent, startWith } from 'rxjs';
+import {
+  defaultNavigationTree,
+  ENTITY_ANALYTICS_PROTOTYPE_VERSION_EVENT,
+} from '@kbn/security-solution-navigation/navigation_tree';
 import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
 import type { AIChatExperience } from '@kbn/ai-assistant-common';
 
@@ -24,13 +27,27 @@ export const registerSolutionNavigation = async (services: Services) => {
     distinctUntilChanged()
   );
 
-  const navigationTree$ = combineLatest([chatExperience$, alertZeroEnabled$]).pipe(
+  // EA vision prototype: the Entity analytics panel depends on the active prototype version.
+  const prototypeVersionChange$ = fromEvent(window, ENTITY_ANALYTICS_PROTOTYPE_VERSION_EVENT).pipe(
+    startWith(null)
+  );
+
+  const navigationTree$ = combineLatest([
+    chatExperience$,
+    alertZeroEnabled$,
+    prototypeVersionChange$,
+  ]).pipe(
     map(([chatExperience, alertZeroEnabled]) =>
       createNavigationTree(services, chatExperience, alertZeroEnabled)
     )
   );
 
-  combineLatest([navigation.isSolutionNavEnabled$, chatExperience$, alertZeroEnabled$]).subscribe(
+  combineLatest([
+    navigation.isSolutionNavEnabled$,
+    chatExperience$,
+    alertZeroEnabled$,
+    prototypeVersionChange$,
+  ]).subscribe(
     ([isSolutionNavigationEnabled, chatExperience, alertZeroEnabled]) => {
       if (isSolutionNavigationEnabled) {
         securitySolution.setSolutionNavigationTree(

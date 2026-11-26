@@ -35,3 +35,4 @@ export const defaultNavigationTree = {
   isAlertZeroNavVisible,
 };
 export type DefaultNavigationTree = typeof defaultNavigationTree;
+export { ENTITY_ANALYTICS_PROTOTYPE_VERSION_EVENT } from './entity_analytics_navigation_tree';

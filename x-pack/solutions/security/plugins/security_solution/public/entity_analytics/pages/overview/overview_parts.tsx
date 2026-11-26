@@ -74,7 +74,10 @@ export interface OverviewLayout {
   numericMetricFont?: boolean;
   /** Follow the Security time range instead of the panels' fixed windows. */
   followTimeRange?: boolean;
-  /** Offer the AI brief as the header's primary action, "Generate AI brief". */
+  /**
+   * Offer the AI brief as the header's primary action, "Generate AI brief", with the All entities
+   * header's menu (Settings, docs) behind the three dots.
+   */
   aiBriefPrimaryAction?: boolean;
   /** Needs attention: the signal names are links, as the entity names in Riskiest entities. */
   signalNameLinks?: boolean;

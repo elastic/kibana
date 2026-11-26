@@ -14,6 +14,23 @@ import { i18nStrings } from '../i18n_strings';
 export const ENTITY_ANALYTICS_SETTINGS_NAV_ID = 'entity_analytics_settings';
 
 /**
+ * EA vision prototype. The Security plugin keeps the active prototype version under this key and
+ * fires this event on `window` when it changes; whoever builds the tree rebuilds it then.
+ */
+const PROTOTYPE_VERSION_KEY = 'securitySolution.entityAnalytics.prototypeVersion';
+export const ENTITY_ANALYTICS_PROTOTYPE_VERSION_EVENT =
+  'securitySolution:entityAnalyticsPrototypeVersionChange';
+
+/** Only v.0 lists Settings in the panel; later versions have it in the pages' header menu. */
+const hasSettingsNavItem = (): boolean => {
+  try {
+    return window.localStorage.getItem(PROTOTYPE_VERSION_KEY) === 'v0';
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Entity analytics opens a side panel. Pinned entities are not part of the tree: the Security plugin
  * registers them as a navigation links list against the All entities page.
  */
@@ -42,18 +59,22 @@ export const createEntityAnalyticsNavigationTree = (): RootNodePanelOpenerDefini
         },
       ],
     },
-    {
-      id: 'entity_analytics_footer',
-      breadcrumbStatus: 'hidden',
-      panelPlacement: 'footer',
-      children: [
-        {
-          id: ENTITY_ANALYTICS_SETTINGS_NAV_ID,
-          title: i18nStrings.entityAnalytics.settings,
-          icon: 'gear',
-          link: securityLink(SecurityPageName.entityAnalyticsManagement),
-        },
-      ],
-    },
+    ...(hasSettingsNavItem()
+      ? [
+          {
+            id: 'entity_analytics_footer',
+            breadcrumbStatus: 'hidden' as const,
+            panelPlacement: 'footer' as const,
+            children: [
+              {
+                id: ENTITY_ANALYTICS_SETTINGS_NAV_ID,
+                title: i18nStrings.entityAnalytics.settings,
+                icon: 'gear',
+                link: securityLink(SecurityPageName.entityAnalyticsManagement),
+              },
+            ],
+          },
+        ]
+      : []),
   ],
 });
