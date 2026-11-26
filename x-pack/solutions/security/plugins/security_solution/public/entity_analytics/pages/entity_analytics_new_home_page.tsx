@@ -31,6 +31,7 @@ import { PageLoader } from '../../common/components/page_loader';
 import { SecurityPageName } from '../../app/types';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { EntitySearchBar } from '../components/home/entity_search_bar';
+import { useAllEntitiesOptions } from '../prototype/all_entities_options';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useSpaceId } from '../../common/hooks/use_space_id';
 import { useGlobalFilterQuery } from '../../common/hooks/use_global_filter_query';
@@ -418,6 +419,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     setActiveTile,
   } = useEntityAnalyticsUrlState();
   const productTour = useProductTour();
+  const { huntWithAiInHeader } = useAllEntitiesOptions();
   // The scope pins every time-bounded section of the flyouts opened from here (alerts, observed
   // data, anomalies, highlights, graph) to the selected range — see `SCOPE_FLYOUT_TIME_RANGES`.
   const scopeId = getEntityAnalyticsNewHomeScopeId(timeRange);
@@ -1665,17 +1667,21 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
                 </EuiTitle>
               </EuiFlexItem>
               {/* The buttons are taller than the heading; keep the row as tall as the heading. */}
-              <EuiFlexItem grow={false} css={headerActionCss}>
-                <GenerateAiBriefButton
-                  cards={shownSignalCards}
-                  timeRange={timeRange}
-                  entityFilters={entityFilters}
-                  focusTileId={activeTile ?? undefined}
-                />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false} css={headerActionCss}>
-                <HuntWithAiButton />
-              </EuiFlexItem>
+              {!huntWithAiInHeader && (
+                <>
+                  <EuiFlexItem grow={false} css={headerActionCss}>
+                    <GenerateAiBriefButton
+                      cards={shownSignalCards}
+                      timeRange={timeRange}
+                      entityFilters={entityFilters}
+                      focusTileId={activeTile ?? undefined}
+                    />
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false} css={headerActionCss}>
+                    <HuntWithAiButton />
+                  </EuiFlexItem>
+                </>
+              )}
             </EuiFlexGroup>
             <SignalCards
               activeTile={activeTile}

@@ -22,6 +22,7 @@ import {
   EuiFlexItem,
   EuiIcon,
   EuiText,
+  EuiTitle,
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
@@ -31,6 +32,7 @@ import type { EntityRiskLevels } from '../../../../common/api/entity_analytics/c
 import { getRiskLevel } from '../../../../common/entity_analytics/risk_engine/risk_levels';
 import {
   RISK_LEVELS,
+  getRiskChange,
   getRiskLevelTrend,
   isHighRisk,
   type OverviewEntity,
@@ -39,18 +41,21 @@ import {
 import {
   ChangeIndicator,
   OverviewCard,
+  getMetricFontCss,
   getRiskLevelColor,
 } from '../../pages/overview/overview_parts';
+import { useOverviewPeriod, type OverviewPeriod } from '../../pages/overview/overview_period';
 import {
   LEVEL_LABEL,
   blockLinkCss,
   type OverviewLinks,
 } from '../../pages/overview/overview_cards';
+import { GlobalTimeRangePicker } from './time_range_picker';
 
 const TITLE = 'Risk posture';
-const DESCRIPTION = 'Entities by risk level over the last 30 days';
+const DESCRIPTION = 'Entities by risk level';
 const MAIN_METRIC = 'Critical- and high-risk entities';
-const CHART_LABEL = 'Entities by risk level per day, last 30 days';
+const CHART_LABEL = 'Entities by risk level per day';
 const AI_SUMMARY = 'AI summary';
 const SHOW_ENTITIES_CLASS = 'eaRiskPostureShowEntities';
 
@@ -96,7 +101,8 @@ const useSeriesHiddenByDefault = (labels: string[]) => {
 const RiskLevelTrendChart: React.FC<{
   points: RiskLevelTrendPoint[];
   links: OverviewLinks;
-}> = ({ points, links }) => {
+  ariaLabel: string;
+}> = ({ points, links, ariaLabel }) => {
   const { euiTheme } = useEuiTheme();
   const chartBaseTheme = useElasticChartsTheme();
   const { setContainer, isApplied } = useSeriesHiddenByDefault(HIDDEN_BY_DEFAULT);
@@ -165,7 +171,7 @@ const RiskLevelTrendChart: React.FC<{
         <Settings
           baseTheme={chartBaseTheme}
           locale={i18n.getLocale()}
-          ariaLabel={CHART_LABEL}
+          ariaLabel={ariaLabel}
           showLegend
           legendPosition={Position.Right}
           legendSize={200}
@@ -216,14 +222,19 @@ const joinAnd = (items: React.ReactNode[]) =>
   ]);
 
 /** A templated read of the panel's own numbers: the change, who went critical, and what they share. */
-const getSummary = (entities: OverviewEntity[], trend: RiskLevelTrendPoint[]) => {
+const getSummary = (
+  entities: OverviewEntity[],
+  trend: RiskLevelTrendPoint[],
+  { days, phrase }: OverviewPeriod
+) => {
   const now = highRisk(trend.at(-1));
-  const before = highRisk(trend.at(-2) ?? trend.at(-1));
-  const isPeak = now > before && now >= Math.max(...trend.map(highRisk));
+  const before = highRisk(trend[0]);
+  // Only worth saying when there are days in between to compare with.
+  const isPeak = trend.length > 2 && now > before && now >= Math.max(...trend.map(highRisk));
   const critical = trend.at(-1)?.Critical ?? 0;
   const turnedCritical = entities.filter((e) => e.level === 'Critical' && e.isNewToCritical);
   const newlyHigh = entities.filter(
-    (e) => isHighRisk(e.level) && !isHighRisk(getRiskLevel(e.risk - e.delta24h))
+    (e) => isHighRisk(e.level) && !isHighRisk(getRiskLevel(e.risk - getRiskChange(e, days)))
   );
   const byWatchlist = new Map<string, number>();
   newlyHigh.forEach((e) =>
@@ -236,8 +247,8 @@ const getSummary = (entities: OverviewEntity[], trend: RiskLevelTrendPoint[]) =>
       {'Critical- and high-risk entities '}
       {now > before ? `rose from ${before} to ` : now < before ? `fell from ${before} to ` : 'held at '}
       <strong>{now}</strong>
-      {' since yesterday'}
-      {isPeak ? ', the most in 30 days. ' : '. '}
+      {` ${phrase}`}
+      {isPeak ? ', the most in this period. ' : '. '}
       {watchlist && onWatchlist >= 2 ? (
         <>
           {`${onWatchlist} of the ${newlyHigh.length} new ones are on the `}
@@ -265,7 +276,7 @@ const AiSummary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       aria-label={AI_SUMMARY}
       data-test-subj="eaRiskPostureAiSummary"
       css={{
-        padding: `${euiTheme.size.base} ${euiTheme.size.l}`,
+        padding: `${euiTheme.size.m} ${euiTheme.size.base}`,
         borderRadius: euiTheme.border.radius.control,
         background: euiTheme.colors.backgroundBaseSubdued,
         border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseAssistance}`,
@@ -273,9 +284,9 @@ const AiSummary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     >
       <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
         <EuiIcon type="sparkles" size="s" color={euiTheme.colors.textAssistance} aria-hidden />
-        <EuiText size="xs">
-          <strong>{AI_SUMMARY}</strong>
-        </EuiText>
+        <EuiTitle size="xs">
+          <h3>{AI_SUMMARY}</h3>
+        </EuiTitle>
       </EuiFlexGroup>
       <EuiText size="xs" css={{ marginTop: euiTheme.size.xs }}>
         {children}
@@ -286,20 +297,29 @@ const AiSummary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
 /**
  * v.1 top panel of the Overview: a titled card, the critical + high count with an AI summary under
- * it, and the 30-day trend whose legend carries the per-level counts and picks the levels drawn.
+ * it, and the trend whose legend carries the per-level counts and picks the levels drawn. The date
+ * picker in its header sets the Security time range, which the whole Overview reports on.
  */
 export const RiskPostureCardV1: React.FC<{ entities: OverviewEntity[]; links: OverviewLinks }> = ({
   entities,
   links,
 }) => {
   const { euiTheme } = useEuiTheme();
-  const trend = useMemo(() => getRiskLevelTrend(entities), [entities]);
-  const summary = useMemo(() => getSummary(entities, trend), [entities, trend]);
+  const period = useOverviewPeriod();
+  const trend = useMemo(
+    () => getRiskLevelTrend(entities, period.trendPoints),
+    [entities, period.trendPoints]
+  );
+  const summary = useMemo(() => getSummary(entities, trend, period), [entities, trend, period]);
   const now = highRisk(trend.at(-1));
-  const change = now - highRisk(trend.at(-2) ?? trend.at(-1));
+  const change = now - highRisk(trend[0]);
 
   return (
-    <OverviewCard title={TITLE} description={DESCRIPTION}>
+    <OverviewCard
+      title={TITLE}
+      description={`${DESCRIPTION} ${period.phrase}`}
+      actions={<GlobalTimeRangePicker />}
+    >
       <EuiFlexGroup
         gutterSize="xl"
         alignItems="stretch"
@@ -308,17 +328,24 @@ export const RiskPostureCardV1: React.FC<{ entities: OverviewEntity[]; links: Ov
       >
         <EuiFlexItem
           grow={false}
-          css={{ flex: '0 1 360px', minWidth: 280, gap: euiTheme.size.base, alignItems: 'stretch' }}
+          css={{
+            flex: '0 1 360px',
+            minWidth: 280,
+            // 16px + 4px between the metric and the AI summary.
+            gap: `calc(${euiTheme.size.base} + ${euiTheme.size.xs})`,
+            alignItems: 'stretch',
+          }}
         >
           <EuiToolTip content="Show the critical- and high-risk entities in All entities">
             <a {...links.allEntities({ eaRiskLevels: 'Critical,High' })} css={blockLinkCss}>
               <EuiFlexGroup gutterSize="s" alignItems="baseline" responsive={false}>
                 <EuiFlexItem grow={false}>
                   <span
+                    data-test-subj="eaRiskPostureMainMetric"
                     css={{
+                      ...getMetricFontCss(euiTheme),
                       fontSize: 48,
                       lineHeight: 1.1,
-                      fontWeight: euiTheme.font.weight.bold,
                       color: euiTheme.colors.textHeading,
                     }}
                   >
@@ -326,7 +353,7 @@ export const RiskPostureCardV1: React.FC<{ entities: OverviewEntity[]; links: Ov
                   </span>
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
-                  <ChangeIndicator value={change} title="Since yesterday" />
+                  <ChangeIndicator value={change} title={`Change ${period.phrase}`} />
                 </EuiFlexItem>
               </EuiFlexGroup>
               <EuiText size="s" color="subdued">
@@ -337,7 +364,11 @@ export const RiskPostureCardV1: React.FC<{ entities: OverviewEntity[]; links: Ov
           <AiSummary>{summary}</AiSummary>
         </EuiFlexItem>
         <EuiFlexItem css={{ minWidth: 0, minHeight: 200, position: 'relative' }}>
-          <RiskLevelTrendChart points={trend} links={links} />
+          <RiskLevelTrendChart
+            points={trend}
+            links={links}
+            ariaLabel={`${CHART_LABEL}, ${period.phrase}`}
+          />
         </EuiFlexItem>
       </EuiFlexGroup>
     </OverviewCard>

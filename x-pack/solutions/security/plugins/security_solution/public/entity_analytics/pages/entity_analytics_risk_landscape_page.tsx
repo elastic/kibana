@@ -48,7 +48,9 @@ const TIMELINE_BAR_HEIGHT = 66;
 /** `Canvas` lets a later prototype version swap what the spotlight draws. */
 export const EntityAnalyticsRiskLandscapePage = React.memo<{
   Canvas?: React.ComponentType<SpotlightCanvasProps>;
-}>(({ Canvas = SpotlightCanvas }) => {
+  /** The page's name, when a version calls it something else. */
+  title?: string;
+}>(({ Canvas = SpotlightCanvas, title = RISK_LANDSCAPE_PAGE_TITLE }) => {
   const { euiTheme } = useEuiTheme();
   const euidApi = useEntityStoreEuidApi();
   const history = useHistory();
@@ -237,7 +239,7 @@ export const EntityAnalyticsRiskLandscapePage = React.memo<{
   return (
     <>
       <SecurityAppHeader
-        title={RISK_LANDSCAPE_PAGE_TITLE}
+        title={title}
         description={
           data ? `${data.entities.length} entities · ${entityCount} need attention` : undefined
         }

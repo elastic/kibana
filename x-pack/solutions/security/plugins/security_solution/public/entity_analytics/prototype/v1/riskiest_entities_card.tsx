@@ -23,6 +23,9 @@ import { css } from '@emotion/react';
 import type { EntityType } from '../../../../common/entity_analytics/types';
 import { RiskScoreCell } from '../../components/home/entities_table/risk_score_cell';
 import { EntityIconByType } from '../../components/entity_store/entity_icon_by_type';
+import { GraphIcon } from '../../components/home/entities_grid/components/cells/row_actions_cell';
+import { getRiskChange } from '../../pages/overview/overview_data';
+import { useOverviewPeriod } from '../../pages/overview/overview_period';
 import {
   whyFacts,
   type RiskiestEntitiesCard,
@@ -64,8 +67,13 @@ const EntityIconBox: React.FC<{ type: EntityType }> = ({ type }) => {
   );
 };
 
+const INVESTIGATE_IN_RISK_GRAPH = 'Investigate in risk graph';
+
+/** Shown on hover, at their own width, so they sit against the change and the score on the right. */
 const actionsCss = css`
   display: none;
+  flex-grow: 0;
+  flex-shrink: 0;
   li:hover &,
   li:focus-within & {
     display: flex;
@@ -85,6 +93,7 @@ export const RiskiestEntitiesCardV1: React.FC<React.ComponentProps<typeof Riskie
 }) => {
   const rowCss = useRowCss();
   const scrollCss = useEuiOverflowScroll('y', true);
+  const { days, phrase } = useOverviewPeriod();
   const done = queue.filter(({ id }) => reviewed.has(id)).length;
   const next = queue.find(({ id }) => !reviewed.has(id));
   return (
@@ -155,7 +164,12 @@ export const RiskiestEntitiesCardV1: React.FC<React.ComponentProps<typeof Riskie
                     {facts.join(' · ')}
                   </EuiText>
                 </EuiFlexItem>
-                <EuiFlexGroup gutterSize="xs" responsive={false} css={actionsCss}>
+                <EuiFlexGroup
+                  gutterSize="xs"
+                  responsive={false}
+                  css={actionsCss}
+                  data-test-subj="eaOverviewRiskiestRowActions"
+                >
                   <EuiToolTip content="Investigate in timeline" disableScreenReaderOutput>
                     <EuiButtonIcon
                       iconType="timeline"
@@ -168,20 +182,21 @@ export const RiskiestEntitiesCardV1: React.FC<React.ComponentProps<typeof Riskie
                       }}
                     />
                   </EuiToolTip>
-                  <EuiToolTip content="Show in the Risk landscape" disableScreenReaderOutput>
+                  <EuiToolTip content={INVESTIGATE_IN_RISK_GRAPH} disableScreenReaderOutput>
                     <EuiButtonIcon
-                      iconType="graphApp"
+                      iconType={GraphIcon}
                       size="xs"
                       color="text"
-                      aria-label={`Show ${entity.name} in the Risk landscape`}
+                      aria-label={`${INVESTIGATE_IN_RISK_GRAPH}: ${entity.name}`}
+                      data-test-subj="eaOverviewRiskiestInvestigateInRiskGraph"
                       {...links.riskLandscape({ entityId: entity.id })}
                     />
                   </EuiToolTip>
                 </EuiFlexGroup>
                 <ChangeIndicator
-                  value={entity.delta24h}
+                  value={getRiskChange(entity, days)}
                   decimals={1}
-                  title="Risk score change in the last 24 hours"
+                  title={`Risk score change ${phrase}`}
                 />
                 <div css={{ minWidth: 56, textAlign: 'right' }}>
                   <RiskScoreCell riskScore={entity.risk} />

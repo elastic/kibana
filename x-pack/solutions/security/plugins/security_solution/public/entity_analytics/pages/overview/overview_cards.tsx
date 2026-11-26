@@ -49,11 +49,13 @@ import {
   HighRiskTrendChart,
   OverviewCard,
   ReviewTrack,
+  getMetricFontCss,
   getRiskLevelColor,
   listCss,
   useOverviewLayout,
   useRowCss,
 } from './overview_parts';
+import { useOverviewPeriod } from './overview_period';
 
 type LinkParams = Record<string, string>;
 
@@ -315,13 +317,16 @@ export const NeedsAttentionCard: React.FC<{
 }> = ({ signals, entityCount, links }) => {
   const { euiTheme } = useEuiTheme();
   const rowCss = useRowCss();
+  const { numericMetricFont } = useOverviewLayout();
+  const { phrase } = useOverviewPeriod();
+  const countFontCss = numericMetricFont ? getMetricFontCss(euiTheme) : undefined;
   return (
     <OverviewCard
       title="Needs attention"
       description={
         <>
           <strong>{entityCount}</strong>
-          {' entities match a signal in the last 24h'}
+          {` entities match a signal ${phrase ?? 'in the last 24h'}`}
         </>
       }
       actions={
@@ -362,10 +367,15 @@ export const NeedsAttentionCard: React.FC<{
                 </EuiToolTip>
               ) : (
                 <>
-                  <ChangeIndicator value={signal.delta} title="Change vs. previous 24 hours" />
+                  <ChangeIndicator
+                    value={signal.delta}
+                    title={phrase ? 'Change vs. previous period' : 'Change vs. previous 24 hours'}
+                  />
                   <EuiTitle size="s">
                     <span
+                      data-test-subj="eaOverviewSignalCount"
                       css={{
+                        ...countFontCss,
                         minWidth: 32,
                         textAlign: 'right',
                         color: signal.count ? undefined : euiTheme.colors.textSubdued,

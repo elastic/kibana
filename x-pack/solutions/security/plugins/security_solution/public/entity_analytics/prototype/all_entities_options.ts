@@ -20,6 +20,13 @@ export interface AllEntitiesPrototypeOptions {
    * subdued background, joined by lines in the plain border colour.
    */
   faceliftGroupRecordColors: boolean;
+  /** The table's graph row action reads "Investigate in risk graph", not "Open entity graph". */
+  riskGraphActionLabel: boolean;
+  /**
+   * "Hunt with AI" as the page header's primary action instead of a button over the tiles, and no
+   * "Generate AI brief" there (the Overview's header has it).
+   */
+  huntWithAiInHeader: boolean;
 }
 
 const DEFAULT_OPTIONS: AllEntitiesPrototypeOptions = {
@@ -27,6 +34,8 @@ const DEFAULT_OPTIONS: AllEntitiesPrototypeOptions = {
   genericComparisonLabel: false,
   neutralPinnedIcon: false,
   faceliftGroupRecordColors: false,
+  riskGraphActionLabel: false,
+  huntWithAiInHeader: false,
 };
 
 const AllEntitiesOptionsContext = createContext<AllEntitiesPrototypeOptions>(DEFAULT_OPTIONS);

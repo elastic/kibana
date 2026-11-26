@@ -99,6 +99,10 @@ const scoreOn = (entity: OverviewEntity, daysAgo: number) => {
   return Math.min(99.5, Math.max(1, yesterday + drift));
 };
 
+/** How much an entity's score moved over the last `days`; one day is its 24h change. */
+export const getRiskChange = (entity: OverviewEntity, days: number) =>
+  entity.risk - scoreOn(entity, days);
+
 export interface TrendPoint {
   x: number;
   high: number;

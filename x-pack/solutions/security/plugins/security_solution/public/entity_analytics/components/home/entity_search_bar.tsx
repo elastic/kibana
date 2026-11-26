@@ -14,7 +14,7 @@ import { useDeepEqualSelector } from '../../../common/hooks/use_selector';
 import { inputsSelectors } from '../../../common/store/inputs';
 import { InputsModelId } from '../../../common/store/inputs/constants';
 import { useAllEntitiesOptions } from '../../prototype/all_entities_options';
-import { TIME_RANGE_OPTIONS, type TimeRange } from './queries/time_range';
+import { TIME_RANGE_OPTIONS, toPresetRange, type TimeRange } from './queries/time_range';
 
 const TIME_RANGE_LEGEND = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.timeRange.legend',
@@ -44,15 +44,6 @@ interface Props {
   timeRange: TimeRange;
   onTimeRangeChange: (timeRange: TimeRange) => void;
 }
-
-const HOUR_MS = 3_600_000;
-
-/** The preset range closest to a picked one: the page's queries only know the three presets. */
-const toPresetRange = (from: string, to: string): TimeRange => {
-  const hours = (Date.parse(to) - Date.parse(from)) / HOUR_MS;
-  if (!(hours > 36)) return '24h';
-  return hours <= 10 * 24 ? '7d' : '30d';
-};
 
 /**
  * EA vision prototype (v.1): the search bar with the standard Kibana date picker. The picked

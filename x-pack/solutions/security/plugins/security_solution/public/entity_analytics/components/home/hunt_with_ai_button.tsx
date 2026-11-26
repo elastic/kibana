@@ -15,13 +15,13 @@ import { useHuntWithAiAvailability } from './use_hunt_with_ai_availability';
 
 export const HUNT_WITH_AI_BUTTON_TEST_ID = 'eaHuntWithAiButton';
 
-const HUNT_WITH_AI_LABEL = i18n.translate(
+export const HUNT_WITH_AI_LABEL = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.huntWithAi.buttonLabel',
   { defaultMessage: 'Hunt with AI' }
 );
 
-/** Opens an Agent Builder chat prefilled with a prompt for the latest hunting leads. */
-export const HuntWithAiButton: React.FC = () => {
+/** Whether Hunt with AI can work, and what it does: open an Agent Builder chat prefilled with a prompt for the latest hunting leads. */
+export const useHuntWithAi = () => {
   const { telemetry, agentBuilder } = useKibana().services;
   const isHuntWithAiAvailable = useHuntWithAiAvailability();
 
@@ -34,6 +34,12 @@ export const HuntWithAiButton: React.FC = () => {
       sessionTag: 'security',
     });
   }, [agentBuilder, telemetry]);
+
+  return { isHuntWithAiAvailable, handleClick };
+};
+
+export const HuntWithAiButton: React.FC = () => {
+  const { isHuntWithAiAvailable, handleClick } = useHuntWithAi();
 
   if (!isHuntWithAiAvailable) return null;
 

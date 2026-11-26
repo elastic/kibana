@@ -70,7 +70,19 @@ export interface OverviewLayout {
   hideCardFooters?: boolean;
   /** Draw the coverage strip at the bottom on a subdued background, without a border. */
   subduedCoverage?: boolean;
+  /** Draw the big counts in the numeric typeface of the All entities metric cards. */
+  numericMetricFont?: boolean;
+  /** Follow the Security time range instead of the panels' fixed windows. */
+  followTimeRange?: boolean;
+  /** Offer the AI brief as the header's primary action, "Generate AI brief". */
+  aiBriefPrimaryAction?: boolean;
 }
+
+/** The typeface of the All entities metric cards' values; sizes stay the panels' own. */
+export const getMetricFontCss = (euiTheme: EuiThemeComputed) => ({
+  fontFamily: `'Elastic UI Numeric', ${euiTheme.font.family}`,
+  fontWeight: euiTheme.font.weight.bold,
+});
 
 const DEFAULT_LAYOUT: OverviewLayout = { panelPadding: 'm' };
 const OverviewLayoutContext = React.createContext<OverviewLayout>(DEFAULT_LAYOUT);
@@ -78,8 +90,16 @@ export const OverviewLayoutProvider = OverviewLayoutContext.Provider;
 
 export const useOverviewLayout = () => {
   const { euiTheme } = useEuiTheme();
-  const { panelPadding, panelPaddingHorizontal, titleGap, hideCardFooters, subduedCoverage } =
-    React.useContext(OverviewLayoutContext);
+  const {
+    panelPadding,
+    panelPaddingHorizontal,
+    titleGap,
+    hideCardFooters,
+    subduedCoverage,
+    numericMetricFont,
+    followTimeRange,
+    aiBriefPrimaryAction,
+  } = React.useContext(OverviewLayoutContext);
   const panelPaddingX = euiTheme.size[panelPaddingHorizontal ?? panelPadding];
   return {
     /** Top/bottom and left/right, as a `padding` value. */
@@ -88,6 +108,9 @@ export const useOverviewLayout = () => {
     titleGap: titleGap ? euiTheme.size[titleGap] : 0,
     hideCardFooters: Boolean(hideCardFooters),
     subduedCoverage: Boolean(subduedCoverage),
+    numericMetricFont: Boolean(numericMetricFont),
+    followTimeRange: Boolean(followTimeRange),
+    aiBriefPrimaryAction: Boolean(aiBriefPrimaryAction),
   };
 };
 

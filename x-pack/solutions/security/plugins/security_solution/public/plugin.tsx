@@ -114,6 +114,8 @@ import { registerThreatIntelWorkflowSteps } from './threat_intel/workflows/step_
 import { flyoutV2DocViewerStateSchema } from './flyout_v2/shared/url_state/flyout_v2_doc_viewer_state_schema';
 import { getPinnedEntitiesNavigationLinks } from './entity_analytics/pinned_entities/navigation_links';
 import { registerPrototypeSettingsControl } from './entity_analytics/prototype/register_prototype_settings_control';
+import { activePrototypeVersion$ } from './entity_analytics/prototype/active_version';
+import { withPrototypeLinkTitles } from './entity_analytics/prototype/link_titles_by_version';
 
 export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, StartPlugins> {
   private config: SecuritySolutionUiConfigType;
@@ -1041,16 +1043,19 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
 
     const appLinksToUpdate$ = new BehaviorSubject<AppLinkItems>(initialAppLinks);
 
-    appLinksToUpdate$.pipe(combineLatestWith(license$)).subscribe(([appLinks, license]) => {
-      const params: ApplicationLinksUpdateParams = {
-        experimentalFeatures: this.experimentalFeatures,
-        upselling: upsellingService,
-        capabilities,
-        uiSettingsClient: core.uiSettings,
-        ...(license.type != null && { license }),
-      };
-      applicationLinksUpdater.update(appLinks, params);
-    });
+    // EA vision prototype: a prototype version can rename pages, so links follow the active one.
+    appLinksToUpdate$
+      .pipe(combineLatestWith(license$, activePrototypeVersion$))
+      .subscribe(([appLinks, license, prototypeVersion]) => {
+        const params: ApplicationLinksUpdateParams = {
+          experimentalFeatures: this.experimentalFeatures,
+          upselling: upsellingService,
+          capabilities,
+          uiSettingsClient: core.uiSettings,
+          ...(license.type != null && { license }),
+        };
+        applicationLinksUpdater.update(withPrototypeLinkTitles(appLinks, prototypeVersion), params);
+      });
 
     const filteredLinks = await getFilteredLinks(core, plugins, this.experimentalFeatures);
     appLinksToUpdate$.next(filteredLinks);

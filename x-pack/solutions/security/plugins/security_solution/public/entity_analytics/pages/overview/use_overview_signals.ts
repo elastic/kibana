@@ -10,6 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { useSpaceId } from '../../../common/hooks/use_space_id';
 import { EMPTY_ENTITY_FILTERS } from '../../components/home/entities_grid/common';
 import type { SignalCardId } from '../../components/home/needs_attention_tiles/data';
+import type { TimeRange } from '../../components/home/queries/time_range';
 import {
   useAlertBasedTiles,
   useAlertBasedTilesDelta,
@@ -39,10 +40,12 @@ const t = (id: string, defaultMessage: string) =>
     defaultMessage,
   });
 
-/** The All entities tiles for the last 24 hours, from the same queries, so both pages agree. */
-export const useOverviewSignals = (): { signals: OverviewSignal[]; entityCount: number } => {
+/** The All entities tiles for a range (24 hours unless given), from the same queries, so both pages agree. */
+export const useOverviewSignals = (
+  timeRange: TimeRange = '24h'
+): { signals: OverviewSignal[]; entityCount: number } => {
   const spaceId = useSpaceId() ?? 'default';
-  const options = { spaceId, timeRange: '24h' as const, entityFilters: EMPTY_ENTITY_FILTERS };
+  const options = { spaceId, timeRange, entityFilters: EMPTY_ENTITY_FILTERS };
 
   const alerts = useAlertBasedTiles({ ...options, skip: false });
   const anomalies = useEntitiesWithAnomaliesCount({ ...options, skip: false });

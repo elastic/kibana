@@ -29,6 +29,8 @@ import {
   type OverviewEntity,
 } from './overview/overview_data';
 import { useOverviewSignals } from './overview/use_overview_signals';
+import { useOverviewLayout } from './overview/overview_parts';
+import { useOverviewPeriod } from './overview/overview_period';
 import {
   AssetCriticalityCard,
   CoverageStrip,
@@ -68,7 +70,9 @@ export const EntityAnalyticsOverviewPage = React.memo<{
   const links = useOverviewLinks();
   const { openEntityFlyout } = useFlyoutApi();
   const { investigateInTimeline } = useInvestigateInTimeline();
-  const { signals, entityCount } = useOverviewSignals();
+  const { aiBriefPrimaryAction } = useOverviewLayout();
+  const period = useOverviewPeriod();
+  const { signals, entityCount } = useOverviewSignals(period.signalRange);
   const { data: watchlistsData } = useGetWatchlists();
   const { openCreate, flyout: watchlistFlyout } = useWatchlistFlyout(spaceId);
   const [briefAnchor, setBriefAnchor] = useState<HTMLElement | null>(null);
@@ -82,7 +86,10 @@ export const EntityAnalyticsOverviewPage = React.memo<{
         : undefined,
     [euidApi]
   );
-  const trend = useMemo(() => (data ? getHighRiskTrend(data.entities) : []), [data]);
+  const trend = useMemo(
+    () => (data ? getHighRiskTrend(data.entities, period.trendPoints) : []),
+    [data, period.trendPoints]
+  );
   const queue = useMemo(() => (data ? getReviewQueue(data.entities) : []), [data]);
   const watchlists = useMemo(() => {
     if (!watchlistsData?.length) return FACELIFT_WATCHLISTS.map((name) => ({ name }));
@@ -125,21 +132,19 @@ export const EntityAnalyticsOverviewPage = React.memo<{
     [euidApi, investigateInTimeline]
   );
 
-  const menu = useMemo<AppHeaderMenu>(
-    () => ({
-      items: [
-        {
-          id: 'eaOverviewAiBrief',
-          label: 'AI brief',
-          iconType: 'sparkles',
-          order: 1,
-          testId: 'eaOverviewAiBrief',
-          run: (params) => setBriefAnchor((current) => (current ? null : params?.triggerElement ?? null)),
-        },
-      ],
-    }),
-    []
-  );
+  const menu = useMemo<AppHeaderMenu>(() => {
+    const aiBrief = {
+      id: 'eaOverviewAiBrief',
+      iconType: 'sparkles',
+      testId: 'eaOverviewAiBrief',
+      run: (params?: { triggerElement: HTMLElement }) =>
+        setBriefAnchor((current) => (current ? null : params?.triggerElement ?? null)),
+    };
+    // The app menu's own primary action slot: the header decides how and where it is drawn.
+    return aiBriefPrimaryAction
+      ? { primaryActionItem: { ...aiBrief, label: 'Generate AI brief' } }
+      : { items: [{ ...aiBrief, label: 'AI brief', order: 1 }] };
+  }, [aiBriefPrimaryAction]);
 
   return (
     <>
@@ -184,6 +189,7 @@ export const EntityAnalyticsOverviewPage = React.memo<{
           entities={data.entities}
           trend={trend}
           signals={signals}
+          period={period}
         />
       )}
       {watchlistFlyout}

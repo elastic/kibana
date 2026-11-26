@@ -10,11 +10,14 @@ import { EntityAnalyticsOverviewPage } from '../../pages/entity_analytics_overvi
 import { OverviewLayoutProvider, type OverviewLayout } from '../../pages/overview/overview_parts';
 import { RiskPostureCardV1 } from './risk_posture_card';
 import { RiskiestEntitiesCardV1 } from './riskiest_entities_card';
+import { useLast30DaysByDefault } from './time_range_picker';
 
 /**
  * Roomier panels than v.0: insets of 16px vertically and 24px horizontally instead of 12px, air
  * between title and description, no footer links under Riskiest entities and Needs attention, and
- * a borderless coverage strip on a subdued background.
+ * a borderless coverage strip on a subdued background. Beyond layout: the counts in the metric
+ * cards' numeric typeface, every panel reporting on the Security time range, and "Generate AI
+ * brief" as the header's primary action.
  */
 const LAYOUT: OverviewLayout = {
   panelPadding: 'base',
@@ -22,17 +25,23 @@ const LAYOUT: OverviewLayout = {
   titleGap: 'xs',
   hideCardFooters: true,
   subduedCoverage: true,
+  numericMetricFont: true,
+  followTimeRange: true,
+  aiBriefPrimaryAction: true,
 };
 
 /**
  * v.1 Overview: the v.0 page with the reworked top panel, the scrolling Riskiest entities list and
  * roomier, footerless panels.
  */
-export const EntityAnalyticsOverviewPageV1: React.FC = () => (
-  <OverviewLayoutProvider value={LAYOUT}>
-    <EntityAnalyticsOverviewPage
-      RiskPosture={RiskPostureCardV1}
-      RiskiestEntities={RiskiestEntitiesCardV1}
-    />
-  </OverviewLayoutProvider>
-);
+export const EntityAnalyticsOverviewPageV1: React.FC = () => {
+  useLast30DaysByDefault();
+  return (
+    <OverviewLayoutProvider value={LAYOUT}>
+      <EntityAnalyticsOverviewPage
+        RiskPosture={RiskPostureCardV1}
+        RiskiestEntities={RiskiestEntitiesCardV1}
+      />
+    </OverviewLayoutProvider>
+  );
+};

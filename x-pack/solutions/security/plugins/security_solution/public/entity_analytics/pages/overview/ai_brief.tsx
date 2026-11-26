@@ -14,7 +14,8 @@ import {
   EuiText,
   EuiWrappingPopover,
 } from '@elastic/eui';
-import { isHighRisk, type OverviewEntity, type TrendPoint } from './overview_data';
+import { getRiskChange, isHighRisk, type OverviewEntity, type TrendPoint } from './overview_data';
+import type { OverviewPeriod } from './overview_period';
 import type { OverviewSignal } from './use_overview_signals';
 
 const joinAnd = (items: React.ReactNode[]) =>
@@ -26,14 +27,19 @@ const joinAnd = (items: React.ReactNode[]) =>
 const briefLines = (
   entities: OverviewEntity[],
   trend: TrendPoint[],
-  signals: OverviewSignal[]
+  signals: OverviewSignal[],
+  period?: OverviewPeriod
 ): React.ReactNode[] => {
+  // Without a period the brief covers the last 24 hours, as worded below.
+  const phrase = period?.phrase;
+  const change = (entity: OverviewEntity) =>
+    phrase ? getRiskChange(entity, period.days) : entity.delta24h;
   const ranked = [...entities].sort((a, b) => b.risk - a.risk);
   const top = ranked[0];
   const now = trend.at(-1)?.high ?? 0;
-  const before = trend.at(-2)?.high ?? now;
+  const before = (phrase ? trend[0] : trend.at(-2))?.high ?? now;
   const turned = ranked.filter((e) => e.level === 'Critical' && e.isNewToCritical);
-  const movers = entities.filter((e) => e.delta24h >= 10).length;
+  const movers = entities.filter((e) => change(e) >= 10).length;
   const watchHigh = entities.filter((e) => isHighRisk(e.level) && e.watchlists.length);
   const watchNames = Array.from(new Set(watchHigh.flatMap((e) => e.watchlists))).slice(0, 3);
   const lines: React.ReactNode[] = [];
@@ -43,7 +49,9 @@ const briefLines = (
         <strong>{top.name}</strong>
         {' is the riskiest entity at '}
         <strong>{top.risk.toFixed(2)}</strong>
-        {top.delta24h >= 0.05 ? `, up ${top.delta24h.toFixed(1)} in 24 hours.` : '.'}
+        {change(top) >= 0.05
+          ? `, up ${change(top).toFixed(1)} ${phrase ?? 'in 24 hours'}.`
+          : '.'}
       </>
     );
   }
@@ -60,7 +68,9 @@ const briefLines = (
       {'High-risk entities '}
       {now > before ? `rose from ${before} to ` : now < before ? `fell from ${before} to ` : 'held at '}
       <strong>{now}</strong>
-      {` since yesterday; ${movers} ${movers === 1 ? 'entity' : 'entities'} gained 10 or more points.`}
+      {` ${phrase ?? 'since yesterday'}; ${movers} ${
+        movers === 1 ? 'entity' : 'entities'
+      } gained 10 or more points.`}
     </>
   );
   if (watchHigh.length) {
@@ -83,7 +93,9 @@ export const AiBriefPopover: React.FC<{
   entities: OverviewEntity[];
   trend: TrendPoint[];
   signals: OverviewSignal[];
-}> = ({ anchor, onClose, entities, trend, signals }) => (
+  /** The window the brief covers; the last 24 hours when absent. */
+  period?: OverviewPeriod;
+}> = ({ anchor, onClose, entities, trend, signals, period }) => (
   <EuiWrappingPopover
     button={anchor}
     isOpen
@@ -111,7 +123,7 @@ export const AiBriefPopover: React.FC<{
       <EuiSpacer size="s" />
       <EuiText size="s">
         <ul>
-          {briefLines(entities, trend, signals).map((line, i) => (
+          {briefLines(entities, trend, signals, period).map((line, i) => (
             <li key={i}>{line}</li>
           ))}
         </ul>

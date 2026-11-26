@@ -17,6 +17,12 @@ export const RISK_LANDSCAPE_PAGE_TITLE = i18n.translate(
   { defaultMessage: 'Risk landscape' }
 );
 
+/** What v.1 of the prototype calls the Risk landscape. */
+export const RISK_GRAPH_PAGE_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.riskGraphPage.pageTitle',
+  { defaultMessage: 'Risk graph' }
+);
+
 export const ALL_ENTITIES_PAGE_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.homePage.pageTitle',
   { defaultMessage: 'All entities' }

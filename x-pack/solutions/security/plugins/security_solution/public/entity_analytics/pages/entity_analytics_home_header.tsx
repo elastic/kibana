@@ -13,6 +13,12 @@ import { SecurityPageName } from '../../app/types';
 import { SecurityAppHeader } from '../../common/components/app_header';
 import { useKibana } from '../../common/lib/kibana';
 import { useGetSecuritySolutionUrl } from '../../common/components/link_to';
+import { useAllEntitiesOptions } from '../prototype/all_entities_options';
+import {
+  HUNT_WITH_AI_BUTTON_TEST_ID,
+  HUNT_WITH_AI_LABEL,
+  useHuntWithAi,
+} from '../components/home/hunt_with_ai_button';
 import { ALL_ENTITIES_PAGE_TITLE } from './translations';
 
 const SETTINGS_LABEL = i18n.translate(
@@ -45,8 +51,22 @@ export const EntityAnalyticsHomeHeader = React.memo(
       true
     );
 
+    const { huntWithAiInHeader } = useAllEntitiesOptions();
+    const { isHuntWithAiAvailable, handleClick: huntWithAi } = useHuntWithAi();
+    const hasHuntWithAi = huntWithAiInHeader && isHuntWithAiAvailable;
+
     const menu = useMemo<AppHeaderMenu>(
       () => ({
+        // The app menu's own primary action slot: the header decides how and where it is drawn.
+        ...(hasHuntWithAi && {
+          primaryActionItem: {
+            id: 'entityAnalyticsHuntWithAi',
+            label: HUNT_WITH_AI_LABEL,
+            iconType: 'productAgent' as const,
+            run: () => huntWithAi(),
+            testId: HUNT_WITH_AI_BUTTON_TEST_ID,
+          },
+        }),
         items: [
           {
             id: 'entityAnalyticsSettings',
@@ -74,7 +94,7 @@ export const EntityAnalyticsHomeHeader = React.memo(
             : []),
         ],
       }),
-      [getSecuritySolutionUrl, onStartTour]
+      [getSecuritySolutionUrl, onStartTour, hasHuntWithAi, huntWithAi]
     );
 
     return (
