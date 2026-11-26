@@ -25,48 +25,18 @@ import {
 import type { InfraBackendLibs } from '../../lib/infra_types';
 import { hasData } from '../../lib/sources/has_data';
 import { createSearchClient } from '../../lib/create_search_client';
-import { AnomalyThresholdRangeError, NoSuchRemoteClusterError } from '../../lib/sources/errors';
-import type { MetricsSourceStatus } from '../../../common/metrics_sources';
+import { AnomalyThresholdRangeError } from '../../lib/sources/errors';
 import {
   metricsSourceConfigurationResponseRT,
   partialMetricsSourceConfigurationReqPayloadRT,
 } from '../../../common/metrics_sources';
 import type { InfraSource } from '../../lib/sources';
-import type { InfraPluginRequestHandlerContext } from '../../types';
 import { getInfraMetricsClient } from '../../lib/helpers/get_infra_metrics_client';
 import { getPreferredSchema } from '../../lib/helpers/get_preferred_schema';
-
-const defaultStatus = {
-  metricIndicesExist: false,
-  remoteClustersExist: false,
-};
+import { composeSourceStatus, defaultSourceStatus } from './compose_source_status';
 
 export const initMetricsSourceConfigurationRoutes = (libs: InfraBackendLibs) => {
   const { framework, logger } = libs;
-
-  const composeSourceStatus = async (
-    requestContext: InfraPluginRequestHandlerContext,
-    sourceId: string
-  ): Promise<MetricsSourceStatus> => {
-    try {
-      const hasMetricIndices = await libs.sourceStatus.hasMetricIndices(requestContext, sourceId);
-      return {
-        metricIndicesExist: hasMetricIndices,
-        remoteClustersExist: true,
-      };
-    } catch (err) {
-      logger.error(err);
-
-      if (err instanceof NoSuchRemoteClusterError) {
-        return defaultStatus;
-      }
-
-      return {
-        metricIndicesExist: false,
-        remoteClustersExist: true,
-      };
-    }
-  };
 
   framework.registerRoute(
     {
@@ -87,21 +57,25 @@ export const initMetricsSourceConfigurationRoutes = (libs: InfraBackendLibs) => 
       const soClient = (await requestContext.core).savedObjects.client;
 
       try {
-        const [sourceSettled, statusSettled] = await Promise.allSettled([
+        const [sourceSettled] = await Promise.allSettled([
           libs.sources.getSourceConfiguration(soClient, sourceId),
-          includeStatus
-            ? composeSourceStatus(requestContext, sourceId)
-            : Promise.resolve(defaultStatus),
         ]);
 
         const source = isFulfilled<InfraSource>(sourceSettled) ? sourceSettled.value : null;
-        const status = isFulfilled<MetricsSourceStatus>(statusSettled)
-          ? statusSettled.value
-          : defaultStatus;
 
         if (!source) {
           return response.notFound();
         }
+
+        const status = includeStatus
+          ? await composeSourceStatus({
+              logger,
+              sourceStatus: libs.sourceStatus,
+              requestContext,
+              sourceId,
+              metricAlias: source.configuration.metricAlias,
+            })
+          : defaultSourceStatus;
 
         const sourceResponse = {
           source: {
@@ -155,7 +129,13 @@ export const initMetricsSourceConfigurationRoutes = (libs: InfraBackendLibs) => 
           ? sources.updateSourceConfiguration(soClient, sourceId, sourceConfigurationPayload)
           : sources.createSourceConfiguration(soClient, sourceId, sourceConfigurationPayload));
 
-        const status = await composeSourceStatus(requestContext, sourceId);
+        const status = await composeSourceStatus({
+          logger,
+          sourceStatus: libs.sourceStatus,
+          requestContext,
+          sourceId,
+          metricAlias: patchedSourceConfiguration.configuration.metricAlias,
+        });
 
         const sourceResponse = {
           source: { ...patchedSourceConfiguration, status },
