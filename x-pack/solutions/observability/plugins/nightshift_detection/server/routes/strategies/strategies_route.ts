@@ -54,9 +54,12 @@ export class StrategiesRoute extends BaseEngineRoute {
 
   protected async execute(): Promise<IKibanaResponse> {
     const spaceId = this.getSpaceId();
-    const health = await this.health.getHealth({ spaceId, now: Date.now() });
-    // Health already looked the account up: a space without one has no rules to read.
-    const rules = health.status === 'not_set_up' ? null : await this.readRules(spaceId);
+    const [health, accountId] = await Promise.all([
+      this.health.getHealth({ spaceId, now: Date.now() }),
+      this.account.getDetectionEngineAccountId({ spaceId }),
+    ]);
+    // Read from the binding, not from the health status, which a paused space would hide.
+    const rules = accountId === undefined ? null : await this.readRules(spaceId);
 
     return this.ctx.response.ok({
       body: toStrategiesResponse({

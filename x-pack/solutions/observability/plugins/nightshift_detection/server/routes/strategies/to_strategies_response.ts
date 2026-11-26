@@ -32,15 +32,14 @@ export const toStrategiesResponse = ({
     if (strategy === undefined) {
       return;
     }
-    rulesByStrategy.set(strategy, [
-      ...(rulesByStrategy.get(strategy) ?? []),
-      { id, name, enabled, source_id: getWatchedSource(tags) ?? null },
-    ]);
+    const owned = rulesByStrategy.get(strategy) ?? [];
+    owned.push({ id, name, enabled, source_id: getWatchedSource(tags) ?? null });
+    rulesByStrategy.set(strategy, owned);
   });
 
   return {
     ...(rules === null ? { rules_unavailable_reason: 'not_set_up' as const } : {}),
-    strategies: descriptors.flatMap(
+    strategies: descriptors.map(
       ({
         id,
         name,
@@ -49,20 +48,19 @@ export const toStrategiesResponse = ({
         settle_minutes: settleMinutes,
       }) => {
         const strategyHealth = healthById.get(id);
+        // Both come from the same catalog; a gap is a bug, not a strategy to leave out.
         if (strategyHealth === undefined) {
-          return [];
+          throw new Error(`No health was computed for strategy [${id}]`);
         }
-        return [
-          {
-            id,
-            name,
-            description,
-            cadence_minutes: cadenceMinutes,
-            settle_minutes: settleMinutes,
-            rules: rules === null ? null : rulesByStrategy.get(id) ?? [],
-            health: strategyHealth,
-          },
-        ];
+        return {
+          id,
+          name,
+          description,
+          cadence_minutes: cadenceMinutes,
+          settle_minutes: settleMinutes,
+          rules: rules === null ? null : rulesByStrategy.get(id) ?? [],
+          health: strategyHealth,
+        };
       }
     ),
   };
