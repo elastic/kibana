@@ -23,6 +23,7 @@ export const ACTIVITY_STEPS = [
   'maintenance',
 ] as const;
 
+/** A step of a run; clients should tolerate steps added later. */
 export type ActivityStep = (typeof ACTIVITY_STEPS)[number];
 
 /** What the judge was asked and answered, filled by the judge's PR. */

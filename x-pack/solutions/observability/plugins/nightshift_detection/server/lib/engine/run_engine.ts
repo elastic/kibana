@@ -370,7 +370,7 @@ export class EngineRunner {
         strategy: strategyId,
         message: aborted
           ? `Stopped before covering ${span}: ${result.error}. The window is read again next run.`
-          : `Could not ${step === 'generate' ? 'cover' : 'store the signals of'} ${span}: ${
+          : `Could not ${step === 'generate' ? 'cover' : 'store the result of'} ${span}: ${
               result.error
             }. The window is read again next run.`,
         window: { from, to },

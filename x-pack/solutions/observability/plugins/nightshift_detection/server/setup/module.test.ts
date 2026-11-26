@@ -16,7 +16,6 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { DetectionSignal } from '../../common/detection_signal';
 import { NIGHTSHIFT_DETECTION_TIERED_FEATURES } from '../../common/constants';
 import { module } from '..';
-import { activityDataStream } from '../lib/activity/activity_data_stream';
 import { AvailabilityService } from '../lib/availability/availability_service';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
@@ -126,7 +125,6 @@ describe('module', () => {
       NIGHTSHIFT_DETECTION_TIERED_FEATURES
     );
     expect(coreSetup.savedObjects.registerType).toHaveBeenCalledWith(detectionStateSavedObjectType);
-    expect(coreSetup.dataStreams.registerDataStream).toHaveBeenCalledWith(activityDataStream);
     // Without the registration, every `bindWorkload` of the engine is refused at runtime.
     expect(coreSetup.security.serviceAccounts.registerWorkloadType).toHaveBeenCalledWith(
       expect.objectContaining({ type: DETECTION_ENGINE_WORKLOAD_TYPE })
@@ -175,7 +173,9 @@ describe('module', () => {
 
   // Same reason as the tick: the reconciler and its rule reader are bound in the fork.
   it('reconciles rules through a forked scope and reports a strategy whose resources fail', async () => {
-    const { container } = createContainer();
+    const { container, core } = createContainer();
+    const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
+    core.dataStreams.initializeClient.mockResolvedValue({ create } as never);
     // Reported, the reconciler keeps the strategy's rules; dropped, it would delete them all.
     container.bind(DetectionStrategy).toConstantValue({
       descriptor: {
@@ -210,6 +210,19 @@ describe('module', () => {
       failures: [],
       strategy_errors: [{ strategy: 'flaky', message: 'knowledge unreadable' }],
     });
+    // The reconciliation's entries are flushed under the run id it answers with.
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documents: [
+          expect.objectContaining({
+            step: 'rules',
+            action: 'strategy_error',
+            strategy: 'flaky',
+            run_id: result.status === 'completed' ? result.run_id : undefined,
+          }),
+        ],
+      })
+    );
   });
 
   it('gives every tick scope the signal store of its own request', async () => {

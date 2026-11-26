@@ -9,11 +9,13 @@ import type { DataStreamDefinition } from '@kbn/core-data-streams-server';
 import type { MappingsDefinition } from '@kbn/es-mappings';
 import { mappings } from '@kbn/es-mappings';
 
+/** The hidden data stream every run's activity entries go to. */
 export const ACTIVITY_DATA_STREAM = '.nightshift-detection_engine-activity';
 
 /**
- * Strict, so an entry with a field nobody mapped is refused instead of stored unsearchable. The
- * judge and cost fields are mapped before anything fills them, to keep `version` bumps rare.
+ * Strict, so an entry with a field nobody mapped is refused instead of stored unsearchable. Objects
+ * repeat it, since `mappings.object` defaults to `dynamic: false`. The judge and cost fields are
+ * mapped before anything fills them, to keep `version` bumps rare.
  */
 const activityMappings = {
   dynamic: 'strict',
@@ -30,11 +32,13 @@ const activityMappings = {
     event_id: mappings.keyword(),
     rule_id: mappings.keyword(),
     window: mappings.object({
+      dynamic: 'strict',
       properties: { from: mappings.date(), to: mappings.date() },
     }),
     count: mappings.integer(),
     notes: mappings.text(),
     judge: mappings.object({
+      dynamic: 'strict',
       properties: {
         case_kind: mappings.keyword(),
         instructions_version: mappings.keyword(),
@@ -43,6 +47,7 @@ const activityMappings = {
       },
     }),
     cost: mappings.object({
+      dynamic: 'strict',
       properties: {
         model: mappings.keyword(),
         prompt_tokens: mappings.long(),
@@ -54,8 +59,10 @@ const activityMappings = {
   },
 } satisfies MappingsDefinition;
 
+/** The stream's mappings, typing the documents Core's data stream client writes. */
 export type ActivityMappings = typeof activityMappings;
 
+/** Registered with Core at setup; Core creates the template and the stream on the first write. */
 export const activityDataStream: DataStreamDefinition<typeof activityMappings> = {
   name: ACTIVITY_DATA_STREAM,
   version: 1,

@@ -318,34 +318,42 @@ export class AlertingRuleReconciler {
     });
 
     // 3 to 5. Sequential: deleting and turning off before adding is what frees the schedule budget.
-    const budget: ScheduleBudget = {};
-    result.deleted = await this.runBulk({
-      result,
-      operation: 'delete',
-      ids: changes.toDelete,
-      abortSignal,
-      run: (ids) => this.rulesClient.bulkDeleteRules({ ids }),
-    });
-    result.disabled = await this.runBulk({
-      result,
-      operation: 'disable',
-      ids: changes.toDisable,
-      abortSignal,
-      run: (ids) => this.rulesClient.bulkDisableRules({ ids }),
-    });
-    // One chunk at a time, so a failure is reported against the rules of its own chunk.
-    for (const batch of chunk(changes.toCreate, MAX_BULK_ITEMS)) {
-      abortSignal.throwIfAborted();
-      await this.createBatch({ result, batch, budget });
+    // An aborted call still records the skips and failures it saw before it stopped.
+    try {
+      const budget: ScheduleBudget = {};
+      result.deleted = await this.runBulk({
+        result,
+        operation: 'delete',
+        ids: changes.toDelete,
+        abortSignal,
+        run: (ids) => this.rulesClient.bulkDeleteRules({ ids }),
+      });
+      result.disabled = await this.runBulk({
+        result,
+        operation: 'disable',
+        ids: changes.toDisable,
+        abortSignal,
+        run: (ids) => this.rulesClient.bulkDisableRules({ ids }),
+      });
+      // One chunk at a time, so a failure is reported against the rules of its own chunk.
+      for (const batch of chunk(changes.toCreate, MAX_BULK_ITEMS)) {
+        abortSignal.throwIfAborted();
+        await this.createBatch({ result, batch, budget });
+      }
+      await this.enable({ result, rules: changes.toEnable, budget, abortSignal });
+    } finally {
+      result.skipped.forEach(({ rule_id: ruleId, reason }) =>
+        this.recordRule({ ruleId, change: 'skipped', detail: reason })
+      );
+      result.failures.forEach(({ rule_id: ruleId, operation, message }) =>
+        this.recordRule({
+          ruleId,
+          change: 'failed',
+          verb: `Could not ${operation}`,
+          detail: message,
+        })
+      );
     }
-    await this.enable({ result, rules: changes.toEnable, budget, abortSignal });
-
-    result.skipped.forEach(({ rule_id: ruleId, reason }) =>
-      this.recordRule({ ruleId, change: 'skipped', detail: reason })
-    );
-    result.failures.forEach(({ rule_id: ruleId, operation, message }) =>
-      this.recordRule({ ruleId, change: 'failed', verb: `Could not ${operation}`, detail: message })
-    );
 
     this.logger.info(
       `Reconciled the detection rules of space [${spaceId}]: ${result.created} created, ${result.deleted} deleted, ${result.enabled} enabled, ${result.disabled} disabled, ${result.skipped.length} skipped, ${result.failures.length} failed, ${result.strategy_errors.length} strategies failed`
@@ -527,17 +535,15 @@ export class AlertingRuleReconciler {
     verb?: string;
     detail?: string;
   }): void {
-    const label = this.ruleLabels.get(ruleId);
-    const source = label ? getWatchedSource(label.tags) : undefined;
-    const sentence = `${verb} rule '${label?.name ?? ruleId}'${
-      source ? ` for source ${source}` : ''
-    }`;
+    const { name = ruleId, tags = [] } = this.ruleLabels.get(ruleId) ?? {};
+    const source = getWatchedSource(tags);
+    const sentence = `${verb} rule '${name}'${source ? ` for source ${source}` : ''}`;
 
     this.activity.record({
       step: 'rules',
       action: change,
       rule_id: ruleId,
-      strategy: label ? getOwningStrategy(label.tags) : undefined,
+      strategy: getOwningStrategy(tags),
       message: detail ? `${sentence}: ${detail}.` : `${sentence}.`,
     });
   }

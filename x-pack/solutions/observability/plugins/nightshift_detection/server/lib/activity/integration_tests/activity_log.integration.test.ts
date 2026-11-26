@@ -102,4 +102,24 @@ describe('Activity log of a tick', () => {
       window: { from: expect.any(Number), to: NOW },
     });
   });
+
+  it('pages through a run with the cursor it returns, and ends on a short page', async () => {
+    const firstPage = await searchActivity({
+      esClient,
+      filters: { spaceId: SPACE_ID, runId: 'run-1', size: 1 },
+    });
+    const secondPage = await searchActivity({
+      esClient,
+      filters: { spaceId: SPACE_ID, runId: 'run-1', size: 1, searchAfter: firstPage.search_after },
+    });
+    const lastPage = await searchActivity({
+      esClient,
+      filters: { spaceId: SPACE_ID, runId: 'run-1', size: 1, searchAfter: secondPage.search_after },
+    });
+
+    expect([...firstPage.entries, ...secondPage.entries].map(({ sequence }) => sequence)).toEqual([
+      1, 0,
+    ]);
+    expect(lastPage).toEqual({ entries: [] });
+  });
 });

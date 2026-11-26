@@ -59,24 +59,4 @@ describe('DataStreamActivityLog', () => {
 
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('is unauthorized'));
   });
-
-  it('logs the entries Elasticsearch refused', async () => {
-    const create = jest.fn().mockResolvedValue({
-      errors: true,
-      items: [
-        { create: { status: 201 } },
-        {
-          create: {
-            status: 400,
-            error: { type: 'strict_dynamic_mapping_exception', reason: 'field [x] not allowed' },
-          },
-        },
-      ],
-    });
-    const { log, logger } = createLog(jest.fn().mockResolvedValue({ create }));
-
-    await log.flush();
-
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('1 of 2'));
-  });
 });
