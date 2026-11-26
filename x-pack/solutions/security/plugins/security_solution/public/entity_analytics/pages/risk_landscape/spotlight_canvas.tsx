@@ -136,6 +136,8 @@ export type UseSpotlightLayout = (
 export interface SpotlightCanvasOptions {
   useLayout?: UseSpotlightLayout;
   nodeTypes?: NodeTypes;
+  /** Replaces the minimap; it gets the canvas nodes. */
+  Minimap?: React.ComponentType<{ nodes: Node[] }>;
 }
 
 /** The custom cards whose height the layout needs. */
@@ -281,6 +283,7 @@ const useDefaultLayout: UseSpotlightLayout = (
 const SpotlightFlow: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = ({
   useLayout = useDefaultLayout,
   nodeTypes = SPOTLIGHT_NODE_TYPES,
+  Minimap: CustomMinimap,
   ...props
 }) => {
   const { entity, queue, reviewed, entities, allEntitiesLink, onSelect } = props;
@@ -371,7 +374,7 @@ const SpotlightFlow: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = (
         <QueueStepper queue={queue} current={entity} reviewed={reviewed} onSelect={onSelect} />
       </Panel>
       <Background id="eaSpotlightBackground" />
-      <Minimap nodesState={minimapNodes} />
+      {CustomMinimap ? <CustomMinimap nodes={nodes} /> : <Minimap nodesState={minimapNodes} />}
     </ReactFlow>
   );
 };

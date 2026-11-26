@@ -12,6 +12,7 @@ import {
   type SpotlightCanvasProps,
 } from '../../../pages/risk_landscape/spotlight_canvas';
 import { AlertItemNode, AlertsNodeV1, AttacksNode, HeroNodeV1 } from './nodes';
+import { SpotlightMinimapV1 } from './minimap';
 import { useLayoutV1 } from './use_layout';
 
 const NODE_TYPES = {
@@ -22,7 +23,12 @@ const NODE_TYPES = {
   alertItem: AlertItemNode,
 };
 
-/** v.1 spotlight: v.0's canvas with v.1's layout and cards. */
+/** v.1 spotlight: v.0's canvas with v.1's layout, cards and minimap. */
 export const SpotlightCanvasV1: React.FC<SpotlightCanvasProps> = (props) => (
-  <SpotlightCanvas {...props} useLayout={useLayoutV1} nodeTypes={NODE_TYPES} />
+  <SpotlightCanvas
+    {...props}
+    useLayout={useLayoutV1}
+    nodeTypes={NODE_TYPES}
+    Minimap={SpotlightMinimapV1}
+  />
 );
