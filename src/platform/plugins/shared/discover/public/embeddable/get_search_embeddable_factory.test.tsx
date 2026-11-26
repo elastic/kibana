@@ -10,11 +10,13 @@
 import React from 'react';
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
 
+import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import { createSearchSourceMock } from '@kbn/data-plugin/public/mocks';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { SHOW_FIELD_STATISTICS } from '@kbn/discover-utils';
 import { DiscoverTabType } from '@kbn/discover-session-constants';
 import { buildDataViewMock, deepMockedFields } from '@kbn/discover-utils/src/__mocks__';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
 import {
   apiPublishesUnsavedChanges,
   type PresentationContainer,
@@ -475,6 +477,48 @@ describe('saved search embeddable', () => {
 
       expect(search).not.toHaveBeenCalled();
       expect(api.dataLoading$.getValue()).toBe(false);
+    });
+
+    it('should render a tab when another tab of the session has a deleted data view', async () => {
+      const deletedDataViewId = 'deleted-data-view';
+      const { search, resolveSearch } = createSearchFnMock(0);
+      runtimeState = getInitialRuntimeState({
+        searchMock: search,
+        partialState: {
+          savedObjectId: 'id',
+          selectedTabId: 'tab-1',
+          tabs: [
+            { id: 'tab-1' },
+            { id: 'tab-2', tab: { data_source: { ref_id: deletedDataViewId } } },
+          ] as SearchEmbeddableRuntimeState['tabs'],
+        },
+      });
+
+      const createSearchSource = discoverServiceMock.data.search.searchSource.create;
+      discoverServiceMock.data.search.searchSource.create = jest.fn(
+        async (fields?: SerializedSearchSourceFields) => {
+          if (fields?.index === deletedDataViewId) {
+            throw new SavedObjectNotFound({ type: 'index-pattern', id: deletedDataViewId });
+          }
+          return createSearchSource(fields);
+        }
+      );
+
+      const { Component } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: { savedObjectId: 'id' },
+        finalizeApi: finalizeApiMock,
+        uuid,
+        parentApi: mockedDashboardApi,
+      });
+      await waitOneTick();
+
+      const { queryByTestId } = renderWithI18n(<Component />);
+      resolveSearch();
+
+      await waitFor(() => {
+        expect(queryByTestId('embeddedSavedSearchDocTable')).toBeInTheDocument();
+      });
     });
   });
 
