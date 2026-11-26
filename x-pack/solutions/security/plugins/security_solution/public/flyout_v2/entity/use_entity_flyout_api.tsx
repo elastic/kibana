@@ -134,6 +134,8 @@ export interface OpenEntityDetailsParams extends WithTitle {
    * to `entityId` (group view). Ignored for generic entities. Defaults to `single`.
    */
   mode?: EntityViewMode;
+  /** The tab to open host/user/service on (e.g. `ACTIVITY_TAB_ID`); Overview by default. */
+  initialTabId?: string;
 }
 
 // Entity tool flyouts — each reuses the tool component's own props, plus an optional title.
@@ -497,6 +499,7 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
       title,
       origin,
       mode,
+      initialTabId,
     }: OpenEntityDetailsParams) => {
       let children: ReactNode;
       let descriptor: FlyoutDescriptor;
@@ -509,6 +512,7 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
               scopeId={scopeId}
               contextID={contextID}
               mode={mode}
+              initialTabId={initialTabId}
             />
           );
           descriptor = {
@@ -527,6 +531,7 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
               scopeId={scopeId}
               contextID={contextID}
               mode={mode}
+              initialTabId={initialTabId}
             />
           );
           descriptor = {
@@ -545,6 +550,7 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
               scopeId={scopeId}
               contextID={contextID}
               mode={mode}
+              initialTabId={initialTabId}
             />
           );
           descriptor = {

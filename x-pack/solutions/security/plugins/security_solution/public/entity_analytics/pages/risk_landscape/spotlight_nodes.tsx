@@ -110,6 +110,8 @@ export interface HeroNodeData extends Record<string, unknown> {
   isReviewed: boolean;
   onOpen: () => void;
   onInvestigate: () => void;
+  /** Replaces the filled "Investigate" (in Timeline) button. v.1 has "Investigate activity". */
+  investigateButton?: { label: string; iconType: string; fill: boolean; onClick: () => void };
   onTogglePin: () => void;
   onToggleReviewed: () => void;
 }
@@ -153,6 +155,7 @@ export const HeroNode = memo(({ data }: NodeProps) => {
     isReviewed,
     onOpen,
     onInvestigate,
+    investigateButton,
     onTogglePin,
     onToggleReviewed,
   } = data as HeroNodeData;
@@ -382,12 +385,12 @@ export const HeroNode = memo(({ data }: NodeProps) => {
           </EuiButton>
           <EuiButton
             size="s"
-            fill
-            iconType="timeline"
-            onClick={onInvestigate}
+            fill={investigateButton?.fill ?? true}
+            iconType={investigateButton?.iconType ?? 'timeline'}
+            onClick={investigateButton?.onClick ?? onInvestigate}
             data-test-subj="eaSpotlightInvestigate"
           >
-            {'Investigate'}
+            {investigateButton?.label ?? 'Investigate'}
           </EuiButton>
         </div>
       </Section>

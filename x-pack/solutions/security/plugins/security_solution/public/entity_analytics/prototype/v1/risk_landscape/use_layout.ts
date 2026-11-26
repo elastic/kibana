@@ -21,6 +21,7 @@ import { SecurityPageName } from '../../../../app/types';
 import { useInvestigateInTimeline } from '../../../../common/hooks/timeline/use_investigate_in_timeline';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
+import { ACTIVITY_TAB_ID } from '../../../../flyout/entity_details/shared/hooks/use_entity_panel_tabs';
 import type { EntityType } from '../../../../../common/entity_analytics/types';
 import { getEntityAnalyticsNewHomeScopeId } from '../../../common/scope_time_ranges';
 import { EntityIconByType } from '../../../components/entity_store/entity_icon_by_type';
@@ -143,7 +144,8 @@ const edge = (source: string, target: string, sourceKind: string, targetKind: st
  * - the records the entity resolves from are entity nodes joined by "Resolved to", as in the Graph;
  * - every entity node has the Graph's hover actions;
  * - alerts and attacks hang off one "Appears in" connector, their counts in their titles;
- * - the alerts expand into single alerts from hover actions on the Alerts card.
+ * - the alerts expand into single alerts from hover actions on the Alerts card;
+ * - "Investigate activity" on the spotlighted entity opens its flyout on the Activity tab.
  */
 export const useLayoutV1: UseSpotlightLayout = (
   { entity, hero, connections, alerts, onSelect, onShowDetails },
@@ -181,6 +183,22 @@ export const useLayoutV1: UseSpotlightLayout = (
       data: {
         ...hero,
         entity,
+        investigateButton: {
+          label: 'Investigate activity',
+          iconType: 'magnify',
+          fill: false,
+          onClick: () =>
+            openEntityFlyout({
+              entityId: entity.id,
+              entityName: entity.name,
+              engineType: entity.type,
+              scopeId: SCOPE_ID,
+              contextID: SCOPE_ID,
+              origin: FLYOUT_ORIGIN.ENTITIES_TABLE,
+              mode: 'resolved',
+              initialTabId: ACTIVITY_TAB_ID,
+            }),
+        },
         toolbarItems: entityToolbar({
           nodeId: 'hero',
           isDarkMode,

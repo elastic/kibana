@@ -49,6 +49,7 @@ import {
 import { isEntityGroupView } from '../../../../flyout/entity_details/shared/entity_store_group_utils';
 import {
   useEntityPanelTabs,
+  ACTIVITY_TAB_ID,
   TABLE_TAB_ID,
 } from '../../../../flyout/entity_details/shared/hooks/use_entity_panel_tabs';
 import { EntityPanelHeaderTabs } from '../../../../flyout/entity_details/shared/components/entity_panel_tabs';
@@ -84,6 +85,8 @@ export interface ServiceProps {
    * are aggregated across the group and asset criticality is read-only.
    */
   mode?: EntityViewMode;
+  /** The tab to open on (see `useEntityPanelTabs`); Overview by default. */
+  initialTabId?: string;
   /** Scope id (timeline id, table id, etc.) — used for downstream containers and queries. */
   scopeId?: string;
   /** Stable identifier for the service panel context (defaults to `scopeId` or a static fallback). */
@@ -115,6 +118,7 @@ export const Service: FC<ServiceProps> = memo(function Service({
   scopeId = '',
   contextID,
   graphEntryPoint,
+  initialTabId,
 }) {
   const { services } = useKibana();
   const { uiSettings } = services;
@@ -274,6 +278,8 @@ export const Service: FC<ServiceProps> = memo(function Service({
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: observedService.entityRecord ?? null,
     isGroupView,
+    initialTabId,
+    withActivityTab: true,
   });
 
   const tabsNode = tabs ? (
@@ -444,7 +450,9 @@ export const Service: FC<ServiceProps> = memo(function Service({
         {isGroupView && !tabs && <EuiSpacer size="l" />}
         {tabsNode}
         {tabs && <EuiSpacer size="l" />}
-        {tabs && selectedTabId === TABLE_TAB_ID && observedService.entityRecord ? (
+        {tabs && selectedTabId === ACTIVITY_TAB_ID ? null : tabs &&
+          selectedTabId === TABLE_TAB_ID &&
+          observedService.entityRecord ? (
           <EntityStoreTableTab entityRecord={observedService.entityRecord} />
         ) : (
           <Content

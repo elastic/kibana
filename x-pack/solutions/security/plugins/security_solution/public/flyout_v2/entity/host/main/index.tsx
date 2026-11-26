@@ -57,6 +57,7 @@ import {
 import { HOST_PANEL_RISK_SCORE_QUERY_ID } from './constants';
 import {
   useEntityPanelTabs,
+  ACTIVITY_TAB_ID,
   TABLE_TAB_ID,
 } from '../../../../flyout/entity_details/shared/hooks/use_entity_panel_tabs';
 import { EntityPanelHeaderTabs } from '../../../../flyout/entity_details/shared/components/entity_panel_tabs';
@@ -86,6 +87,8 @@ export interface HostProps {
    * are aggregated across the group and asset criticality is read-only.
    */
   mode?: EntityViewMode;
+  /** The tab to open on (see `useEntityPanelTabs`); Overview by default. */
+  initialTabId?: string;
   /**
    * Scope id (timeline id, table id, etc.) — used for downstream containers and queries.
    */
@@ -121,6 +124,7 @@ export const Host: FC<HostProps> = memo(function Host({
   scopeId = '',
   contextID,
   graphEntryPoint,
+  initialTabId,
 }) {
   const { services } = useKibana();
   const { uiSettings } = services;
@@ -283,6 +287,8 @@ export const Host: FC<HostProps> = memo(function Host({
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: observedHost.entityRecord ?? null,
     isGroupView,
+    initialTabId,
+    withActivityTab: true,
   });
 
   const tabsNode = tabs ? (
@@ -483,7 +489,9 @@ export const Host: FC<HostProps> = memo(function Host({
         {isGroupView && !tabs && <EuiSpacer size="l" />}
         {tabsNode}
         {tabs && <EuiSpacer size="l" />}
-        {tabs && selectedTabId === TABLE_TAB_ID && observedHost.entityRecord ? (
+        {tabs && selectedTabId === ACTIVITY_TAB_ID ? null : tabs &&
+          selectedTabId === TABLE_TAB_ID &&
+          observedHost.entityRecord ? (
           <EntityStoreTableTab entityRecord={observedHost.entityRecord} />
         ) : (
           <Content
