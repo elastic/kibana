@@ -21,6 +21,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
+  EuiLink,
   EuiText,
   EuiTitle,
   EuiToolTip,
@@ -225,7 +226,8 @@ const joinAnd = (items: React.ReactNode[]) =>
 const getSummary = (
   entities: OverviewEntity[],
   trend: RiskLevelTrendPoint[],
-  { days, phrase }: OverviewPeriod
+  { days, phrase }: OverviewPeriod,
+  onOpen?: (entity: OverviewEntity) => void
 ) => {
   const now = highRisk(trend.at(-1));
   const before = highRisk(trend[0]);
@@ -258,7 +260,17 @@ const getSummary = (
       ) : null}
       {turnedCritical.length > 0 ? (
         <>
-          {joinAnd(turnedCritical.slice(0, 2).map((e) => <strong>{e.name}</strong>))}
+          {joinAnd(
+            turnedCritical.slice(0, 2).map((e) => (
+              <EuiLink
+                onClick={() => onOpen?.(e)}
+                title={`Open ${e.name}`}
+                data-test-subj="eaRiskPostureAiSummaryEntity"
+              >
+                {e.name}
+              </EuiLink>
+            ))
+          )}
           {turnedCritical.length > 2 ? ` and ${turnedCritical.length - 2} more` : ''}
           {' turned critical today.'}
         </>
@@ -284,7 +296,7 @@ const AiSummary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     >
       <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
         <EuiIcon type="sparkles" size="s" color={euiTheme.colors.textAssistance} aria-hidden />
-        <EuiTitle size="xs">
+        <EuiTitle size="xxs">
           <h3>{AI_SUMMARY}</h3>
         </EuiTitle>
       </EuiFlexGroup>
@@ -300,17 +312,22 @@ const AiSummary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
  * it, and the trend whose legend carries the per-level counts and picks the levels drawn. The date
  * picker in its header sets the Security time range, which the whole Overview reports on.
  */
-export const RiskPostureCardV1: React.FC<{ entities: OverviewEntity[]; links: OverviewLinks }> = ({
-  entities,
-  links,
-}) => {
+export const RiskPostureCardV1: React.FC<{
+  entities: OverviewEntity[];
+  links: OverviewLinks;
+  /** Opens the flyout of an entity the AI summary names. */
+  onOpen?: (entity: OverviewEntity) => void;
+}> = ({ entities, links, onOpen }) => {
   const { euiTheme } = useEuiTheme();
   const period = useOverviewPeriod();
   const trend = useMemo(
     () => getRiskLevelTrend(entities, period.trendPoints),
     [entities, period.trendPoints]
   );
-  const summary = useMemo(() => getSummary(entities, trend, period), [entities, trend, period]);
+  const summary = useMemo(
+    () => getSummary(entities, trend, period, onOpen),
+    [entities, trend, period, onOpen]
+  );
   const now = highRisk(trend.at(-1));
   const change = now - highRisk(trend[0]);
 

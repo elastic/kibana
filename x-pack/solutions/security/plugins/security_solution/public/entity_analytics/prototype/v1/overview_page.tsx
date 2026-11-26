@@ -16,8 +16,9 @@ import { useLast30DaysByDefault } from './time_range_picker';
  * Roomier panels than v.0: insets of 16px vertically and 24px horizontally instead of 12px, air
  * between title and description, no footer links under Riskiest entities and Needs attention, and
  * a borderless coverage strip on a subdued background. Beyond layout: the counts in the metric
- * cards' numeric typeface, every panel reporting on the Security time range, and "Generate AI
- * brief" as the header's primary action.
+ * cards' numeric typeface, every panel reporting on the Security time range, "Generate AI brief"
+ * as the header's primary action, linked signal names in Needs attention, and risk distribution
+ * bars in Watchlists and Asset criticality.
  */
 const LAYOUT: OverviewLayout = {
   panelPadding: 'base',
@@ -28,6 +29,8 @@ const LAYOUT: OverviewLayout = {
   numericMetricFont: true,
   followTimeRange: true,
   aiBriefPrimaryAction: true,
+  signalNameLinks: true,
+  riskDistributionBars: true,
 };
 
 /**

@@ -76,6 +76,13 @@ export interface OverviewLayout {
   followTimeRange?: boolean;
   /** Offer the AI brief as the header's primary action, "Generate AI brief". */
   aiBriefPrimaryAction?: boolean;
+  /** Needs attention: the signal names are links, as the entity names in Riskiest entities. */
+  signalNameLinks?: boolean;
+  /**
+   * Watchlists and Asset criticality: each row's members by risk level in the distribution bar of
+   * the entity flyout's Alerts section, with the row's total next to it.
+   */
+  riskDistributionBars?: boolean;
 }
 
 /** The typeface of the All entities metric cards' values; sizes stay the panels' own. */
@@ -99,6 +106,8 @@ export const useOverviewLayout = () => {
     numericMetricFont,
     followTimeRange,
     aiBriefPrimaryAction,
+    signalNameLinks,
+    riskDistributionBars,
   } = React.useContext(OverviewLayoutContext);
   const panelPaddingX = euiTheme.size[panelPaddingHorizontal ?? panelPadding];
   return {
@@ -111,6 +120,8 @@ export const useOverviewLayout = () => {
     numericMetricFont: Boolean(numericMetricFont),
     followTimeRange: Boolean(followTimeRange),
     aiBriefPrimaryAction: Boolean(aiBriefPrimaryAction),
+    signalNameLinks: Boolean(signalNameLinks),
+    riskDistributionBars: Boolean(riskDistributionBars),
   };
 };
 

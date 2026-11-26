@@ -152,7 +152,12 @@ export const EntityAnalyticsOverviewPage = React.memo<{
       {data ? (
         <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
           <EuiFlexItem grow={false}>
-            <RiskPosture entities={data.entities} trend={trend} links={links} />
+            <RiskPosture
+              entities={data.entities}
+              trend={trend}
+              links={links}
+              onOpen={openFlyout}
+            />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiFlexGrid columns={2} gutterSize="m">
