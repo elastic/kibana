@@ -407,6 +407,7 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
   // Security Solution
   'security.alert',
   'security.alerts',
+  'security.detonation',
   'security.entity',
   'security.entity_analytics_dashboard',
   'security.entity_analytics_ai_brief',
