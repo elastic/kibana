@@ -12,11 +12,14 @@ import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
+  MAX_OBSERVABLES_PER_CASE,
 } from '../../../../common/constants';
 import type { Observable } from '../../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
 import type {
+  CaseWithFieldObservables,
   FindObservablesPageArgs,
+  GetObservablesPreviewsOptions,
   ObservableKey,
   ObservableServiceContext,
   ObservablesPageItem,
@@ -39,9 +42,6 @@ import {
 
 /** Hits one search reads when it walks every match. */
 const SCAN_PAGE_SIZE = 5_000;
-
-/** The default `index.max_inner_result_window`; a larger `top_hits` size fails the search. */
-const MAX_PREVIEW_SIZE = 100;
 
 /** Reads `cases-observables` objects. Searches run in the request's space. */
 export class ObservableGetter {
@@ -176,24 +176,29 @@ export class ObservableGetter {
   }
 
   /**
-   * For each case, how many objects it holds and its oldest `previewSize` of them, in one search
-   * for every case. Cases without objects are left out. `previewSize` must be from 0, which
-   * returns counts only, to `MAX_PREVIEW_SIZE`.
+   * For each case, how many objects it holds and enough of its oldest to fill its response to 50
+   * observables after the ones in its field, in one search for every case. The search reads as many
+   * as the case with the most room needs, and none when every field is full. Cases without objects
+   * are left out.
    */
   public async getPreviews(
-    caseIds: string[],
-    previewSize: number
+    cases: CaseWithFieldObservables[],
+    { ignoreErrors = false }: GetObservablesPreviewsOptions = {}
   ): Promise<Map<string, ObservablesPreview>> {
-    assertSizeInRange('previewSize', previewSize, { min: 0, max: MAX_PREVIEW_SIZE });
-
     const previews = new Map<string, ObservablesPreview>();
-    const uniqueCaseIds = [...new Set(caseIds)];
+    const uniqueCaseIds = [...new Set(cases.map(({ id }) => id))];
 
     if (uniqueCaseIds.length === 0) {
       return previews;
     }
 
-    return logged(
+    // At most 50, which stays under the index's `max_inner_result_window` (100 by default).
+    const previewSize = cases.reduce(
+      (size, { observables }) => Math.max(size, MAX_OBSERVABLES_PER_CASE - observables.length),
+      0
+    );
+
+    const search = logged(
       this.context.log,
       `get the observables previews of ${uniqueCaseIds.length} cases`,
       async () => {
@@ -213,6 +218,8 @@ export class ObservableGetter {
         return previews;
       }
     );
+
+    return ignoreErrors ? search.catch(() => new Map<string, ObservablesPreview>()) : search;
   }
 
   private async search<Aggregations = unknown>(
