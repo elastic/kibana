@@ -1,0 +1,147 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { RunSummary, StrategyRunSummary } from '../../../common/run_summary';
+import type { DetectionStrategyDescriptor } from '../strategies/types';
+import { computeHealth, type HealthInputs } from './compute_health';
+
+const MINUTE_MS = 60_000;
+const NOW = Date.parse('2026-11-26T10:00:00.000Z');
+
+const DESCRIPTOR: DetectionStrategyDescriptor = {
+  id: 'known_failures',
+  version: 1,
+  name: 'Known failures',
+  description: 'Rows the knowledge indicators match',
+  cadence_minutes: 5,
+  settle_minutes: 1,
+  daily_new_event_cap: 10,
+};
+
+/** A run that ended `minutesAgo` before NOW, with Known failures due. */
+const createSummary = ({
+  minutesAgo,
+  strategy = {},
+}: {
+  minutesAgo: number;
+  strategy?: Partial<StrategyRunSummary>;
+}): RunSummary => {
+  const endedAt = new Date(NOW - minutesAgo * MINUTE_MS).toISOString();
+  return {
+    '@timestamp': endedAt,
+    run_id: `run-${minutesAgo}`,
+    space_id: 'default',
+    started_at: endedAt,
+    duration_ms: 100,
+    status: strategy.error === undefined ? 'ok' : 'failed',
+    strategies: [
+      {
+        id: DESCRIPTOR.id,
+        from: 0,
+        to: 0,
+        signals: 1,
+        breached: 1,
+        skipped_minutes: 0,
+        notes: [],
+        ...strategy,
+      },
+    ],
+  };
+};
+
+const healthyInputs = (overrides: Partial<HealthInputs> = {}): HealthInputs => ({
+  now: NOW,
+  descriptors: [DESCRIPTOR],
+  summaries: [createSummary({ minutesAgo: 1 }), createSummary({ minutesAgo: 6 })],
+  // The last window ended 6 minutes ago: 5 behind once the settle minute is taken off.
+  processedUntil: new Map([[DESCRIPTOR.id, NOW - 6 * MINUTE_MS]]),
+  isSetUp: true,
+  isPaused: false,
+  ...overrides,
+});
+
+describe('computeHealth', () => {
+  it('reports a healthy space with its strategy lag, last run and signals', () => {
+    expect(computeHealth(healthyInputs())).toEqual({
+      status: 'healthy',
+      reasons: [],
+      last_run_at: '2026-11-26T09:59:00.000Z',
+      events_opened_last_hour: 0,
+      strategies: [
+        {
+          id: 'known_failures',
+          name: 'Known failures',
+          last_run_at: '2026-11-26T09:59:00.000Z',
+          lag_minutes: 5,
+          consecutive_failures: 0,
+          last_error: null,
+          signals_last_hour: 2,
+        },
+      ],
+    });
+  });
+
+  it('is degraded by a strategy more than three cadences behind, and not at exactly three', () => {
+    const atThree = new Map([[DESCRIPTOR.id, NOW - 16 * MINUTE_MS]]);
+    const pastThree = new Map([[DESCRIPTOR.id, NOW - 17 * MINUTE_MS]]);
+
+    expect(computeHealth(healthyInputs({ processedUntil: atThree })).status).toBe('healthy');
+    expect(computeHealth(healthyInputs({ processedUntil: pastThree }))).toMatchObject({
+      status: 'degraded',
+      reasons: ['Known failures is 16 minutes behind, more than 3 of its 5-minute cadences.'],
+    });
+  });
+
+  it('is degraded by a strategy that failed its last three runs, counting from the newest', () => {
+    const health = computeHealth(
+      healthyInputs({
+        summaries: [
+          createSummary({ minutesAgo: 1, strategy: { error: 'ES|QL timed out' } }),
+          createSummary({ minutesAgo: 6, strategy: { error: 'ES|QL timed out' } }),
+          createSummary({ minutesAgo: 11, strategy: { error: 'source missing' } }),
+          createSummary({ minutesAgo: 16 }),
+        ],
+      })
+    );
+
+    expect(health).toMatchObject({
+      status: 'degraded',
+      reasons: ['Known failures failed its last 3 runs: ES|QL timed out'],
+      strategies: [{ consecutive_failures: 3, last_error: 'ES|QL timed out' }],
+    });
+  });
+
+  it('is stalled when no run ended in the last 5 minutes, and keeps the degraded reasons', () => {
+    const health = computeHealth(
+      healthyInputs({
+        summaries: [createSummary({ minutesAgo: 6 })],
+        processedUntil: new Map([[DESCRIPTOR.id, NOW - 30 * MINUTE_MS]]),
+      })
+    );
+
+    expect(health).toMatchObject({
+      status: 'stalled',
+      reasons: [
+        'No run in the last 5 minutes; the last one ended at 2026-11-26T09:54:00.000Z.',
+        'Known failures is 29 minutes behind, more than 3 of its 5-minute cadences.',
+      ],
+    });
+  });
+
+  it('is not set up, not stalled, in a space without a detection service account', () => {
+    const health = computeHealth(
+      healthyInputs({ summaries: [], processedUntil: new Map(), isSetUp: false })
+    );
+
+    expect(health).toMatchObject({
+      status: 'not_set_up',
+      reasons: ['The space has no detection service account.'],
+      last_run_at: null,
+      strategies: [{ last_run_at: null, lag_minutes: null, consecutive_failures: 0 }],
+    });
+  });
+});

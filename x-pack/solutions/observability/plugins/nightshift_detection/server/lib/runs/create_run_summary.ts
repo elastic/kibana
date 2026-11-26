@@ -1,0 +1,90 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { RunStatus, RunSummary } from '../../../common/run_summary';
+import type { TickResult } from '../../../common/tick';
+import { getErrorMessage } from '../errors/get_error_message';
+
+/** The tick results a summary is written for: an unavailable engine writes nothing. */
+export type SummarizedTickResult = Extract<TickResult, { status: 'completed' | 'busy' }>;
+
+const getRunStatus = ({
+  result,
+  aborted,
+}: {
+  result: SummarizedTickResult | undefined;
+  aborted: boolean;
+}): RunStatus => {
+  if (result?.status === 'busy') {
+    return 'busy';
+  }
+  if (aborted) {
+    return 'aborted';
+  }
+  if (result === undefined) {
+    return 'failed';
+  }
+
+  const failed = result.strategies.filter(({ error }) => error !== undefined).length;
+  if (failed === 0) {
+    return 'ok';
+  }
+  return failed === result.strategies.length ? 'failed' : 'partial';
+};
+
+/**
+ * The summary of one tick. `result` is absent when the run threw before it finished, and `error`
+ * then says why.
+ */
+export const createRunSummary = ({
+  runId,
+  spaceId,
+  startedAt,
+  endedAt,
+  result,
+  error,
+  aborted,
+}: {
+  runId: string;
+  spaceId: string;
+  startedAt: number;
+  endedAt: number;
+  result?: SummarizedTickResult;
+  error?: unknown;
+  aborted: boolean;
+}): RunSummary => ({
+  '@timestamp': new Date(endedAt).toISOString(),
+  run_id: runId,
+  space_id: spaceId,
+  started_at: new Date(startedAt).toISOString(),
+  duration_ms: endedAt - startedAt,
+  status: getRunStatus({ result, aborted }),
+  ...(result === undefined ? { error: getErrorMessage(error) } : {}),
+  // Field by field: the mapping is strict, so a field added to the tick result must not reach the
+  // summary before it is mapped.
+  strategies: (result?.strategies ?? []).map(
+    ({
+      id,
+      from,
+      to,
+      signals,
+      breached,
+      skipped_minutes: skippedMinutes,
+      notes,
+      error: failure,
+    }) => ({
+      id,
+      from,
+      to,
+      signals,
+      breached,
+      skipped_minutes: skippedMinutes,
+      notes,
+      ...(failure !== undefined ? { error: failure } : {}),
+    })
+  ),
+});

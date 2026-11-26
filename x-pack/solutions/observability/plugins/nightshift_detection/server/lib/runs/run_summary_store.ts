@@ -1,0 +1,116 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { estypes } from '@elastic/elasticsearch';
+import type { DataStreamsStart } from '@kbn/core-data-streams-server';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import { Logger as CoreLogger } from '@kbn/core-di';
+import { CoreStart } from '@kbn/core-di-server';
+import { inject, injectable } from 'inversify';
+import type { RunSummary } from '../../../common/run_summary';
+import { DetectionEngineSystemClient } from '../engine/tokens';
+import { getErrorMessage } from '../errors/get_error_message';
+import { RUN_SUMMARIES_DATA_STREAM, type RunSummaryMappings } from './run_summaries_data_stream';
+
+const ONE_HOUR_MS = 60 * 60_000;
+/** More than the runs of an hour, manual ticks included. */
+const MAX_SUMMARIES_PER_HOUR = 500;
+
+/** What health reads: the last hour of runs and the day's sums. */
+export interface RecentRunSummaries {
+  /** Newest first. */
+  lastHour: RunSummary[];
+  /** Judge calls since midnight UTC. */
+  judgeCallsToday: number;
+  /** Judge cost since midnight UTC, in US dollars. */
+  costTodayUsd: number;
+}
+
+/**
+ * The run summaries of every space, as kibana_system: written through Core's data stream client,
+ * which installs the template on the first write, and read with the engine's system client, which
+ * never creates the stream.
+ */
+@injectable()
+export class RunSummaryStore {
+  constructor(
+    @inject(CoreStart('dataStreams'))
+    private readonly dataStreams: Pick<DataStreamsStart, 'initializeClient'>,
+    @inject(DetectionEngineSystemClient) private readonly esClient: ElasticsearchClient,
+    @inject(CoreLogger) private readonly logger: Logger
+  ) {}
+
+  /**
+   * Stores one run's summary. Never throws: summaries are best effort, so a failed write is
+   * logged and the run, its signals and its generator state are not affected.
+   */
+  public async write(summary: RunSummary): Promise<void> {
+    const { run_id: runId, space_id: spaceId } = summary;
+    try {
+      const client = await this.dataStreams.initializeClient<RunSummaryMappings, RunSummary>(
+        RUN_SUMMARIES_DATA_STREAM
+      );
+      // Not refreshed: health tolerates a summary that shows up a second late.
+      const { errors, items } = await client.create({ documents: [summary], refresh: false });
+      if (errors) {
+        throw new Error(items[0]?.create?.error?.reason ?? 'the write was refused');
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Could not store the summary of run [${runId}] in space [${spaceId}]: ${getErrorMessage(
+          error
+        )}`
+      );
+    }
+  }
+
+  /** The space's runs of the last hour, and its judge calls and cost since midnight UTC. */
+  public async readRecent({
+    spaceId,
+    now,
+  }: {
+    spaceId: string;
+    now: number;
+  }): Promise<RecentRunSummaries> {
+    const hourAgo = now - ONE_HOUR_MS;
+    const midnight = new Date(now).setUTCHours(0, 0, 0, 0);
+    const sinceGte = (from: number): estypes.QueryDslQueryContainer => ({
+      range: { '@timestamp': { gte: from, format: 'epoch_millis' } },
+    });
+
+    const { hits, aggregations } = await this.esClient.search<
+      RunSummary,
+      Record<'today', { judge_calls: { value: number }; cost_usd: { value: number } }>
+    >({
+      index: RUN_SUMMARIES_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_no_indices: true,
+      query: {
+        bool: { filter: [{ term: { space_id: spaceId } }, sinceGte(Math.min(hourAgo, midnight))] },
+      },
+      // The sums cover the day, the hits only the last hour.
+      aggs: {
+        today: {
+          filter: sinceGte(midnight),
+          aggs: {
+            judge_calls: { sum: { field: 'judge.calls' } },
+            cost_usd: { sum: { field: 'cost.usd' } },
+          },
+        },
+      },
+      post_filter: sinceGte(hourAgo),
+      size: MAX_SUMMARIES_PER_HOUR,
+      sort: [{ '@timestamp': 'desc' }],
+    });
+
+    return {
+      lastHour: hits.hits.flatMap(({ _source: source }) => (source ? [source] : [])),
+      judgeCallsToday: aggregations?.today.judge_calls.value ?? 0,
+      costTodayUsd: aggregations?.today.cost_usd.value ?? 0,
+    };
+  }
+}

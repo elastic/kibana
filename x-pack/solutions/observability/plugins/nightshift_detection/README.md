@@ -78,6 +78,23 @@ newest first, filtered by `run_id`, `event_id`, `strategy`, `from` and `to` (epo
 The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
 fields are mapped already.
 
+## Run summaries and health
+
+Every tick that finds the engine available writes one summary to the hidden
+`.nightshift-detection_engine-run_summaries` data stream (14 days), after the run lock is released or
+refused: its status (`ok`, `partial`, `failed`, `aborted`, `busy`), how long it took, and per due
+strategy the window, the signals stored and breached, the skipped minutes, notes and error. A `busy`
+tick writes one too, so a minute another run held reads differently from a minute nothing ran. The
+counts later phases produce (outcomes, events, judge calls, tokens, cost) are mapped and stay empty
+until those phases fill them. Writing is best effort, like the activity log.
+
+`GET /internal/nightshift/detection/health` (`read_nightshift`) computes the space's health from the
+last hour of summaries, the strategies' generator states and the space's service account
+(`computeHealth`, a pure function): per strategy its last run, lag (minutes behind now, less its settle
+delay), failures in a row, last error and signals in the last hour. The space reads `degraded` when a
+strategy lags more than three cadences or failed three runs in a row, `stalled` when no run ended in
+the last 5 minutes, and `not_set_up` without a service account; `reasons` says why in words.
+
 ## Running it locally
 
 Add to `config/kibana.dev.yml`:

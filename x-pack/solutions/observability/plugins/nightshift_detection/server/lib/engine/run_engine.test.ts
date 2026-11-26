@@ -15,6 +15,7 @@ import { InMemoryActivityLog } from '../../test_utils/in_memory_activity_log';
 import { InMemorySignalStore } from '../../test_utils/in_memory_signal_store';
 import { InMemorySavedObjectsRepository } from '../../test_utils/in_memory_saved_objects_repository';
 import { createTestStrategy, TEST_STRATEGY_ID } from '../../test_utils/test_strategy';
+import type { RunSummary } from '../../../common/run_summary';
 import type { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { EngineRunner, RUN_BUDGET_MS } from './run_engine';
 import type { SpaceRunLock } from './space_run_lock';
@@ -54,6 +55,7 @@ function createRunner({
   signals = new InMemorySignalStore(),
   lock = createSpaceRunLock().lock,
   activity = new InMemoryActivityLog(),
+  runSummaries = { write: jest.fn<Promise<void>, [RunSummary]>().mockResolvedValue(undefined) },
 }: {
   strategies?: DetectionStrategy[];
   unavailableReason?: AvailabilityUnavailableReason;
@@ -61,6 +63,7 @@ function createRunner({
   signals?: InMemorySignalStore;
   lock?: Pick<SpaceRunLock, 'run'>;
   activity?: InMemoryActivityLog;
+  runSummaries?: { write: jest.Mock<Promise<void>, [RunSummary]> };
 } = {}) {
   const runner = new EngineRunner(
     { spaceId: SPACE_ID, runId: 'run-1', scheduledMinute: NOW },
@@ -74,11 +77,12 @@ function createRunner({
     { listQueries: async () => [], listFeatures: async () => [] },
     { listManaged: async () => [], readRows: async () => [] } as unknown as ManagedRuleReader,
     activity,
+    runSummaries,
     loggingSystemMock.createLogger(),
     undefined
   );
 
-  return { runner, state, signals, activity };
+  return { runner, state, signals, activity, summaries: runSummaries.write };
 }
 
 function createFailingStrategy(): DetectionStrategy {
@@ -100,7 +104,7 @@ describe('EngineRunner', () => {
   });
 
   it('writes the signals of a due strategy and moves its generator state', async () => {
-    const { runner, state, signals, activity } = createRunner();
+    const { runner, state, signals, activity, summaries } = createRunner();
 
     const result = await runner.run({ now: NOW });
 
@@ -111,8 +115,15 @@ describe('EngineRunner', () => {
 
     expect(result).toMatchObject({
       status: 'completed',
-      strategies: [{ id: TEST_STRATEGY_ID, signals: 2 }],
+      strategies: [{ id: TEST_STRATEGY_ID, signals: 2, breached: 1 }],
     });
+    expect(summaries).toHaveBeenCalledWith(
+      expect.objectContaining({
+        run_id: 'run-1',
+        status: 'ok',
+        strategies: [expect.objectContaining({ id: TEST_STRATEGY_ID, signals: 2, breached: 1 })],
+      })
+    );
     expect(signals.written).toHaveLength(2);
     expect(
       (await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })).get(
@@ -185,12 +196,16 @@ describe('EngineRunner', () => {
   it('reports busy and writes nothing while another run holds the space', async () => {
     const { lock, held } = createSpaceRunLock();
     held.add(SPACE_ID);
-    const { runner, signals } = createRunner({ lock });
+    const { runner, signals, summaries } = createRunner({ lock });
 
     const result = await runner.run({ now: NOW + MINUTE_MS });
 
     expect(result).toMatchObject({ status: 'busy', strategies: [] });
     expect(signals.written).toHaveLength(0);
+    // Summarized, so a skipped minute reads as busy rather than as a gap.
+    expect(summaries).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'busy', strategies: [] })
+    );
   });
 
   it('releases the space when the run is aborted', async () => {
@@ -209,7 +224,7 @@ describe('EngineRunner', () => {
       },
     };
     const { lock, held } = createSpaceRunLock();
-    const { runner, activity } = createRunner({ strategies: [waitsForAbort], lock });
+    const { runner, activity, summaries } = createRunner({ strategies: [waitsForAbort], lock });
     const controller = new AbortController();
 
     const running = runner.run({ now: NOW, abortSignal: controller.signal });
@@ -225,6 +240,7 @@ describe('EngineRunner', () => {
     expect(activity.flushed).toEqual([
       expect.objectContaining({ step: 'generate', action: 'aborted', strategy: 'waits_for_abort' }),
     ]);
+    expect(summaries).toHaveBeenCalledWith(expect.objectContaining({ status: 'aborted' }));
   });
 
   it('flushes what the run recorded when the run throws', async () => {
@@ -232,10 +248,13 @@ describe('EngineRunner', () => {
     jest.spyOn(state, 'readGeneratorStates').mockRejectedValue(new Error('state unreadable'));
     const activity = new InMemoryActivityLog();
     activity.record({ step: 'rules', action: 'created', message: 'recorded before the failure' });
-    const { runner } = createRunner({ state, activity });
+    const { runner, summaries } = createRunner({ state, activity });
 
     await expect(runner.run({ now: NOW })).rejects.toThrow('state unreadable');
 
+    expect(summaries).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failed', error: 'state unreadable', strategies: [] })
+    );
     expect(activity.flushed).toEqual([
       expect.objectContaining({ message: 'recorded before the failure' }),
     ]);
@@ -293,11 +312,13 @@ describe('EngineRunner', () => {
   it('takes no run lock while the engine is unavailable', async () => {
     const { lock } = createSpaceRunLock();
     const run = jest.spyOn(lock, 'run');
-    const { runner } = createRunner({ unavailableReason: 'license', lock });
+    const { runner, summaries } = createRunner({ unavailableReason: 'license', lock });
 
     const result = await runner.run({ now: NOW });
 
     expect(result).toMatchObject({ status: 'unavailable', reason: 'license', strategies: [] });
     expect(run).not.toHaveBeenCalled();
+    // Nothing is written while the engine is off.
+    expect(summaries).not.toHaveBeenCalled();
   });
 });

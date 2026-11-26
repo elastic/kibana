@@ -29,6 +29,8 @@ export interface StrategyRunResult {
   to: number;
   /** Signals written. */
   signals: number;
+  /** Signals written whose status is `breached`. */
+  breached: number;
   /**
    * Minutes before `from` the strategy never read: it was too far behind, or the tick skipped the
    * backlog.

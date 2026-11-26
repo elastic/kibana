@@ -15,6 +15,8 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { EngineRunner } from '../../engine/run_engine';
 import type { ManagedRuleReader } from '../../rules/managed_rule_reader';
+import { runSummariesDataStream } from '../../runs/run_summaries_data_stream';
+import { RunSummaryStore } from '../../runs/run_summary_store';
 import { DetectionStateClient } from '../../state/detection_state_client';
 import { StrategyCatalog } from '../../strategies/strategy_catalog';
 import { InMemorySavedObjectsRepository } from '../../../test_utils/in_memory_saved_objects_repository';
@@ -46,6 +48,7 @@ describe('Activity log of a tick', () => {
     await root.preboot();
     const setup = await root.setup();
     setup.dataStreams.registerDataStream(activityDataStream);
+    setup.dataStreams.registerDataStream(runSummariesDataStream);
     const start = await root.start();
     dataStreams = start.dataStreams;
     esClient = start.elasticsearch.client.asInternalUser;
@@ -70,6 +73,7 @@ describe('Activity log of a tick', () => {
       { listQueries: async () => [], listFeatures: async () => [] },
       { listManaged: async () => [], readRows: async () => [] } as unknown as ManagedRuleReader,
       new DataStreamActivityLog({ spaceId: SPACE_ID, runId, dataStreams, logger }),
+      new RunSummaryStore(dataStreams, esClient, logger),
       logger,
       undefined
     );
@@ -100,6 +104,22 @@ describe('Activity log of a tick', () => {
       strategy: TEST_STRATEGY_ID,
       count: 2,
       window: { from: expect.any(Number), to: NOW },
+    });
+  });
+
+  it('stores a summary per tick that the strict mapping accepts', async () => {
+    const logger = await runTick('run-3');
+    await esClient.indices.refresh({ index: runSummariesDataStream.name });
+
+    const { lastHour } = await new RunSummaryStore(dataStreams, esClient, logger).readRecent({
+      spaceId: SPACE_ID,
+      now: Date.now(),
+    });
+
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(lastHour.find(({ run_id: runId }) => runId === 'run-3')).toMatchObject({
+      status: 'ok',
+      strategies: [{ id: TEST_STRATEGY_ID, signals: 2, to: NOW }],
     });
   });
 
