@@ -36,6 +36,7 @@ export function StepMapping() {
     schemaResolutionFormState
   ).invalid;
   const schemaResolutionIsValid = useWatch({ control, name: 'ui.schemaResolutionIsValid' });
+  const datasetFormat = useWatch({ control, name: 'settings.format' }) as string;
   const [hasAttemptedValidation, setHasAttemptedValidation] = useState(false);
 
   const setMappings = useCallback(
@@ -217,6 +218,7 @@ export function StepMapping() {
           value={{ ...field.value, fields: splitFields.otherFields }}
           onChange={onEditorChange}
           reservedFieldNames={isTimeseriesEnabled ? [TIMESTAMP_LOGICAL_FIELD_NAME] : undefined}
+          datasetFormat={datasetFormat}
         />
         {mappingStepErrors.length > 0 ? (
           <>

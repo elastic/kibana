@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { FC, SetStateAction } from 'react';
 import {
   EuiBadge,
@@ -29,6 +29,7 @@ import { emptyMappingEditorValue, TYPE_LABEL_BY_VALUE } from './constants';
 import { DeleteConfirmModal } from './delete_confirm_modal';
 import { MappingValidationCallout } from './mapping_validation_callout';
 import { validateMappingEditorValue } from './validate_mapping_editor_value';
+import { InferredSchemaPreviewTable, getMockInferredFields } from '../inferred_schema_preview';
 
 export { validateMappingEditorValue };
 export { emptyMappingEditorValue };
@@ -63,6 +64,7 @@ export interface MappingEditorProps {
   value: MappingEditorValue;
   onChange: (next: SetStateAction<MappingEditorValue>) => void;
   reservedFieldNames?: readonly string[];
+  datasetFormat?: string;
 }
 
 export const buildDatasetMappings = (value: MappingEditorValue): DatasetMappings | undefined => {
@@ -97,7 +99,9 @@ export const buildDatasetMappings = (value: MappingEditorValue): DatasetMappings
 
 const generateFieldId = htmlIdGenerator('mapping-field');
 
-export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reservedFieldNames }) => {
+const INFER_LOADING_MS = 600;
+
+export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reservedFieldNames, datasetFormat }) => {
   const { euiTheme } = useEuiTheme();
   const isDefineSchemaSelected = !value.dynamic;
   const isInferSchemaSelected = value.dynamic;
@@ -115,6 +119,77 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
     id: string;
     name: string;
   } | null>(null);
+
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  const previewLoadingTimeoutRef = useRef<number | undefined>();
+
+  const inferredFields = useMemo(
+    () => getMockInferredFields(datasetFormat ?? ''),
+    [datasetFormat]
+  );
+
+  const openPreview = useCallback(() => {
+    setIsPreviewOpen(true);
+    setIsPreviewLoading(true);
+    if (previewLoadingTimeoutRef.current !== undefined) {
+      window.clearTimeout(previewLoadingTimeoutRef.current);
+    }
+    previewLoadingTimeoutRef.current = window.setTimeout(() => {
+      setIsPreviewLoading(false);
+      previewLoadingTimeoutRef.current = undefined;
+    }, INFER_LOADING_MS);
+  }, []);
+
+  const closePreview = useCallback(() => {
+    setIsPreviewOpen(false);
+    setIsPreviewLoading(false);
+    if (previewLoadingTimeoutRef.current !== undefined) {
+      window.clearTimeout(previewLoadingTimeoutRef.current);
+      previewLoadingTimeoutRef.current = undefined;
+    }
+  }, []);
+
+  const handleApplyInferred = useCallback(
+    (fields: Array<{ name: string; type: DatasetMappingFieldType }>) => {
+      onChange((prev) => {
+        const existingNames = new Set(prev.fields.map((f) => f.name.trim().toLowerCase()));
+        const newFields: MappingEditorField[] = fields
+          .filter((f) => !existingNames.has(f.name.trim().toLowerCase()))
+          .map((f) => ({
+            id: generateFieldId(),
+            name: f.name,
+            path: '',
+            type: f.type,
+            format: '',
+          }));
+        return { ...prev, fields: [...prev.fields, ...newFields] };
+      });
+      closePreview();
+    },
+    [onChange, closePreview]
+  );
+
+  const handleMapField = useCallback(
+    (name: string, type: DatasetMappingFieldType) => {
+      onChange((prev) => {
+        const existingNames = new Set(prev.fields.map((f) => f.name.trim().toLowerCase()));
+        if (existingNames.has(name.trim().toLowerCase())) {
+          return prev;
+        }
+        const newField: MappingEditorField = {
+          id: generateFieldId(),
+          name,
+          path: '',
+          type,
+          format: '',
+        };
+        return { ...prev, fields: [...prev.fields, newField] };
+      });
+    },
+    [onChange]
+  );
+
   const emptyDraftInitialValue = useMemo(
     () => ({ type: 'keyword', name: '', path: '', format: '' }),
     []
@@ -374,7 +449,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
         </>
       ) : null}
       {editingFieldId === null ? (
-        <EuiFlexGroup justifyContent="flexStart" responsive={false}>
+        <EuiFlexGroup justifyContent="flexStart" responsive={false} gutterSize="s">
           <EuiFlexItem grow={false}>
             {!isAddFieldFormOpen ? (
               <EuiButton
@@ -390,6 +465,23 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
               </EuiButton>
             ) : null}
           </EuiFlexItem>
+          {!isAddFieldFormOpen && !isPreviewOpen ? (
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                size="s"
+                color="text"
+                iconType="mapping"
+                onClick={openPreview}
+                isLoading={isPreviewLoading}
+                data-test-subj="dataFederationMappingEditorPreviewInferredSchema"
+              >
+                {i18n.translate(
+                  'xpack.dataFederation.mappingEditor.previewInferredFieldsButton',
+                  { defaultMessage: 'Preview inferred fields' }
+                )}
+              </EuiButton>
+            </EuiFlexItem>
+          ) : null}
         </EuiFlexGroup>
       ) : null}
 
@@ -408,6 +500,19 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
             onCancel={closeAddFieldForm}
           />
         </EuiPanel>
+      ) : null}
+
+      {isPreviewOpen ? (
+        <>
+          <EuiSpacer size="m" />
+          <InferredSchemaPreviewTable
+            inferredFields={inferredFields}
+            isLoading={isPreviewLoading}
+            onApply={handleApplyInferred}
+            onMapField={handleMapField}
+            onClose={closePreview}
+          />
+        </>
       ) : null}
 
       {!validation.isValid && shouldShowValidationCallout ? (
