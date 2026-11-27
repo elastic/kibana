@@ -230,6 +230,29 @@ describe('Timeline', () => {
       restore();
     });
 
+    it('lists the most severe events of a merged marker first, however late they came', async () => {
+      const restore = withWidth();
+      renderTimeline({
+        markers: [
+          ...Array.from({ length: 6 }, (_, index) =>
+            marker(`click-${index}`, 'click', 20_000 + index * 10)
+          ),
+          { ...marker('late-page', 'navigation', 20_100), label: '/late' },
+          { ...marker('late-error', 'error', 20_120), label: 'late boom' },
+        ],
+      });
+
+      fireEvent.mouseOver(screen.getByTestId('sessionReplayMarker'));
+
+      const details = await screen.findByTestId('sessionReplayMarkerDetails');
+      const rows = [...details.querySelectorAll('p')].map((row) => row.textContent);
+      expect(rows[0]).toContain('late boom');
+      expect(rows[1]).toContain('/late');
+      expect(rows).toHaveLength(6);
+      expect(rows[5]).toBe('and 3 more');
+      restore();
+    });
+
     it('draws a single event as a tick and merged events as one wider tick', () => {
       const restore = withWidth();
       renderTimeline({

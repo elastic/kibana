@@ -11,6 +11,7 @@ import { EuiIcon, EuiToolTip, mathWithUnits, useEuiTheme } from '@elastic/eui';
 import type { EuiThemeComputed, UseEuiTheme } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { ICON_PADDING_PX } from '../model/marker_style';
+import { bySeverity } from '../model/marker_layout';
 import type { MarkerBucket } from '../model/marker_layout';
 import { formatClock } from '../model/time_format';
 import {
@@ -36,7 +37,7 @@ export const markerOffsetOf = (target: EventTarget): number | undefined => {
   return value === null || value === undefined ? undefined : Number(value);
 };
 
-/** A merged marker lists this many of its events in its popup; the rest are counted. */
+/** A merged marker lists this many of its events in its popup, most severe first; the rest are counted. */
 const MAX_TOOLTIP_ROWS = 5;
 
 /** The popup is at most this many base spacing units wide, so long labels wrap instead. */
@@ -130,7 +131,7 @@ export const TimelineMarker = ({ bucket, startTimestamp, left }: TimelineMarkerP
   }[placement];
   const { icon } = bucket;
   const color = markerColor(bucket, euiTheme);
-  const shown = bucket.markers.slice(0, MAX_TOOLTIP_ROWS);
+  const shown = bySeverity(bucket.markers).slice(0, MAX_TOOLTIP_ROWS);
 
   const details = (
     <div css={tooltip} data-test-subj="sessionReplayMarkerDetails">

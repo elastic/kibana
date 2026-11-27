@@ -73,6 +73,13 @@ interface PositioningOptions {
 
 const priorityOf = (kind: ReplayMarkerKind): number => MARKER_PRIORITY.indexOf(kind);
 
+/**
+ * The markers most severe first, those of one kind in the order they were given (time order).
+ * The sort is stable, so a list that is already in time order stays that way within a kind.
+ */
+export const bySeverity = (markers: readonly ReplayMarker[]): ReplayMarker[] =>
+  [...markers].sort((a, b) => priorityOf(a.kind) - priorityOf(b.kind));
+
 const highestPriorityKind = (markers: readonly ReplayMarker[]): ReplayMarkerKind =>
   markers.reduce<ReplayMarkerKind>(
     (best, { kind }) => (priorityOf(kind) < priorityOf(best) ? kind : best),

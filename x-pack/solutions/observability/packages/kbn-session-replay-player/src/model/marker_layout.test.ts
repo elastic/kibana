@@ -6,7 +6,13 @@
  */
 
 import type { ReplayMarker } from '../types';
-import { isIconAtStart, laneReachPx, layoutMarkerLanes, layoutMarkers } from './marker_layout';
+import {
+  bySeverity,
+  isIconAtStart,
+  laneReachPx,
+  layoutMarkerLanes,
+  layoutMarkers,
+} from './marker_layout';
 import type { ReplayMarkerStyles } from '../types';
 
 const marker = (id: string, kind: ReplayMarker['kind'], timestamp: number): ReplayMarker => ({
@@ -391,5 +397,35 @@ describe('isIconAtStart', () => {
       atStart('behind', marker('start', 'navigation', 1_000)),
       atStart('behind', { ...first, timestamp: 6_000 }),
     ]).toEqual([false, false, false]);
+  });
+});
+
+describe('bySeverity', () => {
+  it('lists errors, then page changes, then clicks', () => {
+    const ordered = bySeverity([
+      marker('click-1', 'click', 1_000),
+      marker('page', 'navigation', 1_010),
+      marker('error', 'error', 1_020),
+    ]);
+
+    expect(ordered.map(({ id }) => id)).toEqual(['error', 'page', 'click-1']);
+  });
+
+  it('keeps the time order within a kind', () => {
+    const ordered = bySeverity([
+      marker('click-1', 'click', 1_000),
+      marker('error-1', 'error', 1_010),
+      marker('click-2', 'click', 1_020),
+      marker('error-2', 'error', 1_030),
+    ]);
+
+    expect(ordered.map(({ id }) => id)).toEqual(['error-1', 'error-2', 'click-1', 'click-2']);
+  });
+
+  it('leaves the markers it is given as they were', () => {
+    const markers = [marker('click', 'click', 1_000), marker('error', 'error', 1_010)];
+    bySeverity(markers);
+
+    expect(markers.map(({ id }) => id)).toEqual(['click', 'error']);
   });
 });
