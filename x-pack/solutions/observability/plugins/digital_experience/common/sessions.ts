@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { JsonObject } from '@kbn/utility-types';
 import type { CoreWebVital } from './core_web_vitals';
 import type { FrustrationCounts } from './frustration';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
@@ -411,6 +412,16 @@ export interface SessionDetailResponse {
   pageVisits: SessionPageVisit[];
   requests: SessionRequest[];
   requestsTruncated: boolean;
+}
+
+/**
+ * One page of the recording of a session, as the rrweb events it is made of, in recording order.
+ * The events are the parsed JSON of what the browser recorded.
+ */
+export interface SessionReplayEventsResponse {
+  events: JsonObject[];
+  /** Passed back to read the page after this one; absent after the last page. */
+  nextCursor?: string;
 }
 
 export const emptyWebVitals = (): SessionWebVitals => ({

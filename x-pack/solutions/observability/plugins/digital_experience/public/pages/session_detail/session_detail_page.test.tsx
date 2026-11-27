@@ -35,6 +35,8 @@ jest.mock('../../breadcrumbs/use_route_breadcrumb');
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_digital_experience_router');
+// The player is tested in its package; it needs a browser to play.
+jest.mock('@kbn/session-replay-player', () => ({ SessionReplayPlayer: () => null }));
 
 const mockFetch = jest.fn();
 const mockDetail = jest.fn();
@@ -320,6 +322,35 @@ beforeEach(() => {
 });
 
 describe('SessionDetailPage', () => {
+  describe('session replay', () => {
+    const withReplay = (hasReplay: boolean | null) => {
+      const base = detail();
+      return { ...base, session: { ...base.session, hasReplay } };
+    };
+
+    it('plays the replay above the timeline when the session has one', async () => {
+      mockDetail.mockResolvedValue(withReplay(true));
+      renderPage();
+
+      const replay = await screen.findByTestId('digitalExperienceSessionReplay');
+      expect(screen.getByRole('heading', { name: 'Replay' })).toBeInTheDocument();
+      const timeline = screen.getByRole('heading', { name: 'Timeline' });
+      expect(replay.compareDocumentPosition(timeline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it.each([false, null])(
+      'leaves the replay out when the session has none (%s)',
+      async (hasReplay) => {
+        mockDetail.mockResolvedValue(withReplay(hasReplay));
+        renderPage();
+
+        await screen.findByTestId('digitalExperienceSessionSummary');
+        expect(screen.queryByTestId('digitalExperienceSessionReplay')).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Replay' })).not.toBeInTheDocument();
+      }
+    );
+  });
+
   it('leads back to the sessions list it was opened from', async () => {
     mockDetail.mockResolvedValue(detail());
     renderPage();

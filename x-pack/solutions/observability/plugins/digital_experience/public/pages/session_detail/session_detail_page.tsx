@@ -43,9 +43,11 @@ import { JourneyFilters } from './components/journey_filters';
 import { SessionsFlyout } from './components/sessions_flyout';
 import { SessionsRail } from './components/sessions_rail';
 import { PageJourney } from './components/page_journey';
+import { SessionReplay } from './components/session_replay';
 import { SessionSummary } from './components/session_summary';
 import { SessionWaterfall, pageColors } from './components/session_waterfall';
 import { sessionEsqlQuery, sessionTimeRange } from './utils/session_discover';
+import { toReplayMarkers } from './utils/replay_markers';
 import { groupEventsByVisit, layoutWaterfall } from './utils/session_timeline';
 import { ACTIVITY_KINDS, type ActivityFilters, type ActivityKind } from './utils/visit_activity';
 
@@ -178,6 +180,10 @@ function SessionDetail({
     () => groupEventsByVisit(pageVisits, timeline, requests),
     [pageVisits, timeline, requests]
   );
+  const replayMarkers = useMemo(
+    () => toReplayMarkers(pageVisits, timeline, colors),
+    [pageVisits, timeline, colors]
+  );
   const counts = useMemo(() => {
     const byKind: Record<ActivityKind, number> = {
       request: requests.length,
@@ -234,6 +240,24 @@ function SessionDetail({
             })}
           />
           <EuiSpacer size="m" />
+        </>
+      )}
+      {session.hasReplay === true && (
+        <>
+          <EuiTitle size="xs">
+            <h2>
+              {i18n.translate('xpack.digitalExperience.sessionDetail.replayTitle', {
+                defaultMessage: 'Replay',
+              })}
+            </h2>
+          </EuiTitle>
+          <EuiSpacer size="m" />
+          <SessionReplay
+            serviceName={session.serviceName}
+            sessionId={session.sessionId}
+            markers={replayMarkers}
+          />
+          <EuiSpacer size="l" />
         </>
       )}
       {pageVisits.length === 0 ? (

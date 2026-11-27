@@ -133,6 +133,22 @@ export const FRUSTRATION_EVENTS = [EVENT_RAGE_CLICK, EVENT_DEAD_CLICK, EVENT_ERR
 export const EVENT_REPLAY_EVENT = 'elastic.replay.event';
 export const EVENT_REPLAY_START = 'elastic.replay.start';
 
+/** Where the replay records are written. */
+export const REPLAY_INDEX = 'logs-rum.replay.otel-*';
+
+/**
+ * Attributes of a replay record. A segment is the recording of one page load of one browser tab;
+ * its events are numbered from 0 by `REPLAY_SEQUENCE`. An event too large for one record is split
+ * into `REPLAY_CHUNK_COUNT` records, numbered by `REPLAY_CHUNK_INDEX`, that share its sequence. A
+ * `REPLAY_PACKED` body is the event deflated by `@rrweb/packer` instead of plain JSON.
+ */
+export const REPLAY_SEGMENT_ID = 'elastic.replay.segment.id';
+export const REPLAY_SEQUENCE = 'elastic.replay.sequence';
+export const REPLAY_CHUNK_INDEX = 'elastic.replay.chunk.index';
+export const REPLAY_CHUNK_COUNT = 'elastic.replay.chunk.count';
+export const REPLAY_PACKED = 'elastic.replay.packed';
+export const BROWSER_TAB_ID = 'browser.tab.id';
+
 /** Page loads and in-app navigations, which sessions count as page views. */
 export const PAGE_VIEW_EVENTS = [EVENT_DOCUMENT_LOAD, EVENT_NAVIGATION] as const;
 export const CLICK_EVENTS = [EVENT_CLICK, EVENT_USER_ACTION_CLICK] as const;

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { forbidden, internal, notFound } from '@hapi/boom';
+import { badRequest, forbidden, internal, notFound } from '@hapi/boom';
 import type { Logger } from '@kbn/core/server';
 import type { SecurityRequestHandlerContext } from '@kbn/core-security-server';
 import { isResponseError } from '@kbn/es-errors';
@@ -26,6 +26,7 @@ import {
   SESSION_SORT_FIELDS,
   type SessionDetailResponse,
   type SessionListResponse,
+  type SessionReplayEventsResponse,
   type SessionsStatus,
   type SessionsStatusResponse,
 } from '../../../common/sessions';
@@ -54,6 +55,7 @@ import { createDigitalExperienceServerRoute } from '../create_digital_experience
 import { serviceNameParam } from '../params';
 import { getSession } from './get_session';
 import { listSessions } from './list_sessions';
+import { InvalidReplayCursorError, getSessionReplayEvents } from './session_replay';
 
 export const SESSIONS_STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 export const SESSIONS_ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
@@ -62,6 +64,8 @@ export const SESSIONS_LIST_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions';
 export const SESSION_DETAIL_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}';
+export const SESSION_REPLAY_EVENTS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/replay/events';
 
 const NO_ACCESS_MESSAGE = i18n.translate('xpack.digitalExperience.sessions.api.noAccess', {
   defaultMessage:
@@ -498,6 +502,41 @@ const detailRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/** A cursor holds a tab id and the sort values of one record, far below this. */
+const REPLAY_CURSOR_MAX_LENGTH = 2048;
+
+const replayEventsRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSION_REPLAY_EVENTS_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        serviceName: serviceNameParam(),
+        sessionId: z.string().min(1).max(SESSIONS_MAX_ID_LENGTH),
+      }),
+      // Optional as a request without a query string has none; the first page has no cursor.
+      query: z
+        .object({ cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional() })
+        .optional(),
+    })
+  ),
+  handler: async ({ context, params, logger }): Promise<SessionReplayEventsResponse> => {
+    const { elasticsearch } = await context.core;
+    try {
+      return await getSessionReplayEvents(elasticsearch.client.asCurrentUser, {
+        ...params.path,
+        cursor: params.query?.cursor,
+      });
+    } catch (error) {
+      if (error instanceof InvalidReplayCursorError) {
+        throw badRequest(error.message);
+      }
+      throw toReadError(error, logger, `the replay of session [${params.path.sessionId}]`);
+    }
+  },
+});
+
 /** The sessions routes, keyed by endpoint; `plugin.ts` registers them. */
 export const sessionsRouteRepository = {
   ...statusRoute,
@@ -505,4 +544,5 @@ export const sessionsRouteRepository = {
   ...disableRoute,
   ...listRoute,
   ...detailRoute,
+  ...replayEventsRoute,
 };
