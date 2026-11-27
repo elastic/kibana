@@ -7,8 +7,8 @@
 
 import {
   connectorCatalogDisplayName,
+  connectorEventSpecs,
   connectorSpecHasEvents,
-  connectorsSpecs,
 } from '@kbn/connector-specs';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { connectorEventSchema, slack2HitlAction } from '@kbn/connector-topics';
@@ -34,10 +34,10 @@ const formatConnectorEventTriggerTitle = (displayName: string, eventTitle: strin
 
 export const getConnectorEventTriggerDefinitions = ({
   inboundEventsEnabled,
-  specs = Object.values(connectorsSpecs),
+  specs = connectorEventSpecs,
 }: {
   inboundEventsEnabled: boolean;
-  specs?: ConnectorSpec[];
+  specs?: readonly ConnectorSpec[];
 }): CommonTriggerDefinition[] => {
   if (!inboundEventsEnabled) {
     return [];
@@ -64,7 +64,7 @@ export const getConnectorEventTriggerDefinitions = ({
  */
 export const getConnectorTypeIdForTriggerEventId = (
   eventId: string,
-  specs: ConnectorSpec[] = Object.values(connectorsSpecs)
+  specs: readonly ConnectorSpec[] = connectorEventSpecs
 ): string | undefined => {
   const spec = specs
     .filter(isConnectorSpecWithEvents)

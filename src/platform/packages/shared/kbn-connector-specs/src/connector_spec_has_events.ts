@@ -11,7 +11,9 @@ import type { ConnectorSpec } from './connector_spec';
 import { getConnectorSpec } from './get_connector_spec';
 
 /** True when the spec declares inbound event definitions (inbound-only or dual). */
-export const connectorSpecHasEvents = (spec: ConnectorSpec): boolean =>
+export const connectorSpecHasEvents = (
+  spec: ConnectorSpec
+): spec is ConnectorSpec & { events: NonNullable<ConnectorSpec['events']> } =>
   spec.events !== undefined && Object.keys(spec.events.definitions).length > 0;
 
 /** True when the registered spec for this type id accepts inbound hub events. */

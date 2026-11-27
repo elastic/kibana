@@ -10,6 +10,7 @@
 import { anyEventSchema, slack2HitlAction } from '@kbn/connector-topics';
 
 import * as connectorsSpecs from './all_specs';
+import { connectorEventSpecs } from './connector_event_specs';
 import type { ConnectorSpec } from './connector_spec';
 import type { EventPayload } from './connector_spec_events';
 import { ANY_EVENT_KEY, appendDualAnyEvent, withDualAnyEvent } from './dual_any_event';
@@ -101,6 +102,16 @@ describe('withDualAnyEvent', () => {
 
     expect(() => withDualAnyEvent(reserved)).toThrow(
       'Connector spec .slack2 declares reserved event key "any".'
+    );
+  });
+
+  it('puts any event on the consumer catalog and leaves the author spec raw', () => {
+    const slack = connectorEventSpecs.find((spec) => spec.metadata.id === '.slack2');
+
+    expect(slack?.events?.definitions[ANY_EVENT_KEY]?.eventId).toBe('slack2.any');
+    expect(requireSpec('.slack2').events?.definitions).not.toHaveProperty(ANY_EVENT_KEY);
+    expect(connectorEventSpecs.find((spec) => spec.metadata.id === '.inboundWebhook')).toBe(
+      InboundWebhook
     );
   });
 });

@@ -44,6 +44,7 @@ export {
 } from './src/is_inbound_only_connector_spec';
 export { isDualConnectorSpec, connectorTypeIsDual } from './src/is_dual_connector_spec';
 export { ANY_EVENT_KEY, appendDualAnyEvent, withDualAnyEvent } from './src/dual_any_event';
+export { connectorEventSpecs } from './src/connector_event_specs';
 export { connectorCatalogDisplayName } from './src/connector_display_name';
 export { connectorTypePublishesKeys } from './src/connector_type_publishes_keys';
 export {

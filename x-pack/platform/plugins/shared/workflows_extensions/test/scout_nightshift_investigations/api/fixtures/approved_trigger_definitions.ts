@@ -165,12 +165,20 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
     schemaHash: '7c96173386337514269164d21db906ce5308554fdd79ebab6694e990269af578',
   },
   {
+    id: 'datadog.any',
+    schemaHash: 'dcbf4b94c69c84de85245b7555da7007ff1094dc3c62feb77776d7f0e387b785',
+  },
+  {
     id: 'entityStore.entityAssetCriticalityUpdated',
     schemaHash: 'ef5a71ccf64832ea19fda336a36fbf0b8200a1bd4f703d78417075deedb77c3f',
   },
   {
     id: 'entityStore.entityRiskScoreChanged',
     schemaHash: '4607f3ede66bbd24d6200e61707fda9aeaeae4306f0662bce7f52b726f7c75a9',
+  },
+  {
+    id: 'github.any',
+    schemaHash: 'dcbf4b94c69c84de85245b7555da7007ff1094dc3c62feb77776d7f0e387b785',
   },
   {
     id: 'github.check_run',
@@ -207,6 +215,10 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
   {
     id: 'inboundWebhook.received',
     schemaHash: '836b11abd1b232d2b66d895cb6ea2e9874879393897bda6a349ebcfe9c1019bb',
+  },
+  {
+    id: 'microsoft-teams.any',
+    schemaHash: 'dcbf4b94c69c84de85245b7555da7007ff1094dc3c62feb77776d7f0e387b785',
   },
   {
     id: 'microsoft-teams.channel_created',
@@ -273,6 +285,10 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
     schemaHash: '83c558e058984b93c00d27b5a14082f7c0b3051ad6db06dc2e2b9c15b189a987',
   },
   {
+    id: 'servicenow_search.any',
+    schemaHash: 'dcbf4b94c69c84de85245b7555da7007ff1094dc3c62feb77776d7f0e387b785',
+  },
+  {
     id: 'servicenow_search.change_approval_state_changed',
     schemaHash: '2d9751e1b380681e29f10436d040ff05437cc4190f38fc095248aa83e91773a1',
   },
@@ -307,6 +323,10 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
   {
     id: 'significant-events.knowledgeIndicatorsChanged',
     schemaHash: '95a19ccef77967dc2b71a304ffc5e65d699912a2b9920d9893f2ce1db6298b73',
+  },
+  {
+    id: 'slack2.any',
+    schemaHash: 'dcbf4b94c69c84de85245b7555da7007ff1094dc3c62feb77776d7f0e387b785',
   },
   {
     id: 'slack2.app_mention',

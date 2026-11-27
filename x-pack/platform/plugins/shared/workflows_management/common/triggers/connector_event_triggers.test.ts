@@ -7,8 +7,8 @@
 
 import {
   connectorCatalogDisplayName,
+  connectorEventSpecs,
   connectorSpecHasEvents,
-  connectorsSpecs,
   INBOUND_WEBHOOK_CONNECTOR_TYPE_ID,
 } from '@kbn/connector-specs';
 import type { ConnectorSpec } from '@kbn/connector-specs';
@@ -18,7 +18,7 @@ import {
   getConnectorTypeIdForTriggerEventId,
 } from './connector_event_triggers';
 
-const expectedConnectorEventTitles = (specs: ConnectorSpec[]): Map<string, string> =>
+const expectedConnectorEventTitles = (specs: readonly ConnectorSpec[]): Map<string, string> =>
   new Map(
     specs.filter(connectorSpecHasEvents).flatMap((spec) => {
       const events = spec.events;
@@ -46,6 +46,17 @@ describe('getConnectorTypeIdForTriggerEventId', () => {
     expect(getConnectorTypeIdForTriggerEventId('cases.updated')).toBeUndefined();
     expect(getConnectorTypeIdForTriggerEventId('manual')).toBeUndefined();
   });
+
+  it('maps each catalog event id to its connector type', () => {
+    const specs = connectorEventSpecs.filter(connectorSpecHasEvents);
+
+    expect(specs.length).toBeGreaterThan(0);
+    for (const spec of specs) {
+      for (const eventDefinition of Object.values(spec.events.definitions)) {
+        expect(getConnectorTypeIdForTriggerEventId(eventDefinition.eventId)).toBe(spec.metadata.id);
+      }
+    }
+  });
 });
 
 describe('getConnectorEventTriggerDefinitions', () => {
@@ -54,11 +65,11 @@ describe('getConnectorEventTriggerDefinitions', () => {
   });
 
   it('prefixes each event title with the connector display name', () => {
-    const specs = Object.values(connectorsSpecs);
-    const definitions = getConnectorEventTriggerDefinitions({ inboundEventsEnabled: true, specs });
-    const expected = expectedConnectorEventTitles(specs);
+    const definitions = getConnectorEventTriggerDefinitions({ inboundEventsEnabled: true });
+    const expected = expectedConnectorEventTitles(connectorEventSpecs);
 
     expect(expected.size).toBeGreaterThan(0);
+    expect(definitions.every((definition) => definition.requiresConnectorId)).toBe(true);
     expect(definitions.find((definition) => definition.id === 'slack2.message')?.title).toBe(
       'Slack - Message posted'
     );
