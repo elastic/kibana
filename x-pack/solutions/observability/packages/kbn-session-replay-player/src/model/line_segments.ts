@@ -6,12 +6,10 @@
  */
 
 import type { ReplayMarker, ReplayMarkerStyles } from '../types';
-import { positionMarkers, splitsLine } from './marker_layout';
+import { positionMarkers } from './marker_layout';
+import { breakOffsetPxOf, splitsLine } from './marker_style';
 
 /** A break is left out where it would leave less than this much of a segment visible. */
-/** Pixels cut from each side of a break between segments. */
-export const DEFAULT_BREAK_OFFSET_PX = 1;
-
 const MIN_VISIBLE_SEGMENT_PX = 2;
 
 /** A stretch of the seekbar, between the markers that divide it. */
@@ -87,10 +85,7 @@ export const layoutLineSegments = (
   const breaks: LineBreak[] = [];
   let visibleFromPx = 0;
   for (const { marker, positionPx } of splitting) {
-    const halfWidthPx = Math.max(
-      styles?.[marker.kind]?.breakOffsetPx ?? DEFAULT_BREAK_OFFSET_PX,
-      0
-    );
+    const halfWidthPx = breakOffsetPxOf(styles, marker.kind);
     if (
       halfWidthPx > 0 &&
       positionPx > 0 &&

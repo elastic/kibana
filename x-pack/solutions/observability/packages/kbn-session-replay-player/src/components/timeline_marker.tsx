@@ -8,9 +8,9 @@
 import React from 'react';
 import { css } from '@emotion/react';
 import { EuiIcon, EuiToolTip, mathWithUnits, useEuiTheme } from '@elastic/eui';
-import type { EuiThemeComputed, IconType, UseEuiTheme } from '@elastic/eui';
+import type { EuiThemeComputed, UseEuiTheme } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
-import { ICON_PADDING_PX } from '../model/marker_layout';
+import { ICON_PADDING_PX } from '../model/marker_style';
 import type { MarkerBucket } from '../model/marker_layout';
 import { formatClock } from '../model/time_format';
 import {
@@ -107,9 +107,6 @@ const markerLabel = (bucket: MarkerBucket): string => {
   });
 };
 
-/** The icon a bucket is drawn with, if it is drawn as one. */
-export const iconOf = (bucket: MarkerBucket): IconType | undefined => bucket.icon;
-
 interface TimelineMarkerProps {
   bucket: MarkerBucket;
   /** Epoch milliseconds of the first event; the popup lists its events relative to it. */
@@ -131,7 +128,7 @@ export const TimelineMarker = ({ bucket, startTimestamp, left }: TimelineMarkerP
     above: `calc(${LINE_TOP} - ${offsetPx}px)`,
     below: `calc(${LINE_TOP} + ${offsetPx}px)`,
   }[placement];
-  const icon = iconOf(bucket);
+  const { icon } = bucket;
   const color = markerColor(bucket, euiTheme);
   const shown = bucket.markers.slice(0, MAX_TOOLTIP_ROWS);
 

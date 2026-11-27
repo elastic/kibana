@@ -14,12 +14,12 @@ import { idleRangeAt } from '../model/idle_ranges';
 import type { IdleRange } from '../model/idle_ranges';
 import { layoutLineSegments } from '../model/line_segments';
 import type { LineSegment } from '../model/line_segments';
-import { layoutMarkerLanes, splitsLine } from '../model/marker_layout';
+import { laneReachPx, layoutMarkerLanes } from '../model/marker_layout';
 import type { MarkerBucket } from '../model/marker_layout';
 import { formatClock } from '../model/time_format';
 import { TIMELINE_LABEL, formatPositionText } from '../translations';
-import type { ReplayMarker, ReplayMarkerPlacement, ReplayMarkerStyles } from '../types';
-import { TimelineMarker, iconOf, markerOffsetOf } from './timeline_marker';
+import type { ReplayMarker, ReplayMarkerStyles } from '../types';
+import { TimelineMarker, markerOffsetOf } from './timeline_marker';
 import { getBarGutters, timelineStyles } from './timeline.styles';
 import { offsetForKey } from './timeline_keyboard';
 import { useElementSize } from './use_element_size';
@@ -131,7 +131,6 @@ export const Timeline = ({
   const loaded =
     loadedEndMs === undefined || safeDuration === 0 ? 1 : Math.min(loadedEndMs / safeDuration, 1);
 
-  const splittingMarkers = markers.filter(({ kind }) => splitsLine(markerStyles, kind));
   const layoutOptions =
     startTimestamp === undefined
       ? undefined
@@ -142,17 +141,10 @@ export const Timeline = ({
           styles: markerStyles,
         };
   const buckets = layoutOptions ? layoutMarkerLanes(markers, layoutOptions) : [];
-  /** How far the markers of a lane reach from the centre of the line, or undefined where it is empty. */
-  const laneReachPx = (placement: ReplayMarkerPlacement): number | undefined => {
-    const lane = buckets.filter((bucket) => bucket.placement === placement);
-    return lane.length > 0
-      ? Math.max(...lane.map(({ offsetPx, extentPx }) => offsetPx + extentPx / 2))
-      : undefined;
-  };
-  const aboveReachPx = laneReachPx('above');
-  const belowReachPx = laneReachPx('below');
+  const aboveReachPx = laneReachPx(buckets, 'above');
+  const belowReachPx = laneReachPx(buckets, 'below');
   const { segments, breaks } = layoutOptions
-    ? layoutLineSegments(splittingMarkers, layoutOptions)
+    ? layoutLineSegments(markers, layoutOptions)
     : { segments: [], breaks: [] };
   const hasSegments = segments.length > 0;
 
@@ -211,7 +203,7 @@ export const Timeline = ({
   };
 
   const markerLeft = (bucket: MarkerBucket): string =>
-    iconOf(bucket) !== undefined && bucket.positionPx < 1
+    bucket.icon !== undefined && bucket.positionPx < 1
       ? gutters.startIconOffset
       : `${bucket.positionPx}px`;
 

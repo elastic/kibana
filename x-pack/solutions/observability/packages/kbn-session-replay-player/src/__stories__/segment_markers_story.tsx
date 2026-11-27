@@ -113,6 +113,52 @@ const markersFor = (events: ReplayStoryProps['events']): ReplayMarker[] => {
 const orUndefined = <T extends string>(value: T | 'none'): T | undefined =>
   value === 'none' ? undefined : value;
 
+type StyleArgs = Pick<
+  SegmentMarkersArgs,
+  | 'splitsLine'
+  | 'breakOffsetPx'
+  | 'placement'
+  | 'placementOffsetPx'
+  | 'shape'
+  | 'size'
+  | 'eventPlacement'
+  | 'eventPlacementOffsetPx'
+  | 'eventShape'
+  | 'eventSize'
+  | 'palette'
+  | 'color'
+  | 'icon'
+  | 'clusterIcon'
+  | 'clusterColor'
+>;
+
+/** The styles a host would pass: the pages divide the seekbar, the events only take a look. */
+const markerStylesFor = (args: StyleArgs): ReplayMarkerStyles => {
+  const eventStyle = {
+    placement: args.eventPlacement,
+    placementOffsetPx: args.eventPlacementOffsetPx,
+    shape: args.eventShape,
+    size: args.eventSize,
+  };
+  return {
+    navigation: {
+      splitsLine: args.splitsLine,
+      breakOffsetPx: args.breakOffsetPx,
+      placement: args.placement,
+      placementOffsetPx: args.placementOffsetPx,
+      shape: args.shape,
+      size: args.size,
+      palette: SEGMENT_PALETTES[args.palette],
+      color: args.color,
+      icon: orUndefined(args.icon),
+      clusterIcon: orUndefined(args.clusterIcon),
+      clusterColor: args.clusterColor || undefined,
+    },
+    click: eventStyle,
+    error: eventStyle,
+  };
+};
+
 /**
  * The player with page markers styled from the story's controls: dividing the seekbar into
  * segments, coloured from a palette, placed above, below or behind the line.
@@ -137,52 +183,23 @@ export const SegmentMarkersStory = ({
 }: SegmentMarkersArgs) => {
   const events = FIXTURES.idleTailVaried;
   const markers = useMemo(() => markersFor(events), [events]);
-  const markerStyles = useMemo<ReplayMarkerStyles>(
-    () => ({
-      navigation: {
-        splitsLine,
-        breakOffsetPx,
-        placement,
-        placementOffsetPx,
-        shape,
-        size,
-        palette: SEGMENT_PALETTES[palette],
-        color,
-        icon: orUndefined(icon),
-        clusterIcon: orUndefined(clusterIcon),
-        clusterColor: clusterColor || undefined,
-      },
-      click: {
-        placement: eventPlacement,
-        placementOffsetPx: eventPlacementOffsetPx,
-        shape: eventShape,
-        size: eventSize,
-      },
-      error: {
-        placement: eventPlacement,
-        placementOffsetPx: eventPlacementOffsetPx,
-        shape: eventShape,
-        size: eventSize,
-      },
-    }),
-    [
-      splitsLine,
-      breakOffsetPx,
-      placement,
-      placementOffsetPx,
-      shape,
-      size,
-      eventPlacement,
-      eventPlacementOffsetPx,
-      eventShape,
-      eventSize,
-      palette,
-      color,
-      icon,
-      clusterIcon,
-      clusterColor,
-    ]
-  );
+  const markerStyles = markerStylesFor({
+    splitsLine,
+    breakOffsetPx,
+    placement,
+    placementOffsetPx,
+    shape,
+    size,
+    eventPlacement,
+    eventPlacementOffsetPx,
+    eventShape,
+    eventSize,
+    palette,
+    color,
+    icon,
+    clusterIcon,
+    clusterColor,
+  });
 
   return <ReplayStory {...props} events={events} markers={markers} markerStyles={markerStyles} />;
 };

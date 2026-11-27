@@ -12,46 +12,28 @@ import type {
   ReplayMarkerKindStyle,
   ReplayMarkerPlacement,
   ReplayMarkerShape,
-  ReplayMarkerSize,
   ReplayMarkerStyles,
 } from '../types';
+import {
+  ICON_PADDING_PX,
+  MARKER_PLACEMENTS,
+  clusterColorOf,
+  colorOf,
+  iconSizePx,
+  placementOffsetPxOf,
+  placementOf,
+  shapeOf,
+  shapeSizePx,
+} from './marker_style';
 
 /** Highest priority first, so an error is never hidden behind a click. */
 const MARKER_PRIORITY: readonly ReplayMarkerKind[] = ['error', 'navigation', 'click'];
 
 /** Markers this close to the recording's edges are clamped onto it; clock skew between sources. */
 export const MARKER_CLAMP_TOLERANCE_MS = 1_000;
-export const MIN_MARKER_SPACING_PX = 8;
+const MIN_MARKER_SPACING_PX = 8;
 /** Clear space left between two markers that sit next to each other. */
 const MARKER_GAP_PX = 2;
-
-export const DEFAULT_MARKER_PLACEMENT: ReplayMarkerPlacement = 'below';
-/** Distance from the centre of the line to the centre of an icon marker above or below it. */
-export const DEFAULT_ICON_PLACEMENT_OFFSET_PX = 12;
-/** The same for markers without an icon, which sit closer. */
-export const DEFAULT_PLACEMENT_OFFSET_PX = 8;
-
-const TICK_WIDTHS_PX: Record<ReplayMarkerSize, number> = { xxs: 1, xs: 2, s: 4, m: 8, l: 12 };
-const DOT_SIZES_PX: Record<ReplayMarkerSize, number> = { xxs: 4, xs: 6, s: 8, m: 12, l: 16 };
-
-const ICON_SIZES_PX: Record<ReplayMarkerSize, number> = { xxs: 8, xs: 12, s: 16, m: 20, l: 24 };
-
-/** Space around an icon, inside the target that is pointed at. */
-export const ICON_PADDING_PX = 2;
-
-/** The pixels an icon marker's glyph spans. */
-export const iconSizePx = (size: ReplayMarkerSize | undefined): number =>
-  ICON_SIZES_PX[size ?? 'xs'];
-
-/** The pixels a marker without an icon spans across the seekbar: a tick's width, or a dot's size. */
-export const markerSizePx = (
-  shape: ReplayMarkerShape,
-  size: ReplayMarkerSize | undefined
-): number => (shape === 'tick' ? TICK_WIDTHS_PX[size ?? 'xxs'] : DOT_SIZES_PX[size ?? 'xxs']);
-export const DEFAULT_MARKER_SHAPE: ReplayMarkerShape = 'square';
-
-/** The lanes markers are laid out in, each as its own row of non-overlapping buckets. */
-export const MARKER_PLACEMENTS: readonly ReplayMarkerPlacement[] = ['behind', 'above', 'below'];
 
 export interface MarkerBucket {
   readonly id: string;
@@ -69,9 +51,9 @@ export interface MarkerBucket {
   /** Distance from the centre of the line, for markers above or below it. */
   readonly offsetPx: number;
   readonly shape: ReplayMarkerShape;
-  /** What the icon or shape spans across the seekbar, in pixels; see `markerSizePx`. */
+  /** What the icon or shape spans across the seekbar, in pixels. */
   readonly sizePx: number;
-  /** `sizePx` and the space around an icon: how far the marker reaches either side of its centre, doubled. */
+  /** `sizePx` plus the space around an icon: the marker reaches half of it to either side. */
   readonly extentPx: number;
 }
 
@@ -88,37 +70,6 @@ interface PositioningOptions {
   toleranceMs?: number;
   styles?: ReplayMarkerStyles;
 }
-
-/** Whether the markers of a kind divide the seekbar into segments. */
-export const splitsLine = (styles: ReplayMarkerStyles | undefined, kind: ReplayMarkerKind) =>
-  styles?.[kind]?.splitsLine === true;
-
-export const placementOf = (
-  styles: ReplayMarkerStyles | undefined,
-  kind: ReplayMarkerKind
-): ReplayMarkerPlacement => styles?.[kind]?.placement ?? DEFAULT_MARKER_PLACEMENT;
-
-const lastOf = <T>(items: readonly T[] | undefined): T | undefined =>
-  items && items.length > 0 ? items[items.length - 1] : undefined;
-
-/**
- * The colour of a marker: its own, else the next of its kind's palette (each kind counts its own
- * markers, in time order), else the kind's solid colour.
- */
-const colorOf = (
-  marker: ReplayMarker,
-  style: ReplayMarkerKindStyle | undefined,
-  indexOfKind: number
-): string | undefined =>
-  marker.color ??
-  (style?.palette && style.palette.length > 0
-    ? style.palette[indexOfKind % style.palette.length]
-    : undefined) ??
-  style?.color;
-
-/** The colour of markers merged into one: the kind's cluster colour, else its palette's last. */
-const clusterColorOf = (style: ReplayMarkerKindStyle | undefined): string | undefined =>
-  style?.clusterColor ?? lastOf(style?.palette) ?? style?.color;
 
 const priorityOf = (kind: ReplayMarkerKind): number => MARKER_PRIORITY.indexOf(kind);
 
@@ -215,10 +166,7 @@ export const layoutMarkers = (
     const icon = isCluster
       ? style && (style.clusterIcon ?? style.icon ?? lead.marker.icon)
       : lead.marker.icon ?? style?.icon;
-    const sizePx =
-      icon === undefined
-        ? markerSizePx(style?.shape ?? DEFAULT_MARKER_SHAPE, style?.size)
-        : iconSizePx(style?.size);
+    const sizePx = icon === undefined ? shapeSizePx(style) : iconSizePx(style);
     return {
       id: `bucket-${group[0].marker.id}`,
       offsetMs: group[0].offsetMs,
@@ -228,12 +176,8 @@ export const layoutMarkers = (
       color: isCluster ? clusterColorOf(style) : lead.color,
       icon,
       placement: placementOf(styles, kind),
-      offsetPx: Math.max(
-        style?.placementOffsetPx ??
-          (icon === undefined ? DEFAULT_PLACEMENT_OFFSET_PX : DEFAULT_ICON_PLACEMENT_OFFSET_PX),
-        0
-      ),
-      shape: style?.shape ?? DEFAULT_MARKER_SHAPE,
+      offsetPx: placementOffsetPxOf(style, icon !== undefined),
+      shape: shapeOf(style),
       sizePx,
       extentPx: icon === undefined ? sizePx : sizePx + 2 * ICON_PADDING_PX,
     };
@@ -260,9 +204,23 @@ export const layoutMarkerLanes = (
       return Math.max(
         width,
         carriesIcon(marker, style)
-          ? iconSizePx(style?.size) + 2 * ICON_PADDING_PX
-          : markerSizePx(style?.shape ?? DEFAULT_MARKER_SHAPE, style?.size) + MARKER_GAP_PX
+          ? iconSizePx(style) + 2 * ICON_PADDING_PX
+          : shapeSizePx(style) + MARKER_GAP_PX
       );
     }, MIN_MARKER_SPACING_PX);
     return layoutMarkers(inLane, { ...options, minSpacingPx: widest });
   });
+
+/**
+ * How far the markers of a lane reach from the centre of the line, or undefined where the lane is
+ * empty. The bar makes room for it.
+ */
+export const laneReachPx = (
+  buckets: readonly MarkerBucket[],
+  placement: ReplayMarkerPlacement
+): number | undefined => {
+  const lane = buckets.filter((bucket) => bucket.placement === placement);
+  return lane.length > 0
+    ? Math.max(...lane.map(({ offsetPx, extentPx }) => offsetPx + extentPx / 2))
+    : undefined;
+};

@@ -6,7 +6,7 @@
  */
 
 import type { ReplayMarker } from '../types';
-import { layoutMarkerLanes, layoutMarkers, markerSizePx } from './marker_layout';
+import { laneReachPx, layoutMarkerLanes, layoutMarkers } from './marker_layout';
 import type { ReplayMarkerStyles } from '../types';
 
 const marker = (id: string, kind: ReplayMarker['kind'], timestamp: number): ReplayMarker => ({
@@ -289,14 +289,6 @@ describe('layoutMarkerLanes', () => {
     expect([square.sizePx, tick.sizePx]).toEqual([4, 1]);
   });
 
-  it.each([
-    ['tick', ['xxs', 'xs', 's', 'm', 'l'], [1, 2, 4, 8, 12]],
-    ['square', ['xxs', 'xs', 's', 'm', 'l'], [4, 6, 8, 12, 16]],
-    ['dot', ['xxs', 'xs', 's', 'm', 'l'], [4, 6, 8, 12, 16]],
-  ] as const)('grows a %s with its size', (shape, sizes, pixels) => {
-    expect(sizes.map((size) => markerSizePx(shape, size))).toEqual(pixels);
-  });
-
   it('merges later when the markers are bigger', () => {
     // 12px apart: clear of each other as 4px squares, not as 16px ones.
     const markers = [marker('a', 'click', 1_000), marker('b', 'click', 1_120)];
@@ -330,5 +322,26 @@ describe('layoutMarkerLanes', () => {
     const [square] = layoutMarkerLanes([marker('a', 'click', 1_000)], options);
 
     expect([icon.extentPx, square.extentPx]).toEqual([16, 4]);
+  });
+
+  describe('laneReachPx', () => {
+    const reach = (styles: ReplayMarkerStyles, placement: 'above' | 'below') =>
+      laneReachPx(
+        layoutMarkerLanes(
+          [marker('a', 'click', 1_000), { ...marker('b', 'error', 6_000), icon: 'warning' }],
+          { ...options, styles }
+        ),
+        placement
+      );
+
+    it('is the offset plus half of what the furthest marker spans', () => {
+      // A 4px square at 8px, and a 12px icon with 2px around it at 12px.
+      expect(reach({}, 'below')).toBe(20);
+      expect(reach({ click: { placementOffsetPx: 20 } }, 'below')).toBe(22);
+    });
+
+    it('is undefined where the lane holds nothing', () => {
+      expect(reach({}, 'above')).toBeUndefined();
+    });
   });
 });
