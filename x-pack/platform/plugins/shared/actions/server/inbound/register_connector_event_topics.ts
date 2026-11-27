@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { connectorsSpecs } from '@kbn/connector-specs';
+import { connectorEventSpecs, connectorSpecHasEvents } from '@kbn/connector-specs';
 import {
   getConnectorEventTopicName,
   slack2HitlAction,
@@ -32,13 +32,13 @@ export const registerConnectorEventTopics = (
   registerTopic: (topic: Topic<ConnectorEventHubFields>) => void
 ): Map<string, Topic<ConnectorEventHubFields>> => {
   const topics = new Map<string, Topic<ConnectorEventHubFields>>();
-  const definitions = Object.values(connectorsSpecs).flatMap((spec) =>
-    spec.events
-      ? Object.values(spec.events.definitions).filter(
-          (definition) => definition.eventId !== slack2HitlAction.name
-        )
-      : []
-  );
+  const definitions = connectorEventSpecs
+    .filter(connectorSpecHasEvents)
+    .flatMap((spec) =>
+      Object.values(spec.events.definitions).filter(
+        (definition) => definition.eventId !== slack2HitlAction.name
+      )
+    );
   for (const definition of definitions) {
     const topic = defineConnectorEventTopic({
       name: definition.eventId,

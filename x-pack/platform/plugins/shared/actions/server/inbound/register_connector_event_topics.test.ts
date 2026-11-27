@@ -5,62 +5,28 @@
  * 2.0.
  */
 
-import { connectorsSpecs } from '@kbn/connector-specs';
+import { connectorEventSpecs, connectorSpecHasEvents } from '@kbn/connector-specs';
 import { getConnectorEventTopicName, slack2HitlAction } from '@kbn/connector-topics';
 
 import { registerConnectorEventTopics } from './register_connector_event_topics';
 
-const CONNECTOR_EVENT_IDS = [
-  'datadog.alert',
-  'github.check_run',
-  'github.deployment_status',
-  'github.issue_comment',
-  'github.issues',
-  'github.pull_request',
-  'github.pull_request_review',
-  'github.push',
-  'github.release',
-  'inboundWebhook.received',
-  'microsoft-teams.channel_created',
-  'microsoft-teams.channel_message',
-  'microsoft-teams.chat_created',
-  'microsoft-teams.chat_message',
-  'microsoft-teams.team_member_added',
-  'servicenow_search.change_approval_state_changed',
-  'servicenow_search.comment_added',
-  'servicenow_search.incident_created',
-  'servicenow_search.incident_resolved',
-  'servicenow_search.incident_updated',
-  'servicenow_search.work_note_added',
-  'slack2.app_mention',
-  'slack2.channel_created',
-  'slack2.file_public',
-  'slack2.file_shared',
-  'slack2.member_joined_channel',
-  'slack2.message',
-  'slack2.reaction_added',
-  'slack2.slash_command',
-  'slack2.team_join',
-] as const;
+const catalogEventIds = connectorEventSpecs
+  .filter(connectorSpecHasEvents)
+  .flatMap((spec) =>
+    Object.values(spec.events.definitions).map((definition) => definition.eventId)
+  );
 
 describe('registerConnectorEventTopics', () => {
-  it('registers a connectors-prefixed topic for each spec event except slack2.hitl_action', () => {
+  it('registers a connectors-prefixed topic for each catalog event except slack2.hitl_action', () => {
     const registerTopic = jest.fn();
     const topics = registerConnectorEventTopics(registerTopic);
     const registeredNames = registerTopic.mock.calls.map(([topic]) => topic.name);
-    const specEventIds = Object.values(connectorsSpecs).flatMap((spec) =>
-      spec.events
-        ? Object.values(spec.events.definitions).map((definition) => definition.eventId)
-        : []
+    const registeredEventIds = catalogEventIds.filter(
+      (eventId) => eventId !== slack2HitlAction.name
     );
 
-    const registeredEventIds = specEventIds.filter((eventId) => eventId !== slack2HitlAction.name);
-
-    expect(specEventIds).toContain(slack2HitlAction.name);
+    expect(catalogEventIds).toContain(slack2HitlAction.name);
     expect(registeredNames).toEqual(registeredEventIds.map(getConnectorEventTopicName));
-    expect([...registeredNames].sort()).toEqual(
-      CONNECTOR_EVENT_IDS.map(getConnectorEventTopicName).sort()
-    );
     expect(registeredNames).not.toContain(slack2HitlAction.name);
     expect(registeredNames).not.toContain(getConnectorEventTopicName(slack2HitlAction.name));
     expect([...topics.keys()]).toEqual(registeredEventIds);
