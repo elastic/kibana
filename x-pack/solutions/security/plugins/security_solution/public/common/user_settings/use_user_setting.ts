@@ -10,6 +10,7 @@ import useObservable from 'react-use/lib/useObservable';
 import { isEqual } from 'lodash';
 import { Subject, merge, filter, map } from 'rxjs';
 import type { HttpStart } from '@kbn/core-http-browser';
+import type { SecurityPluginStart } from '@kbn/security-plugin/public';
 import type { IUserStorageClient } from '@kbn/core-user-storage-browser';
 import type { UserSettingsKey } from '../../../common/user_settings/keys';
 import { useKibana } from '../lib/kibana';
@@ -20,7 +21,11 @@ const queues = new WeakMap<IUserStorageClient, UserSettingsWriteQueue>();
 
 const USER_STORAGE_PATH = '/internal/user_storage';
 
-const getQueue = (client: IUserStorageClient, http: HttpStart): UserSettingsWriteQueue => {
+const getQueue = (
+  client: IUserStorageClient,
+  http: HttpStart,
+  security: SecurityPluginStart | undefined
+): UserSettingsWriteQueue => {
   const existing = queues.get(client);
   if (existing) return existing;
 
@@ -31,6 +36,11 @@ const getQueue = (client: IUserStorageClient, http: HttpStart): UserSettingsWrit
   queues.set(client, queue);
   // Values a previous page (for example one that was just reloaded) did not get to save.
   if (client.isAvailable()) queue.replayOutbox();
+  // Replayed values left by another user (logout and login in the same tab) are dropped once known.
+  security?.authc
+    .getCurrentUser()
+    .then((user) => queue.setUser(user.profile_uid ?? user.username))
+    .catch(() => {});
 
   if (typeof document !== 'undefined') {
     // Tab hidden (switched away or closing): send what is pending now.
@@ -92,8 +102,8 @@ export const useUserSetting = <T>(
   defaultValue: T,
   { legacyLocalStorageKey, keepLegacyKey = false }: UseUserSettingOptions = {}
 ): [T, UserSettingSetter<T>] => {
-  const { userStorage, storage, http } = useKibana().services;
-  const queue = useMemo(() => getQueue(userStorage, http), [userStorage, http]);
+  const { userStorage, storage, http, security } = useKibana().services;
+  const queue = useMemo(() => getQueue(userStorage, http, security), [userStorage, http, security]);
   const available = userStorage.isAvailable();
 
   const defaultRef = useRef(defaultValue);

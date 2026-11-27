@@ -217,6 +217,33 @@ describe('UserSettingsWriteQueue', () => {
       expect(queue.getPending('a')).toBe('mine');
     });
 
+    it('drops replayed values left by another user once the current user is known', () => {
+      seedOutbox({ a: { value: 1, context: '', user: 'alice', at: Date.now() } });
+      const queue = new UserSettingsWriteQueue({ set });
+      queue.replayOutbox();
+      expect(queue.getPending('a')).toBe(1);
+
+      queue.setUser('bob');
+
+      expect(queue.getPending('a')).toBeUndefined();
+      expect(readOutbox()).toEqual({});
+    });
+
+    it('keeps replayed values of the same user and tags untagged ones', () => {
+      seedOutbox({
+        a: { value: 1, context: '', user: 'alice', at: Date.now() },
+        b: { value: 2, context: '', at: Date.now() },
+      });
+      const queue = new UserSettingsWriteQueue({ set });
+      queue.replayOutbox();
+
+      queue.setUser('alice');
+
+      expect(queue.getPending('a')).toBe(1);
+      expect(queue.getPending('b')).toBe(2);
+      expect(readOutbox().b.user).toBe('alice');
+    });
+
     it('still works when sessionStorage is unavailable', async () => {
       const spy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
         throw new Error('quota exceeded');

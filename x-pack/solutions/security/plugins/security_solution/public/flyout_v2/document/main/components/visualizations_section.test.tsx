@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { Router } from '@kbn/shared-ux-router';
@@ -142,6 +142,16 @@ describe('VisualizationsSection', () => {
     expect(getByTestId(`${VISUALIZATION_SECTION_TEST_ID}Header`)).toHaveTextContent(
       VISUALIZATION_SECTION_TITLE
     );
+  });
+
+  it('saves the new expanded state when the section is toggled', () => {
+    const setExpanded = jest.fn();
+    mockUseOverviewSectionExpanded.mockReturnValue([true, setExpanded]);
+
+    const { getByTestId } = renderVisualizationsSection();
+    fireEvent.click(getByTestId(`${VISUALIZATION_SECTION_TEST_ID}Header`));
+
+    expect(setExpanded).toHaveBeenCalledWith(false);
   });
 
   it('renders the component collapsed if value is false in local storage', async () => {

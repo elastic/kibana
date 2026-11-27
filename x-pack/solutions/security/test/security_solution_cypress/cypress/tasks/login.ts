@@ -25,14 +25,16 @@ export interface User {
 /**
  * Per-user UI preferences (flyout tab, overview sections, alerts table columns) are stored
  * server-side, so unlike localStorage they are not cleared between tests. Reset them after login
- * so every test starts from the defaults. Uses the session cookie set by the login, and ignores
+ * so every test starts from the defaults (in the default space, and in any space a test activates). Uses the session cookie set by the login, and ignores
  * failures (for example a session without a user profile).
  */
-const resetUserSettings = (): void => {
+export const resetUserSettings = (spaceId?: string): void => {
+  // space-scoped settings (alerts table columns) are stored per space
+  const spacePrefix = spaceId ? `/s/${spaceId}` : '';
   Object.values(USER_SETTINGS_KEYS).forEach((key) => {
     cy.request({
       method: 'DELETE',
-      url: `/internal/user_storage/${encodeURIComponent(key)}`,
+      url: `${spacePrefix}/internal/user_storage/${encodeURIComponent(key)}`,
       headers: {
         'kbn-xsrf': API_HEADERS['kbn-xsrf'],
         'x-elastic-internal-origin': API_HEADERS['x-elastic-internal-origin'],

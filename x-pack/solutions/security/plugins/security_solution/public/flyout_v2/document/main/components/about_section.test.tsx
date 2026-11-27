@@ -7,7 +7,7 @@
 
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import { useOverviewSectionExpanded } from '../hooks/use_overview_section_expanded';
 import { useFlyoutApi } from '../../../use_flyout_api';
@@ -120,6 +120,20 @@ describe('AboutSection', () => {
       expect(getByText('AlertStatus')).toBeInTheDocument();
       expect(getByText('MitreAttack')).toBeInTheDocument();
     });
+  });
+
+  it('saves the new expanded state when the section is toggled', () => {
+    const setExpanded = jest.fn();
+    mockUseOverviewSectionExpanded.mockReturnValue([true, setExpanded]);
+
+    const { getByTestId } = render(
+      <IntlProvider locale="en">
+        <AboutSection hit={alertHit} />
+      </IntlProvider>
+    );
+    fireEvent.click(getByTestId(`${ABOUT_SECTION_TEST_ID}Header`));
+
+    expect(setExpanded).toHaveBeenCalledWith(false);
   });
 
   it('opens the rule flyout with the alert rule id when onShowRuleSummary is invoked', () => {

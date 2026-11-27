@@ -77,6 +77,16 @@ describe('<ResponseSectionContent />', () => {
     expect(getByTestId(RESPONSE_SECTION_CONTENT_TEST_ID)).toBeInTheDocument();
   });
 
+  it('should save the new expanded state when the section is toggled', () => {
+    const setExpanded = jest.fn();
+    mockUseOverviewSectionExpanded.mockReturnValue([true, setExpanded]);
+
+    const { getByTestId } = renderResponseSectionContent();
+    fireEvent.click(getByTestId(RESPONSE_SECTION_HEADER_TEST_ID));
+
+    expect(setExpanded).toHaveBeenCalledWith(false);
+  });
+
   it('should render the component collapsed if value is false in local storage', () => {
     mockUseOverviewSectionExpanded.mockReturnValue([false, jest.fn()]);
 

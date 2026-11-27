@@ -185,6 +185,16 @@ describe('InsightsSection', () => {
     );
   });
 
+  it('saves the new expanded state when the section is toggled', () => {
+    const setExpanded = jest.fn();
+    mockUseOverviewSectionExpanded.mockReturnValue([true, setExpanded]);
+
+    const { getByTestId } = renderInsightsSection();
+    fireEvent.click(getByTestId(`${INSIGHTS_SECTION_TEST_ID}Header`));
+
+    expect(setExpanded).toHaveBeenCalledWith(false);
+  });
+
   it('renders the component collapsed if value is false in local storage', async () => {
     mockUseOverviewSectionExpanded.mockReturnValue([false, jest.fn()]);
 

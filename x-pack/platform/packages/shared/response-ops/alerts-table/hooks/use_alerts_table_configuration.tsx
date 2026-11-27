@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
 import { noop } from 'lodash';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
@@ -60,51 +60,52 @@ export const useAlertsTableConfiguration = ({
     return null;
   }, [configurationStorage, id, toasts]);
 
-  const [configuration, setConfiguration] = useState(loadConfiguration);
+  const [configuration, setConfigurationState] = useState(loadConfiguration);
+  // Latest configuration, updated synchronously so that several updates in the same tick build on
+  // each other. Reading it (instead of `configuration`) keeps the callback below referentially
+  // stable, which avoids an unnecessary configuration save.
+  const configurationRef = useRef(configuration);
 
   const safeSetConfiguration = useCallback(
     (configUpdates: Partial<AlertsTableConfiguration> | null) => {
       if (!configurationStorage) {
         return;
       }
-      // It's important to use the functional form of setState to reference the old state instead
-      // of using the `configuration` variable from the outer scope, as that would make this callback
-      // referentially unstable and cause an unnecessary configuration save
-      setConfiguration((prevConfig) => {
-        const newConfig = configUpdates != null ? { ...prevConfig, ...configUpdates } : null;
+      const prevConfig = configurationRef.current;
+      const newConfig = configUpdates != null ? { ...prevConfig, ...configUpdates } : null;
 
-        try {
-          // Parsing the configuration ensures that it is valid and contains only the minimal
-          // user overrides
-          const parsedConfig = !newConfig ? null : alertsTableConfigurationSchema.parse(newConfig);
-          if (parsedConfig === null) {
-            // If the new config is null, remove the saved configuration
-            configurationStorage.remove(id);
-            return parsedConfig;
-          }
-
-          const serializedConfig = JSON.stringify(parsedConfig);
-          if (serializedConfig === JSON.stringify(prevConfig)) {
-            // Avoid causing rerenders and saving to storage if the previous and new configurations
-            // are structurally equivalent
-            return prevConfig;
-          }
-
-          configurationStorage.set(id, serializedConfig);
-          return parsedConfig;
-        } catch {
-          toasts.addWarning({
-            title: i18n.translate('xpack.responseOpsAlertsTable.saveConfigurationError', {
-              defaultMessage: 'Unable to save alerts table configuration',
-            }),
-            text: i18n.translate('xpack.responseOpsAlertsTable.saveConfigurationError', {
-              defaultMessage: 'The new configuration is invalid and cannot be saved.',
-            }),
-          });
+      try {
+        // Parsing the configuration ensures that it is valid and contains only the minimal
+        // user overrides
+        const parsedConfig = !newConfig ? null : alertsTableConfigurationSchema.parse(newConfig);
+        if (parsedConfig === null) {
+          // If the new config is null, remove the saved configuration
+          configurationRef.current = parsedConfig;
+          setConfigurationState(parsedConfig);
+          configurationStorage.remove(id);
+          return;
         }
 
-        return prevConfig;
-      });
+        const serializedConfig = JSON.stringify(parsedConfig);
+        if (serializedConfig === JSON.stringify(prevConfig)) {
+          // Avoid causing rerenders and saving to storage if the previous and new configurations
+          // are structurally equivalent
+          return;
+        }
+
+        configurationRef.current = parsedConfig;
+        setConfigurationState(parsedConfig);
+        configurationStorage.set(id, serializedConfig);
+      } catch {
+        toasts.addWarning({
+          title: i18n.translate('xpack.responseOpsAlertsTable.saveConfigurationError', {
+            defaultMessage: 'Unable to save alerts table configuration',
+          }),
+          text: i18n.translate('xpack.responseOpsAlertsTable.saveConfigurationError', {
+            defaultMessage: 'The new configuration is invalid and cannot be saved.',
+          }),
+        });
+      }
     },
     [configurationStorage, id, toasts]
   );

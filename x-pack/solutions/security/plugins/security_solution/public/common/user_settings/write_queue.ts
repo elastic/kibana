@@ -79,6 +79,8 @@ interface OutboxEntry {
   base?: unknown;
   /** Space (base path) the change was made in. */
   context: string;
+  /** User who made the change, once known. */
+  user?: string;
   at: number;
 }
 
@@ -112,6 +114,9 @@ export class UserSettingsWriteQueue {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private draining: Promise<void> | undefined;
   private readonly context: string;
+  private user: string | undefined;
+  /** Keys that were picked up from the outbox and not written by this page. */
+  private readonly replayed = new Set<string>();
   /** Called once the server confirmed the latest value of a key. */
   private readonly savedCallbacks = new Map<string, () => void>();
 
@@ -146,10 +151,38 @@ export class UserSettingsWriteQueue {
     updateOutbox((outbox) => {
       // keep the base of the first unsaved change: it is what the server holds
       const previousBase = outbox[key] ? outbox[key].base : base;
-      outbox[key] = { value, base: previousBase, context: this.context, at: Date.now() };
+      outbox[key] = {
+        value,
+        base: previousBase,
+        context: this.context,
+        user: this.user,
+        at: Date.now(),
+      };
     });
+    this.replayed.delete(key);
     this.changesSubject.next(key);
     this.schedule();
+  }
+
+  /**
+   * Tells the queue who the current user is. Replayed values that another user left in this tab are
+   * dropped, and unsaved values from before the user was known are tagged with it.
+   */
+  public setUser(user: string): void {
+    this.user = user;
+    updateOutbox((outbox) => {
+      Object.entries(outbox).forEach(([key, entry]) => {
+        if (entry.user === undefined) {
+          entry.user = user;
+        } else if (entry.user !== user) {
+          delete outbox[key];
+          if (this.replayed.delete(key)) {
+            this.pending.delete(key);
+            this.changesSubject.next(key);
+          }
+        }
+      });
+    });
   }
 
   /**
@@ -173,6 +206,7 @@ export class UserSettingsWriteQueue {
           return;
         }
         this.pending.set(key, value);
+        this.replayed.add(key);
       });
     });
     if (this.pending.size > 0) this.schedule();
