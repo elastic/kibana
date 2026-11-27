@@ -66,8 +66,7 @@ export interface ReplayMarker {
   readonly timestamp: number;
   readonly label: string;
   /**
-   * Draws the marker as this icon instead of a tick when it stands alone. An icon at the very start
-   * of the recording sits beside the line.
+   * Draws the marker as this icon instead of its shape when it stands alone.
    */
   readonly icon?: IconType;
   /** Draws this marker, and the line segment it starts, in this colour instead of its kind's. */

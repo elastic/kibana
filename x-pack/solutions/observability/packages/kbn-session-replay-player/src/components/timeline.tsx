@@ -15,12 +15,11 @@ import type { IdleRange } from '../model/idle_ranges';
 import { layoutLineSegments } from '../model/line_segments';
 import type { LineSegment } from '../model/line_segments';
 import { laneReachPx, layoutMarkerLanes } from '../model/marker_layout';
-import type { MarkerBucket } from '../model/marker_layout';
 import { formatClock } from '../model/time_format';
 import { TIMELINE_LABEL, formatPositionText } from '../translations';
 import type { ReplayMarker, ReplayMarkerStyles } from '../types';
 import { TimelineMarker, markerOffsetOf } from './timeline_marker';
-import { getBarGutters, timelineStyles } from './timeline.styles';
+import { timelineStyles } from './timeline.styles';
 import { offsetForKey } from './timeline_keyboard';
 import { useElementSize } from './use_element_size';
 
@@ -102,9 +101,8 @@ const MIN_IDLE_RANGE_WIDTH_PX = 1;
  *
  * Markers sit below the bar by default, or above or behind it, as their kind's style says, and
  * never interrupt it. Each is a small square, a dot or a tick; events close together merge into one
- * larger marker that takes the colour of the most important kind among them. A marker that stands
- * alone and carries an icon is drawn as that icon instead, in the colour of its kind; an icon at the
- * very start sits in the gutter beside the line.
+ * marker that takes the colour of the most important kind among them. A marker that stands alone
+ * and carries an icon is drawn as that icon instead, in the colour of its kind.
  * Pressing a marker seeks to it and dragging always moves the handle, whatever lies under the
  * pointer. The handle is solid at rest and hollow only while it is itself hovered or dragged.
  */
@@ -120,7 +118,6 @@ export const Timeline = ({
 }: TimelineProps) => {
   const theme = useEuiTheme();
   const styles = useMemoCss(timelineStyles);
-  const gutters = getBarGutters(theme);
   const [slider, setSlider] = useState<HTMLDivElement | null>(null);
   const [rail, setRail] = useState<HTMLDivElement | null>(null);
   const { width: railWidth } = useElementSize(rail);
@@ -202,11 +199,6 @@ export const Timeline = ({
     }
   };
 
-  const markerLeft = (bucket: MarkerBucket): string =>
-    bucket.icon !== undefined && bucket.positionPx < 1
-      ? gutters.startIconOffset
-      : `${bucket.positionPx}px`;
-
   return (
     <div
       css={styles.wrapper}
@@ -250,7 +242,7 @@ export const Timeline = ({
                 key={bucket.id}
                 bucket={bucket}
                 startTimestamp={startTimestamp}
-                left={markerLeft(bucket)}
+                left={`${bucket.positionPx}px`}
               />
             ))}
           <div css={styles.line} data-part="line">

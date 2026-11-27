@@ -34,7 +34,7 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
       'A one-minute session with clicks, page changes and errors in the first two thirds, then no activity at all in the last third. Every marker is backed by an event in the recording.',
     notice: [
       'Single events are 1px ticks behind the bar; events close together merge into one 2px tick coloured by the most important kind (error, then page change, then click).',
-      'The page icon beside the start of the bar is the first page of the session, the one marker that carries an icon.',
+      'The page icon at the start of the bar is the first page of the session, the one marker that carries an icon.',
       'The orange stretch is the last third, where nothing a person did was recorded; turn on Skip inactivity and press Play to jump over it.',
     ],
     controls: [PLAYER_CONTROLS],

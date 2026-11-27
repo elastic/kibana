@@ -164,8 +164,7 @@ one takes the colour of the most important kind it holds: error, then page chang
 order is `MARKER_PRIORITY` in `src/model/marker_layout.ts`. Hovering a marker shows a popup with its
 kind, time and details (a merged one lists up to five events and counts the rest), and pressing one
 seeks to it. A marker that stands alone and carries an `icon` is drawn as that icon, in its kind's
-colour; `deriveReplayMarkers` gives the first page of the recording a page icon, which sits beside
-the start of the line, and no other marker has one. Markers are not keyboard-focusable; the arrow keys move the handle.
+colour; `deriveReplayMarkers` gives the first page of the recording a page icon, and no other marker has one. Markers are not keyboard-focusable; the arrow keys move the handle.
 
 ### Styling markers
 

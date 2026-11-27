@@ -265,7 +265,7 @@ describe('Timeline', () => {
       restore();
     });
 
-    it('draws a lone marker that carries an icon as that icon, in the gutter at the very start', () => {
+    it('draws a lone marker that carries an icon as that icon, centred on the start of the line', () => {
       const restore = withWidth();
       renderTimeline({
         markers: [{ ...marker('start', 'navigation', 0), icon: 'document' }],
@@ -273,7 +273,7 @@ describe('Timeline', () => {
 
       const icon = screen.getByTestId('sessionReplayMarker');
       expect(icon.querySelector('[data-euiicon-type="document"]')).not.toBeNull();
-      expect(icon.parentElement?.style.left).toBe('-8px');
+      expect(icon.parentElement?.style.left).toBe('0px');
       restore();
     });
 

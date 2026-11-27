@@ -10,14 +10,11 @@ import { euiFocusRing, mathWithUnits } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 
 /**
- * Room around the line. The start gutter holds an icon marker at the very start, close to the line
- * and clear of the handle; the end gutter keeps the handle from being clipped.
+ * Room at each end of the line, so the handle, which is centred on the line's ends, is not
+ * clipped.
  */
-export const getBarGutters = ({
-  euiTheme,
-}: UseEuiTheme): { start: string; startIconOffset: string; end: string } => ({
-  start: euiTheme.size.base,
-  startIconOffset: mathWithUnits(euiTheme.size.base, (gutter) => gutter / -2),
+export const getBarGutters = ({ euiTheme }: UseEuiTheme): { start: string; end: string } => ({
+  start: euiTheme.size.s,
   end: euiTheme.size.s,
 });
 
