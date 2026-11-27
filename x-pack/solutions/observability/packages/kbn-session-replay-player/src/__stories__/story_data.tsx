@@ -20,6 +20,7 @@ import canvasCommands from '../../fixtures/canvas_commands.json';
 import hostileContent from '../../fixtures/hostile_content.json';
 import idleTailVaried from '../../fixtures/idle_tail_varied.json';
 import idleTailDense from '../../fixtures/idle_tail_dense.json';
+import pageJourney from '../../fixtures/page_journey.json';
 
 export const FIXTURES = {
   checkoutFlow: parseReplayEvents(checkoutFlow),
@@ -30,6 +31,7 @@ export const FIXTURES = {
   hostileContent: parseReplayEvents(hostileContent),
   idleTailVaried: parseReplayEvents(idleTailVaried),
   idleTailDense: parseReplayEvents(idleTailDense),
+  pageJourney: parseReplayEvents(pageJourney),
 } as const;
 
 /** Events without a full snapshot, which the player cannot show. */

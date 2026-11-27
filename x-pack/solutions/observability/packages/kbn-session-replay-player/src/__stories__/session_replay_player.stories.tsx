@@ -177,10 +177,11 @@ export const SegmentMarkers: StoryObj<typeof SegmentMarkersStory> = {
         story:
           'Important events can be styled to break the seekbar into segments, or to take their ' +
           'colours from a palette. Shown here as the timeline of a session details page: a ' +
-          'segment for each page, coloured as the page is in the session timeline, with a marker ' +
-          'beneath the line. Markers sit below the seekbar by default and can ' +
-          'be placed above or behind it, or drawn as round dots, ticks or icons. Pages are ' +
-          'document icons here; markers that follow each other closely merge into one cluster. ' +
+          'segment for each page, coloured as the page is in the session timeline, with its ' +
+          'document icon beneath the line in the same colour. The recording changes page at ' +
+          'every break. Markers sit below the seekbar by default and can be placed above or ' +
+          'behind it, or drawn as squares, round dots, ticks or icons. Markers of one kind that ' +
+          'follow each other closely merge into one cluster. ' +
           'The controls change the styles a host passes in `markerStyles`.',
       },
     },

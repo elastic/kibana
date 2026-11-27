@@ -76,39 +76,22 @@ export const SEGMENT_MARKERS_DEFAULTS: Omit<SegmentMarkersArgs, 'events'> = {
   withMeta: true,
 };
 
-/** The pages of a one-minute visit; three of them follow each other within a second and merge. */
-const PAGES: ReadonlyArray<{ offsetMs: number; label: string }> = [
-  { offsetMs: 0, label: '/search' },
-  { offsetMs: 11_000, label: '/' },
-  { offsetMs: 19_000, label: '/products/hydration-vest' },
-  { offsetMs: 31_000, label: '/cart' },
-  { offsetMs: 31_300, label: '/checkout' },
-  { offsetMs: 31_600, label: '/checkout/confirm' },
-  { offsetMs: 37_000, label: '/orders' },
-];
+/** The failed request that precedes the error page of the journey. */
+const FAILED_REQUEST = { offsetMs: 24_300, label: 'POST /api/orders 500' };
 
-const ERRORS: ReadonlyArray<{ offsetMs: number; label: string }> = [
-  { offsetMs: 24_300, label: 'POST /api/orders 500' },
+/**
+ * The markers of the journey: its page changes and clicks as the recording has them, and the error.
+ * Icons are left to the story's styles.
+ */
+const markersFor = (events: ReplayStoryProps['events']): ReplayMarker[] => [
+  ...deriveReplayMarkers(events).map(({ icon, ...marker }) => marker),
+  {
+    id: 'error-0',
+    kind: 'error',
+    timestamp: events[0].timestamp + FAILED_REQUEST.offsetMs,
+    label: FAILED_REQUEST.label,
+  },
 ];
-
-const markersFor = (events: ReplayStoryProps['events']): ReplayMarker[] => {
-  const start = events[0].timestamp;
-  return [
-    ...deriveReplayMarkers(events).filter(({ kind }) => kind === 'click'),
-    ...PAGES.map(({ offsetMs, label }, index) => ({
-      id: `page-${index}`,
-      kind: 'navigation' as const,
-      timestamp: start + offsetMs,
-      label,
-    })),
-    ...ERRORS.map(({ offsetMs, label }, index) => ({
-      id: `error-${index}`,
-      kind: 'error' as const,
-      timestamp: start + offsetMs,
-      label,
-    })),
-  ];
-};
 
 const orUndefined = <T extends string>(value: T | 'none'): T | undefined =>
   value === 'none' ? undefined : value;
@@ -181,7 +164,7 @@ export const SegmentMarkersStory = ({
   clusterColor,
   ...props
 }: SegmentMarkersArgs) => {
-  const events = FIXTURES.idleTailVaried;
+  const events = FIXTURES.pageJourney;
   const markers = useMemo(() => markersFor(events), [events]);
   const markerStyles = markerStylesFor({
     splitsLine,

@@ -345,3 +345,28 @@ describe('layoutMarkerLanes', () => {
     });
   });
 });
+
+describe('layoutMarkers of a page next to a click', () => {
+  const styles: ReplayMarkerStyles = {
+    navigation: { palette: ['red', 'blue'], icon: 'document', clusterIcon: 'documents' },
+  };
+
+  it('keeps the page as it is, in its own colour and icon', () => {
+    const [bucket] = layoutMarkers(
+      [marker('page', 'navigation', 1_000), marker('click', 'click', 1_050)],
+      { ...options, styles }
+    );
+
+    expect(bucket.markers).toHaveLength(2);
+    expect([bucket.color, bucket.icon]).toEqual(['red', 'document']);
+  });
+
+  it('turns several pages into a cluster in the cluster colour and icon', () => {
+    const [bucket] = layoutMarkers(
+      [marker('a', 'navigation', 1_000), marker('b', 'navigation', 1_050)],
+      { ...options, styles }
+    );
+
+    expect([bucket.color, bucket.icon]).toEqual(['blue', 'documents']);
+  });
+});

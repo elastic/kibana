@@ -27,7 +27,7 @@ export const getBarGutters = ({
  */
 export const LINE_TOP = 'var(--sessionReplayLineTop)';
 
-/** How much the line and the handle grow, in pixels, while the bar is pointed at. */
+/** How much the line grows, in pixels, while the bar is pointed at. */
 const ACTIVE_GROWTH_PX = 2;
 
 /** The stretch of the bar that maps to the recording; layers that must line up with it share it. */
@@ -157,9 +157,9 @@ export const timelineStyles = {
       ${hitArea(theme)}
       &:hover,
     &[data-dragging='true'] {
-        width: ${mathWithUnits(euiTheme.size.m, (size) => size + ACTIVE_GROWTH_PX)};
-        height: ${mathWithUnits(euiTheme.size.m, (size) => size + ACTIVE_GROWTH_PX)};
-        background: ${euiTheme.colors.backgroundBasePlain};
+        width: ${euiTheme.size.base};
+        height: ${euiTheme.size.base};
+        background: transparent;
       }
     `;
   },

@@ -13,6 +13,7 @@ import type { Page } from 'playwright';
 import { run } from '@kbn/dev-cli-runner';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { buildDenseSession, buildVariedSession } from './build_idle_tail_sessions';
+import { PAGE_JOURNEY_SOURCES, buildShopperJourney } from './build_page_journey';
 import { buildUntrustedContentEvents } from './untrusted_content_events';
 
 const PACKAGE_DIR = resolve(__dirname, '..');
@@ -135,6 +136,12 @@ const write = (name: string, events: unknown[]): number => {
   const body = `${anonymizeLocations(JSON.stringify(events))}\n`;
   writeFileSync(join(OUTPUT_DIR, `${name}.json`), body);
   return Buffer.byteLength(body);
+};
+
+/** The events of a fixture written earlier. */
+const readFixture = (name: string): TimedEvent[] => {
+  const parsed: unknown = JSON.parse(readFileSync(join(OUTPUT_DIR, `${name}.json`), 'utf8'));
+  return Array.isArray(parsed) ? parsed.filter(isTimedEvent) : [];
 };
 
 const CLICK_ADD = '[data-add]';
@@ -268,6 +275,12 @@ run(
             `thumb_${pageName}: ${write(`thumb_${pageName}`, keepOnlyFirstFrame(recorded))} bytes`
           );
         }
+      }
+      if (!only || only === 'page_journey') {
+        const frames = Object.fromEntries(
+          PAGE_JOURNEY_SOURCES.map((name) => [name, readFixture(`thumb_${name}`)])
+        );
+        log.info(`page_journey: ${write('page_journey', buildShopperJourney(frames))} bytes`);
       }
     } finally {
       await browser.close();

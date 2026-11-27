@@ -160,11 +160,15 @@ export const layoutMarkers = (
     const kind = highestPriorityKind(groupMarkers);
     const style = styles?.[kind];
     const lead = group.find(({ marker }) => marker.kind === kind) ?? group[0];
-    const isCluster = group.length > 1;
-    // A merged bucket keeps an icon only where its kind has a style, so unstyled markers merge
-    // into a tick.
+    // Only markers of the winning kind make a cluster: a page that happens to sit next to a click
+    // is still that page, in its own colour and icon.
+    const isCluster = groupMarkers.filter((marker) => marker.kind === kind).length > 1;
+    // Markers merged into one keep an icon only where their kind has a style, so unstyled markers
+    // merge into a shape.
     const icon = isCluster
       ? style && (style.clusterIcon ?? style.icon ?? lead.marker.icon)
+      : group.length > 1
+      ? style && (lead.marker.icon ?? style.icon)
       : lead.marker.icon ?? style?.icon;
     const sizePx = icon === undefined ? shapeSizePx(style) : iconSizePx(style);
     return {
