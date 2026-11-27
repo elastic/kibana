@@ -21,8 +21,7 @@ import { prepareProfile } from './profile_file';
 import {
   FILES_PER_HOUR,
   HOUR_MS,
-  ONGOING_REPORT_AFTER_MS,
-  REPORT_REFILL_MS,
+  REPORT_AFTER_MS,
   SLOT_COUNT,
   Slot,
   WATCHDOG_WORKER_NAME,
@@ -247,42 +246,28 @@ describe('runWatchdogWorker', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it('logs a warning when a block ends', () => {
+  it("doesn't log a warning for a block shorter than the report threshold", () => {
     start();
-    const blockStartedAt = new Date(Date.now()).toISOString();
-    block(300);
-    expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn).toHaveBeenCalledWith('Event loop blocked for ~300ms', {
-      tags: ['event-loop-watchdog'],
-      kibana: {
-        event_loop_watchdog: {
-          blockedMs: 300,
-          startedAt: blockStartedAt,
-          phase: 'starting',
-          suppressedBlocks: 0,
-          ongoing: false,
-        },
-      },
-    });
+    block(REPORT_AFTER_MS - 25);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('logs a warning while a block is still ongoing, and again once it ends', () => {
     start();
     const blockStartedAt = new Date(Date.now()).toISOString();
     beat();
-    stall(ONGOING_REPORT_AFTER_MS - 25);
+    stall(REPORT_AFTER_MS - 25);
     expect(logger.warn).not.toHaveBeenCalled();
     stall(25);
     expect(logger.warn).toHaveBeenCalledWith(
-      `Event loop blocked for ~${ONGOING_REPORT_AFTER_MS}ms so far`,
+      `Event loop blocked for ~${REPORT_AFTER_MS}ms so far`,
       {
         tags: ['event-loop-watchdog'],
         kibana: {
           event_loop_watchdog: {
-            blockedMs: ONGOING_REPORT_AFTER_MS,
+            blockedMs: REPORT_AFTER_MS,
             startedAt: blockStartedAt,
             phase: 'starting',
-            suppressedBlocks: 0,
             ongoing: true,
           },
         },
@@ -292,46 +277,48 @@ describe('runWatchdogWorker', () => {
     resume();
     expect(logger.warn).toHaveBeenCalledTimes(2);
     expect(logger.warn).toHaveBeenLastCalledWith(
-      `Event loop blocked for ~${ONGOING_REPORT_AFTER_MS + 500}ms`,
+      `Event loop blocked for ~${REPORT_AFTER_MS + 500}ms`,
       {
         tags: ['event-loop-watchdog'],
         kibana: {
-          event_loop_watchdog: expect.objectContaining({
+          event_loop_watchdog: {
+            blockedMs: REPORT_AFTER_MS + 500,
             startedAt: blockStartedAt,
+            phase: 'starting',
             ongoing: false,
-          }),
+          },
         },
       }
     );
   });
 
-  it('does not log heartbeat gaps below the threshold', () => {
+  it("doesn't log heartbeat gaps below the threshold", () => {
     start();
     block(150);
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('judges each phase against its own threshold', () => {
-    start({ thresholdsMs: { starting: 500, running: 200 } });
-    block(300);
+    start({ thresholdsMs: { starting: 6_000, running: 200 } });
+    block(5_500);
     expect(logger.warn).not.toHaveBeenCalled();
 
     setSlot(Slot.runningSince, nowUs);
-    block(300);
-    expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn.mock.calls[0][1]).toMatchObject({
-      kibana: { event_loop_watchdog: { phase: 'running' } },
+    block(5_500);
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+    expect(logger.warn.mock.calls[1][1]).toMatchObject({
+      kibana: { event_loop_watchdog: { phase: 'running', ongoing: false } },
     });
   });
 
   it('keeps the starting phase for a block that is open when running is marked', () => {
     start({ thresholdsMs: { starting: 200, running: 1000 } });
     beat();
-    stall(300);
+    stall(5_300);
     setSlot(Slot.runningSince, nowUs);
     resume();
-    expect(logger.warn.mock.calls[0][1]).toMatchObject({
-      kibana: { event_loop_watchdog: { phase: 'starting', blockedMs: 300 } },
+    expect(logger.warn.mock.lastCall?.[1]).toMatchObject({
+      kibana: { event_loop_watchdog: { phase: 'starting', blockedMs: 5_300, ongoing: false } },
     });
   });
 
@@ -339,34 +326,19 @@ describe('runWatchdogWorker', () => {
     start();
     nowUs += 900; // heartbeat at x.9ms
     beat();
-    stall(1000);
-    nowUs -= 400; // block ends at y.5ms: 999.6ms in microseconds
+    stall(5000);
+    nowUs -= 400; // block ends at y.5ms: 4999.6ms in microseconds
     resume();
-    expect(logger.warn.mock.calls[0][0]).toBe('Event loop blocked for ~1000ms');
+    expect(logger.warn.mock.lastCall?.[0]).toBe('Event loop blocked for ~5000ms');
   });
 
-  it('rate limits warnings', () => {
+  it('logs every block of 5 s or more, however many', () => {
     start();
     for (let i = 0; i < 6; i++) {
-      block(300);
+      block(REPORT_AFTER_MS + 100);
     }
-    expect(logger.warn).toHaveBeenCalledTimes(5);
-  });
-
-  it('says how many blocks were rate-limited, not logged, before a warning', () => {
-    start();
-    for (let i = 0; i < 7; i++) {
-      block(300);
-    }
-    nowUs += REPORT_REFILL_MS * 1000;
-    block(300);
-    expect(logger.warn).toHaveBeenCalledTimes(6);
-    expect(logger.warn.mock.calls[5][0]).toBe(
-      'Event loop blocked for ~300ms; 2 rate-limited, not logged'
-    );
-    expect(logger.warn.mock.calls[5][1]).toMatchObject({
-      kibana: { event_loop_watchdog: { suppressedBlocks: 2 } },
-    });
+    const ended = logger.warn.mock.calls.filter(([message]) => !String(message).endsWith('so far'));
+    expect(ended).toHaveLength(6);
   });
 
   describe('profiling', () => {

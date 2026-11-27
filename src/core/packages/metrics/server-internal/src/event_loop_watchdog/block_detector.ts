@@ -11,9 +11,8 @@ import type { Phase } from './types';
 import {
   ONGOING_FAST_REPEATS_UNTIL_MS,
   ONGOING_REPEAT_MS,
-  ONGOING_REPORT_AFTER_MS,
-  REPORT_BURST,
-  REPORT_REFILL_MS,
+  ONGOING_SLOW_REPEAT_MS,
+  REPORT_AFTER_MS,
 } from './constants';
 
 export interface DetectedBlock {
@@ -23,10 +22,8 @@ export interface DetectedBlock {
   endedAt: number;
   /** For an ongoing block: how long it has lasted so far. */
   blockedMs: number;
-  /** False when the warning is suppressed by the rate limit. */
+  /** False for a block that ended before `REPORT_AFTER_MS`. */
   report: boolean;
-  /** Blocks whose warnings were suppressed since the last reported one. */
-  suppressedBlocks: number;
   /** True for a report on a block that hasn't ended yet. */
   ongoing: boolean;
 }
@@ -47,9 +44,6 @@ interface OngoingBlock {
 /** Clock-injected state machine detecting blocks from a stale heartbeat (milliseconds). */
 export class BlockDetector {
   private ongoing?: OngoingBlock;
-  private reportTokens = REPORT_BURST;
-  private lastRefillAt?: number;
-  private suppressedBlocks = 0;
 
   /** The block in progress as of the last poll, if any. */
   public get current(): Readonly<{ startedAt: number; phase: Phase }> | undefined {
@@ -72,7 +66,7 @@ export class BlockDetector {
         this.ongoing = {
           startedAt: lastHeartbeat,
           phase,
-          nextReportAt: lastHeartbeat + ONGOING_REPORT_AFTER_MS,
+          nextReportAt: lastHeartbeat + REPORT_AFTER_MS,
         };
         return this.reportOngoing(now, this.ongoing);
       }
@@ -82,56 +76,33 @@ export class BlockDetector {
       return this.reportOngoing(now, ongoing);
     }
     this.ongoing = undefined;
-    const report = this.takeReportToken(now);
-    const suppressedBlocks = report ? this.suppressedBlocks : 0;
-    this.suppressedBlocks = report ? 0 : this.suppressedBlocks + 1;
+    const blockedMs = lastHeartbeat - ongoing.startedAt;
     return {
       phase: ongoing.phase,
       startedAt: ongoing.startedAt,
       endedAt: lastHeartbeat,
-      blockedMs: lastHeartbeat - ongoing.startedAt,
-      report,
-      suppressedBlocks,
+      blockedMs,
+      report: blockedMs >= REPORT_AFTER_MS,
       ongoing: false,
     };
   }
 
-  /**
-   * Ongoing reports aren't rate limited, so earlier short blocks can't suppress them; the schedule
-   * bounds them instead.
-   */
+  /** The schedule bounds ongoing reports. */
   private reportOngoing(now: number, ongoing: OngoingBlock): DetectedBlock | undefined {
     if (now < ongoing.nextReportAt) {
       return;
     }
     const blockedMs = now - ongoing.startedAt;
     ongoing.nextReportAt =
-      now + (blockedMs < ONGOING_FAST_REPEATS_UNTIL_MS ? ONGOING_REPEAT_MS : REPORT_REFILL_MS);
+      now +
+      (blockedMs < ONGOING_FAST_REPEATS_UNTIL_MS ? ONGOING_REPEAT_MS : ONGOING_SLOW_REPEAT_MS);
     return {
       phase: ongoing.phase,
       startedAt: ongoing.startedAt,
       endedAt: now,
       blockedMs,
       report: true,
-      suppressedBlocks: 0,
       ongoing: true,
     };
-  }
-
-  private takeReportToken(now: number): boolean {
-    if (this.lastRefillAt === undefined) {
-      this.lastRefillAt = now;
-    } else {
-      const refills = Math.floor((now - this.lastRefillAt) / REPORT_REFILL_MS);
-      if (refills > 0) {
-        this.reportTokens = Math.min(REPORT_BURST, this.reportTokens + refills);
-        this.lastRefillAt += refills * REPORT_REFILL_MS;
-      }
-    }
-    if (this.reportTokens <= 0) {
-      return false;
-    }
-    this.reportTokens--;
-    return true;
   }
 }

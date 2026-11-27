@@ -144,25 +144,19 @@ export const runWatchdogWorker = (
     if (!block.report) {
       return;
     }
-    const { blockedMs, startedAt, phase, suppressedBlocks, ongoing } = block;
-    logger.warn<BlockLogMeta>(
-      `Event loop blocked for ~${blockedMs}ms${ongoing ? ' so far' : ''}${
-        suppressedBlocks ? `; ${suppressedBlocks} rate-limited, not logged` : ''
-      }`,
-      {
-        tags: ['event-loop-watchdog'],
-        kibana: {
-          event_loop_watchdog: {
-            blockedMs,
-            // Measured back from now, so a wall-clock step can't shift it.
-            startedAt: new Date(Date.now() - (nowMs - startedAt)).toISOString(),
-            phase,
-            suppressedBlocks,
-            ongoing,
-          },
+    const { blockedMs, startedAt, phase, ongoing } = block;
+    logger.warn<BlockLogMeta>(`Event loop blocked for ~${blockedMs}ms${ongoing ? ' so far' : ''}`, {
+      tags: ['event-loop-watchdog'],
+      kibana: {
+        event_loop_watchdog: {
+          blockedMs,
+          // Measured back from now, so a wall-clock step can't shift it.
+          startedAt: new Date(Date.now() - (nowMs - startedAt)).toISOString(),
+          phase,
+          ongoing,
         },
-      }
-    );
+      },
+    });
   };
 
   /** Time since the last heartbeat; includes up to one heartbeat interval even when idle. */

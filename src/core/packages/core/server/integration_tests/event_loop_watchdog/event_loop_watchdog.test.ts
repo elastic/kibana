@@ -12,7 +12,6 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import Os from 'node:os';
 import Path from 'node:path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { REPORT_BURST } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/constants';
 import type { CpuProfile } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/profile_capture';
 
 const HARNESS = Path.resolve(__dirname, 'fixtures', 'watchdog_harness.ts');
@@ -163,6 +162,9 @@ const expectCleanExit = ({ exitCode, stderr }: HarnessResult) =>
 
 const warnings = ({ workerLogLines }: HarnessResult) =>
   workerLogLines.filter(({ log }) => log.level === 'WARN');
+/** Warnings for blocks that ended, without the ones written while a block was ongoing. */
+const endedBlockWarnings = (result: HarnessResult) =>
+  warnings(result).filter(({ kibana }) => kibana?.event_loop_watchdog?.ongoing === false);
 const blockOf = ({ kibana }: WorkerLogLine) => kibana?.event_loop_watchdog;
 const profileLogLines = ({ workerLogLines }: HarnessResult) =>
   workerLogLines.filter(({ kibana }) => kibana?.event_loop_watchdog?.profile);
@@ -238,33 +240,33 @@ describe('event loop watchdog in a child process', () => {
   });
 
   it('logs a warning on the worker stdout when the main thread is blocked', () => {
-    const [first] = warnings(blocks);
+    const [first] = endedBlockWarnings(blocks);
     expect(first).toMatchObject({
       message: expect.stringMatching(/^Event loop blocked for ~\d+ms$/),
       log: { level: 'WARN', logger: 'metrics.event_loop_watchdog' },
       tags: ['event-loop-watchdog'],
       service: { node: { roles: ['background_tasks'] }, version: 'harness', type: 'kibana' },
       kibana: {
-        event_loop_watchdog: { phase: 'starting', suppressedBlocks: 0 },
+        event_loop_watchdog: { phase: 'starting', ongoing: false },
         worker: { name: 'event-loop-watchdog', thread_id: expect.any(Number) },
       },
       process: { pid: expect.any(Number) },
     });
     const blockedMs = first.kibana?.event_loop_watchdog?.blockedMs ?? 0;
-    expect(blockedMs).toBeGreaterThanOrEqual(450);
-    expect(blockedMs).toBeLessThan(1000);
+    expect(blockedMs).toBeGreaterThanOrEqual(5_450);
+    expect(blockedMs).toBeLessThan(6_000);
   });
 
   it('tags blocks after markRunning as running', () => {
     expect(
-      warnings(blocks)
+      endedBlockWarnings(blocks)
         .slice(1)
         .map(({ kibana }) => kibana?.event_loop_watchdog?.phase)
-    ).toEqual(['running', 'running', 'running', 'running']);
+    ).toEqual(['running', 'running']);
   });
 
-  it('rate limits warnings', () => {
-    expect(warnings(blocks)).toHaveLength(5);
+  it('logs no warning for a block under 5 s', () => {
+    expect(endedBlockWarnings(blocks)).toHaveLength(3);
   });
 
   it('writes no stats log lines', () => {
@@ -317,7 +319,7 @@ describe('event loop watchdog in a child process', () => {
     expect(readyLines).toHaveLength(1);
   }, 120_000);
 
-  it('detects ongoing event loop blocks once short-block notifications exceed the rate limit', async () => {
+  it('detects an ongoing event loop block', async () => {
     const blockWarnings = (lines: WorkerLogLine[], ongoing: boolean) =>
       lines.filter((line) => blockOf(line)?.ongoing === ongoing);
     // The main thread logs "blocking" right before it blocks for good. The child is killed as soon
@@ -328,7 +330,7 @@ describe('event loop watchdog in a child process', () => {
     });
     // Killed while still blocked: the block never ended, so the warning came while it lasted.
     expect(result.signal).toBe('SIGKILL');
-    expect(blockWarnings(result.workerLogLines, false)).toHaveLength(REPORT_BURST);
+    expect(blockWarnings(result.workerLogLines, false)).toEqual([]);
     const [warning] = blockWarnings(result.workerLogLines, true);
     expect(warning).toMatchObject({
       message: expect.stringMatching(/^Event loop blocked for ~\d+ms so far$/),
@@ -512,7 +514,7 @@ describe('event loop watchdog in a child process', () => {
       const second = result.mainLogLines.find(({ message }) => message === 'second block');
       expect(Date.parse(lines[0]['@timestamp'])).toBeLessThan(second?.at ?? NaN);
       // Both blocks are still detected, profiled or not.
-      expect(warnings(result).filter((line) => blockOf(line)?.ongoing === false)).toHaveLength(2);
+      expect(endedBlockWarnings(result)).toHaveLength(2);
       expect(restarts(result)).toEqual([]);
     }, 120_000);
   });

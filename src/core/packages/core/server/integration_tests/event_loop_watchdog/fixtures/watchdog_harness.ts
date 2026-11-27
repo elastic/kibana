@@ -19,7 +19,6 @@ import Path from 'node:path';
 import type { Logger } from '@kbn/logging';
 import { EventLoopWatchdog } from '@kbn/core-metrics-server-internal';
 import type { WatchdogProfilingData } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/types';
-import { REPORT_BURST } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/constants';
 
 // The last argument: `node -e <code> <scenario>` puts it at argv[1].
 const scenario = process.argv[process.argv.length - 1];
@@ -50,6 +49,7 @@ const logger: Logger = {
 };
 
 const BLOCK_GAP_MS = 500;
+const LONG_BLOCK_MS = 5_500;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -157,20 +157,20 @@ const loadDeepCode = async (functionCount: number, depth: number) => {
 };
 
 const scenarios: Record<string, () => Promise<void>> = {
-  // 1 block while starting, then 7 while running: 5 warnings, 3 rate limited. Blocks are well over
-  // the 200ms threshold, so a briefly stalled worker still has time to poll inside each one, and
-  // the gaps between them are long enough that a worker stalled on a busy machine can't see two
-  // blocks as one.
+  // 1 long block while starting, then a short one and 2 long ones while running: only the 3 long
+  // blocks get a warning. Long blocks are well over 5s, so a briefly stalled worker still sees them
+  // as 5s or more, and the gaps between blocks are long enough that a worker stalled on a busy
+  // machine can't see two blocks as one.
   blocks: async () => {
     const watchdog = create();
     watchdog.start();
     await waitForLogLine('ready', 30_000);
-    blockFor(500);
+    blockFor(LONG_BLOCK_MS);
     await sleep(BLOCK_GAP_MS);
     watchdog.markRunning();
     await sleep(BLOCK_GAP_MS);
-    for (let i = 0; i < 7; i++) {
-      blockFor(500);
+    for (const ms of [500, LONG_BLOCK_MS, LONG_BLOCK_MS]) {
+      blockFor(ms);
       await sleep(BLOCK_GAP_MS);
     }
     await sleep(SETTLE_MS * 2);
@@ -237,11 +237,11 @@ const scenarios: Record<string, () => Promise<void>> = {
   profile_flag_off: async () => {
     const watchdog = await startRunning(PROFILING);
     watchdog.setProfiling(true);
-    blockFor(3_000);
+    blockFor(LONG_BLOCK_MS);
     watchdog.setProfiling(false);
     await sleep(PROFILING.cooldownMs.running + BLOCK_GAP_MS);
     writeMainLogLine('info', 'second block', Date.now());
-    blockFor(3_000);
+    blockFor(LONG_BLOCK_MS);
     await sleep(SETTLE_MS * 2);
     await watchdog.stop();
   },
@@ -304,14 +304,12 @@ const scenarios: Record<string, () => Promise<void>> = {
     await sleep(1_000);
     writeProfilerThreadLine();
   },
-  // Short blocks use up the warning burst, with one more whose warning is suppressed, then a block
-  // that never ends: the test kills the process once the worker reports it.
+  // A short block that gets no warning, then a block that never ends: the test kills the process
+  // once the worker reports it.
   permanent_block: async () => {
     await startRunning();
-    for (let i = 0; i < REPORT_BURST + 1; i++) {
-      blockFor(500);
-      await sleep(BLOCK_GAP_MS);
-    }
+    blockFor(500);
+    await sleep(BLOCK_GAP_MS);
     // Written synchronously, with the time it was written, so the line is out before the main
     // thread blocks.
     writeMainLogLine('info', 'blocking', Date.now());

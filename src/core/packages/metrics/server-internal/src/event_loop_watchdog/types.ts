@@ -47,7 +47,6 @@ export interface BlockLogMeta extends LogMeta {
       blockedMs: number;
       startedAt: string;
       phase: Phase;
-      suppressedBlocks: number;
       /** True when the block was still ongoing at log time; `blockedMs` is its length so far. */
       ongoing: boolean;
     };
