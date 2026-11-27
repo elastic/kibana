@@ -48,7 +48,6 @@ describe('EventLoopWatchdog', () => {
     new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 300, running: 200 },
-      statsIntervalMs: 600_000,
       logging,
       profiling: { ...profiling, diagnosticDir },
       workerEntry: '/entry.js',
@@ -82,7 +81,6 @@ describe('EventLoopWatchdog', () => {
       workerData: {
         shared: expect.any(SharedArrayBuffer),
         thresholdsMs: { starting: 300, running: 200 },
-        statsIntervalMs: 600_000,
         logging,
         profiling,
       },
@@ -95,7 +93,6 @@ describe('EventLoopWatchdog', () => {
     new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 200, running: 200 },
-      statsIntervalMs: 600_000,
       logging,
       profiling,
     }).start();
@@ -405,7 +402,6 @@ describe('EventLoopWatchdog', () => {
     new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 200, running: 200 },
-      statsIntervalMs: 600_000,
       logging: { ...logging, format: undefined },
       profiling,
       workerEntry: '/entry.js',
@@ -415,17 +411,16 @@ describe('EventLoopWatchdog', () => {
     );
   });
 
-  it('warns when its logger level hides the stats log line', () => {
+  it('warns when its logger level hides the profile log lines without a file', () => {
     new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 200, running: 200 },
-      statsIntervalMs: 600_000,
       logging: { ...logging, level: 'warn' },
       profiling,
       workerEntry: '/entry.js',
     }).start();
     expect(logger.warn).toHaveBeenCalledWith(
-      'Event loop watchdog stats log lines are off: logger [metrics.event_loop_watchdog] has level [warn], and they are written at [info]'
+      'Event loop watchdog profile log lines without a file are off: logger [metrics.event_loop_watchdog] has level [warn], and they are written at [info]'
     );
   });
 
@@ -435,7 +430,6 @@ describe('EventLoopWatchdog', () => {
       new EventLoopWatchdog({
         logger,
         thresholdsMs: { starting: 200, running: 200 },
-        statsIntervalMs: 600_000,
         logging: { ...logging, level },
         profiling,
         workerEntry: '/entry.js',

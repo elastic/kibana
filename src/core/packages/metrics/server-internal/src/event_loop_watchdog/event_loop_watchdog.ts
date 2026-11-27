@@ -28,7 +28,6 @@ const WORKER_MAX_YOUNG_GENERATION_SIZE_MB = 16;
 export interface EventLoopWatchdogParams {
   logger: Logger;
   thresholdsMs: Readonly<Record<Phase, number>>;
-  statsIntervalMs: number;
   logging: WorkerLoggingConfig;
   profiling: WatchdogProfilingData;
   /** Overrides the worker entry, for tests. */
@@ -54,7 +53,7 @@ export class EventLoopWatchdog {
     if (this.stopping) {
       throw new Error('Cannot start the event loop watchdog while it is stopping');
     }
-    const { logger, thresholdsMs, statsIntervalMs, logging, profiling, workerEntry } = this.params;
+    const { logger, thresholdsMs, logging, profiling, workerEntry } = this.params;
     // Resolve first: if it throws, no heartbeat timer is left behind.
     const entry = workerEntry ?? require.resolve('./worker');
     const shared = new BigInt64Array(
@@ -74,7 +73,6 @@ export class EventLoopWatchdog {
     const workerData: WatchdogWorkerData = {
       shared: shared.buffer as SharedArrayBuffer,
       thresholdsMs,
-      statsIntervalMs,
       logging,
       profiling,
     };
@@ -114,7 +112,7 @@ export class EventLoopWatchdog {
       );
     } else if (!level.supports(LogLevel.Info)) {
       logger.warn(
-        `Event loop watchdog stats log lines are off: logger [${logging.context}] has level [${logging.level}], and they are written at [info]`
+        `Event loop watchdog profile log lines without a file are off: logger [${logging.context}] has level [${logging.level}], and they are written at [info]`
       );
     }
   }

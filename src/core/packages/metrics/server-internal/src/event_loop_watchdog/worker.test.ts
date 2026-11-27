@@ -15,7 +15,7 @@ import type * as WorkerThreads from 'node:worker_threads';
 import { loggerMock } from '@kbn/logging-mocks';
 import { createWorkerLogger, type WorkerLogger } from '@kbn/core-threads-server-internal';
 import { MAX_MESSAGE_FRAMES_LENGTH, runWatchdogWorker, type WatchdogWorkerDeps } from './worker';
-import type { FileCounts, ProfileLogMeta, StatsLogMeta, WatchdogWorkerData } from './types';
+import type { ProfileLogMeta, WatchdogWorkerData } from './types';
 import type { CpuProfile, InspectorSession } from './profile_capture';
 import { prepareProfile } from './profile_file';
 import {
@@ -34,12 +34,10 @@ jest.mock('node:worker_threads', () => ({ isMainThread: true, threadId: 99 }));
 const workerThreads = jest.requireMock<typeof WorkerThreads>('node:worker_threads');
 
 const ROOT = '/kibana';
-const STATS_INTERVAL_MS = 60_000;
 
 describe('runWatchdogWorker', () => {
   let nowUs: number;
   let shared: BigInt64Array;
-  let dropped: number;
   let logger: jest.Mocked<WorkerLogger>;
   let stop: () => void;
   let sessions: Array<jest.Mocked<InspectorSession>>;
@@ -88,7 +86,6 @@ describe('runWatchdogWorker', () => {
       {
         shared: shared.buffer as SharedArrayBuffer,
         thresholdsMs: { starting: 200, running: 200 },
-        statsIntervalMs: STATS_INTERVAL_MS,
         logging: {
           context: 'metrics.event_loop_watchdog',
           level: 'info',
@@ -193,21 +190,6 @@ describe('runWatchdogWorker', () => {
   const isCaptureLine = ([message]: unknown[]) =>
     String(message).startsWith('Event loop block profile #');
   const profileLines = () => logger.info.mock.calls.filter(isCaptureLine);
-  const allStats = () =>
-    logger.info.mock.calls
-      .filter(([message]) => String(message).startsWith('Event loop watchdog stats'))
-      .map(([, meta]) => (meta as StatsLogMeta).kibana.event_loop_watchdog.stats);
-  const lastStats = () => allStats()[allStats().length - 1];
-  /** Profiling counts summed over every stats period so far. */
-  const totalProfilingStats = () =>
-    allStats().reduce<Record<string, number>>((totals, { profiling }) => {
-      for (const [key, value] of Object.entries(profiling)) {
-        if (typeof value === 'number') {
-          totals[key] = (totals[key] ?? 0) + value;
-        }
-      }
-      return totals;
-    }, {});
   const profileMeta = (line = 0) =>
     (profileLines()[line][1] as ProfileLogMeta).kibana.event_loop_watchdog.profile;
   const profilingData = {
@@ -228,13 +210,9 @@ describe('runWatchdogWorker', () => {
     resume();
     await settle();
   };
-  const statsMeta = (call = 0) =>
-    (logger.info.mock.calls[call][1] as StatsLogMeta).kibana.event_loop_watchdog.stats;
-
   beforeEach(() => {
     jest.useFakeTimers();
     nowUs = 1_000_000_000;
-    dropped = 0;
     sessions = [];
     failConnect = false;
     failStart = false;
@@ -244,7 +222,7 @@ describe('runWatchdogWorker', () => {
     stopReply = undefined;
     shared = new BigInt64Array(new SharedArrayBuffer(SLOT_COUNT * 8));
     beat();
-    logger = { ...loggerMock.create(), getDroppedLogLineCount: jest.fn(() => dropped) };
+    logger = { ...loggerMock.create(), getDroppedLogLineCount: jest.fn(() => 0) };
   });
   afterEach(() => {
     stop();
@@ -288,7 +266,7 @@ describe('runWatchdogWorker', () => {
     });
   });
 
-  it('logs a warning while a block is still ongoing, and counts the block once it ends', () => {
+  it('logs a warning while a block is still ongoing, and again once it ends', () => {
     start();
     const blockStartedAt = new Date(Date.now()).toISOString();
     beat();
@@ -325,8 +303,6 @@ describe('runWatchdogWorker', () => {
         },
       }
     );
-    jest.advanceTimersByTime(STATS_INTERVAL_MS);
-    expect(statsMeta().starting.blocks).toBe(1);
   });
 
   it('does not log heartbeat gaps below the threshold', () => {
@@ -359,7 +335,7 @@ describe('runWatchdogWorker', () => {
     });
   });
 
-  it('reports whole milliseconds, so the warning and the bucket agree', () => {
+  it('reports whole milliseconds', () => {
     start();
     nowUs += 900; // heartbeat at x.9ms
     beat();
@@ -367,18 +343,14 @@ describe('runWatchdogWorker', () => {
     nowUs -= 400; // block ends at y.5ms: 999.6ms in microseconds
     resume();
     expect(logger.warn.mock.calls[0][0]).toBe('Event loop blocked for ~1000ms');
-    jest.advanceTimersByTime(STATS_INTERVAL_MS);
-    expect(statsMeta().running.buckets.lt2s + statsMeta().starting.buckets.lt2s).toBe(1);
   });
 
-  it('rate limits warnings and counts suppressed blocks in the stats log line', () => {
+  it('rate limits warnings', () => {
     start();
     for (let i = 0; i < 6; i++) {
       block(300);
     }
     expect(logger.warn).toHaveBeenCalledTimes(5);
-    jest.advanceTimersByTime(STATS_INTERVAL_MS);
-    expect(statsMeta().starting).toMatchObject({ blocks: 6, suppressed: 1 });
   });
 
   it('says how many blocks were rate-limited, not logged, before a warning', () => {
@@ -397,93 +369,12 @@ describe('runWatchdogWorker', () => {
     });
   });
 
-  it('writes a stats log line every interval', () => {
-    start({ thresholdsMs: { starting: 300, running: 200 } });
-    block(400);
-    nowUs += STATS_INTERVAL_MS * 1000;
-    jest.advanceTimersByTime(STATS_INTERVAL_MS);
-    expect(logger.info).toHaveBeenCalledTimes(1);
-    expect(logger.info.mock.calls[0][0]).toMatch(
-      /^Event loop watchdog stats for the last \d+s: 1 block while starting, 0 blocks while running$/
-    );
-    expect(statsMeta()).toEqual({
-      periodMs: expect.any(Number),
-      starting: {
-        thresholdMs: 300,
-        blocks: 1,
-        suppressed: 0,
-        maxBlockedMs: 400,
-        buckets: { lt1s: 1, lt2s: 0, lt5s: 0, gte5s: 0 },
-      },
-      running: {
-        thresholdMs: 200,
-        blocks: 0,
-        suppressed: 0,
-        maxBlockedMs: 0,
-        buckets: { lt1s: 0, lt2s: 0, lt5s: 0, gte5s: 0 },
-      },
-      heapUsed: 1234,
-      droppedLogLines: 0,
-      profiling: {
-        pastStartAfter: 0,
-        profiled: 0,
-        emptyTooLate: 0,
-        captureFailed: 0,
-        skippedCooldown: 0,
-        profilingActiveMs: 0,
-        maxStopHeartbeatGapMs: 0,
-        files: { written: 0, sameFrame: 0, hourLimit: 0, writeFailed: 0 },
-      },
-    });
-  });
-
-  it('resets the counts after a stats log line is written', () => {
-    start();
-    block(300);
-    jest.advanceTimersByTime(STATS_INTERVAL_MS);
-    jest.advanceTimersByTime(STATS_INTERVAL_MS);
-    expect(statsMeta(1).starting.blocks).toBe(0);
-  });
-
-  it('carries the counts over when the stats log line is dropped', () => {
-    start();
-    block(300);
-    logger.info.mockImplementationOnce(() => {
-      dropped++;
-    });
-    nowUs += STATS_INTERVAL_MS * 1000;
-    jest.advanceTimersByTime(STATS_INTERVAL_MS);
-    nowUs += STATS_INTERVAL_MS * 1000;
-    jest.advanceTimersByTime(STATS_INTERVAL_MS);
-
-    const carried = statsMeta(1);
-    expect(carried.starting.blocks).toBe(1);
-    expect(carried.droppedLogLines).toBe(1);
-    expect(carried.periodMs).toBeGreaterThanOrEqual(2 * STATS_INTERVAL_MS);
-
-    jest.advanceTimersByTime(STATS_INTERVAL_MS);
-    expect(statsMeta(2)).toMatchObject({ droppedLogLines: 0, starting: { blocks: 0 } });
-  });
-
-  it('counts dropped warning log lines in the next stats log line', () => {
-    start();
-    logger.warn.mockImplementation(() => {
-      dropped++;
-    });
-    block(300);
-    block(300);
-    jest.advanceTimersByTime(STATS_INTERVAL_MS);
-    expect(statsMeta().droppedLogLines).toBe(2);
-  });
-
   describe('profiling', () => {
-    it("doesn't profile while profiling is off, but counts the blocks past the start threshold", () => {
+    it("doesn't profile while profiling is off", () => {
       start({ profiling: profilingData });
       block(3_000);
       block(500);
       expect(sessions).toHaveLength(0);
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({ pastStartAfter: 1, profiled: 0 });
     });
 
     it("doesn't profile a block shorter than the start threshold", () => {
@@ -501,8 +392,6 @@ describe('runWatchdogWorker', () => {
 
       await profiledBlock(4_000, 3_000);
       expect(profileMeta()).toMatchObject({ profiledAfterMs: 3_000 });
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({ pastStartAfter: 1, profiled: 1 });
     });
 
     it('judges each phase against its own start threshold', async () => {
@@ -516,8 +405,6 @@ describe('runWatchdogWorker', () => {
       await profiledBlock(1_500);
       expect(sessions).toHaveLength(1);
       expect(profileMeta()).toMatchObject({ phase: 'running' });
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({ pastStartAfter: 1, profiled: 1 });
     });
 
     it('finishes a capture already running when profiling is turned off during the block', async () => {
@@ -693,29 +580,16 @@ describe('runWatchdogWorker', () => {
       resume();
       await settle();
       expect(sessions).toHaveLength(1);
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({
-        pastStartAfter: 1,
-        profiled: 1,
-        captureFailed: 0,
-        skippedCooldown: 0,
-      });
     });
 
-    it('waits out the cooldown, counting the blocks it skips once each', async () => {
+    it('waits out the cooldown', async () => {
       startProfiling();
       await profiledBlock(1_500);
       block(1_500);
       block(1_500);
       await settle();
       expect(sessions).toHaveLength(1);
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({
-        pastStartAfter: 3,
-        profiled: 1,
-        captureFailed: 0,
-        skippedCooldown: 2,
-      });
+      idle(profilingData.cooldownMs.running);
       block(1_500);
       await settle();
       expect(sessions).toHaveLength(2);
@@ -724,7 +598,7 @@ describe('runWatchdogWorker', () => {
     it('numbers capture lines from #1, counting up across captures', async () => {
       startProfiling();
       await profiledBlock(1_500);
-      idle(STATS_INTERVAL_MS);
+      idle(profilingData.cooldownMs.running);
       await profiledBlock(1_500);
       expect(
         profileLines().map(
@@ -753,7 +627,7 @@ describe('runWatchdogWorker', () => {
       expect(sessions).toHaveLength(2);
     });
 
-    it('counts a block that outlasts the cooldown as profiled, not as skipped', async () => {
+    it('profiles a block that outlasts the cooldown', async () => {
       startProfiling();
       await profiledBlock(1_500);
       await profiledBlock(
@@ -761,15 +635,10 @@ describe('runWatchdogWorker', () => {
         profilingData.cooldownMs.running
       );
       expect(sessions).toHaveLength(2);
-      idle(STATS_INTERVAL_MS);
-      expect(totalProfilingStats()).toMatchObject({
-        pastStartAfter: 2,
-        profiled: 2,
-        skippedCooldown: 0,
-      });
+      expect(profileLines()).toHaveLength(2);
     });
 
-    it('logs and counts a capture that fails to start, and ends its session', async () => {
+    it('logs a capture that fails to start, and ends its session', async () => {
       failStart = true;
       startProfiling();
       beat();
@@ -783,8 +652,6 @@ describe('runWatchdogWorker', () => {
       resume();
       await settle();
       expect(profileLines()).toHaveLength(0);
-      jest.advanceTimersByTime(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({ profiled: 0, captureFailed: 1 });
     });
 
     it('waits out the cooldown after failing to connect to the main thread', async () => {
@@ -801,11 +668,9 @@ describe('runWatchdogWorker', () => {
           { tags: ['event-loop-watchdog'] },
         ],
       ]);
-      idle(STATS_INTERVAL_MS);
-      expect(totalProfilingStats()).toMatchObject({ captureFailed: 1, skippedCooldown: 1 });
     });
 
-    it('counts a failed start once when the block ends before the start fails', async () => {
+    it('logs a failed start once when the block ends before the start fails', async () => {
       failStart = true;
       startProfiling();
       beat();
@@ -818,11 +683,9 @@ describe('runWatchdogWorker', () => {
         { tags: ['event-loop-watchdog'] }
       );
       expect(logger.error).not.toHaveBeenCalled();
-      jest.advanceTimersByTime(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({ profiled: 0, captureFailed: 1 });
     });
 
-    it('logs and counts a capture whose profile fails to stop, and ends its session', async () => {
+    it('logs a capture whose profile fails to stop, and ends its session', async () => {
       failStop = true;
       startProfiling();
       block(1_500);
@@ -833,11 +696,9 @@ describe('runWatchdogWorker', () => {
       );
       expect(sessions[0].disconnect).toHaveBeenCalled();
       expect(profileLines()).toHaveLength(0);
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({ profiled: 0, captureFailed: 1 });
     });
 
-    it('logs and counts a capture when summarising the profile throws, and keeps the worker running', async () => {
+    it('logs a capture when summarising the profile throws, and keeps the worker running', async () => {
       profile = {
         get nodes(): CpuProfile['nodes'] {
           throw new Error('corrupt profile');
@@ -857,8 +718,7 @@ describe('runWatchdogWorker', () => {
 
       // Worker keeps running and profiles a subsequent block after cooldown.
       profile = sampledProfile;
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({ profiled: 0, captureFailed: 1 });
+      idle(profilingData.cooldownMs.running);
       block(1_500);
       await settle();
       expect(profileLines()).toHaveLength(1);
@@ -906,7 +766,7 @@ describe('runWatchdogWorker', () => {
           timeDeltas: [10_000, 520_000],
         },
       ],
-    ])('counts a capture %s as empty, not profiled', async (_, emptyProfile) => {
+    ])('logs a capture %s as empty', async (_, emptyProfile) => {
       profile = emptyProfile;
       startProfiling();
       await profiledBlock(1_500);
@@ -916,11 +776,9 @@ describe('runWatchdogWorker', () => {
         kibanaFrames: [],
         file: 'empty',
       });
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({ profiled: 0, emptyTooLate: 1 });
     });
 
-    it('counts a block_ended capture with a busy sample at the block end as profiled', async () => {
+    it('keeps a busy sample at the block end of a block_ended capture', async () => {
       // The first sample (10_000 µs, idle) is the start resolving 1_000ms into the block, so the
       // block ends at 510_000 µs: the busy sample there counts, the one at 525_000 µs doesn't.
       profile = {
@@ -936,8 +794,6 @@ describe('runWatchdogWorker', () => {
         samples: 1,
         frames: [{ name: 'inBlockWork', percent: 100 }],
       });
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({ profiled: 1, emptyTooLate: 0 });
     });
 
     it('leaves out the samples after the block when Profiler.stop resolves late, so a capture with only those is empty', async () => {
@@ -990,11 +846,9 @@ describe('runWatchdogWorker', () => {
       idle(profilingData.cooldownMs.starting);
       await profiledBlockWithLateStop();
       expect(profileMeta(1)).toMatchObject({ samples: 0, frames: [], kibanaFrames: [] });
-      idle(STATS_INTERVAL_MS);
-      expect(totalProfilingStats()).toMatchObject({ profiled: 1, emptyTooLate: 1 });
     });
 
-    it('counts a capture as emptyTooLate with sampledMs: 0 when the block ends while the profiler is still starting', async () => {
+    it('logs a capture as empty with sampledMs: 0 when the block ends while the profiler is still starting', async () => {
       let releaseStart = () => {};
       startReply = new Promise((resolve) => {
         releaseStart = resolve;
@@ -1026,8 +880,6 @@ describe('runWatchdogWorker', () => {
         frames: [],
         kibanaFrames: [],
       });
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling).toMatchObject({ profiled: 0, emptyTooLate: 1 });
     });
 
     it('reads heapUsed after the summary is built, and captureDurationMs before it', async () => {
@@ -1311,15 +1163,6 @@ describe('runWatchdogWorker', () => {
       const warnLines = () => logger.warn.mock.calls.filter(isCaptureLine);
       const warnLineOrder = () =>
         logger.warn.mock.invocationCallOrder[logger.warn.mock.calls.findIndex(isCaptureLine)];
-      const fileCounts = () => {
-        idle(STATS_INTERVAL_MS);
-        return lastStats().profiling.files;
-      };
-      /** Sums a file-outcome counter across stats periods, which reset after each period. */
-      const summedFiles = (key: keyof FileCounts) => {
-        idle(STATS_INTERVAL_MS);
-        return allStats().reduce((sum, { profiling }) => sum + profiling.files[key], 0);
-      };
       /** Frames 0 to FILES_PER_HOUR - 1: enough distinct frames to fill a clock hour. */
       const hourOfFrames = Array.from({ length: FILES_PER_HOUR }, (_, frame) => frame);
 
@@ -1349,7 +1192,6 @@ describe('runWatchdogWorker', () => {
         );
         expect((meta as ProfileLogMeta).kibana.event_loop_watchdog.profile.file).toBe('admitted');
         expect(warnLineOrder()).toBeLessThan(writeFile.mock.invocationCallOrder[0]);
-        expect(fileCounts()).toEqual({ written: 1, sameFrame: 0, hourLimit: 0, writeFailed: 0 });
       });
 
       it('logs a failed write once at error after the capture', async () => {
@@ -1369,7 +1211,6 @@ describe('runWatchdogWorker', () => {
         expect(warnLines()).toHaveLength(1);
         expect(warnLines()[0][0]).toContain('Writing event-loop-block-starting-');
         expect(warnLineOrder()).toBeLessThan(logger.error.mock.invocationCallOrder[0]);
-        expect(fileCounts()).toMatchObject({ written: 0, writeFailed: 1 });
       });
 
       it("doesn't write or ask admission without a directory", async () => {
@@ -1379,7 +1220,6 @@ describe('runWatchdogWorker', () => {
 
         expect(writeFile).not.toHaveBeenCalled();
         expect(profileMeta().file).toBe('no_directory');
-        expect(fileCounts()).toEqual({ written: 0, sameFrame: 0, hourLimit: 0, writeFailed: 0 });
       });
 
       it("doesn't write a capture with no busy samples", async () => {
@@ -1402,8 +1242,6 @@ describe('runWatchdogWorker', () => {
         expect(profileLines()).toHaveLength(1);
         expect(profileLines()[0][0]).not.toContain('Writing ');
         expect(profileMeta().file).toBe('same_frame');
-        expect(summedFiles('written')).toBe(1);
-        expect(summedFiles('sameFrame')).toBe(1);
       });
 
       it('refuses a new frame once the clock hour has FILES_PER_HOUR files', async () => {
@@ -1413,18 +1251,17 @@ describe('runWatchdogWorker', () => {
 
         expect(writeFile).toHaveBeenCalledTimes(FILES_PER_HOUR);
         expect(profileMeta().file).toBe('hour_limit');
-        expect(summedFiles('written')).toBe(FILES_PER_HOUR);
-        expect(summedFiles('hourLimit')).toBe(1);
       });
 
       it('counts a failed write toward the clock hour', async () => {
-        jest.spyOn(fsPromises, 'writeFile').mockRejectedValue(new Error('ENOSPC'));
+        const writeFile = jest
+          .spyOn(fsPromises, 'writeFile')
+          .mockRejectedValue(new Error('ENOSPC'));
         startWriting();
         await profiledBlocksInFrames([...hourOfFrames, FILES_PER_HOUR]);
 
+        expect(writeFile).toHaveBeenCalledTimes(FILES_PER_HOUR);
         expect(profileMeta().file).toBe('hour_limit');
-        expect(summedFiles('writeFailed')).toBe(FILES_PER_HOUR);
-        expect(summedFiles('hourLimit')).toBe(1);
       });
 
       it('writes the same frame again in the next clock hour', async () => {
@@ -1451,7 +1288,7 @@ describe('runWatchdogWorker', () => {
         expect(profileMeta()).toMatchObject({ phase: 'running', file: 'same_frame' });
       });
 
-      it('writes to the full directory but logs only the file name, with the directory in the stats', async () => {
+      it('writes to the full directory but logs only the file name', async () => {
         const writeFile = jest.spyOn(fsPromises, 'writeFile').mockResolvedValue();
         const longDir = `/${'d'.repeat(PROFILING_DIR_MAX_LENGTH - 1)}`;
         start({ profiling: { ...profilingData, diagnosticDir: longDir } }, undefined, {
@@ -1464,30 +1301,6 @@ describe('runWatchdogWorker', () => {
         expect(path.dirname(file)).toBe(longDir);
         expect(warnLines()[0][0]).toContain(`Writing ${path.basename(file)}.`);
         expect(warnLines()[0][0]).not.toContain(longDir);
-        jest.advanceTimersByTime(STATS_INTERVAL_MS);
-        expect(lastStats().profiling.diagnosticDir).toBe(longDir);
-      });
-
-      it('gives the directory in the stats only while profiling is on', () => {
-        start({ profiling: { ...profilingData, diagnosticDir: DIR } });
-        jest.advanceTimersByTime(STATS_INTERVAL_MS);
-        expect(lastStats().profiling.diagnosticDir).toBeUndefined();
-        setSlot(Slot.profiling, 1);
-        jest.advanceTimersByTime(STATS_INTERVAL_MS);
-        expect(lastStats().profiling.diagnosticDir).toBe(DIR);
-        setSlot(Slot.profiling, 0);
-        jest.advanceTimersByTime(STATS_INTERVAL_MS);
-        expect(lastStats().profiling.diagnosticDir).toBeUndefined();
-      });
-
-      it('leaves a directory longer than PROFILING_DIR_MAX_LENGTH off the stats', () => {
-        const tooLong = `/${'d'.repeat(PROFILING_DIR_MAX_LENGTH)}`;
-        start({ profiling: { ...profilingData, diagnosticDir: tooLong } });
-        setSlot(Slot.profiling, 1);
-        jest.advanceTimersByTime(STATS_INTERVAL_MS);
-        const { profiling } = lastStats();
-        expect(profiling.diagnosticDir).toBeUndefined();
-        expect(profiling.files).toEqual({ written: 0, sameFrame: 0, hourLimit: 0, writeFailed: 0 });
       });
 
       it('writes a running-phase capture with the running phase in the file name', async () => {
@@ -1499,24 +1312,7 @@ describe('runWatchdogWorker', () => {
         expect(path.basename(String(writeFile.mock.calls[0][0]))).toContain(
           'event-loop-block-running-002000ms-'
         );
-        expect(fileCounts()).toMatchObject({ written: 1 });
       });
-    });
-
-    it('reports the active profiling time per stats period, splitting a capture across two', async () => {
-      startProfiling();
-      // The first stats line is 60s after start: the capture is requested 1s before it.
-      idle(STATS_INTERVAL_MS - 2_000);
-      beat();
-      stall(1_000);
-      await settle();
-      stall(2_000);
-      expect(lastStats().profiling.profilingActiveMs).toBe(1_000);
-      resume();
-      await settle();
-      expect(profileMeta().captureDurationMs).toBe(2_025);
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling.profilingActiveMs).toBe(1_025);
     });
 
     it('reports the largest heartbeat gap between the block end and the stop resolving', async () => {
@@ -1534,8 +1330,6 @@ describe('runWatchdogWorker', () => {
       reply();
       await settle();
       expect(profileMeta()).toMatchObject({ stopReason: 'block_ended', stopHeartbeatGapMs: 325 });
-      idle(STATS_INTERVAL_MS);
-      expect(lastStats().profiling.maxStopHeartbeatGapMs).toBe(325);
     });
 
     it('ends a running capture when the worker stops', async () => {

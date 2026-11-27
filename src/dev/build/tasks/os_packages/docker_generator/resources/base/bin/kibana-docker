@@ -151,7 +151,6 @@ kibana_vars=(
     ops.eventLoopWatchdog.startup.profiling.cooldown
     ops.eventLoopWatchdog.startup.profiling.maxDuration
     ops.eventLoopWatchdog.startup.profiling.startAfter
-    ops.eventLoopWatchdog.statsInterval
     ops.interval
     path.data
     pid.file

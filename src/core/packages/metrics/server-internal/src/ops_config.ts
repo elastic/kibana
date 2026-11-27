@@ -42,7 +42,6 @@ export interface OpsConfigEventLoopWatchdog {
     blockThreshold?: Duration;
     profiling: Partial<OpsConfigEventLoopWatchdogProfiling>;
   };
-  statsInterval: Duration;
 }
 
 /** @internal */
@@ -98,7 +97,6 @@ const configSchema = schema.object({
         cooldown: schema.maybe(schema.duration(cooldownBounds)),
       }),
     }),
-    statsInterval: schema.duration({ defaultValue: '10m', min: '1m', max: '24h' }),
   }),
 });
 
