@@ -49,6 +49,20 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
     ],
     controls: [PLAYER_CONTROLS],
   },
+  'segment-markers': {
+    about:
+      'The seekbar of a one-minute session styled the way a session details page would: each page starts a segment of the line in its own colour, with a marker for the page beneath it. Seven pages, three of them within a second of each other, and an error.',
+    notice: [
+      'The line changes colour at every page; the played part is solid and the part ahead is faded.',
+      'A 2px gap on each side of the break separates the segments. Set Break offset to 0 for contiguous colours: the breaks are only painted, so seeking is unaffected.',
+      'The three pages at about 0:31 merge into one cluster icon (documents) in the last colour of the palette; hover it to list the pages, press it to seek to the first. Choose Icon none to draw pages as square dots instead.',
+      'Clicks and the error are square dots below the seekbar by default, told apart by colour. Placement puts pages above or behind the seekbar and Placement offset sets how far from it, Shape sets the look of markers without an icon and Size how big it is, and Event placement, Event placement offset, Event shape and Event size do the same for clicks and the error.',
+    ],
+    controls: [
+      'Splits line, Break offset, Placement, Placement offset, Shape, Event placement, Event placement offset, Event shape, Event size, Palette, Color, Icon, Cluster icon and Cluster color, which change the `markerStyles` the player receives.',
+      PLAYER_CONTROLS,
+    ],
+  },
   'with-host-actions': {
     about:
       'The player with a control a host added after the clock, and a longer back button interval.',

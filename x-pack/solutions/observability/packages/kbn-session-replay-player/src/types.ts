@@ -70,7 +70,64 @@ export interface ReplayMarker {
    * of the recording sits beside the line.
    */
   readonly icon?: IconType;
+  /** Draws this marker, and the line segment it starts, in this colour instead of its kind's. */
+  readonly color?: string;
 }
+
+export type ReplayMarkerPlacement = 'behind' | 'above' | 'below';
+
+/** A small square, a small round dot, or a thin line across the seekbar. */
+export type ReplayMarkerShape = 'square' | 'dot' | 'tick';
+
+/**
+ * How big a marker is. A tick is that many pixels wide (`xxs` 1, `xs` 2, `s` 4, `m` 8, `l` 12); a
+ * square or a dot is that many pixels across (`xxs` 4, `xs` 6, `s` 8, `m` 12, `l` 16); an icon is
+ * that many pixels tall and wide (`xxs` 8, `xs` 12, `s` 16, `m` 20, `l` 24).
+ */
+export type ReplayMarkerSize = 'xxs' | 'xs' | 's' | 'm' | 'l';
+
+/**
+ * How the markers of one kind look. Everything is optional; a kind without a style keeps the
+ * defaults.
+ */
+export interface ReplayMarkerKindStyle {
+  /**
+   * Where the kind's markers sit relative to the seekbar: `'below'` or `'above'` it, or `'behind'`
+   * it, centred on the line and drawn under it. Defaults to `'below'`.
+   */
+  readonly placement?: ReplayMarkerPlacement;
+  /**
+   * Distance in pixels between the centre of the seekbar and the centre of the kind's markers,
+   * for `'above'` and `'below'`; markers `'behind'` the line have none. Defaults to 12 for icons and 8 for the other shapes.
+   */
+  readonly placementOffsetPx?: number;
+  /**
+   * What the kind's markers that carry no icon look like.
+   * Defaults to `'square'`.
+   */
+  readonly shape?: ReplayMarkerShape;
+  /** The size of the kind's markers. Defaults to `'xs'` for icons and `'xxs'` for the other shapes. */
+  readonly size?: ReplayMarkerSize;
+  /**
+   * Makes each marker of this kind start a new segment of the seekbar, painted in the marker's
+   * colour until the next one.
+   */
+  readonly splitsLine?: boolean;
+  /** Pixels cut from each side of a break between segments. Defaults to 1. */
+  readonly breakOffsetPx?: number;
+  /** A solid colour for every marker of the kind. */
+  readonly color?: string;
+  /** Colours handed out to the kind's markers in time order, repeating when they run out. */
+  readonly palette?: readonly string[];
+  /** The icon of the kind's markers that carry none. */
+  readonly icon?: IconType;
+  /** The icon of several markers merged into one. Defaults to the icon the markers have. */
+  readonly clusterIcon?: IconType;
+  /** The colour of merged markers. Defaults to the last colour of the palette. */
+  readonly clusterColor?: string;
+}
+
+export type ReplayMarkerStyles = Partial<Record<ReplayMarkerKind, ReplayMarkerKindStyle>>;
 
 /** Why a position was reported. */
 export type ReplayTimeUpdateReason = 'playing' | 'paused' | 'seeked' | 'ended';
@@ -80,6 +137,12 @@ export interface SessionReplayPlayerProps {
   readonly sessionId: string;
   readonly recording: ReplayRecording;
   readonly markers?: readonly ReplayMarker[];
+  /**
+   * Per kind of marker: its colours and icons, and whether it divides the seekbar into segments.
+   * The colour of a marker is its own `color`, else the next of its kind's `palette`, else the
+   * kind's `color`, else the theme's.
+   */
+  readonly markerStyles?: ReplayMarkerStyles;
   /**
    * Origins from which recorded content may load images. Every other remote URL in the recording
    * is neutralised. Supply origins from trusted configuration, not from recorded data.

@@ -21,6 +21,12 @@ export const getBarGutters = ({
   end: euiTheme.size.s,
 });
 
+/**
+ * Where the centre of the line sits in the bar. It is a variable so that the layers on the line
+ * follow it when the bar makes room for icons beneath.
+ */
+export const LINE_TOP = 'var(--sessionReplayLineTop)';
+
 /** How much the line and the handle grow, in pixels, while the bar is pointed at. */
 const ACTIVE_GROWTH_PX = 2;
 
@@ -49,10 +55,28 @@ export const hitArea = ({ euiTheme }: UseEuiTheme) => css`
   }
 `;
 
+/** Half the height of the bar before it makes room for markers: half of `size.l`. */
+const BAR_HALF_HEIGHT = '12px';
+
 export const timelineStyles = {
   wrapper: ({ euiTheme }: UseEuiTheme) => css`
+    /*
+     * Markers above or below the line need room there, as far as the furthest one reaches. The
+     * reach of each side is set inline, and the line keeps its size.
+     */
+    --sessionReplayLaneAbove: max(
+      0px,
+      calc(var(--sessionReplayAboveReach, 0px) - ${BAR_HALF_HEIGHT})
+    );
+    --sessionReplayLaneBelow: max(
+      0px,
+      calc(var(--sessionReplayBelowReach, 0px) - ${BAR_HALF_HEIGHT})
+    );
+    --sessionReplayLineTop: calc(var(--sessionReplayLaneAbove) + ${BAR_HALF_HEIGHT});
     position: relative;
-    height: ${euiTheme.size.l};
+    height: calc(
+      ${euiTheme.size.l} + var(--sessionReplayLaneAbove) + var(--sessionReplayLaneBelow)
+    );
     &:hover [data-part='line'],
     &:focus-within [data-part='line'] {
       height: ${mathWithUnits(euiTheme.size.xs, (size) => size + ACTIVE_GROWTH_PX)};
@@ -77,7 +101,7 @@ export const timelineStyles = {
   line: ({ euiTheme }: UseEuiTheme) => css`
     position: absolute;
     inset-inline: 0;
-    top: 50%;
+    top: ${LINE_TOP};
     height: ${euiTheme.size.xs};
     transform: translateY(-50%);
     overflow: hidden;
@@ -89,6 +113,21 @@ export const timelineStyles = {
   loaded: ({ euiTheme }: UseEuiTheme) => css`
     ${barFromStart}
     background: ${euiTheme.colors.borderBaseProminent};
+  `,
+  /** Segments share the line's full extent; each is placed on it by its own offsets. */
+  segments: css`
+    position: absolute;
+    inset: 0;
+  `,
+  segment: css`
+    position: absolute;
+    inset-block: 0;
+  `,
+  /** Paints over the segments with the colour of the bar behind the line, leaving a gap. */
+  lineBreak: ({ euiTheme }: UseEuiTheme) => css`
+    position: absolute;
+    inset-block: 0;
+    background: ${euiTheme.colors.backgroundBasePlain};
   `,
   idle: ({ euiTheme }: UseEuiTheme) => css`
     position: absolute;
@@ -104,7 +143,7 @@ export const timelineStyles = {
     const { euiTheme } = theme;
     return css`
       position: absolute;
-      top: 50%;
+      top: ${LINE_TOP};
       box-sizing: border-box;
       width: ${euiTheme.size.m};
       height: ${euiTheme.size.m};

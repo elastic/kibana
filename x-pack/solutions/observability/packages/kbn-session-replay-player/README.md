@@ -47,7 +47,8 @@ its stylesheet load when the first recording is ready to play.
 |---|---|
 | `sessionId` | Identity of the recording. Changing it discards the player and starts over. |
 | `recording` | Either `{ status: 'available', loadEvents, meta? }` or `{ status: 'unavailable', reason, action? }`. |
-| `markers` | Optional `ReplayMarker[]` (`navigation`, `error`, `click`) shown on the timeline. A marker may carry an `icon` (an EUI icon type), drawn instead of its tick when it stands alone. |
+| `markers` | Optional `ReplayMarker[]` (`navigation`, `error`, `click`) shown on the timeline. A marker may carry an `icon` (an EUI icon type), drawn instead of its tick when it stands alone, and a `color`. |
+| `markerStyles` | Optional styles per kind of marker. See [Styling markers](#styling-markers). |
 | `allowedRemoteOrigins` | Origins recorded content may load images from. See [Remote content](#remote-content). |
 | `initialOffsetMs` | Offset of the first frame, for deep links. |
 | `rewindMs` | How far the back button jumps. Defaults to five seconds. |
@@ -156,15 +157,40 @@ inside it, because the browser shows nothing outside the fullscreen element.
 
 The timeline is a thin slider (arrow keys move five seconds, Page Up and Page Down thirty, Home and
 End jump to the ends). Its handle is solid at rest and hollow only while the handle itself is hovered, and it can always
-be dragged, whatever lies under the pointer. Every marker sits behind the bar and never interrupts
-it: a single event is a 1px tick and events closer than eight pixels merge into one 2px tick. A tick
+be dragged, whatever lies under the pointer. Markers never interrupt the bar: by default each sits
+below it as a small square, and events closer than eight pixels merge into one square. A marker
 takes the colour of its kind (red for errors, blue for page changes, grey for clicks), and a merged
-tick takes the colour of the most important kind it holds: error, then page change, then click. That
+one takes the colour of the most important kind it holds: error, then page change, then click. That
 order is `MARKER_PRIORITY` in `src/model/marker_layout.ts`. Hovering a marker shows a popup with its
 kind, time and details (a merged one lists up to five events and counts the rest), and pressing one
 seeks to it. A marker that stands alone and carries an `icon` is drawn as that icon, in its kind's
 colour; `deriveReplayMarkers` gives the first page of the recording a page icon, which sits beside
 the start of the line, and no other marker has one. Markers are not keyboard-focusable; the arrow keys move the handle.
+
+### Styling markers
+
+`markerStyles` styles the markers of each kind (`navigation`, `error`, `click`); a kind without a style keeps the defaults above.
+
+| Style | Effect |
+| --- | --- |
+| `placement` | `'below'` (default), `'above'`, or `'behind'`: where the kind's markers sit relative to the seekbar. Behind markers are centred on the line and drawn under it; above and below ones get a row of their own, and the bar grows to make room for it. |
+| `size` | `'xxs'`, `'xs'`, `'s'`, `'m'` or `'l'`: how big the kind's markers are. A tick is that many pixels wide (1, 2, 4, 8, 12), a square or dot that many across (4, 6, 8, 12, 16), an icon that many tall and wide (8, 12, 16, 20, 24). Defaults to `'xs'` for icons and `'xxs'` for ticks, squares and dots. |
+| `placementOffsetPx` | Pixels between the centre of the seekbar and the centre of the kind's markers above or below it. Defaults to 12 for icons and 8 for the other shapes; ignored for `'behind'`. The bar grows to hold the furthest marker. |
+| `shape` | `'square'` (default), `'dot'` or `'tick'` for markers that carry no icon: a small square, a small round dot, or a thin line. |
+| `color` | One solid colour for every marker of the kind. |
+| `palette` | Colours handed to the kind's markers in time order, repeating when they run out. |
+| `icon` | The icon of the kind's markers that have none. |
+| `clusterIcon` | The icon of markers merged into one. Defaults to the icon the markers have. |
+| `clusterColor` | The colour of merged markers. Defaults to the last colour of the palette, then `color`. |
+| `splitsLine` | Each marker of the kind starts a segment of the seekbar, painted in the marker's colour until the next one. |
+| `breakOffsetPx` | Pixels cut from each side of a break between segments. Defaults to 1; 0 leaves no gap. |
+
+Markers are laid out per placement, so those sharing one never overlap: they merge when closer than 8
+pixels, or 16 where the row holds icons, which are wider. A marker's colour is its own `color`, else the next colour of its kind's `palette`, else the kind's `color`, else the
+theme's. Segments and breaks are painted only: the time axis stays continuous, so pressing a gap seeks to the
+boundary, and a marker merged into a cluster still starts its segment. A break that would leave less than two
+pixels of a segment is left out. The *Segment markers* story shows a session details page's timeline and lets
+you change every style.
 
 ## Security model
 

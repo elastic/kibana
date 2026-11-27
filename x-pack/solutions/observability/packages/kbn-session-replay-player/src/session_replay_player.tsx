@@ -86,6 +86,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       sessionId,
       recording,
       markers,
+      markerStyles,
       allowedRemoteOrigins,
       initialOffsetMs,
       rewindMs = DEFAULT_REWIND_MS,
@@ -423,6 +424,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
                   loadedEndMs: loadedEnd,
                   startTimestamp,
                   markers,
+                  markerStyles,
                   idleRanges,
                   onSeek: seek,
                 }}

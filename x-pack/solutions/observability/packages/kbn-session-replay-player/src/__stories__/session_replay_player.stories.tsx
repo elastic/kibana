@@ -20,6 +20,16 @@ import { SessionReplayPlayer } from '../..';
 import type { ReplayTimeUpdateReason, SessionReplayPlayerHandle } from '../..';
 import { withStoryInfo } from './story_info';
 import {
+  SEGMENT_CLUSTER_ICONS,
+  SEGMENT_ICONS,
+  SEGMENT_MARKERS_DEFAULTS,
+  SEGMENT_PALETTES,
+  SEGMENT_PLACEMENTS,
+  SEGMENT_SHAPES,
+  SEGMENT_SIZES,
+  SegmentMarkersStory,
+} from './segment_markers_story';
+import {
   FIXTURES,
   FRAMED_PLAYER_PROPS,
   Frame,
@@ -90,6 +100,88 @@ export const MarkersAndInactivity: Story = {
           'last third. Every marker is backed by an event in the recording: clicks and page ' +
           'changes are recorded events, and the errors sit on the clicks that caused them. ' +
           'Markers close together merge into one wider tick of the most important kind.',
+      },
+    },
+  },
+};
+
+export const SegmentMarkers: StoryObj<typeof SegmentMarkersStory> = {
+  render: (args) => <SegmentMarkersStory {...args} />,
+  args: { ...SEGMENT_MARKERS_DEFAULTS, ...FRAMED_PLAYER_PROPS },
+  argTypes: {
+    splitsLine: {
+      control: 'boolean',
+      description: 'Each page starts a new segment of the seekbar.',
+    },
+    breakOffsetPx: {
+      control: { type: 'number', min: 0, max: 8, step: 1 },
+      description: 'Pixels cut from each side of a break. 0 leaves no gap.',
+    },
+    placement: {
+      control: 'inline-radio',
+      options: SEGMENT_PLACEMENTS,
+      description: 'Where the page markers sit: below or above the seekbar, or behind it.',
+    },
+    placementOffsetPx: {
+      control: { type: 'number', min: 0, max: 32, step: 1 },
+      description: 'Pixels between the seekbar and the page markers; not used behind it.',
+    },
+    shape: {
+      control: 'inline-radio',
+      options: SEGMENT_SHAPES,
+      description: 'Square dot, round dot, or thin tick. An icon replaces it.',
+    },
+    size: {
+      control: 'inline-radio',
+      options: SEGMENT_SIZES,
+      description:
+        'Size of the page markers: the width of a tick, the size of a dot, or of an icon.',
+    },
+    eventPlacement: {
+      control: 'inline-radio',
+      options: SEGMENT_PLACEMENTS,
+      description: 'Where the clicks and the error sit.',
+    },
+    eventPlacementOffsetPx: {
+      control: { type: 'number', min: 0, max: 32, step: 1 },
+      description: 'Pixels between the seekbar and the clicks and the error.',
+    },
+    eventSize: {
+      control: 'inline-radio',
+      options: SEGMENT_SIZES,
+      description: 'Size of the clicks and the error.',
+    },
+    eventShape: { control: 'inline-radio', options: SEGMENT_SHAPES },
+    palette: {
+      control: 'select',
+      options: Object.keys(SEGMENT_PALETTES),
+      description: 'Colours handed to the pages in order, repeating when they run out.',
+    },
+    color: { control: 'color', description: 'Solid colour, used when there is no palette.' },
+    icon: { control: 'select', options: SEGMENT_ICONS },
+    clusterIcon: {
+      control: 'select',
+      options: SEGMENT_CLUSTER_ICONS,
+      description: 'Choose none to draw a merged marker with the icon of a single one.',
+    },
+    clusterColor: {
+      control: 'color',
+      description: 'Colour of merged markers. Empty uses the last colour of the palette.',
+    },
+    hasBorder: { control: 'boolean' },
+    borderRadius: { control: 'inline-radio', options: ['none', 'm'] },
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Important events can be styled to break the seekbar into segments, or to take their ' +
+          'colours from a palette. Shown here as the timeline of a session details page: a ' +
+          'segment for each page, coloured as the page is in the session timeline, with a marker ' +
+          'beneath the line. Markers sit below the seekbar by default and can ' +
+          'be placed above or behind it, or drawn as round dots, ticks or icons. Pages are ' +
+          'document icons here; markers that follow each other closely merge into one cluster. ' +
+          'The controls change the styles a host passes in `markerStyles`.',
       },
     },
   },

@@ -10,6 +10,7 @@ import { css } from '@emotion/react';
 import { EuiIcon, EuiToolTip, mathWithUnits, useEuiTheme } from '@elastic/eui';
 import type { EuiThemeComputed, IconType, UseEuiTheme } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
+import { ICON_PADDING_PX } from '../model/marker_layout';
 import type { MarkerBucket } from '../model/marker_layout';
 import { formatClock } from '../model/time_format';
 import {
@@ -19,7 +20,7 @@ import {
   formatMoreMarkers,
 } from '../translations';
 import type { ReplayMarkerKind } from '../types';
-import { hitArea } from './timeline.styles';
+import { LINE_TOP, hitArea } from './timeline.styles';
 
 /** Identifies the offset a marker stands for, so pressing on it seeks there exactly. */
 export const MARKER_OFFSET_ATTRIBUTE = 'data-offset-ms';
@@ -42,24 +43,35 @@ const MAX_TOOLTIP_ROWS = 5;
 const TOOLTIP_MAX_WIDTH_UNITS = 20;
 
 const styles = {
-  anchor: css`
+  /** On the line, under it. */
+  anchorBehind: css`
     position: absolute;
-    top: 50%;
+    top: ${LINE_TOP};
     transform: translate(-50%, -50%);
   `,
-  icon: ({ euiTheme }: UseEuiTheme) => css`
+  /** Clear of the line, which grows while pointed at; the distance is set inline. */
+  anchorApart: css`
+    position: absolute;
+    transform: translate(-50%, -50%);
+  `,
+  icon: css`
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: ${euiTheme.size.xxs};
+    padding: ${ICON_PADDING_PX}px;
+  `,
+  /** A square or a round dot; merged markers are told apart by colour, not size. */
+  dot: (theme: UseEuiTheme) => css`
+    display: block;
+    aspect-ratio: 1;
+    &[data-shape='dot'] {
+      border-radius: 50%;
+    }
+    ${hitArea(theme)}
   `,
   tick: (theme: UseEuiTheme) => css`
     display: block;
-    width: ${theme.euiTheme.border.width.thin};
     height: ${theme.euiTheme.size.s};
-    &[data-merged='true'] {
-      width: ${theme.euiTheme.border.width.thick};
-    }
     ${hitArea(theme)}
   `,
   tooltip: ({ euiTheme }: UseEuiTheme) => css`
@@ -71,7 +83,7 @@ const styles = {
   `,
 };
 
-const markerColor = (kind: ReplayMarkerKind, { colors }: EuiThemeComputed): string => {
+const themeColor = (kind: ReplayMarkerKind, { colors }: EuiThemeComputed): string => {
   switch (kind) {
     case 'error':
       return colors.danger;
@@ -81,6 +93,9 @@ const markerColor = (kind: ReplayMarkerKind, { colors }: EuiThemeComputed): stri
       return colors.textSubdued;
   }
 };
+
+const markerColor = (bucket: MarkerBucket, theme: EuiThemeComputed): string =>
+  bucket.color ?? themeColor(bucket.kind, theme);
 
 const markerLabel = (bucket: MarkerBucket): string => {
   const lead = bucket.markers.find(({ kind }) => kind === bucket.kind) ?? bucket.markers[0];
@@ -92,9 +107,8 @@ const markerLabel = (bucket: MarkerBucket): string => {
   });
 };
 
-/** The icon a bucket is drawn with: only a marker that stands alone and carries one. */
-export const iconOf = (bucket: MarkerBucket): IconType | undefined =>
-  bucket.markers.length === 1 ? bucket.markers[0].icon : undefined;
+/** The icon a bucket is drawn with, if it is drawn as one. */
+export const iconOf = (bucket: MarkerBucket): IconType | undefined => bucket.icon;
 
 interface TimelineMarkerProps {
   bucket: MarkerBucket;
@@ -105,14 +119,20 @@ interface TimelineMarkerProps {
 }
 
 /**
- * One marker on the timeline: a tick, or an icon when it stands alone and carries one, with a popup
- * that lists what it stands for.
+ * One marker on the timeline: an icon when it stands alone and carries one, otherwise a square, dot
+ * or tick, with a popup that lists what it stands for.
  */
 export const TimelineMarker = ({ bucket, startTimestamp, left }: TimelineMarkerProps) => {
   const { euiTheme } = useEuiTheme();
-  const { anchor, icon: iconStyles, tick, tooltip } = useMemoCss(styles);
+  const { anchorBehind, anchorApart, icon: iconStyles, dot, tick, tooltip } = useMemoCss(styles);
+  const { placement, shape, offsetPx, sizePx } = bucket;
+  const top = {
+    behind: undefined,
+    above: `calc(${LINE_TOP} - ${offsetPx}px)`,
+    below: `calc(${LINE_TOP} + ${offsetPx}px)`,
+  }[placement];
   const icon = iconOf(bucket);
-  const color = markerColor(bucket.kind, euiTheme);
+  const color = markerColor(bucket, euiTheme);
   const shown = bucket.markers.slice(0, MAX_TOOLTIP_ROWS);
 
   const details = (
@@ -156,17 +176,37 @@ export const TimelineMarker = ({ bucket, startTimestamp, left }: TimelineMarkerP
       })}
       content={details}
       disableScreenReaderOutput
-      anchorProps={{ css: anchor, style: { left } }}
+      anchorProps={{
+        css: placement === 'behind' ? anchorBehind : anchorApart,
+        style: { left, top },
+      }}
     >
       {icon !== undefined ? (
-        <span css={iconStyles} style={{ color }} data-merged="false" {...shared}>
-          <EuiIcon type={icon} size="s" color="inherit" aria-hidden />
+        <span
+          css={iconStyles}
+          style={{ color }}
+          data-merged={bucket.markers.length > 1}
+          data-placement={placement}
+          {...shared}
+        >
+          <EuiIcon
+            type={icon}
+            size="original"
+            color="inherit"
+            style={{ width: bucket.sizePx, height: bucket.sizePx }}
+            aria-hidden
+          />
         </span>
       ) : (
         <span
-          css={tick}
-          style={{ backgroundColor: color }}
+          css={shape === 'tick' ? tick : dot}
+          style={{
+            backgroundColor: color,
+            width: sizePx,
+          }}
           data-merged={bucket.markers.length > 1}
+          data-shape={shape}
+          data-placement={placement}
           {...shared}
         />
       )}

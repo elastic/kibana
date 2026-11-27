@@ -311,4 +311,238 @@ describe('Timeline', () => {
       expect(screen.queryByTestId('sessionReplayMarker')).not.toBeInTheDocument();
     });
   });
+
+  describe('segment markers', () => {
+    const pages = [
+      marker('home', 'navigation', 0),
+      marker('search', 'navigation', 20_000),
+      marker('cart', 'navigation', 40_000),
+    ];
+    const styles = {
+      navigation: {
+        splitsLine: true,
+        breakOffsetPx: 2,
+        icon: 'document',
+        clusterIcon: 'documents',
+        palette: ['red', 'blue', 'green'],
+      },
+    } as const;
+
+    it('colours the line in segments, one for each of these markers', () => {
+      const restore = withWidth();
+      renderTimeline({ markers: pages, markerStyles: styles });
+
+      const colors = [...screen.getByTestId('sessionReplaySegments').children].map((segment) =>
+        segment.getAttribute('data-segment-color')
+      );
+      expect(colors).toEqual(['red', 'blue', 'green']);
+      restore();
+    });
+
+    it('breaks the line at each marker after the first', () => {
+      const restore = withWidth();
+      renderTimeline({ markers: pages, markerStyles: styles });
+
+      const breaks = screen.getAllByTestId('sessionReplaySegmentBreak');
+      expect(breaks.map((gap) => [gap.style.left, gap.style.width])).toEqual([
+        ['198px', '4px'],
+        ['398px', '4px'],
+      ]);
+      restore();
+    });
+
+    it('keeps the line whole when the offset is 0', () => {
+      const restore = withWidth();
+      renderTimeline({
+        markers: pages,
+        markerStyles: { navigation: { splitsLine: true, breakOffsetPx: 0 } },
+      });
+
+      expect(screen.queryByTestId('sessionReplaySegmentBreak')).not.toBeInTheDocument();
+      restore();
+    });
+
+    it('draws the markers as icons beneath the line, in the colour of their segment', () => {
+      const restore = withWidth();
+      renderTimeline({ markers: pages, markerStyles: styles });
+
+      const icons = screen.getAllByTestId('sessionReplayMarker');
+      expect(icons.map((icon) => icon.getAttribute('data-placement'))).toEqual([
+        'below',
+        'below',
+        'below',
+      ]);
+      expect(icons.map((icon) => icon.style.color)).toEqual(['red', 'blue', 'green']);
+      expect(icons[0].querySelector('[data-euiicon-type="document"]')).not.toBeNull();
+      expect(screen.getByTestId('sessionReplayTimeline')).toHaveAttribute(
+        'data-lane-below',
+        'true'
+      );
+      restore();
+    });
+
+    it('merges close markers into one cluster icon in the last colour of the palette', () => {
+      const restore = withWidth();
+      renderTimeline({
+        markers: [...pages, marker('cart-2', 'navigation', 40_300)],
+        markerStyles: styles,
+      });
+
+      const icons = screen.getAllByTestId('sessionReplayMarker');
+      expect(icons).toHaveLength(3);
+      expect(icons[2]).toHaveAttribute('data-merged', 'true');
+      expect(icons[2].querySelector('[data-euiicon-type="documents"]')).not.toBeNull();
+      expect(icons[2].style.color).toBe('green');
+      // The second marker of the cluster sits too close to leave a gap of its own.
+      expect(screen.getAllByTestId('sessionReplaySegmentBreak')).toHaveLength(2);
+      restore();
+    });
+
+    it('keeps the other markers in their own placement', () => {
+      const restore = withWidth();
+      renderTimeline({
+        markers: [...pages, marker('click', 'click', 10_000)],
+        markerStyles: { ...styles, click: { placement: 'behind' } },
+      });
+
+      const click = screen
+        .getAllByTestId('sessionReplayMarker')
+        .find((element) => element.getAttribute('data-marker-kind') === 'click');
+      expect(click).toHaveAttribute('data-placement', 'behind');
+      restore();
+    });
+  });
+
+  describe('placement and shape', () => {
+    const click = [marker('click', 'click', 10_000)];
+
+    it('puts every marker below the line, as a square, by default', () => {
+      const restore = withWidth();
+      renderTimeline({ markers: click });
+
+      const [square] = screen.getAllByTestId('sessionReplayMarker');
+      expect(square).toHaveAttribute('data-placement', 'below');
+      expect(square).toHaveAttribute('data-shape', 'square');
+      expect(screen.getByTestId('sessionReplayTimeline')).toHaveAttribute(
+        'data-lane-below',
+        'true'
+      );
+      expect(screen.getByTestId('sessionReplayTimeline')).toHaveAttribute(
+        'data-lane-above',
+        'false'
+      );
+      restore();
+    });
+
+    it.each(['dot', 'tick'] as const)('draws the %s shape a kind asks for', (shape) => {
+      const restore = withWidth();
+      renderTimeline({ markers: click, markerStyles: { click: { shape } } });
+
+      expect(screen.getByTestId('sessionReplayMarker')).toHaveAttribute('data-shape', shape);
+      restore();
+    });
+
+    it('sizes a tick by its width', () => {
+      const restore = withWidth();
+      renderTimeline({ markers: click, markerStyles: { click: { shape: 'tick', size: 's' } } });
+
+      expect(screen.getByTestId('sessionReplayMarker').style.width).toBe('4px');
+      restore();
+    });
+
+    it('sizes a square by its width and height', () => {
+      const restore = withWidth();
+      renderTimeline({ markers: click, markerStyles: { click: { size: 'm' } } });
+
+      expect(screen.getByTestId('sessionReplayMarker').style.width).toBe('12px');
+      restore();
+    });
+
+    it('draws squares at 4px by default', () => {
+      const restore = withWidth();
+      renderTimeline({ markers: click });
+
+      expect(screen.getByTestId('sessionReplayMarker').style.width).toBe('4px');
+      restore();
+    });
+
+    it.each([
+      ['xxs', '8px'],
+      ['xs', '12px'],
+      ['l', '24px'],
+    ] as const)('sizes an icon by its size, %s being %s', (size, pixels) => {
+      const restore = withWidth();
+      renderTimeline({
+        markers: [{ ...marker('page', 'navigation', 10_000), icon: 'document' }],
+        markerStyles: { navigation: { size } },
+      });
+
+      const glyph = screen
+        .getByTestId('sessionReplayMarker')
+        .querySelector<HTMLElement>('[data-euiicon-type="document"]');
+      expect(glyph?.style.width).toBe(pixels);
+      expect(glyph?.style.height).toBe(pixels);
+      restore();
+    });
+
+    it('makes room only on the side the markers are on', () => {
+      const restore = withWidth();
+      renderTimeline({ markers: click, markerStyles: { click: { placement: 'above' } } });
+
+      const timeline = screen.getByTestId('sessionReplayTimeline');
+      expect(timeline).toHaveAttribute('data-lane-above', 'true');
+      expect(timeline).toHaveAttribute('data-lane-below', 'false');
+      restore();
+    });
+
+    it('lets the bar reach as far as the furthest marker of each side', () => {
+      const restore = withWidth();
+      renderTimeline({
+        markers: [...click, marker('error', 'error', 20_000)],
+        markerStyles: { click: { placementOffsetPx: 20 }, error: { placement: 'above' } },
+      });
+
+      const timeline = screen.getByTestId('sessionReplayTimeline');
+      // The offset plus half the 4px square.
+      expect(timeline.style.getPropertyValue('--sessionReplayBelowReach')).toBe('22px');
+      expect(timeline.style.getPropertyValue('--sessionReplayAboveReach')).toBe('10px');
+      restore();
+    });
+
+    it('ignores the offset of markers behind the line', () => {
+      const restore = withWidth();
+      renderTimeline({
+        markers: click,
+        markerStyles: { click: { placement: 'behind', placementOffsetPx: 20 } },
+      });
+
+      expect(
+        screen
+          .getByTestId('sessionReplayTimeline')
+          .style.getPropertyValue('--sessionReplayBelowReach')
+      ).toBe('');
+      restore();
+    });
+
+    it('makes no room for markers behind the line', () => {
+      const restore = withWidth();
+      renderTimeline({ markers: click, markerStyles: { click: { placement: 'behind' } } });
+
+      const timeline = screen.getByTestId('sessionReplayTimeline');
+      expect(timeline).toHaveAttribute('data-lane-above', 'false');
+      expect(timeline).toHaveAttribute('data-lane-below', 'false');
+      restore();
+    });
+
+    it('merges only the markers that share a placement', () => {
+      const restore = withWidth();
+      renderTimeline({
+        markers: [marker('click', 'click', 10_000), marker('error', 'error', 10_100)],
+        markerStyles: { error: { placement: 'above' } },
+      });
+
+      expect(screen.getAllByTestId('sessionReplayMarker')).toHaveLength(2);
+      restore();
+    });
+  });
 });

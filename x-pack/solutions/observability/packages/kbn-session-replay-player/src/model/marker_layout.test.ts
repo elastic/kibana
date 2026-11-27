@@ -6,7 +6,8 @@
  */
 
 import type { ReplayMarker } from '../types';
-import { layoutMarkers } from './marker_layout';
+import { layoutMarkerLanes, layoutMarkers, markerSizePx } from './marker_layout';
+import type { ReplayMarkerStyles } from '../types';
 
 const marker = (id: string, kind: ReplayMarker['kind'], timestamp: number): ReplayMarker => ({
   id,
@@ -98,5 +99,236 @@ describe('layoutMarkers', () => {
     ['a zero width', { ...options, widthPx: 0 }],
   ])('returns no buckets for %s', (_name, layoutOptions) => {
     expect(layoutMarkers([marker('a', 'click', 1_000)], layoutOptions)).toEqual([]);
+  });
+
+  describe('styles', () => {
+    const pages = (...offsetsMs: number[]): ReplayMarker[] =>
+      offsetsMs.map((offsetMs, index) => marker(`page-${index}`, 'navigation', 1_000 + offsetMs));
+    const colorsOf = (markers: ReplayMarker[], styles?: ReplayMarkerStyles) =>
+      layoutMarkers(markers, { ...options, styles }).map(({ color }) => color);
+
+    it('leaves the colour to the theme without a style', () => {
+      expect(colorsOf(pages(0, 4_000))).toEqual([undefined, undefined]);
+    });
+
+    it('hands the palette out in time order, repeating it', () => {
+      const markers = pages(8_000, 0, 4_000);
+
+      expect(colorsOf(markers, { navigation: { palette: ['red', 'blue'] } })).toEqual([
+        'red',
+        'blue',
+        'red',
+      ]);
+    });
+
+    it('counts the markers of each kind on their own', () => {
+      const markers = [marker('c', 'click', 1_000), ...pages(4_000), marker('d', 'click', 9_000)];
+
+      expect(
+        colorsOf(markers, {
+          click: { palette: ['red', 'blue'] },
+          navigation: { palette: ['green'] },
+        })
+      ).toEqual(['red', 'green', 'blue']);
+    });
+
+    it('prefers the colour of the marker, then the palette, then the solid colour', () => {
+      const markers = [{ ...pages(0)[0], color: 'own' }, ...pages(4_000)];
+
+      expect(
+        colorsOf(markers, { navigation: { color: 'solid', palette: ['red', 'blue'] } })
+      ).toEqual(['own', 'blue']);
+      expect(colorsOf(pages(0), { navigation: { color: 'solid' } })).toEqual(['solid']);
+    });
+
+    describe('merged markers', () => {
+      const close = pages(0, 20);
+
+      it('use the cluster colour', () => {
+        const [bucket] = layoutMarkers(close, {
+          ...options,
+          styles: { navigation: { palette: ['red', 'blue'], clusterColor: 'gray' } },
+        });
+
+        expect(bucket.color).toBe('gray');
+      });
+
+      it('use the last colour of the palette without one', () => {
+        const [bucket] = layoutMarkers(close, {
+          ...options,
+          styles: { navigation: { color: 'solid', palette: ['red', 'blue', 'green'] } },
+        });
+
+        expect(bucket.color).toBe('green');
+      });
+
+      it('use the solid colour without a palette, and the theme without a style', () => {
+        const solid = layoutMarkers(close, {
+          ...options,
+          styles: { navigation: { color: 'solid' } },
+        });
+        const unstyled = layoutMarkers(close, options);
+
+        expect([solid[0].color, unstyled[0].color]).toEqual(['solid', undefined]);
+      });
+
+      it('use the cluster icon, else the icon the markers have', () => {
+        const styled = (style: ReplayMarkerStyles['navigation']) =>
+          layoutMarkers(close, { ...options, styles: { navigation: style } })[0].icon;
+
+        expect(styled({ icon: 'document', clusterIcon: 'documents' })).toBe('documents');
+        expect(styled({ icon: 'document' })).toBe('document');
+        expect(
+          layoutMarkers([{ ...close[0], icon: 'pin' }, close[1]], {
+            ...options,
+            styles: { navigation: { color: 'red' } },
+          })[0].icon
+        ).toBe('pin');
+      });
+
+      it('are a tick where the kind has no style', () => {
+        const [bucket] = layoutMarkers([{ ...close[0], icon: 'pin' }, close[1]], options);
+
+        expect(bucket.icon).toBeUndefined();
+      });
+    });
+
+    it('gives a marker the icon of its kind unless it has its own', () => {
+      const markers = [{ ...pages(0)[0], icon: 'pin' }, ...pages(5_000)];
+
+      const buckets = layoutMarkers(markers, {
+        ...options,
+        styles: { navigation: { icon: 'document' } },
+      });
+
+      expect(buckets.map(({ icon }) => icon)).toEqual(['pin', 'document']);
+    });
+  });
+});
+
+describe('layoutMarkerLanes', () => {
+  it('places every kind below the line, as a square, unless it is styled otherwise', () => {
+    const buckets = layoutMarkerLanes([marker('a', 'click', 1_000)], options);
+
+    expect(buckets.map(({ placement, shape }) => [placement, shape])).toEqual([
+      ['below', 'square'],
+    ]);
+  });
+
+  it('takes the placement and shape of the kind from its style', () => {
+    const buckets = layoutMarkerLanes([marker('a', 'error', 1_000)], {
+      ...options,
+      styles: { error: { placement: 'above', shape: 'tick' } },
+    });
+
+    expect(buckets.map(({ placement, shape }) => [placement, shape])).toEqual([['above', 'tick']]);
+  });
+
+  it('keeps markers of different placements apart even when they sit at the same moment', () => {
+    const buckets = layoutMarkerLanes([marker('a', 'click', 1_000), marker('b', 'error', 1_000)], {
+      ...options,
+      styles: { error: { placement: 'behind' } },
+    });
+
+    expect(buckets.map(({ placement, markers }) => [placement, markers.length])).toEqual([
+      ['behind', 1],
+      ['below', 1],
+    ]);
+  });
+
+  it('merges markers that share a placement and sit close together', () => {
+    const buckets = layoutMarkerLanes(
+      [marker('a', 'click', 1_000), marker('b', 'click', 1_050)],
+      options
+    );
+
+    expect(buckets).toHaveLength(1);
+    expect(buckets[0].markers).toHaveLength(2);
+  });
+
+  it('merges sooner in a lane that holds icons, which are wider', () => {
+    // 12px apart: far enough for squares, too close for icons.
+    const markers = [marker('a', 'navigation', 1_000), marker('b', 'navigation', 1_120)];
+
+    expect(layoutMarkerLanes(markers, options)).toHaveLength(2);
+    expect(
+      layoutMarkerLanes(markers, { ...options, styles: { navigation: { icon: 'document' } } })
+    ).toHaveLength(1);
+  });
+
+  it('puts markers 8px from the line, and icons 12px, unless their kind says otherwise', () => {
+    const [byDefault] = layoutMarkerLanes([marker('a', 'click', 1_000)], options);
+    const [icon] = layoutMarkerLanes(
+      [{ ...marker('a', 'navigation', 1_000), icon: 'document' }],
+      options
+    );
+    const [custom] = layoutMarkerLanes([marker('a', 'click', 1_000)], {
+      ...options,
+      styles: { click: { placementOffsetPx: 20 } },
+    });
+
+    expect([byDefault.offsetPx, icon.offsetPx, custom.offsetPx]).toEqual([8, 12, 20]);
+  });
+
+  it('never puts a marker on the other side of the line', () => {
+    const [bucket] = layoutMarkerLanes([marker('a', 'click', 1_000)], {
+      ...options,
+      styles: { click: { placementOffsetPx: -5 } },
+    });
+
+    expect(bucket.offsetPx).toBe(0);
+  });
+
+  it('sizes ticks from 1px and squares and dots from 4px by default', () => {
+    const [square] = layoutMarkerLanes([marker('a', 'click', 1_000)], options);
+    const [tick] = layoutMarkerLanes([marker('a', 'click', 1_000)], {
+      ...options,
+      styles: { click: { shape: 'tick' } },
+    });
+
+    expect([square.sizePx, tick.sizePx]).toEqual([4, 1]);
+  });
+
+  it.each([
+    ['tick', ['xxs', 'xs', 's', 'm', 'l'], [1, 2, 4, 8, 12]],
+    ['square', ['xxs', 'xs', 's', 'm', 'l'], [4, 6, 8, 12, 16]],
+    ['dot', ['xxs', 'xs', 's', 'm', 'l'], [4, 6, 8, 12, 16]],
+  ] as const)('grows a %s with its size', (shape, sizes, pixels) => {
+    expect(sizes.map((size) => markerSizePx(shape, size))).toEqual(pixels);
+  });
+
+  it('merges later when the markers are bigger', () => {
+    // 12px apart: clear of each other as 4px squares, not as 16px ones.
+    const markers = [marker('a', 'click', 1_000), marker('b', 'click', 1_120)];
+
+    expect(layoutMarkerLanes(markers, options)).toHaveLength(2);
+    expect(
+      layoutMarkerLanes(markers, { ...options, styles: { click: { size: 'l' } } })
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    ['xxs', 8],
+    ['xs', 12],
+    ['s', 16],
+    ['m', 20],
+    ['l', 24],
+  ] as const)('draws an icon %s at %ipx, 12px by default', (size, pixels) => {
+    const iconMarker = { ...marker('a', 'navigation', 1_000), icon: 'document' as const };
+    const [sized] = layoutMarkerLanes([iconMarker], {
+      ...options,
+      styles: { navigation: { size } },
+    });
+    const [byDefault] = layoutMarkerLanes([iconMarker], options);
+
+    expect([sized.sizePx, byDefault.sizePx]).toEqual([pixels, 12]);
+  });
+
+  it('reaches further for an icon, which has space around it', () => {
+    const iconMarker = { ...marker('a', 'navigation', 1_000), icon: 'document' as const };
+    const [icon] = layoutMarkerLanes([iconMarker], options);
+    const [square] = layoutMarkerLanes([marker('a', 'click', 1_000)], options);
+
+    expect([icon.extentPx, square.extentPx]).toEqual([16, 4]);
   });
 });

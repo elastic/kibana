@@ -6,17 +6,19 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useEuiTheme } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { useBoolean } from '@kbn/react-hooks';
 import { idleRangeAt } from '../model/idle_ranges';
 import type { IdleRange } from '../model/idle_ranges';
-import { layoutMarkers } from '../model/marker_layout';
+import { layoutLineSegments } from '../model/line_segments';
+import type { LineSegment } from '../model/line_segments';
+import { layoutMarkerLanes, splitsLine } from '../model/marker_layout';
 import type { MarkerBucket } from '../model/marker_layout';
 import { formatClock } from '../model/time_format';
 import { TIMELINE_LABEL, formatPositionText } from '../translations';
-import type { ReplayMarker } from '../types';
+import type { ReplayMarker, ReplayMarkerPlacement, ReplayMarkerStyles } from '../types';
 import { TimelineMarker, iconOf, markerOffsetOf } from './timeline_marker';
 import { getBarGutters, timelineStyles } from './timeline.styles';
 import { offsetForKey } from './timeline_keyboard';
@@ -30,10 +32,67 @@ export interface TimelineProps {
   /** Epoch milliseconds of the first event; markers are placed relative to it. */
   startTimestamp?: number;
   markers?: readonly ReplayMarker[];
+  /** How the markers of each kind look, and which divide the line into segments. */
+  markerStyles?: ReplayMarkerStyles;
   /** Stretches without user activity, painted on the line until the playhead passes them. */
   idleRanges?: readonly IdleRange[];
   onSeek: (offsetMs: number) => void;
 }
+
+/** Opacity of the segments the playhead has not reached. */
+const UNPLAYED_SEGMENT_OPACITY = 0.35;
+
+/**
+ * The segments of the line, each in its colour, as far as `visibleShare` of the line: the played
+ * part at full strength, or the loaded part faded behind it.
+ */
+const SegmentsLayer = ({
+  segments,
+  fallbackColor,
+  visibleShare,
+  faded = false,
+  'data-test-subj': dataTestSubj,
+}: {
+  segments: readonly LineSegment[];
+  fallbackColor: string;
+  visibleShare: number;
+  faded?: boolean;
+  'data-test-subj'?: string;
+}) => {
+  const styles = useMemoCss(timelineStyles);
+  return (
+    <div
+      css={styles.segments}
+      style={{
+        clipPath: `inset(0 ${(1 - visibleShare) * 100}% 0 0)`,
+        ...(faded ? { opacity: UNPLAYED_SEGMENT_OPACITY } : {}),
+      }}
+      data-test-subj={dataTestSubj}
+    >
+      {segments.map(({ id, startPx, endPx, color }) => (
+        <div
+          key={id}
+          css={styles.segment}
+          style={{ left: startPx, width: endPx - startPx, background: color ?? fallbackColor }}
+          data-segment-color={color}
+        />
+      ))}
+    </div>
+  );
+};
+
+/** Hands the bar the reach of its lanes, which it makes room for. */
+const laneStyle = (aboveReachPx?: number, belowReachPx?: number): CSSProperties => {
+  const variables: Record<string, string> = {};
+  if (aboveReachPx !== undefined) {
+    variables['--sessionReplayAboveReach'] = `${aboveReachPx}px`;
+  }
+  if (belowReachPx !== undefined) {
+    variables['--sessionReplayBelowReach'] = `${belowReachPx}px`;
+  }
+  // Intentional `CSSProperties` type assertion as the React style type does not list custom properties;
+  return variables as CSSProperties;
+};
 
 /** Inactive stretches narrower than this on screen are not painted; they would be invisible. */
 const MIN_IDLE_RANGE_WIDTH_PX = 1;
@@ -41,10 +100,11 @@ const MIN_IDLE_RANGE_WIDTH_PX = 1;
 /**
  * A thin seek bar that doubles as the timeline.
  *
- * Every marker is a thin tick behind the bar and never interrupts it. Events close together merge
- * into one slightly wider tick that takes the colour of the most important kind among them. A
- * marker that stands alone and carries an icon is drawn as that icon instead, in the colour of its
- * kind; an icon at the very start sits in the gutter beside the line.
+ * Markers sit below the bar by default, or above or behind it, as their kind's style says, and
+ * never interrupt it. Each is a small square, a dot or a tick; events close together merge into one
+ * larger marker that takes the colour of the most important kind among them. A marker that stands
+ * alone and carries an icon is drawn as that icon instead, in the colour of its kind; an icon at the
+ * very start sits in the gutter beside the line.
  * Pressing a marker seeks to it and dragging always moves the handle, whatever lies under the
  * pointer. The handle is solid at rest and hollow only while it is itself hovered or dragged.
  */
@@ -54,6 +114,7 @@ export const Timeline = ({
   loadedEndMs,
   startTimestamp,
   markers = [],
+  markerStyles,
   idleRanges = [],
   onSeek,
 }: TimelineProps) => {
@@ -70,14 +131,30 @@ export const Timeline = ({
   const loaded =
     loadedEndMs === undefined || safeDuration === 0 ? 1 : Math.min(loadedEndMs / safeDuration, 1);
 
-  const buckets =
+  const splittingMarkers = markers.filter(({ kind }) => splitsLine(markerStyles, kind));
+  const layoutOptions =
     startTimestamp === undefined
-      ? []
-      : layoutMarkers(markers, {
+      ? undefined
+      : {
           startTimestamp,
           endTimestamp: startTimestamp + safeDuration,
           widthPx: railWidth,
-        });
+          styles: markerStyles,
+        };
+  const buckets = layoutOptions ? layoutMarkerLanes(markers, layoutOptions) : [];
+  /** How far the markers of a lane reach from the centre of the line, or undefined where it is empty. */
+  const laneReachPx = (placement: ReplayMarkerPlacement): number | undefined => {
+    const lane = buckets.filter((bucket) => bucket.placement === placement);
+    return lane.length > 0
+      ? Math.max(...lane.map(({ offsetPx, extentPx }) => offsetPx + extentPx / 2))
+      : undefined;
+  };
+  const aboveReachPx = laneReachPx('above');
+  const belowReachPx = laneReachPx('below');
+  const { segments, breaks } = layoutOptions
+    ? layoutLineSegments(splittingMarkers, layoutOptions)
+    : { segments: [], breaks: [] };
+  const hasSegments = segments.length > 0;
 
   const paintedIdleRanges =
     safeDuration > 0 && railWidth > 0
@@ -139,7 +216,13 @@ export const Timeline = ({
       : `${bucket.positionPx}px`;
 
   return (
-    <div css={styles.wrapper} data-test-subj="sessionReplayTimeline">
+    <div
+      css={styles.wrapper}
+      style={laneStyle(aboveReachPx, belowReachPx)}
+      data-lane-above={aboveReachPx !== undefined}
+      data-lane-below={belowReachPx !== undefined}
+      data-test-subj="sessionReplayTimeline"
+    >
       <div
         ref={setSlider}
         css={styles.slider}
@@ -180,6 +263,14 @@ export const Timeline = ({
             ))}
           <div css={styles.line} data-part="line">
             <div css={styles.loaded} style={{ width: `${loaded * 100}%` }} />
+            {hasSegments && (
+              <SegmentsLayer
+                segments={segments}
+                fallbackColor={theme.euiTheme.colors.primary}
+                visibleShare={loaded}
+                faded
+              />
+            )}
             {paintedIdleRanges.map(({ startMs, endMs }) => (
               <div
                 key={startMs}
@@ -191,7 +282,24 @@ export const Timeline = ({
                 data-test-subj="sessionReplayIdleRange"
               />
             ))}
-            <div css={styles.progress} style={{ width: `${progress * 100}%` }} />
+            {hasSegments ? (
+              <SegmentsLayer
+                segments={segments}
+                fallbackColor={theme.euiTheme.colors.primary}
+                visibleShare={Math.min(progress, loaded)}
+                data-test-subj="sessionReplaySegments"
+              />
+            ) : (
+              <div css={styles.progress} style={{ width: `${progress * 100}%` }} />
+            )}
+            {breaks.map(({ id, positionPx, halfWidthPx }) => (
+              <div
+                key={id}
+                css={styles.lineBreak}
+                style={{ left: positionPx - halfWidthPx, width: halfWidthPx * 2 }}
+                data-test-subj="sessionReplaySegmentBreak"
+              />
+            ))}
           </div>
         </div>
       </div>
