@@ -172,7 +172,7 @@ describe('Timeline', () => {
         markers: [marker('checkout', 'navigation', 20_000)],
       });
 
-      const tick = screen.getByLabelText('Page at 0:20: checkout');
+      const tick = screen.getByLabelText('Page view at 0:20: checkout');
       fireEvent(tick, new MouseEvent('pointerdown', { bubbles: true, clientX: 5 }));
 
       expect(onSeek).toHaveBeenCalledWith(20_000);
@@ -207,7 +207,7 @@ describe('Timeline', () => {
 
       const details = await screen.findByTestId('sessionReplayMarkerDetails');
       expect(details).toHaveTextContent('/checkout?step=2');
-      expect(screen.getByText('Page at 0:20')).toBeInTheDocument();
+      expect(screen.getByText('Page view at 0:20')).toBeInTheDocument();
       restore();
     });
 

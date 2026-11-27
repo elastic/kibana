@@ -95,7 +95,7 @@ export const markerKindLabel = (kind: 'navigation' | 'error' | 'click'): string 
       });
     case 'navigation':
       return i18n.translate('xpack.sessionReplayPlayer.marker.navigation', {
-        defaultMessage: 'Page',
+        defaultMessage: 'Page view',
       });
     case 'click':
       return i18n.translate('xpack.sessionReplayPlayer.marker.click', {
