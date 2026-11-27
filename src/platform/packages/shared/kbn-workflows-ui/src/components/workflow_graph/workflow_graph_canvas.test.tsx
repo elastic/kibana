@@ -38,12 +38,14 @@ const EXPECTED_CENTER_X = 100;
 // When set, `useWorkflowLayout` returns this array instead of `mockNodes`, so a
 // test can hand the canvas a new `nodes` identity (a re-layout) on re-render.
 let mockLayoutNodesOverride: Array<Record<string, unknown>> | undefined;
+let mockLayoutError: string | undefined;
 
 jest.mock('./use_workflow_layout', () => ({
   useWorkflowLayout: () => ({
     nodes: mockLayoutNodesOverride ?? mockNodes,
     edges: [],
     transformed: { nodeRefs: {}, edges: [], nodes: [] },
+    layoutError: mockLayoutError,
   }),
 }));
 
@@ -575,7 +577,7 @@ describe('WorkflowGraphCanvas creation-state chrome', () => {
         workflow={emptyWorkflow}
         showZoomControls
         edit={edit}
-        emptyState={<div data-test-subj="customEmptyState">Create me</div>}
+        emptyState={<div data-test-subj="customEmptyState">{'Create me'}</div>}
       />
     );
 
@@ -614,7 +616,7 @@ describe('WorkflowGraphCanvas creation-state chrome', () => {
   });
 
   it('renders a custom emptyState when the workflow has no structure', () => {
-    const edit = {
+    const emptyStateEdit = {
       onInsert: jest.fn(),
       onEditStep: jest.fn(),
       onDeleteNode: jest.fn(),
@@ -623,8 +625,8 @@ describe('WorkflowGraphCanvas creation-state chrome', () => {
       <WorkflowGraphCanvasWithoutProvider
         {...baseProps}
         workflow={emptyWorkflow}
-        edit={edit}
-        emptyState={<div data-test-subj="customEmptyState">Create me</div>}
+        edit={emptyStateEdit}
+        emptyState={<div data-test-subj="customEmptyState">{'Create me'}</div>}
       />
     );
     expect(screen.getByTestId('customEmptyState')).toBeInTheDocument();
@@ -632,7 +634,7 @@ describe('WorkflowGraphCanvas creation-state chrome', () => {
   });
 
   it('hides the empty state while a pending insert draft is on the canvas', () => {
-    const edit = {
+    const emptyStateEdit = {
       onInsert: jest.fn(),
       onEditStep: jest.fn(),
       onDeleteNode: jest.fn(),
@@ -642,14 +644,9 @@ describe('WorkflowGraphCanvas creation-state chrome', () => {
       <WorkflowGraphCanvasWithoutProvider
         {...baseProps}
         workflow={emptyWorkflow}
-        edit={edit}
-        emptyState={<div data-test-subj="customEmptyState">Create me</div>}
-        pendingInsert={{
-          phase: 'configuring',
-          context: { mode: 'step' },
-          stepType: 'console',
-          label: 'console_step',
-        }}
+        edit={emptyStateEdit}
+        emptyState={<div data-test-subj="customEmptyState">{'Create me'}</div>}
+        pendingInsert={{ phase: 'choosing', context: { mode: 'step' } }}
       />
     );
     expect(screen.queryByTestId('customEmptyState')).not.toBeInTheDocument();
@@ -854,13 +851,11 @@ describe('WorkflowGraphCanvas node click routing', () => {
   it('selects a step once and reports its type', () => {
     const onStepSelect = jest.fn();
     const onNodeClick = jest.fn();
-    const onSettingsNodeSelect = jest.fn();
     render(
       <WorkflowGraphCanvasWithoutProvider
         {...baseProps}
         onStepSelect={onStepSelect}
         onNodeClick={onNodeClick}
-        onSettingsNodeSelect={onSettingsNodeSelect}
       />
     );
 
@@ -869,28 +864,6 @@ describe('WorkflowGraphCanvas node click routing', () => {
     expect(onStepSelect).toHaveBeenCalledTimes(1);
     expect(onStepSelect).toHaveBeenCalledWith('step1');
     expect(onNodeClick).toHaveBeenCalledWith('step1', 'http');
-    expect(onSettingsNodeSelect).not.toHaveBeenCalled();
-  });
-
-  it('routes a settings node click to onSettingsNodeSelect without selecting a step', () => {
-    const onStepSelect = jest.fn();
-    const onNodeClick = jest.fn();
-    const onSettingsNodeSelect = jest.fn();
-    render(
-      <WorkflowGraphCanvasWithoutProvider
-        {...baseProps}
-        onStepSelect={onStepSelect}
-        onNodeClick={onNodeClick}
-        onSettingsNodeSelect={onSettingsNodeSelect}
-      />
-    );
-
-    clickNode({ id: 'settings:outputs', type: 'settings', data: { kind: 'outputs' } });
-
-    expect(onSettingsNodeSelect).toHaveBeenCalledTimes(1);
-    expect(onSettingsNodeSelect).toHaveBeenCalledWith('outputs');
-    expect(onStepSelect).not.toHaveBeenCalled();
-    expect(onNodeClick).not.toHaveBeenCalled();
   });
 });
 
@@ -908,6 +881,24 @@ describe('WorkflowGraphCanvas render error boundary', () => {
     if (shouldThrow) throw new Error('boom');
     return <div data-test-subj="healthyToolbar" />;
   };
+
+  it('shows the error callout when the layout fails, instead of an empty canvas', () => {
+    mockLayoutError = 'cyclic compound graph';
+    render(<WorkflowGraphCanvasWithoutProvider {...baseProps} />);
+
+    expect(screen.getByTestId('workflowGraphLayoutErrorCallout')).toHaveTextContent(
+      'Workflow graph could not be displayed'
+    );
+    expect(screen.getByTestId('workflowGraphLayoutErrorCallout')).toHaveTextContent(
+      'cyclic compound graph'
+    );
+    mockLayoutError = undefined;
+  });
+
+  it('shows no layout error callout when the layout succeeds', () => {
+    render(<WorkflowGraphCanvasWithoutProvider {...baseProps} />);
+    expect(screen.queryByTestId('workflowGraphLayoutErrorCallout')).not.toBeInTheDocument();
+  });
 
   it('shows the error callout when a graph child throws and recovers once the workflow changes', () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});

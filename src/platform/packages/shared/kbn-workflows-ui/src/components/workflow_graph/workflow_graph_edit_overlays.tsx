@@ -16,16 +16,22 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import { ViewportPortal } from '@xyflow/react';
+import { useStore, ViewportPortal } from '@xyflow/react';
 import type { Edge, Node } from '@xyflow/react';
 import React, { useCallback, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { LayoutDirection } from '@kbn/workflows';
+import { buildMergeBusPath } from './compute_edge_path';
 import type { InsertionPoints } from './compute_insertion_points';
 import { computeWireInsertionControls } from './compute_wire_insertion_controls';
 import type { WorkflowGraphEditActions } from './workflow_graph_actions_context';
+import { MERGE_BUS_TRUNK } from './workflow_graph_geometry';
 import { toAnchorRect } from './workflow_graph_insert_control';
-import { WorkflowGraphWireSplitControl } from './workflow_graph_wire_split_control';
+import {
+  WIRE_HIT_VAR,
+  wireHitFlowPx,
+  WorkflowGraphWireSplitControl,
+} from './workflow_graph_wire_split_control';
 
 /** Gap between the trigger row and the ghost "add trigger" button. */
 const TRIGGER_GHOST_GAP = 12;
@@ -94,6 +100,14 @@ export function WorkflowGraphEditOverlays({
   // let a second canvas on the page pick up this canvas's marker.
   const terminalArrowId = useGeneratedHtmlId({ prefix: 'workflowGraphTerminalArrow' });
 
+  // One zoom read for every wire hover strip: they size themselves from a CSS variable, so a
+  // zoom change re-renders this component only, not the (memoised) controls.
+  const zoom = useStore((state) => state.transform[2]);
+  const wireHitStyle = {
+    display: 'contents',
+    [WIRE_HIT_VAR]: `${Math.round(wireHitFlowPx(zoom) * 100) / 100}px`,
+  } as React.CSSProperties;
+
   const triggerIds = useMemo(
     () => nodes.filter((n) => n.type === 'trigger').map((n) => n.id),
     [nodes]
@@ -155,11 +169,35 @@ export function WorkflowGraphEditOverlays({
             </marker>
           </defs>
           {terminalStubs.map((control) => {
-            // Stop the stroke just shy of the dashed + so the arrowhead meets its rim.
+            // Stop the stroke just shy of the + so the arrowhead meets its rim.
             const tipInset = 11;
             const isLr = control.direction === 'LR';
             const x2 = isLr ? control.segmentEnd.x - tipInset : control.segmentEnd.x;
             const y2 = isLr ? control.segmentEnd.y : control.segmentEnd.y - tipInset;
+            if (control.joinSources) {
+              // One + for several triggers: each drops to a shared bus and joins into one trunk, the shape the
+              // triggers have once a step follows them.
+              return (
+                <g key={control.id} data-test-subj="workflowGraphTriggerJoin">
+                  {control.joinSources.map((source) => (
+                    <path
+                      key={`${source.x},${source.y}`}
+                      d={
+                        buildMergeBusPath(
+                          { sourceX: source.x, sourceY: source.y, targetX: x2, targetY: y2 },
+                          isLr,
+                          MERGE_BUS_TRUNK
+                        ).path
+                      }
+                      fill="none"
+                      stroke={stubStroke}
+                      strokeWidth={1}
+                      markerEnd={`url(#${terminalArrowId})`}
+                    />
+                  ))}
+                </g>
+              );
+            }
             return (
               <line
                 key={control.id}
@@ -169,7 +207,6 @@ export function WorkflowGraphEditOverlays({
                 y2={y2}
                 stroke={stubStroke}
                 strokeWidth={1}
-                strokeDasharray="4 3"
                 markerEnd={`url(#${terminalArrowId})`}
               />
             );
@@ -177,9 +214,11 @@ export function WorkflowGraphEditOverlays({
         </svg>
       ) : null}
 
-      {wireControls.map((control) => (
-        <WorkflowGraphWireSplitControl key={control.id} control={control} edit={edit} />
-      ))}
+      <div data-test-subj="workflowGraphWireHitScope" style={wireHitStyle}>
+        {wireControls.map((control) => (
+          <WorkflowGraphWireSplitControl key={control.id} control={control} edit={edit} />
+        ))}
+      </div>
 
       {triggerBounds ? (
         <div
@@ -208,7 +247,7 @@ export function WorkflowGraphEditOverlays({
                   width: TRIGGER_GHOST_SIZE,
                   height: TRIGGER_GHOST_SIZE,
                   borderRadius: '50%',
-                  border: `${euiTheme.border.width.thin} dashed ${euiTheme.colors.borderBaseProminent}`,
+                  border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseProminent}`,
                   background: euiTheme.colors.backgroundBasePlain,
                   color: euiTheme.colors.textSubdued,
                   boxShadow: 'none',
@@ -219,13 +258,12 @@ export function WorkflowGraphEditOverlays({
                   cursor: 'pointer',
                   [euiCanAnimate]: {
                     transition:
-                      'background 150ms ease, color 150ms ease, border-color 150ms ease, border-style 150ms ease, box-shadow 150ms ease',
+                      'background 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease',
                   },
                   '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
                   '&:hover, &:focus-visible': {
                     background: euiTheme.colors.primary,
                     borderColor: euiTheme.colors.primary,
-                    borderStyle: 'solid',
                     color: euiTheme.colors.backgroundBasePlain,
                     boxShadow: `0 0 0 2px ${euiTheme.colors.backgroundBasePlain}`,
                   },

@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+// Do not import this module as a value from anywhere but `lazy_workflow_graph_canvas.tsx` (tests aside):
+// it is the single lazy boundary of the canvas chunk. See that file for why.
 import { EuiCallOut, euiCanAnimate, EuiText, transparentize, useEuiTheme } from '@elastic/eui';
 import {
   Background,
@@ -26,14 +28,10 @@ import type {
   WorkflowYaml,
 } from '@kbn/workflows';
 import '@xyflow/react/dist/style.css';
-import {
-  buildWorkflowSettingsNodes,
-  type WorkflowSettingsNodesInput,
-} from './build_settings_nodes';
 import { CanvasMinimap, CanvasZoomControls, chromeAppearCss } from './canvas_chrome';
 import { computeInsertionPoints } from './compute_insertion_points';
 import { ensureWorkflowGraphEuiIcons } from './ensure_eui_icons';
-import { GraphErrorBoundary } from './graph_error_boundary';
+import { GraphErrorBoundary, GraphErrorCallout } from './graph_error_boundary';
 import { getMinimapNodeColor } from './minimap_node_color';
 import type { PendingInsertVisual } from './pending_insert';
 import { getSectionPalette } from './section_palette';
@@ -52,7 +50,6 @@ import {
   type WorkflowGraphActions,
   WorkflowGraphActionsContext,
   type WorkflowGraphEditActions,
-  type WorkflowSettingsNodeKind,
 } from './workflow_graph_actions_context';
 import { WorkflowGraphBypassLaneNode } from './workflow_graph_bypass_lane_node';
 import { WorkflowGraphEdge } from './workflow_graph_edge';
@@ -65,14 +62,10 @@ import { WorkflowGraphNode } from './workflow_graph_node';
 import { WorkflowGraphPendingNode } from './workflow_graph_pending_node';
 import { WorkflowGraphSectionGroupNode } from './workflow_graph_section_group_node';
 import { WorkflowGraphSectionMarqueeOverlay } from './workflow_graph_section_marquee_overlay';
-import { WorkflowGraphSettingsGroupNode } from './workflow_graph_settings_group_node';
-import { WorkflowGraphSettingsNode } from './workflow_graph_settings_node';
 
 const NODE_TYPES: NodeTypes = {
   step: WorkflowGraphNode,
   trigger: WorkflowGraphNode,
-  settings: WorkflowGraphSettingsNode,
-  settingsGroup: WorkflowGraphSettingsGroupNode,
   foreachGroup: WorkflowGraphForeachGroupNode,
   sectionGroup: WorkflowGraphSectionGroupNode,
   bypassLane: WorkflowGraphBypassLaneNode,
@@ -184,7 +177,7 @@ export interface WorkflowGraphCanvasProps {
   readonly nodeConfigWarnings?: ReadonlyMap<string, NodeConfigWarningReason>;
   /** Node id to briefly highlight (just inserted); cleared by the caller. */
   readonly flashNodeId?: string;
-  /** Ephemeral insert placeholder (empty while choosing, filled while configuring). */
+  /** Ephemeral placeholder card shown while the Actions menu is open. */
   readonly pendingInsert?: PendingInsertVisual;
   /** Hide empty-state / trigger overlay insert controls (config panel is open). */
   readonly suppressInsertionControls?: boolean;
@@ -193,13 +186,6 @@ export interface WorkflowGraphCanvasProps {
    * in edit mode. When omitted, the default "Add trigger" card is shown.
    */
   readonly emptyState?: React.ReactNode;
-  /**
-   * When set, injects info / constants / outputs settings nodes one rank above
-   * the triggers (same footprint and spacing as step/trigger nodes).
-   */
-  readonly settingsNodes?: WorkflowSettingsNodesInput;
-  /** Opens / closes the settings panel when a settings node is activated. */
-  readonly onSettingsNodeSelect?: (kind: WorkflowSettingsNodeKind | undefined) => void;
 }
 
 function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
@@ -243,8 +229,6 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     pendingInsert,
     suppressInsertionControls,
     emptyState,
-    settingsNodes,
-    onSettingsNodeSelect,
   } = props;
 
   const defaultEdgeOptions = useMemo(
@@ -261,9 +245,10 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
   const backgroundDotColor = transparentize(euiTheme.colors.borderBaseProminent, 0.4);
 
   const {
-    nodes: layoutNodes,
+    nodes,
     edges: layoutEdges,
     transformed: graphTransform,
+    layoutError,
   } = useWorkflowLayout({
     workflow,
     transformed,
@@ -272,12 +257,6 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     onPerfMark,
     onLayoutFailed,
   });
-
-  const nodes = useMemo(() => {
-    if (!settingsNodes) return layoutNodes;
-    const settingsRfNodes = buildWorkflowSettingsNodes(layoutNodes, direction, settingsNodes);
-    return settingsRfNodes.length > 0 ? [...settingsRfNodes, ...layoutNodes] : layoutNodes;
-  }, [layoutNodes, direction, settingsNodes]);
 
   // Node-anchored connection-point targets (edit mode mounts ports from these).
   const insertionPoints = useMemo(
@@ -301,18 +280,9 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
       renderStepIcon,
       onStepSelect,
       onToggleSection,
-      onSettingsNodeSelect,
       edit,
     }),
-    [
-      onStepRun,
-      canRunSteps,
-      renderStepIcon,
-      onStepSelect,
-      onToggleSection,
-      onSettingsNodeSelect,
-      edit,
-    ]
+    [onStepRun, canRunSteps, renderStepIcon, onStepSelect, onToggleSection, edit]
   );
 
   // First-paint mark: time from component mount, not from navigation start.
@@ -332,12 +302,15 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     insertionPoints,
     isEditMode: edit !== undefined,
     selectedStepId,
-    selectedSettingsKind: settingsNodes?.selectedKind,
     nodeConfigWarnings,
     pendingInsert,
   });
 
-  const { nodes: animatedNodes, edges: animatedEdges } = useInsertLayoutAnimation({
+  const {
+    nodes: animatedNodes,
+    edges: animatedEdges,
+    isSliding,
+  } = useInsertLayoutAnimation({
     nodes: nodesWithEditData,
     edges: layoutEdges,
     flashNodeId,
@@ -350,24 +323,16 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
       _evt: React.MouseEvent,
       node: { id: string; type?: string; data: Record<string, unknown> }
     ) => {
-      if (node.type === 'settings') {
-        const kind = node.data?.kind;
-        if (kind === 'info' || kind === 'constants' || kind === 'outputs') {
-          onSettingsNodeSelect?.(kind);
-        }
-        return;
-      }
       const stepType = typeof node.data?.stepType === 'string' ? node.data.stepType : '';
       onStepSelect(node.id);
       onNodeClick?.(node.id, stepType);
     },
-    [onStepSelect, onNodeClick, onSettingsNodeSelect]
+    [onStepSelect, onNodeClick]
   );
 
   const handlePaneClick = useCallback(() => {
     if (selectedStepId) onStepSelect(undefined);
-    if (settingsNodes?.selectedKind) onSettingsNodeSelect?.(undefined);
-  }, [selectedStepId, onStepSelect, settingsNodes?.selectedKind, onSettingsNodeSelect]);
+  }, [selectedStepId, onStepSelect]);
 
   const handleMoveEnd = useCallback(
     (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => onViewportChange?.(viewport),
@@ -377,9 +342,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
   const hasWorkflowStructure =
     (workflow?.triggers?.length ?? 0) > 0 || (workflow?.steps?.length ?? 0) > 0;
 
-  const panelFocusNodeId =
-    selectedStepId ??
-    (settingsNodes?.selectedKind ? `settings:${settingsNodes.selectedKind}` : undefined);
+  const panelFocusNodeId = selectedStepId;
   const { wrapperRef, handleInit, handleResetView, handleFitView } = useCanvasViewport({
     nodes,
     direction,
@@ -513,6 +476,20 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
             />
           </div>
         )}
+        {layoutError && (
+          <div
+            data-test-subj="workflowGraphLayoutErrorCallout"
+            css={{
+              position: 'absolute',
+              top: euiTheme.size.s,
+              left: euiTheme.size.s,
+              right: euiTheme.size.s,
+              zIndex: euiTheme.levels.header,
+            }}
+          >
+            <GraphErrorCallout message={layoutError} />
+          </div>
+        )}
         <div
           css={{
             width: '100%',
@@ -577,7 +554,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
                   </div>
                 </Panel>
               )}
-              {!isEmptyWorkflow && edit && !suppressInsertionControls && (
+              {!isEmptyWorkflow && edit && !suppressInsertionControls && !isSliding && (
                 <WorkflowGraphEditOverlays
                   nodes={animatedNodes}
                   edges={animatedEdges}

@@ -7,13 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import {
-  type Node,
-  type ReactFlowInstance,
-  useNodesInitialized,
-  useStore,
-  type Viewport,
-} from '@xyflow/react';
+import { type Node, type ReactFlowInstance, useStore, type Viewport } from '@xyflow/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { LayoutDirection } from '@kbn/workflows';
 import {
@@ -79,30 +73,40 @@ export const useCanvasViewport = ({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const flowInstanceRef = useRef<ReactFlowInstance | null>(null);
 
-  // Keep the selected node visible beside a floating config panel (right inset).
+  // Centre the viewport so the selected node sits in the unobstructed region left of the floating
+  // config panel (right inset), keeping the current zoom. Returns false when there is nothing to
+  // focus yet. A node inside a group has a `position` relative to its group, so the centre comes
+  // from where React Flow actually placed the node on the canvas.
+  const focusNodeBesidePanel = useCallback(
+    (instance: ReactFlowInstance, duration: number): boolean => {
+      if (!panelFocusNodeId || !selectedNodePanelInset || selectedNodePanelInset <= 0) return false;
+      const node = instance.getInternalNode(panelFocusNodeId);
+      if (!node) return false;
+      const zoom = instance.getZoom();
+      const w = node.measured?.width ?? node.width ?? 200;
+      const h = node.measured?.height ?? node.height ?? 80;
+      const { x, y } = node.internals.positionAbsolute;
+      // Shift the viewport center so the node sits in the unobstructed left region.
+      const panelFlowOffset = selectedNodePanelInset / (2 * zoom);
+      instance.setCenter(x + w / 2 + panelFlowOffset, y + h / 2, { zoom, duration });
+      return true;
+    },
+    [panelFocusNodeId, selectedNodePanelInset]
+  );
+
   useEffect(() => {
-    if (!panelFocusNodeId || !selectedNodePanelInset || selectedNodePanelInset <= 0) return;
     const instance = flowInstanceRef.current;
-    if (!instance) return;
-    const node = instance.getNode(panelFocusNodeId);
-    if (!node) return;
-    const zoom = instance.getZoom();
-    const w = node.measured?.width ?? node.width ?? 200;
-    const h = node.measured?.height ?? node.height ?? 80;
-    const centerX = node.position.x + w / 2;
-    const centerY = node.position.y + h / 2;
-    // Shift the viewport center so the node sits in the unobstructed left region.
-    const panelFlowOffset = selectedNodePanelInset / (2 * zoom);
-    instance.setCenter(centerX + panelFlowOffset, centerY, { zoom, duration: 220 });
-  }, [panelFocusNodeId, selectedNodePanelInset]);
+    if (instance) focusNodeBesidePanel(instance, 220);
+  }, [focusNodeBesidePanel]);
 
   // React Flow's `setCenter` derives the viewport from the store's container
   // `width`/`height`, which are 0 until its ResizeObserver measures the canvas
   // (usually *after* `onInit` fires). Subscribe to those measured dimensions so
-  // the initial centering can wait until they are known.
+  // the initial centering can wait until they are known. (Not `useNodesInitialized`: in this
+  // canvas it stays false after load and only flips on a later node update, e.g. the first node
+  // click, so gating on it fired the centering then, over the zoom and position the user chose.)
   const measuredWidth = useStore((s) => s.width);
   const measuredHeight = useStore((s) => s.height);
-  const nodesInitialized = useNodesInitialized();
   const hasCenteredInitialViewRef = useRef(false);
   const readySignalledRef = useRef(false);
   const signalReady = useCallback(() => {
@@ -300,20 +304,21 @@ export const useCanvasViewport = ({
     if (!instance || nodes.length === 0) {
       return;
     }
-    if (measuredWidth <= 0 || measuredHeight <= 0 || !nodesInitialized) {
+    if (measuredWidth <= 0 || measuredHeight <= 0) {
       return;
     }
 
     hasCenteredInitialViewRef.current = true;
     hadWorkflowStructureRef.current = hasWorkflowStructure;
-    applyHomeViewport(instance, 0);
+    // A page opened on a step (`?stepId=`) shows that step beside its panel, not the home frame.
+    if (!focusNodeBesidePanel(instance, 0)) applyHomeViewport(instance, 0);
     signalReady();
   }, [
     instanceReady,
     measuredWidth,
     measuredHeight,
-    nodesInitialized,
     nodes.length,
+    focusNodeBesidePanel,
     applyHomeViewport,
     signalReady,
     hasWorkflowStructure,

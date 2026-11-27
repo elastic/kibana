@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Edge, Node } from '@xyflow/react';
-import type { EdgeBranchType, LayoutDirection } from '@kbn/workflows';
+import type { Node } from '@xyflow/react';
+import type { LayoutDirection } from '@kbn/workflows';
 import type { InsertionPoints, NodePortTargets } from './compute_insertion_points';
 import { edgeLabelCrossSpan } from './edge_label_metrics';
 import { stepSupportsErrorHandling } from './step_supports_error_handling';
@@ -26,7 +26,7 @@ import {
   WIRE_CONTROL_SIZE,
 } from './workflow_graph_geometry';
 import type { GraphPoint } from './workflow_graph_geometry';
-import { nodeStepType } from './workflow_node_data';
+import { nodeStepType, type WorkflowEdge } from './workflow_node_data';
 
 // The wire control size is part of the overlay's public surface (the + button renders at it).
 export { WIRE_CONTROL_SIZE } from './workflow_graph_geometry';
@@ -49,9 +49,16 @@ export interface WireInsertionControl {
   readonly kind: WireControlKind;
   /** Control centre in flow-space — see `kind` for how it's placed. */
   readonly centre: WireSegmentPoint;
-  /** Segment start (source exit) — for stub wire rendering on terminals. */
+  /**
+   * Start of the wire segment this control owns: the hover strip and, on terminals, the drawn
+   * stub start. Source exit, or the branch chip's far edge for a fork head.
+   */
   readonly segmentStart: WireSegmentPoint;
-  /** Segment end (target entry or terminal stub tip). */
+  /**
+   * End of the owned wire segment: target entry, the merge bus for a branch tail, the branch
+   * head entry for a fork head, or the stub tip for a terminal. `centre` (where the + sits) can
+   * be anywhere along it.
+   */
   readonly segmentEnd: WireSegmentPoint;
   /** Fully-resolved insertion context — passed directly to `edit.onInsert`. */
   readonly insertContext: WorkflowGraphInsertionContext;
@@ -63,6 +70,12 @@ export interface WireInsertionControl {
   readonly fallbackStepName?: string;
   /** Layout axis. */
   readonly direction: LayoutDirection;
+  /**
+   * Exit points of the nodes this terminal stands for, when it is one + for several of them: the
+   * triggers of a workflow with no step yet. Each is drawn joining into the + (see the overlay);
+   * `segmentStart` is then not a stub start.
+   */
+  readonly joinSources?: readonly WireSegmentPoint[];
 }
 
 /** Midpoint of a segment — the rule every control position must use. */
@@ -77,6 +90,29 @@ const terminalTip = (exit: WireSegmentPoint, direction: LayoutDirection): WireSe
   direction === 'LR'
     ? { x: exit.x + TERMINAL_STUB_PX, y: exit.y }
     : { x: exit.x, y: exit.y + TERMINAL_STUB_PX };
+
+/**
+ * Placement of the + on the wire that leaves a branch's last node (`start`) and runs into a
+ * merge bus drawn MERGE_BUS_TRUNK before the join entry (`end`): the + sits on the drop from
+ * `start`, and the owned segment ends at the bus.
+ *
+ * The stub length is clamped so the + stays above the bus. When the branch is short (rank gap
+ * = WORKFLOW_RANK_SEP = 70, bus at exit+50) the full TERMINAL_STUB_PX (75) would push the button
+ * past the bus, so use half the exit→bus distance instead, which keeps the button centred in
+ * the clear space above the bus. Long tails keep the full stub.
+ */
+const branchTailPlacement = (
+  start: WireSegmentPoint,
+  end: WireSegmentPoint,
+  direction: LayoutDirection
+): { readonly centre: WireSegmentPoint; readonly segmentEnd: WireSegmentPoint } => {
+  const startMain = direction === 'LR' ? start.x : start.y;
+  const busMain = (direction === 'LR' ? end.x : end.y) - MERGE_BUS_TRUNK;
+  const stub = Math.min(TERMINAL_STUB_PX, (busMain - startMain) / 2);
+  return direction === 'LR'
+    ? { centre: { x: start.x + stub, y: start.y }, segmentEnd: { x: busMain, y: start.y } }
+    : { centre: { x: start.x, y: start.y + stub }, segmentEnd: { x: start.x, y: busMain } };
+};
 
 const resolveInsertContext = (
   ports: NodePortTargets,
@@ -103,18 +139,26 @@ const resolveInsertContext = (
   return { mode: 'after', stepName: ports.step.stepName };
 };
 
-const isFailureEdge = (edge: Edge): boolean => {
-  const data = edge.data as { isFailure?: boolean } | undefined;
-  return data?.isFailure === true;
+const isFailureEdge = (edge: WorkflowEdge): boolean => edge.data?.isFailure === true;
+
+const isMergeEdge = (edge: WorkflowEdge): boolean => edge.data?.isMerge === true;
+
+/**
+ * Logical branch key (as keyed by `computeInsertionPoints`) of the port an edge leaves from, or
+ * `undefined` when a switch edge carries neither `default` nor a case index to resolve it by.
+ */
+const resolveHandleKey = (edge: WorkflowEdge): string | undefined => {
+  const { branchType, branchIndex, label } = edge.data ?? {};
+  if (branchType === 'switch') {
+    if (label === 'default') return 'default';
+    return typeof branchIndex === 'number' ? `case:${branchIndex}` : undefined;
+  }
+  if (typeof branchIndex === 'number') return `branch:${branchIndex}`;
+  return edge.sourceHandle ?? 'step';
 };
 
-const isMergeEdge = (edge: Edge): boolean => {
-  const data = edge.data as { isMerge?: boolean } | undefined;
-  return data?.isMerge === true;
-};
-
-const isForkEdge = (edge: Edge): boolean => {
-  const data = edge.data as { branchType?: EdgeBranchType; branchIndex?: number } | undefined;
+const isForkEdge = (edge: WorkflowEdge): boolean => {
+  const data = edge.data;
   const branchType = data?.branchType;
   return (
     branchType === 'switch' ||
@@ -147,7 +191,7 @@ const fallbackStepNameFor = (
  */
 export function computeWireInsertionControls(args: {
   readonly nodes: readonly Node[];
-  readonly edges: readonly Edge[];
+  readonly edges: readonly WorkflowEdge[];
   readonly insertionPoints: InsertionPoints;
   readonly direction: LayoutDirection;
   /** Fork-node-id → join-node-id map from the transform. When provided, join-source
@@ -194,7 +238,7 @@ export function computeWireInsertionControls(args: {
     { busPos: number; entry: WireSegmentPoint; insertContext: WorkflowGraphInsertionContext }
   >();
 
-  const emitEdgeControls = (edge: Edge): void => {
+  const emitEdgeControls = (edge: WorkflowEdge): void => {
     if (isFailureEdge(edge)) return;
 
     // Join-node sources: the edge join → next-step uses the fork node's "after" context.
@@ -214,16 +258,32 @@ export function computeWireInsertionControls(args: {
           const tgtBounds = absoluteNodeBounds(tgtNode, byId);
           const s = nodeExitPoint(srcBounds, direction);
           const e = nodeEntryPoint(tgtBounds, direction);
-          controls.push({
-            id: `wire:${edge.id}`,
-            kind: 'wire',
-            centre: segmentMidpoint(s, e),
-            segmentStart: s,
-            segmentEnd: e,
-            insertContext: ctx,
-            fallbackStepName: fallbackStepNameFor(forkPorts ?? {}, srcNode),
-            direction,
-          });
+          if (isMergeEdge(edge)) {
+            // The block ends an outer branch: this edge is drawn as a merge bus into the outer
+            // join, so the + sits on the drop from this join's exit, like a step's branch tail.
+            const { centre, segmentEnd } = branchTailPlacement(s, e, direction);
+            controls.push({
+              id: `terminal:branch-tail:${edge.id}`,
+              kind: 'wire',
+              centre,
+              segmentStart: s,
+              segmentEnd,
+              insertContext: ctx,
+              fallbackStepName: fallbackStepNameFor(forkPorts ?? {}, srcNode),
+              direction,
+            });
+          } else {
+            controls.push({
+              id: `wire:${edge.id}`,
+              kind: 'wire',
+              centre: segmentMidpoint(s, e),
+              segmentStart: s,
+              segmentEnd: e,
+              insertContext: ctx,
+              fallbackStepName: fallbackStepNameFor(forkPorts ?? {}, srcNode),
+              direction,
+            });
+          }
         }
       }
     } else {
@@ -233,28 +293,10 @@ export function computeWireInsertionControls(args: {
       // to the case/branch key (nodes don't mount a named handle per case/branch).
       // Derive the logical branch key from edge data so insertionPoints can be
       // looked up correctly, independently of the rendered handle.
-      const edgeData = edge.data as
-        | { branchType?: EdgeBranchType; branchIndex?: number; label?: string }
-        | undefined;
-      // `merge` step body edges have no branchType (they are plain sequential in
-      // the transform), but the merge node has a `steps` branch port (keyed 'then').
-      // Map the handle to 'then' so the body edge is recorded as wired for that
-      // branch, preventing a spurious branch-tail terminal on top of the body card.
-      const isMergeBodyEdge =
-        !edgeData?.branchType &&
-        edgeData?.branchIndex === undefined &&
-        nodeStepType(byId.get(edge.source)) === 'merge';
-      const handleKey = isMergeBodyEdge
-        ? 'then'
-        : edgeData?.branchType === 'switch'
-        ? edgeData.label === 'default'
-          ? 'default'
-          : typeof edgeData?.branchIndex === 'number'
-          ? `case:${edgeData.branchIndex}`
-          : `case:${edgeData.label}`
-        : typeof edgeData?.branchIndex === 'number'
-        ? `branch:${edgeData.branchIndex}`
-        : edge.sourceHandle ?? 'step';
+      const edgeData = edge.data;
+      const handleKey = resolveHandleKey(edge);
+      // A switch edge with no case index and no `default` label cannot be matched to a port.
+      if (handleKey === undefined) return;
 
       const insertContext = resolveInsertContext(ports, handleKey);
       if (!insertContext) return;
@@ -299,6 +341,21 @@ export function computeWireInsertionControls(args: {
         // Use position:'start' so clicking this "+" prepends to the branch.
         const headContext: WorkflowGraphInsertionContext =
           insertContext.mode === 'branch' ? { ...insertContext, position: 'start' } : insertContext;
+        // An empty branch is drawn as a bypass lane that rejoins at the merge bus: the lane has no
+        // ports of its own, so this head control owns the whole wire down to that bus.
+        const rejoin =
+          targetNode.type === 'bypassLane'
+            ? edges.find((e) => e.source === edge.target && isMergeEdge(e))
+            : undefined;
+        const joinNode = rejoin ? byId.get(rejoin.target) : undefined;
+        const joinEntry = joinNode
+          ? nodeEntryPoint(absoluteNodeBounds(joinNode, byId), direction)
+          : undefined;
+        const stripEnd: WireSegmentPoint = joinEntry
+          ? direction === 'LR'
+            ? { x: joinEntry.x - MERGE_BUS_TRUNK, y: end.y }
+            : { x: end.x, y: joinEntry.y - MERGE_BUS_TRUNK }
+          : end;
         // Arrow stub starts at the chip's far edge (incl 1px border), not its centre,
         // so the dashed line doesn't overlap the chip label.
         const stubStart =
@@ -310,7 +367,8 @@ export function computeWireInsertionControls(args: {
           kind: 'wire',
           centre: plusPos,
           segmentStart: stubStart,
-          segmentEnd: plusPos,
+          // The strip owns the whole wire down to the branch head (or the bus), not just the stub.
+          segmentEnd: stripEnd,
           insertContext: headContext,
           fallbackStepName: fallbackStepNameFor(ports, sourceNode),
           direction,
@@ -332,27 +390,14 @@ export function computeWireInsertionControls(args: {
           // bypass nodes have no insertion ports so they're filtered out naturally.
           // It connects a real step to the real rejoin, so it's mid-wire
           // (hover-only), not a dangling terminal — kind: 'wire'. Context: `after <leaf step>`.
-          //
-          // The stub length is clamped so the + button stays above the merge bus.
-          // The bus is drawn MERGE_BUS_TRUNK before the join entry. When the branch is
-          // short (rank gap = WORKFLOW_RANK_SEP = 70, bus at exit+50), the full
-          // TERMINAL_STUB_PX (75) would push the button past the bus. Use half the
-          // exit→bus distance instead, which keeps the button centred in the clear
-          // space above the bus. Long tails keep the full stub.
-          const startMain = direction === 'LR' ? start.x : start.y;
-          const endMain = direction === 'LR' ? end.x : end.y;
-          const busMain = endMain - MERGE_BUS_TRUNK;
-          const stub = Math.min(TERMINAL_STUB_PX, (busMain - startMain) / 2);
-          const tip =
-            direction === 'LR'
-              ? { x: start.x + stub, y: start.y }
-              : { x: start.x, y: start.y + stub };
+          // The strip owns the whole wire down to the merge bus, not just the stub to the +.
+          const { centre, segmentEnd } = branchTailPlacement(start, end, direction);
           controls.push({
             id: `terminal:branch-tail:${edge.id}`,
             kind: 'wire',
-            centre: tip,
+            centre,
             segmentStart: start,
-            segmentEnd: tip,
+            segmentEnd,
             insertContext,
             fallbackStepName: fallbackStepNameFor(ports, sourceNode),
             direction,
@@ -378,14 +423,19 @@ export function computeWireInsertionControls(args: {
   for (const edge of edges) emitEdgeControls(edge);
 
   // Emit single wire controls for trigger fan-in targets (one per multi-trigger fan-in).
-  // Positioned on the trunk segment from the bus (bottom of triggers) to the first step.
+  // The strip owns the span from the lowest trigger exit to the first step; the + sits on the bus
+  // junction, where the shared bus (drawn MERGE_BUS_TRUNK before the entry) meets the trunk.
   for (const [targetId, { busPos, entry, insertContext }] of triggerFanInBus) {
     const busPoint: WireSegmentPoint =
       direction === 'LR' ? { x: busPos, y: entry.y } : { x: entry.x, y: busPos };
+    const junction: WireSegmentPoint =
+      direction === 'LR'
+        ? { x: entry.x - MERGE_BUS_TRUNK, y: entry.y }
+        : { x: entry.x, y: entry.y - MERGE_BUS_TRUNK };
     controls.push({
       id: `wire:trigger-fanin:${targetId}`,
       kind: 'wire',
-      centre: segmentMidpoint(busPoint, entry),
+      centre: junction,
       segmentStart: busPoint,
       segmentEnd: entry,
       insertContext,
@@ -409,10 +459,49 @@ export function computeWireInsertionControls(args: {
     forkBranchFloor.set(edge.source, Math.max(current, tgtFloor));
   }
 
+  // Triggers of a workflow with no step yet: with no step to merge into there is no merge edge, so each
+  // would get a stub and + of its own. Two or more share one + below all of them, joined as they are
+  // once a step exists.
+  const joinedTriggerIds = new Set<string>();
+  const joinTriggers = [...insertionPoints.byNodeId].flatMap(([nodeId, ports]) => {
+    const node = byId.get(nodeId);
+    const isOpenTrigger =
+      node?.type === 'trigger' &&
+      ports.step !== undefined &&
+      ports.step.stepName === undefined &&
+      !wiredExits.has(`${nodeId}:step`);
+    return isOpenTrigger
+      ? [{ nodeId, exit: nodeExitPoint(absoluteNodeBounds(node, byId), direction) }]
+      : [];
+  });
+  if (joinTriggers.length >= 2) {
+    const exits = joinTriggers.map(({ exit }) => exit);
+    const isLR = direction === 'LR';
+    const cross = exits.map((exit) => (isLR ? exit.y : exit.x));
+    const main = Math.max(...exits.map((exit) => (isLR ? exit.x : exit.y)));
+    const crossCentre = (Math.min(...cross) + Math.max(...cross)) / 2;
+    const tip = isLR
+      ? { x: main + TERMINAL_STUB_PX, y: crossCentre }
+      : { x: crossCentre, y: main + TERMINAL_STUB_PX };
+    controls.push({
+      id: 'terminal:trigger-join',
+      kind: 'terminal',
+      centre: tip,
+      segmentStart: isLR ? { x: main, y: crossCentre } : { x: crossCentre, y: main },
+      segmentEnd: tip,
+      // The same context each trigger's own + has: the first step goes after the triggers.
+      insertContext: { mode: 'prepend-step' },
+      direction,
+      joinSources: exits,
+    });
+    joinTriggers.forEach(({ nodeId }) => joinedTriggerIds.add(nodeId));
+  }
+
   // Terminals: step / branch exits that have no outgoing non-failure wire.
   const terminalSources = [...insertionPoints.byNodeId].flatMap(([nodeId, ports]) => {
     const sourceNode = byId.get(nodeId);
-    return sourceNode ? [{ nodeId, ports, sourceNode }] : [];
+    // A joined trigger's + is the shared one above.
+    return sourceNode && !joinedTriggerIds.has(nodeId) ? [{ nodeId, ports, sourceNode }] : [];
   });
   for (const { nodeId, ports, sourceNode } of terminalSources) {
     const sourceBounds = absoluteNodeBounds(sourceNode, byId);
