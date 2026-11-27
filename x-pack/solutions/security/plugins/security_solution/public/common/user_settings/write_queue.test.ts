@@ -14,6 +14,9 @@ const httpError = (status: number) =>
 
 const readOutbox = () => JSON.parse(window.sessionStorage.getItem(OUTBOX_STORAGE_KEY) ?? '{}');
 
+const seedOutbox = (outbox: Record<string, unknown>) =>
+  window.sessionStorage.setItem(OUTBOX_STORAGE_KEY, JSON.stringify(outbox));
+
 describe('UserSettingsWriteQueue', () => {
   let set: jest.Mock;
 
@@ -102,6 +105,30 @@ describe('UserSettingsWriteQueue', () => {
     expect(readOutbox()).toEqual({});
   });
 
+  describe('onSaved', () => {
+    it('runs once the server confirmed the value', async () => {
+      const onSaved = jest.fn();
+      const queue = new UserSettingsWriteQueue({ set });
+
+      queue.enqueue('a', 1, onSaved);
+      expect(onSaved).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not run when the write is dropped', async () => {
+      set.mockRejectedValue(httpError(503));
+      const onSaved = jest.fn();
+      const queue = new UserSettingsWriteQueue({ set });
+
+      queue.enqueue('a', 1, onSaved);
+      await jest.advanceTimersByTimeAsync(120000);
+
+      expect(onSaved).not.toHaveBeenCalled();
+    });
+  });
+
   describe('outbox', () => {
     it('stores a value synchronously and removes it once the server confirms it', async () => {
       const queue = new UserSettingsWriteQueue({ set });
@@ -124,7 +151,8 @@ describe('UserSettingsWriteQueue', () => {
     });
 
     it('lets a new queue (a reloaded page) read and write what the old page left unsaved', async () => {
-      new UserSettingsWriteQueue({ set }).enqueue('a', 'unsaved');
+      // what the old page left behind when it stopped before its write went out
+      seedOutbox({ a: { value: 'unsaved', context: '', at: Date.now() } });
 
       const reloaded = new UserSettingsWriteQueue({ set });
       reloaded.replayOutbox();
@@ -149,16 +177,44 @@ describe('UserSettingsWriteQueue', () => {
     });
 
     it('does not override a value enqueued before the replay', () => {
-      window.sessionStorage.setItem(
-        OUTBOX_STORAGE_KEY,
-        JSON.stringify({ a: { value: 'old', at: Date.now() } })
-      );
       const queue = new UserSettingsWriteQueue({ set });
 
       queue.enqueue('a', 'newer');
+      // a stale entry appears after the newer value was enqueued
+      seedOutbox({ a: { value: 'old', context: '', at: Date.now() } });
       queue.replayOutbox();
 
       expect(queue.getPending('a')).toBe('newer');
+    });
+
+    it('does not replay an entry written in another space', () => {
+      seedOutbox({ a: { value: 1, context: '/s/space-a', at: Date.now() } });
+      const queue = new UserSettingsWriteQueue({ set }, '/s/space-b');
+
+      queue.replayOutbox();
+
+      expect(queue.getPending('a')).toBeUndefined();
+      // left for the page that wrote it
+      expect(readOutbox().a.value).toBe(1);
+    });
+
+    it('does not replay over a server value that changed since', () => {
+      seedOutbox({ a: { value: 'mine', base: 'old', context: '', at: Date.now() } });
+      const queue = new UserSettingsWriteQueue({ set, peek: () => 'changed elsewhere' });
+
+      queue.replayOutbox();
+
+      expect(queue.getPending('a')).toBeUndefined();
+      expect(readOutbox()).toEqual({});
+    });
+
+    it('replays when the server still holds the value the change was based on', () => {
+      seedOutbox({ a: { value: 'mine', base: 'old', context: '', at: Date.now() } });
+      const queue = new UserSettingsWriteQueue({ set, peek: () => 'old' });
+
+      queue.replayOutbox();
+
+      expect(queue.getPending('a')).toBe('mine');
     });
 
     it('still works when sessionStorage is unavailable', async () => {

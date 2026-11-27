@@ -7,6 +7,7 @@
 
 import { Subject } from 'rxjs';
 import type { Observable } from 'rxjs';
+import { isEqual } from 'lodash';
 
 /**
  * POC write queue in front of Core User Storage.
@@ -23,7 +24,9 @@ import type { Observable } from 'rxjs';
  * non-retryable error, the write is dropped silently and reads fall back to the last saved value.
  *
  * Outbox: every enqueued value is also written synchronously to `sessionStorage` until the server
- * confirms it. The server only sees a write about a second after the change, so a reload in that
+ * confirms it. Each entry records the space it was written in and the server value it replaced, so a
+ * new page only replays it in the same space and only when the server still holds that older value
+ * (a newer change from another browser is never overwritten). The server only sees a write about a second after the change, so a reload in that
  * window would otherwise render the old preloaded value. A new page replays the outbox (see
  * `replayOutbox`), so reads see the unsaved value immediately and the write is retried. Entries
  * expire quickly and `sessionStorage` is per tab, which limits stale values reaching another
@@ -41,6 +44,8 @@ import type { Observable } from 'rxjs';
 
 interface UserSettingsWriter {
   set: <T>(key: string, value: T) => Promise<T>;
+  /** Cached server value, used to detect that an outbox entry is stale. */
+  peek?: (key: string) => unknown;
 }
 
 const DEBOUNCE_MS = 1000;
@@ -68,7 +73,16 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const OUTBOX_STORAGE_KEY = 'securitySolution.userSettings.outbox';
 const OUTBOX_MAX_AGE_MS = 5 * 60 * 1000;
 
-type Outbox = Record<string, { value: unknown; at: number }>;
+interface OutboxEntry {
+  value: unknown;
+  /** Server value at the time of the change. */
+  base?: unknown;
+  /** Space (base path) the change was made in. */
+  context: string;
+  at: number;
+}
+
+type Outbox = Record<string, OutboxEntry>;
 
 /** Reads, updates and saves the outbox. Storage failures are ignored: the in-memory queue still works. */
 const updateOutbox = (update: (outbox: Outbox) => void): void => {
@@ -97,12 +111,17 @@ export class UserSettingsWriteQueue {
   private readonly changesSubject = new Subject<string>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private draining: Promise<void> | undefined;
+  private readonly context: string;
+  /** Called once the server confirmed the latest value of a key. */
+  private readonly savedCallbacks = new Map<string, () => void>();
 
   /** Emits a key whenever its pending value changes or settles. */
   public readonly changes$: Observable<string>;
 
-  constructor(writer: UserSettingsWriter) {
+  /** @param context identifies the space the page runs in; outbox entries from another one are ignored. */
+  constructor(writer: UserSettingsWriter, context: string = '') {
     this.writer = writer;
+    this.context = context;
     this.changes$ = this.changesSubject.asObservable();
   }
 
@@ -118,10 +137,16 @@ export class UserSettingsWriteQueue {
     return [...new Map([...this.inFlight, ...this.pending])];
   }
 
-  public enqueue<T>(key: string, value: T): void {
+  /** `onSaved` runs when the server confirmed this value (not when a newer one replaced it first). */
+  public enqueue<T>(key: string, value: T, onSaved?: () => void): void {
     this.pending.set(key, value);
+    if (onSaved) this.savedCallbacks.set(key, onSaved);
+    else this.savedCallbacks.delete(key);
+    const base = this.writer.peek?.(key);
     updateOutbox((outbox) => {
-      outbox[key] = { value, at: Date.now() };
+      // keep the base of the first unsaved change: it is what the server holds
+      const previousBase = outbox[key] ? outbox[key].base : base;
+      outbox[key] = { value, base: previousBase, context: this.context, at: Date.now() };
     });
     this.changesSubject.next(key);
     this.schedule();
@@ -134,12 +159,20 @@ export class UserSettingsWriteQueue {
   public replayOutbox(): void {
     const now = Date.now();
     updateOutbox((outbox) => {
-      Object.entries(outbox).forEach(([key, { value, at }]) => {
+      Object.entries(outbox).forEach(([key, { value, base, context, at }]) => {
         if (now - at > OUTBOX_MAX_AGE_MS) {
           delete outbox[key];
-        } else if (!this.pending.has(key)) {
-          this.pending.set(key, value);
+          return;
         }
+        // another space: leave it for the page that wrote it
+        if (context !== this.context || this.pending.has(key)) return;
+        const current = this.writer.peek?.(key);
+        // the server already has it, or changed since (for example from another browser): drop it
+        if (this.writer.peek && (isEqual(current, value) || !isEqual(current, base))) {
+          delete outbox[key];
+          return;
+        }
+        this.pending.set(key, value);
       });
     });
     if (this.pending.size > 0) this.schedule();
@@ -181,7 +214,9 @@ export class UserSettingsWriteQueue {
       this.pending.delete(key);
       this.inFlight.set(key, value);
       const result = await this.writeWithRetry(key, value);
+      if (result === 'saved') this.savedCallbacks.get(key)?.();
       if (result === 'saved' || result === 'rejected') {
+        this.savedCallbacks.delete(key);
         // done with this value, unless another page wrote a newer one to the outbox meanwhile
         updateOutbox((outbox) => {
           if (JSON.stringify(outbox[key]?.value) === JSON.stringify(value)) delete outbox[key];

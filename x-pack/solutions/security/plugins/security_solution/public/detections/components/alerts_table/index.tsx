@@ -34,6 +34,7 @@ import {
   SECURITY_CELL_ACTIONS_DETAILS_FLYOUT,
 } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { PROJECT_ROUTING } from '@kbn/cps-utils';
+import { readSavedSort } from '../../../common/user_settings/read_saved_sort';
 import { useAlertsTableConfigurationStorage } from '../../../common/user_settings/use_alerts_table_configuration_storage';
 import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry';
 import { PageScope } from '../../../data_view_manager/constants';
@@ -338,8 +339,15 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
 
   // `sort` is controlled. Keep the user's choice here so the table query stays
   // in the order they picked.
+  // The table ignores its saved configuration when `sort` is controlled, so restore it here.
   const [liftedSort, setLiftedSort] = useState<GetSecurityAlertsTableProp<'sort'>>(
-    () => tablePropsOverrides.sort ?? sort
+    () =>
+      tablePropsOverrides.sort ??
+      readSavedSort(
+        configurationStorage,
+        id ?? `detection-engine-alert-table-${tableType}-${tableView}`
+      ) ??
+      sort
   );
 
   // The new document details flyout must render alert field cell actions on the details-flyout

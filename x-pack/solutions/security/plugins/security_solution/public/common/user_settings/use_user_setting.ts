@@ -24,7 +24,10 @@ const getQueue = (client: IUserStorageClient, http: HttpStart): UserSettingsWrit
   const existing = queues.get(client);
   if (existing) return existing;
 
-  const queue = new UserSettingsWriteQueue(client);
+  const queue = new UserSettingsWriteQueue(
+    { set: (key, value) => client.set(key, value), peek: (key) => client.peek(key, undefined) },
+    http.basePath.get()
+  );
   queues.set(client, queue);
   // Values a previous page (for example one that was just reloaded) did not get to save.
   if (client.isAvailable()) queue.replayOutbox();
@@ -38,14 +41,21 @@ const getQueue = (client: IUserStorageClient, http: HttpStart): UserSettingsWrit
     // unsaved values with `keepalive`. The writes are idempotent, so overlapping a request that was
     // already in flight is harmless.
     window.addEventListener('pagehide', () => {
-      queue.getUnsaved().forEach(([key, value]) => {
-        http
-          .put(`${USER_STORAGE_PATH}/${encodeURIComponent(key)}`, {
-            body: JSON.stringify({ value }),
-            keepalive: true,
-          })
-          .catch(() => {});
-      });
+      // One request after the other: the keys share a document that is saved with a version check, so
+      // parallel writes conflict. Whatever does not get sent stays in the outbox for the next page.
+      queue
+        .getUnsaved()
+        .reduce(
+          (previous, [key, value]) =>
+            previous.then(() =>
+              http.put(`${USER_STORAGE_PATH}/${encodeURIComponent(key)}`, {
+                body: JSON.stringify({ value }),
+                keepalive: true,
+              })
+            ),
+          Promise.resolve<unknown>(undefined)
+        )
+        .catch(() => {});
     });
   }
   return queue;
@@ -60,9 +70,12 @@ const localChanges$ = new Subject<string>();
 interface UseUserSettingOptions {
   /**
    * localStorage key this setting used before, holding a value of the same shape. Until the server
-   * has a value, the legacy value is returned and imported once (and the legacy key removed).
+   * has a value, the legacy value is returned and imported once. The legacy key is removed only after
+   * the server confirmed the imported value, unless `keepLegacyKey` is set.
    */
   legacyLocalStorageKey?: string;
+  /** Leave the legacy key in place, because other code still reads it. */
+  keepLegacyKey?: boolean;
 }
 
 type UserSettingSetter<T> = (next: T | ((previous: T) => T)) => void;
@@ -77,7 +90,7 @@ type UserSettingSetter<T> = (next: T | ((previous: T) => T)) => void;
 export const useUserSetting = <T>(
   key: UserSettingsKey,
   defaultValue: T,
-  { legacyLocalStorageKey }: UseUserSettingOptions = {}
+  { legacyLocalStorageKey, keepLegacyKey = false }: UseUserSettingOptions = {}
 ): [T, UserSettingSetter<T>] => {
   const { userStorage, storage, http } = useKibana().services;
   const queue = useMemo(() => getQueue(userStorage, http), [userStorage, http]);
@@ -134,8 +147,16 @@ export const useUserSetting = <T>(
           return;
         const imported: T | null = storage.get(legacyLocalStorageKey);
         if (imported == null) return;
-        if (!isEqual(imported, stableDefault)) queue.enqueue(key, imported);
-        storage.remove(legacyLocalStorageKey);
+        if (isEqual(imported, stableDefault)) {
+          if (!keepLegacyKey) storage.remove(legacyLocalStorageKey);
+        } else {
+          queue.enqueue(
+            key,
+            imported,
+            keepLegacyKey ? undefined : () => storage.remove(legacyLocalStorageKey)
+          );
+        }
+        // the queue now holds the value, so reads no longer need the legacy copy
         legacyRef.current = null;
       })
       // read failures are reported by the core client on getHttpError$; keep the legacy value
@@ -144,7 +165,16 @@ export const useUserSetting = <T>(
     return () => {
       cancelled = true;
     };
-  }, [available, key, legacyLocalStorageKey, queue, stableDefault, storage, userStorage]);
+  }, [
+    available,
+    key,
+    keepLegacyKey,
+    legacyLocalStorageKey,
+    queue,
+    stableDefault,
+    storage,
+    userStorage,
+  ]);
 
   const setValue = useCallback<UserSettingSetter<T>>(
     (next) => {

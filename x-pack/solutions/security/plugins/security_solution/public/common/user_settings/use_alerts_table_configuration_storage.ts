@@ -23,6 +23,20 @@ const readLegacy = (id: string): string | null => {
   }
 };
 
+const setLegacy = <T>(id: string, value: T): void => {
+  try {
+    window.localStorage.setItem(id, value as unknown as string);
+  } catch {
+    // storage may be unavailable (private mode, blocked)
+  }
+};
+
+/**
+ * Only the page tables are stored per user. Other ids (for example one per Attack Discovery) are
+ * unbounded and would fill the capped map, so they keep using `localStorage`.
+ */
+const isManagedTableId = (id: string): boolean => id.startsWith('detection-engine-alert-table-');
+
 const removeLegacy = (id: string): void => {
   try {
     window.localStorage.removeItem(id);
@@ -39,8 +53,8 @@ const removeLegacy = (id: string): void => {
  * User Storage key.
  *
  * - `get`: the User Storage value, else the legacy `localStorage` entry for the same id (read-through).
- * - `set` / `remove`: write through the queue and delete the legacy entry, so the configuration
- *   moves to the server the first time the user changes it.
+ * - `set` / `remove`: write through the queue. The legacy entry is left alone (the server value wins
+ *   on read), so a change that never reaches the server does not lose the previous preference.
  *
  * Removal writes an empty string (tombstone) instead of dropping the id: the server merges map
  * values deeply on update, so an omitted id would survive and come back after a reload.
@@ -71,18 +85,19 @@ export const useAlertsTableConfigurationStorage = (): IStorageWrapper | undefine
 
     return {
       get: <T>(id: string) => {
+        if (!isManagedTableId(id)) return readLegacy(id) as T;
         const saved = configurationsRef.current[id];
         // an empty string is a tombstone: the configuration was reset, do not resurrect the legacy value
         if (saved !== undefined) return (saved || null) as T;
         return readLegacy(id) as T;
       },
       set: <T>(id: string, value: T) => {
+        if (!isManagedTableId(id)) return setLegacy(id, value);
         setConfigurationsRef.current((previous) => ({ ...previous, [id]: value as string }));
-        removeLegacy(id);
       },
       remove: (id: string) => {
+        if (!isManagedTableId(id)) return removeLegacy(id);
         setConfigurationsRef.current((previous) => ({ ...previous, [id]: '' }));
-        removeLegacy(id);
       },
       clear: () => {
         setConfigurationsRef.current((previous) =>

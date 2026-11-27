@@ -34,7 +34,11 @@ export const useOverviewSectionExpanded = ({
   const [sections, setSections] = useUserSetting<SectionsState>(
     USER_SETTINGS_KEYS.FLYOUT_OVERVIEW_SECTIONS,
     EMPTY_SECTIONS,
-    { legacyLocalStorageKey: FLYOUT_STORAGE_KEYS.OVERVIEW_TAB_EXPANDED_SECTIONS }
+    {
+      legacyLocalStorageKey: FLYOUT_STORAGE_KEYS.OVERVIEW_TAB_EXPANDED_SECTIONS,
+      // the entity flyout still keeps its sections under this key
+      keepLegacyKey: true,
+    }
   );
 
   const id = sectionId.toLowerCase();
