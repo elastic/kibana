@@ -24,18 +24,18 @@ interface ConnectorEventPublisher {
 const activePublisher: { current: ConnectorEventPublisher | undefined } = { current: undefined };
 
 /**
- * A vendor correlation key is shared by every connector that receives one delivery.
- * Scope it to this space and connector so retries for this receiver stay on one id.
- * JSON keeps every accepted string, including a lone surrogate. Hash when the scoped id
- * is longer than the bus allows.
+ * A vendor correlation key is shared by the named event and `{namespace}.any`.
+ * Scope it to this space, connector, and event id so a later dedupe on `event.id`
+ * alone cannot collapse those two deliveries. JSON keeps every accepted string,
+ * including a lone surrogate. Hash when the scoped id is longer than the bus allows.
  */
-const publicationId = (data: ConnectorEventPublishData): string => {
+const publicationId = (eventId: string, data: ConnectorEventPublishData): string => {
   const { correlationKey, connectorId, spaceId } = data;
   if (typeof correlationKey !== 'string' || correlationKey.length === 0) {
     return uuidv4();
   }
 
-  const scopedId = JSON.stringify([spaceId, connectorId, correlationKey]);
+  const scopedId = JSON.stringify([spaceId, connectorId, eventId, correlationKey]);
   if (scopedId.length <= PUBSUB_MAX_ID_LENGTH) {
     return scopedId;
   }
@@ -71,7 +71,7 @@ export const publishConnectorEvent = async <TSpoke extends object>(
   }
 
   try {
-    await publisher.pubsub.publish(topic, { id: publicationId(data), data });
+    await publisher.pubsub.publish(topic, { id: publicationId(eventId, data), data });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     publisher.logger.warn(`Failed to publish connector event (eventId=${eventId}): ${detail}`);

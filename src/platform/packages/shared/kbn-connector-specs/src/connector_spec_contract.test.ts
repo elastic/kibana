@@ -13,6 +13,7 @@ import { LICENSE_TYPE } from '@kbn/licensing-types';
 import type { AuthTypeDef, ConnectorSpec, NormalizedAuthType } from './connector_spec';
 import { ConnectorIconsMap } from './connector_icons_map';
 import { getSchemaForAuthType } from './lib';
+import { ANY_EVENT_KEY } from './dual_any_event';
 import { buildEventId, MAX_CONNECTOR_TYPE_ID_LENGTH } from './event_type_id';
 import { getSandboxSupportedAuthTypeIds } from './get_sandbox_supported_auth_type_ids';
 import { SPECS_ALLOWED_EVENTS } from './specs_allowed_events';
@@ -120,6 +121,13 @@ describe('connector spec contracts', () => {
       }
     }
   );
+
+  it.each(allSpecs)('%s does not declare the reserved any event key', (_exportName, spec) => {
+    if (spec.events === undefined) {
+      return;
+    }
+    expect(spec.events.definitions).not.toHaveProperty(ANY_EVENT_KEY);
+  });
 
   it.each(allSpecs)('%s does not declare events unless allowlisted', (_exportName, spec) => {
     if (spec.events === undefined) {

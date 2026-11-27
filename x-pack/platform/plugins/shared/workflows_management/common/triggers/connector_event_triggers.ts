@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { connectorSpecHasEvents, connectorsSpecs } from '@kbn/connector-specs';
+import {
+  connectorCatalogDisplayName,
+  connectorSpecHasEvents,
+  connectorsSpecs,
+} from '@kbn/connector-specs';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { connectorEventSchema, slack2HitlAction } from '@kbn/connector-topics';
 import { i18n } from '@kbn/i18n';
@@ -19,20 +23,13 @@ const isConnectorSpecWithEvents = (spec: ConnectorSpec): spec is ConnectorSpecWi
   connectorSpecHasEvents(spec);
 
 /**
- * Connector catalogs append ` (v2)` so a new type can sit next to a legacy one.
- * The trigger menu has a single entry per connector, so that suffix is omitted.
- */
-const connectorTriggerDisplayName = (displayName: string): string =>
-  displayName.replace(/ \(v\d+\)$/, '');
-
-/**
  * Menu groups and autocomplete read this title. The ` - ` separator is the same
- * one the actions menu uses to name a trigger group
+ * one the actions menu uses to name a trigger group.
  */
 const formatConnectorEventTriggerTitle = (displayName: string, eventTitle: string): string =>
   i18n.translate('workflows.triggers.connectorEvent.displayNameLabel', {
     defaultMessage: '{displayName} - {eventTitle}',
-    values: { displayName: connectorTriggerDisplayName(displayName), eventTitle },
+    values: { displayName: connectorCatalogDisplayName(displayName), eventTitle },
   });
 
 export const getConnectorEventTriggerDefinitions = ({

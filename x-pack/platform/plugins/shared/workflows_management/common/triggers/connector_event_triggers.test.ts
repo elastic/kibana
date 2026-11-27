@@ -6,6 +6,7 @@
  */
 
 import {
+  connectorCatalogDisplayName,
   connectorSpecHasEvents,
   connectorsSpecs,
   INBOUND_WEBHOOK_CONNECTOR_TYPE_ID,
@@ -17,10 +18,6 @@ import {
   getConnectorTypeIdForTriggerEventId,
 } from './connector_event_triggers';
 
-/** Same rule as trigger titles: drop a trailing ` (v2)` from the connector catalog name. */
-const connectorTriggerDisplayName = (displayName: string): string =>
-  displayName.replace(/ \(v\d+\)$/, '');
-
 const expectedConnectorEventTitles = (specs: ConnectorSpec[]): Map<string, string> =>
   new Map(
     specs.filter(connectorSpecHasEvents).flatMap((spec) => {
@@ -28,7 +25,7 @@ const expectedConnectorEventTitles = (specs: ConnectorSpec[]): Map<string, strin
       if (!events) {
         return [];
       }
-      const displayName = connectorTriggerDisplayName(spec.metadata.displayName);
+      const displayName = connectorCatalogDisplayName(spec.metadata.displayName);
       return Object.values(events.definitions)
         .filter((eventDefinition) => eventDefinition.eventId !== slack2HitlAction.name)
         .map(
@@ -62,6 +59,9 @@ describe('getConnectorEventTriggerDefinitions', () => {
     const expected = expectedConnectorEventTitles(specs);
 
     expect(expected.size).toBeGreaterThan(0);
+    expect(definitions.find((definition) => definition.id === 'slack2.message')?.title).toBe(
+      'Slack - Message posted'
+    );
     expect(new Map(definitions.map((definition) => [definition.id, definition.title]))).toEqual(
       expected
     );
