@@ -10,6 +10,10 @@ import { ApiPrivileges } from '@kbn/core-security-server';
 import { schema } from '@kbn/config-schema';
 import { defaultInferenceEndpoints } from '@kbn/inference-common';
 import {
+  INFERENCE_ID_MAX_LENGTH,
+  validateInferenceId,
+} from '@kbn/product-doc-common';
+import {
   INSTALLATION_STATUS_API_PATH,
   INSTALL_ALL_API_PATH,
   UNINSTALL_ALL_API_PATH,
@@ -19,6 +23,14 @@ import {
 } from '../../common/http_api/installation';
 import type { InternalServices } from '../types';
 import { ProductInstallState } from '../../common/install_status';
+
+// The inferenceId is interpolated into an Elasticsearch index name that is later deleted as the
+// internal user, so it must be constrained to reject multi-index characters such as `,` and `*`.
+const inferenceIdSchema = schema.string({
+  defaultValue: defaultInferenceEndpoints.ELSER,
+  maxLength: INFERENCE_ID_MAX_LENGTH,
+  validate: validateInferenceId,
+});
 
 export const registerInstallationRoutes = ({
   router,
@@ -32,7 +44,7 @@ export const registerInstallationRoutes = ({
       path: INSTALLATION_STATUS_API_PATH,
       validate: {
         query: schema.object({
-          inferenceId: schema.string({ defaultValue: defaultInferenceEndpoints.ELSER }),
+          inferenceId: inferenceIdSchema,
         }),
       },
       options: {
@@ -69,7 +81,7 @@ export const registerInstallationRoutes = ({
       path: INSTALL_ALL_API_PATH,
       validate: {
         body: schema.object({
-          inferenceId: schema.string({ defaultValue: defaultInferenceEndpoints.ELSER }),
+          inferenceId: inferenceIdSchema,
         }),
       },
       options: {
@@ -122,7 +134,7 @@ export const registerInstallationRoutes = ({
       path: UNINSTALL_ALL_API_PATH,
       validate: {
         body: schema.object({
-          inferenceId: schema.string({ defaultValue: defaultInferenceEndpoints.ELSER }),
+          inferenceId: inferenceIdSchema,
         }),
       },
       options: {
