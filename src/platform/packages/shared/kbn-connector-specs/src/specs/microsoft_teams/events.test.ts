@@ -127,7 +127,7 @@ describe('Microsoft Teams inbound events', () => {
     ]);
   });
 
-  it('acks a lifecycle notification without emitting', async () => {
+  it('acks a lifecycle-only batch with HTTP 202 and does not emit', async () => {
     const result = await events.handleEvents(
       createContext({
         value: [
@@ -139,7 +139,7 @@ describe('Microsoft Teams inbound events', () => {
         ],
       })
     );
-    expect(result).toEqual({ type: 'emit', events: [] });
+    expect(result).toEqual({ type: 'http', httpResponse: { status: 202 } });
   });
 
   it('emits a channel message from the plaintext resource path', async () => {

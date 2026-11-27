@@ -643,8 +643,8 @@ const handleSlackEvents = async (ctx: ConnectorIngressContext): Promise<HandleEv
         httpResponse: { status: 200 },
       };
     }
-    // Non-HITL interactivity is ignored (no workflow start).
-    return { type: 'emit', events: [] };
+    // Non-HITL interactivity is ignored (no workflow start). HTTP 200 keeps it off the Any event path.
+    return { type: 'http', httpResponse: { status: 200 } };
   }
 
   const parsed = parseSlackCallback(ctx.rawBody);

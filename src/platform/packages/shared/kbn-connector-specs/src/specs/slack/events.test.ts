@@ -641,7 +641,6 @@ describe('Slack inbound events', () => {
       'slash command without a leading slash',
       { command: 'investigate', team_id: 'T123', channel_id: 'C123', user_id: 'U123' },
     ],
-    ['interactivity payload', { payload: '{"type":"block_actions"}' }],
   ])('does not emit for %s', async (_label, rawBody) => {
     await expect(events.handleEvents(createContext(rawBody))).resolves.toEqual({
       type: 'emit',
@@ -782,14 +781,22 @@ describe('Slack inbound events', () => {
     });
   });
 
-  it('does not emit a workflow event for non-HITL block actions', async () => {
-    await expect(
-      events.handleEvents(
-        createContext({
-          type: 'block_actions',
-          actions: [{ action_id: 'other.action', value: '{}' }],
-        })
-      )
-    ).resolves.toEqual({ type: 'emit', events: [] });
-  });
+  it.each([
+    [
+      'block actions',
+      {
+        type: 'block_actions',
+        actions: [{ action_id: 'other.action', value: '{}' }],
+      },
+    ],
+    ['a payload string', { payload: '{"type":"block_actions"}' }],
+  ])(
+    'acks non-HITL interactivity with HTTP 200 and does not emit for %s',
+    async (_label, rawBody) => {
+      await expect(events.handleEvents(createContext(rawBody))).resolves.toEqual({
+        type: 'http',
+        httpResponse: { status: 200 },
+      });
+    }
+  );
 });
