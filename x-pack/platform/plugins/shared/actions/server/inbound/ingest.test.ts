@@ -61,7 +61,7 @@ jest.mock('@kbn/connector-specs', () => {
   };
 });
 
-import { connectorTypeIsDual, getConnectorSpec } from '@kbn/connector-specs';
+import { connectorTypeIsDual, connectorsSpecs, getConnectorSpec } from '@kbn/connector-specs';
 
 const getConnectorSpecMock = getConnectorSpec as jest.MockedFunction<typeof getConnectorSpec>;
 
@@ -858,7 +858,7 @@ describe('ingestInboundEvent', () => {
       expect(pubsub.publish).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'slack2.message' }),
         expect.objectContaining({
-          id: JSON.stringify(['default', connectorId, 'corr-1']),
+          id: JSON.stringify(['default', connectorId, 'slack2.message', 'corr-1']),
           data: expect.objectContaining({
             body: { hello: 'world' },
             connectorId,
@@ -1032,6 +1032,268 @@ describe('ingestInboundEvent', () => {
       expect(pubsub.publish).not.toHaveBeenCalled();
       expect(emitConnectorEvents).not.toHaveBeenCalled();
       expectOutcome('error', 'validate_fail');
+    });
+
+    const useCatalogSpec = (
+      spec: NonNullable<ReturnType<typeof getConnectorSpec>>,
+      handleEvents: jest.Mock
+    ) => {
+      getConnectorSpecMock.mockReturnValue({
+        ...spec,
+        events: {
+          ...spec.events,
+          handleEvents,
+        },
+      } as ReturnType<typeof getConnectorSpec>);
+    };
+
+    const slackMessage = {
+      eventId: 'slack2.message',
+      correlationKey: 'corr-1',
+      payload: { channel: 'C123', messageId: '1700000000.000100' },
+    };
+
+    it('publishes and emits a named event and any event for a dual spec', async () => {
+      const pubsub = installPublisher('slack2.message', 'slack2.any');
+      useCatalogSpec(
+        connectorsSpecs.Slack,
+        jest.fn().mockResolvedValue({ type: 'emit', events: [slackMessage] })
+      );
+
+      const { response: res } = await run();
+
+      expect(res.accepted).toHaveBeenCalledWith({ body: { ok: true } });
+      expect(publishedNames(pubsub)).toEqual(['slack2.message', 'slack2.any']);
+      expect(pubsub.publish).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ name: 'slack2.any' }),
+        expect.objectContaining({
+          data: expect.objectContaining({
+            body: { hello: 'world' },
+            correlationKey: 'corr-1',
+          }),
+        })
+      );
+      expect(emitConnectorEvents).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ eventId: 'slack2.message' })
+      );
+      expect(emitConnectorEvents).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          eventId: 'slack2.any',
+          payload: { body: { hello: 'world' } },
+        })
+      );
+    });
+
+    it('publishes and emits only any event when a dual spec emits nothing', async () => {
+      const pubsub = installPublisher('slack2.any');
+      useCatalogSpec(
+        connectorsSpecs.Slack,
+        jest.fn().mockResolvedValue({ type: 'emit', events: [] })
+      );
+
+      const { response: res } = await run();
+
+      expect(res.accepted).toHaveBeenCalledWith({ body: { ok: true } });
+      expect(publishedNames(pubsub)).toEqual(['slack2.any']);
+      expect(emitConnectorEvents).toHaveBeenCalledTimes(1);
+      expect(emitConnectorEvents).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventId: 'slack2.any',
+          payload: { body: { hello: 'world' } },
+        })
+      );
+    });
+
+    it('publishes nothing when a dual spec returns an http ack', async () => {
+      const pubsub = installPublisher('slack2.any');
+      useCatalogSpec(
+        connectorsSpecs.Slack,
+        jest.fn().mockResolvedValue({
+          type: 'http',
+          httpResponse: { status: 200 },
+        })
+      );
+
+      const { response: res } = await run();
+
+      expect(res.custom).toHaveBeenCalledWith({ statusCode: 200 });
+      expect(pubsub.publish).not.toHaveBeenCalled();
+      expect(emitConnectorEvents).not.toHaveBeenCalled();
+    });
+
+    it('emits a HITL event and does not publish any event', async () => {
+      const pubsub = installPublisher('slack2.any', 'slack2.hitl_action');
+      useCatalogSpec(
+        connectorsSpecs.Slack,
+        jest.fn().mockResolvedValue({
+          type: 'emit',
+          events: [
+            {
+              eventId: 'slack2.hitl_action',
+              correlationKey: 'corr-1',
+              payload: {
+                executionId: 'exec-1',
+                stepId: 'step-1',
+                token: 'resume-token',
+                spaceId: 'default',
+                kind: 'approval',
+                approved: true,
+              },
+            },
+          ],
+        })
+      );
+
+      const { response: res } = await run();
+
+      expect(res.accepted).toHaveBeenCalledWith({ body: { ok: true } });
+      expect(publishedNames(pubsub)).not.toContain('slack2.any');
+      expect(emitConnectorEvents).toHaveBeenCalledTimes(1);
+      expect(emitConnectorEvents).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: 'slack2.hitl_action' })
+      );
+    });
+
+    it('publishes only the emitted event for an inbound-only spec', async () => {
+      const eventId = buildEventId('.myConnector', 'received');
+      const pubsub = installPublisher(eventId, buildEventId('.myConnector', 'any'));
+      specEmitting([
+        {
+          eventId,
+          correlationKey: 'corr-1',
+          payload: { body: { hello: 'world' } },
+        },
+      ]);
+
+      await run();
+
+      expect(publishedNames(pubsub)).toEqual([eventId]);
+      expect(emitConnectorEvents).toHaveBeenCalledTimes(1);
+      expect(emitConnectorEvents).toHaveBeenCalledWith(expect.objectContaining({ eventId }));
+    });
+
+    it('publishes nothing when the spoke list exceeds maxEmitted', async () => {
+      const pubsub = installPublisher('slack2.message', 'slack2.any');
+      useCatalogSpec(
+        connectorsSpecs.Slack,
+        jest.fn().mockResolvedValue({
+          type: 'emit',
+          events: [slackMessage, { ...slackMessage, correlationKey: 'corr-2' }],
+        })
+      );
+
+      const { response: res } = await run({ maxEmitted: 1 });
+
+      expect(res.customError).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 500 }));
+      expect(pubsub.publish).not.toHaveBeenCalled();
+      expect(emitConnectorEvents).not.toHaveBeenCalled();
+      expectOutcome('error', 'handle_fail');
+    });
+
+    it('publishes any event and does not emit when the last-saver identity is missing', async () => {
+      const pubsub = installPublisher('slack2.message', 'slack2.any');
+      getDecryptedConnectorAttributes.mockResolvedValueOnce({
+        actionTypeId: '.slack2',
+        name: 'Test',
+        isMissingSecrets: false,
+        config: {},
+        secrets: {},
+      });
+      useCatalogSpec(
+        connectorsSpecs.Slack,
+        jest.fn().mockResolvedValue({ type: 'emit', events: [slackMessage] })
+      );
+
+      const { response: res } = await run();
+
+      expect(res.accepted).toHaveBeenCalledWith({ body: { ok: true } });
+      expect(publishedNames(pubsub)).toEqual(['slack2.message', 'slack2.any']);
+      expect(emitConnectorEvents).not.toHaveBeenCalled();
+      expectOutcome('warn', 'identity_missing');
+    });
+
+    it('returns 202 and still emits when publishing any event throws', async () => {
+      const pubsub = installPublisher('slack2.message', 'slack2.any');
+      pubsub.publish.mockRejectedValue(new Error('bus stopped'));
+      useCatalogSpec(
+        connectorsSpecs.Slack,
+        jest.fn().mockResolvedValue({ type: 'emit', events: [slackMessage] })
+      );
+
+      const { response: res } = await run();
+
+      expect(res.accepted).toHaveBeenCalledWith({ body: { ok: true } });
+      expect(emitConnectorEvents).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: 'slack2.message' })
+      );
+      expect(emitConnectorEvents).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: 'slack2.any' })
+      );
+      expectOutcome('info', 'accepted');
+      expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('emit_partial');
+    });
+
+    it('publishes any event when a named event fails schema validation', async () => {
+      const pubsub = installPublisher('slack2.message', 'slack2.any');
+      useCatalogSpec(
+        connectorsSpecs.Slack,
+        jest.fn().mockResolvedValue({
+          type: 'emit',
+          events: [
+            {
+              eventId: 'slack2.message',
+              correlationKey: 'corr-1',
+              payload: { body: { hello: 'world' } },
+            },
+          ],
+        })
+      );
+
+      const { response: res } = await run();
+
+      expect(res.accepted).toHaveBeenCalledWith({ body: { ok: true } });
+      expect(publishedNames(pubsub)).toEqual(['slack2.any']);
+      expect(emitConnectorEvents).toHaveBeenCalledTimes(1);
+      expect(emitConnectorEvents).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventId: 'slack2.any',
+          payload: { body: { hello: 'world' } },
+        })
+      );
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('slack2.message'));
+    });
+
+    it('publishes any event when a dual spec emits an unknown event id', async () => {
+      const pubsub = installPublisher('slack2.any');
+      useCatalogSpec(
+        connectorsSpecs.Slack,
+        jest.fn().mockResolvedValue({
+          type: 'emit',
+          events: [
+            {
+              eventId: 'slack2.not_a_topic',
+              correlationKey: 'corr-1',
+              payload: { body: {} },
+            },
+          ],
+        })
+      );
+
+      const { response: res } = await run();
+
+      expect(res.accepted).toHaveBeenCalledWith({ body: { ok: true } });
+      expect(publishedNames(pubsub)).toEqual(['slack2.any']);
+      expect(emitConnectorEvents).toHaveBeenCalledTimes(1);
+      expect(emitConnectorEvents).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventId: 'slack2.any',
+          payload: { body: { hello: 'world' } },
+        })
+      );
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('slack2.not_a_topic'));
     });
 
     it('publishes nothing when no events are emitted', async () => {
