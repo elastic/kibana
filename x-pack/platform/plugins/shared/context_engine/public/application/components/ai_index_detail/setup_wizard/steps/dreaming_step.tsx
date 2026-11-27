@@ -101,8 +101,8 @@ const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps)
   const layoutProps = {
     ...layout,
     // A draft that saves nothing offers Skip again, so the user is never stuck on the step.
-    hasChanges: canApply,
-    // Done elsewhere meanwhile (e.g. Settings in another tab): Continue moves on without saving.
+    // Set up elsewhere meanwhile (e.g. Settings in another tab): Continue keeps that setup.
+    hasChanges: canApply && !layout.isDone,
     canContinue: canApply || layout.isDone,
     onSave: save,
   };
@@ -126,6 +126,8 @@ const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps)
         templates={templates}
         selectedId={selectedId}
         isLoading={isLoading}
+        // Changes made during the save would not be saved.
+        isDisabled={layout.isBusy}
         onSelect={select}
       />
       {draft && (
@@ -141,13 +143,12 @@ const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps)
               rows={3}
               value={summary}
               onChange={(event) => setSummary(event.target.value)}
-              // Text typed during the save would not be saved.
               disabled={layout.isBusy}
               data-test-subj="contextSetupWizardDreamingSummary"
             />
           </EuiFormRow>
           <EuiSpacer size="l" />
-          <DreamingConfigEditor draft={draft} onChange={setDraft} />
+          <DreamingConfigEditor draft={draft} onChange={setDraft} isDisabled={layout.isBusy} />
           {!canApply && (
             <>
               <EuiSpacer size="m" />

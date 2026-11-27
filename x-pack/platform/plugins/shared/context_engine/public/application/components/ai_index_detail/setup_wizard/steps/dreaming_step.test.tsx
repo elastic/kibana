@@ -6,7 +6,7 @@
  */
 
 import { fireEvent, screen } from '@testing-library/react';
-import React from 'react';
+import React, { useState } from 'react';
 import type { LoadedDreamingTemplate } from '../../../../../../common/dreaming_templates';
 import type { SetupWizardProgress } from '../../../../utils/setup_wizard_view';
 import { createTestLayoutControls, renderWithServices, testAiIndex } from '../test_utils';
@@ -51,6 +51,21 @@ const renderStep = ({ isDone = false, isBusy = false } = {}) => {
     <Content aiIndex={testAiIndex} onSaved={jest.fn()} onBusyChange={jest.fn()} layout={layout} />
   );
   return layout;
+};
+
+// Lets a test change the layout after the step opened, as the wizard does on a reload or a save.
+const ChangingLayoutStep = ({ onContinue }: { onContinue: jest.Mock }) => {
+  const [isDone, setIsDone] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const layout = createTestLayoutControls(dreamingStep, { isDone, isBusy, onContinue });
+  const { Content } = dreamingStep;
+  return (
+    <>
+      <button onClick={() => setIsDone(true)}>mark done</button>
+      <button onClick={() => setIsBusy(true)}>mark busy</button>
+      <Content aiIndex={testAiIndex} onSaved={jest.fn()} onBusyChange={jest.fn()} layout={layout} />
+    </>
+  );
 };
 
 const pickTemplate = (id: string) =>
@@ -171,6 +186,30 @@ describe('dreamingStep', () => {
         relationships: [],
       },
     });
+  });
+
+  it('keeps a setup made elsewhere meanwhile: Continue saves nothing', () => {
+    const onContinue = jest.fn();
+    renderWithServices(<ChangingLayoutStep onContinue={onContinue} />);
+
+    pickTemplate('customer_support');
+    fireEvent.click(screen.getByText('mark done'));
+    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+    expect(onContinue).toHaveBeenCalledWith(undefined);
+  });
+
+  it('locks the pills and the config editor while the wizard saves', () => {
+    renderWithServices(<ChangingLayoutStep onContinue={jest.fn()} />);
+
+    pickTemplate('customer_support');
+    fireEvent.click(screen.getByText('mark busy'));
+
+    expect(screen.getByTestId('contextDreamingTemplateOption-legal_assistant')).toBeDisabled();
+    expect(screen.getByTestId('contextDreamingConfigFact-solution-delete')).toBeDisabled();
+    expect(screen.getByTestId('contextDreamingConfigFacts-add')).toBeDisabled();
+    expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).toBeDisabled();
+    expect(screen.getByTestId('contextSetupWizardDreamingSummary')).toBeDisabled();
   });
 
   it('reports a failed save, so the wizard stays on the step', async () => {

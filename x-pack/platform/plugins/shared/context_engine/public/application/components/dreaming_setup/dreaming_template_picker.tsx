@@ -19,6 +19,7 @@ const customLabel = i18n.translate('xpack.contextEngine.dreamingTemplate.custom'
 interface PillProps {
   label: string;
   isSelected: boolean;
+  isDisabled: boolean;
   iconType?: string;
   onClick: () => void;
   'data-test-subj': string;
@@ -27,6 +28,7 @@ interface PillProps {
 const Pill = ({
   label,
   isSelected,
+  isDisabled,
   iconType,
   onClick,
   'data-test-subj': dataTestSubj,
@@ -41,6 +43,7 @@ const Pill = ({
       color={isSelected ? 'primary' : 'text'}
       iconType={isSelected ? 'check' : iconType}
       isSelected={isSelected}
+      isDisabled={isDisabled}
       onClick={onClick}
       data-test-subj={dataTestSubj}
     >
@@ -54,6 +57,7 @@ export interface DreamingTemplatePickerProps {
   templates: DreamingTemplateSummary[];
   selectedId: string | undefined;
   isLoading: boolean;
+  isDisabled?: boolean;
   onSelect: (id: string) => void;
 }
 
@@ -62,6 +66,7 @@ export const DreamingTemplatePicker = ({
   templates,
   selectedId,
   isLoading,
+  isDisabled = false,
   onSelect,
 }: DreamingTemplatePickerProps) => {
   const isCustom = selectedId === CUSTOM_TEMPLATE_ID;
@@ -77,6 +82,7 @@ export const DreamingTemplatePicker = ({
           <Pill
             label={name}
             isSelected={id === selectedId}
+            isDisabled={isDisabled}
             onClick={() => onSelect(id)}
             data-test-subj={`contextDreamingTemplateOption-${id}`}
           />
@@ -87,6 +93,7 @@ export const DreamingTemplatePicker = ({
           label={customLabel}
           iconType="plus"
           isSelected={isCustom}
+          isDisabled={isDisabled}
           onClick={() => onSelect(CUSTOM_TEMPLATE_ID)}
           data-test-subj={`contextDreamingTemplateOption-${CUSTOM_TEMPLATE_ID}`}
         />
