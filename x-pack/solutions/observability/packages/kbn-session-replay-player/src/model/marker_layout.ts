@@ -228,3 +228,10 @@ export const laneReachPx = (
     ? Math.max(...lane.map(({ offsetPx, extentPx }) => offsetPx + extentPx / 2))
     : undefined;
 };
+
+/**
+ * Whether the bucket is an icon drawn on the line at its very start. The seekbar leaves room
+ * before the line for it, so the icon sits beside the line and clear of the handle.
+ */
+export const isIconAtStart = ({ placement, icon, positionPx }: MarkerBucket): boolean =>
+  placement === 'behind' && icon !== undefined && positionPx < 1;

@@ -10,15 +10,6 @@ import { euiFocusRing, mathWithUnits } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 
 /**
- * Room at each end of the line, so the handle, which is centred on the line's ends, is not
- * clipped.
- */
-export const getBarGutters = ({ euiTheme }: UseEuiTheme): { start: string; end: string } => ({
-  start: euiTheme.size.s,
-  end: euiTheme.size.s,
-});
-
-/**
  * Where the centre of the line sits in the bar. It is a variable so that the layers on the line
  * follow it when the bar makes room for icons beneath.
  */
@@ -28,14 +19,11 @@ export const LINE_TOP = 'var(--sessionReplayLineTop)';
 const ACTIVE_GROWTH_PX = 2;
 
 /** The stretch of the bar that maps to the recording; layers that must line up with it share it. */
-const railBounds = (theme: UseEuiTheme) => {
-  const gutters = getBarGutters(theme);
-  return css`
-    position: absolute;
-    inset-block: 0;
-    inset-inline: ${gutters.start} ${gutters.end};
-  `;
-};
+const railBounds = ({ euiTheme }: UseEuiTheme) => css`
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--sessionReplayStartGutter) ${euiTheme.size.s};
+`;
 
 /** A bar that grows from the start of the line. */
 const barFromStart = css`
@@ -70,6 +58,14 @@ export const timelineStyles = {
       calc(var(--sessionReplayBelowReach, 0px) - ${BAR_HALF_HEIGHT})
     );
     --sessionReplayLineTop: calc(var(--sessionReplayLaneAbove) + ${BAR_HALF_HEIGHT});
+    /*
+     * Room at each end of the line, so the handle, which is centred on the line's ends, is not
+     * clipped. The start has more where an icon marker sits beside the line at the very start.
+     */
+    --sessionReplayStartGutter: ${euiTheme.size.s};
+    &[data-start-gap='true'] {
+      --sessionReplayStartGutter: ${euiTheme.size.base};
+    }
     position: relative;
     height: calc(
       ${euiTheme.size.l} + var(--sessionReplayLaneAbove) + var(--sessionReplayLaneBelow)

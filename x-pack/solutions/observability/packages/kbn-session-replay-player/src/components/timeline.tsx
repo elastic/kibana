@@ -7,14 +7,14 @@
 
 import React, { useCallback, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { useEuiTheme } from '@elastic/eui';
+import { mathWithUnits, useEuiTheme } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { useBoolean } from '@kbn/react-hooks';
 import { idleRangeAt } from '../model/idle_ranges';
 import type { IdleRange } from '../model/idle_ranges';
 import { layoutLineSegments } from '../model/line_segments';
 import type { LineSegment } from '../model/line_segments';
-import { laneReachPx, layoutMarkerLanes } from '../model/marker_layout';
+import { isIconAtStart, laneReachPx, layoutMarkerLanes } from '../model/marker_layout';
 import { formatClock } from '../model/time_format';
 import { TIMELINE_LABEL, formatPositionText } from '../translations';
 import type { ReplayMarker, ReplayMarkerStyles } from '../types';
@@ -138,6 +138,9 @@ export const Timeline = ({
           styles: markerStyles,
         };
   const buckets = layoutOptions ? layoutMarkerLanes(markers, layoutOptions) : [];
+  const hasStartGap = buckets.some(isIconAtStart);
+  /** Centres an icon at the start in the extra room before the line. */
+  const startIconOffset = mathWithUnits(theme.euiTheme.size.base, (gap) => gap / -2);
   const aboveReachPx = laneReachPx(buckets, 'above');
   const belowReachPx = laneReachPx(buckets, 'below');
   const { segments, breaks } = layoutOptions
@@ -203,6 +206,7 @@ export const Timeline = ({
     <div
       css={styles.wrapper}
       style={laneStyle(aboveReachPx, belowReachPx)}
+      data-start-gap={hasStartGap}
       data-lane-above={aboveReachPx !== undefined}
       data-lane-below={belowReachPx !== undefined}
       data-test-subj="sessionReplayTimeline"
@@ -242,7 +246,7 @@ export const Timeline = ({
                 key={bucket.id}
                 bucket={bucket}
                 startTimestamp={startTimestamp}
-                left={`${bucket.positionPx}px`}
+                left={isIconAtStart(bucket) ? startIconOffset : `${bucket.positionPx}px`}
               />
             ))}
           <div css={styles.line} data-part="line">

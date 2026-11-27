@@ -172,7 +172,7 @@ colour; `deriveReplayMarkers` gives the first page of the recording a page icon,
 
 | Style | Effect |
 | --- | --- |
-| `placement` | `'below'` (default), `'above'`, or `'behind'`: where the kind's markers sit relative to the seekbar. Behind markers are centred on the line and drawn under it; above and below ones get a row of their own, and the bar grows to make room for it. |
+| `placement` | `'below'` (default), `'above'`, or `'behind'`: where the kind's markers sit relative to the seekbar. Behind markers are centred on the line and drawn under it, and an icon behind the line at the very start leaves room before the line so it sits beside it; above and below ones get a row of their own, and the bar grows to make room for it. |
 | `size` | `'xxs'`, `'xs'`, `'s'`, `'m'` or `'l'`: how big the kind's markers are. A tick is that many pixels wide (1, 2, 4, 8, 12), a square or dot that many across (4, 6, 8, 12, 16), an icon that many tall and wide (8, 12, 16, 20, 24). Defaults to `'xs'` for icons and `'xxs'` for ticks, squares and dots. |
 | `placementOffsetPx` | Pixels between the centre of the seekbar and the centre of the kind's markers above or below it. Defaults to 12 for icons and 8 for the other shapes; ignored for `'behind'`. The bar grows to hold the furthest marker. |
 | `shape` | `'square'` (default), `'dot'` or `'tick'` for markers that carry no icon: a small square, a small round dot, or a thin line. |

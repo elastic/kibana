@@ -485,6 +485,53 @@ describe('Timeline', () => {
       restore();
     });
 
+    describe('a gap before the line for an icon at the very start', () => {
+      const first = { ...marker('start', 'navigation', 0), icon: 'document' } as const;
+      const gap = () => screen.getByTestId('sessionReplayTimeline').getAttribute('data-start-gap');
+
+      it('is left when the icon is drawn behind the line, and the icon sits in it', () => {
+        const restore = withWidth();
+        renderTimeline({ markers: [first], markerStyles: { navigation: { placement: 'behind' } } });
+
+        expect(gap()).toBe('true');
+        expect(screen.getByTestId('sessionReplayMarker').parentElement?.style.left).toBe('-8px');
+        restore();
+      });
+
+      it.each(['below', 'above'] as const)(
+        'is not left when the icon is %s the line',
+        (placement) => {
+          const restore = withWidth();
+          renderTimeline({ markers: [first], markerStyles: { navigation: { placement } } });
+
+          expect(gap()).toBe('false');
+          restore();
+        }
+      );
+
+      it('is not left when the marker at the start has no icon', () => {
+        const restore = withWidth();
+        renderTimeline({
+          markers: [marker('start', 'navigation', 0)],
+          markerStyles: { navigation: { placement: 'behind' } },
+        });
+
+        expect(gap()).toBe('false');
+        restore();
+      });
+
+      it('is not left when the icon is behind the line further along', () => {
+        const restore = withWidth();
+        renderTimeline({
+          markers: [{ ...first, timestamp: START + 20_000 }],
+          markerStyles: { navigation: { placement: 'behind' } },
+        });
+
+        expect(gap()).toBe('false');
+        restore();
+      });
+    });
+
     it('makes room only on the side the markers are on', () => {
       const restore = withWidth();
       renderTimeline({ markers: click, markerStyles: { click: { placement: 'above' } } });

@@ -6,7 +6,7 @@
  */
 
 import type { ReplayMarker } from '../types';
-import { laneReachPx, layoutMarkerLanes, layoutMarkers } from './marker_layout';
+import { isIconAtStart, laneReachPx, layoutMarkerLanes, layoutMarkers } from './marker_layout';
 import type { ReplayMarkerStyles } from '../types';
 
 const marker = (id: string, kind: ReplayMarker['kind'], timestamp: number): ReplayMarker => ({
@@ -368,5 +368,28 @@ describe('layoutMarkers of a page next to a click', () => {
     );
 
     expect([bucket.color, bucket.icon]).toEqual(['blue', 'documents']);
+  });
+});
+
+describe('isIconAtStart', () => {
+  const first = { ...marker('start', 'navigation', 1_000), icon: 'document' } as const;
+  const atStart = (placement: 'behind' | 'below', markerAtStart: ReplayMarker = first): boolean => {
+    const [bucket] = layoutMarkerLanes([markerAtStart], {
+      ...options,
+      styles: { navigation: { placement } },
+    });
+    return isIconAtStart(bucket);
+  };
+
+  it('holds for an icon behind the line at the very start', () => {
+    expect(atStart('behind')).toBe(true);
+  });
+
+  it('does not hold below the line, without an icon, or further along', () => {
+    expect([
+      atStart('below'),
+      atStart('behind', marker('start', 'navigation', 1_000)),
+      atStart('behind', { ...first, timestamp: 6_000 }),
+    ]).toEqual([false, false, false]);
   });
 });

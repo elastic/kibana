@@ -92,7 +92,8 @@ export type ReplayMarkerSize = 'xxs' | 'xs' | 's' | 'm' | 'l';
 export interface ReplayMarkerKindStyle {
   /**
    * Where the kind's markers sit relative to the seekbar: `'below'` or `'above'` it, or `'behind'`
-   * it, centred on the line and drawn under it. Defaults to `'below'`.
+   * it, centred on the line and drawn under it; an icon `'behind'` the line at the very start of
+   * the recording leaves room before the line, so it sits beside it. Defaults to `'below'`.
    */
   readonly placement?: ReplayMarkerPlacement;
   /**
