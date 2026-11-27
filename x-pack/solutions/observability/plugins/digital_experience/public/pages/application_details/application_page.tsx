@@ -29,6 +29,7 @@ import { APPLICATIONS_LABEL, SESSIONS_LABEL } from '../../labels';
 import { ErrorsTab } from '../errors/errors_tab';
 import { NetworkTab } from '../network/network_tab';
 import { SessionsTab } from '../sessions/sessions_tab';
+import { CustomDashboardsPrototype } from './custom_dashboards/custom_dashboards_prototype';
 import { OtelOverview } from './otel_overview/otel_overview';
 
 const APPLICATION_TAB_LABELS: Record<ApplicationTabId, string> = {
@@ -42,14 +43,18 @@ const APPLICATION_TAB_LABELS: Record<ApplicationTabId, string> = {
     defaultMessage: 'Network',
   }),
   sessions: SESSIONS_LABEL,
+  custom_dashboards: i18n.translate(
+    'xpack.digitalExperience.application.tabs.customDashboardsPrototype',
+    { defaultMessage: 'Custom dashboards' }
+  ),
 };
 
 /**
  * Errors, network and sessions are read from EDOT Browser data only; Classic RUM applications have
- * the ux plugin's dashboard as their Overview.
+ * the ux plugin's dashboard as their Overview. Both get the Custom dashboards prototype.
  */
 const tabsOf = (source: ApplicationSource): readonly ApplicationTabId[] =>
-  source === APPLICATION_SOURCE.otel ? APPLICATION_TAB_IDS : ['overview'];
+  source === APPLICATION_SOURCE.otel ? APPLICATION_TAB_IDS : ['overview', 'custom_dashboards'];
 
 const sessionsUnavailablePrompt = (
   <EuiEmptyPrompt
@@ -152,10 +157,14 @@ export function ApplicationPage({
 }) {
   const applicationsHref = useApplicationsHref();
   const history = useHistory();
-  const { overviewHref, overviewPath, errorsHref, networkHref, sessionsHref } = useApplicationLinks(
-    serviceName,
-    source
-  );
+  const {
+    overviewHref,
+    overviewPath,
+    errorsHref,
+    networkHref,
+    customDashboardsHref,
+    sessionsHref,
+  } = useApplicationLinks(serviceName, source);
   const shareAction = useShareAction({ serviceName, source, tab: selectedTab });
   // Classic RUM has no Errors or Network tab, so their URLs are replaced by the Overview's.
   const isUnsupportedTab =
@@ -169,6 +178,7 @@ export function ApplicationPage({
     overview: overviewHref,
     errors: errorsHref,
     network: networkHref,
+    custom_dashboards: customDashboardsHref,
     sessions: sessionsHref(),
   };
 
@@ -204,6 +214,8 @@ export function ApplicationPage({
         return withPagePadding(<NetworkTab serviceName={serviceName} />);
       case 'sessions':
         return renderSessions();
+      case 'custom_dashboards':
+        return withPagePadding(<CustomDashboardsPrototype serviceName={serviceName} />);
       default:
         return renderOverview();
     }

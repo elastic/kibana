@@ -62,6 +62,13 @@ jest.mock('../sessions/sessions_tab', () => {
     },
   };
 });
+jest.mock('./custom_dashboards/custom_dashboards_prototype', () => {
+  return {
+    CustomDashboardsPrototype: ({ serviceName }: { serviceName: string }) => {
+      return <div data-test-subj="customDashboardsPrototype">{serviceName}</div>;
+    },
+  };
+});
 jest.mock('../../hooks/use_time_range', () => {
   return {
     ...jest.requireActual('../../hooks/use_time_range'),
@@ -82,6 +89,7 @@ beforeEach(() => {
     overviewPath: '/my-app?source=classic',
     errorsHref: '/errors-href',
     networkHref: '/network-href',
+    customDashboardsHref: '/custom-dashboards-href',
     sessionsHref: () => '/sessions-href',
     sessionHref: () => '/session-href',
   });
@@ -242,6 +250,7 @@ describe('ApplicationPage', () => {
       })
     ).toEqual([
       'digitalExperienceTab-overview',
+      'digitalExperienceTab-custom_dashboards',
       'digitalExperienceTab-sessions',
       'digitalExperienceTab-errors',
       'digitalExperienceTab-network',
@@ -250,7 +259,13 @@ describe('ApplicationPage', () => {
       tabs.map((tab) => {
         return tab.getAttribute('href');
       })
-    ).toEqual(['/overview-href', '/sessions-href', '/errors-href', '/network-href']);
+    ).toEqual([
+      '/overview-href',
+      '/custom-dashboards-href',
+      '/sessions-href',
+      '/errors-href',
+      '/network-href',
+    ]);
   });
 
   it('renders the errors of the application on the Errors tab', () => {

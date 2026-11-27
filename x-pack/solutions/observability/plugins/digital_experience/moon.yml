@@ -30,6 +30,7 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/config-schema'
   - '@kbn/css-utils'
+  - '@kbn/dashboard-plugin'
   - '@kbn/data-plugin'
   - '@kbn/deeplinks-analytics'
   - '@kbn/deeplinks-observability'

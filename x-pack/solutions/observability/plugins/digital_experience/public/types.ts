@@ -6,6 +6,7 @@
  */
 
 import type { CoreStart } from '@kbn/core/public';
+import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type {
   ObservabilitySharedPluginSetup,
@@ -21,6 +22,8 @@ export interface DigitalExperienceSetupDeps {
 }
 
 export interface DigitalExperienceStartDeps {
+  /** Renders the dashboards attached to an application; undefined when the plugin is disabled. */
+  dashboard?: DashboardStart;
   data: DataPublicPluginStart;
   observabilityShared: ObservabilitySharedPluginStart;
   share: SharePluginStart;

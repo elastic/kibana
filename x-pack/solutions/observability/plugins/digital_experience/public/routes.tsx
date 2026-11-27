@@ -76,6 +76,17 @@ const digitalExperienceRoutes = {
           '/{serviceName}/network': {
             element: <ApplicationRoute tab="network" />,
           },
+          // Prototype of the spike elastic/rum-dev#119, not for merge: `scopeFilter` switches the
+          // `service.name` filter between the variants under test.
+          '/{serviceName}/custom_dashboards': {
+            element: <ApplicationRoute tab="custom_dashboards" />,
+            params: t.type({
+              query: t.partial({
+                dashboardId: t.string,
+                scopeFilter: t.union([t.literal('phrase'), t.literal('custom')]),
+              }),
+            }),
+          },
           '/{serviceName}': {
             element: <ApplicationRoute tab="overview" />,
           },

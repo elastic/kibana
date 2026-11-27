@@ -46,6 +46,7 @@ export interface ApplicationLinks {
   overviewPath: string;
   errorsHref: string;
   networkHref: string;
+  customDashboardsHref: string;
   sessionsHref: (sessionsQuery?: SessionsListUrlQuery) => string;
   sessionHref: (sessionId: string, sessionsQuery?: SessionsListUrlQuery) => string;
 }
@@ -93,6 +94,12 @@ export const useApplicationLinks = (
       ),
       networkHref: toHref(
         router.link('/{serviceName}/network', { path: { serviceName }, query: tabQuery })
+      ),
+      customDashboardsHref: toHref(
+        router.link('/{serviceName}/custom_dashboards', {
+          path: { serviceName },
+          query: { ...listQuery, source },
+        })
       ),
       sessionsHref: (sessionsQuery = {}) =>
         toHref(
