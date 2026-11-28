@@ -34,6 +34,7 @@ import {
 } from '../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
+import { AudienceMapPanel } from './components/audience_map_panel';
 import { VitalsTrendPanel } from './components/vitals_trend_panel';
 import { OtelOverview } from './otel_overview';
 
@@ -79,6 +80,10 @@ jest.mock('../../../hooks/use_query_param');
 // Its own test covers the chart; here the Overview only has to reload it on Refresh.
 jest.mock('./components/vitals_trend_panel', () => ({
   VitalsTrendPanel: jest.fn(() => null),
+}));
+// Its own test covers the map; here the Overview only has to tell it whether there are countries.
+jest.mock('./components/audience_map_panel', () => ({
+  AudienceMapPanel: jest.fn(() => null),
 }));
 // Stand in for the Unified Search bars, which the Overview's own test does not render: the date
 // picker's Refresh button loads the Overview again.
@@ -167,6 +172,7 @@ const USAGE_RESPONSE: ApplicationUsageResponse = {
     browsers: [{ name: 'Chrome', pageLoads: 9 }],
     operatingSystems: [{ name: 'macOS', pageLoads: 9 }],
     devices: [{ name: 'MacBook Pro', pageLoads: 9 }],
+    countries: [{ name: 'DE', pageLoads: 9 }],
   },
   topClicks: [{ cssSelector: '#add-to-cart', tagName: 'BUTTON', count: 5 }],
   totalClicks: 5,
@@ -909,6 +915,29 @@ describe('OtelOverview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
     await waitFor(() => expect(reloadTime()).toEqual(expect.any(Number)));
+  });
+
+  it('reloads the country map on Refresh too', async () => {
+    renderOverview();
+    const reloadTime = () =>
+      jest.mocked(AudienceMapPanel).mock.calls.at(-1)?.[0].lastReloadRequestTime;
+    expect(reloadTime()).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    await waitFor(() => expect(reloadTime()).toEqual(expect.any(Number)));
+  });
+
+  it('tells the country map whether the page loads have a country, once the usage is known', async () => {
+    renderOverview();
+    const hasCountryData = () =>
+      jest.mocked(AudienceMapPanel).mock.calls.at(-1)?.[0].hasCountryData;
+    // Not known while loading: the map is drawn anyway.
+    expect(hasCountryData()).toBeUndefined();
+
+    await screen.findByTitle('https://shop.example.com/');
+
+    expect(hasCountryData()).toBe(true);
   });
 
   it('shows the usage panels below the trends', async () => {

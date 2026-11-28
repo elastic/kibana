@@ -27,9 +27,19 @@ const BREAKDOWNS: Breakdowns = {
     { name: 'iPhone', pageLoads: 30 },
     { name: 'Pixel 8', pageLoads: 10 },
   ],
+  countries: [
+    { name: 'DE', pageLoads: 30 },
+    { name: 'FR', pageLoads: 10 },
+  ],
 };
 
-const EMPTY: Breakdowns = { pageLoads: 0, browsers: [], operatingSystems: [], devices: [] };
+const EMPTY: Breakdowns = {
+  pageLoads: 0,
+  browsers: [],
+  operatingSystems: [],
+  devices: [],
+  countries: [],
+};
 
 const sessionsHref = jest.fn((query: Record<string, unknown>) => {
   return `/sessions?${new URLSearchParams(query as never)}`;
@@ -58,11 +68,11 @@ beforeEach(() => {
 });
 
 describe('BreakdownsPanel', () => {
-  it('lists the browsers, operating systems and devices under level-3 headings', () => {
+  it('lists the browsers, operating systems, devices and countries under level-3 headings', () => {
     renderPanel();
 
     expect(screen.getByRole('heading', { level: 2 })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(3);
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(4);
     const browsers = within(screen.getByTestId('digitalExperienceOverviewBrowsers'));
     expect(browsers.getByText('Chrome')).toBeInTheDocument();
     expect(browsers.getByText('30', { selector: 'strong' })).toBeInTheDocument();
@@ -108,17 +118,31 @@ describe('BreakdownsPanel', () => {
     expect(devices.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('filters by a browser, an operating system or a device when its row is clicked', () => {
+  it('lists the countries by name and links each to its sessions', () => {
+    renderPanel();
+
+    const countries = within(screen.getByTestId('digitalExperienceOverviewCountries'));
+    expect(countries.getByText('Germany')).toBeInTheDocument();
+    expect(countries.getByText('France')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sessions on DE' })).toHaveAttribute(
+      'href',
+      '/sessions?country=DE'
+    );
+  });
+
+  it('filters by a browser, an operating system, a device or a country when its row is clicked', () => {
     renderPanel();
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter by Safari' }));
     fireEvent.click(screen.getByRole('button', { name: 'Filter by macOS' }));
     fireEvent.click(screen.getByRole('button', { name: 'Filter by Pixel 8' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by FR' }));
 
     expect(onSelectFilter.mock.calls).toEqual([
       ['browser', 'Safari'],
       ['os', 'macOS'],
       ['device', 'Pixel 8'],
+      ['country', 'FR'],
     ]);
   });
 

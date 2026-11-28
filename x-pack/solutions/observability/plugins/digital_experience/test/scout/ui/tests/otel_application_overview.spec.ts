@@ -58,6 +58,8 @@ test.describe(
       await expect(digitalExperience.otelOverviewTopPages).toContainText('1.20 s');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('Safari');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('iPhone');
+      // The fixture's page loads are from Germany and France, by their ISO codes.
+      await expect(digitalExperience.otelOverviewBreakdowns).toContainText('Germany');
       await expect(digitalExperience.otelOverviewTopClicks).toContainText('#add-to-cart');
     });
 

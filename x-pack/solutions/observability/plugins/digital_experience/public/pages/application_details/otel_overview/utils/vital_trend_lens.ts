@@ -18,6 +18,12 @@ export interface VitalTrendColors {
   poor: string;
 }
 
+/** How Lens formats a vital's value: CLS is a score, the other vitals durations in milliseconds. */
+export const vitalValueFormat = (vital: CoreWebVital) =>
+  vital === CORE_WEB_VITAL.cls
+    ? ({ type: 'number', decimals: 3, compact: false } as const)
+    : ({ type: 'duration', from: 'ms', to: 'auto', decimals: 1, compact: true } as const);
+
 /** The columns of the thresholds' row: the most a good value is, the least a poor one is. */
 const THRESHOLD_COLUMNS = { good: 'good', poor: 'poor' } as const;
 
@@ -38,11 +44,7 @@ export const vitalTrendConfig = ({
   colors: VitalTrendColors;
 }): XYConfigESQL => {
   const { good, needsImprovement } = CORE_WEB_VITAL_THRESHOLDS[vital];
-  // CLS is a score, the other vitals durations in milliseconds.
-  const format =
-    vital === CORE_WEB_VITAL.cls
-      ? ({ type: 'number', decimals: 3, compact: false } as const)
-      : ({ type: 'duration', from: 'ms', to: 'auto', decimals: 1, compact: true } as const);
+  const format = vitalValueFormat(vital);
   return {
     type: 'xy',
     title,

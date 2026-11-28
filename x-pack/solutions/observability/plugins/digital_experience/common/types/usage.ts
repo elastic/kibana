@@ -25,13 +25,13 @@ export interface TopPage {
   jsErrors: number | null;
 }
 
-/** A browser, operating system or device and the page loads from it. */
+/** A browser, operating system, device or country and the page loads from it. */
 export interface BreakdownItem {
   name: string;
   pageLoads: number;
 }
 
-/** The page loads by browser, operating system and device. */
+/** The page loads by browser, operating system, device and country. */
 export interface Breakdowns {
   /** Every page load, the denominator of each row's share. */
   pageLoads: number;
@@ -41,6 +41,11 @@ export interface Breakdowns {
   operatingSystems: BreakdownItem[];
   /** By page loads, descending. */
   devices: BreakdownItem[];
+  /**
+   * By page loads, descending; the ISO 3166-1 alpha-2 code of the country. Empty without GeoIP
+   * enrichment at ingest.
+   */
+  countries: BreakdownItem[];
 }
 
 /** The clicks on one element. */

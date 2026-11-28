@@ -39,6 +39,21 @@ export interface VitalTrendQueryParams {
   filters?: OverviewFilters;
 }
 
+/** The `WHERE` conditions that keep the events of one web vital of an application. */
+export const vitalEventConditions = (
+  vital: CoreWebVital,
+  { serviceName, environment }: Pick<VitalTrendQueryParams, 'serviceName' | 'environment'>
+): string[] =>
+  [
+    `${TELEMETRY_SDK_LANGUAGE} == ${escapeStringValue(BROWSER_SDK_LANGUAGE)}`,
+    `${SOURCE_SERVICE_NAME_FIELD} == ${escapeStringValue(serviceName)}`,
+    `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_WEB_VITAL)}`,
+    // The SDK names the vitals in upper case, as the searches match it whatever its case.
+    `TO_LOWER(${SOURCE_WEB_VITAL_NAME_FIELD}) == ${escapeStringValue(vital)}`,
+    `${SOURCE_WEB_VITAL_VALUE_FIELD} IS NOT NULL`,
+    esqlEnvironmentCondition(environment, ENVIRONMENT_FIELDS),
+  ].filter((condition): condition is string => condition !== undefined);
+
 /**
  * The p75 of one web vital per bucket of the time range, for a Lens chart: Lens keeps the time
  * range and the KQL query, and fills `?_tstart` and `?_tend`. The Overview's filters narrow the
@@ -49,15 +64,7 @@ export const vitalTrendQuery = (
   vital: CoreWebVital,
   { serviceName, environment, filters = {} }: VitalTrendQueryParams
 ): string => {
-  const conditions = [
-    `${TELEMETRY_SDK_LANGUAGE} == ${escapeStringValue(BROWSER_SDK_LANGUAGE)}`,
-    `${SOURCE_SERVICE_NAME_FIELD} == ${escapeStringValue(serviceName)}`,
-    `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_WEB_VITAL)}`,
-    // The SDK names the vitals in upper case, as the searches match it whatever its case.
-    `TO_LOWER(${SOURCE_WEB_VITAL_NAME_FIELD}) == ${escapeStringValue(vital)}`,
-    `${SOURCE_WEB_VITAL_VALUE_FIELD} IS NOT NULL`,
-    esqlEnvironmentCondition(environment, ENVIRONMENT_FIELDS),
-  ].filter((condition): condition is string => condition !== undefined);
+  const conditions = vitalEventConditions(vital, { serviceName, environment });
   const filterEvals = esqlFilterEvals(filters);
   const documentConditions = [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)];
   const { time, p75 } = VITAL_TREND_COLUMNS;

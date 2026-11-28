@@ -55,6 +55,7 @@ const toBreakdowns = (logs?: UsageAggregations): Breakdowns => {
     browsers: toItems(pageLoads?.browsers.buckets),
     operatingSystems: toItems(pageLoads?.operatingSystems.buckets),
     devices: toItems(pageLoads?.devices.buckets),
+    countries: toItems(pageLoads?.countries.buckets),
   };
 };
 

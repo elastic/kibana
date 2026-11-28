@@ -59,6 +59,7 @@ const logs = (
         browsers: termsAggregate([]),
         operatingSystems: termsAggregate([]),
         devices: termsAggregate([]),
+        countries: termsAggregate([]),
         ...pageLoads,
       },
       clicks,
@@ -72,7 +73,13 @@ const NO_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: nul
 
 const EMPTY = {
   topPages: [],
-  breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [] },
+  breakdowns: {
+    pageLoads: 0,
+    browsers: [],
+    operatingSystems: [],
+    devices: [],
+    countries: [],
+  },
   topClicks: [],
   totalClicks: 0,
   frustration: { rageClicks: 0, deadClicks: 0, errorClicks: 0, total: 0, sessions: 0 },
@@ -165,6 +172,10 @@ describe('toUsage', () => {
           { key: 'iPhone', doc_count: 3 },
           { key: 'desktop', doc_count: 2 },
         ]),
+        countries: termsAggregate([
+          { key: 'NL', doc_count: 5 },
+          { key: 'US', doc_count: 3 },
+        ]),
       })
     );
 
@@ -178,6 +189,10 @@ describe('toUsage', () => {
       devices: [
         { name: 'iPhone', pageLoads: 3 },
         { name: 'desktop', pageLoads: 2 },
+      ],
+      countries: [
+        { name: 'NL', pageLoads: 5 },
+        { name: 'US', pageLoads: 3 },
       ],
     });
   });

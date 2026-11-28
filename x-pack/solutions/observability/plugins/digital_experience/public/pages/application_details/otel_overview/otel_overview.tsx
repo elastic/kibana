@@ -48,6 +48,7 @@ import { ERRORS_FETCH_ERROR_TITLE } from '../../errors/errors_tab';
 import type { ApplicationErrors } from '../../errors/hooks/use_application_errors';
 import { useApplicationErrors } from '../../errors/hooks/use_application_errors';
 import { AllFiltersFlyout } from './components/all_filters_flyout';
+import { AudienceMapPanel } from './components/audience_map_panel';
 import { BreakdownsPanel } from './components/breakdowns_panel';
 import { EntryPagesPanel } from './components/entry_pages_panel';
 import { CoreWebVitalsPanel } from './components/core_web_vitals_panel';
@@ -471,6 +472,16 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
       )}
       {/* Its own Lens query, so it loads, fails and refreshes apart from the Overview's request. */}
       <VitalsTrendPanel serviceName={serviceName} lastReloadRequestTime={lastReloadRequestTime} />
+      {/* Drawn while the usage loads or fails: it only says there is no country once it knows. */}
+      <AudienceMapPanel
+        serviceName={serviceName}
+        hasCountryData={
+          usage.isLoading || usage.error
+            ? undefined
+            : (usage.response?.breakdowns.countries.length ?? 0) > 0
+        }
+        lastReloadRequestTime={lastReloadRequestTime}
+      />
       <EuiSpacer size="m" />
       <UsageAndErrorsPanels
         serviceName={serviceName}

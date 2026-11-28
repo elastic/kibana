@@ -113,6 +113,10 @@ describe('usageSearch', () => {
       field: 'digital_experience_filter_device',
       size: 10,
     });
+    expect(pageLoads.aggs.countries.terms).toEqual({
+      field: 'digital_experience_filter_country',
+      size: 10,
+    });
   });
 
   it('counts the clicks by selector with its tag name', () => {

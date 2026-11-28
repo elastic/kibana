@@ -106,6 +106,7 @@ export const usageSearch = ({
             browsers: { terms: { field: filterFieldOf('browser'), size: TOP_ROWS } },
             operatingSystems: { terms: { field: filterFieldOf('os'), size: TOP_ROWS } },
             devices: { terms: { field: filterFieldOf('device'), size: TOP_ROWS } },
+            countries: { terms: { field: filterFieldOf('country'), size: TOP_ROWS } },
           },
         },
         // The web vitals and JS errors of the top pages, joined to them by the route: they carry

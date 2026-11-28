@@ -27,18 +27,19 @@ import type { BarListItem } from '../../../../components/bar_list';
 import { BarList } from '../../../../components/bar_list';
 import { DataPanel } from '../../../../components/data_panel';
 import { BROWSER_LABEL, DEVICE_LABEL, OPERATING_SYSTEM_LABEL } from '../../../../labels';
-import { FILTER_EBT_ELEMENTS } from './overview_filter_labels';
+import { countryName } from '../../../../utils/country_name';
+import { FILTER_EBT_ELEMENTS, FILTER_LABELS } from './overview_filter_labels';
 
 /** The least width of a breakdown beside the others. */
 const BREAKDOWN_CSS = { minInlineSize: 220 };
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.breakdowns.title', {
-  defaultMessage: 'Browsers, operating systems and devices',
+  defaultMessage: 'Browsers, operating systems, devices and countries',
 });
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.breakdowns.subtitle', {
   defaultMessage:
-    'Share of the page loads. Select a row to filter the Overview by it; the arrow of a browser or system opens its sessions.',
+    'Share of the page loads. Select a row to filter the Overview by it; the arrow of a browser, system or country opens its sessions.',
 });
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.breakdowns.empty', {
@@ -88,7 +89,7 @@ const filterLabel = (name: string, isSelected: boolean) => {
 };
 
 /** The filters the breakdowns can set by a click on a row. */
-export type BreakdownFilterName = 'browser' | 'os' | 'device';
+export type BreakdownFilterName = 'browser' | 'os' | 'device' | 'country';
 
 /**
  * The page loads by browser, operating system and device. A click on a row filters the Overview by
@@ -111,7 +112,7 @@ export function BreakdownsPanel({
   /** Includes the value in the filter, or removes it when it is included already. */
   onSelectFilter: (filter: BreakdownFilterName, value: string) => void;
 }) {
-  const { pageLoads: totalPageLoads, browsers, operatingSystems, devices } = breakdowns;
+  const { pageLoads: totalPageLoads, browsers, operatingSystems, devices, countries } = breakdowns;
 
   const toItems = (
     items: Breakdowns['browsers'],
@@ -140,7 +141,7 @@ export function BreakdownsPanel({
                   element: FILTER_EBT_ELEMENTS[filter],
                 })}
               >
-                {name}
+                {filter === 'country' ? countryName(name) : name}
               </EuiLink>
             </EuiFlexItem>
             {/* Sessions have no device filter, so a device has no sessions to open. */}
@@ -170,7 +171,7 @@ export function BreakdownsPanel({
       title={TITLE}
       subtitle={SUBTITLE}
       isLoading={isLoading}
-      isEmpty={browsers.length + operatingSystems.length + devices.length === 0}
+      isEmpty={browsers.length + operatingSystems.length + devices.length + countries.length === 0}
       emptyMessage={EMPTY_MESSAGE}
       showInstrumentationDocs
       data-test-subj="digitalExperienceOverviewBreakdowns"
@@ -207,6 +208,18 @@ export function BreakdownsPanel({
             items={toItems(devices, 'device')}
             total={totalPageLoads}
             data-test-subj="digitalExperienceOverviewDevices"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem css={BREAKDOWN_CSS}>
+          <Breakdown
+            label={FILTER_LABELS.country}
+            items={toItems(
+              countries,
+              'country',
+              APPLICATION_OVERVIEW_EBT_ELEMENTS.COUNTRY_SESSIONS_LINK
+            )}
+            total={totalPageLoads}
+            data-test-subj="digitalExperienceOverviewCountries"
           />
         </EuiFlexItem>
       </EuiFlexGroup>
