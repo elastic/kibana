@@ -95,8 +95,8 @@ export const presentFieldReference = (reference: FieldReferenceResult): object =
     'entries' in reference
       ? reference.entries.length
       : 'results' in reference
-      ? Math.min(RESULT_LIMIT, reference.results.length)
-      : 1;
+        ? Math.min(RESULT_LIMIT, reference.results.length)
+        : 1;
   return presentWithinGuardedBudget(
     (limits) => build(limits, total),
     FIELD_REFERENCE_MAX_RESULT_TOKENS,

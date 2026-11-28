@@ -52,7 +52,7 @@ const createContext = <Input extends z.ZodType>(
     abortSignal: new AbortController().signal,
     stepId: 'read',
     stepType: 'security.getEndpointPolicy',
-  } as never);
+  }) as never;
 
 const getRegistryEntry = () => {
   const entry = getFieldRegistryEntry('windows.malware.mode');
