@@ -17,5 +17,7 @@ export type {
   HotkeyUpdate,
   NativeHotkeyDefinition,
   NativeHotkeyRegistration,
+  ThirdPartyHotkeyDefinition,
+  ThirdPartyHotkeyRegistration,
 } from './src/types';
 export type { HotkeysSetup, HotkeysStart } from './src/contracts';

@@ -266,9 +266,9 @@ describe('HotkeysService overrides', () => {
     it('reports a change even when the code had already disabled the hotkey', async () => {
       register(jest.fn(), { enabled: false });
       const seen: boolean[] = [];
-      const subscription = hotkeys
-        .getRegistrations$()
-        .subscribe(([registration]) => seen.push(registration.userDisabled));
+      const subscription = hotkeys.getRegistrations$().subscribe(([registration]) => {
+        if (registration.kind === 'native') seen.push(registration.userDisabled);
+      });
 
       override({ 'test:open': { disabled: true } });
       override();

@@ -11,6 +11,9 @@ import { Subscription } from 'rxjs';
 import {
   HotkeyManager,
   areHotkeysEqual,
+  normalizeHotkey,
+  validateHotkey,
+  type Hotkey,
   type HotkeyCallback,
   type HotkeyRegistrationHandle,
   type RegisterableHotkey,
@@ -25,9 +28,11 @@ import type {
   HotkeyUpdate,
   HotkeysSetup,
   HotkeysStart,
+  ThirdPartyHotkeyDefinition,
 } from '@kbn/core-hotkeys-browser';
 import { isCharacterKeyHotkey, isPageWideTarget } from './lib/character_key';
 import { createRegistrations$ } from './lib/project_registrations';
+import { ThirdPartyRegistry } from './lib/third_party_registry';
 import type { KibanaHotkeyMeta } from './lib/hotkey_meta';
 import {
   createEmptyOverridesSource,
@@ -55,6 +60,16 @@ interface Entry {
   /** `enabled` as declared, before the user's override is applied. */
   declaredEnabled: boolean;
 }
+
+/** The keys as shown to users, or `undefined` if they are not valid. */
+const toDisplayKeys = (keys: RegisterableHotkey): Hotkey | undefined => {
+  try {
+    const normalized = normalizeHotkey(keys);
+    return validateHotkey(normalized).valid ? normalized : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const toCallback =
   (handler: HotkeyHandler): HotkeyCallback =>
@@ -110,6 +125,9 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
   private readonly log: Logger;
   private readonly isDev: boolean;
   private readonly entries = new Map<string, Entry>();
+  private readonly thirdParty = new ThirdPartyRegistry();
+  /** Identifies the current `3p` registration of an id, like {@link Entry.token}. */
+  private readonly thirdPartyTokens = new Map<string, symbol>();
   private readonly subscription = new Subscription();
   private readonly warnedIgnoredOverrides = new Set<string>();
   private overrides: ReadonlyMap<string, HotkeyOverride> = new Map();
@@ -127,7 +145,7 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     overrides = createEmptyOverridesSource(),
   }: HotkeysServiceStartDeps = {}): HotkeysStart {
     const manager = HotkeyManager.getInstance();
-    const registrations$ = createRegistrations$(manager);
+    const registrations$ = createRegistrations$(manager, this.thirdParty.registrations$);
 
     // The source may emit right away, before anything is registered.
     this.subscription.add(
@@ -160,6 +178,8 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     this.subscription.unsubscribe();
     this.entries.forEach((entry) => entry.handle.unregister());
     this.entries.clear();
+    this.thirdParty.clear();
+    this.thirdPartyTokens.clear();
   }
 
   private assertValid({ id }: HotkeyDefinition) {
@@ -181,17 +201,29 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     }
   }
 
+  /**
+   * Last registration wins, whatever kind the earlier one was. The earlier one goes first so the
+   * replacement does not conflict with it.
+   */
+  private replaceExisting(id: string) {
+    const native = this.entries.get(id);
+    const hasThirdParty = this.thirdPartyTokens.has(id);
+    if (native || hasThirdParty) {
+      this.warn(`Hotkey "${id}" is already registered. The new registration replaces it.`);
+    }
+    native?.handle.unregister();
+    this.entries.delete(id);
+    this.thirdParty.delete(id);
+    this.thirdPartyTokens.delete(id);
+  }
+
   private register(manager: HotkeyManager, definition: HotkeyDefinition): HotkeyHandle {
     this.assertValid(definition);
-    const { id } = definition;
-
-    // Last registration wins. The earlier one goes first so the replacement does not conflict with it.
-    const previous = this.entries.get(id);
-    if (previous) {
-      this.warn(`Hotkey "${id}" is already registered. The new registration replaces it.`);
-      previous.handle.unregister();
-      this.entries.delete(id);
+    if (definition.kind === '3p') {
+      return this.registerThirdParty(definition);
     }
+    const { id } = definition;
+    this.replaceExisting(id);
 
     const declaredEditable = definition.editable ?? true;
     const declaredEnabled = definition.enabled ?? true;
@@ -262,6 +294,62 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
         if (isCurrent()) {
           entry.handle.unregister();
           this.entries.delete(id);
+        }
+      },
+    };
+  }
+
+  private registerThirdParty(definition: ThirdPartyHotkeyDefinition): HotkeyHandle {
+    const { id } = definition;
+    this.replaceExisting(id);
+
+    const keys = toDisplayKeys(definition.keys);
+    if (!keys) {
+      this.warn(`Hotkey "${id}" was not registered: its keys are not valid.`);
+      return { id, update: () => {}, unregister: () => {} };
+    }
+
+    this.thirdParty.set({
+      kind: '3p',
+      id,
+      keys,
+      label: definition.label,
+      description: definition.description,
+      scope: definition.scope ?? 'context',
+      appId: definition.appId,
+      featureId: definition.featureId,
+      group: definition.group,
+      enabled: definition.enabled ?? true,
+    });
+    const token = Symbol(id);
+    this.thirdPartyTokens.set(id, token);
+
+    const isCurrent = () => this.thirdPartyTokens.get(id) === token;
+    return {
+      id,
+      update: (update) => {
+        if (!isCurrent()) {
+          return;
+        }
+        if (update.handler) {
+          this.warn(`Hotkey "${id}" is a third-party hotkey, so it has no handler to update.`);
+        }
+        const nextKeys = update.keys === undefined ? undefined : toDisplayKeys(update.keys);
+        if (update.keys !== undefined && !nextKeys) {
+          this.warn(`Hotkey "${id}" kept its keys: the updated keys are not valid.`);
+        }
+        // Only pass what changes, so `undefined` does not clear anything.
+        this.thirdParty.update(id, {
+          ...(update.enabled !== undefined && { enabled: update.enabled }),
+          ...(update.label !== undefined && { label: update.label }),
+          ...(update.description !== undefined && { description: update.description }),
+          ...(nextKeys && { keys: nextKeys }),
+        });
+      },
+      unregister: () => {
+        if (isCurrent()) {
+          this.thirdParty.delete(id);
+          this.thirdPartyTokens.delete(id);
         }
       },
     };

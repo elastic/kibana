@@ -23,3 +23,11 @@ hotkey is overridden.
   at all stays up to the code that registered it.
 - If the registering code declares new keys while an override is active, the override stays and the new
   keys become the declared `defaultKeys`.
+
+## Third-party hotkeys
+
+A `kind: '3p'` definition describes a shortcut that something else listens for. It is not registered with
+the hotkey manager. It is kept in a small registry owned by the service and merged into
+`getRegistrations$()` after the native hotkeys. Ids are shared across kinds, so registering an id as one
+kind replaces an earlier registration of the other. Overrides never apply to `3p` hotkeys, as Kibana cannot
+rebind a shortcut it does not listen for.

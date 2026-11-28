@@ -13,7 +13,7 @@ import type { Hotkey, HotkeyOptions, RegisterableHotkey } from '@tanstack/hotkey
  * The tier a hotkey belongs to. Drives grouping in discovery UIs.
  *
  * - `global`: active across the entire Kibana shell, independent of the current app.
- * - `app`: active while the user is in the owning Kibana application (see {@link HotkeyDefinition.appId}).
+ * - `app`: active while the user is in the owning Kibana application (see {@link HotkeyDescriptor.appId}).
  * - `context`: active while a specific component, screen or overlay is mounted.
  *
  * @public
@@ -115,14 +115,32 @@ export interface NativeHotkeyDefinition extends HotkeyDescriptor {
 }
 
 /**
- * Declaration of a Kibana-managed hotkey.
+ * A hotkey that something other than Kibana's hotkeys service listens for, for example a code
+ * editor with its own keybindings. Registering it only makes it discoverable: Kibana does not
+ * listen for the keys, so there is no handler, and users cannot remap or turn it off through Kibana.
+ *
+ * `keys` describes the trigger that the third party already uses. It is not validated against what
+ * the third party actually does, so it must be kept in sync, for example with
+ * {@link HotkeyHandle.update}, if the third party lets its users rebind it.
  *
  * @public
  */
-export type HotkeyDefinition = NativeHotkeyDefinition;
+export interface ThirdPartyHotkeyDefinition extends HotkeyDescriptor {
+  /** Discriminant. */
+  kind: '3p';
+}
 
 /**
- * The fields of a hotkey that can change after registration.
+ * Declaration of a hotkey. Discriminate on `kind`: a hotkey that Kibana listens for is `native`
+ * (the default), and one that something else listens for is `3p`.
+ *
+ * @public
+ */
+export type HotkeyDefinition = NativeHotkeyDefinition | ThirdPartyHotkeyDefinition;
+
+/**
+ * The fields of a hotkey that can change after registration. `handler` only applies to `native`
+ * hotkeys and is ignored for `3p` ones.
  *
  * @public
  */
@@ -141,6 +159,7 @@ export interface HotkeyHandle {
   /**
    * Update a subset of the definition without re-registering, for example to toggle
    * `enabled` when a capability changes, or to swap in a fresh `handler`.
+   * Updates through a handle that has been replaced by a newer registration of the same id are ignored.
    */
   update(partial: HotkeyUpdate): void;
   /** Unregister the hotkey. Safe to call multiple times. */
@@ -180,8 +199,29 @@ export interface NativeHotkeyRegistration {
 }
 
 /**
+ * A `3p` hotkey as seen by discovery UIs. It cannot be remapped or turned off through Kibana, so it
+ * has no `defaultKeys`, `userDisabled`, `editable` or `characterKey`.
+ *
+ * @public
+ */
+export interface ThirdPartyHotkeyRegistration {
+  readonly kind: '3p';
+  readonly id: string;
+  /** The chord or sequence the third party listens for. */
+  readonly keys: Hotkey;
+  readonly label: string;
+  readonly description?: string;
+  readonly scope: HotkeyScope;
+  readonly appId?: string;
+  readonly featureId?: string;
+  readonly group?: string;
+  /** Whether the hotkey is currently enabled. */
+  readonly enabled: boolean;
+}
+
+/**
  * Entry in {@link HotkeysStart.getRegistrations$}. Discriminate on `kind`.
  *
  * @public
  */
-export type HotkeyRegistration = NativeHotkeyRegistration;
+export type HotkeyRegistration = NativeHotkeyRegistration | ThirdPartyHotkeyRegistration;

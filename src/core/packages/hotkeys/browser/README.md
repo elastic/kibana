@@ -7,6 +7,8 @@ The package describes the contract only. Key types (`RegisterableHotkey`, `Hotke
 
 - **Registering**: `HotkeysStart.register` / `registerMany` take a `HotkeyDefinition` and return a
   `HotkeyHandle` used to update or unregister it.
+- **Third-party shortcuts**: a definition with `kind: '3p'` only describes a shortcut that something else
+  listens for (a code editor, for example), so it has no handler and cannot be remapped through Kibana.
 - **Discovering**: `HotkeysStart.getRegistrations$()` emits a read-only `HotkeyRegistration` projection of
   everything currently registered, including the chord that is bound (`keys`) and the chord that
   was declared (`defaultKeys`). A user override can remap a hotkey or turn it off; the registration

@@ -29,6 +29,9 @@ export interface HotkeysStart {
   /**
    * Register a hotkey. Returns a handle used to update or unregister it.
    *
+   * A `native` hotkey (the default) is listened for by this service. A `3p` hotkey only describes a
+   * shortcut that something else listens for, so that discovery UIs can list it.
+   *
    * Registrations made from React components should unregister when the component unmounts.
    */
   register(def: HotkeyDefinition): HotkeyHandle;
