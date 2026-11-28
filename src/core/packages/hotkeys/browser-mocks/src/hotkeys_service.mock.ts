@@ -11,6 +11,7 @@ import { BehaviorSubject } from 'rxjs';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { HotkeysService } from '@kbn/core-hotkeys-browser-internal';
 import type {
+  AppScopedHotkeys,
   HotkeyHandle,
   HotkeyRegistration,
   HotkeysSetup,
@@ -25,6 +26,13 @@ const createHandleMock = (id = 'mock:hotkey'): jest.Mocked<HotkeyHandle> =>
     unregister: jest.fn(),
   });
 
+const createAppScopedMock = (): jest.Mocked<AppScopedHotkeys> =>
+  lazyObject({
+    register: jest.fn().mockImplementation(({ id }) => createHandleMock(id)),
+    registerMany: jest.fn().mockReturnValue(jest.fn()),
+    dispose: jest.fn(),
+  });
+
 const createSetupContractMock = (): jest.Mocked<HotkeysSetup> => lazyObject({});
 
 const createStartContractMock = (): jest.Mocked<HotkeysStart> => {
@@ -33,6 +41,7 @@ const createStartContractMock = (): jest.Mocked<HotkeysStart> => {
   return lazyObject({
     register: jest.fn().mockImplementation(({ id }) => createHandleMock(id)),
     registerMany: jest.fn().mockReturnValue(jest.fn()),
+    forApp: jest.fn().mockImplementation(() => createAppScopedMock()),
     getRegistrations$: jest.fn().mockReturnValue(registrations$.asObservable()),
   });
 };
@@ -49,4 +58,5 @@ export const hotkeysServiceMock = {
   createSetupContract: createSetupContractMock,
   createStartContract: createStartContractMock,
   createHandle: createHandleMock,
+  createAppScoped: createAppScopedMock,
 };

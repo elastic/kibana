@@ -333,7 +333,6 @@ export class CoreSystem {
       const uiSettings = this.uiSettings.start();
       const settings = this.settings.start();
       const userStorage = this.userStorage.start();
-      const hotkeys = this.hotkeys.start();
       const docLinks = this.docLinks.start({ injectedMetadata });
       const http = this.http.start();
       const i18n = this.i18n.start();
@@ -368,6 +367,7 @@ export class CoreSystem {
       const executionContext = this.executionContext.start({
         curApp$: application.currentAppId$,
       });
+      const hotkeys = this.hotkeys.start({ currentAppId$: application.currentAppId$ });
 
       this.overlayNavigationSubscription = application.currentAppId$
         .pipe(pairwise())

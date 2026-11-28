@@ -7,6 +7,8 @@ The package describes the contract only. Key types (`RegisterableHotkey`, `Hotke
 
 - **Registering**: `HotkeysStart.register` / `registerMany` take a `HotkeyDefinition` and return a
   `HotkeyHandle` used to update or unregister it.
+- **App-level shortcuts**: `HotkeysStart.forApp(appId)` registers hotkeys with `scope: 'app'` and the app's id.
+  They only fire while the user is in that app. Call `dispose()` on the result when the app unmounts.
 - **Third-party shortcuts**: a definition with `kind: '3p'` only describes a shortcut that something else
   listens for (a code editor, for example), so it has no handler and cannot be remapped through Kibana.
 - **Discovering**: `HotkeysStart.getRegistrations$()` emits a read-only `HotkeyRegistration` projection of

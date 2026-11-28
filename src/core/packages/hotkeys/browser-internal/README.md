@@ -31,3 +31,13 @@ the hotkey manager. It is kept in a small registry owned by the service and merg
 `getRegistrations$()` after the native hotkeys. Ids are shared across kinds, so registering an id as one
 kind replaces an earlier registration of the other. Overrides never apply to `3p` hotkeys, as Kibana cannot
 rebind a shortcut it does not listen for.
+
+## App scopes
+
+`HotkeysService.start({ currentAppId$ })` activates one scope of the hotkey manager, `app:<id>`, while that
+app is the current one. A `native` hotkey with `scope: 'app'` and an `appId` is registered in its app's scope,
+so the manager keeps it suspended while the user is in another app. `global` and `context` hotkeys are not
+scoped: a `context` hotkey is active for as long as it is registered.
+
+When an app hotkey and a global one use the same keys, the app hotkey handles them while the user is in that
+app, because the manager gives precedence to the most recently activated scope.

@@ -15,6 +15,8 @@ import type { HotkeyRegistration, HotkeysStart } from '@kbn/core-hotkeys-browser
 import { HotkeysService } from './hotkeys_service';
 import type { HotkeyOverride } from './overrides';
 
+const currentAppId$ = new BehaviorSubject<string | undefined>(undefined);
+
 const press = (key: string, init: KeyboardEventInit = {}, target: EventTarget = document) => {
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
   target.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, ...init }));
@@ -37,7 +39,7 @@ describe('HotkeysService overrides', () => {
     overrides$ = new BehaviorSubject<ReadonlyMap<string, HotkeyOverride>>(new Map());
     service = new HotkeysService(coreContext);
     service.setup();
-    hotkeys = service.start({ overrides: { overrides$ } });
+    hotkeys = service.start({ currentAppId$, overrides: { overrides$ } });
   });
 
   afterEach(() => {
@@ -61,7 +63,7 @@ describe('HotkeysService overrides', () => {
     service.stop();
     HotkeyManager.resetInstance();
     service = new HotkeysService(coreContext);
-    hotkeys = service.start();
+    hotkeys = service.start({ currentAppId$ });
     const { handler } = register();
 
     press('k', { ctrlKey: true });

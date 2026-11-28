@@ -551,6 +551,12 @@ describe('#start()', () => {
     expect(MockHotkeysService.start).toHaveBeenCalledTimes(1);
   });
 
+  it('passes the current app id to hotkeys#start()', async () => {
+    await startCore();
+    const { currentAppId$ } = await MockApplicationService.start.mock.results[0].value;
+    expect(MockHotkeysService.start).toHaveBeenCalledWith({ currentAppId$ });
+  });
+
   it('calls pricing#start()', async () => {
     await startCore();
     expect(MockPricingService.start).toHaveBeenCalledTimes(1);

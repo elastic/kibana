@@ -8,11 +8,13 @@
  */
 
 import { HotkeyManager } from '@tanstack/hotkeys';
-import { firstValueFrom } from 'rxjs';
+import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { loggerMock } from '@kbn/logging-mocks';
 import { coreContextMock } from '@kbn/core-base-browser-mocks';
 import type { HotkeyRegistration, HotkeysStart } from '@kbn/core-hotkeys-browser';
 import { HotkeysService } from './hotkeys_service';
+
+const currentAppId$ = new BehaviorSubject<string | undefined>(undefined);
 
 const press = (key: string, init: KeyboardEventInit = {}, target: EventTarget = document) => {
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
@@ -33,7 +35,7 @@ describe('HotkeysService sequences', () => {
     coreContext = coreContextMock.create();
     service = new HotkeysService(coreContext);
     service.setup();
-    hotkeys = service.start();
+    hotkeys = service.start({ currentAppId$ });
   });
 
   afterEach(() => {

@@ -8,6 +8,8 @@
  */
 
 export type {
+  AppHotkeyDefinition,
+  AppScopedHotkeys,
   HotkeyDefinition,
   HotkeyDescriptor,
   HotkeyHandle,

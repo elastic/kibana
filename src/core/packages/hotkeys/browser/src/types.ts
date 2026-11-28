@@ -10,11 +10,14 @@
 import type { Hotkey, HotkeyOptions, RegisterableHotkey } from '@tanstack/hotkeys';
 
 /**
- * The tier a hotkey belongs to. Drives grouping in discovery UIs.
+ * The tier a hotkey belongs to. Drives grouping in discovery UIs, and for `native` hotkeys decides
+ * when they can fire.
  *
  * - `global`: active across the entire Kibana shell, independent of the current app.
- * - `app`: active while the user is in the owning Kibana application (see {@link HotkeyDescriptor.appId}).
- * - `context`: active while a specific component, screen or overlay is mounted.
+ * - `app`: active only while the user is in the owning Kibana application (see
+ *   {@link HotkeyDescriptor.appId}). Use {@link HotkeysStart.forApp} to register these.
+ * - `context`: active while a specific component, screen or overlay is mounted, that is, for as long
+ *   as it stays registered.
  *
  * @public
  */
@@ -58,7 +61,10 @@ export interface HotkeyDescriptor {
   description?: string;
   /** The tier the hotkey belongs to. Defaults to `context`. */
   scope?: HotkeyScope;
-  /** Id of the owning application. Expected when `scope` is `app`. */
+  /**
+   * Id of the owning application. Required when `scope` is `app`: without it a native hotkey is
+   * treated as `global` and a warning is logged in development.
+   */
   appId?: string;
   /**
    * Stable, namespaced id that links the hotkey to a product area (e.g. `discover:documentExplorer`).
@@ -137,6 +143,15 @@ export interface ThirdPartyHotkeyDefinition extends HotkeyDescriptor {
  * @public
  */
 export type HotkeyDefinition = NativeHotkeyDefinition | ThirdPartyHotkeyDefinition;
+
+/**
+ * A {@link HotkeyDefinition} for {@link AppScopedHotkeys}, which sets `scope` and `appId`.
+ *
+ * @public
+ */
+export type AppHotkeyDefinition =
+  | Omit<NativeHotkeyDefinition, 'scope' | 'appId'>
+  | Omit<ThirdPartyHotkeyDefinition, 'scope' | 'appId'>;
 
 /**
  * The fields of a hotkey that can change after registration. `handler` only applies to `native`
@@ -225,3 +240,23 @@ export interface ThirdPartyHotkeyRegistration {
  * @public
  */
 export type HotkeyRegistration = NativeHotkeyRegistration | ThirdPartyHotkeyRegistration;
+
+/**
+ * Registers hotkeys for one application, returned by {@link HotkeysStart.forApp}.
+ *
+ * Every definition gets `scope: 'app'` and the application's id, so `native` hotkeys only fire
+ * while the user is in that application.
+ *
+ * @public
+ */
+export interface AppScopedHotkeys {
+  /** Register a hotkey for the application. Returns a handle used to update or unregister it. */
+  register(definition: AppHotkeyDefinition): HotkeyHandle;
+  /** Register several hotkeys at once. Returns a single function that unregisters all of them. */
+  registerMany(definitions: ReadonlyArray<AppHotkeyDefinition>): () => void;
+  /**
+   * Unregister everything registered through this object, for example when the application
+   * unmounts. Registering afterwards does nothing. Safe to call multiple times.
+   */
+  dispose(): void;
+}

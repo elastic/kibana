@@ -8,7 +8,7 @@
  */
 
 import type { Observable } from 'rxjs';
-import type { HotkeyDefinition, HotkeyHandle, HotkeyRegistration } from './types';
+import type { AppScopedHotkeys, HotkeyDefinition, HotkeyHandle, HotkeyRegistration } from './types';
 
 /**
  * Setup contract for the hotkeys service.
@@ -40,6 +40,14 @@ export interface HotkeysStart {
    * Register several hotkeys at once. Returns a single function that unregisters all of them.
    */
   registerMany(defs: ReadonlyArray<HotkeyDefinition>): () => void;
+
+  /**
+   * Hotkeys for one application. `native` hotkeys registered through the result fire only while
+   * the user is in that application, and are registered with `scope: 'app'` and its `appId`.
+   *
+   * Call `dispose()` on the result when the application unmounts.
+   */
+  forApp(appId: string): AppScopedHotkeys;
 
   /**
    * Emits the hotkeys that are currently registered, and again whenever that set, or anything

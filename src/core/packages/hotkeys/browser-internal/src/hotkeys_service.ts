@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { Subscription } from 'rxjs';
+import { Subscription, type Observable } from 'rxjs';
 import {
   HotkeyManager,
   areHotkeysEqual,
@@ -22,6 +22,8 @@ import {
 import type { Logger } from '@kbn/logging';
 import type { CoreContext, CoreService } from '@kbn/core-base-browser-internal';
 import type {
+  AppScopedHotkeys,
+  AppHotkeyDefinition,
   HotkeyDefinition,
   HotkeyHandle,
   HotkeyHandler,
@@ -42,6 +44,8 @@ import {
 
 /** @internal */
 export interface HotkeysServiceStartDeps {
+  /** The id of the application the user is in, or `undefined` while there is none. */
+  currentAppId$: Observable<string | undefined>;
   /** Where the user's overrides come from. Defaults to a source with none. */
   overrides?: HotkeyOverridesSource;
 }
@@ -70,6 +74,9 @@ const toDisplayKeys = (keys: RegisterableHotkey): Hotkey | undefined => {
     return undefined;
   }
 };
+
+/** The name of the hotkey manager's scope that is active while an application is the current one. */
+const appScopeName = (appId: string) => `app:${appId}`;
 
 const toCallback =
   (handler: HotkeyHandler): HotkeyCallback =>
@@ -142,10 +149,23 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
   }
 
   public start({
+    currentAppId$,
     overrides = createEmptyOverridesSource(),
-  }: HotkeysServiceStartDeps = {}): HotkeysStart {
+  }: HotkeysServiceStartDeps): HotkeysStart {
     const manager = HotkeyManager.getInstance();
     const registrations$ = createRegistrations$(manager, this.thirdParty.registrations$);
+
+    // Hotkeys of an application are registered in that application's scope, which is active while
+    // the application is the current one. The manager keeps the other scopes' hotkeys suspended.
+    let releaseAppScope: (() => void) | undefined;
+    this.subscription.add(
+      currentAppId$.subscribe((appId) => {
+        releaseAppScope?.();
+        releaseAppScope =
+          appId === undefined ? undefined : manager.activateScope(appScopeName(appId));
+      })
+    );
+    this.subscription.add(() => releaseAppScope?.());
 
     // The source may emit right away, before anything is registered.
     this.subscription.add(
@@ -158,14 +178,18 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
       })
     );
 
+    const register = (definition: HotkeyDefinition) => this.register(manager, definition);
+    const registerMany = (definitions: ReadonlyArray<HotkeyDefinition>) => {
+      // Validate everything first so a bad entry cannot leave the others registered.
+      definitions.forEach((definition) => this.assertValid(definition));
+      const handles = definitions.map(register);
+      return () => handles.forEach((handle) => handle.unregister());
+    };
+
     return {
-      register: (definition) => this.register(manager, definition),
-      registerMany: (definitions) => {
-        // Validate everything first so a bad entry cannot leave the others registered.
-        definitions.forEach((definition) => this.assertValid(definition));
-        const handles = definitions.map((definition) => this.register(manager, definition));
-        return () => handles.forEach((handle) => handle.unregister());
-      },
+      register,
+      registerMany,
+      forApp: (appId) => this.forApp(appId, register, registerMany),
       getRegistrations$: () => registrations$,
     };
   }
@@ -180,6 +204,49 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     this.entries.clear();
     this.thirdParty.clear();
     this.thirdPartyTokens.clear();
+  }
+
+  private forApp(
+    appId: string,
+    register: (definition: HotkeyDefinition) => HotkeyHandle,
+    registerMany: (definitions: ReadonlyArray<HotkeyDefinition>) => () => void
+  ): AppScopedHotkeys {
+    const handles = new Set<HotkeyHandle>();
+    let disposed = false;
+    const toDefinition = (definition: AppHotkeyDefinition) =>
+      ({ ...definition, scope: 'app', appId }) as HotkeyDefinition;
+
+    const scopedRegister = (definition: AppHotkeyDefinition): HotkeyHandle => {
+      if (disposed) {
+        this.warn(`Hotkey "${definition.id}" was not registered: its app scope was disposed.`);
+        return { id: definition.id, update: () => {}, unregister: () => {} };
+      }
+      const handle = register(toDefinition(definition));
+      handles.add(handle);
+      return {
+        id: handle.id,
+        update: (update) => handle.update(update),
+        unregister: () => {
+          handle.unregister();
+          handles.delete(handle);
+        },
+      };
+    };
+
+    return {
+      register: scopedRegister,
+      registerMany: (definitions) => {
+        // Validate everything first so a bad entry cannot leave the others registered.
+        definitions.forEach((definition) => this.assertValid(definition));
+        const unregisters = definitions.map(scopedRegister);
+        return () => unregisters.forEach((handle) => handle.unregister());
+      },
+      dispose: () => {
+        disposed = true;
+        handles.forEach((handle) => handle.unregister());
+        handles.clear();
+      },
+    };
   }
 
   private assertValid({ id }: HotkeyDefinition) {
@@ -242,6 +309,9 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     }
     this.warnIfIgnored(id, state.ignoredOverride);
 
+    if (definition.scope === 'app' && !definition.appId) {
+      this.warn(`Hotkey "${id}" has scope "app" but no appId, so it is active everywhere.`);
+    }
     const kibana: KibanaHotkeyMeta = {
       id,
       declaredKeys: definition.keys,
@@ -253,6 +323,10 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     const registerKeys = (keys: RegisterableHotkey) =>
       manager.register(keys, toCallback(definition.handler), {
         enabled: state.enabled,
+        scope:
+          definition.scope === 'app' && definition.appId
+            ? appScopeName(definition.appId)
+            : undefined,
         target: definition.target,
         ignoreInputs: definition.ignoreInputs,
         preventDefault: definition.preventDefault,
