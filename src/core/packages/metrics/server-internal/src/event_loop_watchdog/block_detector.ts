@@ -87,7 +87,6 @@ export class BlockDetector {
     };
   }
 
-  /** The schedule bounds ongoing reports. */
   private reportOngoing(now: number, ongoing: OngoingBlock): DetectedBlock | undefined {
     if (now < ongoing.nextReportAt) {
       return;

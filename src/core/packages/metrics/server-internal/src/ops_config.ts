@@ -69,8 +69,7 @@ const configSchema = schema.object({
     // Fallback value of the `core.eventLoopWatchdog.enabled` feature flag, read at startup.
     // It has no effect where a flag provider or a `feature_flags.overrides` entry sets the flag.
     enabled: schema.boolean({ defaultValue: false }),
-    // Minimum block length to detect, for blocks that start in the `running` phase. Only blocks of
-    // 5s or more, or of this threshold if it's longer, get a warning.
+    // Minimum block length to detect in the `running` phase. Only blocks of 5s or more get a warning.
     blockThreshold: schema.duration({ defaultValue: '200ms', ...blockThresholdBounds }),
     // CPU profiling settings for long blocks that begin after startup. A role-specific feature
     // flag enables profiling.

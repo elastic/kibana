@@ -157,10 +157,8 @@ const loadDeepCode = async (functionCount: number, depth: number) => {
 };
 
 const scenarios: Record<string, () => Promise<void>> = {
-  // 1 long block while starting, then a short one and 2 long ones while running: only the 3 long
-  // blocks get a warning. Long blocks are well over 5s, so a briefly stalled worker still sees them
-  // as 5s or more, and the gaps between blocks are long enough that a worker stalled on a busy
-  // machine can't see two blocks as one.
+  // 1 long block while starting, then a short one and 2 long ones while running. Long blocks are
+  // well over 5s and gaps are long, so a worker stalled on a busy machine still sees them right.
   blocks: async () => {
     const watchdog = create();
     watchdog.start();

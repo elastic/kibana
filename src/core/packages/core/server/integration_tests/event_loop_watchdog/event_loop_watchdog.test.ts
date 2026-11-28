@@ -162,7 +162,6 @@ const expectCleanExit = ({ exitCode, stderr }: HarnessResult) =>
 
 const warnings = ({ workerLogLines }: HarnessResult) =>
   workerLogLines.filter(({ log }) => log.level === 'WARN');
-/** Warnings for blocks that ended, without the ones written while a block was ongoing. */
 const endedBlockWarnings = (result: HarnessResult) =>
   warnings(result).filter(({ kibana }) => kibana?.event_loop_watchdog?.ongoing === false);
 const blockOf = ({ kibana }: WorkerLogLine) => kibana?.event_loop_watchdog;
@@ -523,7 +522,6 @@ describe('event loop watchdog in a child process', () => {
       expect(lines).toHaveLength(1);
       const second = result.mainLogLines.find(({ message }) => message === 'second block');
       expect(Date.parse(lines[0]['@timestamp'])).toBeLessThan(second?.at ?? NaN);
-      // Both blocks are still detected, profiled or not.
       expect(endedBlockWarnings(result)).toHaveLength(2);
       expect(restarts(result)).toEqual([]);
     }, 120_000);
