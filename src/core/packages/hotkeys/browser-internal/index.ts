@@ -8,3 +8,6 @@
  */
 
 export { HotkeysService } from './src/hotkeys_service';
+export type { HotkeysServiceStartDeps } from './src/hotkeys_service';
+export { createEmptyOverridesSource } from './src/overrides';
+export type { HotkeyOverride, HotkeyOverridesSource } from './src/overrides';

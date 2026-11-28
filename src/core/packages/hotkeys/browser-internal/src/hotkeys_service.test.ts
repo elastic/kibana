@@ -277,7 +277,7 @@ describe('HotkeysService', () => {
       expect(handler).toHaveBeenCalledTimes(1);
 
       expect(await latest()).toEqual([
-        expect.objectContaining({ id: 'test:open', keys: 'Control+J', defaultKeys: 'Control+J' }),
+        expect.objectContaining({ id: 'test:open', keys: 'Mod+J', defaultKeys: 'Mod+J' }),
       ]);
 
       handle.unregister();
@@ -298,7 +298,7 @@ describe('HotkeysService', () => {
       press('k', { ctrlKey: true });
 
       expect(handler).toHaveBeenCalledTimes(1);
-      expect(await latest()).toEqual([expect.objectContaining({ keys: 'Control+K' })]);
+      expect(await latest()).toEqual([expect.objectContaining({ keys: 'Mod+K' })]);
     });
   });
 
@@ -345,8 +345,8 @@ describe('HotkeysService', () => {
         {
           kind: 'native',
           id: 'discover:toggleSidebar',
-          keys: 'Control+B',
-          defaultKeys: 'Control+B',
+          keys: 'Mod+B',
+          defaultKeys: 'Mod+B',
           label: 'Toggle sidebar',
           description: 'Shows or hides the sidebar',
           scope: 'app',

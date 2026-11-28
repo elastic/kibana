@@ -8,7 +8,11 @@
  */
 
 import { Observable, distinctUntilChanged, shareReplay } from 'rxjs';
-import type { HotkeyManager, HotkeyRegistration as ManagerRegistration } from '@tanstack/hotkeys';
+import {
+  normalizeHotkey,
+  type HotkeyManager,
+  type HotkeyRegistration as ManagerRegistration,
+} from '@tanstack/hotkeys';
 import type { HotkeyRegistration } from '@kbn/core-hotkeys-browser';
 import { isCharacterKeyHotkey, isPageWideTarget } from './character_key';
 
@@ -21,11 +25,14 @@ const projectRegistration = (registration: ManagerRegistration): HotkeyRegistrat
   }
 
   const enabled = registration.options.enabled !== false;
+  const { platform } = registration.options;
   return {
     kind: 'native',
     id: kibana.id,
-    keys: registration.hotkey,
-    defaultKeys: kibana.defaultKeys ?? registration.hotkey,
+    // Both go through the same normalization so they can be compared: `Control+K` and `Mod+K` are
+    // the same shortcut where `Mod` is `Control`.
+    keys: normalizeHotkey(registration.hotkey, platform),
+    defaultKeys: normalizeHotkey(kibana.declaredKeys, platform),
     label: meta?.name ?? kibana.id,
     description: meta?.description,
     scope: kibana.scope,
@@ -33,7 +40,7 @@ const projectRegistration = (registration: ManagerRegistration): HotkeyRegistrat
     featureId: kibana.featureId,
     group: meta?.group,
     enabled,
-    userDisabled: false,
+    userDisabled: meta?.kibanaUserDisabled === true,
     editable: kibana.editable,
     characterKey:
       isCharacterKeyHotkey(registration.hotkey) && isPageWideTarget(registration.target),

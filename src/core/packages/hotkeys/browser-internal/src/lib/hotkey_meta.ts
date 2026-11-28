@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Hotkey } from '@tanstack/hotkeys';
+import type { RegisterableHotkey } from '@tanstack/hotkeys';
 import type { HotkeyScope } from '@kbn/core-hotkeys-browser';
 
 /**
@@ -17,20 +17,18 @@ import type { HotkeyScope } from '@kbn/core-hotkeys-browser';
  * the part of a registration that the manager has no field for. Registrations without it were made
  * by someone else and are ignored by the service.
  *
- * Fields that can change after registration must change together with a primitive option
- * (`enabled`, `meta.name`, `meta.description`) or by re-registering. The manager notifies
- * subscribers only when such a value changes, not when a nested object in `meta` is replaced.
+ * Nothing in here changes after registration except by registering again. The manager compares
+ * nested objects in `meta` by kind only, so replacing this object does not notify subscribers. A
+ * field that has to change in place is a primitive directly on `meta` instead, like
+ * {@link HotkeyMeta.kibanaUserDisabled}.
  *
  * @internal
  */
 export interface KibanaHotkeyMeta {
   /** The Kibana hotkey id. The manager generates its own registration ids. */
   id: string;
-  /**
-   * The chord or sequence declared at registration, recorded only while the binding differs from it
-   * (once the hotkey is overridden). Absent means the bound keys are the declared ones.
-   */
-  defaultKeys?: Hotkey;
+  /** The chord or sequence the registering code declared, whatever the hotkey is bound to now. */
+  declaredKeys: RegisterableHotkey;
   /** The tier the hotkey belongs to. */
   scope: HotkeyScope;
   appId?: string;
@@ -43,5 +41,7 @@ declare module '@tanstack/hotkeys' {
   interface HotkeyMeta {
     /** Set by core's hotkeys service. */
     kibana?: KibanaHotkeyMeta;
+    /** Whether the user turned the hotkey off. Set by core's hotkeys service. */
+    kibanaUserDisabled?: boolean;
   }
 }

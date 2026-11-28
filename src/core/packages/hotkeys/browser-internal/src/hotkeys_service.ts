@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { Subscription } from 'rxjs';
 import {
   HotkeyManager,
   areHotkeysEqual,
   type HotkeyCallback,
-  type HotkeyOptions,
   type HotkeyRegistrationHandle,
   type RegisterableHotkey,
   type Target,
@@ -29,6 +29,17 @@ import type {
 import { isCharacterKeyHotkey, isPageWideTarget } from './lib/character_key';
 import { createRegistrations$ } from './lib/project_registrations';
 import type { KibanaHotkeyMeta } from './lib/hotkey_meta';
+import {
+  createEmptyOverridesSource,
+  type HotkeyOverride,
+  type HotkeyOverridesSource,
+} from './overrides';
+
+/** @internal */
+export interface HotkeysServiceStartDeps {
+  /** Where the user's overrides come from. Defaults to a source with none. */
+  overrides?: HotkeyOverridesSource;
+}
 
 /**
  * What the service remembers about a registration it made. Everything that describes the
@@ -41,6 +52,8 @@ interface Entry {
   handle: HotkeyRegistrationHandle;
   /** `editable` as declared, before accessibility rules are applied. */
   readonly declaredEditable: boolean;
+  /** `enabled` as declared, before the user's override is applied. */
+  declaredEnabled: boolean;
 }
 
 const toCallback =
@@ -48,18 +61,42 @@ const toCallback =
   (event) =>
     handler(event);
 
+interface ResolveParams {
+  declaredKeys: RegisterableHotkey;
+  declaredEditable: boolean;
+  declaredEnabled: boolean;
+  target: Target | null | undefined;
+  override: HotkeyOverride | undefined;
+}
+
 /**
- * `editable` after applying WCAG 2.1.4: a character-key shortcut that listens on the whole page
- * must stay turn-off-able and remappable.
+ * What a hotkey should be after combining what its code declared with the user's override.
+ *
+ * `editable` follows WCAG 2.1.4: a character-key shortcut that listens on the whole page must stay
+ * turn-off-able and remappable. Overrides only apply to editable hotkeys.
  */
-const resolveEditable = (
-  declared: boolean,
-  keys: RegisterableHotkey,
-  target: Target | null | undefined
-) => {
-  const forced =
-    !declared && isCharacterKeyHotkey(keys) && (target == null || isPageWideTarget(target));
-  return { editable: declared || forced, forced };
+const resolveState = ({
+  declaredKeys,
+  declaredEditable,
+  declaredEnabled,
+  target,
+  override,
+}: ResolveParams) => {
+  const forcedEditable =
+    !declaredEditable &&
+    isCharacterKeyHotkey(declaredKeys) &&
+    (target == null || isPageWideTarget(target));
+  const editable = declaredEditable || forcedEditable;
+  const applied = editable ? override : undefined;
+  const userDisabled = applied?.disabled === true;
+  return {
+    editable,
+    forcedEditable,
+    ignoredOverride: !editable && override !== undefined,
+    overrideKeys: applied?.keys,
+    userDisabled,
+    enabled: declaredEnabled && !userDisabled,
+  };
 };
 
 /**
@@ -73,6 +110,9 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
   private readonly log: Logger;
   private readonly isDev: boolean;
   private readonly entries = new Map<string, Entry>();
+  private readonly subscription = new Subscription();
+  private readonly warnedIgnoredOverrides = new Set<string>();
+  private overrides: ReadonlyMap<string, HotkeyOverride> = new Map();
 
   constructor(coreContext: CoreContext) {
     this.log = coreContext.logger.get('hotkeys');
@@ -83,9 +123,22 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     return {};
   }
 
-  public start(): HotkeysStart {
+  public start({
+    overrides = createEmptyOverridesSource(),
+  }: HotkeysServiceStartDeps = {}): HotkeysStart {
     const manager = HotkeyManager.getInstance();
     const registrations$ = createRegistrations$(manager);
+
+    // The source may emit right away, before anything is registered.
+    this.subscription.add(
+      overrides.overrides$.subscribe({
+        next: (next) => {
+          this.overrides = next;
+          this.entries.forEach((entry) => this.reconcile(manager, entry));
+        },
+        error: (error) => this.log.error(`Hotkey overrides are no longer applied: ${error}`),
+      })
+    );
 
     return {
       register: (definition) => this.register(manager, definition),
@@ -104,6 +157,7 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
    * other code may be using, so it is never destroyed here.
    */
   public stop() {
+    this.subscription.unsubscribe();
     this.entries.forEach((entry) => entry.handle.unregister());
     this.entries.clear();
   }
@@ -120,6 +174,13 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     }
   }
 
+  private warnIfIgnored(id: string, ignored: boolean) {
+    if (ignored && !this.warnedIgnoredOverrides.has(id)) {
+      this.warnedIgnoredOverrides.add(id);
+      this.warn(`Hotkey "${id}" is not editable, so the user's override for it is ignored.`);
+    }
+  }
+
   private register(manager: HotkeyManager, definition: HotkeyDefinition): HotkeyHandle {
     this.assertValid(definition);
     const { id } = definition;
@@ -133,40 +194,52 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     }
 
     const declaredEditable = definition.editable ?? true;
-    const { editable, forced } = resolveEditable(
+    const declaredEnabled = definition.enabled ?? true;
+    const state = resolveState({
+      declaredKeys: definition.keys,
       declaredEditable,
-      definition.keys,
-      definition.target
-    );
-    if (forced) {
+      declaredEnabled,
+      target: definition.target,
+      override: this.overrides.get(id),
+    });
+    if (state.forcedEditable) {
       this.warn(
         `Hotkey "${id}" is a character-key shortcut, so it must stay editable (WCAG 2.1.4). ` +
           'Pass a `target` to make it active only while that element has focus.'
       );
     }
+    this.warnIfIgnored(id, state.ignoredOverride);
 
     const kibana: KibanaHotkeyMeta = {
       id,
+      declaredKeys: definition.keys,
       scope: definition.scope ?? 'context',
       appId: definition.appId,
       featureId: definition.featureId,
-      editable,
+      editable: state.editable,
     };
-    const handle = manager.register(definition.keys, toCallback(definition.handler), {
-      enabled: definition.enabled ?? true,
-      target: definition.target,
-      ignoreInputs: definition.ignoreInputs,
-      preventDefault: definition.preventDefault,
-      meta: {
-        name: definition.label,
-        description: definition.description,
-        group: definition.group,
-        kibana,
-      },
-    });
+    const registerKeys = (keys: RegisterableHotkey) =>
+      manager.register(keys, toCallback(definition.handler), {
+        enabled: state.enabled,
+        target: definition.target,
+        ignoreInputs: definition.ignoreInputs,
+        preventDefault: definition.preventDefault,
+        meta: {
+          name: definition.label,
+          description: definition.description,
+          group: definition.group,
+          kibana,
+          kibanaUserDisabled: state.userDisabled,
+        },
+      });
 
+    let handle = registerKeys(state.overrideKeys ?? definition.keys);
     // The manager registers nothing for `target: null` (an element that was not found) or for keys
     // it cannot parse, and hands back an inactive handle instead.
+    if (!handle.isActive && definition.target !== null && state.overrideKeys !== undefined) {
+      this.warn(`The override for hotkey "${id}" has invalid keys, so its declared keys are used.`);
+      handle = registerKeys(definition.keys);
+    }
     if (!handle.isActive) {
       if (definition.target !== null) {
         this.warn(`Hotkey "${id}" was not registered: its keys are not valid.`);
@@ -174,7 +247,7 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
       return { id, update: () => {}, unregister: () => {} };
     }
 
-    const entry: Entry = { token: Symbol(id), handle, declaredEditable };
+    const entry: Entry = { token: Symbol(id), handle, declaredEditable, declaredEnabled };
     this.entries.set(id, entry);
 
     const isCurrent = () => this.entries.get(id)?.token === entry.token;
@@ -206,57 +279,96 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     }
 
     // Only pass what changes: the manager resets an option that is passed as `undefined`.
-    const meta = registration.options.meta;
-    const changes: Partial<HotkeyOptions> = {};
-    if (update.enabled !== undefined) {
-      changes.enabled = update.enabled;
-    }
     if (update.label !== undefined || update.description !== undefined) {
-      changes.meta = {
-        ...meta,
-        name: update.label ?? meta?.name,
-        description: update.description ?? meta?.description,
-      };
-    }
-    if (Object.keys(changes).length > 0) {
-      handle.setOptions(changes);
+      const meta = registration.options.meta;
+      handle.setOptions({
+        meta: {
+          ...meta,
+          name: update.label ?? meta?.name,
+          description: update.description ?? meta?.description,
+        },
+      });
     }
 
-    if (update.keys !== undefined) {
-      this.rebind(manager, entry, update.keys);
+    if (update.enabled !== undefined) {
+      entry.declaredEnabled = update.enabled;
+    }
+    if (update.enabled !== undefined || update.keys !== undefined) {
+      this.reconcile(manager, entry, update.keys);
     }
   }
 
-  /** The manager cannot change the keys of a registration, so this registers again. */
-  private rebind(manager: HotkeyManager, entry: Entry, keys: RegisterableHotkey) {
+  /**
+   * Makes a registration match what its code declared and what the user overrode. Pass
+   * `declaredKeys` when the code declares new keys.
+   *
+   * The manager cannot change the keys of a registration, so new keys mean registering again.
+   */
+  private reconcile(manager: HotkeyManager, entry: Entry, declaredKeys?: RegisterableHotkey) {
     const current = manager.registrations.state.get(entry.handle.id);
     const kibana = current?.options.meta?.kibana;
-    if (!current || !kibana || areHotkeysEqual(current.hotkey, keys, current.options.platform)) {
+    if (!current || !kibana) {
       return;
     }
 
-    const { editable, forced } = resolveEditable(entry.declaredEditable, keys, current.target);
-    if (forced) {
+    const { platform } = current.options;
+    const declared = declaredKeys ?? kibana.declaredKeys;
+    const state = resolveState({
+      declaredKeys: declared,
+      declaredEditable: entry.declaredEditable,
+      declaredEnabled: entry.declaredEnabled,
+      target: current.target,
+      override: this.overrides.get(kibana.id),
+    });
+    if (declaredKeys !== undefined && state.forcedEditable && !kibana.editable) {
       this.warn(
         `Hotkey "${kibana.id}" became a character-key shortcut, so it must stay editable (WCAG 2.1.4).`
       );
     }
+    this.warnIfIgnored(kibana.id, state.ignoredOverride);
 
-    // Registered before the old one is removed, so the hotkey keeps working if the new keys are invalid.
-    const next = manager.register(keys, current.callback, {
-      ...current.options,
-      target: current.target,
-      meta: {
-        ...current.options.meta,
-        // The new keys are the new declared keys.
-        kibana: { ...kibana, defaultKeys: undefined, editable },
-      },
-    });
-    if (!next.isActive) {
-      this.warn(`Hotkey "${kibana.id}" kept its keys: the updated keys are not valid.`);
-      return;
+    const keys = state.overrideKeys ?? declared;
+    const needsNewRegistration =
+      !areHotkeysEqual(current.hotkey, keys, platform) ||
+      !areHotkeysEqual(kibana.declaredKeys, declared, platform) ||
+      kibana.editable !== state.editable;
+
+    if (needsNewRegistration) {
+      // Registered before the old one is removed, so the hotkey keeps working if the new keys are
+      // invalid. When the bound keys stay the same they are known to be valid, and registering them
+      // twice would be reported as a conflict.
+      const sameBoundKeys = areHotkeysEqual(current.hotkey, keys, platform);
+      if (sameBoundKeys) {
+        entry.handle.unregister();
+      }
+      const next = manager.register(keys, current.callback, {
+        ...current.options,
+        enabled: state.enabled,
+        target: current.target,
+        meta: {
+          ...current.options.meta,
+          kibana: { ...kibana, declaredKeys: declared, editable: state.editable },
+          kibanaUserDisabled: state.userDisabled,
+        },
+      });
+      if (next.isActive) {
+        if (!sameBoundKeys) {
+          entry.handle.unregister();
+        }
+        entry.handle = next;
+        return;
+      }
+      this.warn(`Hotkey "${kibana.id}" kept its keys: the new keys are not valid.`);
     }
-    entry.handle.unregister();
-    entry.handle = next;
+
+    if (
+      current.options.enabled !== state.enabled ||
+      (current.options.meta?.kibanaUserDisabled === true) !== state.userDisabled
+    ) {
+      entry.handle.setOptions({
+        enabled: state.enabled,
+        meta: { ...current.options.meta, kibanaUserDisabled: state.userDisabled },
+      });
+    }
   }
 }

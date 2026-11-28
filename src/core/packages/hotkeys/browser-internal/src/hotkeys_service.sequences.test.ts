@@ -237,7 +237,7 @@ describe('HotkeysService sequences', () => {
       press('g', { ctrlKey: true });
 
       expect(handler).toHaveBeenCalledTimes(1);
-      expect(await latest()).toEqual([expect.objectContaining({ keys: 'Control+G' })]);
+      expect(await latest()).toEqual([expect.objectContaining({ keys: 'Mod+G' })]);
     });
 
     it('rebinds to another sequence and drops progress on the old one', () => {
