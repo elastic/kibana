@@ -1,0 +1,23 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types",
+    "types": [
+      "jest",
+      "node"
+    ]
+  },
+  "include": [
+    "**/*.ts"
+  ],
+  "kbn_references": [
+    "@kbn/core-base-browser-internal",
+    "@kbn/core-base-browser-mocks",
+    "@kbn/core-hotkeys-browser",
+    "@kbn/logging",
+    "@kbn/logging-mocks"
+  ],
+  "exclude": [
+    "target/**/*"
+  ]
+}

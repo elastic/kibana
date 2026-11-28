@@ -1,0 +1,101 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { Observable, distinctUntilChanged, shareReplay } from 'rxjs';
+import type { HotkeyManager, HotkeyRegistration as ManagerRegistration } from '@tanstack/hotkeys';
+import type { HotkeyRegistration } from '@kbn/core-hotkeys-browser';
+import { isCharacterKeyHotkey, isPageWideTarget } from './character_key';
+
+/** Projects one registration of the manager, or `undefined` when Kibana did not make it. */
+const projectRegistration = (registration: ManagerRegistration): HotkeyRegistration | undefined => {
+  const meta = registration.options.meta;
+  const kibana = meta?.kibana;
+  if (!kibana) {
+    return undefined;
+  }
+
+  const enabled = registration.options.enabled !== false;
+  return {
+    kind: 'native',
+    id: kibana.id,
+    keys: registration.hotkey,
+    defaultKeys: kibana.defaultKeys ?? registration.hotkey,
+    label: meta?.name ?? kibana.id,
+    description: meta?.description,
+    scope: kibana.scope,
+    appId: kibana.appId,
+    featureId: kibana.featureId,
+    group: meta?.group,
+    enabled,
+    userDisabled: false,
+    editable: kibana.editable,
+    characterKey:
+      isCharacterKeyHotkey(registration.hotkey) && isPageWideTarget(registration.target),
+  };
+};
+
+/**
+ * Projects every Kibana registration in the manager. If an id appears twice, which happens briefly
+ * while a hotkey is rebound, the one registered last wins.
+ */
+export const projectRegistrations = (
+  registrations: ReadonlyMap<string, ManagerRegistration>
+): HotkeyRegistration[] => {
+  const byId = new Map<string, HotkeyRegistration>();
+  for (const registration of registrations.values()) {
+    const projected = projectRegistration(registration);
+    if (projected) {
+      // Delete first so a replacement also takes the later position.
+      byId.delete(projected.id);
+      byId.set(projected.id, projected);
+    }
+  }
+  return Array.from(byId.values());
+};
+
+const sameKeys = (a: HotkeyRegistration['keys'], b: HotkeyRegistration['keys']): boolean =>
+  typeof a === 'string' || typeof b === 'string'
+    ? a === b
+    : a.length === b.length && a.every((step, index) => step === b[index]);
+
+const sameRegistration = (a: HotkeyRegistration, b: HotkeyRegistration): boolean =>
+  a.id === b.id &&
+  sameKeys(a.keys, b.keys) &&
+  sameKeys(a.defaultKeys, b.defaultKeys) &&
+  a.label === b.label &&
+  a.description === b.description &&
+  a.scope === b.scope &&
+  a.appId === b.appId &&
+  a.featureId === b.featureId &&
+  a.group === b.group &&
+  a.enabled === b.enabled &&
+  a.userDisabled === b.userDisabled &&
+  a.editable === b.editable &&
+  a.characterKey === b.characterKey;
+
+const sameRegistrations = (
+  a: ReadonlyArray<HotkeyRegistration>,
+  b: ReadonlyArray<HotkeyRegistration>
+): boolean => a.length === b.length && a.every((item, index) => sameRegistration(item, b[index]));
+
+/**
+ * The registrations of Kibana's hotkeys as an observable that always replays the latest value.
+ *
+ * The manager notifies its store every time a hotkey fires, not just when something is registered,
+ * so emissions are deduplicated: subscribers only hear about changes that affect the projection.
+ */
+export const createRegistrations$ = (
+  manager: Pick<HotkeyManager, 'registrations'>
+): Observable<ReadonlyArray<HotkeyRegistration>> =>
+  new Observable<ReadonlyArray<HotkeyRegistration>>((subscriber) => {
+    const emit = () => subscriber.next(projectRegistrations(manager.registrations.state));
+    emit();
+    const subscription = manager.registrations.subscribe(emit);
+    return () => subscription.unsubscribe();
+  }).pipe(distinctUntilChanged(sameRegistrations), shareReplay({ bufferSize: 1, refCount: true }));

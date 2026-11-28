@@ -677,6 +677,8 @@
       "@kbn/core-history-block-plugin/*": ["./src/platform/test_plugins/plugin_functional/core_history_block/*"],
       "@kbn/core-hotkeys-browser": ["./src/core/packages/hotkeys/browser"],
       "@kbn/core-hotkeys-browser/*": ["./src/core/packages/hotkeys/browser/*"],
+      "@kbn/core-hotkeys-browser-internal": ["./src/core/packages/hotkeys/browser-internal"],
+      "@kbn/core-hotkeys-browser-internal/*": ["./src/core/packages/hotkeys/browser-internal/*"],
       "@kbn/core-hotkeys-browser-mocks": ["./src/core/packages/hotkeys/browser-mocks"],
       "@kbn/core-hotkeys-browser-mocks/*": ["./src/core/packages/hotkeys/browser-mocks/*"],
       "@kbn/core-http-browser": ["./src/core/packages/http/browser"],

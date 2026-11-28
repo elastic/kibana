@@ -17,7 +17,9 @@ project:
   owner: '@elastic/appex-sharedux'
   sourceRoot: src/core/packages/hotkeys/browser-mocks
 dependsOn:
+  - '@kbn/utility-types'
   - '@kbn/core-hotkeys-browser'
+  - '@kbn/core-hotkeys-browser-internal'
   - '@kbn/lazy-object'
 tags:
   - shared-browser

@@ -8,6 +8,8 @@
  */
 
 import { BehaviorSubject } from 'rxjs';
+import type { PublicMethodsOf } from '@kbn/utility-types';
+import type { HotkeysService } from '@kbn/core-hotkeys-browser-internal';
 import type {
   HotkeyHandle,
   HotkeyRegistration,
@@ -35,7 +37,15 @@ const createStartContractMock = (): jest.Mocked<HotkeysStart> => {
   });
 };
 
+const createServiceMock = (): jest.Mocked<PublicMethodsOf<HotkeysService>> =>
+  lazyObject({
+    setup: jest.fn().mockReturnValue(createSetupContractMock()),
+    start: jest.fn().mockReturnValue(createStartContractMock()),
+    stop: jest.fn(),
+  });
+
 export const hotkeysServiceMock = {
+  create: createServiceMock,
   createSetupContract: createSetupContractMock,
   createStartContract: createStartContractMock,
   createHandle: createHandleMock,
