@@ -29,6 +29,7 @@ import type { RenderingService } from '@kbn/core-rendering-browser';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-browser';
 import type { FeatureFlagsStart } from '@kbn/core-feature-flags-browser';
 import type { IUserStorageClient } from '@kbn/core-user-storage-browser';
+import type { HotkeysStart } from '@kbn/core-hotkeys-browser';
 
 /**
  * Core services exposed to the `Plugin` start lifecycle
@@ -85,6 +86,8 @@ export interface CoreStart {
   userProfile: UserProfileServiceStart;
   /** {@link IUserStorageClient} */
   userStorage: IUserStorageClient;
+  /** {@link HotkeysStart} */
+  hotkeys: HotkeysStart;
   /** {@link RenderingService} */
   rendering: RenderingService;
 }

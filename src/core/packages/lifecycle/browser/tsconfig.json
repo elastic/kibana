@@ -33,6 +33,7 @@
     "@kbn/core-rendering-browser",
     "@kbn/core-pricing-browser",
     "@kbn/core-user-storage-browser",
+    "@kbn/core-hotkeys-browser",
     "@kbn/core-di",
   ],
   "exclude": [

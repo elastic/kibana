@@ -29,6 +29,7 @@ import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-moc
 import { securityServiceMock } from '@kbn/core-security-browser-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
 import { pricingServiceMock } from '@kbn/core-pricing-browser-mocks';
+import { hotkeysServiceMock } from '@kbn/core-hotkeys-browser-mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 
 export const analyticsServiceStartMock = analyticsServiceMock.createAnalyticsServiceStart();
@@ -174,6 +175,12 @@ export const UserProfileServiceConstructor = jest
   .mockImplementation(() => MockUserProfileService);
 jest.doMock('@kbn/core-user-profile-browser-internal', () => ({
   UserProfileService: UserProfileServiceConstructor,
+}));
+
+export const MockHotkeysService = hotkeysServiceMock.create();
+export const HotkeysServiceConstructor = jest.fn().mockImplementation(() => MockHotkeysService);
+jest.doMock('@kbn/core-hotkeys-browser-internal', () => ({
+  HotkeysService: HotkeysServiceConstructor,
 }));
 
 export const MockPricingService = pricingServiceMock.create();
