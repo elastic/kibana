@@ -14,7 +14,7 @@ import path from 'node:path';
 import type * as WorkerThreads from 'node:worker_threads';
 import { loggerMock } from '@kbn/logging-mocks';
 import { createWorkerLogger, type WorkerLogger } from '@kbn/core-threads-server-internal';
-import { MAX_MESSAGE_FRAMES_LENGTH, runWatchdogWorker, type WatchdogWorkerDeps } from './worker';
+import { MAX_FRAMES_MESSAGE_BYTES, runWatchdogWorker, type WatchdogWorkerDeps } from './worker';
 import type { ProfileLogMeta, WatchdogWorkerData } from './types';
 import type { CpuProfile, InspectorSession } from './profile_capture';
 import { prepareProfile } from './profile_file';
@@ -189,6 +189,10 @@ describe('runWatchdogWorker', () => {
   const isCaptureLine = ([message]: unknown[]) =>
     String(message).startsWith('Event loop block profile #');
   const profileLines = () => logger.info.mock.calls.filter(isCaptureLine);
+  const framesLines = () =>
+    logger.warn.mock.calls.filter(([message]) =>
+      String(message).startsWith('Event loop block frames #')
+    );
   const profileMeta = (line = 0) =>
     (profileLines()[line][1] as ProfileLogMeta).kibana.event_loop_watchdog.profile;
   const profilingData = {
@@ -408,9 +412,20 @@ describe('runWatchdogWorker', () => {
       expect(posted()).toContain('Profiler.stop');
       expect(sessions[0].disconnect).toHaveBeenCalled();
       expect(profileLines()).toHaveLength(1);
-      expect(profileLines()[0][0]).toMatch(
-        /^Event loop block profile #1: block ~2000ms \(profiled after ~1000ms, profiler start took ~\d+ms\), 2 samples; stopped: block_ended\. Top: 100% spin \(src\/core\/server\/spin\.ts:10\)\. Kibana code: 100% spin \(src\/core\/server\/spin\.ts:10\) <- runStep \(x-pack\/plugins\/workflows\/server\/step\.ts:20\) <- handleRequest \(src\/core\/server\/http\/router\.ts:42\)$/
+      const [message] = profileLines()[0];
+      expect(message).toContain(
+        'Event loop block profile #1: block ~2000ms (profiled after ~1000ms, profiler start took ~'
       );
+      expect(String(message).endsWith('ms), 2 samples; stopped: block_ended.')).toBe(true);
+      expect(framesLines()).toEqual([
+        [
+          'Event loop block frames #1: {"blockedMs":2000,"top":[{"percent":100,"function":"spin","location":"src/core/server/spin.ts:10"}],"kibanaCode":[{"percent":100,"function":"spin","location":"src/core/server/spin.ts:10","callers":["runStep (x-pack/plugins/workflows/server/step.ts:20)","handleRequest (src/core/server/http/router.ts:42)"]}],"truncated":false}',
+          {
+            tags: ['event-loop-watchdog'],
+            kibana: { event_loop_watchdog: { frames: { phase: 'starting', blockedMs: 2_000 } } },
+          },
+        ],
+      ]);
       expect(profileMeta()).toEqual({
         phase: 'starting',
         blockedMs: 2_000,
@@ -445,7 +460,7 @@ describe('runWatchdogWorker', () => {
       });
     });
 
-    it('leaves the Kibana code list out of the message when the profile has no Kibana call frames', async () => {
+    it('logs an empty Kibana code list when the profile has no Kibana call frames', async () => {
       profile = {
         nodes: [
           node(1, '(root)', { children: [2] }),
@@ -458,8 +473,9 @@ describe('runWatchdogWorker', () => {
       };
       startProfiling();
       await profiledBlock(1_500);
-      expect(profileLines()[0][0]).toMatch(
-        /^Event loop block profile #1: block ~1500ms \(profiled after ~1000ms, profiler start took ~\d+ms\), 1 samples; stopped: block_ended\. Top: 100% zodParse \(node_modules\/zod\/index\.js:5\)$/
+      expect(String(profileLines()[0][0]).endsWith('1 samples; stopped: block_ended.')).toBe(true);
+      expect(framesLines()[0][0]).toBe(
+        'Event loop block frames #1: {"blockedMs":1500,"top":[{"percent":100,"function":"zodParse","location":"node_modules/zod/index.js:5"}],"kibanaCode":[],"truncated":false}'
       );
       expect(profileMeta().topKibanaFrame).toBeUndefined();
     });
@@ -480,6 +496,7 @@ describe('runWatchdogWorker', () => {
       );
       expect(profileMeta()).toMatchObject({ samples: 1, frames: [], kibanaFrames: [] });
       expect(profileMeta().topKibanaFrame).toBeUndefined();
+      expect(framesLines()).toEqual([]);
     });
 
     it('stops a capture at the maximum duration while the block goes on, counting every sample up to the stop', async () => {
@@ -896,7 +913,7 @@ describe('runWatchdogWorker', () => {
     /** Logs one capture with every name built from `noisyName`, through a real worker logger. */
     const logCaptureLine = async (
       noisyName: string
-    ): Promise<{ line: string; droppedLogLines: number }> => {
+    ): Promise<{ line: string; framesLine: string; droppedLogLines: number }> => {
       const makeUrl = (prefix: string, tag: string) =>
         `file://${ROOT}/${prefix}/${'a_segment/'.repeat(15)}${tag}_file.ts`;
 
@@ -1008,13 +1025,12 @@ describe('runWatchdogWorker', () => {
         await settle();
 
         const droppedLogLines = realLogger.getDroppedLogLineCount();
-        const lines = fs
-          .readFileSync(logFile, 'utf8')
-          .trim()
-          .split('\n')
-          .filter((l) => l.includes('"Event loop block profile #'));
-        expect(lines).toHaveLength(1);
-        return { line: lines[0], droppedLogLines };
+        const lines = fs.readFileSync(logFile, 'utf8').trim().split('\n');
+        const captureLines = lines.filter((l) => l.includes('"Event loop block profile #'));
+        const framesLogLines = lines.filter((l) => l.includes('"Event loop block frames #'));
+        expect(captureLines).toHaveLength(1);
+        expect(framesLogLines).toHaveLength(1);
+        return { line: captureLines[0], framesLine: framesLogLines[0], droppedLogLines };
       } finally {
         fs.closeSync(fd);
         fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1022,16 +1038,19 @@ describe('runWatchdogWorker', () => {
       }
     };
 
-    it('keeps a worst-case capture log line within 4,094 bytes through createWorkerLogger', async () => {
-      // ASCII names and paths pushed past the 48-character name / 120-character location caps, so
-      // every name and location in the line is at its cap. Kibana names and paths are ASCII.
-      const { line, droppedLogLines } = await logCaptureLine('a_long_function_name_'.repeat(4));
+    const framesJson = (framesLine: string) => {
+      const { message } = JSON.parse(framesLine);
+      return JSON.parse(message.slice(message.indexOf('{')));
+    };
+
+    it('keeps worst-case capture and frames log lines within 4,094 bytes through createWorkerLogger', async () => {
+      const { line, framesLine, droppedLogLines } = await logCaptureLine(
+        'a_long_function_name_'.repeat(4)
+      );
       expect(droppedLogLines).toBe(0);
-      // Account for the longest PID width without trying to replace the read-only `process.pid`.
-      // The PID is in the line twice: in the file name and in `process.pid`.
-      const lineBytes =
-        Buffer.byteLength(line, 'utf8') + 2 * (MAX_PID_DIGITS - String(process.pid).length);
-      expect(lineBytes).toBeLessThanOrEqual(4_094);
+      const pidPadding = MAX_PID_DIGITS - String(process.pid).length;
+      expect(Buffer.byteLength(line, 'utf8') + 2 * pidPadding).toBeLessThanOrEqual(4_094);
+      expect(Buffer.byteLength(framesLine, 'utf8') + pidPadding).toBeLessThanOrEqual(4_094);
 
       const parsed = JSON.parse(line);
       expect(parsed.message.endsWith(' [truncated]')).toBe(false);
@@ -1039,15 +1058,10 @@ describe('runWatchdogWorker', () => {
         'stopped: block_ended. Writing event-loop-block-starting-100000ms-'
       );
       expect(parsed.message).not.toContain(LONGEST_DIR);
-      expect(parsed.message).toContain(
-        `-${'h'.repeat(MAX_HOSTNAME_LENGTH)}-${process.pid}.cpuprofile. Top: `
-      );
+      expect(
+        parsed.message.endsWith(`-${'h'.repeat(MAX_HOSTNAME_LENGTH)}-${process.pid}.cpuprofile.`)
+      ).toBe(true);
       expect(parsed.kibana.event_loop_watchdog.profile.file).toBe('admitted');
-      expect(parsed.message).toContain('Kibana code: 45.5% ');
-      // The frame lists are cut at their cap; the full lists are in `profile`.
-      const frameLists = parsed.message.slice(parsed.message.indexOf('Top: '));
-      expect(frameLists).toHaveLength(MAX_MESSAGE_FRAMES_LENGTH);
-      expect(frameLists.endsWith('...')).toBe(true);
       expect(parsed.kibana.worker).toEqual({ name: WATCHDOG_WORKER_NAME, thread_id: 99 });
       const loggedProfile = parsed.kibana.event_loop_watchdog.profile;
       expect(loggedProfile.frames).toHaveLength(2);
@@ -1069,27 +1083,40 @@ describe('runWatchdogWorker', () => {
         location: loggedProfile.kibanaFrames[0].location,
         percent: 45.5,
       });
+
+      const parsedFrames = JSON.parse(framesLine);
+      expect(parsedFrames.log.level).toBe('WARN');
+      expect(parsedFrames.message.startsWith('Event loop block frames #1: {')).toBe(true);
+      expect(parsedFrames.kibana.event_loop_watchdog).toEqual({
+        frames: { phase: 'starting', blockedMs: 100_000 },
+      });
+      const frames = framesJson(framesLine);
+      expect(frames).toMatchObject({ blockedMs: 100_000, truncated: false });
+      expect(frames.top).toHaveLength(2);
+      expect(frames.kibanaCode).toHaveLength(3);
+      expect(frames.kibanaCode[0]).toMatchObject({
+        percent: 45.5,
+        function: loggedProfile.kibanaFrames[0].name,
+        location: loggedProfile.kibanaFrames[0].location,
+      });
+      expect(frames.kibanaCode[0].callers).toHaveLength(2);
     });
 
-    it('keeps the whole message and drops the profile data when non-ASCII names push the line past 4,094 bytes', async () => {
-      // The ASCII worst case is 4,016 bytes; '€' takes 3 bytes, so these names add well over the 78 left.
-      const { line, droppedLogLines } = await logCaptureLine('€'.repeat(84));
+    it('drops whole frames from the frames log line when non-ASCII names would push it past 4,094 bytes', async () => {
+      const { line, framesLine, droppedLogLines } = await logCaptureLine('€'.repeat(84));
       expect(droppedLogLines).toBe(0);
       expect(Buffer.byteLength(line, 'utf8')).toBeLessThanOrEqual(4_094);
-      const parsed = JSON.parse(line);
-      expect(parsed.kibana?.event_loop_watchdog).toBeUndefined();
-      expect(parsed.message.endsWith(' [truncated]')).toBe(true);
-      expect(parsed.message).toContain('Event loop block profile #1: block ~100000ms ');
-      expect(parsed.message).toContain('stopped: block_ended. Writing ');
-      expect(parsed.message).toContain('.cpuprofile. Top: ');
-      // The message itself is not cut: the frame lists are all there, up to their own `...` cap.
-      const frameLists = parsed.message.slice(
-        parsed.message.indexOf('Top: '),
-        -' [truncated]'.length
+      expect(JSON.parse(line).message).toContain('Event loop block profile #1: block ~100000ms ');
+      expect(Buffer.byteLength(framesLine, 'utf8')).toBeLessThanOrEqual(4_094);
+      const parsed = JSON.parse(framesLine);
+      expect(parsed.message.endsWith(' [truncated]')).toBe(false);
+      expect(Buffer.byteLength(JSON.stringify(parsed.message))).toBeLessThanOrEqual(
+        MAX_FRAMES_MESSAGE_BYTES + 'Event loop block frames #1: '.length
       );
-      expect(frameLists).toContain('Kibana code: 45.5% ');
-      expect(frameLists).toHaveLength(MAX_MESSAGE_FRAMES_LENGTH);
-      expect(frameLists.endsWith('...')).toBe(true);
+      const frames = framesJson(framesLine);
+      expect(frames.truncated).toBe(true);
+      expect(frames.top.length + frames.kibanaCode.length).toBeLessThan(5);
+      expect(frames.top.length + frames.kibanaCode.length).toBeGreaterThan(0);
     });
 
     describe('files', () => {
@@ -1159,9 +1186,7 @@ describe('runWatchdogWorker', () => {
         expect(profileLines()).toHaveLength(0);
         expect(warnLines()).toHaveLength(1);
         const [message, meta] = warnLines()[0];
-        expect(message).toContain(
-          `stopped: block_ended. Writing ${path.basename(String(file))}. Top: 100% spin`
-        );
+        expect(message).toContain(`stopped: block_ended. Writing ${path.basename(String(file))}.`);
         expect((meta as ProfileLogMeta).kibana.event_loop_watchdog.profile.file).toBe('admitted');
         expect(warnLineOrder()).toBeLessThan(writeFile.mock.invocationCallOrder[0]);
       });

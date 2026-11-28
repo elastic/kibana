@@ -32,6 +32,7 @@ import { summarizeProfile, type CallerSummary, type ProfileSummary } from './pro
 import type {
   BlockLogMeta,
   CaptureStopReason,
+  FramesLogMeta,
   Phase,
   ProfileFileOutcome,
   ProfileLogMeta,
@@ -82,32 +83,28 @@ const sampledMs = ({ startTime, endTime, timeDeltas }: CpuProfile, untilUs = end
 const formatFrame = ({ name, location }: CallerSummary): string =>
   location === undefined ? name : `${name} (${location})`;
 
-/**
- * Longest frame list in the capture message. The full lists are in `profile.frames` and
- * `profile.kibanaFrames`; the cap keeps the worst-case line within the logger's 4,094 bytes.
- */
-export const MAX_MESSAGE_FRAMES_LENGTH = 600;
-const MESSAGE_ELLIPSIS = '...';
+export const MAX_FRAMES_MESSAGE_BYTES = 3_000;
 
-/** `Top: <frames>. Kibana code: <frames with callers>`, cut with `...` past the cap. */
-const formatFrameLists = ({ frames, kibanaFrames }: ProfileSummary): string => {
-  const lists: string[] = [];
-  if (frames.length > 0) {
-    lists.push(
-      `Top: ${frames.map((frame) => `${frame.percent}% ${formatFrame(frame)}`).join('; ')}`
-    );
+const formatFramesJson = (blockedMs: number, { frames, kibanaFrames }: ProfileSummary): string => {
+  const top = frames.map(({ percent, name, location }) => ({ percent, function: name, location }));
+  const kibanaCode = kibanaFrames.map(({ percent, name, location, callers }) => ({
+    percent,
+    function: name,
+    location,
+    callers: callers.map(formatFrame),
+  }));
+  let truncated = false;
+  for (;;) {
+    const json = JSON.stringify({ blockedMs, top, kibanaCode, truncated });
+    if (
+      Buffer.byteLength(JSON.stringify(json)) <= MAX_FRAMES_MESSAGE_BYTES ||
+      top.length + kibanaCode.length === 0
+    ) {
+      return json;
+    }
+    truncated = true;
+    (kibanaCode.length > 0 ? kibanaCode : top).pop();
   }
-  if (kibanaFrames.length > 0) {
-    const entries = kibanaFrames.map(
-      (frame) =>
-        `${frame.percent}% ${[formatFrame(frame), ...frame.callers.map(formatFrame)].join(' <- ')}`
-    );
-    lists.push(`Kibana code: ${entries.join('; ')}`);
-  }
-  const text = lists.join('. ');
-  return text.length <= MAX_MESSAGE_FRAMES_LENGTH
-    ? text
-    : `${text.slice(0, MAX_MESSAGE_FRAMES_LENGTH - MESSAGE_ELLIPSIS.length)}${MESSAGE_ELLIPSIS}`;
 };
 
 /** Starts detection; returns a function that stops it (for tests: the worker never stops itself). */
@@ -300,7 +297,6 @@ export const runWatchdogWorker = (
       path = Path.join(diagnosticDir, name);
     }
     captureNumber++;
-    const frameLists = formatFrameLists(summary);
     // Log levels chosen specifically to indicate if a profile was admitted for file output: warn if
     // admitted for file output, otherwise use info.
     logger[file === 'admitted' ? 'warn' : 'info']<ProfileLogMeta>(
@@ -308,9 +304,7 @@ export const runWatchdogWorker = (
         stopReason === 'block_ended' ? '' : ' so far'
       } (profiled after ~${profiledAfterMs}ms, profiler start took ~${profilerStartMs}ms), ${
         summary.samples
-      } samples; stopped: ${stopReason}.${name ? ` Writing ${name}.` : ''}${
-        frameLists ? ` ${frameLists}` : ''
-      }`,
+      } samples; stopped: ${stopReason}.${name ? ` Writing ${name}.` : ''}`,
       {
         tags: ['event-loop-watchdog'],
         kibana: {
@@ -334,6 +328,15 @@ export const runWatchdogWorker = (
         },
       }
     );
+    if (summary.frames.length + summary.kibanaFrames.length > 0) {
+      logger.warn<FramesLogMeta>(
+        `Event loop block frames #${captureNumber}: ${formatFramesJson(blockedMs, summary)}`,
+        {
+          tags: ['event-loop-watchdog'],
+          kibana: { event_loop_watchdog: { frames: { phase, blockedMs } } },
+        }
+      );
+    }
     if (path) {
       await writeProfile(path, profile);
     }

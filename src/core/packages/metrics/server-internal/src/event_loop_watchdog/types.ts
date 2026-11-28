@@ -59,6 +59,10 @@ export type CaptureStopReason = 'block_ended' | 'max_duration';
 /** Whether a capture was admitted for file output, or why no file was attempted. */
 export type ProfileFileOutcome = AdmissionOutcome | 'no_directory' | 'empty';
 
+export interface FramesLogMeta extends LogMeta {
+  kibana: { event_loop_watchdog: { frames: { phase: Phase; blockedMs: number } } };
+}
+
 export interface ProfileLogMeta extends LogMeta {
   kibana: {
     event_loop_watchdog: {

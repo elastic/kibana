@@ -370,6 +370,16 @@ describe('event loop watchdog in a child process', () => {
       expect(profile?.topKibanaFrame?.location).toMatch(
         /^src\/core\/packages\/core\/server\/integration_tests\/event_loop_watchdog\/fixtures\/watchdog_harness\.ts:\d+$/
       );
+      const framesLines = result.workerLogLines.filter(({ message }) =>
+        message.startsWith('Event loop block frames #1: ')
+      );
+      expect(framesLines).toHaveLength(1);
+      expect(framesLines[0].log.level).toBe('WARN');
+      const frames = JSON.parse(
+        framesLines[0].message.slice('Event loop block frames #1: '.length)
+      );
+      expect(frames).toMatchObject({ blockedMs: profile?.blockedMs, truncated: false });
+      expect(frames.kibanaCode[0].location).toBe(profile?.topKibanaFrame?.location);
       expect(restarts(result)).toEqual([]);
     }, 120_000);
 
@@ -379,7 +389,7 @@ describe('event loop watchdog in a child process', () => {
       const lines = profileLogLines(result);
       expect(lines).toHaveLength(1);
       expect(lines[0].log.level).toBe('WARN');
-      expect(lines[0].message).toContain(`. Writing ${Path.basename(file)}. Top: `);
+      expect(lines[0].message.endsWith(`. Writing ${Path.basename(file)}.`)).toBe(true);
       expect(lines[0].message).not.toContain(Path.dirname(file));
       expect(lines[0].kibana?.event_loop_watchdog?.profile?.file).toBe('admitted');
       // A file cut mid-write fails to parse, so this confirms it finished before shutdown.
