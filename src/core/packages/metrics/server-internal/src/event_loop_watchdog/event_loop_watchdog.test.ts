@@ -411,14 +411,17 @@ describe('EventLoopWatchdog', () => {
     );
   });
 
-  it('warns when its logger level hides the profile log lines without a file', () => {
-    new EventLoopWatchdog({
+  it('warns when profiling turns on and its logger level hides the profile log lines without a file', () => {
+    const watchdog = new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 200, running: 200 },
       logging: { ...logging, level: 'warn' },
       profiling,
       workerEntry: '/entry.js',
-    }).start();
+    });
+    watchdog.start();
+    expect(logger.warn).not.toHaveBeenCalled();
+    watchdog.setProfiling(true);
     expect(logger.warn).toHaveBeenCalledWith(
       'Event loop watchdog profile log lines without a file are off: logger [metrics.event_loop_watchdog] has level [warn], and they are written at [info]'
     );

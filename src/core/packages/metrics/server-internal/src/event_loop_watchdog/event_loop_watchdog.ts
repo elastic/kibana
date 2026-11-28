@@ -110,7 +110,14 @@ export class EventLoopWatchdog {
       logger.error(
         `Event loop watchdog log lines are off: logger [${logging.context}] has level [${logging.level}], and block warnings are written at [warn]`
       );
-    } else if (!level.supports(LogLevel.Info)) {
+    }
+  }
+
+  /** Warns each time profiling turns on if the logger level hides profile lines without a file. */
+  private warnIfProfileLinesHidden(): void {
+    const { logger, logging } = this.params;
+    const level = LogLevel.fromId(logging.level);
+    if (logging.format && level.supports(LogLevel.Warn) && !level.supports(LogLevel.Info)) {
       logger.warn(
         `Event loop watchdog profile log lines without a file are off: logger [${logging.context}] has level [${logging.level}], and they are written at [info]`
       );
@@ -162,6 +169,7 @@ export class EventLoopWatchdog {
         `Event loop watchdog profiling ${on ? 'on' : 'off'} for this node${dir}`
       );
       if (on) {
+        this.warnIfProfileLinesHidden();
         void this.checkProfileDir();
       }
     }
