@@ -41,3 +41,15 @@ scoped: a `context` hotkey is active for as long as it is registered.
 
 When an app hotkey and a global one use the same keys, the app hotkey handles them while the user is in that
 app, because the manager gives precedence to the most recently activated scope.
+
+## Conflicts
+
+In development, registering a hotkey that can be triggered by the same keys as another one logs a warning
+that names both. Keys conflict when they are the same, or when one starts the other (`G` and `G D`).
+Hotkeys compete only if they can be active at the same time: a `global` hotkey, or a `context` hotkey that
+does not name an app, meets every app, while an app's hotkeys meet only that app's. Hotkeys bound to
+different elements never compete, and neither do disabled ones. `3p` hotkeys are included, as they are
+for the whole page.
+
+Both hotkeys stay registered. Only Kibana's hotkeys are compared, and the hotkey manager's own
+`conflictBehavior` is set to `allow`, so its console warning and its `error` option do not apply.

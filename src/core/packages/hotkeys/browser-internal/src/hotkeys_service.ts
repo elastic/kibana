@@ -11,6 +11,7 @@ import { Subscription, type Observable } from 'rxjs';
 import {
   HotkeyManager,
   areHotkeysEqual,
+  findHotkeyConflicts,
   normalizeHotkey,
   validateHotkey,
   type Hotkey,
@@ -35,6 +36,7 @@ import type {
 import { isCharacterKeyHotkey, isPageWideTarget } from './lib/character_key';
 import { createRegistrations$ } from './lib/project_registrations';
 import { ThirdPartyRegistry } from './lib/third_party_registry';
+import { areasOverlap, getHotkeyArea, keysConflict, type HotkeyArea } from './lib/conflicts';
 import type { KibanaHotkeyMeta } from './lib/hotkey_meta';
 import {
   createEmptyOverridesSource,
@@ -249,6 +251,73 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     };
   }
 
+  /**
+   * Warns, in development, when a hotkey that is about to be registered can be triggered by the same
+   * keys as another one that can be active at the same time, which is when the keys are the same or
+   * one starts the other, and their areas overlap. Both hotkeys keep working: the hotkey manager
+   * lets the most recently activated scope win, and otherwise runs both.
+   *
+   * Only Kibana's hotkeys are compared, and hotkeys bound to an element only against the ones that
+   * can be triggered from the same element.
+   */
+  private warnAboutConflicts(
+    manager: HotkeyManager,
+    candidate: {
+      id: string;
+      keys: RegisterableHotkey;
+      area: HotkeyArea;
+      /** `undefined` for the whole page. A `3p` hotkey is always for the whole page. */
+      target?: Target;
+      /** The manager's id of the registration being replaced, which cannot conflict with itself. */
+      replacing?: string;
+    }
+  ) {
+    if (!this.isDev) {
+      return;
+    }
+    const { id, keys, area, target, replacing } = candidate;
+    const normalized = toDisplayKeys(keys);
+    if (!normalized) {
+      return;
+    }
+
+    const conflicts = new Set<string>();
+    try {
+      findHotkeyConflicts(keys, {
+        target,
+        excludeIds: replacing ? [replacing] : [],
+        exclude: ({ options }) => {
+          const kibana = options.meta?.kibana;
+          return !kibana || !areasOverlap(area, getHotkeyArea(kibana));
+        },
+      }).forEach(({ registration }) => {
+        const kibana = registration.options.meta?.kibana;
+        if (kibana) {
+          conflicts.add(kibana.id);
+        }
+      });
+    } catch {
+      // Not being able to look for conflicts is not worth failing a registration for.
+    }
+
+    // The manager does not know about `3p` hotkeys, and they are for the whole page.
+    if (target === undefined || isPageWideTarget(target)) {
+      this.thirdParty.list().forEach((other) => {
+        if (areasOverlap(area, getHotkeyArea(other)) && keysConflict(normalized, other.keys)) {
+          conflicts.add(other.id);
+        }
+      });
+    }
+
+    conflicts.delete(id);
+    if (conflicts.size > 0) {
+      this.warn(
+        `Hotkey "${id}" (${JSON.stringify(normalized)}) can be triggered by the same keys as ` +
+          `${Array.from(conflicts, (other) => `"${other}"`).join(', ')}.`
+      );
+    }
+  }
+
   private assertValid({ id }: HotkeyDefinition) {
     if (typeof id !== 'string' || id.trim() === '') {
       throw new Error('A hotkey needs a non-empty id, for example "discover:toggleSidebar".');
@@ -287,7 +356,7 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
   private register(manager: HotkeyManager, definition: HotkeyDefinition): HotkeyHandle {
     this.assertValid(definition);
     if (definition.kind === '3p') {
-      return this.registerThirdParty(definition);
+      return this.registerThirdParty(manager, definition);
     }
     const { id } = definition;
     this.replaceExisting(id);
@@ -322,6 +391,8 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     };
     const registerKeys = (keys: RegisterableHotkey) =>
       manager.register(keys, toCallback(definition.handler), {
+        // Conflicts are reported by `warnAboutConflicts`, which knows about areas and `3p` hotkeys.
+        conflictBehavior: 'allow',
         enabled: state.enabled,
         scope:
           definition.scope === 'app' && definition.appId
@@ -339,6 +410,14 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
         },
       });
 
+    if (definition.target !== null) {
+      this.warnAboutConflicts(manager, {
+        id,
+        keys: state.overrideKeys ?? definition.keys,
+        area: getHotkeyArea(kibana),
+        target: definition.target,
+      });
+    }
     let handle = registerKeys(state.overrideKeys ?? definition.keys);
     // The manager registers nothing for `target: null` (an element that was not found) or for keys
     // it cannot parse, and hands back an inactive handle instead.
@@ -373,7 +452,10 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     };
   }
 
-  private registerThirdParty(definition: ThirdPartyHotkeyDefinition): HotkeyHandle {
+  private registerThirdParty(
+    manager: HotkeyManager,
+    definition: ThirdPartyHotkeyDefinition
+  ): HotkeyHandle {
     const { id } = definition;
     this.replaceExisting(id);
 
@@ -383,13 +465,19 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
       return { id, update: () => {}, unregister: () => {} };
     }
 
+    const scope = definition.scope ?? 'context';
+    this.warnAboutConflicts(manager, {
+      id,
+      keys,
+      area: getHotkeyArea({ scope, appId: definition.appId }),
+    });
     this.thirdParty.set({
       kind: '3p',
       id,
       keys,
       label: definition.label,
       description: definition.description,
-      scope: definition.scope ?? 'context',
+      scope,
       appId: definition.appId,
       featureId: definition.featureId,
       group: definition.group,
@@ -411,6 +499,10 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
         const nextKeys = update.keys === undefined ? undefined : toDisplayKeys(update.keys);
         if (update.keys !== undefined && !nextKeys) {
           this.warn(`Hotkey "${id}" kept its keys: the updated keys are not valid.`);
+        }
+        const current = this.thirdParty.get(id);
+        if (nextKeys && current) {
+          this.warnAboutConflicts(manager, { id, keys: nextKeys, area: getHotkeyArea(current) });
         }
         // Only pass what changes, so `undefined` does not clear anything.
         this.thirdParty.update(id, {
@@ -500,6 +592,15 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
       // invalid. When the bound keys stay the same they are known to be valid, and registering them
       // twice would be reported as a conflict.
       const sameBoundKeys = areHotkeysEqual(current.hotkey, keys, platform);
+      if (!sameBoundKeys) {
+        this.warnAboutConflicts(manager, {
+          id: kibana.id,
+          keys,
+          area: getHotkeyArea(kibana),
+          target: current.target,
+          replacing: current.id,
+        });
+      }
       if (sameBoundKeys) {
         entry.handle.unregister();
       }

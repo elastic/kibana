@@ -24,6 +24,10 @@ export class ThirdPartyRegistry {
   public readonly registrations$: Observable<ReadonlyArray<ThirdPartyHotkeyRegistration>> =
     this.registrations.pipe(map((registrations) => Array.from(registrations.values())));
 
+  public list(): ReadonlyArray<ThirdPartyHotkeyRegistration> {
+    return Array.from(this.registrations.value.values());
+  }
+
   public get(id: string): ThirdPartyHotkeyRegistration | undefined {
     return this.registrations.value.get(id);
   }
