@@ -2,6 +2,8 @@
 
 Public types for core's browser-side hotkeys service, exposed as `core.hotkeys` on `CoreStart`.
 
+See the [Hotkeys service guide](../README.mdx) for how to use it.
+
 The package describes the contract only. Key types (`RegisterableHotkey`, `Hotkey`) come from
 [`@tanstack/hotkeys`](https://tanstack.com/hotkeys), which implements the key matching.
 

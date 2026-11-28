@@ -1,0 +1,241 @@
+---
+id: kibHotkeysService
+slug: /kibana-dev-docs/tutorials/hotkeys-service
+title: Hotkeys service
+description: The Hotkeys service lets plugins register keyboard shortcuts, and lets discovery UIs list them.
+date: 2026-11-28
+tags: ['kibana', 'dev', 'contributor', 'api docs', 'hotkeys', 'keyboard', 'shortcuts', 'accessibility']
+---
+
+# Hotkeys service
+
+The Hotkeys service, `core.hotkeys` on `CoreStart`, is where Kibana's keyboard shortcuts are registered. Registering a
+shortcut here, instead of adding your own `keydown` listener, gives you:
+
+ - one place that knows every shortcut, so a cheat sheet or a settings page can list them
+ - shortcuts that only fire in the app they belong to
+ - warnings, in development, when two shortcuts use the same keys
+ - the groundwork for users to remap or turn off shortcuts, which accessibility requires (see [Accessibility](#accessibility))
+
+The service has no UI of its own. It describes and runs shortcuts, and exposes what is registered as data.
+
+Key matching is done by [`@tanstack/hotkeys`](https://tanstack.com/hotkeys). The key types in this API come from it, but
+you never import it: register shortcuts through `core.hotkeys`, because shortcuts registered directly with TanStack are
+invisible to discovery and to conflict warnings.
+
+## Registering a shortcut
+
+```ts
+import type { CoreStart, Plugin } from '@kbn/core/public';
+import { i18n } from '@kbn/i18n';
+
+export class MyPlugin implements Plugin {
+  public start(core: CoreStart) {
+    const handle = core.hotkeys.register({
+      id: 'myPlugin:openSearch',
+      keys: 'Mod+K',
+      label: i18n.translate('myPlugin.hotkeys.openSearch', { defaultMessage: 'Open search' }),
+      scope: 'global',
+      handler: (event) => openSearch(),
+    });
+
+    return { stop: () => handle.unregister() };
+  }
+}
+```
+
+`register` returns a handle:
+
+| Method | What it does |
+| --- | --- |
+| `update({ handler, enabled, label, description, keys })` | Changes part of the hotkey without registering it again. Use it to swap in a fresh `handler`, or to disable the hotkey while a capability is missing. |
+| `unregister()` | Removes the hotkey. Safe to call more than once. |
+
+From a React component, register in an effect and unregister in its cleanup:
+
+```tsx
+useEffect(() => {
+  const handle = hotkeys.register({
+    id: 'myPlugin:toggleSidebar',
+    keys: 'Mod+B',
+    label: i18n.translate('myPlugin.hotkeys.toggleSidebar', { defaultMessage: 'Toggle sidebar' }),
+    handler: () => setSidebarOpen((open) => !open),
+  });
+  return () => handle.unregister();
+}, [hotkeys]);
+```
+
+Use `registerMany` for several at once. It returns a single function that unregisters all of them, and it registers
+nothing if one of the definitions is invalid.
+
+### Ids
+
+An id is `<domain>:<action>`, for example `discover:toggleSidebar`, and is unique across Kibana. Registering an id that
+is already registered **replaces** the earlier registration (the last one wins) and logs a warning in development. It
+never throws, so a component that remounts does not break. A handle that was replaced is ignored: calling `update` or
+`unregister` on it cannot touch the new registration.
+
+### Keys
+
+`keys` is a chord such as `'Mod+K'`, `'Escape'` or `'Shift+?'`, or a sequence of chords such as `['G', 'D']`.
+
+ - `Mod` is ⌘ on macOS and Ctrl elsewhere. Prefer it over `Meta` or `Control` for shortcuts that should feel native on both.
+ - Modifiers must be written in the order `Mod+Control+Alt+Shift+Meta` (`Alt+Shift+F`, not `Shift+Alt+F`). The compiler
+   rejects other orders.
+ - A sequence waits one second between steps before starting over.
+ - Keys that cannot be spelled as a string can be given as an object, for example `{ key: '/', shift: true }`.
+
+By default a shortcut is ignored while the user types in a text field, except for `Mod` chords, `Escape` and function
+keys, which type nothing. Pass `ignoreInputs: false` to receive keys there too, or `true` to always ignore them while the
+user types.
+
+### Where a shortcut listens
+
+A shortcut listens on the whole page by default. Pass `target` to listen on one element, so that it only fires while focus
+is inside it. A `target` of `null`, such as a `querySelector` that found nothing, registers nothing.
+
+## When a shortcut is active
+
+Every shortcut has a `scope`, which is also how a discovery UI groups it:
+
+| Scope | Active |
+| --- | --- |
+| `global` | Everywhere in Kibana. |
+| `app` | Only while the user is in the app named by `appId`. |
+| `context` (the default) | For as long as it is registered. Register it when a component, screen or overlay mounts, and unregister it when it goes away. |
+
+Use `forApp` for app-level shortcuts. It adds `scope: 'app'` and the app id, and removes everything it registered when you
+call `dispose()`:
+
+```ts
+core.application.register({
+  id: 'myApp',
+  title: 'My app',
+  mount: async (params) => {
+    const [coreStart] = await core.getStartServices();
+    const hotkeys = coreStart.hotkeys.forApp('myApp');
+    hotkeys.registerMany([
+      { id: 'myApp:save', keys: 'Mod+S', label: saveLabel, handler: save },
+      { id: 'myApp:goToList', keys: ['G', 'L'], label: goToListLabel, handler: goToList },
+    ]);
+
+    // ...render the app into params.element
+
+    return () => hotkeys.dispose();
+  },
+});
+```
+
+When an app shortcut and a global one use the same keys, the app shortcut handles them while the user is in that app.
+
+## Describing shortcuts that something else listens for
+
+Some surfaces handle their own keys, a code editor for example. Register them with `kind: '3p'` so that they show up in
+discovery. A `3p` definition only describes the shortcut: it has no `handler`, and the compiler rejects one.
+
+```ts
+const handle = core.hotkeys.register({
+  kind: '3p',
+  id: 'myApp:formatDocument',
+  keys: 'Alt+Shift+F',
+  label: i18n.translate('myApp.hotkeys.format', { defaultMessage: 'Format document' }),
+  scope: 'app',
+  appId: 'myApp',
+});
+
+// If the editor lets users rebind it, keep the description in sync:
+onEditorKeybindingChange((keys) => handle.update({ keys }));
+```
+
+Kibana does not listen for these keys, so it cannot remap or turn them off, and it cannot tell whether `keys` matches what
+the third party really does. Keeping them in sync is up to the owner.
+
+Ids are shared by both kinds, so registering an id as one kind replaces an earlier registration of the other.
+
+## Discovering shortcuts
+
+`getRegistrations$()` emits everything that is registered, and again whenever something a discovery UI would show
+changes. It emits the current value on subscribe, and does not emit when a shortcut merely fires.
+
+```ts
+core.hotkeys.getRegistrations$().subscribe((registrations) => {
+  for (const registration of registrations) {
+    if (registration.kind === 'native') {
+      console.log(registration.id, registration.keys, registration.defaultKeys);
+    }
+  }
+});
+```
+
+Discriminate on `kind`. Both kinds have `id`, `keys`, `label`, `description`, `scope`, `appId`, `featureId`, `group`
+and `enabled`. `native` registrations also have:
+
+| Field | Meaning |
+| --- | --- |
+| `defaultKeys` | The keys the code declared. `keys` is what is bound now, which differs once a user has remapped it. |
+| `userDisabled` | The user turned the shortcut off. It implies `enabled: false`. |
+| `editable` | Whether users may remap or turn off the shortcut. |
+| `characterKey` | Whether it is a page-wide character-key shortcut. See [Accessibility](#accessibility). |
+
+`keys` and `defaultKeys` are normalized the same way, so they can be compared: `Control+K` is reported as `Mod+K` where
+`Mod` is `Control`. Compare them with each other and not with your own strings. A discovery UI shows the shortcuts of the
+current app by filtering on `appId`; the data does not change when the user moves between apps.
+
+## Accessibility
+
+[WCAG 2.1.4 (Character Key Shortcuts)](https://www.w3.org/WAI/WCAG21/Understanding/character-key-shortcuts.html) requires
+that a shortcut made only of letters, digits, punctuation or symbols can be turned off, can be remapped, or is only
+active while its component has focus. `Shift` does not exempt a shortcut, and a sequence of character keys counts too.
+
+ - Prefer a modifier (`Mod+K` over `K`) when the shortcut does not need to be a single key. `Escape`, function keys and
+   chords with `Mod`, `Alt` or `Control` are not character-key shortcuts.
+ - For a single-key shortcut that belongs to one component, pass that component's element as `target`. It then only fires
+   while the element has focus, which satisfies the requirement by itself.
+ - A character-key shortcut that listens on the whole page is always kept `editable`, even if you pass `editable: false`
+   (a warning is logged in development), and is reported with `characterKey: true`. A discovery UI must offer users a way
+   to turn it off or remap it.
+
+Overrides are applied to hotkeys that are `editable`, so for those no extra work is needed once a settings UI exists. Use
+`editable: false` only for shortcuts that are not character-key shortcuts and must not change.
+
+## Conflicts
+
+In development, registering a shortcut that can be triggered by the same keys as another one logs a warning naming both.
+Keys conflict when they are the same, or when one starts the other: `G` and the sequence `G D`. Both stay registered.
+
+Two shortcuts only compete if they can be active together, so shortcuts of different apps, shortcuts bound to different
+elements, and disabled shortcuts do not conflict. A `global` shortcut, or a `context` one that does not set `appId`,
+meets every app. Shortcuts registered with `kind: '3p'` are compared as well.
+
+If a shortcut deliberately shadows a global one, expect the warning for now.
+
+## Testing
+
+`@kbn/core-hotkeys-browser-mocks` provides the mocks, and `coreMock.createStart()` already includes `hotkeys`:
+
+```ts
+import { hotkeysServiceMock } from '@kbn/core-hotkeys-browser-mocks';
+
+const hotkeys = hotkeysServiceMock.createStartContract();
+render(<MyComponent hotkeys={hotkeys} />);
+
+expect(hotkeys.register).toHaveBeenCalledWith(expect.objectContaining({ id: 'myPlugin:openSearch' }));
+```
+
+`register` returns a handle mock with the registered id, `registerMany` returns an unregister mock, and
+`getRegistrations$` emits an empty list.
+
+## What is not here yet
+
+ - React hooks and components, a cheat sheet, and a settings page. This service is the data and runtime they will use.
+ - User overrides. The service accepts a source of overrides, but nothing provides one yet, so no shortcut is remapped
+   or turned off today.
+ - Triggering UI Actions from a shortcut.
+
+## Packages
+
+| Package | Purpose |
+| --- | --- |
+| `@kbn/core-hotkeys-browser` | The public types and contracts. |
+| `@kbn/core-hotkeys-browser-internal` | The implementation, wired into core. |
+| `@kbn/core-hotkeys-browser-mocks` | Mocks for tests. |
