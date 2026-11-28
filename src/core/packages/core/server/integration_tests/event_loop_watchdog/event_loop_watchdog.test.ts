@@ -264,12 +264,18 @@ describe('event loop watchdog in a child process', () => {
     ).toEqual(['running', 'running']);
   });
 
-  it('logs no warning for a block under 5 s', () => {
-    expect(endedBlockWarnings(blocks)).toHaveLength(3);
+  it("doesn't log a warning for a block under 5 s", () => {
+    const ended = endedBlockWarnings(blocks);
+    expect(ended).toHaveLength(3);
+    for (const line of ended) {
+      expect(blockOf(line)?.blockedMs).toBeGreaterThanOrEqual(5_000);
+    }
   });
 
-  it('writes no stats log lines', () => {
-    expect(blocks.workerLogLines.filter(({ log }) => log.level === 'INFO')).toEqual([]);
+  it("doesn't write any stats log lines", () => {
+    expect(
+      blocks.workerLogLines.filter(({ message }) => message.includes('Event loop watchdog stats'))
+    ).toEqual([]);
   });
 
   it('keeps restarting a failing worker past three failures in a row', async () => {

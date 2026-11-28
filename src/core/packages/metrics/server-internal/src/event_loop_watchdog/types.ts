@@ -11,7 +11,7 @@ import type { LogMeta } from '@kbn/logging';
 import type { WorkerLoggingConfig } from '@kbn/core-threads-server-internal';
 import type { ProfileSummary } from './profile_summary';
 
-/** Startup is noisier than steady state, so blocks are counted per phase. */
+/** Startup is noisier than steady state, so thresholds are set per phase. */
 export type Phase = 'starting' | 'running';
 
 /**
