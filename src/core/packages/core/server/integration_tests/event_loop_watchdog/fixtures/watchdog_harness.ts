@@ -171,7 +171,6 @@ const scenarios: Record<string, () => Promise<void>> = {
       blockFor(ms);
       await sleep(BLOCK_GAP_MS);
     }
-    await sleep(SETTLE_MS * 2);
     await watchdog.stop();
   },
   // Restart 4 is past three failures in a row; the watchdog never runs out of restarts.
