@@ -103,7 +103,7 @@ const formatFramesJson = (blockedMs: number, { frames, kibanaFrames }: ProfileSu
       return json;
     }
     truncated = true;
-    (kibanaCode.length > 0 ? kibanaCode : top).pop();
+    (top.length > 0 ? top : kibanaCode).pop();
   }
 };
 

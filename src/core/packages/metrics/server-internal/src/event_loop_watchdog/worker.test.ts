@@ -1102,7 +1102,7 @@ describe('runWatchdogWorker', () => {
       expect(frames.kibanaCode[0].callers).toHaveLength(2);
     });
 
-    it('drops whole frames from the frames log line when non-ASCII names would push it past 4,094 bytes', async () => {
+    it('drops whole top frames before Kibana code when non-ASCII names would push the frames log line past 4,094 bytes', async () => {
       const { line, framesLine, droppedLogLines } = await logCaptureLine('€'.repeat(84));
       expect(droppedLogLines).toBe(0);
       expect(Buffer.byteLength(line, 'utf8')).toBeLessThanOrEqual(4_094);
@@ -1115,8 +1115,8 @@ describe('runWatchdogWorker', () => {
       );
       const frames = framesJson(framesLine);
       expect(frames.truncated).toBe(true);
-      expect(frames.top.length + frames.kibanaCode.length).toBeLessThan(5);
-      expect(frames.top.length + frames.kibanaCode.length).toBeGreaterThan(0);
+      expect(frames.top.length).toBeLessThan(2);
+      expect(frames.kibanaCode).toHaveLength(3);
     });
 
     describe('files', () => {
