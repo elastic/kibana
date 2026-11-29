@@ -8,7 +8,7 @@
  */
 
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subject } from 'rxjs';
 import { getClusterInfo$ } from './get_cluster_info';
 
 describe('getClusterInfo', () => {
@@ -83,5 +83,33 @@ describe('getClusterInfo', () => {
       }
     `);
     expect(internalClient.info).toHaveBeenCalledTimes(1);
+  });
+
+  test('stops retrying when stop$ emits and forwards abort signal to info()', async () => {
+    jest.useFakeTimers();
+    try {
+      const stop$ = new Subject<void>();
+      const controller = new AbortController();
+      internalClient.info.mockRejectedValue(new Error('ES unavailable'));
+
+      const subscription = getClusterInfo$(internalClient, {
+        stop$,
+        signal: controller.signal,
+      }).subscribe();
+
+      await Promise.resolve();
+      expect(internalClient.info).toHaveBeenCalledTimes(1);
+      expect(internalClient.info).toHaveBeenCalledWith(undefined, { signal: controller.signal });
+
+      stop$.next();
+      stop$.complete();
+      controller.abort();
+      await jest.advanceTimersByTimeAsync(5000);
+
+      expect(internalClient.info).toHaveBeenCalledTimes(1);
+      subscription.unsubscribe();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

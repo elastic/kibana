@@ -8,7 +8,7 @@
  */
 
 import type { Observable } from 'rxjs';
-import { defer, map, retry, shareReplay } from 'rxjs';
+import { defer, map, retry, shareReplay, takeUntil } from 'rxjs';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 
 /** @internal */
@@ -19,20 +19,35 @@ export interface ClusterInfo {
   cluster_build_flavor?: string;
 }
 
+/** @internal */
+export interface GetClusterInfoOptions {
+  readonly stop$?: Observable<void>;
+  readonly signal?: AbortSignal;
+}
+
 /**
  * Returns the cluster info from the Elasticsearch cluster.
  * @param internalClient Elasticsearch client
+ * @param options Optional lifecycle controls to stop retries and abort in-flight requests
  * @internal
  */
-export function getClusterInfo$(internalClient: ElasticsearchClient): Observable<ClusterInfo> {
-  return defer(() => internalClient.info()).pipe(
+export function getClusterInfo$(
+  internalClient: ElasticsearchClient,
+  options?: GetClusterInfoOptions
+): Observable<ClusterInfo> {
+  const base$ = defer(() =>
+    options?.signal
+      ? internalClient.info(undefined, { signal: options.signal })
+      : internalClient.info()
+  ).pipe(
     map((info) => ({
       cluster_name: info.cluster_name,
       cluster_uuid: info.cluster_uuid,
       cluster_version: info.version.number,
       cluster_build_flavor: info.version.build_flavor,
     })),
-    retry({ delay: 1000 }),
-    shareReplay(1)
+    retry({ delay: 1000 })
   );
+
+  return (options?.stop$ ? base$.pipe(takeUntil(options.stop$)) : base$).pipe(shareReplay(1));
 }

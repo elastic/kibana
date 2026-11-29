@@ -16,6 +16,15 @@ export {
   createTestServerlessInstances,
   createServerlessKibana,
   request,
+  MIGRATOR_MANIFEST_SCHEMA_VERSION,
+  CONDITIONAL_REGISTRATION_PREDICATES,
+  APPLIED_ENABLEMENT_ALIASES,
+  CUSTOM_ENABLEMENT_DEPRECATIONS,
+  buildMigratorManifest,
+  serializeMigratorManifest,
+  generateMigratorManifest,
+  parseGenerateMigratorManifestCliArgs,
+  runGenerateMigratorManifestCli,
 } from './src';
 
 export type {
@@ -25,4 +34,15 @@ export type {
   TestUtils,
   TestServerlessESUtils,
   TestServerlessKibanaUtils,
+  ConditionalPredicate,
+  AppliedEnablementAlias,
+  CustomEnablementDeprecation,
+  DeprecatedEnablementAlias,
+  ManifestPluginEntry,
+  ManifestSavedObjectTypeEntry,
+  MigratorManifest,
+  BuildMigratorManifestInput,
+  GenerateMigratorManifestOptions,
+  GenerateMigratorManifestResult,
+  MigratorManifestCliArgs,
 } from './src';

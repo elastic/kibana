@@ -121,4 +121,23 @@ describe('setProviderWithRetries', () => {
       ]
     `);
   });
+
+  test('cancels pending retries immediately when the abort signal fires', async () => {
+    const controller = new AbortController();
+    const spy = jest
+      .spyOn(OpenFeature, 'setProviderAndWait')
+      .mockRejectedValue(new Error('Provider unavailable'));
+
+    const promise = setProviderWithRetries(fakeProvider, logger, controller.signal);
+
+    await Promise.resolve();
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    controller.abort();
+    await promise;
+    await jest.advanceTimersByTimeAsync(60_000);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
 });

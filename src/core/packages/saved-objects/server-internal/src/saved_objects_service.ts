@@ -189,16 +189,12 @@ export class SavedObjectsService
 
     const registerType = <Attributes = unknown>(
       type: SavedObjectsType<Attributes>,
-      pluginName?: string
+      pluginName: string
     ) => {
       if (this.started) {
         throw new Error('cannot call `registerType` after service startup.');
       }
-      if (pluginName !== undefined) {
-        this.typeRegistry.registerType(type, pluginName);
-      } else {
-        this.typeRegistry.registerType(type);
-      }
+      this.typeRegistry.registerType(type, pluginName);
     };
 
     return {
@@ -255,7 +251,7 @@ export class SavedObjectsService
         }
         this.accessControlTransforms = transforms;
       },
-      registerType: (type) => registerType(type),
+      registerType: (type) => registerType(type, 'core'),
       registerPluginType: (pluginName, type) => registerType(type, pluginName),
       getTypeRegistry: () => this.typeRegistry,
       getDefaultIndex: () => MAIN_SAVED_OBJECT_INDEX,

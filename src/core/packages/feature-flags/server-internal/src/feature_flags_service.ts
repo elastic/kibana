@@ -164,6 +164,7 @@ export class FeatureFlagsService {
   private readonly featureFlagsClient: Client;
   private readonly logger: Logger;
   private readonly stop$ = new Subject<void>();
+  private readonly providerAbortController = new AbortController();
   /** Overrides from `feature_flags.overrides` in the Kibana config. */
   private readonly configOverrides$ = new BehaviorSubject<Record<string, unknown>>({});
   /** Overrides stored in the feature-flags-overrides saved object. */
@@ -224,7 +225,9 @@ export class FeatureFlagsService {
           throw new Error('A provider has already been set. This API cannot be called twice.');
         }
         this.providerReady$.next(false); // Set the provider as not ready.
-        setProviderWithRetries(provider, this.logger).finally(() => this.providerReady$.next(true));
+        setProviderWithRetries(provider, this.logger, this.providerAbortController.signal).finally(
+          () => this.providerReady$.next(true)
+        );
         // Unblock in-flight evaluations and reevaluate subscribed flags once the provider is ready.
         OpenFeature.addHandler(ServerProviderEvents.Ready, () => this.providerReady$.next(true));
       },
@@ -328,6 +331,7 @@ export class FeatureFlagsService {
    */
   public async stop() {
     this.stopped = true;
+    this.providerAbortController.abort();
     try {
       await OpenFeature.close();
     } finally {

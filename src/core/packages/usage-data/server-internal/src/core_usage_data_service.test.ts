@@ -137,13 +137,16 @@ describe('CoreUsageDataService', () => {
 
         coreUsageData.registerType(typeRegistry);
         expect(typeRegistry.registerType).toHaveBeenCalledTimes(1);
-        expect(typeRegistry.registerType).toHaveBeenCalledWith({
-          name: CORE_USAGE_STATS_TYPE,
-          hidden: true,
-          namespaceType: 'agnostic',
-          mappings: expect.anything(),
-          migrations: expect.anything(),
-        });
+        expect(typeRegistry.registerType).toHaveBeenCalledWith(
+          {
+            name: CORE_USAGE_STATS_TYPE,
+            hidden: true,
+            namespaceType: 'agnostic',
+            mappings: expect.anything(),
+            migrations: expect.anything(),
+          },
+          'core'
+        );
       });
     });
 

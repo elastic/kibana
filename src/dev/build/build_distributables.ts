@@ -128,6 +128,7 @@ export async function buildDistributables(log: ToolingLog, options: BuildOptions
       await globalRun(Tasks.BundleFipsProvider);
     }
     await globalRun(Tasks.CreateDistributionDefaults);
+    await globalRun(Tasks.GenerateMigratorManifest);
 
     await globalRun(Tasks.AssertFileTime);
     await globalRun(Tasks.AssertPathLength);

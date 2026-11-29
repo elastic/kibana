@@ -724,6 +724,7 @@ export class Server {
     this.pubsub.stop(); // Stop dispatching before consumers are torn down, so no handler starts against a stopped plugin
     await this.plugins.stop();
     await this.savedObjects.stop();
+    this.coreUsageData.stop();
     await this.elasticsearch.stop();
     await this.uiSettings.stop();
     await this.rendering.stop();

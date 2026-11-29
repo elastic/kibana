@@ -503,7 +503,7 @@ export class CoreUsageDataService
     );
 
     const registerType = (typeRegistry: SavedObjectTypeRegistry) => {
-      typeRegistry.registerType(coreUsageStatsType);
+      typeRegistry.registerType(coreUsageStatsType, 'core');
     };
 
     const registerUsageCounter = (usageCounter: CoreUsageCounter) => {

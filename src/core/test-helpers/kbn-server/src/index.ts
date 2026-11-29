@@ -25,3 +25,33 @@ export type {
 } from './create_serverless_root';
 
 export type { HttpMethod, TestElasticsearchUtils, TestKibanaUtils, TestUtils } from './create_root';
+
+export {
+  MIGRATOR_MANIFEST_SCHEMA_VERSION,
+  CONDITIONAL_REGISTRATION_PREDICATES,
+  APPLIED_ENABLEMENT_ALIASES,
+  CUSTOM_ENABLEMENT_DEPRECATIONS,
+  buildMigratorManifest,
+  serializeMigratorManifest,
+} from './migrator_manifest';
+export type {
+  ConditionalPredicate,
+  AppliedEnablementAlias,
+  CustomEnablementDeprecation,
+  DeprecatedEnablementAlias,
+  ManifestPluginEntry,
+  ManifestSavedObjectTypeEntry,
+  MigratorManifest,
+  BuildMigratorManifestInput,
+} from './migrator_manifest';
+
+export {
+  generateMigratorManifest,
+  parseGenerateMigratorManifestCliArgs,
+  runGenerateMigratorManifestCli,
+} from './generate_migrator_manifest';
+export type {
+  GenerateMigratorManifestOptions,
+  GenerateMigratorManifestResult,
+  MigratorManifestCliArgs,
+} from './generate_migrator_manifest';

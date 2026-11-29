@@ -31,6 +31,7 @@ import {
   mockUserSettingsService,
   mockSecurityService,
   mockUserProfileService,
+  mockUsageDataService,
   mockInjectionService,
 } from './server.test.mocks';
 
@@ -342,6 +343,7 @@ test('stops services on "stop"', async () => {
   expect(mockPluginsService.stop).not.toHaveBeenCalled();
   expect(mockNodeService.stop).not.toHaveBeenCalled();
   expect(mockSavedObjectsService.stop).not.toHaveBeenCalled();
+  expect(mockUsageDataService.stop).not.toHaveBeenCalled();
   expect(mockUiSettingsService.stop).not.toHaveBeenCalled();
   expect(mockMetricsService.stop).not.toHaveBeenCalled();
   expect(mockStatusService.stop).not.toHaveBeenCalled();
@@ -364,6 +366,7 @@ test('stops services on "stop"', async () => {
   expect(mockPluginsService.stop).toHaveBeenCalledTimes(1);
   expect(mockNodeService.stop).toHaveBeenCalledTimes(1);
   expect(mockSavedObjectsService.stop).toHaveBeenCalledTimes(1);
+  expect(mockUsageDataService.stop).toHaveBeenCalledTimes(1);
   expect(mockUiSettingsService.stop).toHaveBeenCalledTimes(1);
   expect(mockMetricsService.stop).toHaveBeenCalledTimes(1);
   expect(mockStatusService.stop).toHaveBeenCalledTimes(1);

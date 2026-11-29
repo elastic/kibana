@@ -170,7 +170,10 @@ export class ElasticsearchService
 
     this.esNodesCompatibility$ = esNodesCompatibility$;
 
-    this.clusterInfo$ = getClusterInfo$(this.client.asInternalUser).pipe(takeUntil(this.stop$));
+    this.clusterInfo$ = getClusterInfo$(this.client.asInternalUser, {
+      stop$: this.stop$,
+      signal: pollLifetime.signal,
+    }).pipe(takeUntil(this.stop$));
     this.clusterInfo$.subscribe(({ cluster_uuid }) =>
       deps.loggingSystem.setGlobalContext({ service: { id: cluster_uuid } })
     );
@@ -265,6 +268,7 @@ export class ElasticsearchService
   public async stop() {
     this.log.debug('Stopping elasticsearch service');
     this.stop$.next();
+    this.stop$.complete();
     if (this.client) {
       await this.client.close();
     }

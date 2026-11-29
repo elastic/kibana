@@ -376,7 +376,7 @@ describe('SavedObjectsService', () => {
         };
         setup.registerType(type);
         expect(typeRegistryInstanceMock.registerType).toHaveBeenCalledTimes(1);
-        expect(typeRegistryInstanceMock.registerType).toHaveBeenCalledWith(type);
+        expect(typeRegistryInstanceMock.registerType).toHaveBeenCalledWith(type, 'core');
       });
     });
 
