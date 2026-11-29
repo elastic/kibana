@@ -393,8 +393,8 @@ const EXCEPTION_TYPE = `CASE(${nonEmpty(
   SOURCE_EXCEPTION_TYPE_FIELD
 )}, ${SOURCE_EXCEPTION_TYPE_FIELD},
           ${nonEmpty(SOURCE_EXCEPTION_MESSAGE_FIELD)}, ${escapeStringValue(
-  UNKNOWN_EXCEPTION_LABEL
-)},
+            UNKNOWN_EXCEPTION_LABEL
+          )},
           ${escapeStringValue(NO_EXCEPTION_LABEL)})`;
 
 /**
