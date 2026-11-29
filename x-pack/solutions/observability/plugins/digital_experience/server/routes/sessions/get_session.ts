@@ -19,6 +19,7 @@ import { dateRangeQuery, termQuery } from '@kbn/es-query';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
 import {
   BROWSER_CSS_SELECTOR,
+  BROWSER_NAVIGATION_SAME_DOCUMENT,
   BROWSER_SDK_LANGUAGE,
   CLICK_EVENTS,
   EVENT_DOCUMENT_LOAD,
@@ -103,6 +104,7 @@ const TIMELINE_ATTRIBUTES = [
   BROWSER_CSS_SELECTOR,
   TARGET_XPATH,
   FRUSTRATION_CLICK_COUNT,
+  BROWSER_NAVIGATION_SAME_DOCUMENT,
 ] as const;
 
 /**
@@ -234,7 +236,8 @@ export const buildTimeline = (
  * The page view each `documentLoad` span starts, by their indices. EDOT Browser logs a page load's
  * `browser.navigation` at `DOMContentLoaded`, so without its span, whose timestamp is when the
  * navigation started, the errors the loading page throws would land on the page before it. A span
- * not followed by its page view starts none, as the summary doesn't count it.
+ * not followed by its page load's navigation starts none, as the summary doesn't count it, nor
+ * does it take over an in-app navigation to the same page that comes after it.
  */
 const pageLoadStarts = (
   events: OtelEventFields[]
@@ -250,6 +253,7 @@ const pageLoadStarts = (
       eventNameOf(event) === EVENT_DOCUMENT_LOAD &&
       startTime &&
       nextPageView !== undefined &&
+      attributeString(events[nextPageView], BROWSER_NAVIGATION_SAME_DOCUMENT) === 'false' &&
       pageOf(events[nextPageView]) === pageOf(event)
     ) {
       starts.set(index, { pageView: nextPageView, startTime });

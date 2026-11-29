@@ -480,7 +480,7 @@ describe('frustration ES|QL', () => {
     it('labels an exception without a type apart from an error click without an exception', () => {
       const query = errorClicksQuery(params);
       expect(query).toContain(
-        `${SOURCE_EXCEPTION_MESSAGE_FIELD} IS NOT NULL AND ${SOURCE_EXCEPTION_MESSAGE_FIELD} != "", "Unknown exception",`
+        `${SOURCE_EXCEPTION_MESSAGE_FIELD} IS NOT NULL, "Unknown exception",`
       );
       expect(query).toContain('"No exception")');
     });

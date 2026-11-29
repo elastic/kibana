@@ -172,6 +172,8 @@ export const RESOURCE_TIMING_NEXT_HOP_PROTOCOL = 'browser.resource_timing.next_h
 export const NAVIGATION_TIMING_DOM_CONTENT_LOADED_EVENT_END =
   'browser.navigation_timing.dom_content_loaded_event_end';
 export const BROWSER_CSS_SELECTOR = 'browser.css_selector';
+/** `false` on the `browser.navigation` of a page load, `true` on an in-app navigation. */
+export const BROWSER_NAVIGATION_SAME_DOCUMENT = 'browser.navigation.same_document';
 export const BROWSER_TAG_NAME = 'browser.tag_name';
 
 /** Resource attributes describing the browser, as stored in the OTel indices. */

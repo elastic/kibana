@@ -388,11 +388,12 @@ const UNKNOWN_EXCEPTION_LABEL = i18n.translate(
   'xpack.digitalExperience.frustrationDashboard.exceptions.unknownType',
   { defaultMessage: 'Unknown exception' }
 );
-// EDOT Browser copies `error.name` as is, which an error can set to "".
+// EDOT Browser copies `error.name` as is, which an error can set to "". An empty message is still
+// an exception, e.g. `throw ""`.
 const EXCEPTION_TYPE = `CASE(${nonEmpty(
   SOURCE_EXCEPTION_TYPE_FIELD
 )}, ${SOURCE_EXCEPTION_TYPE_FIELD},
-          ${nonEmpty(SOURCE_EXCEPTION_MESSAGE_FIELD)}, ${escapeStringValue(
+          ${SOURCE_EXCEPTION_MESSAGE_FIELD} IS NOT NULL, ${escapeStringValue(
             UNKNOWN_EXCEPTION_LABEL
           )},
           ${escapeStringValue(NO_EXCEPTION_LABEL)})`;

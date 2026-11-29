@@ -437,6 +437,7 @@ describe('buildPageVisits', () => {
       '@timestamp': [at(5_500)],
       event_name: ['browser.navigation'],
       'attributes.url.full': ['https://shop.example.com/cart?step=1'],
+      'attributes.browser.navigation.same_document': [false],
     };
 
     it('starts its visit with the span, so the errors of the loading page stay on it', () => {
@@ -450,6 +451,25 @@ describe('buildPageVisits', () => {
           startTime: at(5_000),
           errorCount: 1,
         }),
+      ]);
+    });
+
+    it('lets no in-app navigation to the same page take over a span whose page load was not logged', () => {
+      const inAppCart = {
+        ...cart,
+        'attributes.browser.navigation.same_document': [true],
+      };
+      const visits = buildPageVisits(
+        [products, cartLoad, cartError, inAppCart],
+        startMs,
+        at(10_000)
+      );
+
+      expect(
+        visits.map(({ page, startTime, errorCount }) => [page, startTime, errorCount])
+      ).toEqual([
+        ['/products', at(0), 1],
+        ['/cart', at(5_500), 0],
       ]);
     });
 
