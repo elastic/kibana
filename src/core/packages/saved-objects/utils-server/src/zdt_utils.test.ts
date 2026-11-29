@@ -33,6 +33,18 @@ describe('zdt_utils', () => {
         })
       ).toEqual(['type', 'managed']);
     });
+
+    it('compares against a caller-supplied baseMappings object when provided', () => {
+      const base = getBaseMappings();
+      const customBase = {
+        ...base,
+        properties: {
+          ...base.properties,
+          manifestOnlyField: { type: 'keyword' as const },
+        },
+      };
+      expect(getUpdatedRootFields(base, customBase)).toEqual(['manifestOnlyField']);
+    });
   });
 
   describe('checkIndexCurrentAlgorithm', () => {
@@ -128,6 +140,30 @@ describe('zdt_utils', () => {
           type: 'multiple_indices_per_alias',
           alias: '.kibana',
           indices: ['.kibana_8.0.0_001', '.kibana_7.17.0_001'],
+        },
+      });
+    });
+
+    it('handles Object.prototype property names without false collisions or prototype mutation', () => {
+      const uniqueResult = getAliases({
+        '.kibana_1': { aliases: { toString: {}, constructor: {} } },
+      });
+      expect(uniqueResult.ok).toBe(true);
+      if (uniqueResult.ok) {
+        expect(uniqueResult.aliases.toString).toBe('.kibana_1');
+        expect(uniqueResult.aliases.constructor).toBe('.kibana_1');
+      }
+
+      const collisionResult = getAliases({
+        '.kibana_1': { aliases: { toString: {} } },
+        '.kibana_2': { aliases: { toString: {} } },
+      });
+      expect(collisionResult).toEqual({
+        ok: false,
+        error: {
+          type: 'multiple_indices_per_alias',
+          alias: 'toString',
+          indices: ['.kibana_1', '.kibana_2'],
         },
       });
     });

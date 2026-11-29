@@ -47,6 +47,8 @@ export type RunMigratorPreflightResult =
       readonly clusterUuid?: string;
     };
 
+const stripVersionQualifier = (version: string): string => version.split('-')[0];
+
 /** Resolves Kibana's Serverless ECS service.version (12-char build SHA in distributables). */
 export const resolveEcsServiceVersion = (): string =>
   isKibanaDistributable() ? kibanaPackageJson.build.sha.slice(0, 12) : 'XXXXXXXXXXXX';
@@ -105,6 +107,20 @@ export const runMigratorPreflight = async ({
   }
 
   const { manifest } = manifestResult;
+  const expectedKibanaVersion = stripVersionQualifier(packageVersion);
+  if (manifest.kibanaVersion !== expectedKibanaVersion) {
+    return failClosed(
+      'manifest_version_mismatch',
+      `Manifest kibanaVersion "${manifest.kibanaVersion}" does not match running Kibana version "${expectedKibanaVersion}"`
+    );
+  }
+  if (gitRev !== undefined && manifest.commitSha !== gitRev) {
+    return failClosed(
+      'manifest_commit_sha_mismatch',
+      `Manifest commitSha "${manifest.commitSha}" does not match build commit SHA "${gitRev}"`
+    );
+  }
+
   const configValidation = validatePreflightConfig({ config, manifest, env });
   if (!configValidation.ok) {
     return failClosed(configValidation.reason, configValidation.detail);
@@ -139,6 +155,7 @@ export const runMigratorPreflight = async ({
     const verification = await verifyZdtIndices({
       client,
       kibanaVersion: manifest.kibanaVersion,
+      baseRootMappings: manifest.baseRootMappings,
       activePrefixes: pluginResolution.activePrefixes,
       manifestKnownTypes: pluginResolution.manifestKnownTypes,
       removedTypes: manifest.removedTypes,

@@ -233,6 +233,29 @@ describe('zdt_verifier', () => {
         removedTypesSet,
       })
     ).toMatchObject({ ok: false, reason: 'root_mapping_drift' });
+    const driftedManifestBase = {
+      ...getBaseMappings(),
+      properties: {
+        ...getBaseMappings().properties,
+        custom_manifest_root_field: { type: 'keyword' as const },
+      },
+    };
+    expect(
+      verifyPrefixResponse({
+        indexPrefix: '.kibana',
+        types,
+        kibanaVersion,
+        baseRootMappings: driftedManifestBase,
+        response: createZdtEsResponse({
+          prefix: '.kibana',
+          kibanaVersion,
+          mappingVersions: { config: '10.0.0', space: '10.2.0' },
+        }),
+        manifestKnownTypes,
+        removedTypes,
+        removedTypesSet,
+      })
+    ).toMatchObject({ ok: false, reason: 'root_mapping_drift' });
   });
 
   it('fails closed on unknown stored type before filtering', () => {

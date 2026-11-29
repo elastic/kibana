@@ -148,6 +148,7 @@ describe('runMigratorPreflight', () => {
           },
         }),
         userRawConfig: { monitoring_collection: { enabled: false } },
+        packageVersion: manifest.kibanaVersion,
         env: {},
         writeStdout: (line) => stdoutLines.push(line),
       });
@@ -173,11 +174,89 @@ describe('runMigratorPreflight', () => {
         node: { roles: ['ui'] },
         logging: { root: { level: 'off' } },
       }),
+      packageVersion: manifest.kibanaVersion,
       env: {},
       writeStdout: (line) => stdoutLines.push(line),
     });
 
     expect(result).toMatchObject({ ok: false, reason: 'invalid_node_roles' });
     expect(stdoutLines).toHaveLength(0);
+  });
+
+  it('fails closed on stale manifest kibanaVersion, commitSha mismatch, and manifest baseRootMappings drift', async () => {
+    const versionMismatch = await runMigratorPreflight({
+      manifest,
+      config: createBaseValidConfig(),
+      packageVersion: '9.7.0-SNAPSHOT',
+      env: {},
+      writeStdout: () => undefined,
+    });
+    expect(versionMismatch).toMatchObject({ ok: false, reason: 'manifest_version_mismatch' });
+
+    const shaMismatch = await runMigratorPreflight({
+      manifest,
+      config: createBaseValidConfig(),
+      packageVersion: '9.4.0-SNAPSHOT',
+      gitRev: '0000000000000000000000000000000000000000',
+      env: {},
+      writeStdout: () => undefined,
+    });
+    expect(shaMismatch).toMatchObject({ ok: false, reason: 'manifest_commit_sha_mismatch' });
+
+    const esServer = await startServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (req.url === '/') {
+        res.end(JSON.stringify({ cluster_uuid: 'es-cluster-uuid-99' }));
+        return;
+      }
+      if (req.url?.startsWith('/.kibana_*')) {
+        res.end(
+          JSON.stringify(
+            createZdtEsResponse({
+              prefix: '.kibana',
+              kibanaVersion: manifest.kibanaVersion,
+              mappingVersions: {
+                config: '10.0.0',
+                space: '10.2.0',
+                'synthetics-monitor': '10.3.0',
+              },
+            })
+          )
+        );
+        return;
+      }
+      res.end(
+        JSON.stringify(
+          createZdtEsResponse({
+            prefix: '.kibana_alerting_cases',
+            kibanaVersion: manifest.kibanaVersion,
+            mappingVersions: { alert: '10.4.0', cases: '10.1.0' },
+          })
+        )
+      );
+    });
+
+    try {
+      const driftedBaseManifest = createTestManifest({
+        baseRootMappings: {
+          ...manifest.baseRootMappings,
+          properties: {
+            ...manifest.baseRootMappings.properties,
+            manifest_extra_root_field: { type: 'keyword' as const },
+          },
+        },
+      });
+      const driftResult = await runMigratorPreflight({
+        manifest: driftedBaseManifest,
+        config: createBaseValidConfig({ elasticsearch: { hosts: [esServer.url] } }),
+        packageVersion: '9.4.0-SNAPSHOT',
+        gitRev: manifest.commitSha,
+        env: {},
+        writeStdout: () => undefined,
+      });
+      expect(driftResult).toMatchObject({ ok: false, reason: 'root_mapping_drift' });
+    } finally {
+      await esServer.close();
+    }
   });
 });

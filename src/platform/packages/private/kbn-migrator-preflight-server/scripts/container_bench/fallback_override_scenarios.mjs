@@ -158,6 +158,25 @@ export const buildOverrideFallbackScenarios = () => [
     'unsupported_manifest_schema_version',
     { customManifestFixture: 'bad-schema-manifest.json' }
   ),
+  fallbackConfigCase('fallback_stale_manifest_version', '', 'manifest_version_mismatch', {
+    customManifestFixture: 'stale-version-manifest.json',
+  }),
+  fallbackConfigCase('fallback_stale_manifest_sha', '', 'manifest_commit_sha_mismatch', {
+    customManifestFixture: 'stale-sha-manifest.json',
+  }),
+  fallbackConfigCase(
+    'fallback_non_allowlisted_security_enabled',
+    'xpack.securitySolution.enabled: false',
+    'non_allowlisted_plugin_enablement_override'
+  ),
+  fallbackConfigCase(
+    'fallback_non_allowlisted_uptime_enabled',
+    'xpack.uptime.enabled: false',
+    'non_allowlisted_plugin_enablement_override'
+  ),
+  fallbackConfigCase('fallback_cli_ambiguous_flag_swallow', '', 'ambiguous_cli_option_value', {
+    extraArgs: ['--foo', '--migrations.skip=true'],
+  }),
   fallbackConfigCase('fallback_es_untrusted_ca', '', 'elasticsearch_request_failed', {
     tlsYaml: [
       'elasticsearch.ssl.verificationMode: full',

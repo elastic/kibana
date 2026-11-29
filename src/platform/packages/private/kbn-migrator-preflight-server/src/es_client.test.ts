@@ -105,6 +105,46 @@ describe('es_client', () => {
         elasticsearch: { customHeaders: { 'X-Elastic-Product-Origin': 'spoof' } },
       })
     ).toMatchObject({ ok: false, reason: 'invalid_elasticsearch_config' });
+
+    expect(
+      parseElasticsearchConfig({
+        elasticsearch: { hosts: ['https://elastic:secret@es.internal:9200'] },
+      })
+    ).toMatchObject({ ok: false, reason: 'invalid_elasticsearch_config' });
+  });
+
+  it('sends Basic authorization derived from URL-embedded credentials when explicit auth is unset', async () => {
+    let seenAuth: string | undefined;
+    const server = await startTestHttpServer((req, res) => {
+      seenAuth = req.headers.authorization;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ cluster_uuid: 'uuid-url-auth' }));
+    });
+
+    const hostWithAuth = new URL(server.url);
+    hostWithAuth.username = 'kibana_system';
+    hostWithAuth.password = 's:ecret/pw';
+
+    const parsed = parseElasticsearchConfig({
+      elasticsearch: { hosts: [hostWithAuth.toString()] },
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const client = createEsReadOnlyClient({
+      config: parsed.config,
+      kibanaVersion: '9.4.0',
+      tls: { rejectUnauthorized: true },
+    });
+
+    try {
+      const body = await client.getJson('/');
+      expect(body).toEqual({ cluster_uuid: 'uuid-url-auth' });
+      expect(seenAuth).toBe(`Basic ${Buffer.from('kibana_system:s:ecret/pw').toString('base64')}`);
+    } finally {
+      client.close();
+      await server.close();
+    }
   });
 
   it('sends default headers, auth, and customHeaders and fails over single-pass across hosts', async () => {

@@ -20,7 +20,6 @@ export interface ParsedServeFlags {
   readonly verbose: boolean;
   readonly allowRoot: boolean;
   readonly optimize: boolean;
-  readonly serverless?: string | true;
 }
 
 export interface ParsedPreflightArgv {
@@ -100,7 +99,15 @@ const consumeOptionValue = (
       detail: `Option "${flagName}" requires a value`,
     };
   }
-  return { ok: true, value: args[index + 1], nextIndex: index + 2 };
+  const nextValue = args[index + 1];
+  if (nextValue.startsWith('-')) {
+    return {
+      ok: false,
+      reason: 'ambiguous_cli_option_value',
+      detail: `Option "${flagName}" followed by flag-like token "${nextValue}" requires full CLI`,
+    };
+  }
+  return { ok: true, value: nextValue, nextIndex: index + 2 };
 };
 
 interface MutableParseState {
@@ -113,7 +120,6 @@ interface MutableParseState {
   verbose: boolean;
   allowRoot: boolean;
   optimize: boolean;
-  serverless?: string | true;
   readonly extraCliOptions: Record<string, unknown>;
 }
 
@@ -201,19 +207,6 @@ const parseNextToken = (
     case '--optimize':
       state.optimize = true;
       return { ok: true, nextIndex: index + 1 };
-    case '--serverless': {
-      if (inlineValue !== undefined) {
-        state.serverless = inlineValue;
-        return { ok: true, nextIndex: index + 1 };
-      }
-      const peek = args[index + 1];
-      if (peek !== undefined && !peek.startsWith('-')) {
-        state.serverless = peek;
-        return { ok: true, nextIndex: index + 2 };
-      }
-      state.serverless = true;
-      return { ok: true, nextIndex: index + 1 };
-    }
     default:
       break;
   }
@@ -296,7 +289,6 @@ export const parsePreflightArgv = (
             verbose: state.verbose,
             allowRoot: state.allowRoot,
             optimize: state.optimize,
-            serverless: state.serverless,
           },
           extraCliOptions: state.extraCliOptions,
         },

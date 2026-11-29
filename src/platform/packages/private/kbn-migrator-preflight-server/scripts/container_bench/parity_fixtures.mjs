@@ -118,4 +118,14 @@ export const prepareParityFixtures = (fixturesDir, manifest) => {
     JSON.stringify({ ...manifest, wipTypes: ['config'] }),
     'utf8'
   );
+  writeFileSync(
+    join(fixturesDir, 'stale-version-manifest.json'),
+    JSON.stringify({ ...manifest, kibanaVersion: '9.0.0' }),
+    'utf8'
+  );
+  writeFileSync(
+    join(fixturesDir, 'stale-sha-manifest.json'),
+    JSON.stringify({ ...manifest, commitSha: '0000000000000000000000000000000000000000' }),
+    'utf8'
+  );
 };

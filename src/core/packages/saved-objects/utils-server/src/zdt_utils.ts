@@ -100,9 +100,11 @@ export function getBaseMappings(): IndexMappingSafe {
   };
 }
 
-/** Returns root field names whose mappings differ between the current base mappings and the index. */
-export const getUpdatedRootFields = (indexMappings: IndexMapping): string[] => {
-  const baseMappings = getBaseMappings();
+/** Returns root field names whose mappings differ between the expected base mappings and the index. */
+export const getUpdatedRootFields = (
+  indexMappings: IndexMapping,
+  baseMappings: IndexMappingSafe = getBaseMappings()
+): string[] => {
   return Object.entries(baseMappings.properties)
     .filter(
       ([propertyName, propertyValue]) =>
@@ -159,11 +161,12 @@ export const getCurrentIndex = ({
 
 /** Builds an alias-to-index map or reports when an alias points to multiple indices. */
 export function getAliases(indices: IndexAliasesInput): GetAliasesResult {
+  const seen = new Map<string, string>();
   const aliases: Aliases = {};
   for (const index of Object.getOwnPropertyNames(indices)) {
     for (const alias of Object.getOwnPropertyNames(indices[index].aliases || {})) {
-      const existingIndex = aliases[alias];
-      if (existingIndex != null) {
+      const existingIndex = seen.get(alias);
+      if (existingIndex !== undefined) {
         return {
           ok: false,
           error: {
@@ -173,7 +176,13 @@ export function getAliases(indices: IndexAliasesInput): GetAliasesResult {
           },
         };
       }
-      aliases[alias] = index;
+      seen.set(alias, index);
+      Object.defineProperty(aliases, alias, {
+        value: index,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
     }
   }
 

@@ -98,6 +98,13 @@ const parseHostUrls = (rawHosts: unknown): readonly URL[] => {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       throw new Error(`Unsupported Elasticsearch URL scheme: ${parsed.protocol}`);
     }
+    if (parsed.username !== '' || parsed.password !== '') {
+      const decodedUser = decodeURIComponent(parsed.username);
+      decodeURIComponent(parsed.password);
+      if (decodedUser === 'elastic') {
+        throw new Error('elasticsearch.username "elastic" is forbidden');
+      }
+    }
     return parsed;
   });
 };
@@ -260,6 +267,18 @@ const buildTargetUrl = (baseHost: URL, requestPath: string): URL => {
   return new URL(`${trimmedBase}${normalizedPath}`, baseHost.origin);
 };
 
+const buildHostAuthHeader = (host: URL, configuredAuthHeader?: string): string | undefined => {
+  if (configuredAuthHeader) {
+    return configuredAuthHeader;
+  }
+  if (host.username === '' && host.password === '') {
+    return undefined;
+  }
+  const user = decodeURIComponent(host.username);
+  const pass = decodeURIComponent(host.password);
+  return `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
+};
+
 export interface CreateEsReadOnlyClientOptions {
   readonly config: ParsedElasticsearchConfig;
   readonly kibanaVersion: string;
@@ -272,12 +291,11 @@ export const createEsReadOnlyClient = ({
   kibanaVersion,
   tls,
 }: CreateEsReadOnlyClientOptions): EsReadOnlyClient => {
-  const headers: Readonly<Record<string, string>> = {
+  const baseHeaders: Readonly<Record<string, string>> = {
     ...config.customHeaders,
     'x-elastic-product-origin': 'kibana',
     'user-agent': `Kibana/${kibanaVersion}`,
     accept: 'application/json',
-    ...(config.authHeader ? { authorization: config.authHeader } : {}),
   };
 
   const httpAgent = new http.Agent({ keepAlive: true });
@@ -287,6 +305,10 @@ export const createEsReadOnlyClient = ({
     const host = config.hosts[hostIndex];
     const url = buildTargetUrl(host, requestPath);
     const agent = url.protocol === 'https:' ? httpsAgent : httpAgent;
+    const hostAuthHeader = buildHostAuthHeader(host, config.authHeader);
+    const headers: Readonly<Record<string, string>> = hostAuthHeader
+      ? { ...baseHeaders, authorization: hostAuthHeader }
+      : baseHeaders;
 
     try {
       const response = await sendReadOnlyHttpRequest({

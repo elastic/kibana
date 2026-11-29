@@ -132,6 +132,19 @@ export const resolveActivePluginsAndIndices = ({
   const allowlistGroupSet = allowlistPluginGroups
     ? new Set<string>(allowlistPluginGroups)
     : undefined;
+
+  const nonAllowlistedOverride = resolvedEnabledEntries.find(
+    ({ plugin, configuredEnabled }) =>
+      configuredEnabled !== undefined && !isPluginInAllowlistGroups(plugin, allowlistGroupSet)
+  );
+  if (nonAllowlistedOverride) {
+    return {
+      ok: false,
+      reason: 'non_allowlisted_plugin_enablement_override',
+      detail: `Configured enabled override for plugin "${nonAllowlistedOverride.pluginId}" outside plugins.allowlistPluginGroups`,
+    };
+  }
+
   const initialActive = new Set(
     resolvedEnabledEntries
       .filter(

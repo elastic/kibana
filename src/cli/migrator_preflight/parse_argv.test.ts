@@ -56,21 +56,21 @@ describe('parsePreflightArgv', () => {
       verbose: false,
       allowRoot: true,
       optimize: true,
-      serverless: 'es',
     });
 
     expect(result.parsed.extraCliOptions).toEqual({
+      serverless: 'es',
       ops: { cGroupOverrides: { cpuPath: '/', cpuAcctPath: '/' } },
       node: { roles: ['migrator'] },
       migrations: { algorithm: 'zdt' },
     });
   });
 
-  it('supports bare --serverless flag without mode argument and implicit serve', () => {
+  it('parses implicit serve with --serverless=<mode> into extraCliOptions matching distributable serve.js', () => {
     const result = parsePreflightArgv([
       'node',
       'dist.js',
-      '--serverless',
+      '--serverless=oblt',
       '--verbose',
       '--telemetry.metrics.enabled=true',
     ]);
@@ -78,9 +78,9 @@ describe('parsePreflightArgv', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    expect(result.parsed.flags.serverless).toBe(true);
     expect(result.parsed.flags.verbose).toBe(true);
     expect(result.parsed.extraCliOptions).toEqual({
+      serverless: 'oblt',
       telemetry: { metrics: { enabled: true } },
     });
   });
@@ -103,6 +103,31 @@ describe('parsePreflightArgv', () => {
       'missing value for unknown option',
       ['node', 'dist.js', '--node.roles'],
       'missing_cli_option_value',
+    ],
+    [
+      'bare --serverless without value',
+      ['node', 'dist.js', '--serverless'],
+      'missing_cli_option_value',
+    ],
+    [
+      'bare --serverless followed by another flag',
+      ['node', 'dist.js', '--serverless', '--verbose'],
+      'ambiguous_cli_option_value',
+    ],
+    [
+      'unknown valueless flag followed by fail-closed --migrations.skip=true',
+      ['node', 'dist.js', '--foo', '--migrations.skip=true'],
+      'ambiguous_cli_option_value',
+    ],
+    [
+      'unknown valueless flag followed by fail-closed --xpack.spaces.enabled=false',
+      ['node', 'dist.js', '--foo', '--xpack.spaces.enabled=false'],
+      'ambiguous_cli_option_value',
+    ],
+    [
+      'named option followed by another flag',
+      ['node', 'dist.js', '-e', '--migrations.skip=true'],
+      'ambiguous_cli_option_value',
     ],
     [
       'unsafe prototype path',

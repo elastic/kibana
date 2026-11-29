@@ -11,6 +11,7 @@ import {
   checkIndexCurrentAlgorithm,
   compareVirtualVersions,
   getAliases,
+  getBaseMappings,
   getCurrentIndex,
   getUpdatedRootFields,
   getVirtualVersionsFromMappings,
@@ -18,6 +19,7 @@ import {
   modelVersionToVirtualVersion,
   type IndexAliasesInput,
   type IndexMapping,
+  type IndexMappingSafe,
   type VirtualVersionMap,
 } from '@kbn/core-saved-objects-utils-server';
 import { isPlainRecord } from './config_path';
@@ -53,6 +55,7 @@ export interface VerifyPrefixResponseInput {
   readonly indexPrefix: string;
   readonly types: ActivePrefixTypes['types'];
   readonly kibanaVersion: string;
+  readonly baseRootMappings?: IndexMappingSafe;
   readonly response: unknown;
   readonly manifestKnownTypes: ReadonlySet<string>;
   readonly removedTypes: readonly string[];
@@ -159,6 +162,7 @@ const verifyCurrentIndexMappings = ({
   indexPrefix,
   currentIndex,
   mappings,
+  baseRootMappings,
   types,
   manifestKnownTypes,
   removedTypes,
@@ -167,6 +171,7 @@ const verifyCurrentIndexMappings = ({
   readonly indexPrefix: string;
   readonly currentIndex: string;
   readonly mappings: IndexMapping;
+  readonly baseRootMappings: IndexMappingSafe;
   readonly types: ActivePrefixTypes['types'];
   readonly manifestKnownTypes: ReadonlySet<string>;
   readonly removedTypes: readonly string[];
@@ -188,7 +193,7 @@ const verifyCurrentIndexMappings = ({
     };
   }
 
-  const updatedRootFields = getUpdatedRootFields(mappings);
+  const updatedRootFields = getUpdatedRootFields(mappings, baseRootMappings);
   if (updatedRootFields.length > 0) {
     return {
       ok: false,
@@ -235,6 +240,7 @@ export const verifyPrefixResponse = ({
   indexPrefix,
   types,
   kibanaVersion,
+  baseRootMappings = getBaseMappings(),
   response,
   manifestKnownTypes,
   removedTypes,
@@ -303,6 +309,7 @@ export const verifyPrefixResponse = ({
     indexPrefix,
     currentIndex,
     mappings: rawMappings as unknown as IndexMapping,
+    baseRootMappings,
     types,
     manifestKnownTypes,
     removedTypes,
@@ -313,6 +320,7 @@ export const verifyPrefixResponse = ({
 export interface VerifyZdtIndicesInput {
   readonly client: EsReadOnlyClient;
   readonly kibanaVersion: string;
+  readonly baseRootMappings?: IndexMappingSafe;
   readonly activePrefixes: readonly ActivePrefixTypes[];
   readonly manifestKnownTypes: ReadonlySet<string>;
   readonly removedTypes: readonly string[];
@@ -323,6 +331,7 @@ export interface VerifyZdtIndicesInput {
 export const verifyZdtIndices = async ({
   client,
   kibanaVersion,
+  baseRootMappings = getBaseMappings(),
   activePrefixes,
   manifestKnownTypes,
   removedTypes,
@@ -379,6 +388,7 @@ export const verifyZdtIndices = async ({
       indexPrefix,
       types,
       kibanaVersion,
+      baseRootMappings,
       response: responseResult.body,
       manifestKnownTypes,
       removedTypes,

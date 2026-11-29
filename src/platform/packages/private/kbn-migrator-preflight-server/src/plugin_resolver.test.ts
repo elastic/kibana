@@ -92,6 +92,32 @@ describe('resolveActivePluginsAndIndices', () => {
     expect(result.activePlugins.has('synthetics')).toBe(false);
   });
 
+  it('fails closed when .enabled is configured for a plugin outside allowlistPluginGroups', () => {
+    expect(
+      resolveActivePluginsAndIndices({
+        config: createBaseValidConfig({ xpack: { synthetics: { enabled: false } } }),
+        manifest,
+        allowlistPluginGroups: ['platform'],
+      })
+    ).toMatchObject({ ok: false, reason: 'non_allowlisted_plugin_enablement_override' });
+
+    expect(
+      resolveActivePluginsAndIndices({
+        config: createBaseValidConfig({ xpack: { synthetics: { enabled: true } } }),
+        manifest,
+        allowlistPluginGroups: ['platform'],
+      })
+    ).toMatchObject({ ok: false, reason: 'non_allowlisted_plugin_enablement_override' });
+
+    expect(
+      resolveActivePluginsAndIndices({
+        config: createBaseValidConfig({ xpack: { uptime: { enabled: false } } }),
+        manifest,
+        allowlistPluginGroups: ['platform'],
+      })
+    ).toMatchObject({ ok: false, reason: 'non_allowlisted_plugin_enablement_override' });
+  });
+
   it('prunes transitive requiredPlugins dependents and drops prefixes with zero active types', () => {
     const result = resolveActivePluginsAndIndices({
       config: createBaseValidConfig({ xpack: { alerting: { enabled: false } } }),

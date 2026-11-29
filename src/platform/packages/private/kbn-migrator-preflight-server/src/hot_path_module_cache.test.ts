@@ -82,6 +82,7 @@ describe('hot-path module cache guard', () => {
           monitoring_collection: { enabled: false },
         }),
         userRawConfig: { monitoring_collection: { enabled: false } },
+        packageVersion: manifest.kibanaVersion,
         env: {},
         writeStdout: () => undefined,
       });

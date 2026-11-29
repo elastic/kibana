@@ -13,6 +13,7 @@ import type { AddressInfo } from 'net';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { getBaseMappings } from '@kbn/core-saved-objects-utils-server';
+import { kibanaPackageJson } from '@kbn/repo-info';
 import { Keystore } from '../keystore/lib/keystore';
 import { runMigratorPreflightCli } from './cli_migrator_preflight';
 import {
@@ -183,8 +184,49 @@ describe('migrator_preflight config_loader and cli', () => {
     }
   });
 
+  it('applies --serverless=<mode> CLI override consistently to both config stack and finalConfig.serverless', async () => {
+    const { root, configDir, dataDir } = createWorkspace();
+    writeFileSync(join(configDir, 'serverless.yml'), 'migrations.algorithm: zdt\n', 'utf8');
+    writeFileSync(
+      join(configDir, 'serverless.es.yml'),
+      'plugins.allowlistPluginGroups: [platform, search]\n',
+      'utf8'
+    );
+    writeFileSync(
+      join(configDir, 'serverless.oblt.yml'),
+      'plugins.allowlistPluginGroups: [platform, observability]\n',
+      'utf8'
+    );
+    const userYml = join(root, 'kibana.user.yml');
+    writeFileSync(userYml, 'serverless: oblt\n', 'utf8');
+
+    const parsed = parsePreflightArgv(['node', 'dist.js', '-c', userYml, '--serverless=es']);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const loaded = await loadPreflightConfigs(parsed.parsed, {
+      repoRoot: root,
+      configDir,
+      dataDir,
+      env: {},
+    });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+
+    expect(loaded.loaded.configFiles).toEqual([
+      join(configDir, 'serverless.yml'),
+      join(configDir, 'serverless.es.yml'),
+      userYml,
+    ]);
+    expect(loaded.loaded.config.serverless).toBe('es');
+    expect(loaded.loaded.config.plugins).toEqual({
+      allowlistPluginGroups: ['platform', 'search'],
+    });
+  });
+
   it('runs end-to-end CLI preflight verification returning ok: true for a verified noop', async () => {
     const { root, configDir, dataDir } = createWorkspace();
+    const kibanaVersion = kibanaPackageJson.version.split('-')[0];
     const esServer = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       if (req.url === '/') {
@@ -194,7 +236,7 @@ describe('migrator_preflight config_loader and cli', () => {
       res.end(
         JSON.stringify({
           '.kibana_001': {
-            aliases: { '.kibana': {}, '.kibana_9.4.0': {} },
+            aliases: { '.kibana': {}, [`.kibana_${kibanaVersion}`]: {} },
             mappings: {
               ...getBaseMappings(),
               _meta: {
@@ -227,7 +269,7 @@ describe('migrator_preflight config_loader and cli', () => {
       manifestPath,
       JSON.stringify({
         schemaVersion: 1,
-        kibanaVersion: '9.4.0',
+        kibanaVersion,
         commitSha: '1234567890abcdef1234567890abcdef12345678',
         baseRootMappings: getBaseMappings(),
         removedTypes: [],

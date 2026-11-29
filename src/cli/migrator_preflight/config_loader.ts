@@ -120,7 +120,7 @@ const getEnvConfigPaths = (env: NodeJS.ProcessEnv): readonly string[] => {
 };
 
 const validateServerlessFlag = (value: unknown): ServerlessMode | undefined => {
-  if (!value || value === true) {
+  if (value === undefined) {
     return undefined;
   }
   if (typeof value === 'string' && VALID_SERVERLESS_MODES.includes(value as ServerlessMode)) {
@@ -346,7 +346,6 @@ export const loadPreflightConfigs = async (
   try {
     const { configFiles, userConfigFiles } = compilePreflightConfigStack({
       configOverrides: parsedArgv.flags.config,
-      serverless: parsedArgv.flags.serverless,
       extraCliOptions: parsedArgv.extraCliOptions,
       repoRoot,
       configDir,
