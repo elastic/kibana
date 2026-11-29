@@ -535,5 +535,32 @@ describe('getOutputSchemaForStepType', () => {
       expect(getSchemaAtPath(result, 'data.score').schema).toBeInstanceOf(z.ZodNumber);
       expect(getSchemaAtPath(result, 'data.other').schema).not.toBeNull();
     });
+
+    it('keeps the connector catchall for undeclared keys', () => {
+      mockConnectorsMap.set('elasticsearch.search', {
+        type: 'elasticsearch.search',
+        outputSchema: z.object({ took: z.number() }).catchall(z.object({ field: z.string() })),
+      });
+
+      const result = getOutputSchemaForStepType(
+        registry,
+        nodeWithMock('elasticsearch.search', { verdict: 'critical' })
+      );
+
+      expect(getSchemaAtPath(result, 'verdict').schema).toBeInstanceOf(z.ZodString);
+      expect(getSchemaAtPath(result, 'dynamic_key.field').schema).toBeInstanceOf(z.ZodString);
+    });
+
+    it('ignores a scalar mock while it is being authored', () => {
+      const outputSchema = z.object({ took: z.number() });
+      mockConnectorsMap.set('elasticsearch.search', { type: 'elasticsearch.search', outputSchema });
+
+      const result = getOutputSchemaForStepType(registry, {
+        ...nodeWithMock('elasticsearch.search', undefined),
+        configuration: { mock: 'pending' },
+      });
+
+      expect(result).toBe(outputSchema);
+    });
   });
 });

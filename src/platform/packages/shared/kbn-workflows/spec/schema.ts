@@ -102,10 +102,10 @@ export type SerializedError = z.infer<typeof BaseSerializedErrorSchema>;
 export const StepMockSchema = lazySchema(() =>
   z
     .union([
-      z.object({
+      z.strictObject({
         output: z.unknown(),
       }),
-      z.object({
+      z.strictObject({
         error: BaseSerializedErrorSchema,
       }),
     ])

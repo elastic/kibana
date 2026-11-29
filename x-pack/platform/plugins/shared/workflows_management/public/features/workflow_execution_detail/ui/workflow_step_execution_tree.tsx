@@ -741,6 +741,7 @@ function convertTreeToOpenNodes(
 
     const isStepMocked = Boolean(
       options?.isDebugExecution &&
+      !isInFlightAttempt &&
       !isTriggerPseudoStep &&
       !isBranchLabel &&
       !isIterationStepType(stepType) &&

@@ -15,6 +15,7 @@ import {
 } from '@elastic/eui';
 import type { JSONSchema7 } from 'json-schema';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSelector } from 'react-redux-v7';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -30,6 +31,7 @@ import {
 } from '@kbn/workflows-ui';
 
 import { z } from '@kbn/zod/v4';
+import { selectWorkflow } from '../../../entities/workflows/store/workflow_detail/selectors';
 import { useTelemetry } from '../../../hooks/use_telemetry';
 import { useWorkflowUrlState } from '../../../hooks/use_workflow_url_state';
 import type { ContextOverrideData } from '../../../shared/utils/build_step_context_override/build_step_context_override';
@@ -85,6 +87,8 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
   const queryClient = useQueryClient();
   const workflowsApi = useWorkflowsApi();
   const { canExecuteWorkflow } = useWorkflowsCapabilities();
+  // Overriding a breakpoint's input needs edit access to the workflow; plain Continue does not.
+  const canEditWorkflow = useSelector(selectWorkflow)?.permissions?.edit !== false;
   const { clearResumeParam } = useWorkflowUrlState();
   const telemetry = useTelemetry();
   const [isModalOpen, setIsModalOpen] = useState(autoOpen && !approvalLabels && !isBreakpointPause);
@@ -271,7 +275,13 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
           size="s"
           iconType="pencil"
           onClick={openModal}
-          disabled={!canExecuteWorkflow || isSubmitting || isSubmitted || !pausedStepInput}
+          disabled={
+            !canExecuteWorkflow ||
+            !canEditWorkflow ||
+            isSubmitting ||
+            isSubmitted ||
+            !pausedStepInput
+          }
           data-test-subj="editBreakpointInputButton"
         >
           <FormattedMessage

@@ -28,6 +28,11 @@ describe('canSetBreakpointOnStep', () => {
     expect(canSetBreakpointOnStep(steps.in_parallel, steps)).toBe(false);
     expect(canSetBreakpointOnStep(steps.nested_in_parallel, steps)).toBe(false);
   });
+
+  it('stops at a cyclic parent chain', () => {
+    const cyclicSteps = { dup: { stepType: 'http', parentStepId: 'dup' } };
+    expect(canSetBreakpointOnStep(cyclicSteps.dup, cyclicSteps)).toBe(true);
+  });
 });
 
 describe('isBreakpointSupportedStepType', () => {

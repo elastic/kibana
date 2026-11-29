@@ -193,8 +193,8 @@ function applyMockOutputSchema(baseSchema: z.ZodSchema, node: GraphNodeUnion): z
   if (!('configuration' in node) || !node.configuration || typeof node.configuration !== 'object') {
     return baseSchema;
   }
-  const mock = (node.configuration as { mock?: { output?: unknown } }).mock;
-  if (!mock || !('output' in mock) || mock.output === undefined) {
+  const { mock } = node.configuration as { mock?: unknown };
+  if (!mock || typeof mock !== 'object' || !('output' in mock) || mock.output === undefined) {
     return baseSchema;
   }
   const inferredMock = inferZodType(mock.output);
@@ -203,16 +203,16 @@ function applyMockOutputSchema(baseSchema: z.ZodSchema, node: GraphNodeUnion): z
     return z.union([inferredMock, baseSchema]);
   }
   if (baseSchema instanceof z.ZodObject && inferredMock instanceof z.ZodObject) {
-    const mergedShape: Record<string, z.ZodType> = { ...baseSchema.shape };
+    const mockShape: Record<string, z.ZodType> = {};
     for (const [key, mockFieldSchema] of Object.entries(inferredMock.shape)) {
-      const existingField = mergedShape[key];
+      const existingField = baseSchema.shape[key];
       if (!existingField) {
-        mergedShape[key] = mockFieldSchema as z.ZodType;
+        mockShape[key] = mockFieldSchema as z.ZodType;
       } else if (existingField instanceof z.ZodUnknown || existingField instanceof z.ZodAny) {
-        mergedShape[key] = z.union([mockFieldSchema as z.ZodType, existingField]);
+        mockShape[key] = z.union([mockFieldSchema as z.ZodType, existingField]);
       }
     }
-    return z.object(mergedShape);
+    return baseSchema.safeExtend(mockShape);
   }
   return baseSchema;
 }

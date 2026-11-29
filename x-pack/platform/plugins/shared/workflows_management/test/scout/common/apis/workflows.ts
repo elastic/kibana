@@ -183,6 +183,7 @@ export class WorkflowsApiService {
       path: `/s/${this.spaceId}/api/workflows/test`,
       body: params,
       headers: { 'elastic-api-version': '2023-10-31' },
+      retries: 0,
     });
     return response.data;
   }

@@ -18,6 +18,7 @@ import {
   selectWorkflow,
   selectWorkflowDefinition,
   selectWorkflowId,
+  selectYamlString,
 } from '../../../entities/workflows/store/workflow_detail/selectors';
 import {
   clearReplay,
@@ -50,6 +51,7 @@ export const WorkflowDetailTestModal = () => {
   const definition = useSelector(selectWorkflowDefinition);
   const workflowId = useSelector(selectWorkflowId);
   const yamlString = useSelector(selectEditorYaml);
+  const draftYaml = useSelector(selectYamlString);
   const breakpoints = useSelector(selectBreakpoints);
 
   const testWorkflow = useAsyncThunk(testWorkflowThunk);
@@ -83,9 +85,15 @@ export const WorkflowDetailTestModal = () => {
         }
 
         try {
+          // Debug availability and breakpoints come from the editor draft, so a debug run executes it too.
           const result =
             replayIsTestRun || debug
-              ? await testSavedWorkflow({ workflowId, inputs, debug })
+              ? await testSavedWorkflow({
+                  workflowId,
+                  inputs,
+                  debug,
+                  workflowYaml: debug ? draftYaml : undefined,
+                })
               : await runWorkflow({ id: workflowId, inputs });
           if (result?.workflowExecutionId) {
             setSelectedExecution(result.workflowExecutionId);
@@ -109,6 +117,7 @@ export const WorkflowDetailTestModal = () => {
       }
     },
     [
+      draftYaml,
       isReplay,
       notifications.toasts,
       replayIsTestRun,

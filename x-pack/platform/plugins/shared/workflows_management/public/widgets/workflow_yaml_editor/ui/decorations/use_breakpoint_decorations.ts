@@ -48,8 +48,11 @@ export const canSetBreakpointOnStep = (
   if (!step || !isBreakpointSupportedStepType(step.stepType)) {
     return false;
   }
+  const visitedParentIds = new Set<string>();
   let parentStepId = step.parentStepId;
-  while (parentStepId) {
+  // Drafts can reuse a parent's name for a nested step, which makes the parent chain cyclic.
+  while (parentStepId && !visitedParentIds.has(parentStepId)) {
+    visitedParentIds.add(parentStepId);
     const parent = steps?.[parentStepId];
     if (!parent) {
       return true;
