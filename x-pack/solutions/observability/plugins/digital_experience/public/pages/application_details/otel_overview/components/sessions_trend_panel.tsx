@@ -22,7 +22,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.sessionsTrend.tit
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.sessionsTrend.subtitle', {
   defaultMessage:
-    'The sessions with any event in each interval. A session that spans intervals counts in each.',
+    'The sessions with any event in each interval, scaled up when only a share of the sessions is recorded. A session that spans intervals counts in each.',
 });
 
 const CHART_HEIGHT = 320;

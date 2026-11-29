@@ -14,6 +14,7 @@ import {
   esqlFilterEvals,
   esqlLogConditions,
 } from './overview_filters_esql';
+import { SESSION_RATE_COLUMN, sessionRateEval } from './session_sampling';
 import { applicationConditions, type VitalTrendQueryParams } from './vitals_trend_esql';
 
 /** The columns of `sessionsTrendQuery`'s rows. */
@@ -25,6 +26,9 @@ export const SESSIONS_TREND_COLUMNS = { time: 'time', sessions: 'sessions' } as 
  * the logs and the HTTP request spans, so a session with only clicks counts too, and the selected
  * filters narrow every document, the page the logs only. A session that spans buckets counts in
  * each, so the points do not add up to the sessions of the range.
+ *
+ * Each sampled session stands for `1 / rate` times as many (`session.sampling_rate`), so the
+ * sessions are counted per bucket and rate, then added up with that weight.
  */
 export const sessionsTrendQuery = ({
   serviceName,
@@ -47,8 +51,9 @@ export const sessionsTrendQuery = ({
     ...(logConditions.length > 0
       ? [`| WHERE ${OTEL_EVENT_NAME} IS NULL OR (${logConditions.join(' AND ')})`]
       : []),
-    `| EVAL session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`,
-    `| STATS ${sessions} = COUNT_DISTINCT(session_id) BY ${time} = BUCKET(@timestamp, ${TIME_BUCKETS}, ?_tstart, ?_tend)`,
+    `| EVAL session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}, ${sessionRateEval()}`,
+    `| STATS ${sessions} = COUNT_DISTINCT(session_id) BY ${time} = BUCKET(@timestamp, ${TIME_BUCKETS}, ?_tstart, ?_tend), ${SESSION_RATE_COLUMN}`,
+    `| STATS ${sessions} = ROUND(SUM(${sessions} / ${SESSION_RATE_COLUMN})) BY ${time}`,
     `| SORT ${time}`,
   ].join('\n');
 };

@@ -15,7 +15,18 @@ describe('sessionsTrendQuery', () => {
     expect(query).toContain('FROM logs-*.otel-*, traces-*.otel-*');
     expect(query).toContain('resource.attributes.service.name == "shop"');
     expect(query).toContain(
-      'STATS sessions = COUNT_DISTINCT(session_id) BY time = BUCKET(@timestamp, 50, ?_tstart, ?_tend)'
+      'STATS sessions = COUNT_DISTINCT(session_id) BY time = BUCKET(@timestamp, 50, ?_tstart, ?_tend), session_rate'
+    );
+  });
+
+  it('adds the sessions of each rate up, each standing for 1 / rate times as many', () => {
+    const query = sessionsTrendQuery({ serviceName: 'shop' });
+
+    expect(query).toContain('attributes.session.sampling_rate');
+    expect(query).toContain('STATS sessions = ROUND(SUM(sessions / session_rate)) BY time');
+    // Counted per rate first: a session is in one rate, so the weights can't be applied to events.
+    expect(query.indexOf('BY time = BUCKET')).toBeLessThan(
+      query.indexOf('SUM(sessions / session_rate)')
     );
   });
 

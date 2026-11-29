@@ -1,0 +1,45 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { estypes } from '@elastic/elasticsearch';
+import { SOURCE_SESSION_SAMPLING_RATE_FIELD } from '../../../common/session_sampling';
+
+/** The runtime field with how many documents each one stands for. */
+export const SESSION_WEIGHT_FIELD = 'digital_experience_session_weight';
+
+/**
+ * `1 / rate` for a document of a session recorded at `rate`, and 1 for one without a rate (an SDK
+ * that doesn't report it records every session) or with one outside of (0, 1]: the same rule as
+ * the ES|QL queries' (`sessionRateEval`). The field is skipped where no index maps it.
+ */
+const WEIGHT_SCRIPT = `
+  double weight = 1;
+  if (doc.containsKey(params.field) && doc[params.field].size() > 0) {
+    double rate = ((Number) doc[params.field].value).doubleValue();
+    if (rate > 0 && rate <= 1) {
+      weight = 1 / rate;
+    }
+  }
+  emit(weight);
+`;
+
+/** The runtime field of the weights; add it to a search that sums them (`sessionWeightSum`). */
+export const sessionWeightRuntimeMappings = (): estypes.MappingRuntimeFields => ({
+  [SESSION_WEIGHT_FIELD]: {
+    type: 'double',
+    script: { source: WEIGHT_SCRIPT, params: { field: SOURCE_SESSION_SAMPLING_RATE_FIELD } },
+  },
+});
+
+/**
+ * The documents of a bucket counted as the sessions they come from stand for: each sampled
+ * session is `1 / rate` times as many. Sampling whole sessions doesn't skew percentiles or ratios,
+ * only counts.
+ */
+export const sessionWeightSum = (): estypes.AggregationsAggregationContainer => ({
+  sum: { field: SESSION_WEIGHT_FIELD },
+});

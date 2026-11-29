@@ -1,0 +1,39 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { attributeField } from './otel_data';
+
+/**
+ * The fraction of sessions EDOT Browser records, which it adds to the spans and logs of every
+ * sampled session (`session.sampleRate`). A session is in or out as a whole and keeps its rate
+ * until it rotates, so a count of sampled sessions stands for `1 / rate` times as many.
+ */
+export const SESSION_SAMPLING_RATE = 'session.sampling_rate';
+export const SOURCE_SESSION_SAMPLING_RATE_FIELD = attributeField(SESSION_SAMPLING_RATE);
+
+/** The column `sessionRateEval` defines, a rate from above 0 to 1. */
+export const SESSION_RATE_COLUMN = 'session_rate';
+
+/**
+ * The `EVAL` expression of a document's session rate: the one it reports, or 1 for a document
+ * without one (an SDK that doesn't report it records every session) or with one outside of (0, 1].
+ */
+export const sessionRateEval = (): string => {
+  const rate = `TO_DOUBLE(${SOURCE_SESSION_SAMPLING_RATE_FIELD})`;
+  return `${SESSION_RATE_COLUMN} = CASE(${rate} > 0 AND ${rate} <= 1, ${rate}, 1.0)`;
+};
+
+/**
+ * A count over every session, from the counts per session rate: each stands for `1 / rate` times
+ * as many. Percentiles and ratios need no such correction, as sampling whole sessions at random
+ * doesn't skew them, only the counts.
+ */
+export const extrapolatedCount = <TRow extends { session_rate?: number }>(
+  rows: readonly TRow[],
+  count: (row: TRow) => number | undefined
+): number =>
+  Math.round(rows.reduce((total, row) => total + (count(row) ?? 0) / (row.session_rate ?? 1), 0));
