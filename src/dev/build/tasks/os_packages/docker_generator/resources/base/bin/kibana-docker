@@ -489,7 +489,8 @@ kibana_vars=(
 longopts=''
 for kibana_var in ${kibana_vars[*]}; do
     # 'elasticsearch.hosts' -> 'ELASTICSEARCH_HOSTS'
-    env_var=$(echo ${kibana_var^^} | tr . _)
+    env_var=${kibana_var^^}
+    env_var=${env_var//./_}
 
     # Indirectly lookup env var values via the name of the var.
     # REF: http://tldp.org/LDP/abs/html/bashver2.html#EX78
