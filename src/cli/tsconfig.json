@@ -29,6 +29,7 @@
     "@kbn/config",
     "@kbn/dev-utils",
     "@kbn/projects-solutions-groups",
+    "@kbn/core-saved-objects-utils-server",
   ],
   "exclude": [
     "target/**/*",
