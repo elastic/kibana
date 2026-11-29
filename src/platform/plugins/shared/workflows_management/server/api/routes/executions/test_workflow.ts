@@ -50,20 +50,32 @@ export function registerTestWorkflowRoute(deps: RouteDependencies) {
                 meta: { description: 'Key-value inputs for the test execution.' },
               }),
               debug: schema.maybe(
-                schema.object({
-                  enabled: schema.boolean({
-                    meta: { description: 'Whether debug mode (mocks and breakpoints) is enabled.' },
-                  }),
-                  breakpoints: schema.maybe(
-                    schema.arrayOf(schema.string({ minLength: 1, maxLength: 512 }), {
-                      maxSize: 200,
+                schema.object(
+                  {
+                    enabled: schema.boolean({
                       meta: {
                         description:
-                          'Step names where execution should pause before running the step.',
+                          'Enables debug mode. When `true`, steps use their mock definitions and execution pauses at breakpoints. When `false`, both are ignored.',
                       },
-                    })
-                  ),
-                })
+                    }),
+                    breakpoints: schema.maybe(
+                      schema.arrayOf(schema.string({ minLength: 1, maxLength: 512 }), {
+                        maxSize: 200,
+                        meta: {
+                          description:
+                            "Names of the steps to pause at. Each name must match the `name` of a step in the workflow YAML. Execution pauses before that step runs. Ignored unless `enabled` is `true`. Steps inside parallel branches don't pause.",
+                        },
+                      })
+                    ),
+                  },
+                  {
+                    meta: {
+                      description:
+                        'Debug options for the test run: step mocks and breakpoints. Debugging a saved workflow requires permission to edit it.',
+                      availability: { since: '9.7.0', stability: 'tech_preview' },
+                    },
+                  }
+                )
               ),
             }),
           },

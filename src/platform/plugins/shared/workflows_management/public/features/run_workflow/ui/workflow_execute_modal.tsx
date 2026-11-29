@@ -8,6 +8,7 @@
  */
 
 import {
+  EuiBetaBadge,
   EuiButton,
   EuiCheckableCard,
   EuiFlexGroup,
@@ -455,15 +456,35 @@ export const WorkflowExecuteModal = React.memo<WorkflowExecuteModalProps>(
 
     const renderDebugWorkflowButton = () =>
       onDebugSubmit ? (
-        <EuiButton
-          onClick={handleDebugSubmit}
-          iconType="bug"
-          disabled={runIsDisabled}
-          color="primary"
-          data-test-subj="debugWorkflowButton"
+        <span
+          css={css`
+            display: inline-flex;
+            align-items: center;
+            gap: ${euiTheme.size.s};
+          `}
         >
-          <FormattedMessage id="workflows.debugButtonText" defaultMessage="Debug" ignoreTag />
-        </EuiButton>
+          <EuiBetaBadge
+            iconType="flask"
+            label={i18n.translate('workflows.debugger.technicalPreviewLabel', {
+              defaultMessage: 'Technical preview',
+            })}
+            size="s"
+            tooltipContent={i18n.translate('workflows.debugger.technicalPreviewTooltip', {
+              defaultMessage:
+                'The workflow debugger is in technical preview and may change or be removed in a future release. It is not covered by the support SLA.',
+            })}
+            data-test-subj="debugWorkflowTechnicalPreviewBadge"
+          />
+          <EuiButton
+            onClick={handleDebugSubmit}
+            iconType="bug"
+            disabled={runIsDisabled}
+            color="primary"
+            data-test-subj="debugWorkflowButton"
+          >
+            <FormattedMessage id="workflows.debugButtonText" defaultMessage="Debug" ignoreTag />
+          </EuiButton>
+        </span>
       ) : null;
 
     return (
