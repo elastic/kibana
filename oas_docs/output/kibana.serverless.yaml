@@ -143730,16 +143730,45 @@ paths:
                         type: console
                         with:
                           message: "{{ inputs.message }}"
+              testWorkflowWithDebugRequestExample:
+                description: Example request to debug a workflow draft with a mocked step and a breakpoint
+                value:
+                  debug:
+                    breakpoints:
+                      - notify
+                    enabled: true
+                  inputs: {}
+                  workflowYaml: |
+                    name: Example debug definition
+                    enabled: true
+                    triggers:
+                      - type: manual
+                    steps:
+                      - name: fetch_alert
+                        type: http
+                        with:
+                          url: "https://api.example.com/alerts/latest"
+                          method: GET
+                        mock:
+                          output:
+                            status: 200
+                            data:
+                              severity: high
+                      - name: notify
+                        type: console
+                        with:
+                          message: "Alert severity: {{ steps.fetch_alert.output.data.severity }}"
             schema:
               additionalProperties: false
               type: object
               properties:
                 debug:
                   additionalProperties: false
+                  description: 'Debug options for the test run: step mocks and breakpoints. Debugging a saved workflow requires permission to edit it.'
                   type: object
                   properties:
                     breakpoints:
-                      description: Step names where execution should pause before running the step.
+                      description: Names of the steps to pause at. Each name must match the `name` of a step in the workflow YAML. Execution pauses before that step runs. Ignored unless `enabled` is `true`. Steps inside parallel branches don't pause.
                       items:
                         maxLength: 512
                         minLength: 1
@@ -143747,10 +143776,11 @@ paths:
                       maxItems: 200
                       type: array
                     enabled:
-                      description: Whether debug mode (mocks and breakpoints) is enabled.
+                      description: Enables debug mode. When `true`, steps use their mock definitions and execution pauses at breakpoints. When `false`, both are ignored.
                       type: boolean
                   required:
                     - enabled
+                  x-state: Technical Preview
                 inputs:
                   additionalProperties:
                     nullable: true
