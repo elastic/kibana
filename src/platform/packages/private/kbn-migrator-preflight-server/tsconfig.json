@@ -1,0 +1,23 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types",
+    "stripInternal": false,
+    "types": [
+      "jest",
+      "node"
+    ]
+  },
+  "include": [
+    "**/*.ts"
+  ],
+  "kbn_references": [
+    "@kbn/core-saved-objects-utils-server",
+    "@kbn/crypto",
+    "@kbn/projects-solutions-groups",
+    "@kbn/repo-info"
+  ],
+  "exclude": [
+    "target/**/*"
+  ]
+}

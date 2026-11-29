@@ -1,0 +1,7 @@
+{
+  "id": "@kbn/migrator-preflight-server",
+  "type": "shared-server",
+  "owner": "@elastic/kibana-core",
+  "group": "platform",
+  "visibility": "private"
+}

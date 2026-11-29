@@ -1893,6 +1893,8 @@
       "@kbn/metrics-config/*": ["./src/platform/packages/private/opentelemetry/kbn-metrics-config/*"],
       "@kbn/metrics-data-access-plugin": ["./x-pack/solutions/observability/plugins/metrics_data_access"],
       "@kbn/metrics-data-access-plugin/*": ["./x-pack/solutions/observability/plugins/metrics_data_access/*"],
+      "@kbn/migrator-preflight-server": ["./src/platform/packages/private/kbn-migrator-preflight-server"],
+      "@kbn/migrator-preflight-server/*": ["./src/platform/packages/private/kbn-migrator-preflight-server/*"],
       "@kbn/migrator-test-kit": ["./src/platform/packages/private/kbn-migrator-test-kit"],
       "@kbn/migrator-test-kit/*": ["./src/platform/packages/private/kbn-migrator-test-kit/*"],
       "@kbn/mitre-attack-plugin": ["./x-pack/solutions/security/plugins/mitre_attack"],

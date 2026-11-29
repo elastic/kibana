@@ -2759,6 +2759,9 @@ importers:
       '@kbn/metrics-data-access-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/observability/plugins/metrics_data_access
+      '@kbn/migrator-preflight-server':
+        specifier: workspace:*
+        version: link:src/platform/packages/private/kbn-migrator-preflight-server
       '@kbn/mitre-attack-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/security/plugins/mitre_attack
@@ -7783,6 +7786,8 @@ importers:
   src/platform/packages/private/kbn-managed-content-badge: {}
 
   src/platform/packages/private/kbn-mapbox-gl: {}
+
+  src/platform/packages/private/kbn-migrator-preflight-server: {}
 
   src/platform/packages/private/kbn-migrator-test-kit: {}
 

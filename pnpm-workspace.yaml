@@ -635,6 +635,7 @@ packages:
   - 'src/platform/packages/private/kbn-logging-ecs'
   - 'src/platform/packages/private/kbn-managed-content-badge'
   - 'src/platform/packages/private/kbn-mapbox-gl'
+  - 'src/platform/packages/private/kbn-migrator-preflight-server'
   - 'src/platform/packages/private/kbn-migrator-test-kit'
   - 'src/platform/packages/private/kbn-mock-idp-utils'
   - 'src/platform/packages/private/kbn-node-libs-browser-webpack-plugin'

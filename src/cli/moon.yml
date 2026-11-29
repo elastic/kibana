@@ -21,6 +21,7 @@ dependsOn:
   - '@kbn/setup-node-env'
   - '@kbn/interactive-setup-plugin'
   - '@kbn/health-gateway-server'
+  - '@kbn/migrator-preflight-server'
   - '@kbn/core-elasticsearch-client-server-internal'
   - '@kbn/core-elasticsearch-server-internal'
   - '@kbn/utils'
@@ -42,6 +43,7 @@ fileGroups:
     - encryption_keys/**/*
     - health_gateway/**/*
     - keystore/**/*
+    - migrator_preflight/**/*
     - plugin/**/*
     - profiler/**/*
     - serve/**/*
