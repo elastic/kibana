@@ -21,9 +21,8 @@ interface UseHighlightLinkedCommentArgs {
 }
 
 /**
- * Highlights the comment a deep-link URL points to, once. If it sits behind "N more activities",
- * the whole feed is loaded first; in a virtualized feed its row is scrolled into range first. The
- * outline (which scrolls to the row) waits until the row has stopped moving.
+ * Highlights the deep-linked comment once. Loads the whole feed if the comment is hidden, then
+ * scrolls to it after the rows above stop moving.
  */
 export const useHighlightLinkedComment = ({
   handleOutlineComment,
