@@ -6,10 +6,15 @@
  */
 
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
+import {
+  SESSIONS_FRUSTRATION_URL_CANDIDATES,
+  SESSIONS_FRUSTRATION_VALUES,
+} from '../../../common/sessions';
 import { FULL_HASH_RANGE, HASH_SPACE } from './hash_ranges';
 import {
   SESSION_ATTRIBUTE_GROUPS,
   attributeColumn,
+  browserSessionEvents,
   bucketDigitsOf,
   changedSessionIdsQuery,
   changedSessionsCountQuery,
@@ -19,9 +24,34 @@ import {
 const WINDOW = { changedFrom: '2026-11-10T10:00:00.000Z', changedTo: '2026-11-10T10:01:00.000Z' };
 const REBUILD = { changedTo: WINDOW.changedTo, rebuildFrom: '2026-11-09T10:00:00.000Z' };
 
+describe('browserSessionEvents', () => {
+  const REPLAY_EVENTS = '(event_name IS NULL OR event_name != "elastic.replay.event")';
+
+  it('leaves out the replay events, of which a recording has far more than its session has telemetry', () => {
+    expect(browserSessionEvents('from', 'to')).toContain(REPLAY_EVENTS);
+  });
+
+  it('keeps the spans, which have no event name, and the replay start records', () => {
+    const events = browserSessionEvents('from', 'to');
+
+    // A bare `!=` would drop the events without a name, and a COALESCE couldn't be pushed down.
+    expect(events).toContain('event_name IS NULL OR');
+    expect(events).not.toContain('COALESCE');
+    expect(events).not.toContain('elastic.replay.start');
+  });
+
+  it('is what the changed sessions and the summaries are read from', () => {
+    expect(changedSessionsCountQuery(WINDOW, browserSessionEvents).query).toContain(REPLAY_EVENTS);
+    expect(changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE, browserSessionEvents).query).toContain(
+      REPLAY_EVENTS
+    );
+    expect(sessionSummaryQuery(REBUILD, ['a']).query).toContain(REPLAY_EVENTS);
+  });
+});
+
 describe('changedSessionsCountQuery', () => {
   it('counts the browser sessions with an event in the window', () => {
-    const { query, params } = changedSessionsCountQuery(WINDOW);
+    const { query, params } = changedSessionsCountQuery(WINDOW, browserSessionEvents);
 
     expect(query).toMatch(/^SET unmapped_fields = "NULLIFY";/);
     expect(query).toContain('telemetry.sdk.language == "webjs"');
@@ -35,7 +65,7 @@ describe('changedSessionsCountQuery', () => {
 
 describe('changedSessionIdsQuery', () => {
   it('lists the ids of the sessions with an event in the window, a row per hash bucket', () => {
-    const { query, params } = changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE);
+    const { query, params } = changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE, browserSessionEvents);
 
     expect(query).toContain('@timestamp >= ?changed_from AND @timestamp < ?changed_to');
     expect(query).toContain('STATS BY session_id = attributes.session.id');
@@ -59,7 +89,7 @@ describe('changedSessionIdsQuery', () => {
     expect(bucketDigitsOf(255)).toBe(1);
     expect(bucketDigitsOf(15)).toBe(0);
 
-    const { query } = changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE, 1_000);
+    const { query } = changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE, browserSessionEvents, 1_000);
 
     expect(query).toContain(
       'STATS session_ids = VALUES(session_id) BY bucket = SUBSTRING(session_hash, 1, 2)'
@@ -68,17 +98,18 @@ describe('changedSessionIdsQuery', () => {
   });
 
   it('puts every id in one row when even 16 buckets would not fit', () => {
-    const { query } = changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE, 10);
+    const { query } = changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE, browserSessionEvents, 10);
 
     expect(query).toContain('STATS session_ids = VALUES(session_id)\n');
     expect(query).not.toContain('SUBSTRING');
   });
 
   it('keeps the sessions of a hash range only', () => {
-    const { query, params } = changedSessionIdsQuery(WINDOW, {
-      from: HASH_SPACE / 4,
-      to: HASH_SPACE / 2,
-    });
+    const { query, params } = changedSessionIdsQuery(
+      WINDOW,
+      { from: HASH_SPACE / 4, to: HASH_SPACE / 2 },
+      browserSessionEvents
+    );
 
     expect(query).toContain('WHERE session_hash >= ?hash_from AND session_hash < ?hash_to');
     expect(params).toEqual(
@@ -87,11 +118,12 @@ describe('changedSessionIdsQuery', () => {
   });
 
   it('leaves out the bound of a range that starts or ends the hash space', () => {
-    expect(changedSessionIdsQuery(WINDOW, { from: 0, to: HASH_SPACE / 2 }).params).toContainEqual({
-      hash_to: '80000000',
-    });
     expect(
-      changedSessionIdsQuery(WINDOW, { from: HASH_SPACE / 2, to: HASH_SPACE }).query
+      changedSessionIdsQuery(WINDOW, { from: 0, to: HASH_SPACE / 2 }, browserSessionEvents).params
+    ).toContainEqual({ hash_to: '80000000' });
+    expect(
+      changedSessionIdsQuery(WINDOW, { from: HASH_SPACE / 2, to: HASH_SPACE }, browserSessionEvents)
+        .query
     ).not.toContain('?hash_to');
   });
 });
@@ -134,6 +166,74 @@ describe('sessionSummaryQuery', () => {
     );
   });
 
+  it('counts the replay start records apart, and leaves them out of the counts and times of the session', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain('is_replay_start = event == "elastic.replay.start"');
+    expect(query).toContain('start_time = MIN(@timestamp) WHERE NOT is_replay_start');
+    expect(query).toContain('end_time = MAX(@timestamp) WHERE NOT is_replay_start');
+    expect(query).toContain('event_count = COUNT(*) WHERE NOT is_replay_start');
+    expect(query).toContain('replay_start_count = COUNT(*) WHERE is_replay_start');
+    expect(query).toContain('replay_start_count = MAX(replay_start_count)');
+  });
+
+  it('takes the load time in a branch of its own, from the page loads that have a load event', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+    const loadTimeBranch = query.indexOf('(WHERE event_name == "browser.navigation_timing"');
+
+    // On the source fields, so that Lucene applies the filter.
+    expect(query).toContain(
+      '(WHERE event_name == "browser.navigation_timing" AND attributes.browser.navigation_timing.load_event_end IS NOT NULL'
+    );
+    expect(query.slice(0, loadTimeBranch)).not.toContain('load_time');
+    expect(query.slice(loadTimeBranch)).toContain(
+      'EVAL load_time = TO_DOUBLE(attributes.browser.navigation_timing.load_event_end)'
+    );
+    expect(query).toContain('load_time_p75 = PERCENTILE(load_time, 75)');
+    expect(query).toContain('load_time_p75 = MAX(load_time_p75)');
+    // A session without a timed page load has no row in that branch.
+    expect(query).toContain('load_time_samples = COALESCE(load_time_samples, 0)');
+  });
+
+  it('counts the frustration signals per session', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain(
+      'rage_click_count = COUNT(*) WHERE event == "elastic.frustration.rage_click"'
+    );
+    expect(query).toContain(
+      'dead_click_count = COUNT(*) WHERE event == "elastic.frustration.dead_click"'
+    );
+    expect(query).toContain(
+      'error_click_count = COUNT(*) WHERE event == "elastic.frustration.error_click"'
+    );
+    expect(query).toContain('frustration_count = COUNT(*) WHERE is_frustration');
+    expect(query).toContain(
+      'is_frustration = event IN ("elastic.frustration.rage_click", "elastic.frustration.dead_click", "elastic.frustration.error_click")'
+    );
+    expect(query).toContain('frustration_count = MAX(frustration_count)');
+  });
+
+  it('counts the signals of each frustrated selector and URL in their own branches, and keeps the most signaled', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain(
+      'STATS target_signals = COUNT(*)\n            BY service = resource.attributes.service.name, session = attributes.session.id, target = attributes.browser.css_selector'
+    );
+    expect(query).toContain(
+      'STATS url_signals = COUNT(*)\n            BY service = resource.attributes.service.name, session = attributes.session.id, frustration_url = attributes.url.full'
+    );
+    expect(query).toContain(
+      `frustration_targets = TOP(target_signals, ${SESSIONS_FRUSTRATION_VALUES}, "desc", target) WHERE target IS NOT NULL`
+    );
+    expect(query).toContain(
+      `frustration_urls = TOP(url_signals, ${SESSIONS_FRUSTRATION_URL_CANDIDATES}, "desc", frustration_url) WHERE frustration_url IS NOT NULL`
+    );
+    // Unbounded per session, so not collected in the session branch.
+    expect(query).not.toContain('VALUES(attributes.browser.css_selector)');
+    expect(query).not.toContain('VALUES(attributes.url.full)');
+  });
+
   it('reads every attribute field from its group’s latest event', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
 
@@ -146,6 +246,11 @@ describe('sessionSummaryQuery', () => {
           expect(query).toContain(`${raw} = MAX(${raw})`);
         });
     });
+  });
+
+  it('reads the mobile flag apart from the user agent, so an event with only the flag keeps the browser', () => {
+    expect(SESSION_ATTRIBUTE_GROUPS.user_agent).not.toContain('mobile');
+    expect(SESSION_ATTRIBUTE_GROUPS.mobile).toEqual(['mobile']);
   });
 
   it('cleans the attributes once per session, after the last stage', () => {
