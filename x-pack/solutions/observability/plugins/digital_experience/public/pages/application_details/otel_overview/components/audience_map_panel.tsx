@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiButtonGroup, EuiSpacer } from '@elastic/eui';
+import { EuiButtonGroup } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { audienceMapQuery } from '../../../../../common/audience_map_esql';
 import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
@@ -56,7 +56,7 @@ const VITAL_OPTIONS = MAP_VITALS.map((vital) => ({
   'data-test-subj': `digitalExperienceOverviewAudienceMap-${vital}`,
 }));
 
-const MAP_HEIGHT = 360;
+const MAP_HEIGHT = 320;
 
 /**
  * One web vital's p75 per country as a Lens region map: it reads the Overview's application,
@@ -110,43 +110,40 @@ export function AudienceMapPanel({
   const { EmbeddableComponent } = lens;
 
   return (
-    <>
-      <EuiSpacer size="m" />
-      <DataPanel
-        title={TITLE}
-        subtitle={SUBTITLE}
-        // Nothing to pick a vital for while the map is replaced by the explanation.
-        actions={
-          hasCountryData === false ? undefined : (
-            <EuiButtonGroup
-              legend={VITAL_LEGEND}
-              options={VITAL_OPTIONS}
-              idSelected={vital}
-              onChange={setVital}
-              buttonSize="compressed"
-            />
-          )
-        }
-        isLoading={false}
-        isEmpty={hasCountryData === false}
-        emptyMessage={EMPTY_MESSAGE}
-        showInstrumentationDocs
-        data-test-subj="digitalExperienceOverviewAudienceMap"
-      >
-        {/* Mounted anew for another vital: the embeddable keeps the title it was mounted with. */}
-        <EmbeddableComponent
-          key={vital}
-          id={`digitalExperienceOverviewAudienceMap-${vital}`}
-          attributes={attributes}
-          timeRange={timeRange}
-          lastReloadRequestTime={lastReloadRequestTime}
-          query={query}
-          viewMode="view"
-          withDefaultActions
-          noPadding
-          style={{ height: MAP_HEIGHT }}
-        />
-      </DataPanel>
-    </>
+    <DataPanel
+      title={TITLE}
+      subtitle={SUBTITLE}
+      // Nothing to pick a vital for while the map is replaced by the explanation.
+      actions={
+        hasCountryData === false ? undefined : (
+          <EuiButtonGroup
+            legend={VITAL_LEGEND}
+            options={VITAL_OPTIONS}
+            idSelected={vital}
+            onChange={setVital}
+            buttonSize="compressed"
+          />
+        )
+      }
+      isLoading={false}
+      isEmpty={hasCountryData === false}
+      emptyMessage={EMPTY_MESSAGE}
+      showInstrumentationDocs
+      data-test-subj="digitalExperienceOverviewAudienceMap"
+    >
+      {/* Mounted anew for another vital: the embeddable keeps the title it was mounted with. */}
+      <EmbeddableComponent
+        key={vital}
+        id={`digitalExperienceOverviewAudienceMap-${vital}`}
+        attributes={attributes}
+        timeRange={timeRange}
+        lastReloadRequestTime={lastReloadRequestTime}
+        query={query}
+        viewMode="view"
+        withDefaultActions
+        noPadding
+        style={{ height: MAP_HEIGHT }}
+      />
+    </DataPanel>
   );
 }

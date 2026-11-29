@@ -56,6 +56,7 @@ import { FrustrationPanel } from './components/frustration_panel';
 import { OverviewFilterPills } from './components/overview_filters';
 import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
+import { SessionsTrendPanel } from './components/sessions_trend_panel';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
 import { TopPagesPanel } from './components/top_pages_panel';
@@ -472,16 +473,28 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
       )}
       {/* Its own Lens query, so it loads, fails and refreshes apart from the Overview's request. */}
       <VitalsTrendPanel serviceName={serviceName} lastReloadRequestTime={lastReloadRequestTime} />
-      {/* Drawn while the usage loads or fails: it only says there is no country once it knows. */}
-      <AudienceMapPanel
-        serviceName={serviceName}
-        hasCountryData={
-          usage.isLoading || usage.error
-            ? undefined
-            : (usage.response?.breakdowns.countries.length ?? 0) > 0
-        }
-        lastReloadRequestTime={lastReloadRequestTime}
-      />
+      <EuiSpacer size="m" />
+      {/* Each Lens chart has its own query, so it loads, fails and refreshes apart from the rest. */}
+      <EuiFlexGroup gutterSize="m" alignItems="stretch" wrap>
+        <EuiFlexItem grow={2} css={SIDE_PANEL_CSS}>
+          <SessionsTrendPanel
+            serviceName={serviceName}
+            lastReloadRequestTime={lastReloadRequestTime}
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={3} css={WIDE_PANEL_CSS}>
+          {/* Drawn while the usage loads or fails: it says there is no country once it knows. */}
+          <AudienceMapPanel
+            serviceName={serviceName}
+            hasCountryData={
+              usage.isLoading || usage.error
+                ? undefined
+                : (usage.response?.breakdowns.countries.length ?? 0) > 0
+            }
+            lastReloadRequestTime={lastReloadRequestTime}
+          />
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiSpacer size="m" />
       <UsageAndErrorsPanels
         serviceName={serviceName}

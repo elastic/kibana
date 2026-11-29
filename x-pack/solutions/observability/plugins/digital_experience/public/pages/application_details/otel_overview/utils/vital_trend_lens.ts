@@ -100,7 +100,10 @@ export const vitalTrendConfig = ({
  * column: the newest vitals would be hidden, and a little-used app could show no point at all. The
  * as-code API has no option for it on ES|QL columns, so it's set on the built attributes.
  */
-const keepPartialTimeBuckets = (attributes: LensAttributes): LensAttributes => {
+export const keepPartialTimeBuckets = (
+  attributes: LensAttributes,
+  timeColumn: string
+): LensAttributes => {
   const textBased = attributes.state.datasourceStates.textBased;
   if (!textBased) {
     return attributes;
@@ -111,7 +114,7 @@ const keepPartialTimeBuckets = (attributes: LensAttributes): LensAttributes => {
       {
         ...layer,
         columns: layer.columns.map((column) =>
-          column.fieldName === VITAL_TREND_COLUMNS.time
+          column.fieldName === timeColumn
             ? { ...column, params: { ...column.params, dropPartials: false } }
             : column
         ),
@@ -132,4 +135,4 @@ const keepPartialTimeBuckets = (attributes: LensAttributes): LensAttributes => {
 
 /** The chart's Lens attributes, for Lens's embeddable. */
 export const vitalTrendAttributes = (config: XYConfigESQL): LensAttributes =>
-  keepPartialTimeBuckets(new LensConfigBuilder().fromAPIFormat(config));
+  keepPartialTimeBuckets(new LensConfigBuilder().fromAPIFormat(config), VITAL_TREND_COLUMNS.time);

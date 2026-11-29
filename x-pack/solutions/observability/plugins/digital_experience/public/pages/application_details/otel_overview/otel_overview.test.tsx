@@ -85,6 +85,9 @@ jest.mock('./components/vitals_trend_panel', () => ({
 jest.mock('./components/audience_map_panel', () => ({
   AudienceMapPanel: jest.fn(() => null),
 }));
+jest.mock('./components/sessions_trend_panel', () => ({
+  SessionsTrendPanel: jest.fn(() => null),
+}));
 // Stand in for the Unified Search bars, which the Overview's own test does not render: the date
 // picker's Refresh button loads the Overview again.
 jest.mock('./components/overview_search_bar', () => ({
