@@ -39,7 +39,10 @@ const PREVIOUS_COUNTS = {
   sessions_with_errors: 2,
 };
 
-type EsqlRequest = { query: string; filter: unknown };
+interface EsqlRequest {
+  query: string;
+  filter: unknown;
+}
 
 /**
  * Answers each of the route's four queries (the load time and the counts per session rate, over
