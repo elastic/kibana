@@ -43,6 +43,7 @@ export class MitreAttackPlugin implements Plugin<MitreAttackServerSetup, MitreAt
       return {};
     }
 
+    // eslint-disable-next-line @kbn/eslint/no_conditional_saved_object_type_registration -- TODO: remove conditional registration; tracked for follow-up PR
     core.savedObjects.registerType(mitreAttackEntityType);
 
     const router = core.http.createRouter<MitreAttackRequestHandlerContext>();

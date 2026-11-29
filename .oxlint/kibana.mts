@@ -263,4 +263,10 @@ export const kibanaOverrides: OxlintOverride[] = [
       ],
     },
   },
+  {
+    files: ['**/test_helpers/**'],
+    rules: {
+      '@kbn/eslint/no_conditional_saved_object_type_registration': 'off',
+    },
+  },
 ];

@@ -94,6 +94,7 @@ export const initSavedObjects = (
     }
 
     logger.debug(`Registering SavedObject type [${soType.name}]`);
+    // eslint-disable-next-line @kbn/eslint/no_conditional_saved_object_type_registration -- TODO: remove conditional registration; tracked for follow-up PR
     savedObjects.registerType(soType);
   });
 };

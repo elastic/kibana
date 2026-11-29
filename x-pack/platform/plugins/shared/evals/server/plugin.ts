@@ -87,6 +87,7 @@ export class EvalsPlugin
     this.evaluatorRegistry = evaluatorRegistry;
 
     if (mode === 'full') {
+      // eslint-disable-next-line @kbn/eslint/no_conditional_saved_object_type_registration -- TODO: remove conditional registration; tracked for follow-up PR
       this.setupFullProduct(coreSetup, dependencies, evaluatorRegistry, taskProviderRegistry);
     } else {
       this.logger.info(
