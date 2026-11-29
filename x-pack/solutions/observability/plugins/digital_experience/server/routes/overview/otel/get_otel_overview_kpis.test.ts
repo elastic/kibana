@@ -60,13 +60,10 @@ const mockKpis = (
   client.esql.query.mockImplementation(((request: EsqlRequest) => {
     const isCounts = request.query.includes('BY session_rate');
     const isPrevious = JSON.stringify(request.filter).includes(`"gte":${HOUR}`);
-    const answer = isCounts
-      ? isPrevious
-        ? rows.previousCounts
-        : rows.currentCounts
-      : isPrevious
-        ? rows.previous
-        : rows.current;
+    const answers = isCounts
+      ? { current: rows.currentCounts, previous: rows.previousCounts }
+      : { current: rows.current, previous: rows.previous };
+    const answer = isPrevious ? answers.previous : answers.current;
     return Promise.resolve(esqlResponse(answer ?? []));
   }) as never);
 };
