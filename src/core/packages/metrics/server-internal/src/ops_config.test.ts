@@ -24,7 +24,7 @@ describe('ops.eventLoopWatchdog config', () => {
     expect(config.startup.profiling).toEqual({});
   });
 
-  it('accepts all keys', () => {
+  it('accepts all valid keys', () => {
     const config = validate({
       enabled: true,
       blockThreshold: '500ms',
@@ -85,7 +85,7 @@ describe('ops.eventLoopWatchdog config', () => {
     });
   });
 
-  // No check between startAfter and blockThreshold: every valid blockThreshold stays valid.
+  // Config doesn't compare startAfter with blockThreshold; the profiler starts at whichever is later.
   it('accepts a startAfter below the blockThreshold', () => {
     expect(() =>
       validate({

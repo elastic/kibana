@@ -13,7 +13,7 @@ import { BlockDetector } from './block_detector';
 const running: PollContext = { thresholdMs: 200, phase: 'running' };
 
 describe('BlockDetector', () => {
-  it('returns the ended block with report: false when it lasts less than 5 seconds', () => {
+  it('returns short blocks with report: false', () => {
     const detector = new BlockDetector();
     expect(detector.poll(150, 0, running)).toBeUndefined();
     expect(detector.poll(250, 0, running)).toBeUndefined();
@@ -29,7 +29,7 @@ describe('BlockDetector', () => {
     expect(detector.poll(1010, 1000, running)).toBeUndefined();
   });
 
-  it('sets report to true for an ended block lasting at least 5 seconds', () => {
+  it('reports an ended block at the logging threshold', () => {
     const detector = new BlockDetector();
     detector.poll(300, 0, running);
     expect(detector.poll(4990, 4975, running)).toMatchObject({ blockedMs: 4975, report: false });
@@ -94,7 +94,7 @@ describe('BlockDetector', () => {
   });
 
   describe('ongoing block', () => {
-    it('is reported once it has lasted 5 s', () => {
+    it('reports an ongoing block at the logging threshold', () => {
       const detector = new BlockDetector();
       detector.poll(300, 0, running);
       expect(detector.poll(4975, 0, running)).toBeUndefined();
@@ -109,7 +109,7 @@ describe('BlockDetector', () => {
       expect(detector.poll(5025, 0, running)).toBeUndefined();
     });
 
-    it('is reported again every 3 s early on, then once a minute', () => {
+    it('repeats ongoing reports, slowing down over time', () => {
       const detector = new BlockDetector();
       const reportedAt: number[] = [];
       for (let now = 25; now <= 80_000; now += 25) {
@@ -121,7 +121,7 @@ describe('BlockDetector', () => {
       expect(reportedAt).toEqual([5000, 8000, 11000, 14000, 74000]);
     });
 
-    it('is reported as soon as it is detected when the phase threshold is longer than 5 s', () => {
+    it('reports an ongoing block on first detection past the logging threshold', () => {
       const detector = new BlockDetector();
       expect(detector.poll(6000, 0, { thresholdMs: 6000, phase: 'running' })).toMatchObject({
         blockedMs: 6000,
