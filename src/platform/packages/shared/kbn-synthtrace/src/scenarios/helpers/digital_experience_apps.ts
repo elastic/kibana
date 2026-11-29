@@ -24,7 +24,7 @@ import {
   type EdotBrowserSite,
   type EdotBrowserUser,
   type Fields,
-  type GeoProfileId,
+  type GeoAudience,
   type HealthProfileName,
   type ReplaySize,
   type Serializable,
@@ -94,8 +94,16 @@ export interface DigitalExperienceApp {
   environments?: readonly DigitalExperienceEnvironment[];
   site: EdotBrowserSite;
   browserWeights?: Partial<Record<BrowserProfileId, number>>;
-  /** The countries the app's visitors are from, with their weights; the others never visit. */
-  countryWeights?: Partial<Record<GeoProfileId, number>>;
+  /**
+   * The countries the app's visitors are from, with their weights; the others never visit. Without
+   * it, visitors come from every country of the world, as the web does.
+   */
+  countryWeights?: GeoAudience;
+  /**
+   * The hour of the day, in the visitors' own time, when the app is busiest: 20 for an app that
+   * people use in the evening (the default), 13 for one that is used at work.
+   */
+  localPeakHour?: number;
 }
 
 export interface DigitalExperienceScenarioOpts {
@@ -253,6 +261,124 @@ const PRIVATE_BROWSING_STORAGE_ERROR: EdotBrowserRatedException = {
   rate: 0.15,
   persistent: true,
   stacks: [[{ functionName: 'persistCart' }, { functionName: 'async addToCart' }]],
+};
+
+// Where each app's visitors are from, with weights. Apps that don't set them (storefront-web and
+// docs-web) get every country of the world, weighted like the web: the US, India, Brazil and
+// Western Europe lead, with a long tail all over the other continents.
+/** Ships to about 30 countries, most of the orders from its own region. */
+const CHECKOUT_AUDIENCE: GeoAudience = {
+  US: 40,
+  CA: 7,
+  GB: 12,
+  IE: 1.5,
+  DE: 10,
+  FR: 7,
+  NL: 3,
+  BE: 1.5,
+  ES: 3,
+  PT: 1,
+  IT: 4,
+  SE: 2,
+  NO: 1,
+  DK: 1.2,
+  FI: 1,
+  AT: 1.5,
+  CH: 2,
+  PL: 2,
+  AU: 5,
+  NZ: 1,
+  JP: 3,
+  SG: 1.5,
+  HK: 1,
+  MX: 2,
+  BR: 2,
+  AE: 1.5,
+  IL: 1,
+  ZA: 0.7,
+};
+/** A news site read all over the world, with a big readership in India and Brazil. */
+const MEDIA_AUDIENCE: GeoAudience = {
+  US: 18,
+  IN: 18,
+  BR: 9,
+  GB: 6,
+  ID: 5,
+  PH: 3.5,
+  MX: 4,
+  NG: 4,
+  PK: 3,
+  BD: 2.5,
+  EG: 2.5,
+  TR: 2,
+  DE: 3,
+  FR: 2,
+  JP: 2.5,
+  ZA: 2,
+  KE: 1.5,
+  VN: 2,
+  TH: 1.5,
+  AR: 1.5,
+  CO: 1.5,
+  AU: 1.5,
+  CA: 1.5,
+  ES: 1.5,
+  IT: 1.5,
+  RU: 1.5,
+  PL: 1,
+  UA: 1,
+  SA: 1.5,
+  MA: 1,
+  GH: 1,
+  DZ: 0.7,
+  ET: 0.8,
+  TZ: 0.6,
+  PE: 1,
+  CL: 0.8,
+  LK: 0.6,
+  NP: 0.5,
+  KR: 1,
+  MY: 1,
+  SG: 0.5,
+  AE: 0.7,
+  NZ: 0.3,
+  UZ: 0.4,
+  KZ: 0.5,
+};
+/** B2B customers of a SaaS company: no readership in the countries it doesn't sell to. */
+const SUPPORT_AUDIENCE: GeoAudience = {
+  US: 32,
+  CA: 5,
+  GB: 9,
+  DE: 9,
+  FR: 5,
+  NL: 3.5,
+  IE: 2,
+  CH: 2,
+  SE: 2,
+  DK: 1.2,
+  NO: 1,
+  FI: 1,
+  ES: 2,
+  IT: 2.5,
+  PL: 1.5,
+  CZ: 0.6,
+  RO: 0.6,
+  IN: 11,
+  SG: 3,
+  JP: 3.5,
+  KR: 1.5,
+  HK: 1,
+  TW: 1,
+  AU: 4,
+  NZ: 1,
+  AE: 1.5,
+  SA: 1,
+  IL: 2,
+  TR: 1,
+  BR: 3,
+  MX: 1.5,
+  ZA: 1,
 };
 
 export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
@@ -629,8 +755,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 4,
     // Guest checkout aside, buyers sign in
     signedInRate: 0.8,
-    // Ships to a handful of countries, mostly its own
-    countryWeights: { US: 40, GB: 14, DE: 12, FR: 8, CA: 8, AU: 5, NL: 4, ES: 3, SE: 2 },
+    // Ships to about 30 countries, mostly its own region
+    countryWeights: CHECKOUT_AUDIENCE,
     environments: [
       { name: PRODUCTION_ENVIRONMENT, weight: 70, exceptions: PRODUCTION_EXCEPTIONS },
       {
@@ -850,7 +976,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     // Subscribers only
     signedInRate: 0.2,
     // A news site read all over the world, with a big readership in India and Brazil
-    countryWeights: { US: 20, IN: 20, BR: 12, GB: 8, ID: 6, MX: 5, NG: 5, DE: 4, ZA: 3, JP: 3 },
+    countryWeights: MEDIA_AUDIENCE,
+    localPeakHour: 19,
     environments: [
       { name: PRODUCTION_ENVIRONMENT, weight: 85, exceptions: PRODUCTION_EXCEPTIONS },
       {
@@ -1070,7 +1197,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     // A B2B help desk, used by the customers' agents
     signedInRate: 0.75,
     // B2B customers of a SaaS company: no readership in the countries it doesn't sell to
-    countryWeights: { US: 34, GB: 12, DE: 12, IN: 12, NL: 5, SG: 5, AU: 5, JP: 4, CA: 4, BR: 3 },
+    countryWeights: SUPPORT_AUDIENCE,
+    localPeakHour: 13,
     accounts: SAAS_ACCOUNTS,
     environments: [
       { name: PRODUCTION_ENVIRONMENT, weight: 60, exceptions: PRODUCTION_EXCEPTIONS },
@@ -1213,6 +1341,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 1,
     // Public docs, read signed in by a few of the SaaS customers
     signedInRate: 0.1,
+    // Read at work, by developers all over the world
+    localPeakHour: 13,
     accounts: SAAS_ACCOUNTS,
     withoutEnvironment: true,
     // Some deployments of the docs report no environment, which is how it shows without any
@@ -1861,6 +1991,7 @@ export const generateEdotBrowserSessions = (
       site: appSite,
       browserWeights,
       countryWeights,
+      localPeakHour,
       signedInRate: appSignedInRate,
       accounts,
     }) => {
@@ -1874,6 +2005,9 @@ export const generateEdotBrowserSessions = (
           : [{ name: withoutEnvironment ? undefined : environment, weight: 1 }];
       const totalWeight = deployments.reduce((sum, { weight }) => sum + weight, 0);
       const healthProfile = edotBrowser.healthProfiles[health];
+      if (countryWeights) {
+        edotBrowser.assertGeoAudience(countryWeights);
+      }
       // Each request fails by its own time, so a session that runs into an outage only fails
       // during it, wherever the session is placed. The outages cover every session of the run,
       // earlier visits included.
@@ -1943,7 +2077,44 @@ export const generateEdotBrowserSessions = (
           );
           const random = createSeededRandom(`${seed}:${sessionKey}:${index}`);
           const pageViews = minPageViews + Math.floor(random() * (maxPageViews - minPageViews + 1));
-          const pickedProfile = edotBrowser.pickBrowserProfile(random, browserWeights);
+          // The visitor's country, drawn apart from the session so that it doesn't change its other
+          // draws: it decides the language and the devices, how fast the app is, and when the
+          // visitor is online. A few have no location, like an address that GeoIP doesn't know.
+          const sessionTime = sessionTimeOf(index, perMinute);
+          const geoRandom = withGeo
+            ? createSeededRandom(`${seed}:${sessionKey}:${index}:geo`)
+            : undefined;
+          const visitor =
+            geoRandom && geoRandom() >= UNLOCATED_VISITOR_RATE
+              ? edotBrowser.pickGeoProfile(geoRandom, {
+                  audience: countryWeights,
+                  time: sessionTime,
+                  peakHour: localPeakHour,
+                })
+              : undefined;
+          const { geo } = visitor ?? {};
+          const slowdown = visitor
+            ? edotBrowser.regionalSlowdownAt(seed, serviceName, countryWeights, sessionTime)
+            : undefined;
+          const sessionHealth = visitor
+            ? edotBrowser.withGeoPerformance(
+                healthProfile,
+                visitor.profile,
+                slowdown?.countryIsoCode === visitor.profile.countryIsoCode
+                  ? edotBrowser.regionalSlowdown.networkFactor
+                  : 1
+              )
+            : healthProfile;
+          // The browser the country uses, in its language, drawing as many numbers as without it
+          const pickedProfile = visitor
+            ? edotBrowser.withBrowserLanguage(
+                edotBrowser.pickBrowserProfile(
+                  random,
+                  edotBrowser.geoBrowserWeights(visitor.profile, browserWeights)
+                ),
+                visitor.language
+              )
+            : edotBrowser.pickBrowserProfile(random, browserWeights);
           // Drawn apart from the session, so that the option doesn't change the rest of its draws
           const profile =
             edgeCases?.unidentifiedBrowserRate !== undefined &&
@@ -1982,20 +2153,6 @@ export const generateEdotBrowserSessions = (
             withSessionId && frustration
               ? createSeededRandom(`${seed}:${sessionKey}:${index}:frustration`)
               : undefined;
-
-          // Drawn apart from the session too. The visitor's country decides how fast the app is for
-          // them, and a few have no location, like an address that GeoIP doesn't know.
-          const geoRandom = withGeo
-            ? createSeededRandom(`${seed}:${sessionKey}:${index}:geo`)
-            : undefined;
-          const located = geoRandom !== undefined && geoRandom() >= UNLOCATED_VISITOR_RATE;
-          const { profile: geoProfile, geo } =
-            geoRandom && located
-              ? edotBrowser.pickGeoProfile(geoRandom, countryWeights)
-              : { profile: undefined, geo: undefined };
-          const sessionHealth = geoProfile
-            ? edotBrowser.withGeoPerformance(healthProfile, geoProfile)
-            : healthProfile;
 
           // A user who signs in during the session is anonymous until then, in every visit before
           const client = (options: EdotBrowserClientOptions = {}) =>

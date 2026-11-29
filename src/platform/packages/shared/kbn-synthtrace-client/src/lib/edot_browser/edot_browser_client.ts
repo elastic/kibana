@@ -180,7 +180,7 @@ export class EdotBrowserClient {
    * What EDOT Browser's span and log processors add to every record, the session and the user, and
    * the location that the GeoIP processor adds on ingest.
    */
-  private get processorAttributes(): Record<string, string> {
+  private get processorAttributes(): Record<string, unknown> {
     const { sessionId, previousSessionId, tabId, user, geo } = this.options;
     return {
       ...(sessionId ? { 'session.id': sessionId } : {}),
@@ -198,9 +198,13 @@ export class EdotBrowserClient {
         ? {
             'client.geo.country_iso_code': geo.countryIsoCode,
             'client.geo.country_name': geo.countryName,
+            'client.geo.continent_code': geo.continentCode,
             'client.geo.continent_name': geo.continentName,
+            'client.geo.region_iso_code': geo.regionIsoCode,
             'client.geo.region_name': geo.regionName,
             'client.geo.city_name': geo.cityName,
+            'client.geo.timezone': geo.timezone,
+            'client.geo.location': geo.location,
           }
         : {}),
     };

@@ -8,6 +8,7 @@
  */
 
 import {
+  edotBrowser,
   Serializable,
   timerange,
   type EdotBrowserDocument,
@@ -1561,9 +1562,13 @@ describe('digital experience apps', () => {
           expect(doc.attributes).toEqual(
             expect.objectContaining({
               'client.geo.country_name': expect.any(String),
+              'client.geo.continent_code': expect.any(String),
               'client.geo.continent_name': expect.any(String),
+              'client.geo.region_iso_code': expect.stringMatching(/^[A-Z]{2}-/),
               'client.geo.region_name': expect.any(String),
               'client.geo.city_name': expect.any(String),
+              'client.geo.timezone': expect.stringContaining('/'),
+              'client.geo.location': { lat: expect.any(Number), lon: expect.any(Number) },
             })
           );
         });
@@ -1580,10 +1585,82 @@ describe('digital experience apps', () => {
         const checkout = countriesOf('checkout-web');
         const media = countriesOf('media-portal-web');
 
-        expect(new Set(geoDocs.map(countryOf)).size).toBeGreaterThan(12);
+        expect(new Set(geoDocs.map(countryOf)).size).toBeGreaterThan(45);
         expect(checkout.has('NG')).toBe(false);
         expect(checkout.get('US')).toBeGreaterThan(checkout.get('GB') ?? 0);
         expect(media.get('IN')).toBeGreaterThan(media.get('DE') ?? 0);
+      });
+
+      it('covers every continent', () => {
+        const continents = new Set(
+          geoDocs.map((doc) => doc.attributes?.['client.geo.continent_code'])
+        );
+        continents.delete(undefined);
+
+        expect(continents).toEqual(new Set(['AF', 'AS', 'EU', 'NA', 'OC', 'SA']));
+      });
+
+      it('has visitors browse in the language and on the devices of their country', () => {
+        const browsers = (country: string) => [
+          ...new Map(
+            geoDocs
+              .filter((doc) => countryOf(doc) === country && doc.attributes?.['session.id'])
+              .map((doc) => [doc.attributes?.['session.id'], doc.resource?.attributes])
+          ).values(),
+        ];
+        const languages = (country: string) =>
+          new Set(browsers(country).map((resource) => resource?.['browser.language']));
+        const mobileShare = (country: string) =>
+          browsers(country).filter((resource) => resource?.['browser.mobile'] === true).length /
+          browsers(country).length;
+
+        expect(languages('JP')).toEqual(new Set(['ja-JP']));
+        expect(languages('BR')).toEqual(new Set(['pt-BR']));
+        expect(languages('FR')).toEqual(new Set(['fr-FR']));
+        expect(languages('CA').size).toBeGreaterThan(1);
+        expect(browsers('IN').length).toBeGreaterThan(30);
+        expect(browsers('DE').length).toBeGreaterThan(30);
+        expect(mobileShare('IN')).toBeGreaterThan(mobileShare('DE') + 0.15);
+      });
+
+      it('has the mix of countries follow the time of day', () => {
+        // 02:00 UTC is evening in the Americas and night in Europe, 13:00 UTC the other way round
+        const continentShare = (start: Date, continent: string) => {
+          const window = timerange(start, new Date(start.getTime() + 3_600_000));
+          const sessions = new Map(
+            generateEdotBrowserSessions(window, {
+              ...parseDigitalExperienceScenarioOpts(
+                { seed: 'sun', scale: 4 },
+                window.from.getTime()
+              ),
+              environment: 'test',
+              from: window.from.getTime(),
+            })
+              .flatMap((generator) =>
+                Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
+              )
+              .filter(
+                (doc) =>
+                  doc.resource?.attributes?.['service.name'] === 'storefront-web' &&
+                  doc.attributes?.['session.id']
+              )
+              .map((doc) => [
+                doc.attributes?.['session.id'],
+                doc.attributes?.['client.geo.continent_code'],
+              ])
+          );
+          const all = [...sessions.values()];
+          return all.filter((code) => code === continent).length / all.length;
+        };
+        const americasEvening = new Date('2026-10-17T02:00:00.000Z');
+        const europeAfternoon = new Date('2026-10-16T13:00:00.000Z');
+
+        expect(continentShare(americasEvening, 'NA')).toBeGreaterThan(
+          continentShare(europeAfternoon, 'NA') * 1.3
+        );
+        expect(continentShare(europeAfternoon, 'EU')).toBeGreaterThan(
+          continentShare(americasEvening, 'EU') * 1.3
+        );
       });
 
       it('makes the app slower to load and to react in slower countries', () => {
@@ -1596,6 +1673,53 @@ describe('digital experience apps', () => {
         expect(fastInp.length).toBeGreaterThan(5);
         expect(slowInp.length).toBeGreaterThan(5);
         expect(p75(slowInp)).toBeGreaterThan(p75(fastInp));
+      });
+
+      it('slows one country down for a while, as a CDN edge or a carrier does', () => {
+        const serviceName = 'storefront-web';
+        const day = Date.UTC(2026, 9, 16);
+        let slowdown: ReturnType<typeof edotBrowser.regionalSlowdownAt>;
+        for (let time = day; !slowdown && time < day + 24 * 3_600_000; time += 60_000) {
+          slowdown = edotBrowser.regionalSlowdownAt('slowdown', serviceName, undefined, time);
+        }
+        const { countryIsoCode = '', start = 0, end = 0 } = slowdown ?? {};
+        const window = timerange(new Date(start - 3_600_000), new Date(end + 3_600_000));
+        const lcp = generateEdotBrowserSessions(window, {
+          ...parseDigitalExperienceScenarioOpts(
+            { seed: 'slowdown', scale: 6 },
+            window.from.getTime()
+          ),
+          environment: 'test',
+          from: window.from.getTime(),
+        })
+          .flatMap((generator) =>
+            Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
+          )
+          .filter(
+            (doc) =>
+              doc.resource?.attributes?.['service.name'] === serviceName &&
+              countryOf(doc) === countryIsoCode &&
+              'event_name' in doc &&
+              doc.event_name === 'browser.web_vital' &&
+              doc.attributes?.['browser.web_vital.name'] === 'lcp'
+          )
+          .map((doc) => ({
+            time: Number(doc['@timestamp']),
+            value: Number(doc.attributes?.['browser.web_vital.value']),
+          }));
+        const median = (values: number[]) =>
+          values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+        const during = lcp
+          .filter(({ time }) => time >= start && time < end)
+          .map(({ value }) => value);
+        const outside = lcp
+          .filter(({ time }) => time < start || time >= end)
+          .map(({ value }) => value);
+
+        expect(slowdown).toBeDefined();
+        expect(during.length).toBeGreaterThan(5);
+        expect(outside.length).toBeGreaterThan(20);
+        expect(median(during)).toBeGreaterThan(median(outside) * 1.6);
       });
 
       it('writes no location with geo off', () => {

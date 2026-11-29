@@ -663,9 +663,13 @@ describe('edotBrowser', () => {
       const geo = {
         countryIsoCode: 'DE',
         countryName: 'Germany',
+        continentCode: 'EU',
         continentName: 'Europe',
         regionName: 'Bavaria',
+        regionIsoCode: 'DE-BY',
         cityName: 'Munich',
+        timezone: 'Europe/Berlin',
+        location: { lat: 48.2, lon: 11.5 },
       };
       const signals = (geoClient: ReturnType<typeof createClient>) => [
         ...geoClient.exception({ type: 'Error', message: 'boom', stacktrace: '' }).serialize(),
@@ -681,9 +685,13 @@ describe('edotBrowser', () => {
         expect(attributes).toMatchObject({
           'client.geo.country_iso_code': 'DE',
           'client.geo.country_name': 'Germany',
+          'client.geo.continent_code': 'EU',
           'client.geo.continent_name': 'Europe',
+          'client.geo.region_iso_code': 'DE-BY',
           'client.geo.region_name': 'Bavaria',
           'client.geo.city_name': 'Munich',
+          'client.geo.timezone': 'Europe/Berlin',
+          'client.geo.location': { lat: 48.2, lon: 11.5 },
         })
       );
       // The location isn't tied to the user
