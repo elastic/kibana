@@ -31,6 +31,7 @@ const toTriggerRow = (
       ...(ruleNamePattern ? { ruleNamePattern } : {}),
       ...(trigger.ruleNames.length ? { ruleNames: trigger.ruleNames } : {}),
       ...(trigger.ruleTags.length ? { tags: trigger.ruleTags } : {}),
+      ...(trigger.severities.length ? { severities: trigger.severities } : {}),
       ...(trigger.alertSources.length
         ? { alertSources: trigger.alertSources, alertSourceMode: trigger.alertSourceMode }
         : {}),
@@ -71,8 +72,8 @@ export const toAutomationRequestBody = (
     completions: !values.slackAction
       ? []
       : values.slackAction.target === 'thread'
-      ? [{ action: 'post_to_slack', targetMode: 'thread' }]
-      : [{ action: 'post_to_slack', targetMode: values.slackAction.target, destination }],
+        ? [{ action: 'post_to_slack', targetMode: 'thread' }]
+        : [{ action: 'post_to_slack', targetMode: values.slackAction.target, destination }],
     runtime:
       values.dailyDispatchLimit === UNLIMITED_DAILY_LIMIT
         ? {}
@@ -85,9 +86,6 @@ type TriggerRow = CreateAutomationBody['trigger']['rows'][number];
 const keepUnmodeledFields = (original: TriggerRow, row: TriggerRow): TriggerRow => {
   if (original.kind === 'alert' && row.kind === 'alert' && original.ruleNameMatchMode) {
     return { ...row, ruleNameMatchMode: original.ruleNameMatchMode };
-  }
-  if (original.kind === 'schedule' && row.kind === 'schedule' && original.scopeQuery) {
-    return { ...row, scopeQuery: original.scopeQuery };
   }
   return row;
 };

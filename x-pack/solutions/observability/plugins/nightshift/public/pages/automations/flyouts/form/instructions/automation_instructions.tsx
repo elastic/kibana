@@ -50,7 +50,7 @@ const labels = {
   schedulePlaceholder: i18n.translate(
     'xpack.nightshift.automations.flyout.scheduledInstructionsPlaceholder',
     {
-      defaultMessage: 'Describe what Nightshift should investigate each time this automation runs…',
+      defaultMessage: 'Describe what nightshift should investigate each time this automation runs…',
     }
   ),
 };
@@ -114,8 +114,8 @@ export const AutomationInstructions = ({
             isScheduled
               ? labels.schedulePlaceholder
               : trigger.kind === 'alert'
-              ? labels.alertPlaceholder
-              : labels.slackPlaceholder
+                ? labels.alertPlaceholder
+                : labels.slackPlaceholder
           }
           value={instructions}
           onChange={(event) => onInstructionsChange(event.target.value)}
