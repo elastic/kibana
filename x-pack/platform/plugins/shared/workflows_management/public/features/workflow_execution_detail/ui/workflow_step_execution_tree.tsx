@@ -741,21 +741,21 @@ function convertTreeToOpenNodes(
 
     const isStepMocked = Boolean(
       options?.isDebugExecution &&
-        !isTriggerPseudoStep &&
-        !isBranchLabel &&
-        !isIterationStepType(stepType) &&
-        options?.definition?.steps &&
-        (
-          getStepByNameFromNestedSteps(
-            [
-              ...options.definition.steps,
-              ...(options.definition.settings?.['on-failure']?.fallback ?? []),
-            ] as WorkflowYaml['steps'],
-            stepId
-          ) as {
-            mock?: unknown;
-          } | null
-        )?.mock != null
+      !isTriggerPseudoStep &&
+      !isBranchLabel &&
+      !isIterationStepType(stepType) &&
+      options?.definition?.steps &&
+      (
+        getStepByNameFromNestedSteps(
+          [
+            ...options.definition.steps,
+            ...(options.definition.settings?.['on-failure']?.fallback ?? []),
+          ] as WorkflowYaml['steps'],
+          stepId
+        ) as {
+          mock?: unknown;
+        } | null
+      )?.mock != null
     );
 
     const rowStateTags = (() => {
