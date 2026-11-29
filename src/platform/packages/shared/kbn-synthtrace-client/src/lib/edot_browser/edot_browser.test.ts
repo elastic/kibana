@@ -658,6 +658,44 @@ describe('edotBrowser', () => {
         )
       );
     });
+
+    it('stamps the location of the visitor on logs and spans, like the GeoIP processor', () => {
+      const geo = {
+        countryIsoCode: 'DE',
+        countryName: 'Germany',
+        continentName: 'Europe',
+        regionName: 'Bavaria',
+        cityName: 'Munich',
+      };
+      const signals = (geoClient: ReturnType<typeof createClient>) => [
+        ...geoClient.exception({ type: 'Error', message: 'boom', stacktrace: '' }).serialize(),
+        ...geoClient
+          .httpRequest({ method: 'GET', url: 'https://api.example.com/', statusCode: 200 })
+          .serialize(),
+      ];
+      const located = edotBrowser
+        .app({ serviceName: 'storefront-web' })
+        .client(BROWSER_PROFILES.chromeMacos, { sessionId: 'session-1', geo });
+
+      signals(located).forEach(({ attributes }) =>
+        expect(attributes).toMatchObject({
+          'client.geo.country_iso_code': 'DE',
+          'client.geo.country_name': 'Germany',
+          'client.geo.continent_name': 'Europe',
+          'client.geo.region_name': 'Bavaria',
+          'client.geo.city_name': 'Munich',
+        })
+      );
+      // The location isn't tied to the user
+      signals(located.withUser({ id: 'usr_1' })).forEach(({ attributes }) =>
+        expect(attributes).toMatchObject({ 'client.geo.country_iso_code': 'DE' })
+      );
+      signals(createClient('session-1')).forEach(({ attributes }) =>
+        expect(Object.keys(attributes ?? {}).filter((key) => key.startsWith('client.geo'))).toEqual(
+          []
+        )
+      );
+    });
   });
 
   describe('planDocuments', () => {

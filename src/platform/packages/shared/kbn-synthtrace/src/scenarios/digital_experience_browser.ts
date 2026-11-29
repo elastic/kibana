@@ -86,6 +86,21 @@
  * - the tab keeps the user once its session expires, so the session that follows is signed in
  *   from the start
  *
+ * Geo (`geo`, on by default): like the GeoIP ingest processor does from the client address, every log
+ * and span of a session has `attributes.client.geo.country_iso_code`, `country_name`,
+ * `continent_name`, `region_name` and `city_name`, of 18 countries and their main cities:
+ * - each app has its own audience: checkout-web sells to North America, Europe and Australia,
+ *   media-portal-web is read all over the world (India and Brazil are a third of it) and
+ *   support-center-web has B2B customers in the US, Europe, India and Asia Pacific. The others
+ *   follow the usual mix of the web, led by the US
+ * - countries differ in speed: the same app loads and reacts faster in Japan, South Korea,
+ *   Singapore and the Nordics, and slower in India, Indonesia, Brazil and Nigeria. LCP, FCP, TTFB
+ *   and request durations scale with the connection, INP with the devices, so a map of the 75th
+ *   percentile of LCP or INP spans good to poor. Failures and errors don't change
+ * - 3% of the visitors have no location, as with a private network or a VPN
+ * - geo only sets where sessions are and how fast they are: everything else of a session, its
+ *   browser, pages and users, is the same without it
+ *
  * Frustration signals: like EDOT Browser's frustration detection (elastic/elastic-otel-rum-js#191),
  * `elastic.frustration.rage_click`, `dead_click` and `error_click` log records with the clicked
  * element's `browser.css_selector`, `browser.tag_name`, `browser.page.x` and `.y`, and `url.full`,
@@ -130,6 +145,8 @@
  * - environments (boolean, default: false): spread every app over the environments listed above
  *   instead of the single one. Staging and preview carry less traffic: use `scale` or a longer
  *   range for more data in them.
+ * - geo (boolean, default: true): write the location of the visitors and slow or speed up the app by
+ *   country, as described above. Set to false to match data without GeoIP, which shows no countries
  * - edgeCases (boolean, default: false): add the edge cases listed above. Use a `scale` of 3 for an
  *   hour, or run for several hours, to see all the stack traces of support-center-web.
  * - replayRate (number from 0 to 1, default: 0): share of sessions recorded from the start. Which
@@ -165,6 +182,7 @@
  *   node scripts/synthtrace digital_experience_browser --from=now-30m --to=now
  *   node scripts/synthtrace digital_experience_browser --live --scenarioOpts withSessionId=false
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts environments=true
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts geo=false
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts edgeCases=true,scale=3
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts replayRate=0.3,errorReplayRate=0.5
  *   node scripts/synthtrace digital_experience_browser --from=now-3h --to=now --scenarioOpts replayRate=1,sessionLength=marathon,scale=0.05

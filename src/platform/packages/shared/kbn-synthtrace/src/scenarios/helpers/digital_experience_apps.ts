@@ -24,6 +24,7 @@ import {
   type EdotBrowserSite,
   type EdotBrowserUser,
   type Fields,
+  type GeoProfileId,
   type HealthProfileName,
   type ReplaySize,
   type Serializable,
@@ -93,6 +94,8 @@ export interface DigitalExperienceApp {
   environments?: readonly DigitalExperienceEnvironment[];
   site: EdotBrowserSite;
   browserWeights?: Partial<Record<BrowserProfileId, number>>;
+  /** The countries the app's visitors are from, with their weights; the others never visit. */
+  countryWeights?: Partial<Record<GeoProfileId, number>>;
 }
 
 export interface DigitalExperienceScenarioOpts {
@@ -114,6 +117,14 @@ export interface DigitalExperienceScenarioOpts {
    * without error tracking) instead of the scenario's single one.
    */
   environments: boolean;
+  /**
+   * Write `attributes.client.geo.*` (country, continent, region and city) on every record, like the
+   * GeoIP ingest processor does, for the Audience of the Overview and the location of the sessions.
+   * Visitors of faster and slower countries get faster and slower loads and interactions, so a map
+   * of LCP or INP shows differences. A few visitors have no location. Turn off for data without
+   * geo, like an ingest pipeline without GeoIP.
+   */
+  geo: boolean;
   /**
    * Add what is far from the usual to the apps: URLs of thousands of characters, stack traces of
    * dozens of frames and one that is over 8,191 characters, errors with no type or no stack, more
@@ -178,6 +189,7 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   withPageRoute: true,
   includeRawAttribution: false,
   environments: false,
+  geo: true,
   edgeCases: false,
   replayRate: 0,
   errorReplayRate: 0,
@@ -617,6 +629,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 4,
     // Guest checkout aside, buyers sign in
     signedInRate: 0.8,
+    // Ships to a handful of countries, mostly its own
+    countryWeights: { US: 40, GB: 14, DE: 12, FR: 8, CA: 8, AU: 5, NL: 4, ES: 3, SE: 2 },
     environments: [
       { name: PRODUCTION_ENVIRONMENT, weight: 70, exceptions: PRODUCTION_EXCEPTIONS },
       {
@@ -835,6 +849,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 4,
     // Subscribers only
     signedInRate: 0.2,
+    // A news site read all over the world, with a big readership in India and Brazil
+    countryWeights: { US: 20, IN: 20, BR: 12, GB: 8, ID: 6, MX: 5, NG: 5, DE: 4, ZA: 3, JP: 3 },
     environments: [
       { name: PRODUCTION_ENVIRONMENT, weight: 85, exceptions: PRODUCTION_EXCEPTIONS },
       {
@@ -1053,6 +1069,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 2,
     // A B2B help desk, used by the customers' agents
     signedInRate: 0.75,
+    // B2B customers of a SaaS company: no readership in the countries it doesn't sell to
+    countryWeights: { US: 34, GB: 12, DE: 12, IN: 12, NL: 5, SG: 5, AU: 5, JP: 4, CA: 4, BR: 3 },
     accounts: SAAS_ACCOUNTS,
     environments: [
       { name: PRODUCTION_ENVIRONMENT, weight: 60, exceptions: PRODUCTION_EXCEPTIONS },
@@ -1284,6 +1302,7 @@ type BooleanOptKey =
   | 'withPageRoute'
   | 'includeRawAttribution'
   | 'environments'
+  | 'geo'
   | 'edgeCases'
   | 'ongoingSessions'
   | 'frustration';
@@ -1418,6 +1437,7 @@ export const parseDigitalExperienceScenarioOpts = (
     withPageRoute: parseBooleanOpt(opts, 'withPageRoute'),
     includeRawAttribution: parseBooleanOpt(opts, 'includeRawAttribution'),
     environments: parseBooleanOpt(opts, 'environments'),
+    geo: parseBooleanOpt(opts, 'geo'),
     edgeCases: parseBooleanOpt(opts, 'edgeCases'),
     replayRate: parseRate('replayRate', opts?.replayRate, DEFAULT_SCENARIO_OPTS.replayRate),
     errorReplayRate: parseRate(
@@ -1618,6 +1638,9 @@ const PACKED_SESSION_RATE = 0.15;
 const MISSING_CHUNK_SESSION_RATE = 0.15;
 const LATE_REPLAY_SESSION_RATE = 0.15;
 // An app has this many users per session a minute: at about 6 sessions a day each, users come back
+// Share of visitors whose address has no location: private networks, some VPNs and proxies
+const UNLOCATED_VISITOR_RATE = 0.03;
+
 const USERS_PER_SESSION_PER_MINUTE = 240;
 const MIN_USERS = 10;
 // Share of the signed-in sessions that start anonymous and sign in after their first page load
@@ -1810,6 +1833,7 @@ export const generateEdotBrowserSessions = (
     withPageRoute,
     includeRawAttribution,
     environments: withEnvironments,
+    geo: withGeo,
     edgeCases: withEdgeCases,
     replayRate,
     errorReplayRate,
@@ -1836,6 +1860,7 @@ export const generateEdotBrowserSessions = (
       environments: appEnvironments,
       site: appSite,
       browserWeights,
+      countryWeights,
       signedInRate: appSignedInRate,
       accounts,
     }) => {
@@ -1958,9 +1983,28 @@ export const generateEdotBrowserSessions = (
               ? createSeededRandom(`${seed}:${sessionKey}:${index}:frustration`)
               : undefined;
 
+          // Drawn apart from the session too. The visitor's country decides how fast the app is for
+          // them, and a few have no location, like an address that GeoIP doesn't know.
+          const geoRandom = withGeo
+            ? createSeededRandom(`${seed}:${sessionKey}:${index}:geo`)
+            : undefined;
+          const located = geoRandom !== undefined && geoRandom() >= UNLOCATED_VISITOR_RATE;
+          const { profile: geoProfile, geo } =
+            geoRandom && located
+              ? edotBrowser.pickGeoProfile(geoRandom, countryWeights)
+              : { profile: undefined, geo: undefined };
+          const sessionHealth = geoProfile
+            ? edotBrowser.withGeoPerformance(healthProfile, geoProfile)
+            : healthProfile;
+
           // A user who signs in during the session is anonymous until then, in every visit before
           const client = (options: EdotBrowserClientOptions = {}) =>
-            app.client(profile, { includeRawAttribution, ...(signIn ? {} : { user }), ...options });
+            app.client(profile, {
+              includeRawAttribution,
+              ...(signIn ? {} : { user }),
+              ...(geo ? { geo } : {}),
+              ...options,
+            });
           // The visits of every session, in the tab each happened in: what replay records. A session
           // that expired has its own ID, so it records, or not, on its own.
           const visitsBySession = new Map<string, EdotBrowserReplayVisit[]>();
@@ -1974,7 +2018,7 @@ export const generateEdotBrowserSessions = (
             const visitClient = client(options);
             const { events, documents } = edotBrowser.sessionWithDocuments({
               site,
-              health: healthProfile,
+              health: sessionHealth,
               random,
               client: visitClient,
               pageViews: views,
@@ -2075,7 +2119,7 @@ export const generateEdotBrowserSessions = (
             const idleRequests = edotBrowser.idleTab({
               client: client({ tabId }),
               site,
-              health: healthProfile,
+              health: sessionHealth,
               random,
               start: returnedAt - expiredFor + SESSION_IDLE_TIMEOUT_MS,
               requestCount: IDLE_REQUEST_COUNT,

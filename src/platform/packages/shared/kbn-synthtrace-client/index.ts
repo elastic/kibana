@@ -57,8 +57,10 @@ export { otelLog, type OtelLogDocument } from './src/lib/otel_logs';
 export {
   edotBrowser,
   type BrowserProfileId,
+  type GeoProfileId,
   type EdotBrowserClickTarget,
   type EdotBrowserClientOptions,
+  type EdotBrowserGeo,
   type EdotBrowserUser,
   type EdotBrowserDocument,
   type EdotBrowserEvent,
