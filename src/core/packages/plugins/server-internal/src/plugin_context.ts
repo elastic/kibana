@@ -282,7 +282,7 @@ export function createPluginSetupContext<TPlugin, TPluginDependencies>({
       setSecurityExtension: deps.savedObjects.setSecurityExtension,
       setSpacesExtension: deps.savedObjects.setSpacesExtension,
       setAccessControlTransforms: deps.savedObjects.setAccessControlTransforms,
-      registerType: deps.savedObjects.registerType,
+      registerType: (type) => deps.savedObjects.registerPluginType(plugin.name, type),
       getDefaultIndex: deps.savedObjects.getDefaultIndex,
       isAccessControlEnabled: deps.savedObjects.isAccessControlEnabled,
     },

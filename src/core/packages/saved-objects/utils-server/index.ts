@@ -17,3 +17,43 @@ export {
 } from './src/saved_objects_utils';
 
 export { setsAreEqual, arrayMapsAreEqual, setMapsAreEqual } from './src/saved_objects_test_utils';
+export type {
+  IndexMapping,
+  IndexMappingSafe,
+  IndexMappingMeta,
+  CommonAlgoIndexMappingMeta,
+  V2AlgoIndexMappingMeta,
+  ZdtAlgoIndexMappingMeta,
+  IndexTypesMap,
+  IndexMappingMigrationStateMeta,
+} from './src/mappings_types';
+export {
+  modelVersionVirtualMajor,
+  initialModelVersion,
+  modelVersionToVirtualVersion,
+  assertValidModelVersion,
+  assertValidVirtualVersion,
+  compareVirtualVersions,
+  getVirtualVersionsFromMappings,
+  getVirtualVersionsFromMappingMeta,
+  type VirtualVersion,
+  type VirtualVersionMap,
+  type CompareModelVersionMapParams,
+  type CompareModelVersionStatus,
+  type CompareModelVersionDetails,
+  type CompareModelVersionResult,
+  type GetModelVersionsFromMappingsOpts,
+  type GetModelVersionsFromMappingMetaOpts,
+} from './src/model_version';
+export {
+  getBaseMappings,
+  getUpdatedRootFields,
+  checkIndexCurrentAlgorithm,
+  getCurrentIndex,
+  getAliases,
+  type CheckCurrentAlgorithmResult,
+  type Aliases,
+  type MultipleIndicesPerAlias,
+  type IndexAliasesInput,
+  type GetAliasesResult,
+} from './src/zdt_utils';

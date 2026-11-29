@@ -12,9 +12,11 @@ import type { SavedObjectsMappingProperties } from '@kbn/core-saved-objects-serv
 import type {
   IndexMapping,
   IndexMappingMeta,
-  IndexMappingSafe,
   SavedObjectsTypeMappingDefinitions,
 } from '@kbn/core-saved-objects-base-server-internal';
+import { getBaseMappings } from '@kbn/core-saved-objects-utils-server';
+
+export { getBaseMappings };
 
 /**
  * Creates an index mapping with the core properties required by saved object
@@ -33,79 +35,6 @@ export function buildActiveMappings(
     properties: validateAndMerge(mapping.properties, typeDefinitions),
     ...(_meta && { _meta }),
   });
-}
-
-/**
- * Defines the mappings for the root fields, common to all saved objects.
- * These are present in all SO indices.
- *
- * @returns {IndexMapping}
- */
-export function getBaseMappings(): IndexMappingSafe {
-  // Important: the ZDT algorithm won't trigger a reindex on documents
-  // when changes on root field mappings are detected, meaning that adding
-  // a non-indexed root field and then later switching it to indexed is
-  // not support atm and would require changes to the ZDT algo.
-  return {
-    dynamic: 'strict',
-    properties: {
-      type: {
-        type: 'keyword',
-      },
-      namespace: {
-        type: 'keyword',
-      },
-      namespaces: {
-        type: 'keyword',
-      },
-      originId: {
-        type: 'keyword',
-      },
-      updated_at: {
-        type: 'date',
-      },
-      updated_by: {
-        type: 'keyword',
-      },
-      created_at: {
-        type: 'date',
-      },
-      created_by: {
-        type: 'keyword',
-      },
-      references: {
-        type: 'nested',
-        properties: {
-          name: {
-            type: 'keyword',
-          },
-          type: {
-            type: 'keyword',
-          },
-          id: {
-            type: 'keyword',
-          },
-        },
-      },
-      coreMigrationVersion: {
-        type: 'keyword',
-      },
-      typeMigrationVersion: {
-        type: 'version',
-      },
-      managed: {
-        type: 'boolean',
-      },
-      accessControl: {
-        dynamic: 'false',
-        properties: {
-          owner: {
-            type: 'keyword',
-          },
-        },
-      },
-    },
-  };
 }
 
 function validateAndMerge(

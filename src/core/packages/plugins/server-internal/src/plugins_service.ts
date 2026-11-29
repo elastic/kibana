@@ -36,6 +36,10 @@ import type { PluginsConfigType } from './plugins_config';
 import { PluginsConfig } from './plugins_config';
 import { PluginsSystem } from './plugins_system';
 import { createBrowserConfig } from './create_browser_config';
+import {
+  inspectDiscoveredPluginsMetadata,
+  type DiscoveredPluginsMetadata,
+} from './plugin_metadata_inspector';
 
 /** @internal */
 export type DiscoveredPlugins = {
@@ -89,6 +93,7 @@ export class PluginsService
   private readonly config$: Observable<PluginsConfig>;
   private readonly pluginConfigDescriptors = new Map<PluginName, PluginConfigDescriptor>();
   private readonly pluginConfigUsageDescriptors = new Map<string, Record<string, any | any[]>>();
+  private discoveredPlugins: readonly PluginWrapper[] = [];
 
   constructor(private readonly coreContext: CoreContext) {
     this.log = coreContext.logger.get('plugins-service');
@@ -151,6 +156,14 @@ export class PluginsService
 
   public getExposedPluginConfigsToUsage() {
     return this.pluginConfigUsageDescriptors;
+  }
+
+  public getDiscoveredPluginsMetadata(): DiscoveredPluginsMetadata {
+    return inspectDiscoveredPluginsMetadata({
+      discoveredPlugins: this.discoveredPlugins,
+      pluginConfigDescriptors: this.pluginConfigDescriptors,
+      packageInfo: this.coreContext.env.packageInfo,
+    });
   }
 
   public async preboot(deps: PluginsServicePrebootSetupDeps) {
@@ -269,6 +282,7 @@ export class PluginsService
       { plugin: PluginWrapper; isEnabled: boolean }
     >();
     const plugins = await firstValueFrom(plugin$.pipe(toArray()));
+    this.discoveredPlugins = plugins;
 
     // Register config descriptors and deprecations
     await Promise.all(

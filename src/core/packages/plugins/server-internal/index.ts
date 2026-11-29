@@ -12,5 +12,8 @@ export type {
   InternalPluginsServiceSetup,
   InternalPluginsServiceStart,
   DiscoveredPlugins,
+  DiscoveredPluginMetadata,
+  PluginEnablementDeprecation,
+  DiscoveredPluginsMetadata,
   PluginDependencies,
 } from './src';

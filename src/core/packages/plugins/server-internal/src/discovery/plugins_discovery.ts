@@ -92,6 +92,7 @@ export function discover({
 
       return new PluginWrapper({
         path: pkg.directory,
+        group: pkg.group,
         manifest,
         opaqueId: initializerContext.opaqueId,
         initializerContext,

@@ -7,15 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-/**
- * The major version that is used to represent model versions.
- */
-export const modelVersionVirtualMajor = 10;
-
-/**
- * The initial model version (starting point for SO types that have NOT yet defined any modelVersions)
- */
-export const initialModelVersion = '10.0.0';
+export {
+  modelVersionVirtualMajor,
+  initialModelVersion,
+} from '@kbn/core-saved-objects-utils-server';
 
 /**
  * The stack version where all types will be forced to switch to using the model version system.

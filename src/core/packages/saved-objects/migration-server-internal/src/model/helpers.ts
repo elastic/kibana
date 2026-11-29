@@ -16,6 +16,11 @@ import type {
 import * as Either from 'fp-ts/Either';
 import type { SavedObjectsRawDoc } from '@kbn/core-saved-objects-server';
 import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal';
+import {
+  getAliases as getAliasesResult,
+  type Aliases,
+  type MultipleIndicesPerAlias,
+} from '@kbn/core-saved-objects-utils-server';
 import type { AliasAction, FetchIndexResponse } from '../actions';
 import type { BulkIndexOperationTuple } from './create_batches';
 import type {
@@ -25,7 +30,7 @@ import type {
 } from '../state';
 
 /** @internal */
-export type Aliases = Partial<Record<string, string>>;
+export type { Aliases, MultipleIndicesPerAlias };
 
 /**
  * A helper function/type for ensuring that all control state's are handled.
@@ -224,35 +229,14 @@ export function aliasVersion(alias?: string): string | undefined {
   return (alias?.match(/.+_(\d+\.\d+\.\d+)/) || [])[1];
 }
 
-/** @internal */
-export interface MultipleIndicesPerAlias {
-  type: 'multiple_indices_per_alias';
-  alias: string;
-  indices: string[];
-}
-
 /**
  * Creates a record of alias -> index name pairs
  */
 export function getAliases(
   indices: FetchIndexResponse
 ): Either.Either<MultipleIndicesPerAlias, Aliases> {
-  const aliases = {} as Aliases;
-  for (const index of Object.getOwnPropertyNames(indices)) {
-    for (const alias of Object.getOwnPropertyNames(indices[index].aliases || {})) {
-      const secondIndexThisAliasPointsTo = aliases[alias];
-      if (secondIndexThisAliasPointsTo != null) {
-        return Either.left({
-          type: 'multiple_indices_per_alias',
-          alias,
-          indices: [secondIndexThisAliasPointsTo, index],
-        });
-      }
-      aliases[alias] = index;
-    }
-  }
-
-  return Either.right(aliases);
+  const result = getAliasesResult(indices);
+  return result.ok ? Either.right(result.aliases) : Either.left(result.error);
 }
 
 /**

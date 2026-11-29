@@ -380,6 +380,40 @@ describe('SavedObjectsService', () => {
       });
     });
 
+    describe('#registerPluginType', () => {
+      it('registers the type with its owning plugin name', async () => {
+        const coreContext = createCoreContext();
+        const soService = new SavedObjectsService(coreContext);
+        const setup = await soService.setup(createSetupDeps());
+
+        const type = {
+          name: 'pluginOwnedType',
+          hidden: false,
+          namespaceType: 'single' as 'single',
+          mappings: { properties: {} },
+        };
+        setup.registerPluginType('alerting', type);
+        expect(typeRegistryInstanceMock.registerType).toHaveBeenCalledTimes(1);
+        expect(typeRegistryInstanceMock.registerType).toHaveBeenCalledWith(type, 'alerting');
+      });
+
+      it('throws when called after service startup', async () => {
+        const coreContext = createCoreContext();
+        const soService = new SavedObjectsService(coreContext);
+        const setup = await soService.setup(createSetupDeps());
+        await soService.start(createStartDeps());
+
+        expect(() =>
+          setup.registerPluginType('alerting', {
+            name: 'lateType',
+            hidden: false,
+            namespaceType: 'single' as 'single',
+            mappings: { properties: {} },
+          })
+        ).toThrow('cannot call `registerType` after service startup.');
+      });
+    });
+
     describe('#getTypeRegistry', () => {
       it('returns the internal type registry of the service', async () => {
         const coreContext = createCoreContext({ skipMigration: false });

@@ -7,31 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import equals from 'fast-deep-equal';
 import Semver from 'semver';
 
 import type {
   IndexMappingMeta,
   VirtualVersionMap,
-  IndexMapping,
 } from '@kbn/core-saved-objects-base-server-internal';
-import { getBaseMappings } from './build_active_mappings';
-
-/**
- * Compare the current mappings for root fields Vs those stored in the SO index.
- * Relies on getBaseMappings to determine the current mappings.
- * @param indexMappings The mappings stored in the SO index
- * @returns A list of the root fields whose mappings have changed
- */
-export const getUpdatedRootFields = (indexMappings: IndexMapping): string[] => {
-  const baseMappings = getBaseMappings();
-  return Object.entries(baseMappings.properties)
-    .filter(
-      ([propertyName, propertyValue]) =>
-        !equals(propertyValue, indexMappings.properties[propertyName])
-    )
-    .map(([propertyName]) => propertyName);
-};
+export { getUpdatedRootFields } from '@kbn/core-saved-objects-utils-server';
 
 interface GetUpdatedTypesParams {
   indexMeta?: IndexMappingMeta;

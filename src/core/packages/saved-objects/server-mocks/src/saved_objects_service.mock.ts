@@ -87,6 +87,7 @@ const createInternalSetupContractMock = () => {
       level: ServiceStatusLevels.available,
       summary: `SavedObjects is available`,
     }),
+    registerPluginType: jest.fn(),
     getTypeRegistry: jest.fn(),
   });
   return internalSetupContract;

@@ -13,6 +13,7 @@ import type { ISavedObjectTypeRegistryInternal } from '@kbn/core-saved-objects-b
 const createRegistryMock = (): jest.Mocked<ISavedObjectTypeRegistryInternal> => {
   const mock = lazyObject({
     registerType: jest.fn(),
+    getTypeOwner: jest.fn(),
     getLegacyTypes: jest.fn().mockReturnValue([]),
     getType: jest.fn(),
     getVisibleTypes: jest.fn().mockReturnValue([]),

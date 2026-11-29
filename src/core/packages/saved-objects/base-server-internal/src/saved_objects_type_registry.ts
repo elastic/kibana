@@ -21,7 +21,13 @@ export interface ISavedObjectTypeRegistryInternal extends ISavedObjectTypeRegist
    *
    * @internal
    */
-  registerType(type: SavedObjectsType): void;
+  registerType(type: SavedObjectsType, pluginName?: string): void;
+  /**
+   * Returns the owning plugin id (or `'core'`) recorded when the type was registered.
+   *
+   * @internal
+   */
+  getTypeOwner(type: string): string | undefined;
   /**
    * Sets whether access control is enabled
    *
@@ -43,6 +49,7 @@ export interface ISavedObjectTypeRegistryInternal extends ISavedObjectTypeRegist
  */
 export class SavedObjectTypeRegistry implements ISavedObjectTypeRegistryInternal {
   private readonly types = new Map<string, SavedObjectsType>();
+  private readonly typeOwners = new Map<string, string>();
   private readonly legacyTypesMap: Set<string>;
 
   private accessControlEnabled: boolean = true;
@@ -53,7 +60,7 @@ export class SavedObjectTypeRegistry implements ISavedObjectTypeRegistryInternal
 
   /** {@inheritDoc ISavedObjectTypeRegistryInternal.registerType} */
 
-  public registerType(type: SavedObjectsType) {
+  public registerType(type: SavedObjectsType, pluginName?: string) {
     if (this.types.has(type.name)) {
       throw new Error(`Type '${type.name}' is already registered`);
     }
@@ -82,6 +89,14 @@ export class SavedObjectTypeRegistry implements ISavedObjectTypeRegistryInternal
       deepFreeze(typeWithAccessControl);
     }
     this.types.set(type.name, typeWithAccessControl);
+    if (pluginName !== undefined) {
+      this.typeOwners.set(type.name, pluginName);
+    }
+  }
+
+  /** {@inheritDoc ISavedObjectTypeRegistryInternal.getTypeOwner} */
+  public getTypeOwner(type: string) {
+    return this.typeOwners.get(type);
   }
 
   /** {@inheritDoc ISavedObjectTypeRegistry.getLegacyTypes} */

@@ -13,6 +13,7 @@ import type { Logger, LoggerFactory } from '@kbn/logging';
 import type { Env, RawConfigurationProvider } from '@kbn/config';
 import type { LoggingConfigType } from '@kbn/core-logging-server-internal';
 import { LoggingSystem } from '@kbn/core-logging-server-internal';
+import type { DiscoveredPluginsMetadata } from '@kbn/core-plugins-server-internal';
 import apm from 'elastic-apm-node';
 import { isEqual } from 'lodash';
 import { setDiagLogger } from '@kbn/telemetry';
@@ -117,6 +118,10 @@ export class Root {
 
   public getConfigService() {
     return this.server.configService;
+  }
+
+  public getDiscoveredPluginsMetadata(): DiscoveredPluginsMetadata {
+    return this.server.getDiscoveredPluginsMetadata();
   }
 
   private setupApmLabelSync() {

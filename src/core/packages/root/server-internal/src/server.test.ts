@@ -759,3 +759,23 @@ describe('self client own client authentication check', () => {
     await server.stop();
   });
 });
+
+test('getDiscoveredPluginsMetadata delegates to plugins service', () => {
+  const expected = {
+    plugins: [
+      {
+        id: 'spaces',
+        configPath: 'xpack.spaces',
+        requiredPlugins: [],
+        defaultEnabled: true,
+        allowedEnabledValues: [true],
+      },
+    ],
+    enablementDeprecations: [],
+  };
+  mockPluginsService.getDiscoveredPluginsMetadata.mockReturnValue(expected);
+
+  const server = new Server(rawConfigService, env, logger);
+  expect(server.getDiscoveredPluginsMetadata()).toBe(expected);
+  expect(mockPluginsService.getDiscoveredPluginsMetadata).toHaveBeenCalledTimes(1);
+});

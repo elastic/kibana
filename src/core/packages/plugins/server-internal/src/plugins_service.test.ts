@@ -1417,4 +1417,104 @@ describe('PluginsService', () => {
       expect(standardMockPluginSystem.stopPlugins).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('#getDiscoveredPluginsMetadata()', () => {
+    it('retains disabled, preboot, and standard plugins with group and stays independent of forceEnableAllPlugins', async () => {
+      const prebootDisabledPlugin = new PluginWrapper({
+        path: 'path-1-preboot',
+        group: 'platform',
+        manifest: {
+          id: 'prebootDisabled',
+          version: '1.0.0',
+          configPath: ['xpack', 'prebootDisabled'],
+          kibanaVersion: '7.0.0',
+          type: PluginType.preboot,
+          requiredPlugins: [],
+          requiredBundles: [],
+          optionalPlugins: [],
+          runtimePluginDependencies: [],
+          server: true,
+          ui: false,
+          owner: { name: 'Core', githubTeam: 'kibana-core' },
+        },
+        opaqueId: Symbol('prebootDisabled'),
+        initializerContext: { logger } as any,
+        initialization: Promise.withResolvers<void>(),
+      });
+
+      const standardDisabledPlugin = new PluginWrapper({
+        path: 'path-2-standard',
+        group: 'security',
+        manifest: {
+          id: 'standardDisabled',
+          version: '1.0.0',
+          configPath: ['xpack', 'standardDisabled'],
+          kibanaVersion: '7.0.0',
+          type: PluginType.standard,
+          requiredPlugins: ['depPlugin'],
+          requiredBundles: [],
+          optionalPlugins: [],
+          runtimePluginDependencies: [],
+          server: true,
+          ui: false,
+          owner: { name: 'Core', githubTeam: 'kibana-core' },
+        },
+        opaqueId: Symbol('standardDisabled'),
+        initializerContext: { logger } as any,
+        initialization: Promise.withResolvers<void>(),
+      });
+
+      jest.spyOn(prebootDisabledPlugin, 'getConfigDescriptor').mockResolvedValue({
+        schema: schema.object({
+          enabled: schema.boolean({ defaultValue: false }),
+        }),
+      });
+      jest.spyOn(standardDisabledPlugin, 'getConfigDescriptor').mockResolvedValue({
+        schema: schema.object({
+          enabled: schema.conditional(
+            schema.contextRef('dev'),
+            true,
+            schema.boolean(),
+            schema.literal(false),
+            { defaultValue: schema.contextRef('dev') }
+          ),
+        }),
+      });
+
+      config$.next({
+        plugins: {
+          ...pluginsConfig,
+          forceEnableAllPlugins: true,
+        },
+      });
+      mockDiscover.mockReturnValue({
+        plugin$: from([prebootDisabledPlugin, standardDisabledPlugin]),
+        error$: from([]),
+      });
+
+      await pluginsService.discover({ environment: environmentPreboot, node: nodePreboot });
+
+      expect(pluginsService.getDiscoveredPluginsMetadata()).toEqual({
+        plugins: [
+          {
+            id: 'prebootDisabled',
+            group: 'platform',
+            configPath: 'xpack.prebootDisabled',
+            requiredPlugins: [],
+            defaultEnabled: false,
+            allowedEnabledValues: [true, false],
+          },
+          {
+            id: 'standardDisabled',
+            group: 'security',
+            configPath: 'xpack.standardDisabled',
+            requiredPlugins: ['depPlugin'],
+            defaultEnabled: false,
+            allowedEnabledValues: [false],
+          },
+        ],
+        enablementDeprecations: [],
+      });
+    });
+  });
 });

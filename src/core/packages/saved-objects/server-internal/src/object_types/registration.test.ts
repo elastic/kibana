@@ -19,7 +19,8 @@ describe('Core saved object types registration', () => {
 
       expect(typeRegistry.registerType).toHaveBeenCalledTimes(1);
       expect(typeRegistry.registerType).toHaveBeenCalledWith(
-        expect.objectContaining({ name: LEGACY_URL_ALIAS_TYPE })
+        expect.objectContaining({ name: LEGACY_URL_ALIAS_TYPE }),
+        'core'
       );
     });
   });

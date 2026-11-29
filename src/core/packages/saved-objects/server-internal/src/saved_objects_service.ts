@@ -31,7 +31,7 @@ import type {
   SavedObjectsRepositoryFactory,
   SavedObjectStatusMeta,
   SavedObjectsClientFactoryProvider,
-  ISavedObjectTypeRegistry,
+  SavedObjectsType,
   SavedObjectsEncryptionExtensionFactory,
   SavedObjectsSecurityExtensionFactory,
   SavedObjectsSpacesExtensionFactory,
@@ -43,6 +43,7 @@ import {
   SavedObjectConfig,
   SavedObjectsSerializer,
   SavedObjectTypeRegistry,
+  type ISavedObjectTypeRegistryInternal,
   type SavedObjectsConfigType,
   type SavedObjectsMigrationConfigType,
   type IKibanaMigrator,
@@ -77,8 +78,12 @@ import wipTypes from '../wip_types.json';
  */
 export interface InternalSavedObjectsServiceSetup extends SavedObjectsServiceSetup {
   status$: Observable<ServiceStatus<SavedObjectStatusMeta>>;
+  registerPluginType: <Attributes = unknown>(
+    pluginName: string,
+    type: SavedObjectsType<Attributes>
+  ) => void;
   /** Note: this must be called after server.setup to get all plugin SO types */
-  getTypeRegistry: () => ISavedObjectTypeRegistry;
+  getTypeRegistry: () => ISavedObjectTypeRegistryInternal;
 }
 
 /**
@@ -182,6 +187,20 @@ export class SavedObjectsService
 
     const skipMigration = this.config.migration.skip;
 
+    const registerType = <Attributes = unknown>(
+      type: SavedObjectsType<Attributes>,
+      pluginName?: string
+    ) => {
+      if (this.started) {
+        throw new Error('cannot call `registerType` after service startup.');
+      }
+      if (pluginName !== undefined) {
+        this.typeRegistry.registerType(type, pluginName);
+      } else {
+        this.typeRegistry.registerType(type);
+      }
+    };
+
     return {
       status$: calculateStatus$(
         skipMigration
@@ -236,12 +255,8 @@ export class SavedObjectsService
         }
         this.accessControlTransforms = transforms;
       },
-      registerType: (type) => {
-        if (this.started) {
-          throw new Error('cannot call `registerType` after service startup.');
-        }
-        this.typeRegistry.registerType(type);
-      },
+      registerType: (type) => registerType(type),
+      registerPluginType: (pluginName, type) => registerType(type, pluginName),
       getTypeRegistry: () => this.typeRegistry,
       getDefaultIndex: () => MAIN_SAVED_OBJECT_INDEX,
       isAccessControlEnabled: () => accessControlEnabled,

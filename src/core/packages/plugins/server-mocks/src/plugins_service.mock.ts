@@ -31,6 +31,7 @@ const createInternalStartContractMock = (): InternalPluginsServiceStart =>
 const createServiceMock = (): PluginsServiceMock =>
   lazyObject({
     discover: jest.fn(),
+    getDiscoveredPluginsMetadata: jest.fn(),
     getExposedPluginConfigsToUsage: jest.fn(),
     preboot: jest.fn(),
     setup: jest.fn().mockResolvedValue(createInternalSetupContractMock()),

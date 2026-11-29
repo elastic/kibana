@@ -808,5 +808,35 @@ describe('plugins discovery system', () => {
       // order coming from `ROOT/packages` -> `ROOT/plugin` -> `ROOT/src/plugins` -> // ROOT/x-pack
       expect(pluginNames).toEqual(['bar', 'foo', 'pluginB', 'pluginA', 'pluginC']);
     });
+
+    it('preserves module group for repo package plugins and leaves undefined for fs plugins', async () => {
+      mockFs({
+        [`${REPO_ROOT}/src/plugins/fs_plugin`]: Plugins.valid('fsPlugin'),
+      });
+      scanPluginSearchPathsMock.mockReturnValue(from([`${REPO_ROOT}/src/plugins/fs_plugin`]));
+
+      coreContext.env = {
+        ...env,
+        repoPackages: [
+          getMockPackage('secPlugin', 'security'),
+          getMockPackage('platPlugin', 'platform'),
+        ],
+      };
+
+      const { plugin$ } = discover({
+        config: new PluginsConfig(pluginConfig, coreContext.env),
+        coreContext,
+        instanceInfo,
+        nodeInfo,
+      });
+
+      const plugins = await firstValueFrom(plugin$.pipe(toArray()));
+      const groupsByName = Object.fromEntries(plugins.map((plugin) => [plugin.name, plugin.group]));
+      expect(groupsByName).toEqual({
+        secPlugin: 'security',
+        platPlugin: 'platform',
+        fsPlugin: undefined,
+      });
+    });
   });
 });

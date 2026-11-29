@@ -369,4 +369,21 @@ describe('plugin context service accounts', () => {
     );
     expect(startContext.security.serviceAccounts).toBe(scopedServiceAccounts);
   });
+
+  it('registers saved object types with plugin.name during setup', () => {
+    const coreSetup = coreInternalLifecycleMock.createInternalSetup();
+    const setupContext = createPluginSetupContext({ deps: coreSetup, plugin, runtimeResolver });
+    const type = {
+      name: 'plugin-so-type',
+      hidden: false,
+      namespaceType: 'single' as const,
+      mappings: { properties: {} },
+    };
+
+    setupContext.savedObjects.registerType(type);
+
+    expect(coreSetup.savedObjects.registerPluginType).toHaveBeenCalledTimes(1);
+    expect(coreSetup.savedObjects.registerPluginType).toHaveBeenCalledWith('some-plugin-id', type);
+    expect(coreSetup.savedObjects.registerType).not.toHaveBeenCalled();
+  });
 });

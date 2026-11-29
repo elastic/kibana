@@ -8,3 +8,8 @@
  */
 
 export { Server, registerServiceConfig, Root, bootstrap } from './src';
+export type {
+  DiscoveredPluginMetadata,
+  PluginEnablementDeprecation,
+  DiscoveredPluginsMetadata,
+} from './src';

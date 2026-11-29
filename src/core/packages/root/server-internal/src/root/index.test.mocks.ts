@@ -30,6 +30,7 @@ export const mockServer = {
   setup: jest.fn(),
   start: jest.fn(),
   stop: jest.fn(),
+  getDiscoveredPluginsMetadata: jest.fn(),
   configService,
 };
 jest.mock('../server', () => ({ Server: jest.fn(() => mockServer) }));

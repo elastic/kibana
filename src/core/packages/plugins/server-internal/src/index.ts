@@ -13,6 +13,11 @@ export type {
   InternalPluginsServiceStart,
   DiscoveredPlugins,
 } from './plugins_service';
+export type {
+  DiscoveredPluginMetadata,
+  PluginEnablementDeprecation,
+  DiscoveredPluginsMetadata,
+} from './plugin_metadata_inspector';
 export { config } from './plugins_config';
 export type { PluginDependencies } from './types';
 export { PluginWrapper } from './plugin';

@@ -611,4 +611,27 @@ describe('SavedObjectTypeRegistry', () => {
       expect(types.map((t) => t.name)).toEqual(['typeA', 'typeD']);
     });
   });
+
+  describe('#getTypeOwner', () => {
+    it('records the owning plugin name when provided to registerType', () => {
+      registry.registerType(createType({ name: 'coreType' }), 'core');
+      registry.registerType(createType({ name: 'pluginType' }), 'dashboard');
+      registry.registerType(createType({ name: 'unownedType' }));
+
+      expect(registry.getTypeOwner('coreType')).toBe('core');
+      expect(registry.getTypeOwner('pluginType')).toBe('dashboard');
+      expect(registry.getTypeOwner('unownedType')).toBeUndefined();
+      expect(registry.getTypeOwner('missingType')).toBeUndefined();
+    });
+
+    it('does not overwrite an owner when duplicate registration throws', () => {
+      registry.registerType(createType({ name: 'typeA' }), 'firstPlugin');
+
+      expect(() => {
+        registry.registerType(createType({ name: 'typeA' }), 'secondPlugin');
+      }).toThrow();
+
+      expect(registry.getTypeOwner('typeA')).toBe('firstPlugin');
+    });
+  });
 });

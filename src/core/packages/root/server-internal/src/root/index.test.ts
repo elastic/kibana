@@ -269,3 +269,15 @@ test('handles migrator-only node exception', async () => {
   expect(mockServer.stop).toHaveBeenCalledTimes(1);
   expect(mockOnShutdown).toHaveBeenCalledTimes(1);
 });
+
+test('getDiscoveredPluginsMetadata delegates to server', () => {
+  const expected = {
+    plugins: [],
+    enablementDeprecations: [],
+  };
+  mockServer.getDiscoveredPluginsMetadata.mockReturnValue(expected);
+
+  const root = new Root(rawConfigService, env);
+  expect(root.getDiscoveredPluginsMetadata()).toBe(expected);
+  expect(mockServer.getDiscoveredPluginsMetadata).toHaveBeenCalledTimes(1);
+});

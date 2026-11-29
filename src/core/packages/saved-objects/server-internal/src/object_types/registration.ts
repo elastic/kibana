@@ -48,5 +48,5 @@ const legacyUrlAliasType: SavedObjectsType = {
  * @internal
  */
 export function registerCoreObjectTypes(typeRegistry: ISavedObjectTypeRegistryInternal) {
-  typeRegistry.registerType(legacyUrlAliasType);
+  typeRegistry.registerType(legacyUrlAliasType, 'core');
 }

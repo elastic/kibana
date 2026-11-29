@@ -27,6 +27,7 @@ import type { CorePreboot, CoreSetup, CoreStart } from '@kbn/core-lifecycle-serv
 import type { ServiceToken } from '@kbn/core-di';
 import { Setup, Start } from '@kbn/core-di';
 import { createSetupModule, createStartModule } from '@kbn/core-di-internal';
+import type { ModuleGroup } from '@kbn/projects-solutions-groups';
 import { runPluginInitialize } from './deferred_init';
 
 const OSS_PATH_REGEX = /[\/|\\]src[\/|\\]plugins[\/|\\]/; // Matches src/plugins directory on POSIX and Windows
@@ -57,6 +58,7 @@ export class PluginWrapper<
 > {
   public readonly path: string;
   public readonly source: 'oss' | 'x-pack' | 'external';
+  public readonly group?: ModuleGroup;
   public readonly manifest: PluginManifest;
   public readonly opaqueId: PluginOpaqueId;
   public readonly name: PluginManifest['id'];
@@ -86,6 +88,7 @@ export class PluginWrapper<
   constructor(
     public readonly params: {
       readonly path: string;
+      readonly group?: ModuleGroup;
       readonly manifest: PluginManifest;
       readonly opaqueId: PluginOpaqueId;
       readonly initializerContext: PluginInitializerContext;
@@ -95,6 +98,7 @@ export class PluginWrapper<
   ) {
     this.path = params.path;
     this.source = getPluginSource(params.path);
+    this.group = params.group;
     this.manifest = params.manifest;
     this.opaqueId = params.opaqueId;
     this.initializerContext = params.initializerContext;
