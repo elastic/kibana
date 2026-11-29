@@ -16,7 +16,7 @@ describe('ops.eventLoopWatchdog config', () => {
   it('has defaults', () => {
     const config = opsConfig.schema.validate({ cGroupOverrides: {} }).eventLoopWatchdog;
     expect(config.enabled).toBe(false);
-    expect(config.blockThreshold.asSeconds()).toBe(5);
+    expect(config.blockThreshold.asMilliseconds()).toBe(200);
     expect(config.startup.blockThreshold).toBeUndefined();
     expect(config.profiling.startAfter.asSeconds()).toBe(30);
     expect(config.profiling.maxDuration.asSeconds()).toBe(10);
@@ -27,16 +27,16 @@ describe('ops.eventLoopWatchdog config', () => {
   it('accepts all keys', () => {
     const config = validate({
       enabled: true,
-      blockThreshold: '10s',
+      blockThreshold: '500ms',
       profiling: { startAfter: '20s', maxDuration: '5s', cooldown: '5m' },
       startup: {
-        blockThreshold: '20s',
+        blockThreshold: '1s',
         profiling: { startAfter: '45s', maxDuration: '8s', cooldown: '2m' },
       },
     });
     expect(config.enabled).toBe(true);
-    expect(config.blockThreshold.asSeconds()).toBe(10);
-    expect(config.startup.blockThreshold?.asSeconds()).toBe(20);
+    expect(config.blockThreshold.asMilliseconds()).toBe(500);
+    expect(config.startup.blockThreshold?.asMilliseconds()).toBe(1000);
     expect(config.profiling.startAfter.asSeconds()).toBe(20);
     expect(config.profiling.maxDuration.asSeconds()).toBe(5);
     expect(config.profiling.cooldown.asMinutes()).toBe(5);
@@ -49,12 +49,12 @@ describe('ops.eventLoopWatchdog config', () => {
     ['blockThreshold', (value: string) => ({ blockThreshold: value })],
     ['startup.blockThreshold', (value: string) => ({ startup: { blockThreshold: value } })],
   ])('%s', (key, build) => {
-    it.each(['5s', '60s'])('accepts %s', (value) => {
+    it.each(['200ms', '60s'])('accepts %s', (value) => {
       expect(() => validate(build(value))).not.toThrow();
     });
 
     it.each([
-      ['4999ms', 'Value must be equal to or greater than [PT5S]'],
+      ['199ms', 'Value must be equal to or greater than [PT0.2S]'],
       ['61s', 'Value must be equal to or less than [PT1M]'],
     ])('rejects %s', (value, message) => {
       expect(() => validate(build(value))).toThrow(`[eventLoopWatchdog.${key}]: ${message}`);

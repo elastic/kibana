@@ -41,6 +41,18 @@ describe('BlockDetector', () => {
     });
   });
 
+  it('reports a block past the logging threshold that ends between polls', () => {
+    const detector = new BlockDetector();
+    for (let now = 10; now <= 4985; now += 25) {
+      expect(detector.poll(now, 0, running)).toBeUndefined();
+    }
+    expect(detector.poll(5010, 5005, running)).toMatchObject({
+      blockedMs: 5005,
+      report: true,
+      ongoing: false,
+    });
+  });
+
   it('exposes the block in progress until it ends', () => {
     const detector = new BlockDetector();
     detector.poll(150, 0, running);

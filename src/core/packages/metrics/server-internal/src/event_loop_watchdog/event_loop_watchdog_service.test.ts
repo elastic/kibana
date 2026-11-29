@@ -88,7 +88,7 @@ describe('EventLoopWatchdogService', () => {
       await setup();
       expect(params()).toEqual({
         logger: expect.anything(),
-        thresholdsMs: { starting: 5_000, running: 5_000 },
+        thresholdsMs: { starting: 200, running: 200 },
         logging: {
           context: 'metrics.event_loop_watchdog',
           level: 'info',
@@ -105,13 +105,13 @@ describe('EventLoopWatchdogService', () => {
     });
 
     it('uses blockThreshold for both phases when startup.blockThreshold is unset', async () => {
-      await setup({ blockThreshold: '10s' });
-      expect(params().thresholdsMs).toEqual({ starting: 10_000, running: 10_000 });
+      await setup({ blockThreshold: '500ms' });
+      expect(params().thresholdsMs).toEqual({ starting: 500, running: 500 });
     });
 
     it('uses startup.blockThreshold for the starting phase when set', async () => {
-      await setup({ blockThreshold: '10s', startup: { blockThreshold: '20s' } });
-      expect(params().thresholdsMs).toEqual({ starting: 20_000, running: 10_000 });
+      await setup({ blockThreshold: '500ms', startup: { blockThreshold: '2s' } });
+      expect(params().thresholdsMs).toEqual({ starting: 2000, running: 500 });
     });
 
     it('uses the profiling settings for both phases when startup.profiling is unset', async () => {
