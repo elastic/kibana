@@ -51,7 +51,7 @@ export interface OpsConfigType {
   eventLoopWatchdog: OpsConfigEventLoopWatchdog;
 }
 
-const blockThresholdBounds = { min: '200ms', max: '60s' } as const;
+const blockThresholdBounds = { min: '5s', max: '60s' } as const;
 // Low enough for a profile to finish before a liveness probe restarts a blocked Kibana.
 const startAfterBounds = { min: '2s', max: '4m' } as const;
 // A longer capture makes a larger profile, which the worker holds in memory. A shorter one can
@@ -70,7 +70,7 @@ const configSchema = schema.object({
     // It has no effect where a flag provider or a `feature_flags.overrides` entry sets the flag.
     enabled: schema.boolean({ defaultValue: false }),
     // Minimum block length to detect in the `running` phase. Only blocks of 5s or more get a warning.
-    blockThreshold: schema.duration({ defaultValue: '200ms', ...blockThresholdBounds }),
+    blockThreshold: schema.duration({ defaultValue: '5s', ...blockThresholdBounds }),
     // CPU profiling settings for long blocks that begin after startup. A role-specific feature
     // flag enables profiling.
     profiling: schema.object({
