@@ -70,7 +70,7 @@ jest.mock('../../../hooks/use_application_links', () => {
 });
 // Links as the page's own `href`, so the test can tell which query a tile opens.
 jest.mock('../../../hooks/use_discover_href', () => ({
-  useDiscoverHrefOf: () => (esql: string | undefined) => esql ? `/discover/${esql}` : undefined,
+  useDiscoverHrefOf: () => (esql: string | undefined) => (esql ? `/discover/${esql}` : undefined),
 }));
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_overview_filters');
