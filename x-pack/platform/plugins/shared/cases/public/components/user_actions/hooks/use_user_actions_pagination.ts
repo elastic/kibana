@@ -5,47 +5,56 @@
  * 2.0.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
+import { MAX_USER_ACTIONS_PER_PAGE } from '../../../../common/constants';
 import { useInfiniteFindCaseUserActions } from '../../../containers/use_infinite_find_case_user_actions';
-import type { AttachmentUIV2, UserActionUI } from '../../../containers/types';
 import type { UserActivityParams } from '../../user_actions_activity_bar/types';
 
 interface UserActionsPagination {
   userActivityQueryParams: UserActivityParams;
   caseId: string;
+  showAll?: boolean;
 }
 
 export const useUserActionsPagination = ({
   userActivityQueryParams,
   caseId,
+  showAll = false,
 }: UserActionsPagination) => {
+  const queryParams = useMemo(
+    () =>
+      showAll
+        ? { ...userActivityQueryParams, perPage: MAX_USER_ACTIONS_PER_PAGE }
+        : userActivityQueryParams,
+    [showAll, userActivityQueryParams]
+  );
+
   const {
     data: caseInfiniteUserActionsData,
     isLoading: isLoadingInfiniteUserActions,
+    isError,
+    isPreviousData,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
-  } = useInfiniteFindCaseUserActions(caseId, userActivityQueryParams, true);
+  } = useInfiniteFindCaseUserActions(caseId, queryParams, true, showAll);
 
-  const infiniteCaseUserActions = useMemo<{
-    userActions: UserActionUI[];
-    latestAttachments: AttachmentUIV2[];
-  }>(() => {
-    if (!caseInfiniteUserActionsData?.pages?.length || isLoadingInfiniteUserActions) {
-      return { userActions: [], latestAttachments: [] };
+  // Stops on a failed page, so a server error cannot loop. The "N more activities" row stays as the retry.
+  // Previous data has the old page size, so its next page would be the wrong one.
+  useEffect(() => {
+    if (showAll && hasNextPage && !isFetchingNextPage && !isError && !isPreviousData) {
+      fetchNextPage();
     }
+  }, [showAll, hasNextPage, isFetchingNextPage, isError, isPreviousData, fetchNextPage]);
 
-    const userActionsData: UserActionUI[] = [];
-    const latestAttachments: AttachmentUIV2[] = [];
-
-    caseInfiniteUserActionsData.pages.forEach((page) => userActionsData.push(...page.userActions));
-    caseInfiniteUserActionsData.pages.forEach((page) =>
-      latestAttachments.push(...page.latestAttachments)
-    );
-
-    return { userActions: userActionsData, latestAttachments };
-  }, [caseInfiniteUserActionsData, isLoadingInfiniteUserActions]);
+  const infinitePages = useMemo(
+    () =>
+      isLoadingInfiniteUserActions || !caseInfiniteUserActionsData?.pages
+        ? []
+        : caseInfiniteUserActionsData.pages,
+    [caseInfiniteUserActionsData, isLoadingInfiniteUserActions]
+  );
 
   const remainingActionCount = useMemo(() => {
     if (!caseInfiniteUserActionsData?.pages?.length) {
@@ -69,8 +78,7 @@ export const useUserActionsPagination = ({
 
   return {
     isLoadingInfiniteUserActions,
-    infiniteCaseUserActions: infiniteCaseUserActions.userActions,
-    infiniteLatestAttachments: infiniteCaseUserActions.latestAttachments,
+    infinitePages,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,

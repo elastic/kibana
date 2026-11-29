@@ -43,7 +43,8 @@ export const useLastPageUserActions = ({
     userActions: UserActionUI[];
     latestAttachments: AttachmentUIV2[];
   }>(() => {
-    if (isLoadingLastPageUserActions || !lastPageUserActionsData) {
+    // A disabled query can still return cached data: page 1 shares its key with the infinite query.
+    if (!isLastPageQueryEnabled || isLoadingLastPageUserActions || !lastPageUserActionsData) {
       return { userActions: [], latestAttachments: [] };
     }
 
@@ -51,7 +52,7 @@ export const useLastPageUserActions = ({
       userActions: lastPageUserActionsData.userActions,
       latestAttachments: lastPageUserActionsData.latestAttachments,
     };
-  }, [lastPageUserActionsData, isLoadingLastPageUserActions]);
+  }, [lastPageUserActionsData, isLoadingLastPageUserActions, isLastPageQueryEnabled]);
 
   return {
     isLoadingLastPageUserActions,

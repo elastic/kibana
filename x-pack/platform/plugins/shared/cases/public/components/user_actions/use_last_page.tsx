@@ -15,12 +15,15 @@ import { hasNonTypeActivityFilter } from '../user_actions_activity_bar/utils';
 export const useLastPage = ({
   userActivityQueryParams,
   userActionsStats,
+  showAll = false,
 }: {
   userActivityQueryParams: UserActivityParams;
   userActionsStats: CaseUserActionsStats;
+  showAll?: boolean;
 }) => {
   const lastPage = useMemo(() => {
-    if (!userActionsStats) {
+    // The infinite query loads every page itself when the whole feed is shown.
+    if (!userActionsStats || showAll) {
       return 1;
     }
 
@@ -55,7 +58,7 @@ export const useLastPage = ({
     }
 
     return Math.max(lastPageType, 1);
-  }, [userActionsStats, userActivityQueryParams]);
+  }, [userActionsStats, userActivityQueryParams, showAll]);
 
   return { lastPage };
 };

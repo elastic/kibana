@@ -13,6 +13,7 @@ import { useRefreshCaseViewPage } from '../case_view/use_on_refresh_case_view_pa
 import { TestProviders } from '../../common/mock';
 import { useLensDraftComment } from '../markdown_editor/plugins/lens/use_lens_draft_comment';
 import { NEW_COMMENT_ID } from './constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout';
 import { useUserActionsHandler } from './use_user_actions_handler';
 
 jest.mock('../../common/lib/kibana');
@@ -134,6 +135,70 @@ describe('useUserActionsHandler', () => {
     });
 
     expect(result.current.selectedOutlineCommentId).toBe('');
+  });
+
+  it('scrolls the page scroll container, not the window, to the outlined comment', async () => {
+    const scrollContainer = document.createElement('div');
+    scrollContainer.id = APP_MAIN_SCROLL_CONTAINER_ID;
+    scrollContainer.scrollTo = jest.fn();
+    scrollContainer.scrollTop = 50;
+    jest.spyOn(scrollContainer, 'getBoundingClientRect').mockReturnValue({ top: 100 } as DOMRect);
+    const target = document.createElement('button');
+    target.id = 'test-id-permLink';
+    jest.spyOn(target, 'getBoundingClientRect').mockReturnValue({ top: 900 } as DOMRect);
+    scrollContainer.appendChild(target);
+    document.body.appendChild(scrollContainer);
+    const windowScrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    const { result } = renderHook(() => useUserActionsHandler(), { wrapper });
+
+    act(() => {
+      result.current.handleOutlineComment('test-id');
+    });
+
+    // 900 - 100 + 50, less the 120px kept free above the comment.
+    expect(scrollContainer.scrollTo).toHaveBeenCalledWith({ top: 730, behavior: 'smooth' });
+    expect(windowScrollTo).not.toHaveBeenCalled();
+
+    windowScrollTo.mockRestore();
+    scrollContainer.remove();
+  });
+
+  it('scrolls a row the virtualized feed has not mounted into range before outlining it', async () => {
+    // jsdom does not implement Element.scrollTo; without an app container the document scrolls.
+    document.documentElement.scrollTo = jest.fn();
+    const { result } = renderHook(() => useUserActionsHandler(), { wrapper });
+    const scrollToActivity = jest.fn(() => true);
+    result.current.scrollToActivityRef.current = scrollToActivity;
+
+    act(() => {
+      result.current.handleOutlineComment('far-away');
+    });
+
+    expect(scrollToActivity).toHaveBeenCalledWith('far-away');
+    expect(result.current.selectedOutlineCommentId).toBe('');
+
+    const link = document.createElement('button');
+    link.id = 'far-away-permLink';
+    document.body.appendChild(link);
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(result.current.selectedOutlineCommentId).toBe('far-away');
+    expect(document.documentElement.scrollTo).toHaveBeenCalledTimes(1);
+    link.remove();
+  });
+
+  it('outlines straight away when the row is mounted or no virtualized feed can scroll to it', async () => {
+    const { result } = renderHook(() => useUserActionsHandler(), { wrapper });
+    result.current.scrollToActivityRef.current = jest.fn(() => false);
+
+    act(() => {
+      result.current.handleOutlineComment('anywhere');
+    });
+
+    expect(result.current.selectedOutlineCommentId).toBe('anywhere');
   });
 
   it('should quote', async () => {

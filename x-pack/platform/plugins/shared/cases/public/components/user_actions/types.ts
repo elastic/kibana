@@ -35,7 +35,16 @@ export interface UserActionTreeProps {
   attachActionButton?: JSX.Element | null;
   userActivityQueryParams: UserActivityParams;
   userActionsStats: CaseUserActionsStats;
+  /** Loads every activity instead of the first and last pages. */
+  showAll?: boolean;
+  onShowAll?: (showAll: boolean) => void;
 }
+
+/**
+ * A feed row. `activityId` is the id its copy link uses (the attachment id for the row that created
+ * a comment, else the user action id), so per-row state survives pages loading in above it.
+ */
+export type UserActivityComment = EuiCommentProps & { activityId?: string };
 
 type UnsupportedUserActionTypes = (typeof UNSUPPORTED_ACTION_TYPES)[number];
 export type SupportedUserActionTypes = keyof Omit<

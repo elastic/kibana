@@ -6,18 +6,19 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import type { EuiCommentProps } from '@elastic/eui';
 
 import type { CurrentUserProfile } from '../../types';
 import { UserToolTip } from '../../user_profiles/user_tooltip';
 import { Username } from '../../user_profiles/username';
 import { CaseUserAvatar } from '../../user_profiles/user_avatar';
 import { ShowMoreActivities } from '../show_more_activities';
+import { NEW_COMMENT_ID, SHOW_MORE_ACTIVITIES_ID } from '../constants';
+import type { UserActivityComment } from '../types';
 import * as i18n from '../translations';
 
 interface UseCommentsListArgs {
-  builtInfiniteActions: EuiCommentProps[];
-  builtLastPageActions: EuiCommentProps[];
+  builtInfiniteActions: UserActivityComment[];
+  builtLastPageActions: UserActivityComment[];
   hasNextPage: boolean | undefined;
   remainingActionCount: number;
   fetchNextPage: (() => void) | undefined;
@@ -37,18 +38,19 @@ export const useCommentsList = ({
   shouldShowCommentEditor,
   currentUserProfile,
   commentEditor,
-}: UseCommentsListArgs): EuiCommentProps[] => {
+}: UseCommentsListArgs): UserActivityComment[] => {
   const handleShowMore = useCallback(() => {
     if (fetchNextPage) {
       fetchNextPage();
     }
   }, [fetchNextPage]);
 
-  return useMemo<EuiCommentProps[]>(() => {
-    const items: EuiCommentProps[] = [...builtInfiniteActions];
+  return useMemo<UserActivityComment[]>(() => {
+    const items: UserActivityComment[] = [...builtInfiniteActions];
 
     if (hasNextPage) {
       items.push({
+        activityId: SHOW_MORE_ACTIVITIES_ID,
         username: '',
         'data-test-subj': 'cases-show-more-user-actions-wrapper',
         timelineAvatar: 'listBullet',
@@ -69,6 +71,7 @@ export const useCommentsList = ({
 
     if (shouldShowCommentEditor) {
       items.push({
+        activityId: NEW_COMMENT_ID,
         username: (
           <UserToolTip userInfo={currentUserProfile}>
             <Username userInfo={currentUserProfile} />

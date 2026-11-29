@@ -49,6 +49,18 @@ describe('useLastPage', () => {
     });
   });
 
+  it('returns 1 when showAll is on, so no separate last page is fetched', async () => {
+    const { result } = renderHook(() =>
+      useLastPage({
+        userActionsStats: { ...userActionsStats, total: 35 },
+        userActivityQueryParams,
+        showAll: true,
+      })
+    );
+
+    expect(result.current).toEqual({ lastPage: 1 });
+  });
+
   it('returns 1 when actions stats are 0', async () => {
     const { result } = renderHook(() =>
       useLastPage({

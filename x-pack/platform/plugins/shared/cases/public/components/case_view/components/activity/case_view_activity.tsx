@@ -27,6 +27,8 @@ import { useGetCaseUserActionsStats } from '../../../../containers/use_get_case_
 export const CaseViewActivity = ({ caseData }: { caseData: CaseUI }) => {
   const {
     userActivityQueryParams,
+    showAll,
+    setShowAll,
     onUpdateField,
     isLoadingDescription,
     isStatusLoading,
@@ -106,6 +108,8 @@ export const CaseViewActivity = ({ caseData }: { caseData: CaseUI }) => {
               }
               userActivityQueryParams={userActivityQueryParams}
               userActionsStats={userActionsStats}
+              showAll={showAll}
+              onShowAll={setShowAll}
             />
           </EuiFlexItem>
         </EuiFlexGroup>

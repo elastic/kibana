@@ -217,7 +217,8 @@ describe('Case View Page activity tab (redesign)', () => {
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
         userActivityQueryParams,
-        true
+        true,
+        false
       );
     });
 
@@ -312,7 +313,8 @@ describe('Case View Page activity tab (redesign)', () => {
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
         userActivityQueryParams,
-        true
+        true,
+        false
       );
 
       expect(useFindCaseUserActionsMock).toHaveBeenCalledWith(
@@ -340,7 +342,8 @@ describe('Case View Page activity tab (redesign)', () => {
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
         { ...userActivityQueryParams, type: 'user' },
-        true
+        true,
+        false
       );
       expect(useFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
@@ -365,7 +368,8 @@ describe('Case View Page activity tab (redesign)', () => {
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
         { ...userActivityQueryParams, type: 'action' },
-        true
+        true,
+        false
       );
       expect(useFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
@@ -389,7 +393,8 @@ describe('Case View Page activity tab (redesign)', () => {
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
         { ...userActivityQueryParams, authors: [author] },
-        true
+        true,
+        false
       );
       expect(useFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,

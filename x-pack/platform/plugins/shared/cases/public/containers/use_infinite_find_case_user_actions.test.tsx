@@ -235,6 +235,64 @@ describe('UseInfiniteFindCaseUserActions', () => {
     expect(result.current.hasNextPage).toBe(false);
   });
 
+  it('fetches through the last page as well when showAll is on', async () => {
+    jest.spyOn(api, 'findCaseUserActions').mockImplementation(async (_caseId, requestParams) => ({
+      ...findCaseUserActionsResponse,
+      page: requestParams.page,
+    }));
+
+    const { result } = renderHook(
+      () => useInfiniteFindCaseUserActions(basicCase.id, params, isEnabled, true),
+      { wrapper: TestProviders }
+    );
+
+    // total: 30, perPage: 10 => 3 total pages
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    act(() => {
+      result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+    expect(result.current.hasNextPage).toBe(true);
+
+    act(() => {
+      result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(3));
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
+  it('keeps showing the loaded pages while the whole feed starts loading', async () => {
+    const spy = jest.spyOn(api, 'findCaseUserActions');
+    const { result, rerender } = renderHook(
+      ({ perPage, fetchAllPages }) =>
+        useInfiniteFindCaseUserActions(
+          basicCase.id,
+          { ...params, perPage },
+          isEnabled,
+          fetchAllPages
+        ),
+      { wrapper: TestProviders, initialProps: { perPage: 10, fetchAllPages: false } }
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    let resolveFullFeed: () => void = () => {};
+    spy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFullFeed = () => resolve({ ...findCaseUserActionsResponse, perPage: 100 });
+        })
+    );
+
+    rerender({ perPage: 100, fetchAllPages: true });
+
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.isPreviousData).toBe(true);
+    expect(result.current.data?.pages).toHaveLength(1);
+
+    act(() => resolveFullFeed());
+    await waitFor(() => expect(result.current.isPreviousData).toBe(false));
+  });
+
   it('fetches through the last page as well when an authors filter is active', async () => {
     const spy = jest
       .spyOn(api, 'findCaseUserActions')

@@ -6,6 +6,7 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import { MAX_USER_ACTIONS_PER_PAGE } from '../../../../common/constants';
 import { useUserActionsPagination } from './use_user_actions_pagination';
 import { useInfiniteFindCaseUserActions } from '../../../containers/use_infinite_find_case_user_actions';
 
@@ -36,11 +37,10 @@ describe('useUserActionsPagination', () => {
     });
   });
 
-  it('returns empty arrays when loading', () => {
+  it('returns no pages when loading', () => {
     const { result } = renderHook(() => useUserActionsPagination(defaultParams));
 
-    expect(result.current.infiniteCaseUserActions).toEqual([]);
-    expect(result.current.infiniteLatestAttachments).toEqual([]);
+    expect(result.current.infinitePages).toEqual([]);
     expect(result.current.remainingActionCount).toBe(0);
   });
 
@@ -70,14 +70,13 @@ describe('useUserActionsPagination', () => {
     expect(result.current.remainingActionCount).toBe(7);
   });
 
-  it('flattens user actions from all pages', () => {
+  it('returns every loaded page, keeping each page object', () => {
+    const pages = [
+      { userActions: [{ id: '1' }], latestAttachments: [{ id: 'a1' }], total: 2 },
+      { userActions: [{ id: '2' }], latestAttachments: [{ id: 'a2' }], total: 2 },
+    ];
     useInfiniteFindCaseUserActionsMock.mockReturnValue({
-      data: {
-        pages: [
-          { userActions: [{ id: '1' }], latestAttachments: [{ id: 'a1' }], total: 2 },
-          { userActions: [{ id: '2' }], latestAttachments: [{ id: 'a2' }], total: 2 },
-        ],
-      },
+      data: { pages },
       isLoading: false,
       hasNextPage: false,
       fetchNextPage: jest.fn(),
@@ -86,8 +85,9 @@ describe('useUserActionsPagination', () => {
 
     const { result } = renderHook(() => useUserActionsPagination(defaultParams));
 
-    expect(result.current.infiniteCaseUserActions).toHaveLength(2);
-    expect(result.current.infiniteLatestAttachments).toHaveLength(2);
+    expect(result.current.infinitePages).toHaveLength(2);
+    expect(result.current.infinitePages[0]).toBe(pages[0]);
+    expect(result.current.infinitePages[1]).toBe(pages[1]);
   });
 
   it('returns 0 for total when there is no data yet', () => {
@@ -129,5 +129,70 @@ describe('useUserActionsPagination', () => {
     const { result } = renderHook(() => useUserActionsPagination(defaultParams));
 
     expect(result.current.total).toBe(0);
+  });
+
+  describe('showAll', () => {
+    const page = (total: number) => ({ userActions: [{ id: '1' }], latestAttachments: [], total });
+
+    it('queries at the maximum page size and fetches every page', () => {
+      renderHook(() => useUserActionsPagination({ ...defaultParams, showAll: true }));
+
+      expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
+        'case-1',
+        expect.objectContaining({ perPage: MAX_USER_ACTIONS_PER_PAGE }),
+        true,
+        true
+      );
+    });
+
+    it('keeps the default page size when showAll is off', () => {
+      renderHook(() => useUserActionsPagination(defaultParams));
+
+      expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
+        'case-1',
+        expect.objectContaining({ perPage: 10 }),
+        true,
+        false
+      );
+    });
+
+    it('fetches the next page while there is one', () => {
+      const fetchNextPage = jest.fn();
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: { pages: [page(300)] },
+        isLoading: false,
+        isError: false,
+        hasNextPage: true,
+        fetchNextPage,
+        isFetchingNextPage: false,
+      });
+
+      renderHook(() => useUserActionsPagination({ ...defaultParams, showAll: true }));
+
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['showAll is off', { showAll: false }, { hasNextPage: true }],
+      ['a page is already loading', { showAll: true }, { isFetchingNextPage: true }],
+      ['there is no next page', { showAll: true }, { hasNextPage: false }],
+      ['the last request failed', { showAll: true }, { isError: true }],
+      ['the rows are still the previous query', { showAll: true }, { isPreviousData: true }],
+    ])('does not fetch when %s', (_, props, state) => {
+      const fetchNextPage = jest.fn();
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: { pages: [page(300)] },
+        isLoading: false,
+        isError: false,
+        hasNextPage: true,
+        fetchNextPage,
+        isFetchingNextPage: false,
+        ...state,
+      });
+
+      renderHook(() => useUserActionsPagination({ ...defaultParams, ...props }));
+
+      expect(fetchNextPage).not.toHaveBeenCalled();
+    });
   });
 });

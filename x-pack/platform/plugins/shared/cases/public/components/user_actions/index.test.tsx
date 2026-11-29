@@ -114,6 +114,42 @@ describe('UserActions (redesign)', () => {
     expect(screen.getByTestId('user-actions-loading')).toBeInTheDocument();
   });
 
+  it('loads the whole feed through the infinite query and skips the last-page query in showAll mode', async () => {
+    renderWithTestingProviders(
+      <UserActions
+        {...defaultProps}
+        userActionsStats={{ ...userActionsStats, total: 35 }}
+        showAll
+      />
+    );
+
+    expect(await screen.findByTestId('user-actions-list')).toBeInTheDocument();
+    expect(useInfiniteFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+      basicCase.id,
+      expect.objectContaining({ perPage: 100 }),
+      true,
+      true
+    );
+    expect(useFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+      basicCase.id,
+      expect.objectContaining({ page: 1 }),
+      false
+    );
+  });
+
+  it('fetches the separate last page in the default view of a long feed', async () => {
+    renderWithTestingProviders(
+      <UserActions {...defaultProps} userActionsStats={{ ...userActionsStats, total: 35 }} />
+    );
+
+    expect(await screen.findByTestId('user-actions-list')).toBeInTheDocument();
+    expect(useFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+      basicCase.id,
+      expect.objectContaining({ page: 4 }),
+      true
+    );
+  });
+
   it('renders the comment list container', async () => {
     renderWithTestingProviders(<UserActions {...defaultProps} />);
 
