@@ -29,6 +29,14 @@ export interface TopPage {
 export interface BreakdownItem {
   name: string;
   pageLoads: number;
+  /**
+   * 75th percentile of its LCP and INP in milliseconds, and its JS errors. `null` when they are not
+   * known: a segment outside those with the most web vitals and errors, which need not be the ones
+   * loaded the most.
+   */
+  lcpP75Ms: number | null;
+  inpP75Ms: number | null;
+  jsErrors: number | null;
 }
 
 /** The page loads by browser, operating system, device and country. */

@@ -25,6 +25,7 @@ import type { UsageAggregations } from './search_response';
 
 type Frustration = UsageAggregations['inEnvironment']['frustration'];
 type PageSignals = UsageAggregations['inEnvironment']['pageSignals'];
+type SegmentSignals = UsageAggregations['inEnvironment']['segmentSignals']['browsers'];
 
 const NO_PAGE_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
 
@@ -42,20 +43,40 @@ const toPageSignals = (pageSignals?: PageSignals) =>
     ])
   );
 
+const NO_SEGMENT_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
+
+/** The web vitals and JS errors of each segment, by the segment's name. */
+const toSegmentSignals = (signals?: SegmentSignals) =>
+  new Map(
+    (signals?.buckets ?? []).map(({ key, lcp, inp, jsErrors }) => [
+      String(key),
+      { lcpP75Ms: getP75(lcp.value), inpP75Ms: getP75(inp.value), jsErrors: jsErrors.doc_count },
+    ])
+  );
+
 const toBreakdowns = (logs?: UsageAggregations): Breakdowns => {
   const pageLoads = logs?.inEnvironment.pageLoads;
-  const toItems = (buckets: Array<{ key: string | number; doc_count: number }> = []) => {
+  const segments = logs?.inEnvironment.segmentSignals;
+  const toItems = (
+    buckets: Array<{ key: string | number; doc_count: number }> = [],
+    signals?: SegmentSignals
+  ) => {
+    const signalsOf = toSegmentSignals(signals);
     return buckets.map(({ key, doc_count: count }) => {
-      return { name: String(key), pageLoads: count };
+      return {
+        name: String(key),
+        pageLoads: count,
+        ...(signalsOf.get(String(key)) ?? NO_SEGMENT_SIGNALS),
+      };
     });
   };
 
   return {
     pageLoads: pageLoads?.doc_count ?? 0,
-    browsers: toItems(pageLoads?.browsers.buckets),
-    operatingSystems: toItems(pageLoads?.operatingSystems.buckets),
-    devices: toItems(pageLoads?.devices.buckets),
-    countries: toItems(pageLoads?.countries.buckets),
+    browsers: toItems(pageLoads?.browsers.buckets, segments?.browsers),
+    operatingSystems: toItems(pageLoads?.operatingSystems.buckets, segments?.operatingSystems),
+    devices: toItems(pageLoads?.devices.buckets, segments?.devices),
+    countries: toItems(pageLoads?.countries.buckets, segments?.countries),
   };
 };
 

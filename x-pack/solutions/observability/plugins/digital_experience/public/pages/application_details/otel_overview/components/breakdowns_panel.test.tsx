@@ -19,17 +19,19 @@ jest.mock('../../../../hooks/use_kibana_services');
 const BREAKDOWNS: Breakdowns = {
   pageLoads: 40,
   browsers: [
-    { name: 'Chrome', pageLoads: 30 },
-    { name: 'Safari', pageLoads: 10 },
+    { name: 'Chrome', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    { name: 'Safari', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
   ],
-  operatingSystems: [{ name: 'macOS', pageLoads: 40 }],
+  operatingSystems: [
+    { name: 'macOS', pageLoads: 40, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+  ],
   devices: [
-    { name: 'iPhone', pageLoads: 30 },
-    { name: 'Pixel 8', pageLoads: 10 },
+    { name: 'iPhone', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    { name: 'Pixel 8', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
   ],
   countries: [
-    { name: 'DE', pageLoads: 30 },
-    { name: 'FR', pageLoads: 10 },
+    { name: 'DE', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    { name: 'FR', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
   ],
 };
 

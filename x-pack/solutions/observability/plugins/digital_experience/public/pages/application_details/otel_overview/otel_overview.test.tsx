@@ -172,10 +172,14 @@ const USAGE_RESPONSE: ApplicationUsageResponse = {
   ],
   breakdowns: {
     pageLoads: 9,
-    browsers: [{ name: 'Chrome', pageLoads: 9 }],
-    operatingSystems: [{ name: 'macOS', pageLoads: 9 }],
-    devices: [{ name: 'MacBook Pro', pageLoads: 9 }],
-    countries: [{ name: 'DE', pageLoads: 9 }],
+    browsers: [{ name: 'Chrome', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null }],
+    operatingSystems: [
+      { name: 'macOS', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    ],
+    devices: [
+      { name: 'MacBook Pro', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    ],
+    countries: [{ name: 'DE', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null }],
   },
   topClicks: [{ cssSelector: '#add-to-cart', tagName: 'BUTTON', count: 5 }],
   totalClicks: 5,

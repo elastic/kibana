@@ -47,7 +47,8 @@ const logs = (
     selectors: termsAggregate([]),
   },
   frustration: Partial<Aggregations['frustration']> = {},
-  pageSignals: Aggregations['pageSignals'] = { doc_count: 0, pages: termsAggregate([]) }
+  pageSignals: Aggregations['pageSignals'] = { doc_count: 0, pages: termsAggregate([]) },
+  segmentSignals: Partial<Aggregations['segmentSignals']> = {}
 ): UsageAggregations => {
   return {
     ...NO_ENVIRONMENTS,
@@ -65,11 +66,20 @@ const logs = (
       clicks,
       frustration: { ...EMPTY_FRUSTRATION, ...frustration },
       pageSignals,
+      segmentSignals: {
+        doc_count: 0,
+        browsers: termsAggregate([]),
+        operatingSystems: termsAggregate([]),
+        devices: termsAggregate([]),
+        countries: termsAggregate([]),
+        ...segmentSignals,
+      },
     },
   };
 };
 
 const NO_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
+const NO_SEGMENT_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
 
 const EMPTY = {
   topPages: [],
@@ -182,19 +192,67 @@ describe('toUsage', () => {
     expect(usage.breakdowns).toEqual({
       pageLoads: 8,
       browsers: [
-        { name: 'Chrome', pageLoads: 3 },
-        { name: 'Safari', pageLoads: 2 },
+        { name: 'Chrome', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+        { name: 'Safari', pageLoads: 2, ...NO_SEGMENT_SIGNALS },
       ],
-      operatingSystems: [{ name: 'macOS', pageLoads: 5 }],
+      operatingSystems: [{ name: 'macOS', pageLoads: 5, ...NO_SEGMENT_SIGNALS }],
       devices: [
-        { name: 'iPhone', pageLoads: 3 },
-        { name: 'desktop', pageLoads: 2 },
+        { name: 'iPhone', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+        { name: 'desktop', pageLoads: 2, ...NO_SEGMENT_SIGNALS },
       ],
       countries: [
-        { name: 'NL', pageLoads: 5 },
-        { name: 'US', pageLoads: 3 },
+        { name: 'NL', pageLoads: 5, ...NO_SEGMENT_SIGNALS },
+        { name: 'US', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
       ],
     });
+  });
+
+  it('adds the web vitals and JS errors of each segment, by its name, and none to one without', () => {
+    const usage = toUsage(
+      logs(
+        {
+          doc_count: 8,
+          browsers: termsAggregate([
+            { key: 'Chrome', doc_count: 5 },
+            { key: 'Safari', doc_count: 3 },
+          ]),
+          countries: termsAggregate([{ key: 'NL', doc_count: 8 }]),
+        },
+        undefined,
+        {},
+        undefined,
+        {
+          // Safari has no vital or error among the segments read, as one outside the candidates.
+          browsers: termsAggregate([
+            {
+              key: 'Chrome',
+              doc_count: 6,
+              lcp: { doc_count: 4, value: percentile(2100) },
+              inp: { doc_count: 2, value: percentile(180) },
+              jsErrors: { doc_count: 3 },
+            },
+          ]),
+          countries: termsAggregate([
+            {
+              key: 'NL',
+              doc_count: 2,
+              lcp: { doc_count: 2, value: percentile(null) },
+              inp: { doc_count: 0, value: percentile(null) },
+              jsErrors: { doc_count: 0 },
+            },
+          ]),
+        }
+      )
+    );
+
+    expect(usage.breakdowns.browsers).toEqual([
+      { name: 'Chrome', pageLoads: 5, lcpP75Ms: 2100, inpP75Ms: 180, jsErrors: 3 },
+      { name: 'Safari', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+    ]);
+    // A segment with errors but no timed vital keeps its error count.
+    expect(usage.breakdowns.countries).toEqual([
+      { name: 'NL', pageLoads: 8, lcpP75Ms: null, inpP75Ms: null, jsErrors: 0 },
+    ]);
   });
 
   it('maps the clicks with their tag name, with every click', () => {

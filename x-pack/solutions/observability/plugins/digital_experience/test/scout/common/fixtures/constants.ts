@@ -55,6 +55,9 @@ export const STAGING_ENVIRONMENT = 'staging';
 // routes, so no page has any.
 const NO_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
 
+// Nor do they carry a browser, system, device or country, so no segment has any.
+const NO_SEGMENT_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
+
 /**
  * The usage of `OTEL_APPS.shop` inside `TIME_RANGE`; every duration is a
  * single sample, so the percentiles are exact.
@@ -73,20 +76,20 @@ export const OTEL_SHOP_USAGE = {
   breakdowns: {
     pageLoads: 5,
     browsers: [
-      { name: 'Chrome', pageLoads: 3 },
-      { name: 'Safari', pageLoads: 1 },
+      { name: 'Chrome', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+      { name: 'Safari', pageLoads: 1, ...NO_SEGMENT_SIGNALS },
     ],
     operatingSystems: [
-      { name: 'macOS', pageLoads: 3 },
-      { name: 'iOS', pageLoads: 1 },
+      { name: 'macOS', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+      { name: 'iOS', pageLoads: 1, ...NO_SEGMENT_SIGNALS },
     ],
     devices: [
-      { name: 'MacBook Pro', pageLoads: 3 },
-      { name: 'iPhone', pageLoads: 1 },
+      { name: 'MacBook Pro', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+      { name: 'iPhone', pageLoads: 1, ...NO_SEGMENT_SIGNALS },
     ],
     countries: [
-      { name: 'DE', pageLoads: 3 },
-      { name: 'FR', pageLoads: 1 },
+      { name: 'DE', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+      { name: 'FR', pageLoads: 1, ...NO_SEGMENT_SIGNALS },
     ],
   },
   topClicks: [

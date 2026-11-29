@@ -56,6 +56,7 @@ import { FrustrationPanel } from './components/frustration_panel';
 import { OverviewFilterPills } from './components/overview_filters';
 import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
+import { SegmentsPanel } from './components/segments_panel';
 import { SessionsTrendPanel } from './components/sessions_trend_panel';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
@@ -263,6 +264,13 @@ function UsageAndErrorsPanels({
             breakdowns={breakdowns}
             isLoading={isLoading}
             sessionsHref={sessionsHref}
+            filters={filters}
+            onSelectFilter={onSelectFilter}
+          />
+          <EuiSpacer size="m" />
+          <SegmentsPanel
+            breakdowns={breakdowns}
+            isLoading={isLoading}
             filters={filters}
             onSelectFilter={onSelectFilter}
           />

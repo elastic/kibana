@@ -36,6 +36,7 @@ import {
   otelSearchDefaults,
   webVitalNameFilter,
 } from '../../../lib/otel/queries';
+import type { OverviewFilterName } from '../../../../common/overview_filters';
 import type { ApplicationSearchParams } from '../../application_tab_route';
 
 /**
@@ -48,6 +49,19 @@ const PAGE_CANDIDATES_PER_ROW = 3;
 const pageVital = (vital: CoreWebVital) => ({
   filter: webVitalNameFilter(vital),
   aggs: { value: p75Of(WEB_VITAL_VALUE) },
+});
+
+/** The segments with vitals and errors read per row: the rows of a breakdown and some candidates more. */
+const SEGMENT_CANDIDATES_PER_ROW = 3;
+
+/** The vitals and JS errors of the web vital and exception events of each value of a filter. */
+const segmentSignalsAgg = (name: OverviewFilterName) => ({
+  terms: { field: filterFieldOf(name), size: TOP_ROWS * SEGMENT_CANDIDATES_PER_ROW },
+  aggs: {
+    lcp: pageVital(CORE_WEB_VITAL.lcp),
+    inp: pageVital(CORE_WEB_VITAL.inp),
+    jsErrors: { filter: { term: { [OTEL_EVENT_NAME]: EVENT_EXCEPTION } } },
+  },
 });
 
 const frustrationAggs = {
@@ -126,6 +140,20 @@ export const usageSearch = ({
                 jsErrors: { filter: { term: { [OTEL_EVENT_NAME]: EVENT_EXCEPTION } } },
               },
             },
+          },
+        },
+        // The web vitals and JS errors of each browser, system, device and country, joined to the
+        // rows of the breakdowns by name: the events carry the resource attributes of their page
+        // load, and no URL, so the URL text filter doesn't apply.
+        segmentSignals: {
+          filter: {
+            bool: { filter: termsQuery(OTEL_EVENT_NAME, [EVENT_WEB_VITAL, EVENT_EXCEPTION]) },
+          },
+          aggs: {
+            browsers: segmentSignalsAgg('browser'),
+            operatingSystems: segmentSignalsAgg('os'),
+            devices: segmentSignalsAgg('device'),
+            countries: segmentSignalsAgg('country'),
           },
         },
         clicks: {

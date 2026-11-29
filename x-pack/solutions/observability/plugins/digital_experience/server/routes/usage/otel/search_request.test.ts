@@ -119,6 +119,23 @@ describe('usageSearch', () => {
     });
   });
 
+  it('reads the vitals and errors of each segment from the same fields, over the vital and error events', () => {
+    const { segmentSignals } = inEnvironment(usageSearch(PARAMS)).aggs;
+
+    expect(segmentSignals.filter.bool.filter).toEqual([
+      { terms: { event_name: ['browser.web_vital', 'exception'] } },
+    ]);
+    expect(segmentSignals.aggs.browsers.terms).toEqual({
+      field: 'digital_experience_filter_browser',
+      size: 30,
+    });
+    expect(segmentSignals.aggs.countries.terms).toEqual({
+      field: 'digital_experience_filter_country',
+      size: 30,
+    });
+    expect(Object.keys(segmentSignals.aggs.devices.aggs)).toEqual(['lcp', 'inp', 'jsErrors']);
+  });
+
   it('counts the clicks by selector with its tag name', () => {
     const { selectors } = inEnvironment(usageSearch(PARAMS)).aggs.clicks.aggs;
 
