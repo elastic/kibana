@@ -394,8 +394,8 @@ export function useWorkflowLayout({
       const takenEdges = isParallel
         ? forkEdges
         : isSwitch
-        ? resolveSwitchTakenEdges(forkEdges, scopeIds)
-        : resolveIfTakenEdges(forkEdges, scopeIds);
+          ? resolveSwitchTakenEdges(forkEdges, scopeIds)
+          : resolveIfTakenEdges(forkEdges, scopeIds);
 
       for (const edge of takenEdges) {
         traversedForkEdgeIds.add(edge.id);
