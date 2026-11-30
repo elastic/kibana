@@ -275,7 +275,7 @@ Exempt connectors, and those not recorded yet, have no `vendor_api/manifest.json
 flowchart TD
     conn(["A connector with a vendor_api/manifest.json"]) -- "the check stops with an error" --> errEntry(["A report entry with the error"])
     conn --> snap["Record the actions offline against the committed snapshots.<br/>Result: snapshot problems"]
-    snap --> eachSource["Do these steps for each source in manifest.json"]
+    snap --> eachSource["Do these steps for each source in manifest.json.<br/>Do the steps for all sources at the same time"]
     eachSource --> isCaptured{"Is the source #quot;captured#quot;?"}
     isCaptured -- "yes" --> stCaptured["status: #quot;captured#quot;<br/>Do not fetch the source"]
     isCaptured -- "no" --> loads{"Does the latest spec load?"}
