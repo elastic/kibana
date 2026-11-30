@@ -41,8 +41,8 @@ jest.mock('./create_dataset_wizard', () => {
       const mode = initialDataSet
         ? `edit:${initialDataSet.name}`
         : cloneFromDataSet
-        ? `clone:${cloneFromDataSet.name}`
-        : 'create';
+          ? `clone:${cloneFromDataSet.name}`
+          : 'create';
       // Captured on mount, like the real wizard's form state, to detect reused instances.
       const [mountedMode] = useState(mode);
       return (
