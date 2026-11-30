@@ -246,6 +246,31 @@ describe('NightshiftOnboarding', () => {
       mockConnectors({ '.new_relic': 1, '.github': 0 });
     });
 
+    it('titles the section Try first investigation once the suggestions are in', () => {
+      renderOnboarding();
+
+      expect(screen.getByTestId('nightshiftOnboardingStepTitle')).toHaveTextContent(
+        'Try first investigation'
+      );
+      expect(
+        screen.queryByTestId('nightshiftOnboardingFindingSignalsDots')
+      ).not.toBeInTheDocument();
+    });
+
+    it('says signals are being found while the suggestions run', () => {
+      (useOnboarding as jest.Mock).mockReturnValue({
+        data: { agent_installed: true, execution: { execution_id: 'exec-1', status: 'running' } },
+        isInitialLoading: false,
+      });
+
+      renderOnboarding();
+
+      expect(screen.getByTestId('nightshiftOnboardingStepTitle')).toHaveTextContent(
+        "We're finding signals worth investigating"
+      );
+      expect(screen.getByTestId('nightshiftOnboardingFindingSignalsDots')).toBeInTheDocument();
+    });
+
     it('does not let the user jump ahead to Create first automation', () => {
       renderOnboarding();
 

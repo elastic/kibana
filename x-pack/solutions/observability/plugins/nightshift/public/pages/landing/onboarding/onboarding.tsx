@@ -46,6 +46,7 @@ import { ADD_DATA_TITLE, OnboardingAddDataStep } from './add_data_step';
 import { CONNECT_SOURCES_TITLE, OnboardingConnectSourcesStep } from './connect_sources_step';
 import { OnboardingFirstInvestigationStep } from './first_investigation_step';
 import { OnboardingAutomationStep } from './automation_step';
+import { InvestigatingStatusDots } from '../../../components/entities/investigation/investigation_status_badge';
 import { useOnboarding, useStartOnboardingSuggestions } from './use_onboarding';
 import { useFetchAutomations } from '../../../data/automations/use_automations';
 import { useConnectorsByType } from '../../../data/sandbox_connectors/use_connectors_by_type';
@@ -90,6 +91,10 @@ const OPTIONAL_HINT = i18n.translate('xpack.nightshift.onboarding.steps.optional
 const INVESTIGATE_SECTION_TITLE = i18n.translate(
   'xpack.nightshift.onboarding.investigate.sectionTitle',
   { defaultMessage: 'Try first investigation' }
+);
+const FINDING_SIGNALS_SECTION_TITLE = i18n.translate(
+  'xpack.nightshift.onboarding.investigate.findingSignalsSectionTitle',
+  { defaultMessage: "We're finding signals worth investigating" }
 );
 
 const ENABLE_SECTION_TITLE = i18n.translate('xpack.nightshift.onboarding.enable.sectionTitle', {
@@ -335,6 +340,8 @@ export function NightshiftOnboarding({
       </EuiButton>
     ) : undefined;
 
+  // While the first investigations are looked for, the section says so (the list shows a skeleton).
+  const isFindingSignals = step === 'investigate' && execution?.status === 'running';
   const sectionTitle =
     step === 'enable'
       ? ENABLE_SECTION_TITLE
@@ -343,7 +350,9 @@ export function NightshiftOnboarding({
         : step === 'connectSources'
           ? CONNECT_SOURCES_TITLE
           : step === 'investigate'
-            ? INVESTIGATE_SECTION_TITLE
+            ? isFindingSignals
+              ? FINDING_SIGNALS_SECTION_TITLE
+              : INVESTIGATE_SECTION_TITLE
             : step === 'automate'
               ? AUTOMATE_SECTION_TITLE
               : undefined;
@@ -370,7 +379,18 @@ export function NightshiftOnboarding({
       {sectionTitle && (
         <>
           <EuiTitle size="xs">
-            <h3 data-test-subj="nightshiftOnboardingStepTitle">{sectionTitle}</h3>
+            <h3 data-test-subj="nightshiftOnboardingStepTitle">
+              {sectionTitle}
+              {isFindingSignals && (
+                <span
+                  css={css`
+                    margin-inline-start: ${euiTheme.size.s};
+                  `}
+                >
+                  <InvestigatingStatusDots testSubj="nightshiftOnboardingFindingSignalsDots" />
+                </span>
+              )}
+            </h3>
           </EuiTitle>
           <EuiSpacer size="m" />
         </>

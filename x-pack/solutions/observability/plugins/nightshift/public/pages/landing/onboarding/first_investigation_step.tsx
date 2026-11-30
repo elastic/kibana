@@ -6,7 +6,7 @@
  */
 
 import { css } from '@emotion/react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -16,10 +16,8 @@ import {
   EuiFlexItem,
   EuiIllustration,
   EuiPanel,
-  EuiProgress,
   EuiSkeletonRectangle,
   EuiSkeletonText,
-  EuiSpacer,
   EuiText,
   EuiTextArea,
   EuiTitle,
@@ -37,13 +35,7 @@ import type {
 } from '@kbn/nightshift-investigations-plugin/common';
 import { ShowMoreButton } from '../../../components/ui/show_more_button';
 import { useStartInvestigation } from '../../../data/investigations/use_start_investigation';
-import {
-  ConnectSourcesGrid,
-  isAdditionalType,
-} from '../../../components/entities/sandbox_connector/connect_sources_grid';
-import { NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { IconMark } from '../../../components/ui/icon_mark';
-import { CONNECT_SOURCES_TITLE } from './connect_sources_step';
 import { useStartOnboardingSuggestions } from './use_onboarding';
 
 const SOURCE_LABELS: Record<OnboardingSuggestion['source'], string> = {
@@ -78,8 +70,6 @@ const SOURCE_MARKS: Record<OnboardingSuggestion['source'], { icon: IconType; isL
 
 const SUGGESTIONS_PAGE_SIZE = 5;
 const SKELETON_ROW_COUNT = 3;
-const VISIBLE_PROGRESS_LINES = 4;
-const ELAPSED_REFRESH_MS = 10_000;
 
 const EXAMPLE_QUESTIONS = [
   i18n.translate('xpack.nightshift.onboarding.investigate.example.checkoutLatency', {
@@ -90,9 +80,6 @@ const EXAMPLE_QUESTIONS = [
   }),
   i18n.translate('xpack.nightshift.onboarding.investigate.example.topErrors', {
     defaultMessage: 'Which services have the most errors right now?',
-  }),
-  i18n.translate('xpack.nightshift.onboarding.investigate.example.recentDeployment', {
-    defaultMessage: 'Did a recent deployment cause problems?',
   }),
 ];
 
@@ -136,7 +123,7 @@ export function OnboardingFirstInvestigationStep({
   const compose = (
     <ComposeCard
       title={i18n.translate('xpack.nightshift.onboarding.investigate.customTitle', {
-        defaultMessage: 'Ask your own question',
+        defaultMessage: 'Want something else investigated?',
       })}
       value={message}
       onChange={setMessage}
@@ -146,8 +133,8 @@ export function OnboardingFirstInvestigationStep({
     />
   );
 
-  // One tree for every state, so the sections below the suggestions slot stay mounted (and keep
-  // what was typed and focused) when the run ends.
+  // One tree for every state, so the compose card below the suggestions slot stays mounted (and
+  // keeps what was typed and focused) when the run ends.
   return (
     <div
       data-test-subj="nightshiftOnboardingFirstInvestigationStep"
@@ -165,10 +152,7 @@ export function OnboardingFirstInvestigationStep({
         `}
       >
         {isRunning ? (
-          <>
-            <AnalyzingBanner startedAt={execution.started_at} progress={execution.progress} />
-            <SuggestionsSkeleton />
-          </>
+          <SuggestionsSkeleton progress={execution.progress} />
         ) : hasSuggestions ? (
           <SuggestionList
             suggestions={suggestions}
@@ -236,122 +220,14 @@ export function OnboardingFirstInvestigationStep({
         )}
       </div>
       {compose}
-      <section data-test-subj="nightshiftOnboardingConnectSources">
-        <EuiTitle size="xs">
-          <h4>{CONNECT_SOURCES_TITLE}</h4>
-        </EuiTitle>
-        <EuiSpacer size="m" />
-        <ConnectSourcesGrid
-          ebtElement={NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_CONNECTORS}
-          filter={isAdditionalType}
-        />
-      </section>
     </div>
   );
 }
 
-/**
- * Banner-style layout (not EuiBanner) with Arturo's indeterminate EuiProgress.
- * AI accents on the Mark plate, icon, and progress only — body stays plain.
- */
-function AnalyzingBanner({
-  startedAt,
-  progress,
-}: {
-  startedAt?: string;
-  progress?: OnboardingProgressStep[];
-}): React.ReactElement {
-  const { euiTheme } = useEuiTheme();
-  const title = i18n.translate('xpack.nightshift.onboarding.investigate.analyzingTitle', {
-    defaultMessage: 'Gathering and triaging signals that can be investigated',
-  });
-  const description = i18n.translate(
-    'xpack.nightshift.onboarding.investigate.analyzingDescription',
-    {
-      defaultMessage:
-        'This usually takes 2 to 3 minutes and can take up to 5. Meanwhile, consider connecting additional knowledge sources.',
-    }
-  );
-  // Same AI tokens as prototype analyzing chrome / Nightshift hero surfaces.
-  const aiSurface = `linear-gradient(99.4deg, ${euiTheme.colors.backgroundLightPrimary} 3.97%, ${euiTheme.colors.backgroundLightAssistance} 65.6%)`;
-  const aiProgressTrack = `linear-gradient(97.76deg, ${euiTheme.colors.borderBasePrimary} 17%, ${euiTheme.colors.borderBaseAssistance} 83%)`;
-  const aiProgressFill = `linear-gradient(90deg, ${euiTheme.colors.backgroundFilledPrimary} 0%, ${euiTheme.colors.backgroundFilledAssistance} 100%)`;
-
-  return (
-    <div
-      data-test-subj="nightshiftOnboardingAnalyzing"
-      css={css`
-        position: relative;
-        overflow: hidden;
-        border: ${euiTheme.border.thin};
-        border-radius: ${euiTheme.border.radius.panel};
-        background: ${euiTheme.colors.emptyShade};
-      `}
-    >
-      <EuiProgress
-        size="xs"
-        color="primary"
-        position="absolute"
-        css={css`
-          background-color: transparent;
-          background-image: ${aiProgressTrack};
-
-          /* EUI defaults to 1s — slow the sweep a bit for the analyzing state. */
-          &::before {
-            background-color: transparent !important;
-            background-image: ${aiProgressFill};
-            animation-duration: 2.75s;
-            border-radius: ${euiTheme.border.radius.medium};
-          }
-        `}
-      />
-      <div
-        css={css`
-          display: flex;
-          align-items: flex-start;
-          gap: ${euiTheme.size.base};
-          padding: ${euiTheme.size.base};
-        `}
-      >
-        <IconMark icon="inspect" color="ai" surface={aiSurface} />
-        <div
-          css={css`
-            flex: 1;
-            min-width: 0;
-          `}
-        >
-          <EuiText size="s">
-            <p
-              css={css`
-                margin: 0;
-              `}
-            >
-              <strong>{title}</strong>
-              <span
-                css={css`
-                  display: inline-block;
-                  inline-size: calc(${euiTheme.size.s} + ${euiTheme.size.xxs});
-                  text-align: center;
-                  color: ${euiTheme.colors.textHeading};
-                `}
-              >
-                ·
-              </span>
-              <span
-                css={css`
-                  color: ${euiTheme.colors.textParagraph};
-                `}
-              >
-                {description}
-              </span>
-            </p>
-          </EuiText>
-          <AnalyzingProgress startedAt={startedAt} progress={progress} />
-        </div>
-      </div>
-    </div>
-  );
-}
+/** Fallback until the agent's first tool call says what it is doing. */
+const ANALYZING_TITLE = i18n.translate('xpack.nightshift.onboarding.investigate.analyzingTitle', {
+  defaultMessage: 'Gathering and triaging signals that can be investigated',
+});
 
 const toProgressLabel = ({ intent, tool_id: toolId }: OnboardingProgressStep): string =>
   intent ||
@@ -360,103 +236,27 @@ const toProgressLabel = ({ intent, tool_id: toolId }: OnboardingProgressStep): s
     values: { toolId },
   });
 
-/** The agent's newest lines first, repeated consecutive ones folded into one. */
-const toProgressLines = (
-  progress: OnboardingProgressStep[]
-): Array<{ id: string; label: string }> => {
-  const lines: Array<{ id: string; label: string }> = [];
-  for (const step of progress) {
-    const label = toProgressLabel(step);
-    const last = lines[lines.length - 1];
-    if (last?.label === label) {
-      last.id = step.tool_call_id;
-    } else {
-      lines.push({ id: step.tool_call_id, label });
-    }
-  }
-  return lines.slice(-VISIBLE_PROGRESS_LINES).reverse();
-};
-
-/** What the agent is doing, or how long it has been at it before its first tool call. */
-function AnalyzingProgress({
-  startedAt,
+/**
+ * The suggestion list's placeholder while the agent is looking: a first row with what the agent
+ * is doing right now, then skeleton rows in the layout of the suggestions.
+ */
+function SuggestionsSkeleton({
   progress,
 }: {
-  startedAt?: string;
   progress?: OnboardingProgressStep[];
-}): React.ReactElement | null {
+}): React.ReactElement {
   const { euiTheme } = useEuiTheme();
-  const lines = useMemo(() => toProgressLines(progress ?? []), [progress]);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), ELAPSED_REFRESH_MS);
-    return () => clearInterval(interval);
-  }, []);
+  const latest = progress?.[progress.length - 1];
+  const rowCss = css`
+    display: flex;
+    align-items: center;
+    gap: ${euiTheme.size.l};
+    padding: ${euiTheme.size.base} ${euiTheme.size.base} ${euiTheme.size.base} ${euiTheme.size.l};
+  `;
 
-  if (lines.length === 0) {
-    const startedAtMs = startedAt ? Date.parse(startedAt) : NaN;
-    if (Number.isNaN(startedAtMs)) return null;
-    const minutes = Math.max(0, Math.floor((now - startedAtMs) / 60_000));
-    return (
-      <EuiText
-        size="xs"
-        color="subdued"
-        css={css`
-          margin-top: ${euiTheme.size.s};
-        `}
-        data-test-subj="nightshiftOnboardingAnalyzingElapsed"
-      >
-        <p>
-          {i18n.translate('xpack.nightshift.onboarding.investigate.elapsed', {
-            defaultMessage:
-              '{minutes, plural, =0 {Started less than a minute ago} one {Started # minute ago} other {Started # minutes ago}}',
-            values: { minutes },
-          })}
-        </p>
-      </EuiText>
-    );
-  }
-
-  return (
-    <div role="status" aria-live="polite" data-test-subj="nightshiftOnboardingAnalyzingProgress">
-      <ul
-        css={css`
-          list-style: none;
-          margin: ${euiTheme.size.s} 0 0;
-          padding: 0;
-          font-size: ${euiTheme.size.m};
-          line-height: ${euiTheme.size.base};
-          color: ${euiTheme.colors.textSubdued};
-        `}
-      >
-        {lines.map(({ id, label }, index) => (
-          <li
-            key={id}
-            data-test-subj="nightshiftOnboardingAnalyzingProgressLine"
-            css={css`
-              overflow: hidden;
-              text-overflow: ellipsis;
-              white-space: nowrap;
-              ${index === 0 &&
-              `font-weight: ${euiTheme.font.weight.medium}; color: ${euiTheme.colors.textHeading};`}
-            `}
-            title={label}
-          >
-            {label}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** Placeholder rows in the layout of the suggestion list, for the time the agent is looking. */
-function SuggestionsSkeleton(): React.ReactElement {
-  const { euiTheme } = useEuiTheme();
   return (
     <div
       data-test-subj="nightshiftOnboardingSuggestionsSkeleton"
-      aria-hidden={true}
       css={css`
         overflow: hidden;
         border: ${euiTheme.border.thin};
@@ -464,38 +264,64 @@ function SuggestionsSkeleton(): React.ReactElement {
         background: ${euiTheme.colors.emptyShade};
       `}
     >
-      {Array.from({ length: SKELETON_ROW_COUNT }, (_, index) => (
+      <div data-test-subj="nightshiftOnboardingAnalyzing" css={rowCss}>
+        <IconMark icon="inspect" color="ai" />
         <div
-          key={index}
-          data-test-subj="nightshiftOnboardingSuggestionSkeletonRow"
           css={css`
-            display: flex;
-            align-items: center;
-            gap: ${euiTheme.size.l};
-            padding: ${euiTheme.size.base} ${euiTheme.size.base} ${euiTheme.size.base}
-              ${euiTheme.size.l};
-            & + & {
-              border-top: ${euiTheme.border.thin};
-            }
+            flex: 1;
+            min-width: 0;
           `}
         >
-          <EuiSkeletonRectangle
-            width={euiTheme.size.xxl}
-            height={euiTheme.size.xxl}
-            borderRadius="m"
-            isLoading
-            contentAriaLabel=""
-          />
-          <div
+          {/* Mounted from the start so screen readers announce every update, the first included. */}
+          <p
+            role="status"
+            aria-live="polite"
+            data-test-subj="nightshiftOnboardingAnalyzingTitle"
             css={css`
-              flex: 1;
-              min-width: 0;
+              margin: 0;
+              font-size: 14px;
+              line-height: 20px;
+              font-weight: ${euiTheme.font.weight.medium};
+              color: ${euiTheme.colors.textParagraph};
             `}
           >
-            <EuiSkeletonText lines={2} size="s" isLoading contentAriaLabel="" />
-          </div>
+            {latest ? toProgressLabel(latest) : ANALYZING_TITLE}
+          </p>
+          <p
+            css={css`
+              margin: 0;
+              font-size: ${euiTheme.size.m};
+              line-height: ${euiTheme.size.base};
+              color: ${euiTheme.colors.textSubdued};
+            `}
+          >
+            {i18n.translate('xpack.nightshift.onboarding.investigate.analyzingDescription', {
+              defaultMessage: 'This usually takes 2 to 5 minutes',
+            })}
+          </p>
         </div>
-      ))}
+      </div>
+      <div aria-hidden={true}>
+        {Array.from({ length: SKELETON_ROW_COUNT }, (_, index) => (
+          <div key={index} data-test-subj="nightshiftOnboardingSuggestionSkeletonRow" css={rowCss}>
+            <EuiSkeletonRectangle
+              width={euiTheme.size.xxl}
+              height={euiTheme.size.xxl}
+              borderRadius="m"
+              isLoading
+              contentAriaLabel=""
+            />
+            <div
+              css={css`
+                flex: 1;
+                min-width: 0;
+              `}
+            >
+              <EuiSkeletonText lines={2} size="s" isLoading contentAriaLabel="" />
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -649,7 +475,7 @@ function SuggestionRow({
   );
 }
 
-/** A free-text question, with its own Investigate. */
+/** A free-text question, with example questions and its own Investigate. */
 function ComposeCard({
   title,
   value,
@@ -668,6 +494,7 @@ function ComposeCard({
   const { euiTheme } = useEuiTheme();
   const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const [showHint, setShowHint] = useState(false);
+  const titleId = useGeneratedHtmlId({ prefix: 'nightshiftOnboardingComposeTitle' });
   const hintId = useGeneratedHtmlId({ prefix: 'nightshiftOnboardingComposeHint' });
 
   const submit = () => {
@@ -687,86 +514,18 @@ function ComposeCard({
   };
 
   return (
-    <div
-      data-test-subj="nightshiftOnboardingCompose"
+    <section
+      aria-labelledby={titleId}
       css={css`
         display: flex;
-        align-items: flex-start;
-        /* Match SuggestionRow: 24px left + gap, 16px other sides. */
-        gap: ${euiTheme.size.l};
-        padding: ${euiTheme.size.base} ${euiTheme.size.base} ${euiTheme.size.base}
-          ${euiTheme.size.l};
-        border: ${euiTheme.border.thin};
-        border-radius: ${euiTheme.border.radius.panel};
-        background: ${euiTheme.colors.emptyShade};
+        flex-direction: column;
+        gap: ${euiTheme.size.base};
       `}
     >
-      <IconMark icon="reporter" />
-      <div
-        css={css`
-          flex: 1;
-          min-width: 0;
-          display: flex;
-          flex-direction: column;
-          gap: ${euiTheme.size.m};
-        `}
-      >
-        <div
-          css={css`
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: ${euiTheme.size.s};
-          `}
-        >
-          <div
-            css={css`
-              min-width: 0;
-              display: flex;
-              flex-direction: column;
-              gap: ${euiTheme.size.xs};
-            `}
-          >
-            <h3
-              css={css`
-                margin: 0;
-                font-size: 14px;
-                line-height: 20px;
-                font-weight: ${euiTheme.font.weight.semiBold};
-                color: ${euiTheme.colors.textParagraph};
-              `}
-            >
-              {title}
-            </h3>
-            <p
-              css={css`
-                margin: 0;
-                font-size: ${euiTheme.size.m};
-                line-height: ${euiTheme.size.base};
-                color: ${euiTheme.colors.textSubdued};
-              `}
-            >
-              {i18n.translate('xpack.nightshift.onboarding.investigate.customDescription', {
-                defaultMessage:
-                  'Describe the problem you want to look at. Any additional information about your system is helpful.',
-              })}
-            </p>
-          </div>
-          <EuiButtonEmpty
-            size="xs"
-            iconType="inspect"
-            isDisabled={isStarting}
-            isLoading={isLoading}
-            onClick={submit}
-            css={css`
-              flex-shrink: 0;
-              margin-top: -2px;
-            `}
-            data-test-subj="nightshiftOnboardingInvestigateButton"
-          >
-            {INVESTIGATE_LABEL}
-          </EuiButtonEmpty>
-        </div>
+      <EuiTitle size="xs">
+        <h3 id={titleId}>{title}</h3>
+      </EuiTitle>
+      <EuiPanel hasBorder paddingSize="l" data-test-subj="nightshiftOnboardingCompose">
         <EuiTextArea
           data-test-subj="nightshiftOnboardingCustomPrompt"
           fullWidth
@@ -775,7 +534,7 @@ function ComposeCard({
           maxLength={MAX_TEXT_LENGTH}
           disabled={isStarting}
           value={value}
-          aria-label={title}
+          aria-labelledby={titleId}
           inputRef={(element) => {
             textAreaRef.current = element;
           }}
@@ -792,12 +551,19 @@ function ComposeCard({
           }}
           placeholder={i18n.translate('xpack.nightshift.onboarding.investigate.customPlaceholder', {
             defaultMessage:
-              "For example, why is checkout latency up? Or what caused last night's error spike?",
+              "For example, why is checkout latency up? Or what caused last night's error spike? Any additional information about your system is helpful.",
           })}
         />
         <div role="status" id={hintId}>
           {showHint && (
-            <EuiText size="xs" color="danger" data-test-subj="nightshiftOnboardingComposeHint">
+            <EuiText
+              size="xs"
+              color="danger"
+              css={css`
+                margin-top: ${euiTheme.size.xs};
+              `}
+              data-test-subj="nightshiftOnboardingComposeHint"
+            >
               {i18n.translate('xpack.nightshift.onboarding.investigate.emptyQuestionHint', {
                 defaultMessage: 'Describe a question first, or pick an example.',
               })}
@@ -808,14 +574,19 @@ function ComposeCard({
           wrap
           responsive={false}
           gutterSize="s"
+          css={css`
+            margin-top: ${euiTheme.size.m};
+          `}
           data-test-subj="nightshiftOnboardingExamples"
         >
           {EXAMPLE_QUESTIONS.map((example) => (
             <EuiFlexItem grow={false} key={example}>
-              <EuiBadge
-                color="hollow"
+              <EuiButton
+                size="s"
+                color="text"
+                iconType="pivot"
                 onClick={() => fill(example)}
-                onClickAriaLabel={i18n.translate(
+                aria-label={i18n.translate(
                   'xpack.nightshift.onboarding.investigate.exampleAriaLabel',
                   {
                     defaultMessage: 'Use the example question: {example}',
@@ -826,11 +597,24 @@ function ComposeCard({
                 data-test-subj="nightshiftOnboardingExample"
               >
                 {example}
-              </EuiBadge>
+              </EuiButton>
             </EuiFlexItem>
           ))}
         </EuiFlexGroup>
-      </div>
-    </div>
+        <EuiButton
+          size="s"
+          iconType="inspect"
+          isDisabled={isStarting}
+          isLoading={isLoading}
+          onClick={submit}
+          css={css`
+            margin-top: ${euiTheme.size.m};
+          `}
+          data-test-subj="nightshiftOnboardingInvestigateButton"
+        >
+          {INVESTIGATE_LABEL}
+        </EuiButton>
+      </EuiPanel>
+    </section>
   );
 }

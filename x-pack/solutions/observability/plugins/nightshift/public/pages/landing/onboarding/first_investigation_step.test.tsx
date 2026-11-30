@@ -20,12 +20,6 @@ jest.mock('../../../data/investigations/use_start_investigation', () => ({
 jest.mock('./use_onboarding', () => ({
   useStartOnboardingSuggestions: () => ({ mutate: mockRetry, isLoading: false }),
 }));
-jest.mock('../../../components/entities/sandbox_connector/connect_sources_grid', () => ({
-  ...jest.requireActual('../../../components/entities/sandbox_connector/connect_sources_grid'),
-  ConnectSourcesGrid: ({ filter }: { filter: (id: string) => boolean }) => (
-    <div data-test-subj={`grid-${filter.name}`} />
-  ),
-}));
 
 const suggestion = (title: string, index: number) => ({
   title,
@@ -46,17 +40,14 @@ const Step = ({ execution }: { execution: OnboardingSuggestionsExecution }) => (
 describe('OnboardingFirstInvestigationStep', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('while the run is on, shows the analyzing banner and the additional knowledge sources', () => {
+  it('while the run is on, shows what it does in the suggestions slot, and no sources', () => {
     renderStep({ execution_id: 'e1', status: 'running' });
 
-    expect(screen.getByTestId('nightshiftOnboardingAnalyzing')).toHaveTextContent(
-      'Gathering and triaging signals that can be investigated'
-    );
-    expect(screen.getByTestId('grid-isAdditionalType')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftOnboardingAnalyzing')).toHaveTextContent(
-      'This usually takes 2 to 3 minutes and can take up to 5'
-    );
+    const analyzing = screen.getByTestId('nightshiftOnboardingAnalyzing');
+    expect(analyzing).toHaveTextContent('Gathering and triaging signals that can be investigated');
+    expect(analyzing).toHaveTextContent('This usually takes 2 to 5 minutes');
     expect(screen.queryByTestId('nightshiftOnboardingSuggestions')).not.toBeInTheDocument();
+    expect(screen.queryByText('Connect other sources')).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId('nightshiftOnboardingCustomPrompt'), {
       target: { value: ' Why is checkout slow? ' },
@@ -66,84 +57,55 @@ describe('OnboardingFirstInvestigationStep', () => {
   });
 
   describe('while the run is on', () => {
-    afterEach(() => jest.useRealTimers());
+    it('shows the latest thing the agent does in a live region mounted from the start', () => {
+      const { rerender } = renderStep({ execution_id: 'e1', status: 'running' });
+      const title = screen.getByTestId('nightshiftOnboardingAnalyzingTitle');
+      expect(title).toHaveAttribute('role', 'status');
+      expect(title).toHaveAttribute('aria-live', 'polite');
 
-    it('shows the elapsed time, and no list, before the agent made a tool call', () => {
-      jest.useFakeTimers().setSystemTime(new Date('2026-10-08T09:02:30.000Z'));
-      renderStep({
-        execution_id: 'e1',
-        status: 'running',
-        started_at: '2026-10-08T09:00:00.000Z',
-      });
-
-      expect(screen.getByTestId('nightshiftOnboardingAnalyzingElapsed')).toHaveTextContent(
-        'Started 2 minutes ago'
+      rerender(
+        <Step
+          execution={{
+            execution_id: 'e1',
+            status: 'running',
+            progress: [
+              { tool_call_id: 'c1', tool_id: 'bash', intent: 'Listing the data streams' },
+              { tool_call_id: 'c2', tool_id: 'bash', intent: 'Checking active alerts' },
+            ],
+          }}
+        />
       );
-      expect(screen.queryByTestId('nightshiftOnboardingAnalyzingProgress')).not.toBeInTheDocument();
+
+      expect(screen.getByTestId('nightshiftOnboardingAnalyzingTitle')).toBe(title);
+      expect(title).toHaveTextContent('Checking active alerts');
     });
 
-    it('lists what the agent is doing, the latest first, folding repeats', () => {
+    it('names the tool when the latest call has no intent', () => {
       renderStep({
         execution_id: 'e1',
         status: 'running',
-        started_at: '2026-10-08T09:00:00.000Z',
-        progress: [
-          { tool_call_id: 'c1', tool_id: 'bash', intent: 'Listing the data streams' },
-          { tool_call_id: 'c2', tool_id: 'bash', intent: 'Checking active alerts' },
-          { tool_call_id: 'c3', tool_id: 'bash', intent: 'Checking active alerts' },
-          { tool_call_id: 'c4', tool_id: 'platform.core.search' },
-        ],
+        progress: [{ tool_call_id: 'c1', tool_id: 'platform.core.search' }],
       });
 
-      const progress = screen.getByTestId('nightshiftOnboardingAnalyzingProgress');
-      expect(progress).toHaveAttribute('role', 'status');
-      expect(progress).toHaveAttribute('aria-live', 'polite');
-      expect(
-        within(progress)
-          .getAllByTestId('nightshiftOnboardingAnalyzingProgressLine')
-          .map((line) => line.textContent)
-      ).toEqual([
-        'Running platform.core.search',
-        'Checking active alerts',
-        'Listing the data streams',
-      ]);
-      expect(screen.queryByTestId('nightshiftOnboardingAnalyzingElapsed')).not.toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftOnboardingAnalyzingTitle')).toHaveTextContent(
+        'Running platform.core.search'
+      );
     });
 
-    it('shows the last four lines only', () => {
-      renderStep({
-        execution_id: 'e1',
-        status: 'running',
-        progress: Array.from({ length: 6 }, (_, i) => ({
-          tool_call_id: `c${i}`,
-          tool_id: 'bash',
-          intent: `Step ${i}`,
-        })),
-      });
-
-      expect(
-        screen
-          .getAllByTestId('nightshiftOnboardingAnalyzingProgressLine')
-          .map((line) => line.textContent)
-      ).toEqual(['Step 5', 'Step 4', 'Step 3', 'Step 2']);
-    });
-
-    it('shows a skeleton of three suggestions above the compose card and the sources', () => {
+    it('shows three skeleton suggestions in the same card, above the compose card', () => {
       renderStep({ execution_id: 'e1', status: 'running' });
 
       const skeleton = screen.getByTestId('nightshiftOnboardingSuggestionsSkeleton');
+      expect(within(skeleton).getByTestId('nightshiftOnboardingAnalyzing')).toBeInTheDocument();
       expect(
         within(skeleton).getAllByTestId('nightshiftOnboardingSuggestionSkeletonRow')
       ).toHaveLength(3);
-      const sources = screen.getByTestId('nightshiftOnboardingConnectSources');
       const compose = screen.getByTestId('nightshiftOnboardingCompose');
       expect(skeleton.compareDocumentPosition(compose)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(compose.compareDocumentPosition(sources)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
-    it('keeps the sources and the typed question in place when the suggestions arrive', () => {
+    it('keeps the typed question in place when the suggestions arrive', () => {
       const { rerender } = renderStep({ execution_id: 'e1', status: 'running' });
-      const sources = screen.getByTestId('nightshiftOnboardingConnectSources');
       const textArea = screen.getByTestId('nightshiftOnboardingCustomPrompt');
       fireEvent.change(textArea, { target: { value: 'Why is checkout slow?' } });
       textArea.focus();
@@ -159,7 +121,6 @@ describe('OnboardingFirstInvestigationStep', () => {
         screen.queryByTestId('nightshiftOnboardingSuggestionsSkeleton')
       ).not.toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftOnboardingAnalyzing')).not.toBeInTheDocument();
-      expect(screen.getByTestId('nightshiftOnboardingConnectSources')).toBe(sources);
       expect(screen.getByTestId('nightshiftOnboardingCustomPrompt')).toBe(textArea);
       expect(textArea).toHaveValue('Why is checkout slow?');
       expect(textArea).toHaveFocus();
@@ -191,7 +152,7 @@ describe('OnboardingFirstInvestigationStep', () => {
     renderStep({ execution_id: 'e1', status: 'running' });
 
     const examples = screen.getAllByTestId('nightshiftOnboardingExample');
-    expect(examples.length).toBeGreaterThanOrEqual(3);
+    expect(examples).toHaveLength(3);
     fireEvent.click(examples[0]);
 
     const textArea = screen.getByTestId('nightshiftOnboardingCustomPrompt');
@@ -228,8 +189,9 @@ describe('OnboardingFirstInvestigationStep', () => {
   it('investigates a custom question from the compose card', () => {
     renderStep({ execution_id: 'e1', status: 'succeeded', suggestions: [suggestion('S', 0)] });
 
-    const compose = screen.getByTestId('nightshiftOnboardingCompose');
-    expect(compose).toHaveTextContent('Ask your own question');
+    expect(
+      screen.getByRole('region', { name: 'Want something else investigated?' })
+    ).toContainElement(screen.getByTestId('nightshiftOnboardingCompose'));
     const investigate = screen.getByTestId('nightshiftOnboardingInvestigateButton');
 
     fireEvent.change(screen.getByTestId('nightshiftOnboardingCustomPrompt'), {
@@ -252,12 +214,8 @@ describe('OnboardingFirstInvestigationStep', () => {
     );
     expect(screen.queryByTestId('nightshiftOnboardingSuggestions')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftOnboardingCompose')).toHaveTextContent(
-      'Ask your own question'
-    );
+    expect(screen.getByTestId('nightshiftOnboardingCompose')).toBeInTheDocument();
     expect(screen.getByTestId('nightshiftOnboardingInvestigateButton')).toBeEnabled();
-    expect(screen.getByTestId('nightshiftOnboardingConnectSources')).toBeInTheDocument();
-    expect(screen.getByTestId('grid-isAdditionalType')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('nightshiftOnboardingRetryButton'));
     expect(mockRetry).toHaveBeenCalled();
