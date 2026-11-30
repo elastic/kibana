@@ -6,6 +6,7 @@
  */
 
 import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
+import { isAddedDataQuery } from '@kbn/custom-content-common';
 import type { PanelContent } from '../resolve_panel';
 import {
   buildConfigPanelContent,
@@ -123,7 +124,8 @@ const toEditResolutionRequest = (
     const existingCount = getStoredQueries(existingPanel).length;
     const changesWhatIsShown = dataQueries?.some(
       (dataQuery, position) =>
-        !dataQuery.remove && (Boolean(dataQuery.description?.trim()) || position >= existingCount)
+        Boolean(dataQuery.description?.trim()) ||
+        isAddedDataQuery(dataQuery, position, existingCount)
     );
     if (query === undefined && changesWhatIsShown) {
       return {

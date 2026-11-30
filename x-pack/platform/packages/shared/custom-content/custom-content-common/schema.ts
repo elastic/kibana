@@ -113,6 +113,13 @@ export interface CustomContentQueryChanges {
 /** One of a panel's queries, as an agent asks for it. */
 export type CustomContentDataQuery = CustomContentDataQueries[number];
 
+/** Whether a data query adds a query to a panel that has `queryCount` of them; a removal never does. */
+export const isAddedDataQuery = (
+  dataQuery: CustomContentDataQuery,
+  position: number,
+  queryCount: number
+): boolean => !dataQuery.remove && position >= queryCount;
+
 /**
  * Rejects the single-query fields that `dataQueries` and `removeAllQueries` replaced. The tool
  * schemas drop unknown keys, so without this a model that still sends one would see its call

@@ -15,6 +15,7 @@ import {
   CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
   CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID,
   customContentPanelUpdateSchema,
+  isAddedDataQuery,
 } from '@kbn/custom-content-common';
 import {
   CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
@@ -108,8 +109,8 @@ On success this returns \`attachment_id\` and \`version\`. You MUST render the u
       // The template only learns how to use a new `queries[n]` from the prompt, as on the dashboard tool.
       if (
         prompt === undefined &&
-        dataQueries?.some(
-          (dataQuery, position) => !dataQuery.remove && position >= existingQueries.length
+        dataQueries?.some((dataQuery, position) =>
+          isAddedDataQuery(dataQuery, position, existingQueries.length)
         )
       ) {
         throw new Error(

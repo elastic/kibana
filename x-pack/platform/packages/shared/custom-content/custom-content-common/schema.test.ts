@@ -16,6 +16,7 @@ import {
   customContentStateSchema,
   customContentPanelUpdateSchema,
   customContentDataQueriesSchema,
+  isAddedDataQuery,
 } from './schema';
 
 describe('customContentStateSchema', () => {
@@ -189,6 +190,14 @@ describe('customContentDataQueriesSchema', () => {
     expect(customContentDataQueriesSchema.safeParse([{ index: 'a'.repeat(257) }]).success).toBe(
       false
     );
+  });
+});
+
+describe('isAddedDataQuery', () => {
+  it('counts an entry past the current queries as added, and a removal never', () => {
+    expect(isAddedDataQuery({ esql: 'FROM x' }, 2, 2)).toBe(true);
+    expect(isAddedDataQuery({}, 1, 2)).toBe(false);
+    expect(isAddedDataQuery({ remove: true }, 2, 2)).toBe(false);
   });
 });
 
