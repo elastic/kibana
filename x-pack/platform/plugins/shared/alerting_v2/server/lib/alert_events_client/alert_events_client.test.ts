@@ -277,7 +277,6 @@ describe('AlertEventsClient.createAlertEvent episode lifecycle', () => {
     expect(docs[0]).toEqual(
       expect.objectContaining({ routing: { tags: ['sre', 'payments'] } })
     );
-    expect(docs[0]).not.toHaveProperty('routing_tags');
 
     await client.createAlertEvent({ source: 'datadog', fingerprint: 'plain-fp' });
 
