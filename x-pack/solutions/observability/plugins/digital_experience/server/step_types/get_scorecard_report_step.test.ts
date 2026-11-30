@@ -1,0 +1,202 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
+import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
+import { ExecutionError } from '@kbn/workflows/server';
+import type { ScorecardReport } from '../../common/types/scorecard';
+import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
+import { getScorecardReport } from '../lib/report/get_scorecard_report';
+import { getScorecardReportStepDefinition } from './get_scorecard_report_step';
+
+jest.mock('../lib/create_digital_experience_traced_es_client');
+jest.mock('../lib/report/get_scorecard_report');
+
+const createTracedEsClientMock = jest.mocked(createDigitalExperienceTracedEsClient);
+const getScorecardReportMock = jest.mocked(getScorecardReport);
+
+const REPORT: ScorecardReport = {
+  serviceName: 'shop',
+  environments: [],
+  period: { start: Date.UTC(2026, 10, 17), end: Date.UTC(2026, 10, 20) },
+  previousPeriod: { start: Date.UTC(2026, 10, 14), end: Date.UTC(2026, 10, 17) },
+  baselinePeriod: { start: Date.UTC(2026, 10, 5), end: Date.UTC(2026, 10, 17) },
+  coreWebVitals: {
+    current: { status: 'notAssessed', failing: [] },
+    previous: { status: 'notAssessed', failing: [] },
+  },
+  generatedAt: 3,
+  sections: [],
+};
+
+const scopedEsClient = { search: jest.fn() };
+const tracedEsClient = { search: jest.fn() };
+const request = {};
+const checkPrivileges = jest.fn();
+const authz = {
+  mode: { useRbacForRequest: jest.fn() },
+  actions: { api: { get: (name: string) => `api:${name}` } },
+  checkPrivilegesDynamicallyWithRequest: jest.fn(() => checkPrivileges),
+};
+// Mid-day UTC so snapping to full days ending yesterday differs from rolling now.
+const NOW = Date.UTC(2026, 10, 20, 15, 30);
+
+const run = async (
+  input: {
+    service_name: string;
+    environment?: string;
+    lookback_days?: number;
+    time_zone?: string;
+  } = {
+    service_name: 'shop',
+    lookback_days: 7,
+  }
+) => {
+  const abortSignal = new AbortController().signal;
+  const coreLogger = loggingSystemMock.createLogger();
+  const definition = getScorecardReportStepDefinition(
+    coreLogger,
+    async () => authz as unknown as AuthorizationServiceSetup
+  );
+  const result = await definition.handler({
+    input,
+    contextManager: { getScopedEsClient: () => scopedEsClient, getFakeRequest: () => request },
+    abortSignal,
+    logger: loggingSystemMock.createLogger(),
+  } as unknown as Parameters<typeof definition.handler>[0]);
+  return { result, abortSignal, coreLogger };
+};
+
+describe('digital-experience.getScorecardReport', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers().setSystemTime(NOW);
+    createTracedEsClientMock.mockReturnValue(
+      tracedEsClient as unknown as ReturnType<typeof createDigitalExperienceTracedEsClient>
+    );
+    getScorecardReportMock.mockResolvedValue(REPORT);
+    authz.mode.useRbacForRequest.mockReturnValue(true);
+    checkPrivileges.mockResolvedValue({ hasAllRequested: true });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('reports on full days ending yesterday, as the workflow’s user', async () => {
+    const { result, abortSignal, coreLogger } = await run({
+      service_name: 'shop',
+      environment: 'production',
+      lookback_days: 3,
+    });
+
+    expect(createTracedEsClientMock).toHaveBeenCalledWith({
+      client: scopedEsClient,
+      logger: coreLogger,
+      abortSignal,
+    });
+    expect(getScorecardReportMock).toHaveBeenCalledWith({
+      esClient: tracedEsClient,
+      serviceName: 'shop',
+      environment: 'production',
+      start: Date.UTC(2026, 10, 17, 0, 0),
+      end: Date.UTC(2026, 10, 20, 0, 0),
+    });
+    expect(result).toEqual({
+      output: { report: REPORT, summary: expect.stringContaining('scorecard: shop') },
+    });
+  });
+
+  it('snaps day boundaries in the requested time zone', async () => {
+    // 2026-11-20 02:30 UTC is still 2026-11-19 21:30 in America/New_York (UTC-5).
+    jest.setSystemTime(Date.UTC(2026, 10, 20, 2, 30));
+
+    await run({
+      service_name: 'shop',
+      lookback_days: 7,
+      time_zone: 'America/New_York',
+    });
+
+    expect(getScorecardReportMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        start: Date.UTC(2026, 10, 12, 5, 0),
+        end: Date.UTC(2026, 10, 19, 5, 0),
+      })
+    );
+  });
+
+  it('treats ENVIRONMENT_ALL as all environments', async () => {
+    await run({ service_name: 'shop', environment: ENVIRONMENT_ALL_VALUE });
+
+    expect(getScorecardReportMock).toHaveBeenCalledWith(
+      expect.objectContaining({ environment: undefined })
+    );
+  });
+
+  it('fails with the message of a search error', async () => {
+    getScorecardReportMock.mockRejectedValue(new Error('no such index'));
+
+    const { result } = await run();
+
+    expect(result).toEqual({ error: new Error('no such index') });
+  });
+
+  it('uses the default lookback when none is given', async () => {
+    await run({ service_name: 'shop' });
+
+    expect(getScorecardReportMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        start: Date.UTC(2026, 10, 13, 0, 0),
+        end: Date.UTC(2026, 10, 20, 0, 0),
+      })
+    );
+  });
+
+  it('rejects a rendered input out of bounds with ValidationError', async () => {
+    const { result } = await run({ service_name: 'shop', lookback_days: 365 });
+
+    expect(result.error).toBeInstanceOf(ExecutionError);
+    expect((result.error as ExecutionError).type).toBe('ValidationError');
+    expect(getScorecardReportMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown time zone with ValidationError', async () => {
+    const { result } = await run({ service_name: 'shop', time_zone: 'Mars/Olympus_Mons' });
+
+    expect(result.error).toBeInstanceOf(ExecutionError);
+    expect((result.error as ExecutionError).type).toBe('ValidationError');
+    expect(getScorecardReportMock).not.toHaveBeenCalled();
+  });
+
+  it('requires the privileges of the scorecard route', async () => {
+    await run();
+
+    expect(checkPrivileges).toHaveBeenCalledWith({
+      kibana: ['api:read_digital_experience', 'api:apm'],
+    });
+  });
+
+  it('refuses a user without them with PermissionError', async () => {
+    checkPrivileges.mockResolvedValue({ hasAllRequested: false });
+
+    const { result } = await run();
+
+    expect(result.error).toBeInstanceOf(ExecutionError);
+    expect((result.error as ExecutionError).type).toBe('PermissionError');
+    expect(getScorecardReportMock).not.toHaveBeenCalled();
+  });
+
+  it('does not check privileges without RBAC', async () => {
+    authz.mode.useRbacForRequest.mockReturnValue(false);
+
+    await run();
+
+    expect(checkPrivileges).not.toHaveBeenCalled();
+    expect(getScorecardReportMock).toHaveBeenCalled();
+  });
+});
