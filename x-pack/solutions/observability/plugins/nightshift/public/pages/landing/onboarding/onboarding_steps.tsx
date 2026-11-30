@@ -61,14 +61,8 @@ export function OnboardingStepsCard({
 
   return (
     <EuiPanel hasBorder paddingSize="l" data-test-subj="nightshiftOnboardingSteps">
-      <EuiTitle size="xxs">
-        <h2
-          css={css`
-            font-size: 15px;
-            line-height: 20px;
-            font-weight: ${euiTheme.font.weight.bold};
-          `}
-        >
+      <EuiTitle size="xs">
+        <h2>
           {i18n.translate('xpack.nightshift.onboarding.getStartedTitle', {
             defaultMessage: 'Get started',
           })}
@@ -116,16 +110,20 @@ export function OnboardingStepsCard({
                     height: ${indicatorSize};
                     justify-content: center;
                     width: ${indicatorSize};
-                    background: ${isComplete
-                      ? euiTheme.colors.backgroundLightSuccess
-                      : isCurrent
-                      ? euiTheme.colors.backgroundLightPrimary
-                      : euiTheme.colors.backgroundBaseSubdued};
-                    color: ${isComplete
-                      ? euiTheme.colors.textSuccess
-                      : isCurrent
-                      ? euiTheme.colors.textPrimary
-                      : euiTheme.colors.textSubdued};
+                    background: ${
+                      isComplete
+                        ? euiTheme.colors.backgroundLightSuccess
+                        : isCurrent
+                          ? euiTheme.colors.backgroundLightPrimary
+                          : euiTheme.colors.backgroundBaseDisabled
+                    };
+                    color: ${
+                      isComplete
+                        ? euiTheme.colors.textSuccess
+                        : isCurrent
+                          ? euiTheme.colors.textPrimary
+                          : euiTheme.colors.textSubdued
+                    };
                   `}
                 >
                   {isComplete ? <EuiIcon type="check" size="m" aria-hidden={true} /> : index + 1}
@@ -137,7 +135,7 @@ export function OnboardingStepsCard({
                       flex-grow: 1;
                       min-height: ${euiTheme.size.m};
                       width: ${euiTheme.border.width.thin};
-                      background: ${euiTheme.colors.borderBaseSubdued};
+                      background: ${euiTheme.colors.borderBasePlain};
                     `}
                   />
                 )}
@@ -156,9 +154,9 @@ export function OnboardingStepsCard({
                   size="s"
                   color={isCurrent || isComplete ? 'default' : 'subdued'}
                   css={css`
-                    font-weight: ${isCurrent
-                      ? euiTheme.font.weight.semiBold
-                      : euiTheme.font.weight.regular};
+                    font-weight: ${
+                      isCurrent ? euiTheme.font.weight.semiBold : euiTheme.font.weight.regular
+                    };
                     ${hint ? '' : `line-height: ${indicatorSize};`}
                   `}
                 >
