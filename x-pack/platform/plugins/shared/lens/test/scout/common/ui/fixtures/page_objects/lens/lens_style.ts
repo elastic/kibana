@@ -419,7 +419,9 @@ export class LensStyle {
   }) {
     const placement = this.page.testSubj.locator('lnsXY_annotation_esql');
     await placement.click();
-    await placement.and(this.page.locator('[aria-pressed="true"]')).waitFor({ state: 'visible' });
+    await this.page
+      .locator('[data-test-subj="lnsXY_annotation_esql"][aria-pressed="true"]')
+      .waitFor({ state: 'visible' });
 
     await this.esqlCodeEditor.setCodeEditorValueByTestSubj(
       'lnsXY-annotation-esql-editor',
@@ -434,7 +436,9 @@ export class LensStyle {
     if (opts.endTimeColumn) {
       const timeRange = this.page.testSubj.locator('lnsXY-annotation-esql-timeRange');
       await timeRange.click();
-      await timeRange.and(this.page.locator('[aria-checked="true"]')).waitFor({ state: 'visible' });
+      await this.page
+        .locator('[data-test-subj="lnsXY-annotation-esql-timeRange"][aria-checked="true"]')
+        .waitFor({ state: 'visible' });
       await this.selectEsqlAnnotationColumn(
         'lnsXY-annotation-esql-endTimeColumn',
         opts.endTimeColumn

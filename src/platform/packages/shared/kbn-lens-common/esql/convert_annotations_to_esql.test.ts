@@ -40,7 +40,7 @@ const createIndexPattern = ({
     timeFieldName,
     fields,
     getFieldByName: (name: string) => fields.find((field) => field.name === name),
-  } as IndexPattern);
+  }) as IndexPattern;
 
 const indexPatterns = {
   logs: createIndexPattern({ id: 'logs', title: 'logs-*', timeFieldName: '@timestamp' }),

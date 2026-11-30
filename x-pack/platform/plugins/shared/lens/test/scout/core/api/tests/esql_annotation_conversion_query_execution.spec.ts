@@ -89,13 +89,23 @@ interface ConvertedState {
   layers: Array<{ ignoreGlobalFilters: boolean; annotations: EsqlEventAnnotationConfig[] }>;
 }
 
-const convertAnnotation = (annotation: QueryPointEventAnnotationConfig) => {
-  const conversion = convertLayer({ annotation, ignoreGlobalFilters: true });
+// Throws instead of returning the failure reason, so tests do not need conditionals
+const convertLayerOrThrow = ({
+  annotation,
+  ignoreGlobalFilters,
+}: {
+  annotation: QueryPointEventAnnotationConfig;
+  ignoreGlobalFilters: boolean;
+}) => {
+  const conversion = convertLayer({ annotation, ignoreGlobalFilters });
   if (!conversion.ok) {
-    throw new Error(`Expected the annotation to be convertible, got: ${conversion.reason}`);
+    throw new Error(`Expected the layer to be convertible, got: ${conversion.reason}`);
   }
-  return (conversion.state as ConvertedState).layers[0].annotations[0];
+  return (conversion.state as ConvertedState).layers[0];
 };
+
+const convertAnnotation = (annotation: QueryPointEventAnnotationConfig) =>
+  convertLayerOrThrow({ annotation, ignoreGlobalFilters: true }).annotations[0];
 
 apiTest.describe(
   'Lens query annotation → ES|QL annotation query execution',
@@ -137,7 +147,7 @@ apiTest.describe(
     apiTest(
       'converts a layer that applies global filters, keeps the setting, and the converted query honors a global filter',
       async ({ apiClient }) => {
-        const conversion = convertLayer({
+        const layer = convertLayerOrThrow({
           annotation: toQueryAnnotation({
             filter: { query: 'machine.os.raw : "osx"', language: 'kuery' },
             textVisibility: true,
@@ -145,10 +155,6 @@ apiTest.describe(
           }),
           ignoreGlobalFilters: false,
         });
-        if (!conversion.ok) {
-          throw new Error(`Expected the layer to be convertible, got: ${conversion.reason}`);
-        }
-        const [layer] = (conversion.state as ConvertedState).layers;
         // ES|QL annotations apply global filters too, so the setting carries over unchanged
         expect(layer.ignoreGlobalFilters).toBe(false);
 
