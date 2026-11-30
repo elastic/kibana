@@ -167,7 +167,23 @@ const sourceSchema = z
   .refine(({ latest, captured }) => latest === undefined || captured === undefined, {
     message: 'A captured source has no "latest": it is never fetched, so it is captured again',
     path: ['latest'],
-  });
+  })
+  // A source moved to a URL the pattern can't read the version of would fail this check.
+  .refine(
+    ({ latest, url }) => {
+      const pattern = latest?.next === undefined ? undefined : patternOf(latest.pattern);
+      const version = pattern?.exec(url)?.[1];
+      return (
+        latest?.next === undefined ||
+        version === undefined ||
+        pattern?.exec(latest.next.replaceAll('{version}', version))?.[1] === version
+      );
+    },
+    {
+      message: '"latest.next" needs to give a URL that its pattern finds the version in',
+      path: ['latest', 'next'],
+    }
+  );
 
 const located = { in: z.enum(['query', 'body', 'header']).optional() };
 const size = { sizeParam: z.string().min(1).optional() };

@@ -124,10 +124,18 @@ if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
     if node scripts/connector_vendor_api --connector "$connector" --refresh ${move_args[@]+"${move_args[@]}"}; then
       git add -- "$SPECS_DIR"
     else
-      echo "Refreshing $connector failed, leaving it out of the PR"
       git checkout -- "$SPECS_DIR"
       git clean -fdq -- "$SPECS_DIR"
       exit_code=1
+      # A connector that failed to move to a newer version still refreshes the version it has
+      if [[ ${#move_args[@]} -gt 0 ]] && node scripts/connector_vendor_api --connector "$connector" --refresh; then
+        echo "Moving $connector to the newer version failed; the PR refreshes its current version, though its description lists the move"
+        git add -- "$SPECS_DIR"
+      else
+        echo "Refreshing $connector failed, leaving it out of the PR"
+        git checkout -- "$SPECS_DIR"
+        git clean -fdq -- "$SPECS_DIR"
+      fi
     fi
   done
 

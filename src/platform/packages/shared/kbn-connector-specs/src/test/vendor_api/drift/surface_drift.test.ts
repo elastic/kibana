@@ -342,6 +342,99 @@ describe('surfaceDrift', () => {
       expect(issues[0].body).toContain('<!-- connector-validation-newer-version:main -->');
     });
 
+    it('describes the move in the refresh PR from the newer version when nothing else refreshes', async () => {
+      const { tracker } = createTracker();
+      const quiet = withNewer(
+        {
+          validates: true,
+          sentByConnector: false,
+          drift: {
+            ...refreshable,
+            sources: {
+              main: {
+                status: 'changed',
+                url: NEWER_URL,
+                changes: [
+                  {
+                    kind: 'non-breaking',
+                    id: 'response-optional-property-added',
+                    text: 'added `color`',
+                  },
+                ],
+              },
+            },
+          },
+        },
+        {
+          ...healthy,
+          connector: '.other',
+          outcome: 'none',
+          sources: { main: { status: 'unchanged' } },
+        }
+      );
+
+      const { refresh, refreshPrBody } = await surface([quiet], tracker);
+
+      expect(refresh).toEqual(['.other']);
+      expect(refreshPrBody).toContain('+ color');
+      expect(refreshPrBody).toContain('- `.other`: `main` `v1` → `v2`');
+    });
+
+    it('describes the refresh in the refresh PR when the connector refreshes as well as moves', async () => {
+      const { tracker } = createTracker();
+
+      const { refreshPrBody } = await surface([passing], tracker);
+
+      expect(refreshPrBody).toContain('+ title');
+      expect(refreshPrBody).toContain('- `.other`: `main` `v1` → `v2`');
+    });
+
+    it('updates its issue when a newer version it failed against passes but is sent', async () => {
+      const { tracker, issues, comments } = createTracker();
+      await surface([failing], tracker);
+      const sent: ConnectorDrift = {
+        ...passing,
+        newer: {
+          sources: { main: { ...NEWER, url: NEWER_URL, sentByConnector: true } },
+          validates: true,
+          sentByConnector: true,
+          drift: passing.newer?.drift,
+        },
+      };
+
+      const { actions } = await surface([sent], tracker);
+
+      expect(actions[0]).toMatchObject({ action: 'updated' });
+      expect(issues[0].title).toBe(
+        '[Connectors][Validation] `.other`: 1 newer vendor version to move to'
+      );
+      expect(comments).toHaveLength(1);
+    });
+
+    it('closes its issue once the source has moved, and no newer version is left', async () => {
+      const { tracker, issues, comments } = createTracker();
+      await surface(
+        [
+          {
+            ...passing,
+            newer: {
+              sources: { main: { ...NEWER, url: NEWER_URL, sentByConnector: true } },
+              validates: true,
+              sentByConnector: true,
+              drift: passing.newer?.drift,
+            },
+          },
+        ],
+        tracker
+      );
+
+      const { actions } = await surface([refreshable], tracker);
+
+      expect(actions[0]).toMatchObject({ action: 'closed' });
+      expect(issues[0].state).toBe('closed');
+      expect(comments[0][1]).toContain('refresh PR picks up');
+    });
+
     it('leaves a newer version alone when the latest specs need an issue', async () => {
       const { tracker } = createTracker();
 

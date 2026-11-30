@@ -484,6 +484,8 @@ interface LatestComparison {
   readonly result?: UpdateVendorApiResult;
   /** The problems of such a failure, which has no result to take them from. */
   readonly failure?: readonly DriftProblem[];
+  /** With `keep`, the copy with the regenerated artifacts, which the caller removes. */
+  readonly copy?: string;
 }
 
 /**
@@ -509,22 +511,26 @@ const problemsOfFailure = (error: unknown): DriftProblem[] => {
 };
 
 // Regenerates the artifacts from the latest specs in a temporary copy of the folder, and
-// compares them with the committed ones. With `moved`, the copy's manifest points its sources
-// elsewhere first, such as at the newer versions their vendors name.
+// compares them with the ones in `directory`. With `moved`, the copy's manifest points its sources
+// elsewhere first, such as at the newer versions their vendors name. With `keep`, the copy stays
+// for the caller, to compare something else against.
 const compareWithLatest = async ({
   connector,
   directory,
   manifest,
   moved,
+  keep = false,
   fetchText,
   now,
   diff,
 }: Pick<DetectDriftOptions, 'connector' | 'directory' | 'fetchText' | 'now'> & {
   readonly manifest: VendorApiManifest;
   readonly moved?: VendorApiManifest;
+  readonly keep?: boolean;
   readonly diff: DiffSpecs;
 }): Promise<LatestComparison> => {
   const copy = await fs.mkdtemp(path.join(os.tmpdir(), 'connector-drift-'));
+  let kept = false;
   try {
     await fs.cp(directory, copy, { recursive: true });
     if (moved) {
@@ -596,6 +602,7 @@ const compareWithLatest = async ({
         };
       }
     }
+    kept = keep;
     return {
       sources,
       operationsChanged:
@@ -604,9 +611,12 @@ const compareWithLatest = async ({
       overlayFindings,
       result,
       ...(failure ? { failure } : {}),
+      ...(keep ? { copy } : {}),
     };
   } finally {
-    await fs.rm(copy, { recursive: true, force: true });
+    if (!kept) {
+      await fs.rm(copy, { recursive: true, force: true });
+    }
   }
 };
 
@@ -698,10 +708,6 @@ export const detectDrift = async ({
     }
   }
 
-  const latest = Object.values(sources).some(({ status }) => status === 'unreachable')
-    ? undefined
-    : await compareWithLatest({ connector, directory, manifest, fetchText: fetchOnce, now, diff });
-
   // A page that fails to name a version is a problem with the page, which a warning reports; it
   // is not news about the vendor's API, so it doesn't open an issue.
   const newerVersions: Record<string, NewerVersion> = {};
@@ -726,6 +732,19 @@ export const detectDrift = async ({
       newerVersionErrors[name] = errorMessage(error);
     }
   }
+
+  // With a newer version to check, the regenerated artifacts stay as what it is compared with.
+  const latest = Object.values(sources).some(({ status }) => status === 'unreachable')
+    ? undefined
+    : await compareWithLatest({
+        connector,
+        directory,
+        manifest,
+        keep: Object.keys(newerVersions).length > 0,
+        fetchText: fetchOnce,
+        now,
+        diff,
+      });
   // When another source didn't load there is no comparison, so the sources that did load are
   // reported as not compared rather than left out.
   const compared: Record<string, SourceDrift> = latest?.sources ?? sources;
@@ -793,8 +812,10 @@ export const detectDrift = async ({
     return { ...drift, outcome: outcomeOf(drift) };
   };
 
-  // The connector against the newer versions, as if its sources had moved to them.
-  const checkNewer = async (): Promise<NewerVersionCheck> => {
+  // The connector against the newer versions, as if its sources had moved to them, compared with
+  // the artifacts regenerated from the latest specs in `baseline`: what moving changes on top of
+  // the refresh, which stays the same from week to week while neither version changes.
+  const checkNewer = async (baseline: string, skipped?: string): Promise<NewerVersionCheck> => {
     const moves: Record<string, NewerSource> = {};
     for (const [name, version] of Object.entries(newerVersions)) {
       const { url, latest: where } = manifest.sources[name];
@@ -807,6 +828,9 @@ export const detectDrift = async ({
       }
     }
     const sentByConnector = Object.values(moves).some((move) => move.sentByConnector === true);
+    if (skipped !== undefined) {
+      return { sources: moves, validates: false, sentByConnector, error: skipped };
+    }
     const moved: VendorApiManifest = {
       ...manifest,
       sources: {
@@ -830,34 +854,58 @@ export const detectDrift = async ({
         };
       }
     }
-    const comparison = await compareWithLatest({
-      connector,
-      directory,
-      manifest,
-      moved,
-      fetchText: fetchOnce,
-      now,
-      diff,
-    });
-    const drift = driftOf(
-      comparison,
-      Object.fromEntries(
-        Object.entries(moved.sources).map(([name, { url, pinned }]) => [
-          name,
-          {
-            ...(comparison.sources[name] ?? { status: 'not-compared', url }),
-            ...(pinned ? { pinned } : {}),
-          },
-        ])
-      )
-    );
-    return { sources: moves, validates: drift.outcome !== 'issue', sentByConnector, drift };
+    // Whatever goes wrong here is about the newer versions, not the connector's latest specs.
+    try {
+      const baselineText = await readOptional(path.join(baseline, MANIFEST));
+      const comparison = await compareWithLatest({
+        connector,
+        directory: baseline,
+        manifest: baselineText ? parseManifest(baselineText) : manifest,
+        moved,
+        fetchText: fetchOnce,
+        now,
+        diff,
+      });
+      const drift = driftOf(
+        comparison,
+        Object.fromEntries(
+          Object.entries(moved.sources).map(([name, { url, pinned }]) => [
+            name,
+            {
+              ...(comparison.sources[name] ?? { status: 'not-compared', url }),
+              ...(pinned ? { pinned } : {}),
+            },
+          ])
+        )
+      );
+      return { sources: moves, validates: drift.outcome !== 'issue', sentByConnector, drift };
+    } catch (error) {
+      log.warning(
+        `${connector.metadata.id}: couldn't check the newer versions: ${errorMessage(error)}`
+      );
+      return { sources: moves, validates: false, sentByConnector, error: errorMessage(error) };
+    }
   };
 
+  const current = driftOf(latest, checked);
   // Only once the latest specs compared: with a source unreachable, the connector has an issue
-  // anyway, and nothing would move.
-  const newer = latest && Object.keys(newerVersions).length > 0 ? await checkNewer() : undefined;
-  return { ...driftOf(latest, checked), ...(newer ? { newer } : {}) };
+  // anyway. When they need an issue, nothing moves either, so the newer versions only get URLs.
+  try {
+    if (!latest?.copy) {
+      return current;
+    }
+    const newer = await checkNewer(
+      latest.copy,
+      current.outcome === 'issue'
+        ? 'Not checked, as the latest specs need an issue first.'
+        : undefined
+    );
+    return { ...current, newer };
+  } finally {
+    if (latest?.copy) {
+      await fs.rm(latest.copy, { recursive: true, force: true });
+    }
+  }
 };
 
 const mergeFieldUse = (

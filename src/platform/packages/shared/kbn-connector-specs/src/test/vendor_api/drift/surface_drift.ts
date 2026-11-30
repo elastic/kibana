@@ -155,8 +155,9 @@ export const surfaceDrift = async ({
           Object.entries(newer.sources).map(([source, { url }]) => [source, url])
         );
         adoptedVersions[connector] = newer.sources;
-        // The refresh moves to the newer versions, so its PR describes the changes to them.
-        refreshed.push(newer.drift);
+        // The newer versions are compared with the latest specs, which are the committed ones
+        // unless the connector refreshes; then its PR describes that refresh, and lists the moves.
+        refreshed.push(outcome === 'refresh' ? entry : newer.drift);
       } else if (outcome === 'refresh') {
         refreshed.push(entry);
       }

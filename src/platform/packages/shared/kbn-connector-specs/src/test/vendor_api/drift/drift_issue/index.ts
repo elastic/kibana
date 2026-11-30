@@ -231,11 +231,13 @@ const newerWhatToDo = (
   const id = drift.connector.replace(/^\./, '');
   const newer = newerVersionsOf(drift);
   const sent = drift.newer?.sentByConnector === true;
-  const sentStep = `Set the API version the connector sends to the new one (${listed(
-    newer.map(
-      ({ source, current, latest }) => `${code(source)}: ${code(current)} → ${code(latest)}`
-    )
-  )}), such as Azure's \`api-version\` or GitHub's \`X-GitHub-Api-Version\`.`;
+  // Every source the connector sends, and only those: each is a change someone has to make. The
+  // version it sends can differ from the spec's (Azure Blob's), so only the new one is named.
+  const sentSources = newer.filter(({ sentByConnector }) => sentByConnector);
+  const sentStep = `Set the API version the connector sends to the new one, such as Azure's \`api-version\` or \`x-ms-version\` or GitHub's \`X-GitHub-Api-Version\`: ${listed(
+    sentSources.map(({ source, latest }) => `${code(source)} to ${code(latest)}`),
+    sentSources.length
+  )}.`;
   const steps = passes
     ? [
         sentStep,
@@ -279,20 +281,24 @@ export const renderNewerVersionIssue = (
   { owners, buildUrl }: RenderDriftIssueOptions
 ): { title: string; body: string } => {
   const newer = newerVersionsOf(drift);
-  const named = listed(newer.map(({ source }) => code(source)));
+  const named = listed(
+    newer.map(({ source }) => code(source)),
+    newer.length
+  );
   const against = drift.newer?.drift;
   const found = against && conclusionsOf(against);
   const passes = drift.newer?.validates === true;
-  const stillCalls = `The connector still calls the version ${
-    newer.length === 1 ? 'its URL names' : 'its URLs name'
-  }, whose snapshot the refresh PR keeps up to date.`;
+  const [it, its, them] =
+    newer.length === 1 ? ['it', 'its URL names', 'it'] : ['them', 'their URLs name', 'them'];
+  const stillCalls = `The connector still calls the version ${its}, whose snapshot the weekly check keeps up to date.`;
   const lead = passes
-    ? `**Every action of \`${drift.connector}\` passes against the newer version of ${named} its vendor published, but the connector sends the version itself,** so moving to it changes what it calls and needs its owners. ${stillCalls}`
-    : `**The vendor has published a newer version of ${named}, and \`${drift.connector}\` doesn't pass against it yet.** ${stillCalls}`;
+    ? `**Every action of \`${drift.connector}\` passes against the newer version of ${named} its vendor published, but the connector sends the version itself,** so moving to ${them} changes what it calls and needs its owners. ${stillCalls}`
+    : `**The vendor has published a newer version of ${named}, and \`${drift.connector}\` doesn't pass against ${it} yet.** ${stillCalls}`;
   const detail = passes
     ? []
     : (against && found
-        ? summaryOf(against, found).summary
+        ? // The drift's summary speaks of the latest spec, which here is the newer version.
+          summaryOf(against, found).summary.replaceAll('the latest spec', 'the newer version')
         : `The newer version couldn't be checked: ${drift.newer?.error ?? 'unknown error'}`
       )
         .split('\n')

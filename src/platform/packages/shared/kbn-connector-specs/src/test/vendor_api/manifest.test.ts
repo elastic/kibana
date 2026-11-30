@@ -285,6 +285,8 @@ describe('MCP sources', () => {
     expect(parseManifest(withSource({ ...openapi, latest })).sources.mcp.latest).toEqual(latest);
     for (const wrong of [
       { next: 'https://vendor.example.com/v2/openapi.json' },
+      // The pattern finds no version in the URL this gives.
+      { next: 'https://vendor.example.com/releases/{version}.json' },
       { sentByConnector: false },
     ]) {
       expect(() =>

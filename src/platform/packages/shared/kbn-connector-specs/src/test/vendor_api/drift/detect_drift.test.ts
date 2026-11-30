@@ -716,6 +716,47 @@ components:
         expect(outcome).toBe('none');
       });
 
+      it('compares it with the latest spec, so a refresh is not a change of the newer version', async () => {
+        const withColor = specYaml({
+          itemProperties: '{ name: { type: string }, color: { type: string } }',
+        });
+        documents[VERSIONED_URL] = withColor;
+        documents[NEWER_URL] = withColor;
+
+        const { sources, outcome, newer } = await detect();
+
+        expect(sources.main.status).toBe('changed');
+        expect(outcome).toBe('refresh');
+        expect(newer).toMatchObject({
+          validates: true,
+          drift: { sources: { main: { status: 'unchanged' } } },
+        });
+      });
+
+      it('is not checked when the latest specs need an issue already', async () => {
+        documents[VERSIONED_URL] = specYaml({ itemsPath: '/things' });
+        documents[NEWER_URL] = documents[SPEC_URL];
+
+        const { outcome, newer } = await detect();
+
+        expect(outcome).toBe('issue');
+        expect(newer).toMatchObject({
+          validates: false,
+          error: 'Not checked, as the latest specs need an issue first.',
+          sources: { main: { url: NEWER_URL } },
+        });
+        expect(newer?.drift).toBeUndefined();
+      });
+
+      it('is not checked when a latest spec does not load', async () => {
+        delete documents[VERSIONED_URL];
+        documents[NEWER_URL] = documents[SPEC_URL];
+
+        const { newer } = await detect();
+
+        expect(newer).toBeUndefined();
+      });
+
       it('does not validate when it does not load', async () => {
         const { newer } = await detect();
 

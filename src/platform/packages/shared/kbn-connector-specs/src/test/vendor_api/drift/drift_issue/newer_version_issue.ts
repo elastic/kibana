@@ -19,14 +19,24 @@ export interface NewerVersionSource {
   readonly newerUrl?: string;
   readonly current: string;
   readonly latest: string;
+  /** Set when the connector sends the version itself. */
+  readonly sentByConnector?: true;
 }
 
 /** The sources of a drift whose vendor names a newer version. */
 export const newerVersionsOf = ({ sources, newer }: ConnectorDrift): NewerVersionSource[] =>
   Object.entries(sources).flatMap(([source, { url, newerVersion }]) => {
-    const newerUrl = newer?.sources[source]?.url;
+    const moved = newer?.sources[source];
     return newerVersion
-      ? [{ source, ...(url ? { url } : {}), ...(newerUrl ? { newerUrl } : {}), ...newerVersion }]
+      ? [
+          {
+            source,
+            ...(url ? { url } : {}),
+            ...(moved?.url ? { newerUrl: moved.url } : {}),
+            ...(moved?.sentByConnector ? { sentByConnector: true as const } : {}),
+            ...newerVersion,
+          },
+        ]
       : [];
   });
 
