@@ -672,24 +672,35 @@ export function generateEsqlQuery(
       )}`;
 
     if (innerTermsBucket) {
+      // DSL terms break metric ties by the term key in ascending order.
+      const keyTieBreak = (bucketExpr: string): EsqlSortKey => ({
+        expr: quoteEsqlColumnRef(bucketExpr),
+        direction: 'ASC',
+      });
+
       // "Rank by" resolves either to the bucket's own field (alphabetical) or to the
-      // STATS output name of the metric it ranks by.
-      const resolveTermsSortKey = (
+      // STATS output name of the metric it ranks by, followed by the key tie-break.
+      const resolveTermsSortKeys = (
         col: TermsIndexPatternColumn,
         bucketIndex: number
-      ): EsqlSortKey | undefined => {
+      ): EsqlSortKey[] | undefined => {
         const { orderBy, orderDirection } = col.params;
-        let expr: string | undefined;
+        const bucketExpr = resolvedBucketExprs.get(bucketIndex);
+        if (bucketExpr === undefined) {
+          return undefined;
+        }
+        const direction = orderDirection.toUpperCase();
 
         if (orderBy.type === 'alphabetical') {
-          expr = resolvedBucketExprs.get(bucketIndex);
-        } else if (orderBy.type === 'column') {
-          expr = metricOutputNamesByColId.get(orderBy.columnId);
+          return [{ expr: quoteEsqlColumnRef(bucketExpr), direction }];
         }
-
-        return expr
-          ? { expr: quoteEsqlColumnRef(expr), direction: orderDirection.toUpperCase() }
-          : undefined;
+        if (orderBy.type === 'column') {
+          const metricExpr = metricOutputNamesByColId.get(orderBy.columnId);
+          return metricExpr
+            ? [{ expr: quoteEsqlColumnRef(metricExpr), direction }, keyTieBreak(bucketExpr)]
+            : undefined;
+        }
+        return undefined;
       };
 
       const allocateHelperAlias = createHelperAliasAllocator(
@@ -747,11 +758,13 @@ export function generateEsqlQuery(
           : [{ expr: keyAlias, direction }];
 
       const { size, orderBy, orderDirection } = innerTermsBucket.col.params;
-      const innerSortKey = resolveTermsSortKey(innerTermsBucket.col, innerTermsBucket.index);
+      const innerSortKeys = resolveTermsSortKeys(innerTermsBucket.col, innerTermsBucket.index);
 
-      if (!innerSortKey) {
+      if (!innerSortKeys) {
         return getEsqlQueryFailedResult('terms_rank_metric_not_supported');
       }
+      // The ranking key alone, without the tie-break, for paths that add their own.
+      const [innerRankKey] = innerSortKeys;
 
       const fieldExpr = resolvedBucketExprs.get(innerTermsBucket.index);
       if (fieldExpr === undefined) {
@@ -833,13 +846,15 @@ export function generateEsqlQuery(
             })
           );
         } else {
+          // Alphabetical ranking already sorts by the field, so the tie-break dedupes away.
+          const seriesSortKeys = [seriesSortKey, keyTieBreak(fieldExpr)];
           queryParts.push(
             buildOuterTopNFilter({
               source,
               timeFilter,
               groupExpr: fieldExpr,
               scoreFragment,
-              sortClause: formatSortKeys([seriesSortKey]),
+              sortClause: formatSortKeys(seriesSortKeys),
               size,
             })
           );
@@ -853,7 +868,7 @@ export function generateEsqlQuery(
             queryParts.push(statsClause);
           }
 
-          queryParts.push(`SORT ${formatSortKeys([seriesSortKey, ...trailingSortKeys])}`);
+          queryParts.push(`SORT ${formatSortKeys([...seriesSortKeys, ...trailingSortKeys])}`);
 
           if (rankAlias) {
             queryParts.push(`DROP ${rankAlias}`);
@@ -886,7 +901,7 @@ export function generateEsqlQuery(
             orderDirection: outerDirection,
             size: outerSize,
           } = col.params;
-          let outerSortKey: EsqlSortKey | undefined;
+          let outerBucketSortKeys: EsqlSortKey[] | undefined;
           let scoreFragment: string | undefined;
 
           if (outerOrderBy.type === 'column') {
@@ -894,19 +909,22 @@ export function generateEsqlQuery(
             if (metricExpression) {
               const rankAlias = getOuterRankAlias(col.sourceField);
               scoreFragment = `${rankAlias} = ${metricExpression}`;
-              outerSortKey = { expr: rankAlias, direction: outerDirection.toUpperCase() };
+              outerBucketSortKeys = [
+                { expr: rankAlias, direction: outerDirection.toUpperCase() },
+                keyTieBreak(bucketExpr),
+              ];
               outerRankStats.push(`INLINE STATS ${scoreFragment} BY ${bucketExpr}`);
               outerRankAliases.push(rankAlias);
             }
           } else {
-            outerSortKey = resolveTermsSortKey(col, index);
+            outerBucketSortKeys = resolveTermsSortKeys(col, index);
             scoreFragment = OUTER_TOP_N_GROUPING_ONLY_METRIC;
           }
 
-          if (!outerSortKey || !scoreFragment) {
+          if (!outerBucketSortKeys || !scoreFragment) {
             return getEsqlQueryFailedResult('terms_rank_metric_not_supported');
           }
-          outerSortKeys.push(outerSortKey);
+          outerSortKeys.push(...outerBucketSortKeys);
 
           outerTopNFilters.push(
             buildOuterTopNFilter({
@@ -914,7 +932,7 @@ export function generateEsqlQuery(
               timeFilter,
               groupExpr: bucketExpr,
               scoreFragment,
-              sortClause: formatSortKeys([outerSortKey]),
+              sortClause: formatSortKeys(outerBucketSortKeys),
               size: outerSize,
             })
           );
@@ -963,7 +981,7 @@ export function generateEsqlQuery(
                 getOtherBucketRankSortKeys(
                   keyAlias,
                   orderDirectionUpper,
-                  orderBy.type === 'column' ? innerSortKey : undefined
+                  orderBy.type === 'column' ? innerRankKey : undefined
                 )
               ),
               limit: size + 1,
@@ -1046,7 +1064,7 @@ export function generateEsqlQuery(
               })
             );
             // Inner ranking picks which rows survive LIMIT BY per outer key (incl. Other).
-            queryParts.push(`SORT ${formatSortKeys([innerSortKey])}`);
+            queryParts.push(`SORT ${formatSortKeys(innerSortKeys)}`);
             queryParts.push(`LIMIT ${size} BY ${keyAlias}`);
             queryParts.push(
               ...buildOtherBucketOutputParts({
@@ -1055,7 +1073,7 @@ export function generateEsqlQuery(
                 flagAlias,
                 sortClause: formatSortKeys([
                   ...getOtherBucketRankSortKeys(keyAlias, orderDirectionUpper, metricSortKey),
-                  innerSortKey,
+                  ...innerSortKeys,
                 ]),
                 dropAliases: rankAlias ? [rankAlias] : [],
               })
@@ -1078,7 +1096,7 @@ export function generateEsqlQuery(
             }
 
             // This SORT decides which rows survive LIMIT BY, so it carries the inner ranking only.
-            queryParts.push(`SORT ${formatSortKeys([innerSortKey])}`);
+            queryParts.push(`SORT ${formatSortKeys(innerSortKeys)}`);
 
             if (outerBuckets.length === 0) {
               queryParts.push(`LIMIT ${size}`);
@@ -1091,7 +1109,7 @@ export function generateEsqlQuery(
               );
               // The ranking above is consumed by LIMIT BY, so outer dimensions are ordered
               // afterwards; the inner key trails it to keep each group internally ranked.
-              queryParts.push(`SORT ${formatSortKeys([...outerSortKeys, innerSortKey])}`);
+              queryParts.push(`SORT ${formatSortKeys([...outerSortKeys, ...innerSortKeys])}`);
 
               // No Lens column reads the rank columns, so the result keeps the chart's columns only.
               if (outerRankAliases.length > 0) {
