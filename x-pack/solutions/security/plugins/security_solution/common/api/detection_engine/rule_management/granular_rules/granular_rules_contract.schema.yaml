@@ -12,6 +12,7 @@ components:
         Search mode for free-text search combined with `filter`.
       enum:
         - legacy
+        - semantic
       default: legacy
 
     GranularRulesSearch:

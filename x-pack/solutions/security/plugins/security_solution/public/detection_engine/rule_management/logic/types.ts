@@ -104,6 +104,7 @@ export const SortingOptions = lazySchema(() =>
 );
 
 export interface FilterOptions {
+  aiSearch?: boolean;
   filter: string;
   showCustomRules: boolean;
   showElasticRules: boolean;

@@ -178,6 +178,11 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
 
     if (workflowsExtensions) {
       registerWorkflowSteps(workflowsExtensions);
+      workflowsExtensions.registerStepDefinition(() =>
+        import('./workflows/step_types/rule_search').then(
+          ({ installedRuleSearchStep }) => installedRuleSearchStep
+        )
+      );
       registerEndpointWorkflowSteps(workflowsExtensions, {
         experimentalFeatures: this.experimentalFeatures,
       });

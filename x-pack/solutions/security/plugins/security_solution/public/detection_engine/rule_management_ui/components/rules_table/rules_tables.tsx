@@ -386,6 +386,7 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
           <RulesTableWarnings warnings={warnings} />
           <RulesTableUtilityBar
             canBulkEdit={canReadRules}
+            canSelectAll={!filterOptions.aiSearch}
             onGetBulkItemsPopoverContent={getBulkItemsPopoverContent}
             onToggleSelectAll={toggleSelectAll}
             isBulkActionInProgress={isBulkActionsDryRunLoading || loadingRulesAction != null}
@@ -398,13 +399,17 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
             onChange={tableOnChangeCallback}
             pagination={paginationMemo}
             selection={isTableSelectable ? euiBasicTableSelectionProps : undefined}
-            sorting={{
-              sort: {
-                // EuiBasicTable has incorrect `sort.field` types which accept only `keyof Item` and reject fields in dot notation
-                field: sortingOptions.field as keyof Rule,
-                direction: sortingOptions.order,
-              },
-            }}
+            sorting={
+              filterOptions.aiSearch && filterOptions.filter?.trim()
+                ? undefined
+                : {
+                    sort: {
+                      // EuiBasicTable has incorrect `sort.field` types which accept only `keyof Item` and reject fields in dot notation
+                      field: sortingOptions.field as keyof Rule,
+                      direction: sortingOptions.order,
+                    },
+                  }
+            }
             {...tableProps}
             tableLayout="auto"
             scrollableInline

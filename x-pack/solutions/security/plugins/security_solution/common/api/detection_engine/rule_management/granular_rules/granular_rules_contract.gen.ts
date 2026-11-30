@@ -20,7 +20,9 @@ import { z, lazySchema } from '@kbn/zod/v4';
   * Search mode for free-text search combined with `filter`.
 
   */
-export const GranularRulesSearchMode = lazySchema(() => z.literal('legacy').default('legacy'));
+export const GranularRulesSearchMode = lazySchema(() =>
+  z.enum(['legacy', 'semantic']).default('legacy')
+);
 export type GranularRulesSearchMode = z.infer<typeof GranularRulesSearchMode>;
 
 /**

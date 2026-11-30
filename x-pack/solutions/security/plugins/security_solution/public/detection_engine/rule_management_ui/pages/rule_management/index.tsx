@@ -62,9 +62,12 @@ const RulesPageContent = () => {
   const { canEditGapAutoFill } = useGapAutoFillSchedulerContext();
   const gapReasonDetectionEnabled = useIsExperimentalFeatureEnabled('gapReasonDetectionEnabled');
   const canSaveAdvancedSettings = application.capabilities.advancedSettings?.save === true;
+  const canConfigureAiSearch = canReadRules && canEditRulesManagementSettings;
   const canAccessRuleSettings =
     canEditRulesManagementSettings &&
-    (canEditGapAutoFill || (gapReasonDetectionEnabled && canSaveAdvancedSettings));
+    (canConfigureAiSearch ||
+      canEditGapAutoFill ||
+      (gapReasonDetectionEnabled && canSaveAdvancedSettings));
 
   const aiRuleCreationEnabled = useIsExperimentalFeatureEnabled('aiRuleCreationEnabled');
   const { isAgentBuilderEnabled } = useAgentBuilderAvailability();
@@ -112,7 +115,11 @@ const RulesPageContent = () => {
 
         <SecuritySolutionPageWrapper>
           {isRuleSettingsModalOpen && canAccessRuleSettings && (
-            <RuleSettingsModal isOpen={isRuleSettingsModalOpen} onClose={closeRuleSettingsModal} />
+            <RuleSettingsModal
+              isOpen={isRuleSettingsModalOpen}
+              onClose={closeRuleSettingsModal}
+              canConfigureAiSearch={canConfigureAiSearch}
+            />
           )}
           <EuiSpacer size="s" />
           <NeedAdminForUpdateRulesCallOut />

@@ -254,6 +254,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
 
   const findRulesQueryArgs = useMemo(() => {
     const searchTerm = filterOptions.filter?.trim();
+    const searchMode = filterOptions.aiSearch ? ('semantic' as const) : ('legacy' as const);
     const structuredKql = convertRulesFilterToKQL({ ...filterOptions, filter: '' });
 
     const shouldApplyGaps = Boolean(filterOptions.gapFillStatuses?.length);
@@ -264,7 +265,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
       sort_field: sortingOptions.field,
       sort_order: sortingOptions.order,
       pagination,
-      ...(searchTerm !== '' ? { search: { term: searchTerm, mode: 'legacy' as const } } : {}),
+      ...(searchTerm ? { search: { term: searchTerm, mode: searchMode } } : {}),
       ...(shouldApplyGaps ? { gap_fill_statuses: filterOptions.gapFillStatuses } : {}),
       ...(gapRange ? { gaps_range_start: gapRange.start, gaps_range_end: gapRange.end } : {}),
       ...(activeSchedulerId ? { gap_auto_fill_scheduler_id: activeSchedulerId } : {}),

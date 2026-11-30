@@ -18,6 +18,7 @@ import type { EndpointAuthz } from '../common/endpoint/types/authz';
 import { AppClientFactory } from './client';
 import type { ConfigType } from './config';
 import type { EndpointAppContextService } from './endpoint/endpoint_app_context_services';
+import { scheduleInstalledRuleSearch } from './workflows/rule_search';
 import { createDetectionRulesClient } from './lib/detection_engine/rule_management/logic/detection_rules_client/detection_rules_client';
 import type { IRuleMonitoringService } from './lib/detection_engine/rule_monitoring';
 import { AssetCriticalityDataClient } from './lib/entity_analytics/asset_criticality';
@@ -207,6 +208,20 @@ export class RequestContextFactory implements IRequestContextFactory {
           license: licensing.license,
           analytics: core.analytics,
           logger: options.logger,
+          onRulesChanged: async (ruleIds) => {
+            try {
+              await scheduleInstalledRuleSearch({
+                workflows: startPlugins.workflowsExtensions,
+                spaceId: getSpaceId(),
+                request,
+                ruleIds,
+              });
+            } catch (error) {
+              options.logger.warn('Could not schedule installed rule search synchronization', {
+                error,
+              });
+            }
+          },
         });
       }),
 

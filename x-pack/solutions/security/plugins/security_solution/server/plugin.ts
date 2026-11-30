@@ -185,6 +185,10 @@ import { AIValueReportLocatorDefinition } from '../common/locators/ai_value_repo
 import type { TrialCompanionRoutesDeps } from './lib/trial_companion/types';
 import { setupAlertsCapabilitiesSwitcher } from './lib/capabilities/alerts_capabilities_switcher';
 import { securityAlertsProfileInitializer } from './lib/anonymization';
+import {
+  registerRuleSearchSettingsRoutes,
+  registerRuleSearchWorkflowStep,
+} from './workflows/rule_search';
 import { registerWorkflowSteps } from './workflows/step_types';
 import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
 import { setFingerprintCreateAllowed } from './workflows/step_types/match_attack_fingerprints/match_attack_fingerprints';
@@ -542,6 +546,7 @@ export class Plugin implements ISecuritySolutionPlugin {
     });
 
     const router = core.http.createRouter<SecuritySolutionRequestHandlerContext>();
+    registerRuleSearchSettingsRoutes(router, core.getStartServices);
     core.http.registerRouteHandlerContext<SecuritySolutionRequestHandlerContext, typeof APP_ID>(
       APP_ID,
       (context, request) => requestContextFactory.create(context, request)
@@ -905,6 +910,7 @@ export class Plugin implements ISecuritySolutionPlugin {
 
     if (plugins.workflowsExtensions) {
       registerWorkflowSteps(plugins.workflowsExtensions);
+      registerRuleSearchWorkflowStep(plugins.workflowsExtensions, core.getStartServices);
       registerEndpointWorkflowSteps(plugins.workflowsExtensions, {
         experimentalFeatures: config.experimentalFeatures,
         analytics: core.analytics,

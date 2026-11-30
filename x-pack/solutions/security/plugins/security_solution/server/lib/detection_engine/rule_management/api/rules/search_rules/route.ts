@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { IKibanaResponse, Logger } from '@kbn/core/server';
+import type { IKibanaResponse, Logger, StartServicesAccessor } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
@@ -18,6 +18,15 @@ import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '../../../../../../../common/ap
 import { SearchRulesRequestBody } from '../../../../../../../common/api/detection_engine/rule_management';
 import { validateSearchRulesRequestBody } from './request_schema_validation';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
+import type { StartPlugins } from '../../../../../../plugin';
+import {
+  isRuleAiSearchAllowed,
+  isRuleSearchWorkflowEnabled,
+} from '../../../../../../workflows/rule_search';
+import {
+  getRuleSearchIndexStatus,
+  searchInstalledRuleIndex,
+} from '../../../logic/search/installed_rule_search_index';
 import { findRules } from '../../../logic/search/find_rules';
 import { buildGranularRulesKql } from '../../../logic/search/build_granular_rules_kql';
 import {
@@ -31,7 +40,11 @@ import { translateSearchFieldsToSoFields } from '../../../logic/search/search_ru
 /**
  * Internal route for listing rules with facets and deep pagination. To be made public in a future release.
  */
-export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: Logger) => {
+export const searchRulesRoute = (
+  router: SecuritySolutionPluginRouter,
+  logger: Logger,
+  getStartServices?: StartServicesAccessor<StartPlugins>
+) => {
   router.versioned
     .post({
       access: 'internal',
@@ -80,10 +93,8 @@ export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: 
           const ctx = await context.resolve(['core', 'securitySolution', 'alerting']);
           const rulesClient = await ctx.alerting.getRulesClient();
 
-          const combinedKql = buildGranularRulesKql({
-            filter,
-            search,
-          });
+          const semanticTerm = search?.mode === 'semantic' ? search.term.trim() : '';
+          const combinedKql = buildGranularRulesKql({ filter, search });
 
           const hasGapFilters =
             gapFillStatuses && gapFillStatuses.length > 0 && gapsRangeStart && gapsRangeEnd;
@@ -138,6 +149,83 @@ export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: 
               : undefined;
 
           const effectiveFields = translateSearchFieldsToSoFields(fields);
+
+          if (semanticTerm) {
+            const spaceId = ctx.securitySolution.getSpaceId();
+            const client = ctx.core.elasticsearch.client.asInternalUser;
+            const start = await getStartServices?.();
+            let rankedIds: string[];
+            try {
+              if (
+                !(await isRuleAiSearchAllowed(ctx.core.uiSettings.client)) ||
+                !(await isRuleSearchWorkflowEnabled(start?.[1].workflowsExtensions, spaceId)) ||
+                (await getRuleSearchIndexStatus(client, spaceId)) !== 'ready'
+              ) {
+                return siemResponse.error({
+                  statusCode: 503,
+                  body: 'AI search is unavailable. Use keyword search.',
+                });
+              }
+              const candidates = await findRules({
+                rulesClient,
+                filter: combinedKql,
+                page: 1,
+                perPage: 10_000,
+                sortField: undefined,
+                sortOrder: undefined,
+                fields: ['id'],
+                ruleIds: hasGapFilters ? ruleIdsWithGaps : undefined,
+              });
+              rankedIds = await searchInstalledRuleIndex(
+                client,
+                spaceId,
+                candidates.data.map(({ id }) => id),
+                semanticTerm
+              );
+            } catch (error) {
+              logger.warn('Installed rule AI search failed', { error });
+              return siemResponse.error({
+                statusCode: 503,
+                body: 'AI search is unavailable. Use keyword search.',
+              });
+            }
+
+            if (rankedIds.length === 0) {
+              return response.ok({ body: { page, perPage, total: 0, data: [] } });
+            }
+
+            const matches = await findRules({
+              rulesClient,
+              filter: combinedKql,
+              page: 1,
+              perPage: rankedIds.length,
+              sortField: undefined,
+              sortOrder: undefined,
+              fields: effectiveFields,
+              ruleIds: rankedIds,
+              aggregations: aggs,
+            });
+            const rulesById = new Map(matches.data.map((rule) => [rule.id, rule]));
+            const rankedRules = rankedIds.flatMap((id) => {
+              const rule = rulesById.get(id);
+              return rule ? [rule] : [];
+            });
+            const offset = (page - 1) * perPage;
+            const body = transformFindAlerts(
+              {
+                ...matches,
+                page,
+                perPage,
+                total: rankedRules.length,
+                data: rankedRules.slice(offset, offset + perPage),
+              },
+              warnings.length ? warnings : undefined
+            );
+            const counts = matches.aggregations
+              ? expandRawAggregationResult(matches.aggregations, categoryCounts)
+              : undefined;
+            return response.ok({ body: { ...body, ...(counts ? { counts } : {}) } });
+          }
 
           const rules = await findRules({
             rulesClient,

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { StartServicesAccessor } from '@kbn/core/server';
 import { partition } from 'lodash';
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import type { ExceptionListClient } from '@kbn/lists-plugin/server';
@@ -32,7 +33,7 @@ import {
   MAX_RULES_TO_UPDATE_IN_PARALLEL,
   EXCLUDED_GAP_REASONS_KEY,
 } from '../../../../../../../common/constants';
-import type { SetupPlugins } from '../../../../../../plugin';
+import type { SetupPlugins, StartPlugins } from '../../../../../../plugin';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import { initPromisePool } from '../../../../../../utils/promise_pool';
 import { routeLimitedConcurrencyTag } from '../../../../../../utils/route_limited_concurrency_tag';
@@ -40,6 +41,7 @@ import { buildMlAuthz } from '../../../../../machine_learning/authz';
 import { buildSiemResponse } from '../../../../routes/utils';
 import type { RuleAlertType, RuleParams } from '../../../../rule_schema';
 import { duplicateExceptions } from '../../../logic/actions/duplicate_exceptions';
+import { scheduleInstalledRuleSearch } from '../../../../../../workflows/rule_search';
 import { duplicateRule } from '../../../logic/actions/duplicate_rule';
 import { sendRuleDuplicateTelemetryEvent } from '../../../logic/detection_rules_client/rule_lifecycle_telemetry';
 import { bulkEditRules } from '../../../logic/bulk_actions/bulk_edit_rules';
@@ -177,7 +179,8 @@ const deleteOrphanedExceptions = async ({
 
 export const performBulkActionRoute = (
   router: SecuritySolutionPluginRouter,
-  ml: SetupPlugins['ml']
+  ml: SetupPlugins['ml'],
+  getStartServices?: StartServicesAccessor<StartPlugins>
 ) => {
   router.versioned
     .post({
@@ -559,6 +562,26 @@ export const performBulkActionRoute = (
                   skip_reason: 'NO_GAPS_TO_FILL',
                 };
               });
+            }
+          }
+
+          if (!isDryRun && getStartServices) {
+            const touched =
+              body.action === BulkActionTypeEnum.edit
+                ? updated
+                : body.action === BulkActionTypeEnum.duplicate
+                  ? created
+                  : [];
+            if (touched.length) {
+              const [, { workflowsExtensions }] = await getStartServices();
+              await scheduleInstalledRuleSearch({
+                workflows: workflowsExtensions,
+                request,
+                spaceId: ctx.securitySolution.getSpaceId(),
+                ruleIds: touched.map(({ id }) => id),
+              }).catch((error) =>
+                logger.warn('Could not schedule installed rule search synchronization', { error })
+              );
             }
           }
 

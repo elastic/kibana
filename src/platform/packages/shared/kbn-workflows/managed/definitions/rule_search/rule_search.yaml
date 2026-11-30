@@ -1,0 +1,27 @@
+version: '1'
+name: Index installed detection rules for AI search
+description: Maintains the search index for installed detection rules in this space.
+enabled: false
+settings:
+  timeout: 10m
+  concurrency:
+    key: 'installed-rule-search-{{ workflow.spaceId }}'
+    strategy: queue
+    max: 1
+triggers:
+  - type: scheduled
+    with:
+      every: 5m
+  - type: manual
+    inputs:
+      additionalProperties: false
+      properties:
+        ruleIds:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 256
+steps:
+  - name: sync_rule_search
+    type: security.syncInstalledRuleSearch

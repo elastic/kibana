@@ -73,6 +73,7 @@ interface DetectionRulesClientParams {
   license: ILicense;
   analytics?: AnalyticsServiceSetup;
   logger?: Logger;
+  onRulesChanged?: (ruleIds: string[]) => Promise<void>;
 }
 
 export const createDetectionRulesClient = ({
@@ -85,6 +86,7 @@ export const createDetectionRulesClient = ({
   license,
   analytics,
   logger,
+  onRulesChanged,
 }: DetectionRulesClientParams): IDetectionRulesClient => {
   const prebuiltRuleAssetClient = createPrebuiltRuleAssetsClient(savedObjectsClient);
 
@@ -109,7 +111,7 @@ export const createDetectionRulesClient = ({
     },
     async createCustomRule(args: CreateCustomRuleArgs): Promise<RuleResponse> {
       return withSecuritySpan('DetectionRulesClient.createCustomRule', async () => {
-        return createRule({
+        const rule = await createRule({
           actionsClient,
           rulesClient,
           rule: {
@@ -123,6 +125,8 @@ export const createDetectionRulesClient = ({
           mlAuthz,
           changeTracking: args.changeTracking,
         });
+        await onRulesChanged?.([rule.id]);
+        return rule;
       });
     },
 
@@ -146,6 +150,7 @@ export const createDetectionRulesClient = ({
           sendRuleLifecycleTelemetryEvent(analytics, DETECTION_RULE_INSTALL_EVENT, rule, logger);
         }
 
+        await onRulesChanged?.([rule.id]);
         return rule;
       });
     },
@@ -162,13 +167,14 @@ export const createDetectionRulesClient = ({
           );
         }
 
+        await onRulesChanged?.(result.results.map(({ id }) => id));
         return result;
       });
     },
 
     async updateRule({ ruleUpdate, changeTracking }: UpdateRuleArgs): Promise<RuleResponse> {
       return withSecuritySpan('DetectionRulesClient.updateRule', async () => {
-        return updateRule({
+        const rule = await updateRule({
           actionsClient,
           rulesClient,
           prebuiltRuleAssetClient,
@@ -177,12 +183,14 @@ export const createDetectionRulesClient = ({
           ruleUpdate,
           changeTracking,
         });
+        await onRulesChanged?.([rule.id]);
+        return rule;
       });
     },
 
     async patchRule({ rulePatch, changeTracking }: PatchRuleArgs): Promise<RuleResponse> {
       return withSecuritySpan('DetectionRulesClient.patchRule', async () => {
-        return patchRule({
+        const rule = await patchRule({
           actionsClient,
           rulesClient,
           prebuiltRuleAssetClient,
@@ -191,12 +199,15 @@ export const createDetectionRulesClient = ({
           rulePatch,
           changeTracking,
         });
+        await onRulesChanged?.([rule.id]);
+        return rule;
       });
     },
 
     async deleteRule({ ruleId }: DeleteRuleArgs): Promise<void> {
       return withSecuritySpan('DetectionRulesClient.deleteRule', async () => {
-        return deleteRule({ rulesClient, ruleId });
+        await deleteRule({ rulesClient, ruleId });
+        await onRulesChanged?.([ruleId]);
       });
     },
 
@@ -205,7 +216,9 @@ export const createDetectionRulesClient = ({
       changeTracking,
     }: BulkDeleteRulesArgs): Promise<BulkDeleteRulesReturn> {
       return withSecuritySpan('DetectionRulesClient.bulkDeleteRules', async () => {
-        return bulkDeleteRules({ rulesClient, rules, changeTracking });
+        const result = await bulkDeleteRules({ rulesClient, rules, changeTracking });
+        await onRulesChanged?.(result.rules.map(({ id }) => id));
+        return result;
       });
     },
 
@@ -214,7 +227,7 @@ export const createDetectionRulesClient = ({
       changeTracking,
     }: UpgradePrebuiltRuleArgs): Promise<RuleResponse> {
       return withSecuritySpan('DetectionRulesClient.upgradePrebuiltRule', async () => {
-        return upgradePrebuiltRule({
+        const rule = await upgradePrebuiltRule({
           actionsClient,
           rulesClient,
           ruleAsset,
@@ -222,6 +235,8 @@ export const createDetectionRulesClient = ({
           prebuiltRuleAssetClient,
           changeTracking,
         });
+        await onRulesChanged?.([rule.id]);
+        return rule;
       });
     },
 
@@ -245,6 +260,7 @@ export const createDetectionRulesClient = ({
           sendRuleLifecycleTelemetryEvent(analytics, DETECTION_RULE_REVERT_EVENT, rule, logger);
         }
 
+        await onRulesChanged?.([rule.id]);
         return rule;
       });
     },
@@ -276,6 +292,11 @@ export const createDetectionRulesClient = ({
           );
         }
 
+        await onRulesChanged?.(
+          result.successes.flatMap(({ outcome, telemetry }) =>
+            outcome === 'skipped' ? [] : [telemetry.id]
+          )
+        );
         return result;
       });
     },
@@ -312,6 +333,7 @@ export const createDetectionRulesClient = ({
             );
           }
 
+          await onRulesChanged?.([response.rule.id]);
           return response;
         } catch (err) {
           if (analytics) {
