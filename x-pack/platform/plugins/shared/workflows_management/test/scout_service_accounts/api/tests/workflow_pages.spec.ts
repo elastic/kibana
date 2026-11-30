@@ -242,6 +242,9 @@ apiTest.describe(
 enabled: true
 settings:
   run_as: ${accountId}
+inputs:
+  - name: summary
+    type: string
 ${secretConsts}triggers:
   - type: manual
 steps:
@@ -483,7 +486,8 @@ ${authenticationStep}`,
     });
 
     apiTest('a page with no inputs accepts an empty form', async ({ apiClient }) => {
-      const { accountId } = getContext();
+      apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
+      const { accountId, wait } = getContext();
       const yaml = `name: Acknowledge
 enabled: true
 settings:
@@ -497,12 +501,48 @@ steps:
     with:
       message: acknowledged
 `;
-      const { path } = await createPublishedPage(apiClient, { yaml });
+      const { id, path } = await createPublishedPage(apiClient, { yaml });
 
       const response = await submit(apiClient, path, '');
 
       expect(response).toHaveStatusCode(303);
+      await expect.poll(async () => (await listExecutions(apiClient, id)).length).toBe(1);
+      const [{ id: executionId }] = await listExecutions(apiClient, id);
+      await wait(apiClient, executionId);
     });
+
+    apiTest(
+      'an author who can execute but not manage pages reads the page and cannot change it',
+      async ({ apiClient, samlAuth }) => {
+        const { sessionHeaders } = getContext();
+        const { id } = await createPublishedPage(apiClient, {
+          yaml: pageYaml(getContext().accountId),
+        });
+        const { cookieHeader } = await samlAuth.asInteractiveUser({
+          elasticsearch: { cluster: [], indices: [] },
+          kibana: [
+            {
+              base: [],
+              feature: { workflowsManagement: ['minimal_read', 'workflow_execute'] },
+              spaces: ['*'],
+            },
+          ],
+        });
+        const headers = { ...sessionHeaders, ...cookieHeader, 'elastic-api-version': '1' };
+
+        expect(
+          await apiClient.get(pageApi(id), { headers, responseType: 'json' })
+        ).toHaveStatusCode(200);
+        const changes = await Promise.all([
+          apiClient.put(`${pageApi(id)}/enabled`, { headers, body: { enabled: false } }),
+          apiClient.put(`${pageApi(id)}/access`, { headers, body: { access: null } }),
+          apiClient.post(`${pageApi(id)}/_rotate`, { headers }),
+        ]);
+        for (const change of changes) {
+          expect(change).toHaveStatusCode(403);
+        }
+      }
+    );
 
     apiTest('the status names a service account that does not exist', async ({ apiClient }) => {
       const { create } = getContext();

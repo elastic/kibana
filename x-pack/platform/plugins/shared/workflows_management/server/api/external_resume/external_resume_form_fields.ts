@@ -156,8 +156,8 @@ function buildFieldHtml(
 
 export function buildExternalResumeFormFieldsHtml(
   schema: JsonModelSchemaType | undefined,
-  /** Raw submitted values, as the browser sent them, to refill the form after a 400. */
-  values: Record<string, unknown> = {}
+  /** Raw submitted values, as the browser sent them, to refill the form after a 400. Without them, fields show their schema defaults. */
+  values?: Record<string, unknown>
 ): string {
   const properties = schema?.properties;
   if (!properties || typeof properties !== 'object') {
@@ -168,7 +168,13 @@ export function buildExternalResumeFormFieldsHtml(
   const fields = Object.entries(properties)
     .filter(([, propertySchema]) => propertySchema != null && typeof propertySchema === 'object')
     .map(([name, propertySchema]) =>
-      buildFieldHtml(name, propertySchema as FlatFieldSchema, required, values[name])
+      buildFieldHtml(
+        name,
+        propertySchema as FlatFieldSchema,
+        required,
+        // A browser omits an unchecked box, so a redisplay must not fall back to the default.
+        values ? values[name] : (propertySchema as FlatFieldSchema).default
+      )
     );
 
   return fields.join('\n');

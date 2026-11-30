@@ -51,6 +51,21 @@ describe('external_resume_form_fields', () => {
     });
   });
 
+  describe('defaults', () => {
+    const schema = {
+      type: 'object' as const,
+      properties: { notify: { type: 'boolean' as const, default: true } },
+    };
+
+    it('checks a box whose default is true on the first render', () => {
+      expect(buildExternalResumeFormFieldsHtml(schema)).toContain(' checked');
+    });
+
+    it('keeps a box the visitor left unchecked when the form is shown again', () => {
+      expect(buildExternalResumeFormFieldsHtml(schema, {})).not.toContain(' checked');
+    });
+  });
+
   describe('array-of-enum fields', () => {
     it('renders a multi-select for array items with enum', () => {
       const html = buildExternalResumeFormFieldsHtml(ARRAY_ENUM_SCHEMA);
