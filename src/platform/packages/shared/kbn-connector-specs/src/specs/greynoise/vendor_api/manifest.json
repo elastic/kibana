@@ -1,0 +1,40 @@
+{
+  "operations": {
+    "getIpContext": [
+      {
+        "method": "get",
+        "path": "/v3/ip/{ip}",
+        "source": "v3"
+      }
+    ],
+    "getMetadata": [
+      {
+        "method": "get",
+        "path": "/v3/ip/{ip}",
+        "source": "v3"
+      }
+    ],
+    "quickLookup": [
+      {
+        "method": "get",
+        "path": "/v3/ip/{ip}",
+        "source": "v3"
+      }
+    ],
+    "riotLookup": [
+      {
+        "method": "get",
+        "path": "/v3/ip/{ip}",
+        "source": "v3"
+      }
+    ]
+  },
+  "sources": {
+    "v3": {
+      "apiVersion": "3.0.0",
+      "fetchedAt": "2026-11-30T23:39:31.081Z",
+      "format": "openapi",
+      "url": "https://api.greynoise.io/v3/openapi.yaml"
+    }
+  }
+}

@@ -30,12 +30,6 @@
     "apiType": "generic",
     "reason": "Generic connector: the endpoint and schema are whatever the user configures, so there is no vendor spec to pin"
   },
-  ".greynoise": {
-    "category": "temporary",
-    "blockedBy": 306705,
-    "apiType": "spec_mismatch",
-    "reason": "The connector calls the GreyNoise v2 endpoints (/v2/noise/context/{ip}, /v2/noise/quick/{ip}, /v2/riot/{ip}), which GreyNoise deprecated on 2025-07-28. The only official spec is https://api.greynoise.io/v3/openapi.yaml (OpenAPI 3.0.0, info.version 3.0.0), and it contains no /v2 paths. The connector needs to migrate to /v3/ip/{ip} (?quick=true) before it can be validated against that spec."
-  },
   ".inboundWebhook": {
     "category": "permanent",
     "apiType": "not_an_api_client",
