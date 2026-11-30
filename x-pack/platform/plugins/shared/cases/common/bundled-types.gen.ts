@@ -1274,7 +1274,7 @@ export const ObservableTypesRequest = lazySchema(() =>
 export type ObservableTypesRequest = z.infer<typeof ObservableTypesRequest>;
 
 /**
-  * The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A type without an entry uses its default settings. When a request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed.
+  * The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A type without an entry uses its default settings. A PATCH request replaces the whole array and does not merge entries by key. To keep the settings of a type, send its entry again. When a request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed.
 
   */
 export const ObservableTypeSettingsRequest = lazySchema(() =>
@@ -1331,7 +1331,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
             'The alert fields that auto-extraction reads for this type. For a built-in type, send only the fields that you turn off, add, or give excluded values. A field name can appear one time in an entry.\n'
           ),
         /**
-      * A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error.
+      * A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that can backtrack catastrophically, such as `^(a+)+$`, returns a 400 error.
 
       */
         valuePattern: z
@@ -1340,7 +1340,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
           .max(256)
           .optional()
           .describe(
-            'A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error.\n'
+            'A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that can backtrack catastrophically, such as `^(a+)+$`, returns a 400 error.\n'
           ),
       })
     )

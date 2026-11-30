@@ -4340,7 +4340,7 @@ components:
     observable_type_settings_request:
       type: array
       description: |
-        The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A type without an entry uses its default settings. When a request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed.
+        The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A type without an entry uses its default settings. A PATCH request replaces the whole array and does not merge entries by key. To keep the settings of a type, send its entry again. When a request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed.
       minItems: 0
       maxItems: 19
       items:
@@ -4393,7 +4393,7 @@ components:
           valuePattern:
             type: string
             description: |
-              A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error.
+              A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that can backtrack catastrophically, such as `^(a+)+$`, returns a 400 error.
             minLength: 1
             maxLength: 256
             example: ^E\d{6}$
