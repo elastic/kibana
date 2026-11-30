@@ -30,6 +30,9 @@ describe('EnterParallelNodeImpl', () => {
   let factory: jest.Mocked<StepExecutionRuntimeFactory>;
   let nodesFactory: jest.Mocked<NodesFactory>;
   let workflowGraph: jest.Mocked<WorkflowGraph>;
+  let workflowExecutionState: {
+    getStepExecutionsByStepId: jest.Mock;
+  };
 
   // The state the parallel step "persists"; kept in a closure so the impl can
   // read it back across ticks like the real step state store.
@@ -61,7 +64,7 @@ describe('EnterParallelNodeImpl', () => {
         steps: [],
         ...overrides,
       },
-    } as unknown as EnterParallelNode);
+    }) as unknown as EnterParallelNode;
 
   beforeEach(() => {
     persistedState = undefined;
@@ -137,7 +140,7 @@ describe('EnterParallelNodeImpl', () => {
               branchRunCalls.push(result.output.branch);
               return status;
             }),
-          } as unknown as NodeImplementation)
+          }) as unknown as NodeImplementation
       ),
     } as unknown as jest.Mocked<NodesFactory>;
 
@@ -147,7 +150,13 @@ describe('EnterParallelNodeImpl', () => {
       getDirectSuccessors: jest.fn((nodeId: string) =>
         nodeId === 'branchStep' ? [{ id: 'exitParallel_fanOut' }] : []
       ),
+      getWorkflowLevelTimeout: jest.fn(() => undefined),
+      getNode: jest.fn(() => undefined),
     } as unknown as jest.Mocked<WorkflowGraph>;
+
+    workflowExecutionState = {
+      getStepExecutionsByStepId: jest.fn(() => []),
+    };
 
     node = makeNode();
   });
@@ -160,7 +169,8 @@ describe('EnterParallelNodeImpl', () => {
       logger,
       factory,
       nodesFactory,
-      workflowGraph
+      workflowGraph,
+      workflowExecutionState
     );
 
   // Re-tick the node until it finishes the step or stops making progress, mimicking
@@ -244,7 +254,7 @@ describe('EnterParallelNodeImpl', () => {
     expect(stepRuntime.failStep).toHaveBeenCalledTimes(1);
     const [error, output] = stepRuntime.failStep.mock.calls[0] as [
       Error,
-      { succeeded: number; failed: number; status: string; results: Array<{ status: string }> }
+      { succeeded: number; failed: number; status: string; results: Array<{ status: string }> },
     ];
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toContain('fail-fast');
@@ -285,7 +295,7 @@ describe('EnterParallelNodeImpl', () => {
             ).getCurrentStepResult();
             ranNodes.push(result.output.node);
           }),
-        } as unknown as NodeImplementation)
+        }) as unknown as NodeImplementation
     ) as unknown as typeof nodesFactory.create;
 
     await runToCompletion();
@@ -321,7 +331,7 @@ describe('EnterParallelNodeImpl', () => {
             await new Promise<void>((resolve) => gates.push(resolve));
             inFlight -= 1;
           }),
-        } as unknown as NodeImplementation)
+        }) as unknown as NodeImplementation
     ) as unknown as typeof nodesFactory.create;
 
     const runPromise = build().run();
@@ -368,7 +378,7 @@ describe('EnterParallelNodeImpl', () => {
                 });
               })
           ),
-        } as unknown as NodeImplementation)
+        }) as unknown as NodeImplementation
     ) as unknown as typeof nodesFactory.create;
 
     await runToCompletion();
@@ -659,7 +669,7 @@ describe('EnterParallelNodeImpl', () => {
     expect(stepRuntime.finishStep).not.toHaveBeenCalled();
     const [, output] = stepRuntime.failStep.mock.calls[0] as [
       Error,
-      { succeeded: number; failed: number; status: string; results: Array<{ status: string }> }
+      { succeeded: number; failed: number; status: string; results: Array<{ status: string }> },
     ];
     expect(output).toMatchObject({ succeeded: 0, failed: 1, status: 'failed' });
     expect(output.results.map((r) => r.status)).toEqual(['failed', 'skipped', 'skipped']);
@@ -733,11 +743,80 @@ describe('EnterParallelNodeImpl', () => {
       expect(stepRuntime.failStep).toHaveBeenCalledTimes(1);
       const [, output] = stepRuntime.failStep.mock.calls[0] as [
         Error,
-        { failed: number; status: string; results: Array<{ status: string }> }
+        { failed: number; status: string; results: Array<{ status: string }> },
       ];
       expect(output.status).toBe('failed');
       expect(output.results.every((r) => r.status === 'timed_out')).toBe(true);
       expect(workflowRuntime.navigateToNode).toHaveBeenCalledWith('exitParallel_fanOut');
+    });
+
+    it('parks at the branch deadline when a wait runs longer than branch-timeout', async () => {
+      node = makeNode({
+        foreach: JSON.stringify(['a']),
+        mode: 'settled',
+        'branch-timeout': '3s',
+      });
+      const waitEndsAt = nowMs + 60_000;
+      factory.createStepExecutionRuntime.mockImplementation(
+        () =>
+          ({
+            abortController: new AbortController(),
+            contextManager: { ensureContextReady: jest.fn(), releaseReadPins: jest.fn() },
+            stepExecutionId: 'exec_branch_0',
+            get stepExecution() {
+              return {
+                status: ExecutionStatus.WAITING,
+                state: { resumeAt: new Date(waitEndsAt).toISOString() },
+              };
+            },
+            getCurrentStepResult: () => ({ output: { branch: 0 }, error: undefined }),
+            timeoutStep: jest.fn(),
+          }) as unknown as StepExecutionRuntime
+      );
+
+      await build().run();
+
+      expect(stepRuntime.enterWaitUntil).toHaveBeenCalledWith(
+        new Date(nowMs + 3_000),
+        undefined,
+        true
+      );
+    });
+
+    it('parks at an enclosing idle deadline that is sooner than the wait', async () => {
+      node = makeNode({
+        foreach: JSON.stringify(['a']),
+        mode: 'settled',
+      });
+      const idleDeadline = nowMs + 2_000;
+      // The enclosing deadline comes from the workflow-level timeout: the
+      // workflow started at `nowMs` with a 2s budget.
+      workflowGraph.getWorkflowLevelTimeout.mockReturnValue('2s');
+      factory.createStepExecutionRuntime.mockImplementation(
+        () =>
+          ({
+            abortController: new AbortController(),
+            contextManager: { ensureContextReady: jest.fn(), releaseReadPins: jest.fn() },
+            stepExecutionId: 'exec_branch_0',
+            workflowExecution: { startedAt: new Date(nowMs).toISOString() },
+            get stepExecution() {
+              return {
+                status: ExecutionStatus.WAITING,
+                state: { resumeAt: new Date(nowMs + 60_000).toISOString() },
+              };
+            },
+            getCurrentStepResult: () => ({ output: { branch: 0 }, error: undefined }),
+            timeoutStep: jest.fn(),
+          }) as unknown as StepExecutionRuntime
+      );
+
+      await build().run();
+
+      expect(stepRuntime.enterWaitUntil).toHaveBeenCalledWith(
+        new Date(idleDeadline),
+        undefined,
+        true
+      );
     });
 
     it('times out only the branch that exceeds the per-branch budget', async () => {
@@ -889,7 +968,7 @@ describe('EnterParallelNodeImpl', () => {
           ({
             run: jest.fn(() => ExecutionStatus.WAITING),
             onCancel,
-          } as unknown as NodeImplementation)
+          }) as unknown as NodeImplementation
       ) as unknown as typeof nodesFactory.create;
 
       const impl = build();
@@ -924,7 +1003,7 @@ describe('EnterParallelNodeImpl', () => {
           type: 'parallel',
           ...configOverrides,
         },
-      } as unknown as EnterParallelNode);
+      }) as unknown as EnterParallelNode;
 
     beforeEach(() => {
       // Each branch is a single node whose only successor is the exit node.
@@ -1003,7 +1082,7 @@ describe('EnterParallelNodeImpl', () => {
               await new Promise<void>((resolve) => gates.push(resolve));
               inFlight -= 1;
             }),
-          } as unknown as NodeImplementation)
+          }) as unknown as NodeImplementation
       ) as unknown as typeof nodesFactory.create;
 
       const runPromise = build().run();
@@ -1143,7 +1222,7 @@ describe('EnterParallelNodeImpl', () => {
                   branchRuntime.abortController.signal.addEventListener('abort', () => resolve());
                 })
             ),
-          } as unknown as NodeImplementation)
+          }) as unknown as NodeImplementation
       ) as unknown as typeof nodesFactory.create;
 
       await runToCompletion();
