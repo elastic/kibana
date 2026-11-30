@@ -550,7 +550,7 @@ describe('#getQueryParams', () => {
                   properties: { owner: { properties: { id: { type: 'keyword' } } } },
                 },
               },
-            } as IndexMapping);
+            }) as IndexMapping;
           const rootFields = [
             'type',
             'updated_at',
