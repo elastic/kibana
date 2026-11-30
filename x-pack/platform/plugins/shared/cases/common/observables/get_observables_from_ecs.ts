@@ -115,10 +115,11 @@ export const getObservablesFromEcs = (
 
       for (const item of items) {
         for (const { typeKey, valuePattern, excludedValues, validateValue } of rules) {
+          // The length check of a pattern runs before the validator, so that a huge value is not scanned.
           if (
             !excludedValues.has(item) &&
-            (!validateValue || validateValue(item) === undefined) &&
-            matchesPattern(valuePattern, item)
+            matchesPattern(valuePattern, item) &&
+            (!validateValue || validateValue(item) === undefined)
           ) {
             processObservable(observablesMap, item, typeKey, description);
           }
