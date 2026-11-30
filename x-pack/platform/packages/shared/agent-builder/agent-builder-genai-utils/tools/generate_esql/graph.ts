@@ -89,13 +89,13 @@ const StateAnnotation = Annotation.Root({
 export type StateType = typeof StateAnnotation.State;
 
 /**
- * Pins the generated query to its target: every candidate must read only from the target (and
- * keep its exclusions); `sourceCommand` and `projectRouting`, when set, must be kept too.
- * A mismatch is fed back to the model as a validation error.
+ * Pins the generated query to its target: every candidate must read exactly the target's sources
+ * and exclusions; `sourceCommand` and `projectRouting`, when set, must be kept too (a `null`
+ * routing: none may be added). A mismatch is fed back to the model as a validation error.
  */
 export interface SourcePin {
   sourceCommand?: string;
-  projectRouting?: string;
+  projectRouting?: string | null;
 }
 
 export const createNlToEsqlGraph = ({
@@ -144,7 +144,9 @@ export const createNlToEsqlGraph = ({
   /** Local validation plus, when pinned, the source check. */
   const validateCandidate = async (query: string, target: string): Promise<string | undefined> => {
     const validationError = await validateEsqlQuery(query, esqlCallbacks);
-    const pinError = sourcePin ? validateQueryTarget({ query, target, ...sourcePin }) : undefined;
+    const pinError = sourcePin
+      ? validateQueryTarget({ query, target, requireAllSources: true, ...sourcePin })
+      : undefined;
     const errors = [validationError, pinError].filter((error): error is string => Boolean(error));
     return errors.length > 0 ? errors.join('\n') : undefined;
   };

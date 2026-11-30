@@ -90,4 +90,37 @@ describe('validateQueryTarget', () => {
       })
     ).toBeUndefined();
   });
+
+  it('accepts a subset of the target by default, but not when all sources are required', () => {
+    const query = 'FROM logs-* | LIMIT 10';
+    expect(validateQueryTarget({ query, target: 'logs-*,metrics-*' })).toBeUndefined();
+    expect(
+      validateQueryTarget({ query, target: 'logs-*,metrics-*', requireAllSources: true })
+    ).toContain('no longer reads "metrics-*"');
+  });
+
+  it('accepts the whole target when all sources are required, in any order', () => {
+    expect(
+      validateQueryTarget({
+        query: 'FROM metrics-*, logs-*,-logs-old | LIMIT 10',
+        target: 'logs-*,-logs-old,metrics-*',
+        requireAllSources: true,
+      })
+    ).toBeUndefined();
+  });
+
+  it('rejects an added project routing when none is pinned', () => {
+    const query = 'SET project_routing = "_alias:*"; FROM logs-* | LIMIT 10';
+    expect(validateQueryTarget({ query, target: 'logs-*', projectRouting: null })).toContain(
+      'must not set project_routing'
+    );
+    expect(
+      validateQueryTarget({
+        query: 'FROM logs-* | LIMIT 10',
+        target: 'logs-*',
+        projectRouting: null,
+      })
+    ).toBeUndefined();
+    expect(validateQueryTarget({ query, target: 'logs-*' })).toBeUndefined();
+  });
 });

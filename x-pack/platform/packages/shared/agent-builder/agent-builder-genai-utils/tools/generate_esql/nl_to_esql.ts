@@ -306,7 +306,8 @@ export const generateEsql = async ({
       ...(current.sourceCommand && !requestsSourceCommand(nlQuery)
         ? { sourceCommand: current.sourceCommand }
         : {}),
-      ...(current.projectRouting ? { projectRouting: current.projectRouting } : {}),
+      // Without routing in the current query, none may be added either.
+      projectRouting: current.projectRouting ?? null,
     };
     const graph = createGraph({ resolveResource: async () => resource, sourcePin });
     const outState = await invokeGraph(graph, resource.name, []);

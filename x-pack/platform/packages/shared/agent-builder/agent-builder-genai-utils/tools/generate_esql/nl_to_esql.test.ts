@@ -245,7 +245,9 @@ describe('generateEsql — source from the current query', () => {
       currentQuery: 'FROM logs-*',
     });
 
-    expect(createNlToEsqlGraph).toHaveBeenCalledWith(expect.objectContaining({ sourcePin: {} }));
+    expect(createNlToEsqlGraph).toHaveBeenCalledWith(
+      expect.objectContaining({ sourcePin: { projectRouting: null } })
+    );
   });
 
   it('falls back to the picker when the current query gives no source', async () => {

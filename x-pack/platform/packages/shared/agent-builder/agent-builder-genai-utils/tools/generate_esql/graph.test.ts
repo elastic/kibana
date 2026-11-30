@@ -424,7 +424,7 @@ describe('createNlToEsqlGraph — execute_query node', () => {
 describe('createNlToEsqlGraph — source pin', () => {
   const buildPinnedGraph = (
     chatModel: ReturnType<typeof createMockModel>['chatModel'],
-    sourcePin: { sourceCommand?: string; projectRouting?: string } = {}
+    sourcePin: { sourceCommand?: string; projectRouting?: string | null } = {}
   ) =>
     createNlToEsqlGraph({
       model: { chatModel } as unknown as ScopedModel,
@@ -466,6 +466,29 @@ describe('createNlToEsqlGraph — source pin', () => {
     const result = await graph.invoke({ ...BASE_INPUT, maxRetries: 1 }, { recursionLimit: 25 });
 
     expect(result.error).toContain('"logz-*"');
+  });
+
+  it('rejects a query that drops a source of the target', async () => {
+    const { chatModel } = createMockModel();
+    const graph = buildPinnedGraph(chatModel);
+
+    const result = await graph.invoke(
+      { ...BASE_INPUT, target: 'logs-test,metrics-test', maxRetries: 1 },
+      { recursionLimit: 25 }
+    );
+
+    expect(result.error).toContain('no longer reads "metrics-test"');
+  });
+
+  it('rejects a query that adds a project routing when none is pinned', async () => {
+    const { chatModel } = createMockModel(
+      '```esql\nSET project_routing = "_alias:*"; FROM logs-test | LIMIT 10\n```'
+    );
+    const graph = buildPinnedGraph(chatModel, { projectRouting: null });
+
+    const result = await graph.invoke({ ...BASE_INPUT, maxRetries: 1 }, { recursionLimit: 25 });
+
+    expect(result.error).toContain('must not set project_routing');
   });
 
   it('enforces a pinned source command', async () => {

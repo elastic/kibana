@@ -28,13 +28,25 @@ export interface ValidateQueryTargetParams {
   query: string;
   /** The sources the query must read, exactly as they follow the source command. */
   target: string;
+  /**
+   * When true, the query must read every source of the target, not only a subset of it, e.g.
+   * when it edits a query that reads the target.
+   */
+  requireAllSources?: boolean;
   /** When set, the query must use this source command (`FROM`, `TS` or `PROMQL`). */
   sourceCommand?: string;
-  /** When set, the query must keep `SET project_routing` with this value. */
-  projectRouting?: string;
+  /**
+   * A string: the query must keep `SET project_routing` with this value. `null`: the query must
+   * not set one. Not checked when undefined.
+   */
+  projectRouting?: string | null;
 }
 
-const findSourceError = (query: string, target: string): string | undefined => {
+const findSourceError = (
+  query: string,
+  target: string,
+  requireAllSources: boolean
+): string | undefined => {
   const expected = parseSources(target);
   const actual = parseSources(getIndexPatternFromESQLQuery(query));
 
@@ -51,11 +63,19 @@ const findSourceError = (query: string, target: string): string | undefined => {
   const droppedExclusions = expected.filter(
     (source) => source.startsWith('-') && !actualSources.has(source)
   );
+  const droppedSources = requireAllSources
+    ? expected.filter((source) => !source.startsWith('-') && !actualSources.has(source))
+    : [];
 
   if (unexpected.length > 0) {
     return `The query reads from ${quoteList(
       unexpected
     )}, which is not the requested index. The source command must read from exactly "${target}" — use that name verbatim, including any wildcards and any "cluster:" remote prefix. Narrow the results with a WHERE clause instead of changing the source.`;
+  }
+  if (droppedSources.length > 0) {
+    return `The query no longer reads ${quoteList(
+      droppedSources
+    )}. The source command must read from exactly "${target}" — keep every source and exclusion verbatim, and narrow the results with a WHERE clause instead.`;
   }
   if (droppedExclusions.length > 0) {
     return `The query drops the exclusion ${quoteList(
@@ -74,10 +94,16 @@ const findSourceCommandError = (query: string, sourceCommand: string): string | 
   return `The query starts with ${actual}, but it must keep the ${expected} source command of the original query.`;
 };
 
-const findProjectRoutingError = (query: string, projectRouting: string): string | undefined => {
-  const actual = getProjectRoutingFromEsqlQuery(query);
+const findProjectRoutingError = (
+  query: string,
+  projectRouting: string | null
+): string | undefined => {
+  const actual = getProjectRoutingFromEsqlQuery(query) ?? null;
   if (actual === projectRouting) {
     return undefined;
+  }
+  if (projectRouting === null) {
+    return 'The query must not set project_routing: the original query reads the projects selected in the editor.';
   }
   return `The query must keep \`SET project_routing = "${projectRouting}";\` before the source command${
     actual ? `, not "${actual}"` : ''
@@ -85,8 +111,9 @@ const findProjectRoutingError = (query: string, projectRouting: string): string 
 };
 
 /**
- * Checks that a generated query reads only from the target it was grounded against, and
- * optionally that it keeps the same source command and `SET project_routing`.
+ * Checks that a generated query reads only from the target it was grounded against (with
+ * `requireAllSources`, from all of it), and optionally that it keeps the same source command and
+ * `SET project_routing`.
  *
  * Neither guardrail in a generation loop catches a hallucinated source: the ES|QL validator
  * skips its unknown-source check for names containing a wildcard, and Elasticsearch answers a
@@ -98,13 +125,14 @@ const findProjectRoutingError = (query: string, projectRouting: string): string 
 export const validateQueryTarget = ({
   query,
   target,
+  requireAllSources = false,
   sourceCommand,
   projectRouting,
 }: ValidateQueryTargetParams): string | undefined => {
   const errors = [
-    findSourceError(query, target),
+    findSourceError(query, target, requireAllSources),
     sourceCommand ? findSourceCommandError(query, sourceCommand) : undefined,
-    projectRouting ? findProjectRoutingError(query, projectRouting) : undefined,
+    projectRouting !== undefined ? findProjectRoutingError(query, projectRouting) : undefined,
   ].filter((error): error is string => Boolean(error));
 
   return errors.length > 0 ? errors.join('\n') : undefined;
