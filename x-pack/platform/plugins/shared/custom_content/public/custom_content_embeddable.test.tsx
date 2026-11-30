@@ -554,6 +554,40 @@ describe('customContentEmbeddableFactory', () => {
         `${dashboardRange.from}/${dashboardRange.to}`
       );
     });
+
+    describe('dashboard time slice', () => {
+      const slice: [number, number] = [
+        Date.parse('2026-03-01T10:00:00.000Z'),
+        Date.parse('2026-03-01T11:00:00.000Z'),
+      ];
+      const parentWithSlice = { ...parentWithTime, timeslice$: new BehaviorSubject(slice) };
+
+      it('renders with the time slice when the dashboard has one', async () => {
+        const { embeddable } = await buildEmbeddable(baseState, parentWithSlice);
+        await act(async () => render(<embeddable.Component />));
+
+        await waitFor(() =>
+          expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
+            'data-time-range',
+            '2026-03-01T10:00:00.000Z/2026-03-01T11:00:00.000Z'
+          )
+        );
+      });
+
+      it('keeps its own time range over the time slice', async () => {
+        const { embeddable } = await buildEmbeddable(
+          { ...baseState, time_range: panelRange },
+          parentWithSlice
+        );
+        await act(async () => render(<embeddable.Component />));
+        await waitFor(() => expect(capturedComponentProps?.isFetchContextReady).toBe(true));
+
+        expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
+          'data-time-range',
+          `${panelRange.from}/${panelRange.to}`
+        );
+      });
+    });
   });
 
   describe('inspector', () => {

@@ -13,6 +13,7 @@ import type {
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import type { HasInspectorAdapters } from '@kbn/inspector-plugin/public';
 import type {
+  FetchContext,
   HasTypeDisplayName,
   HasEditCapabilities,
   PublishesDataSources,
@@ -93,6 +94,19 @@ import type { CustomContentEmbeddableState } from '../server';
 // One source per dataset, whose identity is the whole dataset (index pattern, project routing and time
 // field), not just the index. Two queries on one index can resolve different time fields, and the one
 // that has a time field is what makes the dashboard offer its time picker.
+/** The range a panel shows: the dashboard's time slice when one is set, as the other panels do. */
+const toPanelTimeRange = ({
+  timeRange,
+  timeslice,
+}: Pick<FetchContext, 'timeRange' | 'timeslice'>): TimeRange | undefined =>
+  timeslice
+    ? {
+        from: new Date(timeslice[0]).toISOString(),
+        to: new Date(timeslice[1]).toISOString(),
+        mode: 'absolute',
+      }
+    : timeRange;
+
 const resolveEsqlSources = async (
   queries: readonly string[],
   http: HttpStart,
@@ -441,7 +455,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       query$.next(ctx.query);
       filters$.next(ctx.filters);
       esqlVariables$.next(ctx.esqlVariables);
-      effectiveTimeRange$.next(ctx.timeRange);
+      effectiveTimeRange$.next(toPanelTimeRange(ctx));
       if (ctx.isReload) {
         reloadCount$.next(reloadCount$.getValue() + 1);
       } else {
