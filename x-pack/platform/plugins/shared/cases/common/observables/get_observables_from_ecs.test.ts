@@ -453,6 +453,35 @@ describe('getObservablesFromEcsDataArray', () => {
       ).toEqual([{ typeKey: 'employee-id', value: 'E000001', description }]);
     });
 
+    it('skips a value of a custom type that the manual validator of the type rejects', () => {
+      const observableTypes = {
+        'full-name': {
+          key: 'full-name',
+          label: 'Full name',
+          paths: [{ path: 'user.name', enabled: true }],
+        },
+      };
+
+      expect(
+        getObservablesFromEcs(
+          [[{ field: 'user.name', value: ['Jane Doe', 'jane.doe'] }]],
+          observableTypes
+        )
+      ).toEqual([{ typeKey: 'full-name', value: 'jane.doe', description }]);
+    });
+
+    it('does not validate the values of a built-in type, as before', () => {
+      expect(getObservablesFromEcs([[{ field: 'host.name', value: ['not a host name'] }]])).toEqual(
+        [
+          {
+            typeKey: 'observable-type-hostname',
+            value: 'not a host name',
+            description: 'Auto extracted observable',
+          },
+        ]
+      );
+    });
+
     it('skips a type with a value pattern that RE2 does not support', () => {
       const observableTypes = {
         lookahead: {

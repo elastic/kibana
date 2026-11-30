@@ -109,6 +109,38 @@ describe('resolveObservableTypes', () => {
     });
   });
 
+  it('uses the last entry of a path that the settings repeat, for default, added and custom paths', () => {
+    const resolved = resolveObservableTypes(
+      DEFAULT_OBSERVABLE_TYPES,
+      [{ key: 'employee-id', label: 'Employee ID' }],
+      [
+        {
+          key: 'observable-type-ipv4',
+          paths: [
+            { path: 'source.ip', enabled: true },
+            { path: 'source.ip', enabled: false },
+            { path: 'zscaler.client_ip', enabled: true },
+            { path: 'zscaler.client_ip', enabled: false },
+          ],
+        },
+        {
+          key: 'employee-id',
+          paths: [
+            { path: 'user.employee_id', enabled: true },
+            { path: 'user.employee_id', enabled: false },
+          ],
+        },
+      ]
+    );
+
+    expect(resolved['observable-type-ipv4'].paths).toEqual([
+      { path: 'source.ip', enabled: false },
+      { path: 'destination.ip', enabled: true },
+      { path: 'zscaler.client_ip', enabled: false },
+    ]);
+    expect(resolved['employee-id'].paths).toEqual([{ path: 'user.employee_id', enabled: false }]);
+  });
+
   it('adds a custom type without settings, which is manual only', () => {
     const resolved = resolveObservableTypes(
       DEFAULT_OBSERVABLE_TYPES,

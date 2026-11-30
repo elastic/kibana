@@ -11,6 +11,11 @@ import type {
 } from '../types/domain';
 import type { DefaultObservableType, ObservableTypePath } from './default_observable_types';
 
+// A path that a stored entry repeats takes its last entry, so every path resolves the same way.
+const dedupePaths = (paths: readonly ObservableTypePath[]): ObservableTypePath[] => [
+  ...new Map(paths.map((entry) => [entry.path, entry])).values(),
+];
+
 const mergePaths = (
   defaultPaths: readonly ObservableTypePath[],
   storedPaths: readonly ObservableTypePath[]
@@ -20,7 +25,7 @@ const mergePaths = (
 
   return [
     ...defaultPaths.map((entry) => storedByPath.get(entry.path) ?? entry),
-    ...storedPaths.filter(({ path }) => !defaultPathNames.has(path)),
+    ...dedupePaths(storedPaths).filter(({ path }) => !defaultPathNames.has(path)),
   ];
 };
 
@@ -53,7 +58,7 @@ export const resolveObservableTypes = (
         paths: mergePaths(defaultTypes[key].paths, paths),
       };
     } else if (Object.hasOwn(resolvedTypes, key)) {
-      resolvedTypes[key] = { ...resolvedTypes[key], paths, valuePattern };
+      resolvedTypes[key] = { ...resolvedTypes[key], paths: dedupePaths(paths), valuePattern };
     }
   }
 
