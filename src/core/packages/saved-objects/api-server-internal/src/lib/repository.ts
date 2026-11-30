@@ -52,9 +52,6 @@ import type {
   SavedObjectsBulkDeleteOptions,
   SavedObjectsBulkDeleteResponse,
   SavedObjectsFindInternalOptions,
-  SavedObjectsGetInternalOptions,
-  SavedObjectsFindResponseWithAcl,
-  SavedObjectWithAcl,
   SavedObjectsRawDocSource,
   SavedObjectsSearchOptions,
   SavedObjectsSearchResponse,
@@ -77,6 +74,12 @@ import {
   type IKibanaMigrator,
   type ISavedObjectTypeRegistryInternal,
 } from '@kbn/core-saved-objects-base-server-internal';
+import type {
+  SavedObjectsFindResponseWithAcl,
+  SavedObjectsRepositoryFindInternalOptions,
+  SavedObjectsRepositoryGetInternalOptions,
+  SavedObjectWithAcl,
+} from './internal_options';
 import { PointInTimeFinder } from './point_in_time_finder';
 import { createRepositoryEsClient, type RepositoryEsClient } from './repository_es_client';
 import type { RepositoryHelpers } from './apis/helpers';
@@ -373,15 +376,15 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
    */
   find<T = unknown, A = unknown>(
     options: SavedObjectsFindOptions,
-    internalOptions: SavedObjectsFindInternalOptions & { includeAcl: true }
+    internalOptions: SavedObjectsRepositoryFindInternalOptions & { includeAcl: true }
   ): Promise<SavedObjectsFindResponseWithAcl<T, A>>;
   find<T = unknown, A = unknown>(
     options: SavedObjectsFindOptions,
-    internalOptions?: SavedObjectsFindInternalOptions
+    internalOptions?: SavedObjectsRepositoryFindInternalOptions
   ): Promise<SavedObjectsFindResponse<T, A>>;
   async find<T = unknown, A = unknown>(
     options: SavedObjectsFindOptions,
-    internalOptions: SavedObjectsFindInternalOptions = {}
+    internalOptions: SavedObjectsRepositoryFindInternalOptions = {}
   ): Promise<SavedObjectsFindResponse<T, A>> {
     const timer = this.serverTiming?.start('so-find');
     try {
@@ -467,19 +470,19 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
     type: string,
     id: string,
     options: SavedObjectsGetOptions | undefined,
-    internalOptions: SavedObjectsGetInternalOptions & { includeAcl: true }
+    internalOptions: SavedObjectsRepositoryGetInternalOptions & { includeAcl: true }
   ): Promise<SavedObjectWithAcl<T>>;
   get<T = unknown>(
     type: string,
     id: string,
     options?: SavedObjectsGetOptions,
-    internalOptions?: SavedObjectsGetInternalOptions
+    internalOptions?: SavedObjectsRepositoryGetInternalOptions
   ): Promise<SavedObject<T>>;
   async get<T = unknown>(
     type: string,
     id: string,
     options: SavedObjectsGetOptions = {},
-    internalOptions: SavedObjectsGetInternalOptions = {}
+    internalOptions: SavedObjectsRepositoryGetInternalOptions = {}
   ): Promise<SavedObject<T>> {
     const timer = this.serverTiming?.start('so-get', type);
     try {

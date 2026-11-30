@@ -10,19 +10,17 @@
 import { isSupportedEsServer } from '@kbn/core-elasticsearch-server-internal';
 import type { SavedObjectsRawDocSource } from '@kbn/core-saved-objects-server';
 import { SavedObjectsErrorHelpers, type SavedObject } from '@kbn/core-saved-objects-server';
-import type {
-  SavedObjectsGetInternalOptions,
-  SavedObjectsGetOptions,
-} from '@kbn/core-saved-objects-api-server';
+import type { SavedObjectsGetOptions } from '@kbn/core-saved-objects-api-server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { isFoundGetResponse, getSavedObjectFromSource, rawDocExistsInNamespace } from './utils';
 import type { ApiExecutionContext } from './types';
+import type { SavedObjectsRepositoryGetInternalOptions } from '../internal_options';
 
 export interface PerformGetParams {
   type: string;
   id: string;
   options: SavedObjectsGetOptions;
-  internalOptions?: SavedObjectsGetInternalOptions;
+  internalOptions?: SavedObjectsRepositoryGetInternalOptions;
 }
 
 export const performGet = async <T>(

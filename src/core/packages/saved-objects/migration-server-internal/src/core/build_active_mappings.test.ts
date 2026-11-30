@@ -81,7 +81,10 @@ describe('buildActiveMappings', () => {
 });
 
 describe('getBaseMappings', () => {
-  test('changes in core fields trigger a pickup of all documents, which can be really costly. Update only if you know what you are doing', () => {
+  // Changes in root fields are applied in place, without picking up existing documents. Never map a
+  // field that has been written while unmapped (e.g. under dynamic: false): existing documents would
+  // stay unindexed for it. That needs changes to the migration algorithms. Ask @elastic/kibana-core first.
+  test('changes in root fields are applied in place, without picking up existing documents. Ask @elastic/kibana-core before making changes.', () => {
     expect(getBaseMappings()).toEqual({
       dynamic: 'strict',
       properties: {

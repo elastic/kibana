@@ -25,12 +25,12 @@ import {
 } from '@kbn/core-saved-objects-utils-server';
 import type {
   SavedObjectsFindOptions,
-  SavedObjectsFindInternalOptions,
   SavedObjectsFindResult,
   SavedObjectsFindResponse,
 } from '@kbn/core-saved-objects-api-server';
 import { omit } from 'lodash';
 import type { ApiExecutionContext } from './types';
+import type { SavedObjectsRepositoryFindInternalOptions } from '../internal_options';
 import {
   validateConvertFilterToKueryNode,
   getSearchDsl,
@@ -42,7 +42,7 @@ import { includedFields } from '../utils';
 
 export interface PerformFindParams {
   options: SavedObjectsFindOptions;
-  internalOptions: SavedObjectsFindInternalOptions;
+  internalOptions: SavedObjectsRepositoryFindInternalOptions;
 }
 
 export const performFind = async <T = unknown, A = unknown>(

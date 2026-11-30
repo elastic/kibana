@@ -18,7 +18,6 @@ project:
   sourceRoot: src/core/packages/saved-objects/api-server
 dependsOn:
   - '@kbn/core-saved-objects-common'
-  - '@kbn/ols'
 tags:
   - shared-server
   - package

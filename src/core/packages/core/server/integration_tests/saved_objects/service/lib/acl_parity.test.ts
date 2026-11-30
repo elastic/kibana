@@ -22,7 +22,7 @@ import {
   type FixtureProbe,
 } from '@kbn/ols/src/__fixtures__';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
+import type { SavedObjectsRepository } from '@kbn/core-saved-objects-api-server-internal';
 import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import type { Root } from '@kbn/core-root-server-internal';
 import {
@@ -93,7 +93,7 @@ describe('ACL storage in Saved Objects', () => {
   let root: Root;
   let esServer: TestElasticsearchUtils;
   let esClient: ElasticsearchClient;
-  let repository: ISavedObjectsRepository;
+  let repository: SavedObjectsRepository;
 
   const indexFixture = (
     id: string,
@@ -181,7 +181,8 @@ describe('ACL storage in Saved Objects', () => {
     });
     const start = await root.start();
     esClient = start.elasticsearch.client.asInternalUser;
-    repository = start.savedObjects.createInternalRepository();
+    // `includeAcl` is only on the internal repository class.
+    repository = start.savedObjects.createInternalRepository() as SavedObjectsRepository;
 
     for (const { id, source } of indexableFixtures) {
       await indexFixture(id, source);
