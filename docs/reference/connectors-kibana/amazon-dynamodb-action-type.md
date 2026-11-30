@@ -93,7 +93,7 @@ This option uses AWS STS `AssumeRole` to obtain short-lived credentials. You nee
 Amazon DynamoDB connectors have the following configuration properties:
 
 AWS Region
-:   The AWS Region where your DynamoDB tables are located (for example, `us-east-1`). Each connector targets one Region. To use tables in more than one Region, create a connector for each.
+:   The AWS Region where your DynamoDB tables are located (for example, `us-east-1`). Each connector targets one Region. To use tables in more than one Region, create a connector for each. Regions in the AWS China partition (`cn-north-1` and `cn-northwest-1`) aren't supported with either authentication type.
 
 Authentication type
 :   The method used to authenticate with AWS. Select one of:
