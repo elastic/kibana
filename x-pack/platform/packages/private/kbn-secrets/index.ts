@@ -25,5 +25,6 @@ export type {
   CreateSecretParams,
   DeleteSecretParams,
   SecretMetadata,
+  SecretsListResponse,
   UpdateSecretParams,
 } from './src/types';

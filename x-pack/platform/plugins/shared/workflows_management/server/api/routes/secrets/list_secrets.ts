@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import { SECRETS_PATH } from './constants';
 import { toSecretsRouteErrorResponse } from './secrets_route_error_response';
 import type { SecretsRouteDependencies } from './types';
+import { SECRETS_PATH } from '../../../../common/lib/api_constants';
 import { INTERNAL_API_VERSION } from '../utils/route_constants';
 import { SECRETS_LIST_SECURITY } from '../utils/route_security';
 import { withAvailabilityCheck } from '../utils/with_availability_check';

@@ -1,0 +1,126 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { EuiFlexGroup, EuiFlexItem, EuiInMemoryTable, EuiText, EuiToolTip } from '@elastic/eui';
+import type { EuiBasicTableColumn } from '@elastic/eui';
+import React, { useMemo } from 'react';
+import { useUserProfiles } from '@kbn/content-management-user-profiles';
+import { i18n } from '@kbn/i18n';
+import { FormattedRelative } from '@kbn/i18n-react';
+import type { SecretMetadata } from '@kbn/secrets';
+import { UserAvatar, getUserDisplayName } from '@kbn/user-profile-components';
+import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
+
+interface UpdatedByProps {
+  /** `null` when the author had no profile, such as an API key. */
+  profileId: string | null;
+  profiles: ReadonlyMap<string, UserProfileWithAvatar>;
+}
+
+const UpdatedBy = ({ profileId, profiles }: UpdatedByProps) => {
+  if (profileId === null) {
+    return <EuiText size="s">{'—'}</EuiText>;
+  }
+  const profile = profiles.get(profileId);
+  if (!profile) {
+    return (
+      <EuiText size="s" color="subdued">
+        {i18n.translate('xpack.secretsUi.table.unknownUser', { defaultMessage: 'Unknown user' })}
+      </EuiText>
+    );
+  }
+  return (
+    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+      <EuiFlexItem grow={false}>
+        <UserAvatar user={profile.user} avatar={profile.data.avatar} size="s" />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiText size="s">{getUserDisplayName(profile.user)}</EuiText>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+};
+
+interface SecretsTableProps {
+  secrets: SecretMetadata[];
+}
+
+export const SecretsTable = ({ secrets }: SecretsTableProps) => {
+  const profileIds = useMemo(
+    // Sorted, so that the same authors always give the same query key, whatever the list order.
+    () =>
+      [
+        ...new Set(secrets.flatMap(({ updatedBy }) => (updatedBy === null ? [] : [updatedBy]))),
+      ].sort(),
+    [secrets]
+  );
+  const { data: profilesList } = useUserProfiles(profileIds, { enabled: profileIds.length > 0 });
+  const profiles = useMemo(
+    () => new Map((profilesList ?? []).map((profile) => [profile.uid, profile])),
+    [profilesList]
+  );
+
+  const columns: Array<EuiBasicTableColumn<SecretMetadata>> = [
+    {
+      field: 'name',
+      name: i18n.translate('xpack.secretsUi.table.nameColumn', { defaultMessage: 'Name' }),
+      sortable: true,
+    },
+    {
+      name: i18n.translate('xpack.secretsUi.table.descriptionColumn', {
+        defaultMessage: 'Description',
+      }),
+      truncateText: { lines: 2 },
+      render: ({ description }: SecretMetadata) => description,
+    },
+    {
+      name: i18n.translate('xpack.secretsUi.table.updatedByColumn', {
+        defaultMessage: 'Updated by',
+      }),
+      render: ({ updatedBy }: SecretMetadata) => (
+        <UpdatedBy profileId={updatedBy} profiles={profiles} />
+      ),
+    },
+    {
+      name: i18n.translate('xpack.secretsUi.table.updatedAtColumn', {
+        defaultMessage: 'Updated',
+      }),
+      sortable: ({ updatedAt }: SecretMetadata) => updatedAt,
+      render: ({ updatedAt }: SecretMetadata) => (
+        <EuiToolTip content={new Date(updatedAt).toLocaleString()}>
+          <EuiText size="s" tabIndex={0}>
+            <FormattedRelative value={updatedAt} />
+          </EuiText>
+        </EuiToolTip>
+      ),
+    },
+  ];
+
+  return (
+    <EuiInMemoryTable<SecretMetadata>
+      items={secrets}
+      columns={columns}
+      search={{
+        box: {
+          incremental: true,
+          placeholder: i18n.translate('xpack.secretsUi.table.searchPlaceholder', {
+            defaultMessage: 'Search by name',
+          }),
+          'data-test-subj': 'secretsSearch',
+        },
+      }}
+      // Without this, the search also matches the profile ids and the dates.
+      executeQueryOptions={{ defaultFields: ['name', 'description'] }}
+      sorting={{ sort: { field: 'name', direction: 'asc' } }}
+      pagination={{ initialPageSize: 20, pageSizeOptions: [20, 50, 100] }}
+      tableCaption={i18n.translate('xpack.secretsUi.table.caption', {
+        defaultMessage: 'Secrets',
+      })}
+      data-test-subj="secretsTable"
+    />
+  );
+};

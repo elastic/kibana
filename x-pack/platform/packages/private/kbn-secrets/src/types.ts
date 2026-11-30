@@ -38,3 +38,8 @@ export interface UpdateSecretParams extends Pick<SecretMetadata, 'description'> 
 }
 
 export type DeleteSecretParams = Pick<SecretMetadata, 'name'>;
+
+/** What the list route returns. */
+export interface SecretsListResponse {
+  readonly secrets: readonly SecretMetadata[];
+}

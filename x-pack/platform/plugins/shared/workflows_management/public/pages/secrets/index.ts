@@ -5,5 +5,4 @@
  * 2.0.
  */
 
-export const SECRETS_PATH = '/internal/workflows/secrets';
-export const SECRET_PATH = `${SECRETS_PATH}/{name}`;
+export { SecretsPage } from './secrets_page';
