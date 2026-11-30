@@ -1117,11 +1117,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "9db26873d597517a156ecef57313981d86e12d3fed5dc33f013aea7ca015e3c2"
+      "sha256": "973afa4ae679e53fa3365392cc770f813dbedc5088535082ca8d3054c6cecd7d"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "c980d804b4720d2f87116ef5e002c4f43151bea753575866ee483b213b80f702"
+      "sha256": "377166ab3992fc270c97ea15374cfe732b7ce46a4266ab2c288fe0733a74355c"
     }
   }
 }
