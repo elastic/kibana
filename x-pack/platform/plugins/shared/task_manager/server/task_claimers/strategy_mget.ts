@@ -210,6 +210,9 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
   // perform the task object updates, deal with errors
   const updatedTasks: Record<string, PartialConcreteTaskInstance> = {};
   let conflicts = 0;
+  // tasks deleted after the version check have nothing left to claim,
+  // so they're skipped like missingTasks instead of failing the claim cycle
+  let deletedDuringClaim = 0;
   let bulkUpdateErrors = 0;
   let bulkGetErrors = 0;
 
@@ -223,6 +226,8 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
       // check for 409 conflict errors
       if (status === 409) {
         conflicts++;
+      } else if (status === 404) {
+        deletedDuringClaim++;
       } else {
         logger.error(`Error updating task ${id}:${type} during claim: ${JSON.stringify(error)}`);
         bulkUpdateErrors++;
@@ -242,6 +247,8 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
       conflicts++;
     } else if (isOk(task)) {
       acc.push(task.value);
+    } else if (task.error.error.statusCode === 404) {
+      deletedDuringClaim++;
     } else {
       const { id, type, error } = task.error;
       logger.error(`Error getting full task ${id}:${type} during claim: ${error.message}`);
@@ -256,7 +263,8 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
   await markUnreadableTasksAsFailed({ taskStore, tasks: unreadableTasks, logger });
 
   // TODO: need a better way to generate stats
-  const message = `task claimer claimed: ${fullTasksToRun.length}; stale: ${staleTasks.length}; conflicts: ${conflicts}; missing: ${missingTasks.length}; capacity reached: ${leftOverTasks.length}; updateErrors: ${bulkUpdateErrors}; getErrors: ${bulkGetErrors}; malformed data errors: ${tasksWithMalformedData.length}`;
+  const missing = missingTasks.length + deletedDuringClaim;
+  const message = `task claimer claimed: ${fullTasksToRun.length}; stale: ${staleTasks.length}; conflicts: ${conflicts}; missing: ${missing}; capacity reached: ${leftOverTasks.length}; updateErrors: ${bulkUpdateErrors}; getErrors: ${bulkGetErrors}; malformed data errors: ${tasksWithMalformedData.length}`;
   logger.debug(message);
 
   // build results
