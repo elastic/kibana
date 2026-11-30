@@ -8,7 +8,6 @@
 import React, { useMemo } from 'react';
 import {
   EuiToolTip,
-  EuiIcon,
   getDefaultEuiMarkdownParsingPlugins,
   getDefaultEuiMarkdownProcessingPlugins,
 } from '@elastic/eui';
@@ -20,6 +19,7 @@ import {
   createConversationMarkdownComponents,
   esqlLanguagePlugin,
 } from '../response/markdown_plugins';
+import { ImageBadge } from './image_badge';
 import {
   useUserMessageTextStyles,
   type UserMessageTextStyles,
@@ -108,21 +108,7 @@ export const useUserMessageMarkdownPlugins = ({
 
         if (parsed?.scheme === IMAGE_ATTACHMENT_SCHEME) {
           const name = decodeBadgeName(parsed.path);
-          return (
-            <EuiToolTip content={name} disableScreenReaderOutput>
-              <span
-                css={styles.imageBadgeWrapper}
-                tabIndex={0}
-                onMouseEnter={onHoverImage ? () => onHoverImage(name) : undefined}
-                onMouseLeave={onHoverImage ? () => onHoverImage(null) : undefined}
-              >
-                <EuiIcon type="image" size="s" aria-hidden={true} />
-                <span className="image-badge-label" css={styles.imageBadgeInner}>
-                  {name}
-                </span>
-              </span>
-            </EuiToolTip>
-          );
+          return <ImageBadge name={name} styles={styles} onHoverImage={onHoverImage} />;
         }
 
         if (parsed && COMMAND_SCHEMES.has(parsed.scheme)) {

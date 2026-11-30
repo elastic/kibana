@@ -6,10 +6,16 @@
  */
 
 import React, { useState } from 'react';
+import { css } from '@emotion/react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { ThumbnailAttachmentPill } from '../../conversation_input/thumbnail_attachment_pill';
 import type { UserMessageThumbnail } from './use_user_message_thumbnails';
 import { ImagePreviewModal } from './image_preview_modal';
+
+// Design asks for 10px between the thumbnails and the message text; no EUI size token matches.
+const bottomSpacingStyles = css`
+  margin-block-end: 10px;
+`;
 
 export interface UserMessageImagesProps {
   thumbnails: UserMessageThumbnail[];
@@ -28,7 +34,7 @@ export const UserMessageImages: React.FC<UserMessageImagesProps> = ({
   }
 
   return (
-    <EuiFlexItem grow={false}>
+    <EuiFlexItem grow={false} css={bottomSpacingStyles}>
       <EuiFlexGroup direction="row" wrap responsive={false} gutterSize="s">
         {thumbnails.map((thumbnail) => {
           const { key, name, ...pillProps } = thumbnail;
