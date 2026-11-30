@@ -221,6 +221,31 @@ describe('Output model', () => {
         }
       );
 
+      describe('in an update payload (UpdateOutputSchema)', () => {
+        const updateWithUsername = (username: string) => ({
+          name: 'test-kafka-output',
+          type: 'kafka',
+          auth_type: kafkaAuthType.Kerberos,
+          kerberos: {
+            auth_type: 'keytab',
+            config_path: '/etc/krb5.conf',
+            keytab: '/etc/kafka.keytab',
+            username,
+            realm: 'EXAMPLE.COM',
+          },
+        });
+
+        it('should accept a username', () => {
+          expect(() => UpdateOutputSchema.validate(updateWithUsername('kafka'))).not.toThrow();
+        });
+
+        it('should not accept a blank username', () => {
+          expect(() => UpdateOutputSchema.validate(updateWithUsername('   '))).toThrow(
+            /must not be blank/
+          );
+        });
+      });
+
       it('should limit the length of the username', () => {
         const withUsername = (username: string) =>
           kerberosOutput({
