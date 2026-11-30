@@ -21,9 +21,12 @@ import { hasDigitalExperienceAccess } from './capabilities';
 import { APPLICATIONS_LABEL, DIGITAL_EXPERIENCE_LABEL } from './labels';
 import type { DigitalExperienceSetupDeps, DigitalExperienceStartDeps } from './types';
 
-export class DigitalExperiencePlugin
-  implements Plugin<void, void, DigitalExperienceSetupDeps, DigitalExperienceStartDeps>
-{
+export class DigitalExperiencePlugin implements Plugin<
+  void,
+  void,
+  DigitalExperienceSetupDeps,
+  DigitalExperienceStartDeps
+> {
   private readonly appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
   /** Whether this user sees Digital Experience, decided once per page load in `start`. */
   private readonly isVisible$ = new ReplaySubject<boolean>(1);
@@ -31,6 +34,13 @@ export class DigitalExperiencePlugin
   public setup(core: CoreSetup<DigitalExperienceStartDeps>, plugins: DigitalExperienceSetupDeps) {
     // Also registered on the server, which creates the short URLs that name it.
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
+
+    // The loader keeps the step, and zod with it, out of the plugin's main bundle.
+    plugins.workflowsExtensions?.registerStepDefinition(() =>
+      import('./step_types/get_scorecard_report_step').then(
+        ({ getScorecardReportStepDefinition }) => getScorecardReportStepDefinition
+      )
+    );
 
     plugins.observabilityShared.navigation.registerSections(
       this.isVisible$.pipe(
