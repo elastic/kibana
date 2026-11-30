@@ -10,7 +10,9 @@ import { contextEngineMemoryTools } from '@kbn/agent-builder-common/tools';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { MemoryForbiddenError, type SessionMemoryClient } from '@kbn/context-engine-plugin/server';
+import { NO_PROFILE_MESSAGE } from '@kbn/context-engine-plugin/server/session_memory_client/errors';
 import { coreMock } from '@kbn/core/server/mocks';
+import { NO_PROFILE_TOOL_MESSAGE } from '../memory_tool_error';
 import { createRememberTool } from './tool';
 
 describe('remember tool', () => {
@@ -101,6 +103,14 @@ describe('remember tool', () => {
     ).toBe(false);
   });
 
+  it('rejects keys it does not take instead of dropping them', () => {
+    const { schema } = createTool();
+
+    for (const key of ['ai_index_ids', 'session_id', 'aiIndexId', 'user_id', 'type', 'title']) {
+      expect(schema.safeParse({ ...params, [key]: 'x' }).success).toBe(false);
+    }
+  });
+
   it('remembers through the client for the request and returns the id and conversation session', async () => {
     const { result, context } = await run({
       ...params,
@@ -184,5 +194,20 @@ describe('remember tool', () => {
       `Error running ${contextEngineMemoryTools.remember}: Writing session memory is forbidden.`,
       expect.objectContaining({ error: expect.any(MemoryForbiddenError) })
     );
+  });
+
+  it('tells a caller without a user profile how to get one, without suggesting user_id', async () => {
+    remember.mockRejectedValue(new MemoryForbiddenError(NO_PROFILE_MESSAGE));
+
+    const { result } = await run();
+
+    expect(result).toEqual({
+      results: [
+        {
+          type: ToolResultType.error,
+          data: { message: `Failed to store memory: ${NO_PROFILE_TOOL_MESSAGE}` },
+        },
+      ],
+    });
   });
 });

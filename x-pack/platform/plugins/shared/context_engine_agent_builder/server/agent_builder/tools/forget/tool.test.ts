@@ -11,9 +11,12 @@ import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import {
   ContextEngineDisabledError,
+  MemoryForbiddenError,
   type SessionMemoryClient,
 } from '@kbn/context-engine-plugin/server';
+import { NO_PROFILE_MESSAGE } from '@kbn/context-engine-plugin/server/session_memory_client/errors';
 import { coreMock } from '@kbn/core/server/mocks';
+import { NO_PROFILE_TOOL_MESSAGE } from '../memory_tool_error';
 import { createForgetTool } from './tool';
 
 describe('forget tool', () => {
@@ -51,6 +54,7 @@ describe('forget tool', () => {
     expect(schema.safeParse({ ids: ['memory-1'] }).success).toBe(true);
     expect(schema.safeParse({ ids: [] }).success).toBe(false);
     expect(schema.safeParse({ ids: ['  '] }).success).toBe(false);
+    expect(schema.safeParse({ ids: ['memory-1'], user_id: 'other-user' }).success).toBe(false);
     expect(
       schema.safeParse({ ids: Array.from({ length: 101 }, (_, i) => `memory-${i}`) }).success
     ).toBe(false);
@@ -88,5 +92,20 @@ describe('forget tool', () => {
       `Error running ${contextEngineMemoryTools.forget}: ${message}`,
       expect.objectContaining({ error: expect.any(ContextEngineDisabledError) })
     );
+  });
+
+  it('tells a caller without a user profile how to get one, without suggesting user_id', async () => {
+    forget.mockRejectedValue(new MemoryForbiddenError(NO_PROFILE_MESSAGE));
+
+    const { result } = await run({ ids: ['memory-1'] });
+
+    expect(result).toEqual({
+      results: [
+        {
+          type: ToolResultType.error,
+          data: { message: `Failed to forget memory: ${NO_PROFILE_TOOL_MESSAGE}` },
+        },
+      ],
+    });
   });
 });

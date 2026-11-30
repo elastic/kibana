@@ -25,41 +25,44 @@ import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { z, lazySchema } from '@kbn/zod/v4';
 import dedent from 'dedent';
 import { createMemoryToolsAvailability } from '../ai_index_tools_availability';
+import { getMemoryToolErrorMessage } from '../memory_tool_error';
 import { nonBlankStringSchema } from '../non_blank_string_schema';
 
 const rememberSchema = lazySchema(() =>
-  z.object({
-    id: nonBlankStringSchema(MAX_MEMORY_ID_LENGTH)
-      .optional()
-      .describe(
-        'The id of an existing memory to revise. The revision replaces that memory in full. Omit when creating a new memory.'
+  z
+    .object({
+      id: nonBlankStringSchema(MAX_MEMORY_ID_LENGTH)
+        .optional()
+        .describe(
+          'The id of an existing memory to revise. The revision replaces that memory in full. Omit when creating a new memory.'
+        ),
+      sessionId: nonBlankStringSchema(MAX_MEMORY_ID_LENGTH)
+        .optional()
+        .describe(
+          'For MCP calls only: omit unless continuing a memory session using the sessionId returned by an earlier remember call. Do not invent a value. Agent Builder calls ignore this input and use the current conversation ID.'
+        ),
+      content: nonBlankStringSchema(MAX_KI_CONTENT_LENGTH).describe(
+        'Enough context to use the memory without re-deriving it'
       ),
-    sessionId: nonBlankStringSchema(MAX_MEMORY_ID_LENGTH)
-      .optional()
-      .describe(
-        'For MCP calls only: omit unless continuing a memory session using the sessionId returned by an earlier remember call. Do not invent a value. Agent Builder calls ignore this input and use the current conversation ID.'
-      ),
-    content: nonBlankStringSchema(MAX_KI_CONTENT_LENGTH).describe(
-      'Enough context to use the memory without re-deriving it'
-    ),
-    aiIndexIds: z
-      .array(aiIndexIdFieldSchema)
-      .max(MAX_MEMORY_AI_INDEX_IDS)
-      .optional()
-      .describe(
-        'Context Engine AI-index registry IDs from the agent AI INDICES configuration, not backing Elasticsearch index or data stream names. Dreaming promotes the memory into these AI indices later.'
-      ),
-    attributes: z
-      .record(
-        nonBlankStringSchema(MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH),
-        z.string().max(MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH)
-      )
-      .refine((attributes) => Object.keys(attributes).length <= MAX_SESSION_MEMORY_ATTRIBUTES, {
-        message: `Must have at most ${MAX_SESSION_MEMORY_ATTRIBUTES} attributes`,
-      })
-      .optional()
-      .describe('String hints about the memory for dreaming, as key-value pairs.'),
-  })
+      aiIndexIds: z
+        .array(aiIndexIdFieldSchema)
+        .max(MAX_MEMORY_AI_INDEX_IDS)
+        .optional()
+        .describe(
+          'Context Engine AI-index registry IDs from the agent AI INDICES configuration, not backing Elasticsearch index or data stream names. Dreaming promotes the memory into these AI indices later.'
+        ),
+      attributes: z
+        .record(
+          nonBlankStringSchema(MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH),
+          z.string().max(MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH)
+        )
+        .refine((attributes) => Object.keys(attributes).length <= MAX_SESSION_MEMORY_ATTRIBUTES, {
+          message: `Must have at most ${MAX_SESSION_MEMORY_ATTRIBUTES} attributes`,
+        })
+        .optional()
+        .describe('String hints about the memory for dreaming, as key-value pairs.'),
+    })
+    .strict()
 );
 
 export const createRememberTool = ({
@@ -125,7 +128,7 @@ export const createRememberTool = ({
         results: [{ type: ToolResultType.other, data: { id: memoryId, sessionId } }],
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = getMemoryToolErrorMessage(error);
       logger.error(`Error running ${contextEngineMemoryTools.remember}: ${message}`, { error });
       return {
         results: [

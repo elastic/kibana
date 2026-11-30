@@ -18,16 +18,19 @@ import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { z, lazySchema } from '@kbn/zod/v4';
 import dedent from 'dedent';
 import { createMemoryToolsAvailability } from '../ai_index_tools_availability';
+import { getMemoryToolErrorMessage } from '../memory_tool_error';
 import { nonBlankStringSchema } from '../non_blank_string_schema';
 
 const forgetSchema = lazySchema(() =>
-  z.object({
-    ids: z
-      .array(nonBlankStringSchema(MAX_MEMORY_ID_LENGTH))
-      .min(1)
-      .max(MAX_SESSION_MEMORY_FORGET_IDS)
-      .describe('The ids of the memories to forget, as returned by the remember tool.'),
-  })
+  z
+    .object({
+      ids: z
+        .array(nonBlankStringSchema(MAX_MEMORY_ID_LENGTH))
+        .min(1)
+        .max(MAX_SESSION_MEMORY_FORGET_IDS)
+        .describe('The ids of the memories to forget, as returned by the remember tool.'),
+    })
+    .strict()
 );
 
 export const createForgetTool = ({
@@ -61,7 +64,7 @@ export const createForgetTool = ({
       const results = await client.forget({ ids });
       return { results: [{ type: ToolResultType.other, data: { results } }] };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = getMemoryToolErrorMessage(error);
       logger.error(`Error running ${contextEngineMemoryTools.forget}: ${message}`, { error });
       return {
         results: [
