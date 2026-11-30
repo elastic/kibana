@@ -80,7 +80,6 @@ export interface DashboardAddToChatActionDeps {
   analytics: AnalyticsServiceStart;
   areEqual: AreDashboardStatesEqual;
   canWriteDashboards: boolean;
-  checkSavedDashboardExist: (dashboardId: string) => Promise<boolean>;
   draftAttachmentId: IdGenerator;
   /** The search session's start time, which panels resolve relative time ranges against. */
   nowProvider: Pick<DataPublicPluginStart['nowProvider'], 'get'>;
@@ -228,7 +227,6 @@ export const createDashboardAddToChatAction = (
     analytics,
     areEqual,
     canWriteDashboards,
-    checkSavedDashboardExist,
     draftAttachmentId,
     nowProvider,
     stagedDashboards,
@@ -371,24 +369,12 @@ export const createDashboardAddToChatAction = (
           (attachment) => getLatestVersion(attachment)?.content_hash === contentHash
         );
       };
-      // a copy another dashboard was staged from or links to belongs to that dashboard; one whose
-      // saved dashboard was deleted, e.g. previewed as an unsaved dashboard, belongs to none
-      const isOwnCopy = async ({
-        id,
-        origin,
-      }: ConversationDashboardAttachment): Promise<boolean> => {
-        const savedDashboardId = dashboardApi.savedObjectId$.getValue();
-        if (origin && savedDashboardId) {
-          return origin === savedDashboardId;
-        }
-        if (origin && (await checkSavedDashboardExist(origin))) {
-          return false;
-        }
-        return (
-          stagedDashboards.isStagedFromSameDashboard(id, dashboardApi) ||
-          !stagedDashboards.isStagedFromOtherDashboard(id, dashboardApi)
-        );
-      };
+      // a copy another dashboard was staged from or links to belongs to that dashboard
+      const isOwnCopy = ({ id, origin }: ConversationDashboardAttachment): boolean =>
+        origin
+          ? origin === dashboardApi.savedObjectId$.getValue()
+          : stagedDashboards.isStagedFromSameDashboard(id, dashboardApi) ||
+            !stagedDashboards.isStagedFromOtherDashboard(id, dashboardApi);
       const resolveConversation = async () => {
         const conversation = await getActiveConversation();
         const conversationDashboards =
@@ -437,7 +423,7 @@ export const createDashboardAddToChatAction = (
         link: { origin, attachment: linkedAttachment },
         stored: storedAttachment,
       } = resolved;
-      if (storedAttachment && !(await isOwnCopy(storedAttachment))) {
+      if (storedAttachment && !isOwnCopy(storedAttachment)) {
         toasts.addWarning({
           title: i18n.translate('xpack.agentBuilderDashboards.addToChat.otherDashboardCopyTitle', {
             defaultMessage: "Couldn't add the panel to the chat",

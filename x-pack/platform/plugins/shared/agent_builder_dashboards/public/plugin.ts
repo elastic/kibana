@@ -84,11 +84,6 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
           areEqual: plugins.dashboard.areEqual,
           dashboardAppApi$: plugins.dashboard.dashboardAppClientApi$,
           canWriteDashboards,
-          checkSavedDashboardExist: async (dashboardId) => {
-            const findDashboardsService = await plugins.dashboard.findDashboardsService();
-            const { status } = await findDashboardsService.findById(dashboardId);
-            return status === 'success';
-          },
           draftAttachmentId,
           nowProvider: plugins.data.nowProvider,
           stagedDashboards,

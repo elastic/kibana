@@ -147,7 +147,6 @@ const createAction = ({
     analytics: { reportEvent } as unknown as AnalyticsServiceStart,
     areEqual: jest.fn().mockResolvedValue(true),
     canWriteDashboards,
-    checkSavedDashboardExist: jest.fn().mockResolvedValue(true),
     draftAttachmentId,
     nowProvider: { get: () => new Date() },
     stagedDashboards: createStagedDashboards(),
