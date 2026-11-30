@@ -79,13 +79,10 @@ export const BitdefenderGravityzone: ConnectorSpec = {
   metadata: {
     id: '.bitdefender_gravityzone',
     displayName: 'Bitdefender GravityZone',
-    description: i18n.translate(
-      'connectorSpecs.bitdefenderGravityzone.metadata.description',
-      {
-        defaultMessage:
-          'Search and isolate endpoints, scan for malware, manage quarantine and blocklist entries via GravityZone.',
-      }
-    ),
+    description: i18n.translate('connectorSpecs.bitdefenderGravityzone.metadata.description', {
+      defaultMessage:
+        'Search and isolate endpoints, scan for malware, manage quarantine and blocklist entries via GravityZone.',
+    }),
     minimumLicense: 'enterprise',
     supportedFeatureIds: ['agentBuilder'],
   },
@@ -101,10 +98,9 @@ export const BitdefenderGravityzone: ConnectorSpec = {
           }),
           meta: {
             Authorization: {
-              label: i18n.translate(
-                'connectorSpecs.bitdefenderGravityzone.auth.apiKeyLabel',
-                { defaultMessage: 'API key' }
-              ),
+              label: i18n.translate('connectorSpecs.bitdefenderGravityzone.auth.apiKeyLabel', {
+                defaultMessage: 'API key',
+              }),
               helpText: i18n.translate(
                 'connectorSpecs.bitdefenderGravityzone.auth.apiKeyHelpText',
                 {
@@ -159,10 +155,9 @@ export const BitdefenderGravityzone: ConnectorSpec = {
           { message: 'The GravityZone API URL must not contain query strings or fragments' }
         )
         .meta({
-          label: i18n.translate(
-            'connectorSpecs.bitdefenderGravityzone.config.accessUrlLabel',
-            { defaultMessage: 'GravityZone API access URL' }
-          ),
+          label: i18n.translate('connectorSpecs.bitdefenderGravityzone.config.accessUrlLabel', {
+            defaultMessage: 'GravityZone API access URL',
+          }),
           helpText: i18n.translate(
             'connectorSpecs.bitdefenderGravityzone.config.accessUrlHelpText',
             {
@@ -179,13 +174,10 @@ export const BitdefenderGravityzone: ConnectorSpec = {
 
   test: {
     enabled: true,
-    description: i18n.translate(
-      'connectorSpecs.bitdefenderGravityzone.test.description',
-      {
-        defaultMessage:
-          'Calls getNetworkInventoryItems with a single-item page to verify the API key and Network API area permission.',
-      }
-    ),
+    description: i18n.translate('connectorSpecs.bitdefenderGravityzone.test.description', {
+      defaultMessage:
+        'Calls getNetworkInventoryItems with a single-item page to verify the API key and Network API area permission.',
+    }),
     handler: async (ctx) => {
       const result = await jsonRpcRead(ctx, NETWORK_V10, 'getNetworkInventoryItems', {
         page: 1,
