@@ -79,7 +79,7 @@ export class PlainIndexEntityLifecycle<TDoc extends { id: string }>
           throw error;
         }
         unknownResourceSince = isUnknownResourceError(error)
-          ? unknownResourceSince ?? Date.now()
+          ? (unknownResourceSince ?? Date.now())
           : undefined;
         if (
           unknownResourceSince !== undefined &&
