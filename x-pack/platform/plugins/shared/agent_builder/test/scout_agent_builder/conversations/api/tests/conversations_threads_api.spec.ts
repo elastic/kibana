@@ -104,14 +104,12 @@ apiTest.describe(
       }
     );
 
-    apiTest('a resend returns the same thread and records it once', async ({ asAdmin }) => {
+    apiTest('a resend answers 409 and records the thread once', async ({ asAdmin }) => {
       const threadId = uuidv4();
       const body = { conversation_id: threadId };
 
       expect(await asAdmin.post(THREAD_PATH(parentId), { body })).toHaveStatusCode(200);
-      const resent = await asAdmin.post(THREAD_PATH(parentId), { body, responseType: 'json' });
-      expect(resent).toHaveStatusCode(200);
-      expect((resent.body as CreateThreadResponse).conversation.id).toBe(threadId);
+      expect(await asAdmin.post(THREAD_PATH(parentId), { body })).toHaveStatusCode(409);
 
       const parent = await asAdmin.get(CONVERSATION_PATH(parentId), { responseType: 'json' });
       const recorded = (parent.body as GetConversationResponse).events?.filter(

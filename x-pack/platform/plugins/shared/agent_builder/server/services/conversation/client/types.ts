@@ -40,10 +40,7 @@ import type {
   UserMessageEvent,
 } from '@kbn/agent-builder-common';
 import type { ExecutionPeek } from '../../execution/persistence';
-import type {
-  ConversationWithPermissions,
-  ConversationWithoutRoundsWithPermissions,
-} from '../../../../common/http_api/conversations';
+import type { ConversationWithoutRoundsWithPermissions } from '../../../../common/http_api/conversations';
 
 export type ConversationCreateRequest = Omit<
   Conversation,
@@ -300,10 +297,4 @@ export interface CreateThreadRequest {
   cutEventId?: string;
   input?: string;
   title?: string;
-}
-
-export interface CreateThreadResult {
-  thread: ConversationWithPermissions;
-  /** False when `threadId` already held this parent's thread, as on a resent request. */
-  created: boolean;
 }

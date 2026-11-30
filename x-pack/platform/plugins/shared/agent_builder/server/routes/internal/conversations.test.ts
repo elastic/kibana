@@ -8,7 +8,11 @@
 import type { IRouter } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { createBadRequestError, createForbiddenError } from '@kbn/agent-builder-common';
+import {
+  createBadRequestError,
+  createConversationAlreadyExistsError,
+  createForbiddenError,
+} from '@kbn/agent-builder-common';
 import { registerInternalConversationRoutes } from './conversations';
 import type { RouteDependencies } from '../types';
 import { internalApiPath } from '../../../common/constants';
@@ -572,7 +576,7 @@ describe('registerInternalConversationRoutes - _thread', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
-    createThread = jest.fn().mockResolvedValue({ thread, created: true });
+    createThread = jest.fn().mockResolvedValue(thread);
     getThread = jest.fn().mockResolvedValue(thread);
     executeAgent = jest.fn().mockResolvedValue({ executionId: 'exec-1' });
 
@@ -653,11 +657,10 @@ describe('registerInternalConversationRoutes - _thread', () => {
     expect(response.payload).toMatchObject({ execution_id: 'exec-1' });
   });
 
-  it('starts no second run on a resend and returns the run in progress', async () => {
-    createThread.mockResolvedValue({
-      thread: { ...thread, active_execution: { execution_id: 'exec-1' } },
-      created: false,
-    });
+  it('answers conflict on a resend and starts no run', async () => {
+    createThread.mockRejectedValue(
+      createConversationAlreadyExistsError({ conversationId: THREAD_ID })
+    );
 
     const response = await routeHandler(
       createMockContext() as any,
@@ -665,7 +668,7 @@ describe('registerInternalConversationRoutes - _thread', () => {
       kibanaResponseFactory
     );
 
+    expect(response.status).toBe(409);
     expect(executeAgent).not.toHaveBeenCalled();
-    expect(response.payload).toMatchObject({ execution_id: 'exec-1' });
   });
 });

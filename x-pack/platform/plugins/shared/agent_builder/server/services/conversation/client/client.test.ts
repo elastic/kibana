@@ -399,12 +399,10 @@ describe('ConversationClient', () => {
     it('writes the thread with the copied events, thread_started and the parent link', async () => {
       serveParentAndIndexed(parentDocument());
 
-      const { thread, created } = await client.createThread(
+      const thread = await client.createThread(
         { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r2::user_message' },
         { source: 'http_api' }
       );
-
-      expect(created).toBe(true);
 
       const document = indexedDocument(THREAD_ID);
 
@@ -479,7 +477,7 @@ describe('ConversationClient', () => {
       ).rejects.toThrow(/not found/i);
     });
 
-    it('returns the existing thread on a resend and only redoes the parent event', async () => {
+    it('answers already exists on a resend and records the thread once', async () => {
       serveParentAndIndexed(parentDocument());
 
       await client.createThread(
@@ -487,18 +485,38 @@ describe('ConversationClient', () => {
         { source: 'http_api' }
       );
 
-      const { created } = await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID },
-        { source: 'http_api' }
-      );
-
-      expect(created).toBe(false);
+      await expect(
+        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+      ).rejects.toThrow(/already exists/);
 
       const threadCreatedEvents = indexedDocument(PARENT_ID)?.events?.filter(
         ({ type }) => type === TimelineEventType.threadCreated
       );
 
       expect(threadCreatedEvents).toHaveLength(1);
+    });
+
+    it('deletes the thread when it cannot be recorded on the parent', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      const indexStored = mockEsClient.index.getMockImplementation();
+      const parentWriteError = new Error('parent write failed');
+
+      mockEsClient.index.mockImplementation(async (params: { id: string }) => {
+        if (params.id === PARENT_ID) {
+          throw parentWriteError;
+        }
+
+        return indexStored?.(params);
+      });
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
+      mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
+
+      await expect(
+        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+      ).rejects.toThrow(parentWriteError);
+
+      expect(mockEsClient.delete).toHaveBeenCalledWith(expect.objectContaining({ id: THREAD_ID }));
     });
   });
 

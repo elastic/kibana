@@ -100,7 +100,7 @@ export interface CreateThreadRequest {
 }
 
 export interface CreateThreadResponse {
-  /** The first run, or on a resend the run still in progress. */
+  /** The first run, when the request has an input. */
   execution_id?: string;
   conversation: ConversationWithPermissions;
 }

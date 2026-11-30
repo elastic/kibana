@@ -427,20 +427,13 @@ export function registerInternalConversationRoutes({
         } = request.body;
 
         const client = await conversationsService.getScopedClient({ request });
-        const { thread, created } = await client.createThread(
+        const thread = await client.createThread(
           { parentId, threadId, cutEventId, input, title },
           { source: 'http_api' }
         );
 
-        if (!created || !input) {
-          return response.ok<CreateThreadResponse>({
-            body: {
-              ...(thread.active_execution
-                ? { execution_id: thread.active_execution.execution_id }
-                : {}),
-              conversation: thread,
-            },
-          });
+        if (!input) {
+          return response.ok<CreateThreadResponse>({ body: { conversation: thread } });
         }
 
         const { executionId } = await executeAgent({

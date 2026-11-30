@@ -55,7 +55,6 @@ import {
   isAgentNotFoundError,
   isAgentUnavailableError,
   isAttachmentEvent,
-  isConversationAlreadyExistsError,
   isConversationNotFoundError,
   isExecutionTerminalEvent,
   pendingSteersFor,
@@ -106,7 +105,6 @@ import type {
   ReplaceRoundEventsRequest,
   ConversationListResult,
   CreateThreadRequest,
-  CreateThreadResult,
 } from './types';
 import { createSpaceDslFilter, isDefaultSpace } from '../../../utils/spaces';
 import { SteerSignal } from './steer_signals';
@@ -203,11 +201,11 @@ export interface ConversationClient {
     conversation: ConversationCreateRequest,
     options: ConversationWriteOptions & { activity?: ActivityContext; copiedEventCount?: number }
   ): Promise<ConversationWithPermissions>;
-  /** Creates a thread of `parentId`, or returns the existing one when `threadId` is taken by it. */
+  /** Creates a thread of `parentId` and records it on the parent, or deletes it if that fails. */
   createThread(
     request: CreateThreadRequest,
     options: ConversationWriteOptions
-  ): Promise<CreateThreadResult>;
+  ): Promise<ConversationWithPermissions>;
   /** A thread without the events copied from its parent. */
   getThread(threadId: string): Promise<ConversationWithPermissions>;
   update(
@@ -1225,7 +1223,7 @@ class ConversationClientImpl implements ConversationClient {
   async createThread(
     { parentId, threadId, cutEventId, input, title }: CreateThreadRequest,
     { source }: ConversationWriteOptions
-  ): Promise<CreateThreadResult> {
+  ): Promise<ConversationWithPermissions> {
     const parent = fromEs(
       await this.getDocumentWithAccess({ conversationId: parentId, access: 'converse' }),
       this.getUser()
@@ -1247,39 +1245,20 @@ class ConversationClientImpl implements ConversationClient {
       data: {},
     };
 
-    let created = true;
-
-    try {
-      await this.create(
-        {
-          id: threadId,
-          agent_id: parent.agent_id,
-          title: title ?? DEFAULT_THREAD_TITLE,
-          rounds: copy.rounds,
-          events: [...copy.events, threadStarted],
-          parent_conversation: { id: parentId, relation: ConversationParentRelation.thread },
-          ...(copy.compactionSummary
-            ? { state: { compaction_summary: copy.compactionSummary } }
-            : {}),
-        },
-        { source, copiedEventCount: copy.events.length }
-      );
-    } catch (error) {
-      if (!isConversationAlreadyExistsError(error)) {
-        throw error;
-      }
-
-      created = false;
-    }
-
-    const thread = await this.get(threadId);
-
-    if (
-      thread.parent_conversation?.id !== parentId ||
-      thread.parent_conversation.relation !== ConversationParentRelation.thread
-    ) {
-      throw createConversationAlreadyExistsError({ conversationId: threadId });
-    }
+    const thread = await this.create(
+      {
+        id: threadId,
+        agent_id: parent.agent_id,
+        title: title ?? DEFAULT_THREAD_TITLE,
+        rounds: copy.rounds,
+        events: [...copy.events, threadStarted],
+        parent_conversation: { id: parentId, relation: ConversationParentRelation.thread },
+        ...(copy.compactionSummary
+          ? { state: { compaction_summary: copy.compactionSummary } }
+          : {}),
+      },
+      { source, copiedEventCount: copy.events.length }
+    );
 
     const threadCreated: ThreadCreatedEvent = {
       id: `thread_created-${threadId}`,
@@ -1299,10 +1278,16 @@ class ConversationClientImpl implements ConversationClient {
         { source, access: 'converse' }
       );
     } catch (error) {
-      this.logger.warn(`Failed to record thread ${threadId} on conversation ${parentId}: ${error}`);
+      await this.delete(threadId).catch((deleteError) => {
+        this.logger.error(
+          `Failed to delete thread ${threadId} after it could not be recorded on conversation ${parentId}: ${deleteError}`
+        );
+      });
+
+      throw error;
     }
 
-    return { thread: toThreadView(thread), created };
+    return toThreadView(thread);
   }
 
   async getThread(threadId: string): Promise<ConversationWithPermissions> {
