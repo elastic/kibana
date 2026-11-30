@@ -8,18 +8,14 @@
 import type { ActivityRecord } from '../../common/activity';
 import type { ActivityLog } from '../lib/activity/activity_log';
 
-/** An activity log that keeps what was recorded and what was flushed, for tests to assert on. */
+/** An activity log that keeps what was recorded, in order, for tests to assert on. */
 export class InMemoryActivityLog implements ActivityLog {
-  /** Recorded and not flushed yet. */
-  public readonly pending: ActivityRecord[] = [];
-  /** Flushed, in the order recorded. */
-  public readonly flushed: ActivityRecord[] = [];
+  public readonly recorded: ActivityRecord[] = [];
 
   public record(entry: ActivityRecord): void {
-    this.pending.push(entry);
+    this.recorded.push(entry);
   }
 
-  public async flush(): Promise<void> {
-    this.flushed.push(...this.pending.splice(0));
-  }
+  /** Nothing to store: the account scope flushes, and its tests use Core's client. */
+  public async flush(): Promise<void> {}
 }
