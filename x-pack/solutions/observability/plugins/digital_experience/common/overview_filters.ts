@@ -29,8 +29,11 @@ export type OverviewFilterName = (typeof OVERVIEW_FILTER_NAMES)[number];
  */
 export const URL_FILTER_NAMES = ['pageContains'] as const satisfies readonly OverviewFilterName[];
 
-/** The filters that leave some data whole (the HTTP requests, or more), which the Overview notes. */
-export const PAGE_FILTER_NOTE_NAMES = [
+/**
+ * The filters on a page, which read single events: the session summaries keep no URL to match, so
+ * the entry pages leave them out.
+ */
+export const PAGE_FILTER_NAMES = [
   'pageUrl',
   'pageContains',
 ] as const satisfies readonly OverviewFilterName[];
