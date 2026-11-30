@@ -20,6 +20,7 @@ describe('hasBacktrackingRisk', () => {
     '(a|a)*',
     '(foo|foobar)+',
     '(|a)+',
+    '(?:(a)|(a))+',
   ])('flags the pattern %s', (pattern) => {
     expect(hasBacktrackingRisk(pattern)).toBe(true);
   });
@@ -38,6 +39,8 @@ describe('hasBacktrackingRisk', () => {
     '^\\(a+\\)+$',
     '^(?<name>abc)+$',
     '^[\\]a+]+(x)+$',
+    '(?:(a)|(b))+',
+    '^\\d+(\\.\\d{1,9}){0,9}$',
   ])('does not flag the pattern %s', (pattern) => {
     expect(hasBacktrackingRisk(pattern)).toBe(false);
   });
