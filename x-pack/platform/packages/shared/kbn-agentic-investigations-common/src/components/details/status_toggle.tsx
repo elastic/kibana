@@ -8,7 +8,7 @@
 import React, { useCallback, useState } from 'react';
 import { EuiBadge, EuiListGroup, EuiListGroupItem, EuiPopover } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { BadgeLoadingSpinner } from './badge_loading_spinner';
+import { BadgeLoadingLabel } from './badge_loading_label';
 
 const CHANGE_STATUS_LABEL = i18n.translate(
   'xpack.agenticInvestigations.statusToggle.changeStatus',
@@ -98,8 +98,9 @@ export const StatusToggle: React.FC<StatusToggleProps> = ({
       isDisabled={isLoading}
       aria-busy={isLoading}
     >
-      {config.label}
-      {isLoading && <BadgeLoadingSpinner data-test-subj={`${dataTestSubj}Loading`} />}
+      <BadgeLoadingLabel isLoading={isLoading} data-test-subj={`${dataTestSubj}Loading`}>
+        {config.label}
+      </BadgeLoadingLabel>
     </EuiBadge>
   );
 

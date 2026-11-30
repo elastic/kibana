@@ -14,7 +14,7 @@ import {
   EuiPopover,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { BadgeLoadingSpinner } from './badge_loading_spinner';
+import { BadgeLoadingLabel } from './badge_loading_label';
 import { getEmptyValue } from '../helpers';
 import { SEVERITY_COLORS, SEVERITY_LABELS, type InvestigationSeverityLevel } from './severity';
 
@@ -104,8 +104,9 @@ export const SeverityPicker: React.FC<SeverityPickerProps> = ({
       isDisabled={isLoading}
       aria-busy={isLoading}
     >
-      {label}
-      {isLoading && <BadgeLoadingSpinner data-test-subj={`${dataTestSubj}Loading`} />}
+      <BadgeLoadingLabel isLoading={isLoading} data-test-subj={`${dataTestSubj}Loading`}>
+        {label}
+      </BadgeLoadingLabel>
     </EuiBadge>
   );
 
