@@ -6,7 +6,7 @@
  */
 
 import type { EngineHealth, EngineHealthStatus, StrategyHealth } from '../../../common/health';
-import type { RunSummary } from '../../../common/run_summary';
+import type { HealthRunSummary } from '../runs/run_summary_store';
 import type { DetectionStrategyDescriptor } from '../strategies/types';
 
 const ONE_MINUTE_MS = 60_000;
@@ -21,7 +21,7 @@ const FAILURES_IN_A_ROW = 3;
 export interface HealthInputs {
   now: number;
   descriptors: DetectionStrategyDescriptor[];
-  summaries: RunSummary[];
+  summaries: HealthRunSummary[];
   /** The end of the last window each strategy covered, in epoch milliseconds. */
   processedUntil: Map<string, number>;
   /** Whether the space is bound to a detection service account. */
@@ -47,7 +47,7 @@ const getStrategyHealth = ({
   now,
 }: {
   descriptor: DetectionStrategyDescriptor;
-  summaries: RunSummary[];
+  summaries: HealthRunSummary[];
   processedUntil: number | undefined;
   now: number;
 }): StrategyHealth => {
@@ -99,7 +99,7 @@ const getStalledReason = ({
   latest,
   busyInARow,
 }: {
-  latest: RunSummary | undefined;
+  latest: HealthRunSummary | undefined;
   busyInARow: number;
 }): string => {
   const lastRun =
