@@ -206,7 +206,7 @@ describe('AlertingRuleReconciler', () => {
   it('still creates a rule that runs less often than one the budget refused', async () => {
     const frequent = createRule({ sourceId: 'frequent', every: '30s' });
     const rare = createRule({ sourceId: 'rare', every: '5m' });
-    const { rulesClient, reconcile } = setUp({ maxRunsPerMinute: 1 });
+    const { rulesClient, reconcile, activity } = setUp({ maxRunsPerMinute: 1 });
 
     const result = await reconcile([frequent, rare]);
 
@@ -214,6 +214,9 @@ describe('AlertingRuleReconciler', () => {
       { rule_id: getRuleId(frequent), reason: 'Too many schedules' },
     ]);
     expect([...rulesClient.rules.keys()]).toEqual([getRuleId(rare)]);
+    expect(activity.pending).toContainEqual(
+      expect.objectContaining({ step: 'rules', action: 'skipped', rule_id: getRuleId(frequent) })
+    );
   });
 
   it('turns a rule off before creating one in its slot, and skips a turn on the budget refuses', async () => {

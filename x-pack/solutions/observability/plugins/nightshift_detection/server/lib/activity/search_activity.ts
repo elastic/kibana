@@ -25,14 +25,21 @@ export interface ActivityFilters {
   searchAfter?: string;
 }
 
-/** Newest first; within a run the recorder's sequence keeps the order, and the run id breaks ties. */
+/** Newest first across runs; the recorder's sequence breaks ties within a run, the run id across runs. */
 const SORT: estypes.SortCombinations[] = [
   { '@timestamp': 'desc' },
   { sequence: 'desc' },
   { run_id: 'desc' },
 ];
 
-/** The type of each sort value ES returns: `@timestamp` as epoch milliseconds, then `sequence`, then `run_id`. */
+/** One run in the order its recorder set, so a clock that steps back mid-run cannot reorder it. */
+const RUN_SORT: estypes.SortCombinations[] = [
+  { sequence: 'desc' },
+  { '@timestamp': 'desc' },
+  { run_id: 'desc' },
+];
+
+/** The type of each sort value ES returns, the same for both sorts: two numbers, then `run_id`. */
 const CURSOR_VALUE_TYPES = ['number', 'number', 'string'] as const;
 
 /** A cursor is the sort values of a page's last entry; anything else is the caller's mistake. */
@@ -79,7 +86,7 @@ export const searchActivity = async ({
     ignore_unavailable: true,
     allow_no_indices: true,
     size,
-    sort: SORT,
+    sort: runId === undefined ? SORT : RUN_SORT,
     query: { bool: { filter } },
     ...(searchAfter !== undefined ? { search_after: parseCursor(searchAfter) } : {}),
   });
