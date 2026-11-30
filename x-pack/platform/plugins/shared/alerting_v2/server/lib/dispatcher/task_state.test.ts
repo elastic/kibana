@@ -9,6 +9,7 @@ import { stateSchemaByVersion } from './task_state';
 
 const v1 = stateSchemaByVersion[1];
 const v2 = stateSchemaByVersion[2];
+const v3 = stateSchemaByVersion[3];
 
 describe('stateSchemaByVersion[1]', () => {
   const { up, schema } = v1;
@@ -150,6 +151,99 @@ describe('stateSchemaByVersion[2]', () => {
       const result = schema.validate(v2Migrated);
       expect(result.eventWatermark).toBe('2026-01-22T07:30:00.000Z');
       expect(result.stuckTicks).toBe(0);
+    });
+  });
+});
+
+describe('stateSchemaByVersion[3]', () => {
+  describe('up()', () => {
+    it('preserves eventWatermark and stuckTicks and defaults backoffTicks to 0 when absent', () => {
+      const result = v3.up({ eventWatermark: '2026-01-22T07:30:00.000Z', stuckTicks: 4 });
+      expect(result).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 4,
+        backoffTicks: 0,
+      });
+    });
+
+    it('preserves a numeric backoffTicks value (idempotent re-application)', () => {
+      const state = {
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 2,
+        backoffTicks: 6,
+      };
+      expect(v3.up(v3.up(state))).toEqual(state);
+    });
+
+    it('defaults stuckTicks and backoffTicks to 0 when values are not numbers', () => {
+      const result = v3.up({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 'bad',
+        backoffTicks: 'bad',
+      });
+      expect(result).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 0,
+        backoffTicks: 0,
+      });
+    });
+
+    it('returns undefined eventWatermark and 0 counters for empty state', () => {
+      expect(v3.up({})).toEqual({
+        eventWatermark: undefined,
+        stuckTicks: 0,
+        backoffTicks: 0,
+      });
+    });
+  });
+
+  describe('schema', () => {
+    it('validates a full v3 state object', () => {
+      const result = v3.schema.validate({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 3,
+        backoffTicks: 5,
+      });
+      expect(result).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 3,
+        backoffTicks: 5,
+      });
+    });
+
+    it('defaults stuckTicks and backoffTicks to 0 when absent', () => {
+      const result = v3.schema.validate({ eventWatermark: '2026-01-22T07:30:00.000Z' });
+      expect(result.stuckTicks).toBe(0);
+      expect(result.backoffTicks).toBe(0);
+    });
+
+    it('rejects negative backoffTicks or stuckTicks', () => {
+      expect(() => v3.schema.validate({ backoffTicks: -1 })).toThrow();
+      expect(() => v3.schema.validate({ stuckTicks: -1 })).toThrow();
+    });
+
+    it('validates chained migration from previousStartedAt (v1 → v2 → v3)', () => {
+      const v1Migrated = v1.up({ previousStartedAt: '2026-01-22T07:30:00.000Z' });
+      const v2Migrated = v2.up(v1Migrated);
+      const v3Migrated = v3.up(v2Migrated);
+      const result = v3.schema.validate(v3Migrated);
+      expect(result).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 0,
+        backoffTicks: 0,
+      });
+    });
+
+    it('validates when Task Manager re-runs v2.up then v3.up on v2 state (v2 → v3)', () => {
+      const v2State = { eventWatermark: '2026-01-22T07:30:00.000Z', stuckTicks: 7 };
+      const v2Reapplied = v2.up(v2State);
+      const v3Migrated = v3.up(v2Reapplied);
+      const result = v3.schema.validate(v3Migrated);
+      expect(result).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 7,
+        backoffTicks: 0,
+      });
     });
   });
 });

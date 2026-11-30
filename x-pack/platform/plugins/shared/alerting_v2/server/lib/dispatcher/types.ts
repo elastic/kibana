@@ -68,8 +68,10 @@ export type SeriesSuppressionRow = Omit<
 
 export interface DispatcherExecutionParams {
   eventWatermark?: Date;
-  /** Current count of consecutive ticks in which the watermark did not advance. */
+  /** Current count of consecutive non-transient ticks in which the watermark did not advance. */
   stuckTicks?: number;
+  /** Current count of consecutive transient halts (`aborted` or `commit_failed`). */
+  backoffTicks?: number;
   signal?: AbortSignal;
   taskId: string;
 }
@@ -77,14 +79,17 @@ export interface DispatcherExecutionParams {
 export interface DispatcherExecutionResult {
   startedAt: Date;
   nextWatermark: Date;
-  /** Updated stuck-tick counter (reset to 0 on advance, incremented otherwise). */
+  /** Updated stuck-tick counter (reset to 0 on advance, incremented on non-transient stalls, held on transient halts). */
   nextStuckTicks: number;
+  /** Updated transient-halt backoff counter (incremented on `aborted` or `commit_failed`, reset to 0 otherwise). */
+  nextBackoffTicks: number;
   pipelineResult: DispatcherPipelineResult;
 }
 
 export interface DispatcherTaskState {
   eventWatermark?: string;
   stuckTicks?: number;
+  backoffTicks?: number;
 }
 
 export interface DispatcherPipelineResult {

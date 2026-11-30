@@ -40,7 +40,21 @@ export const stateSchemaByVersion = {
       stuckTicks: schema.number({ defaultValue: 0, min: 0 }),
     }),
   },
+  3: {
+    // Adds backoffTicks: counts consecutive transient halts (`aborted` or
+    // `commit_failed`) independently of `stuckTicks` to drive `runAt` backoff.
+    up: (state: Record<string, unknown>) => ({
+      eventWatermark: typeof state.eventWatermark === 'string' ? state.eventWatermark : undefined,
+      stuckTicks: typeof state.stuckTicks === 'number' ? state.stuckTicks : 0,
+      backoffTicks: typeof state.backoffTicks === 'number' ? state.backoffTicks : 0,
+    }),
+    schema: schema.object({
+      eventWatermark: schema.maybe(schema.string({ maxLength: 64 })),
+      stuckTicks: schema.number({ defaultValue: 0, min: 0 }),
+      backoffTicks: schema.number({ defaultValue: 0, min: 0 }),
+    }),
+  },
 };
 
-const latestTaskStateSchema = stateSchemaByVersion[2].schema;
+const latestTaskStateSchema = stateSchemaByVersion[3].schema;
 export type LatestTaskStateSchema = TypeOf<typeof latestTaskStateSchema>;

@@ -18,6 +18,7 @@ import {
 import type { StorageServiceContract } from '../services/storage_service/storage_service';
 import { StorageServiceInternalToken } from '../services/storage_service/tokens';
 import {
+  MAX_STALENESS_HORIZON_MS,
   MAX_WINDOW_MINUTES,
   OVERLAP_WINDOW_MINUTES,
   PRE_FETCH_STUCK_ADVANCE_LAG_MS,
@@ -93,6 +94,7 @@ export class DispatcherService implements DispatcherServiceContract {
   public async run({
     eventWatermark,
     stuckTicks = 0,
+    backoffTicks = 0,
     signal = NEVER_ABORTED,
     taskId,
   }: DispatcherExecutionParams): Promise<DispatcherExecutionResult> {
@@ -139,7 +141,11 @@ export class DispatcherService implements DispatcherServiceContract {
 
       const nextWatermark = computeNextWatermark({ input, result: pipelineResult });
       const isStuck = nextWatermark.getTime() === resolvedWatermark.getTime();
-      const nextStuckTicks = isStuck ? stuckTicks + 1 : 0;
+      const isTransientHalt =
+        pipelineResult.haltReason === 'aborted' ||
+        pipelineResult.haltReason === 'commit_failed';
+      const nextBackoffTicks = isTransientHalt ? backoffTicks + 1 : 0;
+      const nextStuckTicks = isTransientHalt ? stuckTicks : isStuck ? stuckTicks + 1 : 0;
       const scan = pipelineResult.finalState.scan ?? AlertScan.empty();
 
       logger.debug({
@@ -154,11 +160,12 @@ export class DispatcherService implements DispatcherServiceContract {
             `truncated=${scan.truncated}`,
             `alert_count=${scan.alerts.length}`,
             `stuck_ticks=${nextStuckTicks}`,
+            `backoff_ticks=${nextBackoffTicks}`,
           ].join(' ');
         },
       });
 
-      if (nextStuckTicks >= STUCK_TICK_LIMIT) {
+      if (!isTransientHalt && nextStuckTicks >= STUCK_TICK_LIMIT) {
         return await this.escapeStuckWatermark({ input, pipelineResult, logger });
       }
 
@@ -166,6 +173,7 @@ export class DispatcherService implements DispatcherServiceContract {
         startedAt,
         nextWatermark,
         nextStuckTicks,
+        nextBackoffTicks,
         pipelineResult,
       };
     } finally {
@@ -183,6 +191,14 @@ export class DispatcherService implements DispatcherServiceContract {
     logger: LoggerServiceContract;
   }): Date {
     if (isValidDate(eventWatermark)) {
+      const stalenessFloor = new Date(startedAt.getTime() - MAX_STALENESS_HORIZON_MS);
+      if (eventWatermark < stalenessFloor) {
+        logger.warn({
+          code: ALERTING_LOG_CODES.DISPATCHER_WATERMARK_STALENESS_SKIPPED,
+          message: 'Event watermark exceeded 24h staleness horizon; clamped to 24h floor',
+        });
+        return stalenessFloor;
+      }
       return eventWatermark;
     }
 
@@ -225,8 +241,8 @@ export class DispatcherService implements DispatcherServiceContract {
     const lagMs = startedAt.getTime() - eventWatermark.getTime();
 
     if (blockingAlerts.length === 0) {
-      // No alerts were fetched (aborted before or during FetchAlertsStep, or
-      // the scan query was rejected): nothing to force-record, and advancing
+      // No alerts were fetched (for example, the scan query was rejected with
+      // `inline_stats_too_large`): nothing to force-record, and advancing
       // would silently drop the window. Hold while lag is within one max scan
       // window so the scan can recover and the overlap re-read still covers the
       // window; past that, skip the unread window rather than stall forever.
@@ -240,7 +256,13 @@ export class DispatcherService implements DispatcherServiceContract {
             `${windowEnd.toISOString()}; unread alerts in this window are skipped.`,
           error: new Error(`Pre-fetch watermark stuck at ${eventWatermark.toISOString()}`),
         });
-        return { startedAt, nextWatermark: windowEnd, nextStuckTicks: 0, pipelineResult };
+        return {
+          startedAt,
+          nextWatermark: windowEnd,
+          nextStuckTicks: 0,
+          nextBackoffTicks: 0,
+          pipelineResult,
+        };
       }
 
       logger.warn({
@@ -250,7 +272,13 @@ export class DispatcherService implements DispatcherServiceContract {
           `lag: ${lagMs}ms). Holding watermark at ${eventWatermark.toISOString()} ` +
           `and resetting stuck counter.`,
       });
-      return { startedAt, nextWatermark: eventWatermark, nextStuckTicks: 0, pipelineResult };
+      return {
+        startedAt,
+        nextWatermark: eventWatermark,
+        nextStuckTicks: 0,
+        nextBackoffTicks: 0,
+        pipelineResult,
+      };
     }
 
     // On a truncated batch, advance only to the truncation edge so the tail
@@ -298,13 +326,20 @@ export class DispatcherService implements DispatcherServiceContract {
       });
       // Reset stuckTicks so the hatch does not re-fire (and re-attempt the bulk
       // write) every tick while ES is unavailable.
-      return { startedAt, nextWatermark: eventWatermark, nextStuckTicks: 0, pipelineResult };
+      return {
+        startedAt,
+        nextWatermark: eventWatermark,
+        nextStuckTicks: 0,
+        nextBackoffTicks: 0,
+        pipelineResult,
+      };
     }
 
     return {
       startedAt,
       nextWatermark: clampedEscapeTarget,
       nextStuckTicks: 0,
+      nextBackoffTicks: 0,
       pipelineResult,
     };
   }

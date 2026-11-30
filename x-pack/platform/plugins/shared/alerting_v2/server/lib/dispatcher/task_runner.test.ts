@@ -50,32 +50,39 @@ describe('DispatcherTaskRunner', () => {
   });
 
   describe('run', () => {
-    it('maps task state to dispatcher params (eventWatermark + stuckTicks)', async () => {
-      const instanceWithStuckTicks: ConcreteTaskInstance = {
+    it('maps task state to dispatcher params (eventWatermark, stuckTicks, backoffTicks)', async () => {
+      const instanceWithCounters: ConcreteTaskInstance = {
         ...taskInstance,
-        state: { eventWatermark: '2026-01-22T07:30:00.000Z', stuckTicks: 3 },
+        state: {
+          eventWatermark: '2026-01-22T07:30:00.000Z',
+          stuckTicks: 3,
+          backoffTicks: 2,
+        },
       };
 
       dispatcherService.run.mockResolvedValue({
         startedAt: new Date('2026-01-22T07:45:00.000Z'),
         nextWatermark: new Date('2026-01-22T07:45:00.000Z'),
         nextStuckTicks: 0,
+        nextBackoffTicks: 0,
         pipelineResult: createMockPipelineResult(),
       });
 
-      await runner.run({ taskInstance: instanceWithStuckTicks, signal });
+      await runner.run({ taskInstance: instanceWithCounters, signal });
 
       const [params] = dispatcherService.run.mock.calls[0];
       expect(params.signal).toBe(signal);
       expect(params.eventWatermark?.toISOString()).toBe('2026-01-22T07:30:00.000Z');
       expect(params.stuckTicks).toBe(3);
+      expect(params.backoffTicks).toBe(2);
     });
 
-    it('defaults stuckTicks to 0 when absent from task state', async () => {
+    it('defaults stuckTicks and backoffTicks to 0 when absent from task state', async () => {
       dispatcherService.run.mockResolvedValue({
         startedAt: new Date('2026-01-22T07:45:00.000Z'),
         nextWatermark: new Date('2026-01-22T07:45:00.000Z'),
         nextStuckTicks: 0,
+        nextBackoffTicks: 0,
         pipelineResult: createMockPipelineResult(),
       });
 
@@ -83,15 +90,17 @@ describe('DispatcherTaskRunner', () => {
 
       const [params] = dispatcherService.run.mock.calls[0];
       expect(params.stuckTicks).toBe(0);
+      expect(params.backoffTicks).toBe(0);
       expect(params.signal).toBe(signal);
       expect(params.taskId).toBe(taskInstance.id);
     });
 
-    it('returns updated eventWatermark and stuckTicks in state', async () => {
+    it('returns updated eventWatermark, stuckTicks, and backoffTicks without runAt when nextBackoffTicks is 0', async () => {
       dispatcherService.run.mockResolvedValue({
         startedAt: new Date('2026-01-22T07:45:00.000Z'),
         nextWatermark: new Date('2026-01-22T07:45:00.000Z'),
         nextStuckTicks: 2,
+        nextBackoffTicks: 0,
         pipelineResult: createMockPipelineResult(),
       });
 
@@ -101,15 +110,57 @@ describe('DispatcherTaskRunner', () => {
         state: {
           eventWatermark: '2026-01-22T07:45:00.000Z',
           stuckTicks: 2,
+          backoffTicks: 0,
         },
       });
+      expect(result).not.toHaveProperty('runAt');
     });
+
+    it.each([
+      { nextBackoffTicks: 1, elapsedMs: 45_000, expectedBackoffMs: 10_000 },
+      { nextBackoffTicks: 2, elapsedMs: 45_000, expectedBackoffMs: 20_000 },
+      { nextBackoffTicks: 3, elapsedMs: 45_000, expectedBackoffMs: 40_000 },
+      { nextBackoffTicks: 4, elapsedMs: 285_000, expectedBackoffMs: 60_000 },
+      { nextBackoffTicks: 10, elapsedMs: 285_000, expectedBackoffMs: 60_000 },
+    ])(
+      'schedules runAt anchored to Date.now() + $expectedBackoffMs ms for nextBackoffTicks=$nextBackoffTicks after $elapsedMs ms tick',
+      async ({ nextBackoffTicks, elapsedMs, expectedBackoffMs }) => {
+        jest.useFakeTimers();
+        try {
+          const now = new Date('2026-01-22T08:00:00.000Z');
+          jest.setSystemTime(now);
+          const startedAt = new Date(now.getTime() - elapsedMs);
+
+          dispatcherService.run.mockResolvedValue({
+            startedAt,
+            nextWatermark: new Date('2026-01-22T07:30:00.000Z'),
+            nextStuckTicks: 1,
+            nextBackoffTicks,
+            pipelineResult: createMockPipelineResult(),
+          });
+
+          const result = await runner.run({ taskInstance, signal });
+
+          expect(result).toEqual({
+            state: {
+              eventWatermark: '2026-01-22T07:30:00.000Z',
+              stuckTicks: 1,
+              backoffTicks: nextBackoffTicks,
+            },
+            runAt: new Date(now.getTime() + expectedBackoffMs),
+          });
+        } finally {
+          jest.useRealTimers();
+        }
+      }
+    );
 
     it('passes undefined eventWatermark when task state has no watermark (cold start)', async () => {
       dispatcherService.run.mockResolvedValue({
         startedAt: new Date('2026-01-22T07:45:00.000Z'),
         nextWatermark: new Date('2026-01-22T07:45:00.000Z'),
         nextStuckTicks: 0,
+        nextBackoffTicks: 0,
         pipelineResult: createMockPipelineResult(),
       });
 
@@ -127,6 +178,7 @@ describe('DispatcherTaskRunner', () => {
       const [params] = dispatcherService.run.mock.calls[0];
       expect(params.eventWatermark).toBeUndefined();
       expect(params.stuckTicks).toBe(0);
+      expect(params.backoffTicks).toBe(0);
     });
   });
 
@@ -141,19 +193,28 @@ describe('DispatcherTaskRunner', () => {
       );
     });
 
-    it('skips the tick and holds the watermark and stuck counter', async () => {
+    it('skips the tick and holds watermark, stuckTicks, and backoffTicks without runAt', async () => {
       const result = await pausedRunner.run({
         taskInstance: {
           ...taskInstance,
-          state: { eventWatermark: '2026-01-22T07:30:00.000Z', stuckTicks: 3 },
+          state: {
+            eventWatermark: '2026-01-22T07:30:00.000Z',
+            stuckTicks: 3,
+            backoffTicks: 4,
+          },
         },
         signal,
       });
 
       expect(dispatcherService.run).not.toHaveBeenCalled();
       expect(result).toEqual({
-        state: { eventWatermark: '2026-01-22T07:30:00.000Z', stuckTicks: 3 },
+        state: {
+          eventWatermark: '2026-01-22T07:30:00.000Z',
+          stuckTicks: 3,
+          backoffTicks: 4,
+        },
       });
+      expect(result).not.toHaveProperty('runAt');
     });
 
     it('keeps an empty state empty (no watermark seeded while paused)', async () => {
@@ -163,7 +224,10 @@ describe('DispatcherTaskRunner', () => {
       });
 
       expect(dispatcherService.run).not.toHaveBeenCalled();
-      expect(result).toEqual({ state: { eventWatermark: undefined, stuckTicks: 0 } });
+      expect(result).toEqual({
+        state: { eventWatermark: undefined, stuckTicks: 0, backoffTicks: 0 },
+      });
+      expect(result).not.toHaveProperty('runAt');
     });
   });
 });

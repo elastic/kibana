@@ -51,12 +51,15 @@ The subject, not `group_hash`, is what makes a series unique. `group_hash` is on
 
 ## How one execution works
 
-Each dispatcher run derives a bounded scan window from the persisted `eventWatermark`:
+Each dispatcher run resolves the persisted `eventWatermark`, enforcing a `24h` staleness floor (`MAX_STALENESS_HORIZON_MS`) before deriving the bounded scan window:
 
 ```
-windowStart = eventWatermark − OVERLAP_WINDOW_MINUTES
-windowEnd   = min(windowStart + MAX_WINDOW_MINUTES, startedAt − SETTLE_BUFFER_SECONDS)
+resolvedWatermark = max(eventWatermark, startedAt − MAX_STALENESS_HORIZON_MS)
+windowStart       = resolvedWatermark − OVERLAP_WINDOW_MINUTES
+windowEnd         = min(windowStart + MAX_WINDOW_MINUTES, startedAt − SETTLE_BUFFER_SECONDS)
 ```
+
+If `eventWatermark` lags `startedAt` by more than `MAX_STALENESS_HORIZON_MS` (`24h`), `DispatcherService` logs `DISPATCHER_WATERMARK_STALENESS_SKIPPED` at `warn` level and clamps `resolvedWatermark` forward to `startedAt − 24h`, skipping rule events older than the `24h` horizon rather than replaying arbitrarily stale history.
 
 The window caps **event** rows only. Action rows are not upper-bounded, so `last_fired` still sees records `DispatchStep` just wrote (ES sets their `@timestamp` at ingest, i.e. after the settle buffer). The scan reads only the action types that feed `last_fired` (`fire`, `suppress`, `unmatched`): `notified` and episode action rows carry an `alert_id`, so reading them would add an aggregation bucket per historical record.
 
@@ -180,9 +183,11 @@ An empty matcher is a catch-all.
 | Query row cap               | `10 000` rows                  | `ESQL_QUERY_ROW_LIMIT` in [`queries.ts`](queries.ts) — `LIMIT` on every other dispatcher query, whose results are bounded by the scanned batch                                                                                          |
 | Overlap re-read             | `10` minutes                   | `OVERLAP_WINDOW_MINUTES` — each scan re-reads this far behind the watermark; content-addressed dedup makes re-reads free                                                                                                                |
 | Max scan window             | `15` minutes                   | `MAX_WINDOW_MINUTES` — caps forward progress per tick; must be `> OVERLAP_WINDOW_MINUTES`                                                                                                                                               |
+| Max staleness horizon       | `24` hours                     | `MAX_STALENESS_HORIZON_HOURS` / `MAX_STALENESS_HORIZON_MS` — clamps `eventWatermark` forward to `startedAt − 24h` (`DISPATCHER_WATERMARK_STALENESS_SKIPPED`), bounding catch-up replay after prolonged outages or pauses                 |
 | Settle buffer               | `5` seconds                    | `SETTLE_BUFFER_SECONDS` — excludes the most recent slice to avoid scanning mid-write                                                                                                                                                    |
-| Stuck-tick limit            | `10` ticks (~50 s)             | `STUCK_TICK_LIMIT` — after this many stuck ticks the escape hatch fires                                                                                                                                                                 |
-| Pre-fetch force-advance lag | `15` minutes                   | `PRE_FETCH_STUCK_ADVANCE_LAG_MS` — if the hatch fires with no known alerts and lag exceeds this, skip the unread window                                                                                                                 |
+| Tick backoff                | `10 s → 20 s → 40 s → 60 s`    | `TICK_BACKOFF_BASE_MS` / `TICK_BACKOFF_MAX_MS` / `getTickBackoffMs` in [`constants.ts`](constants.ts) — consecutive transient halts (`aborted`, `commit_failed`) increment `backoffTicks` and schedule `RunResult.runAt = Date.now() + backoffMs` |
+| Stuck-tick limit            | `10` ticks (~50 s)             | `STUCK_TICK_LIMIT` — after this many consecutive non-transient stuck ticks (never `aborted` or `commit_failed`), the escape hatch fires                                                                                                 |
+| Pre-fetch force-advance lag | `15` minutes                   | `PRE_FETCH_STUCK_ADVANCE_LAG_MS` — if the pre-fetch hatch fires (for example on `inline_stats_too_large`) with no known alerts and lag exceeds this, skip the unread window                                                             |
 | Dispatch chunk size         | `250` items                    | `DISPATCH_CHUNK_SIZE` — max items per `bulkScheduleWorkflow` call. Workflows are prefetched with a single `getWorkflowsByIdsForRequests` call (one lookup per space and API key) and scheduled in chunks batched by policy API key. A group's items never span two chunks. Each chunk is followed by one `.alert-actions` commit, and the next chunk is scheduled only after it. The tick signal is checked between chunks. |
 | Matcher language            | KQL                            | `@kbn/eval-kql`                                                                                                                                                                                                                         |
 
@@ -192,7 +197,7 @@ Three `kibana.yml` settings (Serverless: a per-project config override) let an o
 
 | Setting | Use it when | Effect and trade-off |
 | ------- | ----------- | -------------------- |
-| `xpack.alerting_v2.dispatcher.paused: true` | Notifications must stop now: duplicates, or a failing step that re-sends on every run | Every tick is a no-op. The watermark and stuck-tick counter are held, so once the setting is removed the backlog is dispatched late, at the normal drain rate. Two cases still lose alerts. If no watermark was persisted yet (first tick after a deploy, or a reset task state), resume cold-starts `OVERLAP_WINDOW_MINUTES` back and older events are not dispatched. After a pause longer than `MAX_WINDOW_MINUTES`, watermark lag already exceeds `PRE_FETCH_STUCK_ADVANCE_LAG_MS`: if `STUCK_TICK_LIMIT` consecutive ticks then stop before fetching (deadline or `inline_stats_too_large`), the escape hatch force-advances on its first fire and skips the unread window instead of holding. `DISPATCHER_PAUSED` is logged at `warn` once per Kibana start, so remove the override after the incident. |
+| `xpack.alerting_v2.dispatcher.paused: true` | Notifications must stop now: duplicates, or a failing step that re-sends on every run | Every tick is a no-op. `eventWatermark`, `stuckTicks`, and `backoffTicks` are held without setting `runAt`. After a pause of `≤ 24h`, removing the setting drains the backlog in `5m` windows without deadline-abort skipping (transient `aborted` / `commit_failed` ticks hold the watermark and back off instead of feeding the escape hatch). Three cases can still skip alerts: (1) if no watermark was persisted yet, resume cold-starts `OVERLAP_WINDOW_MINUTES` back; (2) after a pause longer than `MAX_STALENESS_HORIZON_HOURS` (`24h`), `eventWatermark` is clamped forward to `startedAt − 24h` (`DISPATCHER_WATERMARK_STALENESS_SKIPPED`) and older events are skipped; (3) after a pause longer than `MAX_WINDOW_MINUTES` (`15m`), if `STUCK_TICK_LIMIT` consecutive ticks hit `inline_stats_too_large`, the pre-fetch escape hatch force-advances and skips the unread window. `DISPATCHER_PAUSED` is logged at `warn` once per Kibana start, so remove the override after the incident. |
 | `xpack.alerting_v2.dispatcher.run.alerts.max` | Ticks keep hitting `DISPATCHER_TICK_DEADLINE_EXCEEDED` under alert overload | Fewer alerts per tick (`1 000`–`10 000`; every truncated tick logs `DISPATCHER_ALERT_SCAN_TRUNCATED` and increments `kibana.alerting_v2.dispatcher.alert_scan_truncated.count`), so each tick finishes before its deadline and the watermark advances to the truncation edge. The edge cannot move past the watermark when more alerts than this share one `@timestamp` (one rule run's bulk write): those ticks count as stuck even though the batches are dispatched, and after `STUCK_TICK_LIMIT` of them the escape hatch logs `DISPATCHER_WATERMARK_STUCK` and records the current batch as `unmatched`; any of its alerts the tick did not dispatch are dropped. The drain rate is about this many alerts per ~5 s tick; set too low under sustained load, lag grows until the escape hatch skips alerts. Does not help `inline_stats_too_large`: the INLINE STATS runs before `LIMIT`. |
 | `xpack.alerting_v2.dispatcher.run.timeout` | Slow Elasticsearch makes healthy-sized ticks hit the deadline | Raises the TM timeout (`1m`–`5m`); the soft deadline stays 15 s before it. A hung tick then holds the singleton task longer, delaying every notification. |
 
@@ -265,9 +270,9 @@ An aggregated group keeps the same id from tick to tick and gets one `notified` 
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `no_alerts`              | Nothing relevant was found for this run; watermark advances to `windowEnd`.                                                                                      |
 | `no_actions`             | The run produced no stored outcomes after evaluation; watermark advances to `windowEnd`.                                                                         |
-| `aborted`                | The pipeline was stopped early by the TM signal or the soft deadline (`getTickDeadlineMs`), or `DispatchStep` stopped with groups left unattempted. The watermark does not advance; the records already committed keep the progress. |
-| `commit_failed`          | `DispatchStep` could not write a commit's `.alert-actions` records (the bulk request threw, or ES rejected every record) and stopped scheduling. Logged once as `DISPATCH_COMMIT_FAILED`. Watermark held; tick counts toward stuck-tick limit (see below). |
-| `inline_stats_too_large` | ES rejected the INLINE STATS pre-fetch query with `illegal_argument_exception: sub-plan execution results too large`. Watermark held; tick counts toward stuck-tick limit (see below). |
+| `aborted`                | The pipeline was stopped early by the TM signal or the soft deadline (`getTickDeadlineMs`), or `DispatchStep` stopped with groups left unattempted. Transient: the watermark and `stuckTicks` are held, `backoffTicks` increments (`runAt` backs off `10 s → 20 s → 40 s → 60 s`), and committed records keep partial progress. |
+| `commit_failed`          | `DispatchStep` could not write a commit's `.alert-actions` records (the bulk request threw, or ES rejected every record) and stopped scheduling. Logged once as `DISPATCH_COMMIT_FAILED`. Transient: the watermark and `stuckTicks` are held, and `backoffTicks` increments (`runAt` backs off `10 s → 20 s → 40 s → 60 s`). |
+| `inline_stats_too_large` | ES rejected the INLINE STATS pre-fetch query with `illegal_argument_exception: sub-plan execution results too large`. Non-transient: watermark held, `backoffTicks` reset to `0`, and `stuckTicks` increments toward `STUCK_TICK_LIMIT` (see below). |
 
 Every ES|QL query in the pipeline is sent with the tick signal, so it is cancelled when the TM signal or the soft deadline fires. `FetchRulesStep`, `FetchPoliciesStep` and `ApplyMaintenanceWindowStep` read saved objects through a point-in-time finder, and the saved objects client takes no abort signal; `WaitForResourcesStep` does not take the signal either: an in-flight lookup or wait runs to completion, then the pipeline sees the signal before the next step and halts `aborted`. In-flight `bulkScheduleWorkflow` chunks are not cancelled either (see `Dispatch chunk size` in [Operational parameters](#operational-parameters)).
 
@@ -281,16 +286,18 @@ The invariant maintained across all ticks:
 
 ### Stuck-watermark escape hatch
 
-If the watermark does not advance for `STUCK_TICK_LIMIT` consecutive ticks (default 10, ~50 s), the dispatcher:
+Transient halts (`aborted` and `commit_failed`) never increment `stuckTicks` or trigger the escape hatch — they hold `eventWatermark` (bounded by the `24h` staleness horizon) while `backoffTicks` paces retries (`10 s → 20 s → 40 s → 60 s`). Any non-transient tick resets `backoffTicks` to `0`.
+
+If the watermark does not advance for `STUCK_TICK_LIMIT` consecutive **non-transient** ticks (default 10, ~50 s), the dispatcher:
 
 1. Logs `DISPATCHER_WATERMARK_STUCK` at error level.
 2. Force-records all blocking alerts as `unmatched` in `.alert-actions` so the content-addressed dedup mark advances past them.
-3. Advances `nextWatermark` to `input.windowEnd`.
-4. Resets the stuck-tick counter to 0.
+3. Advances `nextWatermark` to `max(truncationEdge, eventWatermark)` on a truncated batch (so the deferred tail is not skipped) or `input.windowEnd` otherwise.
+4. Resets `stuckTicks` and `backoffTicks` to `0`.
 
-The blocking alerts are **not dispatched** — they are permanently marked as `unmatched`. This is the documented escape from a permanently un-recordable alert that would otherwise stall the dispatcher indefinitely.
+The blocking alerts are **not dispatched** — they are permanently marked as `unmatched`. This is the documented escape from a permanently un-recordable alert batch that would otherwise stall the dispatcher indefinitely.
 
-If no alerts were fetched (the pipeline was aborted before or during `FetchAlertsStep`, or the scan was rejected with `inline_stats_too_large`), there is nothing to mark. While watermark lag is within `PRE_FETCH_STUCK_ADVANCE_LAG_MS` (one max scan window), the hatch holds the watermark, logs `DISPATCHER_ESCAPE_HATCH_PRE_FETCH_STUCK`, and resets the counter so the scan can recover. Once lag exceeds that threshold, it logs `DISPATCHER_ESCAPE_HATCH_PRE_FETCH_FORCED_ADVANCE` and advances to `windowEnd` anyway — unread events in that window are skipped so the dispatcher cannot stall forever. Both logs include the tick's `halt_reason`.
+If no alerts were fetched on a non-transient stuck tick (the scan was rejected with `inline_stats_too_large`), there is nothing to mark. While watermark lag is within `PRE_FETCH_STUCK_ADVANCE_LAG_MS` (one max scan window), the hatch holds the watermark, logs `DISPATCHER_ESCAPE_HATCH_PRE_FETCH_STUCK`, and resets `stuckTicks` and `backoffTicks` so the scan can recover. Once lag exceeds that threshold, it logs `DISPATCHER_ESCAPE_HATCH_PRE_FETCH_FORCED_ADVANCE` and advances to `windowEnd` anyway — unread events in that window are skipped so the dispatcher cannot stall forever. Both logs include the tick's `halt_reason`.
 
 #### `inline_stats_too_large` recovery timeline (on-call reference)
 
@@ -315,7 +322,7 @@ Alerts in the skipped window are **not dispatched** (accepted data loss). Once t
 - Workflow destinations are scheduled in `DISPATCH_CHUNK_SIZE` (250) batches via `bulkScheduleWorkflow`, not per-group `pLimit(3)`.
 - The alert query is capped at `xpack.alerting_v2.dispatcher.run.alerts.max` (default 10 000) rows per run. A truncated tick advances the watermark only to the last returned row's timestamp; the deferred tail is scanned next tick.
 - Sustained backlog is drained over multiple ticks at up to `MAX_WINDOW_MINUTES − OVERLAP_WINDOW_MINUTES` minutes per tick.
-- Per-tick observability is emitted at `debug` level: `halt_reason`, `watermark_lag_ms`, `window_span_ms`, `truncated`, `alert_count`, `stuck_ticks`.
+- Per-tick observability is emitted at `debug` level: `halt_reason`, `watermark_lag_ms`, `window_span_ms`, `truncated`, `alert_count`, `stuck_ticks`, `backoff_ticks`.
 - A truncated alert scan is also visible at `warn` level and as a metric: `FetchAlertsStep` logs `DISPATCHER_ALERT_SCAN_TRUNCATED` (`alerts.max`, truncation edge, window bounds) on every truncated tick and increments the `kibana.alerting_v2.dispatcher.alert_scan_truncated.count` counter (no attributes). A sustained rate means the dispatcher is falling behind; alert on the counter rather than the log.
 
 ## When to add a new dispatcher step

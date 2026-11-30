@@ -12,6 +12,7 @@ import {
   LoggerServiceToken,
   type LoggerServiceContract,
 } from '../services/logger_service/logger_service';
+import { getTickBackoffMs } from './constants';
 import { type DispatcherServiceContract } from './dispatcher';
 import { DispatcherServiceInternalToken } from './tokens';
 import type {
@@ -59,6 +60,7 @@ export class DispatcherTaskRunner {
       state: {
         eventWatermark: state.eventWatermark,
         stuckTicks: state.stuckTicks ?? 0,
+        backoffTicks: state.backoffTicks ?? 0,
       },
     };
   }
@@ -72,17 +74,23 @@ export class DispatcherTaskRunner {
     return {
       eventWatermark: state.eventWatermark ? new Date(state.eventWatermark) : undefined,
       stuckTicks: state.stuckTicks ?? 0,
+      backoffTicks: state.backoffTicks ?? 0,
       signal,
       taskId: taskInstance.id,
     };
   }
 
   private buildRunResult(result: DispatcherExecutionResult): RunResult {
+    const backoffMs = getTickBackoffMs(result.nextBackoffTicks);
+
     return {
       state: {
         eventWatermark: result.nextWatermark.toISOString(),
         stuckTicks: result.nextStuckTicks,
+        backoffTicks: result.nextBackoffTicks,
       },
+      // Anchor to Date.now() because a deadline-aborted tick has already elapsed getTickDeadlineMs past startedAt.
+      ...(backoffMs > 0 ? { runAt: new Date(Date.now() + backoffMs) } : {}),
     };
   }
 }

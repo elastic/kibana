@@ -43,12 +43,14 @@ export const computeNextWatermark = ({
     // Pipeline stopped before every alert was recorded — do not advance.
     //   'aborted': TM signal or tick deadline stopped the pipeline in any step, or
     //     DispatchStep stopped with groups never attempted; their alerts have no record yet.
+    //     Transient: increments backoffTicks (holds stuckTicks).
     //   'commit_failed': DispatchStep could not write alert action records and stopped
     //     scheduling; the unrecorded groups are dispatched again next tick.
+    //     Transient: increments backoffTicks (holds stuckTicks).
     //   'inline_stats_too_large': ES rejected the INLINE STATS pre-fetch query (sub-plan
-    //     too large); scan was refused, not executed. stuckTicks increments so the
-    //     pre-fetch escape hatch can eventually force-advance. Do NOT fall through to the
-    //     no_alerts path — that would advance to windowEnd on the first hit.
+    //     too large); scan was refused, not executed. Non-transient: stuckTicks increments
+    //     so the pre-fetch escape hatch can eventually force-advance. Do NOT fall through
+    //     to the no_alerts path — that would advance to windowEnd on the first hit.
     nextWatermark = eventWatermark;
   } else if (finalState.scan?.deferred) {
     // A step deferred alerts to the next tick (HydrateAlertDataStep budget). They have no record,
