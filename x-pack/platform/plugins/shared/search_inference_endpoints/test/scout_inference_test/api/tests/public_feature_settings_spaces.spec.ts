@@ -22,8 +22,8 @@ const SPACE_A = `public-feature-settings-space-a-${randomUUID()}`;
 const SPACE_B = `public-feature-settings-space-b-${randomUUID()}`;
 
 const savedFeature = {
-  feature_id: 'retired_feature',
-  endpoints: [{ id: '.old-endpoint' }],
+  feature_id: 'agent_builder',
+  endpoints: [{ id: '.endpoint-a' }],
 };
 
 apiTest.describe('Public feature settings spaces', { tag: [...INFERENCE_LOCAL_TAGS] }, () => {
@@ -51,34 +51,28 @@ apiTest.describe('Public feature settings spaces', { tag: [...INFERENCE_LOCAL_TA
     await apiServices.spaces.delete(SPACE_B);
   });
 
-  apiTest('settings written in one space are not visible in another', async ({ apiClient }) => {
-    await apiClient.put(spacePath(SPACE_A, INFERENCE_SETTINGS_API_PATH), {
-      headers: { ...COMMON_HEADERS, ...cookieHeader },
+  apiTest('settings saved in one space are visible only in that space', async ({ apiClient }) => {
+    const putResponse = await apiClient.put(spacePath(SPACE_A, PUBLIC_FEATURE_SETTINGS_API_PATH), {
+      headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader },
       body: JSON.stringify({ features: [savedFeature] }),
     });
 
-    const response = await apiClient.get(spacePath(SPACE_B, PUBLIC_FEATURE_SETTINGS_API_PATH), {
-      headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader },
-    });
+    expect(putResponse).toHaveStatusCode(200);
 
-    expect(response).toHaveStatusCode(200);
-    expect(response.body).toStrictEqual({ features: [] });
+    const spaceAResponse = await apiClient.get(
+      spacePath(SPACE_A, PUBLIC_FEATURE_SETTINGS_API_PATH),
+      { headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader } }
+    );
+
+    expect(spaceAResponse).toHaveStatusCode(200);
+    expect(spaceAResponse.body).toStrictEqual({ features: [savedFeature] });
+
+    const spaceBResponse = await apiClient.get(
+      spacePath(SPACE_B, PUBLIC_FEATURE_SETTINGS_API_PATH),
+      { headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader } }
+    );
+
+    expect(spaceBResponse).toHaveStatusCode(200);
+    expect(spaceBResponse.body).toStrictEqual({ features: [] });
   });
-
-  apiTest(
-    'settings written in one space are readable from the same space',
-    async ({ apiClient }) => {
-      await apiClient.put(spacePath(SPACE_A, INFERENCE_SETTINGS_API_PATH), {
-        headers: { ...COMMON_HEADERS, ...cookieHeader },
-        body: JSON.stringify({ features: [savedFeature] }),
-      });
-
-      const response = await apiClient.get(spacePath(SPACE_A, PUBLIC_FEATURE_SETTINGS_API_PATH), {
-        headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader },
-      });
-
-      expect(response).toHaveStatusCode(200);
-      expect(response.body).toStrictEqual({ features: [savedFeature] });
-    }
-  );
 });
