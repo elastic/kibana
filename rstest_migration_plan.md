@@ -557,4 +557,6 @@ The harness lives in `src/dev/rstest_bench/` (scratch data in `target/rstest_ben
 
 The `ci:bench-rstest-parallel` label runs the same 98 shards in CI's agent layout instead: 17 jobs, each holding as many shards as CI runs at once on a Jest agent (6). Jest runs them all at once from a cold cache, each `--runInBand` with CI's 4 GB heap limit; Rstest then runs them one after another with 6 workers each. The report compares each group's wall time, CPU time and peak process-tree RSS for the two phases, which is the agent time each runner needs for the same work.
 
+Rstest's default pool, `forks`, starts a new process for every test file; Jest's `--runInBand` keeps one process and gives each file a fresh VM context. A `ci:bench-rstest-pool-<type>` label (`forks`, `threads`, `vmforks`, `vmthreads`) runs either layout with that pool; locally, set `BENCH_POOL` (e.g. `BENCH_POOL=vmForks`).
+
 Locally: `SHARD=1/8 src/dev/rstest_bench/run_config.sh cases` or `src/dev/rstest_bench/run_group.sh g1 cases:1/8 cases:2/8`, then `node src/dev/rstest_bench/report.js target/rstest_bench/results`.

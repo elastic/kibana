@@ -105,9 +105,15 @@ for (const file of filesNamed(DIR, 'times.txt')) {
 }
 for (const file of filesNamed(DIR, 'groups.txt')) {
   for (const line of Fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
-    const [, group, workers, members] = line.match(/^(\S+) rstestWorkers=(\d+) runs=(.*)$/) ?? [];
-    if (group)
-      Object.assign((groups[group] ??= {}), { workers: Number(workers), runs: members.split(' ') });
+    const [, group, workers, pool, members] =
+      line.match(/^(\S+) rstestWorkers=(\d+)(?: pool=(\S+))? runs=(.*)$/) ?? [];
+    if (group) {
+      Object.assign((groups[group] ??= {}), {
+        workers: Number(workers),
+        pool: pool ?? 'forks',
+        runs: members.split(' '),
+      });
+    }
   }
 }
 
@@ -158,7 +164,7 @@ if (groupNames.length) {
     row([
       'Group',
       'Runs',
-      'Rstest workers',
+      'Rstest workers (pool)',
       'Jest s (all at once)',
       'Rstest s (one at a time)',
       'Speedup',
@@ -181,7 +187,7 @@ if (groupNames.length) {
       row([
         name,
         (group.runs ?? []).join(', '),
-        n(group.workers),
+        `${n(group.workers)} (${group.pool ?? 'forks'})`,
         n(jest?.real),
         n(rs?.real),
         ratio(jest?.real, rs?.real),

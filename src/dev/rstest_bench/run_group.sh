@@ -8,6 +8,7 @@
 # Usage: src/dev/rstest_bench/run_group.sh <group id> <name>[:<shard>]...
 # Env:
 #   RSTEST_WORKERS  Rstest workers per run (default: the number of runs, CI's Jest processes per agent).
+#   BENCH_POOL      Rstest's worker pool, as for run_config.sh.
 #   OUT             results directory (default target/rstest_bench/results).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -21,7 +22,7 @@ export OUT=${OUT:-target/rstest_bench/results}
 mkdir -p "$OUT"
 source "$BENCH/measure.sh"
 
-echo "$GROUP rstestWorkers=$RSTEST_WORKERS runs=${RUNS[*]}" >> "$OUT/groups.txt"
+echo "$GROUP rstestWorkers=$RSTEST_WORKERS pool=${BENCH_POOL:-forks} runs=${RUNS[*]}" >> "$OUT/groups.txt"
 
 # run_config <mode> <name>[:<shard>] [env...]: one run_config.sh call for a run.
 run_config() {

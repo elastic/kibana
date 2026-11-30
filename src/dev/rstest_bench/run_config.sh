@@ -11,6 +11,7 @@
 #            reuse whatever cache is there (jest: for run_group.sh, which clears it once).
 #   PREPARE  0 skips writing Jest's metadata and installing the emotion plugin (already done).
 #   WORKERS  workers per runner (default 1: Jest --runInBand, as CI runs every config).
+#   BENCH_POOL  Rstest's worker pool: forks, threads, vmForks or vmThreads (default: Rstest's, forks).
 #   OUT      results directory (default target/rstest_bench/results).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."

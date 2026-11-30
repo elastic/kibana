@@ -27,6 +27,13 @@ import { jestLikeMocks } from './jest_like_mocks';
 const NAME = process.env.BENCH_CONFIG;
 if (!NAME) throw new Error('Set BENCH_CONFIG to a name from configs.txt');
 const RUN = process.env.BENCH_RUN ?? NAME;
+// Rstest's worker pool. Its default, `forks`, starts a process per test file; `vmForks` reuses
+// workers and gives each file a fresh VM context, as Jest does.
+const POOL_TYPES = ['forks', 'threads', 'vmForks', 'vmThreads'] as const;
+const POOL = process.env.BENCH_POOL as (typeof POOL_TYPES)[number] | undefined;
+if (POOL && !POOL_TYPES.includes(POOL)) {
+  throw new Error(`BENCH_POOL must be one of ${POOL_TYPES.join(', ')}`);
+}
 // Generated inputs and outputs: Jest metadata, the emotion plugin build, snapshots, bundles.
 const WORK_DIR = Path.join(REPO_ROOT, 'target/rstest_bench');
 const META_DIR = Path.join(WORK_DIR, 'jest_meta');
@@ -250,7 +257,7 @@ const shared = {
   testTimeout: globalConfig.testTimeout ?? 5000,
   // Kibana's Jest runner passes --passWithNoTests (a describe without tests isn't an error there).
   passWithNoTests: true,
-  pool: { maxWorkers: Number(process.env.BENCH_WORKERS ?? globalConfig.maxWorkers) },
+  pool: { type: POOL, maxWorkers: Number(process.env.BENCH_WORKERS ?? globalConfig.maxWorkers) },
   // Rstest rewrites Jest's .snap headers and keys differently; keep its snapshots out of the repo.
   resolveSnapshotPath: (testPath: string, ext: string) =>
     Path.join(WORK_DIR, 'snaps', NAME, Path.relative(REPO_ROOT, testPath) + ext),

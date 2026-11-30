@@ -75,13 +75,17 @@ export interface RstestBenchJob {
   shard?: string;
 }
 
+export type RstestBenchPool = 'forks' | 'threads' | 'vmForks' | 'vmThreads';
+
 // One job per group of runs (a single run in the `shard` layout) on CI's Jest machine type. On
-// demand, so a preemption can't cut a measurement short. Then a report of all of them.
+// demand, so a preemption can't cut a measurement short. Then a report of all of them. Without a
+// pool, Rstest uses its default (forks).
 export const rstestBenchJobSteps = (
   layout: RstestBenchLayout,
-  groups: ReadonlyArray<readonly RstestBenchJob[]>
+  groups: ReadonlyArray<readonly RstestBenchJob[]>,
+  pool?: RstestBenchPool
 ): readonly Step[] => {
-  const label = rstestBenchLabel(layout);
+  const label = `${rstestBenchLabel(layout)}${pool ? ` [${pool}]` : ''}`;
   const keys = groups.map((_, index) => `rstest_bench_${layout}_${index + 1}`);
   return [
     ...groups.map((group, index) =>
@@ -97,6 +101,7 @@ export const rstestBenchJobSteps = (
           RSTEST_BENCH_RUNS: group
             .map(({ config, shard }) => (shard ? `${config}:${shard}` : config))
             .join(' '),
+          ...(pool ? { BENCH_POOL: pool } : {}),
         },
         timeout_in_minutes: 120,
         retry: retry.agentLoss,

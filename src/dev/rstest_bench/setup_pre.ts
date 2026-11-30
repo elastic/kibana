@@ -11,7 +11,8 @@
 import { expect, rs } from '@rstest/core';
 import moment from 'moment-timezone';
 
-const isJsdom = typeof window !== 'undefined';
+// A DOM, not just a `window` global: VM pools may define `window` in the node environment too.
+const isJsdom = typeof window !== 'undefined' && typeof window.document !== 'undefined';
 
 // Anything still reaching the `jest` global (helpers in node_modules, `jest.Mock` at runtime) gets `rs`;
 // jest_mock_shim.cjs reads `rs` from the global.
@@ -34,12 +35,13 @@ if (isJsdom) {
   for (const key of ['TextEncoder', 'TextDecoder', 'fetch', 'Response', 'Request', 'Headers']) {
     delete global[key];
   }
-  const { getRandomValues, randomUUID } = globalThis.crypto;
+  const { crypto } = globalThis;
   Object.defineProperty(globalThis, 'crypto', {
     configurable: true,
     value: {
-      getRandomValues: getRandomValues.bind(globalThis.crypto),
-      randomUUID: randomUUID.bind(globalThis.crypto),
+      getRandomValues: crypto.getRandomValues.bind(crypto),
+      // A VM pool's context may not have it.
+      ...(crypto.randomUUID ? { randomUUID: crypto.randomUUID.bind(crypto) } : {}),
     },
   });
 }

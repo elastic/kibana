@@ -28,6 +28,7 @@ import {
   rstestBenchJobSteps,
   type RstestBenchJob,
   type RstestBenchLayout,
+  type RstestBenchPool,
 } from '#pipeline-utils/step-library';
 
 const layout = process.env.RSTEST_BENCH_LAYOUT;
@@ -35,6 +36,23 @@ if (layout !== 'shard' && layout !== 'parallel') {
   console.error(`RSTEST_BENCH_LAYOUT must be 'shard' or 'parallel', got '${layout}'`);
   process.exit(1);
 }
+
+// `ci:bench-rstest-pool-<type>` (lowercase) picks Rstest's worker pool for either layout.
+const POOLS: Record<string, RstestBenchPool> = {
+  forks: 'forks',
+  threads: 'threads',
+  vmforks: 'vmForks',
+  vmthreads: 'vmThreads',
+};
+const poolLabel = (process.env.GITHUB_PR_LABELS ?? '')
+  .split(',')
+  .map((label) => label.trim().match(/^ci:bench-rstest-pool-(\w+)$/)?.[1])
+  .find(Boolean);
+if (poolLabel && !POOLS[poolLabel]) {
+  console.error(`Unknown Rstest pool label 'ci:bench-rstest-pool-${poolLabel}'`);
+  process.exit(1);
+}
+const pool = poolLabel ? POOLS[poolLabel] : undefined;
 
 const kibanaDir = getKibanaDir();
 const shardCounts: Record<string, number> = JSON.parse(
@@ -61,5 +79,7 @@ const groups = Array.from({ length: Math.ceil(jobs.length / groupSize) }, (_, in
 );
 
 emitPipeline([
-  renderSteps(rstestBenchJobSteps(layout satisfies RstestBenchLayout, groups), { header: true }),
+  renderSteps(rstestBenchJobSteps(layout satisfies RstestBenchLayout, groups, pool), {
+    header: true,
+  }),
 ]);
