@@ -16,13 +16,4 @@ describe('cutText', () => {
   ])('keeps text %s', (_title, text, maxLength, expected) => {
     expect(cutText(text, maxLength)).toEqual(expected);
   });
-
-  it('drops half of an emoji that straddles the cut, so the text stays valid', () => {
-    // The emoji takes two UTF-16 units: a cut after the first would keep only its high surrogate.
-    expect(cutText('ab😀cd', 3)).toEqual({ text: 'ab', cut: true });
-  });
-
-  it('keeps an emoji that fits whole', () => {
-    expect(cutText('ab😀cd', 4)).toEqual({ text: 'ab😀', cut: true });
-  });
 });

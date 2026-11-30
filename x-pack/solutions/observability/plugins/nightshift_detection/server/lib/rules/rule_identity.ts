@@ -87,6 +87,6 @@ export const getManagedRuleName = ({
   const prefix = `${strategyName}: `;
   const suffix = ` (${ruleId.slice(0, 8)})`;
   const room = Math.max(MAX_NAME_LENGTH - prefix.length - suffix.length, 0);
-  // Alerting counts a name in UTF-16 units, and a cut never leaves half of an emoji.
+  // Alerting counts a name in UTF-16 units.
   return `${prefix}${cutText(title, room).text}${suffix}`;
 };
