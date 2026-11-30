@@ -21,7 +21,7 @@ import { isServiceNodeData } from './types';
 import { formatServiceGroupName } from './format_service_group_name';
 import { getServiceGroupAriaLabel, getServiceGroupBoxAriaLabel } from './service_group_labels';
 import { createEdgeMarker, getEdgeId } from './utils';
-import { DEFAULT_EDGE_STYLE } from './constants';
+import { DEFAULT_EDGE_STYLE, GROUP_BOX_DRAG_HANDLE_CLASS_NAME } from './constants';
 
 export interface GroupServiceNodesResult {
   nodes: ServiceMapNode[];
@@ -145,9 +145,11 @@ function createServiceGroupBoxNode(
     id: group.id,
     type: 'serviceGroupBox',
     position: { x: 0, y: 0 },
-    // The box covers a large area: dragging on it should pan the map, not move the group. Its
-    // members can still be dragged, inside it.
-    draggable: false,
+    // The box covers a large area: dragging on it should pan the map, so only its drag handle
+    // moves the group, and the rest of the box lets the pointer through (the nodes of React Flow
+    // take it unless their style says otherwise). The members can be dragged inside the box.
+    dragHandle: `.${GROUP_BOX_DRAG_HANDLE_CLASS_NAME}`,
+    style: { pointerEvents: 'none' },
     // The name of the element that takes the focus, as React Flow only sets it from here.
     ariaLabel: getServiceGroupBoxAriaLabel({ groupName: label, memberCount: memberNodes.length }),
     data: {
