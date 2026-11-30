@@ -26,6 +26,7 @@ interface ConfirmModalProps {
   confirmEbt: EbtClickAttrs;
   cancelEbt: EbtClickAttrs;
   buttonColor?: EuiButtonProps['color'];
+  isLoading?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   children?: React.ReactNode;
@@ -39,6 +40,7 @@ export function ConfirmModal({
   confirmEbt,
   cancelEbt,
   buttonColor = 'primary',
+  isLoading = false,
   onCancel,
   onConfirm,
   children,
@@ -71,6 +73,7 @@ export function ConfirmModal({
         <EuiButton
           fill
           color={buttonColor}
+          isLoading={isLoading}
           onClick={onConfirm}
           data-test-subj="confirmModalConfirmButton"
           {...getEbtProps(confirmEbt)}
