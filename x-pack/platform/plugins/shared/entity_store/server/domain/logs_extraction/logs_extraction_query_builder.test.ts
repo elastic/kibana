@@ -132,6 +132,43 @@ describe('buildLogsExtractionEsqlQuery', () => {
     await expect(validateQuery(query)).resolves.toHaveProperty('errors', []);
   });
 
+  describe('final KEEP only carries extraction-owned columns', () => {
+    it.each(Object.values(EntityType.enum))(
+      '%s: managed fields read through the join are never kept, so they cannot be written back',
+      (type) => {
+        const entityDefinition = getEntityDefinition(type, 'default');
+        const query = buildLogsExtractionEsqlQuery({
+          indexPatterns: ['test-index-*'],
+          latestIndex: 'latest-index',
+          entityDefinition,
+          docsLimit: 100,
+          fromDateISO: '2022-01-01T00:00:00.000Z',
+          toDateISO: '2022-01-01T23:59:59.999Z',
+        });
+        const kept = query
+          .split('| KEEP ')[1]
+          .split(',\n')
+          .map((column) => column.trim());
+
+        const { fields } = entityDefinition.extraction;
+        const managed = fields
+          .filter(({ retention }) => retention.operation === 'managed')
+          .map(({ destination }) => destination);
+        const extractionOwned = fields
+          .filter(({ retention }) => retention.operation !== 'managed')
+          .map(({ destination }) => destination);
+
+        // sanity: the definition really has managed fields (risk, watchlists, ...)
+        expect(managed.length).toBeGreaterThan(0);
+        expect(kept.filter((column) => column.includes('*'))).toEqual([]);
+        expect(kept.filter((column) => managed.includes(column))).toEqual([]);
+        expect(kept).toEqual(
+          expect.arrayContaining(['@timestamp', 'entity.id', 'entity.name', ...extractionOwned])
+        );
+      }
+    );
+  });
+
   describe('single-mode guard: the process split must not reach the single process', () => {
     it.each(Object.values(EntityType.enum))(
       '%s: single mode renders no extraction gate',

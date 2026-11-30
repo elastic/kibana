@@ -205,41 +205,24 @@ describe('aggregationStats', () => {
 });
 
 describe('fieldsToKeep', () => {
-  it('should collapse dotted paths to wildcard roots and dedupe', () => {
+  it('lists extraction-owned destinations and defaults explicitly, without duplicates', () => {
     const definitionFields: EntityField[] = [
       { source: 'a', destination: 'host.name', retention: { operation: 'prefer_newest_value' } },
       { source: 'b', destination: 'host.id', retention: { operation: 'prefer_newest_value' } },
+      { source: 'c', destination: 'host.name', retention: { operation: 'collect_values' } },
     ];
     const result = fieldsToKeep(definitionFields, [MAIN_ENTITY_ID_FIELD, TIMESTAMP_FIELD]);
-    expect(result.split(',\n').sort()).toEqual(
-      // `entity.id` collapses to `entity*` (first segment + wildcard), same as `host.name` / `host.id`.
-      ['entity*', TIMESTAMP_FIELD, 'host*'].sort()
-    );
+    expect(result.split(',\n')).toEqual(['host.name', 'host.id', MAIN_ENTITY_ID_FIELD, TIMESTAMP_FIELD]);
   });
 
-  it('should keep single-segment field names as-is', () => {
+  it('omits managed fields, and no wildcard can match them', () => {
     const definitionFields: EntityField[] = [
-      { source: 's', destination: 'name', retention: { operation: 'prefer_newest_value' } },
+      { source: 'a', destination: 'entity.name', retention: { operation: 'prefer_newest_value' } },
+      { source: 'b', destination: 'entity.risk.score', retention: { operation: 'managed' } },
     ];
-    expect(fieldsToKeep(definitionFields, ['id'])).toBe('name,\nid');
-  });
-
-  it('should omit managed fields from KEEP patterns', () => {
-    const definitionFields: EntityField[] = [
-      {
-        source: 'a',
-        destination: 'included.field',
-        retention: { operation: 'prefer_newest_value' },
-      },
-      {
-        source: 'b',
-        destination: 'skipped.field',
-        retention: { operation: 'managed' },
-      },
-    ];
-    const result = fieldsToKeep(definitionFields, []);
-    expect(result).toContain('included*');
-    expect(result).not.toContain('skipped*');
+    const kept = fieldsToKeep(definitionFields, []).split(',\n');
+    expect(kept).toEqual(['entity.name']);
+    expect(kept.some((column) => column.includes('*'))).toBe(false);
   });
 });
 
