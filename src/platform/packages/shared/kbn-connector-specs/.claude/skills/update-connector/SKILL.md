@@ -32,14 +32,21 @@ first. The connector's entry in the report has:
 - `verdict`: the two-mock result. `healthy` (the actions pass against the committed snapshots and the
   latest specs), `vendor-drift` (they pass against the snapshots, not against the latest specs),
   `kibana-regression` (they fail against the snapshots already) or `unknown` (a latest spec didn't load).
-- `sources`: per spec in `manifest.json`, `unchanged`, `unreachable` with the `error`, or `changed` with
-  the `changes`, each `breaking`, `deprecation` or `non-breaking`, with `oasdiff`'s rule `id`, its
-  `text` and the `operation`. Snapshots only hold the operations the actions call, so every change is to
-  one of them.
+- `sources`: per spec in `manifest.json`, a `status`: `unchanged`, `unreachable` with the `error`,
+  `changed` with the `changes` (each `breaking`, `deprecation` or `non-breaking`, with `oasdiff`'s rule
+  `id`, its `text` and the `operation`), `captured` (never fetched) or `not-compared` (it loaded, but
+  another source didn't). Snapshots only hold the operations the actions call, so every change is to one
+  of them. A source can also have `newerVersion` (`current` and `latest`: the vendor has published a
+  newer version than the one its URL names), `newerVersionError` (the page that names versions couldn't
+  be read) and `pinned: true` (its URL names a fixed version).
 - `snapshotProblems` and `latestProblems`: what recording the actions reported against each.
 - `overlayFindings`: actions in `overlay.yaml` that no longer apply to the latest specs.
-- `outcome`: `none` and `refresh` need no work here. Say so on the issue and stop: the pipeline closes
-  the issue on its next run, and refreshes in its bot PR.
+- `outcome`: `none` and `refresh` need no work here, unless a source has `newerVersion`: then follow
+  "A newer vendor version" below, as the outcome doesn't count it. Otherwise say so on the issue and
+  stop: the pipeline closes the issue on its next run, and refreshes in its bot PR.
+
+The [States](../../../src/test/vendor_api/README.md#states) section of the vendor API README defines each
+of these.
 
 ## Step 2: Fix What the Check Found
 
@@ -65,6 +72,27 @@ node scripts/connector_vendor_api --connector $0 --source <name>=<new url>
 
 If the vendor no longer publishes any spec, stop and say so on the issue. Existing connectors can't be
 added to `vendor_api_exemptions.json`, so that needs a decision from the owning team.
+
+### A newer vendor version: `newerVersion` on a source
+
+The source's URL names a version (a release, a dated file or an Azure `api-version` folder), and the
+vendor has published a higher one, `newerVersion.latest`. The check keeps refreshing the current
+version's snapshot meanwhile, so the issue stays open until the source moves. Find the URL of the newer
+version, usually the current URL with the version replaced (read the source's `note` in `manifest.json`:
+Azure App Service, for one, renamed its file), and move the source, keeping its name:
+
+```bash
+node scripts/connector_vendor_api --connector $0 --source <name>=<url of the newer version>
+```
+
+This records the actions against the newer version, refreshes the snapshot and keeps the source's
+`pinned` and `latest`. Then work through what the move reports like any other finding in this step. If
+the connector sends the API version itself, such as Azure's `api-version` query parameter or GitHub's
+`X-GitHub-Api-Version` header, update it to the new version in the same change, or the connector keeps
+calling the old one.
+
+With `newerVersionError`, the page that names versions couldn't be read or names none. Open the source's
+`latest.url`; if the vendor moved it or changed its layout, fix `latest` in `manifest.json`.
 
 ### `vendor-drift`: the actions break the latest spec
 
