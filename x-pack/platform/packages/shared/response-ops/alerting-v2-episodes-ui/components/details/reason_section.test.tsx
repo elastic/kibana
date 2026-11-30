@@ -38,6 +38,15 @@ const mockEpisodeSearchResult = (reason: string | null) => ({
 const queryClient = createTestQueryClient();
 const wrapper = createQueryClientWrapper(queryClient);
 
+/**
+ * The section is hidden both while loading and when there is nothing to show, so an absence
+ * assertion only means something once the queries have resolved or rejected.
+ */
+const waitForQueriesToSettle = async () => {
+  await waitFor(() => expect(runEsqlAsyncSearchMock).toHaveBeenCalled());
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+};
+
 const renderSection = (props: { compressed?: boolean } = {}) =>
   render(
     <I18nProvider>
@@ -94,7 +103,7 @@ describe('AlertEpisodeReasonSection', () => {
     );
     expect(screen.getByTestId('alertingV2EpisodeReasonSectionText')).toHaveStyleRule(
       'overflow-wrap',
-      expect.stringContaining('break-word')
+      /break-word/
     );
   });
 
@@ -123,7 +132,7 @@ describe('AlertEpisodeReasonSection', () => {
 
     renderSection();
 
-    await waitFor(() => expect(runEsqlAsyncSearchMock).toHaveBeenCalled());
+    await waitForQueriesToSettle();
     expect(screen.queryByTestId('alertingV2EpisodeReasonSection')).not.toBeInTheDocument();
   });
 
@@ -140,7 +149,7 @@ describe('AlertEpisodeReasonSection', () => {
 
     renderSection();
 
-    await waitFor(() => expect(runEsqlAsyncSearchMock).toHaveBeenCalled());
+    await waitForQueriesToSettle();
     expect(screen.queryByTestId('alertingV2EpisodeReasonSection')).not.toBeInTheDocument();
   });
 });
