@@ -5,21 +5,36 @@
  * 2.0.
  */
 
-import React from 'react';
-import type { CSSProperties } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode, RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { css } from '@emotion/react';
-import { EuiFlexGroup, EuiFlexItem, EuiText, EuiToolTip, euiPaletteColorBlind } from '@elastic/eui';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiHorizontalRule,
+  EuiPanel,
+  EuiPortal,
+  EuiText,
+  EuiToolTip,
+  euiPaletteColorBlind,
+  useEuiTheme,
+} from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import type { SessionPageVisit } from '../../../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
+import { WebVitalBadges } from '../../../components/web_vital_badges';
+import { useFormatters } from '../../../hooks/use_formatters';
 import { UNKNOWN_PAGE } from '../../../labels';
+import { formatBytes } from '../../../utils/format_bytes';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
-import { frustrationLabelOf } from '../utils/visit_activity';
+import { formatElapsed, frustrationLabelOf } from '../utils/visit_activity';
 import type { SessionWaterfallLayout, WaterfallMarker } from '../utils/session_timeline';
-import { formatOffset } from '../utils/session_timeline';
+import { nearestVisibleVisit } from '../utils/journey_navigation';
+import { formatOffset, visitIndexAtPercent } from '../utils/session_timeline';
 
 const BAR_HEIGHT = 28;
 const MARKER_HIT_WIDTH = 8;
@@ -71,6 +86,18 @@ const componentStyles = {
       cursor: 'pointer',
       '&:hover, &:focus-visible': { filter: 'brightness(1.15)' },
     }),
+  // A click anywhere on the bar goes to the visit there, so the bar is a target as wide as it is.
+  clickableBar: css({ cursor: 'pointer' }),
+  guide: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      display: 'block',
+      width: 1,
+      height: '100%',
+      // Under the pointer, so it must not take its clicks: it is drawn in the bar through a
+      // portal, whose events go to the row under the bar, not to the bar.
+      pointerEvents: 'none',
+      background: euiTheme.colors.textParagraph,
+    }),
   // A hit area wider than the 2px line, so the marker can be hovered and focused for its tooltip.
   errorMarker: markerStyle('danger'),
   frustrationMarker: markerStyle('warning'),
@@ -103,22 +130,26 @@ function Markers({
   markers,
   labelOf,
   variant,
+  isDimmed,
   'data-test-subj': dataTestSubj,
 }: {
   markers: WaterfallMarker[];
   labelOf: (event: WaterfallMarker['event']) => string;
   variant: 'errorMarker' | 'frustrationMarker';
+  /** Marks the ones a search leaves out, which are drawn faint. */
+  isDimmed?: (marker: WaterfallMarker) => boolean;
   'data-test-subj': string;
 }) {
   const styles = useMemoCss(componentStyles);
   return (
     <>
-      {markers.map(({ offsetPercent, event }, index) => {
+      {markers.map((marker, index) => {
+        const { offsetPercent, event } = marker;
         const label = labelOf(event);
         return (
           <EuiToolTip
             key={index}
-            content={label}
+            content={withJumpHint(label)}
             anchorProps={{
               style: anchorStyle({
                 // Shifted back by the same share of its width, so it stays inside the bar,
@@ -127,11 +158,13 @@ function Markers({
                 left: `${offsetPercent}%`,
                 transform: `translateX(-${offsetPercent}%)`,
                 width: MARKER_HIT_WIDTH,
+                ...(isDimmed?.(marker) ? { opacity: 0.15 } : {}),
               }),
             }}
           >
             <span
               data-test-subj={dataTestSubj}
+              data-waterfall-marker="true"
               // Focusable, so keyboard users get the details too.
               tabIndex={0}
               role="img"
@@ -145,26 +178,402 @@ function Markers({
   );
 }
 
+const pageOf = (visit: SessionPageVisit): string => visit.page ?? UNKNOWN_PAGE;
+
+const JUMP_HINT = i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.clickHint', {
+  defaultMessage: 'Click to go to this visit',
+});
+
+/** A marker's tooltip: what it is, and that a click on it goes to its visit. */
+const withJumpHint = (label: string): ReactNode => (
+  <>
+    {label}
+    <br />
+    {JUMP_HINT}
+  </>
+);
+
+/** The position of the pointer on the bar, in percent of it; null when the bar has no width to say. */
+const percentAt = (bar: HTMLElement, clientX: number): number | null => {
+  const { left, width } = bar.getBoundingClientRect();
+  return width > 0 ? Math.min(100, Math.max(0, ((clientX - left) / width) * 100)) : null;
+};
+
+/** One line of the tooltip: what it counts, and how many. */
+function Fact({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <>
+      <span css={css({ opacity: 0.75 })}>{label}</span>
+      <span>{value}</span>
+    </>
+  );
+}
+
+/**
+ * What a click on the bar would go to, as the session counts it: the page and when, how long, what
+ * the visit did and how it loaded. It is the visit the pointer is over, not the segment under it,
+ * as the segments of a long session are narrower than the pointer.
+ */
+function VisitTooltip({
+  visit,
+  position,
+  total,
+  offsetMs,
+  isNearest,
+}: {
+  visit: SessionPageVisit;
+  position: number;
+  total: number;
+  offsetMs: number;
+  /** The visit the pointer is over is left out by the search, and this is the nearest that is not. */
+  isNearest: boolean;
+}) {
+  const { euiTheme } = useEuiTheme();
+  const { formatDate } = useFormatters();
+  const requests =
+    visit.transferSize > 0
+      ? i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.requestsWithSize', {
+          defaultMessage: '{count} · {size}',
+          values: { count: visit.requestCount, size: formatBytes(visit.transferSize) },
+        })
+      : String(visit.requestCount);
+  return (
+    <div
+      data-test-subj="digitalExperienceWaterfallVisitTooltip"
+      css={css({ textAlign: 'start', fontSize: euiTheme.size.m, lineHeight: 1.5 })}
+    >
+      <div
+        css={css({
+          fontFamily: euiTheme.font.familyCode,
+          fontWeight: euiTheme.font.weight.bold,
+          overflowWrap: 'anywhere',
+        })}
+      >
+        {pageOf(visit)}
+      </div>
+      <div css={css({ opacity: 0.75 })}>
+        {i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.position', {
+          defaultMessage: 'Visit {position} of {total} · {offset} into the session',
+          values: { position, total, offset: formatOffset(offsetMs) },
+        })}
+      </div>
+      <div>
+        {i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.when', {
+          defaultMessage: '{startTime} for {duration}',
+          values: {
+            startTime: formatDate(visit.startTime),
+            duration: formatSessionDuration(visit.durationMs),
+          },
+        })}
+      </div>
+      <EuiHorizontalRule margin="xs" />
+      <div
+        css={css({
+          display: 'grid',
+          gridTemplateColumns: 'max-content 1fr',
+          columnGap: euiTheme.size.m,
+        })}
+      >
+        <Fact
+          label={i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.requests', {
+            defaultMessage: 'Requests',
+          })}
+          value={
+            visit.failedRequestCount > 0
+              ? i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.failed', {
+                  defaultMessage: '{requests} · {failed} failed',
+                  values: { requests, failed: visit.failedRequestCount },
+                })
+              : requests
+          }
+        />
+        <Fact
+          label={i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.clicks', {
+            defaultMessage: 'Clicks',
+          })}
+          value={visit.clickCount}
+        />
+        <Fact
+          label={i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.errors', {
+            defaultMessage: 'Errors',
+          })}
+          value={visit.errorCount}
+        />
+        <Fact
+          label={i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.frustration', {
+            defaultMessage: 'Frustration',
+          })}
+          value={visit.frustrationCount}
+        />
+        <Fact
+          label={i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.load', {
+            defaultMessage: 'Page load',
+          })}
+          value={
+            visit.load === null
+              ? i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.inApp', {
+                  defaultMessage: 'In-app navigation',
+                })
+              : visit.load.loadMs === null
+                ? '–'
+                : formatElapsed(visit.load.loadMs)
+          }
+        />
+      </div>
+      <div css={css({ marginTop: euiTheme.size.xs })}>
+        <WebVitalBadges webVitals={visit.webVitals} />
+      </div>
+      <EuiHorizontalRule margin="xs" />
+      <div css={css({ opacity: 0.75 })}>
+        {isNearest
+          ? i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.tip.nearest', {
+              defaultMessage: 'No match here: a click goes to the nearest visit that matches',
+            })
+          : JUMP_HINT}
+      </div>
+    </div>
+  );
+}
+
+const CARD_WIDTH_PX = 264;
+/** About as tall as the card is, to know whether it fits under the bar. */
+const CARD_HEIGHT_PX = 250;
+const CARD_MARGIN_PX = 8;
+
+/**
+ * A card on the page that hangs from the pointer over the bar: under it, or over it where the
+ * page ends too soon, and kept in the window. It does not take the pointer, so that it can't end
+ * the hover it shows.
+ */
+function VisitCard({
+  clientX,
+  barTop,
+  barBottom,
+  children,
+}: {
+  clientX: number;
+  barTop: number;
+  barBottom: number;
+  children: ReactNode;
+}) {
+  const { euiTheme } = useEuiTheme();
+  const left = Math.min(
+    Math.max(clientX - CARD_WIDTH_PX / 2, CARD_MARGIN_PX),
+    window.innerWidth - CARD_WIDTH_PX - CARD_MARGIN_PX
+  );
+  const fitsBelow = barBottom + CARD_MARGIN_PX + CARD_HEIGHT_PX < window.innerHeight;
+  return (
+    <EuiPanel
+      hasShadow
+      paddingSize="s"
+      role="tooltip"
+      css={css({
+        position: 'fixed',
+        left,
+        width: CARD_WIDTH_PX,
+        // Over everything the page has, as a tooltip is.
+        zIndex: euiTheme.levels.toast,
+        pointerEvents: 'none',
+        ...(fitsBelow
+          ? { top: barBottom + CARD_MARGIN_PX }
+          : { bottom: window.innerHeight - barTop + CARD_MARGIN_PX }),
+      })}
+    >
+      {children}
+    </EuiPanel>
+  );
+}
+
+/**
+ * Follows the pointer over the bar with a line, and a tooltip of the visit a click there goes to.
+ * The line is drawn in the bar, the tooltip hangs from it, and the text takes the middle of the
+ * row under it. Over an error or frustration marker the marker's own tooltip shows instead.
+ */
+function BarHover({
+  bar,
+  layout,
+  pageVisits,
+  visibleVisits,
+}: {
+  bar: RefObject<HTMLDivElement>;
+  layout: SessionWaterfallLayout;
+  pageVisits: SessionPageVisit[];
+  visibleVisits: ReadonlySet<number> | null;
+}) {
+  const styles = useMemoCss(componentStyles);
+  const [hover, setHover] = useState<{
+    percent: number;
+    index: number;
+    pointedAt: number;
+    overMarker: boolean;
+    /** Where the pointer is on the screen, and the bar's top and bottom there, which the card hangs from. */
+    clientX: number;
+    barTop: number;
+    barBottom: number;
+  } | null>(null);
+  const { segments, totalMs } = layout;
+
+  useEffect(() => {
+    const element = bar.current;
+    if (!element) {
+      return;
+    }
+    const onMove = (event: globalThis.MouseEvent) => {
+      const percent = percentAt(element, event.clientX);
+      const pointedAt = percent === null ? null : visitIndexAtPercent(segments, percent);
+      // The visit a click goes to: the one there, or the nearest the search leaves.
+      const index = pointedAt === null ? null : nearestVisibleVisit(pointedAt, visibleVisits);
+      setHover(
+        percent === null || pointedAt === null || index === null
+          ? null
+          : {
+              percent,
+              index,
+              pointedAt,
+              clientX: event.clientX,
+              barTop: element.getBoundingClientRect().top,
+              barBottom: element.getBoundingClientRect().bottom,
+              overMarker:
+                event.target instanceof Element &&
+                !!event.target.closest('[data-waterfall-marker]'),
+            }
+      );
+    };
+    const onLeave = () => setHover(null);
+    element.addEventListener('mousemove', onMove);
+    element.addEventListener('mouseleave', onLeave);
+    return () => {
+      element.removeEventListener('mousemove', onMove);
+      element.removeEventListener('mouseleave', onLeave);
+    };
+  }, [bar, segments, visibleVisits]);
+
+  if (!hover) {
+    return null;
+  }
+  return (
+    <>
+      {bar.current &&
+        createPortal(
+          <span
+            css={styles.guide}
+            data-test-subj="digitalExperienceWaterfallGuide"
+            style={{ position: 'absolute', top: 0, left: `${hover.percent}%` }}
+            aria-hidden={true}
+          />,
+          bar.current
+        )}
+      {!hover.overMarker && (
+        <EuiPortal>
+          <VisitCard clientX={hover.clientX} barTop={hover.barTop} barBottom={hover.barBottom}>
+            <VisitTooltip
+              visit={pageVisits[hover.index]}
+              position={hover.index + 1}
+              total={pageVisits.length}
+              offsetMs={(hover.percent / 100) * totalMs}
+              isNearest={hover.index !== hover.pointedAt}
+            />
+          </VisitCard>
+        </EuiPortal>
+      )}
+      <EuiFlexItem css={css({ minWidth: 0 })}>
+        <EuiText
+          size="xs"
+          color="subdued"
+          textAlign="center"
+          className="eui-textTruncate"
+          data-test-subj="digitalExperienceWaterfallHover"
+        >
+          {i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.hover', {
+            defaultMessage: '{offset} · click to open visit {position}: {page}',
+            values: {
+              offset: formatOffset((hover.percent / 100) * totalMs),
+              position: hover.index + 1,
+              page: pageOf(pageVisits[hover.index]),
+            },
+          })}
+        </EuiText>
+      </EuiFlexItem>
+    </>
+  );
+}
+
+/** What each colour of the waterfall is a page of. */
+export function TimelineLegend({ colors }: { colors: Map<string, string> }) {
+  const styles = useMemoCss(componentStyles);
+  return (
+    <EuiFlexGroup
+      gutterSize="m"
+      wrap
+      responsive={false}
+      data-test-subj="digitalExperienceTimelineLegend"
+    >
+      {[...colors].map(([page, color]) => (
+        <EuiFlexItem grow={false} key={page}>
+          <EuiText size="xs" color="subdued">
+            <span css={styles.swatch} style={{ background: color }} aria-hidden={true} />
+            {page}
+          </EuiText>
+        </EuiFlexItem>
+      ))}
+    </EuiFlexGroup>
+  );
+}
+
 /**
  * The session on one bar: a segment per page visit, as wide as the time spent on the page, and a
- * marker at each error and frustration signal. Selecting a segment shows that visit in the journey.
+ * marker at each error and frustration signal. A click anywhere on the bar shows the visit at that
+ * point in the journey, which a segment of a long session is too narrow to aim at.
  */
 export function SessionWaterfall({
   layout,
   pageVisits,
   colors,
+  visibleVisits,
   onSelectVisit,
 }: {
   layout: SessionWaterfallLayout;
   pageVisits: SessionPageVisit[];
   colors: Map<string, string>;
+  /** The visits a search leaves, which the others are dimmed to show; null when every visit shows. */
+  visibleVisits: ReadonlySet<number> | null;
   onSelectVisit: (index: number) => void;
 }) {
   const styles = useMemoCss(componentStyles);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  // The markers in the visits a search leaves out go faint, with their visits.
+  const isDimmed =
+    visibleVisits === null
+      ? undefined
+      : ({ offsetPercent }: WaterfallMarker) => {
+          const index = visitIndexAtPercent(layout.segments, offsetPercent);
+          return index !== null && !visibleVisits.has(index);
+        };
+
+  const selectAt = (event: MouseEvent<HTMLDivElement>) => {
+    const percent = percentAt(event.currentTarget, event.clientX);
+    const at = percent === null ? null : visitIndexAtPercent(layout.segments, percent);
+    const index = at === null ? null : nearestVisibleVisit(at, visibleVisits);
+    if (index !== null) {
+      onSelectVisit(index);
+    }
+  };
 
   return (
     <div data-test-subj="digitalExperienceSessionWaterfall">
-      <div css={styles.bar}>
+      {/* The segments are buttons for the keyboard; the pointer goes by where it is on the bar. */}
+      <div
+        ref={barRef}
+        role="presentation"
+        css={[styles.bar, styles.clickableBar]}
+        onClick={selectAt}
+        data-test-subj="digitalExperienceSessionWaterfallBar"
+        {...getEbtProps({
+          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_PAGE_VISIT,
+          element: SESSIONS_EBT_ELEMENTS.WATERFALL_PAGE,
+        })}
+      >
         {layout.segments.map(({ index, page, offsetPercent, widthPercent }) => {
           const visit = pageVisits[index];
           const label = i18n.translate(
@@ -181,12 +590,9 @@ export function SessionWaterfall({
             }
           );
           return (
-            <EuiToolTip
+            <span
               key={index}
-              content={label}
-              anchorProps={{
-                style: anchorStyle({ left: `${offsetPercent}%`, width: `${widthPercent}%` }),
-              }}
+              style={anchorStyle({ left: `${offsetPercent}%`, width: `${widthPercent}%` })}
             >
               <button
                 type="button"
@@ -197,10 +603,19 @@ export function SessionWaterfall({
                 })}
                 aria-label={label}
                 css={styles.segment}
-                style={{ background: colors.get(page) }}
-                onClick={() => onSelectVisit(index)}
+                style={{
+                  background: colors.get(page),
+                  ...(visibleVisits === null || visibleVisits.has(index) ? {} : { opacity: 0.2 }),
+                }}
+                onClick={(event) => {
+                  // A key press: a pointer click is the bar's, which goes by where it was.
+                  if (event.detail === 0) {
+                    event.stopPropagation();
+                    onSelectVisit(index);
+                  }
+                }}
               />
-            </EuiToolTip>
+            </span>
           );
         })}
         <Markers
@@ -209,6 +624,7 @@ export function SessionWaterfall({
             `${formatOffset(offsetMs)} ${name}${detail ? `: ${detail}` : ''}`
           }
           variant="errorMarker"
+          isDimmed={isDimmed}
           data-test-subj="digitalExperienceSessionWaterfallError"
         />
         <Markers
@@ -222,30 +638,27 @@ export function SessionWaterfall({
               : frustrationLabelOf(event)
           }
           variant="frustrationMarker"
+          isDimmed={isDimmed}
           data-test-subj="digitalExperienceSessionWaterfallFrustration"
         />
       </div>
-      <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
+      <EuiFlexGroup justifyContent="spaceBetween" gutterSize="s" responsive={false}>
         <EuiFlexItem grow={false}>
           <EuiText size="xs" color="subdued">
             {formatOffset(0)}
           </EuiText>
         </EuiFlexItem>
+        <BarHover
+          bar={barRef}
+          layout={layout}
+          pageVisits={pageVisits}
+          visibleVisits={visibleVisits}
+        />
         <EuiFlexItem grow={false}>
           <EuiText size="xs" color="subdued">
             {formatOffset(layout.totalMs)}
           </EuiText>
         </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiFlexGroup gutterSize="m" wrap responsive={false}>
-        {[...colors].map(([page, color]) => (
-          <EuiFlexItem grow={false} key={page}>
-            <EuiText size="xs" color="subdued">
-              <span css={styles.swatch} style={{ background: color }} aria-hidden={true} />
-              {page}
-            </EuiText>
-          </EuiFlexItem>
-        ))}
       </EuiFlexGroup>
     </div>
   );
