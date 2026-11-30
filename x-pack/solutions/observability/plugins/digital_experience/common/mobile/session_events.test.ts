@@ -71,7 +71,7 @@ describe('sessionEventsBefore', () => {
     expect(query).toContain('event_name IN ("app.widget.click", "app.screen.click"), "tap"');
     expect(query).toContain('event_name == "exception", "error"');
     expect(query).toContain(
-      'event_name IS NULL AND CASE(severity_number > 0, severity_number >= 13, TO_UPPER(severity_text) IN ("WARN", "WARNING", "ERROR", "FATAL", "CRITICAL")), "log"'
+      'event_name IS NULL AND CASE(severity_number > 0, severity_number >= 13, TO_UPPER(severity_text) IN ("WARN", "WARN2", "WARN3", "WARN4", "WARNING", "ERR", "ERROR", "ERROR2", "ERROR3", "ERROR4", "SEVERE", "FAULT", "FATAL", "FATAL2", "FATAL3", "FATAL4", "CRITICAL")), "log"'
     );
   });
 });

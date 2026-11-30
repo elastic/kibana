@@ -39,8 +39,29 @@ const KIND = {
   log: 'log',
 } as const satisfies Record<MobileSessionEventKind, MobileSessionEventKind>;
 
-/** `severity_text` of a warning or worse, uppercased, for a log without a `severity_number`. */
-const WARNING_OR_WORSE_TEXTS = ['WARN', 'WARNING', 'ERROR', 'FATAL', 'CRITICAL'] as const;
+/**
+ * `severity_text` of a warning or worse, uppercased, for a log without a `severity_number`
+ * (`SEVERE` in `java.util.logging`, `FAULT` in Apple `OSLog`).
+ */
+const WARNING_OR_WORSE_TEXTS = [
+  'WARN',
+  'WARN2',
+  'WARN3',
+  'WARN4',
+  'WARNING',
+  'ERR',
+  'ERROR',
+  'ERROR2',
+  'ERROR3',
+  'ERROR4',
+  'SEVERE',
+  'FAULT',
+  'FATAL',
+  'FATAL2',
+  'FATAL3',
+  'FATAL4',
+  'CRITICAL',
+] as const;
 
 /**
  * Whether a log is a warning or worse: by its `severity_number` when set, as 0 is unspecified,
