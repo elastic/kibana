@@ -5,14 +5,13 @@
  * 2.0.
  */
 
+import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
 
-// All Upgrade Assistant API tests remain skipped until Kibana has a stable way to test them.
-// See https://github.com/elastic/kibana/issues/266002.
-apiTest.describe.skip(
+apiTest.describe(
   'Upgrade Assistant Elasticsearch deprecations API',
-  { tag: testData.UPGRADE_ASSISTANT_API_TAGS },
+  { tag: [...testData.UPGRADE_ASSISTANT_API_TAGS, tags.limit.only.upgradeAssistant] },
   () => {
     apiTest('returns forbidden for a user without privileges', async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser(testData.NO_PRIVILEGES_ROLE);

@@ -5,14 +5,13 @@
  * 2.0.
  */
 
+import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../fixtures';
 
-// All Upgrade Assistant UI tests remain skipped until Kibana has a stable way to test them.
-// See https://github.com/elastic/kibana/issues/266002.
-test.describe.skip(
+test.describe(
   'Upgrade Assistant deprecation pages',
-  { tag: testData.UPGRADE_ASSISTANT_TAGS },
+  { tag: [...testData.UPGRADE_ASSISTANT_TAGS, tags.limit.only.upgradeAssistant] },
   () => {
     test.beforeAll(async ({ esClient }) => {
       await esClient.transport.request({
