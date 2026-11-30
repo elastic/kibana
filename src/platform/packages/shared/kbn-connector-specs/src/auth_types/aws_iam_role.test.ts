@@ -477,6 +477,15 @@ describe('AwsIamRoleAuth', () => {
     });
 
     it.each([
+      [{ accessKeyId: 'A'.repeat(128) }, true],
+      [{ accessKeyId: 'A'.repeat(129) }, false],
+      [{ secretAccessKey: 's'.repeat(256) }, true],
+      [{ secretAccessKey: 's'.repeat(257) }, false],
+    ])('validates the base credentials %j as %s', (value, valid) => {
+      expect(parse(value).success).toBe(valid);
+    });
+
+    it.each([
       [{ externalId: 'partner-123' }, true],
       [{ externalId: 'a/b:c=d,e.f@g+h_i-j' }, true],
       [{ externalId: '' }, true],

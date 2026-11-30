@@ -451,6 +451,18 @@ describe('AmazonDynamoDB', () => {
       const result = AmazonDynamoDB.schema.safeParse({ region });
       expect(result.success).toBe(false);
     });
+
+    it('accepts a region of 63 characters, the longest DNS label', () => {
+      if (!AmazonDynamoDB.schema) throw new Error('Config schema not defined');
+      expect(AmazonDynamoDB.schema.safeParse({ region: `${'a'.repeat(61)}-1` }).success).toBe(true);
+    });
+
+    it('rejects a well-formed region longer than a DNS label', () => {
+      if (!AmazonDynamoDB.schema) throw new Error('Config schema not defined');
+      expect(AmazonDynamoDB.schema.safeParse({ region: `${'a'.repeat(62)}-1` }).success).toBe(
+        false
+      );
+    });
   });
 
   // ===========================================================================
