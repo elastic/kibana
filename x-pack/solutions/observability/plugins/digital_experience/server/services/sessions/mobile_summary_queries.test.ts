@@ -72,9 +72,9 @@ describe('mobileSessionSummaryQuery', () => {
     ]);
   });
 
-  it('times a crash when it happened, the earlier of its two times', () => {
+  it('times a crash when it happened, as the Crashes tab does', () => {
     expect(query).toContain(
-      'EVAL event_time = CASE(is_crash AND observed_time + 30 days >= @timestamp, LEAST(@timestamp, observed_time), @timestamp)'
+      'EVAL event_time = CASE(is_crash, LEAST(@timestamp, CASE(TO_DATETIME(observed_timestamp) + 24 hours >= @timestamp, TO_DATETIME(observed_timestamp), @timestamp)), @timestamp)'
     );
     expect(query).toContain('start_time = MIN(event_time)');
     expect(query).toContain('end_time = MAX(event_time)');

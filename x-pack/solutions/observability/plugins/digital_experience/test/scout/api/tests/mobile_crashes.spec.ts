@@ -143,7 +143,7 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
 
       // Sent on the next launch with the legacy name, sent after the range ended, and without a
       // session: one group. The crash sent in the range that happened before it is left out of
-      // the counts, but is the group's first crash.
+      // the counts, but is the group's first crash. The SIGABRT sent two days late is in none.
       expect(crashGroups).toHaveLength(1);
       expect(crashGroups[0]).toMatchObject({
         type: 'SIGSEGV',

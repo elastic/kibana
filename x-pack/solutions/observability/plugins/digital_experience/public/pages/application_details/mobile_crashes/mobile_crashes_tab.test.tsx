@@ -91,8 +91,8 @@ const mockCrashGroups = (state: Partial<MobileCrashGroupsState>) =>
     ...state,
   });
 
-const renderTab = () =>
-  render(<MobileCrashesTab serviceName="trailmap-android" kpisState={KPIS_STATE} />, {
+const renderTab = (kpisState: MobileKpisState = KPIS_STATE) =>
+  render(<MobileCrashesTab serviceName="trailmap-android" kpisState={kpisState} />, {
     wrapper: ({ children }) => (
       <I18nProvider>
         <EuiProvider>{children}</EuiProvider>
@@ -119,7 +119,7 @@ describe('MobileCrashesTab', () => {
     expect(setCrashGroup).toHaveBeenCalledWith('npe');
   });
 
-  it('refreshes the crashes and the filter options together', () => {
+  it('refreshes the crashes and the page KPIs together', () => {
     const refresh = jest.fn();
     mockCrashGroups({ refresh });
     renderTab();
@@ -154,7 +154,22 @@ describe('MobileCrashesTab', () => {
         releaseOptions: { buckets: undefined },
         osOptions: { buckets: undefined },
         environmentOptions: { environments: undefined },
+        isLoading: true,
       })
+    );
+  });
+
+  it('stops the toolbar loading state when crashes fail while KPIs are still loading', () => {
+    mockCrashGroups({
+      response: undefined,
+      lastResponse: undefined,
+      isLoading: false,
+      error: new Error('boom'),
+    });
+    renderTab({ ...KPIS_STATE, isLoading: true });
+
+    expect(jest.mocked(MobileToolbar).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ isLoading: false })
     );
   });
 

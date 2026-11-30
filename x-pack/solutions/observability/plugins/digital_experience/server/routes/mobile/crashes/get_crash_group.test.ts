@@ -19,7 +19,7 @@ const CRASH_TIME = '2021-01-18T12:30:00.000Z';
 const FINGERPRINT = 'a'.repeat(64);
 
 const LATEST = {
-  happened_at: CRASH_TIME,
+  crash_time: CRASH_TIME,
   reported_at: '2021-01-18T12:45:00.000Z',
   exception_type: 'SIGTRAP',
   message: 'TRAP_BRKPT at 4385823488',
@@ -212,13 +212,13 @@ describe('getCrashGroup', () => {
     );
   });
 
-  it('reads the session before when a crash sent days later happened, not when it was sent', async () => {
+  it('reads the session before when a crash sent later happened, not when it was sent', async () => {
     const { client, esClient } = createTracedEsClientMock();
-    const happenedAt = '2021-01-16T12:30:00.000Z';
+    const happenedAt = '2021-01-18T12:10:00.000Z';
     client.esql.query.mockImplementation(async ({ query }) =>
       esqlResponse(
         query.includes('LIMIT 1 |')
-          ? [{ ...LATEST, happened_at: happenedAt, reported_at: CRASH_TIME }]
+          ? [{ ...LATEST, crash_time: happenedAt, reported_at: CRASH_TIME }]
           : []
       )
     );
@@ -414,7 +414,7 @@ describe('getCrashGroup', () => {
 
   it("looks for the latest crash of every type when the app's type only found a stored-fingerprint crash", async () => {
     const { client, esClient } = createTracedEsClientMock();
-    const newerComputed = { ...LATEST, happened_at: '2021-01-18T12:50:00.000Z', session_id: null };
+    const newerComputed = { ...LATEST, crash_time: '2021-01-18T12:50:00.000Z', session_id: null };
     client.esql.query.mockImplementation(async ({ query }) => {
       if (!query.includes('LIMIT 1 |')) {
         return esqlResponse([]);
@@ -437,7 +437,7 @@ describe('getCrashGroup', () => {
       end: END,
     });
 
-    expect(detail.latestCrash?.time).toBe(newerComputed.happened_at);
+    expect(detail.latestCrash?.time).toBe(newerComputed.crash_time);
     const latestRequests = client.esql.query.mock.calls
       .map(([request]) => request)
       .filter(({ query }) => query.includes('LIMIT 1 |'));

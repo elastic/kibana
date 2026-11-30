@@ -35,7 +35,14 @@ describe('crashEvents', () => {
   it('reads the crash events of the logs indices only', () => {
     expect(query).toContain('FROM logs-*.otel-* |');
     expect(query).not.toContain('traces-');
-    expect(query).toContain('WHERE event_name IN ("app.crash", "crash")');
+    expect(query).toContain('WHERE (event_name IN ("app.crash", "crash")) AND NOT COALESCE(');
+  });
+
+  it('leaves out the crashes sent late, as the session summaries do', () => {
+    // A crash whose observed time is unset, e.g. an exporter's zero, is not late.
+    expect(query).toContain(
+      'AND NOT COALESCE(TO_DATETIME(observed_timestamp) < @timestamp - 24 hours AND TO_DATETIME(observed_timestamp) + 30 days >= @timestamp, FALSE)'
+    );
   });
 
   it('keeps the crashes that happened in the range, by the earlier of their two times', () => {
@@ -179,9 +186,8 @@ describe('crash group detail', () => {
   });
 
   it('reads the crash that happened last with its stack trace and session', () => {
-    // When it happened, however late the next launch sent it, unless its observed time is unset.
     expect(withLatestCrash(groupCrashes()).print('basic')).toContain(
-      '| EVAL happened_at = LEAST(@timestamp, CASE(TO_DATETIME(observed_timestamp) + 30 days >= @timestamp, TO_DATETIME(observed_timestamp), @timestamp)) | SORT happened_at DESC | LIMIT 1 | EVAL exception_type = `attributes.exception.type`, message = `attributes.exception.message`, stacktrace = `attributes.exception.stacktrace`, release = crash_release, os_version = crash_os_version, device_model = COALESCE(CASE(`resource.attributes.device.model.name` != "", `resource.attributes.device.model.name`, NULL), CASE(`resource.attributes.device.model.identifier` != "", `resource.attributes.device.model.identifier`, NULL)), session_id = CASE(`attributes.session.id` != "", `attributes.session.id`, NULL), stored_fingerprint = `attributes.elastic.error.grouping_key`, reported_at = @timestamp | KEEP happened_at, reported_at, exception_type, message, stacktrace, release, os_version, device_model, session_id, stored_fingerprint'
+      '| SORT crash_time DESC | LIMIT 1 | EVAL exception_type = `attributes.exception.type`, message = `attributes.exception.message`, stacktrace = `attributes.exception.stacktrace`, release = crash_release, os_version = crash_os_version, device_model = COALESCE(CASE(`resource.attributes.device.model.name` != "", `resource.attributes.device.model.name`, NULL), CASE(`resource.attributes.device.model.identifier` != "", `resource.attributes.device.model.identifier`, NULL)), session_id = CASE(`attributes.session.id` != "", `attributes.session.id`, NULL), stored_fingerprint = `attributes.elastic.error.grouping_key`, reported_at = @timestamp | KEEP crash_time, reported_at, exception_type, message, stacktrace, release, os_version, device_model, session_id, stored_fingerprint'
     );
   });
 

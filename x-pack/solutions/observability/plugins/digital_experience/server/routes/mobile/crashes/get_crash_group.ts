@@ -59,7 +59,7 @@ const toBreakdown = (rows: CrashBreakdownRow[]): CrashBreakdown => {
 };
 
 const toCrash = (row: LatestCrashRow): MobileCrash => ({
-  time: row[RESULT_COLUMNS.happenedAt],
+  time: row[RESULT_COLUMNS.crashTime],
   reportedAt: row[RESULT_COLUMNS.reportedAt],
   type: row[RESULT_COLUMNS.exceptionType] ?? null,
   message: row[RESULT_COLUMNS.message] ?? null,

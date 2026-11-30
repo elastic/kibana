@@ -191,6 +191,15 @@ const CRASHES: Crash[] = [
     observedTimestamp: at('11:30:00'),
     stacktrace: CRASH_FINGERPRINT_CASES.iosLaunchB.stacktrace,
   },
+  // Sent in the range two days after it happened: in no crash count, as in no session summary.
+  {
+    ...ios,
+    installationId: 'crash-ios-device-4',
+    timestamp: at('12:40:00'),
+    observedTimestamp: '2021-01-16T12:40:00.000Z',
+    type: 'SIGABRT',
+    message: 'abort',
+  },
   // More device models than a breakdown shows, and two crashes without one, which rank first and
   // take a row: "Other" must count both, and the top must still be five models.
   // The first has the zero observed time an exporter can leave: still a crash of the range.

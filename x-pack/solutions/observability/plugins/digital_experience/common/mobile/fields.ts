@@ -30,7 +30,6 @@ import {
   EXCEPTION_STACKTRACE,
   OS_NAME,
   OTEL_LOG_BODY,
-  OTEL_OBSERVED_TIMESTAMP,
   OTEL_SCOPE_NAME,
   OTEL_SEVERITY_NUMBER,
   OTEL_SEVERITY_TEXT,
@@ -64,8 +63,6 @@ export const MOBILE_FIELDS = {
   /** A crash's group, once ingest stores one; no SDK or pipeline writes it yet. */
   exceptionFingerprint: attributeField('elastic.error.grouping_key'),
   eventName: OTEL_EVENT_NAME,
-  /** When the SDK observed a log record: EDOT iOS sets only this one to a crash's time. */
-  observedTimestamp: OTEL_OBSERVED_TIMESTAMP,
   osVersion: resourceAttributeField('os.version'),
   /** EDOT iOS sends the marketing name, EDOT Android only the identifier, e.g. `Pixel 8`. */
   deviceModelName: resourceAttributeField('device.model.name'),
@@ -123,7 +120,6 @@ export const RESULT_COLUMNS = {
   environments: 'environments',
   environmentNames: 'environment_names',
   crashTime: 'crash_time',
-  happenedAt: 'happened_at',
   releaseEnd: 'release_end',
   releaseSeenAt: 'release_seen_at',
   crashRelease: 'crash_release',

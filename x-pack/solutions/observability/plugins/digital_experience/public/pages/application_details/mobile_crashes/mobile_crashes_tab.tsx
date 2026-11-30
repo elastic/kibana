@@ -53,7 +53,7 @@ export function MobileCrashesTab({
   kpisState,
 }: {
   serviceName: string;
-  /** Fetched by the page: the filter options and the environments. */
+  /** Fetched by the page, refreshed alongside the crashes. */
   kpisState: MobileKpisState;
 }) {
   const { response, lastResponse, isLoading, error, refresh } = useMobileCrashGroups(serviceName);
@@ -107,7 +107,7 @@ export function MobileCrashesTab({
         releaseOptions={{ buckets: lastResponse?.releases }}
         osOptions={{ buckets: lastResponse?.osNames }}
         environmentOptions={{ environments: lastResponse?.environments }}
-        isLoading={isLoading || kpisState.isLoading}
+        isLoading={isLoading}
         onRefresh={refreshAll}
       />
       <EuiSpacer size="m" />

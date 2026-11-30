@@ -801,7 +801,9 @@ Mobile events arrive late more often than browser ones: both SDKs buffer them on
 device is offline, and send a crash on the next launch, with that launch's resource. A crash so
 ranks below every other event for the attributes. EDOT iOS gives it the send time as its
 `@timestamp` and the crash time as its `observed_timestamp`, so a crash counts at the earlier of
-the two. As events have no ingest time to query by, every
+the two; `common/mobile/crash_time.ts` is the only code that reads `observed_timestamp`, for the
+summaries and the Crashes tab alike, until EDOT iOS sets `@timestamp` to the crash time
+([rum-dev#107](https://github.com/elastic/rum-dev/issues/107)). As events have no ingest time to query by, every
 hour, once the regular run has caught up, the task also rebuilds every session with an event in the
 24 hours before its checkpoint, with what is left of the run's time; a pass that doesn't finish
 carries on from where it stopped on the next runs, and one that fails keeps the regular run's
@@ -810,7 +812,7 @@ its own window, so it never drops events the regular run has already summarized.
 session is rebuilt from 48 hours before its window rather than 24, the longest session and the
 latest crash, so a crash sent up to 24 hours late still sees all of its session; one sent later is
 left out, as its session's rebuild could miss its other events and replace the full summary with a
-partial one. An observed time more than 30 days before `@timestamp`, such as an exporter's zero, is
+partial one, and the Crashes tab leaves it out too, so both count the same crashes. An observed time more than 30 days before `@timestamp`, such as an exporter's zero, is
 unset rather than late: that crash counts at its `@timestamp`, as in the Crashes tab. The session ids decide what is read, so the range barely matters: 2 to 24 hours took
 the same time. Events
 that arrive more than 24 hours late are only summarized when another event of their session arrives.
