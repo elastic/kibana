@@ -36,6 +36,12 @@ describe('readSourceValue', () => {
     expect(readSourceValue({ host: 'not-an-object' }, 'host.name')).toBeUndefined();
     expect(readSourceValue({ host: [{ name: 'in-array' }] }, 'host.name')).toBeUndefined();
   });
+
+  it('does not read inherited keys, as a flat key or in a nested path', () => {
+    expect(readSourceValue({}, 'constructor')).toBeUndefined();
+    expect(readSourceValue({ host: {} }, 'host.constructor')).toBeUndefined();
+    expect(readSourceValue({}, 'toString.name')).toBeUndefined();
+  });
 });
 
 describe('typed readers', () => {

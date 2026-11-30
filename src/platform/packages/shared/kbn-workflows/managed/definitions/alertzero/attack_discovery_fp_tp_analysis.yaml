@@ -657,9 +657,10 @@ steps:
   # The contract boundary: an unsupported verdict fails the run instead of
   # reaching the review's switch, whose default arm does nothing.
   #
-  # Split in two because Liquid has no `not` and no parentheses, so the failure
-  # condition cannot be the inline negation of this. Comparisons bind tighter than
-  # `and`.
+  # Split in two because Liquid has no `not`, so the failure condition cannot be
+  # the inline negation of this. Comparisons bind tighter than `and`. Parentheses
+  # do group an expression (`block_truncated_clear` and `count_alerts` rely on
+  # it), so do not drop them when simplifying those.
   - name: check_payload
     type: data.set
     with:

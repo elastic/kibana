@@ -18,12 +18,12 @@ const isRecord = (value: unknown): value is SourceDocument =>
 
 /** The raw value at `path`, or `undefined` when neither the flat key nor the nested path exists. */
 export const readSourceValue = (source: SourceDocument, path: string): unknown => {
-  if (path in source) {
+  if (Object.hasOwn(source, path)) {
     return source[path];
   }
   let current: unknown = source;
   for (const part of path.split('.')) {
-    if (!isRecord(current)) {
+    if (!isRecord(current) || !Object.hasOwn(current, part)) {
       return undefined;
     }
     current = current[part];
