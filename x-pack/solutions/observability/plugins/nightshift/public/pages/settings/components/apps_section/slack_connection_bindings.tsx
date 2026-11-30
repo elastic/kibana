@@ -151,6 +151,12 @@ function ChannelsTable({ bindings, isLoading, canEdit }: ChannelsTableProps) {
     () => (query ? bindings.filter((binding) => matchesQuery(binding, query)) : bindings),
     [bindings, query]
   );
+  // EUI writes the row id into the checkbox's id and data-test-subj, and Kibana's click
+  // telemetry collects every attribute, so rows are keyed by position, not channel ID.
+  const rowKeys = useMemo(
+    () => new Map(bindings.map(({ channel }, index) => [channel, `row-${index}`])),
+    [bindings]
+  );
   // A channel disconnected elsewhere drops out of the selection.
   const selection = useMemo(
     () => selected.filter(({ channel }) => bindings.some((binding) => binding.channel === channel)),
@@ -257,20 +263,24 @@ function ChannelsTable({ bindings, isLoading, canEdit }: ChannelsTableProps) {
 
   const tableSelection: EuiTableSelectionType<SlackChannelBinding> = {
     selectable: () => canEdit,
-    selectableMessage: (selectable, binding) =>
-      selectable
+    selectableMessage: (selectable, binding) => {
+      if (!selectable) return '';
+      return binding.displayName != null
         ? i18n.translate('xpack.nightshift.settings.apps.slackSelectChannel', {
             defaultMessage: 'Select {channel}',
             values: { channel: formatChannelLabel(binding) },
           })
-        : '',
+        : i18n.translate('xpack.nightshift.settings.apps.slackSelectUnnamedChannel', {
+            defaultMessage: 'Select channel',
+          });
+    },
     onSelectionChange: setSelected,
     selected: selection,
   };
   const tableProps = {
     css: { width: '100%' },
     items: pageItems,
-    itemId: 'channel',
+    itemId: (binding: SlackChannelBinding) => rowKeys.get(binding.channel) ?? '',
     columns,
     loading: isLoading,
     tableLayout: 'auto' as const,

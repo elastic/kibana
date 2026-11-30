@@ -652,7 +652,7 @@ describe('SlackChannelsSection', () => {
     expect(screen.getByText('3 of 12')).toBeInTheDocument();
 
     // Selecting a filtered row keeps the active search visible next to the bulk bar.
-    fireEvent.click(screen.getByTestId('checkboxSelectRow-C010'));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select #chan-10' }));
     expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('1 selected');
     expect(screen.getByTestId('streamsSlackAppChannelsSearch')).toHaveValue('#chan-1');
   });
@@ -674,8 +674,11 @@ describe('SlackChannelsSection', () => {
     ]);
     setup();
 
-    fireEvent.click(await screen.findByTestId('checkboxSelectRow-C001'));
-    fireEvent.click(screen.getByTestId('checkboxSelectRow-C002'));
+    const alerts = await screen.findByRole('checkbox', { name: 'Select #alerts' });
+    // The channel ID stays out of the checkbox attributes that click telemetry collects.
+    expect(alerts.outerHTML).not.toContain('C001');
+    fireEvent.click(alerts);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select #oncall' }));
     expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('2 selected');
 
     fireEvent.click(screen.getByTestId('streamsSlackAppBulkDisconnectButton'));
@@ -691,7 +694,7 @@ describe('SlackChannelsSection', () => {
       expect(screen.queryByTestId('streamsSlackAppBulkDisconnectModal')).not.toBeInTheDocument()
     );
     expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('1 selected');
-    expect(screen.getByTestId('checkboxSelectRow-C002')).toBeChecked();
-    expect(screen.getByTestId('checkboxSelectRow-C001')).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select #oncall' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select #alerts' })).not.toBeChecked();
   });
 });
