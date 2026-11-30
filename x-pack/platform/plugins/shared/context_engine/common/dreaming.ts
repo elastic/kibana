@@ -56,6 +56,8 @@ export const EDITED_AT_ATTRIBUTE = 'memory.edited_at';
 
 /** Maximum items in each list of a change set. */
 export const MAX_DREAMING_CHANGE_SET_ITEMS = 200;
+/** Maximum items in each list of a change set the dreaming model returns; those past the first MAX_DREAMING_CHANGE_SET_ITEMS are rejected. */
+export const MAX_DREAMING_CHANGE_SET_INPUT_ITEMS = 1000;
 /** Maximum memories one dreaming step takes. */
 export const MAX_DREAMING_STEP_MEMORIES = 200;
 
@@ -202,7 +204,7 @@ export const dreamingTypesOf = ({
   return {
     facts: facts ?? [],
     entities: nodes,
-    relationships: nodes.length > 0 ? relationships ?? [] : [],
+    relationships: nodes.length > 0 ? (relationships ?? []) : [],
   };
 };
 
@@ -215,7 +217,7 @@ export const isDreamingConfigured = (dreaming: AiIndexDreamingConfig | undefined
 
 const DREAMING_AUTOMATION_WORKFLOW_ID_PREFIXES: readonly string[] = [
   'system-context-engine-dreaming-',
-  'system-context-engine-trace-dreaming-',
+  'system-context-engine-transcript-dreaming-',
   'system-context-engine-relationships-',
 ];
 
