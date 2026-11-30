@@ -27,7 +27,7 @@ telemetry.tracing.exporters:
 
 ### Configure AI Connectors
 
-Define the models to evaluate as inference endpoint definitions in the `KIBANA_TESTING_INFERENCE_ENDPOINTS` environment variable (raw or base64-encoded JSON; `node scripts/evals init` can generate it for EIS and OpenRouter):
+Define the models to evaluate as inference endpoint definitions in the `KIBANA_TESTING_INFERENCE_ENDPOINTS` environment variable (raw or base64-encoded JSON; `node scripts/evals init` can generate it for EIS, and the kbn-evals `scripts/llm_gateway/dev_env.sh` for the LLM Gateway):
 
 Alternatively, declare a preconfigured `.inference` connector in `kibana.dev.yml`.
 

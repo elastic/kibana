@@ -193,20 +193,20 @@ describe('createConnectorFixture', () => {
     });
   });
 
-  describe('with an OpenRouter InferenceEndpointDefinition', () => {
-    const openRouterEndpoint: InferenceEndpointDefinition = {
+  describe('with an LLM Gateway InferenceEndpointDefinition', () => {
+    const llmGatewayEndpoint: InferenceEndpointDefinition = {
       type: 'inference_endpoint',
-      id: 'openrouter-anthropic-claude-sonnet-4-6',
-      name: 'OpenRouter anthropic/claude-sonnet-4.6',
-      inferenceId: 'openrouter-anthropic-claude-sonnet-4-6',
+      id: 'llm-gateway-anthropic-claude-sonnet-4-6',
+      name: 'LLM Gateway anthropic/claude-sonnet-4.6',
+      inferenceId: 'llm-gateway-anthropic-claude-sonnet-4-6',
       provider: 'openai',
       taskType: 'chat_completion',
       providerConfig: {
         model_id: 'anthropic/claude-sonnet-4.6',
-        url: 'https://openrouter.ai/api/v1/chat/completions',
+        url: 'https://llm-gateway.example/v1/chat/completions',
       },
       secrets: {
-        providerSecrets: { api_key: 'openrouter-key' },
+        providerSecrets: { api_key: 'llm-gateway-key' },
       },
     };
 
@@ -221,7 +221,7 @@ describe('createConnectorFixture', () => {
       mockFetch.mockResolvedValueOnce({ isEndpointExists: true });
 
       await createConnectorFixture({
-        predefinedConnector: openRouterEndpoint,
+        predefinedConnector: llmGatewayEndpoint,
         fetch: mockFetch,
         log: mockLog,
         use: mockUse,
@@ -229,15 +229,15 @@ describe('createConnectorFixture', () => {
 
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(mockFetch).toHaveBeenCalledWith({
-        path: `/internal/_inference/_exists/${encodeURIComponent(openRouterEndpoint.inferenceId)}`,
+        path: `/internal/_inference/_exists/${encodeURIComponent(llmGatewayEndpoint.inferenceId)}`,
         method: 'GET',
         headers: { 'elastic-api-version': INFERENCE_ENDPOINT_INTERNAL_API_VERSION },
       });
 
       expectNoActionsCalls();
       expect(mockUse).toHaveBeenCalledWith({
-        ...openRouterEndpoint,
-        id: openRouterEndpoint.inferenceId,
+        ...llmGatewayEndpoint,
+        id: llmGatewayEndpoint.inferenceId,
       });
     });
 
@@ -245,7 +245,7 @@ describe('createConnectorFixture', () => {
       mockFetch.mockResolvedValueOnce({ isEndpointExists: false }).mockResolvedValueOnce(undefined);
 
       await createConnectorFixture({
-        predefinedConnector: openRouterEndpoint,
+        predefinedConnector: llmGatewayEndpoint,
         fetch: mockFetch,
         log: mockLog,
         use: mockUse,
@@ -258,25 +258,25 @@ describe('createConnectorFixture', () => {
         headers: { 'elastic-api-version': INFERENCE_ENDPOINT_INTERNAL_API_VERSION },
         body: JSON.stringify({
           config: {
-            inferenceId: openRouterEndpoint.inferenceId,
-            provider: openRouterEndpoint.provider,
-            taskType: openRouterEndpoint.taskType,
-            providerConfig: openRouterEndpoint.providerConfig,
+            inferenceId: llmGatewayEndpoint.inferenceId,
+            provider: llmGatewayEndpoint.provider,
+            taskType: llmGatewayEndpoint.taskType,
+            providerConfig: llmGatewayEndpoint.providerConfig,
           },
-          secrets: openRouterEndpoint.secrets,
+          secrets: llmGatewayEndpoint.secrets,
         }),
       });
 
       expectNoActionsCalls();
       expect(mockUse).toHaveBeenCalledWith({
-        ...openRouterEndpoint,
-        id: openRouterEndpoint.inferenceId,
+        ...llmGatewayEndpoint,
+        id: llmGatewayEndpoint.inferenceId,
       });
     });
 
     it('forwards optional headers on _add', async () => {
       const endpointWithHeaders: InferenceEndpointDefinition = {
-        ...openRouterEndpoint,
+        ...llmGatewayEndpoint,
         headers: { 'HTTP-Referer': 'https://elastic.co' },
       };
 
@@ -309,9 +309,9 @@ describe('createConnectorFixture', () => {
     it('sends the required _add fields even when the definition omits providerConfig and secrets', async () => {
       const minimalEndpoint: InferenceEndpointDefinition = {
         type: 'inference_endpoint',
-        id: 'openrouter-minimal',
-        name: 'OpenRouter minimal',
-        inferenceId: 'openrouter-minimal',
+        id: 'llm-gateway-minimal',
+        name: 'LLM Gateway minimal',
+        inferenceId: 'llm-gateway-minimal',
         provider: 'openai',
         taskType: 'chat_completion',
       };
@@ -346,7 +346,7 @@ describe('createConnectorFixture', () => {
         `[POST http://localhost:5620/internal/_inference/_add] 400 Bad Request -- ${JSON.stringify({
           statusCode: 400,
           error: 'Bad Request',
-          message: `Inference endpoint [${openRouterEndpoint.inferenceId}] already exists`,
+          message: `Inference endpoint [${llmGatewayEndpoint.inferenceId}] already exists`,
         })}`,
         { status: 400 }
       );
@@ -356,7 +356,7 @@ describe('createConnectorFixture', () => {
         .mockRejectedValueOnce(existsError);
 
       await createConnectorFixture({
-        predefinedConnector: openRouterEndpoint,
+        predefinedConnector: llmGatewayEndpoint,
         fetch: mockFetch,
         log: mockLog,
         use: mockUse,
@@ -364,8 +364,8 @@ describe('createConnectorFixture', () => {
 
       expectNoActionsCalls();
       expect(mockUse).toHaveBeenCalledWith({
-        ...openRouterEndpoint,
-        id: openRouterEndpoint.inferenceId,
+        ...llmGatewayEndpoint,
+        id: llmGatewayEndpoint.inferenceId,
       });
     });
 
@@ -376,7 +376,7 @@ describe('createConnectorFixture', () => {
           data: {
             statusCode: 400,
             error: 'Bad Request',
-            message: `Inference endpoint [${openRouterEndpoint.inferenceId}] already exists`,
+            message: `Inference endpoint [${llmGatewayEndpoint.inferenceId}] already exists`,
           },
         },
       });
@@ -386,7 +386,7 @@ describe('createConnectorFixture', () => {
         .mockRejectedValueOnce(existsError);
 
       await createConnectorFixture({
-        predefinedConnector: openRouterEndpoint,
+        predefinedConnector: llmGatewayEndpoint,
         fetch: mockFetch,
         log: mockLog,
         use: mockUse,
@@ -394,8 +394,8 @@ describe('createConnectorFixture', () => {
 
       expectNoActionsCalls();
       expect(mockUse).toHaveBeenCalledWith({
-        ...openRouterEndpoint,
-        id: openRouterEndpoint.inferenceId,
+        ...llmGatewayEndpoint,
+        id: llmGatewayEndpoint.inferenceId,
       });
     });
 
@@ -408,7 +408,7 @@ describe('createConnectorFixture', () => {
 
       await expect(
         createConnectorFixture({
-          predefinedConnector: openRouterEndpoint,
+          predefinedConnector: llmGatewayEndpoint,
           fetch: mockFetch,
           log: mockLog,
           use: mockUse,
@@ -423,7 +423,7 @@ describe('createConnectorFixture', () => {
       process.env.KBN_EVALS_SKIP_CONNECTOR_SETUP = 'true';
 
       await createConnectorFixture({
-        predefinedConnector: openRouterEndpoint,
+        predefinedConnector: llmGatewayEndpoint,
         fetch: mockFetch,
         log: mockLog,
         use: mockUse,
@@ -431,8 +431,8 @@ describe('createConnectorFixture', () => {
 
       expect(mockFetch).not.toHaveBeenCalled();
       expect(mockUse).toHaveBeenCalledWith({
-        ...openRouterEndpoint,
-        id: openRouterEndpoint.inferenceId,
+        ...llmGatewayEndpoint,
+        id: llmGatewayEndpoint.inferenceId,
       });
     });
   });

@@ -22,15 +22,15 @@ telemetry.tracing.enabled: true
 telemetry.tracing.sample_rate: 1
 telemetry.tracing.exporters:
   - phoenix:
-      base_url: 'http://0.0.0.0:6006'
-      public_url: 'http://0.0.0.0:6006'
+      base_url: "http://0.0.0.0:6006"
+      public_url: "http://0.0.0.0:6006"
 ```
 
 > **Note:** `elastic.apm.active: false` and `elastic.apm.contextPropagationOnly: false` are required — Elastic APM and OpenTelemetry tracing cannot run simultaneously.
 
 ### Configure AI Connectors
 
-Define the models to evaluate as inference endpoint definitions in the `KIBANA_TESTING_INFERENCE_ENDPOINTS` environment variable (raw or base64-encoded JSON; `node scripts/evals init` can generate it for EIS and OpenRouter)
+Define the models to evaluate as inference endpoint definitions in the `KIBANA_TESTING_INFERENCE_ENDPOINTS` environment variable (raw or base64-encoded JSON; `node scripts/evals init` can generate it for EIS and LLM Gateway)
 
 Alternatively, declare a preconfigured `.inference` connector in `kibana.dev.yml`.
 
@@ -155,9 +155,9 @@ minEntities?, count?: { exact?|min?|max? }, criteria? }`. Count-based
 Example:
 
 ```typescript
-import { evaluate as base } from '../../src/evaluate';
-import type { EvaluateDataset } from '../../src/evaluate_dataset';
-import { createEvaluateDataset } from '../../src/evaluate_dataset';
+import { evaluate as base } from "../../src/evaluate";
+import type { EvaluateDataset } from "../../src/evaluate_dataset";
+import { createEvaluateDataset } from "../../src/evaluate_dataset";
 
 const evaluate = base.extend<{ evaluateDataset: EvaluateDataset }, {}>({
   evaluateDataset: [
@@ -170,25 +170,25 @@ const evaluate = base.extend<{ evaluateDataset: EvaluateDataset }, {}>({
         })
       );
     },
-    { scope: 'test' },
+    { scope: "test" },
   ],
 });
 
-evaluate.describe('My Test Suite', { tag: '@svlSecurity' }, () => {
-  evaluate('my test', async ({ evaluateDataset }) => {
+evaluate.describe("My Test Suite", { tag: "@svlSecurity" }, () => {
+  evaluate("my test", async ({ evaluateDataset }) => {
     await evaluateDataset({
       dataset: {
-        name: 'my-dataset',
-        description: 'Description of my test',
+        name: "my-dataset",
+        description: "Description of my test",
         examples: [
           {
             input: {
-              question: 'My question?',
+              question: "My question?",
             },
             output: {
-              criteria: ['Criteria 1', 'Criteria 2'],
+              criteria: ["Criteria 1", "Criteria 2"],
             },
-            metadata: { query_intent: 'Factual' },
+            metadata: { query_intent: "Factual" },
           },
         ],
       },
