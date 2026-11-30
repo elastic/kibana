@@ -74,11 +74,10 @@ const setup = ({ withContextEngine = true }: { withContextEngine?: boolean } = {
     getInternalServices: () => internalServices,
     getStartServices,
   });
-  const { mode, handler } = register.mock.calls[0][0].hooks[HookLifecycle.afterExecution];
+  const { handler } = register.mock.calls[0][0].hooks[HookLifecycle.afterExecution];
 
   return {
     register,
-    mode,
     handler: handler as (context: AfterExecutionHookContext) => Promise<void>,
     hookLogger,
     getSetting,
@@ -92,12 +91,27 @@ describe('registerSessionEventsHook', () => {
     jest.clearAllMocks();
   });
 
-  it('registers one non-blocking after-execution hook', () => {
-    const { register, mode } = setup();
+  it('registers one non-blocking after-execution hook that asks for a service account request', () => {
+    const { register } = setup();
 
     expect(register).toHaveBeenCalledTimes(1);
     expect(register.mock.calls[0][0].id).toBe('session-events');
-    expect(mode).toBe(HookExecutionMode.nonBlocking);
+    expect(register.mock.calls[0][0].hooks[HookLifecycle.afterExecution]).toEqual(
+      expect.objectContaining({
+        mode: HookExecutionMode.nonBlocking,
+        requiresServiceAccountRequest: true,
+      })
+    );
+  });
+
+  it('saves a round of a run bound to a service account with the request it is given', async () => {
+    const { handler, saveEvents, getSessionMemoryClient } = setup();
+    const context = createContext({ runAs: 'kibana/ops-agent' });
+
+    await handler(context);
+
+    expect(getSessionMemoryClient).toHaveBeenCalledWith(context.request);
+    expect(saveEvents).toHaveBeenCalledTimes(1);
   });
 
   it('saves the round as the request with the conversation and AI indices', async () => {
@@ -132,15 +146,6 @@ describe('registerSessionEventsHook', () => {
   });
 
   describe('does not save', () => {
-    it('for a run bound to a service account', async () => {
-      const { handler, saveEvents, getSetting } = setup();
-
-      await handler(createContext({ runAs: 'my-service-account' }));
-
-      expect(getSetting).not.toHaveBeenCalled();
-      expect(saveEvents).not.toHaveBeenCalled();
-    });
-
     it('without a conversation id', async () => {
       const { handler, saveEvents, getSetting } = setup();
 

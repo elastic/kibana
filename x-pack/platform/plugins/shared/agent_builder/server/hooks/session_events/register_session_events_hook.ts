@@ -32,13 +32,8 @@ const saveRound = async (
     round,
     agentConfiguration,
     request,
-    runAs,
   } = context;
 
-  // Runs bound to a service account have no user to save the round under.
-  if (runAs) {
-    return;
-  }
   // Only `readWrite` runs store the round: this excludes read-only and ephemeral workflow runs.
   if (!conversationId || conversationAccess !== 'readWrite') {
     return;
@@ -95,6 +90,8 @@ export const registerSessionEventsHook = (
     hooks: {
       [HookLifecycle.afterExecution]: {
         mode: HookExecutionMode.nonBlocking,
+        // A run bound to a service account is saved as that account.
+        requiresServiceAccountRequest: true,
         handler: async (context) => {
           try {
             await saveRound(context, { ...deps, logger });
