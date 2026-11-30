@@ -95,6 +95,8 @@ export async function hydrateOnboardingSession(
         ...(item.integrationName ? { integrationName: item.integrationName } : {}),
         ...(item.description ? { description: item.description } : {}),
         ...(item.namespace ? { namespace: item.namespace } : {}),
+        ...(item.dedicatedNamespaceTemplates ? { dedicatedNamespaceTemplates: true } : {}),
+        ...(item.policySettings ? { policySettings: item.policySettings } : {}),
         // Left out (not an empty list) on onboardings saved before the instances were stored:
         // with `instances` absent, the duplicates are still recovered from the saved `serviceVars`.
         ...(item.instances?.length ? { instances: item.instances } : {}),
@@ -124,8 +126,8 @@ export async function hydrateOnboardingSession(
             agentCredentialMethod: fromSOAuthMethod(item.authMethod ?? undefined),
           })
         : item.connectorId
-        ? JSON.stringify({ connectorId: item.connectorId, authMethod: 'identity_federation' })
-        : JSON.stringify({ authMethod: 'static_keys' })
+          ? JSON.stringify({ connectorId: item.connectorId, authMethod: 'identity_federation' })
+          : JSON.stringify({ authMethod: 'static_keys' })
     );
     // Seed policyIdsByInstance from packagePolicyIds so isAlreadyDeployed evaluates correctly
     // on resume. Without this, Back→Next would re-run deployToExistingAgentPolicies and create
@@ -176,6 +178,11 @@ export async function hydrateOnboardingSession(
             item.ecfStacks
               .filter((s) => s.serviceConfigs !== undefined)
               .map((s) => [s.family, s.serviceConfigs])
+          ),
+          launchedNamespaces: Object.fromEntries(
+            item.ecfStacks
+              .filter((s) => s.namespace !== undefined)
+              .map((s) => [s.family, s.namespace])
           ),
         })
       );

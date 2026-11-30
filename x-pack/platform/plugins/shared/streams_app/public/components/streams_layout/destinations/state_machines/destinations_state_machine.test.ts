@@ -6,13 +6,20 @@
  */
 
 import { coreMock } from '@kbn/core/public/mocks';
+import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
 import type { TimeState } from '@kbn/es-query';
 import { Subject, type ObservedValueOf } from 'rxjs';
 import { createActor, waitFor, type Actor, type AnyActorRef } from 'xstate';
 import { createDefaultUnit } from '../../../../services/unit_repository';
 import type { DestinationApiKeyGenerationDeps } from '../destination_api_keys';
 import type { UnitDestination } from '@kbn/streams-schema';
-import { EMPTY_DESTINATION_CREATION_FORM, type DestinationCreationFormData } from '../types';
+import {
+  EMPTY_DESTINATION_CREATION_FORM,
+  EMPTY_ELASTICSEARCH_DESTINATION_FORM,
+  REMOTE_ELASTICSEARCH_TYPE,
+  type DestinationCreationFormData,
+  type ElasticsearchDestinationFormData,
+} from '../types';
 import {
   createDestinationsMachineImplementations,
   destinationsStateMachine,
@@ -23,7 +30,13 @@ import {
 
 type DestinationsActor = Actor<typeof destinationsStateMachine>;
 
-const apiKeyResponse = { id: 'k', name: 'k', createdAt: 'now', encodedApiKey: 'enc' };
+const apiKeyResponse = {
+  id: 'k',
+  name: 'k',
+  createdAt: 'now',
+  encodedApiKey: 'encoded-secret-value',
+};
+const REMOTE_KEY = 'remote-key-value-1';
 
 describe('destinationsStateMachine', () => {
   const unitDefinition = createDefaultUnit();
@@ -62,6 +75,35 @@ describe('destinationsStateMachine', () => {
     actor.send({ type: 'destination.create', formData: s3FormData });
   };
 
+  const remoteFormData = (apiKey = REMOTE_KEY): DestinationCreationFormData => ({
+    ...EMPTY_DESTINATION_CREATION_FORM,
+    storageKind: 'remote_elasticsearch',
+    destinationName: 'Central',
+    remoteElasticsearch: {
+      ...EMPTY_DESTINATION_CREATION_FORM.remoteElasticsearch,
+      endpoint: 'https://es.example.com:443',
+      apiKey,
+    },
+  });
+
+  const failLocalMint = async () => {
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    fetch.mockImplementationOnce(async () => {
+      throw new Error('mint failed');
+    });
+    actor.send({ type: 'modal.openCreate' });
+    actor.send({
+      type: 'destination.create',
+      formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
+    });
+    await waitFor(
+      actor,
+      (snapshot) =>
+        snapshot.matches({ configuring: 'supplyingConfiguration' }) &&
+        Boolean(snapshot.context.apiKeyError)
+    );
+  };
+
   beforeEach(() => {
     fetch = jest.fn(async (endpoint: string) =>
       endpoint.startsWith('GET /internal/streams/unit/') ? { destinations: {} } : apiKeyResponse
@@ -79,6 +121,7 @@ describe('destinationsStateMachine', () => {
           toasts: coreMock.createStart().notifications.toasts,
           apiKeyGenerationDeps: {
             streamsRepositoryClient: { fetch },
+            unitId: STREAMS_DEFAULT_UNIT_ID,
           } as unknown as DestinationApiKeyGenerationDeps,
           timeState,
           timeState$,
@@ -91,6 +134,73 @@ describe('destinationsStateMachine', () => {
 
   afterEach(() => {
     actor.stop();
+  });
+
+  it('resolves indices for the unit in apiKeyGenerationDeps', async () => {
+    const unitActor = createActor(
+      destinationsStateMachine.provide(
+        createDestinationsMachineImplementations({
+          toasts: coreMock.createStart().notifications.toasts,
+          apiKeyGenerationDeps: {
+            streamsRepositoryClient: { fetch },
+            unitId: 'edge',
+          } as unknown as DestinationApiKeyGenerationDeps,
+          timeState,
+          timeState$,
+        })
+      ),
+      { input: { unitDefinition, parentRef: { send: jest.fn() } as unknown as AnyActorRef } }
+    ).start();
+    await waitFor(unitActor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+
+    expect(fetch).toHaveBeenCalledWith(
+      'GET /internal/streams/unit/{id}/_resolve_indices',
+      expect.objectContaining({
+        params: {
+          path: { id: 'edge' },
+          query: { start: '1970-01-01T00:00:00.000Z', end: '1970-01-01T00:00:01.000Z' },
+        },
+      })
+    );
+    unitActor.stop();
+  });
+
+  const resolveIndicesCalls = () =>
+    fetch.mock.calls.filter(([endpoint]: [string]) => endpoint.includes('/_resolve_indices'));
+
+  it('resolves indices once at start, for the page time range', async () => {
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+
+    expect(resolveIndicesCalls()).toHaveLength(1);
+  });
+
+  it('resolves indices again for a new time range, and keeps the previous ones meanwhile', async () => {
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    fetch.mockResolvedValueOnce({
+      destinations: { 'es-1': { indices: [{ name: 'logs-old', is_data_stream: false }] } },
+    });
+    actor.send({ type: 'resolvedIndices.reload' });
+    await waitFor(actor, (snapshot) => snapshot.context.resolvedIndicesByDestination.has('es-1'));
+    fetch.mockClear();
+
+    emitTimeState('shift', '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:02.000Z');
+
+    expect(actor.getSnapshot().matches({ resolvedIndices: 'loading' })).toBe(true);
+    expect(actor.getSnapshot().context.resolvedIndicesByDestination.get('es-1')).toEqual([
+      { name: 'logs-old', is_data_stream: false },
+    ]);
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    expect(resolveIndicesCalls()).toEqual([
+      [
+        'GET /internal/streams/unit/{id}/_resolve_indices',
+        expect.objectContaining({
+          params: expect.objectContaining({
+            query: { start: '1970-01-01T00:00:00.000Z', end: '1970-01-01T00:00:02.000Z' },
+          }),
+        }),
+      ],
+    ]);
+    expect(actor.getSnapshot().context.resolvedIndicesByDestination.size).toBe(0);
   });
 
   it('ignores an invalid form', () => {
@@ -148,7 +258,31 @@ describe('destinationsStateMachine', () => {
     expect(resolveCalls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('clears resolved indices while refreshing', async () => {
+  it.each([
+    ['a refresh', () => ({ type: 'resolvedIndices.reload' as const })],
+    ['a later unit load', () => ({ type: 'unit.loaded' as const, unitDefinition })],
+  ])('keeps the previous indices while %s reloads them, like a range change', async (_, event) => {
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    actor.send({ type: 'unit.loaded', unitDefinition });
+    fetch.mockResolvedValueOnce({
+      destinations: {
+        'es-1': { indices: [{ name: 'logs-old', is_data_stream: false }] },
+      },
+    });
+    actor.send({ type: 'resolvedIndices.reload' });
+    await waitFor(actor, (snapshot) => snapshot.context.resolvedIndicesByDestination.has('es-1'));
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+
+    fetch.mockResolvedValueOnce({ destinations: {} });
+    actor.send(event());
+
+    expect(actor.getSnapshot().matches({ resolvedIndices: 'loading' })).toBe(true);
+    expect(actor.getSnapshot().context.resolvedIndicesByDestination.has('es-1')).toBe(true);
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    expect(actor.getSnapshot().context.resolvedIndicesByDestination.size).toBe(0);
+  });
+
+  it('drops the previous indices when the reload fails, as they are of another range', async () => {
     await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
     fetch.mockResolvedValueOnce({
       destinations: {
@@ -158,11 +292,12 @@ describe('destinationsStateMachine', () => {
     actor.send({ type: 'resolvedIndices.reload' });
     await waitFor(actor, (snapshot) => snapshot.context.resolvedIndicesByDestination.has('es-1'));
 
-    fetch.mockResolvedValueOnce({ destinations: {} });
+    fetch.mockRejectedValueOnce(new Error('timed out'));
     actor.send({ type: 'resolvedIndices.reload' });
 
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'unavailable' }));
     expect(actor.getSnapshot().context.resolvedIndicesByDestination.size).toBe(0);
-    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    expect(actor.getSnapshot().context.resolvedIndicesError?.message).toContain('timed out');
   });
 
   it('creates an S3 destination without minting an API key and sends the secrets to the parent', () => {
@@ -206,21 +341,7 @@ describe('destinationsStateMachine', () => {
   );
 
   it('does not revoke stale Elasticsearch pending ids when an S3 persist fails after a failed mint', async () => {
-    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
-    fetch.mockImplementationOnce(async () => {
-      throw new Error('mint failed');
-    });
-    actor.send({ type: 'modal.openCreate' });
-    actor.send({
-      type: 'destination.create',
-      formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
-    });
-    await waitFor(
-      actor,
-      (snapshot) =>
-        snapshot.matches({ configuring: 'supplyingConfiguration' }) &&
-        Boolean(snapshot.context.apiKeyError)
-    );
+    await failLocalMint();
     actor.send({ type: 'destination.create', formData: s3FormData });
     actor.send({
       type: 'unit.persistenceFailed',
@@ -232,6 +353,61 @@ describe('destinationsStateMachine', () => {
     expect(apiKeyCalls().filter(([endpoint]: [string]) => endpoint.startsWith('DELETE'))).toEqual(
       []
     );
+  });
+
+  it.each<[string, Partial<ElasticsearchDestinationFormData>, string[]]>([
+    [
+      'Auto default',
+      {},
+      ['logs-*-*', 'metrics-*-*', 'traces-*-*', 'logs-*', 'metrics-*', 'traces-*'],
+    ],
+    [
+      'Auto custom logs and docs',
+      {
+        useCustomWritePatterns: true,
+        customSignals: ['logs', 'docs'],
+        logsIndex: 'logs-billing-*',
+        docsWritePatterns: ['logs-orders-*', 'metrics-orders-*'],
+      },
+      ['logs-billing-*', 'logs-orders-*', 'metrics-orders-*'],
+    ],
+    [
+      'Fixed shared name plus a docs index',
+      {
+        auto: false,
+        staticNames: {
+          logs: { dataset: 'billing', namespace: 'default' },
+          metrics: { dataset: 'billing', namespace: 'default' },
+          traces: { dataset: 'billing', namespace: 'default' },
+        },
+        logsIndex: 'logs-billing.otel-default',
+        metricsIndex: 'metrics-billing.otel-default',
+        tracesIndex: 'traces-billing.otel-default',
+        docsIndex: 'accounting-2026',
+      },
+      [
+        'logs-billing.otel-default',
+        'metrics-billing.otel-default',
+        'metrics-billing.prometheus-default',
+        'traces-billing.otel-default',
+        'accounting-2026',
+      ],
+    ],
+    ['Fixed docs only', { auto: false, docsIndex: 'accounting-2026' }, ['accounting-2026']],
+  ])('scopes the destination key to the docs targets (%s)', async (_, elasticsearch, patterns) => {
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    actor.send({ type: 'modal.openCreate' });
+    actor.send({
+      type: 'destination.create',
+      formData: {
+        ...EMPTY_DESTINATION_CREATION_FORM,
+        destinationName: 'Central',
+        elasticsearch: { ...EMPTY_ELASTICSEARCH_DESTINATION_FORM, ...elasticsearch },
+      },
+    });
+    await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
+
+    expect(apiKeyCalls()[0][1].params.body.patterns).toEqual(patterns);
   });
 
   it('keeps a unit loaded from outside when a destination is deleted afterwards', async () => {
@@ -265,6 +441,7 @@ describe('destinationsStateMachine', () => {
           toasts,
           apiKeyGenerationDeps: {
             streamsRepositoryClient: { fetch },
+            unitId: STREAMS_DEFAULT_UNIT_ID,
           } as unknown as DestinationApiKeyGenerationDeps,
           timeState,
           timeState$,
@@ -345,6 +522,18 @@ describe('destinationsStateMachine', () => {
 
   it('reloads the shown destinations when the time range changes or is refreshed', async () => {
     await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    actor.send({
+      type: 'unit.loaded',
+      unitDefinition: {
+        ...unitDefinition,
+        unit: {
+          ...unitDefinition.unit,
+          destinations: [
+            { id: 'es-1', type: 'elasticsearch', supported_telemetry: ['logs' as const] },
+          ],
+        },
+      },
+    });
     actor.send({ type: 'destinationDetail.show', destinationId: 'es-1', viewerId: 'row' });
     const detailRef = actor.getSnapshot().context.destinationDetailRefs.get('es-1');
     if (!detailRef) {
@@ -354,13 +543,14 @@ describe('destinationsStateMachine', () => {
       waitFor(detailRef, (snapshot) => snapshot.matches({ indexStats: 'ready' }));
     await isReady();
 
+    // The stats wait for the indices of the new range, then load for it.
     emitTimeState('shift', '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:02.000Z');
-    expect(detailRef.getSnapshot().matches({ indexStats: 'loading' })).toBe(true);
+    expect(detailRef.getSnapshot().matches({ indexStats: 'pending' })).toBe(true);
     expect(detailRef.getSnapshot().context.indexStatsTimeRange).toEqual({ start: 0, end: 2000 });
     await isReady();
 
     emitTimeState('override', '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:02.000Z');
-    expect(detailRef.getSnapshot().matches({ indexStats: 'loading' })).toBe(true);
+    expect(detailRef.getSnapshot().matches({ indexStats: 'pending' })).toBe(true);
     await isReady();
   });
 
@@ -370,5 +560,161 @@ describe('destinationsStateMachine', () => {
     actor.send({ type: 'destinationDetail.hide', destinationId: 'es-1', viewerId: 'row' });
 
     expect(actor.getSnapshot().context.destinationDetailRefs).toBe(context.destinationDetailRefs);
+  });
+
+  it('mints a key for a local Elasticsearch create and sends it only as a secret', async () => {
+    actor.send({ type: 'modal.openCreate' });
+    actor.send({
+      type: 'destination.create',
+      formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
+    });
+    await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
+    expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([
+      'POST /internal/streams/destinations/api_key',
+    ]);
+    expect(parentSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'unit.changed',
+        intent: 'create',
+        secrets: { 'logs-api-key': 'encoded-secret-value' },
+      })
+    );
+    const [[sent]] = parentSend.mock.calls;
+    const node = sent.unitDefinition.unit.destinations?.find(
+      ({ id }: UnitDestination) => id === 'logs'
+    );
+    expect(node?.config).toEqual(
+      expect.arrayContaining([{ name: 'api_key', value: { credential: 'logs-api-key' } }])
+    );
+    expect(JSON.stringify(sent.unitDefinition)).not.toContain('encoded-secret-value');
+
+    actor.send({
+      type: 'unit.persisted',
+      destinationIds: ['logs'],
+      unitDefinition: sent.unitDefinition,
+    });
+    expect(JSON.stringify(actor.getSnapshot().context)).not.toContain('encoded-secret-value');
+  });
+
+  it('revokes only the minted key when a local Elasticsearch create fails to save', async () => {
+    actor.send({ type: 'modal.openCreate' });
+    actor.send({
+      type: 'destination.create',
+      formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
+    });
+    await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
+    const [[{ destinationIds }]] = parentSend.mock.calls;
+    actor.send({
+      type: 'unit.persistenceFailed',
+      destinationIds,
+      unitDefinition,
+      message: 'nope',
+      intent: 'create',
+    });
+
+    const deletes = apiKeyCalls().filter(([endpoint]: [string]) => endpoint.startsWith('DELETE'));
+    expect(deletes).toEqual([
+      [
+        'DELETE /internal/streams/destinations/api_key',
+        expect.objectContaining({
+          params: { body: { destinationId: destinationIds[0], apiKeyId: 'k', unitId: 'default' } },
+        }),
+      ],
+    ]);
+    expect(JSON.stringify(actor.getSnapshot().context)).not.toContain('encoded-secret-value');
+  });
+
+  describe('remote Elasticsearch', () => {
+    const createRemoteDestination = (formData = remoteFormData()) => {
+      actor.send({ type: 'modal.openCreate' });
+      actor.send({ type: 'destination.create', formData });
+    };
+
+    it('creates the destination without minting an API key and sends the key only as a secret', () => {
+      createRemoteDestination(remoteFormData(`  ${REMOTE_KEY}  `));
+      expect(apiKeyCalls()).toEqual([]);
+      expect(actor.getSnapshot().matches({ configuring: 'persisting' })).toBe(true);
+      expect(parentSend).toHaveBeenCalledTimes(1);
+      const [[sent]] = parentSend.mock.calls;
+      expect(sent).toEqual(
+        expect.objectContaining({
+          type: 'unit.changed',
+          intent: 'create',
+          destinationIds: ['central'],
+          secrets: { 'central-api-key': REMOTE_KEY },
+        })
+      );
+      const node = sent.unitDefinition.unit.destinations?.find(
+        ({ id }: UnitDestination) => id === 'central'
+      );
+      expect(node).toEqual(
+        expect.objectContaining({
+          type: REMOTE_ELASTICSEARCH_TYPE,
+          config: expect.arrayContaining([
+            { name: 'api_key', value: { credential: 'central-api-key' } },
+          ]),
+        })
+      );
+      expect(JSON.stringify(sent.unitDefinition)).not.toContain(REMOTE_KEY);
+    });
+
+    it('ignores an incomplete remote form', () => {
+      createRemoteDestination(remoteFormData(''));
+      expect(apiKeyCalls()).toEqual([]);
+      expect(parentSend).not.toHaveBeenCalled();
+      expect(actor.getSnapshot().matches({ configuring: 'supplyingConfiguration' })).toBe(true);
+    });
+
+    it('keeps a key typed on the remote card out of an S3 create', () => {
+      actor.send({ type: 'modal.openCreate' });
+      actor.send({
+        type: 'destination.create',
+        formData: { ...s3FormData, remoteElasticsearch: remoteFormData().remoteElasticsearch },
+      });
+      expect(parentSend).toHaveBeenCalledTimes(1);
+      const [[sent]] = parentSend.mock.calls;
+      expect(sent.secrets).toEqual({
+        's3-archive-access-key-id': 'AKIA',
+        's3-archive-secret-access-key': 'shh',
+      });
+      expect(JSON.stringify(sent)).not.toContain(REMOTE_KEY);
+    });
+
+    it.each(['unit.persisted', 'unit.persistenceFailed'] as const)(
+      'drops the key from context after %s',
+      (type) => {
+        createRemoteDestination();
+        expect(parentSend).toHaveBeenCalledTimes(1);
+        const [[{ unitDefinition: persisted }]] = parentSend.mock.calls;
+        actor.send(
+          type === 'unit.persisted'
+            ? { type, destinationIds: ['central'], unitDefinition: persisted }
+            : {
+                type,
+                destinationIds: ['central'],
+                unitDefinition,
+                message: 'nope',
+                intent: 'create',
+              }
+        );
+        expect(JSON.stringify(actor.getSnapshot().context)).not.toContain(REMOTE_KEY);
+      }
+    );
+
+    it('does not revoke stale Elasticsearch pending ids when a remote persist fails after a failed mint', async () => {
+      await failLocalMint();
+      actor.send({ type: 'destination.create', formData: remoteFormData() });
+      actor.send({
+        type: 'unit.persistenceFailed',
+        destinationIds: ['central'],
+        unitDefinition,
+        message: 'nope',
+        intent: 'create',
+      });
+      expect(actor.getSnapshot().matches({ configuring: 'failed' })).toBe(true);
+      expect(apiKeyCalls().filter(([endpoint]: [string]) => endpoint.startsWith('DELETE'))).toEqual(
+        []
+      );
+    });
   });
 });

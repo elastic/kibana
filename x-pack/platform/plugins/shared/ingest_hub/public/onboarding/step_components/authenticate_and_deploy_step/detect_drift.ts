@@ -8,6 +8,7 @@
 import { isEqual } from 'lodash';
 
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
+import { getDefaultEnabledDataStreams } from '../../aws_service_matrix';
 import { getBaseServiceId } from '../service_settings_step/instances';
 import type { ServiceVars } from '../service_settings_step/use_service_settings';
 import { toSOServiceVars } from './package_inputs';
@@ -71,10 +72,15 @@ export function detectServiceVarsDrift(
       if (deployedInstanceIds?.has(instanceId)) {
         const service = servicesMap.get(getBaseServiceId(instanceId));
         const deployedDefault = service
-          ? toSOServiceVars(
-              { [instanceId]: { enabledDataStreams: service.dataStreams, varsByDataStream: {} } },
+          ? (toSOServiceVars(
+              {
+                [instanceId]: {
+                  enabledDataStreams: getDefaultEnabledDataStreams(service),
+                  varsByDataStream: {},
+                },
+              },
               servicesMap
-            )[instanceId] ?? {}
+            )[instanceId] ?? {})
           : {};
         if (!isEqual(deployedDefault, soServiceVars[instanceId])) {
           dirty.push(instanceId);
@@ -99,15 +105,15 @@ export function detectServiceVarsDrift(
       // (e.g. elb__dup-1) resolve to the correct servicesMap entry.
       const service = servicesMap.get(getBaseServiceId(instanceId));
       const deployedDefault = service
-        ? toSOServiceVars(
+        ? (toSOServiceVars(
             {
               [instanceId]: {
-                enabledDataStreams: service.dataStreams,
+                enabledDataStreams: getDefaultEnabledDataStreams(service),
                 varsByDataStream: {},
               },
             },
             servicesMap
-          )[instanceId] ?? {}
+          )[instanceId] ?? {})
         : {};
       if (!isEqual(typedSession[instanceId], deployedDefault)) {
         dirty.push(instanceId);

@@ -6,56 +6,12 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
-import type { CoreWebVital, VitalRating } from '../../common/core_web_vitals';
+import type { ReactNode } from 'react';
+import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiTextColor, EuiToolTip } from '@elastic/eui';
+import type { CoreWebVital } from '../../common/core_web_vitals';
 import { CORE_WEB_VITALS, getVitalRating } from '../../common/core_web_vitals';
 import type { SessionWebVitals } from '../../common/sessions';
-import { formatDurationMs } from '../utils/format_duration';
-
-const RATING_COLORS: Record<VitalRating, 'success' | 'warning' | 'danger'> = {
-  good: 'success',
-  needsImprovement: 'warning',
-  poor: 'danger',
-};
-
-const RATING_LABELS: Record<VitalRating, string> = {
-  good: i18n.translate('xpack.digitalExperience.sessionDetail.vitals.goodLabel', {
-    defaultMessage: 'Good',
-  }),
-  needsImprovement: i18n.translate(
-    'xpack.digitalExperience.sessionDetail.vitals.needsImprovementLabel',
-    { defaultMessage: 'Needs improvement' }
-  ),
-  poor: i18n.translate('xpack.digitalExperience.sessionDetail.vitals.poorLabel', {
-    defaultMessage: 'Poor',
-  }),
-};
-
-export const VITAL_LABELS: Record<CoreWebVital, string> = {
-  lcp: i18n.translate('xpack.digitalExperience.sessionDetail.vitals.lcpLabel', {
-    defaultMessage: 'LCP',
-  }),
-  inp: i18n.translate('xpack.digitalExperience.sessionDetail.vitals.inpLabel', {
-    defaultMessage: 'INP',
-  }),
-  cls: i18n.translate('xpack.digitalExperience.sessionDetail.vitals.clsLabel', {
-    defaultMessage: 'CLS',
-  }),
-  fcp: i18n.translate('xpack.digitalExperience.sessionDetail.vitals.fcpLabel', {
-    defaultMessage: 'FCP',
-  }),
-  ttfb: i18n.translate('xpack.digitalExperience.sessionDetail.vitals.ttfbLabel', {
-    defaultMessage: 'TTFB',
-  }),
-};
-
-/**
- * A vital's value with its unit, as the Overview formats it: CLS is unitless (3 decimals, like the
- * applications list), the others are times.
- */
-export const formatVital = (vital: CoreWebVital, value: number): string =>
-  vital === 'cls' ? value.toFixed(3) : formatDurationMs(value);
+import { formatVital, RATING_COLORS, RATING_LABELS, VITAL_LABELS } from '../utils/web_vitals';
 
 /** One vital's value, colored by its rating, with the rating in a tooltip. */
 export function WebVitalBadge({
@@ -81,6 +37,40 @@ export function WebVitalBadge({
           ? `${VITAL_LABELS[vital]} ${formatVital(vital, value)}`
           : formatVital(vital, value)}
       </EuiBadge>
+    </EuiToolTip>
+  );
+}
+
+/**
+ * One vital's value as text colored by its rating, e.g. in a table column named after the vital,
+ * with the rating (or `tooltip`) on hover.
+ */
+export function WebVitalValue({
+  vital,
+  value,
+  tooltip,
+  'data-test-subj': dataTestSubj,
+  'data-sample-count': sampleCount,
+}: {
+  vital: CoreWebVital;
+  value: number;
+  /** Replaces the rating on hover, e.g. with the share of samples of each rating. */
+  tooltip?: ReactNode;
+  'data-test-subj': string;
+  'data-sample-count'?: number;
+}) {
+  const rating = getVitalRating(vital, value);
+  return (
+    <EuiToolTip content={tooltip ?? RATING_LABELS[rating]}>
+      <EuiTextColor
+        tabIndex={0}
+        color={RATING_COLORS[rating]}
+        data-test-subj={dataTestSubj}
+        data-rating={rating}
+        data-sample-count={sampleCount}
+      >
+        {formatVital(vital, value)}
+      </EuiTextColor>
     </EuiToolTip>
   );
 }

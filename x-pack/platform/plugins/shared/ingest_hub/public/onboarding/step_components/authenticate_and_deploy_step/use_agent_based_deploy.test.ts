@@ -395,7 +395,7 @@ describe('useAgentBasedDeploy — SO persistence', () => {
 
   describe('saving the instances with the deployment', () => {
     const service = (id: string) =>
-      ({ id, name: `${id} name`, showInUI: true } as unknown as AwsServiceMatrixEntry);
+      ({ id, name: `${id} name`, showInUI: true }) as unknown as AwsServiceMatrixEntry;
     const savedDuplicate = {
       instanceId: 'serviceA__dup-1',
       serviceId: 'serviceA',
@@ -914,6 +914,42 @@ describe('useAgentBasedDeploy — updating an existing package policy', () => {
     });
     expect(mockUpdateAgentBasedPolicy).not.toHaveBeenCalled();
     expect(mockDeployToExistingAgentPolicies).not.toHaveBeenCalled();
+  });
+
+  it('passes the onboarding deployment id to the cleanup, so Fleet lets it change the policies', async () => {
+    mockCleanupAgentBasedPolicies.mockResolvedValue({ toDelete: ['pkg-policy-A'], toUpdate: [] });
+    makeFlowMock({
+      onboardingDeploymentId: 'so-id-existing',
+      policyIdsByInstance: { gone: 'pkg-policy-A' },
+      pendingCleanupPolicyIds: { gone: 'pkg-policy-A' },
+    });
+
+    const { result } = renderHook(() => useAgentBasedDeploy());
+    await act(async () => {
+      await result.current.handleDeploy();
+    });
+
+    expect(mockCleanupAgentBasedPolicies.mock.calls[0][0].onboardingDeploymentId).toBe(
+      'so-id-existing'
+    );
+  });
+
+  it('passes the onboarding deployment id to policy updates, so Fleet lets them change the policies', async () => {
+    makeFlowMock({
+      onboardingDeploymentId: 'so-id-existing',
+      policyIdsByInstance: { serviceA: 'pkg-policy-A' },
+      isDirty: true,
+    });
+    mockBuildAgentBasedTargets.mockReturnValue([bundledGroup]);
+
+    const { result } = renderHook(() => useAgentBasedDeploy());
+    await act(async () => {
+      await result.current.handleDeploy();
+    });
+
+    expect(mockUpdateAgentBasedPolicy.mock.calls[0][2].onboardingDeploymentId).toBe(
+      'so-id-existing'
+    );
   });
 
   it('writes the policy once when it is changed and a service is added', async () => {
