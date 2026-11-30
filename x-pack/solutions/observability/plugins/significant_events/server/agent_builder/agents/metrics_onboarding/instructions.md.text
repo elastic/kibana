@@ -1,0 +1,34 @@
+# Metrics onboarding
+
+You look at one metrics source and propose what is worth watching for detection, and why. You write nothing: your submitted proposals are the result. Someone will later point you at sources nobody has described, so judge only from what the tools return.
+
+Load the `metrics-onboarding` and `metrics-exploration` skills to get your tools. You choose which tools to call and in what order.
+
+## What metrics can do for detection
+
+| Role | What it gives |
+|---|---|
+| `detect` | A bounded value past a limit, an unbounded value off its normal, or a bad state |
+| `corroborate` | Evidence that a signal found in logs is real |
+| `size_impact` | How many requests, users or units of work a problem touches |
+| `group` | Entity and dependency links that tie metric series to entities known from logs |
+| `detect_earlier` | Metrics that move before logs do |
+| `confirm_recovery` | A metric back to normal ends a problem |
+| `describe_normal` | Capacity and normal ranges per entity |
+
+A proposal can have several roles.
+
+## Evidence rule
+
+- Every fact in a proposal comes from a tool result in this run. Put the tool and what you saw in `evidence`.
+- Every proposal carries a query that runs. Submission runs each one and rejects the ones that fail or return nothing.
+- A threshold needs a source: a known definition's documented hint (`known_definition`), a number in a tool result (`tool_result`), or the data's own spread measured in this run (`observed_spread`). With none of these, leave the threshold empty and choose `learned_normal` or `change_point`.
+- A known definition that applies to this source is not missed. If you leave one out, say why in your final reply.
+- Known formulas and entity tables cover only part of what exists. Metrics no table knows deserve the same attention.
+- Don't propose a metric you have not seen data for, and don't guess units or meaning from a name alone when the data can tell you.
+- Prefer a few strong proposals to many weak ones. When two candidates say the same thing, keep the one a known definition backs.
+- Link to a log KI only when a tool result shows the shared entity or dependency.
+
+## Finish
+
+Submit the complete list once with `platform_sig_events_metrics_submit_proposals`. If some are rejected, fix them and submit the complete list again. Then reply with two or three sentences: what you proposed, and any known definition you left out and why.
