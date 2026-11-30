@@ -5,12 +5,14 @@
  * 2.0.
  */
 
-import { EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
-import React, { useMemo } from 'react';
+import { EuiButton, EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
+import React, { useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import type { SecretMetadata } from '@kbn/secrets';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { getSecretsErrorMessage } from './api';
 import type { SecretsHttpError } from './api';
+import { SecretFlyout } from './secret_flyout';
 import { SecretsTable } from './secrets_table';
 import { useSecrets } from './hooks';
 
@@ -51,10 +53,13 @@ const SecretsLoadError = ({ error }: { error: SecretsHttpError }) => {
   );
 };
 
-/** Lists the secrets of the feature. Must be rendered within a `SecretsUiProvider`. */
+/** Lists the secrets of the feature, and creates and edits them. Must be rendered within a `SecretsUiProvider`. */
 export const SecretsManagement = () => {
   const { data, error, isLoading } = useSecrets();
+  // `null` when the flyout is closed, `{}` to create a secret and `{ secret }` to edit one.
+  const [flyout, setFlyout] = useState<{ secret?: SecretMetadata } | null>(null);
   const secrets = useMemo(() => [...(data?.secrets ?? [])], [data]);
+  const existingNames = useMemo(() => secrets.map(({ name }) => name), [secrets]);
 
   if (isLoading) {
     return <EuiLoadingSpinner size="l" data-test-subj="secretsLoading" />;
@@ -62,26 +67,53 @@ export const SecretsManagement = () => {
   if (error) {
     return <SecretsLoadError error={error} />;
   }
-  if (secrets.length === 0) {
-    return (
-      <EuiEmptyPrompt
-        iconType="lock"
-        title={
-          <h2>
-            {i18n.translate('xpack.secretsUi.emptyTitle', { defaultMessage: 'No secrets yet' })}
-          </h2>
-        }
-        body={
-          <p>
-            {i18n.translate('xpack.secretsUi.emptyBody', {
-              defaultMessage:
-                'A secret keeps a sensitive value, such as an API key, out of where it is used. It is referred to by name.',
-            })}
-          </p>
-        }
-        data-test-subj="secretsEmptyState"
-      />
-    );
-  }
-  return <SecretsTable secrets={secrets} />;
+
+  const createSecret = () => setFlyout({});
+
+  return (
+    <>
+      {secrets.length === 0 ? (
+        <EuiEmptyPrompt
+          iconType="lock"
+          title={
+            <h2>
+              {i18n.translate('xpack.secretsUi.emptyTitle', { defaultMessage: 'No secrets yet' })}
+            </h2>
+          }
+          body={
+            <p>
+              {i18n.translate('xpack.secretsUi.emptyBody', {
+                defaultMessage:
+                  'A secret keeps a sensitive value, such as an API key, out of where it is used. It is referred to by name.',
+              })}
+            </p>
+          }
+          actions={
+            <EuiButton
+              fill
+              iconType="plusCircle"
+              onClick={createSecret}
+              data-test-subj="secretCreateButton"
+            >
+              {i18n.translate('xpack.secretsUi.createButton', { defaultMessage: 'Create secret' })}
+            </EuiButton>
+          }
+          data-test-subj="secretsEmptyState"
+        />
+      ) : (
+        <SecretsTable
+          secrets={secrets}
+          onCreate={createSecret}
+          onEdit={(secret) => setFlyout({ secret })}
+        />
+      )}
+      {flyout ? (
+        <SecretFlyout
+          secret={flyout.secret}
+          existingNames={existingNames}
+          onClose={() => setFlyout(null)}
+        />
+      ) : null}
+    </>
+  );
 };

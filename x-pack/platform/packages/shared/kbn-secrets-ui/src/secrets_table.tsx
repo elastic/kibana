@@ -5,7 +5,14 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, EuiFlexItem, EuiInMemoryTable, EuiText, EuiToolTip } from '@elastic/eui';
+import {
+  EuiButton,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiInMemoryTable,
+  EuiText,
+  EuiToolTip,
+} from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import React, { useMemo } from 'react';
 import { useUserProfiles } from '@kbn/content-management-user-profiles';
@@ -47,9 +54,11 @@ const UpdatedBy = ({ profileId, profiles }: UpdatedByProps) => {
 
 interface SecretsTableProps {
   secrets: SecretMetadata[];
+  onCreate: () => void;
+  onEdit: (secret: SecretMetadata) => void;
 }
 
-export const SecretsTable = ({ secrets }: SecretsTableProps) => {
+export const SecretsTable = ({ secrets, onCreate, onEdit }: SecretsTableProps) => {
   const profileIds = useMemo(
     // Sorted, so that the same authors always give the same query key, whatever the list order.
     () =>
@@ -98,6 +107,22 @@ export const SecretsTable = ({ secrets }: SecretsTableProps) => {
         </EuiToolTip>
       ),
     },
+    {
+      name: i18n.translate('xpack.secretsUi.table.actionsColumn', { defaultMessage: 'Actions' }),
+      actions: [
+        {
+          name: i18n.translate('xpack.secretsUi.table.editAction', { defaultMessage: 'Edit' }),
+          description: i18n.translate('xpack.secretsUi.table.editActionDescription', {
+            defaultMessage: 'Edit the value or the description',
+          }),
+          icon: 'pencil',
+          type: 'icon',
+          isPrimary: true,
+          onClick: onEdit,
+          'data-test-subj': 'secretEditAction',
+        },
+      ],
+    },
   ];
 
   return (
@@ -112,6 +137,13 @@ export const SecretsTable = ({ secrets }: SecretsTableProps) => {
           }),
           'data-test-subj': 'secretsSearch',
         },
+        toolsRight: (
+          <EuiButton iconType="plusCircle" onClick={onCreate} data-test-subj="secretCreateButton">
+            {i18n.translate('xpack.secretsUi.table.createButton', {
+              defaultMessage: 'Create secret',
+            })}
+          </EuiButton>
+        ),
       }}
       // Without this, the search also matches the profile ids and the dates.
       executeQueryOptions={{ defaultFields: ['name', 'description'] }}
