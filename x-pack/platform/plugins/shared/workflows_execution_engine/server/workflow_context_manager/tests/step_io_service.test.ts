@@ -8,6 +8,7 @@
 import type { JsonValue } from '@kbn/utility-types';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { EsWorkflowExecution, EsWorkflowStepExecution } from '@kbn/workflows';
+import type { ExecutionsIoClient } from '../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { StepExecutionRepository } from '../../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../../repositories/workflow_execution_repository';
 import type { StepIoRef } from '../step_io_service';
@@ -126,6 +127,35 @@ describe('StepIoService', () => {
       const { service } = buildHarness();
       writeInput(service, 'step-1', { foo: 'bar' });
       expect((await readInputs(service, ['step-1'])).get('step-1')).toEqual({ foo: 'bar' });
+    });
+
+    it('does not fetch missing IO documents again from the step repository', async () => {
+      const { state, stepExecutionRepository } = buildHarness();
+      const ioClient = {
+        getByIds: jest.fn().mockResolvedValue({
+          items: [
+            {
+              document: {
+                executionId: 'step-1',
+                value: { result: 'ok' },
+              },
+            },
+          ],
+          missing: ['output:missing'],
+        }),
+        bulkCreate: jest.fn(),
+      } as unknown as ExecutionsIoClient;
+      const service = new StepIoService({
+        stepRepository: stepExecutionRepository,
+        ioClient,
+        state,
+      });
+
+      const result = await readOutputs(service, ['step-1', 'missing']);
+
+      expect(result).toEqual(new Map([['step-1', { result: 'ok' }]]));
+      expect(ioClient.getByIds).toHaveBeenCalledWith(['output:step-1', 'output:missing']);
+      expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
     });
 
     it('routes outputs to both the cache and state, and inputs to state only', () => {

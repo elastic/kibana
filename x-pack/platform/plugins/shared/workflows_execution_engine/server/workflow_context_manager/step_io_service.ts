@@ -429,10 +429,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     return result;
   }
 
-  /**
-   * Reads a stored payload. The executions IO stream is the source when a client
-   * is configured; a missing document falls back to the step record.
-   */
+  /** Reads from the executions IO client when configured, otherwise from the step record. */
   private async fetchStoredValues(
     type: 'input' | 'output',
     ids: string[]
@@ -445,16 +442,6 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     const found = new Map<string, JsonValue | null>();
     for (const item of items) {
       found.set(item.document.executionId, item.document.value ?? null);
-    }
-    const missing = ids.filter((id) => !found.has(id));
-    if (missing.length > 0) {
-      const docs = await this.stepRepository.getStepExecutionsByIds(missing, ['id', type]);
-      for (const doc of docs) {
-        const value = type === 'input' ? doc.input : doc.output;
-        if (!found.has(doc.id)) {
-          found.set(doc.id, value ?? null);
-        }
-      }
     }
     return ids.filter((id) => found.has(id)).map((id) => ({ id, [type]: found.get(id) ?? null }));
   }
