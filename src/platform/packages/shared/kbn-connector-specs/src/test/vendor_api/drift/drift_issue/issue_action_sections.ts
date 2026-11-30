@@ -56,7 +56,7 @@ export const factsOf = (
       Object.values(drift.sources).some(({ newerVersion }) => newerVersion !== undefined)
     )} |`,
   ];
-  for (const [source, { status, error, url, servers, newerVersion, pinned }] of Object.entries(
+  for (const [source, { status, error, url, servers, newerVersion, pinned, format }] of Object.entries(
     drift.sources
   )) {
     // A captured source isn't fetched. At a pinned URL, or with a newer version announced, the
@@ -80,7 +80,7 @@ export const factsOf = (
       `| **Vendor spec ${code(source)}** | ${latest} (${cell(state)}) · ${link(
         'Committed snapshot',
         folder,
-        `vendor_api/${snapshotFile(source)}`
+        `vendor_api/${snapshotFile(source, format)}`
       )} |`
     );
     // A spec can list a server twice.

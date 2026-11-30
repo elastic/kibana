@@ -18,6 +18,16 @@ import { MANIFEST, OVERLAY, readOptional, snapshotFile } from '../spec/load_vend
 import { compareFields } from './compare_fields';
 import { fieldTypesOf } from './refresh_issue/field_type';
 import type { SnapshotDocuments } from './refresh_issue/field_type';
+import { within } from './field_path';
+import { graphQLRootFieldOf } from '../matched_operation';
+import type { GraphQLFieldUse, GraphQLRootField } from './graphql_drift';
+import {
+  compareGraphQLFields,
+  diffGraphQLSchemas,
+  locateGraphQLRootField,
+  resolveGraphQLFieldUse,
+  usesCoordinate,
+} from './graphql_drift';
 import type { OperationLocation } from './locate_operation';
 import { locateOperation, serverUrls } from './locate_operation';
 import {
@@ -28,7 +38,7 @@ import {
 } from './oasdiff_text';
 import type { RecordedFieldUse } from '../record/record_actions';
 import { NoUsableAuthTypeError } from '../record/record_actions';
-import type { ManifestSource, VendorApiManifest } from '../manifest';
+import type { ManifestCall, ManifestSource, ProtocolFormat, VendorApiManifest } from '../manifest';
 import { isNamedCall, isProtocolFormat, parseManifest, serializeManifest } from '../manifest';
 import type { DriftProblem } from '../drift_problem';
 import { otherProblem } from '../drift_problem';
@@ -56,7 +66,10 @@ export interface SpecChange {
    */
   readonly id: string;
   readonly text: string;
-  /** `METHOD /path`, or an MCP tool's name, for changes to an operation. */
+  /**
+   * For changes to an operation: `METHOD /path`, an MCP tool's name, or for GraphQL
+   * `QUERY rootField`.
+   */
   readonly operation?: string;
   /**
    * The type of the field the change is about, such as `string` or `boolean | string | Slot`, read
@@ -71,6 +84,8 @@ export interface SpecChange {
    * the part is of as the snapshot resolves it, '' for the body itself.
    */
   readonly owner?: string;
+  /** GraphQL only: the schema coordinate that changed, e.g. `Item.name`. */
+  readonly coordinate?: string;
 }
 
 export interface SourceDrift {
@@ -103,6 +118,11 @@ export interface SourceDrift {
    * unknown; an open issue stays open until a check can tell.
    */
   readonly newerVersionError?: string;
+  /**
+   * For GraphQL and MCP sources, the manifest's format, which names their snapshot file; other
+   * formats all snapshot as OpenAPI.
+   */
+  readonly format?: ProtocolFormat;
 }
 
 /** An operation an action calls, as the committed manifest records it. */
@@ -138,6 +158,8 @@ export interface ActionDrift {
   readonly tracked?: boolean;
   /** Response fields it reads whose schema differs between the snapshot and the latest spec. */
   readonly fieldChanges?: readonly ActionFieldChange[];
+  /** For GraphQL root fields, its `fieldUse` by schema coordinate, by `source QUERY field`. */
+  readonly graphqlUse?: Readonly<Record<string, GraphQLFieldUse>>;
 }
 
 /** A changed response field an action reads. */
@@ -337,21 +359,23 @@ const verifiedBy = ({ kind, id }: SpecChange, passes: boolean, fieldsCompared: b
 const passesBoth = ({ snapshotProblems, latestProblems }: ActionDrift): boolean =>
   snapshotProblems.length === 0 && latestProblems !== undefined && latestProblems.length === 0;
 
-/** Whether a field path is a parent path or inside it. */
-export const within = (field: string, parent: string): boolean =>
-  field === parent || field.startsWith(`${parent}/`);
-
 /**
  * Whether a tracked action uses a deprecated property of an operation's request or response:
  * sends it or something in it, reads it or something in it, or copies or returns it whole.
  */
 const usesProperty = (
-  { fieldUse = {} }: ActionDrift,
+  { fieldUse = {}, graphqlUse = {} }: ActionDrift,
   source: string,
   change: SpecChange,
   property: string
 ): boolean => {
-  const use = fieldUse[`${source} ${change.operation}`];
+  const key = `${source} ${change.operation}`;
+  // GraphQL changes name a type's field, whichever path the action reached it by.
+  if (change.coordinate !== undefined) {
+    const coordinates = graphqlUse[key];
+    return coordinates === undefined || usesCoordinate(coordinates, change);
+  }
+  const use = fieldUse[key];
   if (!use) {
     return false;
   }
@@ -365,6 +389,15 @@ const usesProperty = (
     )
   );
 };
+
+// GraphQL only: the values of an enum are no property of its own, so what a deprecation of one
+// concerns is the actions that send or get the enum.
+const isEnumValueDeprecation = ({ id, coordinate }: SpecChange): boolean =>
+  coordinate !== undefined && /^(request|response)-property-enum-value-deprecated$/.test(id);
+
+// GraphQL only: a changed default of an argument.
+const isDefaultChange = ({ id, coordinate }: SpecChange): boolean =>
+  coordinate !== undefined && id.endsWith('-default-value-changed');
 
 /**
  * Per spec change, the actions calling its operation that need to review it, and whether it
@@ -398,8 +431,14 @@ export const reviewOfChange = (
       .filter((action) => {
         const passing = passesBoth(action);
         const tracked = passing && action.tracked === true;
-        if (property !== undefined && tracked) {
-          return usesProperty(action, source, change, property);
+        if ((property !== undefined || isEnumValueDeprecation(change)) && tracked) {
+          return usesProperty(action, source, change, property ?? '');
+        }
+        // A default only matters to a call that selects the field and leaves the argument out,
+        // which is not the same as an action that never sends it.
+        if (tracked && isDefaultChange(change)) {
+          const use = action.graphqlUse?.[`${source} ${change.operation}`];
+          return use === undefined || use.omitted.includes(change.coordinate ?? '');
         }
         return !verifiedBy(change, passing, tracked);
       })
@@ -443,6 +482,15 @@ const withType = (change: SpecChange, documents: SnapshotDocuments): SpecChange 
   ...change,
   ...fieldTypesOf(change, documents),
 });
+/** The root fields the manifest records against a GraphQL source. */
+const rootFieldsOf = (manifest: VendorApiManifest, source: string): readonly GraphQLRootField[] =>
+  Object.values(manifest.operations)
+    .flat()
+    .flatMap((call) =>
+      isNamedCall(call) && call.source === source
+        ? [graphQLRootFieldOf(call.name) ?? []].flat()
+        : []
+    );
 
 const classifyChanges = async ({
   format,
@@ -450,6 +498,7 @@ const classifyChanges = async ({
   current,
   diff,
   latestDocument,
+  rootFields,
 }: {
   readonly format: ManifestSource['format'];
   readonly committed: string | undefined;
@@ -457,6 +506,8 @@ const classifyChanges = async ({
   readonly diff: DiffSpecs;
   /** The latest spec, which tells a removal of the whole snapshot from one of its own. */
   readonly latestDocument: unknown;
+  /** GraphQL only: the root fields the committed manifest records for the source. */
+  readonly rootFields: readonly GraphQLRootField[];
 }): Promise<readonly SpecChange[] | undefined> => {
   if (!isProtocolFormat(format)) {
     const entries = await diff(committed ?? '{}', current ?? '{}');
@@ -470,11 +521,17 @@ const classifyChanges = async ({
   }
   // A snapshot that can't be read leaves the change unclassified, which gets an issue.
   try {
-    return diffProtocolSnapshots(format, committed, current);
+    return format === 'graphql'
+      ? diffGraphQLSchemas(committed, current, rootFields)
+      : diffProtocolSnapshots(format, committed, current);
   } catch {
     return undefined;
   }
 };
+
+// Only GraphQL and MCP snapshots are named after their format; the rest are OpenAPI.
+const protocolFormat = (format: ManifestSource['format']): { format?: ProtocolFormat } =>
+  isProtocolFormat(format) ? { format } : {};
 
 interface LatestComparison {
   readonly sources: Record<string, SourceDrift>;
@@ -589,7 +646,7 @@ const compareWithLatest = async ({
         : {};
       const { url } = (moved ?? manifest).sources[name];
       if (committed === current) {
-        sources[name] = { status: 'unchanged', ...servers, url };
+        sources[name] = { status: 'unchanged', ...servers, url, ...protocolFormat(format) };
       } else {
         const changes = await classifyChanges({
           format,
@@ -597,12 +654,14 @@ const compareWithLatest = async ({
           current,
           diff,
           latestDocument,
+          rootFields: rootFieldsOf(manifest, name),
         });
         sources[name] = {
           status: 'changed',
           ...(changes === undefined ? {} : { changes }),
           ...servers,
           url,
+          ...protocolFormat(format),
         };
       }
     }
@@ -727,7 +786,12 @@ export const detectDrift = async ({
       sources[name] = { status: 'captured' };
     } else if (error !== undefined) {
       log.warning(`${connector.metadata.id}: ${name} at ${source.url} didn't load: ${error}`);
-      sources[name] = { status: 'unreachable', error, url: source.url };
+      sources[name] = {
+        status: 'unreachable',
+        error,
+        url: source.url,
+        ...protocolFormat(source.format),
+      };
     }
     if (newer && 'pageError' in newer) {
       log.warning(
@@ -756,8 +820,12 @@ export const detectDrift = async ({
   // reported as not compared rather than left out.
   const compared: Record<string, SourceDrift> = latest?.sources ?? sources;
   const checked = Object.fromEntries(
-    Object.entries(manifest.sources).map(([name, { url, pinned }]) => {
-      const source: SourceDrift = compared[name] ?? { status: 'not-compared', url };
+    Object.entries(manifest.sources).map(([name, { url, pinned, format }]) => {
+      const source: SourceDrift = compared[name] ?? {
+        status: 'not-compared',
+        url,
+        ...protocolFormat(format),
+      };
       return [
         name,
         {
@@ -883,10 +951,14 @@ export const detectDrift = async ({
       const drift = driftOf(
         comparison,
         Object.fromEntries(
-          Object.entries(moved.sources).map(([name, { url, pinned }]) => [
+          Object.entries(moved.sources).map(([name, { url, pinned, format }]) => [
             name,
             {
-              ...(comparison.sources[name] ?? { status: 'not-compared', url }),
+              ...(comparison.sources[name] ?? {
+                status: 'not-compared',
+                url,
+                ...protocolFormat(format),
+              }),
               ...(pinned ? { pinned } : {}),
             },
           ])
@@ -927,7 +999,16 @@ const mergeFieldUse = (
 ): Record<string, RecordedFieldUse> => {
   const merged: Record<
     string,
-    { read: Set<string>; copied: Set<string>; returned: Set<string>; sent: Set<string> }
+    {
+      read: Set<string>;
+      copied: Set<string>;
+      returned: Set<string>;
+      sent: Set<string>;
+      selected: Set<string>;
+      aliased: Set<string>;
+      values: Set<string>;
+      occurrences: Set<string>;
+    }
   > = {};
   for (const byOperation of uses) {
     for (const [key, use] of Object.entries(byOperation ?? {})) {
@@ -936,24 +1017,44 @@ const mergeFieldUse = (
         copied: new Set(),
         returned: new Set(),
         sent: new Set(),
+        selected: new Set(),
+        aliased: new Set(),
+        values: new Set(),
+        occurrences: new Set(),
       });
       use.read.forEach((field) => entry.read.add(field));
       use.copied.forEach((field) => entry.copied.add(field));
       use.returned.forEach((field) => entry.returned.add(field));
       use.sent?.forEach((field) => entry.sent.add(field));
+      use.selected?.forEach((field) => entry.selected.add(field));
+      use.aliased?.forEach((field) => entry.aliased.add(field));
+      use.values?.forEach((field) => entry.values.add(field));
+      use.occurrences?.forEach((field) => entry.occurrences.add(field));
     }
   }
   return Object.fromEntries(
-    Object.entries(merged).map(([key, { read, copied, returned, sent }]) => [
-      key,
-      {
-        read: [...read].sort(),
-        copied: [...copied].sort(),
-        returned: [...returned].sort(),
-        ...(sent.size > 0 ? { sent: [...sent].sort() } : {}),
-      },
-    ])
+    Object.entries(merged).map(
+      ([key, { read, copied, returned, sent, selected, aliased, values, occurrences }]) => [
+        key,
+        {
+          read: [...read].sort(),
+          copied: [...copied].sort(),
+          returned: [...returned].sort(),
+          ...(sent.size > 0 ? { sent: [...sent].sort() } : {}),
+          ...(selected.size > 0 ? { selected: [...selected].sort() } : {}),
+          ...(aliased.size > 0 ? { aliased: [...aliased].sort() } : {}),
+          ...(values.size > 0 ? { values: [...values].sort() } : {}),
+          ...(occurrences.size > 0 ? { occurrences: [...occurrences].sort() } : {}),
+        },
+      ]
+    )
   );
+};
+
+// The SDL a run recorded for a GraphQL source.
+const sdlOf = (result: UpdateVendorApiResult | undefined, source: string): string | undefined => {
+  const spec = result?.protocols[source];
+  return spec?.format === 'graphql' ? spec.sdl : undefined;
 };
 
 const describeAction = ({
@@ -971,22 +1072,33 @@ const describeAction = ({
   readonly snapshotSpecs?: Readonly<Record<string, OpenApiDocument>>;
   readonly latestSpecs?: Readonly<Record<string, OpenApiDocument>>;
 }): ActionDrift => {
-  const operations = (manifest.operations[action] ?? []).map((call) => {
-    // A GraphQL root field or MCP tool is named rather than addressed by method and path, so it
-    // has no location in an OpenAPI document and nothing to compare field by field.
-    if (isNamedCall(call)) {
-      const { source, name } = call;
-      return { source, method: '', path: '', operation: name };
+  const isGraphQL = (source: string) => manifest.sources[source]?.format === 'graphql';
+  // A GraphQL call names its root field (`query boards`), which stands in for a method and path.
+  const callOf = (call: ManifestCall): { method: string; path: string } | undefined =>
+    isNamedCall(call) ? graphQLRootFieldOf(call.name) : { method: call.method, path: call.path };
+  const operations = (manifest.operations[action] ?? []).flatMap((call) => {
+    const { source } = call;
+    const named = callOf(call);
+    if (!named) {
+      // An MCP tool is named rather than addressed by method and path, so it has no location in
+      // an OpenAPI document and nothing to compare field by field.
+      return isNamedCall(call) ? [{ source, method: '', path: '', operation: call.name }] : [];
     }
-    const { source, method, path: opPath } = call;
+    const { method, path: opPath } = named;
     const document = latestSpecs?.[source];
-    return {
-      source,
-      method,
-      path: opPath,
-      operation: `${method.toUpperCase()} ${opPath}`,
-      ...(document ? { latest: locateOperation(document, opPath, method) } : {}),
-    };
+    const schema = sdlOf(latestResult, source);
+    const latest = isGraphQL(source)
+      ? schema && locateGraphQLRootField(schema, { method, path: opPath })
+      : document && locateOperation(document, opPath, method);
+    return [
+      {
+        source,
+        method,
+        path: opPath,
+        operation: `${method.toUpperCase()} ${opPath}`,
+        ...(latest ? { latest } : {}),
+      },
+    ];
   });
   const recorded = [snapshotResult, latestResult].filter(
     (result): result is UpdateVendorApiResult => result?.fieldUse !== undefined
@@ -996,8 +1108,20 @@ const describeAction = ({
     recorded.length > 0 && recorded.every((result) => !result.untracked?.includes(action));
   // Where the operation still is in the latest spec, the fields it reads are compared.
   const fieldChanges = operations.flatMap(({ source, method, path: opPath, operation, latest }) => {
-    const [before, after] = [snapshotSpecs?.[source], latestSpecs?.[source]];
     const fields = fieldUse[`${source} ${operation}`]?.read ?? [];
+    if (isGraphQL(source)) {
+      const [committed, current] = [sdlOf(snapshotResult, source), sdlOf(latestResult, source)];
+      return committed && current && fields.length > 0
+        ? compareGraphQLFields(
+            committed,
+            current,
+            { method, path: opPath },
+            fields,
+            fieldUse[`${source} ${operation}`]?.aliased
+          ).map(({ field, changes }) => ({ operation, field, changes }))
+        : [];
+    }
+    const [before, after] = [snapshotSpecs?.[source], latestSpecs?.[source]];
     if (!before || !after || fields.length === 0 || latest?.status === 'missing') {
       return [];
     }
@@ -1010,6 +1134,18 @@ const describeAction = ({
       fields,
     }).map(({ field, changes }) => ({ operation, field, changes }));
   });
+  // GraphQL changes name a type's field, so the field use is resolved to those too.
+  const graphqlUse = Object.fromEntries(
+    operations.flatMap(({ source, method, path: opPath, operation }) => {
+      const key = `${source} ${operation}`;
+      const schema = sdlOf(snapshotResult, source) ?? sdlOf(latestResult, source);
+      const resolved =
+        isGraphQL(source) && schema && fieldUse[key]
+          ? resolveGraphQLFieldUse(schema, { method, path: opPath }, fieldUse[key])
+          : undefined;
+      return resolved ? [[key, resolved] as const] : [];
+    })
+  );
   return {
     action,
     operations: operations.map(({ source, operation, latest }) => ({
@@ -1031,6 +1167,7 @@ const describeAction = ({
         }
       : {}),
     ...(recorded.length > 0 ? { fieldUse, tracked, fieldChanges } : {}),
+    ...(Object.keys(graphqlUse).length > 0 ? { graphqlUse } : {}),
   };
 };
 
