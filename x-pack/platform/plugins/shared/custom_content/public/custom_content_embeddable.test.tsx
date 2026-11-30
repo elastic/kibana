@@ -562,16 +562,30 @@ describe('customContentEmbeddableFactory', () => {
       ];
       const parentWithSlice = { ...parentWithTime, timeslice$: new BehaviorSubject(slice) };
 
-      it('renders with the time slice when the dashboard has one', async () => {
-        const { embeddable } = await buildEmbeddable(baseState, parentWithSlice);
+      it('follows the slider as it moves, and the dashboard range once the slice is cleared', async () => {
+        const timeslice$ = new BehaviorSubject<[number, number] | undefined>(slice);
+        const { embeddable } = await buildEmbeddable(baseState, { ...parentWithTime, timeslice$ });
         await act(async () => render(<embeddable.Component />));
+        const expectRange = (range: string) =>
+          waitFor(() =>
+            expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
+              'data-time-range',
+              range
+            )
+          );
 
-        await waitFor(() =>
-          expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
-            'data-time-range',
-            '2026-03-01T10:00:00.000Z/2026-03-01T11:00:00.000Z'
-          )
+        await expectRange('2026-03-01T10:00:00.000Z/2026-03-01T11:00:00.000Z');
+
+        await act(async () =>
+          timeslice$.next([
+            Date.parse('2026-03-01T12:00:00.000Z'),
+            Date.parse('2026-03-01T13:00:00.000Z'),
+          ])
         );
+        await expectRange('2026-03-01T12:00:00.000Z/2026-03-01T13:00:00.000Z');
+
+        await act(async () => timeslice$.next(undefined));
+        await expectRange(`${dashboardRange.from}/${dashboardRange.to}`);
       });
 
       it('keeps its own time range over the time slice', async () => {
