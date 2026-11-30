@@ -20,7 +20,7 @@ import {
   type ResponseConsoleRbacControls,
 } from '../response_actions/constants';
 import type { Capabilities } from '@kbn/core-capabilities-common';
-import { SECURITY_FEATURE_ID } from '@kbn/security-solution-plugin/common/constants';
+import { SECURITY_FEATURE_ID } from '../../../constants';
 
 describe('Endpoint Authz service', () => {
   let licenseService: ReturnType<typeof createLicenseServiceMock>;

@@ -9,6 +9,7 @@ import type { ENDPOINT_PRIVILEGES, FleetAuthz } from '@kbn/fleet-plugin/common';
 
 import { omit } from 'lodash';
 import type { Capabilities } from '@kbn/core-capabilities-common';
+import { SECURITY_FEATURE_ID } from '@kbn/security-solution-plugin/common/constants';
 import type { ProductFeaturesService } from '../../../../server/lib/product_features_service';
 import {
   RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
@@ -17,7 +18,6 @@ import {
 import type { LicenseService } from '../../../license';
 import type { EndpointAuthz, EndpointAuthzKeyList } from '../../types/authz';
 import type { MaybeImmutable } from '../../types';
-import { SECURITY_FEATURE_ID } from '@kbn/security-solution-plugin/common/constants';
 
 /**
  * Checks to see if a given Kibana privilege was granted.
