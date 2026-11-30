@@ -66,7 +66,9 @@ const finishLabel = i18n.translate('xpack.contextEngine.setupWizard.finish', {
 });
 
 interface SetupWizardStepLayoutProps extends SetupWizardStepLayoutControls {
-  /** Left out: Continue works once the step is done, or right away for an optional step. */
+  /** Left out: the step's own title. */
+  title?: string;
+  /** Left out: Continue works once the step is done, or right away for an optional or intro step. */
   canContinue?: boolean;
   /** True once the user changed something in the step, so the primary button saves it. */
   hasChanges?: boolean;
@@ -87,7 +89,8 @@ export const SetupWizardStepLayout = ({
   onSkip,
   onExit,
   onContinue,
-  canContinue = isDone || step.isOptional === true,
+  title,
+  canContinue = isDone || step.isOptional === true || step.isIntro === true,
   hasChanges = false,
   onSave,
   children,
@@ -95,9 +98,10 @@ export const SetupWizardStepLayout = ({
   const {
     services: { docLinks },
   } = useKibana();
-  const { id, texts, isOptional } = step;
-  // One primary button: Skip while the step is untouched and not done, else Continue.
-  const isSkipping = !isDone && !hasChanges;
+  const { id, texts, isOptional, isIntro } = step;
+  // One primary button: Skip while the step is untouched and not done, else Continue. An intro step
+  // has nothing to skip.
+  const isSkipping = !isIntro && !isDone && !hasChanges;
 
   return (
     <EuiPanel hasBorder paddingSize="none" data-test-subj={`contextSetupWizardPanel-${id}`}>
@@ -106,7 +110,7 @@ export const SetupWizardStepLayout = ({
           <EuiFlexItem grow={false}>
             <EuiTitle size="s">
               <h2 ref={headingRef} tabIndex={-1}>
-                {texts.title}
+                {title ?? texts.title}
               </h2>
             </EuiTitle>
           </EuiFlexItem>
