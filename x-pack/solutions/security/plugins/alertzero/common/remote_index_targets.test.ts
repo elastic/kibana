@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { REMOTE_INDEX_TARGETS_MAX_LENGTH, remoteIndexTargets } from './remote_index_targets';
+import {
+  encodedTargetLength,
+  REMOTE_INDEX_TARGETS_MAX_LENGTH,
+  remoteIndexTargets,
+} from './remote_index_targets';
 
 const ENDPOINT_EVENTS_INDEX = 'logs-endpoint.events.*';
 const ENDPOINT_EVENT_INDICES_MAX_LENGTH = REMOTE_INDEX_TARGETS_MAX_LENGTH;
@@ -472,6 +476,16 @@ describe('remoteIndexTargets and exclusions left behind by the length cap', () =
     expect(result.index).toBe(locals.join(','));
     expect(result.clusters).toEqual([]);
     expect(result.incomplete).toBe(true);
+  });
+});
+
+describe('encodedTargetLength', () => {
+  it('measures the URL-encoded, comma-joined target', () => {
+    expect(encodedTargetLength(['a:b', 'c*'])).toBe(encodeURIComponent('a:b,c*').length);
+  });
+
+  it('is over every limit for a string that cannot be encoded, instead of throwing', () => {
+    expect(encodedTargetLength(['logs-\uD800'])).toBe(Infinity);
   });
 });
 

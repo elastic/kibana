@@ -27,8 +27,10 @@ export interface DefaultIndexRead {
  *
  * `uiSettings.get` returns the built-in defaults instead of throwing when the settings saved object
  * answers 403 or Elasticsearch is unavailable, so it cannot tell a failed read from an unset value.
- * The saved object is read once more here, with its errors kept. No saved settings for the space is
- * the defaults, which is a complete read. A value set in `kibana.yml` needs no saved read.
+ * The saved object is read here directly, with its errors kept, and the value and `readable` both
+ * come from that one read: a value from one read and a flag from another could disagree after a
+ * transient failure. A value the saved object does not hold, or no saved settings for the space, is
+ * the registered default, which is a complete read. A value set in `kibana.yml` needs no saved read.
  *
  * The settings saved object has the Kibana version, without its qualifier, as its id, the way core
  * names it: a snapshot build `9.7.0-SNAPSHOT` reads `9.7.0`. Reading the wrong id would be a
@@ -43,13 +45,26 @@ export const makeReadDefaultIndex =
     const coreStart = getCoreStart();
     const savedObjectsClient = coreStart.savedObjects.getScopedClient(request);
     const uiSettings = coreStart.uiSettings.asScopedToClient(savedObjectsClient);
-    const value = await uiSettings.get<unknown>(SECURITY_SOLUTION_DEFAULT_INDEX_ID);
-    if (uiSettings.isOverridden(SECURITY_SOLUTION_DEFAULT_INDEX_ID)) return { value, readable: true };
+    if (uiSettings.isOverridden(SECURITY_SOLUTION_DEFAULT_INDEX_ID)) {
+      return {
+        value: await uiSettings.get<unknown>(SECURITY_SOLUTION_DEFAULT_INDEX_ID),
+        readable: true,
+      };
+    }
+    const registeredDefault =
+      uiSettings.getRegistered()[SECURITY_SOLUTION_DEFAULT_INDEX_ID]?.value;
 
     try {
-      await savedObjectsClient.get('config', stripVersionQualifier(kibanaVersion));
-      return { value, readable: true };
+      const { attributes } = await savedObjectsClient.get<Record<string, unknown>>(
+        'config',
+        stripVersionQualifier(kibanaVersion)
+      );
+      // A reset setting is stored as `null`, and an unset one is absent: both are the default.
+      return {
+        value: attributes?.[SECURITY_SOLUTION_DEFAULT_INDEX_ID] ?? registeredDefault,
+        readable: true,
+      };
     } catch (error) {
-      return { value, readable: SavedObjectsErrorHelpers.isNotFoundError(error) };
+      return { value: registeredDefault, readable: SavedObjectsErrorHelpers.isNotFoundError(error) };
     }
   };

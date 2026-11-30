@@ -19,9 +19,18 @@ export const REMOTE_INDEX_TARGETS_MAX_LENGTH = 4096;
  */
 export const MAX_ENCODED_TARGET_LENGTH = 3900;
 
-/** The length of a comma-separated target once the search step has URL-encoded it. */
-export const encodedTargetLength = (patterns: readonly string[]): number =>
-  encodeURIComponent(patterns.join(',')).length;
+/**
+ * The length of a comma-separated target once the search step has URL-encoded it. A string with an
+ * unpaired surrogate cannot be encoded, so no search can carry it: its length is `Infinity`, which
+ * is over every limit, instead of a thrown `URIError`.
+ */
+export const encodedTargetLength = (patterns: readonly string[]): number => {
+  try {
+    return encodeURIComponent(patterns.join(',')).length;
+  } catch {
+    return Infinity;
+  }
+};
 
 const MAX_PATTERNS = 200;
 const MAX_PATTERN_LENGTH = 1024;
@@ -76,7 +85,7 @@ const exclusionCoversCluster = (exclusionCluster: string, candidate: string): bo
     : globMatches(exclusionCluster, candidate);
 
 const fits = (targets: readonly string[], next: string): boolean =>
-  encodeURIComponent(`${targets.join(',')},${next}`).length <= MAX_ENCODED_TARGET_LENGTH;
+  encodedTargetLength([...targets, next]) <= MAX_ENCODED_TARGET_LENGTH;
 
 /**
  * Whether a positive cluster pattern would still search the excluded cluster.

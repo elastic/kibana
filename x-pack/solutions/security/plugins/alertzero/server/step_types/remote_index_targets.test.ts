@@ -177,6 +177,9 @@ describe('remote index targets step', () => {
     expect(schema.safeParse({ patterns: ['x'.repeat(257)] }).success).toBe(false);
     expect(schema.safeParse({ patterns: Array(21).fill('logs-*') }).success).toBe(false);
     expect(schema.safeParse({ patterns: [ENDPOINT_EVENTS] }).success).toBe(true);
+    // A string with an unpaired surrogate cannot be URL-encoded: it is invalid, not an exception.
+    expect(() => schema.safeParse({ patterns: ['logs-\uD800'] })).not.toThrow();
+    expect(schema.safeParse({ patterns: ['logs-\uD800'] }).success).toBe(false);
     // 20 patterns of 256 characters pass the per-field bounds but cannot fit one search request.
     expect(schema.safeParse({ patterns: Array(20).fill('x'.repeat(256)) }).success).toBe(false);
   });
