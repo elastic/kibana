@@ -301,12 +301,13 @@ export class AlertingRuleReconciler {
     // 1.
     const existing = await this.reader.listManaged();
     const desiredRules = desired.map((rule) => toDesiredRule({ spaceId, rule }));
+    // Existing rules last: the reconciler keeps manual renames, so the name users see wins.
     this.ruleLabels = new Map([
-      ...existing.map(({ id, name, tags }): [string, RuleLabel] => [id, { name, tags }]),
       ...desiredRules.map(({ id, data: { metadata } }): [string, RuleLabel] => [
         id,
         { name: metadata.name, tags: metadata.tags ?? [] },
       ]),
+      ...existing.map(({ id, name, tags }): [string, RuleLabel] => [id, { name, tags }]),
     ]);
 
     // 2.

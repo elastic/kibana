@@ -88,6 +88,8 @@ export const searchActivity = async ({
     index: ACTIVITY_DATA_STREAM,
     ignore_unavailable: true,
     allow_no_indices: true,
+    // A short page ends the log for the caller, so a failed shard must fail the read, not shorten it.
+    allow_partial_search_results: false,
     size,
     sort: runId === undefined ? SORT : RUN_SORT,
     query: { bool: { filter } },
