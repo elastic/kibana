@@ -13,10 +13,14 @@ import {
   type JudgeDeps,
 } from './judges/invoke_judge';
 
-export const createInvestigationJudges = (deps: JudgeDeps): InvestigationEvaluator[] =>
-  getOfflineDatasetJudges((name, prompt, input) => invokeJudge(deps, name, prompt, input)).map(
-    (judge) => ({
-      ...judge,
-      getModel: getModelFactory(deps.evaluationConnector),
-    })
+export const createInvestigationJudges = async (
+  deps: JudgeDeps
+): Promise<InvestigationEvaluator[]> => {
+  const judges = await getOfflineDatasetJudges((name, prompt, input) =>
+    invokeJudge(deps, name, prompt, input)
   );
+  return judges.map((judge) => ({
+    ...judge,
+    getModel: getModelFactory(deps.evaluationConnector),
+  }));
+};

@@ -6,8 +6,8 @@
  */
 
 import type { EvaluatorResult, RegisteredEvaluatorDefinition } from '@kbn/evals-plugin/server';
-import { renderToolCalls, roundEvidenceSchema } from '../../../utils/render_round';
-import { capExplanation, runJudge } from '../../../utils/run_judge';
+import { renderToolCalls, roundEvidenceSchema } from '../../utils/render_round';
+import { capExplanation, runJudge } from '../../utils/run_judge';
 import {
   MAX_SUMMARY_CHARS,
   TOOL_CALL_HEALTH_TOOL_NAME,

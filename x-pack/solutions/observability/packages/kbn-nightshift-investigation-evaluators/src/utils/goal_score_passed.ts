@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { clampFivePointScore } from '../../utils/scoring';
+import { clampFivePointScore } from './scoring';
 
 // Deductive's GoldenGoalEvaluationResult treats a rounded score of at least four as a pass.
 const GOAL_PASS_THRESHOLD = 4;

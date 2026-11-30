@@ -16,7 +16,6 @@ export interface RecallRead {
   step: number;
 }
 
-/** Mirrors the sandbox tool ids the truthfulness judge's prompt names (see `decision_tree_evidence.ts`). */
 const VIEW_FILE_TOOL_ID = 'nightshift_sandbox_view_file';
 const BASH_TOOL_ID = 'nightshift_sandbox_bash';
 

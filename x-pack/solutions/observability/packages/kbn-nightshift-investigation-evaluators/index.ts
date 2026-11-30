@@ -6,7 +6,6 @@
  */
 
 export {
-  investigationJudgeRegistry,
   getInvestigationRoundJudges,
   getOfflineDatasetJudges,
   getOfflineRecoveryJudges,
@@ -32,7 +31,7 @@ export {
   memoryWriteJudge,
 } from './src/online/memory/write';
 export { createRunMemo } from './src/utils/run_memo';
-export { goalScorePassed } from './src/offline/goal_pass/scoring';
+export { goalScorePassed } from './src/utils/goal_score_passed';
 export {
   composeAnswerText,
   composeEvidenceText,

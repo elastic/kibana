@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import type { InvokeDatasetJudge, DatasetJudge } from '../../../utils/dataset_judge';
-import type { InvestigationJudgeOutput } from '../../../utils/investigation_types';
-import { buildJudgeInputs, NO_TRAJECTORY_EXPLANATION } from '../../../utils/judge_inputs';
-import { createRunMemo } from '../../../utils/run_memo';
+import type { InvokeDatasetJudge, DatasetJudge } from '../../utils/dataset_judge';
+import type { InvestigationJudgeOutput } from '../../utils/investigation_types';
+import { buildJudgeInputs, NO_TRAJECTORY_EXPLANATION } from '../../utils/judge_inputs';
+import { createRunMemo } from '../../utils/run_memo';
 import { ToolCallHealthJudgePrompt } from './prompt';
 
 const TOOL_CALLS_FAILED_EVALUATOR = 'tool_calls_failed';

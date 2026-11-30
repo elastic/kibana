@@ -9,7 +9,7 @@ import type { InvokeDatasetJudge, DatasetJudge } from '../../utils/dataset_judge
 import { buildJudgeInputs, fatalExecutionError, NO_VERDICT_PREFIX } from '../../utils/judge_inputs';
 import { GoalPassJudgePrompt } from './prompt';
 import { normalizeFivePointScore } from '../../utils/scoring';
-import { goalScorePassed } from './scoring';
+import { goalScorePassed } from '../../utils/goal_score_passed';
 
 const GOAL_PASS_EVALUATOR = 'goal_pass';
 

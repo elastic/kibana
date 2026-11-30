@@ -7,13 +7,24 @@
 
 import { getInvestigationRoundJudges, getOfflineDatasetJudges } from './registry';
 
-it('selects judges for the reference a caller has', () => {
-  const readers = { collectWikiPageReads: jest.fn(), isEvidenceToolCall: jest.fn() };
-  const golden = getOfflineDatasetJudges(jest.fn(), { reference: 'golden' });
-  const withoutGolden = getOfflineDatasetJudges(jest.fn(), { reference: 'none' });
+it('selects judges for the reference a caller has', async () => {
+  const readers = {
+    collectWikiPageReads: jest.fn(),
+    isEvidenceToolCall: jest.fn(),
+  };
+  const golden = await getOfflineDatasetJudges(jest.fn(), {
+    reference: 'golden',
+  });
+  const withoutGolden = await getOfflineDatasetJudges(jest.fn(), {
+    reference: 'none',
+  });
   const live = getInvestigationRoundJudges(readers);
-  const noReference = getInvestigationRoundJudges(readers, { reference: 'none' });
-  const withRecovery = getInvestigationRoundJudges(readers, { reference: 'alert_outcome' });
+  const noReference = getInvestigationRoundJudges(readers, {
+    reference: 'none',
+  });
+  const withRecovery = getInvestigationRoundJudges(readers, {
+    reference: 'alert_outcome',
+  });
   expect(golden.map(({ name }) => name).sort()).toEqual(['goal_pass', 'rca_cause_completeness']);
   const goldenNames = new Set(golden.map(({ name }) => name));
   expect(withoutGolden.some(({ name }) => goldenNames.has(name))).toBe(false);

@@ -20,7 +20,7 @@ it('scores both offline tool-call counts from one call to the registered scoring
       },
     ],
   });
-  const judges = createInvestigationJudges({
+  const judges = await createInvestigationJudges({
     inferenceClient: { prompt } as unknown as BoundInferenceClient,
     evaluationConnector: { id: 'judge' } as EvalConnector,
     log: new ToolingLog(),

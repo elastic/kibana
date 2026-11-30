@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { goalScorePassed } from './scoring';
+import { goalScorePassed } from './goal_score_passed';
 
 it('treats >= 4 as a pass, matching deductive goal_achieved', () => {
   expect(goalScorePassed(3)).toBe(false);

@@ -1,6 +1,6 @@
 # Nightshift investigation evaluators
 
-The investigation plugin and the offline investigation suite select their judges from [the registry](src/registry.ts). Register a judge there with the evidence it consumes and the reference it requires.
+The investigation plugin and the offline investigation suite select their judges from [the registry](src/registry.ts). Each runner selects its existing judges there. For identical investigation evidence and judge responses, the evaluators produce the same scores as before.
 
 Keep each judge's implementation, prompts and tests together. Choose its folder by which runners use it.
 
@@ -8,7 +8,7 @@ Keep each judge's implementation, prompts and tests together. Choose its folder 
 | --- | --- |
 | [`offline/`](src/offline) | Judges used only in offline investigation experiments, including goal pass and recall usage |
 | [`online/`](src/online) | Judges used only by the runtime, including the alert-outcome judges that receive a later recovery report |
-| [`shared/`](src/shared) | Judges used by both runners. Tool-call health and the three recovery due-diligence judges live here |
+| [`shared/`](src/shared) | Implementations used by both runners, including the three recovery due-diligence assessments |
 | [`utils/`](src/utils) | Functions and types reused across judges, such as transcript rendering, evidence extraction and per-run caching |
 
 | Registration field | Consumer | Evidence |
@@ -17,10 +17,14 @@ Keep each judge's implementation, prompts and tests together. Choose its folder 
 | `dataset` | Offline investigation experiment | Task output, structured hypotheses, captured trajectory and optional expected answer |
 | `recovery` | Offline recovery experiment or production replay | Recovery round and available earlier rounds |
 
-Use `reference: 'none'` when the judge can grade the evidence on its own, `'golden'` for a dataset answer, and `'alert_outcome'` for the report from a later recovery. The runtime can register alert-outcome judges because its recovery workflow supplies that report. The workflow still chooses which registered judges to invoke on each round.
+On round registrations, `subject` identifies what the judge grades. Use `'round'` for an investigation round, `'recovery'` for the recovery round's own analysis, and `'memory'` for observed memory reads and writes.
 
-For example, `getOfflineDatasetJudges(invoke, { reference: 'golden' })` selects the goal-pass and cause-completeness judges. `getInvestigationRoundJudges(readers, { subject: 'round', reference: 'none' })` selects judges that can grade an ordinary round without a reference. Each call to `getOfflineDatasetJudges` creates fresh per-experiment caches.
+`reference` identifies the independent evidence needed for comparison. Use `'none'` when the subject supplies the evidence, `'golden'` for a dataset's expected answer, and `'alert_outcome'` for a later recovery report used to grade an earlier round. Memory judges use `subject: 'memory'` and `reference: 'none'` because the reads and writes in `referenceData` are the activity being graded. The runtime workflow chooses which registered judges to invoke on each round.
 
-Register both runners on the same registry entry when a judge runs in both places. Tool-call health keeps each runner's original prompt and transcript format. Both runners use one model call for the failed and empty counts. Offline explanations give the reason for each flagged step. Online explanations summarize the flagged calls. The recovery judges share prompts, validation and grading. The offline recovery suite excludes chat and incident records from its allowed evidence families and reports root-cause evidence as one aggregate score. Each runner handles its own model attribution, retries and reporting.
+`await getOfflineDatasetJudges(invoke, { reference: 'golden' })` loads the goal-pass and cause-completeness judges and creates fresh per-experiment caches. `getInvestigationRoundJudges(readers, { subject: 'round', reference: 'none' })` selects judges for an ordinary round. Registering runtime judges leaves the offline implementations unloaded.
+
+Register both runners on the same entry when they cover the same metric. Tool-call health has [offline](src/offline/tool_call_health) and [online](src/online/tool_call_health) implementations with distinct prompts and transcript formats. Both use one model call for the failed and empty counts. Offline explanations give the reason for each flagged step. Online explanations summarize the flagged calls.
+
+The recovery judges share prompts, validation and grading. The offline recovery suite excludes chat and incident records from its allowed evidence families and reports root-cause evidence as one aggregate score. Each offline recovery registration declares its score kind and direction. Each runner handles its own model attribution, retries and reporting.
 
 The goal-pass, cause-completeness and anti-leakage rubrics were ported from Deductive at commit `7d0cc814fe19374e80300e32d1dd8e0bd659fde1`. Goal pass follows `llm_tasks/golden_goal_evaluation.py`. The other two follow `golden_ci/investigation_rewards.py`. Cause completeness adds a `software_defect` class and requires the same component and mechanism for a match.

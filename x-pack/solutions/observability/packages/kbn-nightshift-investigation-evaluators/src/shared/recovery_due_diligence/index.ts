@@ -20,16 +20,28 @@ const offlineFamilies = EVIDENCE_FAMILIES.filter(({ id }) => id !== 'chat_or_inc
 export const recoveryJudges = [
   {
     online: recoveryCausalChecklistJudge,
-    offline: { name: 'causal_checklist', evaluate: assessCausalChecklist },
+    offline: {
+      name: 'causal_checklist',
+      kind: 'LLM',
+      direction: 'maximize',
+      evaluate: assessCausalChecklist,
+    },
   },
   {
     online: recoveryRootCauseEvidenceJudge,
-    offline: { name: 'root_cause_evidence', evaluate: scoreOfflineRootCauseEvidence },
+    offline: {
+      name: 'root_cause_evidence',
+      kind: 'LLM',
+      direction: 'maximize',
+      evaluate: scoreOfflineRootCauseEvidence,
+    },
   },
   {
     online: recoveryEvidenceFamiliesJudge,
     offline: {
       name: 'evidence_families',
+      kind: 'LLM',
+      direction: 'maximize',
       evaluate: (context: RecoveryJudgeContext) => assessEvidenceFamilies(context, offlineFamilies),
     },
   },

@@ -76,10 +76,10 @@ const failedJudge = (deps: JudgeDeps, name: string, error: unknown) => {
 };
 
 export const createRecoveryEvaluators = (deps: JudgeDeps): RecoveryEvaluator[] =>
-  getOfflineRecoveryJudges().map(({ name, evaluate }) => ({
+  getOfflineRecoveryJudges().map(({ name, kind, direction, evaluate }) => ({
     name,
-    kind: 'LLM',
-    direction: 'maximize',
+    kind,
+    direction,
     getModel: getModelFactory(deps.evaluationConnector),
     evaluate: async ({ input, output }) => {
       const round = toEvidence(output);

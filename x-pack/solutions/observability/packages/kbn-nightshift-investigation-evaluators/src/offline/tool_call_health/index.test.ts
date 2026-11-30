@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { example, output } from '../../../utils/test_helpers/tool_trajectory';
+import { example, output } from '../../utils/test_helpers/tool_trajectory';
 import { createToolCallHealthEvaluators } from '.';
 
 describe('tool call health', () => {

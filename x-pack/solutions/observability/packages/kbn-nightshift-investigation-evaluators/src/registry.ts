@@ -6,12 +6,6 @@
  */
 
 import type { RegisteredEvaluatorDefinition } from '@kbn/evals-plugin/server';
-import { createDecisionTreeHelpfulnessEvaluator } from './offline/decision_tree_helpfulness';
-import { createGoalPassEvaluator } from './offline/goal_pass';
-import { createAntiLeakageEvaluator } from './offline/rca_anti_leakage';
-import { createCauseCompletenessEvaluator } from './offline/rca_cause_completeness';
-import { createRecallUsageEvaluators } from './offline/recall_usage';
-import { createTruthfulnessEvaluator } from './offline/truthfulness';
 import { alertOutcomeBenignClassificationJudge } from './online/alert_outcome/benign_classification';
 import { alertOutcomeRcaAccuracyJudge } from './online/alert_outcome/rca_accuracy';
 import { createAlertOutcomeRcaReportingGapJudge } from './online/alert_outcome/rca_reporting_gap';
@@ -21,11 +15,10 @@ import { memoryReadJudge } from './online/memory/read';
 import { memoryWriteJudge } from './online/memory/write';
 import { missingDataJudge } from './online/missing_data';
 import { rcaRewardJudge } from './online/rca_reward';
+import { toolCallHealthJudge } from './online/tool_call_health';
 import { createWikiPageInfluenceJudge } from './online/wiki/page_influence';
 import { createWikiPagesReadJudge } from './online/wiki/pages_read';
 import { recoveryJudges } from './shared/recovery_due_diligence';
-import { toolCallHealthJudge } from './shared/tool_call_health/online';
-import { createToolCallHealthEvaluators } from './shared/tool_call_health/offline';
 import type { DatasetJudge, InvokeDatasetJudge } from './utils/dataset_judge';
 import type { InvestigationEvidenceReaders } from './utils/evidence_readers';
 import type { RecoveryJudgeContext } from './utils/recovery_judge_context';
@@ -33,10 +26,9 @@ import type { RecoveryJudgeContext } from './utils/recovery_judge_context';
 type RoundDefinition =
   | RegisteredEvaluatorDefinition
   | ((readers: InvestigationEvidenceReaders) => RegisteredEvaluatorDefinition);
-type DatasetJudgeFactory = (invoke: InvokeDatasetJudge) => DatasetJudge | DatasetJudge[];
+type DatasetJudgeFactory = (invoke: InvokeDatasetJudge) => Promise<DatasetJudge | DatasetJudge[]>;
 
-interface OfflineRecoveryJudge {
-  name: string;
+interface OfflineRecoveryJudge extends Pick<DatasetJudge, 'name' | 'kind' | 'direction'> {
   evaluate(context: RecoveryJudgeContext): ReturnType<DatasetJudge['evaluate']>;
 }
 
@@ -56,12 +48,34 @@ interface DatasetRegistration {
 type JudgeRegistration = RoundRegistration | DatasetRegistration;
 
 /** The evidence each judge needs and the implementation to run on that evidence. */
-export const investigationJudgeRegistry: readonly JudgeRegistration[] = [
-  { reference: 'golden', dataset: createGoalPassEvaluator },
-  { reference: 'golden', dataset: createCauseCompletenessEvaluator },
-  { reference: 'none', dataset: createAntiLeakageEvaluator },
-  { reference: 'none', dataset: createTruthfulnessEvaluator },
-  { reference: 'none', dataset: createDecisionTreeHelpfulnessEvaluator },
+const investigationJudgeRegistry: readonly JudgeRegistration[] = [
+  {
+    reference: 'golden',
+    dataset: async (invoke) =>
+      (await import('./offline/goal_pass')).createGoalPassEvaluator(invoke),
+  },
+  {
+    reference: 'golden',
+    dataset: async (invoke) =>
+      (await import('./offline/rca_cause_completeness')).createCauseCompletenessEvaluator(invoke),
+  },
+  {
+    reference: 'none',
+    dataset: async (invoke) =>
+      (await import('./offline/rca_anti_leakage')).createAntiLeakageEvaluator(invoke),
+  },
+  {
+    reference: 'none',
+    dataset: async (invoke) =>
+      (await import('./offline/truthfulness')).createTruthfulnessEvaluator(invoke),
+  },
+  {
+    reference: 'none',
+    dataset: async (invoke) =>
+      (await import('./offline/decision_tree_helpfulness')).createDecisionTreeHelpfulnessEvaluator(
+        invoke
+      ),
+  },
 
   { subject: 'round', reference: 'none', round: rcaRewardJudge },
   { subject: 'round', reference: 'none', round: investigationProcessJudge },
@@ -71,9 +85,14 @@ export const investigationJudgeRegistry: readonly JudgeRegistration[] = [
     subject: 'round',
     reference: 'none',
     round: toolCallHealthJudge,
-    dataset: createToolCallHealthEvaluators,
+    dataset: async (invoke) =>
+      (await import('./offline/tool_call_health')).createToolCallHealthEvaluators(invoke),
   },
-  { subject: 'round', reference: 'alert_outcome', round: alertOutcomeRcaAccuracyJudge },
+  {
+    subject: 'round',
+    reference: 'alert_outcome',
+    round: alertOutcomeRcaAccuracyJudge,
+  },
   {
     subject: 'round',
     reference: 'alert_outcome',
@@ -102,7 +121,11 @@ export const investigationJudgeRegistry: readonly JudgeRegistration[] = [
   },
   { subject: 'memory', reference: 'none', round: memoryReadJudge },
   { subject: 'memory', reference: 'none', round: memoryWriteJudge },
-  { reference: 'none', dataset: createRecallUsageEvaluators },
+  {
+    reference: 'none',
+    dataset: async (invoke) =>
+      (await import('./offline/recall_usage')).createRecallUsageEvaluators(invoke),
+  },
 ];
 
 /** Round definitions can be registered with the runtime or run against a recorded round. */
@@ -126,17 +149,21 @@ export const getInvestigationRoundJudges = (
   });
 
 /** Creates the judges used by offline investigation experiments, including their per-run caches. */
-export const getOfflineDatasetJudges = (
+export const getOfflineDatasetJudges = async (
   invoke: InvokeDatasetJudge,
   options: { reference?: DatasetRegistration['reference'] } = {}
-): DatasetJudge[] =>
-  investigationJudgeRegistry.flatMap((entry) =>
-    entry.dataset && (!options.reference || entry.reference === options.reference)
-      ? entry.dataset(invoke)
-      : []
+): Promise<DatasetJudge[]> => {
+  const judges = await Promise.all(
+    investigationJudgeRegistry.flatMap((entry) =>
+      entry.dataset && (!options.reference || entry.reference === options.reference)
+        ? [entry.dataset(invoke)]
+        : []
+    )
   );
+  return judges.flat();
+};
 
-export const getOfflineRecoveryJudges = () =>
+export const getOfflineRecoveryJudges = (): OfflineRecoveryJudge[] =>
   investigationJudgeRegistry.flatMap((entry) =>
     'recovery' in entry && entry.recovery ? [entry.recovery] : []
   );
