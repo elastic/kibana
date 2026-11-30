@@ -143352,6 +143352,8 @@ paths:
     get:
       description: |
         Get the health status of the Kibana task manager.
+
+        Per-task-type details are returned only to users with the `manage_taskManager` Kibana privilege (included in the `all` base privilege when granted in all spaces) or the `monitor` cluster privilege. For other users, fields keyed by task type, such as `workload.task_types`, `workload.schedule`, `runtime.drift_by_type`, and the per-type `runtime.execution` stats, are returned empty, so an empty value does not mean there are no tasks of that type.
       operationId: task-manager-health
       responses:
         '200':
@@ -170779,9 +170781,10 @@ components:
                               - p99
                             type: string
                           histogram_visualization:
-                            description: How histogram metrics are drawn. If omitted, Discover uses the percentile chart.
+                            description: How histogram metrics are drawn. If omitted, Discover uses the distribution chart.
                             enum:
                               - lnsXY
+                              - lnsHeatmap
                             type: string
                           row_height:
                             anyOf:
@@ -172937,9 +172940,10 @@ components:
                       - p99
                     type: string
                   histogram_visualization:
-                    description: How histogram metrics are drawn. If omitted, Discover uses the percentile chart.
+                    description: How histogram metrics are drawn. If omitted, Discover uses the distribution chart.
                     enum:
                       - lnsXY
+                      - lnsHeatmap
                     type: string
                   id:
                     description: A unique identifier. Must contain only lowercase letters, numbers, hyphens, and underscores.
