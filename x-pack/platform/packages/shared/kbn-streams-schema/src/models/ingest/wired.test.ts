@@ -16,10 +16,10 @@ describe('WiredStream', () => {
         type: 'wired' as const,
         name: 'wired-stream',
         description: '',
-        updated_at: new Date().toISOString(),
+        updated_at: '2026-01-01T00:00:00.000Z',
         ingest: {
           lifecycle: { inherit: {} },
-          processing: { steps: [], updated_at: new Date().toISOString() },
+          processing: { steps: [], updated_at: '2026-01-01T00:00:00.000Z' },
           settings: {},
           wired: {
             fields: {},
@@ -37,7 +37,7 @@ describe('WiredStream', () => {
       {
         name: 'wired-stream',
         description: null,
-        updated_at: new Date().toISOString(),
+        updated_at: '2026-01-01T00:00:00.000Z',
         ingest: {
           lifecycle: { inherit: {} },
           processing: { steps: [] },
@@ -64,7 +64,7 @@ describe('WiredStream', () => {
       {
         name: 'wired-stream',
         description: '',
-        updated_at: new Date().toISOString(),
+        updated_at: '2026-01-01T00:00:00.000Z',
         ingest: {
           settings: {},
           wired: {
@@ -76,7 +76,7 @@ describe('WiredStream', () => {
       {
         name: 'wired-stream',
         description: '',
-        updated_at: new Date().toISOString(),
+        updated_at: '2026-01-01T00:00:00.000Z',
         ingest: {
           lifecycle: { inherit: {} },
           settings: {},
@@ -102,10 +102,10 @@ describe('WiredStream', () => {
           type: 'wired' as const,
           name: 'wired-stream',
           description: '',
-          updated_at: new Date().toISOString(),
+          updated_at: '2026-01-01T00:00:00.000Z',
           ingest: {
             lifecycle: { inherit: {} },
-            processing: { steps: [], updated_at: new Date().toISOString() },
+            processing: { steps: [], updated_at: '2026-01-01T00:00:00.000Z' },
             settings: {},
             wired: {
               fields: {},
@@ -229,7 +229,7 @@ describe('WiredStream', () => {
       {
         stream: {
           description: 'updated_at should not be present',
-          updated_at: new Date().toISOString(),
+          updated_at: '2026-01-01T00:00:00.000Z',
           ingest: {
             lifecycle: { inherit: {} },
             processing: { steps: [] },
@@ -247,7 +247,7 @@ describe('WiredStream', () => {
           description: 'ingest.processing.updated_at should not be present',
           ingest: {
             lifecycle: { inherit: {} },
-            processing: { steps: [], updated_at: new Date().toISOString() },
+            processing: { steps: [], updated_at: '2026-01-01T00:00:00.000Z' },
             settings: {},
             wired: {
               fields: {},
@@ -315,7 +315,7 @@ describe('WiredStream', () => {
       // Processing includes updated_at
       {
         lifecycle: { inherit: {} },
-        processing: { steps: [], updated_at: new Date().toISOString() },
+        processing: { steps: [], updated_at: '2026-01-01T00:00:00.000Z' },
         settings: {},
         wired: {
           fields: {},
