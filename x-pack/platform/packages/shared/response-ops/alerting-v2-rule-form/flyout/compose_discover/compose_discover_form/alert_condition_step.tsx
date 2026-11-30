@@ -43,7 +43,8 @@ const LabelWithInfoPopover = ({
   maxWidth = 280,
   'data-test-subj': dataTestSubj,
 }: {
-  label: React.ReactNode;
+  /** When omitted, only the help trigger is rendered (e.g. EuiFormRow `labelAppend`). */
+  label?: React.ReactNode;
   title: string;
   body: React.ReactNode;
   maxWidth?: number;
@@ -51,16 +52,22 @@ const LabelWithInfoPopover = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const popoverTitleId = useGeneratedHtmlId();
+  const popoverPanelId = useGeneratedHtmlId({ prefix: 'composeDiscoverHelpPopover' });
 
   return (
     <>
-      {label}{' '}
+      {label != null ? (
+        <>
+          {label}{' '}
+        </>
+      ) : null}
       <EuiPopover
         isOpen={isOpen}
         closePopover={() => setIsOpen(false)}
         anchorPosition="upCenter"
         panelPaddingSize="m"
         aria-labelledby={popoverTitleId}
+        panelProps={{ id: popoverPanelId }}
         button={
           <EuiToolTip content={title} disableScreenReaderOutput>
             <EuiButtonIcon
@@ -68,6 +75,8 @@ const LabelWithInfoPopover = ({
               color="text"
               size="xs"
               aria-label={title}
+              aria-expanded={isOpen}
+              aria-controls={popoverPanelId}
               onClick={() => setIsOpen((open) => !open)}
               data-test-subj={dataTestSubj}
             />
@@ -227,12 +236,12 @@ export function AlertConditionStep({
                     />
                   </p>
                   <EuiCodeBlock language="esql" fontSize="s" paddingSize="s">
-                    {`FROM logs-*\n| STATS errors = COUNT(*) BY host.name`}
+                    {`FROM logs-*\n| STATS log_count = COUNT(*) BY host.name`}
                   </EuiCodeBlock>
                   <p>
                     <FormattedMessage
                       id="xpack.alertingV2.composeDiscover.alertCondition.esqlQueryHelpAlertLabel"
-                      defaultMessage="{label} filters which of those rows are a breach:"
+                      defaultMessage="{label} (optional) determines which rows become breaches. Without one, every row returned by the base query is treated as a breach:"
                       values={{
                         label: (
                           <strong>
@@ -246,7 +255,7 @@ export function AlertConditionStep({
                     />
                   </p>
                   <EuiCodeBlock language="esql" fontSize="s" paddingSize="s">
-                    {'| WHERE errors > 10'}
+                    {'| WHERE log_count > 10'}
                   </EuiCodeBlock>
                 </>
               }
@@ -322,12 +331,12 @@ export function AlertConditionStep({
       </EuiFormRow>
       <EuiSpacer size="m" />
       <EuiFormRow
-        label={
+        label={i18n.translate(
+          'xpack.alertingV2.composeDiscover.alertCondition.groupFieldsLabel',
+          { defaultMessage: 'Group fields' }
+        )}
+        labelAppend={
           <LabelWithInfoPopover
-            label={i18n.translate(
-              'xpack.alertingV2.composeDiscover.alertCondition.groupFieldsLabel',
-              { defaultMessage: 'Group fields' }
-            )}
             title={i18n.translate(
               'xpack.alertingV2.composeDiscover.alertCondition.groupFieldsHelpTitle',
               { defaultMessage: 'Group fields' }
@@ -344,7 +353,7 @@ export function AlertConditionStep({
                   <p>
                     <FormattedMessage
                       id="xpack.alertingV2.composeDiscover.alertCondition.groupFieldsHelpBodyAlertStatsBy"
-                      defaultMessage="Values should match the columns from your query's {statsBy} clause."
+                      defaultMessage="Choose columns from the query output. If your query has a {statsBy} clause, those fields are suggested automatically."
                       values={{
                         statsBy: <EuiCode>{'STATS … BY'}</EuiCode>,
                       }}
@@ -368,7 +377,7 @@ export function AlertConditionStep({
                   <p>
                     <FormattedMessage
                       id="xpack.alertingV2.composeDiscover.alertCondition.groupFieldsHelpBodySignalStatsBy"
-                      defaultMessage="Values should match the columns from your query's {statsBy} clause."
+                      defaultMessage="Choose columns from the query output. If your query has a {statsBy} clause, those fields are suggested automatically."
                       values={{
                         statsBy: <EuiCode>{'STATS … BY'}</EuiCode>,
                       }}

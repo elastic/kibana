@@ -303,6 +303,22 @@ describe('AlertConditionStep', () => {
       expect(screen.getByTestId('composeDiscoverEsqlQueryHelp')).toBeInTheDocument();
     });
 
+    it('exposes aria-expanded on help triggers and toggles it when opened', () => {
+      renderStep({ queryCommitted: true });
+
+      const esqlHelp = screen.getByTestId('composeDiscoverEsqlQueryHelp');
+      const groupHelp = screen.getByTestId('composeDiscoverGroupFieldsHelp');
+
+      expect(esqlHelp).toHaveAttribute('aria-expanded', 'false');
+      expect(groupHelp).toHaveAttribute('aria-expanded', 'false');
+      expect(esqlHelp).toHaveAttribute('aria-controls');
+      expect(groupHelp).toHaveAttribute('aria-controls');
+
+      fireEvent.click(esqlHelp);
+      expect(esqlHelp).toHaveAttribute('aria-expanded', 'true');
+      expect(groupHelp).toHaveAttribute('aria-expanded', 'false');
+    });
+
     it('does not render the ES|QL info popover for signal kind', () => {
       renderStep(
         { queryCommitted: true },
