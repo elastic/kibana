@@ -7,6 +7,7 @@
   "description": "Joins change history version windows with per-version activity metrics so users can compare how an object behaved during each version.",
   "plugin": {
     "id": "changeHistoryInsights",
+    "configPath": ["xpack", "change_history_insights"],
     "browser": true,
     "server": true,
     "optionalPlugins": ["security", "spaces"]

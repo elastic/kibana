@@ -25,7 +25,7 @@ const version = (
     to: '2026-11-02T00:00:00.000Z',
     durationMs: 24 * HOUR,
     isCurrent: false,
-    isDeleted: false,
+    state: 'active',
     ...overrides,
   },
   action: 'update',
@@ -67,7 +67,7 @@ const insights: ObjectInsightsResponse = {
         changeSummary: 'Changed threshold',
       }
     ),
-    version({ versionId: 'v3', sequence: 3, isDeleted: true }, {}, { action: 'delete' }),
+    version({ versionId: 'v3', sequence: 3, state: 'deleted' }, {}, { action: 'delete' }),
     version(
       { versionId: 'v2', sequence: 2, durationMs: 48 * HOUR },
       {
@@ -199,6 +199,81 @@ describe('ChangeHistoryInsightsView', () => {
           .map((bar) => bar.firstElementChild?.getAttribute('style'));
       expect(barFills(current)).toEqual(['width: 100%;', 'width: 100%;']);
       expect(barFills(previous)).toEqual(['width: 100%;', 'width: 50%;']);
+    });
+
+    describe('with a disabled version', () => {
+      const metricDefinitions: ObjectInsightsResponse['metricDefinitions'] = [
+        { id: 'breaches', label: 'Breaches', computePerDayRate: true, lowerIsBetter: true },
+        { id: 'uniqueAlerts', label: 'Unique alerts', lowerIsBetter: true },
+      ];
+      const firstActive = version(
+        { versionId: 'v1', sequence: 1, durationMs: 96 * HOUR },
+        { breaches: { value: 40, perDay: 10 }, uniqueAlerts: { value: 3, perDay: null } }
+      );
+      const disabled = (overrides: Partial<VersionInsight['window']>) =>
+        version(
+          { versionId: 'v2', sequence: 2, durationMs: 2 * HOUR, state: 'inactive', ...overrides },
+          { breaches: { value: 0, perDay: null }, uniqueAlerts: { value: 0, perDay: null } },
+          { changeSummary: 'Disabled' }
+        );
+
+      it('compares the re-enabled version with the last active version before the disable', () => {
+        render(
+          <ChangeHistoryInsightsView
+            data={{
+              ...insights,
+              metricDefinitions,
+              versions: [
+                version(
+                  { versionId: 'v3', sequence: 3, durationMs: 24 * HOUR, isCurrent: true },
+                  { breaches: { value: 10, perDay: 10 }, uniqueAlerts: { value: 3, perDay: null } }
+                ),
+                disabled({}),
+                firstActive,
+              ],
+            }}
+          />
+        );
+
+        const [reEnabled, inactive, active] = tableRows();
+        expect(within(inactive).getByText('Inactive')).toBeInTheDocument();
+        expect(within(inactive).getAllByText('0')).toHaveLength(2);
+        expect(deltaTexts(inactive)).toEqual([]);
+        expect(
+          within(inactive).queryByTestId('changeHistoryInsightsComparisonBar')
+        ).not.toBeInTheDocument();
+        expect(within(inactive).queryByText('Too short for rate')).not.toBeInTheDocument();
+        expect(within(reEnabled).queryByText('Inactive')).not.toBeInTheDocument();
+        expect(within(active).queryByText('Inactive')).not.toBeInTheDocument();
+
+        expect(deltaTexts(reEnabled)).toEqual(['0%', '0%']);
+        const summary = screen.getByTestId('changeHistoryInsightsSummary');
+        expect(within(summary).getByText('v3 compared with v1')).toBeInTheDocument();
+        expect(deltaTexts(summary)).toEqual(['0%', '0%']);
+      });
+
+      it('marks a currently disabled version and summarizes the last active version instead', () => {
+        render(
+          <ChangeHistoryInsightsView
+            data={{
+              ...insights,
+              metricDefinitions,
+              versions: [disabled({ isCurrent: true }), firstActive],
+            }}
+          />
+        );
+
+        const [current] = tableRows();
+        expect(within(current).getByText('Current')).toBeInTheDocument();
+        expect(within(current).getByText('Inactive')).toBeInTheDocument();
+        expect(deltaTexts(current)).toEqual([]);
+
+        const summary = screen.getByTestId('changeHistoryInsightsSummary');
+        expect(
+          within(summary).getByText('v1, no earlier version to compare with')
+        ).toBeInTheDocument();
+        expect(deltaTexts(summary)).toEqual([]);
+      });
     });
 
     it('skips rate deltas and bars when the server suppressed the per-day rate', () => {

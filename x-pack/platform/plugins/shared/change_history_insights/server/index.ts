@@ -7,6 +7,9 @@
 
 import type { PluginInitializerContext } from '@kbn/core/server';
 
+export { config } from './config';
+export type { ChangeHistoryInsightsConfig } from './config';
+
 export async function plugin(initializerContext: PluginInitializerContext) {
   const { ChangeHistoryInsightsPlugin } = await import('./plugin');
   return new ChangeHistoryInsightsPlugin(initializerContext);
@@ -20,4 +23,4 @@ export type {
   ProviderRequestContext,
   RawVersionMetrics,
 } from './types';
-export type { MetricDefinition, MetricFormat, VersionWindow } from '../common';
+export type { MetricDefinition, MetricFormat, VersionWindow, VersionWindowState } from '../common';

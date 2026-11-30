@@ -15,6 +15,12 @@ export interface MetricDefinition {
   readonly lowerIsBetter?: boolean;
 }
 
+/**
+ * `active` versions were live and running, `inactive` versions were live but switched off
+ * (for example a disabled rule), and `deleted` marks the zero-length deletion entry.
+ */
+export type VersionWindowState = 'active' | 'inactive' | 'deleted';
+
 /** The `[from, to)` interval during which one version of an object was live. */
 export interface VersionWindow {
   readonly versionId: string;
@@ -25,7 +31,7 @@ export interface VersionWindow {
   readonly to: string;
   readonly durationMs: number;
   readonly isCurrent: boolean;
-  readonly isDeleted: boolean;
+  readonly state: VersionWindowState;
 }
 
 /** `null` means the value is missing or expired, which is distinct from zero. */

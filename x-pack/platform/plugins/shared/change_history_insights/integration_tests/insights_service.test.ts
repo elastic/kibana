@@ -53,6 +53,7 @@ interface VersionSeed {
   readonly action: ChangeHistoryActionId;
   readonly spaceId?: string;
   readonly isDeletion?: boolean;
+  readonly enabled?: boolean;
 }
 
 interface WindowBucket {
@@ -103,6 +104,7 @@ const createRuleEventsProvider = (esClient: Client): InsightsProvider => ({
   async authorize() {
     return { title: 'Rule 1' };
   },
+  isInactiveVersion: (document) => document.object.snapshot.enabled === false,
   async getMetrics({ spaceId }, { objectId, windows }): Promise<RawVersionMetrics> {
     if (windows.length === 0) {
       return {};
@@ -222,14 +224,21 @@ describe('InsightsService against Elasticsearch', () => {
       kibanaVersion: KIBANA_VERSION,
     });
     await client.initialize(esClient);
-    for (const { atMs, sequence, action, spaceId = SPACE_ID, isDeletion } of versions) {
+    for (const {
+      atMs,
+      sequence,
+      action,
+      spaceId = SPACE_ID,
+      isDeletion,
+      enabled = true,
+    } of versions) {
       await client.log(
         {
           objectType: SCOPE.objectType,
           objectId: RULE_ID,
           sequence,
           timestamp: toIso(atMs),
-          snapshot: { name: 'Rule 1', threshold: sequence },
+          snapshot: { name: 'Rule 1', threshold: sequence, enabled },
         },
         {
           action,
@@ -363,7 +372,7 @@ describe('InsightsService against Elasticsearch', () => {
         to: toIso(nowMs),
         durationMs: MS_PER_DAY,
         isCurrent: true,
-        isDeleted: false,
+        state: 'active',
         action: 'rule_update',
       },
       {
@@ -373,7 +382,7 @@ describe('InsightsService against Elasticsearch', () => {
         to: toIso(v3Ms),
         durationMs: MS_PER_DAY,
         isCurrent: false,
-        isDeleted: false,
+        state: 'active',
         action: 'rule_update',
       },
       {
@@ -383,7 +392,7 @@ describe('InsightsService against Elasticsearch', () => {
         to: toIso(v2Ms),
         durationMs: 2 * MS_PER_DAY,
         isCurrent: false,
-        isDeleted: false,
+        state: 'active',
         action: 'rule_create',
       },
     ]);
@@ -500,7 +509,7 @@ describe('InsightsService against Elasticsearch', () => {
       to: toIso(deletedMs),
       durationMs: 0,
       isCurrent: false,
-      isDeleted: true,
+      state: 'deleted',
     });
     expect(deletion.metrics).toEqual({
       breached_events: metric(null, null),
@@ -511,7 +520,7 @@ describe('InsightsService against Elasticsearch', () => {
       from: toIso(v1Ms),
       to: toIso(deletedMs),
       durationMs: 20 * MS_PER_MINUTE,
-      isDeleted: false,
+      state: 'active',
     });
     expect(v1.metrics).toEqual({
       breached_events: metric(2, null),
@@ -520,6 +529,94 @@ describe('InsightsService against Elasticsearch', () => {
     });
     expect(getMetrics).toHaveBeenCalledTimes(1);
     expect(getMetrics.mock.calls[0][1].windows).toEqual([v1.window]);
+    expect(metricsSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a disabled version as inactive with raw counts and no daily rate', async () => {
+    const nowMs = Date.now();
+    const reEnabledMs = nowMs - MS_PER_DAY;
+    const disabledMs = reEnabledMs - 2 * MS_PER_HOUR;
+    const createdMs = disabledMs - 2 * MS_PER_DAY;
+    await seedVersions([
+      { atMs: createdMs, sequence: 1, action: 'rule_create' },
+      { atMs: disabledMs, sequence: 2, action: 'rule_disable', enabled: false },
+      { atMs: reEnabledMs, sequence: 3, action: 'rule_enable' },
+    ]);
+    await createRuleEvents();
+    await seedRuleEvents([
+      ...repeat(20, (index) => ({
+        atMs: createdMs + (index + 1) * 2 * MS_PER_HOUR,
+        spaceId: SPACE_ID,
+        status: 'breached',
+        alertId: `alert-${index % 4}`,
+      })),
+      ...repeat(10, (index) => ({
+        atMs: reEnabledMs + (index + 1) * 2 * MS_PER_HOUR,
+        spaceId: SPACE_ID,
+        status: 'breached',
+        alertId: `alert-${index % 2}`,
+      })),
+    ]);
+    const provider = createRuleEventsProvider(metricsEsClient);
+    const getMetrics = jest.spyOn(provider, 'getMetrics');
+    const service = createService(provider, { nowMs });
+
+    const { versions } = await service.getObjectInsights(createContext(), {
+      providerId: PROVIDER_ID,
+      objectId: RULE_ID,
+    });
+
+    expect(versions.map(({ window, action, metrics }) => ({ ...window, action, metrics }))).toEqual(
+      [
+        {
+          versionId: expect.any(String),
+          sequence: 3,
+          from: toIso(reEnabledMs),
+          to: toIso(nowMs),
+          durationMs: MS_PER_DAY,
+          isCurrent: true,
+          state: 'active',
+          action: 'rule_enable',
+          metrics: {
+            breached_events: metric(10, 10),
+            unique_alerts: metric(2, 2),
+            recovered_events: metric(0, 0),
+          },
+        },
+        {
+          versionId: expect.any(String),
+          sequence: 2,
+          from: toIso(disabledMs),
+          to: toIso(reEnabledMs),
+          durationMs: 2 * MS_PER_HOUR,
+          isCurrent: false,
+          state: 'inactive',
+          action: 'rule_disable',
+          metrics: {
+            breached_events: metric(0, null),
+            unique_alerts: metric(0, null),
+            recovered_events: metric(0, null),
+          },
+        },
+        {
+          versionId: expect.any(String),
+          sequence: 1,
+          from: toIso(createdMs),
+          to: toIso(disabledMs),
+          durationMs: 2 * MS_PER_DAY,
+          isCurrent: false,
+          state: 'active',
+          action: 'rule_create',
+          metrics: {
+            breached_events: metric(20, 10),
+            unique_alerts: metric(4, 2),
+            recovered_events: metric(0, 0),
+          },
+        },
+      ]
+    );
+    expect(getMetrics).toHaveBeenCalledTimes(1);
+    expect(getMetrics.mock.calls[0][1].windows).toEqual(versions.map(({ window }) => window));
     expect(metricsSearch).toHaveBeenCalledTimes(1);
   });
 

@@ -22,7 +22,7 @@ const insights: ObjectInsightsResponse = {
 };
 
 describe('ChangeHistoryInsightsPublicPlugin', () => {
-  it('registers the explorer app under management', () => {
+  it('registers the explorer app under management, reachable only by URL', () => {
     const coreSetup = coreMock.createSetup();
 
     new ChangeHistoryInsightsPublicPlugin().setup(coreSetup, {});
@@ -32,6 +32,7 @@ describe('ChangeHistoryInsightsPublicPlugin', () => {
         id: 'changeHistoryInsights',
         title: 'Change History Insights',
         category: DEFAULT_APP_CATEGORIES.management,
+        visibleIn: [],
       })
     );
   });

@@ -6,7 +6,7 @@
  */
 
 import type { ChangeHistoryDocument } from '@kbn/change-history';
-import type { VersionWindow } from '../../common';
+import type { VersionWindow, VersionWindowState } from '../../common';
 
 export interface VersionEntry {
   readonly document: ChangeHistoryDocument;
@@ -16,18 +16,36 @@ export interface VersionEntry {
 
 export interface VersionWindows {
   readonly entries: readonly VersionEntry[];
-  readonly activeWindows: readonly VersionWindow[];
+  /** Every window that was live, active or inactive, so providers can report counts for both. */
+  readonly queryableWindows: readonly VersionWindow[];
   readonly hasMore: boolean;
 }
 
+interface BuildVersionWindowsOptions {
+  readonly limit: number;
+  readonly nowMs: number;
+  readonly isInactiveVersion?: (document: ChangeHistoryDocument) => boolean;
+}
+
+const getVersionState = (
+  document: ChangeHistoryDocument,
+  isInactiveVersion: BuildVersionWindowsOptions['isInactiveVersion']
+): VersionWindowState => {
+  if (document.event.type === 'deletion') {
+    return 'deleted';
+  }
+  return isInactiveVersion?.(document) === true ? 'inactive' : 'active';
+};
+
 export const buildVersionWindows = (
   newestFirstDocuments: readonly ChangeHistoryDocument[],
-  { limit, nowMs }: { readonly limit: number; readonly nowMs: number }
+  { limit, nowMs, isInactiveVersion }: BuildVersionWindowsOptions
 ): VersionWindows => {
   const visible = newestFirstDocuments.slice(0, limit);
   const entries = visible.map((document, index): VersionEntry => {
     const fromMs = Date.parse(document['@timestamp']);
-    const isDeleted = document.event.type === 'deletion';
+    const state = getVersionState(document, isInactiveVersion);
+    const isDeleted = state === 'deleted';
     const nextVersionMs = index === 0 ? nowMs : Date.parse(visible[index - 1]['@timestamp']);
     // History is ordered by sequence, so clock skew can put a newer version's timestamp before this one's
     const toMs = isDeleted ? fromMs : Math.max(fromMs, nextVersionMs);
@@ -41,14 +59,14 @@ export const buildVersionWindows = (
         to: new Date(toMs).toISOString(),
         durationMs: toMs - fromMs,
         isCurrent: index === 0 && !isDeleted,
-        isDeleted,
+        state,
       },
     };
   });
 
   return {
     entries,
-    activeWindows: entries.flatMap(({ window }) => (window.isDeleted ? [] : [window])),
+    queryableWindows: entries.flatMap(({ window }) => (window.state === 'deleted' ? [] : [window])),
     hasMore: newestFirstDocuments.length > limit,
   };
 };

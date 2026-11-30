@@ -20,7 +20,7 @@ export const computeMetrics = (
       const value = typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
       const hasRate =
         computePerDayRate === true &&
-        !window.isDeleted &&
+        window.state === 'active' &&
         value !== null &&
         window.durationMs >= minDurationForRateMs;
       const perDay = hasRate ? value / (window.durationMs / MS_PER_DAY) : null;

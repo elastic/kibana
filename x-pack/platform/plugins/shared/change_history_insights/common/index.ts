@@ -27,4 +27,5 @@ export type {
   SearchProviderObjectsResponse,
   VersionInsight,
   VersionWindow,
+  VersionWindowState,
 } from './types';

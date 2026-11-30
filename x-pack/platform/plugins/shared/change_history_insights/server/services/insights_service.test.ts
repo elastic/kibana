@@ -13,6 +13,7 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import type { VersionWindow } from '../../common';
 import { MS_PER_DAY } from '../../common';
 import { ProviderRegistry } from '../registry/provider_registry';
 import type { InsightsProvider, ProviderRequestContext } from '../types';
@@ -229,7 +230,7 @@ describe('InsightsService', () => {
         to: NOW,
         durationMs: 2 * MS_PER_DAY,
         isCurrent: true,
-        isDeleted: false,
+        state: 'active',
       };
       const v1Window = {
         versionId: 'v1',
@@ -237,7 +238,7 @@ describe('InsightsService', () => {
         to: '2026-01-08T00:00:00.000Z',
         durationMs: 4 * MS_PER_DAY,
         isCurrent: false,
-        isDeleted: false,
+        state: 'active',
       };
       expect(result).toEqual({
         providerId: 'rules',
@@ -268,6 +269,68 @@ describe('InsightsService', () => {
         windows: [expect.objectContaining(v2Window), expect.objectContaining(v1Window)],
       });
       expect(summarizeChange).toHaveBeenCalledWith(documents[0], documents[1]);
+    });
+
+    it('queries inactive versions for raw counts but reports no daily rate for them', async () => {
+      const getMetrics = jest.fn().mockResolvedValue({
+        v3: { executions: 10 },
+        v2: { executions: 0 },
+        v1: { executions: 40 },
+      });
+      const { service, ctx } = setup({
+        documents: [
+          createDocument('v3', '2026-01-09T00:00:00.000Z'),
+          createDocument('v2', '2026-01-08T22:00:00.000Z', { action: 'rule_disable' }),
+          createDocument('v1', '2026-01-04T22:00:00.000Z', { type: 'creation' }),
+        ],
+        providers: [
+          createProvider({
+            getMetrics,
+            isInactiveVersion: ({ event }) => event.action === 'rule_disable',
+          }),
+        ],
+      });
+
+      const { versions } = await service.getObjectInsights(ctx, {
+        providerId: 'rules',
+        objectId: 'rule-1',
+      });
+
+      expect(
+        versions.map(({ window: { versionId, state, isCurrent, durationMs }, metrics }) => ({
+          versionId,
+          state,
+          isCurrent,
+          durationMs,
+          metrics,
+        }))
+      ).toEqual([
+        {
+          versionId: 'v3',
+          state: 'active',
+          isCurrent: true,
+          durationMs: MS_PER_DAY,
+          metrics: { executions: { value: 10, perDay: 10 } },
+        },
+        {
+          versionId: 'v2',
+          state: 'inactive',
+          isCurrent: false,
+          durationMs: 2 * 60 * 60 * 1000,
+          metrics: { executions: { value: 0, perDay: null } },
+        },
+        {
+          versionId: 'v1',
+          state: 'active',
+          isCurrent: false,
+          durationMs: 4 * MS_PER_DAY,
+          metrics: { executions: { value: 40, perDay: 10 } },
+        },
+      ]);
+      expect(getMetrics).toHaveBeenCalledTimes(1);
+      expect(
+        getMetrics.mock.calls[0][1].windows.map(({ versionId }: VersionWindow) => versionId)
+      ).toEqual(['v3', 'v2', 'v1']);
     });
 
     it('reads history in the request space and over-fetches one document', async () => {
@@ -349,7 +412,7 @@ describe('InsightsService', () => {
 
       expect(getMetrics).not.toHaveBeenCalled();
       expect(versions[0].metrics).toEqual({ executions: { value: null, perDay: null } });
-      expect(versions[0].window.isDeleted).toBe(true);
+      expect(versions[0].window.state).toBe('deleted');
     });
 
     it('reports the change history as unavailable when it cannot be initialized', async () => {

@@ -26,7 +26,7 @@ const buildWindow = (versionId: string, from: string, to: string): VersionWindow
   to,
   durationMs: Date.parse(to) - Date.parse(from),
   isCurrent: false,
-  isDeleted: false,
+  state: 'active',
 });
 
 const docWithSnapshot = (snapshot: Record<string, unknown>): ChangeHistoryDocument => {
@@ -157,6 +157,20 @@ describe('createAlertingInsightsProvider', () => {
       });
 
       expect(provider.summarizeChange?.(current, previous)).toBeUndefined();
+    });
+  });
+
+  describe('isInactiveVersion', () => {
+    it.each([
+      ['with enabled: false', { enabled: false }, true],
+      ['with enabled: true', { enabled: true }, false],
+      ['without enabled', {}, false],
+    ])('reports a rule snapshot %s as inactive=%s', (_name, snapshot, expected) => {
+      const { provider } = setup();
+
+      expect(provider.isInactiveVersion?.(docWithSnapshot({ id: 'rule-1', ...snapshot }))).toBe(
+        expected
+      );
     });
   });
 

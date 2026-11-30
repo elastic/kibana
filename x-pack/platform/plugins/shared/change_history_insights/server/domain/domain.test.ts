@@ -24,18 +24,20 @@ const createDocument = (
     action = 'rule_update',
     reason,
     metadata,
+    snapshot = {},
   }: {
     type?: ChangeHistoryDocument['event']['type'];
     action?: string;
     reason?: string;
     metadata?: Record<string, unknown>;
+    snapshot?: Record<string, unknown>;
   } = {}
 ): ChangeHistoryDocument => ({
   '@timestamp': timestamp,
   ecs: { version: '9.3.0' },
   user: { name: 'elastic' },
   event: { id, module: 'm', dataset: 'd', action, type, reason },
-  object: { id: 'obj', type: 't', hash: 'h', fields: { hashed: [], redacted: [] }, snapshot: {} },
+  object: { id: 'obj', type: 't', hash: 'h', fields: { hashed: [], redacted: [] }, snapshot },
   metadata,
   service: { type: 'kibana', version: '9.4.0' },
 });
@@ -46,13 +48,13 @@ const createWindow = (overrides: Partial<VersionWindow> = {}): VersionWindow => 
   to: '2026-01-03T00:00:00.000Z',
   durationMs: 2 * MS_PER_DAY,
   isCurrent: false,
-  isDeleted: false,
+  state: 'active',
   ...overrides,
 });
 
 describe('buildVersionWindows', () => {
   it('builds contiguous windows ending at the newer version, and at now for the newest', () => {
-    const { entries, activeWindows } = buildVersionWindows(
+    const { entries, queryableWindows } = buildVersionWindows(
       [
         createDocument('v3', '2026-01-05T00:00:00.000Z'),
         createDocument('v2', '2026-01-03T00:00:00.000Z'),
@@ -68,7 +70,7 @@ describe('buildVersionWindows', () => {
         to: NOW,
         durationMs: 5 * MS_PER_DAY,
         isCurrent: true,
-        isDeleted: false,
+        state: 'active',
       },
       {
         versionId: 'v2',
@@ -76,7 +78,7 @@ describe('buildVersionWindows', () => {
         to: '2026-01-05T00:00:00.000Z',
         durationMs: 2 * MS_PER_DAY,
         isCurrent: false,
-        isDeleted: false,
+        state: 'active',
       },
       {
         versionId: 'v1',
@@ -84,14 +86,14 @@ describe('buildVersionWindows', () => {
         to: '2026-01-03T00:00:00.000Z',
         durationMs: 2 * MS_PER_DAY,
         isCurrent: false,
-        isDeleted: false,
+        state: 'active',
       },
     ]);
-    expect(activeWindows.map(({ versionId }) => versionId)).toEqual(['v3', 'v2', 'v1']);
+    expect(queryableWindows.map(({ versionId }) => versionId)).toEqual(['v3', 'v2', 'v1']);
   });
 
   it('marks a deletion as a zero-length window that is neither current nor active', () => {
-    const { entries, activeWindows } = buildVersionWindows(
+    const { entries, queryableWindows } = buildVersionWindows(
       [
         createDocument('v2', '2026-01-05T00:00:00.000Z', { type: 'deletion' }),
         createDocument('v1', '2026-01-01T00:00:00.000Z'),
@@ -104,14 +106,83 @@ describe('buildVersionWindows', () => {
       to: '2026-01-05T00:00:00.000Z',
       durationMs: 0,
       isCurrent: false,
-      isDeleted: true,
+      state: 'deleted',
     });
     expect(entries[1].window).toMatchObject({
       to: '2026-01-05T00:00:00.000Z',
       durationMs: 4 * MS_PER_DAY,
       isCurrent: false,
     });
-    expect(activeWindows.map(({ versionId }) => versionId)).toEqual(['v1']);
+    expect(queryableWindows.map(({ versionId }) => versionId)).toEqual(['v1']);
+  });
+
+  it('keeps an inactive version live and queryable between active versions', () => {
+    const isDisabled = (document: ChangeHistoryDocument) =>
+      document.object.snapshot.enabled === false;
+    const { entries, queryableWindows } = buildVersionWindows(
+      [
+        createDocument('v3', '2026-01-05T02:00:00.000Z', { snapshot: { enabled: true } }),
+        createDocument('v2', '2026-01-05T00:00:00.000Z', { snapshot: { enabled: false } }),
+        createDocument('v1', '2026-01-01T00:00:00.000Z', { snapshot: { enabled: true } }),
+      ],
+      { limit: 10, nowMs: NOW_MS, isInactiveVersion: isDisabled }
+    );
+
+    expect(entries.map(({ window }) => window)).toEqual([
+      {
+        versionId: 'v3',
+        from: '2026-01-05T02:00:00.000Z',
+        to: NOW,
+        durationMs: 5 * MS_PER_DAY - 2 * HOUR_MS,
+        isCurrent: true,
+        state: 'active',
+      },
+      {
+        versionId: 'v2',
+        from: '2026-01-05T00:00:00.000Z',
+        to: '2026-01-05T02:00:00.000Z',
+        durationMs: 2 * HOUR_MS,
+        isCurrent: false,
+        state: 'inactive',
+      },
+      {
+        versionId: 'v1',
+        from: '2026-01-01T00:00:00.000Z',
+        to: '2026-01-05T00:00:00.000Z',
+        durationMs: 4 * MS_PER_DAY,
+        isCurrent: false,
+        state: 'active',
+      },
+    ]);
+    expect(queryableWindows.map(({ versionId }) => versionId)).toEqual(['v3', 'v2', 'v1']);
+  });
+
+  it('marks the newest version as current when it is inactive', () => {
+    const { entries } = buildVersionWindows(
+      [
+        createDocument('v2', '2026-01-09T00:00:00.000Z'),
+        createDocument('v1', '2026-01-01T00:00:00.000Z'),
+      ],
+      { limit: 10, nowMs: NOW_MS, isInactiveVersion: ({ event }) => event.id === 'v2' }
+    );
+
+    expect(entries[0].window).toMatchObject({
+      to: NOW,
+      durationMs: MS_PER_DAY,
+      isCurrent: true,
+      state: 'inactive',
+    });
+    expect(entries[1].window).toMatchObject({ isCurrent: false, state: 'active' });
+  });
+
+  it('keeps a deletion deleted even when the provider reports it inactive', () => {
+    const { entries, queryableWindows } = buildVersionWindows(
+      [createDocument('v1', '2026-01-05T00:00:00.000Z', { type: 'deletion' })],
+      { limit: 10, nowMs: NOW_MS, isInactiveVersion: () => true }
+    );
+
+    expect(entries[0].window).toMatchObject({ durationMs: 0, isCurrent: false, state: 'deleted' });
+    expect(queryableWindows).toEqual([]);
   });
 
   it('clamps a window whose newer version has an earlier timestamp to zero length', () => {
@@ -145,7 +216,7 @@ describe('buildVersionWindows', () => {
       createDocument('v2', '2026-01-03T00:00:00.000Z'),
       createDocument('v1', '2026-01-01T00:00:00.000Z'),
     ];
-    const { entries, activeWindows, hasMore } = buildVersionWindows(documents, {
+    const { entries, queryableWindows, hasMore } = buildVersionWindows(documents, {
       limit: 2,
       nowMs: NOW_MS,
     });
@@ -153,7 +224,7 @@ describe('buildVersionWindows', () => {
     expect(hasMore).toBe(true);
     expect(entries.map(({ document }) => document.event.id)).toEqual(['v3', 'v2']);
     expect(entries.map(({ previousDocument }) => previousDocument?.event.id)).toEqual(['v2', 'v1']);
-    expect(activeWindows.map(({ versionId }) => versionId)).toEqual(['v3', 'v2']);
+    expect(queryableWindows.map(({ versionId }) => versionId)).toEqual(['v3', 'v2']);
   });
 
   it('reports no more history when every document fits', () => {
@@ -172,7 +243,7 @@ describe('buildVersionWindows', () => {
   it('returns nothing for an object without history', () => {
     expect(buildVersionWindows([], { limit: 10, nowMs: NOW_MS })).toEqual({
       entries: [],
-      activeWindows: [],
+      queryableWindows: [],
       hasMore: false,
     });
   });
@@ -238,13 +309,20 @@ describe('computeMetrics', () => {
     expect(computeMetrics(definitions, window, { executions: 1 }, 0).executions.perDay).toBe(144);
   });
 
-  it('suppresses the rate for deleted windows', () => {
-    const window = createWindow({ isDeleted: true });
-    expect(computeMetrics(definitions, window, { executions: 4 }).executions).toEqual({
-      value: 4,
-      perDay: null,
-    });
-  });
+  it.each(['inactive', 'deleted'] as const)(
+    'keeps the raw value but suppresses the rate for %s windows',
+    (state) => {
+      const window = createWindow({ state });
+      expect(computeMetrics(definitions, window, { executions: 4 }).executions).toEqual({
+        value: 4,
+        perDay: null,
+      });
+      expect(computeMetrics(definitions, window, { executions: 0 }).executions).toEqual({
+        value: 0,
+        perDay: null,
+      });
+    }
+  );
 });
 
 describe('formatFallbackSummary', () => {

@@ -48,6 +48,8 @@ interface InsightsProviderBase {
     current: ChangeHistoryDocument,
     previous?: ChangeHistoryDocument
   ): string | undefined;
+  /** Marks a version that was live but switched off, so its counts are reported without a daily rate or comparison. */
+  isInactiveVersion?(document: ChangeHistoryDocument): boolean;
   searchObjects?(
     ctx: ProviderRequestContext,
     params: { readonly search?: string; readonly size?: number }

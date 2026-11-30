@@ -34,6 +34,7 @@ export class ChangeHistoryInsightsPublicPlugin implements Plugin<
         defaultMessage: 'Change History Insights',
       }),
       category: DEFAULT_APP_CATEGORIES.management,
+      visibleIn: [],
       mount: async (params: AppMountParameters) => {
         const [[coreStart], { renderApp }] = await Promise.all([
           core.getStartServices(),

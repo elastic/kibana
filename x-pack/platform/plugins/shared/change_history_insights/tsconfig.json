@@ -12,6 +12,7 @@
   ],
   "kbn_references": [
     "@kbn/core",
+    "@kbn/config-schema",
     "@kbn/change-history",
     "@kbn/core-security-server",
     "@kbn/security-plugin-types-server",

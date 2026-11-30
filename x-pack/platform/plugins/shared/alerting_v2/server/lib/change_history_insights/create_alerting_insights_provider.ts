@@ -133,6 +133,8 @@ export const createAlertingInsightsProvider = ({
 
   summarizeChange,
 
+  isInactiveVersion: (document) => document.object.snapshot.enabled === false,
+
   async getMetrics({ spaceId }, { objectId, windows }): Promise<RawVersionMetrics> {
     if (windows.length === 0) {
       return {};

@@ -33,6 +33,7 @@ import type {
   MetricValue,
   ObjectInsightsResponse,
   VersionInsight,
+  VersionWindowState,
 } from '../../common';
 import type { ChangeHistoryInsightsDataProps, ChangeHistoryInsightsFetchProps } from '../types';
 import { getErrorMessage } from '../api/insights_client';
@@ -107,12 +108,15 @@ const getComparableValue = (
   insight: VersionInsight,
   { id, computePerDayRate }: MetricDefinition
 ): number | null => {
+  if (insight.window.state !== 'active') {
+    return null;
+  }
   const { value, perDay } = getMetric(insight, id);
   return computePerDayRate ? perDay : value;
 };
 
 const getMetricDelta = (row: VersionRow, metric: MetricDefinition): MetricDelta | null => {
-  if (row.insight.window.isDeleted || !row.baseline) {
+  if (row.insight.window.state !== 'active' || !row.baseline) {
     return null;
   }
   return computeMetricDelta(
@@ -127,7 +131,7 @@ const buildRows = (versions: readonly VersionInsight[]): VersionRow[] => {
   for (let index = versions.length - 1; index >= 0; index--) {
     const insight = versions[index];
     rows.unshift({ insight, baseline });
-    if (!insight.window.isDeleted) {
+    if (insight.window.state === 'active') {
       baseline = insight;
     }
   }
@@ -205,12 +209,12 @@ const MetricCell = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const { value, perDay } = getMetric(row.insight, metric.id);
-  const { isDeleted } = row.insight.window;
+  const { state } = row.insight.window;
   const comparableValue = getComparableValue(row.insight, metric);
   const delta = getMetricDelta(row, metric);
   const rate = formatPerDayRate(perDay);
   const isRateSuppressed =
-    rate === null && metric.computePerDayRate === true && !isDeleted && value !== null;
+    rate === null && metric.computePerDayRate === true && state === 'active' && value !== null;
 
   return (
     <div
@@ -262,6 +266,37 @@ const MetricCell = ({
   );
 };
 
+const StateBadge = ({ state }: { readonly state: VersionWindowState }) => {
+  switch (state) {
+    case 'active':
+      return null;
+    case 'inactive':
+      return (
+        <EuiFlexItem grow={false}>
+          <EuiBadge color="hollow">
+            {i18n.translate('xpack.changeHistoryInsights.version.inactive', {
+              defaultMessage: 'Inactive',
+            })}
+          </EuiBadge>
+        </EuiFlexItem>
+      );
+    case 'deleted':
+      return (
+        <EuiFlexItem grow={false}>
+          <EuiBadge color="danger">
+            {i18n.translate('xpack.changeHistoryInsights.version.deleted', {
+              defaultMessage: 'Deleted',
+            })}
+          </EuiBadge>
+        </EuiFlexItem>
+      );
+    default: {
+      const unhandledState: never = state;
+      return unhandledState;
+    }
+  }
+};
+
 const VersionCell = ({ insight: { window } }: VersionRow) => (
   <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
     <EuiFlexItem grow={false}>
@@ -278,15 +313,7 @@ const VersionCell = ({ insight: { window } }: VersionRow) => (
         </EuiBadge>
       </EuiFlexItem>
     )}
-    {window.isDeleted && (
-      <EuiFlexItem grow={false}>
-        <EuiBadge color="danger">
-          {i18n.translate('xpack.changeHistoryInsights.version.deleted', {
-            defaultMessage: 'Deleted',
-          })}
-        </EuiBadge>
-      </EuiFlexItem>
-    )}
+    <StateBadge state={window.state} />
   </EuiFlexGroup>
 );
 
@@ -358,7 +385,7 @@ const InsightsContent = ({
   readonly isRefreshing?: boolean;
 }) => {
   const rows = useMemo(() => buildRows(versions), [versions]);
-  const latest = rows.find(({ insight }) => !insight.window.isDeleted);
+  const latest = rows.find(({ insight }) => insight.window.state === 'active');
 
   const columns = useMemo((): Array<EuiBasicTableColumn<VersionRow>> => {
     const metricColumns = metricDefinitions.map((metric): EuiBasicTableColumn<VersionRow> => {

@@ -115,13 +115,14 @@ export class InsightsService {
       size: limit + 1,
     });
 
-    const { entries, activeWindows, hasMore } = buildVersionWindows(newestFirstDocuments, {
+    const { entries, queryableWindows, hasMore } = buildVersionWindows(newestFirstDocuments, {
       limit,
       nowMs: this.now(),
+      isInactiveVersion: provider.isInactiveVersion?.bind(provider),
     });
     const rawMetrics: RawVersionMetrics =
-      activeWindows.length > 0
-        ? await provider.getMetrics(ctx, { objectId, windows: activeWindows })
+      queryableWindows.length > 0
+        ? await provider.getMetrics(ctx, { objectId, windows: queryableWindows })
         : {};
 
     return {
