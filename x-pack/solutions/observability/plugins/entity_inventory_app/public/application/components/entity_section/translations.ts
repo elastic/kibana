@@ -6,11 +6,12 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { SourceError, UnsupportedMetric } from '@kbn/entity-inventory-plugin/common';
+import type { UnsupportedMetric } from '@kbn/entity-inventory-plugin/common';
+import type { SourceProblem } from '../../utils/list_source_problems';
 
 export const SOURCE_ERRORS_TITLE = i18n.translate(
   'xpack.entityInventoryApp.entityTable.sourceErrors.title',
-  { defaultMessage: 'Some data sources failed' }
+  { defaultMessage: 'Some data sources failed or returned partial results' }
 );
 
 export const UNSUPPORTED_METRICS_TITLE = i18n.translate(
@@ -23,15 +24,15 @@ export const LIST_WARNINGS_TITLE = i18n.translate(
   { defaultMessage: 'Some data sources had issues' }
 );
 
-/** Tip title for the section-header warning icon (source errors and/or unsupported metrics). */
+/** Tip title for the section-header warning icon (source problems and/or unsupported metrics). */
 export const getListWarningsTitle = ({
-  hasErrors,
+  hasProblems,
   hasUnsupportedMetrics,
 }: {
-  hasErrors: boolean;
+  hasProblems: boolean;
   hasUnsupportedMetrics: boolean;
 }): string => {
-  if (hasErrors && hasUnsupportedMetrics) {
+  if (hasProblems && hasUnsupportedMetrics) {
     return LIST_WARNINGS_TITLE;
   }
   if (hasUnsupportedMetrics) {
@@ -40,7 +41,7 @@ export const getListWarningsTitle = ({
   return SOURCE_ERRORS_TITLE;
 };
 
-export const getSourceErrorText = ({ indexPattern, status, reason }: SourceError) =>
+export const getSourceProblemText = ({ indexPattern, status, reason }: SourceProblem) =>
   status === null
     ? i18n.translate('xpack.entityInventoryApp.entityTable.diagnostics.sourceError', {
         defaultMessage: '{indexPattern}: {reason}',

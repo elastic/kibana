@@ -38,13 +38,13 @@ describe('list warning copy', () => {
   });
 
   it('picks the tip title from which warnings are present', () => {
-    expect(getListWarningsTitle({ hasErrors: true, hasUnsupportedMetrics: false })).toBe(
+    expect(getListWarningsTitle({ hasProblems: true, hasUnsupportedMetrics: false })).toBe(
       SOURCE_ERRORS_TITLE
     );
-    expect(getListWarningsTitle({ hasErrors: false, hasUnsupportedMetrics: true })).toBe(
+    expect(getListWarningsTitle({ hasProblems: false, hasUnsupportedMetrics: true })).toBe(
       UNSUPPORTED_METRICS_TITLE
     );
-    expect(getListWarningsTitle({ hasErrors: true, hasUnsupportedMetrics: true })).toBe(
+    expect(getListWarningsTitle({ hasProblems: true, hasUnsupportedMetrics: true })).toBe(
       LIST_WARNINGS_TITLE
     );
   });

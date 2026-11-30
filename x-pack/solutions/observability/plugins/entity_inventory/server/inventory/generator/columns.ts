@@ -128,9 +128,11 @@ export const buildColumns = (
     ...groupingFields
       .filter((name) => name !== ENTITY_ID_COLUMN)
       .map((name): OutputColumn => ({ name, kind: 'identity' })),
-    ...[...attributeColumns].map(
-      ([name, fieldByPlan]): OutputColumn => ({ name, kind: 'attribute', fieldByPlan })
-    ),
+    ...[...attributeColumns].map(([name, fieldByPlan]): OutputColumn => ({
+      name,
+      kind: 'attribute',
+      fieldByPlan,
+    })),
     ...declaredMetricNames.flatMap((name): OutputColumn[] => {
       const metricColumn = metricColumns.get(name);
       if (metricColumn === undefined) {

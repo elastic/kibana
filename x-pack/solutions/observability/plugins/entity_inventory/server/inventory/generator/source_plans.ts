@@ -50,16 +50,14 @@ export const planSources = (
       const sourceFilter = canonicalSourceFilters[sourceIndex];
       return metricFilterGroups.flatMap(({ canonicalMetricFilter, metrics: metricsInGroup }) => {
         const planFilter = combineSourceFilterWithMetricFilter(sourceFilter, canonicalMetricFilter);
-        return engines.map(
-          (engine): Omit<QueryPlan, 'index'> => ({
-            sourceIndex,
-            indexPattern,
-            attributes,
-            metrics: metricsInGroup,
-            engine,
-            ...(planFilter !== undefined ? { filter: planFilter } : {}),
-          })
-        );
+        return engines.map((engine): Omit<QueryPlan, 'index'> => ({
+          sourceIndex,
+          indexPattern,
+          attributes,
+          metrics: metricsInGroup,
+          engine,
+          ...(planFilter !== undefined ? { filter: planFilter } : {}),
+        }));
       });
     })
     .map((plan, index): QueryPlan => ({ index, ...plan }));

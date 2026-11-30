@@ -67,7 +67,6 @@ const smallList = (rows: InventoryRow[]): ListResponse => ({
     processingMs: 0,
     totalMs: 0,
   },
-  errors: [],
   unavailableColumns: [],
   unsupportedMetrics: [],
 });
@@ -122,7 +121,6 @@ const WIDGET_LIST: ListResponse = {
     processingMs: 0,
     totalMs: 0,
   },
-  errors: [],
   unavailableColumns: [],
   unsupportedMetrics: [],
 };

@@ -17,32 +17,30 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import type {
-  InventoryType,
-  SourceError,
-  UnsupportedMetric,
-} from '@kbn/entity-inventory-plugin/common';
+import type { InventoryType, UnsupportedMetric } from '@kbn/entity-inventory-plugin/common';
 import { useEntityList } from '../../hooks/use_entity_list';
 import { useIsNearViewport } from '../../hooks/use_is_near_viewport';
+import type { SourceProblem } from '../../utils/list_source_problems';
+import { listSourceProblems } from '../../utils/list_source_problems';
 import { EntityTable } from '../entity_table/entity_table';
 import {
   ENTITY_COUNT_LABEL,
   getEntityCountValue,
   getListWarningsTitle,
-  getSourceErrorText,
+  getSourceProblemText,
   getUnsupportedMetricText,
 } from './translations';
 
-/** Warning icon whose tooltip lists failed sources and metrics the plan engine could not compute. */
+/** Warning icon whose tooltip lists each problem with a source, then the metrics the plan engine could not compute. */
 const ListWarningsIndicator = ({
-  errors,
+  problems,
   unsupportedMetrics,
 }: {
-  errors: readonly SourceError[];
+  problems: readonly SourceProblem[];
   unsupportedMetrics: readonly UnsupportedMetric[];
 }) => {
   const title = getListWarningsTitle({
-    hasErrors: errors.length > 0,
+    hasProblems: problems.length > 0,
     hasUnsupportedMetrics: unsupportedMetrics.length > 0,
   });
   return (
@@ -54,8 +52,8 @@ const ListWarningsIndicator = ({
       content={
         <ul>
           {/* Both plans of one source can fail, so an index pattern can appear twice. */}
-          {errors.map((sourceError, index) => (
-            <li key={`error-${index}`}>{getSourceErrorText(sourceError)}</li>
+          {problems.map((problem, index) => (
+            <li key={`problem-${index}`}>{getSourceProblemText(problem)}</li>
           ))}
           {unsupportedMetrics.map((metric, index) => (
             <li key={`unsupported-${index}`}>{getUnsupportedMetricText(metric)}</li>
@@ -82,8 +80,9 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
   const listResult = useEntityList(type, { enabled: isNearViewport });
   const { data: list, loading, error } = listResult;
   const { truncated } = list;
+  const sourceProblems = listSourceProblems(list);
   const showEntityCount = !error && (!loading || list.rows.length > 0);
-  const showWarnings = list.errors.length > 0 || list.unsupportedMetrics.length > 0;
+  const showWarnings = sourceProblems.length > 0 || list.unsupportedMetrics.length > 0;
 
   useEffect(() => {
     if (!truncated) {
@@ -116,7 +115,7 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
               {showWarnings && (
                 <EuiFlexItem grow={false}>
                   <ListWarningsIndicator
-                    errors={list.errors}
+                    problems={sourceProblems}
                     unsupportedMetrics={list.unsupportedMetrics}
                   />
                 </EuiFlexItem>

@@ -49,6 +49,19 @@ const summarizeQueries = (
 ): Array<Pick<QueryDiagnostic, 'indexPattern' | 'engine' | 'rowCount'>> =>
   queries.map(({ indexPattern, engine, rowCount }) => ({ indexPattern, engine, rowCount }));
 
+// Every probe and query error in the response, probes first.
+const sourceErrors = ({
+  probes,
+  queries,
+}: Pick<ListResponse, 'probes' | 'queries'>): SourceError[] =>
+  [...probes, ...queries].flatMap(({ error }) => (error === null ? [] : [error]));
+
+interface SourceError {
+  kind: 'failed' | 'unusable';
+  status: number | null;
+  reason: string;
+}
+
 interface ListResponse {
   columns: Array<{ name: string; kind: string; agg?: string; unit?: string }>;
   rows: Array<Record<string, unknown>>;
@@ -62,8 +75,9 @@ interface ListResponse {
     took: number | null;
     documentsFound: number | null;
     rowCount: number;
+    error: SourceError | null;
   }>;
-  errors: Array<{ indexPattern: string; status: number | null; reason: string }>;
+  probes: Array<{ indexPattern: string; error: SourceError | null }>;
   unavailableColumns: Array<{ column: string; indexPattern: string; field: string }>;
   unsupportedMetrics: Array<{
     indexPattern: string;
@@ -122,7 +136,10 @@ apiTest.describe(
           last_seen: '2026-11-01T10:01:00.000Z',
         });
         expect(body.truncated).toBe(false);
-        expect(body.errors).toStrictEqual([]);
+        expect(body.probes.map(({ indexPattern }) => indexPattern).sort()).toStrictEqual(
+          [OTEL_PATTERN, STATE_PATTERN].sort()
+        );
+        expect(sourceErrors(body)).toStrictEqual([]);
         expect(body.unavailableColumns).toStrictEqual(UID_UNAVAILABLE_PER_OTEL_PLAN);
         // Every metric aggregation of k8s.deployment is computable under both `TS` and `FROM`.
         expect(body.unsupportedMetrics).toStrictEqual([]);
@@ -178,7 +195,8 @@ apiTest.describe(
         );
 
         expect(response).toHaveStatusCode(200);
-        const { columns, rows, errors, unavailableColumns }: ListResponse = response.body;
+        const body: ListResponse = response.body;
+        const { columns, rows, unavailableColumns } = body;
 
         expect(unavailableColumns).toStrictEqual(UID_UNAVAILABLE_PER_OTEL_PLAN);
         expect(columns.find(({ name }) => name === 'k8s.deployment.uid')).toStrictEqual({
@@ -186,8 +204,8 @@ apiTest.describe(
           kind: 'attribute',
         });
         expect(rows.map((row) => row['k8s.deployment.uid'])).toStrictEqual([null, null, null]);
-        // An unmapped attribute leaves its plans usable, so nothing is reported in `errors`.
-        expect(errors).toStrictEqual([]);
+        // An unmapped attribute leaves its plans usable, so no query has an error.
+        expect(sourceErrors(body)).toStrictEqual([]);
       }
     );
 
@@ -340,14 +358,15 @@ apiTest.describe(
         const response = await postList(apiClient, WINDOW, K8S_DEPLOYMENT_LIST_PATH, cookieHeader);
 
         expect(response).toHaveStatusCode(200);
-        const { queries, rows, provenance, errors }: ListResponse = response.body;
+        const body: ListResponse = response.body;
+        const { queries, rows, provenance } = body;
 
         expect(
           summarizeQueries(queries).filter(({ indexPattern }) => indexPattern === STATE_PATTERN)
         ).toStrictEqual([{ indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 3 }]);
         expect(rows.map((row) => row['entity.id']).sort()).toStrictEqual(DEPLOYMENT_IDS);
         expect(provenance[CART_API_ID]['k8s.deployment.label.app']).toBe(STATE_PATTERN);
-        expect(errors).toStrictEqual([]);
+        expect(sourceErrors(body)).toStrictEqual([]);
       }
     );
 
@@ -363,7 +382,8 @@ apiTest.describe(
         );
 
         expect(response).toHaveStatusCode(200);
-        const { rows, errors, queries }: ListResponse = response.body;
+        const body: ListResponse = response.body;
+        const { rows, queries } = body;
 
         expect(rows.map((row) => row['entity.id'])).toStrictEqual([
           'k8s.deployment:timeseries/ts-window',
@@ -375,7 +395,7 @@ apiTest.describe(
           'k8s.deployment.desired': 2,
           last_seen: '2026-11-05T14:01:00.000Z',
         });
-        expect(errors).toStrictEqual([]);
+        expect(sourceErrors(body)).toStrictEqual([]);
         expect(summarizeQueries(queries)).toStrictEqual([
           { indexPattern: STATE_PATTERN, engine: 'TS', rowCount: 0 },
           { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 0 },
@@ -397,7 +417,8 @@ apiTest.describe(
         );
 
         expect(response).toHaveStatusCode(200);
-        const { rows, truncated, errors, queries }: ListResponse = response.body;
+        const body: ListResponse = response.body;
+        const { rows, truncated, queries } = body;
 
         expect(rows.map((row) => row['entity.id'])).toStrictEqual([
           'k8s.deployment:streaming/tsds-shared',
@@ -410,7 +431,7 @@ apiTest.describe(
           '2026-11-05T10:00:00.000Z',
         ]);
         expect(truncated).toBe(false);
-        expect(errors).toStrictEqual([]);
+        expect(sourceErrors(body)).toStrictEqual([]);
         // Two rows per plan: `FROM` leaves out the time-series index (it would return tsds-only as
         // a third row) and `TS` reads only it (it would return standard-only).
         expect(summarizeQueries(queries)).toStrictEqual([
@@ -435,13 +456,14 @@ apiTest.describe(
         );
 
         expect(response).toHaveStatusCode(200);
-        const { rows, errors, queries }: ListResponse = response.body;
+        const body: ListResponse = response.body;
+        const { rows, queries } = body;
 
         expect(rows.map((row) => row['entity.id'])).toStrictEqual([
           'k8s.deployment:aliased/kept-standard',
           'k8s.deployment:aliased/kept-tsds',
         ]);
-        expect(errors).toStrictEqual([]);
+        expect(sourceErrors(body)).toStrictEqual([]);
         expect(summarizeQueries(queries)).toStrictEqual([
           { indexPattern: STATE_PATTERN, engine: 'TS', rowCount: 0 },
           { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 0 },
@@ -628,9 +650,10 @@ apiTest.describe(
         );
 
         expect(response).toHaveStatusCode(200);
-        const { rows, errors, queries }: ListResponse = response.body;
+        const body: ListResponse = response.body;
+        const { rows, queries } = body;
 
-        expect(errors).toStrictEqual([]);
+        expect(sourceErrors(body)).toStrictEqual([]);
         expect(summarizeQueries(queries)).toStrictEqual([
           { indexPattern: STATE_PATTERN, engine: 'TS', rowCount: 0 },
           { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 0 },
@@ -665,9 +688,10 @@ apiTest.describe(
         );
 
         expect(response).toHaveStatusCode(200);
-        const { rows, errors, queries }: ListResponse = response.body;
+        const body: ListResponse = response.body;
+        const { rows, queries } = body;
 
-        expect(errors).toStrictEqual([]);
+        expect(sourceErrors(body)).toStrictEqual([]);
         expect(summarizeQueries(queries)).toStrictEqual([
           { indexPattern: STATE_PATTERN, engine: 'TS', rowCount: 0 },
           { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 0 },
@@ -786,9 +810,9 @@ apiTest.describe(
         });
 
         expect(response).toHaveStatusCode(200);
-        const { rows, errors }: ListResponse = response.body;
-        expect(rows.map((row) => row['entity.id']).sort()).toStrictEqual(DEPLOYMENT_IDS);
-        expect(errors).toStrictEqual([]);
+        const body: ListResponse = response.body;
+        expect(body.rows.map((row) => row['entity.id']).sort()).toStrictEqual(DEPLOYMENT_IDS);
+        expect(sourceErrors(body)).toStrictEqual([]);
       }
     );
 
@@ -807,15 +831,19 @@ apiTest.describe(
         });
 
         expect(response).toHaveStatusCode(200);
-        const { rows, errors, truncated }: ListResponse = response.body;
-        // Elasticsearch drops the indices the user cannot read, so every plan reads nothing usable;
-        // each is reported in `errors`, and that is not truncation.
+        const { rows, queries, truncated }: ListResponse = response.body;
+        // Elasticsearch drops the indices the user cannot read, so no probe finds a time-series
+        // index and each source's one `FROM` plan reads nothing usable; each query carries an
+        // `unusable` error, and that is not truncation.
         expect(rows).toStrictEqual([]);
-        expect(errors).toStrictEqual(
+        expect(queries.map(({ indexPattern, error }) => ({ indexPattern, error }))).toStrictEqual(
           [STATE_PATTERN, OTEL_PATTERN].map((indexPattern) => ({
             indexPattern,
-            status: null,
-            reason: `no readable index behind "${indexPattern}" maps @timestamp`,
+            error: {
+              kind: 'unusable',
+              status: null,
+              reason: `no readable index behind "${indexPattern}" maps @timestamp`,
+            },
           }))
         );
         expect(truncated).toBe(false);
