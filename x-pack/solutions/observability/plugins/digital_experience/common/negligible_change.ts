@@ -9,7 +9,8 @@
  * How a value's change is shown: as a share of the previous value for counts and rates, or in
  * percentage points for shares, so a crash-free rate going from 98% to 99% reads "+1 pp", not "+1%".
  */
-export type ChangeUnit = 'relative' | 'percentagePoints';
+export const CHANGE_UNITS = ['relative', 'percentagePoints'] as const;
+export type ChangeUnit = (typeof CHANGE_UNITS)[number];
 
 /** The largest relative change, and change in percentage points, that is still noise. */
 export const NEGLIGIBLE_RELATIVE_CHANGE = 0.02;
