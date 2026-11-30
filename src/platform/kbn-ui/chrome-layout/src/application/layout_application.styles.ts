@@ -30,7 +30,9 @@ const root = (appearance: LayoutAppearance = 'plain'): EmotionFn => {
       height: calc(
         100% - ${layoutVar('application.marginTop')} - ${layoutVar('application.marginBottom')}
       );
-      width: calc(100% - ${layoutVar('application.marginLeft')}  - ${layoutVar('application.marginRight')});
+      width: calc(
+        100% - ${layoutVar('application.marginLeft')} - ${layoutVar('application.marginRight')}
+      );
       margin-top: ${layoutVar('application.marginTop')};
       margin-bottom: ${layoutVar('application.marginBottom')};
       margin-left: ${layoutVar('application.marginLeft')};
