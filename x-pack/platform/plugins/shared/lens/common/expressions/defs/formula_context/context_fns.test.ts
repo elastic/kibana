@@ -40,11 +40,11 @@ describe('interval', () => {
   });
 
   it('should pick the interval in the given time zone', () => {
-    // 100 hours. In UTC that is exactly 100 hourly buckets. In Asia/Kolkata (+05:30) the range starts
-    // at 05:30 local, so it touches 101 local hours, and 1h no longer fits.
+    // 100 hours, ending on the last millisecond. In UTC that is 100 hourly buckets. In Asia/Kolkata
+    // (+05:30) the range starts at 05:30 local, so it touches 101 local hours, and 1h no longer fits.
     const context = {
       getSearchContext: () => ({
-        timeRange: { from: '2024-01-01T00:00:00.000Z', to: '2024-01-05T04:00:00.000Z' },
+        timeRange: { from: '2024-01-01T00:00:00.000Z', to: '2024-01-05T03:59:59.999Z' },
       }),
     } as ExecutionContext<Adapters>;
     const hour = 36e5;

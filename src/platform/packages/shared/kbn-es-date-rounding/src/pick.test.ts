@@ -100,7 +100,8 @@ describe('pickDateRounding', () => {
     const ny = ianaTimeZone('America/New_York');
     const range: ZonedDateRange = {
       from: Date.parse('2024-11-02T04:00:00.000Z'),
-      to: Date.parse('2024-11-14T17:00:00.000Z'),
+      // The range is inclusive, so end 1 ms before the half-open end that has 100 buckets.
+      to: Date.parse('2024-11-14T17:00:00.000Z') - 1,
       timeZone: ny,
     };
     const interval = pickDateRounding(100, range);
@@ -122,7 +123,7 @@ describe('pickDateRounding', () => {
   it('starts a day at the first valid local time when a forward jump skips midnight', () => {
     const range: ZonedDateRange = {
       from: Date.parse('2024-09-07T04:00:00.000Z'),
-      to: Date.parse('2024-09-10T03:00:00.000Z'),
+      to: Date.parse('2024-09-10T03:00:00.000Z') - 1,
       timeZone: ianaTimeZone('America/Santiago'),
     };
     const oneDay = { expression: '1d', kind: 'calendar' as const, nominalMs: day };
@@ -133,7 +134,7 @@ describe('pickDateRounding', () => {
   it('starts a day at the transition when a 45 minute forward jump skips midnight', () => {
     const range: ZonedDateRange = {
       from: Date.parse('1975-07-31T12:00:00.000Z'),
-      to: Date.parse('1975-08-01T12:00:00.000Z'),
+      to: Date.parse('1975-08-01T12:00:00.000Z') - 1,
       timeZone: ianaTimeZone('America/Guyana'),
     };
     const oneDay = { expression: '1d', kind: 'calendar' as const, nominalMs: day };
@@ -153,9 +154,10 @@ describe('pickDateRounding', () => {
     expect(fitsInBuckets(interval, range, 1)).toBe(false);
   });
 
-  it('counts the range end as exclusive, like Elasticsearch', () => {
-    // 24 hourly buckets in [00:00, 24:00), and a bucket that starts exactly at `to` is not counted.
-    expectPick(day, 24, '1h');
+  it('counts a bucket that starts exactly at the range end', () => {
+    // [00:00, 24:00] has 25 hourly buckets, because a document on the last millisecond starts one.
+    expectPick(day, 24, '3h');
+    expectPick(day - 1, 24, '1h');
   });
 
   it('counts one daily bucket inside a repeated local date, like Elasticsearch', () => {
@@ -187,6 +189,7 @@ describe('fitsInBuckets across UTC offset changes', () => {
   const hour = 36e5;
 
   // `buckets` is the number of distinct ES `fixed_interval` + `time_zone` keys in [from, to).
+  // The picker's range is inclusive, so each range below ends 1 ms before `to`.
   it.each([
     {
       change: '30m forward jump',
@@ -292,7 +295,7 @@ describe('fitsInBuckets across UTC offset changes', () => {
     ({ zone, from, to, expression, nominalMs, buckets }) => {
       const range: ZonedDateRange = {
         from: Date.parse(from),
-        to: Date.parse(to),
+        to: Date.parse(to) - 1,
         timeZone: ianaTimeZone(zone),
       };
       const interval = { expression, kind: 'fixed' as const, nominalMs };
