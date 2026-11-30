@@ -174,6 +174,41 @@ describe('Dashboard search sessions', () => {
     expect(getStorageAvailability()).toEqual({ disabled: false });
   });
 
+  test('keeps the resolved range on the time picker selection while fetch is paused', () => {
+    const { api } = setup();
+    expect(api.resolvedTimeRange$.value).toEqual({ ...freshTimeRange, mode: 'absolute' });
+    expect(session.start).toHaveBeenCalledTimes(1);
+
+    // no session starts while paused, so the range is resolved against the session's reference time
+    api.setFetchPaused(true);
+    api.setTimeRange({ from: 'now-1h', to: 'now' });
+
+    expect(session.start).toHaveBeenCalledTimes(1);
+    expect(api.resolvedTimeRange$.value).toEqual({
+      from: '2026-11-01T12:00:00.000Z',
+      to: '2026-11-01T13:00:00.000Z',
+    });
+  });
+
+  test('publishes the range of the new session when the time picker changes', () => {
+    const { api } = setup();
+    api.setTimeRange({ from: 'now-1h', to: 'now' });
+
+    expect(session.start).toHaveBeenCalledTimes(2);
+    expect(api.resolvedTimeRange$.value).toEqual({
+      from: '2026-11-01T12:00:00.000Z',
+      to: '2026-11-01T13:00:00.000Z',
+      mode: 'absolute',
+    });
+  });
+
+  test('resolves the time range of a panel against the reference time of the session', () => {
+    const { api } = setup();
+    setNow(cachedTimeRange.to);
+
+    expect(api.resolveTimeRange({ from: 'now-15m', to: 'now' })).toEqual(cachedTimeRange);
+  });
+
   test('publishes the resolved range of a new session before its ID', () => {
     const { api } = setup();
     const resolvedWhenSessionChanged: unknown[] = [];

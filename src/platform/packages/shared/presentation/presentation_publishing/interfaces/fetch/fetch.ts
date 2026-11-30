@@ -81,6 +81,25 @@ function getParentTimeRange$(parentApi: PublishesTimeRange): Observable<TimeRang
   );
 }
 
+/**
+ * A panel's own time range wins over the parent's. While the parent publishes a resolved range,
+ * the panel's range is resolved against the same reference time, so it is stable for a session.
+ */
+function getTimeRange$(api: unknown): Observable<TimeRange | undefined> {
+  const local$ = apiPublishesTimeRange(api) ? api.timeRange$ : of(undefined);
+  if (!apiHasParentApi(api) || !apiPublishesTimeRange(api.parentApi)) return local$;
+
+  const { parentApi } = api;
+  return combineLatest({ local: local$, parent: getParentTimeRange$(parentApi) }).pipe(
+    map(({ local, parent }) => {
+      if (!local) return parent;
+      return apiPublishesResolvedTimeRange(parentApi) && parentApi.resolvedTimeRange$.value
+        ? parentApi.resolveTimeRange(local)
+        : local;
+    })
+  );
+}
+
 function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload'>> {
   const observables: {
     [key in keyof Omit<FetchContext, 'isReload'>]: Observable<FetchContext[key]>;
@@ -111,17 +130,7 @@ function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload
     observables.projectRouting = api.parentApi.projectRouting$;
   }
 
-  observables.timeRange = combineLatest({
-    local: apiPublishesTimeRange(api) ? api.timeRange$ : of(undefined),
-    parent:
-      apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi)
-        ? getParentTimeRange$(api.parentApi)
-        : of(undefined),
-  }).pipe(
-    map(({ local, parent }) => {
-      return local ?? parent;
-    })
-  );
+  observables.timeRange = getTimeRange$(api);
 
   if (apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi) && api.parentApi.timeslice$) {
     observables.timeslice = api.parentApi.timeslice$.pipe(
@@ -192,6 +201,24 @@ export function fetch$(api: unknown): Observable<FetchContext> {
   );
 }
 
+const getInitialTimeRange = (
+  api:
+    | Partial<
+        PublishesTimeRange &
+          HasParentApi<Partial<PublishesUnifiedSearch & PublishesResolvedTimeRange>>
+      >
+    | undefined
+): TimeRange | undefined => {
+  const resolvedTimeRange = api?.parentApi?.resolvedTimeRange$?.value;
+  const localTimeRange = api?.timeRange$?.value;
+  if (localTimeRange) {
+    return resolvedTimeRange
+      ? (api?.parentApi?.resolveTimeRange?.(localTimeRange) ?? localTimeRange)
+      : localTimeRange;
+  }
+  return resolvedTimeRange ?? api?.parentApi?.timeRange$?.value;
+};
+
 export const useFetchContext = (api: unknown): FetchContext => {
   const context$ = useMemo(() => {
     const typeApi = api as Partial<
@@ -210,10 +237,7 @@ export const useFetchContext = (api: unknown): FetchContext => {
       query: typeApi?.parentApi?.query$?.value,
       esqlVariables: typeApi.parentApi?.esqlVariables$?.value,
       searchSessionId: typeApi?.parentApi?.searchSessionId$?.value,
-      timeRange:
-        typeApi?.timeRange$?.value ??
-        typeApi?.parentApi?.resolvedTimeRange$?.value ??
-        typeApi?.parentApi?.timeRange$?.value,
+      timeRange: getInitialTimeRange(typeApi),
       timeslice: typeApi?.timeRange$?.value ? undefined : typeApi?.parentApi?.timeslice$?.value,
       isReload: false,
       projectRouting: undefined,

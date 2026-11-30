@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, type Subscription } from 'rxjs';
 
 import { getAbsoluteTimeRange } from '@kbn/data-plugin/common';
 import type { EmbeddablePackageState } from '@kbn/embeddable-plugin/public';
@@ -25,12 +25,15 @@ import { getInitialSearchSession } from './get_initial_search_session';
 import { getReplayCacheContextKey } from './get_replay_cache_context_key';
 import { startDashboardSearchSessionIntegration } from './start_dashboard_search_session_integration';
 
+const isSameTimeRange = (left: TimeRange, right: TimeRange) =>
+  left.from === right.from && left.to === right.to;
+
 export function initializeSearchSessionManager(
   searchSessionSettings: DashboardCreationOptions['searchSessionSettings'],
   incomingEmbeddables: EmbeddablePackageState[] | undefined,
   dashboardApi: Omit<
     DashboardApi,
-    'searchSessionId$' | 'replayCacheLastFetched$' | 'resolvedTimeRange$'
+    'searchSessionId$' | 'replayCacheLastFetched$' | 'resolvedTimeRange$' | 'resolveTimeRange'
   >,
   dashboardInternalApi: DashboardInternalApi,
   skipReplay = false
@@ -53,22 +56,32 @@ export function initializeSearchSessionManager(
       projectRouting: dashboardApi.projectRouting$?.value,
     });
 
-  const resolveCurrentTimeRange = () =>
-    getAbsoluteTimeRange(dashboardApi.timeRange$.value ?? timefilter.getTime(), {
-      forceNow: dataService.nowProvider.get(),
-    });
+  const getCurrentTimeRange = () => dashboardApi.timeRange$.value ?? timefilter.getTime();
+
+  // Resolves against the reference time of the current session.
+  const resolveTimeRange = (timeRange: TimeRange) =>
+    getAbsoluteTimeRange(timeRange, { forceNow: dataService.nowProvider.get() });
+
+  // The time picker selection the published range was resolved for.
+  let resolvedFor: TimeRange | undefined;
+
+  const setResolvedTimeRange = (timeRange: TimeRange) => {
+    resolvedFor = getCurrentTimeRange();
+    resolvedTimeRange$.next(timeRange);
+  };
 
   // For sessions without a replay cache entry, which have no cached range to publish.
-  const publishResolvedTimeRange = () => resolvedTimeRange$.next(resolveCurrentTimeRange());
+  const publishCurrentTimeRange = () =>
+    setResolvedTimeRange(resolveTimeRange(getCurrentTimeRange()));
 
   const registerSearchSession = (sessionId: string) => {
-    const timeRange = { ...resolveCurrentTimeRange(), mode: 'absolute' as const };
+    const timeRange = { ...resolveTimeRange(getCurrentTimeRange()), mode: 'absolute' as const };
     replayCache.set(getAssetId(), {
       sessionId,
       timeRange,
       contextKey: getContextKey(),
     });
-    resolvedTimeRange$.next(timeRange);
+    setResolvedTimeRange(timeRange);
   };
 
   // Starts a new session and registers it, so the next visit can replay it.
@@ -87,7 +100,7 @@ export function initializeSearchSessionManager(
     session.restore(sessionId);
     unregisterSearchSession();
     replayCacheLastFetched$.next(undefined);
-    publishResolvedTimeRange();
+    publishCurrentTimeRange();
   };
 
   // Continues the sessions of panels returning from an editor.
@@ -116,11 +129,11 @@ export function initializeSearchSessionManager(
         if (!session.isCurrentSession(sessionId)) {
           session.continue(sessionId);
         }
-        resolvedTimeRange$.next(initialSearchSession.timeRange);
+        setResolvedTimeRange(initialSearchSession.timeRange);
         replayCacheLastFetched$.next(initialSearchSession.lastFetched);
         break;
       case 'replayEditorSession':
-        resolvedTimeRange$.next(initialSearchSession.timeRange);
+        setResolvedTimeRange(initialSearchSession.timeRange);
         replayCacheLastFetched$.next(initialSearchSession.lastFetched);
         break;
       case 'registerEditorSession':
@@ -128,10 +141,10 @@ export function initializeSearchSessionManager(
         break;
       case 'unregisterEditorSession':
         unregisterSearchSession();
-        publishResolvedTimeRange();
+        publishCurrentTimeRange();
         break;
       case 'keepEditorSession':
-        publishResolvedTimeRange();
+        publishCurrentTimeRange();
         break;
     }
 
@@ -161,9 +174,16 @@ export function initializeSearchSessionManager(
   };
 
   let stopSearchSessionIntegration: (() => void) | undefined;
+  let timeRangeSubscription: Subscription | undefined;
   let requestSearchSessionId: (() => Promise<string | undefined>) | undefined;
   if (searchSessionSettings) {
-    const api = { ...dashboardApi, searchSessionId$, replayCacheLastFetched$, resolvedTimeRange$ };
+    const api = {
+      ...dashboardApi,
+      searchSessionId$,
+      replayCacheLastFetched$,
+      resolvedTimeRange$,
+      resolveTimeRange,
+    };
     stopSearchSessionIntegration = startDashboardSearchSessionIntegration(
       api,
       dashboardInternalApi,
@@ -175,6 +195,13 @@ export function initializeSearchSessionManager(
     );
 
     searchSessionId$.next(getInitialSearchSessionId(searchSessionSettings.sessionIdToRestore));
+
+    // A session only starts when fetch is not paused, so a time picker change made while it is
+    // paused would otherwise leave the published range on the previous selection.
+    timeRangeSubscription = dashboardApi.timeRange$.subscribe(() => {
+      if (!resolvedFor || isSameTimeRange(getCurrentTimeRange(), resolvedFor)) return;
+      publishCurrentTimeRange();
+    });
 
     // `requestSearchSessionId` should be used when you need to ensure that you have the up-to-date search session ID
     requestSearchSessionId = async () => {
@@ -194,6 +221,7 @@ export function initializeSearchSessionManager(
       searchSessionId$,
       replayCacheLastFetched$,
       resolvedTimeRange$,
+      resolveTimeRange,
       requestSearchSessionId,
       asyncResetToLastSavedState: async () => {
         unregisterSearchSession();
@@ -205,6 +233,7 @@ export function initializeSearchSessionManager(
       },
     },
     cleanup: () => {
+      timeRangeSubscription?.unsubscribe();
       stopSearchSessionIntegration?.();
     },
   };

@@ -542,6 +542,13 @@ describe('resolvedTimeRange', () => {
 
   const filter: Filter = { meta: { alias: 'a filter', disabled: false }, query: { match_all: {} } };
 
+  // Stands in for the parent's resolver: it stamps the reference time of the current session.
+  let now = 'session-1';
+  const resolveTimeRange = jest.fn(({ from, to }: TimeRange) => ({
+    from: `${from}@${now}`,
+    to: `${to}@${now}`,
+  }));
+
   let sessionCount = 0;
   const searchSessionId$ = new BehaviorSubject<string | undefined>(undefined);
   const generationInProgress$ = new BehaviorSubject<boolean>(false);
@@ -551,6 +558,7 @@ describe('resolvedTimeRange', () => {
     query$: new BehaviorSubject<Query | AggregateQuery | undefined>(undefined),
     reload$: new Subject<void>(),
     resolvedTimeRange$,
+    resolveTimeRange,
     searchSessionId$,
     timeRange$: new BehaviorSubject<TimeRange | undefined>(relativeTimeRange),
     timeslice$: new BehaviorSubject<[number, number] | undefined>(undefined),
@@ -571,6 +579,7 @@ describe('resolvedTimeRange', () => {
   const startSession = () => {
     generationInProgress$.next(true);
     sessionCount++;
+    now = `session-${sessionCount}`;
     resolvedTimeRange$.next(nextResolvedTimeRange);
     searchSessionId$.next(`${sessionCount}`);
     generationInProgress$.next(false);
@@ -586,7 +595,9 @@ describe('resolvedTimeRange', () => {
 
   beforeEach(() => {
     onFetchMock.mockReset();
+    resolveTimeRange.mockClear();
     sessionCount = 1;
+    now = 'session-1';
     parentApi.filters$.next(undefined);
     parentApi.query$.next(undefined);
     resolvedTimeRange$.next(initialResolvedTimeRange);
@@ -610,6 +621,48 @@ describe('resolvedTimeRange', () => {
 
     expect(onFetchMock.mock.calls[0][0].timeRange).toEqual(relativeTimeRange);
     subscription.unsubscribe();
+  });
+
+  describe('with a time range of its own', () => {
+    const panelTimeRange: TimeRange = { from: 'now-1h', to: 'now' };
+    const panelApi = { uuid: 'panel', parentApi, timeRange$: new BehaviorSubject(panelTimeRange) };
+
+    test('should resolve it against the same session reference time', async () => {
+      const subscription = fetch$(panelApi).subscribe(onFetchMock);
+      await waitFor(() => expect(onFetchMock).toHaveBeenCalled());
+
+      expect(onFetchMock.mock.calls[0][0].timeRange).toEqual({
+        from: 'now-1h@session-1',
+        to: 'now@session-1',
+      });
+      subscription.unsubscribe();
+    });
+
+    test('should resolve it again when a new session starts', async () => {
+      const subscription = fetch$(panelApi).pipe(skip(1)).subscribe(onFetchMock);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      onFetchMock.mockClear();
+
+      startSession();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(onFetchMock).toHaveBeenCalledTimes(1);
+      expect(onFetchMock.mock.calls[0][0].timeRange).toEqual({
+        from: 'now-1h@session-2',
+        to: 'now@session-2',
+      });
+      subscription.unsubscribe();
+    });
+
+    test('should keep it as it is while the parent has no resolved range', async () => {
+      resolvedTimeRange$.next(undefined);
+      const subscription = fetch$(panelApi).subscribe(onFetchMock);
+      await waitFor(() => expect(onFetchMock).toHaveBeenCalled());
+
+      expect(onFetchMock.mock.calls[0][0].timeRange).toEqual(panelTimeRange);
+      expect(resolveTimeRange).not.toHaveBeenCalled();
+      subscription.unsubscribe();
+    });
   });
 
   describe.each([

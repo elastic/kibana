@@ -33,6 +33,11 @@ export interface PublishesTimeRange extends Partial<PublishesTimeslice> {
  */
 export interface PublishesResolvedTimeRange {
   resolvedTimeRange$: PublishingSubject<TimeRange | undefined>;
+  /**
+   * Resolves the relative dates of a range of the publisher's children, such as a panel's own
+   * time range, against the same reference time as `resolvedTimeRange$`.
+   */
+  resolveTimeRange: (timeRange: TimeRange) => TimeRange;
 }
 
 export type PublishesWritableTimeRange = PublishesTimeRange & {
