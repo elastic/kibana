@@ -282,9 +282,10 @@ export const buildTrendlineQueryCases = ({ index }: { index: string }): Trendlin
     },
     {
       description: 'query with an existing BUCKET on the time field is unchanged',
-      sourceQuery: `FROM ${index} | STATS COUNT(*) BY BUCKET(@timestamp, 100, ?_tstart, ?_tend)`,
-      expectedQuery: `FROM ${index} | STATS COUNT(*) BY BUCKET(@timestamp, 100, ?_tstart, ?_tend)`,
-      expectedTimeField: 'BUCKET(@timestamp, 100, ?_tstart, ?_tend)',
+      // A count that differs from the default, so replacing it with the default would fail.
+      sourceQuery: `FROM ${index} | STATS COUNT(*) BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)`,
+      expectedQuery: `FROM ${index} | STATS COUNT(*) BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)`,
+      expectedTimeField: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
       expectedMetricFields: ['COUNT(*)'],
     },
     {
