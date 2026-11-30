@@ -20,7 +20,7 @@ describe('package entry', () => {
         return {};
       });
 
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
       const entry = require('..');
 
       expect(Object.keys(entry)).toEqual(
