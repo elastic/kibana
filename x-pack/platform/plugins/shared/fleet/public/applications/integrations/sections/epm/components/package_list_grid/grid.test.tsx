@@ -57,7 +57,7 @@ const makeItem = (id: string) =>
     url: '',
     version: '',
     integration: id,
-  } as IntegrationCardItem);
+  }) as IntegrationCardItem;
 
 describe('GridColumn', () => {
   beforeEach(() => {
