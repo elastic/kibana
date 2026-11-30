@@ -18,6 +18,8 @@ import {
 } from '../../services/dashboard_backup_service';
 import { dataService } from '../../services/kibana_services';
 import type { DashboardApi, DashboardCreationOptions, DashboardInternalApi } from '../types';
+import type { InitialSearchSession } from './get_initial_search_session';
+import { getInitialSearchSession } from './get_initial_search_session';
 import { getReplayCacheContextKey } from './get_replay_cache_context_key';
 import { startDashboardSearchSessionIntegration } from './start_dashboard_search_session_integration';
 
@@ -73,60 +75,68 @@ export function initializeSearchSessionManager(
     replayCacheLastFetched$.next(undefined);
   };
 
-  // First match wins: background restore, the session an editor returns, a new session when
-  // navigation changed the search, a compatible cached session, otherwise a new one.
-  const getInitialSearchSessionId = (sessionIdToRestore?: string) => {
-    if (sessionIdToRestore) {
-      restoreSearchSession(sessionIdToRestore);
-
-      return sessionIdToRestore;
-    }
-
+  // Continues the sessions of panels returning from an editor.
+  const continueIncomingSessions = () => {
     for (const { searchSessionId } of incomingEmbeddables ?? []) {
       if (searchSessionId && !session.isCurrentSession(searchSessionId)) {
         session.continue(searchSessionId);
       }
     }
 
-    const continuedSessionId = incomingEmbeddables?.length ? session.getSessionId() : undefined;
-    if (skipReplay && !continuedSessionId) {
+    return incomingEmbeddables?.length ? session.getSessionId() : undefined;
+  };
+
+  // Applies the decision to the session and the replay cache.
+  const applyInitialSearchSession = (initialSearchSession: InitialSearchSession) => {
+    if (initialSearchSession.type === 'start') {
       return startSearchSession();
     }
 
-    // Every draft shares the unsaved id: a brand-new dashboard must not replay an earlier draft.
-    const isNewDraft =
-      dashboardApi.savedObjectId$.value === undefined &&
-      getDashboardBackupService().getState(DASHBOARD_PANELS_UNSAVED_ID) === undefined;
-    const replay = isNewDraft
-      ? { hit: false as const }
-      : replayCache.get(getAssetId(), getContextKey());
-
-    if (continuedSessionId) {
-      // Returning from an editor continues the session it used. If that session is the
-      // registered one, registering it again would evict the responses we are about to reuse.
-      if (session.isRestore()) {
+    const { sessionId } = initialSearchSession;
+    switch (initialSearchSession.type) {
+      case 'restore':
+        restoreSearchSession(sessionId);
+        break;
+      case 'replay':
+        if (!session.isCurrentSession(sessionId)) {
+          session.continue(sessionId);
+        }
+        replayCacheLastFetched$.next(initialSearchSession.lastFetched);
+        break;
+      case 'replayEditorSession':
+        replayCacheLastFetched$.next(initialSearchSession.lastFetched);
+        break;
+      case 'registerEditorSession':
+        registerSearchSession(sessionId);
+        break;
+      case 'unregisterEditorSession':
         unregisterSearchSession();
-      } else if (replay.hit && replay.sessionId === continuedSessionId) {
-        replayCacheLastFetched$.next(replay.lastFetched);
-      } else if (replay.hit) {
-        registerSearchSession(continuedSessionId);
-      }
-
-      return continuedSessionId;
+        break;
     }
 
-    // Continuing a session sent to background would add new searches to it.
-    if (replay.hit && !session.getSearchOptions(replay.sessionId)?.isStored) {
-      if (!session.isCurrentSession(replay.sessionId)) {
-        session.continue(replay.sessionId);
-      }
+    return sessionId;
+  };
 
-      replayCacheLastFetched$.next(replay.lastFetched);
+  // A dashboard never saved and without unsaved changes.
+  const isNewDraft = () =>
+    dashboardApi.savedObjectId$.value === undefined &&
+    getDashboardBackupService().getState(DASHBOARD_PANELS_UNSAVED_ID) === undefined;
 
-      return replay.sessionId;
-    }
+  // Decides and applies the initial session; lookups run only when the decision needs them.
+  const getInitialSearchSessionId = (sessionIdToRestore?: string) => {
+    const continuedSessionId = sessionIdToRestore ? undefined : continueIncomingSessions();
 
-    return startSearchSession();
+    const initialSearchSession = getInitialSearchSession({
+      sessionIdToRestore,
+      continuedSessionId,
+      skipReplay,
+      isNewDraft,
+      isRestore: () => session.isRestore(),
+      getReplay: () => replayCache.get(getAssetId(), getContextKey()),
+      isStoredSession: (sessionId) => Boolean(session.getSearchOptions(sessionId)?.isStored),
+    });
+
+    return applyInitialSearchSession(initialSearchSession);
   };
 
   let stopSearchSessionIntegration: (() => void) | undefined;
