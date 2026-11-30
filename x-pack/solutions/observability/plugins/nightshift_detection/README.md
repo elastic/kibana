@@ -24,7 +24,8 @@ Enterprise license.
 
 Server code is grouped by what it does, so a new feature adds a folder instead of growing a shared one:
 
-- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` builds what the judge reads from a signal's evidence.
+- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` runs a signal's evidence queries (once each per run, up to a cap) and builds the judge's case from them, within a size budget.
+- `server/utils/`: small helpers that more than one domain uses, one function per file, as in other Kibana plugins. A helper only one domain uses stays in that domain's folder.
 - `server/routes/<feature>/`: one folder of routes per feature, built on `BaseEngineRoute`.
 - `server/setup/bind_<feature>.ts`: the DI bindings of one feature, loaded from `server/index.ts`.
 
@@ -52,7 +53,43 @@ Two clients, two identities:
   customer data with it.
 - `DetectionEngineSystemClient`: `asInternalUser` (kibana_system). Every read and write on
   `.nightshift-detection_engine-*` goes through it, and so does the per-space run lock that
-  `SpaceRunLock` takes in `.kibana_locks` (`@kbn/lock-manager`).
+  `SpaceRunLock` takes in `.kibana_locks` (`@kbn/lock-manager`). The engine's data streams are
+  registered with Core, which installs a stream's template only on its first `initializeClient`, so
+  their writes go through Core's data stream client: the same kibana_system user.
+
+## Activity log
+
+Every run records what it decided, in words for people, in the hidden
+`.nightshift-detection_engine-activity` data stream (30 days). A tick records, per strategy, the window
+it `generate`d (`covered`, `failed`, `aborted`, `backlog_skipped`) and what it could `write`
+(`stored`, `dropped`, `failed`); a rule reconciliation records one `rules` entry per rule it created,
+deleted, turned on or off, skipped or failed to change, and per strategy whose resources failed. A
+reconciliation has a run id of its own, returned by `_reconcile`. Entries carry a `sequence`, their
+order within the run.
+
+A step that wants entries injects `ActivityLog` from the run's scope and calls `record`;
+`AccountScope.run` flushes it once the work ends, however it ends: after a tick's run lock is
+released, but inside a reconciliation's space lock. Writing is best effort: a flush that fails is
+logged and its entries are dropped. A flush that takes longer than 10 seconds is abandoned: its batch is
+dropped if the stream's setup was still running, and may still land if the bulk write had started. Either
+way the run, its signals and its generator state are not affected. Tests pass
+`InMemoryActivityLog` and assert on what it holds.
+
+There is no route that reads the log: query `.nightshift-detection_engine-activity` directly, filtering
+on `space_id` and `run_id`, and sorting on `sequence` within a run. Entries become searchable only once
+the run ends and flushes. Strategies run concurrently, so `sequence` is the order entries were
+recorded: entries of different strategies interleave, and a reader who wants one strategy's order
+filters on `strategy` before sorting.
+
+The stream is created on the first write, and creating it needs the `kibana_system` grant from
+elastic/elasticsearch#166272. Without the grant, runs still succeed but nothing is stored. A run with
+nothing to record, such as a reconciliation that changes no rule, writes nothing either. So
+`index_not_found_exception` only says that no entry was ever written; Kibana's log tells the two
+apart: a flush that failed or timed out logs a warning with the run id. A warning does not prove the
+entries are lost, so check the stream for that run id.
+
+The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
+fields are mapped already.
 
 ## Running it locally
 

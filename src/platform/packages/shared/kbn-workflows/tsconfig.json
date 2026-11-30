@@ -19,7 +19,8 @@
     "@kbn/core-user-settings-types",
     "@kbn/picomatcher",
     "@kbn/repo-packages",
-    "@kbn/config-schema"
+    "@kbn/config-schema",
+    "@kbn/oxfmt"
   ],
   "exclude": ["target/**/*"]
 }
