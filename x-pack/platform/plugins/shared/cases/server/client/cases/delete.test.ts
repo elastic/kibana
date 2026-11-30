@@ -96,6 +96,32 @@ describe('delete', () => {
       });
     });
 
+    describe('observables', () => {
+      const caseIds = ['mock-id-1', 'mock-id-2'];
+
+      it('deletes the observables of the cases after the cases are deleted and audited', async () => {
+        await deleteCases(caseIds, clientArgs);
+
+        const { observableService, caseService, userActionService } = clientArgs.services;
+        expect(observableService.deleteForDeletedCases).toHaveBeenCalledWith(caseIds);
+        const [deleteObservablesOrder] =
+          observableService.deleteForDeletedCases.mock.invocationCallOrder;
+        expect(deleteObservablesOrder).toBeGreaterThan(
+          caseService.bulkDeleteCaseEntities.mock.invocationCallOrder[0]
+        );
+        expect(deleteObservablesOrder).toBeGreaterThan(
+          userActionService.creator.bulkAuditLogCaseDeletion.mock.invocationCallOrder[0]
+        );
+      });
+
+      it('does not delete observables when the user may not delete the cases', async () => {
+        clientArgs.authorization.ensureAuthorized.mockRejectedValueOnce(new Error('Unauthorized'));
+
+        await expect(deleteCases(caseIds, clientArgs)).rejects.toThrow('Unauthorized');
+        expect(clientArgs.services.observableService.deleteForDeletedCases).not.toHaveBeenCalled();
+      });
+    });
+
     describe('errors', () => {
       it(`throws 400 when trying to delete more than ${MAX_DELETE_IDS_LENGTH} cases at a time`, async () => {
         const caseIds = new Array(MAX_DELETE_IDS_LENGTH + 1).fill('id');

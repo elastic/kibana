@@ -91,6 +91,55 @@ export class ObservableGetter {
     });
   }
 
+  /** Counts the objects of every one of the cases, together. */
+  public async countForCases(caseIds: string[]): Promise<number> {
+    if (caseIds.length === 0) {
+      return 0;
+    }
+
+    return logged(
+      this.context.log,
+      `count the observables of ${caseIds.length} cases`,
+      async () => {
+        const response = await this.search({
+          size: 0,
+          track_total_hits: true,
+          query: caseObservablesQuery(caseIds),
+        });
+
+        return getTotal(response.hits.total);
+      }
+    );
+  }
+
+  /**
+   * The ids of up to `size` objects of the cases in the client's space, in no particular order. It
+   * runs for an internal client scoped to a space too.
+   */
+  public async findIdsForCases(caseIds: string[], size: number): Promise<string[]> {
+    if (caseIds.length === 0) {
+      return [];
+    }
+
+    return logged(
+      this.context.log,
+      `find the ids of up to ${size} observables of ${caseIds.length} cases`,
+      async () => {
+        // A search names its spaces, and an internal client cannot check that they exist.
+        const { saved_objects: observables } =
+          await this.context.unsecuredSavedObjectsClient.find<ObservablePersistedAttributes>({
+            type: CASE_OBSERVABLE_SAVED_OBJECT,
+            hasReference: caseIds.map((id) => ({ type: CASE_SAVED_OBJECT, id })),
+            hasReferenceOperator: 'OR',
+            perPage: size,
+            fields: ['type_key'],
+          });
+
+        return observables.map(({ id }) => id);
+      }
+    );
+  }
+
   /**
    * The observables of a case with any of the type keys and values, oldest first. A repeat of a
    * key added at the same moment can come back once instead of twice.
