@@ -57,6 +57,7 @@ describe('Activity log of a tick', () => {
     esClient = start.elasticsearch.client.asInternalUser;
 
     firstRunLogger = await runTick({ runId: 'run-1' });
+    await runTick({ runId: 'other-run', spaceId: OTHER_SPACE_ID });
     await esClient.indices.refresh({ index: activityDataStream.name });
     await esClient.indices.refresh({ index: runSummariesDataStream.name });
   });
@@ -131,7 +132,8 @@ describe('Activity log of a tick', () => {
         ],
       }),
     ]);
-    // Health reads the space's runs, and only the fields it computes from.
+    // Health reads as kibana_system, so the space filter alone keeps other-run out; and only the
+    // fields it computes from.
     const { lastHour } = await new RunSummaryStore(
       dataStreams,
       esClient,
