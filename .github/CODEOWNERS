@@ -2699,6 +2699,8 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/kubernetes_* @el
 # Connector Specs
 src/platform/packages/shared/kbn-connector-specs/src/specs_allowed_events.ts @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/scripts/connector_emulate.ts @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/scripts/connector_vendor_api.ts @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/README.md @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/all_specs.ts
 src/platform/packages/shared/kbn-connector-specs/src/connector_icons_map.ts
 src/platform/packages/shared/kbn-connector-specs/src/lib/clients/** @elastic/workchat-eng
@@ -2795,7 +2797,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/zendesk/** @elastic/w
 src/platform/packages/shared/kbn-connector-specs/src/specs/zoom/** @elastic/workchat-eng
 
 # Connector Agent Skills
-src/platform/packages/shared/kbn-connector-specs/.claude/skills @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/.claude/skills @elastic/workchat-eng @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/posthog/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/ansible_controller/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/new_relic/** @elastic/nightshift
