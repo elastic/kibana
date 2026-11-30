@@ -42,15 +42,18 @@ export const HostOsTypeSchemaLiteral = SUPPORTED_HOST_OS_TYPE.map((osType) =>
 
 export const BaseActionRequestSchema = {
   /** A list of endpoint IDs whose hosts will be isolated (Fleet Agent IDs will be retrieved for these) */
-  endpoint_ids: schema.arrayOf(schema.string({ minLength: 1, maxLength: RESPONSE_ACTION_ID_MAX_LENGTH }), {
-    minSize: 1,
-    maxSize: RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
-    validate: (endpointIds) => {
-      if (endpointIds.map((v) => v.trim()).some((v) => !v.length)) {
-        return 'endpoint_ids cannot contain empty strings';
-      }
-    },
-  }),
+  endpoint_ids: schema.arrayOf(
+    schema.string({ minLength: 1, maxLength: RESPONSE_ACTION_ID_MAX_LENGTH }),
+    {
+      minSize: 1,
+      maxSize: RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
+      validate: (endpointIds) => {
+        if (endpointIds.map((v) => v.trim()).some((v) => !v.length)) {
+          return 'endpoint_ids cannot contain empty strings';
+        }
+      },
+    }
+  ),
   /** If defined, any case associated with the given IDs will be updated */
   alert_ids: schema.maybe(
     schema.arrayOf(schema.string({ minLength: 1, maxLength: RESPONSE_ACTION_ID_MAX_LENGTH }), {

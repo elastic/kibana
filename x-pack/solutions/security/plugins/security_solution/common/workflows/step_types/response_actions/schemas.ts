@@ -65,7 +65,9 @@ export const buildResponseActionStepCommonInputSchema = (kind: ResponseActionSte
       .min(1)
       .max(RESPONSE_ACTION_STEP_MAX_AGENT_TYPE_LENGTH)
       .optional()
-      .describe('Agent type. Only "endpoint" (Elastic Defend) is supported; defaults to "endpoint".'),
+      .describe(
+        'Agent type. Only "endpoint" (Elastic Defend) is supported; defaults to "endpoint".'
+      ),
     comment: z
       .string()
       .max(MAX_COMMENT_LENGTH)

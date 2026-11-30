@@ -24,7 +24,13 @@ const buildDetails = (overrides: Partial<Details> = {}): Details => ({
   agentType: 'endpoint',
   hosts: { a: { name: 'host-a' } },
   agentState: {
-    a: { isCompleted: true, wasSuccessful: true, wasCanceled: false, errors: undefined, completedAt },
+    a: {
+      isCompleted: true,
+      wasSuccessful: true,
+      wasCanceled: false,
+      errors: undefined,
+      completedAt,
+    },
   },
   ...overrides,
 });
@@ -68,7 +74,13 @@ describe('response action step helpers', () => {
         agents: ['a', 'b'],
         hosts: { a: { name: 'host-a' }, b: { name: 'host-b' } },
         agentState: {
-          b: { isCompleted: true, wasSuccessful: false, wasCanceled: true, errors: undefined, completedAt },
+          b: {
+            isCompleted: true,
+            wasSuccessful: false,
+            wasCanceled: true,
+            errors: undefined,
+            completedAt,
+          },
         },
       });
 
@@ -86,7 +98,13 @@ describe('response action step helpers', () => {
     it('should treat an incomplete agent state as pending', () => {
       const details = buildDetails({
         agentState: {
-          a: { isCompleted: false, wasSuccessful: false, wasCanceled: false, errors: undefined, completedAt: undefined },
+          a: {
+            isCompleted: false,
+            wasSuccessful: false,
+            wasCanceled: false,
+            errors: undefined,
+            completedAt: undefined,
+          },
         },
       });
 
@@ -115,7 +133,13 @@ describe('response action step helpers', () => {
       const details = buildDetails({
         hosts: {},
         agentState: {
-          a: { isCompleted: true, wasSuccessful: false, wasCanceled: false, errors: [], completedAt: undefined },
+          a: {
+            isCompleted: true,
+            wasSuccessful: false,
+            wasCanceled: false,
+            errors: [],
+            completedAt: undefined,
+          },
         },
       });
 
