@@ -61,9 +61,8 @@ Command.prototype.collectUnknownOptions = function () {
      */
     const unknowns = this.unknownArgv();
 
-    // Only check option names. Values like `-1` or `-x` are data.
-    const singleFlagArgs = unknowns.filter((flag, index) => {
-      return index % 2 === 0 && flag.match(/^-[a-zA-Z0-9]$/);
+    const singleFlagArgs = unknowns.filter((flag) => {
+      return flag.match(/^-[a-zA-Z0-9]$/);
     });
 
     if (singleFlagArgs.length) {

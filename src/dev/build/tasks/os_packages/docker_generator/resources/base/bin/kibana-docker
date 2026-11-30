@@ -23,10 +23,12 @@
 #
 # When both forms set the same setting, the dotted form wins.
 #
-# A segment that is only digits is read as an array index, so a provider
-# named `0` can't be set this way. Set the parent as JSON instead:
+# A segment that is only digits becomes an array index when Kibana has to
+# create the object that holds it. So a provider named `0` needs its parent
+# set as JSON first, with either form. Children then merge into it:
 #
-#       xpack.security.authc.providers={"saml":{"0":{"order":0,"realm":"r"}}}
+#       xpack.security.authc.providers.saml={"0":{"realm":"saml0"}}
+#       xpack.security.authc.providers.saml.0.order=0
 
 kibana_vars=(
     apm_oss.apmAgentConfigurationIndex
@@ -525,6 +527,17 @@ done < <(printf '%s\n' "${kibana_vars[@]}" | tr 'a-z.' 'A-Z_')
 # Each option is its own array element, so values with spaces or glob
 # characters reach Kibana as a single argument.
 longopts=()
+
+# Kibana's CLI rejects a value that looks like a shorthand flag, like `-x` or
+# `-1`. Those go in as JSON strings, which the CLI parses back.
+add_longopt() {
+    local value=$2
+    if [[ $value =~ ^-[a-zA-Z0-9]$ ]]; then
+      value="\"${value}\""
+    fi
+    longopts+=("--$1=${value}")
+}
+
 # Settings set through the upper-case form, for the conflict warning below.
 upper_case_settings=()
 upper_case_env_vars=()
@@ -536,7 +549,7 @@ for i in "${!kibana_vars[@]}"; do
     # REF: http://tldp.org/LDP/abs/html/bashver2.html#EX78
     value=${!env_var}
     if [[ -n $value ]]; then
-      longopts+=("--${kibana_var}=${value}")
+      add_longopt "$kibana_var" "$value"
       upper_case_settings+=("$kibana_var")
       upper_case_env_vars+=("$env_var")
     fi
@@ -552,6 +565,12 @@ done
 # Kibana from starting after an upgrade.
 # Bash can't hold these names as variables, so we read them back from `env`.
 if [[ $KBN_DOCKER_DOTTED_SETTINGS == "true" ]]; then
+  # Fail loudly rather than silently ignore the settings the user opted into.
+  if ! env -0 >/dev/null 2>&1; then
+    echo "kibana-docker: KBN_DOCKER_DOTTED_SETTINGS=true needs an env command that supports -0" >&2
+    exit 1
+  fi
+
   dotted_setting='^[a-z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_-]+)+$'
   # A parent replaces the whole object, so it has to come before its
   # children for them to merge into it. A name sorts before any name it
@@ -573,7 +592,7 @@ if [[ $KBN_DOCKER_DOTTED_SETTINGS == "true" ]]; then
         fi
       done
 
-      longopts+=("--${name}=${value}")
+      add_longopt "$name" "$value"
   done < <(env -0 | LC_ALL=C sort -z -t= -k1,1)
 fi
 

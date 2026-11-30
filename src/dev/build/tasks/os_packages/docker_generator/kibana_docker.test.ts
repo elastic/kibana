@@ -8,9 +8,9 @@
  */
 
 import { spawnSync } from 'child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join, resolve } from 'path';
+import { delimiter, join, resolve } from 'path';
 
 const KIBANA_EXEC = 'exec /usr/share/kibana/bin/kibana ';
 const DEFAULT_ARGS = ['--ops.cGroupOverrides.cpuPath=/', '--ops.cGroupOverrides.cpuAcctPath=/'];
@@ -33,11 +33,14 @@ describe('kibana-docker', () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
+  const spawnScript = (
+    env: Record<string, string>,
+    args: readonly string[] = [],
+    path: string = process.env.PATH ?? ''
+  ) => spawnSync('bash', [scriptPath, ...args], { encoding: 'utf8', env: { PATH: path, ...env } });
+
   const run = (env: Record<string, string>, args: readonly string[] = []) => {
-    const { status, stdout, stderr } = spawnSync('bash', [scriptPath, ...args], {
-      encoding: 'utf8',
-      env: { PATH: process.env.PATH ?? '', ...env },
-    });
+    const { status, stdout, stderr } = spawnScript(env, args);
     expect(status).toBe(0);
 
     const argv = stdout.split('\0').slice(0, -1);
@@ -50,6 +53,39 @@ describe('kibana-docker', () => {
     const { args } = run({ XPACK_SECURITY_LOGINASSISTANCEMESSAGE: 'Contact your admin' });
 
     expect(args).toEqual(['--xpack.security.loginAssistanceMessage=Contact your admin']);
+  });
+
+  it('passes values that look like a shorthand flag as JSON strings', () => {
+    const { args } = run({
+      KBN_DOCKER_DOTTED_SETTINGS: 'true',
+      XPACK_SECURITY_LOGINASSISTANCEMESSAGE: '-x',
+      'xpack.task_manager.max_workers': '-1',
+      'server.name': '-xy',
+    });
+
+    expect(args).toEqual([
+      '--xpack.security.loginAssistanceMessage="-x"',
+      '--server.name=-xy',
+      '--xpack.task_manager.max_workers="-1"',
+    ]);
+  });
+
+  it('fails when the flag is true and env does not support -0', () => {
+    const binDir = join(tempDir, 'env-without-0');
+    mkdirSync(binDir);
+    writeFileSync(join(binDir, 'env'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+
+    const { status, stdout, stderr } = spawnScript(
+      { KBN_DOCKER_DOTTED_SETTINGS: 'true' },
+      [],
+      `${binDir}${delimiter}${process.env.PATH ?? ''}`
+    );
+
+    expect(status).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toContain(
+      'KBN_DOCKER_DOTTED_SETTINGS=true needs an env command that supports -0'
+    );
   });
 
   it.each([undefined, 'false'])('ignores dotted variables when the flag is %s', (flag) => {
