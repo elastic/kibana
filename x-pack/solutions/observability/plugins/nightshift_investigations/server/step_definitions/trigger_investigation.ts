@@ -34,6 +34,7 @@ import type {
   GetEpisodeLookup,
   GetInvestigationsClient,
 } from '../routes/types';
+import { getAlertLookupUnavailableMessage } from '../routes/error_messages';
 import { fetchInvestigationAlertSnapshots } from '../lib/alert_snapshot';
 import {
   isScheduleOnlyAutomation,
@@ -63,7 +64,7 @@ const resolveAlerts = async ({
 }) => {
   const alertsClient = await getAlertsClient(request);
   if (!alertsClient) {
-    throw serverUnavailable('Alert lookup is unavailable');
+    throw serverUnavailable(getAlertLookupUnavailableMessage());
   }
   const episodeLookup = getEpisodeLookup(request, spaceId);
   return pRetry(async () => {

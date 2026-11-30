@@ -5,10 +5,15 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { badRequest, serverUnavailable } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
+import {
+  getBackingWorkflowMissingMessage,
+  getWorkflowsManagementUnavailableMessage,
+} from '../error_messages';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import {
@@ -86,7 +91,7 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
   }) => {
     const workflowsManagement = getWorkflowsManagement();
     if (!workflowsManagement) {
-      throw serverUnavailable('Workflows management is not available');
+      throw serverUnavailable(getWorkflowsManagementUnavailableMessage());
     }
 
     const spaceId =
@@ -164,15 +169,23 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
         if (err instanceof WorkflowNotFoundError) {
           if (!pauseOnly) {
             throw badRequest(
-              'The backing workflow was deleted. Open the automation and use Repair.'
+              i18n.translate('xpack.nightshiftInvestigations.automations.backingWorkflowDeleted', {
+                defaultMessage:
+                  'The backing workflow was deleted. Open the automation and use Repair.',
+              })
             );
           }
         } else {
-          throw badRequest(`Failed to update backing workflow: ${err.message}`);
+          throw badRequest(
+            i18n.translate('xpack.nightshiftInvestigations.automations.updateWorkflowFailed', {
+              defaultMessage: 'Failed to update backing workflow: {message}',
+              values: { message: err.message },
+            })
+          );
         }
       }
     } else if (!pauseOnly) {
-      throw badRequest('The backing workflow is missing. Open the automation and use Repair.');
+      throw badRequest(getBackingWorkflowMissingMessage());
     }
 
     await soClient.update<NightshiftAutomationAttributes>(

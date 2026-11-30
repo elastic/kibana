@@ -583,7 +583,10 @@ export class NightshiftInvestigationsClient {
     assertNightshiftSpace(this.getSpaceId());
     if (instructions !== undefined && instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
       throw badRequest(
-        `Instructions must be at most ${MAX_AUTOMATION_INSTRUCTIONS_LENGTH} characters.`
+        i18n.translate('xpack.nightshiftInvestigations.automations.instructionsTooLong', {
+          defaultMessage: 'Instructions must be at most {max} characters.',
+          values: { max: MAX_AUTOMATION_INSTRUCTIONS_LENGTH },
+        })
       );
     }
     if (!(await this.checkInfrastructureAvailability())) {
