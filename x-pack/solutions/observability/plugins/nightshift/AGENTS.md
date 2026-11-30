@@ -104,7 +104,7 @@ Run Kibana with `telemetry.localShipper: true`. Click each tagged control with r
 
 # Server error messages
 
-Every message that a server route returns to a user goes through `i18n.translate` from `@kbn/i18n`.
+Every server message that can reach the UI goes through `i18n.translate` from `@kbn/i18n`. That covers route error responses, and the error text of a failed workflow step, because the UI shows it as the run's reason. Messages that never reach the UI stay plain.
 
 - Applies to the text you pass to `badRequest`, `notFound`, `conflict`, `forbidden`, `serverUnavailable`, `tooManyRequests` and `EngineHttpError`. It also applies to the message of an error class that a route passes through.
 - Use the id `xpack.<pluginName>.<area>.<camelCaseKey>`. The plugin's prefix must exist in `x-pack/.i18nrc.json`.

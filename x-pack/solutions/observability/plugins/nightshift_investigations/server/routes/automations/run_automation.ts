@@ -15,6 +15,7 @@ import {
 } from '@kbn/workflows';
 import {
   getBackingWorkflowMissingMessage,
+  getOnlyScheduleRunnableMessage,
   getWorkflowsManagementUnavailableMessage,
 } from '../error_messages';
 import {
@@ -69,12 +70,7 @@ export const runAutomationRoute = createNightshiftInvestigationsServerRoute({
       );
     }
     if (!isScheduleOnlyAutomation(automation)) {
-      throw badRequest(
-        i18n.translate('xpack.nightshiftInvestigations.automations.onlyScheduleRunnable', {
-          defaultMessage:
-            'Only automations with a schedule trigger and no other triggers can be run manually.',
-        })
-      );
+      throw badRequest(getOnlyScheduleRunnableMessage());
     }
     validateScheduledAutomation(automation);
     const serviceAccountId = await getInvestigatorServiceAccountService().resolveAutomationRunAs(

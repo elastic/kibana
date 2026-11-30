@@ -120,3 +120,44 @@ export const getLocalConnectorApiKeyFailedMessage = (reason: string) =>
     defaultMessage: 'Could not create the Elasticsearch API key for the local connector: {reason}',
     values: { reason },
   });
+
+export const getOnlyScheduleRunnableMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.onlyScheduleRunnable', {
+    defaultMessage:
+      'Only automations with a schedule trigger and no other triggers can be run manually.',
+  });
+
+export const getSlackThreadRequiredMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.slackThreadRequired', {
+    defaultMessage: 'Slack thread investigations require slack_thread.',
+  });
+
+export const getSlackThreadSubjectIdConflictMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.slackThreadSubjectIdConflict', {
+    defaultMessage: 'Slack thread investigations take their subject ID from slack_thread.',
+  });
+
+export const getSlackThreadMessageRequiredMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.slackThreadMessageRequired', {
+    defaultMessage: 'Slack thread investigations require a message.',
+  });
+
+export const getManualMessageRequiredMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.manualMessageRequired', {
+    defaultMessage: 'Manual investigations require a message.',
+  });
+
+export const getSubjectIdRequiredMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.subjectIdRequired', {
+    defaultMessage: 'Alert and significant event investigations require a subject ID.',
+  });
+
+export const getAutomationWorkflowMismatchMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.automationWorkflowMismatch', {
+    defaultMessage: 'The automation does not belong to this workflow.',
+  });
+
+export const getManualRunSubjectMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.manualRunSubject', {
+    defaultMessage: 'Manual automation runs require a manual question subject.',
+  });
