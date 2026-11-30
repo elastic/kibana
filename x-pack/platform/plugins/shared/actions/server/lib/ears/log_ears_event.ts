@@ -18,7 +18,6 @@ export interface EarsLogEvent {
   provider?: string;
   profileUid?: string;
   spaceId?: string;
-  state?: string;
   earsRequestId?: string;
   status?: number;
   executionId?: string;
@@ -44,7 +43,7 @@ const formatValue = (value: string | number | boolean): string => {
  * together, since they come from different loggers (routes, auth strategy, executor).
  * Logs at `info` on success and `warn` on failure: the failure paths already log an `error` of
  * their own, so this line adds the searchable fields without doubling the errors.
- * Never pass tokens, authorization codes or PKCE verifiers.
+ * Never pass state, tokens, authorization codes or PKCE verifiers.
  */
 export const logEarsEvent = (logger: Logger, event: EarsLogEvent): void => {
   const { step, outcome, extra, ...fields } = event;

@@ -36,6 +36,7 @@ export interface KibanaRouteOptions extends RouteOptionsApp {
   security?: InternalRouteSecurity;
   excludeFromRateLimiter?: boolean;
   httpResponseLogLevel?: 'info';
+  httpResponseLogRedact?: boolean;
 }
 
 /**

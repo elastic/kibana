@@ -522,9 +522,17 @@ export interface RouteConfigOptions<Method extends RouteMethod> {
   /**
    * When set to `info`, core emits a slim HTTP response log at info for this
    * route (`status`, `path`, `http.request.id`). The full access-log record
-   * remains at debug.
+   * remains at debug unless `httpResponseLogRedact` is enabled.
    */
   httpResponseLogLevel?: 'info';
+
+  /**
+   * When enabled, HTTP response logs at debug omit the query, referrer, and
+   * request and response headers, using the same slim record as info logs.
+   *
+   * @default false
+   */
+  httpResponseLogRedact?: boolean;
 
   /**
    * Based on the the ES API specification (see https://github.com/elastic/elasticsearch-specification)
