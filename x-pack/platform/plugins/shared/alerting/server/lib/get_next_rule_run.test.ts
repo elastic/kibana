@@ -36,60 +36,97 @@ describe('getNextRuleRun', () => {
   });
 
   describe('rrule schedules', () => {
-    it('returns the next daily occurrence', () => {
-      const schedule: RuleSchedule = {
-        rrule: {
-          freq: Frequency.DAILY,
-          interval: 1,
-          tzid: 'UTC',
-          dtstart: '2026-01-01T00:00:00.000Z',
-          byhour: [9],
-          byminute: [30],
-        },
-      };
-
-      expect(getNextRuleRun({ startDate, schedule })).toBe('2026-01-01T09:30:00.000Z');
-    });
-
-    it('returns the next hourly occurrence', () => {
-      const schedule: RuleSchedule = {
-        rrule: {
-          freq: Frequency.HOURLY,
-          interval: 1,
-          tzid: 'UTC',
-          dtstart: '2026-01-01T00:00:00.000Z',
-          byminute: [15],
-        },
-      };
-
-      expect(getNextRuleRun({ startDate, schedule })).toBe('2026-01-01T00:15:00.000Z');
-    });
-
-    it('pins the occurrence to the start of the minute when there is no dtstart', () => {
-      const schedule: RuleSchedule = {
-        rrule: { freq: Frequency.HOURLY, interval: 1, tzid: 'UTC', byminute: [15] },
-      };
-
-      jest.useFakeTimers().setSystemTime(new Date('2026-01-01T00:00:30.500Z'));
-      // Seconds come from bysecond: [0], milliseconds are inherited from dtstart, matching how
-      // Task Manager computes the first run for an rrule task.
-      expect(getNextRuleRun({ schedule })).toBe('2026-01-01T00:15:00.500Z');
+    afterEach(() => {
       jest.useRealTimers();
     });
 
-    it('skips occurrences at or before the start date', () => {
-      const schedule: RuleSchedule = {
-        rrule: {
-          freq: Frequency.DAILY,
-          interval: 1,
-          tzid: 'UTC',
-          dtstart: '2026-01-01T00:00:00.000Z',
-          byhour: [0],
-          byminute: [0],
-        },
-      };
+    describe('first run, when there is no start date', () => {
+      it('returns the first occurrence after now', () => {
+        const schedule: RuleSchedule = {
+          rrule: {
+            freq: Frequency.DAILY,
+            interval: 1,
+            tzid: 'UTC',
+            dtstart: '2026-01-01T00:00:00.000Z',
+            byhour: [9],
+            byminute: [30],
+          },
+        };
 
-      expect(getNextRuleRun({ startDate, schedule })).toBe('2026-01-02T00:00:00.000Z');
+        jest.useFakeTimers().setSystemTime(startDate);
+        expect(getNextRuleRun({ schedule })).toBe('2026-01-01T09:30:00.000Z');
+      });
+
+      it('pins the occurrence to the start of the minute when there is no dtstart', () => {
+        const schedule: RuleSchedule = {
+          rrule: { freq: Frequency.HOURLY, interval: 1, tzid: 'UTC', byminute: [15] },
+        };
+
+        jest.useFakeTimers().setSystemTime(new Date('2026-01-01T00:00:30.500Z'));
+        // Seconds come from bysecond: [0], milliseconds are inherited from now, matching how
+        // Task Manager computes the first run for an rrule task.
+        expect(getNextRuleRun({ schedule })).toBe('2026-01-01T00:15:00.500Z');
+      });
+
+      it('returns now when the rrule has no fixed time, like Task Manager', () => {
+        const schedule: RuleSchedule = {
+          rrule: { freq: Frequency.HOURLY, interval: 6, tzid: 'UTC' },
+        };
+
+        jest.useFakeTimers().setSystemTime(startDate);
+        expect(getNextRuleRun({ schedule })).toBe(startDate.toISOString());
+      });
+    });
+
+    describe('after a run, when there is a start date', () => {
+      // The rule runs at startDate and finishes a few seconds later
+      const endOfRun = new Date(startDate.getTime() + 5000);
+
+      it('returns the next fixed time occurrence', () => {
+        const schedule: RuleSchedule = {
+          rrule: {
+            freq: Frequency.DAILY,
+            interval: 1,
+            tzid: 'UTC',
+            dtstart: '2026-01-01T00:00:00.000Z',
+            byhour: [9],
+            byminute: [30],
+          },
+        };
+
+        jest.useFakeTimers().setSystemTime(endOfRun);
+        expect(getNextRuleRun({ startDate, schedule })).toBe('2026-01-01T09:30:00.000Z');
+      });
+
+      it('counts from the previous run rather than the stored dtstart, like Task Manager', () => {
+        const schedule: RuleSchedule = {
+          rrule: {
+            freq: Frequency.HOURLY,
+            interval: 6,
+            tzid: 'UTC',
+            dtstart: '2026-01-01T01:00:00.000Z',
+          },
+        };
+
+        jest.useFakeTimers().setSystemTime(endOfRun);
+        expect(getNextRuleRun({ startDate, schedule })).toBe('2026-01-01T06:00:00.000Z');
+      });
+
+      it('skips the occurrence that just ran', () => {
+        const schedule: RuleSchedule = {
+          rrule: {
+            freq: Frequency.DAILY,
+            interval: 1,
+            tzid: 'UTC',
+            dtstart: '2026-01-01T00:00:00.000Z',
+            byhour: [0],
+            byminute: [0],
+          },
+        };
+
+        jest.useFakeTimers().setSystemTime(endOfRun);
+        expect(getNextRuleRun({ startDate, schedule })).toBe('2026-01-02T00:00:00.000Z');
+      });
     });
   });
 

@@ -224,13 +224,15 @@ export const ruleModelVersions: SavedObjectsModelVersionMap = {
       create: rawRuleSchemaV17,
     },
   },
-  // Adds schedule.rrule. The alert mappings are dynamic: false, which ES inherits into
-  // schedule, so the rrule fields are stored in _source without a mappings change.
+  // Lets Kibana read rules with schedule.rrule. The alert mappings are dynamic: false, which ES
+  // inherits into schedule, so the rrule fields are stored in _source without a mappings change.
+  // create still accepts interval schedules only: rrule rules can be created (or imported)
+  // only once the schedule limit counts them, in a later model version.
   '18': {
     changes: [],
     schemas: {
       forwardCompatibility: rawRuleSchemaV18.extends({}, { unknowns: 'ignore' }),
-      create: rawRuleSchemaV18,
+      create: rawRuleSchemaV17,
     },
   },
 };
