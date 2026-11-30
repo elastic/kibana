@@ -6,12 +6,8 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import {
-  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
-  agentPolicyRouteService,
-  type GetAgentPoliciesResponse,
-} from '@kbn/fleet-plugin/common';
-import { PUBLIC_API_HEADERS, type ApiServicesFixture } from '@kbn/scout-security';
+import { agentPolicyRouteService } from '@kbn/fleet-plugin/common';
+import { PUBLIC_API_HEADERS } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { setupFleetForEndpoint } from '../../../../../common/endpoint/data_loaders/setup_fleet_for_endpoint';
 import {
@@ -19,23 +15,15 @@ import {
   indexFleetEndpointPolicy,
   type IndexedFleetEndpointPolicyResponse,
 } from '../../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
-import { getEndpointPackageInfo } from '../../../../../common/endpoint/utils/package';
-import { apiTest, tags } from '../fixtures';
+import {
+  apiTest,
+  deleteAgentPoliciesNamed,
+  getInstalledEndpointPackageVersion,
+  tags,
+} from '../fixtures';
 
 // Setup can install the Endpoint package on a cold project.
 const SUITE_TIMEOUT_MS = 5 * 60 * 1000;
-
-const deleteAgentPoliciesNamed = async (
-  apiServices: ApiServicesFixture,
-  name: string
-): Promise<void> => {
-  const { data } = await apiServices.fleet.agent_policies.get({
-    kuery: `${LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE}.name:"${name}"`,
-  });
-  for (const { id } of (data as GetAgentPoliciesResponse).items) {
-    await apiServices.fleet.agent_policies.delete(id);
-  }
-};
 
 apiTest.describe(
   'Agent Tamper Protection on agent policies on Security Complete',
@@ -58,11 +46,14 @@ apiTest.describe(
       headers = { ...PUBLIC_API_HEADERS, 'kbn-xsrf': 'scout', ...apiKeyHeader };
 
       // Setup upgrades Elastic Defend to a prerelease that teardown does not remove, so reuse an installed version.
-      const { status } = await getEndpointPackageInfo(kbnClient);
-      if (status !== 'installed') {
+      let version = await getInstalledEndpointPackageVersion(kbnClient);
+      if (!version) {
         await setupFleetForEndpoint(kbnClient, log);
+        version = await getInstalledEndpointPackageVersion(kbnClient);
       }
-      const { version } = await getEndpointPackageInfo(kbnClient);
+      if (!version) {
+        throw new Error('The Elastic Defend package is not installed after the Fleet setup');
+      }
       // Fleet keeps tamper protection only on agent policies that include Elastic Defend.
       indexedPolicy = await indexFleetEndpointPolicy(
         kbnClient,
@@ -80,13 +71,18 @@ apiTest.describe(
       }
     });
 
-    apiTest.afterAll(async ({ apiServices, kbnClient }) => {
-      if (indexedPolicy) {
-        await deleteIndexedFleetEndpointPolicies(kbnClient, indexedPolicy);
-        return;
+    // Cleanup failures are logged, not thrown, so they do not fail the suite.
+    apiTest.afterAll(async ({ apiServices, kbnClient, log }) => {
+      try {
+        if (indexedPolicy) {
+          await deleteIndexedFleetEndpointPolicies(kbnClient, indexedPolicy);
+          return;
+        }
+        // The loader creates the agent policy before the package policy, so a failed setup can leave it.
+        await deleteAgentPoliciesNamed(apiServices, setupPolicyName);
+      } catch (error) {
+        log.error(`Failed to clean up agent policy "${setupPolicyName}": ${error}`);
       }
-      // The loader creates the agent policy before the package policy, so a failed setup can leave it.
-      await deleteAgentPoliciesNamed(apiServices, setupPolicyName);
     });
 
     apiTest(
