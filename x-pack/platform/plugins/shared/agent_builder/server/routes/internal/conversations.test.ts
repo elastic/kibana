@@ -548,7 +548,7 @@ describe('registerInternalConversationRoutes - _thread', () => {
   let routeHandler: (ctx: any, req: any, res: any) => Promise<any>;
   let createThread: jest.Mock;
   let getThread: jest.Mock;
-  let maybeExecuteAgent: jest.Mock;
+  let executeAgent: jest.Mock;
 
   const thread = { id: THREAD_ID, agent_id: 'agent-1', events: [] };
 
@@ -574,13 +574,13 @@ describe('registerInternalConversationRoutes - _thread', () => {
 
     createThread = jest.fn().mockResolvedValue({ thread, created: true });
     getThread = jest.fn().mockResolvedValue(thread);
-    maybeExecuteAgent = jest.fn().mockResolvedValue({ executionId: 'exec-1' });
+    executeAgent = jest.fn().mockResolvedValue({ executionId: 'exec-1' });
 
     const getInternalServices = jest.fn().mockReturnValue({
       conversations: {
         getScopedClient: jest.fn().mockResolvedValue({ createThread, getThread }),
       },
-      execution: { maybeExecuteAgent },
+      execution: { executeAgent },
     });
 
     const routeHandlers: Record<string, (ctx: any, req: any, res: any) => Promise<any>> = {};
@@ -628,7 +628,7 @@ describe('registerInternalConversationRoutes - _thread', () => {
       { parentId: 'parent-1', threadId: THREAD_ID, cutEventId: 'r1::user_message' },
       { source: 'http_api' }
     );
-    expect(maybeExecuteAgent).not.toHaveBeenCalled();
+    expect(executeAgent).not.toHaveBeenCalled();
     expect(response.payload).toEqual({ conversation: thread });
   });
 
@@ -639,7 +639,7 @@ describe('registerInternalConversationRoutes - _thread', () => {
       kibanaResponseFactory
     );
 
-    const [{ params, useTaskManager }] = maybeExecuteAgent.mock.calls[0];
+    const [{ params, useTaskManager }] = executeAgent.mock.calls[0];
 
     expect(params).toMatchObject({
       agentId: 'agent-1',
@@ -665,7 +665,7 @@ describe('registerInternalConversationRoutes - _thread', () => {
       kibanaResponseFactory
     );
 
-    expect(maybeExecuteAgent).not.toHaveBeenCalled();
+    expect(executeAgent).not.toHaveBeenCalled();
     expect(response.payload).toMatchObject({ execution_id: 'exec-1' });
   });
 });

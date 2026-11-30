@@ -45,7 +45,7 @@ export function registerInternalConversationRoutes({
   logger,
 }: RouteDependencies) {
   const wrapHandler = getHandlerWrapper({ logger });
-  const { maybeExecuteAgent } = getConverseHelpers({ getInternalServices });
+  const { executeAgent } = getConverseHelpers({ getInternalServices });
   const {
     connector_id: connectorIdSchema,
     inference_id: inferenceIdSchema,
@@ -443,7 +443,7 @@ export function registerInternalConversationRoutes({
           });
         }
 
-        const { executionId } = await maybeExecuteAgent({
+        const { executionId } = await executeAgent({
           payload: {
             ...runSettings,
             agent_id: thread.agent_id,
