@@ -245,7 +245,7 @@ export const registerRecallRoutes = ({
               body: { message: error.message },
             });
           }
-          logger.error(error instanceof Error ? error.stack ?? error.message : String(error));
+          logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
           throw error;
         }
       })

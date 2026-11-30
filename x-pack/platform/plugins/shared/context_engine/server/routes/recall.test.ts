@@ -94,7 +94,7 @@ describe('recall routes', () => {
         userProfile: { getCurrentProfileId: getProfileId },
         elasticsearch: { client: { asCurrentUser: esClient } },
       }),
-    } as unknown as Parameters<RequestHandler>[0]);
+    }) as unknown as Parameters<RequestHandler>[0];
 
   const validateBody = (body: unknown) => route.versionConfig.validate.request.body.validate(body);
 

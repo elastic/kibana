@@ -80,7 +80,7 @@ const hasThrottledCause = (cause: ErrorCause | undefined): boolean => {
 const isThrottledFailure = (item: MsearchResponseItem): boolean =>
   'error' in item
     ? item.status === 429 || hasThrottledCause(item.error)
-    : item._shards.failures?.some(isThrottledShardFailure) ?? false;
+    : (item._shards.failures?.some(isThrottledShardFailure) ?? false);
 
 /**
  * Probes whether the caller can read each AI Index's backing index: one `msearch` as the caller,

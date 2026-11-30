@@ -89,8 +89,8 @@ export const parseRecallInclude = (entries: readonly string[]): ParseRecallInclu
   const aiIndices: RecallAiIndexSelector = allAiIndices
     ? { kind: 'all' }
     : aiIndexIds.size > 0
-    ? { kind: 'ids', ids: [...aiIndexIds] }
-    : { kind: 'none' };
+      ? { kind: 'ids', ids: [...aiIndexIds] }
+      : { kind: 'none' };
   return { ok: true, include: { sessionEvents, sessionMemory, aiIndices } };
 };
 
