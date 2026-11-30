@@ -272,7 +272,7 @@ describe('TaskPollingLifecycle', () => {
     test('pauses polling while the ES and SavedObjects services are unavailable and resumes when they are available again', async () => {
       clock.restore();
       const elasticsearchAndSOAvailability$ = new Subject<boolean>();
-      new TaskPollingLifecycle({
+      const pollingLifecycle = new TaskPollingLifecycle({
         ...taskManagerOpts,
         config: { ...taskManagerOpts.config, poll_interval: 100 },
         elasticsearchAndSOAvailability$,
@@ -309,6 +309,7 @@ describe('TaskPollingLifecycle', () => {
         )
       ).toBe(true);
       expect(resetInFlightTasksMock).toHaveBeenCalledTimes(1);
+      pollingLifecycle.stop();
     });
 
     test('waits for the ES and SavedObjects services to be available again if they become unavailable during the startup task reconciliation', async () => {
@@ -320,7 +321,7 @@ describe('TaskPollingLifecycle', () => {
         })
       );
       const elasticsearchAndSOAvailability$ = new Subject<boolean>();
-      new TaskPollingLifecycle({
+      const pollingLifecycle = new TaskPollingLifecycle({
         ...taskManagerOpts,
         config: { ...taskManagerOpts.config, poll_interval: 100 },
         elasticsearchAndSOAvailability$,
@@ -347,6 +348,7 @@ describe('TaskPollingLifecycle', () => {
         )
       ).toBe(true);
       expect(resetInFlightTasksMock).toHaveBeenCalledTimes(1);
+      pollingLifecycle.stop();
     });
 
     test('keeps the polling schedule when the ES and SavedObjects availability flaps', async () => {

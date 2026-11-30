@@ -226,7 +226,7 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
       // check for 409 conflict errors
       if (status === 409) {
         conflicts++;
-      } else if (status === 404) {
+      } else if (status === 404 && 'type' in error && error.type === 'document_missing_exception') {
         deletedDuringClaim++;
       } else {
         logger.error(`Error updating task ${id}:${type} during claim: ${JSON.stringify(error)}`);

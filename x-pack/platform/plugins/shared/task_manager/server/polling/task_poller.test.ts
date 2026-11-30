@@ -820,6 +820,39 @@ describe('TaskPoller', () => {
       }
     });
 
+    test('ignores a claim nudge while paused without moving the regular deadline', async () => {
+      const claimNudge$ = new Subject<void>();
+      const work = jest.fn(async () => true);
+      let paused = false;
+      const poller = createTaskPoller({
+        initialPollInterval: 1000,
+        logger: loggingSystemMock.createLogger(),
+        pollInterval$: of(1000),
+        claimNudge$,
+        isPaused: () => paused,
+        getCapacity: () => 1,
+        work,
+      });
+
+      try {
+        poller.start();
+        expect(work).toHaveBeenCalledTimes(1);
+        paused = true;
+        await clock.tickAsync(500);
+        claimNudge$.next();
+        await clock.tickAsync(1);
+        paused = false;
+
+        // The first claim after resuming is one interval after the last cycle, not after the nudge.
+        await clock.tickAsync(498);
+        expect(work).toHaveBeenCalledTimes(1);
+        await clock.tickAsync(1);
+        expect(work).toHaveBeenCalledTimes(2);
+      } finally {
+        poller.stop();
+      }
+    });
+
     test('reschedules an idle regular deadline when the managed interval changes', async () => {
       const pollInterval$ = new BehaviorSubject(1000);
       const work = jest.fn(async () => true);

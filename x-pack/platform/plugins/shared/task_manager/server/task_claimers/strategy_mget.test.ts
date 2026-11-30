@@ -1899,6 +1899,73 @@ describe('TaskClaiming', () => {
       expect(result.docs.map(({ id }) => id)).toEqual(['id-1', 'id-3']);
     });
 
+    test('should count a missing task index on bulk update as an error, not as a deleted task', async () => {
+      const store = taskStoreMock.create({ taskManagerId: 'test-test' });
+      store.convertToSavedObjectIds.mockImplementation((ids) => ids.map((id) => `task:${id}`));
+
+      const fetchedTasks = [
+        mockInstance({ id: `id-1`, taskType: 'report' }),
+        mockInstance({ id: `id-2`, taskType: 'report' }),
+        mockInstance({ id: `id-3`, taskType: 'yawn' }),
+      ];
+
+      const { versionMap, docLatestVersions } = getVersionMapsFromTasks(fetchedTasks);
+      store.msearch.mockResolvedValueOnce({ docs: fetchedTasks, versionMap });
+      store.getDocVersions.mockResolvedValueOnce(docLatestVersions);
+      store.bulkPartialUpdate.mockResolvedValueOnce([
+        getPartialUpdateResult(fetchedTasks[0]),
+        asErr({
+          type: 'task',
+          id: fetchedTasks[1].id,
+          status: 404,
+          error: {
+            type: 'index_not_found_exception',
+            reason: 'no such index [.kibana_task_manager]',
+          },
+        }),
+        getPartialUpdateResult(fetchedTasks[2]),
+      ]);
+      store.bulkGet.mockResolvedValueOnce([asOk(fetchedTasks[0]), asOk(fetchedTasks[2])]);
+
+      const taskClaiming = new TaskClaiming({
+        logger: taskManagerLogger,
+        strategy: CLAIM_STRATEGY_MGET,
+        definitions: taskDefinitions,
+        taskStore: store,
+        excludedTaskTypes: [],
+        maxAttempts: 2,
+        getAvailableCapacity: () => 10,
+        taskPartitioner,
+      });
+
+      const resultOrErr = await taskClaiming.claimAvailableTasksIfCapacityIsAvailable({
+        claimOwnershipUntil: new Date(),
+      });
+
+      if (!isOk<ClaimOwnershipResult, FillPoolResult>(resultOrErr)) {
+        expect(resultOrErr).toBe(undefined);
+      }
+
+      const result = unwrap(resultOrErr) as ClaimOwnershipResult;
+
+      expect(taskManagerLogger.debug).toHaveBeenCalledWith(
+        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 1; getErrors: 0; malformed data errors: 0',
+        { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
+      );
+      expect(taskManagerLogger.error).toHaveBeenCalledWith(
+        'Error updating task id-2:task during claim: {"type":"index_not_found_exception","reason":"no such index [.kibana_task_manager]"}',
+        { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
+      );
+      expect(result.stats).toEqual({
+        tasksClaimed: 2,
+        tasksConflicted: 0,
+        tasksErrors: 1,
+        tasksUpdated: 2,
+        tasksLeftUnclaimed: 0,
+        staleTasks: 0,
+      });
+    });
+
     test('should skip tasks deleted before the bulk get without counting them as errors', async () => {
       const store = taskStoreMock.create({ taskManagerId: 'test-test' });
       store.convertToSavedObjectIds.mockImplementation((ids) => ids.map((id) => `task:${id}`));
