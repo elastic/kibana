@@ -130,13 +130,16 @@ const buildRows = (count: number): Row[] =>
 /** What a host does: fetch the start of the recording, then take the snapshot from it. */
 const loadSnapshot = (row: Row, latencyMs: number): Promise<ReplayThumbnailSnapshot | undefined> =>
   new Promise((resolve, reject) => {
-    setTimeout(() => {
-      if (row.outcome === 'fails') {
-        reject(new Error('The first page could not be loaded'));
-      } else {
-        resolve(row.outcome === 'missing' ? undefined : extractThumbnailSnapshot(row.events));
-      }
-    }, latencyMs * (0.75 + Math.random() * 0.5));
+    setTimeout(
+      () => {
+        if (row.outcome === 'fails') {
+          reject(new Error('The first page could not be loaded'));
+        } else {
+          resolve(row.outcome === 'missing' ? undefined : extractThumbnailSnapshot(row.events));
+        }
+      },
+      latencyMs * (0.75 + Math.random() * 0.5)
+    );
   });
 
 const ThumbnailCell = ({

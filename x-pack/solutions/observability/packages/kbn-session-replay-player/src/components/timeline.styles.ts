@@ -145,11 +145,12 @@ export const timelineStyles = {
       border-radius: 50%;
       background: ${euiTheme.colors.primary};
       pointer-events: auto;
-      transition: width ${euiTheme.animation.fast} ease-out,
+      transition:
+        width ${euiTheme.animation.fast} ease-out,
         height ${euiTheme.animation.fast} ease-out;
       ${hitArea(theme)}
       &:hover,
-    &[data-dragging='true'] {
+      &[data-dragging='true'] {
         width: ${euiTheme.size.base};
         height: ${euiTheme.size.base};
         background: transparent;

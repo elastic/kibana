@@ -175,8 +175,8 @@ export const layoutMarkers = (
     const icon = isCluster
       ? style && (style.clusterIcon ?? style.icon ?? lead.marker.icon)
       : group.length > 1
-      ? style && (lead.marker.icon ?? style.icon)
-      : lead.marker.icon ?? style?.icon;
+        ? style && (lead.marker.icon ?? style.icon)
+        : (lead.marker.icon ?? style?.icon);
     const sizePx = icon === undefined ? shapeSizePx(style) : iconSizePx(style);
     return {
       id: `bucket-${group[0].marker.id}`,

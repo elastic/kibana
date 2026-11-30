@@ -54,7 +54,7 @@ const record = ({
 });
 
 const response = (hits: Array<ReturnType<typeof record>>): SearchResponse =>
-  ({ hits: { hits } } as unknown as SearchResponse);
+  ({ hits: { hits } }) as unknown as SearchResponse;
 
 const tabResponse = (tabId: string | undefined): SearchResponse =>
   ({
@@ -63,7 +63,7 @@ const tabResponse = (tabId: string | undefined): SearchResponse =>
         ? [{ _index: 'x', _id: '1', fields: { 'attributes.browser.tab.id': [tabId] } }]
         : [],
     },
-  } as unknown as SearchResponse);
+  }) as unknown as SearchResponse;
 
 const meta = { type: 4, timestamp: 1_000, data: { href: 'https://shop.example.com/' } };
 const snapshot = { type: 2, timestamp: 1_001, data: { node: { id: 1 } } };

@@ -37,7 +37,7 @@ const renderTimeline = (props: Partial<React.ComponentProps<typeof Timeline>> = 
 const withWidth = () => {
   const original = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = () =>
-    ({ left: 0, top: 0, width: 600, height: 10, right: 600, bottom: 10 } as DOMRect);
+    ({ left: 0, top: 0, width: 600, height: 10, right: 600, bottom: 10 }) as DOMRect;
   return () => {
     Element.prototype.getBoundingClientRect = original;
   };
@@ -82,7 +82,7 @@ describe('Timeline', () => {
   it('seeks to a point on the track by pointer', () => {
     const { slider, onSeek } = renderTimeline();
     railOf(slider).getBoundingClientRect = () =>
-      ({ left: 100, width: 200, top: 0, height: 10, right: 300, bottom: 10 } as DOMRect);
+      ({ left: 100, width: 200, top: 0, height: 10, right: 300, bottom: 10 }) as DOMRect;
 
     fireEvent(slider, new MouseEvent('pointerdown', { bubbles: true, clientX: 200 }));
 
@@ -92,7 +92,7 @@ describe('Timeline', () => {
   it('moves the position while dragging and stops when released', () => {
     const { slider, onSeek } = renderTimeline();
     railOf(slider).getBoundingClientRect = () =>
-      ({ left: 0, width: 200, top: 0, height: 10, right: 200, bottom: 10 } as DOMRect);
+      ({ left: 0, width: 200, top: 0, height: 10, right: 200, bottom: 10 }) as DOMRect;
 
     fireEvent(slider, new MouseEvent('pointerdown', { bubbles: true, clientX: 20 }));
     fireEvent(slider, new MouseEvent('pointermove', { bubbles: true, clientX: 100 }));
@@ -106,7 +106,7 @@ describe('Timeline', () => {
   it('grabs the handle without jumping, then follows the pointer', () => {
     const { slider, onSeek } = renderTimeline();
     railOf(slider).getBoundingClientRect = () =>
-      ({ left: 0, width: 200, top: 0, height: 10, right: 200, bottom: 10 } as DOMRect);
+      ({ left: 0, width: 200, top: 0, height: 10, right: 200, bottom: 10 }) as DOMRect;
     const handle = screen.getByTestId('sessionReplayTimelineHandle');
 
     fireEvent(handle, new MouseEvent('pointerdown', { bubbles: true, clientX: 40 }));
@@ -125,7 +125,7 @@ describe('Timeline', () => {
 
   it('does not seek an empty recording', () => {
     const { slider, onSeek } = renderTimeline({ durationMs: 0, offsetMs: 0 });
-    railOf(slider).getBoundingClientRect = () => ({ left: 0, width: 200 } as DOMRect);
+    railOf(slider).getBoundingClientRect = () => ({ left: 0, width: 200 }) as DOMRect;
 
     fireEvent(slider, new MouseEvent('pointerdown', { bubbles: true, clientX: 100 }));
 

@@ -252,7 +252,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
           latest.current.getTimelineIndex()?.durationMs ?? 0,
           loading ? durationMsRef.current : 0
         );
-        const offset = clamp(Math.round(target), 0, loading ? total : loadedTo ?? 0);
+        const offset = clamp(Math.round(target), 0, loading ? total : (loadedTo ?? 0));
         const beyondLoaded = loadedTo === undefined || offset > loadedTo;
         const wasPlaying = current.playback === 'playing';
 

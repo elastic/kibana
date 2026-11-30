@@ -31,7 +31,7 @@ describe('canvas replay with hostile constructor arguments', () => {
     jest
       .spyOn(HTMLCanvasElement.prototype, 'getContext')
       .mockImplementation(
-        () => ({ drawImage: () => undefined } as unknown as CanvasRenderingContext2D)
+        () => ({ drawImage: () => undefined }) as unknown as CanvasRenderingContext2D
       );
   });
 

@@ -131,7 +131,7 @@ const firstTabId = async (
     { fields: [attributeField(BROWSER_TAB_ID)] }
   );
   const [hit] = response.hits.hits;
-  return hit?.fields ? attributeString(hit.fields, BROWSER_TAB_ID) ?? undefined : undefined;
+  return hit?.fields ? (attributeString(hit.fields, BROWSER_TAB_ID) ?? undefined) : undefined;
 };
 
 /**

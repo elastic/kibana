@@ -34,7 +34,7 @@ describe('PlayerStage', () => {
 
   it('scales and centres the recorded viewport', () => {
     Element.prototype.getBoundingClientRect = () =>
-      ({ left: 0, top: 0, width: 500, height: 250, right: 500, bottom: 250 } as DOMRect);
+      ({ left: 0, top: 0, width: 500, height: 250, right: 500, bottom: 250 }) as DOMRect;
 
     render(<PlayerStage viewport={{ width: 1000, height: 500 }} onRootChange={jest.fn()} />);
 
@@ -47,7 +47,7 @@ describe('PlayerStage', () => {
 
   it('never scales above the recorded size', () => {
     Element.prototype.getBoundingClientRect = () =>
-      ({ left: 0, top: 0, width: 1000, height: 1000, right: 1000, bottom: 1000 } as DOMRect);
+      ({ left: 0, top: 0, width: 1000, height: 1000, right: 1000, bottom: 1000 }) as DOMRect;
 
     render(<PlayerStage viewport={{ width: 400, height: 200 }} onRootChange={jest.fn()} />);
 

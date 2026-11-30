@@ -71,8 +71,10 @@ export const markersWithErrorsAt = (
   })),
 ];
 
-export interface ReplayStoryProps
-  extends Omit<ComponentProps<typeof SessionReplayPlayer>, 'recording' | 'sessionId'> {
+export interface ReplayStoryProps extends Omit<
+  ComponentProps<typeof SessionReplayPlayer>,
+  'recording' | 'sessionId'
+> {
   events: readonly ReplayEvent[];
   sessionId?: string;
   loader?: InMemoryLoaderOptions;
