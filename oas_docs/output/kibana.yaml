@@ -71970,7 +71970,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. The response holds the saved settings and the resolved settings, which a kibana.yml setting can override.<br/><br/>[Required authorization] Route required privileges: slo_write.
+        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. The response holds the saved settings and the resolved settings, which the `xpack.slo.sliRetention` setting in `kibana.yml` can override.<br/><br/>[Required authorization] Route required privileges: slo_write.
       operationId: getSloGlobalSettingsOp
       parameters: []
       requestBody:
@@ -71990,7 +71990,7 @@ paths:
             application/json:
               examples:
                 configOverrideGlobalSettingsResponse:
-                  summary: Saved global SLO settings overridden in kibana.yml
+                  summary: Saved settings overridden in kibana.yml
                   value:
                     sliRetention:
                       effective:
@@ -72091,7 +72091,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. Each settings block is replaced as a whole. When the setting is set in kibana.yml, the request still saves it, and the kibana.yml value stays effective until it is removed.<br/><br/>[Required authorization] Route required privileges: slo_write.
+        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. Each settings block is replaced as a whole. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed.<br/><br/>[Required authorization] Route required privileges: slo_write.
       operationId: updateSloGlobalSettingsOp
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -72117,7 +72117,7 @@ paths:
               properties:
                 sliRetention:
                   additionalProperties: false
-                  description: 'The SLI retention settings. Both fields are required: the whole block is replaced.'
+                  description: The SLI retention settings. The request replaces the whole block.
                   type: object
                   properties:
                     enabled:
@@ -192326,7 +192326,7 @@ components:
           minimum: 1
           type: integer
         source:
-          description: 'Where the resolved value comes from: the default, the saved settings, or the `xpack.slo.sliRetention` setting in kibana.yml'
+          description: 'Where the resolved value comes from: `default` is the built-in value, `settings` is the saved value, and `config` is the `xpack.slo.sliRetention` setting in `kibana.yml`'
           enum:
             - default
             - settings
@@ -192502,6 +192502,7 @@ components:
       properties:
         sliRetention:
           additionalProperties: true
+          description: '`enabled` and `periodDays` hold the saved values, or the defaults when nothing was saved.'
           type: object
           properties:
             effective:
