@@ -72,7 +72,7 @@ describe('makeReadDefaultIndex', () => {
     expect(scopedClient.get).toHaveBeenCalledWith('config', '9.7.0');
   });
 
-  it('drops the value, and is unreadable, when the client ignored a saved value that failed the schema', async () => {
+  it('drops the value, and is unreadable, when the client ignored a saved list that may fail the schema', async () => {
     // With validation on, a 51-entry list is ignored by core, which answers the default.
     const tooLong = Array.from({ length: 51 }, (_, i) => `logs-${i}-*`);
     const { coreStart } = setup({
@@ -83,7 +83,7 @@ describe('makeReadDefaultIndex', () => {
     await expect(read(coreStart)).resolves.toEqual({ value: undefined, readable: false });
   });
 
-  it('drops a stale cached value that a fresh read contradicts', async () => {
+  it('uses the fresh saved value when it validates and the cached one is stale', async () => {
     // Another Kibana node saved a new exclusion; this node's shared cache still holds the old list.
     const stale = ['logs-*', 'remote_a:logs-*'];
     const fresh = ['logs-*', 'remote_a:logs-*', '-remote_private:*'];
@@ -92,16 +92,48 @@ describe('makeReadDefaultIndex', () => {
       savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: fresh } }),
     });
 
-    await expect(read(coreStart)).resolves.toEqual({ value: undefined, readable: false });
+    await expect(read(coreStart)).resolves.toEqual({ value: fresh, readable: true });
   });
 
-  it('drops a stale cached list after the setting was reset to the default', async () => {
+  it('uses the registered default when the setting was reset and the cache still holds a list', async () => {
     const { coreStart } = setup({
       clientValue: SAVED,
       savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: null } }),
     });
 
+    await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: true });
+  });
+
+  it('uses the registered default when the key was removed and the cache still holds a list', async () => {
+    const { coreStart } = setup({
+      clientValue: SAVED,
+      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { other: 1 } }),
+    });
+
+    await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: true });
+  });
+
+  it.each([
+    ['a string instead of a list', 'logs-*,remote_a:logs-*'],
+    ['a list with a non-string entry', ['logs-*', 42]],
+    ['a list past the schema limit', Array.from({ length: 51 }, (_, i) => `logs-${i}-*`)],
+  ])('drops the value when the saved value is %s and differs from the cached one', async (_, bad) => {
+    const { coreStart } = setup({
+      clientValue: DEFAULT,
+      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: bad } }),
+    });
+
     await expect(read(coreStart)).resolves.toEqual({ value: undefined, readable: false });
+  });
+
+  it('accepts a saved list of exactly the schema limit that differs from the cached one', async () => {
+    const atLimit = Array.from({ length: 50 }, (_, i) => `logs-${i}-*`);
+    const { coreStart } = setup({
+      clientValue: DEFAULT,
+      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: atLimit } }),
+    });
+
+    await expect(read(coreStart)).resolves.toEqual({ value: atLimit, readable: true });
   });
 
   it('keeps the remote patterns core read from the previous version while the new object is still missing', async () => {

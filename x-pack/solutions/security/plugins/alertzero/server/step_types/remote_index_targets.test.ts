@@ -77,7 +77,7 @@ describe('resolveRemoteIndexTargets', () => {
   });
 
   it('searches the local patterns only, and says so, when the value could not be verified', async () => {
-    // The helper drops a cached value that a fresh read contradicts, so no stale remote is searched.
+    // The helper drops a value it cannot validate against a fresh read, so no stale remote is searched.
     const { readDefaultIndex } = settingsWith(undefined, false);
 
     await expect(

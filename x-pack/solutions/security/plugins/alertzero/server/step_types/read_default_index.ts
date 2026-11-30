@@ -10,19 +10,31 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { SECURITY_SOLUTION_DEFAULT_INDEX_ID } from '@kbn/management-settings-ids';
 import { stripVersionQualifier } from '@kbn/std';
 
+/**
+ * The most entries the registered schema accepts when UI settings validation is on. A saved list
+ * past it may have been ignored by core, which cannot be told apart from a stale cache here.
+ */
+const MAX_VALIDATED_ENTRIES = 50;
+
+/** Whether `value` passes what the registered schema accepts, whichever way validation is set. */
+const isValidDefaultIndex = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= MAX_VALIDATED_ENTRIES &&
+  value.every((entry) => typeof entry === 'string');
+
 export interface DefaultIndexRead {
   /**
-   * The setting's value for the space, as core's settings client reports it. `undefined` when a
-   * fresh read of the saved settings contradicts it, so the value cannot be trusted at all: core
-   * answers from a cache shared by requests, which another Kibana node's save can leave stale, and
-   * ignores a saved value that fails the setting's schema. Searching those patterns could read
-   * clusters the space has since excluded.
+   * The setting's value for the space. Core's settings client reports it from a cache shared by
+   * requests, which another Kibana node's save can leave stale, so when a fresh read of the saved
+   * settings disagrees the fresh value is used if it validates, and the registered default for a
+   * reset. `undefined` when the fresh value cannot be validated, so no stale or ignored list is
+   * searched: it could read clusters the space has since excluded.
    */
   value: unknown;
   /**
    * False when `value` may not be what the space saved: the saved settings could not be read, or
-   * the value could not be verified. Remote clusters the space names may then be missing from the
-   * search, which is not the same as a data view that names none.
+   * the saved value could not be validated. Remote clusters the space names may then be missing
+   * from the search, which is not the same as a data view that names none.
    */
   readable: boolean;
 }
@@ -43,8 +55,10 @@ export interface DefaultIndexRead {
  *   contradicts it.
  * - A saved value that differs from the one the client reported, or no saved value while the client
  *   reported something other than the registered default, means the client did not use the saved
- *   value: it was stale, it failed the schema, or its read failed. The client's value is then
- *   dropped, so the search stays local, and the read is reported unreadable.
+ *   value: it was stale, it failed the schema, or its read failed. A reset or absent saved value
+ *   is the registered default, and a saved list that passes the schema's checks is used as read.
+ *   A saved value that does not pass them might be what the client ignored, so the client's value
+ *   is dropped, the search stays local, and the read is reported unreadable.
  * - A missing settings object is the defaults, or the previous version's settings that the client
  *   read but could not write into a new object, which a read-only identity cannot create. The
  *   client's value is kept as a complete read.
@@ -72,13 +86,15 @@ export const makeReadDefaultIndex =
       );
       const saved = attributes?.[SECURITY_SOLUTION_DEFAULT_INDEX_ID];
       // A reset setting is stored as `null`, and an unset one is absent: both are the default.
-      const expected =
-        saved === undefined || saved === null
-          ? uiSettings.getRegistered()[SECURITY_SOLUTION_DEFAULT_INDEX_ID]?.value
-          : saved;
-      return JSON.stringify(expected) === JSON.stringify(value)
-        ? { value, readable: true }
-        : { value: undefined, readable: false };
+      const isReset = saved === undefined || saved === null;
+      const expected = isReset
+        ? uiSettings.getRegistered()[SECURITY_SOLUTION_DEFAULT_INDEX_ID]?.value
+        : saved;
+      if (JSON.stringify(expected) === JSON.stringify(value)) return { value, readable: true };
+      // The client's value is stale, or it ignored the saved one. The saved value is the current
+      // one, so it is used when it validates, and so is the default for a reset.
+      if (isReset || isValidDefaultIndex(saved)) return { value: expected, readable: true };
+      return { value: undefined, readable: false };
     } catch (error) {
       return { value, readable: SavedObjectsErrorHelpers.isNotFoundError(error) };
     }
