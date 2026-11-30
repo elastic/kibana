@@ -51,6 +51,7 @@ function createSpaceRunLock() {
 function createRunner({
   strategies = [createTestStrategy()],
   unavailableReason,
+  availability = { getUnavailableReason: async () => unavailableReason },
   state = createStateClient(),
   signals = new InMemorySignalStore(),
   lock = createSpaceRunLock().lock,
@@ -58,6 +59,7 @@ function createRunner({
 }: {
   strategies?: DetectionStrategy[];
   unavailableReason?: AvailabilityUnavailableReason;
+  availability?: ConstructorParameters<typeof EngineRunner>[1];
   state?: DetectionStateClient;
   signals?: InMemorySignalStore;
   lock?: Pick<SpaceRunLock, 'run'>;
@@ -66,7 +68,7 @@ function createRunner({
   const summaries: RunSummary[] = [];
   const runner = new EngineRunner(
     { spaceId: SPACE_ID, runId: 'run-1', scheduledMinute: NOW },
-    { getUnavailableReason: async () => unavailableReason },
+    availability,
     new StrategyCatalog(strategies),
     state,
     lock,
@@ -295,6 +297,22 @@ describe('EngineRunner', () => {
 
     expect(summaries).toEqual([
       expect.objectContaining({ status: 'failed', error: 'state unreadable', strategies: [] }),
+    ]);
+  });
+
+  it('writes a failed summary when the availability check throws', async () => {
+    const { runner, summaries } = createRunner({
+      availability: {
+        getUnavailableReason: async () => {
+          throw new Error('license unreadable');
+        },
+      },
+    });
+
+    await expect(runner.run({ now: NOW })).rejects.toThrow('license unreadable');
+
+    expect(summaries).toEqual([
+      expect.objectContaining({ status: 'failed', error: 'license unreadable', strategies: [] }),
     ]);
   });
 
