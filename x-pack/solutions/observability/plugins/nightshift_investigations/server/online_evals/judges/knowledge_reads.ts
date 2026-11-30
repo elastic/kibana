@@ -15,6 +15,7 @@ import {
 } from '../../investigation_round/round_loader';
 import { extractWorkspaceReads } from '../../investigation_round/workspace_reads';
 import { slugFromMemoryId } from '../../memory/page_store';
+import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
 
 export type KnowledgeKind = 'wiki' | 'memory' | 'decision_tree';
 
@@ -154,9 +155,10 @@ const missingIds = (
  * missing. Either way an item whose file the output reports missing does not count.
  */
 const idsOpenedBy = (step: ToolStep): Record<KnowledgeKind, string[]> => {
-  const { wikiIds, memoryIds, decisionTreeIds } = extractWorkspaceReads([
-    isBashFailureWithOutput(step) ? { ...step, isError: false } : step,
-  ]);
+  const { wikiIds, memoryIds, decisionTreeIds } = extractWorkspaceReads(
+    [isBashFailureWithOutput(step) ? { ...step, isError: false } : step],
+    { treeReadsOnly: true }
+  );
   const opened = [
     ...wikiIds.map((id) => ({ kind: 'wiki' as const, id })),
     ...memoryIds.map((id) => ({ kind: 'memory' as const, id })),
@@ -167,9 +169,53 @@ const idsOpenedBy = (step: ToolStep): Record<KnowledgeKind, string[]> => {
   return {
     wiki: present(wikiIds),
     memory: present(memoryIds),
-    decision_tree: present(decisionTreeIds),
+    // A tree whose call returned nothing was named, not read (for example a bare `cd` or `test -f`).
+    decision_tree: step.resultText ? present(decisionTreeIds) : [],
   };
 };
+
+const SEARCH_VERB_RE = /\b(?:grep|egrep|fgrep|rg|ag|ack)\b/;
+const SEARCH_HIT_RE = /^(\/workspace\/(?:wiki|memories|decision-trees)\/[^\s:]+\.md):(.*)$/;
+const COUNT_ONLY_RE = /^\d+$/;
+
+/**
+ * What a recursive search printed from each item: `grep -Rn x /workspace/memories` names no file
+ * in its command, but every hit it prints starts with the path of the file it came from.
+ */
+const searchExcerpts = (step: ToolStep): Map<string, string> => {
+  const excerpts = new Map<string, string[]>();
+  const { command } = step.params;
+  if (
+    !step.toolId.endsWith('bash') ||
+    typeof command !== 'string' ||
+    !SEARCH_VERB_RE.test(command)
+  ) {
+    return new Map();
+  }
+  for (const line of (printedOutput(step) || step.resultText || '').split('\n')) {
+    const [, path, text] = SEARCH_HIT_RE.exec(line.trim()) ?? [];
+    if (path && text && !COUNT_ONLY_RE.test(text)) {
+      excerpts.set(path, [...(excerpts.get(path) ?? []), line.trim()]);
+    }
+  }
+  return new Map([...excerpts].map(([path, lines]) => [path, lines.join('\n')]));
+};
+
+/** The items a search printed lines from, with those lines as their content. */
+const searchedItems = (
+  step: ToolStep
+): Array<{ kind: KnowledgeKind; id: string; content: string }> =>
+  [...searchExcerpts(step)].flatMap(([path, content]) => {
+    const { wikiIds, memoryIds, decisionTreeIds } = extractWorkspaceReads(
+      [{ ...step, toolId: SANDBOX_VIEW_FILE_TOOL_ID, params: { file_path: path }, isError: false }],
+      { treeReadsOnly: true }
+    );
+    return [
+      ...wikiIds.map((id) => ({ kind: 'wiki' as const, id, content })),
+      ...memoryIds.map((id) => ({ kind: 'memory' as const, id, content })),
+      ...decisionTreeIds.map((id) => ({ kind: 'decision_tree' as const, id, content })),
+    ];
+  });
 
 /**
  * The distinct Wiki pages, Semantic Memories and Decision Trees the investigator opened, with the
@@ -188,16 +234,21 @@ export const collectKnowledgeReads = (round: EvidenceRound): KnowledgeReads => {
       continue;
     }
     const opened = idsOpenedBy(step);
+    const wholeReads = new Set(KINDS.flatMap((kind) => opened[kind]));
+    const excerpts = new Map<string, string>();
+    for (const { kind, id, content } of searchedItems(step)) {
+      excerpts.set(id, content);
+      if (!opened[kind].includes(id)) {
+        opened[kind].push(id);
+      }
+    }
     for (const kind of KINDS) {
       for (const id of opened[kind]) {
+        // A file the command named gets everything it printed; one only a search hit gets its hits.
+        const text = wholeReads.has(id) ? step.resultText : excerpts.get(id);
         const existing = reads[kind].get(id);
-        if (!existing || (!existing.content && step.resultText)) {
-          reads[kind].set(id, {
-            id,
-            slug: slugFromId(kind, id),
-            content: step.resultText ?? '',
-            stepIndex,
-          });
+        if (!existing || (!existing.content && text)) {
+          reads[kind].set(id, { id, slug: slugFromId(kind, id), content: text ?? '', stepIndex });
         }
       }
     }

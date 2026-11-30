@@ -385,6 +385,89 @@ describe('knowledge use judges', () => {
     expect(result.notApplicable).toBeDefined();
   });
 
+  describe('opened by a command', () => {
+    const bash = (command: string, stdout: string) => ({
+      tool_id: 'nightshift_sandbox_bash',
+      arguments: { command },
+      result: [{ type: 'other', data: { stdout } }],
+    });
+    const run = (steps: EvidenceRound['steps']) =>
+      memoryInfluenceJudge.evaluate({
+        round: round('answer', steps),
+        inferenceClient: { chatComplete: jest.fn() } as unknown as BoundInferenceClient,
+        log,
+      });
+    const runTree = (steps: EvidenceRound['steps']) =>
+      decisionTreeInfluenceJudge.evaluate({
+        round: round('answer', steps),
+        inferenceClient: { chatComplete: jest.fn() } as unknown as BoundInferenceClient,
+        log,
+      });
+
+    it('counts a memory whose lines a recursive search printed, and passes only those lines', async () => {
+      const chatComplete = jest.fn().mockResolvedValue({
+        toolCalls: [
+          {
+            function: {
+              arguments: {
+                items_steered: [],
+                influence: 1,
+                influence_reasoning: 'It only said where to look.',
+                missed_influence: 0,
+                missed_influence_reasoning: 'Nothing went unused.',
+              },
+            },
+          },
+        ],
+      });
+      await memoryInfluenceJudge.evaluate({
+        round: round('The gateway-5xx-rate is its usual baseline.', [
+          bash(
+            'grep -Rn baseline /workspace/memories',
+            '/workspace/memories/gateway-5xx-baseline.md:3:Treat gateway-5xx-rate as a baseline.\n/workspace/memories/other.md:7:7'
+          ),
+        ]),
+        inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      const closing = chatComplete.mock.calls[0][0].messages.at(-1).content;
+      expect(closing).toContain('memory_gateway-5xx-baseline');
+      expect(closing).not.toContain('memory_other');
+    });
+
+    it('does not count a search that only listed file names or counted hits', async () => {
+      const result = await run([
+        bash('grep -Rl baseline /workspace/memories', '/workspace/memories/gateway.md'),
+        bash('grep -Rc baseline /workspace/memories', '/workspace/memories/gateway.md:4'),
+      ]);
+
+      expect(result.notApplicable).toBeDefined();
+    });
+
+    it('does not count a decision tree that was only listed', async () => {
+      const result = await runTree([
+        bash(
+          'ls -l /workspace/decision-trees/decision_tree_slo-burn-rate.md',
+          '-rw-r--r-- 1 u g 100 Jan 1 decision_tree_slo-burn-rate.md'
+        ),
+      ]);
+
+      expect(result.notApplicable).toBeDefined();
+    });
+
+    it('counts a decision tree that was printed with cat', async () => {
+      const result = await runTree([
+        bash(
+          'cat /workspace/decision-trees/decision_tree_slo-burn-rate.md',
+          'flowchart TD: check slo_burn_rate first'
+        ),
+      ]);
+
+      expect(result.notApplicable).toBeUndefined();
+    });
+  });
+
   describe.each([
     {
       judge: memoryInfluenceJudge,
