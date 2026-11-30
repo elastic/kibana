@@ -9,7 +9,11 @@ import { filter, firstValueFrom, take, timeout } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
 import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
-import { getLatestVersion, type VersionedAttachment } from '@kbn/agent-builder-common/attachments';
+import {
+  getLatestVersion,
+  isAttachmentActive,
+  type VersionedAttachment,
+} from '@kbn/agent-builder-common/attachments';
 import type { ActiveConversation, AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { AnalyticsServiceStart, NotificationsStart } from '@kbn/core/public';
 import {
@@ -312,24 +316,41 @@ export const createDashboardAddToChatAction = (
       // an unlinked dashboard, e.g. a managed one, points at a copy it already sent that still matches
       // it, because the chat skips a dashboard input whose content it already stores; a copy the
       // dashboard has since diverged from, e.g. by its filters, is staged again so the agent reads
-      // the current one. A copy without an origin that no dashboard staged, e.g. since a page reload
-      // cleared the staging record, is a candidate too
+      // the current one. Without such a copy, e.g. since a page reload cleared the staging record,
+      // it points at the only matching copy without an origin that no dashboard staged
       const findSentAttachment = async (
         conversationDashboards: ConversationDashboardAttachment[]
       ): Promise<ConversationDashboardAttachment | undefined> => {
+        const isShown = (attachment: ConversationDashboardAttachment): Promise<boolean> => {
+          const data = getLatestVersion(attachment)?.data;
+          return data
+            ? isAttachmentShownInDashboard({ areEqual, dashboardState, data })
+            : Promise.resolve(false);
+        };
         const candidates = conversationDashboards.filter(
-          (attachment) =>
-            (stagedDashboards.isStagedFromSameDashboard(attachment.id, dashboardApi) ||
-              (!attachment.origin &&
-                !stagedDashboards.isStagedFromOtherDashboard(attachment.id, dashboardApi))) &&
-            hasPanel(attachment, embeddable.uuid)
+          (attachment) => isAttachmentActive(attachment) && hasPanel(attachment, embeddable.uuid)
         );
-        for (const candidate of candidates.toReversed()) {
-          const data = getLatestVersion(candidate)?.data;
-          if (data && (await isAttachmentShownInDashboard({ areEqual, dashboardState, data }))) {
+        const tracked = candidates.filter(({ id }) =>
+          stagedDashboards.isStagedFromSameDashboard(id, dashboardApi)
+        );
+        for (const candidate of tracked.toReversed()) {
+          if (await isShown(candidate)) {
             return candidate;
           }
         }
+        const untracked = candidates.filter(
+          ({ id, origin }) =>
+            !origin &&
+            !stagedDashboards.isStagedFromSameDashboard(id, dashboardApi) &&
+            !stagedDashboards.isStagedFromOtherDashboard(id, dashboardApi)
+        );
+        const shownUntracked: ConversationDashboardAttachment[] = [];
+        for (const candidate of untracked) {
+          if (await isShown(candidate)) {
+            shownUntracked.push(candidate);
+          }
+        }
+        return shownUntracked.length === 1 ? shownUntracked[0] : undefined;
       };
       const resolveConversation = async () => {
         const conversation = await getActiveConversation();
