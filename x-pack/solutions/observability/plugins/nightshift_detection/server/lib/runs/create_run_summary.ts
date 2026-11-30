@@ -37,10 +37,7 @@ const getRunStatus = ({
   return 'partial';
 };
 
-/**
- * The summary of one tick. `result` is absent when the run threw before it finished, and `error`
- * then says why.
- */
+/** The summary of one tick; without a `result`, the run threw before it finished and `error` says why. */
 export const createRunSummary = ({
   runId,
   spaceId,
