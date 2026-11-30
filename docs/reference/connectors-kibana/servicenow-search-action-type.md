@@ -84,7 +84,7 @@ The connector automatically configures the correct {{sn}} OAuth endpoints for yo
 
 You can create connectors in **{{stack-manage-app}} → {{connectors-ui}}**.
 
-Choose an authentication type when you create the connector: **OAuth Client Credentials** or **OAuth 2.0 Authorization Code**.
+Select an authentication type when you create the connector: **OAuth Client Credentials** or **OAuth 2.0 Authorization Code**.
 
 {applies_to}`stack: preview 9.5+` {applies_to}`serverless: preview` The picker lists **OAuth 2.0 Authorization Code** first and marks it **Recommended**.
 

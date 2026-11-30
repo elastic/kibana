@@ -34,7 +34,7 @@ Authentication
 :::{applies-item} stack: preview 9.5
 
 Authentication
-:   Choose one of the following. The picker lists **OAuth 2.0 Authorization Code** first. It does not show a **Recommended** badge.
+:   Select one of the following. The picker lists **OAuth 2.0 Authorization Code** first. It does not show a **Recommended** badge.
 
     - **OAuth 2.0 Authorization Code**. Uses a GitHub OAuth App. {{kib}} fills the authorization URL, token URL, and scope (`repo`). Enter **Client ID** and **Client secret**. Refer to [OAuth credentials](#github-oauth-credentials).
     - **Personal Access Token (PAT)**. A GitHub personal access token. Refer to [Get API credentials](#github-api-credentials). Enter it in **Token**.
@@ -43,7 +43,7 @@ Authentication
 :::{applies-item} serverless: preview
 
 Authentication
-:   Choose one of the following. The picker lists **OAuth 2.0 Authorization Code** first.
+:   Select one of the following. The picker lists **OAuth 2.0 Authorization Code** first.
 
     - **OAuth 2.0 Authorization Code**. Uses a GitHub OAuth App. {{kib}} fills the authorization URL, token URL, and scope (`repo`). Enter **Client ID** and **Client secret**.
     - **Personal Access Token (PAT)**. A GitHub personal access token. Enter it in **Token**.
@@ -295,22 +295,23 @@ To use the GitHub connector with a personal access token:
      - **Write actions** (createIssue, addIssueComment, updateIssue, createPullRequest, updatePullRequest, mergePullRequest, addLabels, addAssignee, requestReviewers, createBranch, createOrUpdateFile, triggerWorkflow): grant **read and write** access to **Contents**, **Issues**, and **Pull requests**. For `triggerWorkflow`, also grant **read and write** access to **Actions**.
      - **Metadata** read access is always required.
 5. Select **Generate token**.
-6. Copy the token and store it securely. In {{kib}}, enter it in the **Token** field.
+6. Copy the token and store it securely.
+7. In {{kib}}, select the authentication type, then enter the token in the **Token** field.
 
    ::::{applies-switch}
    :::{applies-item} stack: preview =9.4
 
-   Select **Bearer token** before you enter the token.
+   Select **Bearer token**.
 
    :::
    :::{applies-item} stack: preview 9.5
 
-   Select **Personal Access Token (PAT)** before you enter the token.
+   Select **Personal Access Token (PAT)**.
 
    :::
    :::{applies-item} serverless: preview
 
-   Select **Personal Access Token (PAT)** before you enter the token.
+   Select **Personal Access Token (PAT)**.
 
    :::
    ::::

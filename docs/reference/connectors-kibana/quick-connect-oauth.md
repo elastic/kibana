@@ -15,11 +15,11 @@ With other OAuth-based authentication types, you register an app with the servic
 
 ## Requirements on self-managed {{kib}} [quick-connect-oauth-requirements]
 
-Quick Connect OAuth 2.0 appears in the picker only when `xpack.actions.auth.ears.enabled` is `true`. This setting defaults to `false` in 9.5 and to `true` in 9.6 and later.
+The `xpack.actions.auth.*` settings configure the Elastic-managed OAuth service that Quick Connect OAuth 2.0 uses. Quick Connect OAuth 2.0 appears in the picker only when `xpack.actions.auth.ears.enabled` is `true`. This setting defaults to `false` in 9.5 and to `true` in 9.6 and later.
 
 Set `xpack.actions.auth.ears.url` to the `https` URL of the Elastic-managed OAuth service. {applies_to}`stack: preview 9.6+` In 9.6 and later, Quick Connect is not offered without this URL. {applies_to}`stack: preview =9.5` In 9.5, the option is listed without the URL, but authorization fails.
 
-{applies_to}`stack: preview =9.5` In 9.5, Quick Connect for Gmail, Google Calendar, and Google Drive is experimental. It also requires `xpack.actions.auth.ears.enableExperimental` set to `true`.
+{applies_to}`stack: experimental =9.5` In 9.5, Quick Connect for Gmail, Google Calendar, and Google Drive is experimental. It also requires `xpack.actions.auth.ears.enableExperimental` set to `true`.
 
 ## Supported connectors [quick-connect-oauth-supported-connectors]
 
@@ -31,7 +31,7 @@ The following connectors support Quick Connect OAuth 2.0:
 | [Google Calendar](/reference/connectors-kibana/google-calendar-action-type.md) | Read-only access to calendars and events. |
 | [Google Drive](/reference/connectors-kibana/google-drive-action-type.md) | Read-only access to files and file metadata. |
 | [Slack (v2)](/reference/connectors-kibana/slack-v2-action-type.md) | Search and read messages, channels, users, and files, and send messages. |
-| [Microsoft Teams](/reference/connectors-kibana/microsoft-teams-action-type.md) | Read teams, channels, chats, and messages, and send messages. |
+| [Microsoft Teams](/reference/connectors-kibana/microsoft-teams-action-type.md) | Read teams, channels, chats, and messages. {applies_to}`stack: preview 9.6+` {applies_to}`serverless: preview` Send messages. |
 | [SharePoint Online](/reference/connectors-kibana/sharepoint-online-action-type.md) | Read-only access to sites and files. |
 
 ## Set up a connector with Quick Connect OAuth 2.0 [quick-connect-oauth-setup]

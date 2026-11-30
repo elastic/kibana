@@ -202,10 +202,10 @@ When you create a connector, the picker lists **Quick Connect OAuth 2.0** first 
 #### Quick Connect OAuth 2.0 (recommended)
 ```{applies_to}
 serverless: preview
-stack: preview 9.6
+stack: preview 9.5+
 ```
 
-Elastic's managed OAuth flow for Microsoft Teams. No app setup is required. Select this option and authorize access to your Microsoft Teams workspace through Elastic. Provides delegated access (the connector acts as the authenticated user) with the same permissions as the OAuth 2.0 Authorization Code method. Your Microsoft 365 administrator might need to grant consent for the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+Elastic's managed OAuth flow for Microsoft Teams. No app setup is required. On self-managed 9.5, it's offered only when `xpack.actions.auth.ears.enabled` is `true`. Select this option and authorize access to your Microsoft Teams workspace through Elastic. Provides delegated access (the connector acts as the authenticated user) with the same permissions as the OAuth 2.0 Authorization Code method. Your Microsoft 365 administrator might need to grant consent for the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 #### Bearer token (delegated auth)
 

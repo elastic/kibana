@@ -23,7 +23,7 @@ Google Drive connectors support the following authentication types. Select the a
 edit the connector.
 
 Quick Connect OAuth 2.0 (recommended) {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6`
-:   Elastic's managed OAuth flow for Google Drive. The picker shows a **Recommended** badge on this option. Grants read-only access (`drive.readonly` and `drive.metadata.readonly`). No app setup is required. Select this option and authorize access through Elastic. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+:   Elastic's managed OAuth flow for Google Drive. The picker shows a **Recommended** badge on this option. Grants read-only access (`drive.readonly` and `drive.metadata.readonly`). No app setup is required. Select this option and authorize access through Elastic. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md). On self-managed 9.5, it's experimental and also needs `xpack.actions.auth.ears.enableExperimental`. Refer to [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
 
 OAuth 2.0 Authorization Code
 :   Uses a **Web application** OAuth client in Google Cloud. In {{kib}} you provide:

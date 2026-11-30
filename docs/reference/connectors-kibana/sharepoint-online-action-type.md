@@ -19,7 +19,7 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 ### Connector configuration [sharepoint-online-connector-configuration]
 
-Choose an authentication type when you create the connector. When it's available, the picker lists **Quick Connect OAuth 2.0** first and marks it **Recommended**.
+Select an authentication type when you create the connector. When it's available, the picker lists **Quick Connect OAuth 2.0** first and marks it **Recommended**.
 
 | Authentication type | Acts as | Credentials |
 | --- | --- | --- |

@@ -149,7 +149,7 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ## Get API credentials [snowflake-api-credentials]
 
-Choose one of these authentication types when you create the connector. The picker lists **OAuth 2.0 Authorization Code** first.
+Select one of these authentication types when you create the connector. The picker lists **OAuth 2.0 Authorization Code** first.
 
 OAuth 2.0 Authorization Code
 :   Each user authorizes the connector with their own Snowflake account.
@@ -192,7 +192,7 @@ Use this method for quick setup or automated access. Snowflake PATs are tied to 
 
 1. In your Snowflake account, ensure programmatic access tokens are enabled for your user.
 2. Generate a PAT through the Snowflake web UI (**User Menu → Preferences → Programmatic Access Tokens**) or through SQL.
-3. In {{kib}}, create a Snowflake connector and select **Programmatic access token (PAT)** as the authentication method. Paste the PAT into the **Snowflake access token** field.
+3. In {{kib}}, create a Snowflake connector and select **Programmatic access token (PAT)** as the authentication method. Enter the PAT in the **Snowflake access token** field.
 
 ::::{note}
 PATs might expire depending on your Snowflake account configuration. Regenerate the token before it expires.

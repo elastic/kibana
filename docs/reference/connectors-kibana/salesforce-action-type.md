@@ -19,7 +19,7 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 ### Connector configuration [salesforce-connector-configuration]
 
-Choose an authentication type when you create the connector: **OAuth Client Credentials** or **OAuth 2.0 Authorization Code**. The fields you fill in depend on the type.
+Select an authentication type when you create the connector: **OAuth Client Credentials** or **OAuth 2.0 Authorization Code**. The fields you fill in depend on the type.
 
 {applies_to}`stack: preview 9.5+` {applies_to}`serverless: preview` The picker lists **OAuth 2.0 Authorization Code** first and marks it **Recommended**.
 
