@@ -71790,6 +71790,15 @@ paths:
       summary: Get feature settings
       tags:
         - model management
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X GET "${KIBANA_URL}/api/model_management/feature_settings" \
+              -H "Authorization: ApiKey ${API_KEY}"
+        - lang: Console
+          source: |
+            GET kbn://api/model_management/feature_settings
       x-state: Technical Preview; added in 9.7.0
       x-metaTags:
         - content: Kibana
@@ -71954,7 +71963,9 @@ paths:
                     attributes:
                       errors:
                         - 'Unknown feature_id values: not_a_feature'
+                    error: Bad Request
                     message: Invalid inference settings
+                    statusCode: 400
           description: The request has an unknown feature_id, the same feature or model listed twice, or a reasoning effort the model does not support.
         '409':
           content:
@@ -71970,6 +71981,43 @@ paths:
       summary: Replace feature settings
       tags:
         - model management
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X PUT "${KIBANA_URL}/api/model_management/feature_settings" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "kbn-xsrf: true" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "features": [
+                  {
+                    "feature_id": "agent_builder",
+                    "endpoints": [
+                      {
+                        "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                        "parameters": { "reasoning": { "effort": "low" } }
+                      }
+                    ]
+                  }
+                ]
+              }'
+        - lang: Console
+          source: |
+            PUT kbn://api/model_management/feature_settings
+            {
+              "features": [
+                {
+                  "feature_id": "agent_builder",
+                  "endpoints": [
+                    {
+                      "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                      "parameters": { "reasoning": { "effort": "low" } }
+                    }
+                  ]
+                }
+              ]
+            }
       x-state: Technical Preview; added in 9.7.0
       x-metaTags:
         - content: Kibana
@@ -72129,7 +72177,9 @@ paths:
                     attributes:
                       errors:
                         - 'Unknown feature_id values: not_a_feature'
+                    error: Bad Request
                     message: Invalid inference settings
+                    statusCode: 400
           description: The feature_id is unknown, a model is listed twice, or a reasoning effort is not supported by the model.
         '409':
           content:
@@ -72145,6 +72195,33 @@ paths:
       summary: Update one feature setting
       tags:
         - model management
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X PUT "${KIBANA_URL}/api/model_management/feature_settings/{feature_id}" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "kbn-xsrf: true" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "endpoints": [
+                  {
+                    "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                    "parameters": { "reasoning": { "effort": "high" } }
+                  }
+                ]
+              }'
+        - lang: Console
+          source: |
+            PUT kbn://api/model_management/feature_settings/{feature_id}
+            {
+              "endpoints": [
+                {
+                  "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                  "parameters": { "reasoning": { "effort": "high" } }
+                }
+              ]
+            }
       x-state: Technical Preview; added in 9.7.0
       x-metaTags:
         - content: Kibana
