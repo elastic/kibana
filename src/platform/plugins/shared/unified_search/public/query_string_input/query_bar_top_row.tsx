@@ -27,6 +27,7 @@ import {
   isOfAggregateQueryType,
   getLanguageDisplayName,
 } from '@kbn/es-query';
+import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import {
   ESQLLangEditor,
   QuickSearchVisor,
@@ -990,8 +991,8 @@ export const QueryBarTopRow = React.memo(
       );
     }
 
-    // The ad-hoc data view of an ES|QL query has no time field. It has no title without a source
-    // (e.g. ROW), and it is the one of the last run query, so not known while the query is dirty.
+    // The ad-hoc data view of an ES|QL query has no time field. It is the one of the last run query,
+    // so not known while the query is dirty.
     const adHocDataview = props.indexPatterns?.[0];
     const isEsqlWithoutTimeField =
       Boolean(isQueryLangSelected) &&
@@ -999,7 +1000,17 @@ export const QueryBarTopRow = React.memo(
       !!adHocDataview &&
       typeof adHocDataview !== 'string' &&
       !adHocDataview.timeFieldName;
-    const hasEsqlSource = typeof adHocDataview !== 'string' && Boolean(adHocDataview?.title);
+    // The title of an ES|QL data view is the source of its query. The data view is the one of this
+    // query only if they match: it is not when there is no source (e.g. ROW or an empty query),
+    // nor when it was kept from another query (e.g. a new tab).
+    const esqlSource =
+      props.query && isOfAggregateQueryType(props.query)
+        ? getIndexPatternFromESQLQuery(props.query.esql)
+        : '';
+    const hasEsqlSource =
+      Boolean(esqlSource) &&
+      typeof adHocDataview !== 'string' &&
+      adHocDataview?.title === esqlSource;
 
     function renderDatePicker() {
       if (!shouldRenderDatePicker()) {

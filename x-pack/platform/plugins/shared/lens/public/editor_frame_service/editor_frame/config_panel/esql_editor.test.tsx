@@ -254,10 +254,14 @@ describe('ESQLEditor', () => {
     } as unknown as TypedLensSerializedState['attributes'];
 
     // The editor reads the layer from the store, as in the flyout
-    const renderWithDataView = (dataView?: { title: string; timeFieldName?: string }) =>
+    const renderWithDataView = (
+      dataView?: { title: string; timeFieldName?: string },
+      extraProps: Partial<ESQLEditorProps> = {}
+    ) =>
       renderWithReduxStore(
         buildEditor(
           makeProps({
+            ...extraProps,
             attributes: layerAttributes,
             framePublicAPI: {
               dataViews: { indexPatterns: dataView ? { 'esql-id': dataView } : {} },
@@ -307,6 +311,39 @@ describe('ESQLEditor', () => {
 
       await waitFor(() => expect(capturedOnSubmit).toBeDefined());
       expect(capturedShowNoTimeFieldWarning).toBe(false);
+    });
+
+    describe('after a successful run of the layer query', () => {
+      const submitNewSource = async (dataView: { title: string; timeFieldName?: string }) => {
+        getGridAttrsMock.mockResolvedValue({
+          columns: [],
+          rows: [],
+          dataView,
+        } as unknown as Awaited<ReturnType<typeof getGridAttrs>>);
+        // The new dataset is not added to the frame data views
+        renderWithDataView(undefined, {
+          onLayerQuerySubmit: jest.fn().mockResolvedValue(undefined),
+        });
+        await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+        expect(capturedShowNoTimeFieldWarning).toBe(false);
+
+        const newQuery = { esql: 'FROM new-source' };
+        act(() => capturedOnQueryChange!(newQuery));
+        await act(() => capturedOnSubmit!(newQuery, new AbortController()));
+      };
+
+      it('is shown using the data view returned by the run, which the frame does not have', async () => {
+        await submitNewSource({ title: 'new-source' });
+
+        await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(true));
+      });
+
+      it('is not shown when the data view returned by the run has a time field', async () => {
+        await submitNewSource({ title: 'new-source', timeFieldName: '@timestamp' });
+
+        await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+        expect(capturedShowNoTimeFieldWarning).toBe(false);
+      });
     });
 
     it('is not shown while the query is edited, as the data view is the one of the last run', async () => {

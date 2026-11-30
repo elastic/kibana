@@ -76,11 +76,13 @@ export type ESQLEditorProps = Simplify<
   >
 >;
 
-/**
- * Whether the data view of the layer, once loaded, has a source (it has none for e.g. ROW)
- * but no time field. The data view is not loaded yet when its time field is not resolved.
- */
-const isLayerSourceWithoutTimeField = ({
+interface DataViewTimeInfo {
+  title: string;
+  timeFieldName?: string;
+}
+
+/** The data view of the layer, once it is loaded in the frame. */
+const getLoadedLayerDataView = ({
   attributes,
   layerId,
   indexPatterns,
@@ -88,15 +90,18 @@ const isLayerSourceWithoutTimeField = ({
   attributes: ESQLEditorProps['attributes'] | undefined;
   layerId: string;
   indexPatterns: ESQLEditorProps['framePublicAPI']['dataViews']['indexPatterns'];
-}): boolean => {
+}): DataViewTimeInfo | undefined => {
   const textBasedState = attributes?.state.datasourceStates?.textBased as
     | TextBasedPersistedState
     | undefined;
   const dataViewId = textBasedState?.layers?.[layerId]?.index;
-  const dataView = dataViewId ? indexPatterns[dataViewId] : undefined;
 
-  return Boolean(dataView?.title) && !dataView?.timeFieldName;
+  return dataViewId ? indexPatterns[dataViewId] : undefined;
 };
+
+/** The data view has a source (it has none for e.g. ROW) but no time field. */
+const hasSourceWithoutTimeField = (dataView: DataViewTimeInfo | undefined): boolean =>
+  Boolean(dataView?.title) && !dataView?.timeFieldName;
 
 /**
  * This is a wrapper around the Monaco ESQL editor for Lens
@@ -151,6 +156,8 @@ export function ESQLEditor({
 
   const [errors, setErrors] = useState<Error[]>([]);
   const [submittedQuery, setSubmittedQuery] = useState<AggregateQuery | Query>(initialQuery);
+  // The data view returned by the last successful run of the layer query
+  const [submittedDataView, setSubmittedDataView] = useState<DataView | undefined>();
   const [isLayerAccordionOpen, setIsLayerAccordionOpen] = useState(true);
   const [suggestsLimitedColumns, setSuggestsLimitedColumns] = useState(false);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
@@ -167,6 +174,7 @@ export function ESQLEditor({
     prevQuery.current = layerQuery;
     setQuery(layerQuery);
     setSubmittedQuery(layerQuery);
+    setSubmittedDataView(undefined);
     setErrors([]);
   }, [layerQuery]);
 
@@ -195,14 +203,18 @@ export function ESQLEditor({
     return Object.values(framePublicAPI.dataViews.indexPatterns).map((index) => index.spec);
   }, [attributes, framePublicAPI.dataViews.indexPatterns]);
 
-  // The data view of the layer is the one of the last run query, so it says nothing about a query being edited
+  // The data view of the last run query says nothing about a query being edited. After a run, it is
+  // the one returned by the run: a new dataset is not added to the frame data views.
   const hasNoTimeField =
     isEqual(query, submittedQuery) &&
-    isLayerSourceWithoutTimeField({
-      attributes: currentAttributes,
-      layerId,
-      indexPatterns: framePublicAPI.dataViews.indexPatterns,
-    });
+    hasSourceWithoutTimeField(
+      submittedDataView ??
+        getLoadedLayerDataView({
+          attributes: currentAttributes,
+          layerId,
+          indexPatterns: framePublicAPI.dataViews.indexPatterns,
+        })
+    );
 
   const lensAdaptersRef = useRef(lensAdapters);
   lensAdaptersRef.current = lensAdapters;
@@ -256,6 +268,7 @@ export function ESQLEditor({
           setDataGridAttrs({ ...gridAttrs, columns });
           prevQuery.current = q;
           setSubmittedQuery(q);
+          setSubmittedDataView(gridAttrs.dataView);
         } catch (error) {
           if (!abortController?.signal.aborted) {
             setErrors([error instanceof Error ? error : new Error(String(error))]);

@@ -15,11 +15,11 @@ export const NO_TIME_FIELD_WARNING_CODE = 'noTimeField';
 /** Shown by the popover as code, after the message. */
 export const NO_TIME_FIELD_EXAMPLE = '| WHERE <date_field> >= ?_tstart AND <date_field> < ?_tend';
 
-/** The warning shown when the query has no time field, so the time range does not apply to it. */
+/** The warning shown when the query has no time field, so the time picker does not add a filter. */
 export const getNoTimeFieldWarning = (): MonacoMessage => ({
   message: i18n.translate('esqlEditor.query.noTimeFieldWarning', {
     defaultMessage:
-      'No time field was detected for this data source, so the time range does not apply to it and the query runs over all of the data. To filter by time, add a condition on a date field that uses the ?_tstart and ?_tend parameters, for example:',
+      'No time field was detected for this data source, so the time picker does not add a time filter to this query. To make the time picker filter it, add a condition on a date field that uses the ?_tstart and ?_tend parameters, for example:',
   }),
   startColumn: 1,
   startLineNumber: 1,

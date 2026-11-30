@@ -1178,7 +1178,21 @@ describe('QueryBarTopRowTopRow', () => {
       });
 
       it('is not requested when the query has no source, e.g. ROW', async () => {
-        renderEsql({ title: '' });
+        renderEsql({ title: '' }, { query: { esql: 'ROW a = 1' } });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+
+      it('is not requested when the query is empty, even if the data view was kept from another query', async () => {
+        renderEsql({ title: 'previous-source' }, { query: { esql: '' } });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+
+      it('is not requested when the data view is the one of another source', async () => {
+        renderEsql({ title: 'previous-source' });
 
         await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
         expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
