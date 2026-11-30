@@ -13,6 +13,7 @@ import {
   type SignificantEvent,
 } from '@kbn/significant-events-schema';
 import type { RuleEventsClient } from '../../../lib/significant_events/events/rule_events_client';
+import { getSignalCollectedAt } from '../../../lib/significant_events/events/signal_collected_at';
 import { createBulkWriteValidationError } from '../bulk_write';
 import {
   addsNewDetectionRules,
@@ -35,8 +36,10 @@ import type {
 const isLiveStatus = (status: SignificantEvent['status'] | undefined): boolean =>
   SIGNIFICANT_EVENT_LIVE_STATUS_OPTIONS.some((live) => live === status);
 
-interface EventFacts
-  extends Pick<SignificantEvent, 'status' | 'severity' | 'signals' | 'confidence'> {
+interface EventFacts extends Pick<
+  SignificantEvent,
+  'status' | 'severity' | 'signals' | 'confidence'
+> {
   candidate: ResolvedWriteCandidate;
   rest: Omit<EventsWriteInput, 'event_id'>;
   episodeContext: ReturnType<typeof mergeEpisodeContext>;
@@ -77,6 +80,7 @@ export const shouldSkipAsNoOp = ({
   return (
     latest.status === candidate.status &&
     latest.severity === severity &&
+    latest.summary === candidate.input.summary &&
     !addsRule &&
     !changesMemberVerdict(history, candidate.input.signals)
   );
@@ -200,10 +204,14 @@ export const computeEventFacts = ({
 
   // A closed series that reopens starts a new episode: its stored signals belong to the closed one.
   const reopens = isContinuation && !isLiveStatus(latest?.status) && isLiveStatus(candidate.status);
-  const signals =
+  const signals = (
     isContinuation && !reopens
       ? mergeSignalsLatestPerRule(currentEpisode, candidate.input.signals ?? [], timestamp)
-      : candidate.input.signals ?? [];
+      : (candidate.input.signals ?? [])
+  ).map((signal) => {
+    const collectedAt = getSignalCollectedAt(signal);
+    return collectedAt === signal.collected_at ? signal : { ...signal, collected_at: collectedAt };
+  });
 
   const episodeContext =
     isContinuation && !reopens

@@ -18,6 +18,7 @@ import {
 } from '../../../lib/significant_events/events';
 import { isBreachMemberSignal } from '../../../lib/significant_events/events/event_members';
 import type { RuleEventsClient } from '../../../lib/significant_events/events/rule_events_client';
+import { getSignalCollectedAt } from '../../../lib/significant_events/events/signal_collected_at';
 import { StatusError } from '../../../lib/errors/status_error';
 
 export const EVENT_SEARCH_DEFAULT_PER_PAGE = 20;
@@ -75,39 +76,37 @@ interface DetailedEventSignal {
   collected_at?: string;
 }
 
-export interface CompactEventSearchItem
-  extends Pick<
-    SignificantEvent,
-    | '@timestamp'
-    | 'blast_radius'
-    | 'causal_features'
-    | 'confidence'
-    | 'event_id'
-    | 'severity'
-    | 'status'
-    | 'source_ids'
-    | 'summary'
-    | 'symptom_hypothesis'
-    | 'title'
-  > {
+export interface CompactEventSearchItem extends Pick<
+  SignificantEvent,
+  | '@timestamp'
+  | 'blast_radius'
+  | 'causal_features'
+  | 'confidence'
+  | 'event_id'
+  | 'severity'
+  | 'status'
+  | 'source_ids'
+  | 'summary'
+  | 'symptom_hypothesis'
+  | 'title'
+> {
   signal_counts: SignalSummary;
   /** Every rule with a detection signal on the event, whatever its verdict: the routing keys. */
   signal_rule_uuids: string[];
 }
 
-interface DetailedEventSearchItem
-  extends Pick<
-    SignificantEvent,
-    | '@timestamp'
-    | 'confidence'
-    | 'summary'
-    | 'event_id'
-    | 'severity'
-    | 'status'
-    | 'source_ids'
-    | 'symptom_hypothesis'
-    | 'title'
-  > {
+interface DetailedEventSearchItem extends Pick<
+  SignificantEvent,
+  | '@timestamp'
+  | 'confidence'
+  | 'summary'
+  | 'event_id'
+  | 'severity'
+  | 'status'
+  | 'source_ids'
+  | 'symptom_hypothesis'
+  | 'title'
+> {
   signals: DetailedEventSignal[];
   signals_page: number;
   signals_per_page: number;
@@ -141,7 +140,7 @@ const byMemberThenRecency = (left: Signal, right: Signal): number => {
   if (leftIsMember !== rightIsMember) {
     return leftIsMember ? -1 : 1;
   }
-  return (right.collected_at ?? '').localeCompare(left.collected_at ?? '');
+  return (getSignalCollectedAt(right) ?? '').localeCompare(getSignalCollectedAt(left) ?? '');
 };
 
 const getRuleUuid = (signal: Signal): string | undefined =>
@@ -230,7 +229,7 @@ const toDetailedEvent = (
       rule_uuid: getRuleUuid(signal),
       verdict: signal.verdict,
       description: truncateSignalDescription(signal.description),
-      collected_at: signal.collected_at,
+      collected_at: getSignalCollectedAt(signal),
     })),
     signals_page: signalsPage,
     signals_per_page: signalsPerPage,
@@ -244,7 +243,7 @@ const buildSearchParams = (view: EventSearchView, params: EventSearchInput) => {
   const maxPerPage = view === 'full' ? 1 : EVENT_SEARCH_MAX_PER_PAGE;
 
   return {
-    page: view === 'full' ? 1 : params.page ?? 1,
+    page: view === 'full' ? 1 : (params.page ?? 1),
     perPage: Math.min(requestedPerPage, maxPerPage),
     search: normalizeEventSearchQuery(params.query),
     sourceIds: params.source_ids,
