@@ -53,7 +53,7 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 The Bitdefender GravityZone connector exposes the following actions:
 
 `searchEndpoints`
-:   Search the GravityZone network inventory by name or IP address with `filters.search`, or by exact IP address with `filters.details.ip`. Returns endpoints and groups with their IDs, names, IPs, and isolation status. Before you pass an ID to `scanEndpoint`, check the item's `type`, because `scanEndpoint` accepts both endpoint and group IDs. Paginated: Set `page` (1-based) and `perPage` (max 100). Requires the **Network** API area.
+:   Search the GravityZone network inventory. Use `filters.details.name` to filter by name, `filters.type` to filter by item type, or `filters.depth` to control tree depth. Returns endpoints and groups with their IDs, names, IPs, and isolation status. Before you pass an ID to `scanEndpoint`, check the item's `type`, because `scanEndpoint` accepts both endpoint and group IDs. Paginated: Set `page` (1-based) and `perPage` (max 100). Requires the **Network** API area.
 
 `getEndpoint`
 :   Get full details for a single endpoint: OS, agent status, applied policy, and isolation state. Use to enrich alerts or verify isolation. Requires the **Network** API area.
