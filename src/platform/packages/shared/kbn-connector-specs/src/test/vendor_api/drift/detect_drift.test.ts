@@ -677,6 +677,79 @@ components:
 
       expect(sources.main.newerVersionError).toEqual(expect.any(String));
     });
+
+    describe('the newer version', () => {
+      const NEWER_URL = 'https://specs.example.com/v2/openapi.yaml';
+
+      beforeEach(() => {
+        documents[RELEASES_URL] = 'see /v1/ and /v2/';
+      });
+
+      it('validates when the actions pass against it, at the URL with the version replaced', async () => {
+        documents[NEWER_URL] = specYaml({
+          itemProperties: '{ name: { type: string }, color: { type: string } }',
+        });
+
+        const { newer, outcome } = await detect();
+
+        expect(newer).toMatchObject({
+          sources: { main: { current: 'v1', latest: 'v2', url: NEWER_URL } },
+          validates: true,
+          sentByConnector: false,
+        });
+        expect(newer?.drift).toMatchObject({
+          verdict: 'healthy',
+          sources: { main: { status: 'changed', url: NEWER_URL } },
+        });
+        expect(outcome).toBe('none');
+      });
+
+      it('does not validate when the actions break against it', async () => {
+        documents[NEWER_URL] = specYaml({ itemsPath: '/things' });
+
+        const { newer, outcome } = await detect();
+
+        expect(newer).toMatchObject({
+          validates: false,
+          drift: { verdict: 'vendor-drift', outcome: 'issue' },
+        });
+        expect(outcome).toBe('none');
+      });
+
+      it('does not validate when it does not load', async () => {
+        const { newer } = await detect();
+
+        expect(newer).toMatchObject({ validates: false });
+        expect(newer?.error).toContain(`main at ${NEWER_URL} didn't load`);
+        expect(newer?.drift).toBeUndefined();
+      });
+
+      it('notes that the connector sends the version itself, at a URL of its own', async () => {
+        const manifestFile = path.join(directory, 'manifest.json');
+        const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+        const next = 'https://specs.example.com/stable/{version}/openapi.yaml';
+        manifest.sources.main.latest = {
+          ...manifest.sources.main.latest,
+          next,
+          sentByConnector: true,
+        };
+        await fs.writeFile(manifestFile, JSON.stringify(manifest));
+        documents['https://specs.example.com/stable/v2/openapi.yaml'] = documents[VERSIONED_URL];
+
+        const { newer } = await detect();
+
+        expect(newer).toMatchObject({
+          sources: {
+            main: {
+              url: 'https://specs.example.com/stable/v2/openapi.yaml',
+              sentByConnector: true,
+            },
+          },
+          validates: true,
+          sentByConnector: true,
+        });
+      });
+    });
   });
 
   it('opens an issue when the latest spec does not load', async () => {

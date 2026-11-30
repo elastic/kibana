@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Compares the connectors' committed vendor_api artifacts with the vendors' latest specs
-# (`node scripts/connector_vendor_api --drift`), files or updates a GitHub issue per connector
-# that needs one and closes those of connectors healthy again (`--surface`), and refreshes the
-# artifacts of connectors with only non-breaking changes in a single bot PR.
+# Compares the connectors' committed vendor_api artifacts with the vendors' latest specs, and with
+# the newer versions their vendors name (`node scripts/connector_vendor_api --drift`), files or
+# updates a GitHub issue per connector that needs one and closes those of connectors healthy
+# again (`--surface`), and refreshes the artifacts of connectors with only non-breaking changes in
+# a single bot PR, which also moves sources to a newer version the connector passes against,
+# unless the connector sends that version itself (such as Azure's api-version): those get an
+# issue, as moving them changes what the connector calls.
 #
 # CONNECTOR_VENDOR_API_CONNECTOR checks one connector (a metadata.id) instead of all of them.
 # CONNECTOR_VENDOR_API_GITHUB_REPO selects the mode:
@@ -115,7 +118,10 @@ if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
   echo "+++ Refresh the artifacts of ${refresh_connectors[*]}"
   # Each refresh is staged, so a failing one is undone without undoing the others
   for connector in "${refresh_connectors[@]}"; do
-    if node scripts/connector_vendor_api --connector "$connector" --refresh; then
+    # `--source name=url` for each source moving to a newer version the connector passes against
+    mapfile -t move_args < <(jq -r --arg connector "$connector" \
+      '.adopt[$connector] // {} | to_entries[] | "--source", "\(.key)=\(.value)"' "$SUMMARY_PATH")
+    if node scripts/connector_vendor_api --connector "$connector" --refresh ${move_args[@]+"${move_args[@]}"}; then
       git add -- "$SPECS_DIR"
     else
       echo "Refreshing $connector failed, leaving it out of the PR"

@@ -7,7 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift, DriftReportEntry, FailedDrift } from './detect_drift';
+import type {
+  ConnectorDrift,
+  DriftReportEntry,
+  FailedDrift,
+  NewerVersionCheck,
+} from './detect_drift';
 import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from './issue_marker';
 import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import { renderRefreshPr } from './refresh_issue/refresh_pr';
@@ -62,6 +67,11 @@ export interface DriftSummary {
   readonly actions: readonly SurfaceAction[];
   /** Connectors whose artifacts a refresh PR should update. */
   readonly refresh: readonly string[];
+  /**
+   * Of those, the sources the refresh moves to the newer version their vendor names, which the
+   * connector passes against, by connector: the source's name and the newer version's URL.
+   */
+  readonly adopt: Readonly<Record<string, Readonly<Record<string, string>>>>;
   readonly refreshPrBody: string;
 }
 
@@ -82,9 +92,6 @@ export interface SurfaceDriftOptions {
 
 const isFailed = (entry: DriftReportEntry): entry is FailedDrift => 'error' in entry;
 
-const hasNewerVersion = ({ sources }: ConnectorDrift): boolean =>
-  Object.values(sources).some(({ newerVersion }) => newerVersion !== undefined);
-
 // A release page that didn't load says nothing about a newer version, so an open issue that
 // reported one for that source stays open. Any other open issue is judged on the findings alone.
 const unsettledByReleasePage = ({ sources }: ConnectorDrift, issue: DriftIssue): boolean =>
@@ -97,7 +104,8 @@ const unsettledByReleasePage = ({ sources }: ConnectorDrift, issue: DriftIssue):
  * Turns a drift report into GitHub issues: one per connector that needs one, found again by the
  * marker in its body, updated or reopened when the findings change, and closed once the
  * connector no longer needs one or is gone. Connectors that need a refresh are listed for the
- * refresh PR, including those whose only issue is a newer version.
+ * refresh PR, including those whose only issue is a newer version, and with the sources it moves
+ * to a newer version they pass against and don't send themselves.
  */
 export const surfaceDrift = async ({
   report,
@@ -121,6 +129,8 @@ export const surfaceDrift = async ({
 
   const actions: SurfaceAction[] = [];
   const refreshed: ConnectorDrift[] = [];
+  const adopt: Record<string, Record<string, string>> = {};
+  const adoptedVersions: Record<string, NewerVersionCheck['sources']> = {};
   for (const entry of report) {
     if (isFailed(entry)) {
       actions.push({ connector: entry.connector, action: 'failed', error: entry.error });
@@ -134,16 +144,29 @@ export const surfaceDrift = async ({
         (a, b) => Number(a.state === 'closed') - Number(b.state === 'closed') || b.number - a.number
       );
     try {
-      if (outcome === 'refresh') {
+      // With the latest specs fine, a newer version the connector passes against is moved to in
+      // the refresh PR. One it doesn't pass against, or one whose version the connector sends
+      // itself, which moving would change, gets an issue instead; neither holds back a refresh.
+      const { newer } = entry;
+      const adopting = outcome !== 'issue' && newer?.validates === true && !newer.sentByConnector;
+      const newerIssue = outcome !== 'issue' && newer !== undefined && !adopting;
+      if (adopting && newer.drift) {
+        adopt[connector] = Object.fromEntries(
+          Object.entries(newer.sources).map(([source, { url }]) => [source, url])
+        );
+        adoptedVersions[connector] = newer.sources;
+        // The refresh moves to the newer versions, so its PR describes the changes to them.
+        refreshed.push(newer.drift);
+      } else if (outcome === 'refresh') {
         refreshed.push(entry);
       }
-      // A newer version gets an issue whatever the outcome, and doesn't hold back a refresh.
-      if (outcome !== 'issue' && !hasNewerVersion(entry)) {
+      if (outcome !== 'issue' && !newerIssue) {
         if (existing?.state === 'open' && unsettledByReleasePage(entry, existing)) {
           actions.push({ connector, action: 'inconclusive', issue: existing });
         } else if (existing?.state === 'open') {
-          const finding =
-            outcome === 'refresh'
+          const finding = adopting
+            ? `\`${connector}\` passing against the newer vendor version, which the refresh PR moves to`
+            : outcome === 'refresh'
               ? `only changes for \`${connector}\` that the refresh PR picks up`
               : `\`${connector}\` healthy`;
           await write(`close #${existing.number} (found ${finding})`, async () => {
@@ -155,12 +178,13 @@ export const surfaceDrift = async ({
           });
           actions.push({ connector, action: 'closed', issue: existing });
         } else {
-          actions.push({ connector, action: outcome });
+          actions.push({ connector, action: adopting ? 'refresh' : outcome });
         }
         continue;
       }
 
-      // A connector the refresh PR updates gets an issue only about its newer version.
+      // A connector that passes against the latest specs gets an issue only about its newer
+      // version: what fails against it, or that the version it sends needs moving too.
       const render = outcome === 'issue' ? renderDriftIssue : renderNewerVersionIssue;
       const { title, body } = render(entry, { owners: ownersOf(connector), buildUrl });
       if (!existing) {
@@ -228,6 +252,7 @@ export const surfaceDrift = async ({
     dryRun,
     actions,
     refresh: refreshed.map(({ connector }) => connector),
-    refreshPrBody: renderRefreshPr(refreshed, buildUrl),
+    adopt,
+    refreshPrBody: renderRefreshPr(refreshed, buildUrl, adoptedVersions),
   };
 };

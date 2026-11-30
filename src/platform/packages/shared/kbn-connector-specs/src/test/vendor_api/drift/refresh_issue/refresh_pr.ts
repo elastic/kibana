@@ -14,6 +14,7 @@
  */
 
 import type { ConnectorDrift, SpecChange } from '../detect_drift';
+import type { NewerVersion } from '../newer_version';
 import { byText } from '../../values';
 import { code, listed, plural } from '../drift_issue/issue_markdown';
 import type { ChangeArea, ChangePart, ListPart } from './refresh_changes';
@@ -256,7 +257,19 @@ const showMoreNames = (lists: readonly ListPart[], room: number): void => {
  * per list is too much is a connector named instead of described, which keeps the description
  * under GitHub's limit.
  */
-export const renderRefreshPr = (drifts: readonly ConnectorDrift[], buildUrl?: string): string => {
+export const renderRefreshPr = (
+  drifts: readonly ConnectorDrift[],
+  buildUrl?: string,
+  moved: Readonly<Record<string, Readonly<Record<string, NewerVersion>>>> = {}
+): string => {
+  const moves = Object.entries(moved)
+    .sort(([a], [b]) => byText(a, b))
+    .flatMap(([connector, sources]) =>
+      Object.entries(sources).map(
+        ([source, { current, latest }]) =>
+          `- ${code(connector)}: ${code(source)} ${code(current)} → ${code(latest)}`
+      )
+    );
   const intro = [
     '## Summary',
     '',
@@ -267,6 +280,16 @@ export const renderRefreshPr = (drifts: readonly ConnectorDrift[], buildUrl?: st
     '> The connectors mentioned in this PR **all still work** with the new version of the spec. **This PR is safe to merge.**',
     '> Any connectors that have one or more broken actions due to vendor API updates will have separate Github issues created for them.',
     '',
+    ...(moves.length > 0
+      ? [
+          '### Newer vendor versions',
+          '',
+          "These sources move to the newer version their vendor published, which every action passes against. The connectors don't send these versions themselves, so their code doesn't change.",
+          '',
+          ...moves,
+          '',
+        ]
+      : []),
   ].join('\n');
   // The drift report the notes point to is attached to the build.
   const footer = buildUrl

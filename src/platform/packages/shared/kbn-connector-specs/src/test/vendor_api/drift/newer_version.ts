@@ -65,3 +65,28 @@ export const findNewerVersion = async (
   }
   return compareVersions(highest, current) > 0 ? { current, latest: highest } : undefined;
 };
+
+type LatestSource = Pick<ManifestSource, 'url'> & {
+  readonly latest: NonNullable<ManifestSource['latest']>;
+};
+
+/** The version the source's `latest` pattern finds in a URL, if any. */
+export const versionIn = (
+  url: string,
+  { latest }: Pick<LatestSource, 'latest'>
+): string | undefined => new RegExp(latest.pattern).exec(url)?.[1];
+
+/**
+ * The URL of a newer version of the source: `latest.next` with the version in it, or else the
+ * source's URL with the version its pattern finds there replaced.
+ */
+export const newerUrlOf = ({ url, latest }: LatestSource, version: string): string => {
+  if (latest.next !== undefined) {
+    return latest.next.replaceAll('{version}', version);
+  }
+  const [start, end] = new RegExp(latest.pattern, 'd').exec(url)?.indices?.[1] ?? [];
+  if (start === undefined || end === undefined) {
+    throw new Error(`${latest.pattern} finds no version in ${url}`);
+  }
+  return `${url.slice(0, start)}${version}${url.slice(end)}`;
+};

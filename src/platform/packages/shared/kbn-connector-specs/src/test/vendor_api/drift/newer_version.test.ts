@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { compareVersions, findNewerVersion } from './newer_version';
+import { compareVersions, findNewerVersion, newerUrlOf, versionIn } from './newer_version';
 
 describe('findNewerVersion', () => {
   const source = {
@@ -79,5 +79,36 @@ describe('compareVersions', () => {
     expect(
       await findNewerVersion(preview, async () => 'stable/2024-03-01/metricAlert.json')
     ).toEqual({ current: '2024-03-01-preview', latest: '2024-03-01' });
+  });
+});
+
+describe('newerUrlOf', () => {
+  const latest = { url: 'https://x.test/tree', pattern: 'stable/(\\d{4}-\\d{2}-\\d{2})' };
+
+  it('replaces the version the pattern finds in the URL, and only that', () => {
+    expect(
+      newerUrlOf(
+        { url: 'https://x.test/2021-09-01/stable/2021-09-01/actionGroups.json', latest },
+        '2023-01-01'
+      )
+    ).toBe('https://x.test/2021-09-01/stable/2023-01-01/actionGroups.json');
+  });
+
+  it('fills in next where the vendor moved the file', () => {
+    const next = 'https://x.test/stable/{version}/openapi.json';
+
+    expect(
+      newerUrlOf(
+        { url: 'https://x.test/stable/2024-11-01/WebApps.json', latest: { ...latest, next } },
+        '2026-09-01'
+      )
+    ).toBe('https://x.test/stable/2026-09-01/openapi.json');
+  });
+
+  it('reads the version of a URL', () => {
+    expect(versionIn('https://x.test/stable/2024-11-01/WebApps.json', { latest })).toBe(
+      '2024-11-01'
+    );
+    expect(versionIn('https://x.test/main/WebApps.json', { latest })).toBeUndefined();
   });
 });

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift, DriftReportEntry } from './detect_drift';
+import type { ConnectorDrift, DriftReportEntry, NewerVersionCheck } from './detect_drift';
 import { DRIFT_ISSUE_LABEL } from './issue_marker';
 import { drifted, healthy } from './drift_fixtures';
 import { renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
@@ -190,46 +190,106 @@ describe('surfaceDrift', () => {
   });
 
   describe('a newer version', () => {
-    const newerVersion = NEWER;
-    const refreshableWithNewer: ConnectorDrift = {
-      ...refreshable,
-      sources: { main: { ...refreshable.sources.main, newerVersion } },
-    };
+    const NEWER_URL = 'https://x.test/v2.json';
+    const withNewer = (
+      newer: Omit<NewerVersionCheck, 'sources'>,
+      base = refreshable
+    ): ConnectorDrift => ({
+      ...base,
+      sources: {
+        main: { ...base.sources.main, url: 'https://x.test/v1.json', newerVersion: NEWER },
+      },
+      newer: { sources: { main: { ...NEWER, url: NEWER_URL } }, ...newer },
+    });
+    const passing = withNewer({
+      validates: true,
+      sentByConnector: false,
+      drift: { ...refreshable, sources: { main: { status: 'changed', url: NEWER_URL } } },
+    });
+    const failing = withNewer({
+      validates: false,
+      sentByConnector: false,
+      drift: { ...drifted, connector: '.other' },
+    });
 
-    it('opens an issue for it and still lists the connector for the refresh PR', async () => {
-      const { tracker, issues } = createTracker();
+    it('moves to one the connector passes against in the refresh PR, without an issue', async () => {
+      const { tracker } = createTracker();
 
-      const { actions, refresh } = await surface([refreshableWithNewer], tracker);
+      const { actions, refresh, adopt, refreshPrBody } = await surface([passing], tracker);
 
       expect(refresh).toEqual(['.other']);
-      expect(actions[0]).toMatchObject({ connector: '.other', action: 'created' });
-      expect(issues[0].body).toContain('`v2`');
-      // The refresh PR has the spec changes, so the issue doesn't repeat them.
-      expect(issues[0].body).not.toContain('added `title`');
-      expect(issues[0].body).not.toContain('### Spec changes\n\n<details>');
+      expect(adopt).toEqual({ '.other': { main: NEWER_URL } });
+      expect(actions[0]).toMatchObject({ connector: '.other', action: 'refresh' });
+      expect(refreshPrBody).toContain('- `.other`: `main` `v1` → `v2`');
+      expect(tracker.create).not.toHaveBeenCalled();
     });
 
-    it('opens an issue when it is the only finding', async () => {
-      const { tracker } = createTracker();
-      const onlyNewer: ConnectorDrift = {
-        ...healthy,
-        sources: { main: { status: 'unchanged', newerVersion } },
+    it('opens an issue about one the connector passes against but sends itself, and moves nothing', async () => {
+      const { tracker, issues } = createTracker();
+      const entry: ConnectorDrift = {
+        ...passing,
+        newer: {
+          sources: { main: { ...NEWER, url: NEWER_URL, sentByConnector: true } },
+          validates: true,
+          sentByConnector: true,
+          drift: passing.newer?.drift,
+        },
       };
 
-      const { actions, refresh } = await surface([onlyNewer], tracker);
+      const { actions, refresh, adopt } = await surface([entry], tracker);
 
-      expect(refresh).toEqual([]);
+      expect(refresh).toEqual(['.other']);
+      expect(adopt).toEqual({});
       expect(actions[0]).toMatchObject({ action: 'created' });
+      expect(issues[0].title).toBe(
+        '[Connectors][Validation] `.other`: 1 newer vendor version to move to'
+      );
+      expect(issues[0].body).toContain('passes against the newer version of `main`');
+      expect(issues[0].body).toContain('Set the API version the connector sends to the new one');
     });
 
-    it('keeps its open issue as the spec changes from week to week', async () => {
+    it('opens an issue about one the connector fails against, and still refreshes', async () => {
       const { tracker, issues } = createTracker();
-      await surface([refreshableWithNewer], tracker);
+
+      const { actions, refresh, adopt } = await surface([failing], tracker);
+
+      expect(refresh).toEqual(['.other']);
+      expect(adopt).toEqual({});
+      expect(actions[0]).toMatchObject({ connector: '.other', action: 'created' });
+      expect(issues[0].title).toBe(
+        '[Connectors][Validation] `.other`: newer vendor version, 1 action needs attention'
+      );
+      expect(issues[0].body).toContain(`--source main=${NEWER_URL}`);
+    });
+
+    it('opens an issue when the newer version does not load', async () => {
+      const { tracker, issues } = createTracker();
+
+      await surface(
+        [
+          withNewer({
+            validates: false,
+            sentByConnector: false,
+            error: `main at ${NEWER_URL} didn't load: 404`,
+          }),
+        ],
+        tracker
+      );
+
+      expect(issues[0].title).toBe(
+        "[Connectors][Validation] `.other`: newer vendor version didn't load"
+      );
+      expect(issues[0].body).toContain("The newer version couldn't be checked: main at");
+    });
+
+    it('keeps its issue as the current version changes from week to week', async () => {
+      const { tracker } = createTracker();
+      await surface([failing], tracker);
       const nextWeek: ConnectorDrift = {
-        ...refreshableWithNewer,
+        ...failing,
         sources: {
           main: {
-            ...refreshableWithNewer.sources.main,
+            ...failing.sources.main,
             changes: [
               {
                 kind: 'non-breaking',
@@ -244,18 +304,18 @@ describe('surfaceDrift', () => {
       const { actions } = await surface([nextWeek], tracker);
 
       expect(actions[0]).toMatchObject({ action: 'unchanged' });
-      expect(issues[0].state).toBe('open');
       expect(tracker.comment).not.toHaveBeenCalled();
     });
 
-    it('closes its issue once the source moved to the newer version', async () => {
-      const { tracker, issues } = createTracker();
-      await surface([refreshableWithNewer], tracker);
+    it('closes its issue once the connector passes against the newer version', async () => {
+      const { tracker, issues, comments } = createTracker();
+      await surface([failing], tracker);
 
-      const { actions } = await surface([refreshable], tracker);
+      const { actions } = await surface([passing], tracker);
 
       expect(actions[0]).toMatchObject({ action: 'closed' });
       expect(issues[0].state).toBe('closed');
+      expect(comments[0][1]).toContain('which the refresh PR moves to');
     });
 
     it('updates an issue about other findings to one about the newer version', async () => {
@@ -263,12 +323,10 @@ describe('surfaceDrift', () => {
         issueOf({ ...drifted, connector: '.other' }, 7, 'open'),
       ]);
 
-      const { actions } = await surface([refreshableWithNewer], tracker);
+      const { actions } = await surface([failing], tracker);
 
       expect(actions[0]).toMatchObject({ action: 'updated', issue: { number: 7 } });
-      expect(issues[0].title).toBe(
-        '[Connectors][Validation] `.other`: 1 newer vendor version to move to'
-      );
+      expect(issues[0].title).toContain('newer vendor version, ');
       expect(comments).toHaveLength(1);
     });
 
@@ -277,11 +335,23 @@ describe('surfaceDrift', () => {
         issueOf({ ...drifted, connector: '.other' }, 7, 'closed'),
       ]);
 
-      const { actions } = await surface([refreshableWithNewer], tracker);
+      const { actions } = await surface([failing], tracker);
 
       expect(actions[0]).toMatchObject({ action: 'reopened', issue: { number: 7 } });
       expect(issues[0]).toMatchObject({ state: 'open' });
-      expect(issues[0].body).toContain('--source main=<URL of the newer version>');
+      expect(issues[0].body).toContain('<!-- connector-validation-newer-version:main -->');
+    });
+
+    it('leaves a newer version alone when the latest specs need an issue', async () => {
+      const { tracker } = createTracker();
+
+      const { adopt, refresh, actions } = await surface(
+        [{ ...passing, outcome: 'issue', verdict: 'vendor-drift' }],
+        tracker
+      );
+
+      expect({ adopt, refresh }).toEqual({ adopt: {}, refresh: [] });
+      expect(actions[0]).toMatchObject({ action: 'created' });
     });
   });
 
@@ -295,7 +365,16 @@ describe('surfaceDrift', () => {
       state: 'open',
       url: 'url',
       ...renderNewerVersionIssue(
-        { ...healthy, sources: { main: { status: 'unchanged', newerVersion: NEWER } } },
+        {
+          ...healthy,
+          sources: { main: { status: 'unchanged', newerVersion: NEWER } },
+          newer: {
+            sources: { main: { ...NEWER, url: 'https://x.test/v2.json' } },
+            validates: false,
+            sentByConnector: false,
+            error: '404',
+          },
+        },
         { owners: [] }
       ),
     };
@@ -312,17 +391,13 @@ describe('surfaceDrift', () => {
 
     it('still lists a connector to refresh', async () => {
       const { tracker } = createTracker([newerIssue]);
+      const refreshing: ConnectorDrift = {
+        ...refreshable,
+        connector: '.acme',
+        sources: { main: { ...refreshable.sources.main, newerVersionError: 'HTTP 503' } },
+      };
 
-      const { actions, refresh } = await surface(
-        [
-          {
-            ...refreshable,
-            connector: '.acme',
-            sources: { main: { ...refreshable.sources.main, newerVersionError: 'HTTP 503' } },
-          },
-        ],
-        tracker
-      );
+      const { actions, refresh } = await surface([refreshing], tracker);
 
       expect(actions[0]).toMatchObject({ action: 'inconclusive' });
       expect(refresh).toEqual(['.acme']);

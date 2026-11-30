@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift, SpecChange } from '../detect_drift';
+import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../detect_drift';
 import type { DriftProblem } from '../../drift_problem';
 import { drifted, healthy } from '../drift_fixtures';
 import { renderDriftIssue, renderNewerVersionIssue } from '.';
@@ -942,50 +942,76 @@ describe('renderDriftIssue', () => {
 });
 
 describe('renderNewerVersionIssue', () => {
-  const newer: ConnectorDrift = {
+  const NEWER = { current: 'v1', latest: 'v2' };
+  const withNewer = (newer: Omit<NewerVersionCheck, 'sources'>): ConnectorDrift => ({
     ...healthy,
     sources: {
-      main: {
-        status: 'changed',
-        url: 'https://x.test/v1.json',
-        changes: [
-          { kind: 'non-breaking', id: 'response-optional-property-added', text: 'added `title`' },
-        ],
-        newerVersion: { current: 'v1', latest: 'v2' },
-      },
+      main: { status: 'unchanged', url: 'https://x.test/v1.json', newerVersion: NEWER },
       other: { status: 'unchanged' },
     },
-  };
-
-  it('names the versions and how to move to them, without the spec changes', () => {
-    const { title, body } = renderNewerVersionIssue(newer, { owners: ['elastic/response-ops'] });
-
-    expect(title).toBe('[Connectors][Validation] `.acme`: 1 newer vendor version to move to');
-    expect(body).toContain('<!-- connector-validation:.acme -->');
-    expect(body).toContain('<!-- connector-validation-newer-version:main -->');
-    expect(body).toContain('**The vendor has published a newer version of `main`.**');
-    expect(body).toContain('| **Vendor spec `main`** | [`v1`](https://x.test/v1.json) → `v2` |');
-    expect(body).toContain(
-      'node scripts/connector_vendor_api --connector acme --source main=<URL of the newer version>'
-    );
-    expect(body).toContain('cc @elastic/response-ops');
-    expect(body).not.toContain('added `title`');
-    expect(body).not.toContain('`other`');
-    expect(body).not.toContain('--refresh');
+    newer: { sources: { main: { ...NEWER, url: 'https://x.test/v2.json' } }, ...newer },
   });
 
-  it('renders the same whatever the spec changes are', () => {
-    const changedAgain: ConnectorDrift = {
-      ...newer,
-      sources: {
-        ...newer.sources,
-        main: { ...newer.sources.main, status: 'unchanged', changes: undefined },
-      },
-    };
-
-    expect(renderNewerVersionIssue(changedAgain, { owners: [] })).toEqual(
-      renderNewerVersionIssue(newer, { owners: [] })
+  it('names the versions, what fails against the newer one, and how to move', () => {
+    const { title, body } = renderNewerVersionIssue(
+      withNewer({ validates: false, sentByConnector: false, drift: drifted }),
+      { owners: ['elastic/response-ops'] }
     );
+
+    expect(title).toBe(
+      '[Connectors][Validation] `.acme`: newer vendor version, 1 action needs attention'
+    );
+    expect(body).toContain('<!-- connector-validation:.acme -->');
+    expect(body).toContain('<!-- connector-validation-newer-version:main -->');
+    expect(body).toContain(
+      "**The vendor has published a newer version of `main`, and `.acme` doesn't pass against it yet.**"
+    );
+    expect(body).toContain(
+      '| **Vendor spec `main`** | [`v1`](https://x.test/v1.json) → [`v2`](https://x.test/v2.json) |'
+    );
+    expect(body).toContain('### Actions');
+    expect(body).toContain(
+      'node scripts/connector_vendor_api --connector acme --source main=https://x.test/v2.json'
+    );
+    expect(body).toContain('cc @elastic/response-ops');
+    expect(body).not.toContain('`other`');
+  });
+
+  it('says why the newer version could not be checked', () => {
+    const { title, body } = renderNewerVersionIssue(
+      withNewer({
+        validates: false,
+        sentByConnector: false,
+        error: "main at https://x.test/v2.json didn't load: 404",
+      }),
+      { owners: [] }
+    );
+
+    expect(title).toBe("[Connectors][Validation] `.acme`: newer vendor version didn't load");
+    expect(body).toContain(
+      "> The newer version couldn't be checked: main at https://x.test/v2.json didn't load: 404"
+    );
+  });
+
+  it('asks the owners to move a version the connector passes against but sends itself', () => {
+    const { title, body } = renderNewerVersionIssue(
+      withNewer({ validates: true, sentByConnector: true, drift: healthy }),
+      { owners: [] }
+    );
+
+    expect(title).toBe('[Connectors][Validation] `.acme`: 1 newer vendor version to move to');
+    expect(body).toContain('> [!NOTE]');
+    expect(body).toContain(
+      '**Every action of `.acme` passes against the newer version of `main` its vendor published, but the connector sends the version itself,**'
+    );
+    expect(body).toContain(
+      '2. Set the API version the connector sends to the new one (`main`: `v1` → `v2`)'
+    );
+    expect(body).toContain("3. Check the vendor's changelog between the versions");
+    expect(body).toContain(
+      'The weekly check updates this issue, and closes it once the sources have moved.'
+    );
+    expect(body).not.toContain('Fix what fails above');
   });
 });
 

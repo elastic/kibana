@@ -24,13 +24,13 @@ import {
   LAST_CHECKED_ROW,
   whySection,
 } from './issue_action_sections';
-import { cell, code, listed, plural, SKILLS } from './issue_markdown';
+import { cell, code, link, listed, plural, SKILLS } from './issue_markdown';
 import { summaryOf } from './issue_summary';
 import { additionsSectionOf, correctionsSection } from './issue_vendor_sections';
 import { moveCommand, newerVersionMarkers, newerVersionsOf } from './newer_version_issue';
 import { specChanges } from './spec_changes';
 
-export { renderNewerVersionIssue } from './newer_version_issue';
+export { specChanges } from './spec_changes';
 
 // GitHub rejects issue bodies longer than 65536 characters.
 const MAX_BODY_LENGTH = 60000;
@@ -59,13 +59,13 @@ const problemsOutsideActions = (drift: ConnectorDrift, found: DriftConclusions):
  * Every drift issue's title: `[Connectors][Validation] `.acme`: 2 actions need attention`, or
  * the problems that do when no action does.
  */
-const titleOf = (drift: ConnectorDrift, found: DriftConclusions): string => {
+const titleOf = (drift: ConnectorDrift, found: DriftConclusions, subject = ''): string => {
   const { attention } = found;
   // When a latest spec didn't load, no action could be checked against it.
   const actions = drift.verdict === 'unknown' ? attention.total : attention.actions.size;
   const problems = actions === 0 ? problemsOutsideActions(drift, found) : 0;
   const [count, noun] = problems > 0 ? [problems, 'problem'] : [actions, 'action'];
-  return `[Connectors][Validation] \`${drift.connector}\`: ${plural(count, noun)} ${
+  return `[Connectors][Validation] \`${drift.connector}\`: ${subject}${plural(count, noun)} ${
     count === 1 ? 'needs' : 'need'
   } attention`;
 };
@@ -162,7 +162,7 @@ const whatToDoSection = (
             newer.map(({ source }) => code(source))
           )}. Moving to it is a separate update:`,
           '```sh',
-          ...newer.map(({ source }) => moveCommand(drift.connector, source)),
+          ...newer.map(({ source, newerUrl }) => moveCommand(drift.connector, source, newerUrl)),
           '```',
           '',
         ]
@@ -198,10 +198,6 @@ export const renderDriftIssue = (
 ): { title: string; body: string } => {
   const found = conclusionsOf(drift);
   const { alert, summary } = summaryOf(drift, found);
-  // The problems outside the actions, with the changes to review that no action calls.
-  const problemRows = [...found.tabledProblems, ...found.unattachedProblems];
-  const changes = specChanges(drift);
-
   const sections: Section[] = [
     {
       lines: [
@@ -217,6 +213,138 @@ export const renderDriftIssue = (
         '',
       ],
     },
+    ...findingSections(drift, found),
+    { lines: whatToDoSection(drift, found, owners) },
+  ];
+  return { title: titleOf(drift, found), body: assembleBody(sections) };
+};
+
+/**
+ * A newer-version issue's steps: move, then set the version the connector sends and review that,
+ * or fix what fails; then check.
+ */
+const newerWhatToDo = (
+  drift: ConnectorDrift,
+  owners: readonly string[],
+  passes: boolean
+): string[] => {
+  const id = drift.connector.replace(/^\./, '');
+  const newer = newerVersionsOf(drift);
+  const sent = drift.newer?.sentByConnector === true;
+  const sentStep = `Set the API version the connector sends to the new one (${listed(
+    newer.map(
+      ({ source, current, latest }) => `${code(source)}: ${code(current)} → ${code(latest)}`
+    )
+  )}), such as Azure's \`api-version\` or GitHub's \`X-GitHub-Api-Version\`.`;
+  const steps = passes
+    ? [
+        sentStep,
+        "Check the vendor's changelog between the versions for what the spec doesn't show, such as defaults, paging, error codes or what a field means, and that the new version is available wherever the connector runs: every region, sovereign clouds, and the on-premises or emulated endpoints its configuration allows.",
+      ]
+    : [
+        ...(sent ? [sentStep] : []),
+        `Fix what fails above: update the connector, or correct the spec in \`${OVERLAY}\` where the spec is wrong.`,
+      ];
+  return [
+    '### What to do',
+    '',
+    `1. Move ${
+      newer.length === 1 ? 'the source' : 'the sources'
+    } to the newer version. This records the actions against it and refreshes the snapshot:`,
+    '   ```sh',
+    ...newer.map(({ source, newerUrl }) => `   ${moveCommand(drift.connector, source, newerUrl)}`),
+    '   ```',
+    ...steps.map((step, index) => `${index + 2}. ${step}`),
+    `${steps.length + 2}. Check the result, which also prints the full check output:`,
+    '   ```sh',
+    `   node scripts/connector_vendor_api --drift --connector ${id}`,
+    '   ```',
+    '',
+    `The \`update-connector\` skill (\`${SKILLS}\`) does all of this: in Claude Code, run \`/update-connector ${id} <link to this issue>\`. It opens a draft PR.`,
+    '',
+    sent
+      ? "The weekly check updates this issue, and closes it once the sources have moved. Until then it keeps refreshing the current version's snapshot."
+      : "The weekly check updates this issue, and closes it once the connector passes against the newer version, which it then moves to. Until then it keeps refreshing the current version's snapshot.",
+    ...(owners.length > 0 ? ['', `cc ${owners.map((owner) => `@${owner}`).join(' ')}`] : []),
+  ];
+};
+
+/**
+ * The issue of a connector that passes against the latest specs, about a newer version its
+ * vendor names: what fails against it, or, when the connector passes but sends the version
+ * itself, that moving to it is a change for its owners. Then how to move.
+ */
+export const renderNewerVersionIssue = (
+  drift: ConnectorDrift,
+  { owners, buildUrl }: RenderDriftIssueOptions
+): { title: string; body: string } => {
+  const newer = newerVersionsOf(drift);
+  const named = listed(newer.map(({ source }) => code(source)));
+  const against = drift.newer?.drift;
+  const found = against && conclusionsOf(against);
+  const passes = drift.newer?.validates === true;
+  const stillCalls = `The connector still calls the version ${
+    newer.length === 1 ? 'its URL names' : 'its URLs name'
+  }, whose snapshot the refresh PR keeps up to date.`;
+  const lead = passes
+    ? `**Every action of \`${drift.connector}\` passes against the newer version of ${named} its vendor published, but the connector sends the version itself,** so moving to it changes what it calls and needs its owners. ${stillCalls}`
+    : `**The vendor has published a newer version of ${named}, and \`${drift.connector}\` doesn't pass against it yet.** ${stillCalls}`;
+  const detail = passes
+    ? []
+    : (against && found
+        ? summaryOf(against, found).summary
+        : `The newer version couldn't be checked: ${drift.newer?.error ?? 'unknown error'}`
+      )
+        .split('\n')
+        .map((line) => (line ? `> ${line}` : '>'));
+  const sections: Section[] = [
+    {
+      lines: [
+        markerOf(drift.connector),
+        ...newerVersionMarkers(drift),
+        passes ? '> [!NOTE]' : '> [!WARNING]',
+        `> ${lead}`,
+        ...(detail.length > 0 ? ['>', ...detail] : []),
+        '',
+        '| | |',
+        '|---|---|',
+        `| **Connector** | ${link(code(drift.connector), drift.folder)} |`,
+        ...newer.map(
+          ({ source, url, newerUrl, current, latest }) =>
+            `| **Vendor spec ${code(source)}** | ${url ? `[${code(current)}](${url})` : code(current)} → ${
+              newerUrl ? `[${code(latest)}](${newerUrl})` : code(latest)
+            } |`
+        ),
+        ...(drift.checkedAt
+          ? [
+              `${LAST_CHECKED_ROW} ${drift.checkedAt.slice(0, 10)}${
+                buildUrl ? ` ([build](${buildUrl}))` : ''
+              } |`,
+            ]
+          : []),
+        '',
+      ],
+    },
+    ...(against && found ? findingSections(against, found) : []),
+    { lines: newerWhatToDo(drift, owners, passes) },
+  ];
+  const title = passes
+    ? `[Connectors][Validation] \`${drift.connector}\`: ${plural(
+        newer.length,
+        'newer vendor version'
+      )} to move to`
+    : against && found
+      ? titleOf(against, found, 'newer vendor version, ')
+      : `[Connectors][Validation] \`${drift.connector}\`: newer vendor version didn't load`;
+  return { title, body: assembleBody(sections) };
+};
+
+/** What a drift found, below its alert: the actions, why, and the details. */
+const findingSections = (drift: ConnectorDrift, found: DriftConclusions): Section[] => {
+  // The problems outside the actions, with the changes to review that no action calls.
+  const problemRows = [...found.tabledProblems, ...found.unattachedProblems];
+  const changes = specChanges(drift);
+  return [
     { lines: actionsSection(drift, found) },
     { lines: whySection(drift, found) },
     { lines: changedFieldsSection(found), dropFirst: 3 },
@@ -240,8 +368,5 @@ export const renderDriftIssue = (
       dropFirst: 5,
     },
     { lines: changes.length > 0 ? ['### Spec changes', '', ...changes] : [], dropFirst: 1 },
-    { lines: whatToDoSection(drift, found, owners) },
   ];
-
-  return { title: titleOf(drift, found), body: assembleBody(sections) };
 };

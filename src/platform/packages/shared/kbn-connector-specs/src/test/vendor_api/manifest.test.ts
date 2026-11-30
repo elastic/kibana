@@ -272,6 +272,26 @@ describe('MCP sources', () => {
       parseManifest(withSource({ ...mcp, captured: true, latest, note: 'Captured.' }))
     ).toThrow(/A captured source has no/);
   });
+
+  it('accepts where the newer version is and that the connector sends it, and checks both', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1.2/openapi.json' };
+    const latest = {
+      url: 'https://vendor.example.com/',
+      pattern: '/(v\\d+\\.\\d+)/',
+      next: 'https://vendor.example.com/{version}/openapi.json',
+      sentByConnector: true,
+    };
+
+    expect(parseManifest(withSource({ ...openapi, latest })).sources.mcp.latest).toEqual(latest);
+    for (const wrong of [
+      { next: 'https://vendor.example.com/v2/openapi.json' },
+      { sentByConnector: false },
+    ]) {
+      expect(() =>
+        parseManifest(withSource({ ...openapi, latest: { ...latest, ...wrong } }))
+      ).toThrow();
+    }
+  });
 });
 
 describe('fixtures', () => {

@@ -95,10 +95,26 @@ const sourceSchema = z
      * Where to learn that the vendor has published a newer version than the one the source's URL
      * names: a page or API response, and a pattern with one capture group that finds a version in
      * it and in the URL, such as `/network/(v\d+(?:\.\d+)+)`. `--drift` fetches the page, takes
-     * the highest version it names and reports the source when that is above the URL's.
+     * the highest version it names, and when that is above the URL's, checks the connector against
+     * the newer version.
      */
     latest: z
-      .object({ url: z.url(), pattern: z.string().min(1) })
+      .object({
+        url: z.url(),
+        pattern: z.string().min(1),
+        /**
+         * The newer version's URL, with `{version}` for the version, where it isn't the source's
+         * URL with the version replaced: Azure App Service, for one, renamed its file.
+         */
+        next: z.string().includes('{version}').optional(),
+        /**
+         * Set when the connector sends the version itself, such as Azure's `api-version` or
+         * GitHub's `X-GitHub-Api-Version`. Moving such a source changes what the connector calls,
+         * so the drift check never moves it: a newer version it passes against gets an issue to
+         * move the source and the version the connector sends together.
+         */
+        sentByConnector: z.literal(true).optional(),
+      })
       .strict()
       .optional(),
     /** The spec's `info.version`, when it has one. */
