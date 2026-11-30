@@ -12,6 +12,7 @@ import { registerWorkflowExecutionPublicStepDefinitions } from '.';
 it('lazily registers the append step with the same ID as the server', async () => {
   const extensions: jest.Mocked<WorkflowsExtensionsPublicPluginSetup> = {
     registerStepDefinition: jest.fn(),
+    registerStepDefinitions: jest.fn(),
     registerTriggerDefinition: jest.fn(),
   };
   registerWorkflowExecutionPublicStepDefinitions(extensions);

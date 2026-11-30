@@ -229,6 +229,57 @@ describe('PublicStepRegistry', () => {
     });
   });
 
+  describe('registerMany', () => {
+    const def1: PublicStepDefinition = { ...defaultDefinition, id: 'custom.step1' };
+    const def2: PublicStepDefinition = { ...defaultDefinition, id: 'custom.step2' };
+
+    it('should not run the loader until whenReady is called', async () => {
+      const loader = jest.fn().mockResolvedValue([def1, def2]);
+      registry.registerMany(loader);
+
+      expect(loader).not.toHaveBeenCalled();
+      expect(registry.getAll()).toHaveLength(0);
+
+      await registry.whenReady();
+
+      expect(loader).toHaveBeenCalledTimes(1);
+      expect(registry.get('custom.step1')).toEqual(def1);
+      expect(registry.get('custom.step2')).toEqual(def2);
+    });
+
+    it('should log a duplicate step type ID and still register the other definitions', async () => {
+      registry.register(def1);
+      registry.registerMany(() => Promise.resolve([{ ...def1, label: 'Other' }, def2]));
+
+      await expect(registry.whenReady()).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to register step definition',
+        expect.objectContaining({
+          error: expect.objectContaining({
+            message: expect.stringContaining(
+              'Step definition for type "custom.step1" is already registered'
+            ),
+          }),
+        })
+      );
+      expect(registry.get('custom.step1')).toEqual(def1);
+      expect(registry.get('custom.step2')).toEqual(def2);
+    });
+
+    it('should log an error and resolve whenReady() when the loader rejects', async () => {
+      const loadError = new Error('Failed to load step modules');
+      registry.registerMany(() => Promise.reject(loadError));
+
+      await expect(registry.whenReady()).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith('Failed to register step definitions', {
+        error: loadError,
+      });
+      expect(registry.getAll()).toHaveLength(0);
+    });
+  });
+
   describe('whenReady', () => {
     it('should resolve immediately when no pending loaders', async () => {
       registry.register(defaultDefinition);

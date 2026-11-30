@@ -50,6 +50,27 @@ export class PublicStepRegistry {
   }
 
   /**
+   * Register several step definitions with a single loader, so they share one dynamic import.
+   * Each definition is added on its own: a duplicate step id is logged and skipped, and the rest are still registered.
+   * @param loader - A function that returns a promise of the definitions
+   */
+  public registerMany(loader: () => Promise<readonly PublicStepDefinition[]>): void {
+    this.pending.push(async () => {
+      const definitions = await loader().catch((error) => {
+        this.logger.error('Failed to register step definitions', { error });
+        return [];
+      });
+      definitions.forEach((definition) => {
+        try {
+          this.addToRegistry(definition);
+        } catch (error) {
+          this.logger.error('Failed to register step definition', { error });
+        }
+      });
+    });
+  }
+
+  /**
    * Add a step definition to the registry.
    * @param definition - The step definition to add
    * @throws Error if the step id is already registered
