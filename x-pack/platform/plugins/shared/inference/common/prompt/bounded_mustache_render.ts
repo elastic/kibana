@@ -10,7 +10,7 @@ import { MustacheRenderLimitError } from './mustache_render_limit_error';
 
 /** Bounds on a single render. Overridable so tests can trip a limit with small inputs. */
 export interface MustacheRenderLimits {
-  /** Max render passes charged; each section iteration counts, so this caps total work. */
+  /** Max render passes charged. Each section iteration counts, so this caps total work. */
   maxOperations?: number;
   /** Max characters the render may emit, bounding memory for small templates with large output. */
   maxOutputLength?: number;
@@ -24,6 +24,12 @@ const DEFAULT_LIMITS: Required<MustacheRenderLimits> = {
   maxDepth: 100,
 };
 
+const LOOKUP_TOKEN_TYPES = new Set(['name', '&', '#', '^']);
+
+// Mustache steps into the data once per dotted segment, so a long name costs more than one.
+const tokenCost = ([type, value]: string[]): number =>
+  LOOKUP_TOKEN_TYPES.has(type) ? value.split('.').length : 1;
+
 class BoundedWriter extends Mustache.Writer {
   private operations = 0;
   private outputLength = 0;
@@ -33,10 +39,8 @@ class BoundedWriter extends Mustache.Writer {
     super();
   }
 
-  private chargeOperations(tokenCount: number): void {
-    // Charge one per pass on top of the tokens so an empty section body still costs something:
-    // Mustache re-enters this method once per array element even when the body emits nothing.
-    this.operations += tokenCount + 1;
+  private chargeOperations(tokens: string[][]): void {
+    this.operations += tokens.reduce((sum, token) => sum + tokenCost(token), 1);
     if (this.operations > this.limits.maxOperations) {
       throw new MustacheRenderLimitError(
         `Template exceeds the maximum render complexity of ${this.limits.maxOperations} operations.`
@@ -45,9 +49,6 @@ class BoundedWriter extends Mustache.Writer {
   }
 
   private chargeOutput(value: unknown): void {
-    // Mustache skips `undefined`/`null` values and coerces everything else with `String` before
-    // appending, so measure the coerced text rather than a raw `.length` (which is wrong, or
-    // absent, for numbers, booleans, and arrays).
     if (value === undefined || value === null) {
       return;
     }
@@ -66,9 +67,10 @@ class BoundedWriter extends Mustache.Writer {
     originalTemplate?: string,
     config?: Parameters<Mustache.Writer['renderTokens']>[4]
   ): string {
-    this.chargeOperations(tokens.length);
+    this.chargeOperations(tokens);
     this.depth += 1;
-    if (this.depth > this.limits.maxDepth) {
+    // Depth 1 is the root pass, so section nesting is one less.
+    if (this.depth - 1 > this.limits.maxDepth) {
       throw new MustacheRenderLimitError(
         `Template exceeds the maximum section nesting depth of ${this.limits.maxDepth}.`
       );
@@ -104,17 +106,20 @@ class BoundedWriter extends Mustache.Writer {
 }
 
 /**
- * Renders a Mustache template with bounded work, output, and nesting so caller-supplied templates
+ * Renders a Mustache template with bounded work, output, and nesting so a caller-supplied template
  * cannot stall the event loop or exhaust memory. Throws `MustacheRenderLimitError` when a limit is
- * hit.
- *
- * A fresh writer is used per call so these templates do not populate Mustache's process-global
- * template cache, which is never evicted.
+ * hit. Uses a fresh writer per call to keep these templates out of Mustache's global, never-evicted
+ * cache.
  */
 export function renderBoundedMustache(
   template: string,
   view: unknown,
   limits: MustacheRenderLimits = {}
 ): string {
-  return new BoundedWriter({ ...DEFAULT_LIMITS, ...limits }).render(template, view);
+  const resolved: Required<MustacheRenderLimits> = {
+    maxOperations: limits.maxOperations ?? DEFAULT_LIMITS.maxOperations,
+    maxOutputLength: limits.maxOutputLength ?? DEFAULT_LIMITS.maxOutputLength,
+    maxDepth: limits.maxDepth ?? DEFAULT_LIMITS.maxDepth,
+  };
+  return new BoundedWriter(resolved).render(template, view);
 }

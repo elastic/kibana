@@ -6,13 +6,17 @@
  */
 
 import {
+  InferenceTaskError,
   createInferenceInternalError,
   createInferenceProviderError,
   createInferenceRequestAbortedError,
-  createInferenceRequestError,
 } from '@kbn/inference-common';
 import { getRetryFilter } from './error_retry_filter';
+import { RENDER_LIMIT_ERROR_CODE } from '../prompt/mustache_render_limit_error';
 import { createToolValidationError } from '../chat_complete/errors';
+
+const createRenderLimitError = () =>
+  new InferenceTaskError(RENDER_LIMIT_ERROR_CODE, 'template too complex', { status: 400 });
 
 describe('retry filter', () => {
   describe(`'auto' retry filter`, () => {
@@ -59,9 +63,8 @@ describe('retry filter', () => {
       expect(isRecoverable(error)).toBe(false);
     });
 
-    it('returns false for request errors', () => {
-      const error = createInferenceRequestError('bad request', 400);
-      expect(isRecoverable(error)).toBe(false);
+    it('returns false for render-limit errors', () => {
+      expect(isRecoverable(createRenderLimitError())).toBe(false);
     });
   });
 
@@ -79,9 +82,15 @@ describe('retry filter', () => {
       expect(retryAll(error)).toBe(true);
     });
 
-    it('returns false for request errors, which are deterministic and cannot succeed on retry', () => {
-      const error = createInferenceRequestError('bad request', 400);
-      expect(retryAll(error)).toBe(false);
+    it('returns false for a render-limit error passed directly', () => {
+      expect(retryAll(createRenderLimitError())).toBe(false);
+    });
+
+    it('returns false for a render-limit error serialized onto an HTTP body', () => {
+      const httpError = Object.assign(new Error('Bad Request'), {
+        body: { code: RENDER_LIMIT_ERROR_CODE },
+      });
+      expect(retryAll(httpError)).toBe(false);
     });
   });
 });

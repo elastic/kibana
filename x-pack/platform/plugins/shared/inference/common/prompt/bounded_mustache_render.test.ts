@@ -35,12 +35,20 @@ describe('renderBoundedMustache', () => {
   });
 
   describe('work (operations) limit', () => {
-    // Small depth + small budget: this trips the budget, but also finishes on its own if the
-    // budget were removed, so a broken guard cannot hang the Jest worker.
-    it('rejects an exponentially expanding nested-section template', () => {
-      expect(() =>
-        renderBoundedMustache(nestedSections(10), { a: [{}, {}] }, { maxOperations: 50 })
-      ).toThrow(MustacheRenderLimitError);
+    // Inputs stay small enough to finish on their own without the limit, so a regressed guard can't
+    // hang the Jest worker.
+    it('rejects an exponentially expanding nested-section template using the default limits', () => {
+      expect(() => renderBoundedMustache(nestedSections(21), { a: [{}, {}] })).toThrow(
+        MustacheRenderLimitError
+      );
+    });
+
+    it('charges a long dotted name once per segment rather than once per tag', () => {
+      const name = Array.from({ length: 1000 }, () => 'x').join('.');
+      const a = Array.from({ length: 2000 }, () => ({}));
+      expect(() => renderBoundedMustache(`{{#a}}{{${name}}}{{/a}}`, { a })).toThrow(
+        MustacheRenderLimitError
+      );
     });
 
     it('charges for iterating a section over an array even when the body emits nothing', () => {

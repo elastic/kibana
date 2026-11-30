@@ -6,19 +6,19 @@
  */
 
 import type { Model, Prompt, PromptVersion } from '@kbn/inference-common';
-import { MessageRole, createInferenceRequestError } from '@kbn/inference-common';
+import { MessageRole, InferenceTaskError } from '@kbn/inference-common';
 import type { ChatCompleteOptions } from '@kbn/inference-common';
 import { omitBy, orderBy } from 'lodash';
 import { format } from 'util';
 import { renderBoundedMustache } from './bounded_mustache_render';
-import { MustacheRenderLimitError } from './mustache_render_limit_error';
+import { MustacheRenderLimitError, RENDER_LIMIT_ERROR_CODE } from './mustache_render_limit_error';
 
 const renderTemplate = (template: string, input: unknown): string => {
   try {
     return renderBoundedMustache(template, input);
   } catch (error) {
     if (error instanceof MustacheRenderLimitError) {
-      throw createInferenceRequestError(error.message, 400);
+      throw new InferenceTaskError(RENDER_LIMIT_ERROR_CODE, error.message, { status: 400 });
     }
     throw error;
   }
