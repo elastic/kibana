@@ -186,7 +186,11 @@ export class UiamAPIKeys implements UiamAPIKeysType {
 
     const authorization = UiamAPIKeys.getAuthorizationHeader(request);
 
-    if (!this.canClone(authorization)) {
+    // `_clone` takes an API key as its source, so a session or a token has none to clone. UIAM
+    // clones an external (user-created) key too.
+    const isUiamApiKey =
+      isUiamCredential(authorization) && authorization.scheme.toLowerCase() === 'apikey';
+    if (!isUiamApiKey) {
       return this.grant(request, { name });
     }
 
@@ -197,7 +201,7 @@ export class UiamAPIKeys implements UiamAPIKeysType {
       return { id, name: description, api_key: key };
     } catch (e) {
       this.logger.error(`Failed to clone API key: ${getDetailedErrorMessage(e)}`);
-      if (!UiamAPIKeys.isCloneRefusal(e)) {
+      if (!Boom.isBoom(e) || !CLONE_REFUSAL_STATUS_CODES.has(e.output.statusCode)) {
         throw e;
       }
 
@@ -210,19 +214,6 @@ export class UiamAPIKeys implements UiamAPIKeysType {
         e
       );
     }
-  }
-
-  /** Whether UIAM refused the clone because of Kibana (see {@link CLONE_REFUSAL_STATUS_CODES}). */
-  private static isCloneRefusal(error: unknown): error is Boom.Boom {
-    return Boom.isBoom(error) && CLONE_REFUSAL_STATUS_CODES.has(error.output.statusCode);
-  }
-
-  /**
-   * Only a UIAM API key can be cloned: `_clone` takes an API key as its source, so a session or an
-   * access token has none to clone. UIAM clones an external (user-created) key too.
-   */
-  private canClone(authorization: HTTPAuthorizationHeader): boolean {
-    return isUiamCredential(authorization) && authorization.scheme.toLowerCase() === 'apikey';
   }
 
   /**
