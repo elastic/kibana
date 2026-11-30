@@ -53,10 +53,16 @@ export const buildWaitTimeoutSchema = (kind: ResponseActionStepKind) => {
 
 const idSchema = () => z.string().min(1).max(RESPONSE_ACTION_ID_MAX_LENGTH);
 
+/** Input ids also reject whitespace-only values, as the response action route does. */
+const inputIdSchema = () =>
+  idSchema().refine((value) => value.trim().length > 0, {
+    message: 'IDs cannot be empty or contain only whitespace',
+  });
+
 export const buildResponseActionStepCommonInputSchema = (kind: ResponseActionStepKind) =>
   z.object({
     endpoint_ids: z
-      .array(idSchema())
+      .array(inputIdSchema())
       .min(1)
       .max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE)
       .describe('Elastic Defend endpoint (agent) IDs to run the action on. 1-250 IDs.'),
@@ -74,13 +80,13 @@ export const buildResponseActionStepCommonInputSchema = (kind: ResponseActionSte
       .optional()
       .describe('Comment stored with the action in the response actions history.'),
     alert_ids: z
-      .array(idSchema())
+      .array(inputIdSchema())
       .min(1)
       .max(RESPONSE_ACTION_ALERT_IDS_MAX_SIZE)
       .optional()
       .describe('Alert IDs to link the action to. Up to 50.'),
     case_ids: z
-      .array(idSchema())
+      .array(inputIdSchema())
       .min(1)
       .max(RESPONSE_ACTION_CASE_IDS_MAX_SIZE)
       .optional()
