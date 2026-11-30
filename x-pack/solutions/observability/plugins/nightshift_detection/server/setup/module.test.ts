@@ -181,7 +181,7 @@ describe('module', () => {
     });
     // A failed strategy also stores nothing and leaves no note; only `error` tells them apart.
     expect(result).not.toHaveProperty('strategies.0.error');
-    // The tick's entries carry the run id it answers with, the one `/activity?run_id=` reads.
+    // The tick's entries carry the run id it answers with, the one the activity log is queried by.
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         documents: [
