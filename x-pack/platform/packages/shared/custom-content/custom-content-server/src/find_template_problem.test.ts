@@ -7,7 +7,8 @@
 
 import { findTemplateProblem } from './find_template_problem';
 
-const dataPanel = { queryCount: 1, mustBeStatic: false };
+const dataPanel = { queryCount: 1, queriesRemoved: false };
+const afterRemoval = { queryCount: 1, queriesRemoved: true };
 
 describe('findTemplateProblem', () => {
   describe('syntax', () => {
@@ -32,7 +33,7 @@ describe('findTemplateProblem', () => {
   });
 
   describe('a panel that just lost its queries', () => {
-    const lostItsQueries = { queryCount: 0, mustBeStatic: true };
+    const lostItsQueries = { queryCount: 0, queriesRemoved: true };
 
     it('reports any Liquid left in it, which it would show as raw text', () => {
       expect(
@@ -50,7 +51,7 @@ describe('findTemplateProblem', () => {
 
   it('lets a static panel that never had data show Liquid as text', () => {
     expect(
-      findTemplateProblem('<code>{{ rows.size }}</code>', { queryCount: 0, mustBeStatic: false })
+      findTemplateProblem('<code>{{ rows.size }}</code>', { queryCount: 0, queriesRemoved: false })
     ).toBeUndefined();
   });
 
@@ -59,7 +60,7 @@ describe('findTemplateProblem', () => {
       expect(
         findTemplateProblem(
           '{{ rows.size }}{% for r in queries[1].rows %}{{ r.a.value }}{% endfor %}{{ queries[1].max.a }}{{ queries[2].rows.size }}',
-          { queryCount: 1, mustBeStatic: false }
+          afterRemoval
         )
       ).toBe('it reads queries[1], queries[2], but the panel has only 1 query');
     });
@@ -68,28 +69,37 @@ describe('findTemplateProblem', () => {
       expect(
         findTemplateProblem('{{ queries[0].rows.size }}{{ queries[1].rows.size }}', {
           queryCount: 2,
-          mustBeStatic: false,
+          queriesRemoved: true,
         })
       ).toBeUndefined();
     });
 
     it('reads a quoted index as the query it names', () => {
-      expect(findTemplateProblem('{{ queries["1"].rows.size }}', dataPanel)).toBe(
+      expect(findTemplateProblem('{{ queries["1"].rows.size }}', afterRemoval)).toBe(
         'it reads queries[1], but the panel has only 1 query'
       );
     });
 
     it('checks only the template itself, never a partial it includes', () => {
       expect(() =>
-        findTemplateProblem('{{ rows.size }}{% include "missing" %}', dataPanel)
+        findTemplateProblem('{{ rows.size }}{% include "missing" %}', afterRemoval)
       ).not.toThrow();
+    });
+
+    it('leaves query references alone on an edit that removed nothing', () => {
+      expect(
+        findTemplateProblem(
+          '{% if queries[1] %}{{ queries[1].rows.size }}{% else %}{{ rows.size }}{% endif %}',
+          dataPanel
+        )
+      ).toBeUndefined();
     });
 
     it('does not guess at a query picked by a variable', () => {
       expect(
         findTemplateProblem(
           '{% for i in (0..3) %}{{ queries[i].rows.size }}{% endfor %}',
-          dataPanel
+          afterRemoval
         )
       ).toBeUndefined();
     });

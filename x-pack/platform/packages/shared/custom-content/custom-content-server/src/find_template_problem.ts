@@ -33,12 +33,12 @@ const readMissingQueries = (templates: Template[], queryCount: number): number[]
 
 /**
  * Why a generated template cannot be stored for a panel with `queryCount` queries, or undefined
- * when it can. `mustBeStatic` is for a panel that just lost its queries: it is shown as plain HTML,
- * so any Liquid left in it would appear as raw text.
+ * when it can. When the edit removed queries, the template must also have let go of them: a panel
+ * left with none is shown as plain HTML, and the others are read by their new positions.
  */
 export const findTemplateProblem = (
   template: string,
-  { queryCount, mustBeStatic }: { queryCount: number; mustBeStatic: boolean }
+  { queryCount, queriesRemoved }: { queryCount: number; queriesRemoved: boolean }
 ): string | undefined => {
   let templates: Template[];
   try {
@@ -47,13 +47,16 @@ export const findTemplateProblem = (
     return `invalid Liquid syntax (${error instanceof Error ? error.message : String(error)})`;
   }
 
-  if (mustBeStatic) {
+  if (!queriesRemoved) {
+    return undefined;
+  }
+  if (queryCount === 0) {
     return templates.some(({ token }) => token.kind !== TokenKind.HTML)
       ? 'the panel has no query, so it is shown as plain HTML and any {{ }} or {% %} would appear as raw text'
       : undefined;
   }
 
-  const missing = queryCount > 0 ? readMissingQueries(templates, queryCount) : [];
+  const missing = readMissingQueries(templates, queryCount);
   return missing.length > 0
     ? `it reads ${missing.map((position) => `queries[${position}]`).join(', ')}, but the panel has only ${queryCount} ${queryCount === 1 ? 'query' : 'queries'}`
     : undefined;

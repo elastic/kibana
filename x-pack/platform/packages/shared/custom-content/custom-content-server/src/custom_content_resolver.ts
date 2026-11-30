@@ -432,7 +432,7 @@ export const createCustomContentTemplateResolver = ({
 
     const templateChecks = {
       queryCount: esqlQueries.length,
-      mustBeStatic: !esqlQuery && removedQueries.length > 0,
+      queriesRemoved: removedQueries.length > 0,
     };
     let generated = await generate();
     const problem = findTemplateProblem(generated.template, templateChecks);
