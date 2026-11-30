@@ -108,13 +108,15 @@ export const registerDashboardAttachmentUiDefinition = ({
     undefined
   );
 
-  // switching conversations or sending the first message clears the chat input, so no staged
-  // pointer points at a draft anymore; opening the chat, e.g. from "Add to chat", stages them
+  // closing the chat, switching conversations or sending the first message clears the chat input,
+  // so no staged pointer points at a draft anymore; opening the chat, e.g. from "Add to chat",
+  // stages them
   const pointerTargetsSubscription = agentBuilder.events.ui.activeConversation$
     .pipe(
       pairwise(),
       filter(
-        ([previous, current]) => previous !== null && current !== null && previous.id !== current.id
+        ([previous, current]) =>
+          previous !== null && (current === null || previous.id !== current.id)
       )
     )
     .subscribe(() => stagedDashboards.clearPointerTargets());
