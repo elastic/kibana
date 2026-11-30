@@ -453,6 +453,42 @@ describe('getObservablesFromEcsDataArray', () => {
       ).toEqual([{ typeKey: 'employee-id', value: 'E000001', description }]);
     });
 
+    it('skips a type with a value pattern that RE2 does not support', () => {
+      const observableTypes = {
+        lookahead: {
+          key: 'lookahead',
+          label: 'Lookahead',
+          paths: [{ path: 'user.name', enabled: true }],
+          valuePattern: '(?=a)a',
+        },
+      };
+
+      expect(
+        getObservablesFromEcs([[{ field: 'user.name', value: ['alice'] }]], observableTypes)
+      ).toEqual([]);
+    });
+
+    it('matches a pattern with nested repetition in linear time', () => {
+      const observableTypes = {
+        nested: {
+          key: 'nested',
+          label: 'Nested',
+          paths: [{ path: 'user.name', enabled: true }],
+          valuePattern: '^(a+)+$',
+        },
+      };
+      const start = Date.now();
+
+      expect(
+        getObservablesFromEcs(
+          [[{ field: 'user.name', value: [`${'a'.repeat(32)}!`, 'aaa'] }]],
+          observableTypes
+        )
+      ).toEqual([{ typeKey: 'nested', value: 'aaa', description: 'Auto extracted observable' }]);
+      // A native regular expression needs tens of seconds for the first value.
+      expect(Date.now() - start).toBeLessThan(2000);
+    });
+
     it('skips a type with a value pattern that does not compile', () => {
       const observableTypes = {
         broken: {

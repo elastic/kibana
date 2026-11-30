@@ -6,11 +6,13 @@
  */
 import { i18n } from '@kbn/i18n';
 import { castArray } from 'lodash';
+import type { RE2JS } from 're2js';
 import type { ObservablePost } from '../types/api';
 import { AUTO_EXTRACT_OBSERVABLE_DESCRIPTION } from '../constants/observables';
 import type { DefaultObservableType } from './default_observable_types';
 import { DEFAULT_OBSERVABLE_TYPES } from './default_observable_types';
 import { getObservableDedupeKey } from './get_observable_dedupe_key';
+import { compileValuePattern } from './value_pattern';
 
 export const getIPType = (ip: string): 'IPV4' | 'IPV6' => {
   if (ip.includes(':')) {
@@ -27,7 +29,7 @@ export interface FlattedEcsData {
 
 interface ExtractionRule {
   typeKey: string;
-  valuePattern?: RegExp;
+  valuePattern?: RE2JS;
   excludedValues: ReadonlySet<string>;
 }
 
@@ -51,23 +53,16 @@ export const processObservable = (
   });
 };
 
-const compilePattern = (valuePattern: string): RegExp | null => {
-  try {
-    return new RegExp(valuePattern);
-  } catch {
-    return null;
-  }
-};
-
 const getRulesByPath = (
   observableTypes: Readonly<Record<string, DefaultObservableType>>
 ): Map<string, ExtractionRule[]> => {
   const rulesByPath = new Map<string, ExtractionRule[]>();
 
   for (const { key, paths, valuePattern } of Object.values(observableTypes)) {
-    const compiledPattern = valuePattern === undefined ? undefined : compilePattern(valuePattern);
+    const compiledPattern =
+      valuePattern === undefined ? undefined : compileValuePattern(valuePattern);
 
-    // A pattern that does not compile skips its type.
+    // A pattern that RE2 does not compile skips its type.
     if (compiledPattern !== null) {
       for (const { path, excludedValues = [] } of paths.filter(({ enabled }) => enabled)) {
         const rule: ExtractionRule = {
@@ -83,8 +78,9 @@ const getRulesByPath = (
   return rulesByPath;
 };
 
-const matchesPattern = (valuePattern: RegExp | undefined, value: string): boolean =>
-  !valuePattern || (value.length <= MAX_VALUE_LENGTH_FOR_PATTERN && valuePattern.test(value));
+const matchesPattern = (valuePattern: RE2JS | undefined, value: string): boolean =>
+  !valuePattern ||
+  (value.length <= MAX_VALUE_LENGTH_FOR_PATTERN && valuePattern.matcher(value).find());
 
 // helper function to get observables from array of flattened ECS data
 export const getObservablesFromEcs = (
