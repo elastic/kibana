@@ -13,7 +13,11 @@ import type {
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { relationshipId, relationshipKey } from '../dreaming/ids';
 import { toMaintenanceItem } from './gather';
-import { resolveMaintenanceChanges, type ResolvedMaintenance } from './resolve_changes';
+import {
+  resolveMaintenanceChanges,
+  withoutRepeats,
+  type ResolvedMaintenance,
+} from './resolve_changes';
 
 const personEdited = { 'memory.edited_by': 'api://context_engine.ki.update' };
 const restricted = { kibana: { privileges: [{ space: 'default', name: ['a'], count: 1 }] } };
@@ -73,12 +77,14 @@ const resolve = (
     extra = {},
     links = {},
     relationships = [],
+    plannedIds,
   }: {
     neighbors?: string[];
     items?: string[];
     extra?: Record<string, Partial<MaintenanceReviewItem>>;
     links?: Record<string, DreamedKi[]>;
     relationships?: MaintenanceBatch['relationships'];
+    plannedIds?: ReadonlySet<string>;
   } = {}
 ): ResolvedMaintenance => {
   const byId = new Map(kis.map((ki) => [ki.id, ki]));
@@ -98,8 +104,15 @@ const resolve = (
     kis: byId,
     links: new Map(Object.entries(links)),
     spaceId: 'default',
+    plannedIds,
   });
 };
+
+const listedOf = (...links: DreamedKi[]): MaintenanceBatch['relationships'] =>
+  links.map(({ id, attributes }) => {
+    const [from, relation, to] = String(attributes?.['memory.key']).split('|');
+    return { id, from, relation, to };
+  });
 
 const build = (resolved: ResolvedMaintenance, kis: DreamedKi[], group = 0, write = 0) => {
   const { id, build: buildDocument } = resolved.groups[group].writes[write];
@@ -626,5 +639,61 @@ describe('resolveMaintenanceChanges', () => {
     expect(resolved.rejected.map(({ reason }) => reason)).toEqual([
       'it is neither a duplicate nor the inverse of another',
     ]);
+  });
+
+  describe('changes earlier batches of the run already plan', () => {
+    it('rejects a change that names an item an earlier batch changes', () => {
+      const resolved = resolve([fact('f-1'), fact('f-2'), fact('f-3')], {
+        merges: [{ survivor: 'f-1', absorbed: ['f-2', 'f-3'], reason: 'Same plan' }],
+      }, { plannedIds: new Set(['f-2']) });
+
+      expect(resolved.groups).toEqual([]);
+      expect(resolved.rejected).toEqual([
+        { item: 'merge into f-1', reason: 'f-2 is already changed by another change' },
+      ]);
+    });
+
+    it('keeps a relationship whose twin an earlier batch removes', () => {
+      const knows = link('e-1', 'knows', 'e-2');
+      const inverse = link('e-2', 'knows', 'e-1');
+
+      const resolved = resolve(
+        [entity('e-1'), entity('e-2'), knows, inverse],
+        { relationships: [{ id: knows.id, reason: 'Inverse of the other' }] },
+        { relationships: listedOf(knows, inverse), plannedIds: new Set([inverse.id]) }
+      );
+
+      expect(resolved.groups).toEqual([]);
+      expect(resolved.rejected.map(({ reason }) => reason)).toEqual([
+        'it is neither a duplicate nor the inverse of another',
+      ]);
+    });
+  });
+});
+
+describe('withoutRepeats', () => {
+  it('leaves out merges, contradictions and relationship removals that name only planned items', () => {
+    const changes = changeSet({
+      merges: [
+        { survivor: 'f-2', absorbed: ['f-1'], reason: 'Repeat' },
+        { survivor: 'f-1', absorbed: ['f-3'], reason: 'New item' },
+      ],
+      contradictions: [
+        { ids: ['f-1', 'f-2'], label: 'conflict', reason: 'Repeat' },
+        { ids: ['f-1', 'f-4'], label: 'conflict', reason: 'New item' },
+      ],
+      rewrites: [{ id: 'f-1', content: 'Fact f-1.', reason: 'Left for resolving' }],
+      relationships: [
+        { id: 'relationship-1', reason: 'Repeat' },
+        { id: 'relationship-2', reason: 'New' },
+      ],
+    });
+
+    expect(withoutRepeats(changes, new Set(['f-1', 'f-2', 'relationship-1']))).toEqual({
+      ...changes,
+      merges: [changes.merges[1]],
+      contradictions: [changes.contradictions[1]],
+      relationships: [changes.relationships[1]],
+    });
   });
 });

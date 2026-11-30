@@ -225,12 +225,25 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     expect(findStep(batchStepList, 'maintain')['on-failure']).toEqual({
       retry: { 'max-attempts': 2, delay: '30s' },
     });
-    expect(findStep(batchStepList, 'plan_batch').with).toEqual({
+    const planBatch = findStep(batchStepList, 'plan_batch').with;
+    expect(planBatch).toEqual({
       ai_index_id: '{{ consts.ai_index_id }}',
       batch: '${{ foreach.item }}',
       changes: '${{ steps.maintain.output.content }}',
       plan_only: true,
+      planned_ids: "${{ variables.changes | concat: variables.needs_review | map: 'id' }}",
     });
+    expect(
+      renderWith(
+        { planned_ids: planBatch?.planned_ids },
+        {
+          variables: {
+            changes: [{ id: 'fact-2', change: 'superseded', reason: 'Same' }],
+            needs_review: [{ id: 'fact-3', change: 'needs_review', reason: 'Edited' }],
+          },
+        }
+      )
+    ).toEqual({ planned_ids: ['fact-2', 'fact-3'] });
 
     const change = { id: 'fact-2', change: 'superseded', reason: 'Same' };
     const plan = { batch, changes: { merges: [] } };

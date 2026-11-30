@@ -20,7 +20,11 @@ import { applyMaintenanceGroups, emptyApplyResult } from '../maintenance/apply_m
 import { audienceOf, parseRelationship } from '../maintenance/gather';
 import { parseMaintenanceChanges } from '../maintenance/parse_changes';
 import { createMaintenanceReader } from '../maintenance/reader';
-import { resolveMaintenanceChanges, type MaintenanceGroup } from '../maintenance/resolve_changes';
+import {
+  resolveMaintenanceChanges,
+  withoutRepeats,
+  type MaintenanceGroup,
+} from '../maintenance/resolve_changes';
 import { resolveDreamingAiIndex } from './gather_maintenance';
 import type { DreamingKiStepDependencies, DreamingStepDependencies } from './helpers';
 import {
@@ -72,7 +76,9 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         batch,
         fixes = [],
         plan_only: planOnly = false,
+        planned_ids: plannedIdList = [],
       } = context.input;
+      const plannedIds = new Set(plannedIdList);
       if (batch && context.input.changes === undefined) {
         throw new ExecutionError({
           type: 'ValidationError',
@@ -86,7 +92,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
           message: `The maintenance model returned invalid changes: ${parsed.error}`,
         });
       }
-      const changeSet = batch ? parsed.changeSet : EMPTY_CHANGE_SET;
+      const changeSet = batch ? withoutRepeats(parsed.changeSet, plannedIds) : EMPTY_CHANGE_SET;
 
       const aiIndex = await resolveDreamingAiIndex(getAiIndexService, aiIndexId, spaceId);
       assertWritableDest(aiIndexId, aiIndex.dest);
@@ -136,7 +142,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
             ki !== undefined && !isKiDeleted(ki) && audienceOf(ki) === batch.audience
         );
       const resolved = batch
-        ? resolveMaintenanceChanges(changeSet, { batch, kis, links, spaceId })
+        ? resolveMaintenanceChanges(changeSet, { batch, kis, links, spaceId, plannedIds })
         : { groups: [], needsReview: [], rejected: [] };
       if (batch && !audienceKi) {
         resolved.rejected.push(
@@ -197,7 +203,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         ...(planOnly &&
           batch &&
           context.input.changes && {
-            plans: [{ batch, changes: context.input.changes }],
+            plans: [{ batch, changes: changeSet }],
           }),
       };
       return { output };

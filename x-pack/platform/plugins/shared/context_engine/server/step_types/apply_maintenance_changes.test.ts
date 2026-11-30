@@ -59,6 +59,14 @@ const batch = {
   relationships: [],
 };
 
+const noChanges = {
+  merges: [],
+  contradictions: [],
+  rewrites: [],
+  summaries: [],
+  relationships: [],
+};
+
 const changes = {
   contradictions: [
     { ids: ['f-old', 'f-new'], label: 'conflict', reason: 'Both claim the current plan' },
@@ -128,7 +136,30 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       ],
       needs_review: [],
       rejected: [],
-      plans: [{ batch, changes }],
+      plans: [{ batch, changes: { ...noChanges, ...changes } }],
+    });
+  });
+
+  it('leaves out of the plan a change an earlier batch already plans', async () => {
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        batch,
+        changes,
+        plan_only: true,
+        planned_ids: ['f-new', 'f-old'],
+      },
+      esClient: {},
+    });
+
+    const { output } = await definition().handler(context);
+
+    expect(output).toEqual({
+      written: 0,
+      changes: [],
+      needs_review: [],
+      rejected: [],
+      plans: [{ batch, changes: noChanges }],
     });
   });
 

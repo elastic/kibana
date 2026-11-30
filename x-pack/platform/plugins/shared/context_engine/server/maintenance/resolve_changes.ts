@@ -60,7 +60,23 @@ export interface ResolveMaintenanceContext {
   /** The relationships that link each item, by item id. */
   links: ReadonlyMap<string, readonly DreamedKi[]>;
   spaceId: string;
+  /** Items earlier batches of the run already change. */
+  plannedIds?: ReadonlySet<string>;
 }
+
+/** Leaves out merges, contradictions and relationship removals that name only items earlier batches already change. */
+export const withoutRepeats = (
+  changeSet: MaintenanceChangeSet,
+  plannedIds: ReadonlySet<string>
+): MaintenanceChangeSet => {
+  const isNew = (ids: readonly string[]) => ids.some((id) => !plannedIds.has(id));
+  return {
+    ...changeSet,
+    merges: changeSet.merges.filter(({ survivor, absorbed }) => isNew([survivor, ...absorbed])),
+    contradictions: changeSet.contradictions.filter(({ ids }) => isNew(ids)),
+    relationships: changeSet.relationships.filter(({ id }) => isNew([id])),
+  };
+};
 
 export interface ResolvedMaintenance {
   groups: MaintenanceGroup[];
@@ -172,14 +188,14 @@ const rewrite =
 /** Resolves a maintenance change set against the batch it was proposed for. */
 export const resolveMaintenanceChanges = (
   changeSet: MaintenanceChangeSet,
-  { batch, kis, links, spaceId }: ResolveMaintenanceContext
+  { batch, kis, links, spaceId, plannedIds = new Set() }: ResolveMaintenanceContext
 ): ResolvedMaintenance => {
   const groups: MaintenanceGroup[] = [];
   const needsReview: MaintenanceChange[] = [];
   const rejected: Array<{ item: string; reason: string }> = [];
   const reviewed = new Map(batch.items.map((item) => [item.id, item]));
   const shown = new Map([...batch.items, ...batch.neighbors].map((item) => [item.id, item]));
-  const claimed = new Set<string>();
+  const claimed = new Set<string>(plannedIds);
 
   const problemWith = (ids: readonly string[]): string | undefined => {
     for (const id of ids) {
@@ -475,6 +491,7 @@ export const resolveMaintenanceChanges = (
       (other) =>
         other.id !== id &&
         !removed.has(other.id) &&
+        !plannedIds.has(other.id) &&
         isLive(other.id) &&
         pairOf(other) === pairOf(link)
     );

@@ -314,6 +314,7 @@ steps:
               batch: '${{ foreach.item }}'
               changes: '${{ steps.maintain.output.content }}'
               plan_only: true
+              planned_ids: "${{ variables.changes | concat: variables.needs_review | map: 'id' }}"
 
           - name: tally
             type: data.set

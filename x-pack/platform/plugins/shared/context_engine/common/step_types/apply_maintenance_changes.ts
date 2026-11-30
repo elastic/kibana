@@ -13,6 +13,8 @@ import { MAX_KI_CONTENT_LENGTH } from '../constants';
 import { rejectedItemSchema } from './apply_dream_changes';
 import {
   MAINTENANCE_BATCH_SIZE,
+  MAX_BATCH_RELATED,
+  MAX_MAINTENANCE_BATCHES,
   MAX_MAINTENANCE_LISTED_CHANGES,
   maintenanceBatchSchema,
   maintenanceChangeSchema,
@@ -27,6 +29,7 @@ import {
 export const APPLY_MAINTENANCE_CHANGES_STEP_ID = 'context-engine.applyMaintenanceChanges' as const;
 
 const MAX_CHANGES = MAINTENANCE_BATCH_SIZE * 5;
+const MAX_PLANNED_IDS = MAX_MAINTENANCE_BATCHES * MAX_BATCH_RELATED * 2;
 export const MAX_MAINTENANCE_REASON_LENGTH = 1024;
 
 const idSchema = lazySchema(() => z.string().min(1).max(MAX_KI_ID_LENGTH));
@@ -114,6 +117,13 @@ export const applyMaintenanceChangesInputSchema = lazySchema(() =>
       .boolean()
       .optional()
       .describe('Check and resolve the changes and report what they would do, without writing'),
+    planned_ids: z
+      .array(idSchema)
+      .max(MAX_PLANNED_IDS)
+      .optional()
+      .describe(
+        'Items earlier batches of the run already change. A change that names only these repeats one and is left out'
+      ),
   })
 );
 
