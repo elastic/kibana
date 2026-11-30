@@ -34,6 +34,7 @@ import type { ScopedLogger } from '../utils/with_log_context';
 import { persistScoresToEntityStore, persistScoresToRiskIndex } from './persist_scores';
 import type { EntityStoreRefresh } from '../../persist_risk_scores_to_entity_store';
 import { createMissingEntities as runCreateMissingEntities } from './create_missing_entities';
+import type { EntityIdSource } from '../utils/fetch_alert_identity_docs';
 
 interface ScoreBaseEntitiesParams {
   esClient: ElasticsearchClient;
@@ -81,10 +82,10 @@ export interface Phase1BaseScoringSummary extends StepResult {
   entityCreationsFailed: number;
 }
 
-/** A scored page plus the run's stamped-or-derived decision, which later steps must follow. */
+/** A scored page plus the run's entity ID source, which later steps must follow. */
 export interface BaseScoredEntityPage extends ScoredEntityPage {
-  /** Whether base scoring read this run's EUIDs from the stamped field; the same for every page of a run. */
-  stamped: boolean;
+  /** Where base scoring read this run's EUIDs from; the same for every page of a run. */
+  entityIdSource: EntityIdSource;
 }
 
 interface EuidPageBounds {
@@ -132,6 +133,7 @@ export const calculateBaseEntityScores = async function* ({
 
   const stamped = await allAlertsStamped({ esClient, entityType, alertFilters, alertsIndex });
   pageTimings.setStamped(stamped);
+  const entityIdSource: EntityIdSource = stamped ? 'stamped' : 'derived';
   logger.debug(
     stamped
       ? 'base scoring pages by stamped entity IDs'
@@ -202,7 +204,7 @@ export const calculateBaseEntityScores = async function* ({
           watchlistConfigs,
         })
       );
-      yield { ...scoredPage, stamped };
+      yield { ...scoredPage, entityIdSource };
     }
   } while (afterKey !== undefined);
 };
@@ -258,7 +260,7 @@ export const scoreBaseEntities = async ({
             alertFilters: params.alertFilters,
             logger: params.logger,
             missingScores,
-            stamped: page.stamped,
+            entityIdSource: page.entityIdSource,
             abortSignal: params.abortSignal,
           })
         );

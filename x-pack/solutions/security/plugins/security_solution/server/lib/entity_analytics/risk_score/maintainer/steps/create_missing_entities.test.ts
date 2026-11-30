@@ -67,7 +67,7 @@ describe('createMissingEntities', () => {
     entityType: EntityType.user,
     alertsIndex: '.alerts-security.alerts-default',
     alertFilters: [],
-    stamped: false,
+    entityIdSource: 'derived' as const,
   };
 
   beforeEach(() => {
@@ -275,7 +275,7 @@ describe('createMissingEntities', () => {
         crudClient,
         logger,
         ...baseParams,
-        stamped: true,
+        entityIdSource: 'stamped',
         missingScores,
       });
 
@@ -311,7 +311,7 @@ describe('createMissingEntities', () => {
         crudClient,
         logger,
         ...baseParams,
-        stamped: false,
+        entityIdSource: 'derived',
         missingScores,
       });
 

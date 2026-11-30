@@ -247,7 +247,7 @@ describe('score_base_entities', () => {
 
       const pages = await run();
 
-      expect(pages.map(({ stamped }) => stamped)).toEqual([true]);
+      expect(pages.map(({ entityIdSource }) => entityIdSource)).toEqual(['stamped']);
     });
 
     it('checks for unstamped alerts of the type being scored', async () => {
@@ -372,7 +372,7 @@ describe('score_base_entities', () => {
         })
       );
 
-      expect(pages.map(({ stamped }) => stamped)).toEqual([false]);
+      expect(pages.map(({ entityIdSource }) => entityIdSource)).toEqual(['derived']);
     });
 
     it('derives EUIDs with the runtime mapping and reads every alert in range', async () => {

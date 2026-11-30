@@ -18,6 +18,12 @@ import type { ScopedLogger } from './with_log_context';
 /** Bounds each `terms`/`top_hits` request; chunks are sequential to limit in-flight responses. */
 export const ALERT_IDENTITY_DOCS_CHUNK_SIZE = 500;
 
+/**
+ * Where base scoring read a run's EUIDs from: the `kibana.alert.entity.id` field stored on every
+ * alert (`stamped`), or, when some alerts have none, a Painless runtime mapping (`derived`).
+ */
+export type EntityIdSource = 'stamped' | 'derived';
+
 interface FetchAlertIdentityDocsParams {
   esClient: ElasticsearchClient;
   entityType: EntityType;
@@ -25,8 +31,8 @@ interface FetchAlertIdentityDocsParams {
   alertFilters: QueryDslQueryContainer[];
   /** EUIDs (`entity_id`) that scored in this page but have no entity store record. */
   euids: string[];
-  /** Base scoring's once-per-run decision: whether it read EUIDs from the stamped `kibana.alert.entity.id` field. */
-  stamped: boolean;
+  /** Where base scoring read this run's EUIDs from; the alert lookup matches by the same source. */
+  entityIdSource: EntityIdSource;
   logger: ScopedLogger;
   abortSignal?: AbortSignal;
 }
@@ -49,14 +55,14 @@ export interface AlertIdentityDoc {
   firstSeen?: string;
 }
 
-/** Fetches the latest non-failure alert and window-bounded first-seen per EUID, matching alerts by the same stamped or derived EUID base scoring used; non-creatable types return no documents. */
+/** Fetches the latest non-failure alert and window-bounded first-seen per EUID, matching alerts by the same EUID source base scoring used; non-creatable types return no documents. */
 export const fetchAlertIdentityDocs = async ({
   esClient,
   entityType,
   alertsIndex,
   alertFilters,
   euids,
-  stamped,
+  entityIdSource,
   logger,
   abortSignal,
 }: FetchAlertIdentityDocsParams): Promise<Map<string, AlertIdentityDoc>> => {
@@ -69,8 +75,9 @@ export const fetchAlertIdentityDocs = async ({
   // legitimately holds its requested EUID. When some alerts have no stamp, base scoring derives the
   // EUID with a Painless runtime mapping, and so does this query.
   // TODO: Reconsider this coupling after elastic/security-team#18624 is resolved.
-  const identityField = stamped ? ALERT_ENTITY_ID : 'entity_id';
-  const runtimeMappings = stamped
+  const isStamped = entityIdSource === 'stamped';
+  const identityField = isStamped ? ALERT_ENTITY_ID : 'entity_id';
+  const runtimeMappings = isStamped
     ? {}
     : {
         runtime_mappings: {
@@ -104,7 +111,7 @@ export const fetchAlertIdentityDocs = async ({
                 // The stamped field holds every entity type's EUIDs for an alert (a host and a user
                 // alike), so without `include` the same alerts would also open buckets for EUIDs
                 // that were not requested. Exact values, not a regex: EUIDs contain `.` and `@`.
-                ...(stamped ? { include: euidsChunk } : {}),
+                ...(isStamped ? { include: euidsChunk } : {}),
               },
               aggs: {
                 latest: {

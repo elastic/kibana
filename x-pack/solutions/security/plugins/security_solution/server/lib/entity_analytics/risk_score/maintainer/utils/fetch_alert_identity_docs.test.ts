@@ -77,7 +77,7 @@ describe('fetchAlertIdentityDocs', () => {
     entityType: EntityType.host,
     alertsIndex: ALERTS_INDEX,
     alertFilters: [],
-    stamped: false,
+    entityIdSource: 'derived' as const,
   };
 
   beforeEach(() => {
@@ -299,7 +299,7 @@ describe('fetchAlertIdentityDocs', () => {
   });
 
   describe('when base scoring used stamped EUIDs', () => {
-    const stampedParams = { ...baseParams, stamped: true };
+    const stampedParams = { ...baseParams, entityIdSource: 'stamped' as const };
     let search: jest.Mock;
 
     beforeEach(() => {
