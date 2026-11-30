@@ -497,10 +497,23 @@ function BarHover({
   );
 }
 
+/** The day as a short month and day, in the order of the user's language, in the configured time zone. */
+const shortDateOf = (ms: number, timeZone: string): string => {
+  try {
+    return new Intl.DateTimeFormat(i18n.getLocale(), {
+      month: 'short',
+      day: 'numeric',
+      timeZone,
+    }).format(ms);
+  } catch {
+    // A time zone or locale this browser doesn't know.
+    return moment(ms).tz(timeZone).format('MMM D');
+  }
+};
+
 /** A time on either side of the bar: the time of day, and the day under it, as a session can cross midnight. */
-function TimeLabel({ value, align }: { value: string; align: 'start' | 'end' }) {
+function TimeLabel({ valueMs, align }: { valueMs: number; align: 'start' | 'end' }) {
   const { timeZone } = useFormatters();
-  const time = moment(value).tz(timeZone);
   return (
     <EuiText
       size="xs"
@@ -508,8 +521,8 @@ function TimeLabel({ value, align }: { value: string; align: 'start' | 'end' }) 
       data-test-subj={`digitalExperienceTimeline${align === 'start' ? 'Start' : 'End'}`}
       css={css({ whiteSpace: 'nowrap', lineHeight: 1.3 })}
     >
-      <div>{time.format('HH:mm:ss')}</div>
-      <div css={css({ opacity: 0.7 })}>{time.format('MMM D')}</div>
+      <div>{moment(valueMs).tz(timeZone).format('HH:mm:ss')}</div>
+      <div css={css({ opacity: 0.7 })}>{shortDateOf(valueMs, timeZone)}</div>
     </EuiText>
   );
 }
@@ -563,6 +576,9 @@ export function SessionWaterfall({
 }) {
   const styles = useMemoCss(componentStyles);
   const barRef = useRef<HTMLDivElement>(null);
+  // A session whose summary has no valid start has no times to put beside the bar.
+  const startMs = Date.parse(startTime);
+  const hasBounds = Number.isFinite(startMs);
 
   // The markers in the visits a search leaves out go faint, with their visits.
   const isDimmed =
@@ -589,9 +605,11 @@ export function SessionWaterfall({
   return (
     <div data-test-subj="digitalExperienceSessionWaterfall">
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <TimeLabel value={startTime} align="start" />
-        </EuiFlexItem>
+        {hasBounds && (
+          <EuiFlexItem grow={false}>
+            <TimeLabel valueMs={startMs} align="start" />
+          </EuiFlexItem>
+        )}
         {/* Positioned, for the highlight that frames the bar: it reaches past what the bar clips. */}
         <EuiFlexItem css={css({ minWidth: 0, position: 'relative' })}>
           {/* The segments are buttons for the keyboard; the pointer goes by where it is on the bar. */}
@@ -683,12 +701,11 @@ export function SessionWaterfall({
           </div>
           <ScrollHighlight store={rangeStore} layout={layout} />
         </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <TimeLabel
-            value={new Date(Date.parse(startTime) + layout.totalMs).toISOString()}
-            align="end"
-          />
-        </EuiFlexItem>
+        {hasBounds && (
+          <EuiFlexItem grow={false}>
+            <TimeLabel valueMs={startMs + layout.totalMs} align="end" />
+          </EuiFlexItem>
+        )}
       </EuiFlexGroup>
       <BarHover
         bar={barRef}

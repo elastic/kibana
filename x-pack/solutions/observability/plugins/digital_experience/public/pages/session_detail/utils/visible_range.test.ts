@@ -36,6 +36,12 @@ describe('visibleRangeOf', () => {
     expect(visibleRangeOf([card(1, 0, 0)], 0, 500)).toBeNull();
     expect(visibleRangeOf([], 0, 500)).toBeNull();
   });
+
+  it('is null when what sticks to the page leaves no room to see a card', () => {
+    // A short or zoomed window, where the controls reach the bottom of it.
+    expect(visibleRangeOf(cards, 500, 500)).toBeNull();
+    expect(visibleRangeOf(cards, 700, 400)).toBeNull();
+  });
 });
 
 describe('createVisibleRangeStore', () => {

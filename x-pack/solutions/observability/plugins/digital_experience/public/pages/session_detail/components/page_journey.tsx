@@ -39,11 +39,7 @@ import { formatBytes } from '../../../utils/format_bytes';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import type { VisitDetailsState } from '../hooks/use_visit_details';
 import { buildVisitActivity, formatElapsed, type ActivityFilters } from '../utils/visit_activity';
-import {
-  AUTO_COLLAPSE_ABOVE_VISITS,
-  VIRTUALIZE_ABOVE_VISITS,
-  scrollContainerOf,
-} from '../utils/journey_navigation';
+import { VIRTUALIZE_ABOVE_VISITS, scrollContainerOf } from '../utils/journey_navigation';
 import { visibleRangeOf, type VisibleRangeStore } from '../utils/visible_range';
 
 /** How often the timeline's highlight follows the scroll: often enough to look continuous, and rarely enough to cost nothing. */
@@ -432,8 +428,8 @@ export function PageJourney({
     [visits, visibleVisits]
   );
   const isWindowed = shown.length > VIRTUALIZE_ABOVE_VISITS;
-  // A short journey fits the screen, and has nothing to point at on the timeline.
-  const isTracked = shown.length > AUTO_COLLAPSE_ABOVE_VISITS;
+  // However few visits there are, they can be open and as tall as the screen.
+  const isTracked = shown.length > 0;
 
   // Which visits are on the screen, as the page scrolls: read from the cards drawn, which are the
   // ones near it, so the cost is the same for a journey of any length.
@@ -474,8 +470,14 @@ export function PageJourney({
     trackRange.current = schedule;
     scrolled.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
+    // A card that grows or shrinks on its own, as it shows more of what a visit did, moves the
+    // ones below it without the page scrolling.
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(schedule);
+    resizeObserver?.observe(element);
     schedule();
     return () => {
+      resizeObserver?.disconnect();
       clearTimeout(timer);
       scrolled.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);

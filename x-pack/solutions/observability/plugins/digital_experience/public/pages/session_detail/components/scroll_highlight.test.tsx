@@ -63,6 +63,14 @@ describe('ScrollHighlight', () => {
     expect(highlight()).not.toBeInTheDocument();
   });
 
+  it('draws nothing when every visit is on the screen, which is nothing to point at', () => {
+    const store = renderHighlight();
+
+    act(() => store.set({ first: 0, last: 3 }));
+
+    expect(highlight()).not.toBeInTheDocument();
+  });
+
   it('takes no pointer events, as it is drawn over the bar that is clicked', () => {
     const store = renderHighlight();
 

@@ -20,13 +20,17 @@ export interface CardPosition {
 
 /**
  * The visits on the screen: those with any of their card between `viewTop`, under what sticks to
- * the top of the page, and `viewBottom`. Null when none is, as when the journey is off the screen.
+ * the top of the page, and `viewBottom`. Null when none is, as when the journey is off the screen or
+ * what sticks to the page leaves no room to see it.
  */
 export const visibleRangeOf = (
   cards: CardPosition[],
   viewTop: number,
   viewBottom: number
 ): VisibleRange | null => {
+  if (viewTop >= viewBottom) {
+    return null;
+  }
   const onScreen = cards.filter(
     ({ top, bottom }) => bottom - top > 0 && bottom > viewTop && top < viewBottom
   );

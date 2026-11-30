@@ -19,7 +19,7 @@ export const HIGHLIGHT_REACH_PX = 6;
 
 /**
  * Highlights the part of the timeline the page is scrolled to: from the start of the first visit
- * on the screen to the end of the last. It is drawn over the bar and reaches past its top and
+ * on the screen to the end of the last, unless every visit is on it. It is drawn over the bar and reaches past its top and
  * bottom, like a frame, so it is a child of what holds the bar, not of the bar, which clips. It
  * takes no pointer events, so that a click or a hover still goes to the bar.
  */
@@ -34,7 +34,8 @@ export function ScrollHighlight({
   const range = useSyncExternalStore(store.subscribe, store.get);
   const first = range && layout.segments[range.first];
   const last = range && layout.segments[range.last];
-  if (!first || !last) {
+  // The whole session on the screen is nothing to point at.
+  if (!first || !last || (range.first === 0 && range.last === layout.segments.length - 1)) {
     return null;
   }
   const left = first.offsetPercent;

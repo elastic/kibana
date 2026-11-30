@@ -1492,6 +1492,16 @@ describe('SessionDetailPage', () => {
       );
     });
 
+    it('draws the timeline without times when the summary has no valid start', async () => {
+      const base = detail();
+      mockDetail.mockResolvedValue({ ...base, session: { ...base.session, startTime: '' } });
+      renderPage();
+
+      expect(await screen.findByTestId('digitalExperienceSessionWaterfall')).toBeInTheDocument();
+      expect(screen.queryByTestId('digitalExperienceTimelineStart')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('digitalExperienceTimelineEnd')).not.toBeInTheDocument();
+    });
+
     it('shows when the session started and ended, beside the timeline, with the day under each', async () => {
       renderPage();
       await screen.findByTestId('digitalExperienceSessionWaterfall');
