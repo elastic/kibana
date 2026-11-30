@@ -17,6 +17,7 @@ import {
   createComment,
   getCase,
   getConfigurationRequest,
+  updateConfiguration,
 } from '../../../../common/lib/api';
 
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
@@ -331,6 +332,40 @@ export default ({ getService }: FtrProviderContext): void => {
         const refreshedCase = await attachAlert('ext-alert-bad-employee-id');
 
         expect(refreshedCase.observables).to.eql([]);
+      });
+
+      it('extracts a field again after a patch turns it on', async () => {
+        const configuration = await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: {
+              observableTypeSettings: [
+                {
+                  key: OBSERVABLE_TYPE_AGENT_ID.key,
+                  paths: [{ path: 'agent.id', enabled: false }],
+                },
+              ],
+            },
+          })
+        );
+        const agentObservable = `${OBSERVABLE_TYPE_AGENT_ID.key}:integration-agent`;
+        const toTypeAndValue = ({ typeKey, value }: { typeKey: string; value: string }) =>
+          `${typeKey}:${value}`;
+
+        const caseWithFieldOff = await attachAlert('ext-alert-fields');
+
+        expect(caseWithFieldOff.observables.map(toTypeAndValue)).to.not.contain(agentObservable);
+
+        await updateConfiguration(supertest, configuration.id, {
+          version: configuration.version,
+          observableTypeSettings: [
+            { key: OBSERVABLE_TYPE_AGENT_ID.key, paths: [{ path: 'agent.id', enabled: true }] },
+          ],
+        });
+
+        const caseWithFieldOn = await attachAlert('ext-alert-fields');
+
+        expect(caseWithFieldOn.observables.map(toTypeAndValue)).to.contain(agentObservable);
       });
 
       it('extracts the default fields when the configuration has no observable type settings', async () => {

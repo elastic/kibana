@@ -330,6 +330,39 @@ function isConnectorSupported(
   );
 }
 
+/**
+ * Validates the settings of a patch request against the observable types that the configuration has
+ * after the request. Returns the stored settings without the ones of the custom types that the
+ * request deletes, or `undefined` when the stored settings stay as they are. A document that has no
+ * settings attribute stays without it.
+ */
+const validateAndPruneObservableTypeSettings = ({
+  request,
+  stored,
+}: {
+  request: Pick<ConfigurationPatchRequest, 'observableTypes' | 'observableTypeSettings'>;
+  stored: Pick<ConfigurationAttributes, 'observableTypes' | 'observableTypeSettings'>;
+}) => {
+  const observableTypes = request.observableTypes ?? stored.observableTypes;
+
+  validateObservableTypeSettingsInRequest({
+    observableTypes,
+    observableTypeSettings: request.observableTypeSettings,
+  });
+
+  const settingsStay =
+    request.observableTypes === undefined ||
+    request.observableTypeSettings !== undefined ||
+    stored.observableTypeSettings === undefined;
+
+  return settingsStay
+    ? undefined
+    : pruneObservableTypeSettings({
+        observableTypes,
+        observableTypeSettings: stored.observableTypeSettings ?? [],
+      });
+};
+
 export async function update(
   configurationId: string,
   req: ConfigurationPatchRequest,
@@ -370,21 +403,10 @@ export async function update(
       entities: [{ owner: configuration.attributes.owner, id: configuration.id }],
     });
 
-    const observableTypes = request.observableTypes ?? configuration.attributes.observableTypes;
-
-    validateObservableTypeSettingsInRequest({
-      observableTypes,
-      observableTypeSettings: request.observableTypeSettings,
+    const prunedObservableTypeSettings = validateAndPruneObservableTypeSettings({
+      request,
+      stored: configuration.attributes,
     });
-
-    // A custom type that the request deletes takes its settings with it.
-    const prunedObservableTypeSettings =
-      request.observableTypes !== undefined && request.observableTypeSettings === undefined
-        ? pruneObservableTypeSettings({
-            observableTypes,
-            observableTypeSettings: configuration.attributes.observableTypeSettings ?? [],
-          })
-        : undefined;
 
     validateCustomFieldTypesInRequest({
       requestCustomFields: request.customFields,

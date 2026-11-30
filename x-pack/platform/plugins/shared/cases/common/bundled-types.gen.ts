@@ -1301,19 +1301,21 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
           .array(
             z.object({
               /**
-               * The name of the alert field. The value is not trimmed.
+               * The name of the alert field. The value is not trimmed. It cannot be only whitespace.
                */
               path: z
                 .string()
                 .min(1)
                 .max(256)
-                .describe('The name of the alert field. The value is not trimmed.'),
+                .describe(
+                  'The name of the alert field. The value is not trimmed. It cannot be only whitespace.'
+                ),
               /**
                * When `false`, auto-extraction skips this field.
                */
               enabled: z.boolean().describe('When `false`, auto-extraction skips this field.'),
               /**
-      * Values of this field that auto-extraction skips. The match is exact and case-sensitive.
+      * Values of this field that auto-extraction skips. The match is exact and case-sensitive. A value cannot be only whitespace.
 
       */
               excludedValues: z
@@ -1321,7 +1323,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
                 .max(50)
                 .optional()
                 .describe(
-                  'Values of this field that auto-extraction skips. The match is exact and case-sensitive.\n'
+                  'Values of this field that auto-extraction skips. The match is exact and case-sensitive. A value cannot be only whitespace.\n'
                 ),
             })
           )
@@ -1331,7 +1333,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
             'The alert fields that auto-extraction reads for this type. For a built-in type, send only the fields that you turn off, add, or give excluded values. A field name can appear one time in an entry.\n'
           ),
         /**
-      * A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences. A request with an expression that is not valid RE2 syntax returns a 400 error.
+      * A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences. A request with an expression that is not valid RE2 syntax returns a 400 error. An expression cannot be only whitespace.
 
       */
         valuePattern: z
@@ -1340,7 +1342,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
           .max(256)
           .optional()
           .describe(
-            'A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences. A request with an expression that is not valid RE2 syntax returns a 400 error.\n'
+            'A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences. A request with an expression that is not valid RE2 syntax returns a 400 error. An expression cannot be only whitespace.\n'
           ),
       })
     )

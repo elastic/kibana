@@ -195,6 +195,23 @@ export default ({ getService }: FtrProviderContext): void => {
         expect(persisted.observableTypeSettings).to.eql(observableTypeSettings);
       });
 
+      it('should drop the settings of the previous configuration when the request has no settings', async () => {
+        await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: { observableTypes: [customType], observableTypeSettings },
+          })
+        );
+
+        const configuration = await createConfiguration(supertest, getConfigurationRequest());
+
+        expect(configuration.observableTypeSettings).to.eql([]);
+
+        const persisted = await getConfiguration({ supertest });
+        expect(persisted.length).to.be(1);
+        expect(persisted[0].observableTypeSettings).to.eql([]);
+      });
+
       it('should return empty settings when the request has no settings', async () => {
         const configuration = await createConfiguration(supertest, getConfigurationRequest());
 
@@ -202,16 +219,26 @@ export default ({ getService }: FtrProviderContext): void => {
       });
 
       const rejectedRequests: Array<[string, Record<string, unknown>[], string?]> = [
-        ['a key that is not a built-in or a custom type', [{ key: 'unknown-type' }]],
+        [
+          'a key that is not a built-in or a custom type',
+          [{ key: 'unknown-type' }],
+          'does not exist',
+        ],
         [
           'two entries for one type',
           [{ key: OBSERVABLE_TYPE_AGENT_ID.key }, { key: OBSERVABLE_TYPE_AGENT_ID.key }],
+          'more than one settings entry',
         ],
         [
           'a value pattern on a built-in type',
           [{ key: OBSERVABLE_TYPE_AGENT_ID.key, valuePattern: '^a$' }],
+          'cannot have a value pattern',
         ],
-        ['a value pattern that does not compile', [{ ...customSettings, valuePattern: '(' }]],
+        [
+          'a value pattern that does not compile',
+          [{ ...customSettings, valuePattern: '(' }],
+          'is not valid RE2 syntax',
+        ],
         [
           'a value pattern that RE2 does not support',
           [{ ...customSettings, valuePattern: '(?=E)\\d+' }],
@@ -228,6 +255,7 @@ export default ({ getService }: FtrProviderContext): void => {
               ],
             },
           ],
+          'has duplicated paths',
         ],
         [
           'a field padded with whitespace beyond the maximum length',
@@ -244,6 +272,7 @@ export default ({ getService }: FtrProviderContext): void => {
               })),
             },
           ],
+          'The length of the field paths is too long',
         ],
         [
           `more than ${MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES} excluded values in one field`,
@@ -262,6 +291,7 @@ export default ({ getService }: FtrProviderContext): void => {
               ],
             },
           ],
+          'The length of the field excludedValues is too long',
         ],
         [
           `more than ${MAX_OBSERVABLE_TYPE_SETTINGS} entries`,
