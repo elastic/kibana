@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import moment from 'moment-timezone';
+import { ENVIRONMENT_ALL_VALUE, getEnvironmentLabel } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
 import type {
   MeasureUnit,
@@ -61,29 +63,37 @@ const formatChange = ({ change, changeUnit, direction }: ScorecardMeasure): stri
   return label ? ` (${signed}, ${label})` : ` (${signed})`;
 };
 
-const formatDay = (timestamp: number): string => new Date(timestamp).toISOString().slice(0, 10);
+const formatDay = (timestamp: number, timeZone: string): string =>
+  moment.tz(timestamp, timeZone).format('YYYY-MM-DD');
 
-const formatPeriod = ({ start, end }: ScorecardPeriod): string =>
-  `${formatDay(start)} – ${formatDay(end)}`;
+const formatPeriod = ({ start, end }: ScorecardPeriod, timeZone: string): string => {
+  const startDay = formatDay(start, timeZone);
+  // Periods are half-open `[start, end)`, so step back 1 ms to display the inclusive last day.
+  const endDay = formatDay(Math.max(start, end - 1), timeZone);
+  return startDay === endDay ? startDay : `${startDay} – ${endDay}`;
+};
 
-const MARKDOWN_SPECIAL_CHARS = /[\\*_~`[\]()!<>]/g;
+// Intraword underscores (e.g. `checkout_web`) aren't emphasis in GFM, so leave them unescaped for
+// the email connector's plain-text part.
+const MARKDOWN_SPECIAL_CHARS = /[\\*~`[\]()!<>]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu;
 
 const escapeMarkdown = (value: string): string =>
   value.replace(/[\r\n]+/g, ' ').replace(MARKDOWN_SPECIAL_CHARS, '\\$&');
 
-/** The scorecard as markdown: a line per measure with its change, e.g. for a message or an email. */
-export const buildScorecardSummary = ({
-  serviceName,
-  environment,
-  period,
-  previousPeriod,
-  sections,
-}: ScorecardReport): string => {
+/** The scorecard as email Markdown: a line per measure with its change. */
+export const buildScorecardSummary = (
+  { serviceName, environment, period, previousPeriod, sections }: ScorecardReport,
+  timeZone = 'UTC'
+): string => {
   const safeServiceName = escapeMarkdown(serviceName);
-  const title = environment
+  const environmentLabel =
+    environment && environment !== ENVIRONMENT_ALL_VALUE
+      ? escapeMarkdown(getEnvironmentLabel(environment))
+      : undefined;
+  const title = environmentLabel
     ? i18n.translate('xpack.digitalExperience.report.summary.titleWithEnvironment', {
         defaultMessage: 'Digital Experience scorecard: {serviceName} ({environment})',
-        values: { serviceName: safeServiceName, environment: escapeMarkdown(environment) },
+        values: { serviceName: safeServiceName, environment: environmentLabel },
       })
     : i18n.translate('xpack.digitalExperience.report.summary.title', {
         defaultMessage: 'Digital Experience scorecard: {serviceName}',
@@ -91,7 +101,10 @@ export const buildScorecardSummary = ({
       });
   const periods = i18n.translate('xpack.digitalExperience.report.summary.periods', {
     defaultMessage: '{period}, compared with {previousPeriod}',
-    values: { period: formatPeriod(period), previousPeriod: formatPeriod(previousPeriod) },
+    values: {
+      period: formatPeriod(period, timeZone),
+      previousPeriod: formatPeriod(previousPeriod, timeZone),
+    },
   });
 
   const body = sections.map(({ title: sectionTitle, measures }) =>

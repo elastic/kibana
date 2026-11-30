@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import type { ScorecardMeasure, ScorecardReport } from '../../../common/types/scorecard';
 import { buildScorecardSummary } from './scorecard_summary';
 
@@ -70,29 +71,48 @@ const report = (overrides: Partial<ScorecardReport> = {}): ScorecardReport => ({
 });
 
 describe('buildScorecardSummary', () => {
-  it('names the application and both periods', () => {
+  it('names the application and both inclusive periods', () => {
     const summary = buildScorecardSummary(report());
 
     expect(summary).toContain('**Digital Experience scorecard: shop**');
-    expect(summary).toContain('2026-11-13 – 2026-11-20, compared with 2026-11-06 – 2026-11-13');
+    expect(summary).toContain('2026-11-13 – 2026-11-19, compared with 2026-11-06 – 2026-11-12');
   });
 
-  it('names the environment when there is one', () => {
+  it('formats a single-day period and respects the time zone', () => {
+    const summary = buildScorecardSummary(
+      report({
+        // 2026-11-19 00:00..2026-11-20 00:00 in America/New_York (UTC-5)
+        period: { start: Date.UTC(2026, 10, 19, 5), end: Date.UTC(2026, 10, 20, 5) },
+        previousPeriod: { start: Date.UTC(2026, 10, 18, 5), end: Date.UTC(2026, 10, 19, 5) },
+      }),
+      'America/New_York'
+    );
+
+    expect(summary).toContain('2026-11-19, compared with 2026-11-18');
+  });
+
+  it('names the environment when there is one and formats APM sentinels', () => {
     expect(buildScorecardSummary(report({ environment: 'production' }))).toContain(
       'Digital Experience scorecard: shop (production)'
     );
+    expect(buildScorecardSummary(report({ environment: ENVIRONMENT_NOT_DEFINED_VALUE }))).toContain(
+      'Digital Experience scorecard: shop (Not defined)'
+    );
+    expect(buildScorecardSummary(report({ environment: ENVIRONMENT_ALL_VALUE }))).toContain(
+      '**Digital Experience scorecard: shop**'
+    );
   });
 
-  it('escapes Markdown in the service and environment names', () => {
+  it('preserves intraword underscores while escaping Markdown in service and environment names', () => {
     const summary = buildScorecardSummary(
       report({
-        serviceName: 'shop_[click](https://evil.test)*bold*',
+        serviceName: 'checkout_web_[click](https://evil.test)*bold*',
         environment: '![img](https://evil.test)\n# heading',
       })
     );
 
     expect(summary).toContain(
-      '**Digital Experience scorecard: shop\\_\\[click\\]\\(https://evil.test\\)\\*bold\\* (\\!\\[img\\]\\(https://evil.test\\) # heading)**'
+      '**Digital Experience scorecard: checkout_web\\_\\[click\\]\\(https://evil.test\\)\\*bold\\* (\\!\\[img\\]\\(https://evil.test\\) # heading)**'
     );
   });
 

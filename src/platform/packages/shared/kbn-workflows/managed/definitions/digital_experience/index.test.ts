@@ -33,9 +33,11 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
     expect(parsed).toMatchObject({
       version: '1',
       name: 'Weekly scorecard: checkout-web',
+      description: 'Emails the Digital Experience scorecard of checkout-web',
       enabled: false,
       consts: {
         service_name: 'checkout-web',
+        environment: 'ENVIRONMENT_ALL',
         email_subject: 'Weekly scorecard: checkout-web',
       },
       triggers: [
@@ -59,8 +61,10 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
           name: 'scorecard',
           type: 'digital-experience.getScorecardReport',
           with: {
-            serviceName: '{{ consts.service_name }}',
-            lookbackDays: 7,
+            service_name: '{{ consts.service_name }}',
+            environment: '{{ consts.environment }}',
+            lookback_days: 7,
+            time_zone: 'UTC',
           },
         },
         {
@@ -75,11 +79,9 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         },
       ],
     });
-    expect(parsed.consts.environment).toBeUndefined();
-    expect(parsed.steps[0].with.environment).toBeUndefined();
   });
 
-  it('includes environment in consts and step input when specified', () => {
+  it('includes environment in consts and description when specified', () => {
     const parsed = parse(
       DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW.yamlTemplate({
         ...baseValues,
@@ -88,7 +90,30 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
     );
 
     expect(parsed.consts.environment).toBe('production');
-    expect(parsed.steps[0].with.environment).toBe('{{ consts.environment }}');
+    expect(parsed.description).toBe(
+      'Emails the Digital Experience scorecard of checkout-web (production)'
+    );
+  });
+
+  it('formats ENVIRONMENT_NOT_DEFINED in description and omits ENVIRONMENT_ALL', () => {
+    const notDefined = parse(
+      DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW.yamlTemplate({
+        ...baseValues,
+        environment: 'ENVIRONMENT_NOT_DEFINED',
+      })
+    );
+    expect(notDefined.description).toBe(
+      'Emails the Digital Experience scorecard of checkout-web (Not defined)'
+    );
+    expect(notDefined.consts.environment).toBe('ENVIRONMENT_NOT_DEFINED');
+
+    const all = parse(
+      DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW.yamlTemplate({
+        ...baseValues,
+        environment: 'ENVIRONMENT_ALL',
+      })
+    );
+    expect(all.description).toBe('Emails the Digital Experience scorecard of checkout-web');
   });
 
   it('renders daily and monthly schedules with matching rrule fields', () => {
@@ -108,6 +133,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
       byhour: [8],
       byminute: [30],
     });
+    expect(daily.steps[0].with.time_zone).toBe('America/New_York');
 
     const monthly = parse(
       DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW.yamlTemplate({
@@ -128,21 +154,25 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
     });
   });
 
-  it('keeps YAML special characters and Liquid syntax literal via consts', () => {
+  it('keeps YAML special characters and balanced Liquid syntax literal via JSON tokens and consts', () => {
     const parsed = parse(
       DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW.yamlTemplate({
         ...baseValues,
         name: 'Report: {{ env }} "prod"',
         serviceName: 'app: "{{ evil }}"',
-        environment: 'env: {% if true %}',
+        environment: 'env: {% if true %}x{% endif %}',
+        frequency:
+          'WEEKLY\nsteps: []' as DigitalExperienceScorecardReportTemplateValues['frequency'],
       })
     );
 
     expect(parsed.name).toBe('Report: {{ env }} "prod"');
     expect(parsed.consts).toEqual({
       service_name: 'app: "{{ evil }}"',
-      environment: 'env: {% if true %}',
+      environment: 'env: {% if true %}x{% endif %}',
       email_subject: 'Report: {{ env }} "prod"',
     });
+    expect(parsed.triggers[0].with.rrule.freq).toBe('WEEKLY\nsteps: []');
+    expect(parsed.steps).toHaveLength(2);
   });
 });

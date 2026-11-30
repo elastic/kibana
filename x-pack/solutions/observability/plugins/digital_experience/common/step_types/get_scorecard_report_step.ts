@@ -9,34 +9,45 @@ import { i18n } from '@kbn/i18n';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
-import { MAX_ENVIRONMENT_LENGTH, MAX_SERVICE_NAME_LENGTH } from '../filter_lengths';
-import { ASSESSED_CORE_WEB_VITALS } from '../types/scorecard';
+import { VITAL_RATINGS } from '../core_web_vitals';
+import { CHANGE_UNITS } from '../negligible_change';
+import { environmentParam, serviceNameParam } from '../param_schemas';
+import {
+  ASSESSED_CORE_WEB_VITALS,
+  CORE_WEB_VITALS_ASSESSMENT_STATUSES,
+  MEASURE_UNITS,
+  SCORECARD_SECTION_IDS,
+  SCORECARD_VERDICTS,
+} from '../types/scorecard';
 
 export const GetScorecardReportStepTypeId = 'digital-experience.getScorecardReport';
 
 /** Longest period the step reports on. */
 export const MAX_LOOKBACK_DAYS = 90;
 export const DEFAULT_LOOKBACK_DAYS = 7;
+const MAX_TIME_ZONE_LENGTH = 64;
 
 export const InputSchema = lazySchema(() =>
   z.object({
-    serviceName: z
-      .string()
-      .min(1)
-      .max(MAX_SERVICE_NAME_LENGTH)
-      .describe('The name of the EDOT Browser application.'),
-    environment: z
-      .string()
-      .max(MAX_ENVIRONMENT_LENGTH)
+    service_name: serviceNameParam().describe('The name of the EDOT Browser application.'),
+    environment: environmentParam()
       .optional()
-      .describe('Only this environment; all of them when left out.'),
-    lookbackDays: z
+      .describe('Only this environment; all of them when left out or set to ENVIRONMENT_ALL.'),
+    lookback_days: z
       .number()
       .int()
       .min(1)
       .max(MAX_LOOKBACK_DAYS)
       .default(DEFAULT_LOOKBACK_DAYS)
-      .describe('How many days back from now to report on, compared with the same number before.'),
+      .describe(
+        'How many full days ending yesterday to report on, compared with the same number before.'
+      ),
+    time_zone: z
+      .string()
+      .min(1)
+      .max(MAX_TIME_ZONE_LENGTH)
+      .default('UTC')
+      .describe('IANA time zone used to snap the report to full-day boundaries.'),
   })
 );
 
@@ -52,7 +63,7 @@ const VitalRatingsSchema = lazySchema(() =>
 
 const CoreWebVitalsAssessmentSchema = lazySchema(() =>
   z.object({
-    status: z.enum(['passed', 'failed', 'notAssessed']),
+    status: z.enum(CORE_WEB_VITALS_ASSESSMENT_STATUSES),
     failing: z.array(z.enum(ASSESSED_CORE_WEB_VITALS)),
   })
 );
@@ -61,16 +72,16 @@ const MeasureSchema = lazySchema(() =>
   z.object({
     id: z.string(),
     label: z.string(),
-    unit: z.enum(['count', 'ms', 'score', 'rate', 'ratio']),
+    unit: z.enum(MEASURE_UNITS),
     value: z.number().nullable(),
     previous: z.number().nullable(),
     change: z.number().nullable(),
-    changeUnit: z.enum(['relative', 'percentagePoints']),
-    direction: z.enum(['better', 'worse', 'unchanged', 'neutral', 'unknown']),
+    changeUnit: z.enum(CHANGE_UNITS),
+    direction: z.enum(SCORECARD_VERDICTS),
     baseline: z.number().nullable(),
     baselineChange: z.number().nullable(),
     sampleCount: z.number().nullable(),
-    rating: z.enum(['good', 'needsImprovement', 'poor']).nullable(),
+    rating: z.enum(VITAL_RATINGS).nullable(),
     ratings: VitalRatingsSchema.nullable(),
   })
 );
@@ -91,17 +102,13 @@ export const OutputSchema = lazySchema(() =>
       generatedAt: z.number(),
       sections: z.array(
         z.object({
-          id: z.enum(['traffic', 'webVitals']),
+          id: z.enum(SCORECARD_SECTION_IDS),
           title: z.string(),
           measures: z.array(MeasureSchema),
         })
       ),
     }),
-    summary: z
-      .string()
-      .describe(
-        'The key numbers and their change, in markdown, e.g. as a message or an email body.'
-      ),
+    summary: z.string().describe('The key numbers and their change, as email Markdown.'),
   })
 );
 
@@ -125,11 +132,12 @@ export const getScorecardReportStepCommonDefinition: CommonStepDefinition<
   documentation: {
     details: i18n.translate('xpack.digitalExperience.workflows.getScorecardReport.details', {
       defaultMessage:
-        'Returns the scorecard as data in {report} and as a markdown {summary}, for the last {lookbackDays} days compared with the same number of days before them. It reads the data as the user the workflow runs as.',
+        'Returns the scorecard as data in {report} and as an email Markdown {summary}, for the last {lookbackDays} full days ending yesterday in {timeZone} compared with the same number of days before them. It reads the data as the user the workflow runs as.',
       values: {
         report: '`report`',
         summary: '`summary`',
-        lookbackDays: '`lookbackDays`',
+        lookbackDays: '`lookback_days`',
+        timeZone: '`time_zone`',
       },
     }),
     examples: [
@@ -138,11 +146,12 @@ export const getScorecardReportStepCommonDefinition: CommonStepDefinition<
 - name: scorecard
   type: ${GetScorecardReportStepTypeId}
   with:
-    serviceName: "storefront-web"
+    service_name: "storefront-web"
     environment: "production"
-    lookbackDays: 7
+    lookback_days: 7
+    time_zone: "UTC"
 \`\`\`
-Use \`{{ steps.scorecard.output.summary }}\` as the message of a Slack or email step.`,
+Use \`{{ steps.scorecard.output.summary }}\` as the message of an email step.`,
     ],
   },
   inputSchema: InputSchema,

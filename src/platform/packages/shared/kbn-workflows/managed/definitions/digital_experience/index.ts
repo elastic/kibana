@@ -8,6 +8,7 @@
  */
 
 import type { ManagedWorkflowDefinition, ManagedWorkflowTemplateValues } from '../../types';
+import { readManagedWorkflowYaml } from '../read_managed_workflow_yaml';
 
 export const DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID =
   'system-digital-experience-scorecard-report';
@@ -47,7 +48,24 @@ export interface DigitalExperienceScorecardReportTemplateValues extends ManagedW
   recipients: string[];
 }
 
-const quoted = (value: string): string => JSON.stringify(value);
+// Mirrors `@kbn/apm-types`, which `@kbn/workflows` does not depend on.
+const ENVIRONMENT_ALL_VALUE = 'ENVIRONMENT_ALL';
+const ENVIRONMENT_NOT_DEFINED_VALUE = 'ENVIRONMENT_NOT_DEFINED';
+
+const TEMPLATE_TOKEN = /__[A-Z_]+__/g;
+
+const renderJsonTemplate = (template: string, values: Record<string, unknown>): string =>
+  template.replace(TEMPLATE_TOKEN, (token) =>
+    token in values ? (JSON.stringify(values[token]) ?? 'null') : token
+  );
+
+const describeScope = (serviceName: string, environment?: string): string => {
+  if (!environment || environment === ENVIRONMENT_ALL_VALUE) {
+    return serviceName;
+  }
+  const label = environment === ENVIRONMENT_NOT_DEFINED_VALUE ? 'Not defined' : environment;
+  return `${serviceName} (${label})`;
+};
 
 const renderScorecardReportYaml = ({
   name,
@@ -64,58 +82,30 @@ const renderScorecardReportYaml = ({
   // Default for registry-wide tests that render every yamlTemplate with placeholder values.
   recipients = [],
 }: DigitalExperienceScorecardReportTemplateValues): string => {
-  const scope = environment ? `${serviceName} (${environment})` : serviceName;
-  const rruleLines = [
-    `        freq: ${frequency}`,
-    '        interval: 1',
-    `        tzid: ${quoted(timeZone)}`,
-    ...(frequency === 'WEEKLY' ? [`        byweekday: [${quoted(weekday ?? 'MO')}]`] : []),
-    ...(frequency === 'MONTHLY' ? [`        bymonthday: [${monthday ?? 1}]`] : []),
-    `        byhour: [${hour}]`,
-    `        byminute: [${minute}]`,
-  ];
+  const rrule = {
+    freq: frequency,
+    interval: 1,
+    tzid: timeZone,
+    ...(frequency === 'WEEKLY' ? { byweekday: [weekday ?? 'MO'] } : {}),
+    ...(frequency === 'MONTHLY' ? { bymonthday: [monthday ?? 1] } : {}),
+    byhour: [hour],
+    byminute: [minute],
+  };
 
-  // User-supplied strings live in `consts` so Liquid resolves them as literals
-  // rather than evaluating any template syntax inside an application or report name.
-  const constLines = [
-    `  service_name: ${quoted(serviceName)}`,
-    ...(environment ? [`  environment: ${quoted(environment)}`] : []),
-    `  email_subject: ${quoted(name)}`,
-  ];
-
-  const lines = [
-    'version: "1"',
-    `name: ${quoted(name)}`,
-    `description: ${quoted(`Emails the Digital Experience scorecard of ${scope}`)}`,
-    'enabled: false',
-    'tags:',
-    '  - digital-experience',
-    'consts:',
-    ...constLines,
-    'triggers:',
-    '  - type: scheduled',
-    '    with:',
-    '      rrule:',
-    ...rruleLines,
-    '  - type: manual',
-    'steps:',
-    '  - name: scorecard',
-    '    type: digital-experience.getScorecardReport',
-    '    with:',
-    '      serviceName: "{{ consts.service_name }}"',
-    ...(environment ? ['      environment: "{{ consts.environment }}"'] : []),
-    `      lookbackDays: ${lookbackDays}`,
-    '  - name: send_email',
-    '    type: email',
-    `    connector-id: ${quoted(connectorId)}`,
-    '    with:',
-    '      to:',
-    ...recipients.map((recipient) => `        - ${quoted(recipient)}`),
-    '      subject: "{{ consts.email_subject }}"',
-    '      message: "{{ steps.scorecard.output.summary }}"',
-  ];
-
-  return `${lines.join('\n')}\n`;
+  // User-supplied strings live in `consts` so Liquid does not evaluate template syntax at runtime;
+  // every token is JSON-encoded so invalid values cannot change YAML structure.
+  return renderJsonTemplate(readManagedWorkflowYaml(__dirname, 'scorecard_report.yaml'), {
+    __NAME__: name,
+    __DESCRIPTION__: `Emails the Digital Experience scorecard of ${describeScope(serviceName, environment)}`,
+    __SERVICE_NAME__: serviceName,
+    __ENVIRONMENT__: environment || ENVIRONMENT_ALL_VALUE,
+    __EMAIL_SUBJECT__: name,
+    __RRULE__: rrule,
+    __LOOKBACK_DAYS__: lookbackDays,
+    __TIME_ZONE__: timeZone,
+    __CONNECTOR_ID__: connectorId,
+    __RECIPIENTS__: recipients,
+  });
 };
 
 // `restorable` preserves enablement (and its Task Manager schedule) across managed upgrades.
