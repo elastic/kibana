@@ -1002,7 +1002,7 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     const listLatency = { ms: 0 };
     const listPage = { size: 0 };
     const events: string[] = [];
-    http.get.mockImplementation(async (url: string, options?: { signal?: AbortSignal }) => {
+    http.get.mockImplementation(async (url: string) => {
       events.push(url === PROPOSALS_INTERNAL_URL ? 'list' : 'detail');
       if (url === PROPOSALS_INTERNAL_URL) {
         if (listFailure.error) {
@@ -1015,10 +1015,7 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
           supersededBy: row.supersededBy ?? null,
         }));
         if (listLatency.ms > 0) {
-          await new Promise<void>((resolve, reject) => {
-            setTimeout(resolve, listLatency.ms);
-            options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
-          });
+          await new Promise<void>((resolve) => setTimeout(resolve, listLatency.ms));
         }
         await listHold.until;
         // A page holds the first rows only, like the API with its page size.
@@ -1316,7 +1313,7 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     expect(fetchesOfList()).toHaveLength(1);
   });
 
-  it('stops waiting for a list request that never answers, so that polling continues', async () => {
+  it('starts a new read when the old one is still pending after two intervals', async () => {
     const server: Record<string, Record<string, unknown>> = {
       'p-1': { id: 'p-1', ...open },
     };
@@ -1324,10 +1321,28 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
     await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
 
+    // The request never answers, and it cannot be aborted, like a call that waits for a
+    // `Retry-After` in Kibana's HTTP layer.
     listLatency.ms = 1_000_000;
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 3 + 1000);
+
+    // The first read starts at 15 s. It holds the slot for two intervals, so the next read is at 45 s.
+    expect(fetchesOfList()).toHaveLength(2);
+  });
+
+  it('does not let an old read release the slot of a newer read', async () => {
+    const server: Record<string, Record<string, unknown>> = {
+      'p-1': { id: 'p-1', ...open },
+    };
+    const { fetchesOfList, listLatency, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    // Each read takes 40 s. The read from 15 s ends at 55 s, while the read from 45 s is pending.
+    listLatency.ms = 40_000;
     await advance(CONVERSATION_POLL_INTERVAL_MS * 4 + 1000);
 
-    // The first read starts at 15 s and stops after two intervals, at 45 s. The next read is at 60 s.
+    // The old read must not free the slot, so the tick at 60 s starts no third read.
     expect(fetchesOfList()).toHaveLength(2);
   });
 

@@ -273,42 +273,38 @@ const refreshChangedDetails = (
   }
 };
 
-/** How long a list read can run before it is aborted, so that one request cannot stop polling. */
-const CONVERSATION_POLL_TIMEOUT_MS = CONVERSATION_POLL_INTERVAL_MS * 2;
+/** How long a pending read blocks the next one, so that one stuck request cannot stop polling. */
+const CONVERSATION_POLL_IN_FLIGHT_LIMIT_MS = CONVERSATION_POLL_INTERVAL_MS * 2;
 
 interface PollState {
   startedAt: number;
   isInFlight: boolean;
 }
 
-/** The state of the list read of each conversation, for each query client. */
+/** The state of the latest list read of each conversation, for each query client. */
 const pollStates = new WeakMap<QueryClient, Map<string, PollState>>();
 
 /**
- * Lets only one timer of a conversation start a list read for each interval, and never while a
- * read is still in flight. The window starts with the attempt, not with its response. So a slow
- * response does not skip the next interval, and a failed attempt does not let the other cards
- * retry at once.
+ * Lets only one timer of a conversation start a list read for each interval. A read that is
+ * still pending blocks the next one, but only for two intervals. The window starts with the
+ * attempt, not with its response. So a slow response does not skip the next interval, and a
+ * failed attempt does not let the other cards retry at once. The caller releases the returned
+ * state when its read ends. A read that was replaced releases only its own state.
  */
-const claimPollSlot = (queryClient: QueryClient, conversationId: string): boolean => {
+const claimPollSlot = (queryClient: QueryClient, conversationId: string): PollState | undefined => {
   const states = pollStates.get(queryClient) ?? new Map<string, PollState>();
   pollStates.set(queryClient, states);
   const state = states.get(conversationId);
-  if (
-    state &&
-    (state.isInFlight || Date.now() - state.startedAt < CONVERSATION_POLL_INTERVAL_MS - 1000)
-  ) {
-    return false;
+  const age = state ? Date.now() - state.startedAt : Infinity;
+  const blockedFor = state?.isInFlight
+    ? CONVERSATION_POLL_IN_FLIGHT_LIMIT_MS
+    : CONVERSATION_POLL_INTERVAL_MS - 1000;
+  if (age < blockedFor) {
+    return undefined;
   }
-  states.set(conversationId, { startedAt: Date.now(), isInFlight: true });
-  return true;
-};
-
-const releasePollSlot = (queryClient: QueryClient, conversationId: string): void => {
-  const state = pollStates.get(queryClient)?.get(conversationId);
-  if (state) {
-    state.isInFlight = false;
-  }
+  const claimed = { startedAt: Date.now(), isInFlight: true };
+  states.set(conversationId, claimed);
+  return claimed;
 };
 
 /**
@@ -317,8 +313,8 @@ const releasePollSlot = (queryClient: QueryClient, conversationId: string): void
  * conversation. Polling runs while a card of the conversation is open and the tab is visible.
  * Each open card has a timer, and `claimPollSlot` lets only one of them read the list for each
  * interval, with at most one read in flight. The read compares the list with the cached details
- * once, however many cards share it. A failed or aborted read changes nothing, and the next
- * interval tries again.
+ * once, however many cards share it. A failed read changes nothing, and the next interval tries
+ * again.
  */
 const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined): void => {
   const { services } = useKibana();
@@ -332,12 +328,11 @@ const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined
       return;
     }
     const poll = async (): Promise<void> => {
-      if (!focusManager.isFocused() || !claimPollSlot(queryClient, conversationId)) {
+      const slot = focusManager.isFocused() && claimPollSlot(queryClient, conversationId);
+      if (!slot) {
         return;
       }
       const requestedAt = Date.now();
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), CONVERSATION_POLL_TIMEOUT_MS);
       try {
         const list = await http
           .get<ListProposalsResponse>(PROPOSALS_INTERNAL_URL, {
@@ -348,15 +343,13 @@ const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined
               order: 'newest',
               includeActionMetadata: false,
             },
-            signal: controller.signal,
           })
           .catch(() => undefined);
         if (list) {
           refreshChangedDetails(queryClient, conversationId, list, requestedAt);
         }
       } finally {
-        clearTimeout(timeout);
-        releasePollSlot(queryClient, conversationId);
+        slot.isInFlight = false;
       }
     };
     const timer = setInterval(() => void poll(), CONVERSATION_POLL_INTERVAL_MS);
