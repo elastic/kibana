@@ -79,7 +79,8 @@ export const makeReadDefaultIndex =
     const savedObjectsClient = coreStart.savedObjects.getScopedClient(request);
     const uiSettings = coreStart.uiSettings.asScopedToClient(savedObjectsClient);
     const value = await uiSettings.get<unknown>(SECURITY_SOLUTION_DEFAULT_INDEX_ID);
-    if (uiSettings.isOverridden(SECURITY_SOLUTION_DEFAULT_INDEX_ID)) return { value, readable: true };
+    if (uiSettings.isOverridden(SECURITY_SOLUTION_DEFAULT_INDEX_ID))
+      return { value, readable: true };
 
     try {
       const { attributes } = await savedObjectsClient.get<Record<string, unknown>>(
@@ -95,7 +96,8 @@ export const makeReadDefaultIndex =
       if (JSON.stringify(expected) === JSON.stringify(value)) return { value, readable: true };
       // The client's value is stale, or it ignored the saved one. The saved value is the current
       // one, so it is used when it validates, and so is the default for a reset.
-      if (isReset || (await isAccepted(uiSettings, saved))) return { value: expected, readable: true };
+      if (isReset || (await isAccepted(uiSettings, saved)))
+        return { value: expected, readable: true };
       return { value: undefined, readable: false };
     } catch (error) {
       return { value, readable: SavedObjectsErrorHelpers.isNotFoundError(error) };

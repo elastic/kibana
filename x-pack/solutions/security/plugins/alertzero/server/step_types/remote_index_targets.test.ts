@@ -29,10 +29,7 @@ describe('resolveRemoteIndexTargets', () => {
   });
 
   it('turns the space data view into local and remote patterns', async () => {
-    const { readDefaultIndex } = settingsWith([
-      'remote_a:logs-aws.cloudtrail*',
-      'remote_*:logs-*',
-    ]);
+    const { readDefaultIndex } = settingsWith(['remote_a:logs-aws.cloudtrail*', 'remote_*:logs-*']);
 
     await expect(
       resolveRemoteIndexTargets(readDefaultIndex, request, [ENDPOINT_EVENTS])

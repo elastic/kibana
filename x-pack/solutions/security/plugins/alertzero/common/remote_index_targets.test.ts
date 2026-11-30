@@ -488,4 +488,3 @@ describe('encodedTargetLength', () => {
     expect(encodedTargetLength(['logs-\uD800'])).toBe(Infinity);
   });
 });
-
