@@ -58,7 +58,7 @@ const makeDefinition = (): RuleBuilderDefinition =>
         </button>
       </>
     ),
-  } as RuleBuilderDefinition);
+  }) as RuleBuilderDefinition;
 
 describe('BuilderStepHost', () => {
   it('passes builder state and both setters to renderStep', () => {

@@ -37,8 +37,7 @@ export interface RuleBuilderStepProps<TState = BuilderState> extends BuilderStat
 }
 
 export interface RuleBuilderRecoveryStepProps<TState = BuilderState>
-  extends CustomRecoveryRenderProps,
-    BuilderStateProps<TState> {}
+  extends CustomRecoveryRenderProps, BuilderStateProps<TState> {}
 
 export interface RuleBuilderParseStateArgs {
   query: string;
