@@ -209,9 +209,11 @@ describe('renderToolCalls', () => {
   it('cuts each argument and result to the field limit, keeping both ends', () => {
     const { text, omitted } = renderToolCalls(
       {
+        input: { message: 'Investigate' },
         steps: [
           { tool_id: 'bash', arguments: 'a'.repeat(50), result: `HEAD${'x'.repeat(100)}TAIL` },
         ],
+        response: { message: 'Done' },
       },
       { maxFieldChars: 20 }
     );

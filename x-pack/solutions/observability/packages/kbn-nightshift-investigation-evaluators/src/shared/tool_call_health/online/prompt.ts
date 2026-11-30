@@ -7,7 +7,7 @@
 
 import { createPrompt } from '@kbn/inference-common';
 import { z, lazySchema } from '@kbn/zod/v4';
-import { withIdentifierRule } from '../../utils/with_identifier_rule';
+import { withIdentifierRule } from '../../../utils/with_identifier_rule';
 import systemPromptText from './system_prompt.text';
 
 export const TOOL_CALL_HEALTH_TOOL_NAME = 'score_tool_call_health';

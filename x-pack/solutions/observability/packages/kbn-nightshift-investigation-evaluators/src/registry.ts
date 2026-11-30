@@ -24,7 +24,7 @@ import { rcaRewardJudge } from './online/rca_reward';
 import { createWikiPageInfluenceJudge } from './online/wiki/page_influence';
 import { createWikiPagesReadJudge } from './online/wiki/pages_read';
 import { recoveryJudges } from './shared/recovery_due_diligence';
-import { toolCallHealthJudge } from './shared/tool_call_health';
+import { toolCallHealthJudge } from './shared/tool_call_health/online';
 import { createToolCallHealthEvaluators } from './shared/tool_call_health/offline';
 import type { DatasetJudge, InvokeDatasetJudge } from './utils/dataset_judge';
 import type { InvestigationEvidenceReaders } from './utils/evidence_readers';

@@ -5,14 +5,9 @@
  * 2.0.
  */
 
-import type {
-  EvidenceRound,
-  EvaluatorResult,
-  RegisteredEvaluatorDefinition,
-} from '@kbn/evals-plugin/server';
-import type { RunJudgePrompt } from '../../utils/run_judge_prompt';
-import { renderToolCalls, roundEvidenceSchema } from '../../utils/render_round';
-import { capExplanation, runJudge } from '../../utils/run_judge';
+import type { EvaluatorResult, RegisteredEvaluatorDefinition } from '@kbn/evals-plugin/server';
+import { renderToolCalls, roundEvidenceSchema } from '../../../utils/render_round';
+import { capExplanation, runJudge } from '../../../utils/run_judge';
 import {
   MAX_SUMMARY_CHARS,
   TOOL_CALL_HEALTH_TOOL_NAME,
@@ -55,49 +50,19 @@ const explain = (calls: number[], summary: string | undefined, noun: string): st
 
 const callsScore = (
   name: string,
-  { steps, explanation }: { steps: number[]; explanation: string },
+  noun: string,
+  calls: number[],
+  summary: string | undefined,
   callCount: number
 ): Score => ({
   name,
   // Many failures point at the agent or sandbox setup, so the count is the signal; the
   // explanation only summarizes the most important calls.
-  score: steps.length,
+  score: calls.length,
   // The total makes counts comparable between a round of 10 calls and one of 150.
-  label: `${steps.length}/${callCount}`,
-  explanation,
+  label: `${calls.length}/${callCount}`,
+  explanation: explain(calls, summary, noun),
 });
-
-export const assessToolCallHealth = async (
-  round: Pick<EvidenceRound, 'input' | 'steps'>,
-  runPrompt: RunJudgePrompt
-) => {
-  const callCount = round.steps.length;
-  if (callCount === 0) {
-    return { skipped: 'The investigation made no tool calls.' } as const;
-  }
-  const { text, omitted } = renderToolCalls(round, { maxFieldChars: MAX_FIELD_CHARS });
-  if (omitted > 0) {
-    return {
-      skipped: `${omitted} of ${callCount} tool calls did not fit the judge's context, so a count of failed or empty calls would miss them.`,
-    } as const;
-  }
-
-  const output = await runPrompt({
-    prompt: toolCallHealthPrompt,
-    input: { question: round.input.message, toolCalls: text },
-    toolName: TOOL_CALL_HEALTH_TOOL_NAME,
-    outputSchema: toolCallHealthOutputSchema,
-  });
-
-  const failed = toCallNumbers(output.failed_calls, callCount);
-  // A call is failed or empty, never both.
-  const empty = toCallNumbers(output.empty_calls, callCount, new Set(failed));
-
-  return {
-    failed: { steps: failed, explanation: explain(failed, output.failed_summary, 'failed') },
-    empty: { steps: empty, explanation: explain(empty, output.empty_summary, 'no-data') },
-  };
-};
 
 export const toolCallHealthJudge: RegisteredEvaluatorDefinition = {
   name: 'nightshift_tool_call_health',
@@ -112,16 +77,36 @@ export const toolCallHealthJudge: RegisteredEvaluatorDefinition = {
       throw new Error('Inference client is required for the nightshift_tool_call_health judge');
     }
 
-    const health = await assessToolCallHealth(round, (args) =>
-      runJudge({ ...args, inferenceClient })
-    );
-    if (health.skipped !== undefined) {
-      return { scores: [], notApplicable: { reason: health.skipped } };
+    const callCount = round.steps.length;
+    if (callCount === 0) {
+      return { scores: [], notApplicable: { reason: 'The investigation made no tool calls.' } };
     }
+    const { text, omitted } = renderToolCalls(round, { maxFieldChars: MAX_FIELD_CHARS });
+    if (omitted > 0) {
+      return {
+        scores: [],
+        notApplicable: {
+          reason: `${omitted} of ${callCount} tool calls did not fit the judge's context, so a count of failed or empty calls would miss them.`,
+        },
+      };
+    }
+
+    const output = await runJudge({
+      inferenceClient,
+      prompt: toolCallHealthPrompt,
+      input: { question: round.input.message, toolCalls: text },
+      toolName: TOOL_CALL_HEALTH_TOOL_NAME,
+      outputSchema: toolCallHealthOutputSchema,
+    });
+
+    const failed = toCallNumbers(output.failed_calls, callCount);
+    // A call is failed or empty, never both.
+    const empty = toCallNumbers(output.empty_calls, callCount, new Set(failed));
+
     return {
       scores: [
-        callsScore('tool_calls_failed', health.failed, round.steps.length),
-        callsScore('tool_calls_empty', health.empty, round.steps.length),
+        callsScore('tool_calls_failed', 'failed', failed, output.failed_summary, callCount),
+        callsScore('tool_calls_empty', 'no-data', empty, output.empty_summary, callCount),
       ],
     };
   },

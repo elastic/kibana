@@ -12,7 +12,13 @@ import { createInvestigationJudges } from './investigation_judges';
 
 it('scores both offline tool-call counts from one call to the registered scoring tool', async () => {
   const prompt = jest.fn().mockResolvedValue({
-    toolCalls: [{ function: { arguments: { failed_calls: [1], empty_calls: [] } } }],
+    toolCalls: [
+      {
+        function: {
+          arguments: { failed_calls: [{ step: 1, reason: 'Unknown column' }], empty_calls: [] },
+        },
+      },
+    ],
   });
   const judges = createInvestigationJudges({
     inferenceClient: { prompt } as unknown as BoundInferenceClient,
@@ -40,5 +46,9 @@ it('scores both offline tool-call counts from one call to the registered scoring
   );
   expect(Object.fromEntries(results)).toEqual({ tool_calls_failed: 1, tool_calls_empty: 0 });
   expect(prompt).toHaveBeenCalledTimes(1);
-  expect(prompt.mock.calls[0][0].toolChoice).toEqual({ function: 'score_tool_call_health' });
+  expect(prompt.mock.calls[0][0]).toMatchObject({
+    prompt: { name: 'nightshift_tool_call_health_judge' },
+    input: { question: 'Why did checkout fail?', trajectory: '1. search({})\n   → Unknown column' },
+    toolChoice: { function: 'score' },
+  });
 });

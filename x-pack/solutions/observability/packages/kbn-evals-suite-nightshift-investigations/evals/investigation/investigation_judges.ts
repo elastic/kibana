@@ -14,9 +14,9 @@ import {
 } from './judges/invoke_judge';
 
 export const createInvestigationJudges = (deps: JudgeDeps): InvestigationEvaluator[] =>
-  getOfflineDatasetJudges((name, prompt, input, tool) =>
-    invokeJudge(deps, name, prompt, input, { tool })
-  ).map((judge) => ({
-    ...judge,
-    getModel: getModelFactory(deps.evaluationConnector),
-  }));
+  getOfflineDatasetJudges((name, prompt, input) => invokeJudge(deps, name, prompt, input)).map(
+    (judge) => ({
+      ...judge,
+      getModel: getModelFactory(deps.evaluationConnector),
+    })
+  );

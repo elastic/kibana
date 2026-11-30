@@ -12,8 +12,7 @@ import type { DatasetJudgeExample } from './investigation_types';
 export type InvokeDatasetJudge = <T>(
   name: string,
   prompt: Prompt,
-  input: Record<string, unknown>,
-  tool?: string
+  input: Record<string, unknown>
 ) => Promise<T>;
 
 export interface DatasetJudge {

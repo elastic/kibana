@@ -59,7 +59,7 @@ const stringify = (value: unknown): string => {
 
 /** The round's tool calls as numbered sections, and how many were left out to fit the budget. */
 const renderToolCallSections = (
-  round: Pick<EvidenceRound, 'steps'>,
+  round: EvidenceRound,
   cut: (text: string) => string = (text) => truncate(text, MAX_TOOL_FIELD_CHARS)
 ): { sections: string[]; omitted: number } => {
   const renderedSteps = round.steps.map((step, index) =>
@@ -92,7 +92,7 @@ const renderToolCallSections = (
  * start and end. `omitted` counts the calls left out to fit the budget.
  */
 export const renderToolCalls = (
-  round: Pick<EvidenceRound, 'steps'>,
+  round: EvidenceRound,
   { maxFieldChars }: { maxFieldChars: number }
 ): { text: string; omitted: number } => {
   const { sections, omitted } = renderToolCallSections(round, (text) =>
