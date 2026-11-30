@@ -6,15 +6,21 @@
  */
 
 import { badRequest, serverUnavailable } from '@hapi/boom';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
-import { automationCompletionSchema, promptTemplateSchema } from '../../lib/automations/schemas';
+import {
+  savedAutomationCompletionSchema,
+  promptTemplateSchema,
+} from '../../lib/automations/schemas';
 import { generateWorkflowYaml } from '../../lib/automations/generate_workflow_yaml';
 import { validateScheduledAutomation } from '../../lib/automations/validate_scheduled_automation';
+import { validateSlackChannelsBound } from '../../lib/automations/validate_slack_channels_bound';
+import { validateThreadCompletion } from '../../lib/automations/validate_thread_completion';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
+import { assertValidWorkflowYaml, invalidWorkflowMessage } from './assert_valid_workflow_yaml';
 import { triggerRowSchema } from './trigger_row_schema';
 
 const triggerSchema = z.object({
@@ -45,27 +51,31 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
   security: {
     authz: { requiredPrivileges: ['manage_nightshift'] },
   },
-  params: z.object({
-    body: z.object({
-      name: z.string().min(1).max(500),
-      description: z.string().max(5000).optional(),
-      tags: z.array(z.string().max(32)).max(50).optional(),
-      isEnabled: z.boolean().optional(),
-      automationType: z.enum(['custom', 'managed']).optional(),
-      trigger: triggerSchema,
-      execution: executionSchema,
-      completions: z.array(automationCompletionSchema).max(10),
-      runtime: runtimeSchema,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        name: z.string().min(1).max(500),
+        description: z.string().max(5000).optional(),
+        tags: z.array(z.string().max(32)).max(50).optional(),
+        isEnabled: z.boolean().optional(),
+        automationType: z.enum(['custom', 'managed']).optional(),
+        trigger: triggerSchema,
+        execution: executionSchema,
+        completions: z.array(savedAutomationCompletionSchema).max(10),
+        runtime: runtimeSchema,
+      }),
+    })
+  ),
   handler: async ({
     request,
     params,
     getAutomationsSoClient,
     getWorkflowsManagement,
     isUniversalAlertingAvailable,
+    getSlackChannelBindingChecker,
     getInvestigatorServiceAccountService,
     context,
+    logger,
   }) => {
     const workflowsManagement = getWorkflowsManagement();
     if (!workflowsManagement) {
@@ -99,29 +109,71 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
     };
 
     validateScheduledAutomation(attributes);
+    validateThreadCompletion(attributes);
+    await validateSlackChannelsBound({
+      automation: attributes,
+      request,
+      checker: getSlackChannelBindingChecker(),
+    });
 
     const created = await soClient.create<NightshiftAutomationAttributes>(
       NIGHTSHIFT_AUTOMATION_SO_TYPE,
       attributes
     );
 
-    let workflowId: string;
+    const removeAutomation = () =>
+      soClient
+        .delete(NIGHTSHIFT_AUTOMATION_SO_TYPE, created.id)
+        .catch(() =>
+          logger.warn(`Could not remove automation ${created.id} after a failed create`)
+        );
+
+    let yaml: string;
     try {
-      const yaml = generateWorkflowYaml({
+      yaml = generateWorkflowYaml({
         automationId: created.id,
         automation: attributes,
         serviceAccountId,
         universalAlerts: isUniversalAlertingAvailable(),
       });
-      const workflow = await workflowsManagement.management.createWorkflow(
-        { yaml },
-        spaceId,
-        request
-      );
-      workflowId = workflow.id;
     } catch (err) {
-      await soClient.delete(NIGHTSHIFT_AUTOMATION_SO_TYPE, created.id);
+      await removeAutomation();
       throw badRequest(`Failed to create backing workflow: ${err.message}`);
+    }
+
+    try {
+      await assertValidWorkflowYaml({
+        management: workflowsManagement.management,
+        yaml,
+        spaceId,
+        request,
+      });
+    } catch (err) {
+      await removeAutomation();
+      throw err;
+    }
+
+    let workflow: Awaited<ReturnType<typeof workflowsManagement.management.createWorkflow>>;
+    try {
+      workflow = await workflowsManagement.management.createWorkflow({ yaml }, spaceId, request);
+    } catch (err) {
+      await removeAutomation();
+      throw badRequest(`Failed to create backing workflow: ${err.message}`);
+    }
+    const workflowId = workflow.id;
+
+    if (!workflow.valid) {
+      const [soResult, workflowResult] = await Promise.allSettled([
+        soClient.delete(NIGHTSHIFT_AUTOMATION_SO_TYPE, created.id),
+        workflowsManagement.management.deleteWorkflows([workflowId], spaceId, request),
+      ]);
+      if (soResult.status === 'rejected') {
+        logger.warn(`Could not remove automation ${created.id} after its workflow was invalid`);
+      }
+      if (workflowResult.status === 'rejected' || workflowResult.value.failures.length > 0) {
+        logger.warn(`Could not remove invalid workflow ${workflowId} in space ${spaceId}`);
+      }
+      throw badRequest(invalidWorkflowMessage());
     }
 
     try {
