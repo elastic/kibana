@@ -224,9 +224,173 @@ A connector the check can't run on at all is reported with an `error` instead.
 node scripts/connector_vendor_api --surface --report target/drift.json --github-repo elastic/kibana --dry-run
 ```
 
-Each connector whose outcome is `issue` gets one issue labelled `connector-validation`, found again on later runs by a marker in its body. The issue reports the two-mock result, the classified changes, the problems and the stale overlay actions, and mentions the CODEOWNERS of the connector's folder. A later run updates it when the findings change, reopens it when the connector drifts again, and closes it once the connector no longer needs an issue or no longer has vendor API artifacts. The issue points to the `/update-connector` skill, which fixes the connector. The summary (`--summary`, default `target/connector_vendor_api/drift_summary.json`) lists the connectors to refresh, with the body of the refresh PR. `--dry-run` reads the issues but only logs what it would write.
+Each connector whose outcome is `issue`, or with a source whose vendor names a newer version, gets one issue labelled `connector-validation`, found again on later runs by a marker in its body. The issue reports the two-mock result, the classified changes, the problems and the stale overlay actions, and mentions the CODEOWNERS of the connector's folder. A later run updates it when the findings change, reopens it when the connector drifts again, and closes it once the connector no longer needs an issue or no longer has vendor API artifacts. The issue points to the `/update-connector` skill, which fixes the connector. The summary (`--summary`, default `target/connector_vendor_api/drift_summary.json`) lists the connectors to refresh, with the body of the refresh PR. `--dry-run` reads the issues but only logs what it would write.
 
 The `kibana / connector vendor API drift` Buildkite pipeline (`.buildkite/pipelines/connector_vendor_api_drift.yml`) runs both weekly, creates the `connector-validation` label if it's missing, and refreshes the artifacts of the `refresh` connectors in a single bot PR, which it closes once there is nothing left to refresh. Start a build by hand to check now; set `CONNECTOR_VENDOR_API_CONNECTOR` on the build to check one connector, which leaves the refresh PR alone. `CONNECTOR_VENDOR_API_GITHUB_REPO` in its resource definition switches it from a dry run (empty) to a sandbox repository or to `elastic/kibana`.
+
+#### How a run decides
+
+These diagrams follow the code: the Buildkite step (`.buildkite/scripts/steps/connector_vendor_api_drift.sh`), then `detectDrift` (`drift/detect_drift.ts`) and `surfaceDrift` (`drift/surface_drift.ts`) for each connector.
+
+**The weekly run**
+
+```mermaid
+flowchart TD
+    start(["Weekly build, or one started by hand"]) --> mode{"CONNECTOR_VENDOR_API_GITHUB_REPO"}
+    mode -- "empty" --> dry["Dry run against elastic/kibana:<br/>issues read, writes only logged, no PR"]
+    mode -- "another repository" --> sandbox["Sandbox: issues written there, no PR"]
+    mode -- "elastic/kibana" --> live["Live: issues and the refresh PR"]
+    dry --> oas
+    sandbox --> oas
+    live --> oas{"oasdiff available?<br/>1.37.0 is installed unless OASDIFF_BIN is set"}
+    oas -- "no" --> failOas(["Step fails"])
+    oas -- "yes" --> detect["--drift: detect every connector with a vendor_api/manifest.json,<br/>or only CONNECTOR_VENDOR_API_CONNECTOR<br/>(see Detecting one connector)"]
+    detect --> report[("drift.json")]
+    report --> label["Unless a dry run: create the connector-validation label if it's missing"]
+    label --> surface["--surface: handle each report entry<br/>(see Surfacing one connector)"]
+    surface -- "fails before writing the summary" --> failSurface(["Step fails"])
+    surface --> summary[("drift_summary.json:<br/>each connector's action, the connectors to refresh,<br/>the refresh PR body")]
+    summary --> anyRefresh{"Connectors to refresh?"}
+    anyRefresh -- "yes" --> refreshEach["--refresh each one;<br/>a refresh that fails is undone, left out of the PR, and fails the step"]
+    refreshEach --> staged{"Did the refreshes change any artifact?"}
+    staged -- "no" --> stale
+    staged -- "yes" --> scope{"Mode and scope"}
+    scope -- "dry run or sandbox" --> logOnly["Log what the PR would change"]
+    scope -- "live, one connector" --> logOnly
+    scope -- "live, every connector" --> refreshPr["Rebuild connector-vendor-api-refresh from main, force-push it,<br/>and update the open refresh PR or open one"]
+    anyRefresh -- "no" --> stale{"Live, every connector,<br/>nothing failed and no refresh PR this run?"}
+    logOnly --> stale
+    refreshPr --> stale
+    stale -- "yes" --> closeStale["Close the open refresh PR, if any:<br/>its artifacts are outdated"]
+    stale -- "no" --> annotate
+    closeStale --> annotate["Annotate the build with each connector's action"]
+    annotate --> exitCheck{"Did a connector, a GitHub write or a refresh fail?"}
+    exitCheck -- "yes" --> failExit(["Step fails"])
+    exitCheck -- "no" --> pass(["Step passes"])
+```
+
+**Detecting one connector**
+
+Exempt connectors, and those not recorded yet, have no `vendor_api/manifest.json` and are not checked.
+
+```mermaid
+flowchart TD
+    conn(["Connector with a vendor_api/manifest.json"]) -- "the check throws" --> errEntry(["Report entry with an error"])
+    conn --> snap["Record the actions offline against the committed snapshots<br/>→ snapshot problems"]
+    snap --> eachSource["Each source in manifest.json"]
+    eachSource --> isCaptured{"captured?"}
+    isCaptured -- "yes" --> stCaptured["status: captured<br/>not fetched"]
+    isCaptured -- "no" --> loads{"Does its latest spec load?"}
+    loads -- "no" --> stUnreachable["status: unreachable, with the error"]
+    loads -- "yes" --> loaded["Loaded"]
+    stCaptured --> anyUnreachable
+    stUnreachable --> anyUnreachable
+    loaded --> anyUnreachable{"Is any source unreachable?"}
+    anyUnreachable -- "yes" --> noCompare["No comparison: the loaded sources get status: not-compared,<br/>and there are no latest problems"]
+    anyUnreachable -- "no" --> compare["In a temporary copy, refresh the artifacts: record the actions<br/>against the latest specs with the overlay applied<br/>→ latest problems, whether the actions call other operations,<br/>overlay actions that no longer apply"]
+    compare --> same{"Each loaded source:<br/>is the regenerated snapshot the committed one?"}
+    same -- "yes" --> stUnchanged["status: unchanged"]
+    same -- "no" --> stChanged["status: changed<br/>oasdiff classifies each change as breaking, deprecation or non-breaking;<br/>without oasdiff the changes are unclassified"]
+    noCompare --> latestPage
+    stUnchanged --> latestPage
+    stChanged --> latestPage["Each source with latest: read the vendor's page"]
+    latestPage --> pageResult{"What does the page name?"}
+    pageResult -- "a higher version than the URL's" --> newer["newerVersion"]
+    pageResult -- "the URL's version or lower" --> noNewer["nothing added"]
+    pageResult -- "nothing, or it didn't load" --> newerError["newerVersionError, and a warning"]
+    newer --> pinMark
+    noNewer --> pinMark
+    newerError --> pinMark["Each source marked pinned in manifest.json: pinned: true"]
+    pinMark --> snapProblems{"Snapshot problems?"}
+    snapProblems -- "yes" --> vRegression["verdict: kibana-regression"]
+    snapProblems -- "no" --> compared{"Compared with the latest specs?"}
+    compared -- "no" --> vUnknown["verdict: unknown"]
+    compared -- "yes" --> latestProblems{"Latest problems?"}
+    latestProblems -- "yes" --> vDrift["verdict: vendor-drift"]
+    latestProblems -- "no" --> vHealthy["verdict: healthy"]
+    vRegression --> needsIssue
+    vUnknown --> needsIssue
+    vDrift --> needsIssue
+    vHealthy --> needsIssue{"Does any of these hold?<br/>the verdict isn't healthy<br/>an overlay action no longer applies<br/>a response field an action reads changed<br/>a source is unreachable<br/>a changed source is unclassified<br/>a change needs review (see Reviewing a change)"}
+    needsIssue -- "yes" --> outIssue(["outcome: issue"])
+    needsIssue -- "no" --> refreshNeeded{"Do the actions call other operations,<br/>or did a source change?"}
+    refreshNeeded -- "yes" --> outRefresh(["outcome: refresh"])
+    refreshNeeded -- "no" --> outNone(["outcome: none"])
+```
+
+A newer version doesn't decide the outcome: surfacing handles it.
+
+**Reviewing a change**
+
+Each classified change of a changed source:
+
+```mermaid
+flowchart TD
+    change(["A classified change"]) --> called{"Does an action call its operation?"}
+    called -- "no" --> kindUncalled{"Kind"}
+    kindUncalled -- "non-breaking" --> noReview(["No review"])
+    kindUncalled -- "deprecation" --> review(["Needs review"])
+    kindUncalled -- "breaking" --> runVerifies{"Verdict healthy, and a request change<br/>that running the actions verifies?"}
+    runVerifies -- "yes" --> noReview
+    runVerifies -- "no" --> fieldVerifies{"Verdict healthy, field use tracked for every action,<br/>and a change that comparing the fields read verifies?"}
+    fieldVerifies -- "yes" --> noReview
+    fieldVerifies -- "no" --> review
+    called -- "yes" --> eachCaller["Each action that calls it"]
+    eachCaller --> deprecatedProperty{"Does it deprecate a property, and does the action<br/>pass both runs with its field use tracked?"}
+    deprecatedProperty -- "yes" --> usesIt{"Does the action send, read, copy or return the property?"}
+    usesIt -- "yes" --> callerReviews["This action reviews it"]
+    usesIt -- "no" --> callerSkips["Not for this action"]
+    deprecatedProperty -- "no" --> kindCalled{"Kind"}
+    kindCalled -- "non-breaking" --> callerSkips
+    kindCalled -- "deprecation" --> callerReviews
+    kindCalled -- "breaking" --> callerVerifies{"Does the action pass both runs and running it verifies the change,<br/>or pass with field use tracked and comparing the fields verifies it?"}
+    callerVerifies -- "yes" --> callerSkips
+    callerVerifies -- "no" --> callerReviews
+    callerReviews --> anyReviews
+    callerSkips --> anyReviews{"Does any calling action review it?"}
+    anyReviews -- "yes" --> review
+    anyReviews -- "no" --> noReview
+```
+
+**Surfacing one connector**
+
+`--dry-run` logs each write below instead of making it.
+
+```mermaid
+flowchart TD
+    entry(["Report entry"]) --> hasError{"Reported with an error?"}
+    hasError -- "yes" --> aFailed(["action: failed"])
+    hasError -- "no" --> findIssue["Its issue: labelled connector-validation, with the connector's marker;<br/>the open one, else the latest closed one"]
+    findIssue --> isRefresh{"outcome: refresh?"}
+    isRefresh -- "yes" --> addRefresh["Listed for the refresh PR"]
+    isRefresh -- "no" --> needIssue
+    addRefresh --> needIssue{"outcome: issue, or does a source have newerVersion?"}
+    needIssue -- "no" --> isOpen{"Is its issue open?"}
+    isOpen -- "no" --> aOutcome(["action: refresh or none"])
+    isOpen -- "yes" --> pageFailed{"Does a source have newerVersionError?"}
+    pageFailed -- "yes" --> aInconclusive(["action: inconclusive<br/>the issue stays open"])
+    pageFailed -- "no" --> closeIssue["Comment and close it"]
+    closeIssue --> aClosed(["action: closed"])
+    needIssue -- "yes" --> isIssue{"outcome: issue?"}
+    isIssue -- "yes" --> renderAll["Render every finding"]
+    isIssue -- "no" --> renderNewer["Render only the newer version:<br/>the refresh PR has the spec changes"]
+    renderAll --> existing
+    renderNewer --> existing{"Its issue"}
+    existing -- "none" --> create["Create it"]
+    create --> aCreated(["action: created"])
+    existing -- "closed" --> reopen["Reopen it with the new body, and comment"]
+    reopen --> aReopened(["action: reopened"])
+    existing -- "open, findings or title changed" --> update["Update it, and comment"]
+    update --> aUpdated(["action: updated"])
+    existing -- "open, same findings" --> touch["Update the body without a comment<br/>when only the last-checked date changed"]
+    touch --> aUnchanged(["action: unchanged"])
+    closeIssue -. "GitHub write fails" .-> aFailed
+    create -. "GitHub write fails" .-> aFailed
+    reopen -. "GitHub write fails" .-> aFailed
+    update -. "GitHub write fails" .-> aFailed
+```
+
+After every entry, each open issue of a connector that no longer has a `vendor_api/manifest.json` is commented on and closed. `--surface` writes the summary, then fails if any connector's action is `failed`.
 
 `--coverage` writes one JSON document per connector as NDJSON (default `target/connector_vendor_api/coverage.ndjson`, or `--report`; `--json` writes one JSON array to `coverage.json` instead), from the committed artifacts and without network access: its direction (actions, events or both), API types (the format of each source, plus `mcp` when actions call an MCP server no source describes; for an exempt connector, one type read from the exemption's free-text reason) with `api_type_actions`, how many actions call each (monday.com: 11 MCP, 7 GraphQL; an action that calls two kinds counts under both), `total_actions`, every action it declares (`api_type_actions` counts an action under each kind of API it calls, and an action whose requests the manifest only lists as unmatched falls into a bucket just when those requests are MCP, so its values both double-count and omit: urlscan.io declares 7 actions and buckets 3. It gives each type's share of the declared actions, not a unique count of the actions a vendor spec covers, so `total_actions` is the denominator to measure coverage against), auth types, whether the emulator can serve it and what stops it, where its mock responses come from, whether it has a vendor spec to check for drift, and where it is available (Workflows, Agent Builder). A coverage dashboard reads it.
 
