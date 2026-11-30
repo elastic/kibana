@@ -438,7 +438,7 @@ describe('initializeAlertsClient', () => {
         ruleId: RULE_ID,
         ruleLogPrefix: `${RULE_TYPE_ID}:${RULE_ID}: '${RULE_NAME}'`,
         ruleRunMetricsStore,
-        spaceId: asSpaceId('default'),
+        spaceId: 'default',
         isServerless: false,
       },
       executionId: 'abc',
