@@ -33,12 +33,12 @@ describe('connectStep content', () => {
     useMemoryEnabled.mockReturnValue(true);
   });
 
-  it('shows the prompt for this AI index with the test memory step, and Skip', () => {
+  it('shows the prompt for this AI index with the memory setup step, and Skip', () => {
     renderStep();
 
     const codeBlock = screen.getByTestId('contextOnboardingPromptCodeBlock');
     expect(codeBlock).toHaveTextContent('"my-ai-index" AI index');
-    expect(codeBlock).toHaveTextContent('save a test memory');
+    expect(codeBlock).toHaveTextContent('run a short example conversation');
     expect(screen.getByTestId('contextSetupWizardSkip')).toBeInTheDocument();
     expect(screen.queryByTestId('contextSetupWizardContinue')).not.toBeInTheDocument();
   });
@@ -74,7 +74,7 @@ describe('connectStep content', () => {
 
     expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).not.toHaveTextContent(
-      'save a test memory'
+      'run a short example conversation'
     );
 
     fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));

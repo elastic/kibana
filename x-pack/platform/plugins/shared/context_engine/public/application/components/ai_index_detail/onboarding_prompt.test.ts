@@ -41,15 +41,17 @@ describe('buildAiIndexOnboardingPrompt', () => {
     );
   });
 
-  it('asks the agent to save a test memory that never expires, only with memory on', () => {
+  it('hooks up memory and asks for a first conversation, only with memory on', () => {
     const withMemory = buildAiIndexOnboardingPrompt({ ...params, isMemoryEnabled: true });
     const withoutMemory = buildAiIndexOnboardingPrompt(params);
 
-    expect(withMemory).toContain('save a test memory');
-    expect(withMemory).toContain('- aiIndexId: `my-ai-index`');
-    expect(withMemory).toContain('- expires_at: `null`');
-    expect(withMemory).toContain('Keep this memory. Never forget or revise it');
-    expect(withMemory).toContain('If the call fails, tell the user why');
-    expect(withoutMemory).not.toContain('save a test memory');
+    expect(withMemory).toContain('hook up memory');
+    expect(withMemory).toContain('on the "my-ai-index" AI index');
+    expect(withMemory).toContain('Do not save a made-up or test memory.');
+    expect(withMemory).toContain('the Kibana page is waiting for them to test you out');
+    expect(withMemory).toContain('run a short example conversation');
+    expect(withMemory).toContain('If the remember call fails, tell the user why');
+    expect(withoutMemory).not.toContain('hook up memory');
+    expect(withoutMemory).not.toContain('run a short example conversation');
   });
 });

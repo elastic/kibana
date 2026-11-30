@@ -63,10 +63,12 @@ describe('ConnectAgentPanel', () => {
     expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
   });
 
-  it('explains the test memory when it can track the agent', () => {
+  it('explains the first conversation when it can track the agent', () => {
     renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="not_connected" />);
 
-    expect(screen.getByText(/then asks the agent to save a test memory/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/sets up memory, and asks you to run a first conversation/)
+    ).toBeInTheDocument();
   });
 
   it('waits for the agent after the copy, and offers to copy again', () => {
