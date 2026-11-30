@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-import type { EvaluationContext } from '@kbn/core-feature-flags-server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
-import type { LDClient, LDMultiKindContext } from '@launchdarkly/node-server-sdk';
 
 export interface Usage {
   initialized: boolean;
@@ -59,17 +57,4 @@ export function registerUsageCollector(
       },
     })
   );
-}
-
-export async function getAllFlags(
-  launchDarklyClient: LDClient,
-  currentContext: EvaluationContext
-): Promise<Usage> {
-  const flagsState = await launchDarklyClient.allFlagsState(currentContext as LDMultiKindContext);
-  const flags = flagsState.allValues();
-  return {
-    initialized: flagsState.valid,
-    flags,
-    flagNames: Object.keys(flags),
-  };
 }

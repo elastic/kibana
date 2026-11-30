@@ -14,17 +14,18 @@ import type {
 } from '@kbn/core/server';
 import { map, type Subscription } from 'rxjs';
 import { OpenFeature } from '@openfeature/server-sdk';
-import { LaunchDarklyProvider } from '@launchdarkly/openfeature-node-server';
-import { PollingMode } from '@configcat/sdk';
 import type { LogLevelId } from '@kbn/logging';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import { DATA_VIEW_SAVED_OBJECT_TYPE } from '@kbn/data-views-plugin/common';
-import { ConfigCatLoggerWrapper } from './configcat_logger_wrapper';
-import { ConfigCatProviderWrapper } from './configcat_provider_wrapper';
-import { ConfidenceProviderWrapper } from './confidence_provider_wrapper';
+import { ProviderWrapper, type ProviderAdapter } from './provider_wrapper';
+import {
+  createConfidenceAdapter,
+  createConfigCatAdapter,
+  createLaunchDarklyAdapter,
+} from './provider_adapters';
 import { initializeMetadata, MetadataService } from '../common/metadata_service';
-import { getAllFlags, registerUsageCollector } from './usage';
+import { registerUsageCollector } from './usage';
 import type { CloudExperimentsConfigType } from './config';
 
 interface CloudExperimentsPluginSetupDeps {
@@ -78,13 +79,18 @@ export class CloudExperimentsPlugin implements Plugin<void, void, CloudExperimen
       logger: this.logger,
     });
 
-    const openFeatureProvider = this.createOpenFeatureProvider();
-    if (openFeatureProvider) {
-      core.featureFlags.setProvider(openFeatureProvider.provider);
-      core.featureFlags.setInitialFeatureFlagsGetter(async () => openFeatureProvider.getAllFlags());
+    const providerAdapter = this.createProviderAdapter();
+    const provider = providerAdapter && new ProviderWrapper(providerAdapter);
+    if (provider) {
+      core.featureFlags.setProvider(provider);
+      core.featureFlags.setInitialFeatureFlagsGetter(
+        async () => (await provider.getAllFlags(OpenFeature.getContext())) ?? {}
+      );
     }
 
-    registerUsageCollector(deps.usageCollection, async () => openFeatureProvider?.getAllFlags());
+    registerUsageCollector(deps.usageCollection, async () =>
+      provider?.getAllFlags(OpenFeature.getContext())
+    );
   }
 
   public start(core: CoreStart) {
@@ -108,63 +114,44 @@ export class CloudExperimentsPlugin implements Plugin<void, void, CloudExperimen
     });
   }
 
-  private createOpenFeatureProvider() {
+  private createProviderAdapter(): ProviderAdapter | undefined {
     const {
       launch_darkly: ldConfig,
       confidence,
       config_cat: configCatConfig,
     } = this.initializerContext.config.get<CloudExperimentsConfigType>();
+    const { packageInfo } = this.initializerContext.env;
 
     if (ldConfig) {
-      const provider = new LaunchDarklyProvider(ldConfig.sdk_key, {
+      return createLaunchDarklyAdapter({
+        sdkKey: ldConfig.sdk_key,
         logger: this.logger.get('launch-darkly'),
         application: {
           id: 'kibana-server',
           version:
-            this.initializerContext.env.packageInfo.buildFlavor === 'serverless'
-              ? this.initializerContext.env.packageInfo.buildSha
-              : this.initializerContext.env.packageInfo.version,
+            packageInfo.buildFlavor === 'serverless' ? packageInfo.buildSha : packageInfo.version,
         },
       });
-      return {
-        provider,
-        getAllFlags: async () => {
-          const context = OpenFeature.getContext();
-          const { flags } = await getAllFlags(provider.getClient(), context);
-          return flags;
-        },
-      };
     }
 
     if (configCatConfig) {
-      const provider = ConfigCatProviderWrapper.create(
-        configCatConfig.sdk_key,
-        PollingMode.AutoPoll,
-        {
-          logger: new ConfigCatLoggerWrapper(this.logger.get('config-cat')),
-          pollIntervalSeconds: configCatConfig.poll_interval.asSeconds(),
-        }
-      );
-      return {
-        provider,
-        getAllFlags: async () => {
-          return provider.getAllFlags(OpenFeature.getContext());
-        },
-      };
+      return createConfigCatAdapter({
+        sdkKey: configCatConfig.sdk_key,
+        logger: this.logger.get('config-cat'),
+        pollIntervalSeconds: configCatConfig.poll_interval.asSeconds(),
+      });
     }
 
     if (confidence) {
-      const provider = new ConfidenceProviderWrapper({
-        flagClientSecret: confidence.sdk_key,
-        encryptionKey: confidence.encryption_key,
-        stateUpdateInterval: confidence.poll_interval.asMilliseconds(),
-      });
-      return {
-        provider,
-        getAllFlags: async () => {
-          return provider.getAllFlags(OpenFeature.getContext());
+      return createConfidenceAdapter({
+        providerOptions: {
+          flagClientSecret: confidence.sdk_key,
+          encryptionKey: confidence.encryption_key,
+          stateUpdateInterval: confidence.poll_interval.asMilliseconds(),
         },
-      };
+        getContext: () => OpenFeature.getContext(),
+        logger: this.logger.get('confidence'),
+      });
     }
   }
 

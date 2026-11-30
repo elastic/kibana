@@ -11,12 +11,10 @@ import {
 } from '@kbn/usage-collection-plugin/server/mocks';
 import type { Collector } from '@kbn/usage-collection-plugin/server/mocks';
 import {
-  getAllFlags,
   registerUsageCollector,
   type AllFlagsGetter,
   type Usage,
 } from './register_usage_collector';
-import type { LDClient } from '@launchdarkly/node-server-sdk';
 
 describe('cloudExperiments usage collector', () => {
   let collector: Collector<Usage>;
@@ -73,29 +71,5 @@ describe('cloudExperiments usage collector', () => {
     await expect(collector.fetch(createCollectorFetchContextMock())).rejects.toThrow(
       'Provider is not ready'
     );
-  });
-});
-
-describe('getAllFlags (LaunchDarkly)', () => {
-  test('should return all the flags returned by the client', async () => {
-    const launchDarklyClient = {
-      allFlagsState: jest.fn().mockResolvedValue({
-        valid: true,
-        allValues: jest.fn().mockReturnValue({
-          'my-plugin.my-feature-flag': true,
-          'my-plugin.my-other-feature-flag': 22,
-        }),
-      }),
-    } as unknown as jest.Mocked<LDClient>; // Force-casting here because we don't need to mock the entire client
-
-    await expect(getAllFlags(launchDarklyClient, { kind: 'multi' })).resolves.toStrictEqual({
-      flagNames: ['my-plugin.my-feature-flag', 'my-plugin.my-other-feature-flag'],
-      flags: {
-        'my-plugin.my-feature-flag': true,
-        'my-plugin.my-other-feature-flag': 22,
-      },
-      initialized: true,
-    });
-    expect(launchDarklyClient.allFlagsState).toHaveBeenCalledWith({ kind: 'multi' });
   });
 });

@@ -7,7 +7,7 @@
 
 import { LogLevel, type LogEventId } from '@configcat/sdk';
 import { loggerMock } from '@kbn/logging-mocks';
-import { ConfigCatLoggerWrapper } from './configcat_logger_wrapper';
+import { ConfigCatLoggerWrapper } from './config_cat_logger_wrapper';
 
 describe('ConfigCatLoggerWrapper', () => {
   const eventId = 1000 as LogEventId;

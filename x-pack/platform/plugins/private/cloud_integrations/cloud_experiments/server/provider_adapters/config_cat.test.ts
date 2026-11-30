@@ -13,8 +13,11 @@ import {
   type IConfigCatClient,
   type IProvidesHooks,
 } from '@configcat/sdk';
-import { ServerProviderEvents } from '@openfeature/core';
-import { ConfigCatProviderWrapper } from './configcat_provider_wrapper';
+import { ServerProviderEvents } from '@openfeature/server-sdk';
+import { loggerMock } from '@kbn/logging-mocks';
+import { ProviderWrapper } from '../provider_wrapper';
+import { ConfigCatLoggerWrapper } from './config_cat_logger_wrapper';
+import { createConfigCatAdapter, fromConfigCatFlagKey, toConfigCatFlagKey } from './config_cat';
 
 jest.mock('@configcat/sdk', () => ({
   ...jest.requireActual('@configcat/sdk'),
@@ -27,7 +30,7 @@ interface ConfigChangedPayload {
 
 const getClientMock = getClient as jest.MockedFunction<typeof getClient>;
 
-describe('ConfigCatProviderWrapper', () => {
+describe('ConfigCat adapter', () => {
   const configCatClient = {
     waitForReady: jest.fn(),
     getValueDetailsAsync: jest.fn(),
@@ -50,9 +53,39 @@ describe('ConfigCatProviderWrapper', () => {
     });
   });
 
-  const createProvider = () => ConfigCatProviderWrapper.create('sdk-1234', PollingMode.AutoPoll);
+  const createProvider = () =>
+    new ProviderWrapper(
+      createConfigCatAdapter({
+        sdkKey: 'sdk-1234',
+        logger: loggerMock.create(),
+        pollIntervalSeconds: 300,
+      })
+    );
 
-  test('replaces the dots in the flag keys and flattens the context on evaluation', async () => {
+  test.each([
+    ['myPlugin.myFlag', 'myPlugin--myFlag'],
+    ['myPlugin.nested.flag', 'myPlugin--nested--flag'],
+    ['noDots', 'noDots'],
+  ])('maps %s <-> %s', (kibanaKey, configCatKey) => {
+    expect(toConfigCatFlagKey(kibanaKey)).toBe(configCatKey);
+    expect(fromConfigCatFlagKey(configCatKey)).toBe(kibanaKey);
+  });
+
+  test('creates the ConfigCat client on initialization', async () => {
+    const provider = createProvider();
+    expect(getClientMock).not.toHaveBeenCalled();
+    await provider.initialize();
+    expect(getClientMock).toHaveBeenCalledWith(
+      'sdk-1234',
+      PollingMode.AutoPoll,
+      expect.objectContaining({
+        logger: expect.any(ConfigCatLoggerWrapper),
+        pollIntervalSeconds: 300,
+      })
+    );
+  });
+
+  test('encodes the flag keys and flattens the context on evaluation', async () => {
     const provider = createProvider();
     await provider.initialize();
     configCatClient.getValueDetailsAsync.mockResolvedValue({
@@ -63,10 +96,12 @@ describe('ConfigCatProviderWrapper', () => {
     });
 
     await expect(
-      provider.resolveBooleanEvaluation('myPlugin.myFlag', false, {
-        kind: 'multi',
-        kibana: { key: 'deployment-id', version: '9.4.0' },
-      })
+      provider.resolveBooleanEvaluation(
+        'myPlugin.myFlag',
+        false,
+        { kind: 'multi', kibana: { key: 'deployment-id', version: '9.4.0' } },
+        loggerMock.create()
+      )
     ).resolves.toEqual(expect.objectContaining({ value: true }));
 
     expect(configCatClient.getValueDetailsAsync).toHaveBeenCalledWith(
@@ -79,11 +114,20 @@ describe('ConfigCatProviderWrapper', () => {
   });
 
   describe('getAllFlags', () => {
-    test('returns an empty object if the provider is not initialized', async () => {
-      await expect(createProvider().getAllFlags({ kind: 'multi' })).resolves.toStrictEqual({});
+    test('returns undefined if the provider is not initialized', async () => {
+      await expect(createProvider().getAllFlags({ kind: 'multi' })).resolves.toBeUndefined();
     });
 
-    test('returns all the values keyed by the Kibana flag names', async () => {
+    test('returns undefined if the client is not available', async () => {
+      getClientMock.mockImplementationOnce(() => {
+        throw new Error('Failed to create the client');
+      });
+      const provider = createProvider();
+      await expect(provider.initialize()).rejects.toThrow('Failed to create the client');
+      await expect(provider.getAllFlags({ kind: 'multi' })).resolves.toBeUndefined();
+    });
+
+    test('returns all the values keyed by the Kibana flag keys', async () => {
       const provider = createProvider();
       await provider.initialize();
       configCatClient.getAllValuesAsync.mockResolvedValue([
@@ -106,7 +150,7 @@ describe('ConfigCatProviderWrapper', () => {
   });
 
   describe('on configChanged', () => {
-    test('emits CONFIGURATION_CHANGED with the Kibana flag names', async () => {
+    test('emits CONFIGURATION_CHANGED with the Kibana flag keys', async () => {
       const provider = createProvider();
       await provider.initialize();
       const readyHandler = jest.fn();

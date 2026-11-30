@@ -12,24 +12,14 @@ import {
   usageCollectionPluginMock,
   type Collector,
 } from '@kbn/usage-collection-plugin/server/mocks';
-import { LaunchDarklyProvider } from '@launchdarkly/openfeature-node-server';
 import { config } from './config';
 import { CloudExperimentsPlugin } from './plugin';
-import { ConfigCatProviderWrapper } from './configcat_provider_wrapper';
-import { ConfidenceProviderWrapper } from './confidence_provider_wrapper';
+import { ProviderWrapper } from './provider_wrapper';
 import type { Usage } from './usage/register_usage_collector';
 
 const getUsageCollector = (
   usageCollection: ReturnType<typeof usageCollectionPluginMock.createSetupContract>
 ) => usageCollection.registerCollector.mock.calls[0][0] as unknown as Collector<Usage>;
-
-// The Confidence provider is ESM-only and loads a WASM resolver, so it's mocked in these tests.
-jest.mock('@spotify-confidence/openfeature-server-provider-local/node', () => ({
-  createConfidenceServerProvider: jest.fn().mockReturnValue({
-    metadata: { name: 'ConfidenceServerProviderLocal' },
-    events: {},
-  }),
-}));
 
 describe('Cloud Experiments server plugin', () => {
   jest.useFakeTimers();
@@ -98,46 +88,61 @@ describe('Cloud Experiments server plugin', () => {
     });
 
     test.each([
-      ['config_cat', { config_cat: { sdk_key: 'sdk-1234' } }, ConfigCatProviderWrapper],
-      [
-        'confidence',
-        { confidence: { sdk_key: 'sdk-1234', encryption_key: 'key' } },
-        ConfidenceProviderWrapper,
-      ],
-    ] as const)(
-      'sets the %s provider and uses it to get all the flags',
-      async (_, providerConfig, ProviderClass) => {
-        const getAllFlagsSpy = jest
-          .spyOn(ProviderClass.prototype, 'getAllFlags')
-          .mockResolvedValue({ 'myPlugin.myFlag': true });
-        plugin = new CloudExperimentsPlugin(
-          coreMock.createPluginInitializerContext(
-            config.schema.validate(providerConfig, { dev: true })
-          )
-        );
-        const coreSetupMock = coreMock.createSetup();
-        const usageCollection = usageCollectionPluginMock.createSetupContract();
-        plugin.setup(coreSetupMock, { cloud: cloudMock.createSetup(), usageCollection });
+      ['LaunchDarkly', { launch_darkly: { sdk_key: 'sdk-1234' } }],
+      ['ConfigCat', { config_cat: { sdk_key: 'sdk-1234' } }],
+      ['Confidence', { confidence: { sdk_key: 'sdk-1234', encryption_key: 'key' } }],
+    ])('sets the %s provider and uses it to get all the flags', async (name, providerConfig) => {
+      const getAllFlagsSpy = jest
+        .spyOn(ProviderWrapper.prototype, 'getAllFlags')
+        .mockResolvedValue({ 'myPlugin.myFlag': true });
+      plugin = new CloudExperimentsPlugin(
+        coreMock.createPluginInitializerContext(
+          config.schema.validate(providerConfig, { dev: true })
+        )
+      );
+      const coreSetupMock = coreMock.createSetup();
+      const usageCollection = usageCollectionPluginMock.createSetupContract();
+      plugin.setup(coreSetupMock, { cloud: cloudMock.createSetup(), usageCollection });
 
-        expect(coreSetupMock.featureFlags.setProvider).toHaveBeenCalledWith(
-          expect.any(ProviderClass)
-        );
+      const [provider] = coreSetupMock.featureFlags.setProvider.mock.calls[0];
+      expect(provider).toBeInstanceOf(ProviderWrapper);
+      expect(provider.metadata).toStrictEqual({ name });
 
-        const [initialFlagsGetter] =
-          coreSetupMock.featureFlags.setInitialFeatureFlagsGetter.mock.calls[0];
-        await expect(initialFlagsGetter()).resolves.toStrictEqual({ 'myPlugin.myFlag': true });
+      const [initialFlagsGetter] =
+        coreSetupMock.featureFlags.setInitialFeatureFlagsGetter.mock.calls[0];
+      await expect(initialFlagsGetter()).resolves.toStrictEqual({ 'myPlugin.myFlag': true });
 
-        const collector = getUsageCollector(usageCollection);
-        await expect(collector.fetch(createCollectorFetchContextMock())).resolves.toStrictEqual({
-          initialized: true,
-          flagNames: ['myPlugin.myFlag'],
-          flags: { 'myPlugin.myFlag': true },
-        });
-        expect(getAllFlagsSpy).toHaveBeenCalledTimes(2);
+      const collector = getUsageCollector(usageCollection);
+      await expect(collector.fetch(createCollectorFetchContextMock())).resolves.toStrictEqual({
+        initialized: true,
+        flagNames: ['myPlugin.myFlag'],
+        flags: { 'myPlugin.myFlag': true },
+      });
+      expect(getAllFlagsSpy).toHaveBeenCalledTimes(2);
 
-        getAllFlagsSpy.mockRestore();
-      }
-    );
+      getAllFlagsSpy.mockRestore();
+    });
+
+    test('reports the flags as not initialized until the provider is loaded', async () => {
+      plugin = new CloudExperimentsPlugin(
+        coreMock.createPluginInitializerContext(
+          config.schema.validate({ config_cat: { sdk_key: 'sdk-1234' } }, { dev: true })
+        )
+      );
+      const coreSetupMock = coreMock.createSetup();
+      const usageCollection = usageCollectionPluginMock.createSetupContract();
+      plugin.setup(coreSetupMock, { cloud: cloudMock.createSetup(), usageCollection });
+
+      const [initialFlagsGetter] =
+        coreSetupMock.featureFlags.setInitialFeatureFlagsGetter.mock.calls[0];
+      await expect(initialFlagsGetter()).resolves.toStrictEqual({});
+      const collector = getUsageCollector(usageCollection);
+      await expect(collector.fetch(createCollectorFetchContextMock())).resolves.toStrictEqual({
+        initialized: false,
+        flagNames: [],
+        flags: {},
+      });
+    });
 
     test('prefers LaunchDarkly when multiple providers are configured', () => {
       plugin = new CloudExperimentsPlugin(
@@ -158,9 +163,8 @@ describe('Cloud Experiments server plugin', () => {
         usageCollection: usageCollectionPluginMock.createSetupContract(),
       });
 
-      expect(coreSetupMock.featureFlags.setProvider).toHaveBeenCalledWith(
-        expect.any(LaunchDarklyProvider)
-      );
+      const [provider] = coreSetupMock.featureFlags.setProvider.mock.calls[0];
+      expect(provider.metadata).toStrictEqual({ name: 'LaunchDarkly' });
     });
   });
 
