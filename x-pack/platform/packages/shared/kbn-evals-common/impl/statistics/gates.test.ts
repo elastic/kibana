@@ -22,7 +22,7 @@ const slice = (overrides: Partial<ComparisonResult>): ComparisonResult =>
     metricType: 'continuous',
     hypothesisTest: { name: 'paired-t', statistic: 0 },
     ...overrides,
-  } as ComparisonResult);
+  }) as ComparisonResult;
 
 describe('buildRegressionReport', () => {
   it('fails only when the worse-direction change passes the threshold with significance', () => {

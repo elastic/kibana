@@ -16,7 +16,7 @@ import {
 const judgeScore = (modelId: string | undefined, kind: 'llm' | 'code' = 'llm') =>
   ({
     evaluator: { kind, model: modelId ? { id: modelId } : undefined },
-  } as unknown as EvaluationScoreDocument);
+  }) as unknown as EvaluationScoreDocument;
 
 describe('parseRegressionReportConfig', () => {
   it('merges partial overrides over the defaults', () => {
