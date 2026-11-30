@@ -29,7 +29,7 @@ export const formatError = (action: string, error: unknown): Error => {
   const graphError = err.response?.data?.error;
   const detail = graphError
     ? `${graphError.code ?? 'Error'}: ${graphError.message ?? 'unknown'}`
-    : err.response?.data?.message ?? err.message ?? String(error);
+    : (err.response?.data?.message ?? err.message ?? String(error));
   const httpError = new Error(
     `Microsoft Defender XDR ${action} failed (HTTP ${err.response?.status ?? 'unknown'}): ${detail}`
   );
