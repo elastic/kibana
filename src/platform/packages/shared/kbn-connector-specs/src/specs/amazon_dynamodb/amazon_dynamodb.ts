@@ -91,6 +91,10 @@ async function callDynamoDbApi(
       const message =
         (data.message as string) || (data.Message as string) || 'An unknown error occurred';
       throw new Error(`AWS DynamoDB Error [${code}]: ${message}`);
+    } else if (/maxContentLength/i.test((error as Error).message ?? '')) {
+      throw new Error(
+        'The DynamoDB response is larger than the maximum response size. Lower `limit` or use `projectionExpression` to return fewer attributes.'
+      );
     } else {
       throw new Error(
         `AWS DynamoDB API request failed: ${err.response?.statusText || (error as Error).message}`

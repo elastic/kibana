@@ -30,6 +30,7 @@ const MAX_MAP_ENTRIES = 1000;
 // Without a limit DynamoDB returns up to 1 MB of items, whose typed JSON can exceed the Actions
 // maximum response size, so query and scan page by default.
 const DEFAULT_ITEM_LIMIT = 100;
+const MAX_ITEM_LIMIT = 1000;
 
 const isWithinBytes = (value: unknown, maxBytes: number): boolean => {
   try {
@@ -168,6 +169,7 @@ export const QueryInputSchema = lazySchema(() =>
       .number()
       .int()
       .min(1)
+      .max(MAX_ITEM_LIMIT)
       .optional()
       .default(DEFAULT_ITEM_LIMIT)
       .describe(
@@ -215,7 +217,7 @@ export const ScanInputSchema = lazySchema(() =>
       .optional()
       .describe(
         'A map of expression attribute value placeholders to their DynamoDB typed values. ' +
-          'Required when using filterExpression. Example: {":cat": {"S": "electronics"}}.'
+          'Required only when filterExpression uses ":value" placeholders, and every placeholder in it must be defined here. Omit it otherwise, because DynamoDB rejects values the expression does not use. Example: {":cat": {"S": "electronics"}}.'
       ),
     expressionAttributeNames: attributeNameMap()
       .optional()
@@ -238,6 +240,7 @@ export const ScanInputSchema = lazySchema(() =>
       .number()
       .int()
       .min(1)
+      .max(MAX_ITEM_LIMIT)
       .optional()
       .default(DEFAULT_ITEM_LIMIT)
       .describe(
