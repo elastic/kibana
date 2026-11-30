@@ -77,6 +77,11 @@ There is no route that reads the log: query `.nightshift-detection_engine-activi
 on `space_id` and `run_id`, and sorting on `sequence` within a run. Entries become searchable only once
 the run ends and flushes.
 
+The stream is created on the first write, and creating it needs the `kibana_system` grant from
+elastic/elasticsearch#166272. Without the grant, runs still succeed but nothing is stored, so a search
+answers `index_not_found_exception`: a missing stream means no entry was ever written, not a run
+with nothing to record.
+
 The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
 fields are mapped already.
 
