@@ -26,7 +26,7 @@ export interface StagedDashboards {
   /**
    * The draft id to stage the dashboard under. Another dashboard staged under the current draft
    * keeps it only when a panel pointer points at it, so this one gets a new draft id; otherwise
-   * this dashboard replaces it.
+   * this dashboard replaces it. A saved dashboard opened again is the same dashboard.
    */
   getDraftId: (draftAttachmentId: IdGenerator, api: DashboardApi) => string;
 }
@@ -35,7 +35,7 @@ export const createStagedDashboards = (): StagedDashboards => {
   // a key per dashboard api, so the record doesn't keep closed dashboards alive
   const keyByApi = new WeakMap<DashboardApi, object>();
   const dashboardKeyByAttachmentId = new Map<string, object>();
-  const stagedFromSavedDashboard = new Set<string>();
+  const savedDashboardIdByAttachmentId = new Map<string, string>();
   const pointerTargets = new Set<string>();
 
   const getKey = (api: DashboardApi): object => {
@@ -51,24 +51,35 @@ export const createStagedDashboards = (): StagedDashboards => {
   const isStagedFrom = (attachmentId: string, api: DashboardApi): boolean =>
     dashboardKeyByAttachmentId.get(attachmentId) === keyByApi.get(api);
 
+  // a reopened dashboard has a new api, but the same saved id
+  const isStagedFromSameDashboard = (attachmentId: string, api: DashboardApi): boolean => {
+    const savedDashboardId = api.savedObjectId$.getValue();
+    return (
+      isStagedFrom(attachmentId, api) ||
+      (savedDashboardId !== undefined &&
+        savedDashboardIdByAttachmentId.get(attachmentId) === savedDashboardId)
+    );
+  };
+
   return {
     add: (attachmentId, api) => {
       dashboardKeyByAttachmentId.set(attachmentId, getKey(api));
-      if (api.savedObjectId$.getValue()) {
-        stagedFromSavedDashboard.add(attachmentId);
+      const savedDashboardId = api.savedObjectId$.getValue();
+      if (savedDashboardId) {
+        savedDashboardIdByAttachmentId.set(attachmentId, savedDashboardId);
       } else {
-        stagedFromSavedDashboard.delete(attachmentId);
+        savedDashboardIdByAttachmentId.delete(attachmentId);
       }
     },
     remove: (attachmentId) => {
       dashboardKeyByAttachmentId.delete(attachmentId);
-      stagedFromSavedDashboard.delete(attachmentId);
+      savedDashboardIdByAttachmentId.delete(attachmentId);
     },
     isStagedFrom: (attachmentId, api) =>
       dashboardKeyByAttachmentId.has(attachmentId) && isStagedFrom(attachmentId, api),
     isStagedFromOtherDashboard: (attachmentId, api) =>
       dashboardKeyByAttachmentId.has(attachmentId) && !isStagedFrom(attachmentId, api),
-    isStagedFromSavedDashboard: (attachmentId) => stagedFromSavedDashboard.has(attachmentId),
+    isStagedFromSavedDashboard: (attachmentId) => savedDashboardIdByAttachmentId.has(attachmentId),
     addPointerTarget: (attachmentId) => {
       pointerTargets.add(attachmentId);
     },
@@ -76,7 +87,7 @@ export const createStagedDashboards = (): StagedDashboards => {
       const { current } = draftAttachmentId;
       return pointerTargets.has(current) &&
         dashboardKeyByAttachmentId.has(current) &&
-        !isStagedFrom(current, api)
+        !isStagedFromSameDashboard(current, api)
         ? draftAttachmentId.next()
         : current;
     },

@@ -36,6 +36,7 @@
     "@kbn/discover-utils",
     "@kbn/maps-plugin",
     "@kbn/visualizations-common",
+    "@kbn/vis-type-vega-plugin",
     "@kbn/core-saved-objects-api-server",
     "@kbn/es-query",
     "@kbn/data-plugin",

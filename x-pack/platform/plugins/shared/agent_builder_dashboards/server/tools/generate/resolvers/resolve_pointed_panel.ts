@@ -13,14 +13,12 @@ import {
   isDashboardAttachment,
   isDashboardPanelAttachment,
   type AttachmentPanel,
-  type DashboardAttachmentData,
   type DashboardPanelAttachmentData,
 } from '@kbn/agent-builder-dashboards-common';
 
 export type PointedPanelResolution =
   | {
       pointerData: DashboardPanelAttachmentData;
-      dashboardData: DashboardAttachmentData;
       panel: AttachmentPanel;
     }
   | { error: string };
@@ -59,5 +57,5 @@ export const resolvePointedPanel = (
     };
   }
 
-  return { pointerData, dashboardData, panel };
+  return { pointerData, panel };
 };

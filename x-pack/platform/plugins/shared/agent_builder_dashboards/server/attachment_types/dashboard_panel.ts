@@ -44,7 +44,7 @@ export const createDashboardPanelAttachmentType = (): AttachmentTypeDefinition<
   - A change to a panel the pointer's text says cannot be edited: do not change it. Tell the user it cannot be edited, and offer to recreate it as an ES|QL chart that can be; recreate it only after they agree, as the pointer's text says.
   - Moving or copying the panel, to a section or another dashboard: do it as the pointer's text says, whether or not the panel can be edited.
   - Any change, move, copy or removal when the pointer's text says the user cannot change the dashboard: do not call \`${dashboardTools.generateDashboard}\` or create any attachment. Tell the user they don't have permission to change dashboards; questions about the panel and its data can still be answered.
-- A pointer from an earlier message does not make later messages about its panel: handle a later message on its own, unless it mentions the panel or continues the same change.
+- A pointer from an earlier message does not make later messages about its panel: handle a later message on its own, unless it mentions the panel, continues the same change, or answers your question or offer about the panel. A reply like "yes, go" to your offer to recreate the panel is about that panel: act on it without asking which panel.
 - If the panel no longer exists, tell the user instead of recreating it.`,
 });
 

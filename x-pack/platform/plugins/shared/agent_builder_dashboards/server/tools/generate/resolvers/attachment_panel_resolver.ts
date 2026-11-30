@@ -26,7 +26,7 @@ import {
   type PanelContentAttempt,
   type RequestPanelType,
 } from '@kbn/dashboard-agent-authoring';
-import { resolvePointedPanel } from '../../resolve_pointed_panel';
+import { resolvePointedPanel } from './resolve_pointed_panel';
 
 const PANEL_TYPE_BY_RENDERER: Readonly<Record<VisualizationRenderer, RequestPanelType>> = {
   lens: 'vis',
