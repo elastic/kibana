@@ -148,7 +148,8 @@ export const registerDashboardAppIntegration = ({
     const attachmentId = reconcileStaging({
       dashboardAttachmentId: dashboardAttachment?.id,
       isNewConversation,
-      isDraftStagedFromDashboard: stagedDashboards.isStagedFrom(draftId, api),
+      // a reopened dashboard has a new api, but takes its draft back
+      isDraftStagedFromDashboard: stagedDashboards.isStagedFromSameDashboard(draftId, api),
       draftAttachmentId: draftId,
     });
     const isShown = dashboardAttachment
