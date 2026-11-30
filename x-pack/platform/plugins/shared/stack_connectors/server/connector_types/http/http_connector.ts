@@ -134,6 +134,38 @@ export const getSystemConnectorType = (): HttpConnectorType => ({
 
 // Helper functions
 
+/** Normalizes secretHeaders from an object or the JSON string preconfigured connectors store. */
+function normalizeSecretHeaders(secretHeaders: unknown): Record<string, string> {
+  let record = secretHeaders;
+  if (typeof record === 'string') {
+    try {
+      record = JSON.parse(record);
+    } catch {
+      return {};
+    }
+  }
+  if (!record || typeof record !== 'object' || Array.isArray(record)) {
+    return {};
+  }
+
+  const headers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === 'string') {
+      headers[key] = value;
+    }
+  }
+  return headers;
+}
+
+// Only secret headers that are still sent with their secret value count: params headers can
+// replace them, and form_data requests drop Content-Type so axios can set the multipart boundary.
+function getSentSecretHeaderNames(
+  secretHeaders: Record<string, string>,
+  sentHeaders: Record<string, unknown>
+): string[] {
+  return Object.keys(secretHeaders).filter((name) => sentHeaders[name] === secretHeaders[name]);
+}
+
 function renderParameterTemplates(
   logger: Logger,
   params: ActionParamsType,
@@ -407,6 +439,10 @@ export async function executor(
       connectorUsageCollector,
       keepAlive,
       maxRedirects,
+      secretHeaderNames: getSentSecretHeaderNames(
+        normalizeSecretHeaders(execOptions.secrets.secretHeaders),
+        finalHeaders
+      ),
       ...(fetcher?.max_content_length != null && {
         maxContentLength: fetcher.max_content_length,
         maxBodyLength: fetcher.max_content_length,
