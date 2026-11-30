@@ -9,7 +9,11 @@ import { i18n } from '@kbn/i18n';
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
 import type { RuleExecutionStatus, Severity } from '../../../../../../common/api/detection_engine';
 import type { GranularRulesFacetCategory } from '../../../../../../common/api/detection_engine/rule_management';
-import { getCapitalizedStatusText } from '../../../../common/components/rule_execution_status/utils';
+import { SEVERITY_COLOR } from '../../../../../common/utils/risk_color_palette';
+import {
+  getCapitalizedStatusText,
+  getStatusColor,
+} from '../../../../common/components/rule_execution_status/utils';
 import * as translations from '../../../../common/translations';
 import {
   EQL_TYPE_TITLE,
@@ -27,6 +31,7 @@ export interface FacetOption {
   value: string;
   label: string;
   isSelected: boolean;
+  color?: string;
   toggle: () => void;
 }
 
@@ -150,6 +155,7 @@ export const getInstalledRulesFacetGroups = (
       options: LAST_RESPONSES.map(({ value, status }) => ({
         value,
         label: getCapitalizedStatusText(status) ?? value,
+        color: getStatusColor(status),
         isSelected: ruleExecutionStatus === status,
         toggle: () =>
           onChange({
@@ -169,11 +175,12 @@ export const getInstalledRulesFacetGroups = (
     {
       key: 'severity',
       label: translations.COLUMN_SEVERITY,
-      options: (Object.keys(SEVERITY_LABELS) as Severity[]).map((value) =>
-        multiSelectOption(value, SEVERITY_LABELS[value], severities ?? [], (values) =>
+      options: (Object.keys(SEVERITY_LABELS) as Severity[]).map((value) => ({
+        ...multiSelectOption(value, SEVERITY_LABELS[value], severities ?? [], (values) =>
           onChange({ severities: values.length ? values : undefined })
-        )
-      ),
+        ),
+        color: SEVERITY_COLOR[value],
+      })),
     },
   ];
 };

@@ -13,16 +13,22 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
   EuiAccordion,
   EuiBadge,
+  EuiButton,
   EuiButtonEmpty,
+  EuiButtonIcon,
   EuiCheckbox,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHorizontalRule,
+  EuiHealth,
+  EuiNotificationBadge,
+  EuiPageSidebar,
+  EuiPanel,
   EuiResizableContainer,
   EuiSpacer,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   useEuiTheme,
   useGeneratedHtmlId,
   useIsWithinBreakpoints,
@@ -39,7 +45,16 @@ import { useInstalledRulesFacetCounts } from './use_installed_rules_facet_counts
 const FILTERS = i18n.translate('xpack.securitySolution.rules.facets.title', {
   defaultMessage: 'Filters',
 });
+const FIND_FILTERS = i18n.translate('xpack.securitySolution.rules.facets.findFilters', {
+  defaultMessage: 'Find filters',
+});
+const HIDE_FILTERS = i18n.translate('xpack.securitySolution.rules.facets.hideFilters', {
+  defaultMessage: 'Hide filters',
+});
 const TAG_PAGE_SIZE = 8;
+
+const matchesFilterSearch = (value: string, term: string) =>
+  value.toLocaleLowerCase().includes(term);
 
 interface FacetChoicesProps {
   options: FacetOption[];
@@ -58,7 +73,7 @@ const FacetChoices = ({ options, counts, isTagFacet }: FacetChoicesProps) => {
         gap: ${euiTheme.size.xs};
       `}
     >
-      {options.map(({ label, value, isSelected, toggle }) => {
+      {options.map(({ label, value, isSelected, color, toggle }) => {
         // Tag aggregations return only the top buckets. A missing tag count is unknown.
         const count = counts?.[value] ?? (counts && !isTagFacet ? 0 : undefined);
         return (
@@ -66,6 +81,7 @@ const FacetChoices = ({ options, counts, isTagFacet }: FacetChoicesProps) => {
             key={value}
             id={`${optionsId}-${encodeURIComponent(value)}`}
             checked={isSelected}
+            labelProps={{ css: { flex: 1, minWidth: 0 } }}
             onChange={toggle}
             label={
               <span
@@ -81,7 +97,13 @@ const FacetChoices = ({ options, counts, isTagFacet }: FacetChoicesProps) => {
                     overflow-wrap: anywhere;
                   `}
                 >
-                  {label}
+                  {color ? (
+                    <EuiHealth color={color} textSize="inherit">
+                      {label}
+                    </EuiHealth>
+                  ) : (
+                    label
+                  )}
                 </span>
                 {count !== undefined && (
                   <EuiText
@@ -104,65 +126,88 @@ const FacetChoices = ({ options, counts, isTagFacet }: FacetChoicesProps) => {
   );
 };
 
-interface FacetSectionProps extends FacetChoicesProps {
+interface FacetSectionProps extends PropsWithChildren {
   label: string;
   initiallyOpen?: boolean;
+  searching?: boolean;
+  selectedCount?: number;
 }
 
-const FacetSection = ({ label, initiallyOpen, ...choices }: FacetSectionProps) => {
+const FacetSection = ({
+  label,
+  initiallyOpen,
+  searching,
+  selectedCount,
+  children,
+}: FacetSectionProps) => {
   const id = useGeneratedHtmlId();
-  const selectedCount = choices.options.filter(({ isSelected }) => isSelected).length;
   return (
-    <>
-      <EuiAccordion
-        id={id}
-        buttonContent={<strong>{label}</strong>}
-        extraAction={selectedCount ? <EuiBadge>{selectedCount}</EuiBadge> : undefined}
-        initialIsOpen={initiallyOpen || selectedCount > 0}
-      >
-        <EuiSpacer size="s" />
-        <FacetChoices {...choices} />
-      </EuiAccordion>
-      <EuiHorizontalRule margin="s" />
-    </>
+    <EuiAccordion
+      id={id}
+      buttonContent={
+        <EuiText size="s">
+          <strong>{label}</strong>
+        </EuiText>
+      }
+      extraAction={
+        selectedCount ? (
+          <EuiNotificationBadge color="accent">{selectedCount}</EuiNotificationBadge>
+        ) : undefined
+      }
+      initialIsOpen={initiallyOpen || Boolean(selectedCount)}
+      forceState={searching ? 'open' : undefined}
+    >
+      <EuiSpacer size="xs" />
+      {children}
+    </EuiAccordion>
   );
 };
 
-const TagFacet = ({ counts }: { counts?: Record<string, number> }) => {
+interface TagFacetProps {
+  availableTags: string[];
+  counts?: Record<string, number>;
+  searching: boolean;
+}
+
+const TagFacet = ({ availableTags, counts, searching }: TagFacetProps) => {
   const {
     state: {
       filterOptions: { tags },
     },
     actions: { setFilterOptions },
   } = useRulesTableContext();
-  const { data } = useRuleManagementFilters();
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(TAG_PAGE_SIZE);
-  const id = useGeneratedHtmlId();
-  const knownTags = new Set([
-    ...tags,
-    ...Object.keys(counts ?? {}),
-    ...(data?.aggregated_fields.tags ?? []),
-  ]);
   const needle = query.trim().toLocaleLowerCase();
-  const matches = [...knownTags].filter((tag) => tag.toLocaleLowerCase().includes(needle));
+  const matches = searching
+    ? availableTags
+    : availableTags.filter((tag) => matchesFilterSearch(tag, needle));
 
   return (
-    <EuiAccordion id={id} buttonContent={<strong>{translations.TAGS}</strong>} initialIsOpen>
-      <EuiSpacer size="s" />
-      <EuiFieldSearch
-        compressed
-        fullWidth
-        incremental
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setLimit(TAG_PAGE_SIZE);
-        }}
-        placeholder={translations.SEARCH_TAGS}
-        aria-label={translations.SEARCH_TAGS}
-      />
-      <EuiSpacer size="s" />
+    <FacetSection
+      label={translations.TAGS}
+      initiallyOpen
+      searching={searching}
+      selectedCount={tags.length}
+    >
+      {!searching && (
+        <>
+          <EuiFieldSearch
+            compressed
+            fullWidth
+            incremental
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setLimit(TAG_PAGE_SIZE);
+            }}
+            placeholder={translations.SEARCH_TAGS}
+            aria-label={translations.SEARCH_TAGS}
+            data-test-subj="installedRulesTagSearch"
+          />
+          <EuiSpacer size="s" />
+        </>
+      )}
       <FacetChoices
         options={matches.slice(0, limit).map((tag) => getTagOption(tag, tags, setFilterOptions))}
         counts={counts}
@@ -174,76 +219,172 @@ const TagFacet = ({ counts }: { counts?: Record<string, number> }) => {
         </EuiText>
       )}
       {matches.length > limit && (
-        <EuiButtonEmpty size="xs" onClick={() => setLimit(limit + TAG_PAGE_SIZE)}>
+        <EuiButtonEmpty size="xs" flush="left" onClick={() => setLimit(limit + TAG_PAGE_SIZE)}>
           {i18n.translate('xpack.securitySolution.rules.facets.showMoreTags', {
             defaultMessage: 'Show more tags',
           })}
         </EuiButtonEmpty>
       )}
-    </EuiAccordion>
+    </FacetSection>
   );
 };
 
 interface InstalledRulesFacetPanelProps {
   groups: FacetGroup[];
   hasFilters: boolean;
+  onClose: () => void;
 }
 
-const InstalledRulesFacetPanel = ({ groups, hasFilters }: InstalledRulesFacetPanelProps) => {
+const InstalledRulesFacetPanel = ({
+  groups,
+  hasFilters,
+  onClose,
+}: InstalledRulesFacetPanelProps) => {
   const {
     state: { filterOptions },
     actions: { setFilterOptions },
   } = useRulesTableContext();
   const { counts, hasError } = useInstalledRulesFacetCounts(filterOptions);
+  const { data } = useRuleManagementFilters();
+  const [filterSearch, setFilterSearch] = useState('');
+  const term = filterSearch.trim().toLocaleLowerCase();
+  const tags = [
+    ...new Set([
+      ...filterOptions.tags,
+      ...Object.keys(counts.tags ?? {}),
+      ...(data?.aggregated_fields.tags ?? []),
+    ]),
+  ];
+  const visibleTags = matchesFilterSearch(translations.TAGS, term)
+    ? tags
+    : tags.filter((tag) => matchesFilterSearch(tag, term));
+  const showTags = !term || visibleTags.length > 0;
+  const visibleGroups = groups.flatMap((group) => {
+    const options = matchesFilterSearch(group.label, term)
+      ? group.options
+      : group.options.filter(({ label }) => matchesFilterSearch(label, term));
+
+    return options.length ? [{ ...group, options }] : [];
+  });
+  const isRuleState = ({ key }: FacetGroup) => key === 'enabled' || key === 'lastRunOutcome';
+  const stateGroups = visibleGroups.filter(isRuleState);
+  const ruleGroups = visibleGroups.filter((group) => !isRuleState(group));
+  const renderGroup = ({ label, key, options }: FacetGroup) => (
+    <FacetSection
+      key={key}
+      label={label}
+      initiallyOpen={key !== 'type' && key !== 'lastRunOutcome'}
+      searching={Boolean(term)}
+      selectedCount={
+        groups.find((group) => group.key === key)?.options.filter(({ isSelected }) => isSelected)
+          .length
+      }
+    >
+      <FacetChoices options={options} counts={counts[key]} />
+    </FacetSection>
+  );
 
   return (
     <aside aria-label={FILTERS} data-test-subj="installedRulesFacetPanel">
-      <EuiFlexGroup
-        gutterSize="none"
-        alignItems="center"
-        justifyContent="spaceBetween"
-        responsive={false}
-      >
-        <EuiTitle size="xs">
-          <h2>{FILTERS}</h2>
-        </EuiTitle>
-        {hasFilters && (
-          <EuiButtonEmpty
-            size="xs"
-            flush="right"
-            onClick={() =>
-              setFilterOptions({
-                ...DEFAULT_FILTER_OPTIONS,
-                filter: filterOptions.filter,
-              })
-            }
-          >
-            {i18n.translate('xpack.securitySolution.rules.facets.clear', {
-              defaultMessage: 'Clear filters',
-            })}
-          </EuiButtonEmpty>
-        )}
-      </EuiFlexGroup>
-      <EuiHorizontalRule margin="s" />
-      {hasError && (
-        <KbnWarningCallout
-          announceOnMount
-          size="s"
-          title={i18n.translate('xpack.securitySolution.rules.facets.countsError', {
-            defaultMessage: 'Some filter counts are unavailable.',
-          })}
+      <EuiPanel hasBorder hasShadow={false} paddingSize="s">
+        <EuiFlexGroup
+          gutterSize="xs"
+          alignItems="center"
+          justifyContent="spaceBetween"
+          responsive={false}
+        >
+          <EuiFlexItem>
+            <EuiTitle size="xxs">
+              <h2>{FILTERS}</h2>
+            </EuiTitle>
+          </EuiFlexItem>
+          {hasFilters && (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                flush="right"
+                onClick={() =>
+                  setFilterOptions({
+                    ...DEFAULT_FILTER_OPTIONS,
+                    filter: filterOptions.filter,
+                  })
+                }
+              >
+                {i18n.translate('xpack.securitySolution.rules.facets.clear', {
+                  defaultMessage: 'Clear filters',
+                })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          )}
+          <EuiFlexItem grow={false}>
+            <EuiToolTip content={HIDE_FILTERS} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType="transitionLeftOut"
+                size="s"
+                color="text"
+                aria-label={HIDE_FILTERS}
+                aria-expanded
+                onClick={onClose}
+                data-test-subj="installedRulesFiltersToggle"
+              />
+            </EuiToolTip>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        <EuiSpacer size="s" />
+        <EuiFieldSearch
+          compressed
+          fullWidth
+          incremental
+          value={filterSearch}
+          onChange={(event) => setFilterSearch(event.target.value)}
+          placeholder={FIND_FILTERS}
+          aria-label={FIND_FILTERS}
+          data-test-subj="installedRulesFacetSearch"
         />
-      )}
-      {groups.map(({ label, key, options }) => (
-        <FacetSection
-          key={key}
-          label={label}
-          options={options}
-          counts={counts[key]}
-          initiallyOpen={key !== 'type' && key !== 'lastRunOutcome'}
-        />
-      ))}
-      <TagFacet counts={counts.tags} />
+        <EuiSpacer size="s" />
+        <div
+          className="eui-yScrollWithShadows"
+          css={{ maxBlockSize: 'min(40rem, 55dvh)' }}
+          data-test-subj="installedRulesFacetScroll"
+        >
+          <EuiFlexGroup direction="column" gutterSize="s">
+            {hasError && (
+              <KbnWarningCallout
+                announceOnMount
+                size="s"
+                title={i18n.translate('xpack.securitySolution.rules.facets.countsError', {
+                  defaultMessage: 'Some filter counts are unavailable.',
+                })}
+              />
+            )}
+            {ruleGroups.map(renderGroup)}
+            {stateGroups.length > 0 && (
+              <EuiTitle size="xxxs">
+                <h3>
+                  {i18n.translate('xpack.securitySolution.rules.facets.ruleState', {
+                    defaultMessage: 'Rule state',
+                  })}
+                </h3>
+              </EuiTitle>
+            )}
+            {stateGroups.map(renderGroup)}
+            {showTags && (
+              <TagFacet
+                availableTags={visibleTags}
+                counts={counts.tags}
+                searching={Boolean(term)}
+              />
+            )}
+            {!showTags && visibleGroups.length === 0 && (
+              <EuiText size="s" color="subdued">
+                {i18n.translate('xpack.securitySolution.rules.facets.noFilterMatches', {
+                  defaultMessage: 'No filters match your search.',
+                })}
+              </EuiText>
+            )}
+          </EuiFlexGroup>
+        </div>
+      </EuiPanel>
     </aside>
   );
 };
@@ -253,13 +394,13 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
     state: { filterOptions },
     actions: { setFilterOptions },
   } = useRulesTableContext();
-  const [isOpen, setIsOpen] = useState(true);
+  const isNarrow = useIsWithinBreakpoints(['xs', 's', 'm']);
+  const [isOpen, setIsOpen] = useState(!isNarrow);
   const sidebarId = useGeneratedHtmlId();
   const tableId = useGeneratedHtmlId();
-  const isNarrow = useIsWithinBreakpoints(['xs', 's', 'm']);
 
   useEffect(() => {
-    setIsOpen(true);
+    setIsOpen(!isNarrow);
   }, [isNarrow]);
 
   const groups = getInstalledRulesFacetGroups(filterOptions, setFilterOptions);
@@ -277,29 +418,31 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
   const renderToolbar = (onToggle: () => void) => (
     <>
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-        <EuiFlexItem grow={false}>
-          <EuiButtonEmpty
-            iconType={isOpen ? 'transitionLeftOut' : 'transitionLeftIn'}
-            size="s"
-            aria-expanded={isOpen}
-            aria-controls={isOpen ? sidebarId : undefined}
-            onClick={onToggle}
-            data-test-subj="installedRulesFiltersToggle"
-          >
-            {activeFilters.length > 0
-              ? i18n.translate('xpack.securitySolution.rules.facets.activeFilters', {
-                  defaultMessage: 'Filters ({count})',
-                  values: { count: activeFilters.length },
-                })
-              : FILTERS}
-          </EuiButtonEmpty>
-        </EuiFlexItem>
+        {!isOpen && (
+          <EuiFlexItem grow={false}>
+            <EuiButton
+              iconType="transitionLeftIn"
+              color="text"
+              size="s"
+              aria-expanded={isOpen}
+              onClick={onToggle}
+              data-test-subj="installedRulesFiltersToggle"
+            >
+              {activeFilters.length > 0
+                ? i18n.translate('xpack.securitySolution.rules.facets.activeFilters', {
+                    defaultMessage: 'Filters ({count})',
+                    values: { count: activeFilters.length },
+                  })
+                : FILTERS}
+            </EuiButton>
+          </EuiFlexItem>
+        )}
         <RuleSearchField
           initialValue={filterOptions.filter}
           onSearch={(filter) => setFilterOptions({ filter: filter.trim() })}
         />
       </EuiFlexGroup>
-      {!isOpen && activeFilters.length > 0 && (
+      {activeFilters.length > 0 && (
         <>
           <EuiSpacer size="s" />
           <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
@@ -328,8 +471,12 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
     </>
   );
 
-  const sidebar = (
-    <InstalledRulesFacetPanel groups={groups} hasFilters={activeFilters.length > 0} />
+  const renderSidebar = (onClose: () => void) => (
+    <InstalledRulesFacetPanel
+      groups={groups}
+      hasFilters={activeFilters.length > 0}
+      onClose={onClose}
+    />
   );
   if (isNarrow) {
     return (
@@ -337,8 +484,8 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
         {renderToolbar(() => setIsOpen(!isOpen))}
         {isOpen && (
           <div id={sidebarId}>
-            {sidebar}
-            <EuiHorizontalRule />
+            {renderSidebar(() => setIsOpen(false))}
+            <EuiSpacer size="s" />
           </div>
         )}
         {children}
@@ -348,21 +495,39 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
 
   return (
     <EuiResizableContainer direction="horizontal">
-      {(Panel, ResizeButton, actions) => (
-        <>
-          <Panel id={sidebarId} initialSize={22} minSize="220px" paddingSize="s">
-            {isOpen && sidebar}
-          </Panel>
-          <ResizeButton />
-          <Panel id={tableId} initialSize={78} minSize="520px" paddingSize={isOpen ? 's' : 'none'}>
-            {renderToolbar(() => {
-              actions.togglePanel?.(sidebarId, { direction: 'left' });
-              setIsOpen(!isOpen);
-            })}
-            {children}
-          </Panel>
-        </>
-      )}
+      {(Panel, ResizeButton, actions) => {
+        const toggleSidebar = () => {
+          actions.togglePanel?.(sidebarId, { direction: 'left' });
+          setIsOpen(!isOpen);
+        };
+        return (
+          <>
+            <Panel
+              id={sidebarId}
+              initialSize={22}
+              minSize="220px"
+              paddingSize="none"
+              scrollable={false}
+            >
+              {isOpen && (
+                <EuiPageSidebar minWidth={0} sticky>
+                  {renderSidebar(toggleSidebar)}
+                </EuiPageSidebar>
+              )}
+            </Panel>
+            <ResizeButton />
+            <Panel
+              id={tableId}
+              initialSize={78}
+              minSize="520px"
+              paddingSize={isOpen ? 's' : 'none'}
+            >
+              {renderToolbar(toggleSidebar)}
+              {children}
+            </Panel>
+          </>
+        );
+      }}
     </EuiResizableContainer>
   );
 };
