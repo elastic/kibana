@@ -275,9 +275,9 @@ export function DataCascadeImpl<G extends GroupNode, L extends LeafNode>({
 
   const shouldRenderStickyHeader = Boolean(
     activeStickyRow &&
-      isCascadeGroupRowNode(currentGroupByColumns, activeStickyRow) &&
-      activeStickyMeasurement &&
-      (virtualizer.scrollOffset ?? 0) > activeStickyMeasurement.start
+    isCascadeGroupRowNode(currentGroupByColumns, activeStickyRow) &&
+    activeStickyMeasurement &&
+    (virtualizer.scrollOffset ?? 0) > activeStickyMeasurement.start
   );
 
   // Rendered by the auto sizer on every render of the cascade, so that it reads the virtualizer's current items
