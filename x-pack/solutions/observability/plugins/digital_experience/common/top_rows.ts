@@ -10,3 +10,6 @@ export const TOP_ROWS = 10;
 
 /** The error groups the Errors tab lists, most frequent first, for its table to page through. */
 export const ERROR_GROUPS_ROWS = 100;
+
+/** The OS names an OS picker lists, at most: Android, iOS and iPadOS today. */
+export const OS_NAME_ROWS = 100;
