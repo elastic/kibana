@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout';
 import type { CookieHeader } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
@@ -18,7 +17,7 @@ import {
 
 apiTest.describe(
   'Upgrade Assistant cloud backup status API',
-  { tag: [...testData.UPGRADE_ASSISTANT_API_LOCAL_TAGS, tags.limit.only.upgradeAssistant] },
+  { tag: testData.UPGRADE_ASSISTANT_API_LOCAL_TAGS },
   () => {
     let adminCookieHeader: CookieHeader;
     let mostRecentSnapshotStartTime: string | number | Date | undefined;

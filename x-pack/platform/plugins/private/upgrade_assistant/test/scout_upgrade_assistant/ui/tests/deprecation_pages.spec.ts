@@ -9,6 +9,9 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../fixtures';
 
+// This suite needs a stack upgrade environment. No CI environment declares the
+// `upgradeAssistant` target attribute yet, so it doesn't run in CI.
+// See https://github.com/elastic/kibana/issues/266002.
 test.describe(
   'Upgrade Assistant deprecation pages',
   { tag: [...testData.UPGRADE_ASSISTANT_TAGS, tags.limit.only.upgradeAssistant] },

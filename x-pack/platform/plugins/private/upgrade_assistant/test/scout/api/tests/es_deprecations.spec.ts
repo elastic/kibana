@@ -5,13 +5,12 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
 
 apiTest.describe(
   'Upgrade Assistant Elasticsearch deprecations API',
-  { tag: [...testData.UPGRADE_ASSISTANT_API_TAGS, tags.limit.only.upgradeAssistant] },
+  { tag: testData.UPGRADE_ASSISTANT_API_TAGS },
   () => {
     apiTest('returns forbidden for a user without privileges', async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser(testData.NO_PRIVILEGES_ROLE);

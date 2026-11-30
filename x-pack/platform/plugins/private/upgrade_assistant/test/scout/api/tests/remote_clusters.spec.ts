@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout';
 import type { CookieHeader } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
@@ -13,7 +12,7 @@ import { getAdminCookieHeader } from '../fixtures/helpers';
 
 apiTest.describe(
   'Upgrade Assistant remote clusters API',
-  { tag: [...testData.UPGRADE_ASSISTANT_API_TAGS, tags.limit.only.upgradeAssistant] },
+  { tag: testData.UPGRADE_ASSISTANT_API_TAGS },
   () => {
     let adminCookieHeader: CookieHeader;
 

@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
 import {
@@ -25,7 +24,7 @@ import {
 // same scenario top-to-bottom. The numbered comments below mark each step.
 apiTest.describe(
   'Upgrade Assistant API deprecations',
-  { tag: [...testData.UPGRADE_ASSISTANT_INTEGRATION_TAGS, tags.limit.only.upgradeAssistant] },
+  { tag: testData.UPGRADE_ASSISTANT_INTEGRATION_TAGS },
   () => {
     apiTest(
       'tracks deprecated API calls and resolution state',

@@ -9,6 +9,10 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../fixtures';
 
+// This suite needs a stack upgrade environment. No CI environment declares the
+// `upgradeAssistant` target attribute yet, so it doesn't run in CI.
+// See https://github.com/elastic/kibana/issues/266002.
+//
 // NOTE: When these are revisited, the component-render assertions below
 // ("renders the overview page", "renders the overview upgrade steps") belong in
 // an RTL component test rather than a Scout UI spec — Scout UI tests should

@@ -16,8 +16,17 @@ import {
 
 export { APPS_WITH_DEPRECATION_LOGS, DEPRECATION_LOGS_INDEX, DEPRECATION_LOGS_ORIGIN_FIELD };
 
-export const UPGRADE_ASSISTANT_API_TAGS = tags.stateful.classic;
-export const UPGRADE_ASSISTANT_API_LOCAL_TAGS = ['@local-stateful-classic'];
+// These suites need a stack upgrade environment. No CI environment declares the
+// `upgradeAssistant` target attribute yet, so they don't run in CI.
+// See https://github.com/elastic/kibana/issues/266002.
+export const UPGRADE_ASSISTANT_API_TAGS = [
+  ...tags.stateful.classic,
+  tags.limit.only.upgradeAssistant,
+];
+export const UPGRADE_ASSISTANT_API_LOCAL_TAGS = [
+  '@local-stateful-classic',
+  tags.limit.only.upgradeAssistant,
+];
 
 export const API_BASE_PATH = UPGRADE_ASSISTANT_API_BASE_PATH.replace(/^\//, '');
 

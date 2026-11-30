@@ -167,6 +167,10 @@ These are the available tags:
 | `tags.limit.only.upgradeAssistant`   | needs a stack upgrade environment for Upgrade Assistant (skipped everywhere else)                                   |
 | `tags.limit.except.upgradeAssistant` | is relevant everywhere except in that upgrade environment (skipped there)                                           |
 
+::::::{note}
+No CI pipeline declares the `upgradeAssistant` attribute yet, so suites tagged `tags.limit.only.upgradeAssistant` don't run in CI, in an upgrade environment or anywhere else. Upgrade Assistant uses the tag instead of `.skip` for the suites that wait on that environment.
+::::::
+
 If a test would need more `except` tags than there are environments it actually applies to, it's an `only` test.
 
 ::::::{warning}

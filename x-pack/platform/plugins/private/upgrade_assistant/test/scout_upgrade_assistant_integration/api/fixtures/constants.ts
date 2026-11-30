@@ -7,7 +7,13 @@
 
 import { tags } from '@kbn/scout';
 
-export const UPGRADE_ASSISTANT_INTEGRATION_TAGS = tags.stateful.classic;
+// This suite needs a stack upgrade environment. No CI environment declares the
+// `upgradeAssistant` target attribute yet, so it doesn't run in CI.
+// See https://github.com/elastic/kibana/issues/266002.
+export const UPGRADE_ASSISTANT_INTEGRATION_TAGS = [
+  ...tags.stateful.classic,
+  tags.limit.only.upgradeAssistant,
+];
 
 export const COMMON_HEADERS = {
   'kbn-xsrf': 'some-xsrf-token',
