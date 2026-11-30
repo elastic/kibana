@@ -127,7 +127,7 @@ and whether the vendor API artifacts are trustworthy.
 
 The contract test only checks the connector against what `vendor_api/` says the vendor accepts. Every
 correction in that folder relaxes or reshapes the check, so review each one as you would a code change.
-See "Vendor API artifacts" in the package README for the formats.
+See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/test/vendor_api/README.md) for the formats.
 
 - **Source choice** (`manifest.json` `sources`): each URL is the vendor's own spec, from its docs host or
   its own repository, not a community mirror or a copy committed elsewhere; and it describes the API
