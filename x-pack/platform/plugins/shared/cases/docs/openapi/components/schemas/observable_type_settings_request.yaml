@@ -12,6 +12,9 @@ description: >
   To keep the settings of a type, send its entry again.
   When a PATCH request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed.
   The API stores the settings for every owner. Only an owner that can extract observables, such as Security, uses them.
+  A custom type extracts only the values that its manual validator accepts. These are letters, digits, and the characters `.`, `_`, `:`, `/`, `\`, and `-`.
+  The whole request must fit the maximum payload size of the server, which is 1 MiB by default.
+  A PATCH request replaces the array, so send all entries in one request.
 minItems: 0
 maxItems: 19
 items:
@@ -44,7 +47,10 @@ items:
         properties:
           path:
             type: string
-            description: The name of the alert field. The value is not trimmed. It cannot be only whitespace.
+            description: >
+              The name of the alert field. The value is not trimmed. It cannot be only whitespace.
+              Auto-extraction reads only a non-blank string, or an array of strings, at this exact name.
+              It does not read inside an array of objects, so a field such as `threat.enrichments.matched.atomic` is not read.
             minLength: 1
             maxLength: 256
             example: user.employee_id

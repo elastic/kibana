@@ -2,6 +2,8 @@ summary: Change the observable types that auto-extraction reads.
 description: >
   The request adds a custom type with one field and a value pattern.
   It also turns off the `agent.id` field of the built-in agent ID type and skips one static value.
+  The `observableTypes` list replaces the stored custom types.
+  If you copy this request to an existing configuration, list every custom type that must stay.
 value:
   version: WzExOSw0XQ==
   observableTypes:

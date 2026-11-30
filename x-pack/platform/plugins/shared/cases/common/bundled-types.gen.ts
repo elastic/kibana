@@ -1274,7 +1274,7 @@ export const ObservableTypesRequest = lazySchema(() =>
 export type ObservableTypesRequest = z.infer<typeof ObservableTypesRequest>;
 
 /**
-  * The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A key that matches no built-in type and no custom type returns a 400 error. A POST request checks the keys against the `observableTypes` of the request. A PATCH request checks them against the `observableTypes` of the request, or against the stored custom types when the request omits `observableTypes`. So a PATCH request that only changes settings does not need to send the custom types again. A type without an entry uses its default settings. A POST request replaces the stored configuration, so the settings that the request omits are removed. A PATCH request replaces the whole array and does not merge entries by key. To keep the settings of a type, send its entry again. When a PATCH request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed. The API stores the settings for every owner. Only an owner that can extract observables, such as Security, uses them.
+  * The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A key that matches no built-in type and no custom type returns a 400 error. A POST request checks the keys against the `observableTypes` of the request. A PATCH request checks them against the `observableTypes` of the request, or against the stored custom types when the request omits `observableTypes`. So a PATCH request that only changes settings does not need to send the custom types again. A type without an entry uses its default settings. A POST request replaces the stored configuration, so the settings that the request omits are removed. A PATCH request replaces the whole array and does not merge entries by key. To keep the settings of a type, send its entry again. When a PATCH request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed. The API stores the settings for every owner. Only an owner that can extract observables, such as Security, uses them. A custom type extracts only the values that its manual validator accepts. These are letters, digits, and the characters `.`, `_`, `:`, `/`, `\`, and `-`. The whole request must fit the maximum payload size of the server, which is 1 MiB by default. A PATCH request replaces the array, so send all entries in one request.
 
   */
 export const ObservableTypeSettingsRequest = lazySchema(() =>
@@ -1301,14 +1301,15 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
           .array(
             z.object({
               /**
-               * The name of the alert field. The value is not trimmed. It cannot be only whitespace.
-               */
+      * The name of the alert field. The value is not trimmed. It cannot be only whitespace. Auto-extraction reads only a non-blank string, or an array of strings, at this exact name. It does not read inside an array of objects, so a field such as `threat.enrichments.matched.atomic` is not read.
+
+      */
               path: z
                 .string()
                 .min(1)
                 .max(256)
                 .describe(
-                  'The name of the alert field. The value is not trimmed. It cannot be only whitespace.'
+                  'The name of the alert field. The value is not trimmed. It cannot be only whitespace. Auto-extraction reads only a non-blank string, or an array of strings, at this exact name. It does not read inside an array of objects, so a field such as `threat.enrichments.matched.atomic` is not read.\n'
                 ),
               /**
                * When `false`, auto-extraction skips this field.
