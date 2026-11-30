@@ -26,6 +26,15 @@ export interface PublishesTimeRange extends Partial<PublishesTimeslice> {
   timeRestore$?: PublishingSubject<boolean | undefined>;
 }
 
+/**
+ * Time range of the publisher's current search session, with relative dates (e.g. `now-15m`)
+ * resolved to the absolute dates the session's requests are built from.
+ * Children fetch with it instead of `timeRange$` when it is defined.
+ */
+export interface PublishesResolvedTimeRange {
+  resolvedTimeRange$: PublishingSubject<TimeRange | undefined>;
+}
+
 export type PublishesWritableTimeRange = PublishesTimeRange & {
   setTimeRange: (timeRange: TimeRange | undefined) => void;
 };
@@ -57,6 +66,14 @@ export const apiPublishesTimeRange = (
   unknownApi: null | unknown
 ): unknownApi is PublishesTimeRange => {
   return Boolean(unknownApi && (unknownApi as PublishesTimeRange)?.timeRange$ !== undefined);
+};
+
+export const apiPublishesResolvedTimeRange = (
+  unknownApi: null | unknown
+): unknownApi is PublishesResolvedTimeRange => {
+  return Boolean(
+    unknownApi && (unknownApi as PublishesResolvedTimeRange)?.resolvedTimeRange$ !== undefined
+  );
 };
 
 export const apiPublishesFilters = (unknownApi: unknown): unknownApi is PublishesFilters => {

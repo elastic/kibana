@@ -37,6 +37,7 @@ import type {
   PublishesHideBorder,
   PublishesProjectRouting,
   PublishesReload,
+  PublishesResolvedTimeRange,
   PublishesSavedObjectId,
   PublishesSearchSession,
   PublishesSettings,
@@ -186,6 +187,7 @@ export type DashboardApi = CanExpandPanels &
   PublishesHideBorder &
   Pick<PublishesTitle, 'title$' | 'hideTitle$'> &
   PublishesReload &
+  PublishesResolvedTimeRange &
   PublishesSavedObjectId &
   PublishesESQLVariables &
   PublishesSearchSession &

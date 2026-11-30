@@ -22,7 +22,7 @@ import {
   type Observable,
 } from 'rxjs';
 
-import type { Filter } from '@kbn/es-query';
+import type { Filter, TimeRange } from '@kbn/es-query';
 import {
   apiPublishesESQLVariables,
   type ESQLControlVariable,
@@ -41,8 +41,10 @@ import { apiPublishesPauseFetch } from './publishes_pause_fetch';
 import { apiPublishesReload } from './publishes_reload';
 import { apiPublishesSearchSession, type PublishesSearchSession } from './publishes_search_session';
 import {
+  apiPublishesResolvedTimeRange,
   apiPublishesTimeRange,
   apiPublishesUnifiedSearch,
+  type PublishesResolvedTimeRange,
   type PublishesTimeRange,
   type PublishesUnifiedSearch,
 } from './publishes_unified_search';
@@ -65,6 +67,18 @@ function filterByMetaData<FilterType extends ESQLControlVariable | Filter>(
 
 function hasLocalTimeRange(api: unknown) {
   return apiPublishesTimeRange(api) ? typeof api.timeRange$.value === 'object' : false;
+}
+
+function getParentTimeRange$(parentApi: PublishesTimeRange): Observable<TimeRange | undefined> {
+  // resolved time range is the absolute range used during a replayed (cached) load.
+  // it comes from the replay cache and needs to be used in requests to hit the response cache.
+  if (!apiPublishesResolvedTimeRange(parentApi)) return parentApi.timeRange$;
+
+  return parentApi.resolvedTimeRange$.pipe(
+    switchMap((resolvedTimeRange) =>
+      resolvedTimeRange ? of(resolvedTimeRange) : parentApi.timeRange$
+    )
+  );
 }
 
 function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload'>> {
@@ -101,7 +115,7 @@ function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload
     local: apiPublishesTimeRange(api) ? api.timeRange$ : of(undefined),
     parent:
       apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi)
-        ? api.parentApi.timeRange$
+        ? getParentTimeRange$(api.parentApi)
         : of(undefined),
   }).pipe(
     map(({ local, parent }) => {
@@ -183,7 +197,12 @@ export const useFetchContext = (api: unknown): FetchContext => {
     const typeApi = api as Partial<
       PublishesTimeRange &
         HasParentApi<
-          Partial<PublishesUnifiedSearch & PublishesSearchSession & PublishesESQLVariables>
+          Partial<
+            PublishesUnifiedSearch &
+              PublishesResolvedTimeRange &
+              PublishesSearchSession &
+              PublishesESQLVariables
+          >
         >
     >;
     return new BehaviorSubject<FetchContext>({
@@ -191,7 +210,10 @@ export const useFetchContext = (api: unknown): FetchContext => {
       query: typeApi?.parentApi?.query$?.value,
       esqlVariables: typeApi.parentApi?.esqlVariables$?.value,
       searchSessionId: typeApi?.parentApi?.searchSessionId$?.value,
-      timeRange: typeApi?.timeRange$?.value ?? typeApi?.parentApi?.timeRange$?.value,
+      timeRange:
+        typeApi?.timeRange$?.value ??
+        typeApi?.parentApi?.resolvedTimeRange$?.value ??
+        typeApi?.parentApi?.timeRange$?.value,
       timeslice: typeApi?.timeRange$?.value ? undefined : typeApi?.parentApi?.timeslice$?.value,
       isReload: false,
       projectRouting: undefined,

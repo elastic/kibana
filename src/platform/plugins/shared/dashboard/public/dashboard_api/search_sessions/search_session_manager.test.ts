@@ -33,8 +33,10 @@ const replay = {
 
 setStubKibanaServices({ cps: { ...cpsServiceMock, isTierEligible: true } });
 
-const { replayCache, search, query } = dataService;
+const { replayCache, search, query, nowProvider } = dataService;
 const { session } = search;
+// The session reference time that relative ranges (`now-15m`) are resolved against.
+const setNow = (now: string) => jest.mocked(nowProvider.get).mockReturnValue(new Date(now));
 const cleanupCallbacks: Array<() => void> = [];
 
 const setup = (
@@ -84,10 +86,10 @@ describe('Dashboard search sessions', () => {
     jest.mocked(session.isRestore).mockReturnValue(false);
     jest.mocked(session.getSearchOptions).mockReturnValue(null);
     jest.mocked(session.start).mockImplementation(() => {
-      jest.mocked(session.resolveTimeRange).mockReturnValue(freshTimeRange);
+      setNow(freshTimeRange.to);
       return 'fresh-session';
     });
-    jest.mocked(session.resolveTimeRange).mockReturnValue(cachedTimeRange);
+    setNow(cachedTimeRange.to);
     jest.mocked(query.filterManager.getGlobalFilters).mockReturnValue([]);
     jest.mocked(getDashboardBackupService().getState).mockReturnValue(undefined);
   });
@@ -100,7 +102,7 @@ describe('Dashboard search sessions', () => {
     const { api } = setup();
 
     expect(api.searchSessionId$.value).toBe('fresh-session');
-    expect(session.resolveTimeRange).toHaveBeenCalledWith(timeRange);
+    expect(api.resolvedTimeRange$.value).toEqual({ ...freshTimeRange, mode: 'absolute' });
     expect(replayCache.set).toHaveBeenCalledTimes(1);
     expect(replayCache.set).toHaveBeenCalledWith('dashboard:dashboard-id', {
       sessionId: 'fresh-session',
@@ -117,6 +119,9 @@ describe('Dashboard search sessions', () => {
     expect(await api.requestSearchSessionId?.()).toBe('cached-session');
     expect(api.timeRange$.value).toEqual(timeRange);
     expect(api.replayCacheLastFetched$.value).toBe(replay.lastFetched);
+    // the cached range, not one resolved again
+    expect(api.resolvedTimeRange$.value).toEqual(replay.timeRange);
+    expect(nowProvider.get).not.toHaveBeenCalled();
     expect(session.start).not.toHaveBeenCalled();
     expect(replayCache.set).not.toHaveBeenCalled();
     expect(query.timefilter.timefilter.setTime).not.toHaveBeenCalled();
@@ -164,8 +169,27 @@ describe('Dashboard search sessions', () => {
     expect(session.start).toHaveBeenCalledTimes(1);
     expect(replayCache.set).toHaveBeenCalledTimes(1);
     expect(api.searchSessionId$.value).toBe('fresh-session');
+    expect(api.resolvedTimeRange$.value).toEqual({ ...freshTimeRange, mode: 'absolute' });
     expect(api.replayCacheLastFetched$.value).toBeUndefined();
     expect(getStorageAvailability()).toEqual({ disabled: false });
+  });
+
+  test('publishes the resolved range of a new session before its ID', () => {
+    const { api } = setup();
+    const resolvedWhenSessionChanged: unknown[] = [];
+    api.searchSessionId$.subscribe(() =>
+      resolvedWhenSessionChanged.push(api.resolvedTimeRange$.value)
+    );
+    resolvedWhenSessionChanged.length = 0;
+
+    jest.mocked(session.start).mockImplementationOnce(() => {
+      setNow(cachedTimeRange.to);
+      return 'next-session';
+    });
+    api.forceRefresh();
+
+    expect(api.searchSessionId$.value).toBe('next-session');
+    expect(resolvedWhenSessionChanged).toEqual([{ ...cachedTimeRange, mode: 'absolute' }]);
   });
 
   test('looks up replay with the restored time and routing', () => {
@@ -245,6 +269,7 @@ describe('Dashboard search sessions', () => {
 
     expect(session.restore).toHaveBeenCalledWith('background-session');
     expect(api.searchSessionId$.value).toBe('background-session');
+    expect(api.resolvedTimeRange$.value).toEqual(cachedTimeRange);
     expect(session.continue).not.toHaveBeenCalled();
     expect(replayCache.get).not.toHaveBeenCalled();
     expect(replayCache.set).not.toHaveBeenCalled();
@@ -277,6 +302,7 @@ describe('Dashboard search sessions', () => {
 
     expect(api.searchSessionId$.value).toBe(replay.sessionId);
     expect(api.replayCacheLastFetched$.value).toBe(replay.lastFetched);
+    expect(api.resolvedTimeRange$.value).toEqual(replay.timeRange);
     expect(replayCache.set).not.toHaveBeenCalled();
     expect(replayCache.delete).not.toHaveBeenCalled();
   });
@@ -285,7 +311,7 @@ describe('Dashboard search sessions', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
     jest.mocked(session.getSessionId).mockReturnValue('editor-session');
     jest.mocked(session.continue).mockImplementationOnce(() => {
-      jest.mocked(session.resolveTimeRange).mockReturnValue(freshTimeRange);
+      setNow(freshTimeRange.to);
     });
     const { api } = setup({
       incomingEmbeddables: [
@@ -294,6 +320,7 @@ describe('Dashboard search sessions', () => {
     });
 
     expect(api.searchSessionId$.value).toBe('editor-session');
+    expect(api.resolvedTimeRange$.value).toEqual({ ...freshTimeRange, mode: 'absolute' });
     expect(replayCache.set).toHaveBeenCalledTimes(1);
     expect(replayCache.set).toHaveBeenCalledWith('dashboard:dashboard-id', {
       sessionId: 'editor-session',
@@ -312,6 +339,7 @@ describe('Dashboard search sessions', () => {
     });
 
     expect(api.searchSessionId$.value).toBe('editor-session');
+    expect(api.resolvedTimeRange$.value).toEqual(cachedTimeRange);
     expect(replayCache.set).not.toHaveBeenCalled();
     expect(session.start).not.toHaveBeenCalled();
   });
@@ -327,6 +355,7 @@ describe('Dashboard search sessions', () => {
     });
 
     expect(api.searchSessionId$.value).toBe('restored-session');
+    expect(api.resolvedTimeRange$.value).toEqual(cachedTimeRange);
     expect(api.replayCacheLastFetched$.value).toBeUndefined();
     expect(replayCache.set).not.toHaveBeenCalled();
     expect(replayCache.delete).toHaveBeenCalledWith('dashboard:dashboard-id');

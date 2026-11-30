@@ -8,12 +8,18 @@
  */
 
 import type { ReplayCacheResult } from '@kbn/data-plugin/public';
+import type { AbsoluteTimeRange } from '@kbn/es-query';
 
 export type InitialSearchSession =
   | { type: 'restore'; sessionId: string }
   | { type: 'start' }
-  | { type: 'replay'; sessionId: string; lastFetched: string }
-  | { type: 'replayEditorSession'; sessionId: string; lastFetched: string }
+  | { type: 'replay'; sessionId: string; timeRange: AbsoluteTimeRange; lastFetched: string }
+  | {
+      type: 'replayEditorSession';
+      sessionId: string;
+      timeRange: AbsoluteTimeRange;
+      lastFetched: string;
+    }
   | { type: 'registerEditorSession'; sessionId: string }
   | { type: 'unregisterEditorSession'; sessionId: string }
   | { type: 'keepEditorSession'; sessionId: string };
@@ -54,6 +60,7 @@ export const getInitialSearchSession = ({
       return {
         type: 'replayEditorSession',
         sessionId: continuedSessionId,
+        timeRange: replay.timeRange,
         lastFetched: replay.lastFetched,
       };
     }
@@ -66,7 +73,12 @@ export const getInitialSearchSession = ({
 
   // Continuing a session sent to background would add new searches to it.
   if (replay.hit && !isStoredSession(replay.sessionId)) {
-    return { type: 'replay', sessionId: replay.sessionId, lastFetched: replay.lastFetched };
+    return {
+      type: 'replay',
+      sessionId: replay.sessionId,
+      timeRange: replay.timeRange,
+      lastFetched: replay.lastFetched,
+    };
   }
 
   return { type: 'start' };

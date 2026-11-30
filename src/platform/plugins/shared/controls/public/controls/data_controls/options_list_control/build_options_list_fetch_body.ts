@@ -22,7 +22,6 @@ import type {
   OptionsListSuccessResponse,
   OptionsListUnifiedFetchBody,
 } from '../../../../common/options_list/types';
-import { dataService } from '../../../services/kibana_services';
 import {
   buildESQLPreFilter,
   buildOptionsListDashboardFilters,
@@ -71,7 +70,7 @@ export function buildEsqlFetchBody({
   const body: OptionsListESQLFetchBody = {
     kind: 'esql',
     esql: esqlQuery,
-    timeRange: timeRange && dataService.search.session.resolveTimeRange(timeRange),
+    timeRange,
     filter: buildESQLPreFilter({
       fetchContext,
       useGlobalFilters,

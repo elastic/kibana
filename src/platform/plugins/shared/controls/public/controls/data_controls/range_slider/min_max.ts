@@ -146,7 +146,7 @@ export async function getEsqlMinMax({
 
   const result = await getESQLSingleColumnValues({
     query: esqlQuery,
-    timeRange: timeRange && dataService.search.session.resolveTimeRange(timeRange),
+    timeRange,
     sessionId: searchSessionId,
     projectRouting,
     // Pre-filter the ES|QL pipeline by the dashboard's fetch context, so it mirrors how

@@ -210,7 +210,7 @@ export function initializeESQLControlManager(
                 query: esqlQuery$.getValue(),
                 search: dataService.search,
                 signal,
-                timeRange: timeRange && dataService.search.session.resolveTimeRange(timeRange),
+                timeRange,
                 sessionId: searchSessionId,
                 projectRouting,
                 esqlVariables: variablesInParent,

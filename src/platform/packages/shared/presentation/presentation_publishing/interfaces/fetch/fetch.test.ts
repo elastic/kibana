@@ -527,3 +527,135 @@ describe('onFetchContextChanged', () => {
     });
   });
 });
+
+describe('resolvedTimeRange', () => {
+  const onFetchMock = jest.fn();
+  const relativeTimeRange: TimeRange = { from: 'now-15m', to: 'now' };
+  const initialResolvedTimeRange: TimeRange = {
+    from: '2026-01-01T00:00:00.000Z',
+    to: '2026-01-01T00:15:00.000Z',
+  };
+  const nextResolvedTimeRange: TimeRange = {
+    from: '2026-01-01T01:00:00.000Z',
+    to: '2026-01-01T01:15:00.000Z',
+  };
+
+  const filter: Filter = { meta: { alias: 'a filter', disabled: false }, query: { match_all: {} } };
+
+  let sessionCount = 0;
+  const searchSessionId$ = new BehaviorSubject<string | undefined>(undefined);
+  const generationInProgress$ = new BehaviorSubject<boolean>(false);
+  const resolvedTimeRange$ = new BehaviorSubject<TimeRange | undefined>(undefined);
+  const parentApi = {
+    filters$: new BehaviorSubject<Filter[] | undefined>(undefined),
+    query$: new BehaviorSubject<Query | AggregateQuery | undefined>(undefined),
+    reload$: new Subject<void>(),
+    resolvedTimeRange$,
+    searchSessionId$,
+    timeRange$: new BehaviorSubject<TimeRange | undefined>(relativeTimeRange),
+    timeslice$: new BehaviorSubject<[number, number] | undefined>(undefined),
+    // Like the dashboard, resolves immediately unless a session is being generated.
+    requestSearchSessionId: jest.fn(async () => {
+      if (!generationInProgress$.getValue()) return searchSessionId$.getValue();
+      return new Promise<string | undefined>((resolve) => {
+        const subscription = generationInProgress$.subscribe((inProgress) => {
+          if (inProgress) return;
+          resolve(searchSessionId$.getValue());
+          subscription.unsubscribe();
+        });
+      });
+    }),
+  };
+
+  // Like the dashboard, a new session publishes its resolved range, then its ID, synchronously.
+  const startSession = () => {
+    generationInProgress$.next(true);
+    sessionCount++;
+    resolvedTimeRange$.next(nextResolvedTimeRange);
+    searchSessionId$.next(`${sessionCount}`);
+    generationInProgress$.next(false);
+  };
+
+  const subscribe = async () => {
+    const subscription = fetch$({ uuid: 'panel', parentApi }).pipe(skip(1)).subscribe(onFetchMock);
+    // let the initial emission settle
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    onFetchMock.mockClear();
+    return subscription;
+  };
+
+  beforeEach(() => {
+    onFetchMock.mockReset();
+    sessionCount = 1;
+    parentApi.filters$.next(undefined);
+    parentApi.query$.next(undefined);
+    resolvedTimeRange$.next(initialResolvedTimeRange);
+    searchSessionId$.next('1');
+  });
+
+  test('should fetch with the resolved range instead of the parent time range', async () => {
+    const subscription = fetch$({ uuid: 'panel', parentApi }).subscribe(onFetchMock);
+    await waitFor(() => expect(onFetchMock).toHaveBeenCalled());
+
+    expect(onFetchMock.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ timeRange: initialResolvedTimeRange, searchSessionId: '1' })
+    );
+    subscription.unsubscribe();
+  });
+
+  test('should fall back to the parent time range while the resolved range is undefined', async () => {
+    resolvedTimeRange$.next(undefined);
+    const subscription = fetch$({ uuid: 'panel', parentApi }).subscribe(onFetchMock);
+    await waitFor(() => expect(onFetchMock).toHaveBeenCalled());
+
+    expect(onFetchMock.mock.calls[0][0].timeRange).toEqual(relativeTimeRange);
+    subscription.unsubscribe();
+  });
+
+  describe.each([
+    ['before', true],
+    ['after', false],
+  ])('when the session starts %s a filter change', (_, sessionFirst) => {
+    test('should emit once', async () => {
+      const subscription = await subscribe();
+
+      if (sessionFirst) startSession();
+      parentApi.filters$.next([filter]);
+      if (!sessionFirst) startSession();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(onFetchMock).toHaveBeenCalledTimes(1);
+      expect(onFetchMock.mock.calls[0][0]).toEqual(
+        expect.objectContaining({
+          filters: [filter],
+          isReload: false,
+          searchSessionId: '2',
+          timeRange: nextResolvedTimeRange,
+        })
+      );
+      subscription.unsubscribe();
+    });
+  });
+
+  // The dashboard subscribes to `reload$` to start the session before any panel does, so the
+  // session and its resolved range are published before panels handle the reload. If a panel
+  // handled it first, the resolved range emitted afterwards would replace the reload context
+  // and `isReload` would be lost.
+  test('should emit once for a reload, flagged as a reload', async () => {
+    const subscription = await subscribe();
+
+    startSession();
+    parentApi.reload$.next();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(onFetchMock).toHaveBeenCalledTimes(1);
+    expect(onFetchMock.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        isReload: true,
+        searchSessionId: '2',
+        timeRange: nextResolvedTimeRange,
+      })
+    );
+    subscription.unsubscribe();
+  });
+});

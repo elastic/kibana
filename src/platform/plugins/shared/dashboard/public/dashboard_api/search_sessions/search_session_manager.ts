@@ -9,7 +9,9 @@
 
 import { BehaviorSubject } from 'rxjs';
 
+import { getAbsoluteTimeRange } from '@kbn/data-plugin/common';
 import type { EmbeddablePackageState } from '@kbn/embeddable-plugin/public';
+import type { TimeRange } from '@kbn/es-query';
 
 import { getDashboardBackupService } from '../../services/dashboard_api_services';
 import {
@@ -26,12 +28,17 @@ import { startDashboardSearchSessionIntegration } from './start_dashboard_search
 export function initializeSearchSessionManager(
   searchSessionSettings: DashboardCreationOptions['searchSessionSettings'],
   incomingEmbeddables: EmbeddablePackageState[] | undefined,
-  dashboardApi: Omit<DashboardApi, 'searchSessionId$' | 'replayCacheLastFetched$'>,
+  dashboardApi: Omit<
+    DashboardApi,
+    'searchSessionId$' | 'replayCacheLastFetched$' | 'resolvedTimeRange$'
+  >,
   dashboardInternalApi: DashboardInternalApi,
   skipReplay = false
 ) {
   const searchSessionId$ = new BehaviorSubject<string | undefined>(undefined);
   const replayCacheLastFetched$ = new BehaviorSubject<string | undefined>(undefined);
+  // The range the session's requests are built from. Panels fetch with it instead of `timeRange$`.
+  const resolvedTimeRange$ = new BehaviorSubject<TimeRange | undefined>(undefined);
   const searchSessionGenerationInProgress$ = new BehaviorSubject<boolean>(false);
   const { replayCache, search, query } = dataService;
   const { session } = search;
@@ -46,15 +53,22 @@ export function initializeSearchSessionManager(
       projectRouting: dashboardApi.projectRouting$?.value,
     });
 
+  const resolveCurrentTimeRange = () =>
+    getAbsoluteTimeRange(dashboardApi.timeRange$.value ?? timefilter.getTime(), {
+      forceNow: dataService.nowProvider.get(),
+    });
+
+  // For sessions without a replay cache entry, which have no cached range to publish.
+  const publishResolvedTimeRange = () => resolvedTimeRange$.next(resolveCurrentTimeRange());
+
   const registerSearchSession = (sessionId: string) => {
-    const timeRange = session.resolveTimeRange(
-      dashboardApi.timeRange$.value ?? timefilter.getTime()
-    );
+    const timeRange = { ...resolveCurrentTimeRange(), mode: 'absolute' as const };
     replayCache.set(getAssetId(), {
       sessionId,
-      timeRange: { ...timeRange, mode: 'absolute' },
+      timeRange,
       contextKey: getContextKey(),
     });
+    resolvedTimeRange$.next(timeRange);
   };
 
   // Starts a new session and registers it, so the next visit can replay it.
@@ -73,6 +87,7 @@ export function initializeSearchSessionManager(
     session.restore(sessionId);
     unregisterSearchSession();
     replayCacheLastFetched$.next(undefined);
+    publishResolvedTimeRange();
   };
 
   // Continues the sessions of panels returning from an editor.
@@ -101,9 +116,11 @@ export function initializeSearchSessionManager(
         if (!session.isCurrentSession(sessionId)) {
           session.continue(sessionId);
         }
+        resolvedTimeRange$.next(initialSearchSession.timeRange);
         replayCacheLastFetched$.next(initialSearchSession.lastFetched);
         break;
       case 'replayEditorSession':
+        resolvedTimeRange$.next(initialSearchSession.timeRange);
         replayCacheLastFetched$.next(initialSearchSession.lastFetched);
         break;
       case 'registerEditorSession':
@@ -111,6 +128,10 @@ export function initializeSearchSessionManager(
         break;
       case 'unregisterEditorSession':
         unregisterSearchSession();
+        publishResolvedTimeRange();
+        break;
+      case 'keepEditorSession':
+        publishResolvedTimeRange();
         break;
     }
 
@@ -142,7 +163,7 @@ export function initializeSearchSessionManager(
   let stopSearchSessionIntegration: (() => void) | undefined;
   let requestSearchSessionId: (() => Promise<string | undefined>) | undefined;
   if (searchSessionSettings) {
-    const api = { ...dashboardApi, searchSessionId$, replayCacheLastFetched$ };
+    const api = { ...dashboardApi, searchSessionId$, replayCacheLastFetched$, resolvedTimeRange$ };
     stopSearchSessionIntegration = startDashboardSearchSessionIntegration(
       api,
       dashboardInternalApi,
@@ -172,6 +193,7 @@ export function initializeSearchSessionManager(
     api: {
       searchSessionId$,
       replayCacheLastFetched$,
+      resolvedTimeRange$,
       requestSearchSessionId,
       asyncResetToLastSavedState: async () => {
         unregisterSearchSession();

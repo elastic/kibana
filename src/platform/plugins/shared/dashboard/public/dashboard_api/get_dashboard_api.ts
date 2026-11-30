@@ -435,7 +435,7 @@ export function getDashboardApi({
     accessControl$: accessControlManager.api.accessControl$,
     changeAccessMode: accessControlManager.api.changeAccessMode,
     isAccessControlEnabled: Boolean(isAccessControlEnabled),
-  } as Omit<DashboardApi, 'searchSessionId$' | 'replayCacheLastFetched$'>;
+  } as Omit<DashboardApi, 'searchSessionId$' | 'replayCacheLastFetched$' | 'resolvedTimeRange$'>;
 
   const internalApi: DashboardInternalApi = {
     ...historyManager.internalApi,

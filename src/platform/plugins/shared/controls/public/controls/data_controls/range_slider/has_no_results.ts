@@ -144,7 +144,7 @@ export async function hasNoEsqlResults({
   // The values of the query that are in the range: there are none when the range has no results
   const result = await getESQLSingleColumnValues({
     query: `${esqlQuery}\n| LIMIT 1`,
-    timeRange: timeRange && dataService.search.session.resolveTimeRange(timeRange),
+    timeRange,
     sessionId: searchSessionId,
     projectRouting,
     filter: buildESQLPreFilter({

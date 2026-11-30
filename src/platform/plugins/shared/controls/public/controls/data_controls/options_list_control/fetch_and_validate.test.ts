@@ -11,7 +11,7 @@ import type { Subscription } from 'rxjs';
 import { BehaviorSubject, firstValueFrom, Subject } from 'rxjs';
 import { DEFAULT_DSL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
 
-import { coreServices, dataService } from '../../../services/kibana_services';
+import { coreServices } from '../../../services/kibana_services';
 import { setStubKibanaServices } from '../../../services/mocks';
 import type { ValuesSourceFetchPlan } from '../types';
 import { fetchAndValidate$ } from './fetch_and_validate';
@@ -26,16 +26,19 @@ const buildApi = ({
   filters$,
   parentQuery$,
   projectRouting$,
+  resolvedTimeRange$,
 }: {
   filters$: BehaviorSubject<unknown>;
   parentQuery$: BehaviorSubject<unknown>;
   projectRouting$?: BehaviorSubject<string | undefined>;
+  resolvedTimeRange$?: BehaviorSubject<unknown>;
 }) => {
   const parentApi = {
     filters$,
     query$: parentQuery$,
     timeRange$: new BehaviorSubject({ from: 'now-15m', to: 'now' }),
     ...(projectRouting$ ? { projectRouting$ } : {}),
+    ...(resolvedTimeRange$ ? { resolvedTimeRange$ } : {}),
   };
   return {
     parentApi,
@@ -72,16 +75,16 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
     fetchSpy.mockRestore();
   });
 
-  it('sends the session time range to the server for ES|QL time parameters', async () => {
+  it('sends the parent resolved time range to the server for ES|QL time parameters', async () => {
     const resolvedTimeRange = {
       from: '2026-11-01T11:45:00.000Z',
       to: '2026-11-01T12:00:00.000Z',
     };
-    jest.mocked(dataService.search.session.resolveTimeRange).mockReturnValueOnce(resolvedTimeRange);
 
     const api = buildApi({
       filters$: new BehaviorSubject<unknown>([]),
       parentQuery$: new BehaviorSubject<unknown>(undefined),
+      resolvedTimeRange$: new BehaviorSubject<unknown>(resolvedTimeRange),
     });
     api.valuesSourceFetchPlan$.next({
       fetchMode: 'esql',

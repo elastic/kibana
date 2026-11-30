@@ -236,14 +236,13 @@ export class ESQLSource
       filters.push(extentFilter);
     }
 
-    const { session } = getData().search;
     const timeRange = requestMeta.timeslice
       ? {
           from: new Date(requestMeta.timeslice.from).toISOString(),
           to: new Date(requestMeta.timeslice.to).toISOString(),
           mode: 'absolute' as 'absolute',
         }
-      : session.resolveTimeRange(requestMeta.timeFilters);
+      : requestMeta.timeFilters;
 
     if (requestMeta.applyGlobalTime) {
       if (!this._descriptor.dateField) {

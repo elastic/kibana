@@ -11,7 +11,6 @@ import { waitFor } from '@testing-library/react';
 import { EsqlControlType, ESQLVariableType } from '@kbn/esql-types';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import { DEFAULT_ESQL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
-import { dataService } from '../../services/kibana_services';
 import { initializeESQLControlManager } from './esql_control_manager';
 import { BehaviorSubject } from 'rxjs';
 
@@ -46,16 +45,13 @@ describe('initializeESQLControlManager', () => {
   const dashboardApi = {};
 
   describe('values from query', () => {
-    test('uses the session reference time and fetches again on Refresh', async () => {
+    test('uses the fetch context time range and fetches again on Refresh', async () => {
       const resolvedTimeRange = {
         from: '2026-11-01T11:00:00.000Z',
         to: '2026-11-01T12:00:00.000Z',
       };
-      jest
-        .mocked(dataService.search.session.resolveTimeRange)
-        .mockReturnValueOnce(resolvedTimeRange);
       mockFetch$.next({
-        timeRange: { from: 'now-1h', to: 'now' },
+        timeRange: resolvedTimeRange,
         searchSessionId: 'cached-session',
       });
       getMock().mockClear();
@@ -73,15 +69,11 @@ describe('initializeESQLControlManager', () => {
       );
 
       await waitFor(() => expect(getMock()).toHaveBeenCalledTimes(1));
-      expect(dataService.search.session.resolveTimeRange).toHaveBeenCalledWith({
-        from: 'now-1h',
-        to: 'now',
-      });
       expect(getMock()).toHaveBeenLastCalledWith(
         expect.objectContaining({ sessionId: 'cached-session', timeRange: resolvedTimeRange })
       );
       mockFetch$.next({
-        timeRange: { from: 'now-1h', to: 'now' },
+        timeRange: resolvedTimeRange,
         searchSessionId: 'refreshed-session',
         isReload: true,
       });
