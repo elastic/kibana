@@ -70,7 +70,7 @@ export const ServiceGroupBoxNode = memo(({ data }: NodeProps<ServiceGroupBoxNode
     gap: ${euiTheme.size.s};
     height: ${GROUP_BOX_HEADER_HEIGHT}px;
     padding: 0 ${euiTheme.size.s} 0 ${euiTheme.size.base};
-    ${isInteractive ? 'pointer-events: all; cursor: grab;' : ''}
+    ${isInteractive ? 'pointer-events: all;' : ''}
   `;
 
   const titleStyles = css`
