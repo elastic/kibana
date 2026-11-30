@@ -267,20 +267,19 @@ export const createSessionMemoryService = (
       size,
       sort: [{ '@timestamp': 'desc' }],
       collapse: { field: 'id' },
-      _source: ['id', 'deleted_at'],
+      _source: ['id'],
       query: {
         bool: {
           filter: [
             { term: { space } },
             { term: { ai_index_id: aiIndexId } },
             { range: { '@timestamp': { gt: since } } },
+            { exists: { field: 'deleted_at' } },
           ],
         },
       },
     });
-    const candidateIds = found.hits.hits.flatMap(({ _source }) =>
-      _source && isTombstone(_source) ? [_source.id] : []
-    );
+    const candidateIds = found.hits.hits.flatMap(({ _source }) => (_source ? [_source.id] : []));
     if (candidateIds.length === 0) {
       return [];
     }

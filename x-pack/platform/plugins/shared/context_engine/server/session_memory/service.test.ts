@@ -453,13 +453,14 @@ describe('createSessionMemoryService', () => {
         size: 10,
         sort: [{ '@timestamp': 'desc' }],
         collapse: { field: 'id' },
-        _source: ['id', 'deleted_at'],
+        _source: ['id'],
         query: {
           bool: {
             filter: [
               { term: { space: 'default' } },
               { term: { ai_index_id: 'ops-memory' } },
               { range: { '@timestamp': { gt: input.since } } },
+              { exists: { field: 'deleted_at' } },
             ],
           },
         },
@@ -477,17 +478,19 @@ describe('createSessionMemoryService', () => {
       );
     });
 
-    it('looks up again only the memories whose newest revision since the time is a tombstone', async () => {
+    it('asks only for tombstones, so memories written since cannot crowd out those forgotten', async () => {
       esClient.search
-        .mockResolvedValueOnce(
-          searchResponse([tombstone('memory-2'), { ...storedMemory, id: 'memory-1' }])
-        )
-        .mockResolvedValueOnce(searchResponse([tombstone('memory-2')]));
+        .mockResolvedValueOnce(searchResponse([tombstone('memory-2'), tombstone('memory-5')]))
+        .mockResolvedValueOnce(searchResponse([tombstone('memory-2'), tombstone('memory-5')]));
 
-      await service.readForgotten(input);
-
+      await expect(service.readForgotten(input)).resolves.toEqual(['memory-2', 'memory-5']);
+      expect(esClient.search.mock.calls[0][0]?.query?.bool?.filter).toContainEqual({
+        exists: { field: 'deleted_at' },
+      });
       expect(esClient.search.mock.calls[1][0]?.query).toEqual({
-        bool: { filter: [{ term: { space: 'default' } }, { terms: { id: ['memory-2'] } }] },
+        bool: {
+          filter: [{ term: { space: 'default' } }, { terms: { id: ['memory-2', 'memory-5'] } }],
+        },
       });
     });
 
@@ -508,7 +511,7 @@ describe('createSessionMemoryService', () => {
     });
 
     it('reads nothing more when nothing was forgotten', async () => {
-      esClient.search.mockResolvedValueOnce(searchResponse([storedMemory]));
+      esClient.search.mockResolvedValueOnce(searchResponse([]));
 
       await expect(service.readForgotten(input)).resolves.toEqual([]);
       expect(esClient.search).toHaveBeenCalledTimes(1);
