@@ -82,7 +82,7 @@ describe('crash fingerprint rules', () => {
 
   it("groups iOS reports without a crashed thread by type, never by their header's identifier", () => {
     expect(fingerprintOf('iosHeaderOnlyA')).toBe(fingerprintOf('iosHeaderOnlyB'));
-    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.iosHeaderOnlyA)).toBe('ios|');
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.iosHeaderOnlyA)).toBe('ios:');
   });
 
   it('never groups an iOS report without frames with a crash of its type without a stack trace', () => {
@@ -124,6 +124,15 @@ describe('crash fingerprint rules', () => {
     );
     expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceCoreOneFrame)).toBe(
       'submitTransfer@main.jsbundle'
+    );
+  });
+
+  it('keeps the native frames a JavaScriptCore stack starts with when a native function crashes', () => {
+    expect(fingerprintOf('javascriptSourceCoreNativeParse')).not.toBe(
+      fingerprintOf('javascriptSourceCoreNativeStringify')
+    );
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceCoreNativeParse)).toBe(
+      'parse@[native code]\nsubmitTransfer@main.jsbundle\nonPress@main.jsbundle'
     );
   });
 

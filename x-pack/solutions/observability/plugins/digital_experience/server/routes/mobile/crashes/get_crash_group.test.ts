@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { CRASH_FINGERPRINT_CASES } from '../../../../common/mobile/crash_fingerprint.test_helpers';
+import {
+  CRASH_FINGERPRINT_CASES,
+  crashFramesOf,
+} from '../../../../common/mobile/crash_fingerprint.test_helpers';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -552,6 +555,44 @@ describe('getCrashGroup', () => {
       .filter(({ query }) => query.includes('LIMIT 1 |'));
     expect(latestRequests).toHaveLength(1);
     expect(latestRequests[0].query).toContain('`attributes.exception.type` IN ("SIGTRAP")');
+  });
+
+  it("trusts the type of an iOS report without frames, whose frames' marker has no pipe", async () => {
+    const { iosHeaderOnlyA } = CRASH_FINGERPRINT_CASES;
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockImplementation(async ({ query }) =>
+      esqlResponse(
+        query.includes('LIMIT 1 |')
+          ? [
+              {
+                ...LATEST,
+                exception_type: iosHeaderOnlyA.type,
+                stacktrace: iosHeaderOnlyA.stacktrace,
+                session_id: null,
+                computed_fingerprint: FINGERPRINT,
+                computed_frames: crashFramesOf(iosHeaderOnlyA),
+              },
+            ]
+          : []
+      )
+    );
+
+    await getCrashGroup({
+      esClient,
+      filters: { serviceName: 'ride-ios' },
+      fingerprint: FINGERPRINT,
+      crashType: iosHeaderOnlyA.type,
+      start: START,
+      end: END,
+    });
+
+    const requests = client.esql.query.mock.calls.map(([request]) => request);
+    expect(requests.filter(({ query }) => query.includes('LIMIT 1 |'))).toHaveLength(1);
+    const breakdownRequests = requests.filter(({ query }) => query.includes('BY value ='));
+    expect(breakdownRequests).toHaveLength(3);
+    breakdownRequests.forEach(({ query }) =>
+      expect(query).toContain('`attributes.exception.type` IN ("SIGKILL")')
+    );
   });
 
   it.each([

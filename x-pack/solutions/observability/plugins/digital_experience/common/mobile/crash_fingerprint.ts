@@ -32,10 +32,12 @@ export const CRASH_FRAME_RULES = {
   // EDOT React Native's own crash record has the JavaScript stack. Hermes starts it with
   // `Name: message`, which one bug can vary and can span lines, even ending in digits like a frame
   // does: every line before the first frame goes. A Hermes frame starts with `at`, a JavaScriptCore
-  // one has no `: ` and ends in its line and column. A rebuild moves every frame's line and column
+  // one has no `: ` and ends in its line and column, or in `[native code]` for a native function.
+  // A rebuild moves every frame's line and column
   javascriptStack: [
     {
-      pattern: '^(?:(?![ \\t]+at |(?:[^:\\n]|:(?! ))*:\\d+:\\d+\\)?(?:\\n|$))[^\\n]*(?:\\n|$))*',
+      pattern:
+        '^(?:(?![ \\t]+at |(?:[^:\\n]|:(?! ))*(?::\\d+:\\d+\\)?|\\[native code\\])(?:\\n|$))[^\\n]*(?:\\n|$))*',
       replacement: '',
     },
     { pattern: '(?::\\d+)+(\\)?)$', replacement: '$1', multiline: true },
@@ -54,8 +56,9 @@ export const CRASH_FRAME_RULES = {
     // A symbolicated frame has one address before its symbol, which also moves with every launch
     { pattern: '0x[0-9a-f]+ ', replacement: '' },
     { pattern: ' +', replacement: ' ' },
-    // A report without frames must not share a group with a crash of its type without a stack trace
-    { pattern: '^$', replacement: 'ios|' },
+    // A report without frames must not share a group with a crash of its type without a stack trace.
+    // Without a `|`, which would let a crash of another type hash the same
+    { pattern: '^$', replacement: 'ios:' },
   ],
   // JVM traces: the first line repeats the message, a cause's message and how many frames it shares
   // vary per crash (ids, object hashes), and line numbers change with every build

@@ -197,6 +197,10 @@ const multilineHermesStack = (component: string): string =>
 const javascriptCoreStack = (caller: string, column: number): string =>
   [`${caller}@main.jsbundle:1:${column}`, 'onPress@main.jsbundle:1:20117'].join('\n');
 
+/** A JavaScriptCore stack whose crash site is a native function. */
+const nativeJavascriptCoreStack = (native: string): string =>
+  [`${native}@[native code]`, javascriptCoreStack('submitTransfer', 48213)].join('\n');
+
 /** Crashes that must share a fingerprint, or not, in ES|QL and at ingest alike. */
 export const CRASH_FINGERPRINT_CASES = {
   jvmLine88: {
@@ -283,6 +287,10 @@ export const CRASH_FINGERPRINT_CASES = {
   javascriptSourceCoreB: javascriptSourceCrash(javascriptCoreStack('submitTransfer', 51877)),
   javascriptSourceCoreOtherCaller: javascriptSourceCrash(javascriptCoreStack('loadPayees', 48213)),
   javascriptSourceCoreOneFrame: javascriptSourceCrash('submitTransfer@main.jsbundle:1:48213'),
+  javascriptSourceCoreNativeParse: javascriptSourceCrash(nativeJavascriptCoreStack('parse')),
+  javascriptSourceCoreNativeStringify: javascriptSourceCrash(
+    nativeJavascriptCoreStack('stringify')
+  ),
   javascriptSourceNoFrames: javascriptSourceCrash(`TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`),
   javascriptSourceHeaderLine: javascriptSourceCrash(`TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}\n`),
   javascriptSourceTimedA: javascriptSourceCrash(timedHermesStack('12:34:56')),
@@ -320,8 +328,8 @@ export const EXPECTED_CRASH_FINGERPRINTS: Record<keyof typeof CRASH_FINGERPRINT_
   iosExceptionA: 'b514cfbd8ddc65d16c3b79fb02481d43247ac3fb6860d3ecdb3058af88ecf709',
   iosExceptionB: 'b514cfbd8ddc65d16c3b79fb02481d43247ac3fb6860d3ecdb3058af88ecf709',
   iosCrlf: '2ff3f68c306a93625ec7cfe1d2db4587704a34b76bbfa9ed31afd8f69e8a0014',
-  iosHeaderOnlyA: 'b44e53763196892edfa049d92f83829df95acd20c62c626f14934a6b845371cb',
-  iosHeaderOnlyB: 'b44e53763196892edfa049d92f83829df95acd20c62c626f14934a6b845371cb',
+  iosHeaderOnlyA: '1cceb465279e199ae8fa96c61b6c019b848408134fe32b2bfa1624bca73e0e62',
+  iosHeaderOnlyB: '1cceb465279e199ae8fa96c61b6c019b848408134fe32b2bfa1624bca73e0e62',
   iosSymbolicatedA: 'f5a8725a56365c22ec6ee0aa21420567f609035ed6c378035cf881a4cf2c737b',
   iosSymbolicatedB: 'f5a8725a56365c22ec6ee0aa21420567f609035ed6c378035cf881a4cf2c737b',
   javascriptIndex5: '6fa897602de144d6484f9c78f7c7b442366dc466558d05a95c0c33b4d33190c2',
@@ -336,6 +344,10 @@ export const EXPECTED_CRASH_FINGERPRINTS: Record<keyof typeof CRASH_FINGERPRINT_
   javascriptSourceCoreOtherCaller:
     '9cedf54ad665e19f5b266d74c537c77520373d1b47c52d13ee58518893b51d18',
   javascriptSourceCoreOneFrame: 'f1cc1af1a1579fad904c0a436e741319da0a7eae8578a0628c537971c79c13a9',
+  javascriptSourceCoreNativeParse:
+    '33402f0dbb70d8ddd51ce1b70a0113c1563415b02e1819b3eabdf080f3bcbc4b',
+  javascriptSourceCoreNativeStringify:
+    'c62087e769617e020fc247e1b8ca1137814d819cd68c51ac49d76704b8a85eb5',
   javascriptSourceNoFrames: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
   javascriptSourceHeaderLine: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
   javascriptSourceTimedA: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
