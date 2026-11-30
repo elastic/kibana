@@ -207,6 +207,58 @@ describe('Bitdefender GravityZone input schemas', () => {
     expect(SearchEndpointsInputSchema.safeParse({ perPage: 101 }).success).toBe(false);
   });
 
+  it('searchEndpoints: accepts macs at the boundary (100 items, 17 chars each)', () => {
+    expect(
+      SearchEndpointsInputSchema.safeParse({
+        filters: { details: { macs: Array.from({ length: 100 }, () => 'AA:BB:CC:DD:EE:FF') } },
+      }).success
+    ).toBe(true);
+  });
+
+  it('searchEndpoints: rejects macs list over 100 items', () => {
+    expect(
+      SearchEndpointsInputSchema.safeParse({
+        filters: { details: { macs: Array.from({ length: 101 }, () => 'AA:BB:CC:DD:EE:FF') } },
+      }).success
+    ).toBe(false);
+  });
+
+  it('searchEndpoints: rejects a MAC string over 17 chars', () => {
+    expect(
+      SearchEndpointsInputSchema.safeParse({
+        filters: { details: { macs: ['AA:BB:CC:DD:EE:FF:00'] } },
+      }).success
+    ).toBe(false);
+  });
+
+  it('searchEndpoints: accepts ssid at max (128 chars)', () => {
+    expect(
+      SearchEndpointsInputSchema.safeParse({ filters: { details: { ssid: 'a'.repeat(128) } } })
+        .success
+    ).toBe(true);
+  });
+
+  it('searchEndpoints: rejects ssid over 128 chars', () => {
+    expect(
+      SearchEndpointsInputSchema.safeParse({ filters: { details: { ssid: 'a'.repeat(129) } } })
+        .success
+    ).toBe(false);
+  });
+
+  it('searchEndpoints: accepts name at max (256 chars)', () => {
+    expect(
+      SearchEndpointsInputSchema.safeParse({ filters: { details: { name: 'a'.repeat(256) } } })
+        .success
+    ).toBe(true);
+  });
+
+  it('searchEndpoints: rejects name over 256 chars', () => {
+    expect(
+      SearchEndpointsInputSchema.safeParse({ filters: { details: { name: 'a'.repeat(257) } } })
+        .success
+    ).toBe(false);
+  });
+
   it('getEndpoint: requires a 24-hex-char endpointId', () => {
     expect(GetEndpointInputSchema.safeParse({ endpointId: ENDPOINT_ID }).success).toBe(true);
     expect(GetEndpointInputSchema.safeParse({ endpointId: 'short' }).success).toBe(false);

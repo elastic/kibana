@@ -223,7 +223,9 @@ export const BitdefenderGravityzone: ConnectorSpec = {
     '- listGroups returns all child groups in one call (no pagination).',
     '',
     '### Task polling',
-    '- `isolateEndpoint`, `restoreEndpointFromIsolation`, `scanEndpoint`, and `quarantineFile` return task IDs. Call `getTask` to poll: status 1=Pending, 2=In progress, 3=Finished. Other write actions (`addToBlocklist`, `removeFromBlocklist`, `restoreQuarantineItem`, `deleteQuarantineItem`) return a boolean.',
+    '- `isolateEndpoint`, `restoreEndpointFromIsolation`, `scanEndpoint`, and `quarantineFile` return task IDs. Call `getTask` to poll: status 1=Pending, 2=In progress, 3=Finished.',
+    '- `addToBlocklist` and `removeFromBlocklist` return a boolean.',
+    '- `restoreQuarantineItem` and `deleteQuarantineItem` return a request acknowledgment (`{ requested: true, result: true }`) and throw when the vendor rejects the operation — do not treat these as task IDs.',
     '- Set `returnSubtasks: true` to see per-endpoint subtask details (only meaningful for isolation tasks).',
   ].join('\n'),
 
