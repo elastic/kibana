@@ -29,7 +29,7 @@ export const eventOnsetOf = ({
   detections: Map<string, Pick<Detection, '@timestamp' | 'change_point_at' | 'change_point_type'>>;
 }): EventOnset | undefined => {
   const confirmed = confirmedSignals(signals);
-  const backing = (confirmed.length > 0 ? confirmed : signals ?? []).flatMap(({ metadata }) => {
+  const backing = (confirmed.length > 0 ? confirmed : (signals ?? [])).flatMap(({ metadata }) => {
     const detection = detections.get(metadata.detection_id);
     return detection?.change_point_at
       ? [

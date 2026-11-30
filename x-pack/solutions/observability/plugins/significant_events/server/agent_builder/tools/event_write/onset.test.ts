@@ -9,7 +9,7 @@ import type { ChangePointType, Detection, SignalEntry } from '@kbn/significant-e
 import { eventOnsetOf } from './onset';
 
 const signal = (detectionId: string, verdict = 'confirms'): SignalEntry =>
-  ({ verdict, metadata: { detection_id: detectionId } } as SignalEntry);
+  ({ verdict, metadata: { detection_id: detectionId } }) as SignalEntry;
 
 const detection = (
   writtenAt: string,
