@@ -197,7 +197,7 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
           />
         )}
       </SettingsSection>
-      {isConnectOpen && (
+      {isConnected && isConnectOpen && (
         <ConnectChannelModal
           onClose={() => setIsConnectOpen(false)}
           onConnected={() => setIsConnectOpen(false)}

@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { noop } from 'lodash';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -51,7 +52,8 @@ export function ConfirmModal({
 
   return (
     <EuiModal
-      onClose={onCancel}
+      // A running action can't be cancelled, so the dialog stays until it settles.
+      onClose={isLoading ? noop : onCancel}
       role="alertdialog"
       maxWidth={448}
       aria-labelledby={titleId}
@@ -65,6 +67,7 @@ export function ConfirmModal({
       <EuiModalFooter>
         <EuiButtonEmpty
           onClick={onCancel}
+          isDisabled={isLoading}
           data-test-subj="confirmModalCancelButton"
           {...getEbtProps(cancelEbt)}
         >

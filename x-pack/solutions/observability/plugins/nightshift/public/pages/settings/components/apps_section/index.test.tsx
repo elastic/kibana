@@ -641,6 +641,10 @@ describe('SlackChannelsSection', () => {
 
     expect(await screen.findAllByTestId('streamsSlackAppUnbindChannelButton')).toHaveLength(8);
 
+    fireEvent.click(screen.getByTestId('pagination-button-next'));
+    expect(screen.getAllByTestId('streamsSlackAppUnbindChannelButton')).toHaveLength(4);
+    expect(screen.getByText('#chan-09')).toBeInTheDocument();
+
     const search = screen.getByTestId('streamsSlackAppChannelsSearch');
     fireEvent.change(search, { target: { value: '#chan-1' } });
 
@@ -661,7 +665,8 @@ describe('SlackChannelsSection', () => {
     expect(screen.queryByTestId('streamsSlackAppChannelsSearch')).not.toBeInTheDocument();
   });
 
-  it('disconnects the selected channels from the bulk bar after confirming', async () => {
+  it('disconnects the selected channels from the bulk bar and keeps failures selected', async () => {
+    unbindChannels.mockResolvedValueOnce(['C002']);
     makeBindings([
       { channel: 'C001', displayName: 'alerts', status: 'bound_to_self' },
       { channel: 'C002', displayName: 'oncall', status: 'bound_to_self' },
@@ -682,5 +687,11 @@ describe('SlackChannelsSection', () => {
     const modal = screen.getByTestId('streamsSlackAppBulkDisconnectModal');
     fireEvent.click(within(modal).getByRole('button', { name: /^disconnect channels$/i }));
     await waitFor(() => expect(unbindChannels).toHaveBeenCalledWith(['C001', 'C002']));
+    await waitFor(() =>
+      expect(screen.queryByTestId('streamsSlackAppBulkDisconnectModal')).not.toBeInTheDocument()
+    );
+    expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('1 selected');
+    expect(screen.getByTestId('checkboxSelectRow-C002')).toBeChecked();
+    expect(screen.getByTestId('checkboxSelectRow-C001')).not.toBeChecked();
   });
 });

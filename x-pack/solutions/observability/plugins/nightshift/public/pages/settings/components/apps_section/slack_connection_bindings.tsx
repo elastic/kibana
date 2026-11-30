@@ -61,17 +61,20 @@ interface SlackConnectionBindingsProps {
 export function SlackConnectionBindings({ canEdit, onOpenConnect }: SlackConnectionBindingsProps) {
   const { bindings, isLoading, isError } = useAllRelayAppBindings();
 
-  if (isError) {
-    return (
-      <KbnDangerCallout
-        announceOnMount
-        size="s"
-        data-test-subj="streamsSlackAppBindingsError"
-        title={i18n.translate('xpack.nightshift.settings.apps.listBindingsError', {
-          defaultMessage: 'Failed to load connected Slack channels',
-        })}
-      />
-    );
+  const errorCallout = (
+    <KbnDangerCallout
+      announceOnMount
+      size="s"
+      data-test-subj="streamsSlackAppBindingsError"
+      title={i18n.translate('xpack.nightshift.settings.apps.listBindingsError', {
+        defaultMessage: 'Failed to load connected Slack channels',
+      })}
+    />
+  );
+
+  // A failed refetch keeps the cached rows, so the table and its selection stay.
+  if (isError && bindings.length === 0) {
+    return errorCallout;
   }
 
   if (!isLoading && bindings.length === 0) {
@@ -114,7 +117,17 @@ export function SlackConnectionBindings({ canEdit, onOpenConnect }: SlackConnect
     );
   }
 
-  return <ChannelsTable bindings={bindings} isLoading={isLoading} canEdit={canEdit} />;
+  return (
+    <>
+      {isError && (
+        <>
+          {errorCallout}
+          <EuiSpacer size="s" />
+        </>
+      )}
+      <ChannelsTable bindings={bindings} isLoading={isLoading} canEdit={canEdit} />
+    </>
+  );
 }
 
 const matchesQuery = ({ displayName, channel }: SlackChannelBinding, query: string): boolean =>
@@ -196,7 +209,7 @@ function ChannelsTable({ bindings, isLoading, canEdit }: ChannelsTableProps) {
       .finally(() => setIsBulkConfirmOpen(false));
   };
 
-  const hasSearch = bindings.length > SEARCH_THRESHOLD;
+  const hasSearch = bindings.length > SEARCH_THRESHOLD || search !== '';
   const hasSelection = selection.length > 0;
 
   // The search field stays next to the bulk bar, so an active filter is never hidden.
