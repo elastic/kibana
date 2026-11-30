@@ -212,11 +212,7 @@ For each connector it:
 - compares each regenerated snapshot with the committed one and classifies the changes with [`oasdiff`](https://github.com/oasdiff/oasdiff) `changelog`. The binary is `OASDIFF_BIN`, else `oasdiff` on the `PATH`, as for `@kbn/api-contracts`; Kibana's CI agents have it. A response that widens (a new enum value, a longer string) is breaking, since a connector reading the field may not handle it; deprecations are their own kind;
 - reports overlay actions that no longer match the latest specs.
 
-Each connector in the JSON report gets a `verdict`: `healthy`, `vendor-drift` (the actions pass against the snapshots but not the latest specs), `kibana-regression` (they fail against the snapshots already) or `unknown` (a spec didn't load). Its `outcome` says what to do: `none`, `refresh` (only non-breaking changes, or the actions now call other operations, and everything passes; a run with `--refresh` updates the artifacts) or `issue` (anything breaking, deprecated, unreachable, unclassified without `oasdiff`, failing, or a stale overlay action). A new `info.version` alone changes nothing, since some vendors bump it on every deploy.
-
-Each source gets a `status`: `unchanged` or `changed` (its latest spec loaded and is the same as, or differs from, the snapshot), `unreachable` (it didn't load), `captured` (never fetched) or `not-compared` (it loaded, but another source of the connector didn't, and the actions are only recorded against all of them at once). A source with `latest` also gets `newerVersion` when the vendor names a higher version, which opens an issue without holding back a refresh, or `newerVersionError` when the page couldn't be read. A source marked `pinned` in the manifest gets `pinned: true`.
-
-A connector the check can't run on at all is reported with an `error` instead.
+Each connector in the JSON report gets a `verdict` and an `outcome`, and each of its sources a `status`; [States](#states) defines them. A connector the check can't run on at all is reported with an `error` instead.
 
 `--surface` turns a report into GitHub issues, with `gh` and its `GITHUB_TOKEN`:
 
@@ -397,6 +393,74 @@ After every entry, each open issue of a connector that no longer has a `vendor_a
 ```bash
 node scripts/connector_vendor_api --coverage
 ```
+
+### States
+
+Every state a connector, a vendor spec source or a drift run can be in. [How a run decides](#how-a-run-decides) shows when each one is reached.
+
+**Connector**
+
+| State | Definition |
+|---|---|
+| Recorded | Has a `vendor_api/manifest.json`. Its actions run against the snapshots in CI, and the drift check covers it. |
+| Exempt | Listed in `vendor_api_exemptions.json` with a reason, as it can't have a vendor spec. Not checked; it can't also have a manifest. |
+| Not recorded yet | Neither a manifest nor an exemption. Not checked; a new connector in this state fails the contract test ([#295688](https://github.com/elastic/kibana/issues/295688) backfills existing ones). |
+
+**Source setup** (`manifest.json`)
+
+| Setting | Definition |
+|---|---|
+| Follows the vendor (default) | The URL always serves the vendor's newest spec, such as a file on `main` or a "latest" URL. |
+| `"pinned": true` | The URL names a fixed version, commit or dated file, as the vendor publishes no URL for the newest one. Fetched like any other source. Needs a `note`. |
+| `"captured": true` | The vendor only serves the spec with credentials, so it was captured once and is never fetched; refresh it by capturing it again. Needs a `note`; can't be pinned or have `latest`. |
+| `latest` | A page and a pattern that find the vendor's highest version, to report one above the version in the URL. Works with following and pinned sources. |
+
+**Source status** (`sources` in the drift report)
+
+| Status or field | Definition |
+|---|---|
+| `unchanged` | The latest spec loaded, and the regenerated snapshot is the committed one. |
+| `changed` | The latest spec loaded, and the regenerated snapshot differs: `changes` lists each change as `breaking`, `deprecation` or `non-breaking`, or is missing when no `oasdiff` was available. |
+| `unreachable` | The latest spec couldn't be fetched or loaded; `error` says why. |
+| `captured` | A captured source, not fetched. |
+| `not-compared` | The latest spec loaded, but another source of the connector didn't, and the actions are only recorded against all of them at once. |
+| `newerVersion` | With `latest`: the vendor names a higher version than the URL's (`current`, `latest`). |
+| `newerVersionError` | With `latest`: the page didn't load or names no version, so whether a newer one exists is unknown. |
+| `pinned: true` | The source is pinned in the manifest, so `unchanged` can't show a vendor change. |
+
+**Verdict** (`verdict`)
+
+| Verdict | Definition |
+|---|---|
+| `healthy` | The actions pass against the committed snapshots and the latest specs. |
+| `vendor-drift` | They pass against the snapshots, but not against the latest specs. |
+| `kibana-regression` | They fail against the snapshots already, without any vendor change. |
+| `unknown` | A source was unreachable, so the actions weren't run against the latest specs. |
+
+**Outcome** (`outcome`)
+
+| Outcome | Definition |
+|---|---|
+| `none` | Nothing to refresh or report. |
+| `refresh` | Everything passes, and a source changed or the actions call other operations, with no change that needs review. The refresh PR updates the artifacts. |
+| `issue` | The verdict isn't `healthy`, an overlay action no longer applies, a response field an action reads changed, a source is unreachable or unclassified, or a change needs review. Not refreshed. |
+
+A newer version doesn't change the outcome: it gets an issue of its own, and a `refresh` connector is still refreshed. A new `info.version` alone changes nothing, since some vendors bump it on every deploy. A connector the check can't run on at all is reported with an `error` instead of these fields.
+
+**Surfacing action** (`actions` in the drift summary)
+
+| Action | Definition |
+|---|---|
+| `created` | It needs an issue and has none: one is opened. |
+| `reopened` | It needs an issue, and its latest one is closed: that one is reopened with the new findings, with a comment. |
+| `updated` | It needs an issue, and its open one has other findings or another title: the issue is updated, with a comment. |
+| `unchanged` | It needs an issue, and its open one has the same findings: no comment; the body is updated only when the last-checked date changed. |
+| `closed` | Its open issue is no longer needed, or the connector no longer has a manifest: the issue is closed, with a comment. |
+| `inconclusive` | Its open issue isn't needed on this run's findings, but a newer-version page couldn't be read: the issue stays open. |
+| `refresh`, `none` | It needs no issue and has no open one: its outcome. |
+| `failed` | The check couldn't run on it, or a GitHub write failed. `--surface` fails after handling every connector. |
+
+The summary's `refresh` list has every connector whose outcome is `refresh`, including those that also get an issue for a newer version.
 
 ### Running a connector in Kibana against its contract mock
 
