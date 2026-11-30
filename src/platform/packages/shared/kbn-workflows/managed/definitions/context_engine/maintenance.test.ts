@@ -281,6 +281,9 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     );
     expect(rendered).toContain('person_edited true was edited by a person: never absorb it');
     expect(rendered).toContain(
+      'when they still state all of it, give its content unchanged, so the lost memories are let go.'
+    );
+    expect(rendered).toContain(
       'An entity with lost_source_ids lost some of the memories it came from: sum up its FACTS ABOUT and remaining_memories only, not its own content.'
     );
   });
