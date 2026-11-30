@@ -50,6 +50,16 @@ export function useSyncRulesTableSavedState(): void {
       storageStateToSave.tags = state.filterOptions.tags;
     }
 
+    if (state.filterOptions.ruleTypes?.length) {
+      urlStateToSave.ruleTypes = state.filterOptions.ruleTypes;
+      storageStateToSave.ruleTypes = state.filterOptions.ruleTypes;
+    }
+
+    if (state.filterOptions.severities?.length) {
+      urlStateToSave.severities = state.filterOptions.severities;
+      storageStateToSave.severities = state.filterOptions.severities;
+    }
+
     if (state.filterOptions.enabled !== undefined) {
       urlStateToSave.enabled = state.filterOptions.enabled;
       storageStateToSave.enabled = state.filterOptions.enabled;

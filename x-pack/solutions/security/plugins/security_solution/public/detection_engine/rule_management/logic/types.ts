@@ -22,6 +22,7 @@ import type {
   RuleCreateProps,
   RuleResponse,
   RuleUpdateProps,
+  Severity,
 } from '../../../../common/api/detection_engine/model/rule_schema';
 import type {
   CoverageOverviewFilter,
@@ -114,6 +115,8 @@ export interface FilterOptions {
   ruleSource?: RuleCustomizationStatus[]; // undefined is to display all the rules
   gapFillStatuses?: GapFillStatus[];
   includeRuleTypes?: Type[];
+  ruleTypes?: Type[];
+  severities?: Severity[];
 }
 
 export interface FetchRulesResponse {

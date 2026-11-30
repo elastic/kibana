@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import {
+  PARAMS_IMMUTABLE_FIELD,
+  PARAMS_SEVERITY_FIELD,
+} from '../../../../detection_engine/rule_management/rule_fields';
 import type { GranularRulesFacetCategory } from './granular_rules_contract.gen';
 
 export const RULES_FACET_CATEGORY_TO_ATTRIBUTE: Record<GranularRulesFacetCategory, string> = {
@@ -15,4 +19,6 @@ export const RULES_FACET_CATEGORY_TO_ATTRIBUTE: Record<GranularRulesFacetCategor
   lastRunOutcome: 'alert.attributes.lastRun.outcome',
   isCustomized: 'alert.attributes.params.ruleSource.isCustomized',
   type: 'alert.attributes.params.type',
+  severity: PARAMS_SEVERITY_FIELD,
+  source: PARAMS_IMMUTABLE_FIELD,
 };

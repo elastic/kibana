@@ -6,7 +6,7 @@
  */
 
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
-import type { RuleExecutionStatus } from '../../api/detection_engine';
+import type { RuleExecutionStatus, Severity } from '../../api/detection_engine';
 import { RuleCustomizationStatus, RuleExecutionStatusEnum } from '../../api/detection_engine';
 import { fullyEscapeKQLStringParam, prepareKQLStringParam } from '../../utils/kql';
 import {
@@ -14,6 +14,7 @@ import {
   IS_CUSTOMIZED_FIELD,
   LAST_RUN_OUTCOME_FIELD,
   PARAMS_IMMUTABLE_FIELD,
+  PARAMS_SEVERITY_FIELD,
   PARAMS_TYPE_FIELD,
   RULE_NAME_FIELD,
   RULE_PARAMS_FIELDS,
@@ -38,6 +39,8 @@ interface RulesFilterOptions {
   customizationStatus: RuleCustomizationStatus;
   ruleIds: string[];
   includeRuleTypes?: Type[];
+  ruleTypes?: Type[];
+  severities?: Severity[];
 }
 
 /**
@@ -57,6 +60,8 @@ export function convertRulesFilterToKQL({
   ruleExecutionStatus,
   customizationStatus,
   includeRuleTypes = [],
+  ruleTypes = [],
+  severities = [],
 }: Partial<RulesFilterOptions>): string {
   const kql: string[] = [];
 
@@ -86,6 +91,14 @@ export function convertRulesFilterToKQL({
 
   if (includeRuleTypes.length) {
     kql.push(convertRuleTypesToKQL(includeRuleTypes));
+  }
+
+  if (ruleTypes.length) {
+    kql.push(convertRuleTypesToKQL(ruleTypes));
+  }
+
+  if (severities.length) {
+    kql.push(`${PARAMS_SEVERITY_FIELD}: (${severities.map(prepareKQLStringParam).join(' OR ')})`);
   }
 
   if (ruleExecutionStatus === RuleExecutionStatusEnum.succeeded) {

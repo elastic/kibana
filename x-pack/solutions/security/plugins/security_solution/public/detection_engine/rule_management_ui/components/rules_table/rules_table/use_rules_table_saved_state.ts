@@ -66,6 +66,8 @@ function validateState(
     searchTerm: filterFromUrl?.searchTerm ?? filterFromStorage?.searchTerm,
     source: filterFromUrl?.source ?? filterFromStorage?.source,
     tags: filterFromUrl?.tags ?? filterFromStorage?.tags,
+    ruleTypes: filterFromUrl?.ruleTypes ?? filterFromStorage?.ruleTypes,
+    severities: filterFromUrl?.severities ?? filterFromStorage?.severities,
     enabled: filterFromUrl?.enabled ?? filterFromStorage?.enabled,
     ruleExecutionStatus:
       filterFromUrl?.ruleExecutionStatus ?? filterFromStorage?.ruleExecutionStatus,

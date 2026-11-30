@@ -7,7 +7,7 @@
 
 import * as z from '@kbn/zod/v4';
 import { lazySchema } from '@kbn/zod/v4';
-import { RuleExecutionStatus } from '../../../../../../common/api/detection_engine';
+import { RuleExecutionStatus, Severity } from '../../../../../../common/api/detection_engine';
 import { PaginationOptions, SortingOptions } from '../../../../rule_management/logic';
 
 export enum RuleSource {
@@ -23,6 +23,21 @@ export const RulesTableSavedFilter = lazySchema(() =>
       tags: z.array(z.string()),
       enabled: z.boolean(),
       ruleExecutionStatus: RuleExecutionStatus,
+      ruleTypes: z
+        .array(
+          z.enum([
+            'query',
+            'saved_query',
+            'eql',
+            'esql',
+            'machine_learning',
+            'threshold',
+            'threat_match',
+            'new_terms',
+          ])
+        )
+        .catch([]),
+      severities: z.array(Severity).catch([]),
     })
     .partial()
 );
