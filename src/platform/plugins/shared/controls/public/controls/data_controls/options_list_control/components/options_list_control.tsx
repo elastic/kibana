@@ -103,7 +103,7 @@ export const OptionsListControl = ({
     PublishingSubject<boolean | undefined>,
     DSLOptionsListComponentApi['field$'] | PublishingSubject<undefined>,
     DSLOptionsListComponentApi['fieldFormatter'] | PublishingSubject<undefined>,
-    ESQLOptionsListComponentApi['tooltipLabel$'] | PublishingSubject<undefined>
+    ESQLOptionsListComponentApi['tooltipLabel$'] | PublishingSubject<undefined>,
   ] = useMemo(() => {
     const isDSLControl = isDSLOptionsListApi(componentApi);
     return [
@@ -255,7 +255,6 @@ export const OptionsListControl = ({
         className={'kbnGridLayout--hideDragHandle'}
         css={optionListControlStyles.filterGroup}
         data-control-id={componentApi.uuid}
-        data-shared-item={isPinned ? undefined : true}
       >
         <EuiInputPopover
           id={popoverId}

@@ -20,7 +20,7 @@ const createSpacesMock = (solution: string) =>
     spaces: {
       getActiveSpace: jest.fn().mockResolvedValue({ solution }),
     },
-  } as any);
+  }) as any;
 
 const createServerlessMock = (projectType: 'observability' | 'search' = 'observability') => {
   const setBreadcrumbs = jest.fn();
@@ -66,7 +66,7 @@ describe('Settings Page', () => {
       appContextValue,
     });
 
-    expect(coreStartMock.application.navigateToApp).toBeCalledWith('home');
+    expect(coreStartMock.application.navigateToApp).toHaveBeenCalledWith('home');
   });
 
   it('should render settings and knowledge base tabs', () => {

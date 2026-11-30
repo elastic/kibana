@@ -73,6 +73,7 @@ export const getKpiUserAuthenticationsAreaLensAttributes: GetLensAttributes = ({
           showSingleSeries: false,
         },
         preferredSeriesType: 'area',
+        areaFill: 'solid',
         tickLabelsVisibilitySettings: {
           x: true,
           yLeft: true,
@@ -202,4 +203,4 @@ export const getKpiUserAuthenticationsAreaLensAttributes: GetLensAttributes = ({
         name: `indexpattern-datasource-layer-${layoutEventOutcomeSuccess}`,
       },
     ],
-  } as LensAttributes);
+  }) as LensAttributes;

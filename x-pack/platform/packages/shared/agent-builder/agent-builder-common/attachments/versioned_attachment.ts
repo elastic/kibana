@@ -7,6 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import type { AttachmentType, AttachmentDataOf } from './attachment_types';
+import type { Attachment } from './attachments';
 
 /**
  * Represents a single version of an attachment's content.
@@ -30,7 +31,7 @@ export interface AttachmentVersion<DataType = unknown> {
  */
 export interface VersionedAttachment<
   Type extends string = string,
-  DataType = Type extends AttachmentType ? AttachmentDataOf<Type> : unknown
+  DataType = Type extends AttachmentType ? AttachmentDataOf<Type> : unknown,
 > {
   /** Unique identifier for the attachment */
   id: string;
@@ -70,7 +71,7 @@ export interface VersionedAttachment<
  */
 export type VersionedAttachmentWithOrigin<
   Type extends string = string,
-  DataType = Type extends AttachmentType ? AttachmentDataOf<Type> : unknown
+  DataType = Type extends AttachmentType ? AttachmentDataOf<Type> : unknown,
 > = VersionedAttachment<Type, DataType> & { origin: string };
 
 /**
@@ -78,11 +79,22 @@ export type VersionedAttachmentWithOrigin<
  */
 export function isVersionedAttachmentWithOrigin<
   Type extends string = string,
-  DataType = Type extends AttachmentType ? AttachmentDataOf<Type> : unknown
+  DataType = Type extends AttachmentType ? AttachmentDataOf<Type> : unknown,
 >(
   attachment: VersionedAttachment<Type, DataType>
 ): attachment is VersionedAttachmentWithOrigin<Type, DataType> {
   return attachment.origin !== undefined;
+}
+
+/**
+ * Returns true when `attachment.type` matches `type`. Narrows `attachment`'s data
+ * to the {@link AttachmentDataOf} type registered for that {@link AttachmentType}.
+ */
+export function isVersionedAttachmentOfType<Type extends AttachmentType>(
+  attachment: VersionedAttachment,
+  type: Type
+): attachment is VersionedAttachment<Type> {
+  return attachment.type === type;
 }
 
 /**
@@ -139,7 +151,7 @@ export interface AttachmentDiff {
  */
 export interface AttachmentInput<
   Type extends string = string,
-  DataType = Type extends AttachmentType ? AttachmentDataOf<Type> : unknown
+  DataType = Type extends AttachmentType ? AttachmentDataOf<Type> : unknown,
 > {
   /** Optional ID (will be generated if not provided) */
   id?: string;
@@ -271,6 +283,22 @@ export const getVersion = <T = unknown>(
 };
 
 /**
+ * The attachment as it was at one of its versions, the shape attachment types receive.
+ */
+export const toAttachment = <Type extends string, DataType>(
+  { id, type, description, hidden, origin, versions }: VersionedAttachment<Type, DataType>,
+  { version, data, created_at: createdAt }: AttachmentVersion<DataType>
+): Attachment<Type, DataType> => ({
+  id,
+  type,
+  data,
+  description,
+  hidden,
+  origin,
+  versionData: { version, versionCount: versions.length, createdAt },
+});
+
+/**
  * Creates a unique identifier for a specific attachment version.
  */
 export const createVersionId = (attachmentId: string, version: number): string => {
@@ -296,9 +324,7 @@ export const parseVersionId = (
 /**
  * Checks if an attachment's current version is active (not deleted).
  */
-export const isAttachmentActive = <T = unknown>(
-  attachment: VersionedAttachment<string, T>
-): boolean => {
+export const isAttachmentActive = (attachment: Pick<VersionedAttachment, 'active'>): boolean => {
   return attachment.active !== false;
 };
 
@@ -343,6 +369,8 @@ export const estimateTokens = (data: unknown): number => {
 export interface UpdateOriginResponse {
   success: boolean;
   attachment: VersionedAttachment;
+  /** Set when the origin was saved but a follow-up action for the attachment type failed. */
+  warnings?: string[];
 }
 
 /**

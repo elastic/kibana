@@ -28,6 +28,7 @@ import type {
   ServiceNowPublicConfigurationBaseType,
   ServiceNowSecretConfigurationType,
   ExecutorSubActionGetChoicesParams,
+  ExecutorSubActionGetIncidentParams,
   ExecutorSubActionCloseIncidentParams,
   ExecutorSubActionCommonFieldsParams,
   ServiceNowPublicConfigurationType,
@@ -57,12 +58,12 @@ export { serviceNowITSMTable };
 
 export type ServiceNowConnectorType<
   C extends Record<string, unknown> = ServiceNowPublicConfigurationBaseType,
-  T extends Record<string, unknown> = ExecutorParams
+  T extends Record<string, unknown> = ExecutorParams,
 > = ConnectorType<C, ServiceNowSecretConfigurationType, T, PushToServiceResponse | {}>;
 
 export type ServiceNowConnectorTypeExecutorOptions<
   C extends Record<string, unknown> = ServiceNowPublicConfigurationBaseType,
-  T extends Record<string, unknown> = ExecutorParams
+  T extends Record<string, unknown> = ExecutorParams,
 > = ConnectorTypeExecutorOptions<C, ServiceNowSecretConfigurationType, T>;
 
 // connector type definition
@@ -196,6 +197,15 @@ async function executor(
     data = await api.closeIncident({
       externalService,
       params: closeIncidentParams,
+      logger,
+    });
+  }
+
+  if (subAction === 'getIncident') {
+    const getIncidentParams = subActionParams as ExecutorSubActionGetIncidentParams;
+    data = await api.getIncident({
+      externalService,
+      params: getIncidentParams,
       logger,
     });
   }

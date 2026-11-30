@@ -50,12 +50,15 @@ export type {
   RelayClientContract,
   RelayInstallRequest,
   RelayInstallResponse,
+  RelayTriggerInput,
+  RelayTriggerResponse,
 } from './lib/relay';
 
 export {
   asSavedObjectExecutionSource,
   asHttpRequestExecutionSource,
   asNotificationExecutionSource,
+  asAgentBuilderExecutionSource,
   isNotificationExecutionSource,
   getBasicAuthHeader,
   NOTIFICATIONS_REQUESTER_ID,
@@ -80,6 +83,7 @@ export const config: PluginConfigDescriptor<ActionsConfig> = {
     webhook: { ssl: { pfx: { enabled: true } } },
     auth: { ears: { enabled: true, enableExperimental: true } },
     inboundEvents: { enabled: true },
+    catalog: { enabled: true },
   },
 };
 

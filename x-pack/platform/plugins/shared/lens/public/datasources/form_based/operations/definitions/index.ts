@@ -18,6 +18,7 @@ import type { EuiThemeComputed } from '@elastic/eui';
 import type {
   BaseIndexPatternColumn,
   ColumnBuildHints,
+  ESQLExpressionWithParams,
   DateRange,
   FormBasedLayer,
   GenericIndexPatternColumn,
@@ -72,16 +73,6 @@ import { rangeOperation } from './ranges';
 import type { FormBasedDimensionEditorProps, OperationSupportMatrix } from '../../dimension_panel';
 import type { OriginalColumn } from '../../to_expression';
 import type { ReferenceEditorProps } from '../../dimension_panel/reference_editor';
-
-/**
- * Represents an ES|QL expression with parameterized values.
- * Use ??paramName for field/column identifiers (esql-composer will escape properly)
- * Use ?paramName for literal values (strings, numbers)
- */
-export interface ESQLExpressionWithParams {
-  template: string;
-  params?: Record<string, string | number>;
-}
 
 // List of all operation definitions registered to this data source.
 // If you want to implement a new operation, add the definition to this array and
@@ -153,7 +144,7 @@ export { staticValueOperation } from './static_value';
  */
 export interface ParamEditorProps<
   C,
-  U = FormBasedLayer | ((prevLayer: FormBasedLayer) => FormBasedLayer)
+  U = FormBasedLayer | ((prevLayer: FormBasedLayer) => FormBasedLayer),
 > {
   currentColumn: C;
   layer: FormBasedLayer;
@@ -218,7 +209,7 @@ export interface AdvancedOption {
 interface BaseOperationDefinitionProps<
   C extends BaseIndexPatternColumn,
   AR extends boolean,
-  P = {}
+  P = {},
 > {
   type: C['operationType'];
   /**
@@ -708,7 +699,7 @@ export type OperationDefinition<
   C extends BaseIndexPatternColumn,
   Input extends keyof OperationDefinitionMap<C>,
   P = {},
-  AR extends boolean = false
+  AR extends boolean = false,
 > = BaseOperationDefinitionProps<C, AR> & OperationDefinitionMap<C, P>[Input];
 
 /**
@@ -722,7 +713,7 @@ export type OperationType = string;
  * column types.
  */
 export type GenericOperationDefinition<
-  ColumnType extends BaseIndexPatternColumn = BaseIndexPatternColumn
+  ColumnType extends BaseIndexPatternColumn = BaseIndexPatternColumn,
 > =
   | OperationDefinition<ColumnType, 'field'>
   | OperationDefinition<ColumnType, 'none'>

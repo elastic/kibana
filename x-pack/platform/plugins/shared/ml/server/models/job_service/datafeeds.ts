@@ -37,10 +37,13 @@ export type DatafeedsService = ReturnType<typeof datafeedsProvider>;
 export function datafeedsProvider(client: IScopedClusterClient, mlClient: MlClient) {
   async function forceStartDatafeeds(datafeedIds: string[], start?: number, end?: number) {
     const jobIds = await getJobIdsByDatafeedId();
-    const doStartsCalled = datafeedIds.reduce((acc, cur) => {
-      acc[cur] = false;
-      return acc;
-    }, {} as { [id: string]: boolean });
+    const doStartsCalled = datafeedIds.reduce(
+      (acc, cur) => {
+        acc[cur] = false;
+        return acc;
+      },
+      {} as { [id: string]: boolean }
+    );
 
     const results: Results = Object.create(null);
 
@@ -148,19 +151,25 @@ export function datafeedsProvider(client: IScopedClusterClient, mlClient: MlClie
   async function getDatafeedIdsByJobId() {
     const { datafeeds } = await mlClient.getDatafeeds();
 
-    return datafeeds.reduce((acc, cur) => {
-      acc[cur.job_id] = cur.datafeed_id;
-      return acc;
-    }, {} as { [id: string]: string });
+    return datafeeds.reduce(
+      (acc, cur) => {
+        acc[cur.job_id] = cur.datafeed_id;
+        return acc;
+      },
+      {} as { [id: string]: string }
+    );
   }
 
   async function getJobIdsByDatafeedId() {
     const { datafeeds } = await mlClient.getDatafeeds();
 
-    return datafeeds.reduce((acc, cur) => {
-      acc[cur.datafeed_id] = cur.job_id;
-      return acc;
-    }, {} as { [id: string]: string });
+    return datafeeds.reduce(
+      (acc, cur) => {
+        acc[cur.datafeed_id] = cur.job_id;
+        return acc;
+      },
+      {} as { [id: string]: string }
+    );
   }
 
   async function getDatafeedByJobId(
@@ -248,7 +257,7 @@ export function datafeedsProvider(client: IScopedClusterClient, mlClient: MlClie
     restartRunningJobs: boolean = true
   ) {
     const [{ datafeeds }, { datafeeds: datafeedStats }] = await Promise.all([
-      mlClient.getDatafeeds(),
+      mlClient.getDatafeeds() as Promise<{ datafeeds: Datafeed[] }>,
       mlClient.getDatafeedStats(),
     ]);
     const datafeedIdsToUpdate = new Set<string>();
@@ -291,8 +300,10 @@ export function datafeedsProvider(client: IScopedClusterClient, mlClient: MlClie
 
     if (autoDetectDatafeeds === true) {
       for (const df of datafeeds) {
-        // @ts-expect-error @elastic-elasticsearch datafeed_config type incorrect, missing project_routing
-        if (df.project_routing === undefined || df.project_routing === '') {
+        if (
+          (df.project_routing === undefined || df.project_routing === '') &&
+          df.authorization?.cloud_api_key?.id === undefined
+        ) {
           datafeedIdsToUpdate.add(df.datafeed_id);
         }
       }

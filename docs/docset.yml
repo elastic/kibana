@@ -15,6 +15,17 @@ toc:
   - toc: reference
   - toc: release-notes
   - toc: extend
+# Pull request previews of the API Explorer. docs-build.yml copies the specs to api-preview/ (gitignored).
+# A local spec replaces only the unreleased version, so a PR shows under /api/kibana/next/.
+api:
+  kibana:
+    - spec: api-preview/kibana.yaml
+      product: kibana
+      repository: elastic/kibana
+  kibana-serverless:
+    - spec: api-preview/kibana-serverless.yaml
+      product: kibana
+      repository: elastic/kibana
 subs:
   ecloud:   "Elastic Cloud"
   ech:   "Elastic Cloud Hosted"
@@ -37,6 +48,7 @@ subs:
   package-manager:   "Elastic Package Manager"
   stack:   "Elastic Stack"
   elastic-sec:   "Elastic Security"
+  elastic-endpoint:   "Elastic Endpoint"
   es:   "Elasticsearch"
   esql:   "ES|QL"
   infer: "inference"

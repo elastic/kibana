@@ -34,6 +34,7 @@ import type {
   EuiDataGridRefProps,
   EuiDataGridSorting,
   EuiDataGridToolBarVisibilityOptions,
+  EuiContextMenuPanelItemDescriptor,
 } from '@elastic/eui';
 import type {
   MappingRuntimeFields,
@@ -106,18 +107,20 @@ export interface SystemCellComponentMap {
 
 export type SystemCellId = keyof SystemCellComponentMap;
 
-type UseCasesAddToNewCaseFlyout = (props?: Record<string, unknown> & { onSuccess: () => void }) => {
-  open: (props: { attachments?: any[]; getAttachments?: (owner: string) => any[] }) => void;
-  close: () => void;
-};
+interface CaseInfo {
+  id: string;
+  owner: string;
+}
 
 type UseCasesAddToExistingCaseModal = (
-  props?: Record<string, unknown> & { onSuccess: () => void }
+  props?: Record<string, unknown> & {
+    onSuccess: (theCase: CaseInfo, isNewCase: boolean) => void;
+  }
 ) => {
   open: ({
     getAttachments,
   }: {
-    getAttachments: ({ theCase }: { theCase?: { id: string; owner: string } }) => any[];
+    getAttachments: ({ theCase }: { theCase?: CaseInfo }) => any[];
   }) => void;
   close: () => void;
 };
@@ -145,13 +148,11 @@ export interface CasesService {
     getCasesContext: () => FC<any>;
   };
   hooks: {
-    useCasesAddToNewCaseFlyout: UseCasesAddToNewCaseFlyout;
     useCasesAddToExistingCaseModal: UseCasesAddToExistingCaseModal;
   };
   helpers: {
     groupAlertsByRule: (items: any[], owner: string) => any[];
     canUseCases: (owners: CasesOwner[]) => any;
-    getRuleIdFromEvent: (event: { data: any[]; ecs: Ecs }) => { id: string; name: string };
   };
 }
 
@@ -181,8 +182,8 @@ interface AlertsTableEmptyState {
 type MergeProps<T, AP> = T extends (args: infer Props) => unknown
   ? (args: Props & AP) => ReactNode
   : T extends ComponentClass<infer Props>
-  ? ComponentClass<Props & AP>
-  : never;
+    ? ComponentClass<Props & AP>
+    : never;
 
 export interface AlertsTableOnLoadedProps {
   alerts: Alert[];
@@ -196,8 +197,9 @@ export interface AlertsTableSortCombinations {
   };
 }
 
-export interface AlertsTableProps<AC extends AdditionalContext = AdditionalContext>
-  extends PublicAlertsDataGridProps {
+export interface AlertsTableProps<
+  AC extends AdditionalContext = AdditionalContext,
+> extends PublicAlertsDataGridProps {
   /**
    * A unique identifier used to persist the table state in localStorage
    */
@@ -545,6 +547,8 @@ export type RenderContext<AC extends AdditionalContext> = {
   showAlertStatusWithFlapping?: boolean;
 
   bulkActionsStore: [BulkActionsState, Dispatch<BulkActionsReducerAction>];
+
+  allowLinks?: boolean;
 } & SetRequired<
   Pick<
     AlertsTableProps<AC>,
@@ -590,19 +594,18 @@ export interface CellActionsOptions {
   disabledCellActions?: string[];
 }
 
-export interface PublicAlertsDataGridProps
-  extends Omit<
-    EuiDataGridProps,
-    | 'renderCellPopover'
-    | 'renderCellValue'
-    | 'aria-labelledby'
-    | 'columnVisibility'
-    | 'rowCount'
-    | 'sorting'
-    | 'cellContext'
-    | 'pagination'
-    | 'columns'
-  > {
+export interface PublicAlertsDataGridProps extends Omit<
+  EuiDataGridProps,
+  | 'renderCellPopover'
+  | 'renderCellValue'
+  | 'aria-labelledby'
+  | 'columnVisibility'
+  | 'rowCount'
+  | 'sorting'
+  | 'cellContext'
+  | 'pagination'
+  | 'columns'
+> {
   ruleTypeIds: string[];
   minScore?: number;
   trackScores?: boolean;
@@ -643,11 +646,14 @@ export interface PublicAlertsDataGridProps
    * Options to customize the actions menu for each cell
    */
   cellActionsOptions?: CellActionsOptions;
+  /**
+   * When `false`, the page size selector is hidden. Defaults to `true`.
+   */
+  isInteractive?: boolean;
 }
 
 export interface AlertsDataGridProps<AC extends AdditionalContext = AdditionalContext>
-  extends PublicAlertsDataGridProps,
-    Pick<EuiDataGridProps, 'columnVisibility'> {
+  extends PublicAlertsDataGridProps, Pick<EuiDataGridProps, 'columnVisibility'> {
   renderContext: RenderContext<AC>;
   bulkAddToChatConfig?: BulkAddToChatConfig;
   additionalToolbarControls?: ReactNode;
@@ -715,12 +721,34 @@ export type AlertActionsProps<AC extends AdditionalContext = AdditionalContext> 
       canModifyAlerts?: boolean;
     };
 
+export type BulkActionGroupId =
+  | 'status'
+  | 'assignees'
+  | 'cases'
+  | 'caseRemoval'
+  | 'tags'
+  | 'timeline'
+  | 'custom'
+  | 'workflow'
+  | 'chat';
+
 export interface BulkActionsConfig {
   label: string;
   key: string;
+  icon?: EuiContextMenuPanelItemDescriptor['icon'];
+  groupId?: BulkActionGroupId;
   'data-test-subj'?: string;
+  /**
+   * Disables the item when a "select all" includes alerts that aren't loaded,
+   * because `onClick` only receives loaded alerts.
+   */
   disableOnQuery: boolean;
   disabledLabel?: string;
+  /**
+   * Caps how many alerts the action accepts. When more are selected, counting every matching
+   * alert under a "select all", the item is disabled and `reason` is shown as its tooltip.
+   */
+  selectionLimit?: { max: number; reason: string };
   onClick?: (
     selectedIds: TimelineItem[],
     isAllSelected: boolean,

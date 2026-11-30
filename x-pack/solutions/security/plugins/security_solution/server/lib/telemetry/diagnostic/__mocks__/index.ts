@@ -26,17 +26,17 @@ export const createMockLogger = (): jest.Mocked<Logger> =>
     warn: jest.fn(),
     error: jest.fn(),
     get: jest.fn().mockReturnThis(),
-  } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
+  }) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const createMockTaskManager = (): jest.Mocked<TaskManagerStartContract> =>
   ({
     ensureScheduled: jest.fn(),
-  } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
+  }) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const createMockAnalytics = (): jest.Mocked<AnalyticsServiceStart> =>
   ({
     reportEvent: jest.fn(),
-  } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
+  }) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const createMockTelemetryConfigProvider = (
   isOptedIn = true
@@ -46,13 +46,13 @@ export const createMockTelemetryConfigProvider = (
     start: jest.fn(),
     stop: jest.fn(),
     getObservable: jest.fn(),
-  } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
+  }) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const createMockQueryExecutor = (): jest.Mocked<CircuitBreakingQueryExecutorImpl> =>
   ({
     search: jest.fn(),
     searchApi: jest.fn(),
-  } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
+  }) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const createMockDocument = (overrides = {}) => ({
   '@timestamp': '2023-01-01T00:00:00Z',
@@ -181,6 +181,9 @@ export const createMockArtifactData = (
     scheduleCron: string;
     filterlist: string;
     enabled: boolean;
+    expiresAt: string;
+    stackVersions: string;
+    version: number;
   }> = {}
 ) => {
   const defaults = {
@@ -192,9 +195,17 @@ export const createMockArtifactData = (
     scheduleCron: '5m',
     filterlist: 'user.name: keep',
     enabled: true,
+    expiresAt: undefined as string | undefined,
+    stackVersions: undefined as string | undefined,
+    version: undefined as number | undefined,
   };
 
   const config = { ...defaults, ...overrides };
+
+  const versionLine = config.version !== undefined ? `\nversion: ${config.version}` : '';
+  const expiresAtLine = config.expiresAt !== undefined ? `\nexpiresAt: '${config.expiresAt}'` : '';
+  const stackVersionsLine =
+    config.stackVersions !== undefined ? `\nstackVersions: '${config.stackVersions}'` : '';
 
   return `---
 id: ${config.id}
@@ -205,7 +216,7 @@ query: '${config.query}'
 scheduleCron: ${config.scheduleCron}
 filterlist:
   ${config.filterlist}
-enabled: ${config.enabled}`;
+enabled: ${config.enabled}${versionLine}${expiresAtLine}${stackVersionsLine}`;
 };
 
 // Helper functions for common test patterns

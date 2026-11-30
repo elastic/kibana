@@ -50,6 +50,45 @@ describe('KibanaEvalsClient', () => {
     (getCurrentTraceId as jest.Mock).mockReturnValue('default-trace-id');
   });
 
+  it('runs trusted upstream examples and retains dataset and example IDs', async () => {
+    const upsertDataset = jest.fn().mockResolvedValue('stored-dataset-id');
+    const onEvaluationComplete = jest.fn();
+    const dataset = {
+      id: 'stored-dataset-id',
+      name: 'curated-dataset',
+      description: 'Managed in the evaluations UI',
+      examples: [{ id: 'stored-example-id', input: { question: 'Investigate' } }],
+    };
+    const client = createClient({
+      upsertDataset,
+      onEvaluationComplete,
+      getDatasetByName: jest.fn().mockResolvedValue(dataset),
+    });
+    const [result] = await client.runExperiment(
+      {
+        datasets: [{ name: dataset.name, description: '', examples: [] }],
+        trustUpstreamDataset: true,
+        task: async () => ({ answer: 'Done' }),
+      },
+      [
+        {
+          name: 'placeholder',
+          kind: 'CODE',
+          direction: 'neutral',
+          evaluate: async () => ({ score: 1 }),
+        },
+      ]
+    );
+
+    expect(upsertDataset).toHaveBeenCalledWith(
+      expect.objectContaining({ name: dataset.name, examples: dataset.examples })
+    );
+    expect(result.datasetId).toBe('stored-dataset-id');
+    expect(onEvaluationComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ datasetId: 'stored-dataset-id', exampleId: 'stored-example-id' })
+    );
+  });
+
   it('computes a stable datasetId for datasets with the same name', async () => {
     const client = createClient();
 
@@ -129,11 +168,13 @@ describe('KibanaEvalsClient', () => {
       {
         name: 'AlwaysOne',
         kind: 'CODE',
+        direction: 'maximize',
         evaluate: async () => ({ score: 1 }),
       },
       {
         name: 'HasValue',
         kind: 'CODE',
+        direction: 'maximize',
         evaluate: async ({ output }) => ({ score: typeof output?.value === 'number' ? 1 : 0 }),
       },
     ];
@@ -185,6 +226,109 @@ describe('KibanaEvalsClient', () => {
     expect(all[0].id).toBe(exp.id);
   });
 
+  it('runs only the selected examples, under their index in the stored dataset', async () => {
+    const upsertDataset = jest.fn().mockResolvedValue('stored-dataset-id');
+    const onEvaluationComplete = jest.fn();
+    const client = createClient({ upsertDataset, onEvaluationComplete });
+    const dataset: EvaluationDataset = {
+      name: 'ds',
+      description: 'desc',
+      examples: [0, 1, 2, 3].map((q) => ({ id: `example-${q}`, input: { q } })),
+    };
+    const task = jest.fn(async (_example: EvaluationDataset['examples'][number]) => ({ ok: true }));
+
+    const [exp] = await client.runExperiment(
+      {
+        datasets: [dataset],
+        task,
+        selectExample: (_example, index) => index % 2 === 1,
+      },
+      [
+        {
+          name: 'AlwaysOne',
+          kind: 'CODE',
+          direction: 'maximize',
+          evaluate: async () => ({ score: 1 }),
+        },
+      ]
+    );
+
+    expect(upsertDataset).toHaveBeenCalledWith(
+      expect.objectContaining({ examples: dataset.examples })
+    );
+    expect(task.mock.calls.map(([example]) => example.input)).toEqual([{ q: 1 }, { q: 3 }]);
+    expect(Object.values(exp.runs).map(({ exampleIndex }) => exampleIndex)).toEqual([1, 3]);
+    expect(onEvaluationComplete.mock.calls.map(([event]) => event.exampleId)).toEqual([
+      'example-1',
+      'example-3',
+    ]);
+  });
+
+  it('starts no task when the selector throws', async () => {
+    const task = jest.fn(async () => ({ ok: true }));
+    const dataset: EvaluationDataset = {
+      name: 'ds',
+      description: 'desc',
+      examples: [0, 1, 2].map((q) => ({ input: { q } })),
+    };
+
+    await expect(
+      createClient().runExperiment(
+        {
+          datasets: [dataset],
+          task,
+          selectExample: (_example, index) => {
+            if (index === 2) throw new Error('bad selector');
+            return true;
+          },
+        },
+        []
+      )
+    ).rejects.toThrow('bad selector');
+    expect(task).not.toHaveBeenCalled();
+  });
+
+  it('gives slices of one execution their own experiments over the same stored examples', async () => {
+    const upsertDataset = jest.fn().mockResolvedValue('stored-dataset-id');
+    const onEvaluationComplete = jest.fn();
+    const client = createClient({ upsertDataset, onEvaluationComplete });
+    const dataset: EvaluationDataset = {
+      name: 'ds',
+      description: 'desc',
+      examples: [0, 1, 2, 3].map((q) => ({ id: `example-${q}`, input: { q } })),
+    };
+    const evaluators: Array<Evaluator<EvaluationDataset['examples'][number], { ok: boolean }>> = [
+      {
+        name: 'AlwaysOne',
+        kind: 'CODE',
+        direction: 'maximize',
+        evaluate: async () => ({ score: 1 }),
+      },
+    ];
+    const runSlice = (slice: number) =>
+      client.runExperiment(
+        {
+          name: `experiment (slice ${slice}/2)`,
+          datasets: [dataset],
+          task: async () => ({ ok: true }),
+          selectExample: (_example, index) => Math.floor(index / 2) === slice - 1,
+        },
+        evaluators
+      );
+
+    const [[first], [second]] = [await runSlice(1), await runSlice(2)];
+
+    expect(first.id).not.toBe(second.id);
+    expect(first.datasetId).toBe('stored-dataset-id');
+    expect(second.datasetId).toBe('stored-dataset-id');
+    expect(onEvaluationComplete.mock.calls.map(([{ exampleId }]) => exampleId).sort()).toEqual([
+      'example-0',
+      'example-1',
+      'example-2',
+      'example-3',
+    ]);
+  });
+
   it('captures and stores trace IDs for tasks and evaluators', async () => {
     const client = createClient();
     const dataset: EvaluationDataset = {
@@ -197,6 +341,7 @@ describe('KibanaEvalsClient', () => {
       {
         name: 'HasValue',
         kind: 'CODE',
+        direction: 'maximize',
         evaluate: async ({ output }) => ({ score: typeof output?.value === 'number' ? 1 : 0 }),
       },
     ];
@@ -232,6 +377,7 @@ describe('KibanaEvalsClient', () => {
       {
         name: 'HasValue',
         kind: 'CODE',
+        direction: 'maximize',
         evaluate: async ({ output }) => ({ score: typeof output?.value === 'number' ? 1 : 0 }),
       },
     ];
@@ -244,6 +390,36 @@ describe('KibanaEvalsClient', () => {
     expect(firstRun.traceId).toBeNull();
     expect(exp.evaluationRuns[0].traceId).toBeNull();
     expect(exp.evaluationRuns.length).toBeGreaterThan(0);
+  });
+
+  it('copies evaluator.direction onto each EvaluationRun', async () => {
+    const client = createClient();
+    const dataset: EvaluationDataset = {
+      name: 'ds',
+      description: 'desc',
+      examples: [{ input: { q: 1 }, output: { expected: 1 } }],
+    };
+    const task = async () => ({ value: 1 });
+    const evaluators: Array<Evaluator<EvaluationDataset['examples'][number], { value: number }>> = [
+      {
+        name: 'Latency',
+        kind: 'CODE',
+        direction: 'minimize',
+        evaluate: async () => ({ score: 100 }),
+      },
+      {
+        name: 'Quality',
+        kind: 'CODE',
+        direction: 'maximize',
+        evaluate: async () => ({ score: 1 }),
+      },
+    ];
+
+    const [exp] = await client.runExperiment({ datasets: [dataset], task }, evaluators);
+    const byName = Object.fromEntries(exp.evaluationRuns.map((run) => [run.name, run]));
+
+    expect(byName.Latency.direction).toBe('minimize');
+    expect(byName.Quality.direction).toBe('maximize');
   });
 
   it('prefers a task-provided traceId over the client task-span id for the stored run and evaluator output', async () => {
@@ -262,6 +438,7 @@ describe('KibanaEvalsClient', () => {
       {
         name: 'CapturesTraceId',
         kind: 'CODE',
+        direction: 'maximize',
         evaluate: async ({ output }) => {
           seenOutputTraceId = output?.traceId;
           return { score: 1 };
@@ -295,6 +472,7 @@ describe('KibanaEvalsClient', () => {
       {
         name: 'CapturesTraceId',
         kind: 'CODE',
+        direction: 'maximize',
         evaluate: async ({ output }) => {
           seenOutputTraceId = output?.traceId;
           return { score: 1 };
@@ -325,6 +503,7 @@ describe('KibanaEvalsClient', () => {
       {
         name: 'CapturesTraceId',
         kind: 'CODE',
+        direction: 'maximize',
         evaluate: async ({ output }) => {
           seenOutputTraceId = output?.traceId;
           return { score: 1 };
@@ -385,6 +564,71 @@ describe('KibanaEvalsClient', () => {
     expect(maxInFlight).toBe(2);
   });
 
+  describe('concurrency precedence', () => {
+    const measureMaxInFlight = async (
+      client: KibanaEvalsClient,
+      specConcurrency?: number
+    ): Promise<number> => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const dataset: EvaluationDataset = {
+        name: 'ds',
+        description: 'desc',
+        examples: Array.from({ length: 10 }, (_, i) => ({ input: { i } })),
+      };
+      const task = async () => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        inFlight--;
+        return { ok: true };
+      };
+
+      await client.runExperiment({ datasets: [dataset], task, concurrency: specConcurrency }, []);
+      return maxInFlight;
+    };
+
+    it('defaults to 5 when neither the spec nor the run sets it', async () => {
+      expect(await measureMaxInFlight(createClient())).toBe(5);
+    });
+
+    it('uses the run concurrency when the spec does not set one', async () => {
+      const client = createClient({ concurrency: 3, requestedConcurrency: 3 });
+      expect(await measureMaxInFlight(client)).toBe(3);
+      expect(mockLog.warning).not.toHaveBeenCalled();
+    });
+
+    it('lets the spec concurrency win and warns that the run value does not apply', async () => {
+      const client = createClient({ concurrency: 8, requestedConcurrency: 8 });
+      expect(await measureMaxInFlight(client, 2)).toBe(2);
+      expect(mockLog.warning).toHaveBeenCalledTimes(1);
+      expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('(8) does not apply'));
+    });
+
+    it('does not warn when the run did not request a concurrency', async () => {
+      const client = createClient({ concurrency: 5 });
+      expect(await measureMaxInFlight(client, 1)).toBe(1);
+      expect(mockLog.warning).not.toHaveBeenCalled();
+    });
+
+    it('does not warn when the spec concurrency matches the run value', async () => {
+      const client = createClient({ concurrency: 4, requestedConcurrency: 4 });
+      expect(await measureMaxInFlight(client, 4)).toBe(4);
+      expect(mockLog.warning).not.toHaveBeenCalled();
+    });
+
+    it('quotes the requested value even when the fixture was overridden', async () => {
+      const client = createClient({ concurrency: 2, requestedConcurrency: 8 });
+      expect(await measureMaxInFlight(client, 1)).toBe(1);
+      expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('(8) does not apply'));
+    });
+
+    it('logs the resolved concurrency in the experiment start line', async () => {
+      await measureMaxInFlight(createClient({ concurrency: 7, requestedConcurrency: 7 }));
+      expect(mockLog.info).toHaveBeenCalledWith(expect.stringContaining('7 concurrent runs'));
+    });
+  });
+
   it('upserts dataset and resolves upstream dataset when trustUpstreamDataset=true', async () => {
     const getDatasetByName = jest.fn().mockResolvedValue({
       id: 'upstream-dataset-id',
@@ -399,6 +643,7 @@ describe('KibanaEvalsClient', () => {
     const evaluator: Evaluator<EvaluationDataset['examples'][number], { ok: boolean }> = {
       name: 'AlwaysOne',
       kind: 'CODE',
+      direction: 'maximize',
       evaluate: async () => ({ score: 1 }),
     };
 
@@ -444,7 +689,14 @@ describe('KibanaEvalsClient', () => {
         datasets: [{ name: 'ds', description: 'desc', examples: [{ input: { q: 1 } }] }],
         task: async () => ({ ok: true }),
       },
-      [{ name: 'AlwaysOne', kind: 'CODE', evaluate: async () => ({ score: 1 }) }]
+      [
+        {
+          name: 'AlwaysOne',
+          kind: 'CODE',
+          direction: 'maximize',
+          evaluate: async () => ({ score: 1 }),
+        },
+      ]
     );
 
     expect(exp.datasetId).toBe('server-assigned-id');
@@ -511,11 +763,13 @@ describe('KibanaEvalsClient', () => {
       {
         name: 'AlwaysOne',
         kind: 'CODE',
+        direction: 'maximize',
         evaluate: async () => ({ score: 1 }),
       },
       {
         name: 'HasValue',
         kind: 'CODE',
+        direction: 'maximize',
         evaluate: async ({ output }) => ({ score: typeof output?.value === 'number' ? 1 : 0 }),
       },
     ];
@@ -581,6 +835,7 @@ describe('KibanaEvalsClient', () => {
           {
             name: 'Judge',
             kind: 'LLM',
+            direction: 'maximize',
             evaluate: async () => ({ score: 1 }),
             getModel: () => judgeModel,
           },
@@ -615,6 +870,7 @@ describe('KibanaEvalsClient', () => {
           {
             name: 'LateJudge',
             kind: 'LLM',
+            direction: 'maximize',
             evaluate: async () => {
               lateModel = { id: 'resolved-late' };
               return { score: 1 };
@@ -643,6 +899,7 @@ describe('KibanaEvalsClient', () => {
           {
             name: 'VersionedJudge',
             kind: 'LLM',
+            direction: 'maximize',
             evaluate: async () => {
               resolvedVersion = '1.2.0';
               return { score: 1 };

@@ -8,6 +8,7 @@
 export * from './models';
 export * from './rest_spec';
 
+import type { CloudProvider } from './models/cloud_connector';
 import type {
   PreconfiguredAgentPolicy,
   PreconfiguredPackage,
@@ -37,6 +38,7 @@ export interface FleetConfigType {
     isDefault?: boolean;
     api?: {
       url?: string;
+      rumUrl?: string;
       tls?: {
         certificate?: string;
         key?: string;
@@ -55,7 +57,6 @@ export interface FleetConfigType {
     };
   };
   iacProvisioner?: {
-    enabled: boolean;
     api?: {
       url?: string;
       tls?: {
@@ -99,6 +100,7 @@ export interface FleetConfigType {
     bundledPackageLocation?: string;
     testSecretsIndex?: string;
     disableBundledPackagesCache?: boolean;
+    provisioningCallbackVerifierUrls?: Partial<Record<CloudProvider, string>>;
   };
   internal?: {
     useMeteringApi?: boolean;
@@ -107,6 +109,7 @@ export interface FleetConfigType {
     onlyAllowAgentUpgradeToKnownVersions: boolean;
     activeAgentsSoftLimit?: number;
     retrySetupOnBoot: boolean;
+    skipUploadPackageValidation?: boolean;
     registry: {
       kibanaVersionCheckEnabled: boolean;
       capabilities: string[];
@@ -145,6 +148,7 @@ export interface FleetConfigType {
   };
   versionSpecificPolicyAssignment?: {
     taskInterval?: string;
+    orphanSweepIntervalMs?: number;
   };
   unenrollInactiveAgents?: {
     taskInterval?: string;

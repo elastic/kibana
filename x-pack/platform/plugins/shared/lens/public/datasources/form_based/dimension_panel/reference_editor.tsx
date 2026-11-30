@@ -195,8 +195,8 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
   const selectedOption = incompleteOperation
     ? [functionOptions?.find(({ value }) => value === incompleteOperation)!]
     : column
-    ? [functionOptions?.find(({ value }) => value === column.operationType)!]
-    : [];
+      ? [functionOptions?.find(({ value }) => value === column.operationType)!]
+      : [];
 
   // what about a field changing type and becoming invalid?
   // Let's say this change makes the indexpattern without any number field but the operation was set to a numeric operation.
@@ -254,6 +254,9 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
               compressed
               isClearable={false}
               data-test-subj="indexPattern-reference-function"
+              // Functional tests wait on the committed sub-function label, not the input value
+              // (setElement types the filter before the option click lands).
+              data-selected-function={selectedOption[0]?.label}
               placeholder={functionPlaceholder}
               options={functionOptions}
               isInvalid={showOperationInvalid || showSelectionFunctionInvalid}

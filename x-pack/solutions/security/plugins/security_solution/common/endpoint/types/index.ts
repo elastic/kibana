@@ -19,6 +19,7 @@ export type * from './sentinel_one';
 export type * from './microsoft_defender_endpoint';
 export type { ConditionEntriesMap, ConditionEntry } from './exception_list_items';
 export type * from './scripts_library';
+export * from './libyara';
 
 /**
  * Supported React-Router state for the Policy Details page
@@ -65,14 +66,14 @@ export interface AppLocation {
 export type Immutable<T> = T extends undefined | null | boolean | string | number
   ? T
   : unknown extends T
-  ? unknown
-  : T extends Array<infer U>
-  ? ImmutableArray<U>
-  : T extends Map<infer K, infer V>
-  ? ImmutableMap<K, V>
-  : T extends Set<infer M>
-  ? ImmutableSet<M>
-  : ImmutableObject<T>;
+    ? unknown
+    : T extends Array<infer U>
+      ? ImmutableArray<U>
+      : T extends Map<infer K, infer V>
+        ? ImmutableMap<K, V>
+        : T extends Set<infer M>
+          ? ImmutableSet<M>
+          : ImmutableObject<T>;
 
 export type ImmutableArray<T> = ReadonlyArray<Immutable<T>>;
 export type ImmutableMap<K, V> = ReadonlyMap<Immutable<K>, Immutable<V>>;
@@ -315,7 +316,7 @@ export type AlertEvent = Partial<{
     }>;
   }>;
   // disabling naming-convention to accommodate external field
-  // eslint-disable-next-line @typescript-eslint/naming-convention
+  // eslint-disable-next-line @kbn/compat/typescript-naming-convention
   Memory_protection: Partial<{
     feature: ECSField<string>;
     self_injection: ECSField<boolean>;
@@ -397,6 +398,12 @@ export type AlertEvent = Partial<{
   rule: Partial<{
     id: ECSField<string>;
     description: ECSField<string>;
+    name: ECSField<string>;
+    custom_yara_signature: Partial<{
+      entry_name: ECSField<string>;
+      rule_identifier: ECSField<string>;
+      entry_id: ECSField<string>;
+    }>;
   }>;
   file: Partial<{
     owner: ECSField<string>;
@@ -933,11 +940,12 @@ export type ResolverEntityIndex = Array<{
  * Note that because the types coming from `@kbn/config-schema`'s schemas sometimes have deeply nested
  * `Type` types, we process the result of `TypeOf` instead, as this will be consistent.
  */
-export type KbnConfigSchemaInputTypeOf<T> = T extends Record<string, unknown>
-  ? KbnConfigSchemaInputObjectTypeOf<T> /** `schema.number()` accepts strings, so this type should accept them as well. */
-  : number extends T
-  ? T | string
-  : T;
+export type KbnConfigSchemaInputTypeOf<T> =
+  T extends Record<string, unknown>
+    ? KbnConfigSchemaInputObjectTypeOf<T> /** `schema.number()` accepts strings, so this type should accept them as well. */
+    : number extends T
+      ? T | string
+      : T;
 
 /**
  * Works like ObjectResultType, except that 'maybe' schema will create an optional key.
@@ -966,8 +974,8 @@ type KbnConfigSchemaNonOptionalProps<Props extends Record<string, unknown>> = Pi
     [Key in keyof Props]: undefined extends Props[Key]
       ? never
       : null extends Props[Key]
-      ? never
-      : Key;
+        ? never
+        : Key;
   }[keyof Props]
 >;
 
@@ -1010,7 +1018,7 @@ export interface PolicyConfig {
       security: boolean;
     };
     malware: ProtectionFields & BlocklistFields & OnWriteScanFields;
-    memory_protection: ProtectionFields & SupportedFields;
+    memory_protection: ProtectionFields & SupportedFields & CustomYaraSignaturesFields;
     behavior_protection: BehaviorProtectionFields & SupportedFields;
     ransomware: ProtectionFields & SupportedFields;
     device_control?: DeviceControlFields;
@@ -1047,7 +1055,12 @@ export interface PolicyConfig {
       credential_hardening: {
         enabled: boolean;
       };
+      /** Absent means never configured and is treated as disabled. */
+      registry_credential_hardening?: {
+        enabled: boolean;
+      };
     };
+    ai_data_collection?: AiDataCollectionFields;
   };
   mac: {
     advanced?: {};
@@ -1061,7 +1074,7 @@ export interface PolicyConfig {
     malware: ProtectionFields & BlocklistFields & OnWriteScanFields;
     ransomware: ProtectionFields & SupportedFields;
     behavior_protection: BehaviorProtectionFields & SupportedFields;
-    memory_protection: ProtectionFields & SupportedFields;
+    memory_protection: ProtectionFields & SupportedFields & CustomYaraSignaturesFields;
     device_control?: DeviceControlFields;
     popup: {
       malware: {
@@ -1088,6 +1101,7 @@ export interface PolicyConfig {
     logging: {
       file: string;
     };
+    ai_data_collection?: AiDataCollectionFields;
   };
   linux: {
     advanced?: {};
@@ -1101,7 +1115,12 @@ export interface PolicyConfig {
     };
     malware: ProtectionFields & BlocklistFields & OnWriteScanFields;
     behavior_protection: BehaviorProtectionFields & SupportedFields;
-    memory_protection: ProtectionFields & SupportedFields;
+    memory_protection: ProtectionFields & SupportedFields & CustomYaraSignaturesFields;
+    /**
+     * Absent on policies created before Linux ransomware existed and wherever
+     * `linuxRansomwareProtection` is off; absent means off.
+     */
+    ransomware?: ProtectionFields & SupportedFields;
     popup: {
       malware: {
         message: string;
@@ -1115,10 +1134,16 @@ export interface PolicyConfig {
         message: string;
         enabled: boolean;
       };
+      /** Present alongside `ransomware`; absent wherever that is absent. */
+      ransomware?: {
+        message: string;
+        enabled: boolean;
+      };
     };
     logging: {
       file: string;
     };
+    ai_data_collection?: AiDataCollectionFields;
   };
 }
 
@@ -1141,6 +1166,7 @@ export interface UIPolicyConfig {
     | 'behavior_protection'
     | 'attack_surface_reduction'
     | 'device_control'
+    | 'ai_data_collection'
   >;
   /**
    * Mac-specific policy configuration that is supported via the UI
@@ -1155,13 +1181,21 @@ export interface UIPolicyConfig {
     | 'behavior_protection'
     | 'memory_protection'
     | 'device_control'
+    | 'ai_data_collection'
   >;
   /**
    * Linux-specific policy configuration that is supported via the UI
    */
   linux: Pick<
     PolicyConfig['linux'],
-    'malware' | 'events' | 'popup' | 'advanced' | 'behavior_protection' | 'memory_protection'
+    | 'malware'
+    | 'ransomware'
+    | 'events'
+    | 'popup'
+    | 'advanced'
+    | 'behavior_protection'
+    | 'memory_protection'
+    | 'ai_data_collection'
   >;
 }
 
@@ -1185,6 +1219,11 @@ export interface BlocklistFields {
 
 export interface OnWriteScanFields {
   on_write_scan: boolean;
+}
+
+export interface CustomYaraSignaturesFields {
+  /** Absent means never configured and is treated as disabled. */
+  custom_yara_signatures?: boolean;
 }
 
 /** Policy protection mode options */
@@ -1215,6 +1254,11 @@ export interface DeviceControlFields {
   usb_storage: DeviceControlAccessLevel;
 }
 
+/** Endpoint AI event enrichment. An absent block means never configured and is treated as disabled. */
+export interface AiDataCollectionFields {
+  enabled: boolean;
+}
+
 /**
  * Endpoint Policy data, which extends Ingest's `PackagePolicy` type
  */
@@ -1237,7 +1281,7 @@ export type NewPolicyData = UpdatePackagePolicy & {
           value: PolicyConfig;
         };
       };
-    }
+    },
   ];
 };
 

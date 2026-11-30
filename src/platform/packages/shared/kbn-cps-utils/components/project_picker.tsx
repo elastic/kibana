@@ -38,7 +38,8 @@ import { useProjectPickerState } from './project_picker_update/state';
 
 export { TOUR_STORAGE_KEY };
 export interface ProjectPickerProps
-  extends Pick<
+  extends
+    Pick<
       ComponentProps<typeof ProjectPickerStateProvider>,
       | 'defaultProjectRoutingGetter'
       | 'onProjectRoutingChange'
@@ -49,7 +50,8 @@ export interface ProjectPickerProps
     Pick<
       ComponentProps<typeof ProjectPickerFrame>,
       'customHeaderContextMenuItems' | 'maxBodyHeight'
-    > {
+    >,
+    Pick<ComponentProps<typeof ProjectPickerButton>, 'customTooltipContent'> {
   isReadonly?: boolean;
   isDisabled?: boolean;
   settingsComponent?: React.ReactNode;
@@ -86,6 +88,7 @@ export const ProjectPicker = ({
   customHeaderContextMenuItems,
   projectRoutingStrategy,
   maxBodyHeight = 400,
+  customTooltipContent,
 }: ProjectPickerProps) => {
   const [showPopover, setShowPopover] = useState(false);
   const styles = useMemoCss(projectPickerStyles);
@@ -153,7 +156,11 @@ export const ProjectPicker = ({
   const originProject = projects!.origin!;
 
   const projectPickerPopoverTriggerButton = (
-    <ProjectPickerButton size="s" onClick={() => setShowPopover(!showPopover)} />
+    <ProjectPickerButton
+      size="s"
+      onClick={() => setShowPopover(!showPopover)}
+      customTooltipContent={customTooltipContent}
+    />
   );
 
   const projectPickerPopover = (

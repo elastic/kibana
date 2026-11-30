@@ -27,7 +27,7 @@ describe('update runtime field', () => {
               runtimeField: {},
             }),
           },
-        } as unknown as DataViewLazy)
+        }) as unknown as DataViewLazy
     );
 
     await updateRuntimeField({
@@ -40,6 +40,6 @@ describe('update runtime field', () => {
         type: 'keyword',
       },
     });
-    expect(usageCollection.incrementCounter).toBeCalledTimes(1);
+    expect(usageCollection.incrementCounter).toHaveBeenCalledTimes(1);
   });
 });

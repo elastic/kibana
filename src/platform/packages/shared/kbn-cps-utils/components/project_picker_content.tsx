@@ -25,7 +25,8 @@ import type { ProjectsData } from '../types';
 import { useFetchProjects } from './use_fetch_projects';
 
 interface ProjectPickerContentBaseProps
-  extends Pick<ProjectPickerStateProviderProps, 'projectRoutingStrategy'>,
+  extends
+    Pick<ProjectPickerStateProviderProps, 'projectRoutingStrategy'>,
     Pick<ComponentProps<typeof ProjectPickerFrame>, 'showHeader'> {
   projectRouting?: ProjectRouting;
   /**
@@ -34,6 +35,8 @@ interface ProjectPickerContentBaseProps
   fetchProjectsByRouting: (projectRouting?: ProjectRouting) => Promise<ProjectsData | null>;
   maxListHeight?: number;
   customHeaderText?: React.ReactNode;
+  /** Whether to show each project's custom tag count badge. Defaults to true. */
+  showProjectTags?: boolean;
 }
 
 interface ProjectPickerContentEnabledProps extends ProjectPickerContentBaseProps {
@@ -64,6 +67,7 @@ export const ProjectPickerContent = ({
   customHeaderText,
   projectRoutingStrategy,
   showHeader,
+  showProjectTags = true,
 }: ProjectPickerContentProps) => {
   const styles = useMemoCss(projectPickerContentStyles);
   const initialProjectRouting = useRef(projectRouting);
@@ -105,7 +109,7 @@ export const ProjectPickerContent = ({
               customHeaderText={customHeaderText}
               showHeader={showHeader}
             >
-              <ProjectPickerList />
+              <ProjectPickerList showProjectTags={showProjectTags} />
             </ProjectPickerFrame>
           </ProjectPickerStateProvider>
         )}

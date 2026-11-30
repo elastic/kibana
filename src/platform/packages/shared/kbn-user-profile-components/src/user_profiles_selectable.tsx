@@ -35,17 +35,18 @@ const NULL_OPTION_KEY = 'null';
 /**
  * Props of {@link UserProfilesSelectable} component
  */
-export interface UserProfilesSelectableProps<Option extends UserProfileWithAvatar | null>
-  extends Pick<
-    EuiSelectableProps,
-    | 'height'
-    | 'singleSelection'
-    | 'loadingMessage'
-    | 'noMatchesMessage'
-    | 'emptyMessage'
-    | 'errorMessage'
-    | 'data-test-subj'
-  > {
+export interface UserProfilesSelectableProps<
+  Option extends UserProfileWithAvatar | null,
+> extends Pick<
+  EuiSelectableProps,
+  | 'height'
+  | 'singleSelection'
+  | 'loadingMessage'
+  | 'noMatchesMessage'
+  | 'emptyMessage'
+  | 'errorMessage'
+  | 'data-test-subj'
+> {
   /**
    * List of users to be rendered as suggestions.
    */
@@ -323,7 +324,7 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
         id: searchInputId,
       }}
       isPreFiltered
-      listProps={{ onFocusBadge: false, rowHeight: 32, paddingSize: 's' }}
+      listProps={{ onFocusBadge: false, rowHeight: 48, paddingSize: 's' }}
       loadingMessage={loadingMessage}
       noMatchesMessage={noMatchesMessage}
       emptyMessage={emptyMessage}
@@ -357,7 +358,7 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
     >
       {(list, search) => (
         <>
-          <EuiPanel hasShadow={false} paddingSize="s">
+          <EuiPanel hasShadow={false} hasBorder={false} paddingSize="s">
             {search}
             {!singleSelection ? (
               <>

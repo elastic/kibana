@@ -33,6 +33,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { Loading } from '../../../../agents/components';
 import { useGetSettings } from '../../../../../hooks';
 import type { AgentPolicy } from '../../../../../../../../common';
+import { canAddToAgentPolicy } from '../../../../../../../../common/services';
 import { CreatePackagePolicySinglePage } from '../../../create_package_policy_page/single_page_layout';
 import { useAvailablePackages } from '../../../../../../integrations/sections/epm/screens/home/hooks/use_available_packages';
 import { PackageIcon } from '../../../../../../../components';
@@ -53,17 +54,15 @@ export const AddIntegrationFlyout: React.FunctionComponent<{
     }
   }, [settings?.item]);
 
-  // Collection tiles are not appropriate here: the flyout presents a flat dropdown
-  // and there is no UX for choosing between collection members. Disable grouping so
-  // all individual integrations appear directly in the list.
   const { filteredCards, isLoading } = useAvailablePackages({
     prereleaseIntegrationsEnabled: prerelease,
-    disableCollectionGrouping: true,
   });
 
   const options = useMemo(() => {
+    // Assets-only and documentation-only packages have nothing to configure on an agent policy
     return filteredCards
       .filter((pkg) => ['integration', 'input'].includes(pkg.type ?? ''))
+      .filter(canAddToAgentPolicy)
       .map((pkg) => ({
         label: pkg.title,
         value: pkg.name,

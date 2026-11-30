@@ -82,7 +82,7 @@ describe('SavedObjectsRepository', () => {
   describe('#openPointInTimeForType', () => {
     const type = 'index-pattern';
 
-    const generateResults = (id?: string) => ({ id: id || 'id' } as OpenPointInTimeResponse);
+    const generateResults = (id?: string) => ({ id: id || 'id' }) as OpenPointInTimeResponse;
     const successResponse = async (type: string, options?: SavedObjectsOpenPointInTimeOptions) => {
       client.openPointInTime.mockResponseOnce(generateResults());
       const result = await repository.openPointInTimeForType(type, options);
@@ -129,7 +129,7 @@ describe('SavedObjectsRepository', () => {
 
     describe('errors', () => {
       const expectNotFoundError = async (types: string | string[]) => {
-        await expect(repository.openPointInTimeForType(types)).rejects.toThrowError(
+        await expect(repository.openPointInTimeForType(types)).rejects.toThrow(
           createGenericNotFoundErrorPayload()
         );
       };

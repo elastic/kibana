@@ -701,7 +701,7 @@ describe('SavedObjectsRepository Security Extension', () => {
 
     test(`throws an error when unauthorized`, async () => {
       setupAuthorizeFunc(mockSecurityExt.authorizeOpenPointInTime, 'unauthorized');
-      await expect(repository.openPointInTimeForType(type)).rejects.toThrowError();
+      await expect(repository.openPointInTimeForType(type)).rejects.toThrow();
     });
 
     test(`calls authorizeOpenPointInTime with correct parameters`, async () => {
@@ -1028,7 +1028,7 @@ describe('SavedObjectsRepository Security Extension', () => {
             type: obj._source?.type,
             id: obj._id!.slice(obj._id!.lastIndexOf(':') + 1), // find removes the space/type from the ID in the original raw doc
             existingNamespaces:
-              obj._source?.namespaces ?? obj._source?.namespace ? [obj._source?.namespace] : [],
+              (obj._source?.namespaces ?? obj._source?.namespace) ? [obj._source?.namespace] : [],
           };
         }),
       });
@@ -1046,7 +1046,7 @@ describe('SavedObjectsRepository Security Extension', () => {
       expect(mockSecurityExt.redactNamespaces).toHaveBeenCalledTimes(
         generatedResults.hits.hits.length
       );
-      expect(mockSecurityExt.redactNamespaces).toBeCalledWith(
+      expect(mockSecurityExt.redactNamespaces).toHaveBeenCalledWith(
         expect.objectContaining({
           typeMap: authMap,
         })

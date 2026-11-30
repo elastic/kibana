@@ -47,7 +47,7 @@ import {
   type RequestValidationSource,
 } from './request_validation_failure';
 import { isSafeMethod } from './route';
-import { KibanaSocket } from './socket';
+import { KibanaSocket, resolveRawSocket } from './socket';
 import { patchRequest } from './patch_requests';
 import { RequestTimingImpl } from './timing';
 
@@ -72,9 +72,8 @@ export class CoreKibanaRequest<
   Params = unknown,
   Query = unknown,
   Body = unknown,
-  Method extends RouteMethod = any
-> implements KibanaRequest<Params, Query, Body, Method>
-{
+  Method extends RouteMethod = any,
+> implements KibanaRequest<Params, Query, Body, Method> {
   /**
    * Factory for creating requests. Validates the request before creating an
    * instance of a KibanaRequest.
@@ -233,7 +232,7 @@ export class CoreKibanaRequest<
 
     this.route = deepFreeze(this.getRouteInfo(request));
     this.socket = isRealReq
-      ? new KibanaSocket(request.raw.req.socket)
+      ? new KibanaSocket(resolveRawSocket(request.raw.req))
       : KibanaSocket.getFakeSocket();
     this.events = this.getEvents(request);
 

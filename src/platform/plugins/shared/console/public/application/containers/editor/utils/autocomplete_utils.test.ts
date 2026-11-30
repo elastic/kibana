@@ -21,6 +21,19 @@ jest.mock('../../../../lib/autocomplete/engine', () => {
     },
   };
 });
+
+const mockGetTopLevelUrlCompleteComponents = jest.fn();
+
+jest.mock('../../../../lib/kb', () => {
+  const actual = jest.requireActual('../../../../lib/kb');
+  return {
+    ...actual,
+    getTopLevelUrlCompleteComponents: (method: string) => {
+      mockGetTopLevelUrlCompleteComponents(method);
+      return actual.getTopLevelUrlCompleteComponents(method);
+    },
+  };
+});
 import type { AutoCompleteContext, ResultTerm } from '../../../../lib/autocomplete/types';
 import {
   getDocumentationLinkFromAutocomplete,
@@ -325,6 +338,16 @@ describe('autocomplete_utils', () => {
       expect(items.map((item) => item.label).sort()).toEqual(['_cat', '_search']);
     });
 
+    it('looks up endpoints by the upper-cased method right after the method', () => {
+      const mockModel = {
+        getValueInRange: () => 'Post ',
+        getWordUntilPosition: () => ({ startColumn: 6 }),
+      } as unknown as monaco.editor.ITextModel;
+      const mockPosition = { lineNumber: 1, column: 6 } as unknown as monaco.Position;
+      getUrlPathCompletionItems(mockModel, mockPosition);
+      expect(mockGetTopLevelUrlCompleteComponents).toHaveBeenLastCalledWith('POST');
+    });
+
     it('suggests all endpoints and indices, including dot-prefixed ones, if last char is a dot', () => {
       const mockModel = {
         getValueInRange: () => 'GET .',
@@ -601,7 +624,7 @@ describe('autocomplete_utils', () => {
           ),
           getWordUntilPosition: () => wordUntilPosition,
           getLineMaxColumn: (lineNumber: number) => editorLines[lineNumber - 1].length + 1,
-        } as unknown as monaco.editor.ITextModel);
+        }) as unknown as monaco.editor.ITextModel;
 
       // Simulates Monaco applying a completion item over its single-range form.
       const acceptSuggestion = (editorLines: string[], item: monaco.languages.CompletionItem) => {

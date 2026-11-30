@@ -23,15 +23,12 @@ export interface PublicConfigType {
   };
 }
 
-export class SearchAssistantPlugin
-  implements
-    Plugin<
-      SearchAssistantPluginSetup,
-      SearchAssistantPluginStart,
-      {},
-      SearchAssistantPluginStartDependencies
-    >
-{
+export class SearchAssistantPlugin implements Plugin<
+  SearchAssistantPluginSetup,
+  SearchAssistantPluginStart,
+  {},
+  SearchAssistantPluginStartDependencies
+> {
   private readonly config: PublicConfigType;
 
   constructor(private readonly context: PluginInitializerContext) {
@@ -77,18 +74,7 @@ export class SearchAssistantPlugin
       };
     };
 
-    coreStart.chrome.navControls.registerRight({
-      mount: mountSearchAssistant,
-      // right before the user profile
-      order: 1001,
-    });
-
-    // Chrome Next transition: also expose this control as an AI button so it renders in the
-    // Chrome Next global header (behind the `core.chrome.next` feature flag). Chrome Next does
-    // not render HeaderNavControls (`registerRight` mount points), so we dual-register for now.
-    // Remove the `registerRight` registration once Chrome Next is the only chrome.
-    // See https://github.com/elastic/kibana/issues/260010
-    coreStart.chrome.next.aiButton.register({
+    coreStart.chrome.controls.aiButton.register({
       content: mountSearchAssistant,
     });
 

@@ -9,7 +9,28 @@ import type {
   FieldCapsResponse,
   FieldCapsFieldCapability,
 } from '@elastic/elasticsearch/lib/api/types';
+import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { MappingField } from './mappings';
+import { excludeFrozenTierQuery } from './data_tiers';
+
+/**
+ * Calls `_field_caps` for the given index, alias, data stream or pattern.
+ */
+export const fetchFieldCaps = async ({
+  index,
+  esClient,
+  includeFrozen = false,
+}: {
+  index: string;
+  esClient: ElasticsearchClient;
+  includeFrozen?: boolean;
+}): Promise<FieldCapsResponse> => {
+  return esClient.fieldCaps({
+    index,
+    fields: ['*'],
+    ...(includeFrozen ? {} : { index_filter: excludeFrozenTierQuery() }),
+  });
+};
 
 /**
  * response for {@link processFieldCapsResponse}
@@ -87,8 +108,8 @@ export const processFieldCapsResponsePerIndex = (
         capability.indices == null
           ? allIndices
           : Array.isArray(capability.indices)
-          ? (capability.indices as string[])
-          : [capability.indices as string];
+            ? (capability.indices as string[])
+            : [capability.indices as string];
 
       for (const idx of targetIndices) {
         result[idx]?.push(field);
@@ -103,10 +124,13 @@ const extractMeta = (fieldCaps: FieldCapsFieldCapability): Record<string, string
   if (!fieldCaps.meta) {
     return {};
   }
-  return Object.entries(fieldCaps.meta).reduce((acc, [key, value]) => {
-    acc[key] = Array.isArray(value) ? value.join(',') : `${value}`;
-    return acc;
-  }, {} as Record<string, string>);
+  return Object.entries(fieldCaps.meta).reduce(
+    (acc, [key, value]) => {
+      acc[key] = Array.isArray(value) ? value.join(',') : `${value}`;
+      return acc;
+    },
+    {} as Record<string, string>
+  );
 };
 
 const processField = (

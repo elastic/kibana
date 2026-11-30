@@ -96,8 +96,7 @@ describe('Endpoint Authz service', () => {
       });
 
       it('should set `canWriteActionsLogManagement` to false if privilege not granted', () => {
-        fleetAuthz.packagePrivileges!.endpoint.actions.writeActionsLogManagement.executePackageAction =
-          false;
+        fleetAuthz.packagePrivileges!.endpoint.actions.writeActionsLogManagement.executePackageAction = false;
 
         expect(
           calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false)
@@ -124,13 +123,32 @@ describe('Endpoint Authz service', () => {
       });
 
       it('should set `canReadActionsLogManagement` to false if privilege not granted', () => {
-        fleetAuthz.packagePrivileges!.endpoint.actions.readActionsLogManagement.executePackageAction =
-          false;
+        fleetAuthz.packagePrivileges!.endpoint.actions.readActionsLogManagement.executePackageAction = false;
 
         expect(
           calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false)
             .canReadActionsLogManagement
         ).toBe(false);
+      });
+
+      it('should set `canAccessEndpointActionsLogManagement` to false on a basic license', () => {
+        licenseService.isPlatinumPlus.mockReturnValue(false);
+        licenseService.isEnterprise.mockReturnValue(false);
+
+        expect(
+          calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false)
+            .canAccessEndpointActionsLogManagement
+        ).toBe(false);
+      });
+
+      it('should set `canAccessEndpointActionsLogManagement` to true on platinum but not enterprise', () => {
+        licenseService.isPlatinumPlus.mockReturnValue(true);
+        licenseService.isEnterprise.mockReturnValue(false);
+
+        const authz = calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false);
+
+        expect(authz.canAccessEndpointActionsLogManagement).toBe(true);
+        expect(authz.canReadActionsLogManagement).toBe(false);
       });
     });
 

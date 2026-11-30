@@ -7,18 +7,20 @@
 
 import { createContext, useContext } from 'react';
 import type { BrowserApiToolDefinition } from '@kbn/agent-builder-browser/tools/browser_api_tool';
+import type { ConversationStarter } from '@kbn/agent-builder-common';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import type { ConversationActions } from './use_conversation_actions';
 
 interface ConversationContextValue {
   conversationId?: string;
-  shouldStickToBottom?: boolean;
   isEmbeddedContext: boolean;
   sessionTag?: string;
   agentId?: string;
   initialMessage?: string;
   autoSendInitialMessage?: boolean;
   greetingMessage?: string;
+  conversationStarters?: readonly ConversationStarter[];
+  onSubmit?: () => void;
   resetInitialMessage?: () => void;
   attachments?: ConversationAttachment[];
   upsertAttachments?: (attachments: ConversationAttachment[]) => void;

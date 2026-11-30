@@ -40,9 +40,8 @@ export class SummaryActionScheduler<
   Context extends AlertInstanceContext,
   ActionGroupIds extends string,
   RecoveryActionGroupId extends string,
-  AlertData extends RuleAlertData
-> implements IActionScheduler<State, Context, ActionGroupIds, RecoveryActionGroupId>
-{
+  AlertData extends RuleAlertData,
+> implements IActionScheduler<State, Context, ActionGroupIds, RecoveryActionGroupId> {
   private actions: RuleAction[] = [];
   private snoozedAlertIdsSet: Set<string> = new Set();
 
@@ -222,6 +221,7 @@ export class SummaryActionScheduler<
           action: actionToRun,
           apiKey: this.context.apiKey,
           apiKeyId: this.context.apiKeyId,
+          uiamApiKeyId: this.context.uiamApiKeyId,
           uiamApiKeyExternal: this.context.uiamApiKeyExternal,
           executionId: this.context.executionId,
           priority: this.context.priority,

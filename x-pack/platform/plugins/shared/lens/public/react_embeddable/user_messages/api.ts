@@ -15,9 +15,11 @@ import type {
   VisualizationContextHelper,
   LensInternalApi,
 } from '@kbn/lens-common';
+import { getRepresentativeQuery, EMPTY_KQL_QUERY } from '@kbn/lens-common';
 import type { LensApi } from '@kbn/lens-common-2';
 import {
   filterAndSortUserMessages,
+  getLoadErrorMessage,
   getApplicationUserMessages,
   handleMessageOverwriteFromConsumer,
 } from '../../app_plugin/get_application_user_messages';
@@ -104,7 +106,8 @@ export function buildUserMessagesHelpers(
   addUserMessages: (messages: UserMessage[]) => void;
   updateWarnings: () => void;
   updateMessages: (messages: UserMessage[]) => void;
-  resetMessages: () => void;
+  discardRuntimeMessages: () => void;
+  removeUserMessages: (predicate: (uniqueId: string) => boolean) => boolean;
   updateBlockingErrors: (blockingMessages: UserMessage[] | Error) => void;
   updateValidationErrors: (messages: UserMessage[]) => void;
 } {
@@ -118,9 +121,17 @@ export function buildUserMessagesHelpers(
     }
   };
 
-  const resetMessages = () => {
+  const discardRuntimeMessages = () => {
     runtimeUserMessages = {};
-    internalApi.resetAllMessages();
+  };
+
+  /** Drops the runtime messages whose id matches, and returns whether any was dropped. */
+  const removeUserMessages = (predicate: (uniqueId: string) => boolean) => {
+    const ids = Object.keys(runtimeUserMessages).filter(predicate);
+    for (const id of ids) {
+      delete runtimeUserMessages[id];
+    }
+    return ids.length > 0;
   };
 
   const getUserMessages: UserMessagesGetter = (locationId, filters) => {
@@ -137,6 +148,12 @@ export function buildUserMessagesHelpers(
       activeData,
     } = getUpdatedState(internalApi.getVisualizationContext, visualizationMap, datasourceMap);
     const userMessages: UserMessage[] = [];
+
+    // The document could not be loaded, so any other message would be about the empty fallback
+    const loadError = internalApi.loadError$.getValue();
+    if (loadError) {
+      return filterAndSortUserMessages([getLoadErrorMessage(loadError)], locationId, filters ?? {});
+    }
 
     userMessages.push(
       ...getApplicationUserMessages({
@@ -171,9 +188,10 @@ export function buildUserMessagesHelpers(
           },
         },
         datasourceMap,
-        dataViewObject.indexPatterns
+        dataViewObject.indexPatterns,
+        activeData
       ),
-      query: activeAttributes.state.query,
+      query: getRepresentativeQuery(activeAttributes) ?? EMPTY_KQL_QUERY,
       filters: mergedSearchContext.filters ?? [],
       dateRange: {
         fromDate: mergedSearchContext.timeRange?.from ?? '',
@@ -235,7 +253,8 @@ export function buildUserMessagesHelpers(
 
   return {
     addUserMessages,
-    resetMessages,
+    discardRuntimeMessages,
+    removeUserMessages,
     getUserMessages,
     /**
      * Here pass all the messages that comes directly from the Lens validation/info system
@@ -273,12 +292,13 @@ export function buildUserMessagesHelpers(
         blockingMessages instanceof Error
           ? blockingMessages
           : blockingMessages.length
-          ? new Error(
-              typeof blockingMessages[0].longMessage === 'string' && blockingMessages[0].longMessage
-                ? blockingMessages[0].longMessage
-                : blockingMessages[0].shortMessage
-            )
-          : undefined;
+            ? new Error(
+                typeof blockingMessages[0].longMessage === 'string' &&
+                  blockingMessages[0].longMessage
+                  ? blockingMessages[0].longMessage
+                  : blockingMessages[0].shortMessage
+              )
+            : undefined;
 
       if (error) {
         addLog(`Blocking error: ${error?.message}`);

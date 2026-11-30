@@ -37,7 +37,9 @@
     "@kbn/core-chrome-browser",
     "@kbn/core-user-profile-browser-mocks",
     "@kbn/spaces-plugin",
+    "@kbn/core-spaces-common",
     "@kbn/core",
-    "@kbn/ui-callout"
+    "@kbn/ui-callout",
+    "@kbn/management-settings-hooks"
   ]
 }

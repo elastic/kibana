@@ -25,7 +25,7 @@ export const removeServerGeneratedPropertiesFromObject = <T extends object, K ex
   return omit<T, K>(object, keys);
 };
 export const removeServerGeneratedPropertiesFromSavedObject = <
-  T extends CommonSavedObjectAttributes
+  T extends CommonSavedObjectAttributes,
 >(
   attributes: T,
   keys: Array<keyof T> = []
@@ -41,6 +41,7 @@ export const removeServerGeneratedPropertiesFromCase = (theCase: Case): Partial<
     'closed_at',
     'in_progress_at',
     'time_to_acknowledge',
+    'incremental_id',
   ]);
 };
 

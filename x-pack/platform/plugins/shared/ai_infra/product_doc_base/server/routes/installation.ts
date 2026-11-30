@@ -12,6 +12,8 @@ import { defaultInferenceEndpoints } from '@kbn/inference-common';
 import {
   resolveDefaultInferenceIdFromInferenceGet,
   ResourceTypes,
+  INFERENCE_ID_MAX_LENGTH,
+  validateInferenceId,
   type ResourceType,
 } from '@kbn/product-doc-common';
 import type {
@@ -31,6 +33,11 @@ import {
   GET_DEFAULT_INFERENCE_ID_API_PATH,
 } from '../../common/http_api/installation';
 import type { InternalServices } from '../types';
+import { INSTALL_TASK_WAIT_TIMEOUT_MS } from '../tasks/utils';
+
+// Stay open past the task waiter so a slow install can return its body. A socket that
+// expires together with the waiter drops the response and the caller only sees a timeout.
+const INSTALL_ROUTE_IDLE_SOCKET_MS = INSTALL_TASK_WAIT_TIMEOUT_MS + 60_000;
 
 /**
  * Schema for resourceType parameter validation.
@@ -43,6 +50,14 @@ const resourceTypeSchema = schema.oneOf(
   ],
   { defaultValue: ResourceTypes.productDoc }
 );
+
+// The inferenceId is interpolated into an Elasticsearch index name that is later deleted as the
+// internal user, so it must be constrained to reject multi-index characters such as `,` and `*`.
+const inferenceIdSchema = schema.string({
+  defaultValue: defaultInferenceEndpoints.ELSER,
+  maxLength: INFERENCE_ID_MAX_LENGTH,
+  validate: validateInferenceId,
+});
 
 export const registerInstallationRoutes = ({
   router,
@@ -69,15 +84,23 @@ export const registerInstallationRoutes = ({
       },
     },
     async (ctx, req, res) => {
-      const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
+      const { logger } = getServices();
+      const esClient = (await ctx.core).elasticsearch.client.asInternalUser;
       const resourceType = req.query?.resourceType as ResourceType;
 
-      const inferenceId = await resolveDefaultInferenceIdFromInferenceGet(
-        () => esClient.inference.get({}),
-        { resourceType }
-      );
-
-      return res.ok<DefaultInferenceIdResponse>({ body: { inferenceId } });
+      try {
+        const inferenceId = await resolveDefaultInferenceIdFromInferenceGet(
+          () => esClient.inference.get({}),
+          { resourceType }
+        );
+        return res.ok<DefaultInferenceIdResponse>({ body: { inferenceId } });
+      } catch (err) {
+        logger.error(`Failed to resolve default inference ID: ${err.message}`);
+        return res.customError({
+          statusCode: 503,
+          body: { message: 'Unable to resolve default inference endpoint' },
+        });
+      }
     }
   );
 
@@ -86,7 +109,7 @@ export const registerInstallationRoutes = ({
       path: INSTALLATION_STATUS_API_PATH,
       validate: {
         query: schema.object({
-          inferenceId: schema.string({ defaultValue: defaultInferenceEndpoints.ELSER }),
+          inferenceId: inferenceIdSchema,
           resourceType: resourceTypeSchema,
         }),
       },
@@ -163,13 +186,13 @@ export const registerInstallationRoutes = ({
       path: INSTALL_ALL_API_PATH,
       validate: {
         body: schema.object({
-          inferenceId: schema.string({ defaultValue: defaultInferenceEndpoints.ELSER }),
+          inferenceId: inferenceIdSchema,
           resourceType: resourceTypeSchema,
         }),
       },
       options: {
         access: 'internal',
-        timeout: { idleSocket: 20 * 60 * 1000 }, // install can take time.
+        timeout: { idleSocket: INSTALL_ROUTE_IDLE_SOCKET_MS },
       },
       security: {
         authz: {
@@ -262,12 +285,17 @@ export const registerInstallationRoutes = ({
       validate: {
         body: schema.object({
           forceUpdate: schema.boolean({ defaultValue: false }),
-          inferenceIds: schema.maybe(schema.arrayOf(schema.string(), { maxSize: 10000 })),
+          inferenceIds: schema.maybe(
+            schema.arrayOf(
+              schema.string({ maxLength: INFERENCE_ID_MAX_LENGTH, validate: validateInferenceId }),
+              { maxSize: 10000 }
+            )
+          ),
         }),
       },
       options: {
         access: 'internal',
-        timeout: { idleSocket: 20 * 60 * 1000 }, // install can take time.
+        timeout: { idleSocket: INSTALL_ROUTE_IDLE_SOCKET_MS },
       },
       security: {
         authz: {
@@ -301,12 +329,14 @@ export const registerInstallationRoutes = ({
       path: UNINSTALL_ALL_API_PATH,
       validate: {
         body: schema.object({
-          inferenceId: schema.string({ defaultValue: defaultInferenceEndpoints.ELSER }),
+          inferenceId: inferenceIdSchema,
           resourceType: resourceTypeSchema,
         }),
       },
       options: {
         access: 'internal',
+        // Default socket timeout is 120s; uninstall waits on the install lock for up to 10 minutes.
+        timeout: { idleSocket: INSTALL_ROUTE_IDLE_SOCKET_MS },
       },
       security: {
         authz: {

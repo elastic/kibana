@@ -24,6 +24,7 @@ export type { PackageAsset } from './services/epm/archive/storage';
 export { getRegistryUrl } from './services';
 export { NamingCollisionError } from './services/epm/packages/custom_integrations/validation/check_naming_collision';
 
+export type { AgentlessRumClient, AgentlessRumPolicy } from './services/agents/agentless_agent';
 export type { FleetSetupContract, FleetSetupDeps, FleetStartContract } from './plugin';
 export type {
   ExternalCallback,
@@ -38,7 +39,12 @@ export { AgentNotFoundError, FleetUnauthorizedError } from './errors';
 export { config } from './config';
 export type { FleetConfigType } from './config';
 
-export type { PackagePolicyClient, PartialPackagePolicy } from './services/package_policy_service';
+export type {
+  PackagePolicyClient,
+  PackagePolicyPartialUpdate,
+  PackagePolicyPartialUpdateResult,
+  PartialPackagePolicy,
+} from './services/package_policy_service';
 
 export { relativeDownloadUrlFromArtifact } from './services/artifacts/mappings';
 

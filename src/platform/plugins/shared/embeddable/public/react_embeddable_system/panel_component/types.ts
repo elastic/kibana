@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { HasPanelCapabilities, PublishesHideBorder } from '@kbn/presentation-publishing';
+import type {
+  HasPanelCapabilities,
+  PublishesHideBorder,
+  PublishesRendered,
+} from '@kbn/presentation-publishing';
 import type {
   CanLockHoverActions,
   HasParentApi,
@@ -26,7 +30,7 @@ import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
  * ------------------------------------------------------------------------------------------ */
 export interface PresentationPanelProps<
   ApiType extends DefaultPresentationPanelApi = DefaultPresentationPanelApi,
-  PropsType extends {} = {}
+  PropsType extends {} = {},
 > {
   Component: React.FC<PropsType>;
   componentApi: ApiType;
@@ -34,6 +38,14 @@ export interface PresentationPanelProps<
     setVisibility: (isVisible: boolean) => void;
   };
   componentProps?: PropsType;
+
+  /**
+   * Set to true when rendering within data-shared-items-container
+   * to enable sharing "data-share-item" attribute for panel.
+   *
+   * isSharedItem is ignored when hideHeader is true
+   */
+  isSharedItem?: boolean;
 
   showShadow?: boolean;
   showBorder?: boolean;
@@ -75,10 +87,12 @@ export interface PresentationPanelProps<
  * Everything in this API is Partial because it is valid for a component to implement none of these methods.
  */
 export interface DefaultPresentationPanelApi
-  extends HasUniqueId,
+  extends
+    HasUniqueId,
     Partial<
       PublishesTitle &
         PublishesDataLoading &
+        PublishesRendered &
         PublishesBlockingError &
         PublishesDescription &
         PublishesDisabledActionIds &

@@ -23,7 +23,8 @@ jest.mock('@kbn/agent-builder-server/skills', () => {
 });
 
 jest.mock('@kbn/agent-builder-server/allow_lists', () => ({
-  isAllowedBuiltinSkill: jest.fn().mockReturnValue(true),
+  ...jest.requireActual('@kbn/agent-builder-server/allow_lists'),
+  isAllowedSkillRegistration: jest.fn().mockReturnValue(true),
 }));
 
 jest.mock('../execution/runner/store/volumes/skills/utils', () => ({
@@ -60,7 +61,7 @@ const createMockSkillDefinition = (overrides: Partial<SkillDefinition> = {}): Sk
 const createMockToolRegistry = (toolIds: string[] = []): ToolRegistry =>
   ({
     has: jest.fn(async (id: string) => toolIds.includes(id)),
-  } as unknown as ToolRegistry);
+  }) as unknown as ToolRegistry;
 
 describe('createSkillService', () => {
   beforeEach(() => {
@@ -77,8 +78,10 @@ describe('createSkillService', () => {
     });
 
     it('throws when registering a skill id not in the allow-list', () => {
-      const { isAllowedBuiltinSkill } = jest.requireMock('@kbn/agent-builder-server/allow_lists');
-      isAllowedBuiltinSkill.mockReturnValueOnce(false);
+      const { isAllowedSkillRegistration } = jest.requireMock(
+        '@kbn/agent-builder-server/allow_lists'
+      );
+      isAllowedSkillRegistration.mockReturnValueOnce(false);
 
       const service = createSkillService();
       const { registerSkill } = service.setup();
@@ -171,6 +174,7 @@ describe('createSkillService', () => {
         getToolRegistry: jest.fn().mockResolvedValue(mockToolRegistry),
         uiSettings: mockUiSettings,
         savedObjects: mockSavedObjects,
+        getPrincipalKey: () => undefined,
       });
 
       const registry = await getRegistry({ request: {} as any });
@@ -201,6 +205,7 @@ describe('createSkillService', () => {
         getToolRegistry: jest.fn().mockResolvedValue(createMockToolRegistry()),
         uiSettings: mockUiSettings,
         savedObjects: { getScopedClient: jest.fn().mockReturnValue({}) } as any,
+        getPrincipalKey: () => undefined,
       });
     };
 

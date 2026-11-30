@@ -17,6 +17,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
+import { getAddDataPath } from '../common/add_data_path';
 import { useKibana } from '../hooks/use_kibana';
 import { useGettingStartedLoaded } from '../hooks/use_getting_started_loaded';
 import { SearchGettingStartedPageTemplate } from '../layout/page_template';
@@ -39,7 +40,12 @@ export const SearchGettingStartedPage: React.FC = () => {
         <EuiSpacer size="xl" />
         <EuiPanel color="subdued" paddingSize="none">
           <AgentInstallSection />
-          <EuiPanel color="transparent" paddingSize="none" css={SampleDataPanelStyle}>
+          <EuiPanel
+            color="transparent"
+            paddingSize="none"
+            css={SampleDataPanelStyle}
+            hasBorder={false}
+          >
             <EuiFlexGroup gutterSize="s" alignItems="center">
               <EuiFlexItem grow={false}>
                 <EuiText size="s" color="subdued">
@@ -61,7 +67,7 @@ export const SearchGettingStartedPage: React.FC = () => {
                       data-test-subj="uploadFilesButton"
                       onClick={() => {
                         application.navigateToApp('home', {
-                          path: '#/tutorial_directory/fileDataViz',
+                          path: getAddDataPath('fileDataViz'),
                         });
                       }}
                     >
@@ -81,7 +87,7 @@ export const SearchGettingStartedPage: React.FC = () => {
                       data-test-subj="viewSampleDataButton"
                       onClick={() => {
                         application.navigateToApp('home', {
-                          path: '#/tutorial_directory/sampleData',
+                          path: getAddDataPath('sampleData'),
                         });
                       }}
                     >

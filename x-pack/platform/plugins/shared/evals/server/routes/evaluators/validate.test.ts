@@ -123,6 +123,7 @@ describe('POST /internal/evals/evaluators/_validate', () => {
     kind: 'llm',
     origin: 'built_in',
     description: 'Groundedness evaluator',
+    direction: 'maximize',
     evidenceSchema: z.object({
       input: z.object({
         message: z.string().trim().min(1),
@@ -141,6 +142,7 @@ describe('POST /internal/evals/evaluators/_validate', () => {
     kind: 'code',
     origin: 'built_in',
     description: 'Latency evaluator',
+    direction: 'minimize',
     evaluate: jest.fn(),
   };
 
@@ -163,7 +165,7 @@ describe('POST /internal/evals/evaluators/_validate', () => {
       logger,
       canEncrypt: false,
       evaluatorRegistry: registry,
-      getInferenceStart: async () => ({ getClient: jest.fn() } as unknown as InferenceServerStart),
+      getInferenceStart: async () => ({ getClient: jest.fn() }) as unknown as InferenceServerStart,
       getEncryptedSavedObjectsStart: async () => encryptedSavedObjectsMock.createStart(),
       getInternalRemoteConfigsSoClient: async () => savedObjectsClientMock.create(),
       getSpaceId,
@@ -181,13 +183,12 @@ describe('POST /internal/evals/evaluators/_validate', () => {
       core: Promise.resolve({
         elasticsearch: {
           client: {
-            asInternalUser: {
-              search: searchMock,
-            },
+            asCurrentUser: { search: searchMock },
+            asInternalUser: { search: jest.fn() },
           },
         },
       }),
-    } as const);
+    }) as const;
 
   it('registers manage privilege authz requirement', () => {
     const { routeConfig } = setup();

@@ -49,7 +49,19 @@ export type EntityRelationshipKey = (typeof ENTITY_RELATIONSHIP_COLLECT_LEAVES)[
 
 export const ENTITY_ID_FIELD = 'entity.id';
 export const ENTITY_SOURCE_FIELD = 'entity.source';
-// Copied from x-pack/solutions/security/plugins/security_solution/server/lib/entity_analytics/entity_store/entity_definitions/entity_descriptions/common.ts
+
+/** Identifies the engine that created the entity; dual-write updates preserve the initial value. */
+export const ENTITY_CREATED_BY_FIELD = 'entity.created_by';
+
+/**
+ * Accepted values for the {@link ENTITY_CREATED_BY_FIELD}.
+ */
+export const ENTITY_CREATED_BY = {
+  LogsExtraction: 'logs_extraction',
+  RiskScoreMaintainer: 'risk_score_maintainer',
+} as const;
+
+export type EntityCreatedBy = (typeof ENTITY_CREATED_BY)[keyof typeof ENTITY_CREATED_BY];
 
 export const getCommonFieldDescriptions = (
   ecsField: Omit<EntityType, 'generic'> | 'entity'
@@ -162,9 +174,8 @@ export const getEntityFieldsDescriptions = (rootField?: EntityType) => {
     }),
 
     // BEHAVIORS ------------------------------------------------------------
-    // Behaviors are reset periodically by the history snapshot feature
-    // The current reset implementation only resets lists and strings
-    // if we ever add a boolean, reset via snapshot needs to be updated
+    // Behaviors are written only through the CRUD API. The history snapshot copies them as-is
+    // and does not reset them on the latest index.
     managedValue({
       destination: 'entity.behaviors.rule_names',
       mapping: { type: 'keyword' },
