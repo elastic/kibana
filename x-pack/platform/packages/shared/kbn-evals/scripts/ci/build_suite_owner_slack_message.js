@@ -8,7 +8,7 @@
 
 const { readFileSync, writeFileSync } = require('fs');
 const { fromRoot } = require('@kbn/repo-info');
-const { TRIAGE_OPENROUTER_CONNECTOR_ID } = require('./failure_context_helpers');
+const { TRIAGE_LLM_GATEWAY_CONNECTOR_ID } = require('./failure_context_helpers');
 const { summarizeFailuresWithModel } = require('./summarize_failures_with_model');
 const { collectFailureContext } = require('./collect_failure_context');
 
@@ -130,7 +130,7 @@ function formatTriageError(error) {
 }
 
 async function main() {
-  let triage = { modelId: TRIAGE_OPENROUTER_CONNECTOR_ID, groups: [] };
+  let triage = { modelId: TRIAGE_LLM_GATEWAY_CONNECTOR_ID, groups: [] };
   try {
     console.error('--- Collecting failure context for triage summary');
     const context = collectFailureContext({
@@ -141,13 +141,13 @@ async function main() {
       buildUrl,
     });
 
-    console.error(`--- Generating triage summary (model: ${TRIAGE_OPENROUTER_CONNECTOR_ID})`);
+    console.error(`--- Generating triage summary (model: ${TRIAGE_LLM_GATEWAY_CONNECTOR_ID})`);
     const { groups, modelId } = await summarizeFailuresWithModel(context);
     triage = { modelId, groups };
   } catch (error) {
     const message = formatTriageError(error);
     console.error(`--- Triage summary failed: ${message}`);
-    triage = { modelId: TRIAGE_OPENROUTER_CONNECTOR_ID, error: message };
+    triage = { modelId: TRIAGE_LLM_GATEWAY_CONNECTOR_ID, error: message };
   }
 
   if (slackOutputPath) {

@@ -7,13 +7,13 @@
  */
 
 const { slugifyId } = require('./slugify_id');
-const { TRIAGE_OPENROUTER_MODEL, buildOpenrouterConnectorFromVault } = require('./ai_connectors');
+const { TRIAGE_LLM_GATEWAY_MODEL, buildLlmGatewayConnectorFromVault } = require('./ai_connectors');
 
 const MAX_LOG_EXCERPT_CHARS = 4000;
 const MAX_CONTEXT_JSON_BYTES = 30 * 1024;
 
-// Triage/summary text is always generated with a small, low-cost OpenRouter model.
-const TRIAGE_OPENROUTER_CONNECTOR_ID = `openrouter-${slugifyId(TRIAGE_OPENROUTER_MODEL)}`;
+// Triage/summary text is always generated with a small, low-cost LLM Gateway model.
+const TRIAGE_LLM_GATEWAY_CONNECTOR_ID = `llm-gateway-${slugifyId(TRIAGE_LLM_GATEWAY_MODEL)}`;
 
 // Output budget for the per-suite structured triage.
 const TRIAGE_MAX_TOKENS = 4000;
@@ -281,7 +281,7 @@ function buildWeeklyRollupUserPrompt(suites, meta = {}) {
   return lines.join('\n');
 }
 
-function buildOpenrouterChatRequest(connector, messages, options = {}) {
+function buildLlmGatewayChatRequest(connector, messages, options = {}) {
   const config = connector.config && typeof connector.config === 'object' ? connector.config : {};
   const secrets =
     connector.secrets && typeof connector.secrets === 'object' ? connector.secrets : {};
@@ -298,7 +298,7 @@ function buildOpenrouterChatRequest(connector, messages, options = {}) {
 
   if (!url || !modelId || !apiKey) {
     throw new Error(
-      'OpenRouter connector is missing providerConfig.url, providerConfig.model_id, or providerSecrets.api_key'
+      'LLM Gateway connector is missing providerConfig.url, providerConfig.model_id, or providerSecrets.api_key'
     );
   }
 
@@ -320,25 +320,25 @@ function buildOpenrouterChatRequest(connector, messages, options = {}) {
   };
 }
 
-function parseOpenrouterChatContent(responseJson) {
+function parseLlmGatewayChatContent(responseJson) {
   if (!responseJson || typeof responseJson !== 'object') {
-    throw new Error('OpenRouter response was not JSON');
+    throw new Error('LLM Gateway response was not JSON');
   }
 
   const choices = responseJson.choices;
 
   const content = choices?.[0]?.message?.content;
   if (typeof content !== 'string' || !content.trim()) {
-    throw new Error('OpenRouter response did not include message content');
+    throw new Error('LLM Gateway response did not include message content');
   }
 
   return content.trim();
 }
 
 /**
- * POST a built OpenRouter chat request and return the parsed response body.
+ * POST a built LLM Gateway chat request and return the parsed response body.
  */
-async function postOpenrouterChat({ url, headers, body }) {
+async function postLlmGatewayChat({ url, headers, body }) {
   const response = await fetch(url, {
     method: 'POST',
     headers,
@@ -367,21 +367,21 @@ async function postOpenrouterChat({ url, headers, body }) {
 }
 
 /**
- * POST a built OpenRouter chat request and return the message content.
+ * POST a built LLM Gateway chat request and return the message content.
  */
-async function postOpenrouterChatRequest(request) {
-  return parseOpenrouterChatContent(await postOpenrouterChat(request));
+async function postLlmGatewayChatRequest(request) {
+  return parseLlmGatewayChatContent(await postLlmGatewayChat(request));
 }
 
 /**
  * Resolve the triage connector and its model id (shared by the text and
- * structured triage paths). Always builds from vault/env OpenRouter credentials;
- * CI notify does not generate the OpenRouter catalog.
+ * structured triage paths). Always builds from vault/env LLM Gateway credentials;
+ * CI notify does not generate the LLM Gateway catalog.
  */
 function resolveTriageConnector() {
   return {
-    connector: buildOpenrouterConnectorFromVault(),
-    modelId: TRIAGE_OPENROUTER_CONNECTOR_ID,
+    connector: buildLlmGatewayConnectorFromVault(),
+    modelId: TRIAGE_LLM_GATEWAY_CONNECTOR_ID,
   };
 }
 
@@ -412,7 +412,7 @@ function parseTriageGroups(rawText) {
 }
 
 /**
- * Resolve the OpenRouter connector, send the shared system prompt + the given user
+ * Resolve the LLM Gateway connector, send the shared system prompt + the given user
  * prompt, and return the trimmed summary and the model id used. This is the
  * shared core behind the weekly text summary.
  */
@@ -424,7 +424,7 @@ async function runTriageModel(userPrompt, { maxChars = 1500 } = {}) {
     { role: 'user', content: userPrompt },
   ];
 
-  let summary = await postOpenrouterChatRequest(buildOpenrouterChatRequest(connector, messages));
+  let summary = await postLlmGatewayChatRequest(buildLlmGatewayChatRequest(connector, messages));
   if (summary.length > maxChars) {
     summary = `${summary.slice(0, maxChars - 1)}…`;
   }
@@ -433,7 +433,7 @@ async function runTriageModel(userPrompt, { maxChars = 1500 } = {}) {
 }
 
 /**
- * Resolve the OpenRouter connector, send the shared system prompt + the given user
+ * Resolve the LLM Gateway connector, send the shared system prompt + the given user
  * prompt as a forced `report_triage` tool call, and return the parsed groups and
  * the model id used. Used by the per-suite triage, which renders the message
  * deterministically.
@@ -446,8 +446,8 @@ async function runTriageModelStructured(userPrompt) {
     { role: 'user', content: userPrompt },
   ];
 
-  const responseJson = await postOpenrouterChat(
-    buildOpenrouterChatRequest(connector, messages, {
+  const responseJson = await postLlmGatewayChat(
+    buildLlmGatewayChatRequest(connector, messages, {
       maxTokens: TRIAGE_MAX_TOKENS,
       tools: [TRIAGE_TOOL],
       toolChoice: TRIAGE_TOOL_CHOICE,
@@ -474,7 +474,7 @@ module.exports = {
   MAX_CONTEXT_JSON_BYTES,
   TRIAGE_MAX_TOKENS,
   TRIAGE_SYSTEM_PROMPT,
-  TRIAGE_OPENROUTER_CONNECTOR_ID,
+  TRIAGE_LLM_GATEWAY_CONNECTOR_ID,
   TRIAGE_TOOL_NAME,
   TRIAGE_TOOL,
   TRIAGE_TOOL_CHOICE,
@@ -486,10 +486,10 @@ module.exports = {
   buildTriageUserPrompt,
   buildWeeklyRollupUserPrompt,
   extractSuiteRootCauseLine,
-  buildOpenrouterChatRequest,
-  parseOpenrouterChatContent,
-  postOpenrouterChat,
-  postOpenrouterChatRequest,
+  buildLlmGatewayChatRequest,
+  parseLlmGatewayChatContent,
+  postLlmGatewayChat,
+  postLlmGatewayChatRequest,
   resolveTriageConnector,
   parseTriageGroups,
   runTriageModel,

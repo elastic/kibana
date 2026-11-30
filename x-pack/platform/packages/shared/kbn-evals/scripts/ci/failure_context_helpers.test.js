@@ -8,13 +8,13 @@
 const {
   failureLogMetadataKey,
   failureLogMetadataKeysForProject,
-  TRIAGE_OPENROUTER_CONNECTOR_ID,
+  TRIAGE_LLM_GATEWAY_CONNECTOR_ID,
   TRIAGE_TOOL_NAME,
   TRIAGE_TOOL,
   TRIAGE_TOOL_CHOICE,
   TRIAGE_MAX_TOKENS,
   resolveTriageConnector,
-  buildOpenrouterChatRequest,
+  buildLlmGatewayChatRequest,
   buildTriageUserPrompt,
   parseTriageGroups,
   runTriageModelStructured,
@@ -26,7 +26,7 @@ const SUITE = 'significant-events';
 const CONNECTOR = {
   config: {
     providerConfig: {
-      url: 'https://openrouter.test/api/v1/chat/completions',
+      url: 'https://llm-gateway.test/v1/chat/completions',
       model_id: 'test/model',
     },
   },
@@ -123,9 +123,9 @@ describe('failureLogMetadataKeysForProject', () => {
   });
 });
 
-describe('buildOpenrouterChatRequest', () => {
+describe('buildLlmGatewayChatRequest', () => {
   it('builds a plain text request by default (weekly rollup path)', () => {
-    const { url, headers, body } = buildOpenrouterChatRequest(CONNECTOR, MESSAGES);
+    const { url, headers, body } = buildLlmGatewayChatRequest(CONNECTOR, MESSAGES);
 
     expect(url).toBe(CONNECTOR.config.providerConfig.url);
     expect(headers.authorization).toBe('Bearer sk-test');
@@ -138,7 +138,7 @@ describe('buildOpenrouterChatRequest', () => {
   });
 
   it('adds the tool, forced tool choice, and a larger token budget when asked', () => {
-    const { body } = buildOpenrouterChatRequest(CONNECTOR, MESSAGES, {
+    const { body } = buildLlmGatewayChatRequest(CONNECTOR, MESSAGES, {
       maxTokens: TRIAGE_MAX_TOKENS,
       tools: [TRIAGE_TOOL],
       toolChoice: TRIAGE_TOOL_CHOICE,
@@ -153,8 +153,8 @@ describe('buildOpenrouterChatRequest', () => {
   });
 
   it('throws when the connector is incomplete', () => {
-    expect(() => buildOpenrouterChatRequest({ config: {}, secrets: {} }, MESSAGES)).toThrow(
-      'OpenRouter connector is missing providerConfig.url, providerConfig.model_id, or providerSecrets.api_key'
+    expect(() => buildLlmGatewayChatRequest({ config: {}, secrets: {} }, MESSAGES)).toThrow(
+      'LLM Gateway connector is missing providerConfig.url, providerConfig.model_id, or providerSecrets.api_key'
     );
   });
 });
@@ -208,8 +208,8 @@ describe('runTriageModelStructured / runTriageModel (mocked fetch)', () => {
   let consoleError;
 
   beforeEach(() => {
-    process.env.OPENROUTER_BASE_URL = 'https://openrouter.test/api/v1';
-    process.env.OPENROUTER_API_KEY = 'sk-test';
+    process.env.LLM_GATEWAY_BASE_URL = 'https://llm-gateway.test/v1';
+    process.env.LLM_GATEWAY_API_KEY = 'sk-test';
     consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -224,11 +224,11 @@ describe('runTriageModelStructured / runTriageModel (mocked fetch)', () => {
 
     const result = await runTriageModelStructured('triage this');
 
-    expect(result).toEqual({ groups: [GROUP], modelId: TRIAGE_OPENROUTER_CONNECTOR_ID });
+    expect(result).toEqual({ groups: [GROUP], modelId: TRIAGE_LLM_GATEWAY_CONNECTOR_ID });
     expect(global.fetch).toHaveBeenCalledTimes(1);
 
     const [url, init] = global.fetch.mock.calls[0];
-    expect(url).toBe('https://openrouter.test/api/v1/chat/completions');
+    expect(url).toBe('https://llm-gateway.test/v1/chat/completions');
     const body = JSON.parse(init.body);
     expect(body.max_tokens).toBe(TRIAGE_MAX_TOKENS);
     expect(body.tools).toEqual([TRIAGE_TOOL]);
@@ -242,7 +242,7 @@ describe('runTriageModelStructured / runTriageModel (mocked fetch)', () => {
 
     await expect(runTriageModelStructured('triage this')).resolves.toEqual({
       groups: [],
-      modelId: TRIAGE_OPENROUTER_CONNECTOR_ID,
+      modelId: TRIAGE_LLM_GATEWAY_CONNECTOR_ID,
     });
   });
 
@@ -289,24 +289,24 @@ describe('resolveTriageConnector', () => {
 
   afterEach(() => {
     process.env = { ...originalEnv };
-    delete process.env.OPENROUTER_BASE_URL;
-    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.LLM_GATEWAY_BASE_URL;
+    delete process.env.LLM_GATEWAY_API_KEY;
     delete process.env.KBN_EVALS_CONFIG_B64;
     delete process.env.KIBANA_TESTING_AI_CONNECTORS;
   });
 
   it('builds from vault credentials with the pinned native id, ignoring generated connectors', () => {
-    process.env.OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
-    process.env.OPENROUTER_API_KEY = 'sk-test';
+    process.env.LLM_GATEWAY_BASE_URL = 'https://llm-gateway.example/v1';
+    process.env.LLM_GATEWAY_API_KEY = 'sk-test';
     process.env.KIBANA_TESTING_AI_CONNECTORS = Buffer.from(
       JSON.stringify({
-        [TRIAGE_OPENROUTER_CONNECTOR_ID]: {
+        [TRIAGE_LLM_GATEWAY_CONNECTOR_ID]: {
           config: {
             provider: 'openai',
             taskType: 'chat_completion',
-            inferenceId: TRIAGE_OPENROUTER_CONNECTOR_ID,
+            inferenceId: TRIAGE_LLM_GATEWAY_CONNECTOR_ID,
             providerConfig: {
-              model_id: 'google/gemini-3.7-flash-stale',
+              model_id: 'claude-haiku-4-5-stale',
               url: 'https://example.invalid/chat',
             },
           },
@@ -318,8 +318,8 @@ describe('resolveTriageConnector', () => {
 
     const { connector, modelId } = resolveTriageConnector();
 
-    expect(modelId).toBe('openrouter-google-gemini-3-7-flash');
-    expect(connector.config.providerConfig.model_id).toBe('google/gemini-3.7-flash');
+    expect(modelId).toBe('llm-gateway-claude-haiku-4-5');
+    expect(connector.config.providerConfig.model_id).toBe('claude-haiku-4-5');
     expect(connector.secrets.providerSecrets.api_key).toBe('sk-test');
   });
 });

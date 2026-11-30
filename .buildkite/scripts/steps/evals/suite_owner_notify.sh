@@ -173,8 +173,8 @@ if ! node -e "require('yaml')" 2>/dev/null; then
   .buildkite/scripts/bootstrap.sh
 fi
 
-if [[ -z "${KBN_EVALS_CONFIG_B64:-}" && ( -z "${OPENROUTER_BASE_URL:-}" || -z "${OPENROUTER_API_KEY:-}" ) ]]; then
-  echo "WARNING: KBN_EVALS_CONFIG_B64 and OPENROUTER_* are unset; triage requires vault OpenRouter credentials"
+if [[ -z "${KBN_EVALS_CONFIG_B64:-}" && ( -z "${LLM_GATEWAY_BASE_URL:-}" || -z "${LLM_GATEWAY_API_KEY:-}" ) ]]; then
+  echo "WARNING: KBN_EVALS_CONFIG_B64 and LLM_GATEWAY_* are unset; triage requires vault LLM Gateway credentials"
 fi
 
 FAILING_PROJECTS_CSV="$(IFS=,; echo "${failing_projects[*]}")"
