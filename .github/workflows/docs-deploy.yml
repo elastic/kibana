@@ -14,3 +14,11 @@ jobs:
     uses: elastic/docs-actions/.github/workflows/docs-deploy.yml@v1
     with:
       enable-vale-linting: true
+      path-pattern: |
+        docs/**
+        oas_docs/output/**
+      pre-build-artifact: api-preview-specs
+      pre-build-artifact-path: docs/api-preview
+      preview-links: |
+        api/kibana
+        api/kibana-serverless
