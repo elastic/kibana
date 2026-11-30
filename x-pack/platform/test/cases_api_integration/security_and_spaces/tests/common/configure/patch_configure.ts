@@ -395,6 +395,25 @@ export default ({ getService }: FtrProviderContext): void => {
         expect(updatedConfiguration.observableTypeSettings).to.eql([customSettings]);
       });
 
+      it('should replace the whole settings array and not merge entries by key', async () => {
+        const configuration = await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: { observableTypes: [customType], observableTypeSettings },
+          })
+        );
+
+        const updatedConfiguration = await updateConfiguration(supertest, configuration.id, {
+          version: configuration.version,
+          observableTypeSettings: [customSettings],
+        });
+
+        expect(updatedConfiguration.observableTypeSettings).to.eql([customSettings]);
+
+        const [persisted] = await getConfiguration({ supertest });
+        expect(persisted.observableTypeSettings).to.eql([customSettings]);
+      });
+
       it('should keep the settings when another attribute is patched', async () => {
         const configuration = await createConfiguration(
           supertest,
@@ -429,11 +448,16 @@ export default ({ getService }: FtrProviderContext): void => {
         expect(updatedConfiguration.observableTypeSettings).to.eql([builtinSettings]);
       });
 
-      const rejectedRequests: Array<[string, Record<string, unknown>[]]> = [
-        ['a key that is not a built-in or a custom type', [{ key: 'unknown-type' }]],
+      const rejectedRequests: Array<[string, Record<string, unknown>[], string]> = [
+        [
+          'a key that is not a built-in or a custom type',
+          [{ key: 'unknown-type' }],
+          'does not exist',
+        ],
         [
           'a value pattern on a built-in type',
           [{ key: OBSERVABLE_TYPE_AGENT_ID.key, valuePattern: '^a$' }],
+          'cannot have a value pattern',
         ],
         [
           'duplicated fields in one entry',
@@ -446,14 +470,15 @@ export default ({ getService }: FtrProviderContext): void => {
               ],
             },
           ],
+          'has duplicated paths',
         ],
       ];
 
-      for (const [name, settings] of rejectedRequests) {
+      for (const [name, settings, expectedMessage] of rejectedRequests) {
         it(`should not patch a configuration with ${name}`, async () => {
           const configuration = await createConfiguration(supertest);
 
-          await updateConfiguration(
+          const response = (await updateConfiguration(
             supertest,
             configuration.id,
             {
@@ -462,7 +487,9 @@ export default ({ getService }: FtrProviderContext): void => {
                 settings as ConfigurationPatchRequest['observableTypeSettings'],
             },
             400
-          );
+          )) as unknown as { message: string };
+
+          expect(response.message.includes(expectedMessage)).to.be(true);
         });
       }
     });
@@ -990,6 +1017,32 @@ export default ({ getService }: FtrProviderContext): void => {
         );
 
         expect(newConfiguration.owner).to.eql('securitySolutionFixture');
+      });
+
+      it('User: security solution only - should get a 403 and not a 400 for invalid settings of a configuration of a different owner', async () => {
+        const configuration = await createConfiguration(
+          supertestWithoutAuth,
+          { ...getConfigurationRequest(), owner: 'observabilityFixture' },
+          200,
+          {
+            user: superUser,
+            space: 'space1',
+          }
+        );
+
+        await updateConfiguration(
+          supertestWithoutAuth,
+          configuration.id,
+          {
+            version: configuration.version,
+            observableTypeSettings: [{ key: 'unknown-type' }],
+          },
+          403,
+          {
+            user: secOnly,
+            space: 'space1',
+          }
+        );
       });
 
       it('User: security solution only - should NOT update a configuration of different owner', async () => {

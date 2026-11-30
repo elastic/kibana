@@ -815,6 +815,38 @@ describe('configure', () => {
       expect(result.data).toStrictEqual(validData);
     });
 
+    it('accepts the settings at their maximum sizes', () => {
+      const maximumEntries = Array.from({ length: MAX_OBSERVABLE_TYPE_SETTINGS }, (_, index) => ({
+        key: `type_${index}`,
+        paths: [
+          {
+            path: 'a'.repeat(MAX_OBSERVABLE_TYPE_PATH_LENGTH),
+            enabled: true,
+            excludedValues: ['b'.repeat(MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH)],
+          },
+        ],
+        valuePattern: 'c'.repeat(MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH),
+      }));
+      const maximumPaths = [
+        {
+          key: 'custom_type',
+          paths: Array.from({ length: MAX_OBSERVABLE_TYPE_PATHS }, (_, index) => ({
+            path: `field.${index}`,
+            enabled: true,
+            excludedValues: Array.from(
+              { length: MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES },
+              (__, valueIndex) => `value-${valueIndex}`
+            ),
+          })),
+        },
+      ];
+
+      expect(ObservableTypeSettingsConfigurationSchema.safeParse(maximumEntries).success).toBe(
+        true
+      );
+      expect(ObservableTypeSettingsConfigurationSchema.safeParse(maximumPaths).success).toBe(true);
+    });
+
     it.each([
       ['an invalid key', [{ key: 'Invalid Key!' }]],
       ['a key exceeding max length', [{ key: 'a'.repeat(MAX_OBSERVABLE_TYPE_KEY_LENGTH + 1) }]],
@@ -837,6 +869,10 @@ describe('configure', () => {
         ],
       ],
       ['an empty path', [{ key: 'custom_type', paths: [{ path: '', enabled: true }] }]],
+      [
+        'a path of only whitespace',
+        [{ key: 'custom_type', paths: [{ path: ' ', enabled: true }] }],
+      ],
       [
         'a path exceeding max length',
         [
