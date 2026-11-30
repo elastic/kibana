@@ -25,7 +25,7 @@ const exploreMetricsRoute = createServerRoute({
   options: {
     access: 'internal',
     summary: 'Propose metrics worth watching for a source (dry run)',
-    timeout: { idleSocket: 900_000 },
+    timeout: { idleSocket: 1_800_000 },
   },
   security: {
     authz: {
