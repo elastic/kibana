@@ -243,13 +243,6 @@ export class StreamsApp {
   }
 
   // Canvas utility methods
-  async addOtlpSourceToCanvas(name: string): Promise<void> {
-    await this.canvasAddSource.click();
-    await this.page.testSubj.locator('streamsSourceTypeSelect').selectOption('otlp');
-    await this.page.testSubj.locator('streamsSourceNameInput').fill(name);
-    await this.page.testSubj.locator('streamsCreateSourceContinueButton').click();
-  }
-
   getCanvasSourceNode(streamName: string) {
     return this.page.testSubj.locator('streamsCanvasSourceNode').filter({ hasText: streamName });
   }
