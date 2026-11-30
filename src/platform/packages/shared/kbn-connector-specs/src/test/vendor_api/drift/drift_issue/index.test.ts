@@ -881,6 +881,27 @@ describe('renderDriftIssue', () => {
     expect(body).toContain('| **Vendor spec `extra`** | Latest (unreachable: `404 Not Found`)');
   });
 
+  it('shows a pinned source as checked at its pinned URL', () => {
+    const { body } = renderDriftIssue(
+      {
+        ...drifted,
+        sources: {
+          main: {
+            status: 'unreachable',
+            error: '404 Not Found',
+            url: 'https://x.test/v1.json',
+            pinned: true,
+          },
+        },
+      },
+      { owners: [] }
+    );
+
+    expect(body).toContain(
+      '| **Vendor spec `main`** | [Checked](https://x.test/v1.json) (unreachable: `404 Not Found`, pinned URL)'
+    );
+  });
+
   it('renders a report from before the per-action fields', () => {
     const { title, body } = renderDriftIssue(
       { ...healthy, verdict: 'vendor-drift', latestProblems: ['search: limit must be <= 50'] },

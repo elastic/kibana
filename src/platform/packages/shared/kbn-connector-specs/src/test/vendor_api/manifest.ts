@@ -78,8 +78,8 @@ const sourceSchema = z
     /**
      * Set when the vendor publishes no way to follow its spec: the URL names a version, a commit
      * or a dated file, and a newer one lives at another URL. The source is fetched as any other,
-     * so a vendor that removes it still raises an issue, but one that answers with the snapshot is
-     * reported as `pinned` rather than `unchanged`, as it can't notice a vendor change. Refreshing
+     * so a vendor that removes it still raises an issue. Drift copies the mark into its report, as
+     * `unchanged` can't show a vendor change for such a source. Refreshing
      * it means moving the URL. Needs a `note` saying why it can't follow the vendor.
      */
     pinned: z.literal(true).optional(),

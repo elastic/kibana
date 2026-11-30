@@ -593,26 +593,32 @@ components:
       await fs.writeFile(manifestFile, JSON.stringify(manifest));
     };
 
-    it('reports it as pinned, not unchanged, when it answers with the snapshot', async () => {
+    it('reports it as unchanged and marks it pinned when it answers with the snapshot', async () => {
       await pin();
 
       const { sources, outcome } = await detect();
 
-      expect(sources.main).toMatchObject({ status: 'pinned', url: SPEC_URL });
+      expect(sources.main).toMatchObject({ status: 'unchanged', pinned: true, url: SPEC_URL });
       expect(outcome).toBe('none');
     });
 
-    it('still reports a change, and a source the vendor removed', async () => {
+    it('still reports a change, and a source the vendor removed, marked pinned', async () => {
       await pin();
       documents[SPEC_URL] = specYaml({
         itemProperties: '{ name: { type: string }, color: { type: string } }',
       });
 
-      expect((await detect()).sources.main.status).toBe('changed');
+      expect((await detect()).sources.main).toMatchObject({ status: 'changed', pinned: true });
 
       delete documents[SPEC_URL];
 
-      expect((await detect()).sources.main.status).toBe('unreachable');
+      expect((await detect()).sources.main).toMatchObject({ status: 'unreachable', pinned: true });
+    });
+
+    it('marks no source that the manifest does not pin', async () => {
+      const { sources } = await detect();
+
+      expect(sources.main).not.toHaveProperty('pinned');
     });
   });
 

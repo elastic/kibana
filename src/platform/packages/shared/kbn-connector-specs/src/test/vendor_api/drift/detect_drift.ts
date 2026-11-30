@@ -77,14 +77,17 @@ export interface SourceDrift {
    * - `unchanged` / `changed`: the latest spec loaded and is the same as, or differs from, the
    *   snapshot.
    * - `unreachable`: the latest spec couldn't be fetched or loaded.
-   * - `pinned`: a source at a fixed URL answered with the snapshot, which can't show a vendor
-   *   change.
    * - `captured`: never fetched; it has no latest until someone captures it again with
    *   credentials.
    * - `not-compared`: it loaded, but another source of the connector didn't, and the actions are
    *   only recorded against all of them at once.
    */
-  readonly status: 'unchanged' | 'changed' | 'unreachable' | 'pinned' | 'captured' | 'not-compared';
+  readonly status: 'unchanged' | 'changed' | 'unreachable' | 'captured' | 'not-compared';
+  /**
+   * Copied from the manifest: the source's URL names a fixed version or file, so `unchanged`
+   * can't show a vendor change.
+   */
+  readonly pinned?: true;
   readonly error?: string;
   /** For changed sources; undefined when no `oasdiff` was available to classify them. */
   readonly changes?: readonly SpecChange[];
@@ -535,9 +538,9 @@ const compareWithLatest = async ({
             },
           }
         : {};
-      const { url, pinned } = manifest.sources[name];
+      const { url } = manifest.sources[name];
       if (committed === current) {
-        sources[name] = { status: pinned ? 'pinned' : 'unchanged', ...servers, url };
+        sources[name] = { status: 'unchanged', ...servers, url };
       } else {
         const changes = await classifyChanges({
           format,
@@ -682,12 +685,13 @@ export const detectDrift = async ({
   // reported as not compared rather than left out.
   const compared: Record<string, SourceDrift> = latest?.sources ?? sources;
   const checked = Object.fromEntries(
-    Object.entries(manifest.sources).map(([name, { url }]) => {
+    Object.entries(manifest.sources).map(([name, { url, pinned }]) => {
       const source: SourceDrift = compared[name] ?? { status: 'not-compared', url };
       return [
         name,
         {
           ...source,
+          ...(pinned ? { pinned } : {}),
           ...(name in newerVersions ? { newerVersion: newerVersions[name] } : {}),
           ...(name in newerVersionErrors ? { newerVersionError: newerVersionErrors[name] } : {}),
         },
