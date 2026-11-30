@@ -13,6 +13,8 @@ permissions:
 jobs:
   # The OpenAPI specs are committed, so the API Explorer preview only needs to copy them under the names docs-builder expects.
   api-preview-specs:
+    # Only pull requests render the preview, so pushes and merge-queue runs skip the job.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,10 +29,11 @@ jobs:
         with:
           name: api-preview-specs
           path: api-preview
-          retention-days: 1
+          retention-days: 7 # deploy reruns reuse this artifact
           if-no-files-found: error
   build:
     needs: api-preview-specs
+    if: ${{ !cancelled() }}
     uses: elastic/docs-actions/.github/workflows/docs-build.yml@v1
     with:
       enable-vale-linting: true
@@ -38,5 +41,5 @@ jobs:
       path-pattern: |
         docs/**
         oas_docs/output/**
-      pre-build-artifact: api-preview-specs
+      pre-build-artifact: ${{ needs.api-preview-specs.result == 'success' && 'api-preview-specs' || '' }}
       pre-build-artifact-path: docs/api-preview

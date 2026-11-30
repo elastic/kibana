@@ -17,7 +17,8 @@ jobs:
       path-pattern: |
         docs/**
         oas_docs/output/**
-      pre-build-artifact: api-preview-specs
+      # Only pull request builds upload the specs.
+      pre-build-artifact: ${{ github.event.workflow_run.event == 'pull_request' && 'api-preview-specs' || '' }}
       pre-build-artifact-path: docs/api-preview
       preview-links: |
         api/kibana
