@@ -569,18 +569,27 @@ export function useOnSubmit({
       ? selectedProvider
       : undefined;
   const [identityFederationReady, onIdentityFederationReadyChange] = useState(false);
-  // Stack-update template details wait here until the policy saves (see recorded_iac_template),
-  // one per identity and input set, so a late render for another launch cannot replace them.
-  const [recordedIacTemplates, setRecordedIacTemplates] = useState<
-    Record<string, RecordedIacTemplate>
-  >({});
+  // Stack-update template details wait here until the policy saves (see recorded_iac_template).
+  // Only a render for the current identity and inputs is kept, and leaving that selection drops
+  // it: a late render for another launch, or an update the user abandoned, is never written.
+  const identityFederationSelectionKey =
+    identityFederationProvider && packageInfo
+      ? `${packagePolicy.cloud_connector_id}|${JSON.stringify(
+          getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
+        )}`
+      : undefined;
+  const selectionKeyRef = useRef(identityFederationSelectionKey);
+  selectionKeyRef.current = identityFederationSelectionKey;
+  const [recordedIacTemplate, setRecordedIacTemplate] = useState<RecordedIacTemplate>();
+  useEffect(() => {
+    setRecordedIacTemplate(undefined);
+  }, [identityFederationSelectionKey]);
   const onIacTemplateRecorded = useCallback(
     (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => {
       const recorded = toRecordedIacTemplate(iac, launchedFor);
-      setRecordedIacTemplates((previous) => ({
-        ...previous,
-        [`${recorded.cloudConnectorId}|${recorded.integrationsKey}`]: recorded,
-      }));
+      if (`${recorded.cloudConnectorId}|${recorded.integrationsKey}` === selectionKeyRef.current) {
+        setRecordedIacTemplate(recorded);
+      }
     },
     []
   );
@@ -845,7 +854,7 @@ export function useOnSubmit({
             getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
           );
           await persistRecordedIacTemplate({
-            recorded: recordedIacTemplates[`${packagePolicy.cloud_connector_id}|${integrationsKey}`],
+            recorded: recordedIacTemplate,
             cloudConnectorId: packagePolicy.cloud_connector_id,
             integrationsKey,
             // The policy is saved either way; only the identity's template details are missing.
@@ -973,7 +982,7 @@ export function useOnSubmit({
     [
       isIdentityFederationSaveBlocked,
       identityFederationProvider,
-      recordedIacTemplates,
+      recordedIacTemplate,
       formState,
       hasErrors,
       agentCount,

@@ -1607,6 +1607,9 @@ describe('useOnSubmit', () => {
             inputs: [{ type: 'cloudwatch', policy_template: 'aws', enabled: true, streams: [] }],
           });
           renderResult.result.current.onIdentityFederationReadyChange?.(true);
+        });
+        // The render completes after the identity and inputs are on the policy, as on the page.
+        act(() => {
           renderResult.result.current.onIacTemplateRecorded?.(recordedTemplate, {
             cloudConnectorId: 'connector-1',
             integrations: cloudwatchIntegrations,
@@ -1673,6 +1676,68 @@ describe('useOnSubmit', () => {
 
         expect(sendUpdateCloudConnector).toHaveBeenCalledTimes(1);
         expect(sendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', recordedTemplate);
+      });
+
+      it('stores the details for the saved inputs even when a later render for other inputs of the same identity arrives', async () => {
+        jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
+          item: {
+            id: 'policy-1',
+            name: 'aws_cloudwatch_input_otel-1',
+            namespace: 'default',
+            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            cloud_connector: { cloud_connector_id: 'connector-1' },
+          },
+        } as any);
+        await renderReadyIdentity();
+        act(() => {
+          renderResult.result.current.onIacTemplateRecorded?.(
+            { ...recordedTemplate, iac_key: 'sha256:other-inputs-template' },
+            {
+              cloudConnectorId: 'connector-1',
+              integrations: [
+                {
+                  name: 'aws_cloudwatch_input_otel',
+                  policyTemplates: [{ name: 'aws', enabledInputs: [] }],
+                },
+              ],
+            }
+          );
+        });
+
+        await act(async () => {
+          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+        });
+
+        expect(sendUpdateCloudConnector).toHaveBeenCalledTimes(1);
+        expect(sendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', recordedTemplate);
+      });
+
+      it('drops an abandoned update when the user switches identity and comes back', async () => {
+        jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
+          item: {
+            id: 'policy-1',
+            name: 'aws_cloudwatch_input_otel-1',
+            namespace: 'default',
+            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            cloud_connector: { cloud_connector_id: 'connector-1' },
+          },
+        } as any);
+        await renderReadyIdentity();
+        // The user moves to another identity, then back; the first launch was never applied, and
+        // the identity now verifies on its own, so its old template must not be written.
+        act(() => {
+          renderResult.result.current.updatePackagePolicy({ cloud_connector_id: 'connector-2' });
+        });
+        act(() => {
+          renderResult.result.current.updatePackagePolicy({ cloud_connector_id: 'connector-1' });
+        });
+
+        await act(async () => {
+          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+        });
+
+        expect(sendCreateAgentlessPolicy).toHaveBeenCalled();
+        expect(sendUpdateCloudConnector).not.toHaveBeenCalled();
       });
 
       it('leaves the identity untouched when the policy does not save', async () => {

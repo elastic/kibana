@@ -415,6 +415,7 @@ test.describe(
       // created. The test moves to the next stage only after it has seen the current one.
       const stages = ['pending', 'receiving', 'received'] as const;
       let stage = 0;
+      const served: string[] = [];
       await page.route(callbacksRoute, async (route, request) => {
         const base = {
           id: 'callback-1',
@@ -431,6 +432,7 @@ test.describe(
         }
         if (request.method() === 'GET') {
           const status = stages[stage];
+          served.push(status);
           if (status === 'received' && !store.identities.some((i) => i.id === 'connector-cb')) {
             store.identities.push(
               storedIdentity('connector-cb', 'Callback identity', { iac_deployment_id: stackArn })
@@ -479,6 +481,11 @@ test.describe(
       await expect(pending).toContainText('Creating stack', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
+      // "Creating stack" shows as soon as the record exists; move on only after the page has
+      // polled once and kept waiting on a pending answer.
+      await expect
+        .poll(() => served.includes('pending'), { timeout: CALLBACK_STAGES_TIMEOUT_MS })
+        .toBe(true);
       stage = 1;
       await expect(pending).toContainText('Creating identity', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
