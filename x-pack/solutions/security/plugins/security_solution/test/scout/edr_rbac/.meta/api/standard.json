@@ -1,5 +1,5 @@
 {
-  "sha1": "1774509a7747694ed6e9bc5c93c2f3a4b93a515d",
+  "sha1": "ee02f42325772b19044535d31f85f3e23147ddc3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -30,6 +30,34 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/agent_tamper_protection_tier_access_essentials.spec.ts",
         "line": 55,
         "column": 15
+      }
+    },
+    {
+      "id": "c10239bffd694d2-68ba326917b9e4e",
+      "title": "deprecated siem app: and api: actions pins the app: and api: actions of every siem privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 312,
+        "column": 27
+      }
+    },
+    {
+      "id": "c10239bffd694d2-224e746cadf478e",
+      "title": "deprecated siem app: and api: actions keeps the actions the endpoint list relies on in siem",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 322,
+        "column": 27
       }
     },
     {
