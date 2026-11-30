@@ -1466,6 +1466,33 @@ describe('client', () => {
             );
           });
 
+          it('does not add a settings attribute to a configuration that has none', async () => {
+            clientArgs.services.caseConfigureService.get.mockResolvedValue({
+              attributes: {
+                connector: { id: 'none', name: 'none', type: ConnectorTypes.none, fields: null },
+                customFields: [],
+                templates: [],
+                closure_type: 'close-by-user',
+                owner: 'cases',
+                extractObservables: true,
+                observableTypes: [{ key: 'employee-id', label: 'Employee ID' }],
+              },
+              id: 'test-id',
+              version: 'test-version',
+            } as never);
+
+            await update(
+              'test-id',
+              { version: 'test-version', observableTypes: [] },
+              clientArgs,
+              casesClientInternal
+            );
+
+            expect(
+              clientArgs.services.caseConfigureService.patch.mock.calls[0][0].updatedAttributes
+            ).not.toHaveProperty('observableTypeSettings');
+          });
+
           it('does not change the settings when the request omits the observable types', async () => {
             await update(
               'test-id',

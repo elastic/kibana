@@ -40,7 +40,7 @@ items:
         properties:
           path:
             type: string
-            description: The name of the alert field. The value is not trimmed.
+            description: The name of the alert field. The value is not trimmed. It cannot be only whitespace.
             minLength: 1
             maxLength: 256
             example: user.employee_id
@@ -53,6 +53,7 @@ items:
             description: >
               Values of this field that auto-extraction skips.
               The match is exact and case-sensitive.
+              A value cannot be only whitespace.
             minItems: 0
             maxItems: 50
             items:
@@ -68,6 +69,7 @@ items:
         It applies only to a custom type, and to values of at most 1024 characters.
         RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences.
         A request with an expression that is not valid RE2 syntax returns a 400 error.
+        An expression cannot be only whitespace.
       minLength: 1
       maxLength: 256
       example: ^E\d{6}$
