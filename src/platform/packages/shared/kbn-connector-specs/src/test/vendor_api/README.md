@@ -247,9 +247,9 @@ flowchart TD
     report --> label["If the run is not a dry run:<br/>create the connector-validation label if it does not exist"]
     label --> surface["--surface: do the steps for each report entry<br/>(refer to Surfacing one connector)"]
     surface -- "error before it writes the summary" --> failSurface(["The step stops with an error"])
-    surface --> summary[("drift_summary.json:<br/>the action for each connector, the connectors to refresh,<br/>the sources to move to a newer version (adopt),<br/>the text of the refresh PR")]
+    surface --> summary[("drift_summary.json:<br/>the action for each connector, the connectors to refresh,<br/>the sources to move to a newer version (#quot;adopt#quot;),<br/>the text of the refresh PR")]
     summary --> anyRefresh{"Are there connectors to refresh?"}
-    anyRefresh -- "yes" --> refreshEach["Do --refresh for each connector, with --source for each source in adopt.<br/>If the move fails, do a plain refresh.<br/>If the refresh fails, undo it, remove it from the PR,<br/>and record the step as failed"]
+    anyRefresh -- "yes" --> refreshEach["Do --refresh for each connector, with --source for each source in #quot;adopt#quot;.<br/>If the move fails, do a plain refresh.<br/>If the refresh fails, undo it, remove it from the PR,<br/>and record the step as failed"]
     refreshEach --> staged{"Did the refreshes change an artifact?"}
     staged -- "no" --> stale
     staged -- "yes" --> scope{"What are the mode and the scope?"}
@@ -276,31 +276,31 @@ flowchart TD
     conn(["A connector with a vendor_api/manifest.json"]) -- "the check stops with an error" --> errEntry(["A report entry with the error"])
     conn --> snap["Record the actions offline against the committed snapshots.<br/>Result: snapshot problems"]
     snap --> eachSource["Do these steps for each source in manifest.json"]
-    eachSource --> isCaptured{"Is the source captured?"}
+    eachSource --> isCaptured{"Is the source #quot;captured#quot;?"}
     isCaptured -- "yes" --> stCaptured["status: #quot;captured#quot;<br/>Do not fetch the source"]
     isCaptured -- "no" --> loads{"Does the latest spec load?"}
     loads -- "no" --> stUnreachable["status: #quot;unreachable#quot;, with the error"]
     loads -- "yes" --> loaded["The spec is loaded"]
     stCaptured --> hasLatest
     stUnreachable --> hasLatest
-    loaded --> hasLatest{"Does the source have latest?"}
+    loaded --> hasLatest{"Does the source have #quot;latest#quot;?"}
     hasLatest -- "no" --> noNewer
     hasLatest -- "yes" --> latestPage["Read the page of the vendor"]
     latestPage --> pageResult{"Which version does the page show?"}
-    pageResult -- "a version higher than the version in the URL" --> newer["Add newerVersion"]
+    pageResult -- "a version higher than the version in the URL" --> newer["Add #quot;newerVersion#quot;"]
     pageResult -- "the version in the URL, or a lower version" --> noNewer["Add nothing"]
-    pageResult -- "no version, or the page does not load" --> newerError["Add newerVersionError, and log a warning"]
+    pageResult -- "no version, or the page does not load" --> newerError["Add #quot;newerVersionError#quot;, and log a warning"]
     newer --> anyUnreachable
     noNewer --> anyUnreachable
     newerError --> anyUnreachable{"Is a source unreachable?"}
     anyUnreachable -- "yes" --> noCompare["Do not compare.<br/>The loaded sources get status: #quot;not-compared#quot;.<br/>There are no latest problems"]
-    anyUnreachable -- "no" --> compare["In a temporary copy, refresh the artifacts:<br/>record the actions against the latest specs, with the overlay.<br/>Result: latest problems, changes to the operations that the actions call,<br/>and overlay actions that do not apply.<br/>Keep the copy for the newer check if a source has newerVersion"]
+    anyUnreachable -- "no" --> compare["In a temporary copy, refresh the artifacts:<br/>record the actions against the latest specs, with the overlay.<br/>Result: latest problems, changes to the operations that the actions call,<br/>and overlay actions that do not apply.<br/>Keep the copy for the newer check if a source has #quot;newerVersion#quot;"]
     compare --> same{"For each loaded source:<br/>is the new snapshot the same as the committed snapshot?"}
     same -- "yes" --> stUnchanged["status: #quot;unchanged#quot;"]
     same -- "no" --> stChanged["status: #quot;changed#quot;<br/>oasdiff gives each change a kind: breaking, deprecation or non-breaking.<br/>Without oasdiff, the changes have no kind"]
     noCompare --> pinMark
     stUnchanged --> pinMark
-    stChanged --> pinMark["For each source with pinned in manifest.json: add pinned: true"]
+    stChanged --> pinMark["For each source with #quot;pinned#quot; in manifest.json: add #quot;pinned: true#quot;"]
     pinMark --> snapProblems{"Are there snapshot problems?"}
     snapProblems -- "yes" --> vRegression["verdict: #quot;kibana-regression#quot;"]
     snapProblems -- "no" --> compared{"Did the check compare against the latest specs?"}
@@ -318,17 +318,17 @@ flowchart TD
     refreshNeeded -- "no" --> outNone["outcome: #quot;none#quot;"]
     outIssue --> hasNewer
     outRefresh --> hasNewer
-    outNone --> hasNewer{"Did the check compare against the latest specs,<br/>and does a source have newerVersion?"}
-    hasNewer -- "no" --> noNewerCheck(["Do not add newer"])
+    outNone --> hasNewer{"Did the check compare against the latest specs,<br/>and does a source have #quot;newerVersion#quot;?"}
+    hasNewer -- "no" --> noNewerCheck(["Do not add #quot;newer#quot;"])
     hasNewer -- "yes" --> isIssueOutcome{"Is the outcome #quot;issue#quot;?"}
-    isIssueOutcome -- "yes" --> newerSkipped(["newer: no check.<br/>Add only the URLs of the newer versions"])
-    isIssueOutcome -- "no" --> newerLoads{"Does the newer version load?<br/>Its URL is the source URL with the new version, or latest.next"}
-    newerLoads -- "no" --> newerBroken(["newer.validates: false, with the error"])
+    isIssueOutcome -- "yes" --> newerSkipped(["Add #quot;newer#quot; without a check:<br/>only the URLs of the newer versions"])
+    isIssueOutcome -- "no" --> newerLoads{"Does the newer version load?<br/>Its URL is the source URL with the new version, or #quot;latest.next#quot;"}
+    newerLoads -- "no" --> newerBroken(["newer.validates: #quot;false#quot;, with the error"])
     newerLoads -- "yes" --> newerCompare["In a different copy, record the actions against the newer versions,<br/>as if the sources moved to them.<br/>Compare the result with the artifacts from the latest specs"]
     newerCompare -- "the check stops with an error" --> newerBroken
     newerCompare --> newerOutcome{"Is that outcome #quot;issue#quot;?"}
-    newerOutcome -- "yes" --> newerFails(["newer.validates: false, with the problems"])
-    newerOutcome -- "no" --> newerPasses(["newer.validates: true"])
+    newerOutcome -- "yes" --> newerFails(["newer.validates: #quot;false#quot;, with the problems"])
+    newerOutcome -- "no" --> newerPasses(["newer.validates: #quot;true#quot;"])
 ```
 
 A newer version doesn't decide the outcome: surfacing handles it.
