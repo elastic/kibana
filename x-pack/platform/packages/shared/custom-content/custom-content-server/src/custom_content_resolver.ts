@@ -20,7 +20,7 @@ import {
   stripMarkdownFences,
 } from '@kbn/custom-content-common';
 import { extractDeclaredHeight } from './extract_declared_height';
-import { getLiquidSyntaxError } from './liquid_syntax';
+import { findTemplateProblem } from './find_template_problem';
 
 const CSS_VARS_GUIDANCE = `Use these CSS custom properties — they resolve to the host application's real design tokens for both light and dark themes at render time. Use them for EVERY space, radius and font declaration and for every UI color — surfaces, text, borders, chrome and data marks. Never hardcode a pixel spacing value or a font stack, and never hardcode one of those colors, or the panel will look foreign next to the charts beside it. (Illustrations are the exception; see below.)
 - Required body reset: body { margin: 0; padding: var(--cc-space-l); box-sizing: border-box; font-family: var(--cc-font-family); color: var(--cc-color-text); background: var(--cc-color-background); }
@@ -430,23 +430,27 @@ export const createCustomContentTemplateResolver = ({
       };
     };
 
+    const templateChecks = {
+      queryCount: esqlQueries.length,
+      mustBeStatic: !esqlQuery && removedQueries.length > 0,
+    };
     let generated = await generate();
-    const syntaxError = getLiquidSyntaxError(generated.template);
-    if (syntaxError) {
+    const problem = findTemplateProblem(generated.template, templateChecks);
+    if (problem) {
       logger.warn(
-        `custom_content template resolver: invalid Liquid, retrying once — ${syntaxError}`
+        `custom_content template resolver: unusable template, retrying once — ${problem}`
       );
       messages.push(
         { role: MessageRole.Assistant, content: generated.content },
         {
           role: MessageRole.User,
-          content: `That template is not valid Liquid: ${syntaxError}\n\nReturn the complete corrected template.`,
+          content: `That template cannot be used: ${problem}.\n\nReturn the complete corrected template.`,
         }
       );
       generated = await generate();
-      const retryError = getLiquidSyntaxError(generated.template);
-      if (retryError) {
-        throw new Error(`Generated template was rejected: invalid Liquid syntax (${retryError}).`);
+      const retryProblem = findTemplateProblem(generated.template, templateChecks);
+      if (retryProblem) {
+        throw new Error(`Generated template was rejected: ${retryProblem}.`);
       }
     }
     const { template, height } = generated;

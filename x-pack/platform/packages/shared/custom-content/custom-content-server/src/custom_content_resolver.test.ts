@@ -139,7 +139,7 @@ describe('createCustomContentTemplateResolver — output validation', () => {
     const retryMessages = mockChatComplete.mock.calls[1][0].messages;
     expect(retryMessages).toHaveLength(3);
     expect(retryMessages[1]).toMatchObject({ content: '<div>{% if true %}Hello</div>' });
-    expect(retryMessages[2].content).toContain('not valid Liquid');
+    expect(retryMessages[2].content).toContain('invalid Liquid syntax');
   });
 
   it('throws when the corrected template is still not valid Liquid', async () => {
@@ -653,5 +653,58 @@ describe('createCustomContentTemplateResolver — removed queries', () => {
 
     expect(contentOf()).not.toContain('QUERIES REMOVED');
     expect(contentOf()).not.toContain('STATIC PANEL');
+  });
+
+  it('asks once more when a panel that lost its queries gets Liquid back, then rejects it', async () => {
+    mockChatComplete
+      .mockResolvedValueOnce({ content: DATA_TEMPLATE })
+      .mockResolvedValueOnce({ content: '<div>Requests</div>' });
+
+    const { template } = await resolve({
+      prompt: '',
+      existingTemplate: DATA_TEMPLATE,
+      removedQueries: [0],
+    });
+
+    expect(template).toBe('<div>Requests</div>');
+    const retryMessages = mockChatComplete.mock.calls[1][0].messages;
+    expect(retryMessages[retryMessages.length - 1].content).toContain('shown as plain HTML');
+
+    mockChatComplete.mockResolvedValue({ content: DATA_TEMPLATE });
+    await expect(
+      resolve({ prompt: '', existingTemplate: DATA_TEMPLATE, removedQueries: [0] })
+    ).rejects.toThrow('Generated template was rejected: the panel has no query');
+  });
+
+  it('keeps a new static panel that shows Liquid as text, since it never had data', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<code>{{ rows.size }}</code>' });
+
+    const { template } = await resolve({ prompt: 'Show the Liquid syntax for a row count' });
+
+    expect(template).toBe('<code>{{ rows.size }}</code>');
+    expect(mockChatComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once more when the template reads a query the panel no longer has', async () => {
+    mockChatComplete
+      .mockResolvedValueOnce({
+        content: '{% for r in queries[1].rows %}{{ r.host.value }}{% endfor %}',
+      })
+      .mockResolvedValueOnce({ content: '{% for r in rows %}{{ r.host.value }}{% endfor %}' });
+
+    const { template } = await resolve({
+      prompt: '',
+      esqlQueries: ['FROM hosts'],
+      changedQueries: [false],
+      removedQueries: [0],
+      movedQueries: [{ from: 1, to: 0 }],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(template).toBe('{% for r in rows %}{{ r.host.value }}{% endfor %}');
+    const retryMessages = mockChatComplete.mock.calls[1][0].messages;
+    expect(retryMessages[retryMessages.length - 1].content).toContain(
+      'it reads queries[1], but the panel has only 1 query'
+    );
   });
 });

@@ -244,7 +244,13 @@ export const CUSTOM_CONTENT_MULTI_QUERY_EDIT_EXAMPLES: CustomContentDatasetExamp
       question: MULTI_QUERY_BASE_PROMPT,
       followUp: 'Remove the headline numbers and keep only the table of top hosts.',
     },
-    output: { data: 'query', edit: 'data', queryCount: 1, groupsBy: ['host'], limit: 5 },
+    output: {
+      data: 'query',
+      edit: 'data',
+      queryCount: 1,
+      movedQueries: [{ from: 1, to: 0 }],
+      limit: 5,
+    },
     metadata: { useCase: 'multi-query-remove-main-query', dataSource: 'logs' },
   },
 ];
