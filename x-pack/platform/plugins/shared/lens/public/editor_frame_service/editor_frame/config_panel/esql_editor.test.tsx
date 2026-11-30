@@ -313,6 +313,18 @@ describe('ESQLEditor', () => {
       expect(capturedShowNoTimeFieldWarning).toBe(false);
     });
 
+    it('is not shown with the frame data view of the layer when a submitted query did not update the layer', async () => {
+      renderWithDataView({ title: 'index1' });
+      await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(true));
+
+      // No chart suggestion: the query is submitted but the layer keeps its previous query
+      const timedQuery = { esql: 'FROM index1 | WHERE @timestamp >= ?_tstart' };
+      act(() => capturedOnQueryChange!(timedQuery));
+      await act(() => capturedOnSubmit!(timedQuery, new AbortController()));
+
+      await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(false));
+    });
+
     describe('after a successful run of the layer query', () => {
       const submitNewSource = async (dataView: { title: string; timeFieldName?: string }) => {
         getGridAttrsMock.mockResolvedValue({

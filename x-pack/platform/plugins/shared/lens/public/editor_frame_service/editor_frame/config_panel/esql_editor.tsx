@@ -81,22 +81,29 @@ interface DataViewTimeInfo {
   timeFieldName?: string;
 }
 
-/** The data view of the layer, once it is loaded in the frame. */
+/**
+ * The data view of the layer, once it is loaded in the frame. It is the one of the query of the
+ * layer, which is not the submitted query when that did not update the layer (e.g. no suggestion).
+ */
 const getLoadedLayerDataView = ({
   attributes,
   layerId,
   indexPatterns,
+  submittedQuery,
 }: {
   attributes: ESQLEditorProps['attributes'] | undefined;
   layerId: string;
   indexPatterns: ESQLEditorProps['framePublicAPI']['dataViews']['indexPatterns'];
+  submittedQuery: AggregateQuery | Query;
 }): DataViewTimeInfo | undefined => {
   const textBasedState = attributes?.state.datasourceStates?.textBased as
     | TextBasedPersistedState
     | undefined;
-  const dataViewId = textBasedState?.layers?.[layerId]?.index;
+  const layer = textBasedState?.layers?.[layerId];
 
-  return dataViewId ? indexPatterns[dataViewId] : undefined;
+  return layer?.index && isEqual(layer.query, submittedQuery)
+    ? indexPatterns[layer.index]
+    : undefined;
 };
 
 /** The data view has a source (it has none for e.g. ROW) but no time field. */
@@ -204,7 +211,6 @@ export function ESQLEditor({
     return Object.values(framePublicAPI.dataViews.indexPatterns).map((index) => index.spec);
   }, [attributes, framePublicAPI.dataViews.indexPatterns]);
 
-
   const submittedQueryDataView = isEqual(layerQueryRun?.query, submittedQuery)
     ? layerQueryRun?.dataView
     : undefined;
@@ -216,6 +222,7 @@ export function ESQLEditor({
           attributes: currentAttributes,
           layerId,
           indexPatterns: framePublicAPI.dataViews.indexPatterns,
+          submittedQuery,
         })
     );
 
