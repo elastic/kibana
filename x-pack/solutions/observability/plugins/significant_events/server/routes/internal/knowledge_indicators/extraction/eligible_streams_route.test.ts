@@ -78,8 +78,8 @@ describe('eligibleStreamsRoute', () => {
         index !== 'view-no-timestamp'
           ? [{ name: '@timestamp', type: 'date' }]
           : fields
-          ? []
-          : [{ name: 'message', type: 'text' }]
+            ? []
+            : [{ name: 'message', type: 'text' }]
       );
 
     const response = await eligibleRoute.handler(makeHandlerParams());
