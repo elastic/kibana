@@ -211,13 +211,11 @@ describe('ObservablesTaskManager', () => {
           error,
         }
       );
+      expect(getUsageCounter().incrementCounter).toHaveBeenCalledTimes(1);
       expect(getUsageCounter().incrementCounter).toHaveBeenCalledWith({
         counterName: 'observablesDeleteTaskError',
         incrementBy: 1,
       });
-      expect(getUsageCounter().incrementCounter).not.toHaveBeenCalledWith(
-        expect.objectContaining({ counterName: 'observablesDeleteTaskSuccess' })
-      );
     });
 
     /**
@@ -227,7 +225,7 @@ describe('ObservablesTaskManager', () => {
      * Trigger: Every attempt failed; Task Manager deletes the task document after the last one
      * Recovery: None yet; the orphaned objects are invisible, because their case is gone
      */
-    it('says the objects stay in the index when the last attempt fails', async () => {
+    it('says the objects stay in the index and counts the last attempt when it fails', async () => {
       createManager().start(core, taskManagerStart);
       const error = new Error('es down');
       scopedClient.find.mockRejectedValue(error);
@@ -238,6 +236,15 @@ describe('ObservablesTaskManager', () => {
         '[space-1] Failed to delete the observables of deleted cases [case-1, case-2] on the last of 3 attempts, so they stay in the index: Error: es down',
         expect.objectContaining({ executionId: EXECUTION_ID, attempts: 3, error })
       );
+      expect(getUsageCounter().incrementCounter).toHaveBeenCalledTimes(2);
+      expect(getUsageCounter().incrementCounter).toHaveBeenCalledWith({
+        counterName: 'observablesDeleteTaskError',
+        incrementBy: 1,
+      });
+      expect(getUsageCounter().incrementCounter).toHaveBeenCalledWith({
+        counterName: 'observablesDeleteTaskLastAttemptError',
+        incrementBy: 1,
+      });
     });
 
     it('stops between pages and rejects when Task Manager aborts the run', async () => {
