@@ -127,8 +127,8 @@ const describeStsError = (error: unknown): string => {
   const reason = response?.status
     ? `HTTP ${response.status}`
     : error instanceof Error
-    ? error.message
-    : 'unknown error';
+      ? error.message
+      : 'unknown error';
   return `AWS STS AssumeRole failed: ${reason}`;
 };
 

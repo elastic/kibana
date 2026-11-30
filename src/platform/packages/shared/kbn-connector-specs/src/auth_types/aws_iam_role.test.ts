@@ -85,7 +85,7 @@ describe('AwsIamRoleAuth', () => {
       method: 'post',
       data: '{}',
       headers: new AxiosHeaders({ 'Content-Type': 'application/x-amz-json-1.0' }),
-    } as unknown as InternalAxiosRequestConfig);
+    }) as unknown as InternalAxiosRequestConfig;
 
   beforeEach(() => {
     jest.clearAllMocks();
