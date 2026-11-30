@@ -46,7 +46,7 @@ function isAlreadyExistsEndpointError(error: unknown): boolean {
  * - `KBN_EVALS_SKIP_CONNECTOR_SETUP` → use predefinedConnector as-is (no-op)
  * - `InferenceEndpointDefinition` with `provider === 'elastic'` (EIS) → wait for the
  *   pre-provisioned endpoint; bind to it without touching the Actions API
- * - `InferenceEndpointDefinition` with other provider (OpenRouter) → create the inference
+ * - `InferenceEndpointDefinition` with other provider (LLM Gateway) → create the inference
  *   endpoint if missing; bind to it without touching the Actions API
  * - everything else → delegate to `createStackConnectorFixture` (generic Actions API path)
  */
@@ -151,7 +151,7 @@ export async function createConnectorFixture({
       return;
     }
 
-    // Non-EIS (e.g. OpenRouter): create the inference endpoint when missing.
+    // Non-EIS (e.g. LLM Gateway): create the inference endpoint when missing.
     await createInferenceEndpointIfMissing(inferenceId, {
       config: {
         inferenceId: endpoint.inferenceId,

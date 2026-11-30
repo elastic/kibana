@@ -15,7 +15,7 @@ die() {
 # This file uses bash features (`[[ ]]`, here-strings, etc.), so sourcing it from zsh will behave poorly
 # and can terminate the session. Ensure we're running under bash.
 if [[ -z "${BASH_VERSION:-}" ]]; then
-  die "This script must be sourced from bash. Try: bash -lc 'source x-pack/platform/packages/shared/kbn-evals/scripts/ci/local_ci_env.sh x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json && env | rg \"^(OPENROUTER_|EVAL_|TRACING_ES_|TRACING_EXPORTERS|KIBANA_TESTING_INFERENCE_ENDPOINTS)\"'"
+  die "This script must be sourced from bash. Try: bash -lc 'source x-pack/platform/packages/shared/kbn-evals/scripts/ci/local_ci_env.sh x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json && env | rg \"^(LLM_GATEWAY_|EVAL_|TRACING_ES_|TRACING_EXPORTERS|KIBANA_TESTING_INFERENCE_ENDPOINTS)\"'"
 fi
 
 CONFIG_PATH="${1:-x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json}"
@@ -31,8 +31,8 @@ CONFIG_JSON="$(cat "$CONFIG_PATH")"
 # Validate config shape (safe; does not print secrets)
 node x-pack/platform/packages/shared/kbn-evals/scripts/vault/validate_config.js --config "$CONFIG_PATH" >/dev/null
 
-OPENROUTER_BASE_URL="$(jq -r '.openrouter.baseUrl // empty' <<<"$CONFIG_JSON")"
-OPENROUTER_API_KEY="$(jq -r '.openrouter.apiKey // empty' <<<"$CONFIG_JSON")"
+LLM_GATEWAY_BASE_URL="$(jq -r '.llmGateway.baseUrl // empty' <<<"$CONFIG_JSON")"
+LLM_GATEWAY_API_KEY="$(jq -r '.llmGateway.apiKey // empty' <<<"$CONFIG_JSON")"
 
 EVAL_CONNECTOR_ID="$(jq -r '.evaluationConnectorId // empty' <<<"$CONFIG_JSON")"
 
@@ -44,16 +44,16 @@ GCS_CREDENTIALS="$(jq -c '.gcsDatasetAccessCredentials // empty' <<<"$CONFIG_JSO
 EVAL_KBN_URL="$(jq -r '.evaluationsKbn.url // empty' <<<"$CONFIG_JSON")"
 EVAL_KBN_API_KEY="$(jq -r '.evaluationsKbn.apiKey // empty' <<<"$CONFIG_JSON")"
 
-if [[ -z "$OPENROUTER_BASE_URL" || -z "$OPENROUTER_API_KEY" ]]; then
-  die "Missing openrouter.baseUrl or openrouter.apiKey in $CONFIG_PATH"
+if [[ -z "$LLM_GATEWAY_BASE_URL" || -z "$LLM_GATEWAY_API_KEY" ]]; then
+  die "Missing llmGateway.baseUrl or llmGateway.apiKey in $CONFIG_PATH"
 fi
 
 if [[ -z "$EVAL_CONNECTOR_ID" ]]; then
   die "Missing evaluationConnectorId in $CONFIG_PATH"
 fi
 
-export OPENROUTER_BASE_URL
-export OPENROUTER_API_KEY
+export LLM_GATEWAY_BASE_URL
+export LLM_GATEWAY_API_KEY
 export EVAL_CONNECTOR_ID
 export TRACING_ES_URL
 export TRACING_ES_API_KEY
@@ -71,9 +71,9 @@ fi
 # NOTE: bash `set -e` does not reliably fail the script for errors inside `$(...)` in all contexts.
 # Generate into a variable, then explicitly validate it, so we never feed empty/invalid data into JSON.parse below.
 KIBANA_TESTING_INFERENCE_ENDPOINTS="$(
-  EVAL_MODEL_GROUPS= node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_openrouter_connectors.js \
-    --base-url "$OPENROUTER_BASE_URL" \
-    --api-key "$OPENROUTER_API_KEY"
+  EVAL_MODEL_GROUPS= node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_llm_gateway_connectors.js \
+    --base-url "$LLM_GATEWAY_BASE_URL" \
+    --api-key "$LLM_GATEWAY_API_KEY"
 )"
 export KIBANA_TESTING_INFERENCE_ENDPOINTS
 
@@ -86,7 +86,7 @@ CONNECTOR_COUNT="$(
   node -e "const b=process.env.KIBANA_TESTING_INFERENCE_ENDPOINTS||'';const s=Buffer.from(b,'base64').toString('utf8');const o=JSON.parse(s);console.log(Object.keys(o).length);"
 )"
 
-if [[ "$EVAL_CONNECTOR_ID" == openrouter-* ]]; then
+if [[ "$EVAL_CONNECTOR_ID" == llm-gateway-* ]]; then
   EVAL_CONNECTOR_PRESENT="$(
     node -e "const b=process.env.KIBANA_TESTING_INFERENCE_ENDPOINTS||'';const s=Buffer.from(b,'base64').toString('utf8');const o=JSON.parse(s);const id=process.env.EVAL_CONNECTOR_ID||'';process.stdout.write(String(Boolean(id && Object.prototype.hasOwnProperty.call(o,id))));"
   )"
@@ -100,8 +100,8 @@ if [[ "$EVAL_CONNECTOR_ID" == openrouter-* ]]; then
 fi
 
 echo "Loaded kbn-evals CI env from: $CONFIG_PATH"
-echo "  OPENROUTER_BASE_URL=$OPENROUTER_BASE_URL"
-echo "  OPENROUTER_API_KEY=${OPENROUTER_API_KEY:+<redacted>}"
+echo "  LLM_GATEWAY_BASE_URL=$LLM_GATEWAY_BASE_URL"
+echo "  LLM_GATEWAY_API_KEY=${LLM_GATEWAY_API_KEY:+<redacted>}"
 echo "  EVAL_CONNECTOR_ID=$EVAL_CONNECTOR_ID"
 echo "  EVAL_KBN_URL=${EVAL_KBN_URL:-<empty>}"
 echo "  EVAL_KBN_API_KEY=${EVAL_KBN_API_KEY:+<redacted>}"

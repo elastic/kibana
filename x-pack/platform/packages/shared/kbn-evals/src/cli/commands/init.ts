@@ -232,16 +232,16 @@ export const runConfigInit = async (
     set(example, field.jsonPath, value.trim() || '');
   }
 
-  const openrouterApiKey = getNestedValue(example, 'openrouter.apiKey');
-  if (typeof openrouterApiKey === 'string' && openrouterApiKey.includes('REPLACE_ME')) {
+  const llmGatewayApiKey = getNestedValue(example, 'llmGateway.apiKey');
+  if (typeof llmGatewayApiKey === 'string' && llmGatewayApiKey.includes('REPLACE_ME')) {
     const { value } = await inquirer.prompt<{ value: string }>({
       type: 'password',
       name: 'value',
-      message: 'OpenRouter API key:',
+      message: 'LLM Gateway API key:',
       mask: '*',
     });
     if (value.trim()) {
-      set(example, 'openrouter.apiKey', value.trim());
+      set(example, 'llmGateway.apiKey', value.trim());
     }
   }
 
