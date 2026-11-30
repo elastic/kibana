@@ -248,6 +248,7 @@ xpack.encryptedSavedObjects.encryptionKey: '<32+ characters>'
 POST /internal/nightshift/investigations/service_account/_enable   # manage_security, Nightshift manage and Manage engines
 GET  /internal/nightshift/investigations/service_account           # status, read_nightshift
 POST /internal/nightshift/investigations/service_account/_disable  # teardown, same privileges as _enable
+POST /internal/nightshift/investigations/service_account/failure_sweep/_repair  # Nightshift manage and Manage engines
 ```
 
 Only the service accounts backend assigns account ids: `kibana/<name>` on stateful, a generated id on Serverless (UIAM). So the caller finds or creates the accounts first, as the current user, with `ensureNightshiftServiceAccounts` from `common`, and passes their ids to `_enable` as `{ "serviceAccountIds": { "agent": "...", "automations": "..." } }`. The setup step in the app does both on one click.
@@ -454,6 +455,17 @@ onboarded or an investigation is created. The managed copy is enabled using the 
 Workflows scheduling authorization and retains that scheduler identity. Installation failure is
 logged without failing investigation creation; a subsequent enable/start attempts setup again.
 Existing spaces acquire the sweep on their next onboarding enable or investigation creation.
+
+The service account status (`GET .../service_account`) reports `failureSweep`: whether the copy is
+installed and enabled, its latest production run, and `healthy`. A sweep is healthy when it is
+installed, enabled, and either started a run or was changed in the last 15 minutes (three missed
+runs). Workflows persists `enabled: true` before it creates the schedule, so a sweep whose schedule
+could not be created still reads as enabled; only the missing runs show it. A status read that
+fails counts as missing evidence, so it reads as unhealthy rather than failing the status. Settings
+warns about an unhealthy sweep once the space is set up or the sweep is installed.
+`POST .../service_account/failure_sweep/_repair` installs a missing copy, then disables and
+re-enables it as the caller, so its schedule is recreated with the caller's credentials. Unlike the
+best-effort install, it returns the failure.
 
 The sweep runs every five minutes with a four-minute workflow timeout and drops overlapping runs.
 This budget covers execution reads, context persistence, and notifications; the sweep never invokes

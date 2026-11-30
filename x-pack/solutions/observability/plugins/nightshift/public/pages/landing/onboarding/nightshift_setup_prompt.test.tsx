@@ -39,6 +39,14 @@ const status = (overrides: Record<string, unknown> = {}) => ({
   workflowId: 'system-nightshift-investigation-bound-default',
   installed: false,
   enabled: null,
+  failureSweep: {
+    workflowId: 'system-nightshift-investigation-failure-sweep-default',
+    installed: false,
+    enabled: null,
+    lastRunAt: null,
+    lastRunStatus: null,
+    healthy: false,
+  },
   ...overrides,
 });
 

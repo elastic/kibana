@@ -35,7 +35,10 @@ import { NightshiftInvestigationsClient } from './client/investigations_client';
 import { createIsNightshiftEnabledSync } from './is_nightshift_enabled';
 import { createGatedSandboxStart } from './sandbox_gate';
 import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from './lib/managed_workflows/constants';
-import { createEnsureFailureSweep } from './lib/managed_workflows/ensure_failure_sweep';
+import {
+  createEnsureFailureSweep,
+  createRepairFailureSweep,
+} from './lib/managed_workflows/ensure_failure_sweep';
 import { sweepInvestigationFailuresStepDefinition } from './step_definitions/sweep_investigation_failures';
 import { installStaticWorkflows } from './lib/managed_workflows/install_static_workflows';
 import { installInvestigationAgent } from './lib/install_investigation_agent';
@@ -1020,13 +1023,15 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     return this.investigationAvailability;
   };
 
+  private getManagedWorkflowsClient = async (): Promise<ManagedWorkflowsClient> => {
+    if (!this.managedWorkflowsClient) throw new Error('Managed workflows are unavailable');
+    return this.managedWorkflowsClient;
+  };
+
   private ensureFailureSweep = async (request: KibanaRequest, spaceId: string): Promise<void> =>
     createEnsureFailureSweep({
       getWorkflowsManagement: () => this.workflowsManagement,
-      getManagedWorkflowsClient: async () => {
-        if (!this.managedWorkflowsClient) throw new Error('Managed workflows are unavailable');
-        return this.managedWorkflowsClient;
-      },
+      getManagedWorkflowsClient: this.getManagedWorkflowsClient,
       logger: this.logger,
     })(request, spaceId);
 
@@ -1125,6 +1130,10 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       scheduleDetectionSnapshotTask: (request) =>
         scheduleDetectionSnapshotTask(this.getTaskManager(), request),
       removeDetectionSnapshotTask: () => removeDetectionSnapshotTask(this.getTaskManager()),
+      repairFailureSweep: createRepairFailureSweep({
+        getWorkflowsManagement: () => this.workflowsManagement,
+        getManagedWorkflowsClient: this.getManagedWorkflowsClient,
+      }),
       isUniversalAlertingAvailable: () => this.alertingVTwo !== undefined,
       isServerless: this.ctx.env.packageInfo.buildFlavor === 'serverless',
       logger: this.logger.get('service_account'),

@@ -21,10 +21,34 @@ let mockStatus: {
   refetch?: () => void;
 };
 
+const mockRepair = jest.fn();
 jest.mock('../../../data/service_accounts/use_investigator_service_account', () => ({
   ...jest.requireActual('../../../data/service_accounts/use_investigator_service_account'),
   useInvestigatorServiceAccount: () => mockStatus,
+  useRepairFailureSweep: () => ({ mutate: mockRepair, isLoading: false }),
 }));
+
+let mockCanManage = true;
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({
+    services: {
+      application: {
+        capabilities: {
+          nightshift: { show: true, manage: mockCanManage, configure: mockCanManage },
+        },
+      },
+    },
+  }),
+}));
+
+const HEALTHY_SWEEP = {
+  workflowId: 'system-nightshift-investigation-failure-sweep-default',
+  installed: true,
+  enabled: true,
+  lastRunAt: '2026-11-30T12:00:00.000Z',
+  lastRunStatus: 'completed',
+  healthy: true,
+};
 
 const status = (overrides: Record<string, unknown> = {}) => ({
   isLoading: false,
@@ -47,6 +71,7 @@ const status = (overrides: Record<string, unknown> = {}) => ({
     workflowId: 'system-nightshift-investigation-bound-default',
     installed: true,
     enabled: true,
+    failureSweep: HEALTHY_SWEEP,
     ...overrides,
   },
 });
@@ -60,6 +85,8 @@ const renderSection = () =>
 
 describe('InvestigationIdentitySection', () => {
   beforeEach(() => {
+    mockCanManage = true;
+    mockRepair.mockClear();
     mockUseDeveloperMode.mockReturnValue({
       isDeveloperMode: true,
       isSaving: false,
@@ -102,6 +129,38 @@ describe('InvestigationIdentitySection', () => {
     renderSection();
 
     expect(screen.getByTestId('nightshiftServiceAccountOff')).toBeInTheDocument();
+  });
+
+  it('warns about a failure sweep that is not running and repairs it', () => {
+    mockStatus = status({ failureSweep: { ...HEALTHY_SWEEP, lastRunAt: null, healthy: false } });
+    renderSection();
+
+    expect(screen.getByTestId('nightshiftFailureSweepUnhealthy')).toHaveTextContent(
+      'won’t be reported to Slack until the failure sweep is repaired'
+    );
+    screen.getByTestId('nightshiftFailureSweepRepair').click();
+    expect(mockRepair).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no repair to a user who cannot set nightshift up', () => {
+    mockCanManage = false;
+    mockStatus = status({ failureSweep: { ...HEALTHY_SWEEP, healthy: false } });
+    renderSection();
+
+    expect(screen.getByTestId('nightshiftFailureSweepUnhealthy')).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftFailureSweepRepair')).not.toBeInTheDocument();
+  });
+
+  it('does not warn about the failure sweep of a space that was never set up', () => {
+    mockStatus = status({
+      installed: false,
+      enabled: null,
+      bound: false,
+      failureSweep: { ...HEALTHY_SWEEP, installed: false, enabled: null, healthy: false },
+    });
+    renderSection();
+
+    expect(screen.queryByTestId('nightshiftFailureSweepUnhealthy')).not.toBeInTheDocument();
   });
 
   it('explains a failed status read and offers a retry', () => {

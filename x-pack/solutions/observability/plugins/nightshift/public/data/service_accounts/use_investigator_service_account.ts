@@ -19,6 +19,7 @@ import {
   ensureNightshiftServiceAccounts,
   NightshiftServiceAccountSetupError,
 } from '@kbn/nightshift-shared';
+import { getFormattedError } from '../../common/errors';
 import { isHttpClientError } from '../../common/http_error';
 import { useKibana } from '../../hooks/use_kibana';
 import { NIGHTSHIFT_ONBOARDING_QUERY_KEY } from '../query_keys';
@@ -177,6 +178,44 @@ export const useSetUpNightshiftServiceAccount = (): UseMutationResult<
       notifications.toasts.addError(toError(error, { isServerless }), {
         title: i18n.translate('xpack.nightshift.serviceAccount.setupErrorToastTitle', {
           defaultMessage: 'Could not enable Elastic nightshift',
+        }),
+      });
+    },
+  });
+};
+
+/**
+ * Reinstalls the space's investigation failure sweep if it is missing and schedules it again as the
+ * current user, then shows the status the server read back.
+ */
+export const useRepairFailureSweep = (): UseMutationResult<
+  InvestigatorServiceAccountStatus,
+  Error,
+  void
+> => {
+  const { notifications, nightshiftInvestigations } = useKibana().services;
+  const investigationsClient = nightshiftInvestigations?.investigationsClient;
+  const queryClient = useQueryClient();
+
+  return useMutation<InvestigatorServiceAccountStatus, Error, void>({
+    mutationFn: async () => {
+      if (!investigationsClient) {
+        throw new Error('Nightshift investigations plugin is unavailable');
+      }
+      return investigationsClient.fetch(
+        'POST /internal/nightshift/investigations/service_account/failure_sweep/_repair',
+        { signal: null }
+      );
+    },
+    onSuccess: (status) => {
+      queryClient.setQueryData(QUERY_KEY, status);
+    },
+    onError: (error) => {
+      // A failed repair may have disabled the sweep before it failed; read the status again.
+      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      notifications.toasts.addError(getFormattedError(error), {
+        title: i18n.translate('xpack.nightshift.serviceAccount.repairFailureSweepErrorToastTitle', {
+          defaultMessage: 'Could not repair the investigation failure sweep',
         }),
       });
     },

@@ -16,19 +16,32 @@ import {
   EuiLoadingSpinner,
   EuiText,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
+import { KbnWarningCallout } from '@kbn/ui-callout';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import {
   isNightshiftSetUp,
   useInvestigatorServiceAccount,
+  useRepairFailureSweep,
 } from '../../../data/service_accounts/use_investigator_service_account';
 import { useDeveloperMode } from '../../../hooks/use_developer_mode';
+import { useKibana } from '../../../hooks/use_kibana';
 import { SettingsSectionRow } from './settings_section';
 
-/** Shows whether this space is set up with the Nightshift service account, read-only. */
+/**
+ * Shows whether this space is set up with the Nightshift service account, and warns when its
+ * investigation failure sweep is not running.
+ */
 export const InvestigationIdentitySection = () => {
   const status = useInvestigatorServiceAccount();
+  const repairFailureSweep = useRepairFailureSweep();
   const { isDeveloperMode } = useDeveloperMode();
+  const { application } = useKibana().services;
+  // The repair route requires the same privileges as the setup.
+  const { canManageAndConfigure } = getNightshiftCapabilities(application.capabilities.nightshift);
   const isSetUp = isNightshiftSetUp(status.data);
 
   const renderStatus = () => {
@@ -61,6 +74,9 @@ export const InvestigationIdentitySection = () => {
       );
     }
     const [agent, ...otherAccounts] = status.data.serviceAccounts;
+    const { failureSweep } = status.data;
+    // A space that was never set up or onboarded has no sweep to repair.
+    const isFailureSweepBroken = !failureSweep.healthy && (failureSweep.installed || isSetUp);
     const renderAccount = ({ name, id }: { name: string; id: string | null }) => (
       <>
         <EuiCode>{name}</EuiCode>
@@ -84,6 +100,45 @@ export const InvestigationIdentitySection = () => {
             </EuiBadge>
           )}
         </EuiFlexItem>
+        {isFailureSweepBroken && (
+          <EuiFlexItem grow={false}>
+            <KbnWarningCallout
+              announceOnMount
+              size="s"
+              title={i18n.translate(
+                'xpack.nightshift.settings.serviceAccount.failureSweepUnhealthyTitle',
+                { defaultMessage: 'Investigation failures are not being reported' }
+              )}
+              text={i18n.translate(
+                'xpack.nightshift.settings.serviceAccount.failureSweepUnhealthyText',
+                {
+                  defaultMessage:
+                    'Failed, timed-out and stopped investigation runs won’t be reported to Slack until the failure sweep is repaired.',
+                }
+              )}
+              actionProps={
+                canManageAndConfigure
+                  ? {
+                      primary: {
+                        children: i18n.translate(
+                          'xpack.nightshift.settings.serviceAccount.repairFailureSweep',
+                          { defaultMessage: 'Repair' }
+                        ),
+                        onClick: () => repairFailureSweep.mutate(),
+                        isLoading: repairFailureSweep.isLoading,
+                        'data-test-subj': 'nightshiftFailureSweepRepair',
+                        ...getEbtProps({
+                          action: NIGHTSHIFT_EBT_ACTIONS.REPAIR_FAILURE_SWEEP,
+                          element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                        }),
+                      },
+                    }
+                  : undefined
+              }
+              data-test-subj="nightshiftFailureSweepUnhealthy"
+            />
+          </EuiFlexItem>
+        )}
         {isDeveloperMode && (
           <EuiFlexItem grow={false}>
             <EuiText size="xs" color="subdued">

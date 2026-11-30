@@ -8,7 +8,9 @@
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID } from '@kbn/workflows/managed';
-import { createEnsureFailureSweep } from './ensure_failure_sweep';
+import { createEnsureFailureSweep, createRepairFailureSweep } from './ensure_failure_sweep';
+
+const WORKFLOW_ID = `${NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID}-ops`;
 
 const setup = () => {
   const request = httpServerMock.createKibanaRequest();
@@ -16,12 +18,13 @@ const setup = () => {
   const management = { getClient: jest.fn(() => ({ getWorkflow })), updateWorkflow: jest.fn() };
   const install = jest.fn();
   const logger = loggerMock.create();
-  const ensure = createEnsureFailureSweep({
-    getWorkflowsManagement: () => ({ management }) as never,
-    getManagedWorkflowsClient: async () => ({ install }) as never,
-    logger,
-  });
-  return { request, getWorkflow, management, install, logger, ensure };
+  const deps = {
+    getWorkflowsManagement: () => ({ management } as never),
+    getManagedWorkflowsClient: async () => ({ install } as never),
+  };
+  const ensure = createEnsureFailureSweep({ ...deps, logger });
+  const repair = createRepairFailureSweep(deps);
+  return { request, getWorkflow, management, install, logger, ensure, repair };
 };
 
 describe('ensure investigation failure sweep', () => {
@@ -52,5 +55,26 @@ describe('ensure investigation failure sweep', () => {
     getWorkflow.mockRejectedValue(new Error('Access denied'));
     await expect(ensure(request, 'ops')).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Access denied'));
+  });
+
+  describe('repair', () => {
+    // Workflows only reschedules on an `enabled` change, so an enabled sweep without a schedule
+    // is only rescheduled by turning it off first.
+    it('turns an enabled sweep off and on again as the caller', async () => {
+      const { request, management, install, repair } = setup();
+      await repair(request, 'ops');
+      expect(install).not.toHaveBeenCalled();
+      expect(management.updateWorkflow.mock.calls).toEqual([
+        [WORKFLOW_ID, { enabled: false }, 'ops', request],
+        [WORKFLOW_ID, { enabled: true }, 'ops', request],
+      ]);
+    });
+    it('rethrows a failure to schedule it', async () => {
+      const { request, management, repair } = setup();
+      management.updateWorkflow
+        .mockResolvedValueOnce({})
+        .mockRejectedValueOnce(new Error('no key'));
+      await expect(repair(request, 'ops')).rejects.toThrow('no key');
+    });
   });
 });

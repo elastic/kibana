@@ -74,6 +74,7 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   SAVE_AUTOMATION: 'saveAutomation',
   RUN_AUTOMATION: 'runAutomation',
   REPAIR_AUTOMATION: 'repairAutomation',
+  REPAIR_FAILURE_SWEEP: 'repairFailureSweep',
   RETRY_AUTOMATION_WORKFLOW: 'retryAutomationWorkflow',
   SAVE_TUNING_DOCUMENT: 'saveTuningDocument',
   SHOW_MORE_INVESTIGATIONS: 'showMoreInvestigations',

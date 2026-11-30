@@ -49,6 +49,7 @@ import {
   disableInvestigatorServiceAccountRoute,
   enableInvestigatorServiceAccountRoute,
   getInvestigatorServiceAccountRoute,
+  repairFailureSweepRoute,
 } from './investigator_service_account';
 import { previewKnowledgePurgeRoute, purgeKnowledgeRoute } from './purge_knowledge';
 
@@ -95,6 +96,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...getInvestigatorServiceAccountRoute,
   ...enableInvestigatorServiceAccountRoute,
   ...disableInvestigatorServiceAccountRoute,
+  ...repairFailureSweepRoute,
   ...previewKnowledgePurgeRoute,
   ...purgeKnowledgeRoute,
 };

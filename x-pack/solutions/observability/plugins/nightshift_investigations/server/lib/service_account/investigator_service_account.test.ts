@@ -8,7 +8,10 @@
 import Boom from '@hapi/boom';
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
@@ -85,16 +88,31 @@ const setup = ({
       ? jest.fn().mockRejectedValue(installError)
       : jest.fn().mockResolvedValue(undefined),
     uninstall: jest.fn().mockResolvedValue(undefined),
-    getWorkflowStatus: jest.fn(async () => ({ installed: true, enabled: state.enabled })),
+    getWorkflowStatus: jest.fn(
+      async (
+        _owner: string,
+        _id: string
+      ): Promise<{ installed: boolean; enabled: boolean | null }> => ({
+        installed: true,
+        enabled: state.enabled,
+      })
+    ),
   };
   const workflowsExtensions = {
     getClient: jest.fn().mockResolvedValue({ managedWorkflows }),
   } as unknown as WorkflowsExtensionsServerPluginStart;
-  const getWorkflow = jest.fn(async (_id: string) => ({
-    enabled: state.enabled,
-    valid: true,
-    definition: { settings: { run_as: state.runAs } },
-  }));
+  const getWorkflow = jest.fn(
+    async (_id: string): Promise<Record<string, unknown>> => ({
+      enabled: state.enabled,
+      valid: true,
+      definition: { settings: { run_as: state.runAs } },
+    })
+  );
+  const getWorkflowExecutions = jest.fn(
+    async (): Promise<{ results: Array<{ startedAt: string; status: string }> }> => ({
+      results: [],
+    })
+  );
   const updateWorkflow = jest.fn(
     async (_id: string, patch: { enabled?: boolean; yaml?: string }) => {
       if (patch.enabled !== undefined) state.enabled = patch.enabled;
@@ -102,8 +120,9 @@ const setup = ({
     }
   );
   const workflowsManagement = {
-    management: { getWorkflow, updateWorkflow },
+    management: { getWorkflow, updateWorkflow, getWorkflowExecutions },
   } as unknown as WorkflowsServerPluginSetup;
+  const repairFailureSweep = jest.fn().mockResolvedValue(undefined);
   const getInstalledWorkflowState = jest.fn(async () => ({
     workflowId: ENTRY_POINT_ID,
     spaceId: SPACE_ID,
@@ -170,12 +189,15 @@ const setup = ({
     removeSourceVolumeTask,
     scheduleDetectionSnapshotTask,
     removeDetectionSnapshotTask,
+    repairFailureSweep,
     isUniversalAlertingAvailable: () => true,
     isServerless,
     logger,
   });
   return {
     service,
+    getWorkflowExecutions,
+    repairFailureSweep,
     setServiceAccount,
     ensureAgent,
     getAgent,
@@ -670,6 +692,79 @@ describe('createInvestigatorServiceAccountService', () => {
 
     await expect(service.disable(request, SPACE_ID)).rejects.toThrow(/manage_security/);
     expect(managedWorkflows.uninstall).not.toHaveBeenCalled();
+  });
+
+  describe('failure sweep', () => {
+    const NOW = Date.parse('2026-11-30T12:00:00.000Z');
+    const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+    const SWEEP_ID = `${NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID}-${SPACE_ID}`;
+
+    const setupSweep = ({
+      installed = true,
+      lastRunAt,
+      lastUpdatedAt = minutesAgo(24 * 60),
+    }: {
+      installed?: boolean;
+      lastRunAt?: string;
+      lastUpdatedAt?: string;
+    }) => {
+      const mocks = setup();
+      mocks.managedWorkflows.getWorkflowStatus.mockImplementation(async (_owner, id) =>
+        id === NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID && !installed
+          ? { installed: false, enabled: null }
+          : { installed: true, enabled: true }
+      );
+      mocks.getWorkflow.mockImplementation(async () => ({
+        enabled: true,
+        valid: true,
+        lastUpdatedAt,
+        definition: { settings: { run_as: AGENT_ACCOUNT } },
+      }));
+      mocks.getWorkflowExecutions.mockResolvedValue({
+        results: lastRunAt ? [{ startedAt: lastRunAt, status: 'completed' }] : [],
+      });
+      return mocks;
+    };
+
+    beforeEach(() => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+    });
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it.each([
+      ['ran within the last 15 minutes', { lastRunAt: minutesAgo(6) }, true],
+      ['was enabled moments ago and has not run yet', { lastUpdatedAt: minutesAgo(1) }, true],
+      ['is enabled but has not run for 15 minutes', { lastRunAt: minutesAgo(16) }, false],
+      ['is missing', { installed: false }, false],
+    ])('reads whether a sweep that %s is healthy', async (_name, options, healthy) => {
+      const { failureSweep } = await setupSweep(options).service.getStatus(request, SPACE_ID);
+
+      expect(failureSweep).toMatchObject({ workflowId: SWEEP_ID, healthy });
+    });
+
+    it('reads a sweep whose runs cannot be read as unhealthy, without failing the status', async () => {
+      const { service, getWorkflowExecutions } = setupSweep({ lastRunAt: minutesAgo(1) });
+      getWorkflowExecutions.mockRejectedValue(new Error('index unavailable'));
+
+      await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({
+        bound: true,
+        failureSweep: { installed: true, enabled: true, lastRunAt: null, healthy: false },
+      });
+    });
+
+    it('reports why a repair failed, with its status code', async () => {
+      const { service, repairFailureSweep } = setup();
+      repairFailureSweep.mockRejectedValue(
+        Object.assign(new Error('missing privilege [manage_api_key]'), { statusCode: 403 })
+      );
+
+      await expect(service.repairFailureSweep(request, SPACE_ID)).rejects.toMatchObject({
+        output: { statusCode: 403 },
+        message: expect.stringContaining('missing privilege [manage_api_key]'),
+      });
+    });
   });
 
   describe('automations', () => {

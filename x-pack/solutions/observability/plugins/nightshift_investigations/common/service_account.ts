@@ -42,6 +42,26 @@ export interface NightshiftBoundWorkflowStatus {
 }
 
 /**
+ * The space's investigation failure sweep, which reports failed, timed-out and stopped
+ * investigation runs to Slack on a five-minute schedule.
+ */
+export interface NightshiftFailureSweepStatus {
+  /** Document id in the space. */
+  workflowId: string;
+  installed: boolean;
+  enabled: boolean | null;
+  /** When its latest production run started, or null when none was found. */
+  lastRunAt: string | null;
+  lastRunStatus: string | null;
+  /**
+   * Whether it is installed, enabled, and either started a run recently or was changed recently
+   * enough that its first run may still be due. A schedule that was never created reads as
+   * enabled, so recent runs are the only sign that it runs.
+   */
+  healthy: boolean;
+}
+
+/**
  * An automation `_enable` could not bind to the automations account. It keeps running as the user
  * who created it until it is saved again, or until setup runs again.
  */
@@ -79,6 +99,7 @@ export interface InvestigatorServiceAccountStatus {
   serviceAccounts: NightshiftServiceAccountInfo[];
   /** Every workflow `_enable` binds in the space, entry point included. */
   boundWorkflows: NightshiftBoundWorkflowStatus[];
+  failureSweep: NightshiftFailureSweepStatus;
   /**
    * Automations the setup could not bind, which still run as their author. Only `_enable` reports
    * them, for the run that tried: reads of the status do not re-check every automation.

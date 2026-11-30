@@ -287,6 +287,7 @@ export type {
   EnableInvestigatorServiceAccountBody,
   InvestigatorServiceAccountStatus,
   NightshiftBoundWorkflowStatus,
+  NightshiftFailureSweepStatus,
   NightshiftServiceAccountInfo,
   NightshiftUnboundAutomation,
 } from './service_account';

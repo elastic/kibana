@@ -18,7 +18,11 @@ import { isAgentNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import { isLockAcquisitionError, type LockManagerService } from '@kbn/lock-manager';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
+import { ExecutionType } from '@kbn/workflows';
+import {
+  NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import {
@@ -30,6 +34,7 @@ import {
 import type {
   InvestigatorServiceAccountStatus,
   NightshiftBoundWorkflowStatus,
+  NightshiftFailureSweepStatus,
   NightshiftServiceAccountInfo,
   NightshiftUnboundAutomation,
 } from '../../../common';
@@ -74,6 +79,8 @@ interface Deps {
   removeSourceVolumeTask: () => Promise<void>;
   scheduleDetectionSnapshotTask: (request: KibanaRequest) => Promise<void>;
   removeDetectionSnapshotTask: () => Promise<void>;
+  /** Reinstalls and reschedules the space's failure sweep as the caller; throws on failure. */
+  repairFailureSweep?: (request: KibanaRequest, spaceId: string) => Promise<void>;
   isUniversalAlertingAvailable: () => boolean;
   /** Serverless accounts hold the `_`-prefixed predefined roles. */
   isServerless: boolean;
@@ -90,6 +97,8 @@ const TASK_LIFECYCLE_LOCK_RETRY_OPTIONS = {
   minTimeout: 500,
   maxTimeout: 500,
 } as const;
+// Three missed runs of the sweep's five-minute schedule.
+const FAILURE_SWEEP_STALE_AFTER_MS = 15 * 60_000;
 
 const getStatusCode = (error: unknown): number | undefined => {
   if (Boom.isBoom(error)) return error.output.statusCode;
@@ -133,6 +142,7 @@ export const createInvestigatorServiceAccountService = ({
   removeSourceVolumeTask,
   scheduleDetectionSnapshotTask,
   removeDetectionSnapshotTask,
+  repairFailureSweep,
   isUniversalAlertingAvailable,
   isServerless,
   logger,
@@ -213,13 +223,76 @@ export const createInvestigatorServiceAccountService = ({
     };
   };
 
+  /**
+   * Reads whether the sweep runs. Each read that fails counts as missing evidence rather than
+   * failing the status, so a sweep that cannot be confirmed to run reads as unhealthy.
+   */
+  const getFailureSweepStatus = async (
+    request: KibanaRequest,
+    spaceId: string
+  ): Promise<NightshiftFailureSweepStatus> => {
+    const workflowId = `${NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID}-${spaceId}`;
+    const logReadFailure = (error: unknown): null => {
+      logger.debug(
+        `Could not read the failure sweep [${workflowId}] of space [${spaceId}]: ${error}`
+      );
+      return null;
+    };
+    const status = await workflowsExtensions
+      .getClient(request)
+      .then((client) =>
+        client.managedWorkflows.getWorkflowStatus(
+          NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER,
+          NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+          { spaceId, workflowIdSuffix: spaceId }
+        )
+      )
+      .catch(logReadFailure);
+    const management = status?.installed ? workflowsManagement?.management : undefined;
+    const [workflow, lastRun] = management
+      ? await Promise.all([
+          management.getWorkflow(workflowId, spaceId, request).catch(logReadFailure),
+          management
+            .getWorkflowExecutions(
+              {
+                request,
+                workflowId,
+                executionTypes: [ExecutionType.PRODUCTION],
+                omitStepRuns: true,
+                sortField: 'createdAt',
+                sortOrder: 'desc',
+                size: 1,
+              },
+              spaceId
+            )
+            .then(({ results }) => results[0] ?? null)
+            .catch(logReadFailure),
+        ])
+      : [null, null];
+    const lastRunAt = lastRun?.startedAt || null;
+    const isRecent = (date: string | null | undefined): boolean =>
+      date != null && Date.now() - Date.parse(date) < FAILURE_SWEEP_STALE_AFTER_MS;
+    return {
+      workflowId,
+      installed: status?.installed ?? false,
+      enabled: status?.enabled ?? null,
+      lastRunAt,
+      lastRunStatus: lastRun?.status ?? null,
+      healthy:
+        status?.installed === true &&
+        status.enabled === true &&
+        (isRecent(lastRunAt) || isRecent(workflow?.lastUpdatedAt)),
+    };
+  };
+
   const getStatus = async (
     request: KibanaRequest,
     spaceId: string
   ): Promise<InvestigatorServiceAccountStatus> => {
-    const workflows = await Promise.all(
-      BOUND_WORKFLOW_IDS.map((id) => getBoundWorkflowStatus(request, spaceId, id))
-    );
+    const [workflows, failureSweep] = await Promise.all([
+      Promise.all(BOUND_WORKFLOW_IDS.map((id) => getBoundWorkflowStatus(request, spaceId, id))),
+      getFailureSweepStatus(request, spaceId),
+    ]);
     const entryPoint =
       workflows[BOUND_WORKFLOW_IDS.indexOf(NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID)];
     // The space runs as the account its entry point is bound to; every other bound workflow has
@@ -247,6 +320,7 @@ export const createInvestigatorServiceAccountService = ({
         ...(automationsServiceAccountId ? { automations: automationsServiceAccountId } : {}),
       }),
       boundWorkflows,
+      failureSweep,
     };
   };
 
@@ -681,9 +755,37 @@ export const createInvestigatorServiceAccountService = ({
     return getStatus(request, spaceId);
   };
 
+  /**
+   * Reinstalls the space's failure sweep if it is missing and schedules it again as the caller,
+   * whose identity its runs then carry. Unlike the best-effort install, every failure reaches
+   * the caller.
+   */
+  const repairSweep = async (
+    request: KibanaRequest,
+    spaceId: string
+  ): Promise<InvestigatorServiceAccountStatus> => {
+    assertNightshiftSpace(spaceId);
+    if (!repairFailureSweep || !workflowsManagement) {
+      throw Boom.serverUnavailable(
+        'Workflows management is not available; cannot repair the failure sweep.'
+      );
+    }
+    try {
+      await repairFailureSweep(request, spaceId);
+    } catch (error) {
+      logger.error(`Repairing the failure sweep of space [${spaceId}] failed: ${error}`);
+      throw Boom.boomify(error instanceof Error ? error : new Error(String(error)), {
+        statusCode: getStatusCode(error) ?? 500,
+        message: 'Repairing the failure sweep failed',
+      });
+    }
+    return getStatus(request, spaceId);
+  };
+
   return {
     enable,
     disable,
+    repairFailureSweep: repairSweep,
     getStatus,
     canManageSecurity,
     resolveAutomationRunAs,
