@@ -12,6 +12,8 @@ import { AUTO_EXTRACT_OBSERVABLE_DESCRIPTION } from '../constants/observables';
 import type { DefaultObservableType } from './default_observable_types';
 import { DEFAULT_OBSERVABLE_TYPES } from './default_observable_types';
 import { getObservableDedupeKey } from './get_observable_dedupe_key';
+import { getValidatorForObservableType } from './validators';
+import type { SharedValidationFunction } from './validators';
 import { compileValuePattern } from './value_pattern';
 
 export const getIPType = (ip: string): 'IPV4' | 'IPV6' => {
@@ -30,6 +32,8 @@ export interface FlattedEcsData {
 interface ExtractionRule {
   typeKey: string;
   valuePattern?: RE2JS;
+  /** Set for a custom type: the manual validator of the type, so a value that cannot be edited is not extracted. */
+  validateValue?: SharedValidationFunction;
   excludedValues: ReadonlySet<string>;
 }
 
@@ -59,14 +63,21 @@ const getRulesByPath = (
   const rulesByPath = new Map<string, ExtractionRule[]>();
 
   for (const { key, paths, valuePattern } of Object.values(observableTypes)) {
+    const enabledPaths = paths.filter(({ enabled }) => enabled);
+    const isCustomType = !Object.hasOwn(DEFAULT_OBSERVABLE_TYPES, key);
+
+    // A type without an enabled path reads no field, so its pattern is not compiled.
     const compiledPattern =
-      valuePattern === undefined ? undefined : compileValuePattern(valuePattern);
+      enabledPaths.length === 0 || valuePattern === undefined
+        ? undefined
+        : compileValuePattern(valuePattern);
 
     // A pattern that RE2 does not compile skips its type.
     if (compiledPattern !== null) {
-      for (const { path, excludedValues = [] } of paths.filter(({ enabled }) => enabled)) {
+      for (const { path, excludedValues = [] } of enabledPaths) {
         const rule: ExtractionRule = {
           typeKey: key,
+          validateValue: isCustomType ? getValidatorForObservableType(key) : undefined,
           valuePattern: compiledPattern,
           excludedValues: new Set(excludedValues),
         };
@@ -103,8 +114,12 @@ export const getObservablesFromEcs = (
       const items = value ? castArray(value).filter(Boolean) : [];
 
       for (const item of items) {
-        for (const { typeKey, valuePattern, excludedValues } of rules) {
-          if (!excludedValues.has(item) && matchesPattern(valuePattern, item)) {
+        for (const { typeKey, valuePattern, excludedValues, validateValue } of rules) {
+          if (
+            !excludedValues.has(item) &&
+            (!validateValue || validateValue(item) === undefined) &&
+            matchesPattern(valuePattern, item)
+          ) {
             processObservable(observablesMap, item, typeKey, description);
           }
         }
