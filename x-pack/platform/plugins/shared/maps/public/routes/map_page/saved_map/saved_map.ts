@@ -20,6 +20,7 @@ import {
   fromStoredDataView as toAsCodeEmbeddedDataView,
   toStoredDataView as toDataViewSpec,
 } from '@kbn/as-code-data-views-transforms';
+import type { SavedObjectsResolveResponse } from '@kbn/core-saved-objects-api-server';
 import type { MapAttributes } from '../../../../server';
 import {
   APP_ID,
@@ -49,8 +50,7 @@ import {
   setHiddenLayers,
 } from '../../../actions';
 import { getIsLayerTOCOpen, getOpenTOCDetails } from '../../../selectors/ui_selectors';
-import type { SharingSavedObjectProps } from './load_from_library';
-import { loadFromLibrary } from './load_from_library';
+import { mapsLibraryClient } from '../../../library';
 import { saveToLibrary } from './save_to_library';
 import {
   getCoreChrome,
@@ -91,6 +91,13 @@ function setMapSettingsFromEncodedState(settings: Partial<MapSettings>) {
     projection: !settings.projection ? 'mercator' : settings.projection,
     customIcons: decodedCustomIcons,
   });
+}
+
+export interface SharingSavedObjectProps {
+  outcome?: SavedObjectsResolveResponse['outcome'];
+  aliasTargetId?: SavedObjectsResolveResponse['alias_target_id'];
+  aliasPurpose?: SavedObjectsResolveResponse['alias_purpose'];
+  sourceId?: string;
 }
 
 export class SavedMap {
@@ -215,18 +222,16 @@ export class SavedMap {
     await whenLicenseInitialized();
 
     if ((this._mapEmbeddableState as MapByReferenceState)?.savedObjectId) {
-      const { attributes, managed, tags, sharingSavedObjectProps } = await loadFromLibrary(
-        (this._mapEmbeddableState as MapByReferenceState).savedObjectId!
-      );
+      const savedObjectId = (this._mapEmbeddableState as MapByReferenceState).savedObjectId;
+      const {
+        data: { tags, ...attributes },
+        meta,
+        resolve,
+      } = await mapsLibraryClient.get(savedObjectId);
       this._attributes = attributes;
-      if (sharingSavedObjectProps) {
-        this._sharingSavedObjectProps = sharingSavedObjectProps;
-      }
-      this._managed = managed;
-      const savedObjectsTagging = getSavedObjectsTagging();
-      if (savedObjectsTagging && tags.length) {
-        this._tags = tags;
-      }
+      this._sharingSavedObjectProps = { ...resolve, sourceId: savedObjectId };
+      this._managed = Boolean(meta.managed);
+      this._tags = tags ?? [];
     } else {
       this._attributes = (this._mapEmbeddableState as MapByValueState)?.attributes
         ? (this._mapEmbeddableState as MapByValueState).attributes
