@@ -122,6 +122,7 @@ describe('requestedStatus', () => {
     ['an operator deactivating', DEACTIVATE, 'inactive'],
     ['an operator activating', { kind: 'operator', status: 'active' }, 'active'],
     ['a rule that no longer exists', { kind: 'rule_deleted' }, 'inactive'],
+    ['a recovery that timed out', { kind: 'recovery_timeout' }, 'inactive'],
     ['an assessment', assessment('breached'), 'active'],
   ])('is the status %s asks for', (_label, change, status) => {
     expect(requestedStatus(change)).toBe(status);
@@ -146,7 +147,7 @@ describe('decideLifecycle', () => {
         string,
         SignificantEventStatus | undefined,
         'breached' | 'recovered' | 'no_data',
-        LifecycleDecision
+        LifecycleDecision,
       ]
     >([
       ['opens a new series on a breach', undefined, 'breached', ACTIVE],
@@ -217,6 +218,19 @@ describe('decideLifecycle', () => {
     });
   });
 
+  describe('recovery_timeout', () => {
+    it('closes a recovering series', () => {
+      expect(decide('recovering', { kind: 'recovery_timeout' })).toEqual(INACTIVE);
+    });
+
+    it.each<SignificantEventStatus | undefined>(['active', 'inactive', undefined])(
+      'leaves a %s series alone',
+      (status) => {
+        expect(decide(status, { kind: 'recovery_timeout' })).toEqual(ALREADY_IN_STATE);
+      }
+    );
+  });
+
   describe('invariants over every state and change', () => {
     const statuses: Array<SignificantEventStatus | undefined> = [
       undefined,
@@ -231,6 +245,7 @@ describe('decideLifecycle', () => {
       { kind: 'operator', status: 'active' },
       { kind: 'operator', status: 'inactive' },
       { kind: 'rule_deleted' },
+      { kind: 'recovery_timeout' },
     ];
     const everyCase = statuses.flatMap((status) =>
       inputs.map((change) => ({ status, change, decision: decide(status, change) }))
@@ -274,11 +289,19 @@ describe('decideLifecycle', () => {
       });
     });
 
-    it('closes a live series only through an operator or a deleted rule', () => {
+    it('closes a live series only through an operator, a deleted rule or a recovery timeout', () => {
       everyCase.forEach(({ status, change, decision }) => {
         const wasLive = status === 'active' || status === 'recovering';
         if (wasLive && decision.write && decision.status === 'inactive') {
-          expect(['operator', 'rule_deleted']).toContain(change.kind);
+          expect(['operator', 'rule_deleted', 'recovery_timeout']).toContain(change.kind);
+        }
+      });
+    });
+
+    it('never lets a recovery timeout write from anything but a recovering series', () => {
+      everyCase.forEach(({ status, change, decision }) => {
+        if (change.kind === 'recovery_timeout' && decision.write) {
+          expect(status).toBe('recovering');
         }
       });
     });
@@ -298,7 +321,7 @@ const decideFromMembers = ({
   });
 
 const eventAt = (status: SignificantEvent['status']): SignificantEvent =>
-  ({ event_id: 'e1', status } as SignificantEvent);
+  ({ event_id: 'e1', status }) as SignificantEvent;
 
 const signal = (rule: string, verdict: SignalEntry['verdict']): SignalEntry =>
   ({
@@ -307,7 +330,7 @@ const signal = (rule: string, verdict: SignalEntry['verdict']): SignalEntry =>
     description: `${rule} ${verdict}`,
     verdict,
     metadata: { rule_uuid: rule, rule_name: rule },
-  } as SignalEntry);
+  }) as SignalEntry;
 
 const breaching = [signal('a', 'confirms'), signal('b', 'confirms')];
 const oneHealthy = [signal('a', 'refutes'), signal('b', 'confirms')];
