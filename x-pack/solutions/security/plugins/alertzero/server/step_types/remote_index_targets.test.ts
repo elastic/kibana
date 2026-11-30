@@ -92,7 +92,7 @@ describe('remote index targets step', () => {
       input: { patterns },
       contextManager: { getFakeRequest: () => request },
       logger: { warn: jest.fn() },
-    } as unknown as StepHandlerContext<unknown, unknown>);
+    }) as unknown as StepHandlerContext<unknown, unknown>;
 
   it('returns the local patterns when the workflow has no request', async () => {
     const step = getRemoteIndexTargetsStepDefinition({
