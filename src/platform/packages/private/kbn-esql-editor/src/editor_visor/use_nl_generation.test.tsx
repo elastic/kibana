@@ -13,6 +13,7 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import { clearInferenceConnectorCache, useNlGeneration } from './use_nl_generation';
 import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
+import type { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
 
 jest.mock('../hooks/use_nl_to_esql_check', () => ({
   useNlToEsqlCheck: jest.fn().mockReturnValue(false),
@@ -229,6 +230,204 @@ describe('useNlGeneration', () => {
     });
 
     expect(coreStart.http.post).toHaveBeenCalledTimes(1);
+  });
+
+  describe('esql.visor_nl_completed', () => {
+    const createTelemetryService = () => ({
+      trackVisorNlSubmitted: jest.fn(),
+      trackVisorNlCompleted: jest.fn(),
+    });
+
+    const renderWithTelemetry = (params: Partial<Parameters<typeof useNlGeneration>[0]> = {}) => {
+      const telemetry = createTelemetryService();
+      const hook = renderHook(
+        () =>
+          useNlGeneration({
+            ...defaultParams,
+            telemetryService: telemetry as unknown as ESQLEditorTelemetryService,
+            ...params,
+          }),
+        { wrapper: createWrapper() }
+      );
+      act(() => hook.result.current.setNlValue('show me logs'));
+      return { ...hook, telemetry };
+    };
+
+    const submit = async (result: { current: ReturnType<typeof useNlGeneration> }) => {
+      await act(async () => {
+        await result.current.onNlSubmit();
+      });
+    };
+
+    it('reports applied with the server status and attempts', async () => {
+      (coreStart.http.post as jest.Mock).mockResolvedValue({
+        content: 'FROM logs | LIMIT 10',
+        status: 'invalid',
+        pipeline: { attempts: 3 },
+      });
+      const { result, telemetry } = renderWithTelemetry();
+
+      await submit(result);
+
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith({
+        outcome: 'applied',
+        status: 'invalid',
+        attempts: 3,
+        durationMs: expect.any(Number),
+        contextQueryLength: defaultParams.query.length,
+      });
+      expect(telemetry.trackVisorNlSubmitted).toHaveBeenCalledTimes(1);
+      expect(telemetry.trackVisorNlSubmitted).toHaveBeenCalledWith(
+        expect.objectContaining({ success: true, generatedQueryLength: 20 })
+      );
+    });
+
+    it('reports unchanged when the query is the current one, and still hands it on', async () => {
+      const onNlResult = jest.fn();
+      (coreStart.http.post as jest.Mock).mockResolvedValue({
+        content: `  ${defaultParams.query}\n`,
+        status: 'valid',
+      });
+      const { result, telemetry } = renderWithTelemetry({ onNlResult });
+
+      await submit(result);
+
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'unchanged', status: 'valid' })
+      );
+      expect(onNlResult).toHaveBeenCalledWith(`  ${defaultParams.query}\n`, expect.anything());
+    });
+
+    it('reports empty when the response has no query, without the submitted event', async () => {
+      (coreStart.http.post as jest.Mock).mockResolvedValue({ status: 'no_query' });
+      const { result, telemetry } = renderWithTelemetry();
+
+      await submit(result);
+
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'empty', status: 'no_query' })
+      );
+      expect(telemetry.trackVisorNlSubmitted).not.toHaveBeenCalled();
+      expect(defaultParams.onUpdateAndSubmitQuery).not.toHaveBeenCalled();
+    });
+
+    it('reports failed with the HTTP status and the server code', async () => {
+      (coreStart.http.post as jest.Mock).mockRejectedValue({
+        response: { status: 500 },
+        body: {
+          statusCode: 500,
+          message: 'Could not discover a suitable index',
+          attributes: { code: 'source_not_determined', stage: 'selection' },
+        },
+      });
+      const { result, telemetry } = renderWithTelemetry();
+
+      await submit(result);
+
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({
+          outcome: 'failed',
+          httpStatus: 500,
+          errorCode: 'source_not_determined',
+        })
+      );
+      expect(telemetry.trackVisorNlSubmitted).toHaveBeenCalledWith(
+        expect.objectContaining({ success: false, errorCode: '500' })
+      );
+    });
+
+    it('reports failed with the HTTP status of a proxy error without a JSON body', async () => {
+      (coreStart.http.post as jest.Mock).mockRejectedValue({ response: { status: 504 } });
+      const { result, telemetry } = renderWithTelemetry();
+
+      await submit(result);
+
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'failed', httpStatus: 504, errorCode: undefined })
+      );
+    });
+
+    it('reports network_error when the request got no response', async () => {
+      (coreStart.http.post as jest.Mock).mockRejectedValue(new Error('network error'));
+      const { result, telemetry } = renderWithTelemetry();
+
+      await submit(result);
+
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'network_error', httpStatus: undefined })
+      );
+    });
+
+    it('reports aborted when Stop is clicked before the response arrives', async () => {
+      (coreStart.http.post as jest.Mock).mockImplementation(
+        (_path: string, { signal }: { signal: AbortSignal }) =>
+          new Promise((_, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('Request was aborted')));
+          })
+      );
+      const { result, telemetry } = renderWithTelemetry();
+
+      let pending: Promise<void> = Promise.resolve();
+      act(() => {
+        pending = result.current.onNlSubmit();
+      });
+      await act(async () => {
+        result.current.onStopGeneration();
+        await pending;
+      });
+
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'aborted' })
+      );
+      expect(telemetry.trackVisorNlSubmitted).not.toHaveBeenCalled();
+    });
+
+    it('reports aborted when the response arrives after Stop', async () => {
+      let resolveRequest: (value: { content: string }) => void = () => {};
+      (coreStart.http.post as jest.Mock).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveRequest = resolve;
+          })
+      );
+      const { result, telemetry } = renderWithTelemetry();
+
+      act(() => {
+        result.current.onNlSubmit();
+      });
+      act(() => result.current.onStopGeneration());
+      await act(async () => {
+        resolveRequest({ content: 'FROM logs' });
+      });
+
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'aborted' })
+      );
+      expect(telemetry.trackVisorNlSubmitted).not.toHaveBeenCalled();
+    });
+
+    it('reports once when handing on the result throws', async () => {
+      const onNlResult = jest.fn(() => {
+        throw new Error('editor unavailable');
+      });
+      (coreStart.http.post as jest.Mock).mockResolvedValue({ content: 'FROM logs' });
+      const { result, telemetry } = renderWithTelemetry({ onNlResult });
+
+      await submit(result);
+
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledTimes(1);
+      expect(telemetry.trackVisorNlCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'applied' })
+      );
+    });
   });
 
   describe('connector check', () => {

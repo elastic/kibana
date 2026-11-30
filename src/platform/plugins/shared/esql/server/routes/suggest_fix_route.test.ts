@@ -8,12 +8,17 @@
  */
 
 import type { CoreSetup, IRouter, PluginInitializerContext } from '@kbn/core/server';
+import { loggerMock } from '@kbn/logging-mocks';
 import { registerSuggestFixRoute } from './suggest_fix_route';
 import { SUGGEST_FIX_ROUTE } from '@kbn/esql-types';
 import type { EsqlServerPluginStart } from '../types';
 
 jest.mock('@kbn/agent-builder-genai-utils', () => ({
   generateEsql: jest.fn(),
+}));
+
+jest.mock('@kbn/data-plugin/server', () => ({
+  getRequestAbortedSignal: jest.fn(() => new AbortController().signal),
 }));
 
 jest.mock('./helpers', () => ({
@@ -42,7 +47,7 @@ function buildMocks() {
   const requestHandlerContext = {
     core: Promise.resolve(core),
   };
-  const request = { body: {}, headers: {} };
+  const request = { body: {}, headers: {}, events: { aborted$: {} } };
   const response = {
     ok: jest.fn((r) => ({ status: 200, ...r })),
     badRequest: jest.fn((r) => ({ status: 400, ...r })),
@@ -51,7 +56,8 @@ function buildMocks() {
   };
 
   const getStartServices = jest.fn().mockResolvedValue([{}, { inference }]);
-  const context = { logger: { get: () => ({ error: jest.fn() }) } };
+  const logger = loggerMock.create();
+  const context = { logger: { get: () => logger } };
 
   return {
     router: router as unknown as IRouter,
@@ -62,6 +68,7 @@ function buildMocks() {
     getStartServices:
       getStartServices as unknown as CoreSetup<EsqlServerPluginStart>['getStartServices'],
     context: context as unknown as PluginInitializerContext,
+    logger,
   };
 }
 
@@ -124,7 +131,10 @@ describe('registerSuggestFixRoute', () => {
 
     expect(response.customError).toHaveBeenCalledWith({
       statusCode: 503,
-      body: { message: 'Inference plugin is unavailable.' },
+      body: {
+        message: 'Inference plugin is unavailable.',
+        attributes: { code: 'inference_unavailable' },
+      },
     });
     expect(resolveConnectorId).not.toHaveBeenCalled();
     expect(generateEsql).not.toHaveBeenCalled();
@@ -169,6 +179,105 @@ describe('registerSuggestFixRoute', () => {
     );
     expect(response.ok).toHaveBeenCalledWith({
       body: { content: 'FROM kibana_sample_data_flights | SORT avg DESC' },
+    });
+  });
+
+  describe('outcome record', () => {
+    const setup = () => {
+      const mocks = buildMocks();
+      registerSuggestFixRoute(mocks.router, mocks.getStartServices, mocks.context);
+      resolveConnectorId.mockResolvedValue('connector-1');
+      createScopedModel.mockResolvedValue({});
+      mocks.request.body = { queryString: 'FROM index | EVAL x =', errorMessage: 'syntax error' };
+      const run = () => mocks.handler(mocks.requestHandlerContext, mocks.request, mocks.response);
+      return { ...mocks, run };
+    };
+
+    it('writes one info record in fix mode and keeps the 200 body', async () => {
+      const { run, logger, response } = setup();
+      generateEsql.mockResolvedValue({
+        query: 'FROM index | EVAL x = 1',
+        pipelineDiagnostics: { attempts: 2 },
+      });
+
+      await run();
+
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledTimes(1);
+      expect(logger.info).toHaveBeenCalledWith('ES|QL suggest fix ok', {
+        event: { action: 'esql_nl_request', outcome: 'success', duration: expect.any(Number) },
+        http: { response: { status_code: 200 } },
+        labels: {
+          esql_nl_route: 'suggest_fix',
+          esql_nl_mode: 'fix',
+          esql_nl_code: 'ok',
+          esql_nl_stage: 'generation',
+          esql_nl_status: 'valid',
+          esql_nl_current_query_has_source: true,
+          esql_nl_attempts: 2,
+        },
+      });
+      expect(response.ok).toHaveBeenCalledWith({ body: { content: 'FROM index | EVAL x = 1' } });
+    });
+
+    it('writes one record for the 400 and adds the code to the body', async () => {
+      const { run, logger, response } = setup();
+      resolveConnectorId.mockResolvedValue(null);
+
+      await run();
+
+      expect(logger.info).toHaveBeenCalledTimes(1);
+      expect(logger.info.mock.calls[0][1]).toMatchObject({
+        http: { response: { status_code: 400 } },
+        labels: { esql_nl_code: 'no_ai_connector', esql_nl_stage: 'connector' },
+      });
+      expect(response.badRequest).toHaveBeenCalledWith({
+        body: { message: 'No AI connector available.', attributes: { code: 'no_ai_connector' } },
+      });
+    });
+
+    it('keeps the error line and adds the code and stage to the error body', async () => {
+      const { run, logger, response } = setup();
+      generateEsql.mockRejectedValue(
+        Object.assign(new Error('Could not generate ESQL query: boom'), {
+          stage: 'generation',
+          cause: new Error('boom'),
+        })
+      );
+
+      await run();
+
+      expect(logger.info).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'ES|QL suggest fix failed: Could not generate ESQL query: boom',
+        expect.objectContaining({
+          http: { response: { status_code: 500 } },
+          labels: expect.objectContaining({ esql_nl_code: 'internal', esql_nl_mode: 'fix' }),
+        })
+      );
+      expect(response.customError).toHaveBeenCalledWith({
+        statusCode: 500,
+        body: {
+          message: 'Could not generate ESQL query: boom',
+          attributes: { code: 'internal', stage: 'generation' },
+        },
+      });
+    });
+
+    it('never writes the query or the error being fixed into the record meta', async () => {
+      const { run, logger, request } = setup();
+      request.body = {
+        queryString: 'FROM canaryidx5a1f | EVAL x =',
+        errorMessage: 'canaryerr2b7c',
+      };
+      generateEsql.mockResolvedValue({ query: 'FROM canaryidx5a1f | EVAL x = 1' });
+
+      await run();
+
+      const serializedMeta = JSON.stringify(logger.info.mock.calls[0][1]);
+      expect(serializedMeta).not.toContain('canaryidx5a1f');
+      expect(serializedMeta).not.toContain('canaryerr2b7c');
     });
   });
 });

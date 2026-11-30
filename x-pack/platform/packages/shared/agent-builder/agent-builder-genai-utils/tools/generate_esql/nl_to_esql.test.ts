@@ -47,7 +47,8 @@ import { EsqlDocumentBase } from '@kbn/inference-plugin/server/tasks/nl_to_esql/
 import { createNlToEsqlGraph } from './graph';
 import { indexExplorer } from '../index_explorer';
 import { loadDocumentation } from './documentation';
-import { generateEsql, DEFAULT_EXECUTION_TIMEOUT_MS } from './nl_to_esql';
+import { generateEsql, DEFAULT_EXECUTION_TIMEOUT_MS, GenerateEsqlNoDataError } from './nl_to_esql';
+import { GenerateEsqlError } from './errors';
 
 const mockDocBase = { getDocumentation: jest.fn().mockReturnValue({}) };
 const mockGraphOutput = {
@@ -163,5 +164,80 @@ describe('generateEsql — doc-prefetch orchestration', () => {
       expect.objectContaining({ executionTimeoutMs: 5_000 }),
       expect.anything()
     );
+  });
+});
+
+describe('generateEsql — stage and diagnostics', () => {
+  const logger = { debug: jest.fn() } as unknown as Logger;
+  const esClient = {} as ElasticsearchClient;
+  let mockGraphInvoke: jest.Mock;
+
+  beforeEach(() => {
+    mockGraphInvoke = jest.fn().mockResolvedValue(mockGraphOutput);
+    (EsqlDocumentBase.load as jest.Mock).mockResolvedValue(mockDocBase);
+    (createNlToEsqlGraph as jest.Mock).mockReturnValue({ invoke: mockGraphInvoke });
+    (indexExplorer as jest.Mock).mockResolvedValue({ resources: [{ name: 'logs-test' }] });
+    (loadDocumentation as jest.Mock).mockResolvedValue({
+      getDocContent: jest.fn().mockReturnValue(''),
+    });
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('reports the number of generations as attempts', async () => {
+    const { model } = createMockModel();
+    mockGraphInvoke.mockResolvedValue({ ...mockGraphOutput, currentTry: 3 });
+
+    const result = await generateEsql({ nlQuery: 'count log lines', model, esClient, logger });
+
+    expect(result.pipelineDiagnostics).toEqual({ attempts: 3 });
+  });
+
+  it('keeps the message and adds the cause and the generation stage when the graph fails', async () => {
+    const { model } = createMockModel();
+    const cause = new Error('model unavailable');
+    mockGraphInvoke.mockRejectedValue(cause);
+
+    const error = await generateEsql({ nlQuery: 'count log lines', model, esClient, logger }).catch(
+      (e: unknown) => e
+    );
+
+    expect(error).toBeInstanceOf(GenerateEsqlError);
+    expect(error).toMatchObject({
+      message: 'Could not generate ESQL query: model unavailable',
+      stage: 'generation',
+      cause,
+    });
+  });
+
+  it('reports the selection stage when the source picker fails', async () => {
+    const { model } = createMockModel();
+    const cause = new Error('picker failed');
+    (indexExplorer as jest.Mock).mockRejectedValue(cause);
+
+    const error = await generateEsql({ nlQuery: 'count log lines', model, esClient, logger }).catch(
+      (e: unknown) => e
+    );
+
+    expect(error).toMatchObject({
+      message: 'Could not generate ESQL query: picker failed',
+      stage: 'selection',
+      cause,
+    });
+    expect(mockGraphInvoke).not.toHaveBeenCalled();
+  });
+
+  it('rethrows GenerateEsqlNoDataError unchanged when the picker chooses nothing', async () => {
+    const { model } = createMockModel();
+    (indexExplorer as jest.Mock).mockResolvedValue({ resources: [] });
+
+    const error = await generateEsql({ nlQuery: 'count log lines', model, esClient, logger }).catch(
+      (e: unknown) => e
+    );
+
+    expect(error).toBeInstanceOf(GenerateEsqlNoDataError);
+    expect(error).toMatchObject({ code: 'NO_DATA' });
   });
 });

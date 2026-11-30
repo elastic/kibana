@@ -71,6 +71,14 @@ export {
   LOOKUP_INDEX_UPDATE_MAPPINGS_ROUTE,
 } from './src/constants';
 
+export type {
+  NlToEsqlResultStatus,
+  NlToEsqlStage,
+  NlToEsqlCode,
+  NlToEsqlResponse,
+  NlToEsqlErrorAttributes,
+} from './src/nl_to_esql_types';
+
 export {
   type ESQLTelemetryCallbacks,
   ControlTriggerSource,
