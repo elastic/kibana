@@ -132,6 +132,34 @@ describe('LibraryTemplateDetailPage', () => {
     });
   });
 
+  it('keeps the loaded template detail when a background refetch gets a 404', () => {
+    const services = buildEnabledServices();
+    const template = { metadata: { slug: 'first-template', name: 'First template' } };
+    mockUseTemplate.mockReturnValue({ data: template, error: null, isLoadingError: false });
+
+    const { rerender } = render(<LibraryTemplateDetailPage {...routeProps('first-template')} />, {
+      wrapper: getTestProvider({ services }),
+    });
+    const templateDetail = screen.getByTestId('mockTemplateDetail');
+
+    // React Query keeps the loaded template when the refetch fails.
+    mockUseTemplate.mockReturnValue({
+      data: template,
+      error: createHttpFetchError(404),
+      isLoadingError: false,
+      isRefetchError: true,
+    });
+    rerender(<LibraryTemplateDetailPage {...routeProps('first-template')} />);
+
+    expect(screen.queryByTestId('workflowLibraryTemplateNotFoundPage')).not.toBeInTheDocument();
+    // The same element: the template detail, and the install form inside it, didn't remount.
+    expect(screen.getByTestId('mockTemplateDetail')).toBe(templateDetail);
+    expect(services.analytics.reportEvent).not.toHaveBeenCalledWith(
+      'workflows_template_load_failed',
+      expect.anything()
+    );
+  });
+
   it('keeps the template detail for errors other than not found', () => {
     const services = buildEnabledServices();
     mockUseTemplate.mockReturnValue({ error: createHttpFetchError(500), isLoadingError: true });

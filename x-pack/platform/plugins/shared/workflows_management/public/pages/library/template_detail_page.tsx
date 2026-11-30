@@ -92,7 +92,7 @@ export const LibraryTemplateDetailPage = React.memo<LibraryTemplateDetailPagePro
   // Shares the query (and its cache entry) with `TemplateDetail`; read here so
   // a missing slug replaces the whole page rather than rendering inside it.
   const templateQuery = useTemplate(isLibraryEnabled ? slug : undefined);
-  const { error: templateError } = templateQuery;
+  const { error: templateError, isLoadingError } = templateQuery;
   // Reported here, not in `TemplateDetail`: a missing slug renders the not-found page instead.
   useTemplateLoadFailedTelemetry(slug, templateQuery);
 
@@ -100,7 +100,9 @@ export const LibraryTemplateDetailPage = React.memo<LibraryTemplateDetailPagePro
     return <Redirect to="/" />;
   }
 
-  if (isTemplateNotFoundError(templateError)) {
+  // Only a template that never loaded is missing: when a background refetch gets a 404, the
+  // loaded template stays on screen, and the user's install form with it.
+  if (isLoadingError && isTemplateNotFoundError(templateError)) {
     return <TemplateNotFoundPage onBackToLibrary={onBackToLibrary} />;
   }
 

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import useUnmount from 'react-use/lib/useUnmount';
 import type { MutationStatus } from '@kbn/react-query';
 import type { InstallFormField, TemplateBody } from '@kbn/workflows-library';
+import { getInstallFormConnectorTypes } from '@kbn/workflows-library';
 import type { TemplateStep } from './events';
 import { useTemplateTelemetryFields } from './template_telemetry_fields';
 import { useLibraryTelemetry } from './use_library_telemetry';
@@ -31,13 +32,6 @@ export interface TemplateSetupTelemetry {
   reportRemixClicked: () => void;
 }
 
-/** Connector types of every connector field in the form, required or optional. */
-const getConnectorTypes = (fields: InstallFormField[]): string[] => [
-  ...new Set(
-    fields.flatMap((field) => (field.inputType === 'connector' ? [field.connectorType] : []))
-  ),
-];
-
 /** Reports the setup of a template: opening the install form, leaving it, and Remix with AI. */
 export const useTemplateSetupTelemetry = ({
   template,
@@ -49,7 +43,7 @@ export const useTemplateSetupTelemetry = ({
 }: TemplateSetupTelemetryParams): TemplateSetupTelemetry => {
   const telemetry = useLibraryTelemetry();
   const templateTelemetry = useTemplateTelemetryFields(template, installMode);
-  const connectorTypes = useMemo(() => getConnectorTypes(fields), [fields]);
+  const connectorTypes = useMemo(() => getInstallFormConnectorTypes(fields), [fields]);
   // Only a catalog template's connector types are sent, so only then is the connector list needed.
   const needsConnectorList =
     templateTelemetry.templateOrigin === 'catalog' && connectorTypes.length > 0;
