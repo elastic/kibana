@@ -53,10 +53,15 @@ export const useControllerValue = <T>(
     () => serverValue
   );
 
-/** Connects an independently measured list to the cascade's shared scroll container. */
+/**
+ * Connects an independently measured list to the cascade's shared scroll container. The `cellId` identifies
+ * the cascade cell the list renders in, an optional `connectionId` the view of the cell's content it is
+ * (see `ConnectChildOptions`).
+ */
 export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
   controller,
   cellId,
+  connectionId,
   rowIndex,
   rows,
   estimatedRowHeight = 65,
@@ -71,7 +76,7 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
   const isDetached = useControllerValue(controller, (c) => c.isDetached(cellId), false);
   const restoreAnchor = useControllerValue<number | null>(
     controller,
-    (c) => c.getRestoreAnchor(cellId),
+    (c) => c.getRestoreAnchor(cellId, connectionId),
     null
   );
   const rootScrollMargin = useControllerValue(
@@ -85,8 +90,8 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
   const layoutKey = `${measurementKey}:${isDetached}`;
 
   const initialMeasurementsCache = useMemo(
-    () => controller.getMeasurements(cellId, rows, layoutKey),
-    [controller, cellId, rows, layoutKey]
+    () => controller.getMeasurements(cellId, rows, layoutKey, connectionId),
+    [controller, cellId, connectionId, rows, layoutKey]
   );
 
   const handle = useMemo<UseConnectedChildVirtualizerResult['handle']>(
@@ -159,11 +164,14 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
 
   // Connects in a layout effect, so the connection exists before the first frame of this connection
   // is painted. It is released in a passive cleanup, which React runs after the layout effects of the
-  // same commit: a connection that replaces this one for the same row (e.g. an alternate view of the
-  // cell's content) is thereby registered before this one goes away, and takes over from it.
+  // same commit: a connection that replaces this one for the cell (e.g. an alternate view of the cell's
+  // content) is thereby registered before this one goes away, and takes over from it.
   useLayoutEffect(() => {
-    connectionRef.current = controller.connect(cellId, rowIndexRef.current, instance.cancelScroll);
-  }, [controller, cellId, instance]);
+    connectionRef.current = controller.connect(cellId, rowIndexRef.current, {
+      connectionId,
+      cancelScroll: instance.cancelScroll,
+    });
+  }, [controller, cellId, connectionId, instance]);
 
   useEffect(() => {
     const connection = connectionRef.current;
@@ -171,7 +179,7 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
       connection?.disconnect();
       if (connectionRef.current === connection) connectionRef.current = null;
     };
-  }, [controller, cellId, instance]);
+  }, [controller, cellId, connectionId, instance]);
 
   // useLayoutEffect(() => connectionRef.current?.reportState({ rowIndex }), [rowIndex]);
 
@@ -211,7 +219,8 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
     instance.getTotalSize();
     const item = instance.measurementsCache[restoreAnchor];
     if (!item) return;
-    const offset = item.start - scrollPaddingStart + controller.getPersistedAnchorOffset(cellId);
+    const offset =
+      item.start - scrollPaddingStart + controller.getPersistedAnchorOffset(cellId, connectionId);
     if (restoration.current.offset === offset) return;
 
     controller.cancelRootScroll();
@@ -236,10 +245,15 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
   useLayoutEffect(() => {
     reportState(instance);
     return () => {
-      if (isActive)
-        controller.saveMeasurements(cellId, { rows, layoutKey, items: instance.takeSnapshot() });
+      if (isActive) {
+        controller.saveMeasurements(
+          cellId,
+          { rows, layoutKey, items: instance.takeSnapshot() },
+          connectionId
+        );
+      }
     };
-  }, [instance, reportState, controller, cellId, rows, layoutKey, isActive]);
+  }, [instance, reportState, controller, cellId, connectionId, rows, layoutKey, isActive]);
 
   instance.shouldAdjustScrollPositionOnItemSizeChange = (item) =>
     restoreAnchor === null && item.start < (instance.scrollOffset ?? 0);

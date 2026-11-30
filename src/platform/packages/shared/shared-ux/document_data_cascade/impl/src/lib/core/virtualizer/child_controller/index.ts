@@ -7,4 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { createChildVirtualizerController } from './child_virtualizer_controller';
+export {
+  createChildVirtualizerController,
+  DEFAULT_CONNECTION_ID,
+} from './child_virtualizer_controller';

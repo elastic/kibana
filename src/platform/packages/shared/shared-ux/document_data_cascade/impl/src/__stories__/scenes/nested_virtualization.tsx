@@ -50,7 +50,10 @@ interface CustomCascadeGridBodyProps
   extends
     EuiDataGridCustomBodyProps,
     Pick<CascadeLeafCellContentProps, 'virtualizerController' | 'cellId' | 'rowIndex'>,
-    Pick<Parameters<typeof useConnectedChildVirtualizer>[0], 'estimatedRowHeight'> {
+    Pick<
+      Parameters<typeof useConnectedChildVirtualizer>[0],
+      'connectionId' | 'estimatedRowHeight'
+    > {
   data: LeafNode[];
   isFullScreenMode?: boolean;
 }
@@ -69,8 +72,8 @@ interface CascadeLeafCellContentProps {
   virtualizerController: ChildVirtualizerController;
   columns: EuiDataGridColumn[];
   /**
-   * Whether the cell can be switched to a summary view, an alternate view of its content that is
-   * connected to the cascade under its own connection id.
+   * Whether the cell can be switched to a summary view, an alternate view of its content that connects
+   * to the cascade as the same cell, under its own connection id.
    */
   alternateViews?: boolean;
 }
@@ -84,6 +87,7 @@ const CustomCascadeGridBodyMemoized = React.memo(function CustomCascadeGridBody(
   data,
   virtualizerController,
   cellId,
+  connectionId,
   rowIndex,
   isFullScreenMode,
   estimatedRowHeight = 34,
@@ -104,6 +108,7 @@ const CustomCascadeGridBodyMemoized = React.memo(function CustomCascadeGridBody(
   const { virtualizer, handle, isDetached } = useConnectedChildVirtualizer({
     controller: virtualizerController,
     cellId,
+    connectionId,
     rowIndex,
     rows: visibleRows,
     estimatedRowHeight,
@@ -232,9 +237,9 @@ const CascadeLeafCellContent = React.memo(function CascadeLeafCellContent({
     [data, virtualizerController, cellId, rowIndex]
   );
 
-  // The summary grid is an alternate view of the same cell: it connects to the cascade under its own
-  // connection id, so each view keeps and restores its own scroll position. The row stays activated
-  // while the two views are swapped.
+  // The summary grid is an alternate view of the same cell: it connects to the cascade as the same cell,
+  // under its own connection id, so the cell stays activated (and detached, in full screen) while the two
+  // views are swapped, and each view keeps and restores its own scroll position.
   const renderSummaryGridBody = useCallback<
     NonNullable<ComponentProps<typeof EuiDataGrid>['renderCustomGridBody']>
   >(
@@ -243,7 +248,8 @@ const CascadeLeafCellContent = React.memo(function CascadeLeafCellContent({
         {...gridBodyProps}
         data={data}
         virtualizerController={virtualizerController}
-        cellId={`${cellId}/summary`}
+        cellId={cellId}
+        connectionId="summary"
         rowIndex={rowIndex}
         estimatedRowHeight={28}
       />
@@ -555,8 +561,9 @@ export const CascadeWithNestedVirtualization: StoryObj<
                   <>
                     {' '}
                     Each expanded cell can also be switched to a summary view: an alternate view of
-                    the same content that connects to the cascade under its own connection id, so
-                    that the row stays in place while the views are swapped.
+                    the same content that connects to the cascade as the same cell, under its own
+                    connection id, so that the row stays in place while the views are swapped and
+                    each view comes back to its own scroll position.
                   </>
                 )}
               </p>
@@ -606,8 +613,8 @@ export const CascadeWithNestedVirtualization: StoryObj<
 CascadeWithNestedVirtualization.parameters = { docs: { disable: true } };
 
 /**
- * Story for a leaf cell that swaps between two views of its content. Each view connects to the
- * cascade under its own connection id, so each restores its own scroll position when shown again.
+ * Story for a leaf cell that swaps between two views of its content. Both connect to the cascade as
+ * the same cell, each under its own connection id, so each restores its own scroll position when shown again.
  */
 export const CascadeWithNestedVirtualizationViews: typeof CascadeWithNestedVirtualization = {
   ...CascadeWithNestedVirtualization,

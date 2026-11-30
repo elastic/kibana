@@ -1699,7 +1699,7 @@ describe('UnifiedDataTable', () => {
     );
 
     it(
-      'should exit full screen when entering comparison mode',
+      'should stay in full screen when entering and exiting comparison mode',
       async () => {
         const onFullScreenChange = jest.fn();
         await renderDataTable({ enableComparisonMode: true, onFullScreenChange });
@@ -1709,10 +1709,20 @@ describe('UnifiedDataTable', () => {
 
         await goToComparisonMode();
 
-        expect(onFullScreenChange).toHaveBeenLastCalledWith(false);
-        expect(screen.getByTestId('dataGridFullScreenButton')).toHaveAttribute(
-          'aria-pressed',
-          'false'
+        expect(getFullScreenButton()).toHaveAttribute('aria-pressed', 'true');
+        await waitFor(() =>
+          expect(document.body).toHaveClass(UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS)
+        );
+
+        await userEvent.click(screen.getByTestId('unifiedDataTableExitDocumentComparison'));
+        await waitFor(() =>
+          expect(screen.queryByTestId('unifiedDataTableCompareDocuments')).not.toBeInTheDocument()
+        );
+
+        expect(getFullScreenButton()).toHaveAttribute('aria-pressed', 'true');
+        expect(onFullScreenChange).toHaveBeenCalledTimes(1);
+        await waitFor(() =>
+          expect(document.body).toHaveClass(UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS)
         );
       },
       EXTENDED_JEST_TIMEOUT

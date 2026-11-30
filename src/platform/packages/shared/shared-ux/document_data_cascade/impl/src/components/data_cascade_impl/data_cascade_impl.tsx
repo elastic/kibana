@@ -43,9 +43,11 @@ import {
   VirtualizedCascadeRowList,
   calculateActiveStickyIndex,
   useControllerValue,
+  DEFAULT_CONNECTION_ID,
   type VirtualizedCascadeListProps,
   type CascadeVirtualizerReturnValue,
   type VirtualizerInstanceType,
+  type PersistedChildAnchors,
 } from '../../lib/core/virtualizer';
 import { useExposePublicApi } from '../../lib/core/api';
 import {
@@ -167,10 +169,19 @@ export function DataCascadeImpl<G extends GroupNode, L extends LeafNode>({
   const connectedChildrenPersistedAnchors = useMemo(() => {
     if (!initialState?.connectedChildren && !initialState?.retainedAnchors) return undefined;
 
-    const anchors: Record<string, number | null> = { ...initialState?.retainedAnchors };
+    const anchors: PersistedChildAnchors = {};
+    for (const [cellId, retained] of Object.entries(initialState?.retainedAnchors ?? {})) {
+      anchors[cellId] = { ...retained };
+    }
     for (const [cellId, child] of Object.entries(initialState?.connectedChildren ?? {})) {
-      if (child.isConnected) {
-        anchors[cellId] = child.scrollAnchorItemIndex;
+      if (child.isConnected && child.scrollAnchorItemIndex !== null) {
+        anchors[cellId] = {
+          ...anchors[cellId],
+          [child.connectionId ?? DEFAULT_CONNECTION_ID]: {
+            index: child.scrollAnchorItemIndex,
+            offset: child.scrollAnchorItemOffset ?? undefined,
+          },
+        };
       }
     }
     return anchors;

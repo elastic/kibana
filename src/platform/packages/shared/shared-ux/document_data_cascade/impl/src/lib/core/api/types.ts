@@ -13,6 +13,7 @@ import type {
   VirtualizerInstanceType,
   ConnectedChildState,
   ChildVirtualizerController,
+  PersistedChildAnchors,
 } from '../virtualizer';
 
 /**
@@ -41,10 +42,10 @@ export interface DataCascadeUISnapshot<
    */
   connectedChildren: Readonly<Record<string, ConnectedChildState>>;
   /**
-   * Scroll anchors of cells that are currently not connected (e.g. a view that was swapped out), kept so
-   * that they restore their position when they connect again.
+   * Scroll anchors that are not reported by `connectedChildren` (e.g. of a view of a cell that was swapped
+   * out), by cell id and connection id, kept so that they restore their position when they connect again.
    */
-  retainedAnchors: Readonly<Record<string, number>>;
+  retainedAnchors: Readonly<PersistedChildAnchors>;
 }
 
 /**
@@ -85,11 +86,14 @@ export interface DataCascadeRestorableState {
   scrollAnchorItemIndex?: number | null;
   connectedChildren?: Record<
     string,
-    Pick<ConnectedChildState, 'cellId' | 'scrollAnchorItemIndex'> & { isConnected: boolean }
+    Pick<ConnectedChildState, 'cellId' | 'scrollAnchorItemIndex'> &
+      Partial<Pick<ConnectedChildState, 'connectionId' | 'scrollAnchorItemOffset'>> & {
+        isConnected: boolean;
+      }
   >;
   /**
-   * Scroll anchors of cells that had no connection when the state was captured; restored when the cells
-   * connect again.
+   * Scroll anchors that `connectedChildren` did not report when the state was captured (e.g. of a view of
+   * a cell that was swapped out), by cell id and connection id; restored when they connect again.
    */
-  retainedAnchors?: Record<string, number>;
+  retainedAnchors?: PersistedChildAnchors;
 }

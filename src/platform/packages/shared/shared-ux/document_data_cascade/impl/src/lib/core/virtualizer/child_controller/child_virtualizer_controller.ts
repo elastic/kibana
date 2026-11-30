@@ -12,39 +12,54 @@ import type {
   ChildVirtualizerController,
   ConnectedChildState,
   CreateChildVirtualizerControllerOptions,
+  PersistedChildAnchor,
 } from '../types';
 import { areSameRows } from '../utils';
 
-interface ChildEntry {
+/** The connection id of a cell's content when it connects without naming a view. */
+export const DEFAULT_CONNECTION_ID = 'default';
+
+/** What a cell keeps for one view of its content, across the connections of that view. */
+interface ConnectionEntry {
   /**
-   * This is the target restoration anchor index for this child, on any remount of the document.
+   * This is the target restoration anchor index for this view, on any remount of the document.
    */
   persistedAnchor: number | null;
   /**
    * Pixel offset within the persisted anchor item.
    */
   persistedAnchorOffset?: number;
+  measurements?: ChildMeasurements;
+}
+
+interface CellEntry {
   /**
-   * Set when the child connected in place of another connection of its row (e.g. a view it was swapped
-   * out for), so that its persisted anchor is restored although the cascade itself is not restoring.
+   * The views the cell's content has connected through, keyed by connection id.
+   */
+  connections: Map<string, ConnectionEntry>;
+  /**
+   * Set when the current connection replaced another view of the cell, so that its persisted anchor is
+   * restored although the cascade itself is not restoring.
    */
   restoreOnConnect?: boolean;
-  measurements?: ChildMeasurements;
   /**
-   * This is the current state of the child, including the current scroll anchor item index.
+   * This is the current state of the cell's content, including the current scroll anchor item index of
+   * the view it is connected through.
    */
   state?: ConnectedChildState;
   /**
-   * Provides an internal reference to for interacting with the connected child.
+   * The cell's current connection, the only one that may report state, detach or disconnect.
    */
   handle?: {
     token: symbol;
+    connectionId: string;
     cancelScroll?: () => void;
   };
 }
 
 const createDefaultChildState = (cellId: string, rowIndex: number): ConnectedChildState => ({
   cellId,
+  connectionId: DEFAULT_CONNECTION_ID,
   rowIndex,
   scrollOffset: 0,
   range: null,
@@ -56,16 +71,21 @@ const createDefaultChildState = (cellId: string, rowIndex: number): ConnectedChi
   hasStabilized: false,
 });
 
+const hasPersistedAnchor = (cell: CellEntry | undefined) =>
+  cell !== undefined &&
+  Array.from(cell.connections.values()).some(({ persistedAnchor }) => persistedAnchor !== null);
+
 /** Coordinates child mounts, measurements, and the single saved document anchor. */
 export const createChildVirtualizerController = ({
   getRootVirtualizer,
   initialPersistedAnchors,
   initialRestorationCellId,
 }: CreateChildVirtualizerControllerOptions): ChildVirtualizerController => {
-  const controlledChildren = new Map<string, ChildEntry>();
+  const controlledChildren = new Map<string, CellEntry>();
   const enqueuedCells = new Map<string, symbol>();
   const activatedCells = new Set<string>();
   const rowsAwaitingMeasurement = new Set<number>();
+  const rowsToMeasure = new Set<number>();
   const listeners = new Set<() => void>();
   let restoringCellId = initialRestorationCellId;
   let rootStable = false;
@@ -73,25 +93,41 @@ export const createChildVirtualizerController = ({
   let registeredChildCount = 0;
   let staggerRafId: number | null = null;
   let stateUpdateRafId: number | null = null;
+  let measureRafId: number | null = null;
 
-  for (const [cellId, anchor] of Object.entries(initialPersistedAnchors ?? {})) {
-    if (anchor != null) {
-      controlledChildren.set(cellId, { persistedAnchor: anchor });
+  const getOrCreateCell = (cellId: string): CellEntry => {
+    let cell = controlledChildren.get(cellId);
+    if (!cell) {
+      cell = { connections: new Map() };
+      controlledChildren.set(cellId, cell);
+    }
+    return cell;
+  };
+
+  const getOrCreateConnection = (cellId: string, connectionId: string): ConnectionEntry => {
+    const cell = getOrCreateCell(cellId);
+    let connection = cell.connections.get(connectionId);
+    if (!connection) {
+      connection = { persistedAnchor: null };
+      cell.connections.set(connectionId, connection);
+    }
+    return connection;
+  };
+
+  const getConnection = (cellId: string, connectionId: string) =>
+    controlledChildren.get(cellId)?.connections.get(connectionId);
+
+  for (const [cellId, anchors] of Object.entries(initialPersistedAnchors ?? {})) {
+    for (const [connectionId, { index, offset }] of Object.entries(anchors)) {
+      const connection = getOrCreateConnection(cellId, connectionId);
+      connection.persistedAnchor = index;
+      connection.persistedAnchorOffset = offset;
     }
   }
 
-  if (restoringCellId && controlledChildren.get(restoringCellId)?.persistedAnchor == null) {
+  if (restoringCellId && !hasPersistedAnchor(controlledChildren.get(restoringCellId))) {
     restoringCellId = undefined;
   }
-
-  const getOrCreateChild = (cellId: string): ChildEntry => {
-    let child = controlledChildren.get(cellId);
-    if (!child) {
-      child = { persistedAnchor: null };
-      controlledChildren.set(cellId, child);
-    }
-    return child;
-  };
 
   const getConnectedChildren: ChildVirtualizerController['getConnectedChildren'] = () => {
     const children = new Map<string, ConnectedChildState>();
@@ -102,15 +138,24 @@ export const createChildVirtualizerController = ({
   };
 
   const releaseChild = (cellId: string) => {
-    const child = controlledChildren.get(cellId);
-    if (enqueuedCells.has(cellId) || child?.handle) return;
+    const cell = controlledChildren.get(cellId);
+    if (enqueuedCells.has(cellId) || cell?.handle) return;
     activatedCells.delete(cellId);
-    if (!child) return;
-    if (child.state) registeredChildCount -= 1;
-    child.state = undefined;
-    if (child.persistedAnchor === null && !child.measurements) {
-      controlledChildren.delete(cellId);
+    if (!cell) return;
+    if (cell.state) registeredChildCount -= 1;
+    cell.state = undefined;
+    for (const [connectionId, { persistedAnchor, measurements }] of cell.connections) {
+      if (persistedAnchor === null && !measurements) cell.connections.delete(connectionId);
     }
+    if (cell.connections.size === 0) controlledChildren.delete(cellId);
+  };
+
+  /** Keeps the live anchor of the cell's current view, so that the view resumes there when it connects again. */
+  const persistLiveAnchor = ({ state, handle }: CellEntry) => {
+    if (!state || !handle || state.scrollAnchorItemIndex === null || state.isDetached) return;
+    const connection = getOrCreateConnection(state.cellId, handle.connectionId);
+    connection.persistedAnchor = state.scrollAnchorItemIndex;
+    connection.persistedAnchorOffset = state.scrollAnchorItemOffset ?? undefined;
   };
 
   const notifyListeners = () => listeners.forEach((listener) => listener());
@@ -120,6 +165,28 @@ export const createChildVirtualizerController = ({
     stateUpdateRafId = requestAnimationFrame(() => {
       stateUpdateRafId = null;
       notifyListeners();
+    });
+  };
+
+  // The root's resize observer only measures a row again when its size changes, so a row whose connected
+  // content was replaced by content of the same height would await its measurement forever (see
+  // `getRowsAwaitingMeasurement`): the rows are measured explicitly once their content has rendered.
+  const awaitRootMeasurement = (rowIndex: number) => {
+    rowsAwaitingMeasurement.add(rowIndex);
+    rowsToMeasure.add(rowIndex);
+    if (measureRafId !== null) return;
+    measureRafId = requestAnimationFrame(() => {
+      measureRafId = null;
+      const root = getRootVirtualizer();
+      const rowIndexes = Array.from(rowsToMeasure);
+      rowsToMeasure.clear();
+      if (!root) return;
+      for (const index of rowIndexes) {
+        const element = root.elementsCache.get(root.options.getItemKey(index));
+        if (element?.isConnected) {
+          root.resizeItem(index, root.options.measureElement(element, undefined, root));
+        }
+      }
     });
   };
 
@@ -140,23 +207,17 @@ export const createChildVirtualizerController = ({
     return pending;
   };
 
-  const findChildState = (
-    predicate: (state: ConnectedChildState, child: ChildEntry) => boolean
-  ) => {
-    for (const child of controlledChildren.values()) {
-      if (child.state && predicate(child.state, child)) return child.state;
+  const findChildState = (predicate: (state: ConnectedChildState, cell: CellEntry) => boolean) => {
+    for (const cell of controlledChildren.values()) {
+      if (cell.state && predicate(cell.state, cell)) return cell.state;
     }
   };
 
-  /** The attached connection of another cell for the row, e.g. the view a connecting cell replaces. */
-  const findOtherAttachedChildForRow = (rowIndex: number, cellId: string) =>
+  const hasAttachedChildForRow: ChildVirtualizerController['hasAttachedChildForRow'] = (rowIndex) =>
     findChildState(
       (state, { handle }) =>
-        handle !== undefined &&
-        state.cellId !== cellId &&
-        state.rowIndex === rowIndex &&
-        !state.isDetached
-    );
+        handle !== undefined && state.rowIndex === rowIndex && !state.isDetached
+    ) !== undefined;
 
   const scheduleActivation = () => {
     if (!rootStable || staggerRafId !== null) return;
@@ -177,28 +238,28 @@ export const createChildVirtualizerController = ({
   };
 
   const register = (cellId: string, rowIndex: number) => {
-    const child = getOrCreateChild(cellId);
-    if (!child.state) registeredChildCount += 1;
-    child.state = {
-      ...(child.state ?? createDefaultChildState(cellId, rowIndex)),
+    const cell = getOrCreateCell(cellId);
+    if (!cell.state) registeredChildCount += 1;
+    cell.state = {
+      ...(cell.state ?? createDefaultChildState(cellId, rowIndex)),
       rowIndex,
     };
 
-    if (rootStable && child.persistedAnchor !== null) {
+    if (rootStable && hasPersistedAnchor(cell)) {
       activatedCells.add(cellId);
     }
 
     scheduleActivation();
-    return child;
+    return cell;
   };
 
   const finishRestoration: ChildVirtualizerController['finishRestoration'] = (cellId) => {
     let finished = false;
 
-    for (const [childCellId, child] of controlledChildren) {
-      if (child.restoreOnConnect && (cellId === undefined || cellId === childCellId)) {
-        child.restoreOnConnect = false;
-        child.handle?.cancelScroll?.();
+    for (const [childCellId, cell] of controlledChildren) {
+      if (cell.restoreOnConnect && (cellId === undefined || cellId === childCellId)) {
+        cell.restoreOnConnect = false;
+        cell.handle?.cancelScroll?.();
         finished = true;
       }
     }
@@ -238,28 +299,41 @@ export const createChildVirtualizerController = ({
   const getInitialOffset: ChildVirtualizerController['getInitialOffset'] = () =>
     getRootVirtualizer()?.scrollElement?.scrollTop ?? getRootVirtualizer()?.scrollOffset ?? 0;
 
-  const connect: ChildVirtualizerController['connect'] = (cellId, rowIndex, cancelScroll) => {
-    const child = register(cellId, rowIndex);
+  const connect: ChildVirtualizerController['connect'] = (
+    cellId,
+    rowIndex,
+    { connectionId = DEFAULT_CONNECTION_ID, cancelScroll } = {}
+  ) => {
+    const cell = register(cellId, rowIndex);
+    const connection = getOrCreateConnection(cellId, connectionId);
     const token = Symbol(cellId);
-    // A connection replacing another one of its row (e.g. an alternate view of the cell's content)
-    // takes its activation over, so that the row's content is never without items across the swap,
-    // and restores its own persisted position (see `getRestoreAnchor`).
-    const replacedChild = findOtherAttachedChildForRow(rowIndex, cellId);
-    if (replacedChild && activatedCells.has(replacedChild.cellId)) {
-      activatedCells.add(cellId);
+    // A connection replacing the cell's current one (e.g. an alternate view of the cell's content) takes
+    // the cell over: its activation and detachment carry over, the replaced view keeps its position for
+    // when it connects again, and the replacement restores its own (see `getRestoreAnchor`).
+    const replaced = cell.handle;
+    if (replaced) {
+      persistLiveAnchor(cell);
+      if (replaced.connectionId !== connectionId && connection.persistedAnchor !== null) {
+        cell.restoreOnConnect = true;
+      }
     }
-    if (replacedChild && child.persistedAnchor !== null) {
-      child.restoreOnConnect = true;
-    }
-    rowsAwaitingMeasurement.add(rowIndex);
-    child.handle = { token, cancelScroll };
-    if (child.state) {
-      child.state = {
-        ...child.state,
-        scrollAnchorItemIndex: child.state.scrollAnchorItemIndex ?? child.persistedAnchor,
-        scrollAnchorItemOffset:
-          child.state.scrollAnchorItemOffset ?? child.persistedAnchorOffset ?? null,
-      };
+    cell.handle = { token, connectionId, cancelScroll };
+    const isSameView = cell.state?.connectionId === connectionId;
+    cell.state = {
+      ...(cell.state ?? createDefaultChildState(cellId, rowIndex)),
+      connectionId,
+      scrollAnchorItemIndex:
+        (isSameView ? cell.state?.scrollAnchorItemIndex : null) ?? connection.persistedAnchor,
+      scrollAnchorItemOffset:
+        (isSameView ? cell.state?.scrollAnchorItemOffset : null) ??
+        connection.persistedAnchorOffset ??
+        null,
+    };
+    awaitRootMeasurement(rowIndex);
+    // The cascade's viewport anchor cell restores through the view it connects with, there is nothing
+    // left to restore when that view has no anchor (e.g. the anchor belongs to another view of the cell).
+    if (restoringCellId === cellId && connection.persistedAnchor === null) {
+      restoringCellId = undefined;
     }
     const isCurrentHandle = () => controlledChildren.get(cellId)?.handle?.token === token;
     notifyListeners();
@@ -267,45 +341,34 @@ export const createChildVirtualizerController = ({
     return {
       reportState(patch) {
         if (!isCurrentHandle()) return;
-        const { state } = child;
+        const { state } = cell;
         if (!state) return;
-        child.state = { ...state, ...patch };
+        cell.state = { ...state, ...patch };
         scheduleStateUpdateNotification();
       },
       detachScrollElement() {
         if (!isCurrentHandle()) return;
-
-        const { state } = child;
-
+        const { state } = cell;
         if (!state || state.isDetached) return;
-
-        if (state.scrollAnchorItemIndex !== null) {
-          child.persistedAnchor = state.scrollAnchorItemIndex;
-          child.persistedAnchorOffset = state.scrollAnchorItemOffset ?? undefined;
-        }
-
-        child.state = { ...state, isDetached: true };
+        persistLiveAnchor(cell);
+        cell.state = { ...state, isDetached: true };
         finishRestoration(cellId);
         notifyListeners();
       },
       reattachScrollElement() {
         if (!isCurrentHandle()) return;
-        const { state } = child;
+        const { state } = cell;
         if (!state || !state.isDetached) return;
-        rowsAwaitingMeasurement.add(state.rowIndex);
-        child.state = { ...state, isDetached: false };
+        awaitRootMeasurement(state.rowIndex);
+        cell.state = { ...state, isDetached: false };
         notifyListeners();
       },
       disconnect() {
         if (!isCurrentHandle()) return;
-        child.handle = undefined;
-        child.restoreOnConnect = false;
-        const { state } = child;
-        if (state?.scrollAnchorItemIndex != null && !state.isDetached) {
-          child.persistedAnchor = state.scrollAnchorItemIndex;
-          child.persistedAnchorOffset = state.scrollAnchorItemOffset ?? undefined;
-        }
-        if (!findOtherAttachedChildForRow(rowIndex, cellId)) {
+        persistLiveAnchor(cell);
+        cell.handle = undefined;
+        cell.restoreOnConnect = false;
+        if (!hasAttachedChildForRow(rowIndex)) {
           rowsAwaitingMeasurement.delete(rowIndex);
         }
         releaseChild(cellId);
@@ -326,11 +389,11 @@ export const createChildVirtualizerController = ({
     isRowDetached: (rowIndex) =>
       findChildState((state) => state.rowIndex === rowIndex && state.isDetached) !== undefined,
     hasDetachedChild: () => findChildState((state) => state.isDetached) !== undefined,
-    isReturningCell: (cellId) => controlledChildren.get(cellId)?.persistedAnchor != null,
+    isReturningCell: (cellId) => hasPersistedAnchor(controlledChildren.get(cellId)),
     // A returning cell has nothing to wait for, so it is active from its first render and skips the stagger.
     shouldActivate: (cellId) =>
       rootStable &&
-      (activatedCells.has(cellId) || controlledChildren.get(cellId)?.persistedAnchor != null),
+      (activatedCells.has(cellId) || hasPersistedAnchor(controlledChildren.get(cellId))),
     get isRestoring() {
       return restoringCellId !== undefined;
     },
@@ -343,21 +406,36 @@ export const createChildVirtualizerController = ({
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    getPersistedAnchor: (cellId) => controlledChildren.get(cellId)?.persistedAnchor ?? null,
-    getPersistedAnchorOffset: (cellId) =>
-      controlledChildren.get(cellId)?.persistedAnchorOffset ?? 0,
+    getPersistedAnchor: (cellId, connectionId = DEFAULT_CONNECTION_ID) =>
+      getConnection(cellId, connectionId)?.persistedAnchor ?? null,
+    getPersistedAnchorOffset: (cellId, connectionId = DEFAULT_CONNECTION_ID) =>
+      getConnection(cellId, connectionId)?.persistedAnchorOffset ?? 0,
     getRetainedAnchors: () => {
-      const retainedAnchors = new Map<string, number>();
-      for (const [cellId, { state, persistedAnchor }] of controlledChildren) {
-        if (!state && persistedAnchor !== null) retainedAnchors.set(cellId, persistedAnchor);
+      const retainedAnchors = new Map<string, Record<string, PersistedChildAnchor>>();
+      for (const [cellId, { connections, state }] of controlledChildren) {
+        for (const [connectionId, { persistedAnchor, persistedAnchorOffset }] of connections) {
+          // the anchor of the view a registered cell is attached through is reported live instead
+          if (
+            persistedAnchor === null ||
+            (state?.connectionId === connectionId && !state.isDetached)
+          ) {
+            continue;
+          }
+          const anchors = retainedAnchors.get(cellId) ?? {};
+          anchors[connectionId] = { index: persistedAnchor, offset: persistedAnchorOffset };
+          retainedAnchors.set(cellId, anchors);
+        }
       }
       return retainedAnchors;
     },
-    getRestoreAnchor: (cellId) => {
-      const child = controlledChildren.get(cellId);
-      return rootStable && child && (restoringCellId === cellId || child.restoreOnConnect)
-        ? child.persistedAnchor
-        : null;
+    getRestoreAnchor: (cellId, connectionId = DEFAULT_CONNECTION_ID) => {
+      const cell = controlledChildren.get(cellId);
+      if (!rootStable || !cell || !(restoringCellId === cellId || cell.restoreOnConnect)) {
+        return null;
+      }
+      // only the view the cell is currently connected through restores, the others are not shown
+      if (cell.handle && cell.handle.connectionId !== connectionId) return null;
+      return cell.connections.get(connectionId)?.persistedAnchor ?? null;
     },
     getRowsAwaitingMeasurement: () => Array.from(rowsAwaitingMeasurement),
     markRowMeasured: (rowIndex) => {
@@ -370,33 +448,45 @@ export const createChildVirtualizerController = ({
     notifyRootChange: () => {
       if (registeredChildCount > 0) scheduleStateUpdateNotification();
     },
-    clearPersistedAnchor(cellId) {
-      const child = controlledChildren.get(cellId);
-      if (child) {
-        child.persistedAnchor = null;
-        child.persistedAnchorOffset = undefined;
-        child.measurements = undefined;
+    clearPersistedAnchor(cellId, connectionId) {
+      const cell = controlledChildren.get(cellId);
+      if (cell) {
+        const connections =
+          connectionId === undefined
+            ? cell.connections.values()
+            : [cell.connections.get(connectionId)];
+        for (const connection of connections) {
+          if (!connection) continue;
+          connection.persistedAnchor = null;
+          connection.persistedAnchorOffset = undefined;
+          connection.measurements = undefined;
+        }
         releaseChild(cellId);
       }
-      finishRestoration(cellId);
+      // a view other than the one the cell is connected through has no restoration to finish
+      if (
+        connectionId === undefined ||
+        !cell?.handle ||
+        cell.handle.connectionId === connectionId
+      ) {
+        finishRestoration(cellId);
+      }
     },
-    hasAttachedChildForRow: (rowIndex) =>
-      findChildState(
-        (state, { handle }) =>
-          handle !== undefined && state.rowIndex === rowIndex && !state.isDetached
-      ) !== undefined,
-    getMeasurements(cellId, rows, layoutKey) {
-      const cached = controlledChildren.get(cellId)?.measurements;
+    hasAttachedChildForRow,
+    getMeasurements(cellId, rows, layoutKey, connectionId = DEFAULT_CONNECTION_ID) {
+      const cached = getConnection(cellId, connectionId)?.measurements;
       return cached?.layoutKey === layoutKey && areSameRows(cached.rows, rows) ? cached.items : [];
     },
-    saveMeasurements(cellId, snapshot) {
-      getOrCreateChild(cellId).measurements = snapshot;
+    saveMeasurements(cellId, snapshot, connectionId = DEFAULT_CONNECTION_ID) {
+      getOrCreateConnection(cellId, connectionId).measurements = snapshot;
     },
     destroy() {
       if (staggerRafId !== null) cancelAnimationFrame(staggerRafId);
       if (stateUpdateRafId !== null) cancelAnimationFrame(stateUpdateRafId);
+      if (measureRafId !== null) cancelAnimationFrame(measureRafId);
       staggerRafId = null;
       stateUpdateRafId = null;
+      measureRafId = null;
     },
   };
 };

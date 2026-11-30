@@ -41,9 +41,21 @@ export interface CascadeVirtualizerProps<G extends GroupNode> extends Pick<
    * Pre-seeds persisted scroll anchors into the child virtualizer controller
    * for saved-state compatibility; only initialRestorationCellId restores the viewport.
    */
-  initialPersistedAnchors?: Record<string, number | null>;
+  initialPersistedAnchors?: PersistedChildAnchors;
   initialRestorationCellId?: string;
 }
+
+/**
+ * A scroll position within the content of a cell, as the index of the item at the top of the viewport and
+ * the distance into it.
+ */
+export interface PersistedChildAnchor {
+  index: number;
+  offset?: number;
+}
+
+/** Persisted anchors by cell id, and within a cell by the id of the connection (view) they belong to. */
+export type PersistedChildAnchors = Record<string, Record<string, PersistedChildAnchor>>;
 
 export interface VirtualizerRangeExtractorArgs<G extends GroupNode> {
   rows: Array<CascadeTableRow<G>>;
@@ -95,6 +107,8 @@ export interface CascadeVirtualizerReturnValue extends CascadeVirtualizerApi {
 
 export interface ConnectedChildState {
   cellId: string;
+  /** The view of the cell's content the cell is connected through, see {@link ConnectChildOptions}. */
+  connectionId: string;
   rowIndex: number;
   scrollOffset: number;
   range: { startIndex: number; endIndex: number } | null;
@@ -127,6 +141,22 @@ export interface ChildMeasurements {
   items: VirtualItem[];
 }
 
+export interface ConnectChildOptions {
+  /**
+   * Identifies the view of the cell's content that connects, when the cell has more than one (e.g. a
+   * comparison of its documents). A cell has one current connection: connecting another view replaces it
+   * and takes the cell's activation and detachment over, while each view keeps its own scroll position and
+   * measurements. Defaults to a single unnamed view.
+   */
+  connectionId?: string;
+  cancelScroll?: () => void;
+}
+
+/**
+ * Coordinates the virtualized content of the cascade's cells (see `useConnectedChildVirtualizer`). The
+ * cell, identified by its `cellId`, owns its row, its activation and its detachment; the scroll anchors and
+ * measurements belong to the view of its content identified by the `connectionId` it connected with.
+ */
 export interface ChildVirtualizerController {
   enqueue(cellId: string, rowIndex: number): () => void;
   isReturningCell(cellId: string): boolean;
@@ -135,7 +165,7 @@ export interface ChildVirtualizerController {
   /** The scroll offset a child that mounts now starts from. */
   getInitialOffset(): number;
   getScrollMarginForRow(rowIndex: number): number;
-  connect(cellId: string, rowIndex: number, cancelScroll?: () => void): ChildConnectionHandle;
+  connect(cellId: string, rowIndex: number, options?: ConnectChildOptions): ChildConnectionHandle;
   /** A copy of the state of every registered child, for the public snapshot. */
   getConnectedChildren(): ReadonlyMap<string, ConnectedChildState>;
   /** Whether the child of this cell has left the shared scroll element, e.g. for fullscreen. */
@@ -147,16 +177,17 @@ export interface ChildVirtualizerController {
   readonly isRestoring: boolean;
   markRootStable(): void;
   subscribe(listener: () => void): () => void;
-  /** The anchor a cell had when it last disconnected or detached, which marks it as a returning cell. */
-  getPersistedAnchor(cellId: string): number | null;
-  /** Pixel offset within the persisted anchor item of a cell, `0` when none was persisted. */
-  getPersistedAnchorOffset(cellId: string): number;
+  /** The anchor a view of a cell had when it last disconnected or detached, which marks the cell as returning. */
+  getPersistedAnchor(cellId: string, connectionId?: string): number | null;
+  /** Pixel offset within the persisted anchor item of a view of a cell, `0` when none was persisted. */
+  getPersistedAnchorOffset(cellId: string, connectionId?: string): number;
   /**
-   * Persisted anchors of cells that are not registered at the moment (e.g. a view that was swapped out).
-   * They are part of the restorable state, so that such a cell restores its position when it comes back
-   * after the cascade itself was restored.
+   * Persisted anchors that the connected children do not report live, i.e. of the views of a cell other
+   * than the one it is attached through, and of cells that are not registered at the moment. They are part
+   * of the restorable state, so that such a view restores its position when it connects again after the
+   * cascade itself was restored.
    */
-  getRetainedAnchors(): ReadonlyMap<string, number>;
+  getRetainedAnchors(): ReadonlyMap<string, Readonly<Record<string, PersistedChildAnchor>>>;
   /**
    * Rows with an attached connection whose content the root virtualizer has not measured since the
    * connection was made or reattached. Their size in the root is stale until its resize observer has
@@ -166,32 +197,38 @@ export interface ChildVirtualizerController {
   getRowsAwaitingMeasurement(): ReadonlyArray<number>;
   /** Called by the root virtualizer once it has measured the row, see {@link getRowsAwaitingMeasurement}. */
   markRowMeasured(rowIndex: number): void;
-  getRestoreAnchor(cellId: string): number | null;
+  /** The anchor the view of a cell has to scroll to, while the cell is restoring and the view is its current one. */
+  getRestoreAnchor(cellId: string, connectionId?: string): number | null;
   finishRestoration(cellId?: string): void;
   cancelRootScroll(): void;
   notifyRootChange(): void;
-  clearPersistedAnchor(cellId: string): void;
+  /** Drops the persisted anchor and measurements of one view of a cell, or of all of them. */
+  clearPersistedAnchor(cellId: string, connectionId?: string): void;
   hasAttachedChildForRow(rowIndex: number): boolean;
   getMeasurements(
     cellId: string,
     rows: readonly VirtualizerItem[],
-    layoutKey: string
+    layoutKey: string,
+    connectionId?: string
   ): VirtualItem[];
-  saveMeasurements(cellId: string, measurements: ChildMeasurements): void;
+  saveMeasurements(cellId: string, measurements: ChildMeasurements, connectionId?: string): void;
   destroy(): void;
 }
 
 export interface CreateChildVirtualizerControllerOptions {
-  getRootVirtualizer: () => CascadeVirtualizerApi | undefined;
+  getRootVirtualizer: () => VirtualizerInstanceType | undefined;
   /**
    * Pre-seeds persisted scroll anchors into the child virtualizer controller,
    * Will only contain more than one entry when `allowMultipleRowToggle` is true.
    */
-  initialPersistedAnchors?: Record<string, number | null>;
+  initialPersistedAnchors?: PersistedChildAnchors;
   initialRestorationCellId?: string;
 }
 
-export interface UseConnectedChildVirtualizerOptions<T extends VirtualizerItem> {
+export interface UseConnectedChildVirtualizerOptions<T extends VirtualizerItem> extends Pick<
+  ConnectChildOptions,
+  'connectionId'
+> {
   controller: ChildVirtualizerController;
   cellId: string;
   rowIndex: number;

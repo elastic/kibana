@@ -728,7 +728,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       data,
       uiActions,
     } = services;
-    const dataGridRef = useRef<EuiDataGridRefProps>(null);
+    const dataGridRef = useRef<EuiDataGridRefProps | null>(null);
     useImperativeHandle(ref, () => dataGridRef.current!);
 
     const isInteractive = renderMode === 'interactive';
@@ -750,32 +750,15 @@ const InternalUnifiedDataTable = React.forwardRef<
       [onFullScreenChange]
     );
 
-    // The data grid is remounted when the documents display mode changes (see its key), which exits
-    // full screen, so put the new one back in full screen before it's painted
-    useLayoutEffect(() => {
-      if (isFullScreenRef.current) {
-        dataGridRef.current?.setIsFullScreen(true);
+    // The data grid is remounted when the documents display mode changes or the comparison is toggled (see
+    // their keys), which exits full screen, so a grid that mounts while in full screen is put back into it
+    // before it's painted
+    const setDataGridRef = useCallback((dataGrid: EuiDataGridRefProps | null) => {
+      dataGridRef.current = dataGrid;
+      if (dataGrid && isFullScreenRef.current) {
+        dataGrid.setIsFullScreen(true);
       }
-    }, [documentsDisplayMode]);
-
-    // Toggling comparison mode also remounts the grid (see the wrapper key) and thereby exits full screen,
-    // so keep the tracked state and the consumer in sync instead of restoring it
-    const prevIsCompareActiveRef = useRef(isCompareActive);
-    useLayoutEffect(() => {
-      if (prevIsCompareActiveRef.current === isCompareActive) {
-        return;
-      }
-      prevIsCompareActiveRef.current = isCompareActive;
-      if (isFullScreenRef.current) {
-        onDataGridFullScreenChange(false);
-      }
-    }, [isCompareActive, onDataGridFullScreenChange]);
-
-    useLayoutEffect(() => {
-      if (isFullScreenRef.current && !dataGridRef.current) {
-        onDataGridFullScreenChange(false);
-      }
-    });
+    }, []);
 
     const jsonModeSettings = useMemo<JsonModeSettings>(
       () => jsonModeSettingsState ?? {},
@@ -1097,6 +1080,15 @@ const InternalUnifiedDataTable = React.forwardRef<
     );
 
     const { dataGridId, dataGridWrapper, setDataGridWrapper } = useFullScreenWatcher();
+
+    // The grid is not rendered while there is nothing to show (see the early returns), which exits full
+    // screen without a notification, so the tracked state and the consumer are brought in sync. The wrapper
+    // rather than the grid stands for the grid's presence here, since the comparison grid is loaded lazily.
+    useLayoutEffect(() => {
+      if (isFullScreenRef.current && !dataGridWrapper) {
+        onDataGridFullScreenChange(false);
+      }
+    }, [dataGridWrapper, onDataGridFullScreenChange]);
 
     useScrollToExpandedDoc({
       expandedDoc,
@@ -1740,7 +1732,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           >
             {isCompareActive ? (
               <CompareDocuments
-                ref={dataGridRef}
+                ref={setDataGridRef}
                 id={dataGridId}
                 wrapper={dataGridWrapper}
                 consumer={consumer}
@@ -1765,7 +1757,7 @@ const InternalUnifiedDataTable = React.forwardRef<
               <EuiDataGridMemoized
                 // Remount on display-mode change to reset EuiDataGrid's auto-height cache; otherwise
                 // some rows stay stuck at the taller JSON height when switching back to table mode.
-                // Full screen is restored after the remount (see isFullScreenRef).
+                // Full screen is restored after the remount (see setDataGridRef).
                 key={documentsDisplayMode}
                 id={dataGridId}
                 aria-describedby={randomId}
@@ -1779,7 +1771,7 @@ const InternalUnifiedDataTable = React.forwardRef<
                   !isPrintMode && paginationMode === 'multiPage' ? paginationObj : undefined
                 }
                 renderCellValue={renderCellValueWithInTableSearchSupport}
-                ref={dataGridRef}
+                ref={setDataGridRef}
                 rowCount={rowCount}
                 schemaDetectors={schemaDetectors}
                 sorting={sorting as EuiDataGridSorting}

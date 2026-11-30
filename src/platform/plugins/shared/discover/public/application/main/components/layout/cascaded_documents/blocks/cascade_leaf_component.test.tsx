@@ -517,6 +517,9 @@ describe('ESQLDataCascadeLeafCell', () => {
         scrollOffset: 0,
         scrollElement: document.createElement('div'),
         measurementsCache: [],
+        elementsCache: new Map(),
+        options: { getItemKey: (index: number) => index, measureElement: jest.fn() },
+        resizeItem: jest.fn(),
         cancelScroll: jest.fn(),
       } as unknown as CascadeRootVirtualizer;
       const virtualizerController = createChildVirtualizerController({
@@ -552,6 +555,7 @@ describe('ESQLDataCascadeLeafCell', () => {
 
       return {
         extensionPointElement,
+        virtualizerController,
         scrolledIntoView: () =>
           mockScrollToIndex.mock.calls.some(
             ([index, options]) => index === 0 && options?.align === 'start'
@@ -596,6 +600,23 @@ describe('ESQLDataCascadeLeafCell', () => {
       const { scrolledIntoView, cleanup } = renderLeafWithGridParts('comparison');
       try {
         expect(scrolledIntoView()).toBe(false);
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('keeps the cell detached when the comparison replaces the documents in full screen', () => {
+      const { virtualizerController, showView, cleanup } = renderLeafWithGridParts('documents');
+      try {
+        act(() => unifiedDataTableMock.mock.lastCall?.[0].onFullScreenChange?.(true));
+        expect(virtualizerController.isDetached(cellId)).toBe(true);
+
+        showView('comparison');
+
+        expect(virtualizerController.getConnectedChildren().get(cellId)).toMatchObject({
+          connectionId: 'comparison',
+          isDetached: true,
+        });
       } finally {
         cleanup();
       }

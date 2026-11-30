@@ -197,13 +197,14 @@ export const ESQLDataCascadeLeafCell = React.memo(
         const activeElement = document.activeElement;
         focusedPortalElement.current =
           activeElement instanceof HTMLElement &&
-          (toolbarPortalNode.element.contains(activeElement) ||
-            headerPortalNode.element.contains(activeElement))
+          [toolbarPortalNode, comparisonToolbarPortalNode, headerPortalNode].some((portalNode) =>
+            portalNode.element.contains(activeElement)
+          )
             ? activeElement
             : null;
         setIsCellInFullScreenMode(isFullScreen);
       },
-      [toolbarPortalNode, headerPortalNode]
+      [toolbarPortalNode, comparisonToolbarPortalNode, headerPortalNode]
     );
 
     useLayoutEffect(() => {

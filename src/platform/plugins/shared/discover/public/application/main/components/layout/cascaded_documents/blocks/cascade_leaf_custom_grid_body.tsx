@@ -217,10 +217,6 @@ export function CustomCascadeGridBody({
     [comparisonRowCount]
   );
 
-  // The comparison connects to the cascade under its own id, so that its position is kept apart from the
-  // documents', which are restored when they replace it again.
-  const connectionId = isDocumentsView ? cellId : `${cellId}/comparison`;
-
   const { euiTheme } = useEuiTheme();
 
   const customGridBodyScrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -283,9 +279,13 @@ export function CustomCascadeGridBody({
 
   const { estimatedRowHeight, minRowHeight, reportRowHeight } = useRowHeightWarmUp();
 
+  // Both views connect to the cascade as the content of the same cell, so that a view replacing the other
+  // (e.g. the comparison of the documents) carries on in the state the cell is in, such as full screen,
+  // while each view's own scroll position is kept for when it comes back.
   const { virtualizer, handle, isDetached } = useConnectedChildVirtualizer({
     controller: virtualizerController,
-    cellId: connectionId,
+    cellId,
+    connectionId: view,
     rowIndex,
     rows: isDocumentsView ? visibleRows : comparisonRows,
     estimatedRowHeight: isDocumentsView ? estimatedRowHeight : COMPARISON_ROW_ESTIMATED_HEIGHT,
@@ -312,7 +312,7 @@ export function CustomCascadeGridBody({
 
   const isActive = useSyncExternalStore(
     virtualizerController.subscribe,
-    () => virtualizerController.shouldActivate(connectionId),
+    () => virtualizerController.shouldActivate(cellId),
     () => false
   );
 
@@ -336,8 +336,8 @@ export function CustomCascadeGridBody({
   // persisted the anchor on disconnect.
   useEffect(() => {
     if (isDocumentsView) return;
-    return () => virtualizerController.clearPersistedAnchor(connectionId);
-  }, [isDocumentsView, virtualizerController, connectionId]);
+    return () => virtualizerController.clearPersistedAnchor(cellId, view);
+  }, [isDocumentsView, virtualizerController, cellId, view]);
 
   useLayoutEffect(() => {
     if (!isDocumentsView) return;

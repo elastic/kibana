@@ -33,10 +33,11 @@ export const useFullScreenWatcher = () => {
 
     // Look up the data grid on every change instead of holding on to its element,
     // this allows to handle the case where the data grid is remounted.
-    const observer = new MutationObserver(() => {
+    const syncFullScreenWithDataGrid = () => {
       const dataGrid = document.getElementById(dataGridId);
       syncFullScreen(Boolean(dataGrid?.classList.contains(EUI_DATA_GRID_FULL_SCREEN_CLASS)));
-    });
+    };
+    const observer = new MutationObserver(syncFullScreenWithDataGrid);
 
     observer.observe(dataGridWrapper, {
       childList: true,
@@ -44,6 +45,9 @@ export const useFullScreenWatcher = () => {
       attributes: true,
       attributeFilter: ['class'],
     });
+    // The data grid may already be in full screen when the wrapper mounts, e.g. when the wrapper is
+    // remounted around a data grid that is restored to full screen as it mounts
+    syncFullScreenWithDataGrid();
 
     return () => {
       observer.disconnect();

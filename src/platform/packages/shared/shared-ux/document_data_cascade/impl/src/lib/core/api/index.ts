@@ -58,7 +58,9 @@ export const toRestorableState = <G extends GroupNode, L extends LeafNode>(
   for (const [key, child] of Object.entries(snapshot.connectedChildren)) {
     connectedChildren[key] = {
       cellId: child.cellId,
+      connectionId: child.connectionId,
       scrollAnchorItemIndex: child.scrollAnchorItemIndex,
+      scrollAnchorItemOffset: child.scrollAnchorItemOffset,
       isConnected: !child.isDetached,
     };
   }

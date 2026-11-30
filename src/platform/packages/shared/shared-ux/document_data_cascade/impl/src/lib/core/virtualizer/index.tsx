@@ -18,18 +18,21 @@ import type {
   UseVirtualizerOptions,
   CascadeVirtualizerProps,
   CascadeVirtualizerReturnValue,
+  VirtualizerInstanceType,
 } from './types';
 import { useControllerValue } from './use_connected_child_virtualizer';
 import { calculateActiveStickyIndex } from './utils';
 
 export { VirtualizedCascadeRowList, type VirtualizedCascadeListProps } from './component';
 export { calculateActiveStickyIndex, useControllerValue };
+export { DEFAULT_CONNECTION_ID } from './child_controller';
 export type {
   ChildVirtualizerController,
   ConnectedChildState,
   CascadeVirtualizerApi,
   CascadeVirtualizerProps,
   CascadeVirtualizerReturnValue,
+  PersistedChildAnchors,
   VirtualizerInstanceType,
 } from './types';
 
@@ -88,11 +91,11 @@ export const useCascadeVirtualizer = <G extends GroupNode>({
   onStateChange,
   ...options
 }: CascadeVirtualizerProps<G>): CascadeVirtualizerReturnValue => {
-  const rootRef = useRef<CascadeVirtualizerReturnValue>();
+  const instanceRef = useRef<VirtualizerInstanceType>();
 
   const [childController] = useState(() =>
     createChildVirtualizerController({
-      getRootVirtualizer: () => rootRef.current,
+      getRootVirtualizer: () => instanceRef.current,
       initialPersistedAnchors,
       initialRestorationCellId,
     })
@@ -131,6 +134,8 @@ export const useCascadeVirtualizer = <G extends GroupNode>({
       onStateChange?.(virtualizer);
     },
   });
+
+  instanceRef.current = instance;
 
   const { isRestored, cancel } = useAnchorVirtualizerToItemIndex(instance, initialAnchorItemIndex);
   const isRestoringChild = useControllerValue(childController, (c) => c.isRestoring, false);
@@ -186,13 +191,9 @@ export const useCascadeVirtualizer = <G extends GroupNode>({
     );
   };
 
-  const api = useMemo(
+  return useMemo(
     // assigned onto the api rather than spread with it, so that its getters keep reading the live instance
     () => Object.assign(createVirtualizerApi(instance), { childController, isStable }),
     [instance, childController, isStable]
   );
-
-  rootRef.current = api;
-
-  return api;
 };
