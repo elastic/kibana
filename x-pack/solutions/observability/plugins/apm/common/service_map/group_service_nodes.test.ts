@@ -477,6 +477,8 @@ describe('groupServiceNodes', () => {
       expect(box?.draggable).not.toBe(false);
       expect(box?.dragHandle).toBe(`.${GROUP_BOX_DRAG_HANDLE_CLASS_NAME}`);
       expect(box?.style).toEqual({ pointerEvents: 'none' });
+      // selected, it would be moved by the arrow keys that move the focus between nodes
+      expect(box?.selectable).toBe(false);
       expect(members.every((n) => n.draggable !== false)).toBe(true);
 
       // the other groups stay closed, so each service is on the map exactly once

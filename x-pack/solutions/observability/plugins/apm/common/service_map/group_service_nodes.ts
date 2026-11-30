@@ -150,6 +150,9 @@ function createServiceGroupBoxNode(
     // take it unless their style says otherwise). The members can be dragged inside the box.
     dragHandle: `.${GROUP_BOX_DRAG_HANDLE_CLASS_NAME}`,
     style: { pointerEvents: 'none' },
+    // React Flow moves a selected node that can be dragged with the arrow keys, which the map uses to
+    // move between nodes. The box is only focused, never selected: it closes with its button or keys.
+    selectable: false,
     // The name of the element that takes the focus, as React Flow only sets it from here.
     ariaLabel: getServiceGroupBoxAriaLabel({ groupName: label, memberCount: memberNodes.length }),
     data: {
