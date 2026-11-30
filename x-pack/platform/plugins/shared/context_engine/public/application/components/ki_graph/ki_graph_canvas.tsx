@@ -188,7 +188,7 @@ const KiGraphCanvasFlow = ({
     labelNodes,
     layoutDurationMs,
     isLayoutRunning,
-  } = useKiGraphLayout(graph, layoutParams);
+  } = useKiGraphLayout(visibleGraph, layoutParams);
   const labelNodesForPlacement = useMemo(
     () => labelNodes.filter((node) => !hiddenNodeIds.has(node.id)),
     [labelNodes, hiddenNodeIds]
