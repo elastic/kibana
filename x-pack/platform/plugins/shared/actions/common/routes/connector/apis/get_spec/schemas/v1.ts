@@ -20,12 +20,12 @@ export const getConnectorSpecParamsSchema = schema.object({
 });
 
 export const getConnectorSpecQuerySchema = schema.object({
-  spec_version: schema.maybe(
+  version: schema.maybe(
     schema.version({
       maxLength: CONNECTOR_SPEC_VERSION_MAX_LENGTH,
       meta: {
         description:
-          'The connector schema version, as a major (for example, "1") or exact major.minor (for example, "1.3").',
+          'The connector spec version, as a major (for example, "1") or exact major.minor (for example, "1.3").',
       },
     })
   ),
