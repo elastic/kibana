@@ -40,14 +40,20 @@ export const SearchEndpointsInputSchema = lazySchema(() =>
           .object({
             management: z.number().int().optional().describe('Security management type filter.'),
           })
-          .optional(),
+          .optional()
+          .describe('Security-related filters.'),
         details: z
           .object({
-            ssid: z.string().optional().describe('Filter by SSID.'),
-            macs: z.array(z.string()).optional().describe('Filter by MAC addresses.'),
-            name: z.string().optional().describe('Filter by item name.'),
+            ssid: z.string().max(128).optional().describe('Filter by SSID.'),
+            macs: z
+              .array(z.string().max(17))
+              .max(100)
+              .optional()
+              .describe('Filter by MAC addresses (e.g. AA:BB:CC:DD:EE:FF). Max 100.'),
+            name: z.string().max(256).optional().describe('Filter by item name.'),
           })
-          .optional(),
+          .optional()
+          .describe('Detailed filters for specific inventory item attributes.'),
       })
       .optional()
       .describe('Filter network inventory items by type, depth, security management, or details.'),

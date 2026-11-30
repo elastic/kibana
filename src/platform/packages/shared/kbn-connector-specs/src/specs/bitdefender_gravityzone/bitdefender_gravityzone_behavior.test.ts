@@ -120,6 +120,13 @@ describe('Bitdefender GravityZone behavior matrix', () => {
       stubJsonRpc(client, mockResult);
       const r2 = await handler(ctx as any, input);
       expect(r2).toBeDefined();
+      // both calls reached the vendor
+      expect(client.request).toHaveBeenCalledTimes(2);
+      // both requests used POST with the same JSON-RPC method
+      const [call1, call2] = client.request.mock.calls.map((c) => c[0]);
+      expect(call1.method).toBe('POST');
+      expect(call2.method).toBe('POST');
+      expect(call2.data.method).toBe(call1.data.method);
     }
   );
 

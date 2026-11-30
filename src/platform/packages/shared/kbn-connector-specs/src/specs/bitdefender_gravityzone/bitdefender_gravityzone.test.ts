@@ -150,9 +150,11 @@ describe('Bitdefender GravityZone schema', () => {
     ).toBe(false);
   });
 
-  it('allows HTTP for localhost (local emulator)', () => {
+  it('rejects non-gravityzone.bitdefender.com hosts', () => {
     const schema = BitdefenderGravityzone.schema!;
-    expect(schema.safeParse({ accessUrl: 'http://localhost:18081' }).success).toBe(true);
+    expect(
+      schema.safeParse({ accessUrl: 'https://my-server.example.com/api' }).success
+    ).toBe(false);
   });
 
   it('marks accessUrl with allowedHosts validation for HTTPS enforcement', () => {
@@ -419,13 +421,19 @@ describe('Bitdefender GravityZone actions', () => {
     stubJsonRpc(client, { status: 3 });
 
     const handler = BitdefenderGravityzone.actions.getTask.handler;
-    const result = await handler(ctx as any, { taskId: TASK_ID, returnSubtasks: true });
+    const result = await handler(ctx as any, {
+      taskId: TASK_ID,
+      returnSubtasks: true,
+      subtaskStatus: 2,
+    });
 
     expect(result).toEqual({ status: 3 });
     const call = client.request.mock.calls[0][0];
     expect(call.data.method).toBe('getTaskStatus');
     expect(call.url).toContain('/v1.1/jsonrpc/network');
-    expect(call.data.params.returnSubtasks).toBe(true);
+    expect(call.data.params.taskId).toBe(TASK_ID);
+    expect(call.data.params.options.returnSubtasks).toBe(true);
+    expect(call.data.params.options.subtaskFilters).toEqual({ status: 2 });
   });
 
   it('listQuarantineItems sends getQuarantineItemsList', async () => {
