@@ -24,6 +24,7 @@ const dataStream = (stream: Stream, namespace: CrashDataNamespace): string =>
 export const CRASH_APPS = {
   android: 'scout-crashes-android',
   ios: 'scout-crashes-ios',
+  iosRelease: 'scout-crashes-ios-release',
   fingerprints: 'scout-crash-fingerprints',
   breakdowns: 'scout-crash-breakdowns',
 } as const;
@@ -200,6 +201,25 @@ const CRASHES: Crash[] = [
     type: 'SIGABRT',
     message: 'abort',
   },
+  // The newest release's only crash, and an iOS report of 8.5.0 sent after the range by 9.0.0:
+  // 8.5.0 is still the newest release that ran in the range.
+  {
+    ...ios,
+    serviceName: CRASH_APPS.iosRelease,
+    installationId: 'crash-release-device-1',
+    timestamp: at('12:30:00'),
+    type: 'NSInvalidArgumentException',
+    message: 'unrecognized selector sent to instance',
+  },
+  {
+    ...ios,
+    serviceName: CRASH_APPS.iosRelease,
+    version: '9.0.0',
+    installationId: 'crash-release-device-2',
+    timestamp: at('13:20:00'),
+    observedTimestamp: at('12:50:00'),
+    stacktrace: CRASH_FINGERPRINT_CASES.iosLaunchA.stacktrace,
+  },
   // More device models than a breakdown shows, and two crashes without one, which rank first and
   // take a row: "Other" must count both, and the top must still be five models.
   // The first has the zero observed time an exporter can leave: still a crash of the range.
@@ -373,6 +393,39 @@ const SESSION_EVENTS: Array<{
       span_id: 'e'.repeat(16),
       duration: 57_000_000,
       attributes: { 'session.id': 'crash-ios-session-2' },
+    },
+  },
+  // OSLog levels without a severity number: a fault is listed, an info log isn't.
+  ...[
+    { time: '12:54:45', severity: 'FAULT', body: 'Keychain read failed' },
+    { time: '12:54:47', severity: 'INFO', body: 'Transfer form shown' },
+  ].map(({ time, severity, body }) => ({
+    stream: 'logs' as const,
+    resource: { 'service.name': CRASH_APPS.ios, 'service.version': '8.5.0', 'os.name': 'iOS' },
+    document: {
+      '@timestamp': at(time),
+      severity_text: severity,
+      body: { text: body },
+      attributes: { 'session.id': 'CRASH-IOS-SESSION-2' },
+    },
+  })),
+  // The launch of 9.0.0 that sent the late iOS report, after the range.
+  {
+    stream: 'traces',
+    resource: {
+      'service.name': CRASH_APPS.iosRelease,
+      'service.version': '9.0.0',
+      'os.name': 'iOS',
+    },
+    document: {
+      '@timestamp': at('13:30:00'),
+      name: 'Accounts - view appearing',
+      kind: 'Client',
+      scope: { name: 'UIViewController' },
+      trace_id: 'a'.repeat(32),
+      span_id: 'a'.repeat(16),
+      duration: 57_000_000,
+      attributes: { 'session.id': 'CRASH-RELEASE-SESSION-2' },
     },
   },
 ];

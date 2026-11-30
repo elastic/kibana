@@ -46,6 +46,14 @@ const crashTimeOf = (): ESQLAstExpression => esql.exp(CRASH_TIME);
 const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${column} != "", ${column}, NULL)`;
 
+export interface CrashEventsOptions {
+  /**
+   * Keeps the crashes sent late, which no count has: still a sighting of their group on their
+   * release, for whether a group is new.
+   */
+  includeSentLate?: boolean;
+}
+
 /**
  * The crashes of an application, but those sent late, that `inRange` keeps by their `crash_time`,
  * each with its `crash_release` and `crash_os_version`, the release and OS that crashed: EDOT iOS
@@ -54,14 +62,16 @@ const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
  */
 const crashesInRange = (
   { release, ...filters }: MobilePanelFilters,
-  inRange: (query: ComposerQuery, crashTime: ESQLColumn) => ComposerQuery
+  inRange: (query: ComposerQuery, crashTime: ESQLColumn) => ComposerQuery,
+  { includeSentLate = false }: CrashEventsOptions = {}
 ): ComposerQuery => {
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
+  const isCrash = inValues('eventName', CRASH_EVENTS);
   const crashes = mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }))
-    .pipe`WHERE ${inValues('eventName', CRASH_EVENTS)} AND NOT COALESCE(${esql.exp(
-    SENT_LATE
-  )}, false)`.pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
+    .pipe`WHERE ${
+    includeSentLate ? isCrash : esql.exp`${isCrash} AND NOT COALESCE(${esql.exp(SENT_LATE)}, false)`
+  }`.pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
   const crashOsVersion = resultColumn('crashOsVersion');
   const query = inRange(crashes, crashTime).pipe`EVAL ${crashRelease} = ${reportRelease()},
       ${crashOsVersion} = ${reportOsVersion()}`.pipe`EVAL
@@ -75,13 +85,17 @@ const crashesInRange = (
 };
 
 /** The crashes of an application that happened in `[start, end)`, as `crashesInRange` reads them. */
-export const crashEvents = ({ start, end, ...filters }: CrashEventsParams): ComposerQuery =>
+export const crashEvents = (
+  { start, end, ...filters }: CrashEventsParams,
+  options?: CrashEventsOptions
+): ComposerQuery =>
   crashesInRange(
     filters,
     (query, crashTime) =>
       query.pipe`WHERE ${crashTime} >= TO_DATETIME(${{
         crash_start: new Date(start).toISOString(),
-      }}) AND ${crashTime} < TO_DATETIME(${{ crash_end: new Date(end).toISOString() }})`
+      }}) AND ${crashTime} < TO_DATETIME(${{ crash_end: new Date(end).toISOString() }})`,
+    options
   );
 
 /** The crashes as Discover lists them in its time range: the Crashes tab's. */

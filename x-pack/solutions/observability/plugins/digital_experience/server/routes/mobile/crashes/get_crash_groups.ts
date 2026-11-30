@@ -97,7 +97,10 @@ export const getCrashGroups = async ({
   const allReleases = omit(filters, 'release');
   // The whole range too, so a group the range shows on an older release is never new.
   const lookbackStart = Math.min(start, end - CRASH_NEW_LOOKBACK_DAYS * DAY_MS);
-  const lookbackCrashes = crashEvents({ ...allReleases, start: lookbackStart, end });
+  const lookbackCrashes = crashEvents(
+    { ...allReleases, start: lookbackStart, end },
+    { includeSentLate: true }
+  );
   // Only the crashes that can be in the listed groups are fingerprinted, over 30 days, unless a
   // group has a stored fingerprint: its type need not be its computed crashes'.
   const hasStoredFingerprints = rows.some((row) => row[RESULT_COLUMNS.storedFingerprints]);

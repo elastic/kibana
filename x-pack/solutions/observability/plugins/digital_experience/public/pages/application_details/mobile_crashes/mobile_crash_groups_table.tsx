@@ -19,6 +19,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { CRASH_NEW_LOOKBACK_DAYS } from '../../../../common/mobile/crash_groups';
+import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../../../../common/sessions';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import type { CrashGroupSeen, MobileCrashGroup } from '../../../../common/types/mobile';
 import { DataPanel } from '../../../components/data_panel';
@@ -40,7 +41,8 @@ const TITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.table.title
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.table.subtitle', {
   defaultMessage:
-    'Crashes grouped by type and stack trace, line numbers and memory addresses aside, ranked by affected users so a device stuck in a crash loop does not lead.',
+    'Crashes grouped by type and stack trace, line numbers and memory addresses aside, ranked by affected users so a device stuck in a crash loop does not lead. A crash sent more than {hours} hours after it happened is not counted.',
+  values: { hours: MOBILE_MAX_CRASH_DELAY_HOURS },
 });
 
 const TRUNCATED_SUBTITLE = i18n.translate(
@@ -171,7 +173,8 @@ export function MobileCrashGroupsTable({
               </EuiLink>
             </EuiFlexItem>
             {newInRelease && (
-              <EuiFlexItem grow={false}>
+              // Leaves the type at least 6em in a narrow cell, rather than only an ellipsis.
+              <EuiFlexItem grow={false} css={{ minWidth: 0, maxWidth: 'calc(100% - 6em)' }}>
                 <EuiBadge
                   color="warning"
                   title={NEW_IN_RELEASE_TOOLTIP}

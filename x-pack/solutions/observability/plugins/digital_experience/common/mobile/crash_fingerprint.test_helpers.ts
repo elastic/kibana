@@ -11,6 +11,7 @@ import {
   IOS_REPORT_MARKER,
   JAVASCRIPT_EXCEPTION_SOURCE,
   JAVASCRIPT_EXCEPTION_SUFFIX,
+  JAVASCRIPT_FRAME_PATTERN,
   crashFrameRuleFlags,
   type CrashFrameRule,
   type CrashKind,
@@ -43,7 +44,11 @@ export const crashFramesOf = ({
   stacktrace,
   source,
 }: CrashFields): string | null => {
-  if (source === JAVASCRIPT_EXCEPTION_SOURCE && stacktrace?.includes('\n')) {
+  if (
+    source === JAVASCRIPT_EXCEPTION_SOURCE &&
+    stacktrace !== undefined &&
+    new RegExp(`^${JAVASCRIPT_FRAME_PATTERN}$`, 's').test(stacktrace)
+  ) {
     return applyRules(stacktrace, 'javascriptStack');
   }
   if (type?.endsWith(JAVASCRIPT_EXCEPTION_SUFFIX) || source === JAVASCRIPT_EXCEPTION_SOURCE) {
@@ -160,22 +165,24 @@ const javascriptCrash = (message: string): CrashFields => ({
 const JAVASCRIPT_SOURCE_MESSAGE = "undefined is not an object (evaluating 'payee.iban')";
 
 /** A JavaScript error as EDOT React Native reports it: its own type, and the JavaScript stack. */
-const javascriptSourceCrash = (frames: readonly string[]): CrashFields => ({
+const javascriptSourceCrash = (stacktrace: string): CrashFields => ({
   type: 'TypeError',
   message: JAVASCRIPT_SOURCE_MESSAGE,
-  stacktrace: [`TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`, ...frames].join('\n'),
+  stacktrace,
   source: JAVASCRIPT_EXCEPTION_SOURCE,
 });
 
-const hermesFrames = (caller: string, column: number): string[] => [
-  `    at ${caller} (index.android.bundle:1:${column})`,
-  '    at onPress (index.android.bundle:1:20117)',
-];
+/** A Hermes stack: the message, then the frames. */
+const hermesStack = (caller: string, column: number): string =>
+  [
+    `TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`,
+    `    at ${caller} (index.android.bundle:1:${column})`,
+    '    at onPress (index.android.bundle:1:20117)',
+  ].join('\n');
 
-const javascriptCoreFrames = (column: number): string[] => [
-  `submitTransfer@main.jsbundle:1:${column}`,
-  'onPress@main.jsbundle:1:20117',
-];
+/** A JavaScriptCore stack: the frames alone, the crash site first. */
+const javascriptCoreStack = (caller: string, column: number): string =>
+  [`${caller}@main.jsbundle:1:${column}`, 'onPress@main.jsbundle:1:20117'].join('\n');
 
 /** Crashes that must share a fingerprint, or not, in ES|QL and at ingest alike. */
 export const CRASH_FINGERPRINT_CASES = {
@@ -256,12 +263,15 @@ export const CRASH_FINGERPRINT_CASES = {
   javascriptMap: javascriptCrash(
     "TypeError: Cannot read property 'map' of undefined, js engine: hermes"
   ),
-  javascriptSourceA: javascriptSourceCrash(hermesFrames('submitTransfer', 48213)),
-  javascriptSourceB: javascriptSourceCrash(hermesFrames('submitTransfer', 51877)),
-  javascriptSourceOtherCaller: javascriptSourceCrash(hermesFrames('loadPayees', 48213)),
-  javascriptSourceCoreA: javascriptSourceCrash(javascriptCoreFrames(48213)),
-  javascriptSourceCoreB: javascriptSourceCrash(javascriptCoreFrames(51877)),
-  javascriptSourceNoFrames: javascriptSourceCrash([]),
+  javascriptSourceA: javascriptSourceCrash(hermesStack('submitTransfer', 48213)),
+  javascriptSourceB: javascriptSourceCrash(hermesStack('submitTransfer', 51877)),
+  javascriptSourceOtherCaller: javascriptSourceCrash(hermesStack('loadPayees', 48213)),
+  javascriptSourceCoreA: javascriptSourceCrash(javascriptCoreStack('submitTransfer', 48213)),
+  javascriptSourceCoreB: javascriptSourceCrash(javascriptCoreStack('submitTransfer', 51877)),
+  javascriptSourceCoreOtherCaller: javascriptSourceCrash(javascriptCoreStack('loadPayees', 48213)),
+  javascriptSourceCoreOneFrame: javascriptSourceCrash('submitTransfer@main.jsbundle:1:48213'),
+  javascriptSourceNoFrames: javascriptSourceCrash(`TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`),
+  javascriptSourceHeaderLine: javascriptSourceCrash(`TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}\n`),
   // Errors that mention an iOS report's lines: still read as what they are, not as iOS reports.
   jvmMentioningCrashed: {
     type: 'java.lang.IllegalStateException',
@@ -305,7 +315,11 @@ export const EXPECTED_CRASH_FINGERPRINTS: Record<keyof typeof CRASH_FINGERPRINT_
   javascriptSourceOtherCaller: '69e920a14886caaaeab8e912227a72de53fcfde019777a67c5f997c522edcef7',
   javascriptSourceCoreA: '15025dd6ee96a64e0796923a882dd14c8739b6bde1172e2b78984517e37b64ee',
   javascriptSourceCoreB: '15025dd6ee96a64e0796923a882dd14c8739b6bde1172e2b78984517e37b64ee',
+  javascriptSourceCoreOtherCaller:
+    '9cedf54ad665e19f5b266d74c537c77520373d1b47c52d13ee58518893b51d18',
+  javascriptSourceCoreOneFrame: 'f1cc1af1a1579fad904c0a436e741319da0a7eae8578a0628c537971c79c13a9',
   javascriptSourceNoFrames: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
+  javascriptSourceHeaderLine: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
   jvmMentioningCrashed: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   jvmMentioningIncident: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   javascriptMentioningCrashed: '911c7fe74e02926a1dd689a73b2dd2635fad699bb11aa8c2af2fe929d4693390',

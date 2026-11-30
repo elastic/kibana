@@ -160,6 +160,31 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
   );
 
   apiTest(
+    'leaves out a crash sent more than a day late, though the range covers when it happened',
+    async ({ apiClient }) => {
+      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.ios, {
+        start: '2021-01-16T00:00:00.000Z',
+        end: '2021-01-18T13:00:00.000Z',
+      });
+
+      expect(crashGroups.length).toBeGreaterThan(0);
+      expect(crashGroups.map(({ type }) => type)).not.toContain('SIGABRT');
+    }
+  );
+
+  apiTest(
+    'marks new on the release a late iOS report crashed on, not the update that sent it',
+    async ({ apiClient }) => {
+      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.iosRelease);
+
+      // 9.0.0 only sent the report and launched after the range: 8.5.0 is the newest release.
+      expect(
+        crashGroups.find(({ type }) => type === 'NSInvalidArgumentException')
+      ).toMatchObject({ newInRelease: '8.5.0' });
+    }
+  );
+
+  apiTest(
     'filters iOS crashes by the release that crashed, not the one that sent them',
     async ({ apiClient }) => {
       const crashed = await getGroups(apiClient, CRASH_APPS.ios, { release: IOS_CRASHED_RELEASE });
@@ -283,10 +308,12 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
 
       const detail = await getDetail(apiClient, CRASH_APPS.ios, group.fingerprint);
 
-      // The crash's id is uppercase; the earlier screen's is lowercase.
+      // The crash's id is uppercase; the earlier screen's is lowercase. The OSLog fault is listed
+      // by its text, as it has no severity number; the info log isn't.
       expect(detail.latestCrash?.sessionId).toBe('CRASH-IOS-SESSION-2');
       expect(detail.beforeCrash.map(({ kind, name }) => ({ kind, name }))).toStrictEqual([
         { kind: 'screen', name: 'Accounts - view appearing' },
+        { kind: 'log', name: 'FAULT' },
         { kind: 'screen', name: 'Transfer - view appearing' },
       ]);
     }

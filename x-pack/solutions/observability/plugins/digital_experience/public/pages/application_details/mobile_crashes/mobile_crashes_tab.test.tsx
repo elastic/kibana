@@ -210,9 +210,10 @@ describe('MobileCrashesTab', () => {
     });
     renderTab();
 
-    expect(screen.getByTestId('digitalExperienceMobileCrashesEmpty')).toHaveTextContent(
-      'A crash is sent when the app is opened again'
-    );
+    const empty = screen.getByTestId('digitalExperienceMobileCrashesEmpty');
+    expect(empty).toHaveTextContent('A crash is sent when the app is opened again');
+    // Widening the range can't show a crash sent that late.
+    expect(empty).toHaveTextContent('one sent more than 24 hours after it happened is not shown');
     expect(screen.queryByTestId('crashGroupsTable')).toBeNull();
   });
 

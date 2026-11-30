@@ -812,7 +812,8 @@ its own window, so it never drops events the regular run has already summarized.
 session is rebuilt from 48 hours before its window rather than 24, the longest session and the
 latest crash, so a crash sent up to 24 hours late still sees all of its session; one sent later is
 left out, as its session's rebuild could miss its other events and replace the full summary with a
-partial one, and the Crashes tab leaves it out too, so both count the same crashes. An observed time more than 30 days before `@timestamp`, such as an exporter's zero, is
+partial one, and the Crashes tab leaves it out too, so both count the same crashes. It still
+shows that its group crashed on its release, so a group's history keeps it for "New in". An observed time more than 30 days before `@timestamp`, such as an exporter's zero, is
 unset rather than late: that crash counts at its `@timestamp`, as in the Crashes tab. Discover
 filters its time field on its range before the query runs, so the Crashes tab's Discover links use
 `@timestamp`, which every crash has: until rum-dev#107, they leave out the iOS crashes of a past

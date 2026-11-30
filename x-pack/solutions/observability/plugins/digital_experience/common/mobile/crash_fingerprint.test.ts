@@ -118,9 +118,21 @@ describe('crash fingerprint rules', () => {
     );
   });
 
+  it('keeps the crash site of a JavaScriptCore stack, which has no message line', () => {
+    expect(fingerprintOf('javascriptSourceCoreA')).not.toBe(
+      fingerprintOf('javascriptSourceCoreOtherCaller')
+    );
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceCoreOneFrame)).toBe(
+      'submitTransfer@main.jsbundle'
+    );
+  });
+
   it('groups a JavaScript error EDOT React Native reports without frames by message', () => {
     expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceNoFrames)).toBe(
       "undefined is not an object (evaluating 'payee.iban')"
+    );
+    expect(fingerprintOf('javascriptSourceHeaderLine')).toBe(
+      fingerprintOf('javascriptSourceNoFrames')
     );
   });
 
@@ -203,7 +215,7 @@ describe('crashFingerprint', () => {
 
   it('reads JavaScript errors from their stack or message, other crashes from their stack trace', () => {
     expect(printed).toContain(
-      '`attributes.elastic.exception.source` == "javascript" AND `attributes.exception.stacktrace` LIKE "*\\n*"'
+      '`attributes.elastic.exception.source` == "javascript" AND `attributes.exception.stacktrace` RLIKE ".*:[0-9]+:[0-9]+.*"'
     );
     expect(printed).toContain(
       '`attributes.exception.type` LIKE "*JavascriptException" OR `attributes.elastic.exception.source` == "javascript"'

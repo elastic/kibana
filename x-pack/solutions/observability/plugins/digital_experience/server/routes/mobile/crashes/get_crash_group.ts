@@ -50,12 +50,14 @@ export interface GetCrashGroupParams {
 
 /**
  * Whether a latest crash's type is its group's: a computed fingerprint hashes the type, as an
- * ingest-time one with the same rules does, while any other stored one can be of any type.
+ * ingest-time one with the same rules does, while any other stored one can be of any type. A type
+ * with the `|` the hash joins it to the frames with can end where another crash's type does.
  */
 const hasGroupType = ({
   [RESULT_COLUMNS.storedFingerprint]: stored,
   [RESULT_COLUMNS.computedFingerprint]: computed,
-}: LatestCrashRow): boolean => !stored || stored === computed;
+  [RESULT_COLUMNS.exceptionType]: type,
+}: LatestCrashRow): boolean => !type?.includes('|') && (!stored || stored === computed);
 
 const toBreakdown = (rows: CrashBreakdownRow[]): CrashBreakdown => {
   const top = rows

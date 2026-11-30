@@ -45,6 +45,15 @@ describe('crashEvents', () => {
     );
   });
 
+  it('keeps the crashes sent late when asked, for whether a group is new', () => {
+    const withLate = crashEvents(
+      { serviceName: 'ride-ios', start: START, end: END },
+      { includeSentLate: true }
+    ).print('basic');
+    expect(withLate).toContain('WHERE event_name IN ("app.crash", "crash") | EVAL crash_time =');
+    expect(withLate).not.toContain('NOT COALESCE(');
+  });
+
   it('keeps the crashes that happened in the range, by the earlier of their two times', () => {
     // An observed time is the crash's when it was sent at most as late as the range's crashes are
     // fetched; a crash sent later, or without one, is dated when it was sent.

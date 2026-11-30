@@ -9,6 +9,7 @@ import React from 'react';
 import { EuiEmptyPrompt, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
+import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../../../../common/sessions';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { MOBILE_CRASHES_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useQueryParam } from '../../../hooks/use_query_param';
@@ -36,7 +37,8 @@ const NO_CRASHES_TITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.
 
 const NO_CRASHES_BODY = i18n.translate('xpack.digitalExperience.mobile.crashes.empty.body', {
   defaultMessage:
-    'EDOT Android and EDOT iOS reported no crash for this application in the selected time range. A crash is sent when the app is opened again.',
+    'EDOT Android and EDOT iOS reported no crash for this application in the selected time range. A crash is sent when the app is opened again; one sent more than {hours} hours after it happened is not shown.',
+  values: { hours: MOBILE_MAX_CRASH_DELAY_HOURS },
 });
 
 const NO_MATCHES_BODY = i18n.translate('xpack.digitalExperience.mobile.crashes.noMatches.body', {

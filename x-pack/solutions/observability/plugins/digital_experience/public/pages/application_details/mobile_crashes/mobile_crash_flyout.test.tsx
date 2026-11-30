@@ -152,23 +152,40 @@ describe('MobileCrashFlyout', () => {
   });
 
   it('names the latest crash in the header once loaded, though the list named another', () => {
+    mockDetail({
+      detail: { ...DETAIL, latestCrash: { ...LATEST_CRASH, message: 'Latest message' } },
+    });
     renderFlyout({
-      group: { ...GROUP, type: 'java.lang.IllegalStateException', message: 'Older message' },
+      group: { ...GROUP, type: 'java.lang.IllegalStateException', message: 'Listed message' },
     });
 
-    const flyout = screen.getByTestId('digitalExperienceMobileCrashFlyout');
-    expect(within(flyout).getByRole('heading', { level: 2 })).toHaveTextContent(
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
       'java.lang.NullPointerException'
     );
-    expect(flyout).toHaveTextContent('TrackRecorder is null');
-    expect(flyout).not.toHaveTextContent('Older message');
+    expect(screen.getByTestId('digitalExperienceMobileCrashMessage')).toHaveTextContent(
+      'Latest message'
+    );
+    expect(screen.queryByText('Listed message')).toBeNull();
+  });
+
+  it("shows no message in the header for a loaded crash without one, not the group's", () => {
+    mockDetail({ detail: { ...DETAIL, latestCrash: { ...LATEST_CRASH, message: null } } });
+    renderFlyout({ group: { ...GROUP, message: 'Listed message' } });
+
+    expect(screen.queryByTestId('digitalExperienceMobileCrashMessage')).toBeNull();
+    expect(screen.queryByText('Listed message')).toBeNull();
   });
 
   it('names the group as the list does while the latest crash loads', () => {
     mockDetail({ detail: undefined, isLoading: true });
-    renderFlyout({ group: { ...GROUP, message: 'Listed message' } });
+    renderFlyout({
+      group: { ...GROUP, type: 'java.lang.IllegalStateException', message: 'Listed message' },
+    });
 
-    expect(screen.getByTestId('digitalExperienceMobileCrashFlyout')).toHaveTextContent(
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+      'java.lang.IllegalStateException'
+    );
+    expect(screen.getByTestId('digitalExperienceMobileCrashMessage')).toHaveTextContent(
       'Listed message'
     );
   });
@@ -199,11 +216,10 @@ describe('MobileCrashFlyout', () => {
     renderFlyout();
 
     expect(screen.getByText('This crash has no stack trace')).toBeInTheDocument();
-    expect(
-      within(screen.getByTestId('digitalExperienceMobileCrashFlyout')).getAllByText(
-        'TrackRecorder is null'
-      )
-    ).toHaveLength(1);
+    expect(screen.getByTestId('digitalExperienceMobileCrashMessage')).toHaveTextContent(
+      'TrackRecorder is null'
+    );
+    expect(screen.getAllByText('TrackRecorder is null')).toHaveLength(1);
   });
 
   it('titles a link to a group with no crash in the range neutrally, not as an unknown type', () => {
