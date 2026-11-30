@@ -17,7 +17,7 @@ import {
   SERVERLESS_PRIVATE_OUTPUT_ID,
 } from '../../common/constants';
 import type { OutputSOAttributes } from '../types';
-import type { NewElasticsearchOutput } from '../../common/types';
+import type { NewElasticsearchOutput, UpdateOutput } from '../../common/types';
 import { OUTPUT_SAVED_OBJECT_TYPE, SO_SEARCH_LIMIT } from '../constants';
 
 import { outputService, outputIdToUuid } from './output';
@@ -32,6 +32,7 @@ import {
   checkKafkaOAuth2Allowed,
 } from './outputs/helpers';
 import { outputSavedObjectToOutput, withRemovedOtlpHeaders } from './output';
+import { OutputResponseSchema, UpdateOutputSchema } from '../types/models/output';
 import {
   extractAndWriteOutputSecrets,
   extractAndUpdateOutputSecrets,
@@ -259,6 +260,7 @@ function getMockedSoClient(
             auth_type: 'keytab',
             config_path: '/etc/krb5.conf',
             keytab: '/etc/kafka.keytab',
+            username: 'kafka',
             realm: 'EXAMPLE.COM',
           },
         });
@@ -369,6 +371,19 @@ function getMockedSoClient(
             protocol: 'grpc',
             compression: 'gzip',
             timeout: '30s',
+          },
+        });
+      }
+
+      case outputIdToUuid('existing-preconfigured-otlp-output'): {
+        return mockOutputSO('existing-preconfigured-otlp-output', {
+          type: 'otlp',
+          is_default: false,
+          is_preconfigured: true,
+          allow_edit: ['otlp_exporter'],
+          otlp_exporter: {
+            endpoint: 'https://otel.example.com:4317',
+            protocol: 'grpc',
           },
         });
       }
@@ -557,6 +572,7 @@ function getMockedEncryptedSoClient() {
             auth_type: 'keytab',
             config_path: '/etc/krb5.conf',
             keytab: '/etc/kafka.keytab',
+            username: 'kafka',
             realm: 'EXAMPLE.COM',
           },
         });
@@ -655,6 +671,19 @@ function getMockedEncryptedSoClient() {
           secrets: { otlp_exporter: { tls: { key_pem: { id: 'key-pem-secret-id' } } } },
         });
       }
+      case outputIdToUuid('existing-preconfigured-otlp-output'): {
+        return mockOutputSO('existing-preconfigured-otlp-output', {
+          type: 'otlp',
+          is_default: false,
+          is_preconfigured: true,
+          allow_edit: ['otlp_exporter'],
+          otlp_exporter: {
+            endpoint: 'https://otel.example.com:4317',
+            protocol: 'grpc',
+          },
+        });
+      }
+
       case outputIdToUuid('existing-otlp-output'): {
         return mockOutputSO('existing-otlp-output', {
           type: 'otlp',
@@ -1678,7 +1707,7 @@ describe('Output Service', () => {
           },
           secrets: { kerberos: { password: 'my-password' } },
           ...fields,
-        } as any);
+        }) as any;
 
       beforeEach(() => {
         mockedCheckKafkaKerberosAllowed.mockClear();
@@ -1693,7 +1722,7 @@ describe('Output Service', () => {
         mockedAgentPolicyService.hasFleetServerIntegration.mockReturnValue(true);
         mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
         mockedExtractAndWriteOutputSecrets.mockImplementation(
-          async ({ output }) => ({ output, secretReferences: [] } as any)
+          async ({ output }) => ({ output, secretReferences: [] }) as any
         );
       });
 
@@ -1780,7 +1809,7 @@ describe('Output Service', () => {
           },
           secrets: { oauth2: { client_secret: 'my-secret' } },
           ...fields,
-        } as any);
+        }) as any;
 
       beforeEach(() => {
         mockedCheckKafkaOAuth2Allowed.mockClear();
@@ -1794,7 +1823,7 @@ describe('Output Service', () => {
         mockedAgentPolicyService.hasFleetServerIntegration.mockReturnValue(true);
         mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
         mockedExtractAndWriteOutputSecrets.mockImplementation(
-          async ({ output }) => ({ output, secretReferences: [] } as any)
+          async ({ output }) => ({ output, secretReferences: [] }) as any
         );
       });
 
@@ -2235,6 +2264,86 @@ describe('Output Service', () => {
         });
       });
 
+      describe('TLS secrets', () => {
+        const newOtlpOutput = {
+          is_default: false,
+          is_default_monitoring: false,
+          name: 'OTLP with TLS',
+          type: 'otlp' as const,
+          otlp_exporter: { endpoint: 'https://otel.example.com:4317', protocol: 'grpc' as const },
+        };
+
+        it.each([
+          ['key_pem', { key_pem: 'my-key-pem' }],
+          ['tpm.owner_auth', { tpm: { owner_auth: 'my-owner-auth' } }],
+          ['tpm.auth', { tpm: { auth: 'my-auth' } }],
+        ])('rejects %s when secret storage is disabled', async (_name, tls) => {
+          mockedIsOutputSecretStorageEnabled.mockResolvedValue(false);
+
+          await expect(
+            outputService.create(
+              getMockedSoClient(),
+              esClientMock,
+              { ...newOtlpOutput, secrets: { otlp_exporter: { tls } } },
+              { id: 'output-test' }
+            )
+          ).rejects.toThrow(
+            'secrets.otlp_exporter.tls of an OTLP output requires secret storage to be enabled'
+          );
+        });
+
+        it('accepts TLS settings without secrets when secret storage is disabled', async () => {
+          mockedIsOutputSecretStorageEnabled.mockResolvedValue(false);
+          const soClient = getMockedSoClient();
+
+          await outputService.create(
+            soClient,
+            esClientMock,
+            {
+              ...newOtlpOutput,
+              otlp_exporter: { ...newOtlpOutput.otlp_exporter, tls: { ca_pem: 'my-ca' } },
+            },
+            { id: 'output-test' }
+          );
+
+          expect(soClient.create).toHaveBeenCalled();
+        });
+
+        it('rejects a private key in the client certificate, which is stored in plain text', async () => {
+          await expect(
+            outputService.create(
+              getMockedSoClient(),
+              esClientMock,
+              {
+                ...newOtlpOutput,
+                otlp_exporter: {
+                  ...newOtlpOutput.otlp_exporter,
+                  tls: {
+                    cert_pem:
+                      '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----',
+                  },
+                },
+              },
+              { id: 'output-test' }
+            )
+          ).rejects.toThrow('otlp_exporter.tls.cert_pem cannot contain a private key');
+        });
+
+        it('accepts TLS secrets when secret storage is enabled', async () => {
+          mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
+          const soClient = getMockedSoClient();
+
+          await outputService.create(
+            soClient,
+            esClientMock,
+            { ...newOtlpOutput, secrets: { otlp_exporter: { tls: { key_pem: 'my-key-pem' } } } },
+            { id: 'output-test' }
+          );
+
+          expect(soClient.create).toHaveBeenCalled();
+        });
+      });
+
       it('should always write tls secrets as fleet-secret refs regardless of storage state', async () => {
         const soClient = getMockedSoClient();
         mockedAgentPolicyService.list.mockResolvedValue({ items: [] } as any);
@@ -2423,6 +2532,29 @@ describe('Output Service', () => {
               otlp_exporter: expect.objectContaining({ sending_queue: null }),
             }),
             expect.anything()
+          );
+        });
+
+        it('rejects a sending queue whose sizes the collector rejects', async () => {
+          await expect(
+            outputService.create(
+              getMockedSoClient(),
+              esClientMock,
+              {
+                is_default: false,
+                is_default_monitoring: false,
+                name: 'OTLP batch too big',
+                type: 'otlp',
+                otlp_exporter: {
+                  endpoint: 'my-own-collector.example.com:4317',
+                  protocol: 'grpc',
+                  sending_queue: { sizer: 'items', queue_size: 100, batch: { sizer: 'items' } },
+                },
+              },
+              { id: 'output-test' }
+            )
+          ).rejects.toThrow(
+            /min_size \(8192\) can not be more than sending_queue.queue_size \(100\)/
           );
         });
 
@@ -3447,7 +3579,7 @@ describe('Output Service', () => {
           },
           secrets: { kerberos: { password: { id: 'secret-id' } } },
           ...fields,
-        } as any);
+        }) as any;
 
       beforeEach(() => {
         mockedCheckKafkaKerberosAllowed.mockClear();
@@ -3460,7 +3592,7 @@ describe('Output Service', () => {
         mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
         mockedExtractAndUpdateOutputSecrets.mockImplementation(
           async ({ outputUpdate }) =>
-            ({ outputUpdate, secretReferences: [], secretsToDelete: [] } as any)
+            ({ outputUpdate, secretReferences: [], secretsToDelete: [] }) as any
         );
       });
 
@@ -3628,7 +3760,7 @@ describe('Output Service', () => {
           },
           secrets: { oauth2: { client_secret: { id: 'secret-id' } } },
           ...fields,
-        } as any);
+        }) as any;
 
       beforeEach(() => {
         mockedCheckKafkaOAuth2Allowed.mockClear();
@@ -3641,7 +3773,7 @@ describe('Output Service', () => {
         mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
         mockedExtractAndUpdateOutputSecrets.mockImplementation(
           async ({ outputUpdate }) =>
-            ({ outputUpdate, secretReferences: [], secretsToDelete: [] } as any)
+            ({ outputUpdate, secretReferences: [], secretsToDelete: [] }) as any
         );
       });
 
@@ -5522,6 +5654,91 @@ describe('Output Service', () => {
         });
       });
 
+      describe('TLS secrets', () => {
+        it.each([
+          ['key_pem', { key_pem: 'my-key-pem' }],
+          ['tpm.owner_auth', { tpm: { owner_auth: 'my-owner-auth' } }],
+          ['tpm.auth', { tpm: { auth: 'my-auth' } }],
+        ])('rejects %s when secret storage is disabled', async (_name, tls) => {
+          mockedIsOutputSecretStorageEnabled.mockResolvedValue(false);
+
+          await expect(
+            outputService.update(getMockedSoClient({}), esClientMock, 'existing-otlp-output', {
+              secrets: { otlp_exporter: { tls } },
+            })
+          ).rejects.toThrow(
+            'secrets.otlp_exporter.tls of an OTLP output requires secret storage to be enabled'
+          );
+        });
+
+        it.each([
+          ['a null key_pem', { secrets: { otlp_exporter: { tls: { key_pem: null } } } }],
+          [
+            'null TPM secrets',
+            { secrets: { otlp_exporter: { tls: { tpm: { owner_auth: null, auth: null } } } } },
+          ],
+          [
+            'tls: null',
+            { otlp_exporter: { endpoint: 'https://otel.example.com:4317', tls: null } },
+          ],
+        ])('accepts %s when secret storage is disabled', async (_name, update) => {
+          mockedIsOutputSecretStorageEnabled.mockResolvedValue(false);
+          const soClient = getMockedSoClient({});
+
+          await outputService.update(
+            soClient,
+            esClientMock,
+            'existing-otlp-output',
+            update as UpdateOutput
+          );
+
+          expect(soClient.update).toHaveBeenCalled();
+        });
+
+        it('rejects a private key in the certificate authority, which is stored in plain text', async () => {
+          await expect(
+            outputService.update(getMockedSoClient({}), esClientMock, 'existing-otlp-output', {
+              otlp_exporter: {
+                endpoint: 'https://otel.example.com:4317',
+                protocol: 'grpc',
+                tls: {
+                  ca_pem: '-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----',
+                },
+              },
+            })
+          ).rejects.toThrow('otlp_exporter.tls.ca_pem cannot contain a private key');
+        });
+
+        it('rejects a private key in a certificate setting of a preconfigured output edited through the API', async () => {
+          await expect(
+            outputService.update(
+              getMockedSoClient({}),
+              esClientMock,
+              'existing-preconfigured-otlp-output',
+              {
+                otlp_exporter: {
+                  endpoint: 'https://otel.example.com:4317',
+                  protocol: 'grpc',
+                  tls: {
+                    cert_pem: '-----BEGIN EC PRIVATE KEY-----\nMIIE\n-----END EC PRIVATE KEY-----',
+                  },
+                },
+              }
+            )
+          ).rejects.toThrow('otlp_exporter.tls.cert_pem cannot contain a private key');
+        });
+
+        it('accepts a TLS secret when secret storage is enabled', async () => {
+          const soClient = getMockedSoClient({});
+
+          await outputService.update(soClient, esClientMock, 'existing-otlp-output', {
+            secrets: { otlp_exporter: { tls: { key_pem: 'my-key-pem' } } },
+          });
+
+          expect(soClient.update).toHaveBeenCalled();
+        });
+      });
+
       it('Should always write tls secrets as fleet-secret refs regardless of storage state', async () => {
         const soClient = getMockedSoClient({});
         mockedExtractAndUpdateOutputSecrets.mockResolvedValueOnce({
@@ -5709,7 +5926,7 @@ describe('Output Service', () => {
         mockedIsOutputSecretStorageEnabled.mockResolvedValue(true);
         mockedExtractAndUpdateOutputSecrets.mockImplementation(
           async ({ outputUpdate }) =>
-            ({ outputUpdate, secretReferences: [], secretsToDelete: [] } as any)
+            ({ outputUpdate, secretReferences: [], secretsToDelete: [] }) as any
         );
       });
 
@@ -6703,6 +6920,82 @@ describe('Output Service', () => {
   });
 
   describe('outputSavedObjectToOutput', () => {
+    it('should leave out the OTLP queue settings that an update removed, but keep the opt-outs', () => {
+      const so = mockOutputSO('output-test', {
+        type: 'otlp',
+        otlp_exporter: {
+          protocol: 'grpc',
+          endpoint: 'collector.example.com:4317',
+          sending_queue: {
+            enabled: null,
+            sizer: null,
+            wait_for_result: null,
+            block_on_overflow: null,
+            queue_size: null,
+            batch: { sizer: null, min_size: null },
+          },
+        },
+      } as any);
+
+      expect((outputSavedObjectToOutput(so) as any).otlp_exporter.sending_queue).toEqual({
+        queue_size: null,
+        batch: { min_size: null },
+      });
+
+      const optedOut = mockOutputSO('output-test', {
+        type: 'otlp',
+        otlp_exporter: {
+          protocol: 'grpc',
+          endpoint: 'collector.example.com:4317',
+          sending_queue: null,
+        },
+      } as any);
+      expect((outputSavedObjectToOutput(optedOut) as any).otlp_exporter.sending_queue).toBeNull();
+    });
+
+    it('should read an OTLP queue whose batch was reset as an output that can be sent back', () => {
+      // what an update with `batch: {}` writes over a stored batch
+      const so = mockOutputSO('output-test', {
+        type: 'otlp',
+        is_default: false,
+        is_default_monitoring: false,
+        otlp_exporter: {
+          protocol: 'grpc',
+          endpoint: 'collector.example.com:4317',
+          sending_queue: {
+            sizer: 'items',
+            queue_size: 10_000,
+            batch: { sizer: null, min_size: null },
+          },
+        },
+      } as any);
+
+      const output = outputSavedObjectToOutput(so) as any;
+
+      expect(() => OutputResponseSchema.validate({ item: output })).not.toThrow();
+      expect(() =>
+        UpdateOutputSchema.validate({ type: 'otlp', otlp_exporter: output.otlp_exporter })
+      ).not.toThrow();
+    });
+
+    it.each([
+      ['keeps a batch that is turned off', null, null],
+      ['keeps a batch without settings, which batches with the defaults', { sizer: null }, {}],
+    ])('should read the OTLP queue: %s', (_label, batch, expected) => {
+      const so = mockOutputSO('output-test', {
+        type: 'otlp',
+        otlp_exporter: {
+          protocol: 'grpc',
+          endpoint: 'collector.example.com:4317',
+          sending_queue: { batch },
+        },
+      } as any);
+
+      expect((outputSavedObjectToOutput(so) as any).otlp_exporter.sending_queue.batch).toEqual(
+        expected
+      );
+    });
+
     it('should return output object with parsed SSL when SSL is a valid JSON string', () => {
       const so = mockOutputSO('output-test', {
         type: 'elasticsearch',
