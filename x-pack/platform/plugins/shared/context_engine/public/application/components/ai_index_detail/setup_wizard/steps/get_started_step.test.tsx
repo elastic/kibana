@@ -92,6 +92,29 @@ describe('getStartedStep', () => {
     );
   });
 
+  describe('moving the mouse over the diagram', () => {
+    const hoverWithAnimations = (playStates: AnimationPlayState[]) => {
+      const animations = playStates.map((playState) => ({ playState, play: jest.fn() }));
+      renderStep();
+      const wrapper = screen.getByTestId('contextSetupWizardDiagram').parentElement as HTMLElement;
+      wrapper.getAnimations = jest.fn(() => animations as unknown as Animation[]);
+      fireEvent.mouseEnter(wrapper);
+      return animations;
+    };
+
+    it('plays the dots again once they stopped', () => {
+      const animations = hoverWithAnimations(['finished', 'finished']);
+
+      animations.forEach(({ play }) => expect(play).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not restart dots that still move', () => {
+      const animations = hoverWithAnimations(['finished', 'running']);
+
+      animations.forEach(({ play }) => expect(play).not.toHaveBeenCalled());
+    });
+  });
+
   it('nothing in the diagram is clickable', () => {
     renderStep();
 
