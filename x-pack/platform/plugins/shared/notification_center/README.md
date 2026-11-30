@@ -63,12 +63,18 @@ The plugin registers the Kibana feature `notificationCenter`, so a space adminis
 turn it off for a space. While it is off, the API privileges are not granted in that space
 and every Notification Center route returns 403.
 
-| Privilege | Who can see what |
-| --------- | ---------------- |
-| Read      | Notifications whose `profile_uid` is the caller |
-| All       | Those, plus system notifications that name no `profile_uid` |
+Privilege names come from `ApiPrivileges`: `read_notifications` and `update_notifications`.
+Read and All do not share one API entry. A shared entry would let a read-only role call the
+mark routes.
+
+| Privilege | Routes | UI | Who can see what |
+| --------- | ------ | -- | ---------------- |
+| Read      | `GET` notifications and unread status | `show` (the bell) | Notifications whose `profile_uid` is the caller |
+| All       | Those, plus `POST` mark-read and mark-all-read | `show` and `update` | Those, plus system notifications that name no `profile_uid` |
 
 A notification addressed to someone else is never returned. Read state stays per user either way.
+On Search projects the feature is filed under the Search category
+(`notificationCenter.category: enterpriseSearch`).
 
 ## Notification-type flag strategy
 

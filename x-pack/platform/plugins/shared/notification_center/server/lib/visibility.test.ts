@@ -6,12 +6,12 @@
  */
 
 import type { KibanaRequest, SecurityServiceStart } from '@kbn/core/server';
-import { apiPrivileges } from '../../common/features';
+import { apiPrivileges } from '../api_privileges';
 import { resolveNotificationVisibility } from './visibility';
 
 const request = {
   spaceId: 'ops',
-  authzResult: { [apiPrivileges.readSystemNotifications]: false },
+  authzResult: { [apiPrivileges.updateNotifications]: false },
 } as unknown as KibanaRequest;
 
 const securityFor = (profileUid?: string): SecurityServiceStart =>
@@ -31,7 +31,7 @@ describe('resolveNotificationVisibility', () => {
   it('lets the All privilege include system notifications', () => {
     const adminRequest = {
       spaceId: 'ops',
-      authzResult: { [apiPrivileges.readSystemNotifications]: true },
+      authzResult: { [apiPrivileges.updateNotifications]: true },
     } as unknown as KibanaRequest;
 
     expect(resolveNotificationVisibility(adminRequest, securityFor('u_admin'))).toEqual({

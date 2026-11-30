@@ -11,6 +11,6 @@
     "browser": true,
     "configPath": ["xpack", "notificationCenter"],
     "requiredPlugins": ["features", "taskManager"],
-    "optionalPlugins": []
+    "optionalPlugins": ["spaces"]
   }
 }

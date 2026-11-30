@@ -6,8 +6,8 @@
  */
 
 import type { CoreSetup, IRouter, Logger } from '@kbn/core/server';
+import { apiPrivileges } from '../api_privileges';
 import type { NotificationCenterPluginStart, NotificationCenterStartDependencies } from '../types';
-import { apiPrivileges } from '../../common/features';
 
 export type NotificationCenterCoreSetup = CoreSetup<
   NotificationCenterStartDependencies,
@@ -21,20 +21,21 @@ export interface NotificationRouteDeps {
 }
 
 /**
- * Read privilege is required. The All privilege's system-notification API is
- * checked and reported on `request.authzResult` but does not gate the route:
- * a read user still gets the notifications addressed to them.
+ * Read privilege is required to call the list and unread-status routes.
+ * The All privilege's update API is checked and reported on `request.authzResult`
+ * but does not gate the route: a read user still gets the notifications
+ * addressed to them. All also includes system notifications that name no user.
  */
 export const NOTIFICATION_READ_AUTHZ = {
   authz: {
     requiredPrivileges: [apiPrivileges.readNotifications],
-    extendedPrivileges: [apiPrivileges.readSystemNotifications],
+    extendedPrivileges: [apiPrivileges.updateNotifications],
   },
 };
 
-/** Mark routes write the caller's own read state, which the read privilege covers. */
+/** Mark routes change the caller's read state. Only All grants that. */
 export const NOTIFICATION_MARK_AUTHZ = {
   authz: {
-    requiredPrivileges: [apiPrivileges.readNotifications],
+    requiredPrivileges: [apiPrivileges.updateNotifications],
   },
 };

@@ -31,6 +31,8 @@ export interface NotificationPopoverProps {
   isLoading: boolean;
   hasError: boolean;
   isMarkingAll: boolean;
+  /** All privilege. Read-only callers can open the list but cannot mark it read. */
+  canUpdate: boolean;
   canMarkAllRead: boolean;
   onMarkAllRead: () => void;
   onSelect: (notification: NotificationListItem, followLink: boolean) => void;
@@ -80,6 +82,7 @@ export const NotificationPopover = ({
   isLoading,
   hasError,
   isMarkingAll,
+  canUpdate,
   canMarkAllRead,
   onMarkAllRead,
   onSelect,
@@ -172,6 +175,7 @@ export const NotificationPopover = ({
               <NotificationListItemView
                 notification={notification}
                 http={http}
+                canUpdate={canUpdate}
                 onSelect={onSelect}
               />
             </li>

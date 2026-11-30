@@ -8,7 +8,9 @@
   "exclude": ["target/**/*", "scripts/*.js"],
   "kbn_references": [
     "@kbn/core",
+    "@kbn/core-security-server",
     "@kbn/features-plugin",
+    "@kbn/spaces-plugin",
     "@kbn/i18n",
     "@kbn/i18n-react",
     "@kbn/test-jest-helpers",

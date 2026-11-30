@@ -25,6 +25,8 @@ import { NotificationAvatar } from './notification_avatar';
 export interface NotificationListItemProps {
   notification: NotificationListItem;
   http: HttpStart;
+  /** When false, mark-read actions are omitted. Opening a link still works. */
+  canUpdate: boolean;
   onSelect: (notification: NotificationListItem, followLink: boolean) => void;
 }
 
@@ -93,15 +95,20 @@ const actionsLabel = i18n.translate('xpack.notificationCenter.listItem.actionsBu
 
 const NotificationRowActions = ({
   notification,
+  canUpdate,
   onSelect,
 }: {
   notification: NotificationListItem;
+  canUpdate: boolean;
   onSelect: NotificationListItemProps['onSelect'];
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const close = () => setIsOpen(false);
   const isUnread = notification.isRead === false;
   const linkText = notification.cta?.linkText;
+  if (!canUpdate && !linkText) {
+    return null;
+  }
 
   return (
     <EuiPopover
@@ -125,20 +132,24 @@ const NotificationRowActions = ({
     >
       <EuiContextMenuPanel
         items={[
-          <EuiContextMenuItem
-            key="markRead"
-            disabled={!isUnread}
-            data-test-subj="notificationCenterMarkRead"
-            onClick={() => {
-              close();
-              onSelect(notification, false);
-            }}
-          >
-            <FormattedMessage
-              id="xpack.notificationCenter.listItem.markReadButtonLabel"
-              defaultMessage="Mark as read"
-            />
-          </EuiContextMenuItem>,
+          ...(canUpdate
+            ? [
+                <EuiContextMenuItem
+                  key="markRead"
+                  disabled={!isUnread}
+                  data-test-subj="notificationCenterMarkRead"
+                  onClick={() => {
+                    close();
+                    onSelect(notification, false);
+                  }}
+                >
+                  <FormattedMessage
+                    id="xpack.notificationCenter.listItem.markReadButtonLabel"
+                    defaultMessage="Mark as read"
+                  />
+                </EuiContextMenuItem>,
+              ]
+            : []),
           ...(linkText
             ? [
                 <EuiContextMenuItem
@@ -162,6 +173,7 @@ const NotificationRowActions = ({
 export const NotificationListItemView = ({
   notification,
   http,
+  canUpdate,
   onSelect,
 }: NotificationListItemProps) => {
   const styles = useStyles();
@@ -217,7 +229,11 @@ export const NotificationListItemView = ({
         </button>
       )}
       <span css={styles.actions}>
-        <NotificationRowActions notification={notification} onSelect={onSelect} />
+        <NotificationRowActions
+          notification={notification}
+          canUpdate={canUpdate}
+          onSelect={onSelect}
+        />
       </span>
     </div>
   );

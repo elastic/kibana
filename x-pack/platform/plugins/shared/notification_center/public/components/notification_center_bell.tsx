@@ -98,21 +98,28 @@ export const NotificationCenterBell = ({
     };
   }, [http, isOpen]);
 
+  const feature = application.capabilities.notificationCenter;
+  const canUpdate = typeof feature === 'object' && feature !== null && feature.update === true;
+
   const onSelect = useCallback(
     async (notification: NotificationListItem, followLink: boolean) => {
-      try {
-        await markNotificationRead(http, notification.notification_id);
-        setItems((current) =>
-          current.map((item) =>
-            item.notification_id === notification.notification_id ? { ...item, isRead: true } : item
-          )
-        );
-      } catch (error) {
-        toasts.addError(toError(error), {
-          title: i18n.translate('xpack.notificationCenter.popover.markReadErrorMessage', {
-            defaultMessage: 'Notification could not be marked as read.',
-          }),
-        });
+      if (canUpdate) {
+        try {
+          await markNotificationRead(http, notification.notification_id);
+          setItems((current) =>
+            current.map((item) =>
+              item.notification_id === notification.notification_id
+                ? { ...item, isRead: true }
+                : item
+            )
+          );
+        } catch (error) {
+          toasts.addError(toError(error), {
+            title: i18n.translate('xpack.notificationCenter.popover.markReadErrorMessage', {
+              defaultMessage: 'Notification could not be marked as read.',
+            }),
+          });
+        }
       }
 
       const link = notification.cta?.link;
@@ -124,10 +131,13 @@ export const NotificationCenterBell = ({
         await application.navigateToUrl(http.basePath.prepend(link));
       }
     },
-    [application, http, refreshUnread, toasts]
+    [application, canUpdate, http, refreshUnread, toasts]
   );
 
   const onMarkAllRead = useCallback(async () => {
+    if (!canUpdate) {
+      return;
+    }
     setIsMarkingAll(true);
     try {
       await markAllNotificationsRead(http);
@@ -143,7 +153,7 @@ export const NotificationCenterBell = ({
       setIsMarkingAll(false);
       void refreshUnread();
     }
-  }, [http, refreshUnread, toasts]);
+  }, [canUpdate, http, refreshUnread, toasts]);
 
   const ariaLabel = i18n.translate('xpack.notificationCenter.bell.buttonAriaLabel', {
     defaultMessage: '{hasUnread, select, true {Notifications, unread} other {Notifications}}',
@@ -178,7 +188,8 @@ export const NotificationCenterBell = ({
         isLoading={isLoading}
         hasError={hasError}
         isMarkingAll={isMarkingAll}
-        canMarkAllRead={items.some(isUnread)}
+        canUpdate={canUpdate}
+        canMarkAllRead={canUpdate && items.some(isUnread)}
         onMarkAllRead={() => {
           void onMarkAllRead();
         }}

@@ -8,9 +8,14 @@
 import { i18n } from '@kbn/i18n';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
-import { NOTIFICATION_CENTER_FEATURE_ID, apiPrivileges, uiPrivileges } from '../common/features';
+import { apiPrivileges } from './api_privileges';
+import { NOTIFICATION_CENTER_FEATURE_ID, uiPrivileges } from '../common/features';
 
-/** Register the feature so it can be disabled per space and granted as Read or All. */
+/**
+ * Register the feature so it can be disabled per space and granted as Read or All.
+ * All grants the update API privilege as well as read. A single shared API entry
+ * would let a read-only role call the mark routes.
+ */
 export const registerFeatures = (features: FeaturesPluginSetup) => {
   features.registerKibanaFeature({
     id: NOTIFICATION_CENTER_FEATURE_ID,
@@ -26,9 +31,9 @@ export const registerFeatures = (features: FeaturesPluginSetup) => {
       all: {
         app: [NOTIFICATION_CENTER_FEATURE_ID],
         catalogue: [NOTIFICATION_CENTER_FEATURE_ID],
-        api: [apiPrivileges.readNotifications, apiPrivileges.readSystemNotifications],
+        api: [apiPrivileges.readNotifications, apiPrivileges.updateNotifications],
         savedObject: { all: [], read: [] },
-        ui: [uiPrivileges.show, uiPrivileges.readSystem],
+        ui: [uiPrivileges.show, uiPrivileges.update],
       },
       read: {
         app: [NOTIFICATION_CENTER_FEATURE_ID],

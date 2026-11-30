@@ -7,7 +7,7 @@
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { KibanaRequest, SecurityServiceStart } from '@kbn/core/server';
-import { apiPrivileges } from '../../common/features';
+import { apiPrivileges } from '../api_privileges';
 
 /**
  * Who the caller is allowed to see notifications for.
@@ -28,8 +28,8 @@ export interface NotificationVisibility {
  * A notification is in the current space when `space_ids` lists it, or when it
  * lists no spaces (visible everywhere). Notifications for other spaces are excluded.
  *
- * Read privilege matches `profile_uid`. All privilege also matches documents
- * with no `profile_uid`. A caller who is neither addressed nor an admin matches nothing.
+ * Read privilege matches `profile_uid`. All also matches documents with no
+ * `profile_uid`. A caller who is neither addressed nor an admin matches nothing.
  */
 export const buildNotificationVisibilityFilters = (
   visibility: NotificationVisibility
@@ -69,6 +69,6 @@ export const resolveNotificationVisibility = (
   return {
     spaceId: request.spaceId,
     ...(profileUid && { profileUid }),
-    includeSystem: request.authzResult?.[apiPrivileges.readSystemNotifications] === true,
+    includeSystem: request.authzResult?.[apiPrivileges.updateNotifications] === true,
   };
 };

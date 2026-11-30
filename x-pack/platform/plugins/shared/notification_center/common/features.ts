@@ -7,23 +7,16 @@
 
 /**
  * Kibana feature id. Registering it lets a space administrator turn the
- * Notification Center off for that space: the API privileges below are not
- * granted there, and the routes reject the call.
+ * Notification Center off for that space: its API privileges are not granted
+ * there, and the routes reject the call.
  */
 export const NOTIFICATION_CENTER_FEATURE_ID = 'notificationCenter';
 
 /**
- * API privileges granted by the feature.
- * `read` sees notifications addressed to the caller.
- * `read_system` is granted only by the All (admin) privilege and also sees
- * notifications that name no target user.
+ * UI capabilities. `show` gates the header bell. `update` is granted only by
+ * All and gates mark-read actions, matching the route privilege split.
  */
-export const apiPrivileges = {
-  readNotifications: `${NOTIFICATION_CENTER_FEATURE_ID}:read`,
-  readSystemNotifications: `${NOTIFICATION_CENTER_FEATURE_ID}:read_system`,
-} as const;
-
 export const uiPrivileges = {
   show: 'show',
-  readSystem: 'read_system',
+  update: 'update',
 } as const;

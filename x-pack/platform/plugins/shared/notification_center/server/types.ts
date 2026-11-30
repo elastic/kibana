@@ -10,6 +10,7 @@ import type {
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
+import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type {
   NotificationNamespace,
   NotificationTypeName,
@@ -65,4 +66,9 @@ export interface NotificationCenterSetupDependencies {
 
 export interface NotificationCenterStartDependencies {
   taskManager: TaskManagerStartContract;
+  /**
+   * Present when the spaces plugin is enabled. Notification queries use
+   * `request.spaceId`, which core sets from the active space.
+   */
+  spaces?: SpacesPluginStart;
 }

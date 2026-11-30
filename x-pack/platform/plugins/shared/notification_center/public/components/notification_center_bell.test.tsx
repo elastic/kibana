@@ -53,8 +53,11 @@ const alreadyRead: NotificationListItem = {
   isRead: true,
 };
 
-const renderBell = () => {
+const renderBell = ({ canUpdate = true }: { canUpdate?: boolean } = {}) => {
   const coreStart = coreMock.createStart();
+  Object.assign(coreStart.application.capabilities, {
+    notificationCenter: { show: true, update: canUpdate },
+  });
   let hasUnread = true;
   (coreStart.http.get as jest.Mock).mockImplementation((path: string) => {
     if (path === GET_UNREAD_STATUS_PATH) {
@@ -181,5 +184,21 @@ describe('NotificationCenterBell', () => {
         'Notifications'
       );
     });
+  });
+
+  it('opens a notification without marking it read when the update privilege is absent', async () => {
+    const coreStart = renderBell({ canUpdate: false });
+    await user.click(await screen.findByTestId('notificationCenterBellButton'));
+
+    expect(await screen.findByTestId('notificationCenterMarkAllRead')).toBeDisabled();
+    await user.click(await screen.findByTestId('notificationCenterListItemActions'));
+    expect(screen.queryByTestId('notificationCenterMarkRead')).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole('link', { name: /ELSER v2 is deprecated/ }));
+
+    expect(coreStart.http.post).not.toHaveBeenCalled();
+    expect(coreStart.application.navigateToUrl).toHaveBeenCalledWith(
+      '/app/management/data/inference_endpoints'
+    );
   });
 });
