@@ -1,0 +1,30 @@
+version: '1'
+name: __NAME__
+description: __DESCRIPTION__
+enabled: false
+tags:
+  - digital-experience
+consts:
+  service_name: __SERVICE_NAME__
+  environment: __ENVIRONMENT__
+  email_subject: __EMAIL_SUBJECT__
+triggers:
+  - type: scheduled
+    with:
+      rrule: __RRULE__
+  - type: manual
+steps:
+  - name: scorecard
+    type: digital-experience.getScorecardReport
+    with:
+      service_name: '{{ consts.service_name }}'
+      environment: '{{ consts.environment }}'
+      lookback_days: __LOOKBACK_DAYS__
+      time_zone: __TIME_ZONE__
+  - name: send_email
+    type: email
+    connector-id: __CONNECTOR_ID__
+    with:
+      to: __RECIPIENTS__
+      subject: '{{ consts.email_subject }}'
+      message: '{{ steps.scorecard.output.summary }}'
