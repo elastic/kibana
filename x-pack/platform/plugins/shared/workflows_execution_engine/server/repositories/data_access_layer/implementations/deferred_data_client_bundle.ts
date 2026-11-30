@@ -8,8 +8,8 @@
 import { withSpan } from '@kbn/apm-utils';
 import type { CoreSetup, CoreStart, Logger } from '@kbn/core/server';
 import { EntityPairDataClientBundle } from './entity_pair_data_client_bundle';
-import { ExecutionIoDataClientBundle } from './executions_io/execution_io_data_client_bundle';
 import type { ExecutionsIoClient } from './executions_io/executions_io_data_client';
+import { ExecutionsIoEntityLifecycle } from './executions_io/executions_io_entity_lifecycle';
 import type {
   DataClient,
   DataClientBundle,
@@ -26,7 +26,7 @@ export interface DeferredDataClientBundleDeps {
 
 export class DeferredDataClientBundle implements DataClientBundle {
   private dataClientBundle: EntityPairDataClientBundle;
-  private readonly io: ExecutionIoDataClientBundle;
+  private readonly io: ExecutionsIoEntityLifecycle;
   private source: ExecutionStorageSource;
   private generation = 0;
   private switchChain: Promise<void> = Promise.resolve();
@@ -43,7 +43,7 @@ export class DeferredDataClientBundle implements DataClientBundle {
 
   constructor(private readonly deps: DeferredDataClientBundleDeps) {
     this.source = deps.source;
-    this.io = new ExecutionIoDataClientBundle(deps);
+    this.io = new ExecutionsIoEntityLifecycle(deps);
     this.dataClientBundle = this.createDataClientBundle(deps.source);
     this.ready = this.createReady();
   }

@@ -26,9 +26,9 @@ import { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_m
 /**
  * Registers and starts the IO data stream. Legacy `input` / `output` reads fall
  * back to the plain execution indexes inside {@link ExecutionsIoDataClient}.
- * This bundle is used to create a single instance of the {@link ExecutionsIoDataClient}
+ * This lifecycle creates the single {@link ExecutionsIoDataClient} instance.
  */
-export class ExecutionIoDataClientBundle implements EntityLifecycle<ExecutionsIoClient> {
+export class ExecutionsIoEntityLifecycle implements EntityLifecycle<ExecutionsIoClient> {
   private esClient!: ElasticsearchClient;
   private metadataManager: DataStreamMetadataManager | undefined;
 
@@ -60,7 +60,7 @@ export class ExecutionIoDataClientBundle implements EntityLifecycle<ExecutionsIo
   createClient(): ExecutionsIoClient {
     if (!this.esClient || !this.metadataManager) {
       throw new Error(
-        'ExecutionIoDataClientBundle.initStart() must complete before creating clients'
+        'ExecutionsIoEntityLifecycle.initStart() must complete before creating clients'
       );
     }
 

@@ -12,18 +12,18 @@ import {
   EntityPairDataClientBundle,
   type EntityPairDataClientBundleDeps,
 } from './entity_pair_data_client_bundle';
-import { ExecutionIoDataClientBundle } from './executions_io/execution_io_data_client_bundle';
+import { ExecutionsIoEntityLifecycle } from './executions_io/executions_io_entity_lifecycle';
 import { createMockStepDataClient, createMockWorkflowDataClient } from '../mocks';
 import type { ExecutionStorageSource } from '../types';
 
 jest.mock('./entity_pair_data_client_bundle');
-jest.mock('./executions_io/execution_io_data_client_bundle');
+jest.mock('./executions_io/executions_io_entity_lifecycle');
 
 const MockPairBundle = EntityPairDataClientBundle as jest.MockedClass<
   typeof EntityPairDataClientBundle
 >;
-const MockIoBundle = ExecutionIoDataClientBundle as jest.MockedClass<
-  typeof ExecutionIoDataClientBundle
+const MockIoLifecycle = ExecutionsIoEntityLifecycle as jest.MockedClass<
+  typeof ExecutionsIoEntityLifecycle
 >;
 
 const createIoClient = () => ({
@@ -69,7 +69,7 @@ describe('DeferredDataClientBundle', () => {
       stop: jest.fn().mockResolvedValue(undefined),
       createClient: jest.fn().mockReturnValue(createIoClient()),
     };
-    MockIoBundle.mockImplementation(() => io as unknown as ExecutionIoDataClientBundle);
+    MockIoLifecycle.mockImplementation(() => io as unknown as ExecutionsIoEntityLifecycle);
     innerBundle = {
       initSetup: jest.fn().mockResolvedValue(undefined),
       initStart: jest.fn().mockResolvedValue(undefined),
@@ -335,12 +335,12 @@ describe('DeferredDataClientBundle', () => {
 
     it('does not build another bundle when the source is unchanged', async () => {
       MockPairBundle.mockClear();
-      MockIoBundle.mockClear();
+      MockIoLifecycle.mockClear();
 
       await bundle.switchSource('plain_index');
 
       expect(MockPairBundle).not.toHaveBeenCalled();
-      expect(MockIoBundle).not.toHaveBeenCalled();
+      expect(MockIoLifecycle).not.toHaveBeenCalled();
       expect(innerBundle.stop).not.toHaveBeenCalled();
       expect(io.stop).not.toHaveBeenCalled();
     });
