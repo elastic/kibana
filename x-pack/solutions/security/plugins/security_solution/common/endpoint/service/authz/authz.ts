@@ -17,6 +17,7 @@ import {
 import type { LicenseService } from '../../../license';
 import type { EndpointAuthz, EndpointAuthzKeyList } from '../../types/authz';
 import type { MaybeImmutable } from '../../types';
+import { SECURITY_FEATURE_ID } from '@kbn/security-solution-plugin/common/constants';
 
 /**
  * Checks to see if a given Kibana privilege was granted.
@@ -319,7 +320,7 @@ export const satisfiesEndpointAuthzRequirement = (
  * @param capabilities Capabilities from coreStart.application
  */
 export const canFetchPackageAndAgentPolicies = (capabilities: Capabilities): boolean => {
-  const canReadPolicyManagement = Boolean(capabilities.siem?.readPolicyManagement);
+  const canReadPolicyManagement = Boolean(capabilities[SECURITY_FEATURE_ID]?.readPolicyManagement);
 
   const fleetv2 = capabilities.fleetv2;
   const canReadFleetAgentPolicies = Boolean(
