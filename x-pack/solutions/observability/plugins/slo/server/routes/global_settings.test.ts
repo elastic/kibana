@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { getSLOGlobalSettingsRoute, updateSLOGlobalSettingsRoute } from './global_settings';
 
 const GET_ENDPOINT = 'GET /api/observability/slo_settings/global 2023-10-31';
@@ -43,6 +44,36 @@ describe('global SLO settings routes', () => {
         effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
       }),
     });
+  });
+
+  it('PUT requires the SLI index deletion privilege, GET does not', async () => {
+    const { globalSettingsRepository, resources } = createResources();
+    const { authz } = securityMock.createSetup();
+    authz.mode.useRbacForRequest.mockReturnValue(true);
+    const globally = jest.fn().mockImplementation(async ({ elasticsearch }) => ({
+      hasAllRequested: elasticsearch === undefined,
+      username: 'user',
+      privileges: {
+        kibana: [{ privilege: 'api:slo_write', authorized: true }],
+        elasticsearch: { cluster: [], index: {} },
+      },
+    }));
+    authz.checkPrivilegesWithRequest.mockReturnValue({ globally });
+    const rbacResources = {
+      ...resources,
+      plugins: { ...resources.plugins, security: { setup: { authz } } },
+    };
+
+    await expect(
+      getSLOGlobalSettingsRoute[GET_ENDPOINT].handler(rbacResources as never)
+    ).resolves.toBeDefined();
+    await expect(
+      updateSLOGlobalSettingsRoute[PUT_ENDPOINT].handler({
+        ...rbacResources,
+        params: { body: { sliRetention: { enabled: true, periodDays: 180 } } },
+      } as never)
+    ).rejects.toMatchObject({ output: { statusCode: 403 } });
+    expect(globalSettingsRepository.save).not.toHaveBeenCalled();
   });
 
   it('PUT saves and resolves the effective settings from the kibana.yml override', async () => {

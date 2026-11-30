@@ -10,21 +10,30 @@ import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import { GLOBAL_SETTINGS_PATH, apiTest, mergeSloApiHeaders } from '../../fixtures';
 
-const sloAllRole = (spaces: string[]): KibanaRole => ({
-  elasticsearch: { cluster: [], indices: [] },
+const sloAllRole = (
+  spaces: string[],
+  indices: KibanaRole['elasticsearch']['indices'] = []
+): KibanaRole => ({
+  elasticsearch: { cluster: [], indices },
   kibana: [{ base: [], feature: { slo: ['all'] }, spaces }],
 });
+
+const SLI_INDEX_DELETION = [{ names: ['.slo-observability.sli-*'], privileges: ['delete_index'] }];
 
 const SLI_RETENTION = { enabled: false, periodDays: 365 };
 
 // Sent by the global check only: a 403 from the route-level privilege check has another message.
 const ALL_SPACES_MESSAGE = 'Global SLO settings require the SLO "All" privilege in all spaces';
+const INDEX_DELETION_MESSAGE =
+  'Updating global SLO settings requires the "delete_index" privilege on .slo-observability.sli-* indices';
 
 apiTest.describe('SLO global settings API authorization', { tag: tags.stateful.classic }, () => {
   apiTest(
     'rejects a user with the SLO All privilege in a single space',
     async ({ apiClient, requestAuth }) => {
-      const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(sloAllRole(['default']));
+      const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(
+        sloAllRole(['default'], SLI_INDEX_DELETION)
+      );
       const headers = mergeSloApiHeaders(apiKeyHeader);
 
       const getResponse = await apiClient.get(GLOBAL_SETTINGS_PATH, {
@@ -45,9 +54,33 @@ apiTest.describe('SLO global settings API authorization', { tag: tags.stateful.c
   );
 
   apiTest(
-    'allows a user with the SLO All privilege in all spaces',
+    'rejects updates from a user without the SLI index deletion privilege',
     async ({ apiClient, requestAuth }) => {
       const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(sloAllRole(['*']));
+      const headers = mergeSloApiHeaders(apiKeyHeader);
+
+      const getResponse = await apiClient.get(GLOBAL_SETTINGS_PATH, {
+        headers,
+        responseType: 'json',
+      });
+      expect(getResponse).toHaveStatusCode(200);
+
+      const putResponse = await apiClient.put(GLOBAL_SETTINGS_PATH, {
+        headers,
+        body: { sliRetention: SLI_RETENTION },
+        responseType: 'json',
+      });
+      expect(putResponse).toHaveStatusCode(403);
+      expect(putResponse.body.message).toContain(INDEX_DELETION_MESSAGE);
+    }
+  );
+
+  apiTest(
+    'allows a user with the SLO All privilege in all spaces and the SLI index deletion privilege',
+    async ({ apiClient, requestAuth }) => {
+      const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(
+        sloAllRole(['*'], SLI_INDEX_DELETION)
+      );
       const headers = mergeSloApiHeaders(apiKeyHeader);
 
       const getResponse = await apiClient.get(GLOBAL_SETTINGS_PATH, {

@@ -7,7 +7,7 @@ Service Level Objectives: definitions, the rollup data computed from their sourc
 ### Settings
 
 **Global SLO settings**:
-Settings that apply to the whole deployment, across all spaces, and that only an SLO global admin can read or change.
+Settings that apply to the whole deployment, across all spaces, and that only an SLO global admin can read or change. Changing them also requires the `delete_index` privilege on SLI indices, because SLI retention deletes SLI data in all spaces.
 _Avoid_: Cluster settings, admin settings
 
 **Space SLO settings**:

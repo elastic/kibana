@@ -76,3 +76,9 @@ responses:
               statusCode: 403
               error: Forbidden
               message: 'Global SLO settings require the SLO "All" privilege in all spaces'
+          missingIndexPrivilegeExample:
+            summary: Missing the SLI index delete privilege
+            value:
+              statusCode: 403
+              error: Forbidden
+              message: 'Updating global SLO settings requires the "delete_index" privilege on .slo-observability.sli-* indices'
