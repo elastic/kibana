@@ -7,7 +7,7 @@
 
 import { withActiveInferenceSpan, ElasticGenAIAttributes } from '@kbn/inference-tracing';
 import type { TimeRange } from '@kbn/agent-builder-common';
-import type { ESQLControlVariable } from '@kbn/esql-types';
+import type { ESQLCallbacks, ESQLControlVariable } from '@kbn/esql-types';
 import { EffortLevels } from '@kbn/agent-builder-common';
 import type { ModelProvider, ScopedModel } from '@kbn/agent-builder-server';
 import type { Logger } from '@kbn/logging';
@@ -16,14 +16,17 @@ import { EsqlDocumentBase } from '@kbn/inference-plugin/server/tasks/nl_to_esql/
 import type { ToolEventEmitter } from '@kbn/agent-builder-server';
 import { buildServerESQLCallbacks } from '@kbn/esql-server-utils';
 import type { EsqlResponse } from '../utils/esql';
+import type { ResolveResourceResponse } from '../utils/resources';
 import type { SourcePin } from './graph';
-import { createNlToEsqlGraph, requestDocumentationSchema, validateSourcePin } from './graph';
+import { checkSourcePin, createNlToEsqlGraph, requestDocumentationSchema } from './graph';
 import type { RequestDocumentationAction } from './actions';
 import { indexExplorer } from '../index_explorer';
 import { loadDocumentation } from './documentation';
 import { createRequestDocumentationPromptNoResource } from './prompts';
 import { withPromqlKeyword } from './promql_keyword';
 import { resolveQueryTarget } from './resolve_query_target';
+import { listSourceNames, listSourcesForPrompt } from './source_list';
+import { resolveResourceForEsql } from '../utils/resources';
 
 export const DEFAULT_EXECUTION_TIMEOUT_MS = 30_000;
 
@@ -161,8 +164,10 @@ export interface GenerateEsqlOptions {
    * How the target is chosen when `index` is not given.
    * - `'llm_picker'` (default): a model picks one source from the catalog; no pick throws
    *   {@link GenerateEsqlNoDataError}.
-   * - `'cascade'`: the current query's sources, and the generated query is pinned to them.
-   *   Without usable current sources, the model picks one as with `'llm_picker'`.
+   * - `'cascade'`: the current query's sources. The model keeps them unless the instruction
+   *   asks for other data; it may then switch to sources that exist (it is shown their names),
+   *   and the query is generated again over them. Without usable current sources, or when the
+   *   final query still breaks these rules, the model picks one as with `'llm_picker'`.
    */
   sourceResolution?: 'llm_picker' | 'cascade';
   /**
@@ -187,6 +192,34 @@ const requestsOtherSourceCommand = (nlQuery: string, current: string): boolean =
     ...(/\bpromql\b/i.test(nlQuery) ? ['PROMQL'] : []),
   ];
   return named.some((command) => command !== current);
+};
+
+/**
+ * Fetches the source lists of the validation callbacks at most once per call, since the cascade
+ * lists them for the model and every validation attempt reads them again. A failed fetch is
+ * forgotten, so a later caller can retry it.
+ */
+const memoizeSourceCallbacks = (callbacks: ESQLCallbacks): ESQLCallbacks => {
+  const once = <T>(fetch?: () => Promise<T>): (() => Promise<T>) | undefined => {
+    if (!fetch) {
+      return undefined;
+    }
+    let pending: Promise<T> | undefined;
+    return () => {
+      pending ??= fetch().catch((error) => {
+        pending = undefined;
+        throw error;
+      });
+      return pending;
+    };
+  };
+  const { getSources, getViews, getDatasets } = callbacks;
+  return {
+    ...callbacks,
+    getSources: once(getSources && (async () => getSources())),
+    getViews: once(getViews),
+    getDatasets: once(getDatasets),
+  };
 };
 
 export const generateEsql = async ({
@@ -220,13 +253,19 @@ export const generateEsql = async ({
   const timeRange = inputTimeRange ?? { from: 'now-24h', to: 'now' };
   const docBase = await EsqlDocumentBase.load();
   const documentation = await loadDocumentation();
-  const esqlCallbacks = buildServerESQLCallbacks({
+  const serverCallbacks = buildServerESQLCallbacks({
     esClient: { asCurrentUser: esClient, asInternalUser: internalEsClient ?? esClient },
     logger,
   });
+  // In cascade mode the source names are listed for the model; validation reuses that fetch.
+  const esqlCallbacks =
+    sourceResolution === 'cascade' ? memoizeSourceCallbacks(serverCallbacks) : serverCallbacks;
 
   const createGraph = (
-    extra: Pick<Parameters<typeof createNlToEsqlGraph>[0], 'resolveResource' | 'sourcePin'> = {}
+    extra: Pick<
+      Parameters<typeof createNlToEsqlGraph>[0],
+      'resolveResource' | 'sourcePin' | 'sourceGuidance'
+    > = {}
   ) =>
     createNlToEsqlGraph({
       model,
@@ -320,22 +359,75 @@ export const generateEsql = async ({
       sourceCommand &&
       !allowSourceCommandChange &&
       !requestsOtherSourceCommand(nlQuery, sourceCommand);
-    const sourcePin: SourcePin = {
+    const exactPin: SourcePin = {
       ...(keepsSourceCommand ? { sourceCommand } : {}),
       // Without routing in the current query, none may be added either.
       projectRouting: current.projectRouting ?? null,
     };
-    const graph = createGraph({ resolveResource: async () => resource, sourcePin });
-    const outState = await invokeGraph(graph, resource.name, []);
+    // Without a list of sources, switching is not possible and the current sources are pinned.
+    const availableSources = await listSourceNames({
+      callbacks: esqlCallbacks,
+      includeViews,
+      includeDatasets,
+    });
 
-    // Retries ran out on a query that still breaks the pin: it is not a valid edit, and the
-    // instruction probably needs another source, so discover one as without the cascade.
-    const pinError = outState.query
-      ? validateSourcePin({ query: outState.query, target: resource.name, sourcePin })
+    let target = resource.name;
+    let sourcePin: SourcePin = availableSources ? { ...exactPin, availableSources } : exactPin;
+    let outState = await invokeGraph(
+      createGraph({
+        resolveResource: async () => resource,
+        sourcePin,
+        sourceGuidance: {
+          target,
+          ...(availableSources
+            ? { availableSources: listSourcesForPrompt(availableSources, target) }
+            : {}),
+        },
+      }),
+      target,
+      []
+    );
+
+    // The model switched to other sources, which exist. Its query used the old sources' fields,
+    // so generate again over the new ones, pinned to them.
+    if (outState.switchedTarget) {
+      logger.debug(`Source switched from "${target}" to "${outState.switchedTarget}"`);
+      let switchedResource: ResolveResourceResponse;
+      try {
+        switchedResource = await resolveResourceForEsql({
+          resourceName: outState.switchedTarget,
+          esClient,
+          includeDatasets,
+          includeViews,
+          includeFrozen,
+        });
+      } catch (e) {
+        logger.debug(`Could not resolve the switched sources, discovering a source: ${e.message}`);
+        return undefined;
+      }
+      target = switchedResource.name;
+      sourcePin = exactPin;
+      outState = await invokeGraph(
+        createGraph({
+          resolveResource: async () => switchedResource,
+          sourcePin,
+          sourceGuidance: { target },
+        }),
+        target,
+        []
+      );
+    } else {
+      logger.debug('Source kept');
+    }
+
+    // Retries ran out on a query that still breaks the rules: it is not a valid edit, so
+    // discover a source as without the cascade.
+    const sourceCheck = outState.query
+      ? checkSourcePin({ query: outState.query, target, sourcePin })
       : undefined;
-    if (pinError) {
+    if (sourceCheck?.status === 'invalid') {
       logger.debug(
-        `The generated query does not keep the current query's sources, discovering a source instead: ${pinError}`
+        `The generated query breaks the source rules, discovering a source instead: ${sourceCheck.error}`
       );
       return undefined;
     }

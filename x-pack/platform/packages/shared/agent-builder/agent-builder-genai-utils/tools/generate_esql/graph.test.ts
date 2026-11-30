@@ -424,7 +424,12 @@ describe('createNlToEsqlGraph — execute_query node', () => {
 describe('createNlToEsqlGraph — source pin', () => {
   const buildPinnedGraph = (
     chatModel: ReturnType<typeof createMockModel>['chatModel'],
-    sourcePin: { sourceCommand?: string; projectRouting?: string | null } = {}
+    sourcePin: {
+      sourceCommand?: string;
+      projectRouting?: string | null;
+      availableSources?: string[];
+    } = {},
+    sourceGuidance?: { target: string; availableSources?: string[] }
   ) =>
     createNlToEsqlGraph({
       model: { chatModel } as unknown as ScopedModel,
@@ -435,6 +440,7 @@ describe('createNlToEsqlGraph — source pin', () => {
       } as unknown as EsqlLoadedDocumentation,
       esqlCallbacks: {} as any,
       sourcePin,
+      sourceGuidance,
     });
 
   beforeEach(() => {
@@ -489,6 +495,68 @@ describe('createNlToEsqlGraph — source pin', () => {
     const result = await graph.invoke({ ...BASE_INPUT, maxRetries: 1 }, { recursionLimit: 25 });
 
     expect(result.error).toContain('must not set project_routing');
+  });
+
+  it('ends the pass when the model switches to sources that exist', async () => {
+    const { chatModel, generateModelInvoke } = createMockModel(
+      '```esql\nFROM metrics-test | STATS c = COUNT(*)\n```'
+    );
+    const graph = buildPinnedGraph(chatModel, { availableSources: ['logs-test', 'metrics-test'] });
+
+    const result = await graph.invoke({ ...BASE_INPUT, maxRetries: 3 }, { recursionLimit: 25 });
+
+    expect(generateModelInvoke).toHaveBeenCalledTimes(1);
+    expect(result.switchedTarget).toBe('metrics-test');
+    expect(result.error).toBeFalsy();
+  });
+
+  it('ends the pass on a switch without executing the query', async () => {
+    const { chatModel } = createMockModel('```esql\nFROM metrics-test | LIMIT 10\n```');
+    const graph = buildPinnedGraph(chatModel, { availableSources: ['logs-test', 'metrics-test'] });
+
+    const result = await graph.invoke(
+      { ...BASE_INPUT, execute: 'data', maxRetries: 3 },
+      { recursionLimit: 25 }
+    );
+
+    expect(mockedExecuteEsql).not.toHaveBeenCalled();
+    expect(result.switchedTarget).toBe('metrics-test');
+  });
+
+  it('feeds back sources that match nothing, and keeps going', async () => {
+    const { chatModel, generateModelInvoke } = createMockModel();
+    generateModelInvoke
+      .mockResolvedValueOnce({ content: '```esql\nFROM mtrics-* | LIMIT 10\n```' })
+      .mockResolvedValueOnce({ content: GENERATE_RESPONSE });
+    const graph = buildPinnedGraph(chatModel, { availableSources: ['logs-test', 'metrics-test'] });
+
+    const result = await graph.invoke({ ...BASE_INPUT, maxRetries: 2 }, { recursionLimit: 25 });
+
+    expect(generateModelInvoke).toHaveBeenCalledTimes(2);
+    const retryMessages = JSON.stringify(generateModelInvoke.mock.calls[1][0]);
+    expect(retryMessages).toContain('matches no source');
+    expect(result.switchedTarget).toBeUndefined();
+    expect(result.error).toBeFalsy();
+  });
+
+  it('tells the model which sources to keep and which it may switch to', async () => {
+    const { chatModel, generateModelInvoke } = createMockModel();
+    const graph = buildPinnedGraph(
+      chatModel,
+      {},
+      {
+        target: 'logs-test',
+        availableSources: ['logs-test', 'metrics-test'],
+      }
+    );
+
+    await graph.invoke(BASE_INPUT, { recursionLimit: 25 });
+
+    const prompt = JSON.stringify(generateModelInvoke.mock.calls[0][0]);
+    expect(prompt).toContain('reads `logs-test`. Keep reading exactly these sources');
+    expect(prompt).toContain(
+      '<available-sources>\\nlogs-test\\nmetrics-test\\n</available-sources>'
+    );
   });
 
   it('enforces a pinned source command', async () => {

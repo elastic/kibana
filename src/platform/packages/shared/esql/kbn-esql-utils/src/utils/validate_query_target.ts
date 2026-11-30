@@ -137,3 +137,105 @@ export const validateQueryTarget = ({
 
   return errors.length > 0 ? errors.join('\n') : undefined;
 };
+
+/** Whether a source of a query exists in a list of source names; a pattern must match one. */
+const sourceExists = (source: string, availableSources: string[]): boolean => {
+  const [name] = source.split('::');
+  if (!name.includes('*')) {
+    return availableSources.includes(name);
+  }
+  const pattern = new RegExp(
+    `^${name.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`
+  );
+  return availableSources.some((available) => pattern.test(available));
+};
+
+/** The outcome of {@link checkQuerySources}. */
+export type QuerySourcesCheck =
+  /** The query reads the target (or has no sources to compare). */
+  | { status: 'kept' }
+  /** The query reads other sources, which all exist. `target` is what it reads, as written. */
+  | { status: 'switched'; target: string }
+  /** The query breaks the rules; `error` is the message to feed back to the model. */
+  | { status: 'invalid'; error: string };
+
+export interface CheckQuerySourcesParams {
+  /** The generated query. */
+  query: string;
+  /** The sources the query is expected to read, exactly as they follow the source command. */
+  target: string;
+  /**
+   * The names of every source the user can query. When set, the query may read other sources
+   * instead of the target, as long as each one is in this list (a pattern must match at least
+   * one). Without it, the query must read exactly the target.
+   */
+  availableSources?: string[];
+  /** When set, the query must use this source command (`FROM`, `TS` or `PROMQL`). */
+  sourceCommand?: string;
+  /**
+   * A string: the query must keep `SET project_routing` with this value. `null`: the query must
+   * not set one. Not checked when undefined.
+   */
+  projectRouting?: string | null;
+}
+
+/**
+ * Checks the sources of a query generated as an edit of another one. Reading exactly the target
+ * is `kept`. Reading other sources is `switched` when `availableSources` lists all of them, and
+ * `invalid` otherwise. Dropping only an exclusion of the target is `invalid` too, as it is almost
+ * always a slip rather than a request. The source command and project routing checks of
+ * {@link validateQueryTarget} apply in every case.
+ */
+export const checkQuerySources = ({
+  query,
+  target,
+  availableSources,
+  sourceCommand,
+  projectRouting,
+}: CheckQuerySourcesParams): QuerySourcesCheck => {
+  const expected = parseSources(target);
+  const actual = parseSources(getIndexPatternFromESQLQuery(query));
+  const inclusions = (sources: string[]) => sources.filter((source) => !source.startsWith('-'));
+  const sameSources = (a: string[], b: string[]) =>
+    a.length === b.length && a.every((source) => b.includes(source));
+  const onlyDropsExclusions =
+    sameSources(inclusions(expected), inclusions(actual)) &&
+    actual.every((source) => expected.includes(source));
+  const isSwitch =
+    availableSources !== undefined &&
+    expected.length > 0 &&
+    actual.length > 0 &&
+    !sameSources(expected, actual) &&
+    !onlyDropsExclusions;
+
+  if (!isSwitch) {
+    const error = validateQueryTarget({
+      query,
+      target,
+      requireAllSources: true,
+      sourceCommand,
+      projectRouting,
+    });
+    return error ? { status: 'invalid', error } : { status: 'kept' };
+  }
+
+  const missing = inclusions(actual).filter((source) => !sourceExists(source, availableSources));
+  if (missing.length > 0) {
+    return {
+      status: 'invalid',
+      error: `${quoteList(missing)} ${
+        missing.length > 1 ? 'match' : 'matches'
+      } no source. Read only sources from the list of available sources, or keep reading "${target}".`,
+    };
+  }
+
+  const switchedTarget = actual.join(',');
+  const error = validateQueryTarget({
+    query,
+    target: switchedTarget,
+    requireAllSources: true,
+    sourceCommand,
+    projectRouting,
+  });
+  return error ? { status: 'invalid', error } : { status: 'switched', target: switchedTarget };
+};

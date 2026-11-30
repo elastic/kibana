@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { validateQueryTarget } from './validate_query_target';
+import { checkQuerySources, validateQueryTarget } from './validate_query_target';
 
 describe('validateQueryTarget', () => {
   it('accepts a query that reads the target verbatim', () => {
@@ -122,5 +122,116 @@ describe('validateQueryTarget', () => {
       })
     ).toBeUndefined();
     expect(validateQueryTarget({ query, target: 'logs-*' })).toBeUndefined();
+  });
+});
+
+describe('checkQuerySources', () => {
+  const availableSources = [
+    'logs-jan',
+    'logs-feb',
+    'metrics-system.cpu-default',
+    'metrics-system.memory-default',
+  ];
+
+  it('keeps a query that reads the target, in any order', () => {
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-feb, logs-jan | LIMIT 10',
+        target: 'logs-jan,logs-feb',
+        availableSources,
+      })
+    ).toEqual({ status: 'kept' });
+  });
+
+  it('accepts a switch to sources that exist, written as is', () => {
+    expect(
+      checkQuerySources({ query: 'FROM logs-feb | LIMIT 10', target: 'logs-jan', availableSources })
+    ).toEqual({ status: 'switched', target: 'logs-feb' });
+    expect(
+      checkQuerySources({
+        query: 'FROM metrics-system.* | STATS max(cpu)',
+        target: 'logs-jan',
+        availableSources,
+      })
+    ).toEqual({ status: 'switched', target: 'metrics-system.*' });
+  });
+
+  it('accepts a switch to a part of the target, or one that adds an exclusion', () => {
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-jan | LIMIT 10',
+        target: 'logs-jan,logs-feb',
+        availableSources,
+      })
+    ).toEqual({ status: 'switched', target: 'logs-jan' });
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-*,-logs-feb | LIMIT 10',
+        target: 'logs-*',
+        availableSources,
+      })
+    ).toEqual({ status: 'switched', target: 'logs-*,-logs-feb' });
+  });
+
+  it('rejects sources that match nothing, with a generic message', () => {
+    const check = checkQuerySources({
+      query: 'FROM mtrics-* | LIMIT 10',
+      target: 'logs-jan',
+      availableSources,
+    });
+    expect(check).toEqual({
+      status: 'invalid',
+      error:
+        '"mtrics-*" matches no source. Read only sources from the list of available sources, or keep reading "logs-jan".',
+    });
+  });
+
+  it('rejects dropping only an exclusion of the target', () => {
+    const check = checkQuerySources({
+      query: 'FROM logs-* | LIMIT 10',
+      target: 'logs-*,-logs-feb',
+      availableSources,
+    });
+    expect(check).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('drops the exclusion "-logs-feb"'),
+    });
+  });
+
+  it('requires exactly the target without a list of available sources', () => {
+    expect(checkQuerySources({ query: 'FROM logs-feb | LIMIT 10', target: 'logs-jan' })).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('reads from "logs-feb"'),
+    });
+  });
+
+  it('keeps the source command and project routing rules on a switch', () => {
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-feb | LIMIT 10',
+        target: 'logs-jan',
+        availableSources,
+        sourceCommand: 'TS',
+      })
+    ).toEqual({ status: 'invalid', error: expect.stringContaining('TS source command') });
+    expect(
+      checkQuerySources({
+        query: 'SET project_routing = "_alias:*"; FROM logs-feb | LIMIT 10',
+        target: 'logs-jan',
+        availableSources,
+        projectRouting: null,
+      })
+    ).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('must not set project_routing'),
+    });
+  });
+
+  it('has nothing to compare for a sourceless query', () => {
+    expect(checkQuerySources({ query: 'ROW a = 1', target: 'logs-jan', availableSources })).toEqual(
+      {
+        status: 'kept',
+      }
+    );
   });
 });

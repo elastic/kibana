@@ -30,7 +30,12 @@ jest.mock('./resolve_query_target', () => ({
 jest.mock('./graph', () => ({
   createNlToEsqlGraph: jest.fn(),
   requestDocumentationSchema: {},
-  validateSourcePin: jest.fn(),
+  checkSourcePin: jest.fn(),
+}));
+
+jest.mock('../utils/resources', () => ({
+  ...jest.requireActual('../utils/resources'),
+  resolveResourceForEsql: jest.fn(),
 }));
 
 jest.mock('../index_explorer', () => ({
@@ -50,7 +55,9 @@ jest.mock('./documentation', () => ({
 }));
 
 import { EsqlDocumentBase } from '@kbn/inference-plugin/server/tasks/nl_to_esql/doc_base';
-import { createNlToEsqlGraph, validateSourcePin } from './graph';
+import { buildServerESQLCallbacks } from '@kbn/esql-server-utils';
+import { checkSourcePin, createNlToEsqlGraph } from './graph';
+import { resolveResourceForEsql } from '../utils/resources';
 import { indexExplorer } from '../index_explorer';
 import { loadDocumentation } from './documentation';
 import { generateEsql, DEFAULT_EXECUTION_TIMEOUT_MS } from './nl_to_esql';
@@ -287,12 +294,15 @@ describe('generateEsql — source from the current query', () => {
         error: 'The query reads from "metrics-*"',
       })
       .mockResolvedValueOnce(mockGraphOutput);
-    (validateSourcePin as jest.Mock).mockReturnValueOnce('The query reads from "metrics-*"');
+    (checkSourcePin as jest.Mock).mockReturnValueOnce({
+      status: 'invalid',
+      error: 'The query reads from "metrics-*"',
+    });
     const { params } = base();
 
     const result = await generateEsql({ ...params, currentQuery: 'FROM logs-* | LIMIT 10' });
 
-    expect(validateSourcePin).toHaveBeenCalledWith({
+    expect(checkSourcePin).toHaveBeenCalledWith({
       query: 'FROM metrics-* | STATS c = COUNT(*)',
       target: 'logs-*',
       sourcePin: { sourceCommand: 'FROM', projectRouting: null },
@@ -303,6 +313,106 @@ describe('generateEsql — source from the current query', () => {
       expect.anything()
     );
     expect(result.query).toBe(mockGraphOutput.query);
+  });
+
+  describe('with the list of sources', () => {
+    const getSources = jest.fn();
+
+    beforeEach(() => {
+      getSources.mockResolvedValue([
+        { name: 'logs-jan', hidden: false },
+        { name: 'logs-feb', hidden: false },
+      ]);
+      (buildServerESQLCallbacks as jest.Mock).mockReturnValue({ getSources });
+      (resolveQueryTarget as jest.Mock).mockResolvedValue({
+        strategy: 'current_query',
+        resource: { name: 'logs-jan', type: 'index', fields: [] },
+        sourceCommand: 'FROM',
+      });
+    });
+
+    afterEach(() => {
+      (buildServerESQLCallbacks as jest.Mock).mockReturnValue({});
+    });
+
+    it('lets the model switch to listed sources, and keeps the current ones otherwise', async () => {
+      const { params } = base();
+
+      await generateEsql({ ...params, currentQuery: 'FROM logs-jan | LIMIT 10' });
+
+      expect(createNlToEsqlGraph).toHaveBeenCalledTimes(1);
+      expect(createNlToEsqlGraph).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourcePin: {
+            sourceCommand: 'FROM',
+            projectRouting: null,
+            availableSources: ['logs-jan', 'logs-feb'],
+          },
+          sourceGuidance: { target: 'logs-jan', availableSources: ['logs-feb', 'logs-jan'] },
+        })
+      );
+      expect(resolveResourceForEsql).not.toHaveBeenCalled();
+    });
+
+    it('generates again over the sources the model switched to, pinned to them', async () => {
+      const switched = { name: 'logs-feb', type: 'index', fields: [] };
+      (resolveResourceForEsql as jest.Mock).mockResolvedValue(switched);
+      mockGraphInvoke
+        .mockResolvedValueOnce({
+          query: 'FROM logs-feb | STATS c = COUNT(*)',
+          switchedTarget: 'logs-feb',
+        })
+        .mockResolvedValueOnce({ query: 'FROM logs-feb | STATS c = COUNT(*) BY host.name' });
+      const { params } = base();
+
+      const result = await generateEsql({
+        ...params,
+        nlQuery: 'same for the next month',
+        currentQuery: 'FROM logs-jan | LIMIT 10',
+      });
+
+      expect(resolveResourceForEsql).toHaveBeenCalledWith(
+        expect.objectContaining({ resourceName: 'logs-feb' })
+      );
+      expect(createNlToEsqlGraph).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          sourcePin: { sourceCommand: 'FROM', projectRouting: null },
+          sourceGuidance: { target: 'logs-feb' },
+        })
+      );
+      const { resolveResource } = (createNlToEsqlGraph as jest.Mock).mock.calls[1][0];
+      await expect(resolveResource('logs-feb')).resolves.toBe(switched);
+      expect(mockGraphInvoke).toHaveBeenLastCalledWith(
+        expect.objectContaining({ target: 'logs-feb' }),
+        expect.anything()
+      );
+      expect(result.query).toBe('FROM logs-feb | STATS c = COUNT(*) BY host.name');
+      expect(indexExplorer).not.toHaveBeenCalled();
+    });
+
+    it('discovers a source when the switched sources cannot be resolved', async () => {
+      (resolveResourceForEsql as jest.Mock).mockRejectedValue(new Error('No resource found'));
+      mockGraphInvoke.mockResolvedValueOnce({
+        query: 'FROM logs-feb | LIMIT 10',
+        switchedTarget: 'logs-feb',
+      });
+      const { params } = base();
+
+      await generateEsql({ ...params, currentQuery: 'FROM logs-jan | LIMIT 10' });
+
+      expect(indexExplorer).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the sources once for the list and every validation', async () => {
+      const { params } = base();
+
+      await generateEsql({ ...params, currentQuery: 'FROM logs-jan | LIMIT 10' });
+      const { esqlCallbacks } = (createNlToEsqlGraph as jest.Mock).mock.calls[0][0];
+      await esqlCallbacks.getSources();
+      await esqlCallbacks.getSources();
+
+      expect(getSources).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('returns a final query whose only errors are not about its sources', async () => {
