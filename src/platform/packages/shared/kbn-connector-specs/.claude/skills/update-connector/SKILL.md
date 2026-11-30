@@ -87,8 +87,9 @@ two things:
 - `newer.validates` is false: something fails against the newer version, which the issue lists like any
   drift (or `newer.error` says why it couldn't be checked).
 - `newer.validates` is true and `newer.sentByConnector` is set: every action passes, but the connector
-  sends the version itself, such as Azure's `api-version` query parameter or GitHub's
-  `X-GitHub-Api-Version` header. The check never moves those, as that changes what the connector calls.
+  sends the version itself, such as Azure's `api-version` query parameter or `x-ms-version` header,
+  GitHub's `X-GitHub-Api-Version` header, or a version in its base URL. The check never moves those, as
+  that changes what the connector calls.
 
 Either way, move the source to the newer version's URL, `newer.sources.<name>.url`, keeping its name:
 
@@ -97,9 +98,12 @@ node scripts/connector_vendor_api --connector $0 --source <name>=<url of the new
 ```
 
 This records the actions against the newer version, refreshes the snapshot and keeps the source's
-`pinned` and `latest`. Then work through what the move reports like any other finding in this step. If
-the connector sends the API version itself, update the constant it sends to the new version in the same
-change, or the connector keeps calling the old one, and in the PR ask the owners to check the vendor's
+`pinned` and `latest`. Read the source's `note` in `manifest.json` afterwards: one that describes the old
+version (Azure App Service's file rename, Azure Blob's `x-ms-version`) needs updating, and a source whose
+name holds the version, such as GitHub's `rest_2022_11_28`, keeps that name, which is fine, as renaming
+it renames its snapshot too. Then work through what the move reports like any other finding in this step.
+If the connector sends the API version itself, update the constant it sends to the new version in the
+same change, or the connector keeps calling the old one, and in the PR ask the owners to check the vendor's
 changelog between the versions and that the new version is available wherever the connector runs, such as
 sovereign clouds or the on-premises endpoints its configuration allows. The check keeps refreshing the
 current version's snapshot meanwhile, and closes the issue once the source moves.
