@@ -168,13 +168,15 @@ describe('dataset_form_initial_values', () => {
     });
 
     it('shortens a multibyte name on character boundaries', () => {
-      // '日' is 3 bytes and '😀' is 4 bytes (a surrogate pair) in UTF-8.
-      const name = `${'日'.repeat(83)}😀`;
-      expect(getByteLength(name)).toBe(253);
+      // '日' is 3 bytes and '😀' is 4 bytes (a surrogate pair) in UTF-8. The 247-byte prefix
+      // leaves 3 bytes before the suffix: room for a lone surrogate, but not the whole emoji.
+      const prefix = `${'日'.repeat(82)}a`;
+      expect(getByteLength(prefix)).toBe(247);
+      const name = `${prefix}😀`;
 
       const cloned = getClonedDatasetName(name);
 
-      expect(cloned).toBe(`${'日'.repeat(83)}-copy`);
+      expect(cloned).toBe(`${prefix}-copy`);
       expect(getByteLength(cloned)).toBeLessThanOrEqual(MAX_INDEX_NAME_BYTES);
       expect(isValidIndexName(cloned)).toBe(true);
     });
