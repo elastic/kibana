@@ -147,13 +147,13 @@ export function validateHapiRequest(
   | { ok?: never; error: { response: IKibanaResponse; validationFailure: ValidationFailure } } {
   let kibanaRequest: Mutable<AnyKibanaRequest>;
   try {
-    kibanaRequest = CoreKibanaRequest.fromForHandler(
+    kibanaRequest = CoreKibanaRequest.fromCached(
       request,
       routeSchemas
     ) as Mutable<AnyKibanaRequest>;
     kibanaRequest.apiVersion = version;
   } catch (error) {
-    kibanaRequest = CoreKibanaRequest.fromForHandler(request) as Mutable<AnyKibanaRequest>;
+    kibanaRequest = CoreKibanaRequest.fromCached(request) as Mutable<AnyKibanaRequest>;
     kibanaRequest.apiVersion = version;
 
     const validationError = normalizeRequestValidationError(error);

@@ -56,7 +56,7 @@ export function adoptToHapiOnPostAuthFormat(fn: OnPostAuthHandler, log: Logger) 
   ): Promise<Lifecycle.ReturnValue> {
     try {
       const result = await fn(
-        CoreKibanaRequest.fromForLifecycle(request, 'postAuth'),
+        CoreKibanaRequest.fromCached(request),
         lifecycleResponseFactory,
         toolkit
       );

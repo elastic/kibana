@@ -73,7 +73,7 @@ export function adoptToHapiOnPreResponseFormat(fn: OnPreResponseHandler, log: Lo
         const headers: ResponseHeaders = isResponseBoom ? {} : response.headers;
 
         const result = await fn(
-          CoreKibanaRequest.fromForLifecycle(request, 'preResponse'),
+          CoreKibanaRequest.fromCached(request),
           { statusCode, headers },
           toolkit
         );

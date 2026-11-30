@@ -1341,4 +1341,62 @@ describe('Versioned route', () => {
       );
     });
   });
+
+  describe('#getSecurity memoization', () => {
+    it('returns a stable security reference per version, invalidates default on addVersion, and skips unknown versions', () => {
+      let registeredSecurity: ((req?: any) => RouteSecurity | undefined) | undefined;
+      (router.registerRoute as jest.Mock).mockImplementation((opts) => {
+        registeredSecurity = opts.security;
+      });
+
+      const publicRouter = CoreVersionedRouter.from({
+        router,
+        log: loggingSystemMock.createLogger(),
+        env: notDevEnv,
+        defaultHandlerResolutionStrategy: 'newest',
+      });
+
+      const route = publicRouter
+        .get({
+          path: '/test/security-memo',
+          access: 'public',
+          security: { authz: { requiredPrivileges: ['default-priv'] } },
+        })
+        .addVersion(
+          {
+            version: '2023-10-31',
+            validate: false,
+            security: { authz: { requiredPrivileges: ['v1-priv'] } },
+          },
+          handlerFn
+        );
+
+      const reqV1 = createRequest({ version: '2023-10-31' });
+      const firstV1 = registeredSecurity!(reqV1);
+      expect(firstV1).toBe(registeredSecurity!(reqV1));
+      expect(firstV1?.authz).toEqual({ requiredPrivileges: ['v1-priv'] });
+
+      // Warm default version resolution before adding a newer version.
+      const reqDefault = createRequest({});
+      const defaultBefore = registeredSecurity!(reqDefault);
+      expect(defaultBefore).toBe(registeredSecurity!(reqDefault));
+      expect(defaultBefore?.authz).toEqual({ requiredPrivileges: ['v1-priv'] });
+
+      // Unknown versions should not be memoized (returns a fresh object each call).
+      const reqUnknown = createRequest({ version: '2099-01-01' });
+      expect(registeredSecurity!(reqUnknown)).not.toBe(registeredSecurity!(reqUnknown));
+
+      route.addVersion(
+        {
+          version: '2024-01-01',
+          validate: false,
+          security: { authz: { requiredPrivileges: ['v2-priv'] } },
+        },
+        handlerFn
+      );
+      const defaultAfter = registeredSecurity!(reqDefault);
+      expect(defaultAfter?.authz).toEqual({ requiredPrivileges: ['v2-priv'] });
+      expect(defaultAfter).toBe(registeredSecurity!(reqDefault));
+    });
+  });
 });

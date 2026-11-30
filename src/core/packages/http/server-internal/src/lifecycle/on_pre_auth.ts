@@ -48,7 +48,7 @@ export function adoptToHapiOnPreAuth(fn: OnPreAuthHandler, log: Logger) {
   ): Promise<Lifecycle.ReturnValue> {
     try {
       const result = await fn(
-        CoreKibanaRequest.fromForLifecycle(request, 'preAuth'),
+        CoreKibanaRequest.fromCached(request),
         lifecycleResponseFactory,
         toolkit
       );

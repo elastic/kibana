@@ -99,6 +99,8 @@ export class CoreVersionedRoute implements VersionedRoute {
   private enableQueryVersion: boolean;
   private defaultSecurityConfig: RouteSecurity | undefined;
   private defaultHandlerResolutionStrategy: HandlerResolutionStrategy;
+  private cachedDefaultVersion?: ApiVersion;
+  private cachedSecurityByVersion = new Map<ApiVersion | undefined, RouteSecurity | undefined>();
   private readonly removedQueryVersions = new WeakMap<RequestLike, ApiVersion>();
   private constructor(
     private readonly router: Router,
@@ -140,10 +142,13 @@ export class CoreVersionedRoute implements VersionedRoute {
 
   /** This method assumes that one or more versions handlers are registered  */
   private getDefaultVersion(): undefined | ApiVersion {
-    return resolvers[this.defaultHandlerResolutionStrategy](
-      [...this.handlers.keys()],
-      this.options.access
-    );
+    if (this.cachedDefaultVersion === undefined && this.handlers.size > 0) {
+      this.cachedDefaultVersion = resolvers[this.defaultHandlerResolutionStrategy](
+        [...this.handlers.keys()],
+        this.options.access
+      );
+    }
+    return this.cachedDefaultVersion;
   }
 
   private versionsToString(): string {
@@ -303,6 +308,8 @@ export class CoreVersionedRoute implements VersionedRoute {
       fn: this.router.enhanceWithContext(handler),
       options,
     });
+    this.cachedDefaultVersion = undefined;
+    this.cachedSecurityByVersion.clear();
     return this;
   }
 
@@ -313,19 +320,32 @@ export class CoreVersionedRoute implements VersionedRoute {
     return [...this.handlers.values()];
   }
 
+  // Memoized per registered version so CoreKibanaRequest's route cache can compare security by reference.
   public getSecurity: RouteSecurityGetter = (req?: RequestLike) => {
     if (!req) {
       return this.defaultSecurityConfig;
     }
 
-    const version = this.getVersion(req)!;
-    const security = this.handlers.get(version)?.options.security ?? this.defaultSecurityConfig;
+    const version = this.getVersion(req);
+    if (this.cachedSecurityByVersion.has(version)) {
+      return this.cachedSecurityByVersion.get(version);
+    }
+
+    const security =
+      (version !== undefined ? this.handlers.get(version)?.options.security : undefined) ??
+      this.defaultSecurityConfig;
 
     // authc can be defined only on the top route level,
     // so we need to merge it with the versioned one which can have different authz per version
-    return security
+    const merged = security
       ? { authz: security.authz, authc: this.defaultSecurityConfig?.authc }
       : undefined;
+
+    // Only cache known versions (and undefined) to prevent unbounded growth from arbitrary headers.
+    if (version === undefined || this.handlers.has(version)) {
+      this.cachedSecurityByVersion.set(version, merged);
+    }
+    return merged;
   };
 }
 

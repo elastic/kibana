@@ -84,7 +84,7 @@ export function adoptToHapiAuthFormat(
     request: Request,
     responseToolkit: ResponseToolkit
   ): Promise<Lifecycle.ReturnValue> {
-    const kibanaRequest = CoreKibanaRequest.fromForAuth(request);
+    const kibanaRequest = CoreKibanaRequest.fromCached(request);
 
     try {
       const result = await fn(kibanaRequest, lifecycleResponseFactory, toolkit);

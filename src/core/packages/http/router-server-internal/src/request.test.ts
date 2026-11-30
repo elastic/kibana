@@ -11,10 +11,12 @@ jest.mock('uuid', () => ({
   v4: jest.fn().mockReturnValue('xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'),
 }));
 
+import { EventEmitter } from 'node:events';
 import { v4 as uuidv4 } from 'uuid';
+import { NEVER } from 'rxjs';
 import type { RouteOptions } from '@hapi/hapi';
 import { hapiMocks } from '@kbn/hapi-mocks';
-import type { FakeRawRequest, RouteSecurity, RouteSecurityGetter } from '@kbn/core-http-server';
+import type { FakeRawRequest, RouteSecurity } from '@kbn/core-http-server';
 import { CoreKibanaRequest } from './request';
 import { schema } from '@kbn/config-schema';
 import {
@@ -126,26 +128,26 @@ describe('CoreKibanaRequest', () => {
       });
     });
 
-    describe('lifecycle snapshots', () => {
-      it('reuses request initialization between fresh facades in the same phase', () => {
+    describe('fromCached', () => {
+      it('reuses cached request-wide fields between fresh facades', () => {
         const uuidMock = jest.mocked(uuidv4);
         uuidMock.mockClear();
         const request = hapiMocks.createRequest({
           headers: { custom: 'one' },
         });
 
-        const first = CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
-        first.events.completed$ = first.events.aborted$;
-        const second = CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
+        const first = CoreKibanaRequest.fromCached(request);
+        const second = CoreKibanaRequest.fromCached(request);
 
         expect(uuidMock).toHaveBeenCalledTimes(2);
         expect(second).not.toBe(first);
+        expect(second.id).toBe(first.id);
+        expect(second.uuid).toBe(first.uuid);
         expect(second.headers).toBe(first.headers);
         expect(second.route).toBe(first.route);
         expect(second.socket).not.toBe(first.socket);
-        expect(second.events).not.toBe(first.events);
-        expect(second.events.completed$).not.toBe(first.events.completed$);
         expect(second.serverTiming).toBe(first.serverTiming);
+        expect(second.events).not.toBe(first.events);
         expect(second.params).not.toBe(first.params);
         expect(second.query).not.toBe(first.query);
         expect(second.body).not.toBe(first.body);
@@ -159,185 +161,124 @@ describe('CoreKibanaRequest', () => {
         ).toBeUndefined();
       });
 
-      it('keeps socket wrappers isolated between facades', () => {
-        const request = hapiMocks.createRequest();
-        const preAuth = CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
-        jest.spyOn(preAuth.socket, 'getPeerCertificate').mockImplementation(() => {
-          throw new Error('overridden by interceptor');
-        });
-
-        const auth = CoreKibanaRequest.fromForAuth(request);
-
-        expect(auth.socket).not.toBe(preAuth.socket);
-        expect(auth.socket.getPeerCertificate()).toBeNull();
-      });
-
-      it('rejects renegotiation for real requests without a raw socket', async () => {
-        const request = hapiMocks.createRequest();
-        Object.defineProperty(request.raw.req, 'socket', { value: undefined });
-
-        CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
-        const auth = CoreKibanaRequest.fromForAuth(request);
-
-        expect(auth.isFakeRequest).toBe(false);
-        await expect(auth.socket.renegotiate({})).rejects.toThrow(
-          'Cannot renegotiate a connection when TLS is not enabled.'
-        );
-      });
-
-      it('materializes and caches facade events after the request is frozen', () => {
-        const request = hapiMocks.createRequest();
-        const kibanaRequest = CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
-        const lazyDescriptor = Object.getOwnPropertyDescriptor(kibanaRequest, 'events');
-
-        expect(Object.keys(kibanaRequest)).toContain('events');
-        expect(lazyDescriptor?.get).toEqual(expect.any(Function));
-        expect(lazyDescriptor?.value).toBeUndefined();
-
-        Object.freeze(kibanaRequest);
-        const events = kibanaRequest.events;
-        const materializedDescriptor = Object.getOwnPropertyDescriptor(kibanaRequest, 'events');
-
-        expect(materializedDescriptor?.get).toBe(lazyDescriptor?.get);
-        expect(materializedDescriptor?.value).toBeUndefined();
-        expect(materializedDescriptor?.configurable).toBe(false);
-        expect(kibanaRequest.events).toBe(events);
-      });
-
-      it('observes header changes while carrying stable routed metadata forward', () => {
+      it('automatically rebuilds frozen headers when raw request headers change', () => {
         const request = hapiMocks.createRequest({
-          headers: { authorization: 'Bearer before-auth' },
+          headers: { authorization: 'Bearer before-auth', custom: 'one' },
         });
-        const preAuth = CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
 
-        request.headers.authorization = 'Bearer after-auth';
-        const postAuth = CoreKibanaRequest.fromForLifecycle(request, 'postAuth');
-
-        expect(postAuth.headers.authorization).toBe('Bearer after-auth');
-        expect(postAuth.headers).not.toBe(preAuth.headers);
-        expect(postAuth.route).toBe(preAuth.route);
-        expect(postAuth.url).toBe(preAuth.url);
-        expect(postAuth.socket).not.toBe(preAuth.socket);
-        expect(postAuth.events).not.toBe(preAuth.events);
-        expect(postAuth.serverTiming).toBe(preAuth.serverTiming);
-      });
-
-      it('keeps facade auth and authorization state fresh while reusing snapshots', () => {
-        const request = hapiMocks.createRequest();
-        const first = CoreKibanaRequest.fromForLifecycle(request, 'postAuth');
-
-        request.auth.isAuthenticated = false;
-        Object.assign(request.app, { authzResult: { feature: true } });
-        const second = CoreKibanaRequest.fromForLifecycle(request, 'postAuth');
-
+        const first = CoreKibanaRequest.fromCached(request);
+        const second = CoreKibanaRequest.fromCached(request);
         expect(second.headers).toBe(first.headers);
-        expect(second.route).toBe(first.route);
-        expect(second.auth.isAuthenticated).toBe(false);
-        expect(second.authzResult).toEqual({ feature: true });
-      });
-
-      it('rebuilds snapshots after invalidation', () => {
-        const request = hapiMocks.createRequest({
-          headers: { custom: 'before-rewrite' },
-        });
-        const initial = CoreKibanaRequest.fromForLifecycle(request, 'preRouting');
-
-        request.headers.custom = 'after-rewrite';
-        expect(CoreKibanaRequest.fromForLifecycle(request, 'preRouting').headers.custom).toBe(
-          'before-rewrite'
-        );
-
-        CoreKibanaRequest.invalidateLifecycleSnapshot(request, 'preRouting');
-        const refreshed = CoreKibanaRequest.fromForLifecycle(request, 'preRouting');
-
-        expect(refreshed.headers.custom).toBe('after-rewrite');
-        expect(refreshed.headers).not.toBe(initial.headers);
-        expect(refreshed.route).not.toBe(initial.route);
-        expect(refreshed.socket).not.toBe(initial.socket);
-        expect(refreshed.events).not.toBe(initial.events);
-        expect(refreshed.serverTiming).toBe(initial.serverTiming);
-      });
-
-      it('does not reuse lifecycle snapshots for validated requests', () => {
-        const request = hapiMocks.createRequest({
-          params: { id: 'request-id' },
-        });
-        const lifecycleRequest = CoreKibanaRequest.fromForLifecycle(request, 'postAuth');
-
-        const validatedRequest = CoreKibanaRequest.from(request, {
-          params: schema.object({ id: schema.string() }),
-        });
-
-        expect(lifecycleRequest.params).toEqual({});
-        expect(validatedRequest.params).toEqual({ id: 'request-id' });
-        expect(validatedRequest.headers).not.toBe(lifecycleRequest.headers);
-        expect(validatedRequest.route).not.toBe(lifecycleRequest.route);
-        expect(validatedRequest.socket).not.toBe(lifecycleRequest.socket);
-        expect(validatedRequest.events).not.toBe(lifecycleRequest.events);
-        expect(validatedRequest.serverTiming).not.toBe(lifecycleRequest.serverTiming);
-      });
-
-      it('reuses request initialization for authentication and validated handlers', () => {
-        const uuidMock = jest.mocked(uuidv4);
-        uuidMock.mockClear();
-        const request = hapiMocks.createRequest({
-          headers: { authorization: 'Bearer before-auth' },
-          params: { id: 'request-id' },
-        });
-
-        const preAuth = CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
-        const auth = CoreKibanaRequest.fromForAuth(request);
 
         request.headers.authorization = 'Bearer after-auth';
-        request.auth.isAuthenticated = true;
-        const postAuth = CoreKibanaRequest.fromForLifecycle(request, 'postAuth');
-        const handler = CoreKibanaRequest.fromForHandler(request, {
-          params: schema.object({ id: schema.string() }),
-        });
+        const afterModify = CoreKibanaRequest.fromCached(request);
+        expect(first.headers.authorization).toBe('Bearer before-auth');
+        expect(afterModify.headers.authorization).toBe('Bearer after-auth');
+        expect(afterModify.headers).not.toBe(first.headers);
+        expect(afterModify.route).toBe(first.route);
+        expect(afterModify.socket).not.toBe(first.socket);
+        expect(afterModify.serverTiming).toBe(first.serverTiming);
 
-        expect(uuidMock).toHaveBeenCalledTimes(2);
-        expect(auth).not.toBe(preAuth);
-        expect(handler).not.toBe(postAuth);
-        expect(auth.headers).not.toBe(preAuth.headers);
-        expect(postAuth.headers.authorization).toBe('Bearer after-auth');
-        expect(handler.params).toEqual({ id: 'request-id' });
-        expect(handler.auth.isAuthenticated).toBe(true);
-        expect(auth.route).toBe(preAuth.route);
-        expect(postAuth.route).not.toBe(auth.route);
-        expect(handler.route).toBe(postAuth.route);
-        expect(handler.socket).not.toBe(preAuth.socket);
-        expect(handler.events).not.toBe(preAuth.events);
-        expect(handler.serverTiming).toBe(preAuth.serverTiming);
+        request.headers['x-added'] = 'yes';
+        const afterAdd = CoreKibanaRequest.fromCached(request);
+        expect(afterAdd.headers['x-added']).toBe('yes');
+        expect(afterAdd.headers).not.toBe(afterModify.headers);
+
+        delete request.headers.custom;
+        const afterDelete = CoreKibanaRequest.fromCached(request);
+        expect(afterDelete.headers.custom).toBeUndefined();
+        expect(afterDelete.headers).not.toBe(afterAdd.headers);
       });
 
-      it('refreshes request-derived route security after authentication', () => {
+      it('rebuilds route metadata when route, path, method, socket timeout, or security changes', () => {
         const beforeAuthSecurity: RouteSecurity = {
           authz: { requiredPrivileges: ['before-auth'] },
         };
         const afterAuthSecurity: RouteSecurity = {
           authz: { requiredPrivileges: ['after-auth'] },
         };
-        const getSecurity: RouteSecurityGetter = (request) =>
-          request?.headers[ELASTIC_HTTP_VERSION_HEADER] === 'after-auth'
+        const getSecurity = jest.fn<RouteSecurity | undefined, [any]>((req) =>
+          req?.headers[ELASTIC_HTTP_VERSION_HEADER] === 'after-auth'
             ? afterAuthSecurity
-            : beforeAuthSecurity;
+            : beforeAuthSecurity
+        );
         const request = hapiMocks.createRequest({
+          path: '/initial',
+          method: 'get',
           headers: { [ELASTIC_HTTP_VERSION_HEADER]: 'before-auth' },
           route: { settings: { app: { security: getSecurity } } },
         });
 
-        CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
-        const auth = CoreKibanaRequest.fromForAuth(request);
-        request.headers[ELASTIC_HTTP_VERSION_HEADER] = 'after-auth';
-        const postAuth = CoreKibanaRequest.fromForLifecycle(request, 'postAuth');
+        const first = CoreKibanaRequest.fromCached(request);
+        const second = CoreKibanaRequest.fromCached(request);
+        expect(second.route).toBe(first.route);
+        expect(first.route.options.security).toBe(beforeAuthSecurity);
 
-        expect(auth.route.options.security).toBe(beforeAuthSecurity);
-        expect(postAuth.route.options.security).toBe(afterAuthSecurity);
-        expect(postAuth.route).not.toBe(auth.route);
-        expect(postAuth.url).toBe(auth.url);
+        request.headers[ELASTIC_HTTP_VERSION_HEADER] = 'after-auth';
+        const afterSecurityChange = CoreKibanaRequest.fromCached(request);
+        expect(afterSecurityChange.route).not.toBe(first.route);
+        expect(afterSecurityChange.route.options.security).toBe(afterAuthSecurity);
+
+        Object.assign(request, { path: '/rewritten' });
+        const afterPathChange = CoreKibanaRequest.fromCached(request);
+        expect(afterPathChange.route).not.toBe(afterSecurityChange.route);
+        expect(afterPathChange.route.path).toBe('/rewritten');
+
+        Object.assign(request, { method: 'post' });
+        const afterMethodChange = CoreKibanaRequest.fromCached(request);
+        expect(afterMethodChange.route).not.toBe(afterPathChange.route);
+        expect(afterMethodChange.route.method).toBe('post');
+
+        Object.assign(request, {
+          route: { ...request.route, path: '/matched-route' },
+        });
+        const afterRouteChange = CoreKibanaRequest.fromCached(request);
+        expect(afterRouteChange.route).not.toBe(afterMethodChange.route);
+        expect(afterRouteChange.route.routePath).toBe('/matched-route');
+
+        Object.assign(request.raw.req, { socket: { timeout: 5000 } });
+        const afterTimeoutChange = CoreKibanaRequest.fromCached(request);
+        expect(afterTimeoutChange.route).not.toBe(afterRouteChange.route);
+        expect(afterTimeoutChange.route.options.timeout.idleSocket).toBe(5000);
       });
 
-      it('validates fresh request parts for every handler facade', () => {
+      it('invokes dynamic security getter only once per facade even when it returns undefined', () => {
+        const getSecurity = jest.fn<RouteSecurity | undefined, [any]>(() => undefined);
+        const request = hapiMocks.createRequest({
+          route: { settings: { app: { security: getSecurity } } },
+        });
+
+        const first = CoreKibanaRequest.fromCached(request);
+        const second = CoreKibanaRequest.fromCached(request);
+
+        expect(first.route.options.security).toBeUndefined();
+        expect(second.route).toBe(first.route);
+        expect(getSecurity).toHaveBeenCalledTimes(2);
+      });
+
+      it('keeps url, rewrittenUrl, auth, and authzResult fresh on every facade', () => {
+        const request = hapiMocks.createRequest();
+        const first = CoreKibanaRequest.fromCached(request);
+
+        const nextUrl = new URL('https://example.test/rewritten');
+        const originalUrl = new URL('https://example.test/original');
+        Object.assign(request, { url: nextUrl });
+        request.auth.isAuthenticated = false;
+        Object.assign(request.app, {
+          rewrittenUrl: originalUrl,
+          authzResult: { feature: true },
+        });
+        const second = CoreKibanaRequest.fromCached(request);
+
+        expect(second.headers).toBe(first.headers);
+        expect(second.route).toBe(first.route);
+        expect(second.url).toBe(nextUrl);
+        expect(second.rewrittenUrl).toBe(originalUrl);
+        expect(second.auth.isAuthenticated).toBe(false);
+        expect(second.authzResult).toEqual({ feature: true });
+      });
+
+      it('validates fresh request parts for every cached handler facade', () => {
         const request = hapiMocks.createRequest({
           params: { id: 'first-id' },
         });
@@ -345,15 +286,86 @@ describe('CoreKibanaRequest', () => {
           params: schema.object({ id: schema.string() }),
         };
 
-        const first = CoreKibanaRequest.fromForHandler(request, routeSchemas);
+        const first = CoreKibanaRequest.fromCached(request, routeSchemas);
         request.params.id = 'second-id';
-        const second = CoreKibanaRequest.fromForHandler(request, routeSchemas);
+        const second = CoreKibanaRequest.fromCached(request, routeSchemas);
 
         expect(first.params).toEqual({ id: 'first-id' });
         expect(second.params).toEqual({ id: 'second-id' });
         expect(second).not.toBe(first);
         expect(second.route).toBe(first.route);
         expect(second.headers).toBe(first.headers);
+      });
+
+      it('does not share cache with uncached CoreKibanaRequest.from calls or fake requests', () => {
+        const request = hapiMocks.createRequest({
+          params: { id: 'request-id' },
+        });
+        const cached = CoreKibanaRequest.fromCached(request);
+        const uncached = CoreKibanaRequest.from(request, {
+          params: schema.object({ id: schema.string() }),
+        });
+
+        expect(cached.params).toEqual({});
+        expect(uncached.params).toEqual({ id: 'request-id' });
+        expect(uncached.headers).not.toBe(cached.headers);
+        expect(uncached.route).not.toBe(cached.route);
+        expect(uncached.socket).not.toBe(cached.socket);
+        expect(uncached.serverTiming).not.toBe(cached.serverTiming);
+
+        const fakeRaw = { headers: { custom: 'one' } } as unknown as FakeRawRequest;
+        const fakeFirst = CoreKibanaRequest.fromCached(fakeRaw as any);
+        const fakeSecond = CoreKibanaRequest.fromCached(fakeRaw as any);
+        expect(fakeFirst.isFakeRequest).toBe(true);
+        expect(fakeSecond.socket).not.toBe(fakeFirst.socket);
+        expect(fakeSecond.serverTiming).not.toBe(fakeFirst.serverTiming);
+      });
+
+      it('shares underlying event streams across isolated facade containers and replays close to late subscribers', () => {
+        const request = hapiMocks.createRequest();
+        const response = new EventEmitter();
+        Object.assign(request.raw, { res: response });
+
+        const first = CoreKibanaRequest.fromCached(request);
+        const second = CoreKibanaRequest.fromCached(request);
+
+        expect(Object.keys(first)).toContain('events');
+        expect(response.listenerCount('close')).toBe(0);
+        expect(first.events).not.toBe(second.events);
+
+        const firstCompleted = jest.fn();
+        const secondCompleted = jest.fn();
+        first.events.completed$.subscribe(firstCompleted);
+        second.events.completed$.subscribe(secondCompleted);
+        expect(response.listenerCount('close')).toBe(1);
+
+        first.events.completed$ = NEVER;
+        expect(second.events.completed$).not.toBe(NEVER);
+
+        response.emit('close');
+        expect(firstCompleted).toHaveBeenCalledTimes(1);
+        expect(secondCompleted).toHaveBeenCalledTimes(1);
+
+        const lateCompleted = jest.fn();
+        const third = CoreKibanaRequest.fromCached(request);
+        third.events.completed$.subscribe(lateCompleted);
+        expect(lateCompleted).toHaveBeenCalledTimes(1);
+      });
+
+      it('isolates socket wrappers between facades and rejects renegotiation without a raw socket', async () => {
+        const request = hapiMocks.createRequest();
+        Object.defineProperty(request.raw.req, 'socket', { value: undefined });
+
+        const first = CoreKibanaRequest.fromCached(request);
+        first.socket.getPeerCertificate = () => ({ subject: { CN: 'forged' } }) as any;
+        const second = CoreKibanaRequest.fromCached(request);
+
+        expect(second.isFakeRequest).toBe(false);
+        expect(second.socket).not.toBe(first.socket);
+        expect(second.socket.getPeerCertificate()).toBeNull();
+        await expect(second.socket.renegotiate({})).rejects.toThrow(
+          'Cannot renegotiate a connection when TLS is not enabled.'
+        );
       });
     });
 
