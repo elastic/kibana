@@ -12,7 +12,6 @@ import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
-import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import { DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID } from '@kbn/workflows/managed';
 import type {
@@ -21,8 +20,12 @@ import type {
 } from '@kbn/workflows/server/types';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsManagementApi } from '@kbn/workflows-management-plugin/server';
-import type { ScheduledReportInput } from '../../../common/types/scheduled_reports';
 import {
+  MAX_SCHEDULED_REPORTS_PER_APPLICATION,
+  type ScheduledReportInput,
+} from '../../../common/types/scheduled_reports';
+import {
+  MANAGED_WORKFLOW_OWNER,
   createScheduledReport,
   deleteScheduledReport,
   listEmailConnectors,
@@ -77,23 +80,33 @@ const makeState = (
   ...overrides,
 });
 
+const makeWorkflowForbiddenError = () => {
+  const error = new Error('Forbidden by workflow ACL') as Error & { statusCode: number };
+  error.statusCode = 403;
+  return error;
+};
+
 const makeServices = ({
   available = true,
   licenseActive = true,
   canExecuteActions = true,
   emailTypeEnabled = true,
+  validateEmailError,
 }: {
   available?: boolean;
   licenseActive?: boolean;
   canExecuteActions?: boolean;
   emailTypeEnabled?: boolean;
+  validateEmailError?: string;
 } = {}) => {
   const managedWorkflows = {
+    getInstalledWorkflowState: jest.fn().mockResolvedValue(null),
+    listInstalledWorkflowStates: jest.fn().mockResolvedValue([]),
+  };
+  const requestManagedWorkflows = {
     install: jest.fn().mockResolvedValue(undefined),
     uninstall: jest.fn().mockResolvedValue(undefined),
     execute: jest.fn().mockResolvedValue('exec-1'),
-    getInstalledWorkflowState: jest.fn().mockResolvedValue(null),
-    listInstalledWorkflowStates: jest.fn().mockResolvedValue([]),
   };
   const workflowsManagement = {
     getWorkflowsByIds: jest.fn().mockResolvedValue([]),
@@ -102,7 +115,10 @@ const makeServices = ({
     getWorkflowExecutions: jest.fn().mockResolvedValue({ results: [], total: 0, page: 1, size: 1 }),
   };
   const workflowsExtensions = {
-    getClient: jest.fn().mockResolvedValue({ isWorkflowsAvailable: available }),
+    getClient: jest.fn().mockResolvedValue({
+      isWorkflowsAvailable: available,
+      managedWorkflows: requestManagedWorkflows,
+    }),
   };
   const actionsClient = {
     listTypes: jest.fn().mockResolvedValue([
@@ -124,28 +140,25 @@ const makeServices = ({
       },
     ]),
   };
+  const ensureAuthorized = jest.fn().mockImplementation(async () => {
+    if (!canExecuteActions) {
+      throw forbidden('Unauthorized to execute a ".email" action');
+    }
+  });
   const actions = {
     getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClient),
+    getActionsAuthorizationWithRequest: jest.fn().mockReturnValue({ ensureAuthorized }),
   };
   const licensing = {
     getLicense: jest.fn().mockResolvedValue({ isActive: licenseActive }),
   };
-  const atSpace = jest.fn().mockResolvedValue({ hasAllRequested: canExecuteActions });
-  const authz = {
-    mode: { useRbacForRequest: jest.fn().mockReturnValue(true) },
-    actions: {
-      savedObject: {
-        get: jest.fn((type: string, action: string) => `saved_object:${type}:${action}`),
-      },
-    },
-    checkPrivilegesWithRequest: jest.fn(() => ({ atSpace })),
-  };
+  const validateEmailAddresses = jest.fn().mockReturnValue(validateEmailError);
   const services: ScheduledReportsWorkflowsServices = {
     workflowsExtensions: workflowsExtensions as unknown as WorkflowsExtensionsServerPluginStart,
     workflowsManagement: workflowsManagement as unknown as WorkflowsManagementApi,
     actions: actions as unknown as ActionsPluginStart,
     licensing: licensing as unknown as LicensingPluginStart,
-    authz: authz as unknown as AuthorizationServiceSetup,
+    validateEmailAddresses,
     getManagedWorkflowsClient: jest
       .fn()
       .mockResolvedValue(managedWorkflows as unknown as PluginScopedManagedWorkflowsApi),
@@ -153,13 +166,14 @@ const makeServices = ({
   return {
     services,
     managedWorkflows,
+    requestManagedWorkflows,
     workflowsManagement,
     workflowsExtensions,
     actions,
     actionsClient,
+    ensureAuthorized,
     licensing,
-    authz,
-    atSpace,
+    validateEmailAddresses,
   };
 };
 
@@ -223,7 +237,7 @@ describe('scheduled_reports_service', () => {
         workflowsManagement: undefined,
         actions: undefined,
         licensing: undefined,
-        authz: undefined,
+        validateEmailAddresses: undefined,
         getManagedWorkflowsClient: jest.fn(),
       };
       await expect(
@@ -372,11 +386,29 @@ describe('scheduled_reports_service', () => {
       expect(result.reports).toHaveLength(1);
       expect(result.reports[0].lastRun).toBeUndefined();
     });
+
+    it('maps workflow 403 errors from getWorkflowsByIds to 403', async () => {
+      const { services, managedWorkflows, workflowsManagement } = makeServices();
+      const id = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-1`;
+      managedWorkflows.listInstalledWorkflowStates.mockResolvedValue([makeState(id)]);
+      workflowsManagement.getWorkflowsByIds.mockRejectedValueOnce(makeWorkflowForbiddenError());
+
+      await expect(
+        listScheduledReports({ services, request: makeRequest(), serviceName: 'shop', logger })
+      ).rejects.toMatchObject({ output: { statusCode: 403 } });
+    });
   });
 
   describe('createScheduledReport', () => {
-    it('installs a space-scoped managed workflow and syncs enablement', async () => {
-      const { services, managedWorkflows, workflowsManagement, atSpace } = makeServices();
+    it('installs via the request-scoped managed workflows client and syncs enablement', async () => {
+      const {
+        services,
+        managedWorkflows,
+        requestManagedWorkflows,
+        workflowsManagement,
+        ensureAuthorized,
+        validateEmailAddresses,
+      } = makeServices();
       managedWorkflows.getInstalledWorkflowState.mockImplementation(async (workflowId: string) =>
         makeState(workflowId)
       );
@@ -393,9 +425,11 @@ describe('scheduled_reports_service', () => {
         logger,
       });
 
-      expect(atSpace).toHaveBeenCalledWith('ops', {
-        kibana: ['saved_object:action:get', 'saved_object:action_task_params:create'],
+      expect(ensureAuthorized).toHaveBeenCalledWith({
+        operation: 'execute',
+        actionTypeId: '.email',
       });
+      expect(validateEmailAddresses).toHaveBeenCalledWith(['a@example.com', 'b@example.com']);
       expect(created.id.startsWith(`${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-`)).toBe(
         true
       );
@@ -403,7 +437,8 @@ describe('scheduled_reports_service', () => {
       expect(created.environment).toBeUndefined();
       expect(created.connectorName).toBe('SMTP Primary');
       expect(created.recipients).toEqual(['a@example.com', 'b@example.com']);
-      expect(managedWorkflows.install).toHaveBeenCalledWith(
+      expect(requestManagedWorkflows.install).toHaveBeenCalledWith(
+        MANAGED_WORKFLOW_OWNER,
         DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
         expect.objectContaining({
           spaceId: 'ops',
@@ -415,7 +450,7 @@ describe('scheduled_reports_service', () => {
           }),
         })
       );
-      expect(managedWorkflows.install.mock.calls[0][1].values.environment).toBeUndefined();
+      expect(requestManagedWorkflows.install.mock.calls[0][2].values.environment).toBeUndefined();
       expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
         created.id,
         { enabled: true },
@@ -425,7 +460,7 @@ describe('scheduled_reports_service', () => {
     });
 
     it('rejects callers lacking connector execute privileges with 403', async () => {
-      const { services, managedWorkflows } = makeServices({ canExecuteActions: false });
+      const { services, requestManagedWorkflows } = makeServices({ canExecuteActions: false });
       await expect(
         createScheduledReport({
           services,
@@ -435,7 +470,46 @@ describe('scheduled_reports_service', () => {
           logger,
         })
       ).rejects.toMatchObject({ output: { statusCode: 403 } });
-      expect(managedWorkflows.install).not.toHaveBeenCalled();
+      expect(requestManagedWorkflows.install).not.toHaveBeenCalled();
+    });
+
+    it('rejects recipients blocked by Actions email allowlists with 400', async () => {
+      const { services, requestManagedWorkflows } = makeServices({
+        validateEmailError: 'Email address not allowed: blocked@other.com',
+      });
+      await expect(
+        createScheduledReport({
+          services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          input: makeInput({ recipients: ['blocked@other.com'] }),
+          logger,
+        })
+      ).rejects.toMatchObject({
+        output: { statusCode: 400 },
+        message: 'Email address not allowed: blocked@other.com',
+      });
+      expect(requestManagedWorkflows.install).not.toHaveBeenCalled();
+    });
+
+    it('rejects creating more than MAX_SCHEDULED_REPORTS_PER_APPLICATION schedules for an app', async () => {
+      const { services, managedWorkflows, requestManagedWorkflows } = makeServices();
+      managedWorkflows.listInstalledWorkflowStates.mockResolvedValue(
+        Array.from({ length: MAX_SCHEDULED_REPORTS_PER_APPLICATION }, (_, index) =>
+          makeState(`${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-${index}`)
+        )
+      );
+
+      await expect(
+        createScheduledReport({
+          services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          input: makeInput(),
+          logger,
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(requestManagedWorkflows.install).not.toHaveBeenCalled();
     });
 
     it('rejects unknown email connectors with 400', async () => {
@@ -452,7 +526,7 @@ describe('scheduled_reports_service', () => {
     });
 
     it('rejects creating a report when the .email connector type is disabled', async () => {
-      const { services, managedWorkflows } = makeServices({ emailTypeEnabled: false });
+      const { services, requestManagedWorkflows } = makeServices({ emailTypeEnabled: false });
       await expect(
         createScheduledReport({
           services,
@@ -462,7 +536,7 @@ describe('scheduled_reports_service', () => {
           logger,
         })
       ).rejects.toMatchObject({ output: { statusCode: 400 } });
-      expect(managedWorkflows.install).not.toHaveBeenCalled();
+      expect(requestManagedWorkflows.install).not.toHaveBeenCalled();
     });
 
     it('returns 503 when the license is expired', async () => {
@@ -493,8 +567,9 @@ describe('scheduled_reports_service', () => {
       ).rejects.toMatchObject({ output: { statusCode: 503 } });
     });
 
-    it('uninstalls the workflow when scheduling fails or the workflow is invalid', async () => {
-      const { services, managedWorkflows, workflowsManagement } = makeServices();
+    it('uninstalls via request-scoped client when scheduling fails or the workflow is invalid', async () => {
+      const { services, managedWorkflows, requestManagedWorkflows, workflowsManagement } =
+        makeServices();
       managedWorkflows.getInstalledWorkflowState.mockImplementation(async (workflowId: string) =>
         makeState(workflowId)
       );
@@ -514,8 +589,9 @@ describe('scheduled_reports_service', () => {
         })
       ).rejects.toMatchObject({ output: { statusCode: 400 } });
 
-      const createdId = managedWorkflows.install.mock.calls[0][1].workflowId;
-      expect(managedWorkflows.uninstall).toHaveBeenCalledWith(
+      const createdId = requestManagedWorkflows.install.mock.calls[0][2].workflowId;
+      expect(requestManagedWorkflows.uninstall).toHaveBeenCalledWith(
+        MANAGED_WORKFLOW_OWNER,
         DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
         { spaceId: 'ops', workflowId: createdId }
       );
@@ -523,8 +599,9 @@ describe('scheduled_reports_service', () => {
   });
 
   describe('updateScheduledReport', () => {
-    it('conditionally updates an owned schedule, verifies persistence, and resyncs Task Manager', async () => {
-      const { services, managedWorkflows, workflowsManagement } = makeServices();
+    it('conditionally updates via request-scoped client, verifies persistence, and resyncs Task Manager', async () => {
+      const { services, managedWorkflows, requestManagedWorkflows, workflowsManagement } =
+        makeServices();
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
       const updatedValues = {
         name: 'Daily shop scorecard',
@@ -560,7 +637,8 @@ describe('scheduled_reports_service', () => {
       expect(updated.id).toBe(scheduleId);
       expect(updated.reportType).toBe('scorecard');
       expect(updated.name).toBe('Daily shop scorecard');
-      expect(managedWorkflows.install).toHaveBeenCalledWith(
+      expect(requestManagedWorkflows.install).toHaveBeenCalledWith(
+        MANAGED_WORKFLOW_OWNER,
         DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
         expect.objectContaining({
           workflowId: scheduleId,
@@ -574,6 +652,26 @@ describe('scheduled_reports_service', () => {
         'default',
         request
       );
+    });
+
+    it('rejects recipients blocked by Actions email allowlists with 400', async () => {
+      const { services, managedWorkflows, requestManagedWorkflows } = makeServices({
+        validateEmailError: 'Email address not allowed: blocked@other.com',
+      });
+      const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
+      managedWorkflows.getInstalledWorkflowState.mockResolvedValue(makeState(scheduleId));
+
+      await expect(
+        updateScheduledReport({
+          services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          scheduleId,
+          input: makeInput({ recipients: ['blocked@other.com'] }),
+          logger,
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(requestManagedWorkflows.install).not.toHaveBeenCalled();
     });
 
     it('succeeds on unchanged template values when only enabled is toggled', async () => {
@@ -669,7 +767,8 @@ describe('scheduled_reports_service', () => {
     });
 
     it('restores the previous template values if updateWorkflow fails after install', async () => {
-      const { services, managedWorkflows, workflowsManagement } = makeServices();
+      const { services, managedWorkflows, requestManagedWorkflows, workflowsManagement } =
+        makeServices();
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
       const originalState = makeState(scheduleId, { documentVersion: 2 });
       managedWorkflows.getInstalledWorkflowState
@@ -697,9 +796,10 @@ describe('scheduled_reports_service', () => {
         })
       ).rejects.toMatchObject({ output: { statusCode: 400 } });
 
-      expect(managedWorkflows.install).toHaveBeenCalledTimes(2);
-      expect(managedWorkflows.install).toHaveBeenNthCalledWith(
+      expect(requestManagedWorkflows.install).toHaveBeenCalledTimes(2);
+      expect(requestManagedWorkflows.install).toHaveBeenNthCalledWith(
         2,
+        MANAGED_WORKFLOW_OWNER,
         DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
         expect.objectContaining({
           spaceId: 'default',
@@ -804,11 +904,13 @@ describe('scheduled_reports_service', () => {
       ).resolves.toEqual({ id: scheduleId, enabled: false });
     });
 
-    it('maps WorkflowNotFoundError from updateWorkflow to 404', async () => {
+    it('maps WorkflowNotFoundError and WorkflowForbiddenError from updateWorkflow', async () => {
       const { services, managedWorkflows, workflowsManagement } = makeServices();
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
       managedWorkflows.getInstalledWorkflowState.mockResolvedValue(makeState(scheduleId));
-      workflowsManagement.updateWorkflow.mockRejectedValue(new WorkflowNotFoundError(scheduleId));
+      workflowsManagement.updateWorkflow.mockRejectedValueOnce(
+        new WorkflowNotFoundError(scheduleId)
+      );
 
       await expect(
         setScheduledReportEnabled({
@@ -819,12 +921,24 @@ describe('scheduled_reports_service', () => {
           enabled: false,
         })
       ).rejects.toMatchObject({ output: { statusCode: 404 } });
+
+      workflowsManagement.updateWorkflow.mockRejectedValueOnce(makeWorkflowForbiddenError());
+      await expect(
+        setScheduledReportEnabled({
+          services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          scheduleId,
+          enabled: false,
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 403 } });
     });
   });
 
   describe('runScheduledReport', () => {
-    it('executes an enabled owned schedule manually', async () => {
-      const { services, managedWorkflows, workflowsManagement } = makeServices();
+    it('executes an enabled owned schedule via the request-scoped client', async () => {
+      const { services, managedWorkflows, requestManagedWorkflows, workflowsManagement } =
+        makeServices();
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
       managedWorkflows.getInstalledWorkflowState.mockResolvedValue(makeState(scheduleId));
       workflowsManagement.getWorkflow.mockResolvedValue({ id: scheduleId, enabled: true });
@@ -833,17 +947,18 @@ describe('scheduled_reports_service', () => {
       await expect(
         runScheduledReport({ services, request, serviceName: 'shop', scheduleId })
       ).resolves.toEqual({ executionId: 'exec-1' });
-      expect(managedWorkflows.execute).toHaveBeenCalledWith(
-        request,
+      expect(requestManagedWorkflows.execute).toHaveBeenCalledWith(
+        MANAGED_WORKFLOW_OWNER,
         DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
         { spaceId: 'default', workflowId: scheduleId, triggeredBy: 'manual' }
       );
     });
 
     it('rejects running when caller lacks connector execute privileges with 403', async () => {
-      const { services, managedWorkflows, workflowsManagement } = makeServices({
-        canExecuteActions: false,
-      });
+      const { services, managedWorkflows, requestManagedWorkflows, workflowsManagement } =
+        makeServices({
+          canExecuteActions: false,
+        });
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
       managedWorkflows.getInstalledWorkflowState.mockResolvedValue(makeState(scheduleId));
       workflowsManagement.getWorkflow.mockResolvedValue({ id: scheduleId, enabled: true });
@@ -851,11 +966,12 @@ describe('scheduled_reports_service', () => {
       await expect(
         runScheduledReport({ services, request: makeRequest(), serviceName: 'shop', scheduleId })
       ).rejects.toMatchObject({ output: { statusCode: 403 } });
-      expect(managedWorkflows.execute).not.toHaveBeenCalled();
+      expect(requestManagedWorkflows.execute).not.toHaveBeenCalled();
     });
 
     it('rejects running a disabled schedule with 400', async () => {
-      const { services, managedWorkflows, workflowsManagement } = makeServices();
+      const { services, managedWorkflows, requestManagedWorkflows, workflowsManagement } =
+        makeServices();
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
       managedWorkflows.getInstalledWorkflowState.mockResolvedValue(makeState(scheduleId));
       workflowsManagement.getWorkflow.mockResolvedValue({ id: scheduleId, enabled: false });
@@ -863,13 +979,13 @@ describe('scheduled_reports_service', () => {
       await expect(
         runScheduledReport({ services, request: makeRequest(), serviceName: 'shop', scheduleId })
       ).rejects.toMatchObject({ output: { statusCode: 400 } });
-      expect(managedWorkflows.execute).not.toHaveBeenCalled();
+      expect(requestManagedWorkflows.execute).not.toHaveBeenCalled();
     });
   });
 
   describe('deleteScheduledReport', () => {
-    it('uninstalls an owned schedule', async () => {
-      const { services, managedWorkflows } = makeServices();
+    it('uninstalls an owned schedule via the request-scoped client', async () => {
+      const { services, managedWorkflows, requestManagedWorkflows } = makeServices();
       const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
       managedWorkflows.getInstalledWorkflowState.mockResolvedValue(makeState(scheduleId));
 
@@ -881,7 +997,8 @@ describe('scheduled_reports_service', () => {
           scheduleId,
         })
       ).resolves.toEqual({ deleted: true });
-      expect(managedWorkflows.uninstall).toHaveBeenCalledWith(
+      expect(requestManagedWorkflows.uninstall).toHaveBeenCalledWith(
+        MANAGED_WORKFLOW_OWNER,
         DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
         { spaceId: 'default', workflowId: scheduleId }
       );

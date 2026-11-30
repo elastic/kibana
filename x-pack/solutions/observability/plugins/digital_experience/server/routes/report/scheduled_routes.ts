@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import moment from 'moment-timezone';
-import { lazySchema, z } from '@kbn/zod/v4';
+import { ScheduledTriggerSchema } from '@kbn/workflows';
+import { displayName, lazySchema, savedObjectId, z } from '@kbn/zod/v4';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { environmentParam, serviceNameParam } from '../../../common/param_schemas';
 import {
-  MAX_CONNECTOR_ID_LENGTH,
   MAX_RECIPIENT_LENGTH,
   MAX_REPORT_LOOKBACK_DAYS,
   MAX_REPORT_RECIPIENTS,
@@ -66,8 +65,13 @@ const MANAGE_SECURITY = {
   authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manage, APM_API_PRIVILEGE] },
 };
 
-// Matches Workflows' `ScheduledTriggerSchema` `tzid` enum (generated from `moment.tz.names()`).
-const VALID_TIME_ZONES = new Set(moment.tz.names());
+// Validates against Workflows' exact `ScheduledTriggerSchema` `tzid` enum so aliases like
+// `Europe/Kiev` fail here with a clear field error instead of failing during workflow validation.
+const isValidWorkflowTimeZone = (tzid: string): boolean =>
+  ScheduledTriggerSchema.safeParse({
+    type: 'scheduled',
+    with: { rrule: { freq: 'DAILY', interval: 1, tzid } },
+  }).success;
 
 // Workflow YAML validation parses any scalar containing `{{` or `{%`, including `name` and
 // `consts`; unbalanced delimiters would install an invalid workflow that never schedules.
@@ -104,11 +108,9 @@ const updateSchedulePathParams = () =>
 const scheduledReportBody = () =>
   z.object({
     reportType: z.enum(REPORT_TYPES),
-    name: z
-      .string()
+    name: displayName({ maxLength: MAX_SCHEDULED_REPORT_NAME_LENGTH })
       .trim()
-      .min(1)
-      .max(MAX_SCHEDULED_REPORT_NAME_LENGTH)
+      .refine((value) => value.length > 0, { message: 'Name must not be blank' })
       .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE }),
     environment: environmentParam()
       .refine((value) => value.trim().length > 0, { message: 'Environment must not be blank' })
@@ -127,7 +129,7 @@ const scheduledReportBody = () =>
           .trim()
           .min(1)
           .max(MAX_TIME_ZONE_LENGTH)
-          .refine((value) => VALID_TIME_ZONES.has(value), { message: 'Invalid time zone' }),
+          .refine(isValidWorkflowTimeZone, { message: 'Invalid time zone' }),
       })
       .superRefine((schedule, ctx) => {
         if (schedule.frequency === 'WEEKLY' && !schedule.weekday) {
@@ -145,11 +147,9 @@ const scheduledReportBody = () =>
           });
         }
       }),
-    connectorId: z
-      .string()
+    connectorId: savedObjectId()
       .trim()
-      .min(1)
-      .max(MAX_CONNECTOR_ID_LENGTH)
+      .refine((value) => value.length > 0, { message: 'Connector ID must not be blank' })
       .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE }),
     recipients: z
       .array(

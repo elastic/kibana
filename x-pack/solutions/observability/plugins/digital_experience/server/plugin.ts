@@ -12,7 +12,10 @@ import type {
   PluginInitializerContext,
   Plugin as PluginType,
 } from '@kbn/core/server';
-import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
+import type {
+  PluginSetupContract as ActionsPluginSetup,
+  PluginStartContract as ActionsPluginStart,
+} from '@kbn/actions-plugin/server';
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
 import type { EncryptedSavedObjectsPluginSetup } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
@@ -32,6 +35,7 @@ import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugi
 import { DigitalExperienceLocatorDefinition } from '../common/locator';
 import type { DigitalExperienceConfig } from './config';
 import { describeError } from './lib/helpers/errors';
+import { MANAGED_WORKFLOW_OWNER } from './lib/report/scheduled_reports_service';
 import { registerDigitalExperienceFeature } from './register_feature';
 import { getGlobalDigitalExperienceServerRouteRepository } from './routes/get_global_digital_experience_route_repository';
 import { savedViewSavedObjectType } from './saved_objects/saved_view';
@@ -39,8 +43,6 @@ import { SESSIONS_PLATFORMS } from './services/sessions/sessions_platforms';
 import { createSessionsSetUpBackoff } from './services/sessions/sessions_set_up_backoff';
 import { registerSessionsTask } from './services/sessions/sessions_task';
 import { getScorecardReportStepDefinition } from './step_types/get_scorecard_report_step';
-
-const MANAGED_WORKFLOW_OWNER = 'digitalExperience';
 
 interface DigitalExperienceSetupDeps {
   features: FeaturesPluginSetup;
@@ -53,6 +55,8 @@ interface DigitalExperienceSetupDeps {
   taskManager?: TaskManagerSetupContract;
   /** Optional: without it, or without an encryption key, the task's API key can't be stored. */
   encryptedSavedObjects?: EncryptedSavedObjectsPluginSetup;
+  /** Optional: validates scheduled report recipient email allowlists. */
+  actions?: ActionsPluginSetup;
   /** Optional: the scorecard step and managed reports are only registered where Workflows is. */
   workflowsExtensions?: WorkflowsExtensionsServerPluginSetup;
   /** Optional: manages schedule enablement and execution history. */
@@ -61,7 +65,7 @@ interface DigitalExperienceSetupDeps {
 
 interface DigitalExperienceStartDeps {
   taskManager?: TaskManagerStartContract;
-  /** Optional: checks manage sessions and email connector execution privileges. */
+  /** Optional: checks the manage sessions privilege in all spaces. */
   security?: SecurityPluginStart;
   actions?: ActionsPluginStart;
   licensing?: LicensingPluginStart;
@@ -125,13 +129,16 @@ export class Plugin implements PluginType<
         },
         getScheduledReportsServices: async () => {
           const [, pluginsStart] = await core.getStartServices();
-          const { actions, licensing, security, workflowsExtensions } = pluginsStart;
+          const { actions, licensing, workflowsExtensions } = pluginsStart;
+          const actionsConfigUtils = plugins.actions?.getActionsConfigurationUtilities();
           return {
             workflowsExtensions,
             workflowsManagement: plugins.workflowsManagement?.management,
             actions,
             licensing,
-            authz: security?.authz,
+            validateEmailAddresses: actionsConfigUtils
+              ? (addresses: string[]) => actionsConfigUtils.validateEmailAddresses(addresses)
+              : undefined,
             // Init per call because the managed client captures license availability at init time.
             getManagedWorkflowsClient: async () =>
               workflowsExtensions?.initManagedWorkflowsClient(MANAGED_WORKFLOW_OWNER),

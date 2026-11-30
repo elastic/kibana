@@ -88,8 +88,17 @@ describe('scheduledReportsRouteRepository', () => {
       }).success
     ).toBe(false);
 
-    // Rejects unknown zones, UTC offsets, and mismatched case that Workflows' `tzid` rejects.
-    for (const badZone of ['Not/A_Real_Zone', '+02:00', 'utc']) {
+    // Accepts canonical IANA zones supported by Workflows' `ScheduledTriggerSchema` (e.g. `Europe/Kyiv`).
+    expect(
+      schema.safeParse({
+        path: { serviceName: 'shop' },
+        body: { ...validBody, schedule: { ...validBody.schedule, timeZone: 'Europe/Kyiv' } },
+      }).success
+    ).toBe(true);
+
+    // Rejects unknown zones, UTC offsets, mismatched case, and legacy aliases (e.g. `Europe/Kiev`)
+    // that Workflows' `ScheduledTriggerSchema` rejects.
+    for (const badZone of ['Not/A_Real_Zone', '+02:00', 'utc', 'Europe/Kiev']) {
       expect(
         schema.safeParse({
           path: { serviceName: 'shop' },
@@ -101,13 +110,19 @@ describe('scheduledReportsRouteRepository', () => {
       ).toBe(false);
     }
 
-    // Rejects blank environment strings.
-    expect(
-      schema.safeParse({
-        path: { serviceName: 'shop' },
-        body: { ...validBody, environment: '   ' },
-      }).success
-    ).toBe(false);
+    // Rejects blank names, connector IDs, and environment strings.
+    for (const blankBody of [
+      { ...validBody, name: '   ' },
+      { ...validBody, connectorId: '   ' },
+      { ...validBody, environment: '   ' },
+    ]) {
+      expect(
+        schema.safeParse({
+          path: { serviceName: 'shop' },
+          body: blankBody,
+        }).success
+      ).toBe(false);
+    }
 
     // Rejects Liquid template delimiters that would fail Workflows YAML validation.
     for (const invalid of [
