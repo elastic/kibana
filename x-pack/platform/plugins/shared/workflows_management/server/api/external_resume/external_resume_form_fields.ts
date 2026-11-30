@@ -75,10 +75,10 @@ function buildFieldHtml(
           <span class="field-label">${label}${requiredMarker}</span>
           ${description}
           <textarea id="${escapeHtml(name)}" name="${escapeHtml(
-      name
-    )}" rows="4"${requiredAttr} placeholder="{&quot;key&quot;: &quot;value&quot;}">${escapeHtml(
-      rawToString(raw)
-    )}</textarea>
+            name
+          )}" rows="4"${requiredAttr} placeholder="{&quot;key&quot;: &quot;value&quot;}">${escapeHtml(
+            rawToString(raw)
+          )}</textarea>
         </label>`;
   }
 

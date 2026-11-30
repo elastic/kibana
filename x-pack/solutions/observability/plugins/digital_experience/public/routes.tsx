@@ -17,7 +17,8 @@ import {
 } from './utils/application_source';
 import { DigitalExperienceLayout } from './application/digital_experience_layout';
 import { useDigitalExperienceParams } from './hooks/use_digital_experience_params';
-import type { ApplicationTabId } from '../common/types/applications';
+import type { ApplicationTabId, ReportTemplateId } from '../common/types/applications';
+import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
 import { ApplicationPage } from './pages/application_details/application_page';
 import { FrustrationPage } from './pages/frustration/frustration_page';
 import { ApplicationsListPage } from './pages/applications_list/applications_list_page';
@@ -30,7 +31,7 @@ import {
   MAX_RELEASE_LENGTH,
 } from '../common/filter_lengths';
 
-function ApplicationRoute({ tab }: { tab: ApplicationTabId }) {
+function ApplicationRoute({ tab, report }: { tab: ApplicationTabId; report?: ReportTemplateId }) {
   const {
     path: { serviceName },
     query: { source, applicationType },
@@ -41,6 +42,7 @@ function ApplicationRoute({ tab }: { tab: ApplicationTabId }) {
       source={source}
       applicationType={applicationType}
       selectedTab={tab}
+      report={report}
     />
   );
 }
@@ -118,8 +120,18 @@ const digitalExperienceRoutes = {
           '/{serviceName}/network': {
             element: <ApplicationRoute tab="network" />,
           },
+          '/{serviceName}/reports/scorecard': {
+            element: <ApplicationRoute tab="reports" report="scorecard" />,
+          },
           '/{serviceName}/reports': {
             element: <ApplicationRoute tab="reports" />,
+          },
+          '/{serviceName}/crashes': {
+            element: <ApplicationRoute tab="crashes" />,
+            // The crash group whose flyout is open, so a reload or a shared link reopens it.
+            params: t.type({
+              query: t.partial({ crashGroup: boundedParamRt(MAX_CRASH_FINGERPRINT_LENGTH) }),
+            }),
           },
           '/{serviceName}': {
             element: <ApplicationRoute tab="overview" />,
