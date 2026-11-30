@@ -31,6 +31,7 @@ export const COMMON_HEADERS = {
 } as const;
 
 export const TICK_PATH = 'internal/nightshift/detection/_tick';
+export const JUDGE_CASE_REPLAY_PATH = 'internal/nightshift/detection/_judge_case_replay';
 export const RECONCILE_PATH = 'internal/nightshift/detection/_reconcile';
 const ENABLE_PATH = '/internal/nightshift/detection/service_account/_enable';
 

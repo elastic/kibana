@@ -254,4 +254,50 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
 
     return history;
   }
+
+  /** Reads the newest signals of the space, newest first. */
+  public async readNewest({
+    spaceId,
+    limit,
+    abortSignal,
+  }: {
+    spaceId: string;
+    limit: number;
+    abortSignal?: AbortSignal;
+  }): Promise<DetectionSignal[]> {
+    const response = await this.esClient.search(
+      {
+        index: ALERT_EVENTS_DATA_STREAM,
+        size: limit,
+        query: {
+          bool: {
+            filter: [
+              { term: { type: 'signal' } },
+              { term: { source: DETECTION_SIGNAL_SOURCE } },
+              { term: { space_id: spaceId } },
+            ],
+          },
+        },
+        sort: [{ scheduled_timestamp: 'desc' }],
+      },
+      { signal: abortSignal }
+    );
+
+    const signals: DetectionSignal[] = [];
+    let skipped = 0;
+    for (const hit of response.hits.hits) {
+      const parsed = storedDetectionSignalSchema.safeParse(hit._source);
+      if (parsed.success) {
+        signals.push(parsed.data);
+      } else {
+        skipped += 1;
+      }
+    }
+
+    if (skipped > 0) {
+      this.logger.warn(`Skipped ${skipped} newest signals in [${spaceId}] that do not parse`);
+    }
+
+    return signals;
+  }
 }

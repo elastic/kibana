@@ -1,0 +1,129 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import {
+  EuiAccordion,
+  EuiBadge,
+  EuiCodeBlock,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
+import { KbnInfoCallout } from '@kbn/ui-callout';
+import type {
+  JudgeCaseReplayEntry,
+  JudgeCaseReplayResponse,
+} from '../../../common/judge_case_replay';
+
+const STATUS_COLOR = {
+  found: 'success',
+  empty: 'default',
+  error: 'danger',
+  skipped: 'warning',
+} as const;
+
+const STATUSES = ['found', 'empty', 'error', 'skipped'] as const;
+
+function CaseEntryView({ entry, index }: { entry: JudgeCaseReplayEntry; index: number }) {
+  const heading = (
+    <EuiText size="s">
+      <strong>{entry.title}</strong> ·{' '}
+      {entry.age_minutes === undefined ? 'age unknown' : `${entry.age_minutes} min old`}
+    </EuiText>
+  );
+
+  if ('error' in entry) {
+    return (
+      <div data-test-subj="nightshiftDetectionInspectorCase">
+        {heading}
+        <EuiText size="xs" color="danger">
+          {entry.error}
+        </EuiText>
+      </div>
+    );
+  }
+
+  const { budget, omitted, skipped_evidence: skippedEvidence, signal } = entry.case;
+  const omittedTotal = Object.values(omitted).reduce((sum, count) => sum + count, 0);
+  const skippedTotal = Object.values(skippedEvidence).reduce((sum, count) => sum + count, 0);
+
+  return (
+    <div data-test-subj="nightshiftDetectionInspectorCase">
+      <EuiAccordion
+        id={`nightshiftDetectionInspectorCase-${index}`}
+        buttonContent={heading}
+        extraAction={
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
+            {STATUSES.map((status) => (
+              <EuiFlexItem grow={false} key={status}>
+                <EuiBadge color={STATUS_COLOR[status]}>
+                  {status} {entry.evidence_status[status]}
+                </EuiBadge>
+              </EuiFlexItem>
+            ))}
+            {signal.status === 'no_data' ? (
+              <EuiFlexItem grow={false}>
+                <EuiBadge color="hollow">no_data</EuiBadge>
+              </EuiFlexItem>
+            ) : null}
+            <EuiFlexItem grow={false}>
+              <EuiText
+                size="xs"
+                color="subdued"
+                data-test-subj="nightshiftDetectionInspectorCaseSize"
+              >
+                {entry.size_chars} chars · evidence {budget.evidence_chars}/
+                {budget.max_evidence_chars}
+                {budget.over_budget ? ' · over budget' : ''} · omitted {omittedTotal} · evidence
+                skipped {skippedTotal}
+              </EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        }
+        paddingSize="s"
+      >
+        <EuiCodeBlock language="json" fontSize="s" paddingSize="s" isCopyable>
+          {JSON.stringify(entry.case, null, 2)}
+        </EuiCodeBlock>
+      </EuiAccordion>
+    </div>
+  );
+}
+
+/** The replayed cases: per signal its title and age, its evidence counts and size, and the case as JSON. */
+export function CasesView({ result }: { result: JudgeCaseReplayResponse }) {
+  const { cases, reader } = result;
+
+  return (
+    <div data-test-subj="nightshiftDetectionInspectorCases">
+      <KbnInfoCallout
+        size="s"
+        title="Cases include the evidence rows the detection service account read, whatever your own index access."
+      />
+      <EuiSpacer size="s" />
+      <EuiText size="xs" color="subdued">
+        Evidence queries started {reader.started} of {reader.max_queries}, {reader.skipped} skipped
+        for the cap
+      </EuiText>
+      <EuiSpacer size="s" />
+      {cases.length === 0 ? (
+        <EuiText size="s" color="subdued">
+          <p>The space has no stored signals.</p>
+        </EuiText>
+      ) : (
+        cases.map((entry, index) => (
+          <React.Fragment key={`${entry.group_hash}:${entry.bucket_start}:${index}`}>
+            <CaseEntryView entry={entry} index={index} />
+            <EuiSpacer size="s" />
+          </React.Fragment>
+        ))
+      )}
+    </div>
+  );
+}
