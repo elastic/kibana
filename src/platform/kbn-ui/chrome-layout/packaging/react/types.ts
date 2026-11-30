@@ -122,6 +122,7 @@ export type LayoutProperty =
   | 'height'
   | 'width'
   | 'marginBottom'
+  | 'marginLeft'
   | 'marginRight'
   | 'marginTop';
 export type LayoutVarName = `${LayoutComponent}.${LayoutProperty}`;
