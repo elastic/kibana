@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { ReactNode } from 'react';
 import React, {
   memo,
   Suspense,
@@ -23,10 +22,14 @@ import {
   EuiCallOut,
   EuiFlyout,
   EuiFlyoutBody,
+  EuiFlyoutHeader,
+  EuiMarkdownFormat,
+  EuiTitle,
   EuiLoadingSpinner,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
 import type { ConnectorFormHiddenSection } from '@kbn/alerts-ui-shared';
@@ -42,7 +45,7 @@ import {
   DEPRECATED_LLM_CONNECTOR_CALLOUT_TITLE,
   DEPRECATED_LLM_CONNECTOR_INFO,
 } from '@kbn/response-ops-rule-form/src/translations';
-import { connectorTypePublishesKeys } from '@kbn/connector-specs';
+import { connectorTypePublishesKeys, getConnectorSetupGuide } from '@kbn/connector-specs';
 import { isConnectorTypeTestable } from '../../../lib/is_connector_type_testable';
 import { SectionLoading } from '../../../components/section_loading';
 import { CreateConnectorFilter } from './create_connector_filter';
@@ -71,14 +74,6 @@ import {
 } from '../../../lib/inbound_ingress';
 import { useRotateInboundIngress } from '../../../hooks/use_rotate_inbound_ingress';
 
-export interface CreateConnectorFlyoutSecondaryFlyout {
-  /** Label of the button, shown at the end of the "Connector settings" title row. */
-  buttonLabel: string;
-  /** Content of the flyout that the button opens next to the main flyout. */
-  content: ReactNode;
-  'data-test-subj'?: string;
-}
-
 export interface CreateConnectorFlyoutProps {
   actionTypeRegistry: ActionTypeRegistryContract;
   onClose: () => void;
@@ -100,11 +95,6 @@ export interface CreateConnectorFlyoutProps {
    * connector is still created with it.
    */
   hiddenSections?: ConnectorFormHiddenSection[];
-  /**
-   * Adds a button to the connector settings that opens a host-owned flyout next to the main one.
-   * Closing it keeps the main flyout and its form values; closing the main flyout closes it.
-   */
-  secondaryFlyout?: CreateConnectorFlyoutSecondaryFlyout;
 }
 
 const managedFlyoutMenuProps = {
@@ -125,7 +115,6 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   size,
   hideSuccessToast,
   hiddenSections,
-  secondaryFlyout,
 }) => {
   const services = useKibana().services;
   const connectorContext = useContext(ConnectorContext);
@@ -371,24 +360,33 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
     return undefined;
   }, [actionType, isClusterInboundEventsEnabled]);
 
-  const [isSecondaryFlyoutOpen, setIsSecondaryFlyoutOpen] = useState(false);
-  const openSecondaryFlyout = useCallback(() => setIsSecondaryFlyoutOpen(true), []);
-  const closeSecondaryFlyout = useCallback(() => setIsSecondaryFlyoutOpen(false), []);
+  // `initialConnector` gives the type before the action types load, so a host-preselected type
+  // starts as a managed flyout and is never remounted.
+  const setupGuideTypeId = actionType?.id ?? initialConnector?.actionTypeId;
+  const setupGuide = setupGuideTypeId ? getConnectorSetupGuide(setupGuideTypeId) : undefined;
+  const [isSetupGuideOpen, setIsSetupGuideOpen] = useState(false);
+  const openSetupGuide = useCallback(() => setIsSetupGuideOpen(true), []);
+  const closeSetupGuide = useCallback(() => setIsSetupGuideOpen(false), []);
   const flyoutHistoryKeyRef = useRef(Symbol('create-connector-flyout'));
+  const setupGuideTitleId = useGeneratedHtmlId({ prefix: 'createConnectorSetupGuideTitle' });
+
+  useEffect(() => {
+    setIsSetupGuideOpen(false);
+  }, [setupGuide]);
 
   const settingsTitleAction = useMemo(
     () =>
-      secondaryFlyout ? (
+      setupGuide ? (
         <EuiButtonEmpty
           size="xs"
           iconType="documentation"
-          onClick={openSecondaryFlyout}
-          data-test-subj="create-connector-flyout-secondary-flyout-button"
+          onClick={openSetupGuide}
+          data-test-subj="create-connector-flyout-setup-guide-button"
         >
-          {secondaryFlyout.buttonLabel}
+          {setupGuide.buttonLabel}
         </EuiButtonEmpty>
       ) : undefined,
-    [secondaryFlyout, openSecondaryFlyout]
+    [setupGuide, openSetupGuide]
   );
 
   const beforeCloseRef = useRef<() => void>(() => undefined);
@@ -439,13 +437,16 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   return (
     <>
       <EuiFlyout
+        // The setup guide opens as a managed child flyout, so the main flyout must then start a
+        // session. EUI closes a flyout that switches from standard to managed, so remount instead.
+        key={setupGuide ? 'managed' : 'standard'}
         onClose={onClose}
-        session={secondaryFlyout ? 'start' : undefined}
-        historyKey={secondaryFlyout ? flyoutHistoryKeyRef.current : undefined}
+        session={setupGuide ? 'start' : undefined}
+        historyKey={setupGuide ? flyoutHistoryKeyRef.current : undefined}
         // EUI registers a managed flyout under its title (`flyoutMenuProps.title`, else the
         // changing `aria-label`). A new title re-registers it, and it then loses its measured
-        // width, so the secondary flyout would open behind it instead of beside it.
-        flyoutMenuProps={secondaryFlyout ? managedFlyoutMenuProps : undefined}
+        // width, so the setup guide would open behind it instead of beside it.
+        flyoutMenuProps={setupGuide ? managedFlyoutMenuProps : undefined}
         data-test-subj="create-connector-flyout"
         aria-label={i18n.translate('xpack.triggersActionsUI.createConnectorFlyout', {
           defaultMessage: '{headerName} flyout',
@@ -678,16 +679,23 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
           isTestable={isTestable}
         />
       </EuiFlyout>
-      {secondaryFlyout && isSecondaryFlyoutOpen ? (
+      {setupGuide && isSetupGuideOpen ? (
         <EuiFlyout
           session="inherit"
           historyKey={flyoutHistoryKeyRef.current}
           size="s"
-          onClose={closeSecondaryFlyout}
-          aria-label={secondaryFlyout.buttonLabel}
-          data-test-subj={secondaryFlyout['data-test-subj'] ?? 'create-connector-secondary-flyout'}
+          onClose={closeSetupGuide}
+          aria-labelledby={setupGuideTitleId}
+          data-test-subj="create-connector-setup-guide-flyout"
         >
-          <EuiFlyoutBody>{secondaryFlyout.content}</EuiFlyoutBody>
+          <EuiFlyoutHeader hasBorder>
+            <EuiTitle size="m">
+              <h2 id={setupGuideTitleId}>{setupGuide.title}</h2>
+            </EuiTitle>
+          </EuiFlyoutHeader>
+          <EuiFlyoutBody>
+            <EuiMarkdownFormat textSize="s">{setupGuide.content}</EuiMarkdownFormat>
+          </EuiFlyoutBody>
         </EuiFlyout>
       ) : null}
     </>

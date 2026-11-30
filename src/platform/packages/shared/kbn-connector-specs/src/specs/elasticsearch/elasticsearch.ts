@@ -27,6 +27,23 @@ import {
   type SearchInput,
 } from './types';
 
+const CREATE_API_KEY_REQUEST = `POST /_security/api_key
+{
+  "name": "elasticsearch-connector-read-only",
+  "role_descriptors": {
+    "elasticsearch_read_only": {
+      "cluster": [],
+      "indices": [
+        {
+          "names": ["logs-*", "metrics-*", "traces-*"],
+          "privileges": ["read", "view_index_metadata"],
+          "allow_restricted_indices": false
+        }
+      ]
+    }
+  }
+}`;
+
 export const Elasticsearch: ConnectorSpec = {
   metadata: {
     id: '.elasticsearch',
@@ -206,6 +223,26 @@ export const Elasticsearch: ConnectorSpec = {
         return callEsApi(ctx, 'GET', '/');
       },
     },
+  },
+
+  setupGuide: {
+    buttonLabel: i18n.translate('connectorSpecs.elasticsearch.setupGuide.buttonLabel', {
+      defaultMessage: 'How to create an API key',
+    }),
+    title: i18n.translate('connectorSpecs.elasticsearch.setupGuide.title', {
+      defaultMessage: 'Create an Elasticsearch API key',
+    }),
+    content: [
+      i18n.translate('connectorSpecs.elasticsearch.setupGuide.intro', {
+        defaultMessage:
+          'Run this request in Kibana Dev Tools on the remote Elasticsearch cluster. It creates a read-only API key with `read` and `view_index_metadata` privileges on `logs-*`, `metrics-*`, and `traces-*`.',
+      }),
+      `\`\`\`json\n${CREATE_API_KEY_REQUEST}\n\`\`\``,
+      i18n.translate('connectorSpecs.elasticsearch.setupGuide.outro', {
+        defaultMessage:
+          'Copy the `encoded` value from the response into the **API Key** field. Change the index patterns in `names` if your data is in other indices.',
+      }),
+    ].join('\n\n'),
   },
 
   skill: [

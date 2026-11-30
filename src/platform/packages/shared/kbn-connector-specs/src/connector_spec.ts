@@ -440,6 +440,19 @@ export interface ConnectorSpec {
   // Skills registered as built-in Agent Builder skills. An agent is granted a skill at run time
   // when it has a connector of this type, so the content must work for any instance of the type.
   skillFiles?: ConnectorSkillSpec[];
+
+  // Optional guide the create connector flyout opens next to the form, e.g. how to get the
+  // credentials. UI only; it is not part of the connector spec API response.
+  setupGuide?: ConnectorSetupGuide;
+}
+
+export interface ConnectorSetupGuide {
+  /** Label of the button that opens the guide. */
+  buttonLabel: string;
+  /** Title of the guide. */
+  title: string;
+  /** Guide body (markdown). Fenced code blocks get a copy button. */
+  content: string;
 }
 
 export interface ConnectorSkillSpec {

@@ -1308,7 +1308,7 @@ describe('CreateConnectorFlyout', () => {
     });
   });
 
-  describe('secondary flyout', () => {
+  describe('setup guide', () => {
     const initialConnector = {
       actionTypeId: 'initial-connector',
       name: 'My test connector',
@@ -1318,76 +1318,84 @@ describe('CreateConnectorFlyout', () => {
       isMissingSecrets: false,
       isConnectorTypeDeprecated: false,
     };
-    const secondaryFlyout = {
-      buttonLabel: 'How to do it',
-      content: <div data-test-subj="secondary-content">Help</div>,
-    };
 
-    beforeEach(() => {
+    const renderFlyout = (actionTypeId: string, { preselect = true } = {}) => {
       const model = actionTypeRegistryMock.createMockActionTypeModel({
-        id: 'initial-connector',
+        id: actionTypeId,
         actionConnectorFields: lazy(() => import('../connector_mock')),
       });
       actionTypeRegistry.get.mockReturnValue(model);
       loadActionTypes.mockResolvedValue([
         {
-          id: model.id,
-          name: 'Test initial connector',
+          id: actionTypeId,
+          name: 'Test connector',
           enabledInConfig: true,
           enabledInLicense: true,
           minimumLicenseRequired: 'basic' as const,
           supportedFeatureIds: ['alerting'],
         },
       ]);
-    });
-
-    const renderFlyout = (
-      props: Partial<React.ComponentProps<typeof CreateConnectorFlyout>> = {}
-    ) =>
-      appMockRenderer.render(
+      return appMockRenderer.render(
         <CreateConnectorFlyout
           actionTypeRegistry={actionTypeRegistry}
           onClose={onClose}
-          initialConnector={initialConnector}
-          {...props}
+          initialConnector={preselect ? { ...initialConnector, actionTypeId } : undefined}
         />
       );
+    };
 
-    it('shows no button by default', async () => {
-      renderFlyout();
+    it('shows no button when the connector spec has no setup guide', async () => {
+      renderFlyout('initial-connector');
 
       await screen.findByTestId('test-connector-text-field');
       expect(
-        screen.queryByTestId('create-connector-flyout-secondary-flyout-button')
+        screen.queryByTestId('create-connector-flyout-setup-guide-button')
       ).not.toBeInTheDocument();
     });
 
-    it('opens the content next to the main flyout from the button in the settings title', async () => {
-      renderFlyout({ secondaryFlyout });
+    it('opens the setup guide of the connector spec next to the main flyout', async () => {
+      renderFlyout('.elasticsearch');
 
-      const button = await screen.findByTestId('create-connector-flyout-secondary-flyout-button');
-      expect(button).toHaveTextContent('How to do it');
-      expect(screen.queryByTestId('secondary-content')).not.toBeInTheDocument();
+      const button = await screen.findByTestId('create-connector-flyout-setup-guide-button');
+      expect(button).toHaveTextContent('How to create an API key');
+      expect(screen.queryByTestId('create-connector-setup-guide-flyout')).not.toBeInTheDocument();
 
       await userEvent.click(button);
 
-      expect(await screen.findByTestId('secondary-content')).toBeInTheDocument();
+      const guide = await screen.findByTestId('create-connector-setup-guide-flyout');
+      expect(guide).toHaveTextContent('Create an Elasticsearch API key');
+      expect(guide).toHaveTextContent('POST /_security/api_key');
       expect(screen.getByTestId('create-connector-flyout')).toBeInTheDocument();
     });
 
-    it('keeps the main flyout and its values when the secondary flyout is closed', async () => {
-      renderFlyout({ secondaryFlyout: { ...secondaryFlyout, 'data-test-subj': 'help-flyout' } });
+    it('keeps the main flyout and its values when the setup guide is closed', async () => {
+      renderFlyout('.elasticsearch');
       const field = await screen.findByTestId('test-connector-text-field');
       await userEvent.clear(field);
       await userEvent.paste('Typed value');
-      await userEvent.click(screen.getByTestId('create-connector-flyout-secondary-flyout-button'));
+      await userEvent.click(screen.getByTestId('create-connector-flyout-setup-guide-button'));
 
-      const help = await screen.findByTestId('help-flyout');
-      await userEvent.click(within(help).getByTestId('euiFlyoutCloseButton'));
+      const guide = await screen.findByTestId('create-connector-setup-guide-flyout');
+      await userEvent.click(within(guide).getByTestId('euiFlyoutCloseButton'));
 
-      await waitFor(() => expect(screen.queryByTestId('help-flyout')).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.queryByTestId('create-connector-setup-guide-flyout')).not.toBeInTheDocument()
+      );
       expect(onClose).not.toHaveBeenCalled();
       expect(screen.getByTestId('test-connector-text-field')).toHaveValue('Typed value');
+    });
+
+    it('keeps the flyout open and offers the setup guide when the type is picked from the list', async () => {
+      renderFlyout('.elasticsearch', { preselect: false });
+
+      await userEvent.click(await screen.findByTestId('.elasticsearch-card'));
+
+      await userEvent.click(
+        await screen.findByTestId('create-connector-flyout-setup-guide-button')
+      );
+      expect(await screen.findByTestId('create-connector-setup-guide-flyout')).toBeInTheDocument();
+      expect(screen.getByTestId('create-connector-flyout')).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import type React from 'react';
 import { useMemo, useState } from 'react';
 import { noop } from 'lodash';
 import type { ActionType } from '@kbn/actions-types';
@@ -15,20 +15,13 @@ import {
   useAgentConnectors,
   type ConnectorRef,
 } from '../../../data/sandbox_connectors/use_agent_connectors';
-import { ApiKeyHelp, API_KEY_HELP_BUTTON_LABEL } from './api_key_help';
 import { getInitialSandboxConnector } from './initial_sandbox_connector';
 
 const EXTERNAL_ELASTICSEARCH_TYPE_ID = '.elasticsearch';
 
-// The investigation agent only needs the connector's credentials, so its actions are hidden, and
-// the flyout points to how to create an API key for them.
+// The investigation agent only needs the connector's credentials, so its actions are hidden.
 const getElasticsearchFlyoutProps = (actionType: ActionType) =>
-  actionType.id === EXTERNAL_ELASTICSEARCH_TYPE_ID
-    ? {
-        hiddenSections: ['actions' as const],
-        secondaryFlyout: { buttonLabel: API_KEY_HELP_BUTTON_LABEL, content: <ApiKeyHelp /> },
-      }
-    : {};
+  actionType.id === EXTERNAL_ELASTICSEARCH_TYPE_ID ? { hiddenSections: ['actions' as const] } : {};
 
 export function useAddConnectorFlyout({
   onCreated,
