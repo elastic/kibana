@@ -30,9 +30,9 @@ const AVAILABILITY_STATEMENTS = {
   workflowsOnly: /\*\*Workflows\*\* only/i,
 };
 type Availability = keyof typeof AVAILABILITY_STATEMENTS;
-const NOT_YET_AVAILABLE_MARKER = '_(not yet available)_';
-const API_ONLY_MARKER = '_(API only)_';
-const UNAVAILABLE_MARKERS = [NOT_YET_AVAILABLE_MARKER, API_ONLY_MARKER] as const;
+const NOT_YET_AVAILABLE_MARKERS = ['_(not yet available)_', '_(API only)_'];
+const stripMarkers = (line: string): string =>
+  NOT_YET_AVAILABLE_MARKERS.reduce((text, marker) => text.split(marker).join(''), line);
 const WORKFLOW_USE_CLAIM =
   /\b(workflow[- ]only|workflow steps?|reserved for workflows|available to workflows|(?:from|in|for|by) (?:a |your )?workflows?|workflows? or agents?|workflows and agents|workflow authors?)\b/gi;
 const INTERNAL_VOCABULARY =
@@ -254,8 +254,8 @@ describe('connector spec quality contracts', () => {
           .readFileSync(docsPagePath, 'utf8')
           .split('\n')
           .map((line) => ({
-            name: toHeadingKey(UNAVAILABLE_MARKERS.reduce((l, m) => l.split(m).join(''), line)),
-            marked: UNAVAILABLE_MARKERS.some((m) => line.includes(m)),
+            name: toHeadingKey(stripMarkers(line)),
+            marked: NOT_YET_AVAILABLE_MARKERS.some((marker) => line.includes(marker)),
           }));
         const unmarked = Object.entries(spec.actions)
           .filter(([, action]) => !action.isTool)
@@ -285,11 +285,8 @@ describe('connector spec quality contracts', () => {
           .readFileSync(docsPagePath, 'utf8')
           .split('\n')
           .map((line) => line.trim())
-          .filter((line) => UNAVAILABLE_MARKERS.some((m) => line.endsWith(m)))
-          .map((line) => {
-            const marker = UNAVAILABLE_MARKERS.find((m) => line.endsWith(m))!;
-            return line.slice(0, -marker.length).trim();
-          })
+          .filter((line) => NOT_YET_AVAILABLE_MARKERS.some((marker) => line.endsWith(marker)))
+          .map((line) => stripMarkers(line).trim())
           .filter((heading) => !unavailableActionKeys.has(toHeadingKey(heading)));
 
         expect(wronglyMarked).toEqual([]);

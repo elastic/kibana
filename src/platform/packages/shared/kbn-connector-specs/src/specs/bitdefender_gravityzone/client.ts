@@ -13,7 +13,6 @@
  * Every GravityZone call is a JSON-RPC 2.0 POST to a service-specific path.
  * The JSON-RPC envelope wraps the method, an auto-incrementing id and the
  * caller-supplied params. HTTP 200 may carry a JSON-RPC error in the body.
- * Retries on 429 and 5xx are delegated to the Kibana Actions framework.
  */
 
 import type { ActionContext } from '../../connector_spec';
@@ -106,7 +105,6 @@ function buildJsonRpcBody(method: string, params: Record<string, unknown>): Json
 
 /**
  * Sends a single JSON-RPC 2.0 request to GravityZone and returns the parsed result.
- * Retries on 429 and 5xx are delegated to the Kibana Actions framework.
  *
  * @param ctx Action context with the authenticated Axios client
  * @param servicePath Service path (e.g. /v1.0/jsonrpc/network)
@@ -151,16 +149,12 @@ export async function jsonRpcCall<T = unknown>(
   // HTTP-level errors (non-200)
   if (status === 429) {
     const retryAfter = headers?.['retry-after'] as string | undefined;
-    const err: Error & { statusCode?: number; retryAfterMs?: number } = new Error(
+    const err: Error & { statusCode?: number } = new Error(
       `GravityZone API rate limit exceeded (HTTP 429)${
         retryAfter ? `: retry after ${retryAfter}s` : ''
       }`
     );
     err.statusCode = 429;
-    if (retryAfter) {
-      const ms = parseInt(retryAfter, 10) * 1000;
-      if (!isNaN(ms)) err.retryAfterMs = ms;
-    }
     throw err;
   }
   if (status === 401) {

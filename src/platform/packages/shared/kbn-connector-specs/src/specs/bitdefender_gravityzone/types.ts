@@ -33,12 +33,24 @@ export const SearchEndpointsInputSchema = lazySchema(() =>
     page: pageParam(),
     perPage: perPageParam(),
     filters: z
-      .record(z.string().max(200), z.unknown())
+      .object({
+        type: z.number().int().optional().describe('Filter by item type.'),
+        depth: z.number().int().optional().describe('Tree depth to include.'),
+        security: z
+          .object({
+            management: z.number().int().optional().describe('Security management type filter.'),
+          })
+          .optional(),
+        details: z
+          .object({
+            ssid: z.string().optional().describe('Filter by SSID.'),
+            macs: z.array(z.string()).optional().describe('Filter by MAC addresses.'),
+            name: z.string().optional().describe('Filter by item name.'),
+          })
+          .optional(),
+      })
       .optional()
-      .describe(
-        'Filter object: managedWithBest, managedExchangeServers, managedRelays, ' +
-          'allItemsRecursively (booleans), or a name prefix (min 3 chars, optional leading * wildcard).'
-      ),
+      .describe('Filter network inventory items by type, depth, security management, or details.'),
     options: z
       .record(z.string().max(200), z.unknown())
       .optional()
@@ -113,10 +125,6 @@ export const ScanEndpointInputSchema = lazySchema(() =>
       .record(z.string().max(200), z.unknown())
       .optional()
       .describe('Custom scan settings (depth, paths). Only used when type=4.'),
-    returnAllTaskIds: z
-      .boolean()
-      .optional()
-      .describe('If true, returns an array of all created task IDs.'),
   })
 );
 export type ScanEndpointInput = z.infer<typeof ScanEndpointInputSchema>;
@@ -132,10 +140,13 @@ export const GetTaskInputSchema = lazySchema(() =>
       .boolean()
       .optional()
       .describe('If true, include per-endpoint subtask details.'),
-    status: z
-      .union([z.literal(1), z.literal(2), z.literal(3)])
+    subtaskStatus: z
+      .number()
+      .int()
+      .min(0)
+      .max(6)
       .optional()
-      .describe('Filter subtasks by status: 1=Pending, 2=In progress, 3=Finished.'),
+      .describe('Filter subtasks by status (0–6). Sent as subtaskFilters.status in the API.'),
   })
 );
 export type GetTaskInput = z.infer<typeof GetTaskInputSchema>;

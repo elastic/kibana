@@ -18,7 +18,7 @@
  * empty password. All calls are JSON-RPC 2.0 POSTs to service-specific
  * paths under the configurable access URL.
  *
- * https://www.bitdefender.com/business/support/en/77212-125277-public-api.html
+ * https://www.bitdefender.com/business/support/en/77209-125277-public-api.html
  */
 
 import { i18n } from '@kbn/i18n';
@@ -80,7 +80,7 @@ export const BitdefenderGravityzone: ConnectorSpec = {
     id: '.bitdefender_gravityzone',
     displayName: 'Bitdefender GravityZone',
     description: i18n.translate(
-      'core.kibanaConnectorSpecs.bitdefenderGravityzone.metadata.description',
+      'connectorSpecs.bitdefenderGravityzone.metadata.description',
       {
         defaultMessage:
           'Search and isolate endpoints, scan for malware, manage quarantine and blocklist entries via GravityZone.',
@@ -96,17 +96,17 @@ export const BitdefenderGravityzone: ConnectorSpec = {
         type: 'api_key_header',
         defaults: { headerField: 'Authorization' },
         overrides: {
-          label: i18n.translate('core.kibanaConnectorSpecs.bitdefenderGravityzone.auth.label', {
+          label: i18n.translate('connectorSpecs.bitdefenderGravityzone.auth.label', {
             defaultMessage: 'API key',
           }),
           meta: {
             Authorization: {
               label: i18n.translate(
-                'core.kibanaConnectorSpecs.bitdefenderGravityzone.auth.apiKeyLabel',
+                'connectorSpecs.bitdefenderGravityzone.auth.apiKeyLabel',
                 { defaultMessage: 'API key' }
               ),
               helpText: i18n.translate(
-                'core.kibanaConnectorSpecs.bitdefenderGravityzone.auth.apiKeyHelpText',
+                'connectorSpecs.bitdefenderGravityzone.auth.apiKeyHelpText',
                 {
                   defaultMessage:
                     'GravityZone API key from Control Center: My Account > API keys. ' +
@@ -128,19 +128,24 @@ export const BitdefenderGravityzone: ConnectorSpec = {
         .refine(
           (v) => {
             try {
-              const { protocol, hostname } = new URL(v);
-              // Refuse non-HTTPS; allow HTTP only for loopback (local emulators)
-              if (protocol !== 'https:') {
-                const isLoopback =
-                  hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
-                return protocol === 'http:' && isLoopback;
-              }
-              return true;
+              const { protocol } = new URL(v);
+              return protocol === 'https:';
             } catch {
               return false;
             }
           },
           { message: 'The GravityZone API URL must use HTTPS' }
+        )
+        .refine(
+          (v) => {
+            try {
+              const { hostname } = new URL(v);
+              return hostname.endsWith('.gravityzone.bitdefender.com');
+            } catch {
+              return false;
+            }
+          },
+          { message: 'The GravityZone API URL must use a gravityzone.bitdefender.com host' }
         )
         .refine(
           (v) => {
@@ -155,15 +160,15 @@ export const BitdefenderGravityzone: ConnectorSpec = {
         )
         .meta({
           label: i18n.translate(
-            'core.kibanaConnectorSpecs.bitdefenderGravityzone.config.accessUrlLabel',
+            'connectorSpecs.bitdefenderGravityzone.config.accessUrlLabel',
             { defaultMessage: 'GravityZone API access URL' }
           ),
           helpText: i18n.translate(
-            'core.kibanaConnectorSpecs.bitdefenderGravityzone.config.accessUrlHelpText',
+            'connectorSpecs.bitdefenderGravityzone.config.accessUrlHelpText',
             {
               defaultMessage:
                 'Full base URL of the GravityZone Cloud API (up to and including /api). ' +
-                'The URL must use HTTPS. It varies by account region.',
+                'The URL must use HTTPS and a gravityzone.bitdefender.com host.',
             }
           ),
           placeholder: 'https://cloudap.gravityzone.bitdefender.com/api',
@@ -175,7 +180,7 @@ export const BitdefenderGravityzone: ConnectorSpec = {
   test: {
     enabled: true,
     description: i18n.translate(
-      'core.kibanaConnectorSpecs.bitdefenderGravityzone.test.description',
+      'connectorSpecs.bitdefenderGravityzone.test.description',
       {
         defaultMessage:
           'Calls getNetworkInventoryItems with a single-item page to verify the API key and Network API area permission.',
@@ -199,7 +204,7 @@ export const BitdefenderGravityzone: ConnectorSpec = {
     'Use this connector to investigate and respond to endpoint threats detected by Bitdefender GravityZone.',
     '',
     '### Endpoint investigation',
-    '1. Call `searchEndpoints` to find endpoints by name, IP or hostname. Use `filters.search` for name/IP filtering, or `filters.details.ip` for exact IP matching. Check the `type` field of each result to distinguish endpoint IDs from group IDs before calling `scanEndpoint`.',
+    '1. Call `searchEndpoints` to find endpoints by name or type. Use `filters.details.name` to filter by name, `filters.type` to filter by item type, or `filters.depth` to control tree depth. Check the `type` field of each result to distinguish endpoint IDs from group IDs before calling `scanEndpoint`.',
     '2. Call `getEndpoint` with an endpoint ID to get full details: OS, agent status, policy, isolation state.',
     '',
     '### Endpoint containment',
@@ -239,7 +244,7 @@ export const BitdefenderGravityzone: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Search the GravityZone network inventory. Use the filters.search field to filter by name or IP, or filters.details.ip to filter by IP address. Returns endpoint and group IDs, names, IPs, and isolation status. Verify the type field before scanning: scanEndpoint accepts both endpoint IDs and group IDs.',
+        'Search the GravityZone network inventory. Use filters.details.name to filter by name, filters.type to filter by item type, or filters.depth to control tree depth. Returns endpoint and group IDs, names, IPs, and isolation status. Verify the type field before scanning: scanEndpoint accepts both endpoint IDs and group IDs.',
       input: SearchEndpointsInputSchema,
       handler: async (ctx, input: SearchEndpointsInput) => {
         const params: Record<string, unknown> = {};
@@ -272,8 +277,10 @@ export const BitdefenderGravityzone: ConnectorSpec = {
       input: GetTaskInputSchema,
       handler: async (ctx, input: GetTaskInput) => {
         const params: Record<string, unknown> = { taskId: input.taskId };
-        if (input.returnSubtasks != null) params.returnSubtasks = input.returnSubtasks;
-        if (input.status != null) params.status = input.status;
+        const options: Record<string, unknown> = {};
+        if (input.returnSubtasks != null) options.returnSubtasks = input.returnSubtasks;
+        if (input.subtaskStatus != null) options.subtaskFilters = { status: input.subtaskStatus };
+        if (Object.keys(options).length > 0) params.options = options;
         return jsonRpcRead(ctx, NETWORK_V11, 'getTaskStatus', params);
       },
     },
@@ -318,10 +325,10 @@ export const BitdefenderGravityzone: ConnectorSpec = {
         const params: Record<string, unknown> = {
           targetIds: input.targetIds,
           type: input.type,
+          returnAllTaskIds: true,
         };
         if (input.name != null) params.name = input.name;
         if (input.customScanSettings != null) params.customScanSettings = input.customScanSettings;
-        if (input.returnAllTaskIds != null) params.returnAllTaskIds = input.returnAllTaskIds;
         return jsonRpcWrite(ctx, NETWORK_V10, 'createScanTask', params);
       },
     },
