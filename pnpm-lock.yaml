@@ -4824,8 +4824,8 @@ importers:
         specifier: 1.4.3
         version: 1.4.3
       nodemailer:
-        specifier: 10.3.1
-        version: 10.3.1
+        specifier: 10.6.1
+        version: 10.6.1
       normalize-path:
         specifier: 3.0.0
         version: 3.0.0
@@ -5046,8 +5046,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
       tabbable:
-        specifier: 5.3.3
-        version: 5.3.3
+        specifier: 6.5.2
+        version: 6.5.2
       tar:
         specifier: 7.5.23
         version: 7.5.23
@@ -21398,8 +21398,8 @@ packages:
     resolution: {integrity: sha512-X75ZN8DCLftGM5iKwoYLA3rjnrAEs97MkzvSd4q2746Tgpg8b8XWiBGiBG4ZpgcAqBgtgPHTiAc8ZMCvZuikDw==}
     engines: {node: '>=10'}
 
-  nodemailer@10.3.1:
-    resolution: {integrity: sha512-uF0AFsJC07Y1vdW7p580DKAnh7rAO+4UPSSB3mDCPNDufoiaOebV6JmrzpxB14OjEEEiBsNdYoM2Y+fN8M7BBA==}
+  nodemailer@10.6.1:
+    resolution: {integrity: sha512-d7kfFfS/tR4Aca+SBvRaQ+MXKNv7d2JiRe5TxaRcFT/kYMh4GGPnW9aKksTIEvyEbA7d/7HYWE4YPDEHxzJj/g==}
     engines: {node: '>=20.0.0'}
 
   nopt@4.0.3:
@@ -24014,6 +24014,9 @@ packages:
 
   tabbable@5.3.3:
     resolution: {integrity: sha512-QD9qKY3StfbZqWOPLp0++pOrAVb/HbUi5xCc8cUo4XjP19808oaMiDzn0leBY5mCespIBM0CIZePzZjgzR83kA==}
+
+  tabbable@6.5.2:
+    resolution: {integrity: sha512-XgdnB1nGU6KU4VgMnZPaZCx7M1hBrLyEiZYau2G2gq9UT0d7d4FUBlNX7vvPlm/B1vk1PjrzJBx9Lbv4fsqS9g==}
 
   table@6.9.0:
     resolution: {integrity: sha512-9kY+CygyYM6j02t5YFHbNz2FN5QmYGv9zAjVp4lCDjlCw7amdckXlEt/bjMhUIfj4ThGRE4gCUH5+yGnNuPo5A==}
@@ -38820,7 +38823,7 @@ snapshots:
       util: 0.12.5
       vm-browserify: 1.1.2
 
-  nodemailer@10.3.1: {}
+  nodemailer@10.6.1: {}
 
   nopt@4.0.3:
     dependencies:
@@ -41872,6 +41875,8 @@ snapshots:
   systeminformation@5.33.16: {}
 
   tabbable@5.3.3: {}
+
+  tabbable@6.5.2: {}
 
   table@6.9.0:
     dependencies:
