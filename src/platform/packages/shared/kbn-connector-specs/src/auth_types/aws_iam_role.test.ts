@@ -87,6 +87,13 @@ describe('AwsIamRoleAuth', () => {
       headers: new AxiosHeaders({ 'Content-Type': 'application/x-amz-json-1.0' }),
     }) as unknown as InternalAxiosRequestConfig;
 
+  const waitForStsCall = async () => {
+    for (let attempt = 0; attempt < 50 && mockStsPost.mock.calls.length === 0; attempt++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(mockStsPost).toHaveBeenCalledTimes(1);
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockStsPost.mockResolvedValue(stsSuccess());
@@ -234,20 +241,27 @@ describe('AwsIamRoleAuth', () => {
       expect(stsConfig.timeout).toBe(30_000);
     });
 
-    it("lets a caller stop waiting on its own signal without cancelling the others' wait", async () => {
+    it("lets callers stop waiting on their own signal without cancelling the others' wait", async () => {
       let finishSts: (value: ReturnType<typeof stsSuccess>) => void = () => {};
       mockStsPost.mockReturnValueOnce(new Promise((resolve) => (finishSts = resolve)));
       const interceptor = await getInterceptor(makeSecret());
-      const controller = new AbortController();
-      const cancelled = interceptor({ ...makeRequest(), signal: controller.signal });
-      const other = interceptor(makeRequest());
-      const cancelledOutcome = cancelled.catch((error: unknown) => error);
+      const starter = new AbortController();
+      const joiner = new AbortController();
+      const startingCall = interceptor({ ...makeRequest(), signal: starter.signal });
+      const joiningCall = interceptor({ ...makeRequest(), signal: joiner.signal });
+      const patientCall = interceptor(makeRequest());
+      const startingOutcome = startingCall.catch((error: unknown) => error);
+      const joiningOutcome = joiningCall.catch((error: unknown) => error);
 
-      controller.abort(new Error('client disconnected'));
+      // Abort only once AssumeRole is in flight, so each caller is waiting on the shared call.
+      await waitForStsCall();
+      starter.abort(new Error('starter disconnected'));
+      joiner.abort(new Error('joiner disconnected'));
 
-      await expect(cancelledOutcome).resolves.toEqual(new Error('client disconnected'));
+      await expect(startingOutcome).resolves.toEqual(new Error('starter disconnected'));
+      await expect(joiningOutcome).resolves.toEqual(new Error('joiner disconnected'));
       finishSts(stsSuccess());
-      const signed = await other;
+      const signed = await patientCall;
       expect(signed.headers.get('X-Amz-Security-Token')).toBe('temporary-session-token');
       expect(mockStsPost).toHaveBeenCalledTimes(1);
     });
