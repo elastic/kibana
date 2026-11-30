@@ -28,7 +28,9 @@ describe('useEpisodeSearchFields', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    queryClient = createTestQueryClient();
+    queryClient = createTestQueryClient({
+      logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+    });
   });
 
   afterEach(() => {
@@ -111,14 +113,18 @@ describe('useEpisodeSearchFields', () => {
     expect(result.current.dataFieldNames).toEqual([]);
   });
 
-  it('silently returns empty list on 403 and logs a warning on other errors', async () => {
+  it('silently caches empty list on 403 and rethrows other errors so subsequent mounts retry', async () => {
     const warnSpy = jest.spyOn(window.console, 'warn').mockImplementation(() => {});
     const http = httpServiceMock.createStartContract();
     http.get.mockRejectedValue(
       Object.assign(new Error('Forbidden'), { response: { status: 403 } })
     );
 
-    const fetchSearchFields = jest.fn().mockRejectedValue(new Error('Server error'));
+    const recoveredFields = [makeField('host.ip', 'ip', true)];
+    const fetchSearchFields = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Server error'))
+      .mockResolvedValueOnce(recoveredFields);
     const dataSource = createTestEpisodeSource({ fetchSearchFields });
 
     const baseWrapper = createQueryClientWrapper(queryClient);
@@ -128,7 +134,7 @@ describe('useEpisodeSearchFields', () => {
       </EpisodeDataSourceProvider>
     );
 
-    const { result } = renderHook(() => useEpisodeSearchFields({ http }), { wrapper });
+    const { result, unmount } = renderHook(() => useEpisodeSearchFields({ http }), { wrapper });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -139,6 +145,14 @@ describe('useEpisodeSearchFields', () => {
       'Failed to load additional alert search fields.',
       expect.any(Error)
     );
+
+    unmount();
+
+    const { result: remounted } = renderHook(() => useEpisodeSearchFields({ http }), { wrapper });
+
+    await waitFor(() => expect(remounted.current.additionalSourceFields).toEqual(recoveredFields));
+    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(fetchSearchFields).toHaveBeenCalledTimes(2);
     warnSpy.mockRestore();
   });
 });

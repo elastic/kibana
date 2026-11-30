@@ -28,10 +28,11 @@ const handleFieldLoadError = (message: string, error: unknown): [] => {
     throw error;
   }
   const status = (error as IHttpFetchError | undefined)?.response?.status;
-  if (status !== 403) {
-    window.console.warn(message, error);
+  if (status === 403) {
+    return [];
   }
-  return [];
+  window.console.warn(message, error);
+  throw error;
 };
 
 export interface UseEpisodeSearchFieldsOptions {

@@ -29,7 +29,6 @@ import {
   TIMESTAMP,
 } from '@kbn/rule-data-utils';
 import { flattenObject } from '@kbn/object-utils';
-import { getValueByFieldPath } from '@kbn/alerting-v2-utils';
 import { ALERT_EPISODE_STATUS, type AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
 import type { AlertEpisode } from '../../queries/episodes_query';
 
@@ -41,15 +40,31 @@ export const stripKeywordSuffix = (field: string): string =>
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-export const getSourceFieldValue = (source: Record<string, unknown>, field: string): unknown => {
-  const direct = getValueByFieldPath(source, field);
-  if (direct !== undefined) {
-    return direct;
+const resolveFieldPath = (target: unknown, field: string): unknown => {
+  if (Array.isArray(target)) {
+    const values: unknown[] = [];
+    for (const item of target) {
+      const resolved = resolveFieldPath(item, field);
+      if (Array.isArray(resolved)) {
+        values.push(...resolved);
+      } else if (resolved !== undefined) {
+        values.push(resolved);
+      }
+    }
+    return values.length > 0 ? values : undefined;
   }
 
-  for (const [key, value] of Object.entries(source)) {
-    if (field.startsWith(`${key}.`) && isPlainRecord(value)) {
-      const nested = getSourceFieldValue(value, field.slice(key.length + 1));
+  if (!isPlainRecord(target)) {
+    return undefined;
+  }
+
+  if (Object.hasOwn(target, field) && target[field] !== undefined) {
+    return target[field];
+  }
+
+  for (const [key, value] of Object.entries(target)) {
+    if (field.startsWith(`${key}.`)) {
+      const nested = resolveFieldPath(value, field.slice(key.length + 1));
       if (nested !== undefined) {
         return nested;
       }
@@ -58,6 +73,9 @@ export const getSourceFieldValue = (source: Record<string, unknown>, field: stri
 
   return undefined;
 };
+
+export const getSourceFieldValue = (source: Record<string, unknown>, field: string): unknown =>
+  resolveFieldPath(source, field);
 
 const extractExtraSourceFields = (
   source: Record<string, unknown>,

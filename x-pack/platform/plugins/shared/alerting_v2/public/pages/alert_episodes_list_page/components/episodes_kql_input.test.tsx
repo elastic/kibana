@@ -64,6 +64,7 @@ const mockHttp = {
 const renderWithQueryClient = (ui: React.ReactElement) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
+    logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
   });
   const result = render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
   return {
