@@ -191,7 +191,14 @@ export const InstalledIntegrationsTable: React.FunctionComponent<{
                 (onboardingInstanceCounts.get(item.name) ?? 0) > 0;
 
               return (
-                <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                // The cell content is a flex container: without a min width the group can't shrink
+                // below the full name and the badge, which then overflow into the next column.
+                <EuiFlexGroup
+                  gutterSize="s"
+                  alignItems="center"
+                  responsive={false}
+                  css={{ minWidth: 0, maxWidth: '100%' }}
+                >
                   <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
                     <EuiToolTip
                       content={integrationTitle}
@@ -256,20 +263,21 @@ export const InstalledIntegrationsTable: React.FunctionComponent<{
                                 }
                               )
                             : isDeprecated
-                            ? i18n.translate(
-                                'xpack.fleet.installedIntegrations.deprecatedTooltip',
-                                {
-                                  defaultMessage: 'This integration is deprecated',
-                                }
-                              )
-                            : hasDeprecatedPolicyTemplates
-                            ? i18n.translate(
-                                'xpack.fleet.installedIntegrations.deprecatedPolicyTemplatesTooltip',
-                                {
-                                  defaultMessage: 'This integration contains deprecated features',
-                                }
-                              )
-                            : undefined
+                              ? i18n.translate(
+                                  'xpack.fleet.installedIntegrations.deprecatedTooltip',
+                                  {
+                                    defaultMessage: 'This integration is deprecated',
+                                  }
+                                )
+                              : hasDeprecatedPolicyTemplates
+                                ? i18n.translate(
+                                    'xpack.fleet.installedIntegrations.deprecatedPolicyTemplatesTooltip',
+                                    {
+                                      defaultMessage:
+                                        'This integration contains deprecated features',
+                                    }
+                                  )
+                                : undefined
                         }
                       />
                     </EuiFlexItem>
@@ -530,27 +538,27 @@ export const InstalledIntegrationsTable: React.FunctionComponent<{
                                 }
                               )
                             : !licenseService.isEnterprise()
-                            ? i18n.translate(
-                                'xpack.fleet.epmInstalledIntegrations.rollbackIntegrationsNoEnterpriseLabel',
-                                {
-                                  defaultMessage:
-                                    'Rollback integrations requires an enterprise license.',
-                                }
-                              )
-                            : isRollbackTTLExpired(item)
-                            ? i18n.translate(
-                                'xpack.fleet.epmInstalledIntegrations.rollbackIntegrationsTTLExpiredLabel',
-                                {
-                                  defaultMessage:
-                                    'Rollback is no longer allowed for this integration.',
-                                }
-                              )
-                            : i18n.translate(
-                                'xpack.fleet.epmInstalledIntegrations.rollbackIntegrationLabel',
-                                {
-                                  defaultMessage: 'Rollback integration',
-                                }
-                              ),
+                              ? i18n.translate(
+                                  'xpack.fleet.epmInstalledIntegrations.rollbackIntegrationsNoEnterpriseLabel',
+                                  {
+                                    defaultMessage:
+                                      'Rollback integrations requires an enterprise license.',
+                                  }
+                                )
+                              : isRollbackTTLExpired(item)
+                                ? i18n.translate(
+                                    'xpack.fleet.epmInstalledIntegrations.rollbackIntegrationsTTLExpiredLabel',
+                                    {
+                                      defaultMessage:
+                                        'Rollback is no longer allowed for this integration.',
+                                    }
+                                  )
+                                : i18n.translate(
+                                    'xpack.fleet.epmInstalledIntegrations.rollbackIntegrationLabel',
+                                    {
+                                      defaultMessage: 'Rollback integration',
+                                    }
+                                  ),
                       },
                       !authz.integrations.installPackages,
                       i18n.translate(

@@ -5,6 +5,8 @@
   },
   "include": ["common/**/*", "public/**/*", "server/**/*", "test/scout/**/*"],
   "kbn_references": [
+    "@kbn/vega-utils",
+    "@kbn/vega-constants",
     "@kbn/data-source",
     "@kbn/agent-builder-elastic-ai-index-ki-types",
     "@kbn/core",
@@ -15,7 +17,6 @@
     "@kbn/agent-builder-visualizations-server",
     "@kbn/agent-builder-visualizations-common",
     "@kbn/custom-content-common",
-    "@kbn/custom-content-server",
     "@kbn/esql-types",
     "@kbn/agent-builder-server",
     "@kbn/as-code-dashboard-schema",

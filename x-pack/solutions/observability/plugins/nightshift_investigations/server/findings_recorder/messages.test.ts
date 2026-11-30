@@ -118,7 +118,7 @@ describe('buildRecorderMessages', () => {
     const messages = buildRecorderMessages({ steps: dotted, turns: [], final: false });
 
     const calls = messages.flatMap((message) =>
-      message.role === MessageRole.Assistant ? message.toolCalls ?? [] : []
+      message.role === MessageRole.Assistant ? (message.toolCalls ?? []) : []
     );
     expect(calls.map((call) => call.function.name)).toContain('attachments_read');
     expect(
@@ -245,7 +245,11 @@ describe('toolNamesToDefine', () => {
 
     expect(early).toEqual(late);
     expect(early).toEqual(
-      expect.arrayContaining(['nightshift_sandbox_bash', 'nightshift_time_converter_tool'])
+      expect.arrayContaining([
+        'nightshift_sandbox_bash',
+        'nightshift_time_converter_tool',
+        'platform_nightshift_slack_read',
+      ])
     );
     expect(early).not.toContain(STRUCTURED_OUTPUT_TOOL);
     expect([...early].sort()).toEqual(early);
