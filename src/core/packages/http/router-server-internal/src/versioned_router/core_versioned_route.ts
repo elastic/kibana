@@ -99,6 +99,7 @@ export class CoreVersionedRoute implements VersionedRoute {
   private enableQueryVersion: boolean;
   private defaultSecurityConfig: RouteSecurity | undefined;
   private defaultHandlerResolutionStrategy: HandlerResolutionStrategy;
+  private readonly removedQueryVersions = new WeakMap<RequestLike, ApiVersion>();
   private constructor(
     private readonly router: Router,
     private readonly log: Logger,
@@ -151,7 +152,8 @@ export class CoreVersionedRoute implements VersionedRoute {
 
   private getVersion(req: RequestLike): ApiVersion | undefined {
     let version;
-    const maybeVersion = readVersion(req, this.enableQueryVersion);
+    const maybeVersion =
+      readVersion(req, this.enableQueryVersion) ?? this.removedQueryVersions.get(req);
     if (!maybeVersion) {
       if (this.useDefaultStrategyForPath) {
         version = this.getDefaultVersion();
@@ -187,6 +189,8 @@ export class CoreVersionedRoute implements VersionedRoute {
           body: `Use of query parameter "${ELASTIC_HTTP_VERSION_QUERY_PARAM}" is not allowed. Please specify the API version using the "${ELASTIC_HTTP_VERSION_HEADER}" header.`,
         });
       }
+      // Route security metadata is resolved from the request after the query version is removed.
+      this.removedQueryVersions.set(hapiRequest, version);
       removeQueryVersion(hapiRequest);
     }
 

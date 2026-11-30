@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { Socket } from 'net';
 import { URL } from 'url';
 import { v4 as uuidv4 } from 'uuid';
 import { inspect } from 'util';
@@ -68,7 +69,7 @@ interface KibanaRequestSharedSnapshot {
   readonly isFakeRequest: boolean;
   readonly httpVersion: string;
   readonly protocol: HttpProtocol;
-  readonly socket: IKibanaSocket;
+  readonly rawSocket?: Socket;
   readonly eventsFactory: KibanaRequestEventsFactory;
 }
 
@@ -137,6 +138,7 @@ export class CoreKibanaRequest<
 > implements KibanaRequest<Params, Query, Body, Method> {
   #events?: KibanaRequestEvents;
   readonly #eventsFactory: KibanaRequestEventsFactory;
+  readonly #rawSocket?: Socket;
 
   /** Creates a fresh lifecycle facade backed by request- and phase-scoped snapshots. */
   public static fromForLifecycle(
@@ -209,7 +211,7 @@ export class CoreKibanaRequest<
       isFakeRequest: kibanaRequest.isFakeRequest,
       httpVersion: kibanaRequest.httpVersion,
       protocol: kibanaRequest.protocol,
-      socket: kibanaRequest.socket,
+      rawSocket: kibanaRequest.#rawSocket,
       eventsFactory: kibanaRequest.#eventsFactory,
     };
     const updatedPhaseSnapshot = exactPhaseSnapshot ?? {
@@ -378,7 +380,7 @@ export class CoreKibanaRequest<
       this.isFakeRequest = sharedSnapshot.isFakeRequest;
       this.httpVersion = sharedSnapshot.httpVersion;
       this.protocol = sharedSnapshot.protocol;
-      this.socket = sharedSnapshot.socket;
+      this.#rawSocket = sharedSnapshot.rawSocket;
       this.#eventsFactory = sharedSnapshot.eventsFactory;
     } else {
       // Initialize timing state if not present
@@ -397,11 +399,12 @@ export class CoreKibanaRequest<
       this.injectHostInfo(request);
       this.httpVersion = realRequest ? getHttpVersionFromRequest(realRequest) : '1.0';
       this.protocol = getProtocolFromHttpVersion(this.httpVersion);
-      this.socket = realRequest
-        ? new KibanaSocket(resolveRawSocket(realRequest.raw.req))
-        : KibanaSocket.getFakeSocket();
+      this.#rawSocket = realRequest ? resolveRawSocket(realRequest.raw.req) : undefined;
       this.#eventsFactory = createRequestEventsFactory(realRequest);
     }
+    this.socket = this.#rawSocket
+      ? new KibanaSocket(this.#rawSocket)
+      : KibanaSocket.getFakeSocket();
     Object.defineProperty(this, 'events', {
       configurable: true,
       enumerable: true,

@@ -142,7 +142,7 @@ describe('CoreKibanaRequest', () => {
         expect(second).not.toBe(first);
         expect(second.headers).toBe(first.headers);
         expect(second.route).toBe(first.route);
-        expect(second.socket).toBe(first.socket);
+        expect(second.socket).not.toBe(first.socket);
         expect(second.events).not.toBe(first.events);
         expect(second.events.completed$).not.toBe(first.events.completed$);
         expect(second.serverTiming).toBe(first.serverTiming);
@@ -157,6 +157,19 @@ describe('CoreKibanaRequest', () => {
         expect(
           (second as CoreKibanaRequest & { customField?: number }).customField
         ).toBeUndefined();
+      });
+
+      it('keeps socket wrappers isolated between facades', () => {
+        const request = hapiMocks.createRequest();
+        const preAuth = CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
+        jest.spyOn(preAuth.socket, 'getPeerCertificate').mockImplementation(() => {
+          throw new Error('overridden by interceptor');
+        });
+
+        const auth = CoreKibanaRequest.fromForAuth(request);
+
+        expect(auth.socket).not.toBe(preAuth.socket);
+        expect(auth.socket.getPeerCertificate()).toBeNull();
       });
 
       it('materializes and caches facade events after the request is frozen', () => {
@@ -191,7 +204,7 @@ describe('CoreKibanaRequest', () => {
         expect(postAuth.headers).not.toBe(preAuth.headers);
         expect(postAuth.route).toBe(preAuth.route);
         expect(postAuth.url).toBe(preAuth.url);
-        expect(postAuth.socket).toBe(preAuth.socket);
+        expect(postAuth.socket).not.toBe(preAuth.socket);
         expect(postAuth.events).not.toBe(preAuth.events);
         expect(postAuth.serverTiming).toBe(preAuth.serverTiming);
       });
@@ -227,7 +240,7 @@ describe('CoreKibanaRequest', () => {
         expect(refreshed.headers.custom).toBe('after-rewrite');
         expect(refreshed.headers).not.toBe(initial.headers);
         expect(refreshed.route).not.toBe(initial.route);
-        expect(refreshed.socket).toBe(initial.socket);
+        expect(refreshed.socket).not.toBe(initial.socket);
         expect(refreshed.events).not.toBe(initial.events);
         expect(refreshed.serverTiming).toBe(initial.serverTiming);
       });
@@ -279,7 +292,7 @@ describe('CoreKibanaRequest', () => {
         expect(auth.route).toBe(preAuth.route);
         expect(postAuth.route).not.toBe(auth.route);
         expect(handler.route).toBe(postAuth.route);
-        expect(handler.socket).toBe(preAuth.socket);
+        expect(handler.socket).not.toBe(preAuth.socket);
         expect(handler.events).not.toBe(preAuth.events);
         expect(handler.serverTiming).toBe(preAuth.serverTiming);
       });

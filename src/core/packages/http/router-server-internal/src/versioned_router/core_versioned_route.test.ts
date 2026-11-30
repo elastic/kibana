@@ -18,8 +18,12 @@ import { createFooValidation } from '../router.test.util';
 import { createRouter } from './mocks';
 import { CoreVersionedRouter, unwrapVersionedResponseBodyValidation } from '.';
 import { createRequest } from './core_versioned_route.test.util';
+import type { CoreVersionedRoute } from './core_versioned_route';
 import { isConfigSchema, schema } from '@kbn/config-schema';
-import { ELASTIC_HTTP_VERSION_HEADER } from '@kbn/core-http-common';
+import {
+  ELASTIC_HTTP_VERSION_HEADER,
+  ELASTIC_HTTP_VERSION_QUERY_PARAM,
+} from '@kbn/core-http-common';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { getEnvOptions, createTestEnv } from '@kbn/config-mocks';
 
@@ -1101,6 +1105,37 @@ describe('Versioned route', () => {
       })
     ).toStrictEqual(securityConfigDefault);
     expect(router.registerRoute).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves security for the query version after removing it from the request', async () => {
+    let handler: InternalRouteHandler;
+    (router.registerRoute as jest.Mock).mockImplementation((opts) => (handler = opts.handler));
+    const securityConfig1: RouteSecurity = {
+      authz: { requiredPrivileges: ['v1'] },
+    };
+    const securityConfig2: RouteSecurity = {
+      authz: { requiredPrivileges: ['v2'] },
+    };
+    const versionedRoute = versionedRouter
+      .get({
+        path: '/test/{id}',
+        access: 'internal',
+        enableQueryVersion: true,
+        security: securityConfig1,
+      })
+      .addVersion({ version: '1', validate: false, security: securityConfig1 }, handlerFn)
+      .addVersion({ version: '2', validate: false, security: securityConfig2 }, handlerFn);
+    const request = createRequest({
+      version: undefined,
+      query: { [ELASTIC_HTTP_VERSION_QUERY_PARAM]: '2' },
+    });
+
+    await handler!(request);
+
+    expect(request.query).not.toHaveProperty(ELASTIC_HTTP_VERSION_QUERY_PARAM);
+    expect((versionedRoute as CoreVersionedRoute).getSecurity(request)?.authz).toEqual(
+      securityConfig2.authz
+    );
   });
 
   it('validates security configuration', () => {
