@@ -125,9 +125,8 @@ export class ScopedReconcileRunner {
             knowledge: scope.get(KnowledgeIndicators),
             cpsEnabled: this.cps?.getCpsEnabled() ?? false,
           };
-          const { desired, strategyErrors, skippedSources } = await this.collectDesiredRules(
-            context
-          );
+          const { desired, strategyErrors, skippedSources } =
+            await this.collectDesiredRules(context);
 
           // Never paused yet: nothing sets the space's maintenance state so far.
           // Awaited, so the flush below runs once the reconciler has recorded every change.
