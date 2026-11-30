@@ -273,6 +273,46 @@ const allSavedObjectTypes = [
   CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
 ];
 
+// Per-sub-feature WRITE (`savedObject.all`) sets. The generic `/api/saved_objects` routes are
+// authorized against these lists, so granting a sub-feature write on a type it does not own lets a
+// role raw-write that type and bypass Fleet's route checks (security#16356). Each sub-feature gets
+// write only on the types its own routes write through the request-scoped client; cross-type writes
+// that Fleet performs through the internal (security-bypassing) client do not need a grant here.
+// `read` stays broad (`allSavedObjectTypes`) for now: Fleet routes read cross-type for compilation,
+// and the read-exposure is addressed separately by hiding these types from the generic HTTP API.
+
+// Agent policies own agent-policy and package-policy writes (policy create, copy and delete-cascade
+// write package policies through the request-scoped client).
+const agentPoliciesAllSavedObjectTypes = [
+  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+  AGENT_POLICY_SAVED_OBJECT_TYPE,
+  LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+];
+
+// Settings own the global output/host/proxy/download-source objects and the per-space settings.
+const settingsAllSavedObjectTypes = [
+  OUTPUT_SAVED_OBJECT_TYPE,
+  DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE,
+  FLEET_SERVER_HOST_SAVED_OBJECT_TYPE,
+  FLEET_PROXY_SAVED_OBJECT_TYPE,
+  SPACE_SETTINGS_SAVED_OBJECT_TYPE,
+];
+
+// Integrations (top-level Fleet/Integrations privilege) own package installation and package
+// policies, and the cloud-connector objects created alongside integration policies.
+const integrationsAllSavedObjectTypes = [
+  LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+  PACKAGES_SAVED_OBJECT_TYPE,
+  ASSETS_SAVED_OBJECT_TYPE,
+  PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+  CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+];
+
+// Agents routes act on Elasticsearch-backed agents, not Fleet saved objects; they only read
+// policies. No sub-feature-owned write set is needed for them.
+
 /**
  * Describes public Fleet plugin contract returned at the `startup` stage.
  */
@@ -455,7 +495,9 @@ export class FleetPlugin implements Plugin<
                     name: 'All',
                     ui: ['agents_read', 'agents_all'],
                     savedObject: {
-                      all: allSavedObjectTypes,
+                      // Agents are Elasticsearch-backed; agent routes read policies but write no
+                      // Fleet saved object through the request-scoped client.
+                      all: [],
                       read: allSavedObjectTypes,
                     },
                     includeIn: 'all',
@@ -489,7 +531,7 @@ export class FleetPlugin implements Plugin<
                     name: 'All',
                     ui: ['agent_policies_read', 'agent_policies_all'],
                     savedObject: {
-                      all: allSavedObjectTypes,
+                      all: agentPoliciesAllSavedObjectTypes,
                       read: allSavedObjectTypes,
                     },
                     includeIn: 'all',
@@ -523,7 +565,7 @@ export class FleetPlugin implements Plugin<
                     name: 'All',
                     ui: ['settings_read', 'settings_all'],
                     savedObject: {
-                      all: allSavedObjectTypes,
+                      all: settingsAllSavedObjectTypes,
                       read: allSavedObjectTypes,
                     },
                     includeIn: 'all',
@@ -557,7 +599,9 @@ export class FleetPlugin implements Plugin<
                     name: 'All',
                     ui: ['generate_report'],
                     savedObject: {
-                      all: allSavedObjectTypes,
+                      // Reporting reads agent data; it writes no Fleet saved object through the
+                      // request-scoped client.
+                      all: [],
                       read: allSavedObjectTypes,
                     },
                     includeIn: 'all',
@@ -605,7 +649,7 @@ export class FleetPlugin implements Plugin<
             app: [INTEGRATIONS_PLUGIN_ID],
             catalogue: ['fleet'],
             savedObject: {
-              all: allSavedObjectTypes,
+              all: integrationsAllSavedObjectTypes,
               read: [],
             },
             ui: ['read', 'all'],
