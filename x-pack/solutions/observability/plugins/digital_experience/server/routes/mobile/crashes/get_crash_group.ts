@@ -48,6 +48,15 @@ export interface GetCrashGroupParams {
   environment?: string;
 }
 
+/**
+ * Whether a latest crash's type is its group's: a computed fingerprint hashes the type, as an
+ * ingest-time one with the same rules does, while any other stored one can be of any type.
+ */
+const hasGroupType = ({
+  [RESULT_COLUMNS.storedFingerprint]: stored,
+  [RESULT_COLUMNS.computedFingerprint]: computed,
+}: LatestCrashRow): boolean => !stored || stored === computed;
+
 const toBreakdown = (rows: CrashBreakdownRow[]): CrashBreakdown => {
   const top = rows
     // A missing or empty value is counted in "Other", not shown as a blank one.
@@ -144,17 +153,17 @@ export const getCrashGroup = async ({
     const [row] = await runEsql<LatestCrashRow>(
       esClient,
       'get_mobile_crash_group_latest',
-      withLatestCrash(groupCrashes(types)),
+      withLatestCrash(groupCrashes(types), { computedFingerprint: !storedOnly }),
       filter
     );
     return row;
   };
   // A known type only spares hashing the other crashes. The typed query keeps stored-fingerprint
-  // crashes of any type, so only a computed latest crash proves the type is the group's: a computed
-  // fingerprint hashes it. Otherwise a newer computed crash of another type could be missed.
+  // crashes of any type, so only a latest crash of the group's type proves it. Otherwise a newer
+  // computed crash of another type could be missed.
   const typedLatest = async () => {
     const typed = crashType === undefined ? undefined : await latestOf([crashType]);
-    return typed && !typed[RESULT_COLUMNS.storedFingerprint] ? typed : latestOf();
+    return typed && hasGroupType(typed) ? typed : latestOf();
   };
   const latestRow = storedOnly ? await latestOf() : await typedLatest();
   if (!latestRow) {
@@ -168,9 +177,9 @@ export const getCrashGroup = async ({
     };
   }
   const latestCrash = toCrash(latestRow);
-  // The group's computed crashes have the latest one's type when its fingerprint was computed too,
-  // so the breakdowns only fingerprint the crashes of that type, and the stored ones.
-  const types = latestRow[RESULT_COLUMNS.storedFingerprint] ? undefined : [latestCrash.type];
+  // The group's computed crashes have the latest one's type when it's the group's, so the
+  // breakdowns only fingerprint the crashes of that type, and the stored ones.
+  const types = !storedOnly && hasGroupType(latestRow) ? [latestCrash.type] : undefined;
   const breakdown = (name: CrashBreakdownName) =>
     runEsql<CrashBreakdownRow>(
       esClient,

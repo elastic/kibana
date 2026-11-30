@@ -6,6 +6,7 @@
  */
 
 import { renderHook, waitFor } from '@testing-library/react';
+import { MAX_CRASH_TYPE_LENGTH } from '../../../../common/mobile/crash_fingerprint';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useQueryParam } from '../../../hooks/use_query_param';
@@ -111,6 +112,22 @@ describe('useMobileCrashGroup', () => {
     await waitFor(() => expect(result.current.detail).toBe(DETAIL));
 
     expect(lastQuery()).toEqual(expect.objectContaining({ crashType: '' }));
+  });
+
+  it('omits crashType when the known type exceeds MAX_CRASH_TYPE_LENGTH', async () => {
+    const atLimit = 'a'.repeat(MAX_CRASH_TYPE_LENGTH);
+    const { result: limitResult } = renderHook(() =>
+      useMobileCrashGroup('trailmap-android', 'npe', atLimit)
+    );
+    await waitFor(() => expect(limitResult.current.detail).toBe(DETAIL));
+    expect(lastQuery()).toEqual(expect.objectContaining({ crashType: atLimit }));
+
+    const overLimit = 'a'.repeat(MAX_CRASH_TYPE_LENGTH + 1);
+    const { result: overResult } = renderHook(() =>
+      useMobileCrashGroup('trailmap-android', 'oom', overLimit)
+    );
+    await waitFor(() => expect(overResult.current.detail).toBe(DETAIL));
+    expect(lastQuery()).not.toHaveProperty('crashType');
   });
 
   it("sends no type while the list hasn't loaded, nor fetches again when it has", async () => {

@@ -164,12 +164,13 @@ export const crashFrames = (): ESQLAstExpression => {
  * ingest-time fingerprint will replace it (https://github.com/elastic/rum-dev/issues/51).
  */
 export const crashFingerprint = (): ESQLAstExpression =>
-  esql.exp`COALESCE(
-    ${mobileColumn('exceptionFingerprint')},
-    SHA256(CONCAT(COALESCE(${mobileColumn(
-      'exceptionType'
-    )}, ""), "|", COALESCE(${crashFrames()}, "")))
-  )`;
+  esql.exp`COALESCE(${mobileColumn('exceptionFingerprint')}, ${computedCrashFingerprint()})`;
+
+/** The SHA-256 of a crash's type and frames, which an ingest-time fingerprint must store too. */
+export const computedCrashFingerprint = (): ESQLAstExpression =>
+  esql.exp`SHA256(CONCAT(COALESCE(${mobileColumn(
+    'exceptionType'
+  )}, ""), "|", COALESCE(${crashFrames()}, "")))`;
 
 /** Whether `fingerprint` can be a computed one, which ES|QL's SHA256 prints as lowercase hex. */
 export const canBeComputedFingerprint = (fingerprint: string): boolean =>

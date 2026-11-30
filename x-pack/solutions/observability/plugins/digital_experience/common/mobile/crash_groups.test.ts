@@ -191,6 +191,14 @@ describe('crash group detail', () => {
     );
   });
 
+  it('hashes only the latest crash for the fingerprint its type and frames compute, when asked', () => {
+    const printed = withLatestCrash(groupCrashes(), { computedFingerprint: true }).print('basic');
+    expect(printed).toContain(
+      'reported_at = @timestamp | EVAL computed_fingerprint = SHA256(CONCAT(COALESCE(`attributes.exception.type`, ""), "|"'
+    );
+    expect(printed).toMatch(/KEEP .*, stored_fingerprint, computed_fingerprint$/);
+  });
+
   it('counts the crashes per release, OS version and device model, with the total for "Other"', () => {
     // The total is counted before the top values are cut, so "Other" holds every crash they leave out.
     expect(withCrashBreakdown(groupCrashes(), 'releases').print('basic')).toContain(

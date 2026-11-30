@@ -10,7 +10,13 @@ import type { ESQLAstExpression, ESQLColumn } from '@elastic/esql/types';
 import { CRASH_EVENTS, OTEL_LOGS_INDEX } from '../otel_data';
 import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../sessions';
 import { ERROR_GROUPS_ROWS } from '../top_rows';
-import { crashFingerprint, isIosReport, reportOsVersion, reportRelease } from './crash_fingerprint';
+import {
+  computedCrashFingerprint,
+  crashFingerprint,
+  isIosReport,
+  reportOsVersion,
+  reportRelease,
+} from './crash_fingerprint';
 import { CRASH_TIME, SENT_LATE, inDiscoverRange } from './crash_time';
 import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
@@ -239,9 +245,15 @@ export const withCrashGroup = (query: ComposerQuery, fingerprint: string): Compo
 export const withStoredCrashGroup = (query: ComposerQuery, fingerprint: string): ComposerQuery =>
   query.pipe`WHERE ${mobileColumn('exceptionFingerprint')} == ${{ fingerprint }}`;
 
-/** A group's latest crash, with its stack trace and session. */
-export const withLatestCrash = (query: ComposerQuery): ComposerQuery =>
-  query.pipe`SORT ${resultColumn('crashTime')} DESC`.pipe`LIMIT 1`.pipe`EVAL
+/**
+ * A group's latest crash, with its stack trace and session, and with `computedFingerprint` the
+ * fingerprint its type and frames compute, which only the one row it keeps is hashed for.
+ */
+export const withLatestCrash = (
+  query: ComposerQuery,
+  { computedFingerprint = false }: { computedFingerprint?: boolean } = {}
+): ComposerQuery => {
+  const latest = query.pipe`SORT ${resultColumn('crashTime')} DESC`.pipe`LIMIT 1`.pipe`EVAL
       ${resultColumn('exceptionType')} = ${mobileColumn('exceptionType')},
       ${resultColumn('message')} = ${mobileColumn('exceptionMessage')},
       ${resultColumn('stacktrace')} = ${mobileColumn('exceptionStacktrace')},
@@ -250,7 +262,11 @@ export const withLatestCrash = (query: ComposerQuery): ComposerQuery =>
       ${resultColumn('deviceModel')} = ${CRASH_BREAKDOWNS.deviceModels()},
       ${resultColumn('sessionId')} = ${nonEmpty(mobileColumn('sessionId'))},
       ${resultColumn('storedFingerprint')} = ${mobileColumn('exceptionFingerprint')},
-      ${resultColumn('reportedAt')} = @timestamp`.pipe`KEEP ${[
+      ${resultColumn('reportedAt')} = @timestamp`;
+  const withComputed = computedFingerprint
+    ? latest.pipe`EVAL ${resultColumn('computedFingerprint')} = ${computedCrashFingerprint()}`
+    : latest;
+  return withComputed.pipe`KEEP ${[
     resultColumn('crashTime'),
     resultColumn('reportedAt'),
     resultColumn('exceptionType'),
@@ -261,7 +277,9 @@ export const withLatestCrash = (query: ComposerQuery): ComposerQuery =>
     resultColumn('deviceModel'),
     resultColumn('sessionId'),
     resultColumn('storedFingerprint'),
+    ...(computedFingerprint ? [resultColumn('computedFingerprint')] : []),
   ]}`;
+};
 
 /** What a crash group is broken down by in its detail. */
 export const CRASH_BREAKDOWNS: Readonly<
@@ -312,6 +330,8 @@ export interface LatestCrashRow {
   [RESULT_COLUMNS.sessionId]?: string | null;
   /** Set when the crash's fingerprint was stored, so its type says nothing of the group's. */
   [RESULT_COLUMNS.storedFingerprint]?: string | null;
+  /** The fingerprint the crash's type and frames compute, when asked for. */
+  [RESULT_COLUMNS.computedFingerprint]?: string | null;
 }
 
 /** The row of `withCrashBreakdown`. */

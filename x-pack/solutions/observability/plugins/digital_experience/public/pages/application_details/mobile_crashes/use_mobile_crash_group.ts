@@ -7,9 +7,20 @@
 
 import { useRef } from 'react';
 import { useAbortableAsync } from '@kbn/react-hooks';
+import { MAX_CRASH_TYPE_LENGTH } from '../../../../common/mobile/crash_fingerprint';
 import type { MobileCrashGroupDetailResponse } from '../../../../common/types/mobile';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useMobileFiltersQuery } from '../mobile_overview/use_mobile_filters_query';
+
+const toCrashTypeParam = (knownType: string | null | undefined): string | undefined => {
+  if (knownType === undefined) {
+    return undefined;
+  }
+  if (knownType === null) {
+    return '';
+  }
+  return knownType.length <= MAX_CRASH_TYPE_LENGTH ? knownType : undefined;
+};
 
 export interface MobileCrashGroupState {
   /** The response of the current group and filters, `undefined` while they load. */
@@ -43,7 +54,7 @@ export const useMobileCrashGroup = (
     refresh,
   } = useAbortableAsync(
     async ({ signal }) => {
-      const { current: knownType } = crashTypeRef;
+      const crashTypeParam = toCrashTypeParam(crashTypeRef.current);
       return {
         paramsKey,
         response: await apiClient.fetch(
@@ -54,7 +65,7 @@ export const useMobileCrashGroup = (
               path: { serviceName, fingerprint },
               query: {
                 ...toQuery(),
-                ...(knownType === undefined ? {} : { crashType: knownType ?? '' }),
+                ...(crashTypeParam === undefined ? {} : { crashType: crashTypeParam }),
               },
             },
           }

@@ -136,6 +136,7 @@ export const RESULT_COLUMNS = {
   iosReports: 'ios_reports',
   storedFingerprints: 'stored_fingerprints',
   storedFingerprint: 'stored_fingerprint',
+  computedFingerprint: 'computed_fingerprint',
   value: 'value',
   count: 'count',
   total: 'total',
