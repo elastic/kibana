@@ -9,7 +9,7 @@
  * The engine's health in a space, worst first:
  * - `paused`: the space is paused (#2086); nothing runs, on purpose.
  * - `not_set_up`: the space has no detection service account, so nothing runs.
- * - `stalled`: no run in the last 5 minutes.
+ * - `stalled`: no run in the last 7 minutes.
  * - `degraded`: a strategy is far behind or keeps failing.
  * - `healthy`: none of the above.
  */
