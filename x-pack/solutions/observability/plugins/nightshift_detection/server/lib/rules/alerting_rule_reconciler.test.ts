@@ -319,10 +319,11 @@ describe('AlertingRuleReconciler', () => {
     const rule = createRule();
     const ruleId = getRuleId(rule);
     await reconcile([rule]);
-    // A user renamed the rule (the in-memory client reports the id as its name) and dropped its
-    // strategy and source tags; the reconciler leaves such edits alone and still toggles the rule.
+    // A user renamed the rule and dropped its strategy and source tags; the reconciler leaves such
+    // edits alone and still toggles the rule.
     rulesClient.rules.set(ruleId, {
       ...rulesClient.rules.get(ruleId)!,
+      name: 'Checkout timeouts, renamed',
       tags: [MANAGED_RULE_TAG],
     });
     activity.recorded.length = 0;
@@ -334,7 +335,7 @@ describe('AlertingRuleReconciler', () => {
         action: 'disabled',
         rule_id: ruleId,
         strategy: STRATEGY.id,
-        message: expect.stringContaining(`rule '${ruleId}' for source source-1`),
+        message: expect.stringContaining(`rule 'Checkout timeouts, renamed' for source source-1`),
       }),
     ]);
   });
