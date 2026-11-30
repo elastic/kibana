@@ -23,10 +23,10 @@ const getEmbeddable = (panelTimeRange?: typeof timeRange) =>
     timeRange$: new BehaviorSubject(panelTimeRange),
     getLegacySerializedState: () => ({ attributes }),
     parentApi: { timeRange$: new BehaviorSubject(timeRange) },
-  } as unknown as EmbeddableApiContext['embeddable']);
+  }) as unknown as EmbeddableApiContext['embeddable'];
 
 const toContext = (embeddable: EmbeddableApiContext['embeddable']) =>
-  ({ embeddable } as ActionExecutionContext<EmbeddableApiContext>);
+  ({ embeddable }) as ActionExecutionContext<EmbeddableApiContext>;
 
 describe('open in Lens action', () => {
   const navigateToPrefilledEditor = jest.fn();

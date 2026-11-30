@@ -39,10 +39,10 @@ const getEmbeddable = () =>
     timeRange$: new BehaviorSubject(undefined),
     getLegacySerializedState: () => ({ attributes }),
     parentApi: { timeRange$: new BehaviorSubject(timeRange) },
-  } as unknown as EmbeddableApiContext['embeddable']);
+  }) as unknown as EmbeddableApiContext['embeddable'];
 
 const toContext = (embeddable: EmbeddableApiContext['embeddable']) =>
-  ({ embeddable } as ActionExecutionContext<EmbeddableApiContext>);
+  ({ embeddable }) as ActionExecutionContext<EmbeddableApiContext>;
 
 describe('save to dashboard action', () => {
   const createAction = (options?: SaveToDashboardActionOptions) =>
