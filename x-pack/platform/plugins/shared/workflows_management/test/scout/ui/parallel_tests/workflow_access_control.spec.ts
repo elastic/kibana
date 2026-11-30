@@ -59,7 +59,10 @@ test.describe('Workflow access dialog', { tag: tags.stateful.classic }, () => {
   test.afterEach(async ({ apiClient, scoutSpace, esClient }) => {
     if (workflowId) {
       await esClient.indices.refresh({
-        index: ['.workflows-executions', '.workflows-step-executions'],
+        index: ['.workflows-executions*', '.workflows-step-executions*'],
+        expand_wildcards: ['open', 'hidden'],
+        allow_no_indices: true,
+        ignore_unavailable: true,
       });
       const response = await apiClient.delete(
         `s/${scoutSpace.id}/api/workflows/workflow/${workflowId}?force=true&acknowledgeAclLoss=true`,
