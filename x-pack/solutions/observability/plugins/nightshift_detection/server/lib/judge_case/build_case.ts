@@ -143,14 +143,17 @@ const pickMemberRows = (rows: EvidenceRow[]): EvidenceRow[] => {
  * the columns that have a value in the kept rows. `cells_truncated` keeps describing the sample the
  * query returned, before this cut.
  */
-const limitMemberRows = (result: ReadEvidenceResult): ReadEvidenceResult =>
-  result.result === 'found'
-    ? {
-        ...result,
-        rows: dropEmptyColumns(pickMemberRows(result.rows)),
-        rows_truncated: result.rows_truncated || result.rows.length > MEMBER_ROWS,
-      }
-    : result;
+const limitMemberRows = (result: ReadEvidenceResult): ReadEvidenceResult => {
+  if (result.result !== 'found') {
+    return result;
+  }
+  const picked = pickMemberRows(result.rows);
+  return {
+    ...result,
+    rows: dropEmptyColumns(picked),
+    rows_truncated: result.rows_truncated || picked.length < result.rows.length,
+  };
+};
 
 const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence => ({
   id: item.id,

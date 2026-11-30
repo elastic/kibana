@@ -245,6 +245,27 @@ describe('buildCase', () => {
     ]);
   });
 
+  it('flags the cut when an empty row is left out of a member that fits in 2 rows', async () => {
+    const answers: Record<string, ReadEvidenceResult> = {
+      'FROM a': {
+        result: 'found',
+        rows: [{ text: null }, { text: 'two' }],
+        rows_truncated: false,
+        cells_truncated: false,
+      },
+    };
+
+    const { evidence } = await buildCase({
+      ...base,
+      kind: 'join',
+      reader: fakeReader(answers),
+      candidates: [candidate(event('ev', [member('a')]))],
+    });
+
+    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([{ text: 'two' }]);
+    expect(evidence[1].result === 'found' && evidence[1].rows_truncated).toBe(true);
+  });
+
   it('keeps a found member with empty rows when no row has a value', async () => {
     const answers: Record<string, ReadEvidenceResult> = {
       'FROM a': {
