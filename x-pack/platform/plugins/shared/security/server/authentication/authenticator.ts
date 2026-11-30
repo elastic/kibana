@@ -41,7 +41,12 @@ import {
   TokenAuthenticationProvider,
 } from './providers';
 import { Tokens } from './tokens';
-import type { AuthenticatedUser, AuthenticationProvider, SecurityLicense } from '../../common';
+import type {
+  AuthenticatedUser,
+  AuthenticationProvider,
+  SecurityLicense,
+  UserProfileWithSecurity,
+} from '../../common';
 import {
   AUTH_PROVIDER_HINT_QUERY_STRING_PARAMETER,
   AUTH_URL_HASH_QUERY_STRING_PARAMETER,
@@ -273,7 +278,7 @@ export class Authenticator {
   // activation is dropped from here as soon as it finishes.
   private readonly userProfileActivationsInFlight = new Map<
     string,
-    ReturnType<UserProfileServiceStartInternal['activate']>
+    Promise<UserProfileWithSecurity>
   >();
 
   /**
@@ -1247,9 +1252,12 @@ export class Authenticator {
   }
 
   /**
-   * Activates the user profile. Requests that renew the same session at the same time, for example
-   * a page that sends several of them just after the access token expired, share one activation:
-   * with one each, Elasticsearch writes the same profile in parallel and the writes conflict.
+   * Activates the user profile. Requests that renew the same UIAM session at the same time, for
+   * example a page that sends several of them just after the access token expired, share one
+   * activation: with one each, Elasticsearch writes the same profile in parallel and the writes
+   * conflict. Only UIAM grants are shared, because those requests all present the same refreshed
+   * access token. Any other grant, such as a login with credentials from another realm on the same
+   * session, can belong to a different profile and is activated on its own.
    * @param grant User profile grant returned by the authentication provider.
    * @param providerType Type of the authentication provider that returned the grant.
    * @param [sid] ID of the session that is being renewed, if there is one.
@@ -1266,13 +1274,15 @@ export class Authenticator {
       return userProfile;
     };
 
-    if (!sid) {
+    if (!sid || grant.type !== 'uiamAccessToken') {
       return activate();
     }
 
     const activationInFlight = this.userProfileActivationsInFlight.get(sid);
     if (activationInFlight) {
-      this.logger.debug('Waiting for the user profile activation that is already in flight.');
+      this.logger
+        .get(getPrintableSessionId(sid))
+        .debug('Waiting for the user profile activation that is already in flight.');
       return activationInFlight;
     }
 

@@ -250,8 +250,8 @@ const API_KEY_CREATOR_REQUEST_TIMEOUT_MS = 5 * 1000;
  * refresh token, and share one refresh. Its tokens are kept for a short while after it completes,
  * because the session is only updated once the user profile is activated: until then, later
  * requests still read the old refresh token. The TTL stays well under the grace period in which
- * UIAM accepts a used refresh token again, so a request never gets tokens here that UIAM would
- * refuse. `max` only bounds memory, and a refresh that is evicted costs one more call to UIAM.
+ * UIAM accepts a used refresh token again (30 seconds, `uiam.tokens.refresh.grace_period`), so a
+ * request never gets tokens here that UIAM would refuse. `max` only bounds memory, and a refresh that is evicted costs one more call to UIAM.
  */
 const SESSION_TOKEN_REFRESH_CACHE_MAX_SIZE = 1000;
 const SESSION_TOKEN_REFRESH_CACHE_TTL_MS = 10 * 1000;

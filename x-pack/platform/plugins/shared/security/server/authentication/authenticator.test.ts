@@ -2524,10 +2524,20 @@ describe('Authenticator', () => {
       expect(mockOptions.userProfileService.activate).toHaveBeenCalledWith(userProfileGrant);
     });
 
-    describe('when requests that return a user profile grant arrive at the same time', () => {
-      const userProfileGrant: UserProfileGrant = { type: 'accessToken', accessToken: 'new-token' };
+    describe('when requests that return a UIAM user profile grant arrive at the same time', () => {
+      const uiamUserProfileGrant: UserProfileGrant = {
+        type: 'uiamAccessToken',
+        accessToken: 'new-uiam-token',
+        clientAuthentication: { scheme: 'SharedSecret', value: 'secret' },
+      };
       const newState = { authorization: 'Basic yyy' };
       const userProfile = { ...userProfileMock.createWithSecurity(), uid: 'new-profile-uid' };
+
+      // The grant that every request in the next `authenticateWithSessions` call returns.
+      let userProfileGrant: UserProfileGrant;
+      beforeEach(() => {
+        userProfileGrant = uiamUserProfileGrant;
+      });
 
       // Starts one request per given session, all before any of them completes. `null` stands for
       // a request that has no session yet.
@@ -2604,6 +2614,25 @@ describe('Authenticator', () => {
         expect(securityTelemetry.recordUserProfileActivationDuration).toHaveBeenCalledTimes(2);
         expect(mockOptions.session.create).toHaveBeenCalledTimes(2);
         expect(mockOptions.session.update).not.toHaveBeenCalled();
+      });
+
+      it('activates the user profile separately for requests with the same session that return a non-UIAM grant', async () => {
+        userProfileGrant = { type: 'accessToken', accessToken: 'new-token' };
+        let completeActivation: (profile: typeof userProfile) => void;
+        const activation = new Promise<typeof userProfile>(
+          (resolve) => (completeActivation = resolve)
+        );
+        mockOptions.userProfileService.activate.mockReturnValue(activation);
+
+        const results = authenticateWithSessions(mockSessVal, mockSessVal);
+        // Both requests reach the activation while the first one is still in flight.
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(mockOptions.userProfileService.activate).toHaveBeenCalledTimes(2);
+
+        completeActivation!(userProfile);
+        await results;
+        expect(securityTelemetry.recordUserProfileActivationDuration).toHaveBeenCalledTimes(2);
+        expect(mockOptions.session.update).toHaveBeenCalledTimes(2);
       });
 
       it('activates the user profile separately for requests with different sessions', async () => {
