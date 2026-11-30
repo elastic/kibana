@@ -70,6 +70,16 @@ const NO_TAG_MATCHES = i18n.translate('xpack.securitySolution.rules.facets.noTag
 const matchesFilterSearch = (value: string, term: string) =>
   value.toLocaleLowerCase().includes(term);
 
+const getFilterChipLabel = (field: string, value: string) =>
+  i18n.translate('xpack.securitySolution.rules.facets.filterChipLabel', {
+    defaultMessage: '{field}: {value}',
+    values: { field, value },
+  });
+
+const TAG_CHIP_FIELD = i18n.translate('xpack.securitySolution.rules.facets.tagChipField', {
+  defaultMessage: 'Tag',
+});
+
 interface FacetChoicesProps {
   options: FacetOption[];
   counts?: Record<string, number>;
@@ -565,14 +575,22 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
   }px - ${sidebarGap} - ${euiTheme.size.l})`;
 
   const groups = getInstalledRulesFacetGroups(filterOptions, setFilterOptions);
-  const activeOptions = groups.flatMap(({ key, options }) =>
+  const activeOptions = groups.flatMap(({ key, label, options }) =>
     options
       .filter(({ isSelected }) => isSelected)
-      .map((option) => ({ ...option, key: `${key}-${option.value}` }))
+      .map((option) => ({
+        ...option,
+        key: `${key}-${option.value}`,
+        label:
+          key === 'enabled' || key === 'source'
+            ? option.label
+            : getFilterChipLabel(label, option.label),
+      }))
   );
   const activeTags = filterOptions.tags.map((tag) => ({
     ...getTagOption(tag, filterOptions.tags, setFilterOptions),
     key: `tag-${tag}`,
+    label: getFilterChipLabel(TAG_CHIP_FIELD, tag),
   }));
   const activeFilters = [...activeOptions, ...activeTags];
 
