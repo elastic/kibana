@@ -17,7 +17,7 @@ import type { ToolEventEmitter } from '@kbn/agent-builder-server';
 import { buildServerESQLCallbacks } from '@kbn/esql-server-utils';
 import type { EsqlResponse } from '../utils/esql';
 import type { SourcePin } from './graph';
-import { createNlToEsqlGraph, requestDocumentationSchema } from './graph';
+import { createNlToEsqlGraph, requestDocumentationSchema, validateSourcePin } from './graph';
 import type { RequestDocumentationAction } from './actions';
 import { indexExplorer } from '../index_explorer';
 import { loadDocumentation } from './documentation';
@@ -327,6 +327,18 @@ export const generateEsql = async ({
     };
     const graph = createGraph({ resolveResource: async () => resource, sourcePin });
     const outState = await invokeGraph(graph, resource.name, []);
+
+    // Retries ran out on a query that still breaks the pin: it is not a valid edit, and the
+    // instruction probably needs another source, so discover one as without the cascade.
+    const pinError = outState.query
+      ? validateSourcePin({ query: outState.query, target: resource.name, sourcePin })
+      : undefined;
+    if (pinError) {
+      logger.debug(
+        `The generated query does not keep the current query's sources, discovering a source instead: ${pinError}`
+      );
+      return undefined;
+    }
 
     return {
       error: outState.error,

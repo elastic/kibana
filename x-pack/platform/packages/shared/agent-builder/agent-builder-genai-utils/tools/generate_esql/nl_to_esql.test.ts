@@ -30,6 +30,7 @@ jest.mock('./resolve_query_target', () => ({
 jest.mock('./graph', () => ({
   createNlToEsqlGraph: jest.fn(),
   requestDocumentationSchema: {},
+  validateSourcePin: jest.fn(),
 }));
 
 jest.mock('../index_explorer', () => ({
@@ -49,7 +50,7 @@ jest.mock('./documentation', () => ({
 }));
 
 import { EsqlDocumentBase } from '@kbn/inference-plugin/server/tasks/nl_to_esql/doc_base';
-import { createNlToEsqlGraph } from './graph';
+import { createNlToEsqlGraph, validateSourcePin } from './graph';
 import { indexExplorer } from '../index_explorer';
 import { loadDocumentation } from './documentation';
 import { generateEsql, DEFAULT_EXECUTION_TIMEOUT_MS } from './nl_to_esql';
@@ -271,6 +272,55 @@ describe('generateEsql — source from the current query', () => {
 
     expect(createNlToEsqlGraph).toHaveBeenCalledWith(
       expect.objectContaining({ sourcePin: { projectRouting: null } })
+    );
+  });
+
+  it('discovers a source instead of returning a final query that breaks the pin', async () => {
+    (resolveQueryTarget as jest.Mock).mockResolvedValue({
+      strategy: 'current_query',
+      resource,
+      sourceCommand: 'FROM',
+    });
+    mockGraphInvoke
+      .mockResolvedValueOnce({
+        query: 'FROM metrics-* | STATS c = COUNT(*)',
+        error: 'The query reads from "metrics-*"',
+      })
+      .mockResolvedValueOnce(mockGraphOutput);
+    (validateSourcePin as jest.Mock).mockReturnValueOnce('The query reads from "metrics-*"');
+    const { params } = base();
+
+    const result = await generateEsql({ ...params, currentQuery: 'FROM logs-* | LIMIT 10' });
+
+    expect(validateSourcePin).toHaveBeenCalledWith({
+      query: 'FROM metrics-* | STATS c = COUNT(*)',
+      target: 'logs-*',
+      sourcePin: { sourceCommand: 'FROM', projectRouting: null },
+    });
+    expect(indexExplorer).toHaveBeenCalledTimes(1);
+    expect(mockGraphInvoke).toHaveBeenLastCalledWith(
+      expect.objectContaining({ target: 'logs-test' }),
+      expect.anything()
+    );
+    expect(result.query).toBe(mockGraphOutput.query);
+  });
+
+  it('returns a final query whose only errors are not about its sources', async () => {
+    (resolveQueryTarget as jest.Mock).mockResolvedValue({ strategy: 'current_query', resource });
+    mockGraphInvoke.mockResolvedValueOnce({
+      query: 'FROM logs-* | EVAL x = unknown_fn()',
+      error: 'Unknown function [unknown_fn]',
+    });
+    const { params } = base();
+
+    const result = await generateEsql({ ...params, currentQuery: 'FROM logs-* | LIMIT 10' });
+
+    expect(indexExplorer).not.toHaveBeenCalled();
+    expect(result).toEqual(
+      expect.objectContaining({
+        query: 'FROM logs-* | EVAL x = unknown_fn()',
+        error: 'Unknown function [unknown_fn]',
+      })
     );
   });
 

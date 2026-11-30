@@ -98,6 +98,18 @@ export interface SourcePin {
   projectRouting?: string | null;
 }
 
+/** Returns why a query breaks the pin, or undefined when it reads exactly the target. */
+export const validateSourcePin = ({
+  query,
+  target,
+  sourcePin,
+}: {
+  query: string;
+  target: string;
+  sourcePin: SourcePin;
+}): string | undefined =>
+  validateQueryTarget({ query, target, requireAllSources: true, ...sourcePin });
+
 export const createNlToEsqlGraph = ({
   model,
   esClient,
@@ -144,9 +156,7 @@ export const createNlToEsqlGraph = ({
   /** Local validation plus, when pinned, the source check. */
   const validateCandidate = async (query: string, target: string): Promise<string | undefined> => {
     const validationError = await validateEsqlQuery(query, esqlCallbacks);
-    const pinError = sourcePin
-      ? validateQueryTarget({ query, target, requireAllSources: true, ...sourcePin })
-      : undefined;
+    const pinError = sourcePin ? validateSourcePin({ query, target, sourcePin }) : undefined;
     const errors = [validationError, pinError].filter((error): error is string => Boolean(error));
     return errors.length > 0 ? errors.join('\n') : undefined;
   };
