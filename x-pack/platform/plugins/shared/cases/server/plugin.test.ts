@@ -32,7 +32,6 @@ import {
 import type { CasesServerSetupDependencies, CasesServerStartDependencies } from './types';
 import { CasesClientFactory } from './client/factory';
 import { createCasesClientMock } from './client/mocks';
-import { CASES_OBSERVABLES_DELETE_TASK_TYPE } from './tasks/observables/constants';
 
 jest.mock('./connectors', () => ({ registerConnectorTypes: jest.fn() }));
 jest.mock('./workflows', () => ({ registerCaseWorkflowSteps: jest.fn() }));
@@ -439,31 +438,6 @@ describe('Cases Plugin', () => {
       plugin.setup(coreSetup, pluginsSetup);
 
       expect(registerCasesAgentBuilderTools).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('observables delete task', () => {
-    beforeEach(() => {
-      context = coreMock.createPluginInitializerContext<ConfigType>(
-        getConfig({
-          incrementalId: { enabled: false, taskIntervalMinutes: 10, taskStartDelayMinutes: 10 },
-        })
-      );
-      plugin = new CasePlugin(context);
-    });
-
-    it('registers the task and lets the cases clients schedule it with Task Manager', () => {
-      const initialize = jest.spyOn(CasesClientFactory.prototype, 'initialize');
-
-      plugin.setup(coreSetup, pluginsSetup);
-      plugin.start(coreStart, pluginsStart);
-
-      expect(pluginsSetup.taskManager?.registerTaskDefinitions).toHaveBeenCalledWith({
-        [CASES_OBSERVABLES_DELETE_TASK_TYPE]: expect.any(Object),
-      });
-      expect(initialize).toHaveBeenCalledWith(
-        expect.objectContaining({ scheduleObservablesDeleteForCases: expect.any(Function) })
-      );
     });
   });
 

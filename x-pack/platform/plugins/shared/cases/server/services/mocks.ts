@@ -287,7 +287,6 @@ const createObservableGetterServiceMock = (): ObservableGetterServiceMock => {
       missingIds: ids,
     })),
     countForCase: jest.fn().mockResolvedValue(0),
-    countForCases: jest.fn().mockResolvedValue(0),
     findIdsForCases: jest.fn().mockResolvedValue([]),
     findExisting: jest.fn().mockResolvedValue([]),
     findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }),
@@ -321,7 +320,6 @@ export const createObservableServiceMock = (): ObservableServiceMock => {
       .mockImplementation(
         async (observables: Parameters<ObservableService['bulkDelete']>[0]) => observables.length
       ),
-    deleteForCases: jest.fn().mockResolvedValue(0),
     deleteForDeletedCases: jest.fn().mockResolvedValue(undefined),
   });
 

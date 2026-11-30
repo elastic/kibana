@@ -63,7 +63,6 @@ import type { ServerlessProjectType } from '../common/constants/types';
 import { SERVERLESS_PROJECT_TYPES } from '../common/constants/owners';
 
 import { IncrementalIdTaskManager } from './tasks/incremental_id/incremental_id_task_manager';
-import { ObservablesTaskManager } from './tasks/observables/observables_task_manager';
 import { TemplatesMigrationTaskManager } from './tasks/templates_migration/templates_migration_task_manager';
 import { createCasesAnalyticsIndexes, registerCasesAnalyticsIndexesTasks } from './cases_analytics';
 import { scheduleCAISchedulerTask } from './cases_analytics/tasks/scheduler_task';
@@ -97,7 +96,6 @@ export class CasePlugin implements Plugin<
   private unifiedAttachmentTypeRegistry: UnifiedAttachmentTypeRegistry;
   private userProfileService: UserProfileService;
   private incrementalIdTaskManager?: IncrementalIdTaskManager;
-  private observablesTaskManager?: ObservablesTaskManager;
   private templatesMigrationTaskManager?: TemplatesMigrationTaskManager;
   private usageCounter?: IUsageCounter;
   private readonly isServerless: boolean;
@@ -198,12 +196,6 @@ export class CasePlugin implements Plugin<
           templatesConfig: this.caseConfig.templates,
         });
       }
-
-      this.observablesTaskManager = new ObservablesTaskManager(
-        plugins.taskManager,
-        this.logger,
-        plugins.usageCollection
-      );
 
       if (this.caseConfig.incrementalId.enabled) {
         this.incrementalIdTaskManager = new IncrementalIdTaskManager(
@@ -371,7 +363,6 @@ export class CasePlugin implements Plugin<
 
     if (plugins.taskManager) {
       scheduleCasesTelemetryTask(plugins.taskManager, this.logger);
-      this.observablesTaskManager?.start(core, plugins.taskManager);
 
       if (this.caseConfig.incrementalId.enabled) {
         void this.incrementalIdTaskManager?.setupIncrementIdTask(plugins.taskManager, core);
@@ -496,7 +487,6 @@ export class CasePlugin implements Plugin<
     registerCasesWorkflowEventBridge(this.casesEventBus!, plugins.workflowsExtensions, this.logger);
 
     this.clientFactory.initialize({
-      scheduleObservablesDeleteForCases: this.observablesTaskManager?.scheduleDeleteForCases,
       // securityPluginSetup will be set to a defined value in the setup() function
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       securityPluginSetup: this.securityPluginSetup!,

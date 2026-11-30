@@ -9,20 +9,12 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ISavedObjectsSerializer, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { Observable } from '../../../common/types/domain';
 
-export interface DeleteForCasesParams {
-  caseIds: string[];
-  /** The namespace of the space the cases were in. */
-  namespace: string;
-}
-
 export interface ObservableServiceContext {
   log: Logger;
   unsecuredSavedObjectsClient: SavedObjectsClientContract;
   savedObjectsSerializer: ISavedObjectsSerializer;
-  /** The namespace of the space the client works in; every search runs in it. */
+  /** The namespace of the request's space; every search runs in it. */
   namespace: string;
-  /** Schedules a background task that deletes the cases' objects; absent without Task Manager. */
-  scheduleDeleteForCases?: (params: DeleteForCasesParams) => Promise<void>;
 }
 
 export type ObservableSortField = 'createdAt' | 'value' | 'typeKey';
