@@ -274,9 +274,7 @@ describe('AlertEventsClient.createAlertEvent episode lifecycle', () => {
     });
 
     const [{ docs }] = storageService.bulkIndexDocs.mock.calls[0];
-    expect(docs[0]).toEqual(
-      expect.objectContaining({ routing: { tags: ['sre', 'payments'] } })
-    );
+    expect(docs[0]).toEqual(expect.objectContaining({ routing: { tags: ['sre', 'payments'] } }));
     expect(docs[0]).not.toHaveProperty('routing_tags');
 
     await client.createAlertEvent({ source: 'datadog', fingerprint: 'plain-fp' });
