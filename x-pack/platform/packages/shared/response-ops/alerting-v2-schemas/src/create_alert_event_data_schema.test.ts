@@ -107,6 +107,12 @@ describe('create alert event body schemas', () => {
     ).toBe(false);
   });
 
+  it('rejects top-level routing_tags', () => {
+    expect(
+      createAlertEventDataSchema.safeParse({ ...baseWithSource, routing_tags: ['sre'] }).success
+    ).toBe(false);
+  });
+
   it('allows vendor dimensions under data with explicit fingerprint_fields paths', () => {
     expect(
       createAlertEventDataSchema.safeParse({
