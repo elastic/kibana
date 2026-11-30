@@ -37,7 +37,8 @@ export const getHashFields = (): string[] =>
 
 // The two patterns must never match the same value. A value with ':' is IPv6. A dotted quad is IPv4.
 // A value that is neither, such as a hostname, matches none of them.
-const IPV4_OCTET_PATTERN = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
+// An octet can have leading zeros, because the manual IPv4 validator accepts them.
+const IPV4_OCTET_PATTERN = '0*(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
 export const IPV4_VALUE_PATTERN = `^${IPV4_OCTET_PATTERN}(?:\\.${IPV4_OCTET_PATTERN}){3}$`;
 export const IPV6_VALUE_PATTERN = ':';
 
