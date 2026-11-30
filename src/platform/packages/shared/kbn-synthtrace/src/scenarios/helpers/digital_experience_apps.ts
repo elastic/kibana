@@ -136,8 +136,9 @@ export interface DigitalExperienceScenarioOpts {
   replaySize: ReplaySize;
   /**
    * How long sessions run: `typical` (1 to 5 page views, seconds to a few minutes), `long` (15 to
-   * 40 page views, mostly 15 to 40 minutes) or `marathon` (60 to 120 page views, mostly 30 minutes
-   * to 2 hours). A session ends at the time it is generated for, so a range shorter than the
+   * 40 page views, mostly 15 to 40 minutes) `marathon` (60 to 120 page views, mostly 30 minutes
+   * to 2 hours) or `day` (500 to 700 page views over 8 to 24 hours, with more events than the
+   * session page shows). A session ends at the time it is generated for, so a range shorter than the
    * session cuts off its start, and replay leaves out the page loads that started before the range.
    * A session's replay is built in memory before it is written: with `marathon` its bodies weigh
    * about 2 MB (`light`), 15 MB (`typical`) or 90 MB (`heavy`) at the median, and up to 175 MB.
@@ -1349,6 +1350,14 @@ const SESSION_LENGTHS = {
     maxPageViews: 120,
     dwell: { median: 40_000, sigma: 0.8 },
     maxDuration: 5 * HOUR_MS,
+  },
+  // A tab left open all day: more events than the session page shows (1,000 journey events, 2,000
+  // requests), over most of the 24 hours a session can last.
+  day: {
+    minPageViews: 500,
+    maxPageViews: 700,
+    dwell: { median: 60_000, sigma: 1 },
+    maxDuration: 30 * HOUR_MS,
   },
 } as const;
 
