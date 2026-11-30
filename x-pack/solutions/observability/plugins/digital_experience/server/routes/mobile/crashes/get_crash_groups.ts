@@ -14,11 +14,13 @@ import {
   withCrashFingerprint,
   withCrashGroupHistory,
   withCrashGroupStats,
+  withCrashOsCounts,
   withCrashReleaseCounts,
   withCrashTypes,
   withReleaseSightings,
   type CrashGroupHistoryRow,
   type CrashGroupRow,
+  type CrashOsRow,
   type CrashReleaseRow,
 } from '../../../../common/mobile/crash_groups';
 import { RESULT_COLUMNS, resultColumn } from '../../../../common/mobile/fields';
@@ -26,18 +28,8 @@ import { mobilePanelQuery, type MobilePanelFilters } from '../../../../common/mo
 import type { FacetBucket } from '../../../../common/sessions';
 import type { MobileCrashGroup, MobileCrashGroupsResponse } from '../../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../../lib/esql';
-import {
-  withEnvironmentCounts,
-  withLatestReleases,
-  withOsCounts,
-} from '../../../lib/mobile/queries';
-import {
-  toEnvironments,
-  toOsNames,
-  toRelease,
-  type EnvironmentRow,
-  type OsRow,
-} from '../../../lib/mobile/rows';
+import { withEnvironmentCounts, withLatestReleases } from '../../../lib/mobile/queries';
+import { toEnvironments, toOsName, toRelease, type EnvironmentRow } from '../../../lib/mobile/rows';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -190,9 +182,10 @@ export const getCrashReleases = async ({
 };
 
 /**
- * The OS names and environments that crashed in the range, as the KPIs list them: the OS names on
- * any release, the environments whatever the environment filter. From the crashes, so a crash sent
- * after the range, maybe the only telemetry of its OS or environment, can still be picked.
+ * The OS names and environments that crashed in the range: the OS names on any release, with their
+ * crashes as the release picker counts them, and the environments whatever the environment filter.
+ * From the crashes, so a crash sent after the range, maybe the only telemetry of its OS or
+ * environment, can still be picked.
  */
 export const getCrashFilterOptions = async ({
   esClient,
@@ -203,10 +196,10 @@ export const getCrashFilterOptions = async ({
 }: GetCrashGroupsParams): Promise<Pick<MobileCrashGroupsResponse, 'osNames' | 'environments'>> => {
   const application = { serviceName: filters.serviceName, start, end };
   const [osRows, environmentRows] = await Promise.all([
-    runEsql<OsRow>(
+    runEsql<CrashOsRow>(
       esClient,
       'get_mobile_crash_os_names',
-      withOsCounts(crashEvents(application)),
+      withCrashOsCounts(crashEvents(application)),
       timeFilter(start, end + CRASH_DELAY_MS, environment)
     ),
     runEsql<EnvironmentRow>(
@@ -216,5 +209,9 @@ export const getCrashFilterOptions = async ({
       timeFilter(start, end + CRASH_DELAY_MS, undefined)
     ),
   ]);
-  return { osNames: toOsNames(osRows), environments: toEnvironments(environmentRows) };
+  const osNames = osRows.flatMap((row) => {
+    const osName = toOsName(row[RESULT_COLUMNS.osName]);
+    return osName ? [{ key: osName, count: row[RESULT_COLUMNS.events] }] : [];
+  });
+  return { osNames, environments: toEnvironments(environmentRows) };
 };

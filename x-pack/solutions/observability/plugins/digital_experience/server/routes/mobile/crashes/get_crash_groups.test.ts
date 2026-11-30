@@ -396,7 +396,10 @@ describe('getCrashFilterOptions', () => {
     client.esql.query.mockImplementation(async ({ query }) =>
       esqlResponse(
         query.includes('BY os_name')
-          ? [{ os_name: 'iOS', platform: 'ios', sessions: 2 }]
+          ? [
+              { os_name: 'iOS', events: 3 },
+              { os_name: null, events: 1 },
+            ]
           : [
               {
                 docs: 3,
@@ -415,8 +418,12 @@ describe('getCrashFilterOptions', () => {
       environment: 'staging',
     });
 
-    expect(options).toEqual({ osNames: [{ key: 'iOS', count: 2 }], environments: ['production'] });
+    expect(options).toEqual({ osNames: [{ key: 'iOS', count: 3 }], environments: ['production'] });
     const [[osRequest], [environmentsRequest]] = client.esql.query.mock.calls;
+    // Crashes, as the release picker beside it counts them, so sessionless ones count too.
+    expect(osRequest.query).toContain(
+      '| STATS events = COUNT(*) BY os_name = `resource.attributes.os.name` | SORT events DESC, os_name'
+    );
     // The crashes of the range, sent late ones included, on any OS and release.
     [osRequest, environmentsRequest].forEach(({ query, params }) => {
       expect(query).toContain('crash_time >= TO_DATETIME(?crash_start)');

@@ -9,6 +9,7 @@ import { esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
 import { mobileColumn, resultColumn } from '../../../common/mobile/fields';
 import { withRelease } from '../../../common/mobile/releases';
+import { OS_NAME_ROWS } from '../../../common/top_rows';
 import { MAX_ENVIRONMENTS } from '../constants';
 
 /** The most used combinations of the environment fields to read; `toEnvironments` caps the names. */
@@ -20,14 +21,11 @@ export const withEnvironmentCounts = (query: ComposerQuery): ComposerQuery =>
       BY ${mobileColumn('environment')}, ${mobileColumn('environmentName')}`
     .pipe`SORT ${resultColumn('docs')} DESC`.pipe`LIMIT ${MAX_ENVIRONMENT_ROWS}`;
 
-/** The OS names to list, at most: Android, iOS and iPadOS today. */
-const MAX_OS_ROWS = 100;
-
 /** The sessions per OS name and platform, most first. */
 export const withOsCounts = (query: ComposerQuery): ComposerQuery =>
   query.pipe`STATS ${resultColumn('sessions')} = COUNT_DISTINCT(${mobileColumn('sessionId')})
       BY ${resultColumn('osName')} = ${mobileColumn('osName')}, ${resultColumn('platform')}`
-    .pipe`SORT ${resultColumn('sessions')} DESC`.pipe`LIMIT ${MAX_OS_ROWS}`;
+    .pipe`SORT ${resultColumn('sessions')} DESC`.pipe`LIMIT ${OS_NAME_ROWS}`;
 
 /** The sessions per release, most first (then the higher release), up to `limit`. */
 export const withReleaseCounts = (query: ComposerQuery, limit: number): ComposerQuery =>

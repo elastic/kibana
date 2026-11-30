@@ -9,7 +9,7 @@ import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLColumn } from '@elastic/esql/types';
 import { CRASH_EVENTS, OTEL_LOGS_INDEX } from '../otel_data';
 import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../sessions';
-import { ERROR_GROUPS_ROWS } from '../top_rows';
+import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../top_rows';
 import {
   computedCrashFingerprint,
   crashFingerprint,
@@ -127,6 +127,19 @@ export const withReleaseSightings = (query: ComposerQuery, end: number): Compose
 /** The row of `withCrashReleaseCounts`. */
 export interface CrashReleaseRow {
   [RESULT_COLUMNS.release]?: string | null;
+  [RESULT_COLUMNS.events]: number;
+}
+
+/** The crashes per OS name, most first, for the OS picker, as the release picker counts them. */
+export const withCrashOsCounts = (query: ComposerQuery): ComposerQuery =>
+  query.pipe`STATS ${resultColumn('events')} = COUNT(*)
+      BY ${resultColumn('osName')} = ${mobileColumn('osName')}`.pipe`SORT ${resultColumn(
+    'events'
+  )} DESC, ${resultColumn('osName')}`.pipe`LIMIT ${OS_NAME_ROWS}`;
+
+/** The row of `withCrashOsCounts`. */
+export interface CrashOsRow {
+  [RESULT_COLUMNS.osName]?: string | null;
   [RESULT_COLUMNS.events]: number;
 }
 
