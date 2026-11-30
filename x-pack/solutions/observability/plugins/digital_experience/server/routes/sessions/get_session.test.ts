@@ -29,25 +29,29 @@ const startMs = Date.parse(START);
 const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
 const DAY_MS = 24 * 60 * 60 * 1000;
 const JOURNEY_EVENT_NAMES = [
-  'documentLoad',
   'browser.navigation',
+  'documentLoad',
   'click',
   'browser.user_action.click',
   'exception',
   'browser.web_vital',
-  'browser.frustration.rage_click',
-  'browser.frustration.dead_click',
-  'browser.frustration.error_click',
+  'elastic.frustration.rage_click',
+  'elastic.frustration.dead_click',
+  'elastic.frustration.error_click',
 ];
 
 /** Raw events as the `fields` option returns them: arrays of values by dotted name. */
 const events: OtelEventFields[] = [
   {
     '@timestamp': [at(0)],
+    event_name: ['browser.navigation'],
+    'attributes.url.full': ['https://shop.example.com/?ref=ad'],
+  },
+  // EDOT Browser's span for the same page load, which is not a page view of its own.
+  {
+    '@timestamp': [at(0)],
     name: ['documentLoad'],
     duration: [850_000_000],
-    trace_id: ['t1'],
-    span_id: ['s1'],
     'attributes.url.full': ['https://shop.example.com/?ref=ad'],
   },
   {
@@ -125,13 +129,12 @@ describe('buildTimeline', () => {
     expect(
       timeline.map(({ kind, name, offsetMs, page }) => ({ kind, name, offsetMs, page }))
     ).toEqual([
-      { kind: 'page_view', name: 'documentLoad', offsetMs: 0, page: '/' },
+      { kind: 'page_view', name: 'browser.navigation', offsetMs: 0, page: '/' },
       { kind: 'web_vital', name: 'LCP', offsetMs: 1_000, page: null },
       { kind: 'click', name: 'browser.user_action.click', offsetMs: 2_000, page: '/' },
       { kind: 'page_view', name: 'browser.navigation', offsetMs: 5_000, page: '/cart' },
       { kind: 'error', name: 'TypeError', offsetMs: 6_000, page: '/cart' },
     ]);
-    expect(timeline[0]).toEqual(expect.objectContaining({ traceId: 't1', spanId: 's1' }));
     expect(timeline[1].detail).toBe('1200');
     expect(timeline[2].detail).toBe('button.add');
     expect(timeline[4].detail).toBe('x is undefined');
@@ -184,11 +187,11 @@ describe('buildTimeline frustration signals', () => {
   it('lists them as frustration events with the selector and, for rage clicks, the click count', () => {
     const timeline = buildTimeline(
       [
-        frustration('browser.frustration.rage_click', {
-          'attributes.browser.frustration.click_count': [5],
+        frustration('elastic.frustration.rage_click', {
+          'attributes.elastic.frustration.click_count': [5],
         }),
-        frustration('browser.frustration.dead_click'),
-        frustration('browser.frustration.error_click', {
+        frustration('elastic.frustration.dead_click'),
+        frustration('elastic.frustration.error_click', {
           'attributes.exception.message': ['x is undefined'],
         }),
         {
@@ -206,19 +209,19 @@ describe('buildTimeline frustration signals', () => {
     ).toEqual([
       {
         kind: 'frustration',
-        name: 'browser.frustration.rage_click',
+        name: 'elastic.frustration.rage_click',
         detail: '#pay',
         clickCount: 5,
       },
       {
         kind: 'frustration',
-        name: 'browser.frustration.dead_click',
+        name: 'elastic.frustration.dead_click',
         detail: '#pay',
         clickCount: null,
       },
       {
         kind: 'frustration',
-        name: 'browser.frustration.error_click',
+        name: 'elastic.frustration.error_click',
         detail: '#pay',
         clickCount: null,
       },
@@ -230,7 +233,7 @@ describe('buildTimeline frustration signals', () => {
   it('falls back to the XPath when there is no selector', () => {
     const [event] = buildTimeline(
       [
-        frustration('browser.frustration.dead_click', {
+        frustration('elastic.frustration.dead_click', {
           'attributes.browser.css_selector': undefined,
           'attributes.target_xpath': ['//*[@id="pay"]'],
         }),
@@ -244,7 +247,7 @@ describe('buildTimeline frustration signals', () => {
   it('carries the exception of an error click, and its trace, but none for the others', () => {
     const [errorClick, rageClick] = buildTimeline(
       [
-        frustration('browser.frustration.error_click', {
+        frustration('elastic.frustration.error_click', {
           'attributes.exception.type': ['TypeError'],
           'attributes.exception.message': ['cart is undefined'],
           'attributes.exception.stacktrace': [
@@ -253,7 +256,7 @@ describe('buildTimeline frustration signals', () => {
           trace_id: ['t1'],
           span_id: ['s1'],
         }),
-        frustration('browser.frustration.rage_click'),
+        frustration('elastic.frustration.rage_click'),
       ],
       startMs
     );
@@ -274,7 +277,7 @@ describe('buildTimeline frustration signals', () => {
   it('keeps an exception without a type or stack trace, as a thrown string reports it', () => {
     const [event] = buildTimeline(
       [
-        frustration('browser.frustration.error_click', {
+        frustration('elastic.frustration.error_click', {
           'attributes.exception.message': ['out of stock'],
         }),
       ],
@@ -299,8 +302,8 @@ describe('buildPageVisits', () => {
           event_name: ['browser.user_action.click'],
           'attributes.browser.css_selector': ['#pay'],
         },
-        frustration('browser.frustration.rage_click'),
-        frustration('browser.frustration.dead_click'),
+        frustration('elastic.frustration.rage_click'),
+        frustration('elastic.frustration.dead_click'),
       ],
       startMs,
       at(10_000)
@@ -412,6 +415,70 @@ describe('buildPageVisits', () => {
       [null, 1],
     ]);
   });
+
+  describe('a page load, which EDOT Browser logs at DOMContentLoaded but its span starts earlier', () => {
+    const products = {
+      '@timestamp': [at(0)],
+      event_name: ['browser.navigation'],
+      'attributes.url.full': ['https://shop.example.com/products'],
+    };
+    const cartLoad = {
+      '@timestamp': [at(5_000)],
+      name: ['documentLoad'],
+      'attributes.url.full': ['https://shop.example.com/cart'],
+    };
+    const cartError = {
+      '@timestamp': [at(5_200)],
+      event_name: ['exception'],
+      'attributes.exception.type': ['TypeError'],
+      'attributes.url.full': ['https://shop.example.com/cart'],
+    };
+    const cart = {
+      '@timestamp': [at(5_500)],
+      event_name: ['browser.navigation'],
+      'attributes.url.full': ['https://shop.example.com/cart?step=1'],
+      'attributes.browser.navigation.same_document': [false],
+    };
+
+    it('starts its visit with the span, so the errors of the loading page stay on it', () => {
+      const visits = buildPageVisits([products, cartLoad, cartError, cart], startMs, at(10_000));
+
+      expect(visits).toEqual([
+        expect.objectContaining({ page: '/products', endTime: at(5_000), errorCount: 0 }),
+        expect.objectContaining({
+          page: '/cart',
+          url: 'https://shop.example.com/cart?step=1',
+          startTime: at(5_000),
+          errorCount: 1,
+        }),
+      ]);
+    });
+
+    it('lets no in-app navigation to the same page take over a span whose page load was not logged', () => {
+      const inAppCart = {
+        ...cart,
+        'attributes.browser.navigation.same_document': [true],
+      };
+      const visits = buildPageVisits(
+        [products, cartLoad, cartError, inAppCart],
+        startMs,
+        at(10_000)
+      );
+
+      expect(
+        visits.map(({ page, startTime, errorCount }) => [page, startTime, errorCount])
+      ).toEqual([
+        ['/products', at(0), 1],
+        ['/cart', at(5_500), 0],
+      ]);
+    });
+
+    it('starts no visit for a span without its page view, which the summary does not count', () => {
+      const visits = buildPageVisits([products, cartLoad, cartError], startMs, at(10_000));
+
+      expect(visits.map(({ page, errorCount }) => [page, errorCount])).toEqual([['/products', 1]]);
+    });
+  });
 });
 
 describe('getSession', () => {
@@ -443,7 +510,7 @@ describe('getSession', () => {
       .mockResolvedValueOnce(
         summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
       )
-      .mockResolvedValueOnce(eventsResponse(events.slice(0, 5)))
+      .mockResolvedValueOnce(eventsResponse(events.slice(0, 6)))
       .mockResolvedValueOnce(eventsResponse([]));
 
     const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
@@ -515,7 +582,7 @@ describe('getSession', () => {
         'attributes.browser.web_vital.value',
         'attributes.exception.message',
         'resource.attributes.exception.message',
-        'attributes.browser.frustration.click_count',
+        'attributes.elastic.frustration.click_count',
       ])
     );
   });
@@ -525,7 +592,7 @@ describe('getSession', () => {
       .mockResolvedValueOnce(
         summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
       )
-      .mockResolvedValueOnce(eventsResponse(events.slice(0, 5)))
+      .mockResolvedValueOnce(eventsResponse(events.slice(0, 6)))
       .mockResolvedValueOnce(
         eventsResponse(
           [
@@ -564,7 +631,7 @@ describe('getSession', () => {
       .mockResolvedValueOnce(
         summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
       )
-      .mockResolvedValueOnce(eventsResponse(events.slice(0, 5), SESSION_TIMELINE_SIZE + 1))
+      .mockResolvedValueOnce(eventsResponse(events.slice(0, 6), SESSION_TIMELINE_SIZE + 1))
       .mockResolvedValueOnce(eventsResponse([]));
 
     const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
@@ -589,7 +656,7 @@ describe('getSession', () => {
         .mockResolvedValueOnce(
           summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
         )
-        .mockResolvedValueOnce(eventsResponse(events.slice(0, 5), timelineTotal))
+        .mockResolvedValueOnce(eventsResponse(events.slice(0, 6), timelineTotal))
         .mockResolvedValueOnce(eventsResponse([lateRequest]));
       return getSession(client, { serviceName: 'web', sessionId: 'abc' });
     };
@@ -603,7 +670,7 @@ describe('getSession', () => {
         .mockResolvedValueOnce(
           summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
         )
-        .mockResolvedValueOnce(eventsResponse(events.slice(0, 5), SESSION_TIMELINE_SIZE + 1))
+        .mockResolvedValueOnce(eventsResponse(events.slice(0, 6), SESSION_TIMELINE_SIZE + 1))
         .mockResolvedValueOnce(
           eventsResponse([
             {
@@ -648,7 +715,7 @@ describe('getSession', () => {
       .mockResolvedValueOnce(
         summaryResponse(sessionSource({ start_time: START, end_time: at(3_000) }))
       )
-      .mockResolvedValueOnce(eventsResponse(events.slice(0, 5)))
+      .mockResolvedValueOnce(eventsResponse(events.slice(0, 6)))
       .mockResolvedValueOnce(eventsResponse([]));
 
     const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
@@ -662,7 +729,7 @@ describe('getSession', () => {
   it('opens a visit per page view, so reloading a page does not merge it into the last one', async () => {
     const load = (offsetMs: number) => ({
       '@timestamp': [at(offsetMs)],
-      name: ['documentLoad'],
+      event_name: ['browser.navigation'],
       'attributes.url.full': ['https://shop.example.com/'],
     });
     const lcp = (offsetMs: number, value: number) => ({
@@ -693,7 +760,7 @@ describe('getSession', () => {
   it('does not throw when the summary has no start or end time', async () => {
     client.search
       .mockResolvedValueOnce(summaryResponse(sessionSource({})))
-      .mockResolvedValueOnce(eventsResponse(events.slice(0, 5)))
+      .mockResolvedValueOnce(eventsResponse(events.slice(0, 6)))
       .mockResolvedValueOnce(eventsResponse([]));
 
     const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
