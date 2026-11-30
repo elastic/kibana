@@ -6,7 +6,6 @@
  */
 
 import type { InvestigationSummary } from '../../../../common';
-import { getSubjectTitle } from '../../../subjects/attachments/subject_title';
 import { NEW_INVESTIGATION_TITLE } from './translations';
 
 /**
@@ -22,7 +21,8 @@ export const getInvestigationDisplayTitle = ({
     return title;
   }
   const [first] = subjects;
-  // A question (manual or Slack) would read as a long interim headline that Agent Builder's
-  // title soon replaces, so only an alert's rule name stands in for the title.
-  return first?.type === 'alert' ? getSubjectTitle(first) : NEW_INVESTIGATION_TITLE;
+  // A question (manual or Slack), an alert's summary or its ID would read as a long or opaque
+  // interim headline that Agent Builder's title soon replaces, so only a rule name stands in.
+  const ruleName = first?.type === 'alert' ? first.snapshot?.rule_name : undefined;
+  return ruleName ?? NEW_INVESTIGATION_TITLE;
 };

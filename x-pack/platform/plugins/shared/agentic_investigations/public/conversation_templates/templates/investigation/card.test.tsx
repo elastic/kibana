@@ -147,6 +147,22 @@ describe('InvestigationCard', () => {
       'New investigation',
     ],
     [
+      "a generic title rather than an alert's summary or ID without a rule name",
+      investigation({
+        title: 'New conversation',
+        title_pending: true,
+        subjects: [
+          {
+            type: 'alert',
+            id: 'alert-1',
+            summary: 'p99 latency above 2s on checkout for 5 minutes',
+            created_at: '2026-07-28T14:00:00.000Z',
+          },
+        ],
+      }),
+      'New investigation',
+    ],
+    [
       "a generic title rather than a manual start's question",
       investigation({
         title: 'New conversation',
