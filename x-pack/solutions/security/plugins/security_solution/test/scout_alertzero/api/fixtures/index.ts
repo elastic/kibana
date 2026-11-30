@@ -19,6 +19,7 @@ export {
   HUNT_WRITE_ROUTES,
   SECURITY_READ_ONLY_ROLE,
   TI_HEADERS,
+  TRAILS_FULL_READER_ROLE,
   TRAILS_READER_ROLE,
 } from './constants';
 export {
@@ -42,3 +43,22 @@ export {
 } from './helpers';
 export { type SupplyWorkflowKey } from './supply_workflow_ids';
 export { findStepOutput, runWorkflow, waitForExecution } from './workflow_runs';
+export {
+  BATCH_WORKFLOW_ID,
+  CLOSE_ALERTS_ACTION_WORKFLOW_ID,
+  CREATE_PROPOSAL_WORKFLOW_ID,
+  createInvestigation,
+  deleteAlertsIndex,
+  deleteProposals,
+  deleteSpaceRuns,
+  ensureProposalsIndex,
+  EXECUTIONS_INDEX,
+  readWorkflowUid,
+  REVIEW_WORKFLOW_ID,
+  seedAlerts,
+  seedBatchRun,
+  seedPendingProposal,
+  STEP_EXECUTIONS_INDEX,
+  type ClassifyVerdictSeed,
+} from './trail_seed';
+export { asRole, getTrailRoute } from './trail_requests';

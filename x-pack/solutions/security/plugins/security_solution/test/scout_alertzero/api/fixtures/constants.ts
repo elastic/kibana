@@ -136,6 +136,30 @@ export const TRAILS_READER_ROLE: KibanaRole = {
 };
 
 /**
+ * What reading a resolved trail takes: the reader role plus the privileges of the other hops it
+ * reads as the caller (the batch and review runs, and the Investigation). Without them a hop is
+ * forbidden and the trail says so.
+ */
+export const TRAILS_FULL_READER_ROLE: KibanaRole = {
+  elasticsearch: {
+    cluster: [],
+    indices: [{ names: ['.alerts-security.alerts-*'], privileges: ['read'] }],
+  },
+  kibana: [
+    {
+      base: [],
+      feature: {
+        alertzero: ['read'],
+        proposals: ['read'],
+        agentBuilder: ['minimal_read'],
+        workflowsManagement: ['read'],
+      },
+      spaces: ['*'],
+    },
+  ],
+};
+
+/**
  * AlertZero read without Proposed Actions: passes the list route, which never reads proposals,
  * and is refused by the summary, batch and alert routes.
  */
