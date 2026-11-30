@@ -674,10 +674,10 @@ const sendRequest = (
   const statusCode = isNetworkError
     ? undefined
     : random() < failureRate
-    ? pick(random, failureStatusCodes)
-    : method === 'POST'
-    ? 201
-    : 200;
+      ? pick(random, failureStatusCodes)
+      : method === 'POST'
+        ? 201
+        : 200;
   const traceContext = { traceId: randomHex(random, 32), spanId: randomHex(random, 16) };
 
   const events: EdotBrowserEvent[] = [
@@ -691,7 +691,7 @@ const sendRequest = (
         // XHR doesn't report the size of the body it sends
         requestBodySize:
           instrumentation === 'fetch' && (bodySizeBytes !== undefined || method === 'POST')
-            ? bodySizeBytes ?? Math.round(between(random, 120, 2_000))
+            ? (bodySizeBytes ?? Math.round(between(random, 120, 2_000)))
             : undefined,
         instrumentation,
         ...traceContext,
@@ -1018,10 +1018,10 @@ const interactWithPage = (
     const rageRate = slow
       ? SLOW_RESPONSE_RAGE_RATE
       : failed || thrown
-      ? FAILURE_RAGE_RATE
-      : dead
-      ? DEAD_CLICK_RAGE_RATE
-      : health.rageClickRate;
+        ? FAILURE_RAGE_RATE
+        : dead
+          ? DEAD_CLICK_RAGE_RATE
+          : health.rageClickRate;
     const burst = frustrationRandom
       ? rageBurst(frustrationRandom, rageRate * ctx.impatience, clickTime, slotEnd)
       : [clickTime];
@@ -1029,9 +1029,11 @@ const interactWithPage = (
     repeatedClickTimes.push(...burst.slice(1));
     events.push(...burst.map((time) => client.click({ ...target, pageX, pageY }).timestamp(time)));
     clicks.push({ time: clickTime, target, pageX, pageY, count: burst.length, dead });
+    // A slow response that arrives still worked: retrying would send the same request again, and
+    // the wait already shows as rage clicks.
     return {
       settledAt: Math.max(settledAt, burst[burst.length - 1]),
-      outcome: failed || thrown ? 'failed' : slow || dead ? 'nothing' : 'worked',
+      outcome: failed || thrown ? 'failed' : dead ? 'nothing' : 'worked',
     };
   };
 
