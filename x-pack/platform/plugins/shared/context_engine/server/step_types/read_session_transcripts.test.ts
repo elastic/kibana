@@ -96,7 +96,9 @@ describe('readSessionTranscripts step', () => {
 
     expect(result.output?.turns).toBe(3);
     expect(
-      result.output?.batches.map((batch) => batch.map(({ session_id: session, turn_id: id }) => `${session}/${id}`))
+      result.output?.batches.map((batch) =>
+        batch.map(({ session_id: session, turn_id: id }) => `${session}/${id}`)
+      )
     ).toEqual([['a/a1', 'a/a2'], ['b/b1']]);
   });
 

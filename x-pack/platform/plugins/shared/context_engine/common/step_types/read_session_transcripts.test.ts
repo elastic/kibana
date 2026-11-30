@@ -39,7 +39,10 @@ describe('readSessionTranscriptsInputSchema', () => {
 describe('validateTranscriptsBudget', () => {
   it('allows exactly the most batches', () => {
     expect(
-      validateTranscriptsBudget({ maxTokens: MAX_SESSION_TRANSCRIPTS_BATCHES * 1000, batchTokens: 1000 })
+      validateTranscriptsBudget({
+        maxTokens: MAX_SESSION_TRANSCRIPTS_BATCHES * 1000,
+        batchTokens: 1000,
+      })
     ).toBeUndefined();
   });
 });

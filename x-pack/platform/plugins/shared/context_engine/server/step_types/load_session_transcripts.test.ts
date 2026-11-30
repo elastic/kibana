@@ -25,11 +25,12 @@ describe('loadSessionTranscripts step', () => {
 
   const run = (stepInput: Record<string, unknown> = input) =>
     getLoadSessionTranscriptsStepDefinition({
-      getAiIndexService: () => ({ get: jest.fn().mockResolvedValue({ id: 'support' }) } as unknown as AiIndexService),
+      getAiIndexService: () =>
+        ({ get: jest.fn().mockResolvedValue({ id: 'support' }) }) as unknown as AiIndexService,
       isContextEngineEnabled: async () => true,
       isMemoryEnabled: async () => memoryEnabled,
       checkReadPrivilege: async () => canRead,
-      getSessionMemoryService: async () => ({} as SessionMemoryService),
+      getSessionMemoryService: async () => ({}) as SessionMemoryService,
       getSessionEventsService: async () => sessionEvents,
     }).handler(createMockStepContext({ input: stepInput, esClient: {}, spaceId: 'team-a' }));
 
@@ -55,7 +56,9 @@ describe('loadSessionTranscripts step', () => {
   it('uses the batch budget it is given', async () => {
     await run({ ...input, batch_tokens: 200 });
 
-    expect(loadSessionTranscripts).toHaveBeenCalledWith(expect.objectContaining({ batchTokens: 200 }));
+    expect(loadSessionTranscripts).toHaveBeenCalledWith(
+      expect.objectContaining({ batchTokens: 200 })
+    );
   });
 
   it('loads nothing while memory is off', async () => {

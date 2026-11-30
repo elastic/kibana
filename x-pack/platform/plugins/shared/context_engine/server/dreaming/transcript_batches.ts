@@ -169,7 +169,10 @@ export const batchByConversation = (
 ): DreamingMemory[][] =>
   packBatches(rounds, batchTokens).map((batch) => batch.map(({ memory }) => memory));
 
-const refOf = ({ memory, index, of }: RoundPart, parts?: SessionTurnRef['parts']): SessionTurnRef => ({
+const refOf = (
+  { memory, index, of }: RoundPart,
+  parts?: SessionTurnRef['parts']
+): SessionTurnRef => ({
   session_id: String(memory.attributes?.['session.id']),
   turn_id: String(memory.attributes?.['session.turn_id']),
   ...(of > 1 && { parts: parts ?? { from: index, to: index + 1 } }),
