@@ -104,6 +104,7 @@ apiTest.describe('Public feature settings validation', { tag: [...INFERENCE_LOCA
       });
 
       expect(response).toHaveStatusCode(400);
+      expect(response.body.message).toContain('reasoning.effort');
     }
   );
 });
