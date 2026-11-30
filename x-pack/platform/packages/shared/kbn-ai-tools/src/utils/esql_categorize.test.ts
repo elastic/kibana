@@ -7,7 +7,11 @@
 
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import { buildCategorizeWithSampleQuery, categorizeWithNoiseExclusion } from './esql_categorize';
+import {
+  buildCategorizeWithSampleQuery,
+  categorizeWithNoiseExclusion,
+  type CategorizeGroupField,
+} from './esql_categorize';
 
 const categorizeResponse = (values: unknown[][]): ESQLSearchResponse =>
   ({
@@ -109,6 +113,25 @@ describe('buildCategorizeWithSampleQuery', () => {
 
     expect(query).toContain('| SORT count ASC | LIMIT 10');
   });
+
+  it('splits patterns by the first populated grouping field', () => {
+    const build = (groupBy: CategorizeGroupField[]) =>
+      buildCategorizeWithSampleQuery({
+        indices: 'logs-*',
+        field: 'message',
+        samplingProbability: 1,
+        groupBy,
+      });
+
+    expect(build([{ field: 'service.name' }])).toContain(
+      'BY pattern = CATEGORIZE(message), group_key = MV_MIN(service.name::KEYWORD) |'
+    );
+    expect(build([{ field: 'app.id', values: ['es', 'kb'] }, { field: 'service.name' }])).toContain(
+      'BY pattern = CATEGORIZE(message), group_key = ' +
+        'COALESCE(CASE(MV_MIN(app.id::KEYWORD) IN ("es", "kb"), MV_MIN(app.id::KEYWORD)), ' +
+        'MV_MIN(service.name::KEYWORD)) |'
+    );
+  });
 });
 
 describe('categorizeWithNoiseExclusion', () => {
@@ -141,6 +164,47 @@ describe('categorizeWithNoiseExclusion', () => {
     expect(rows).toEqual([
       { count: 960, pattern: 'request completed', sample: 'request completed' },
       { count: 4, pattern: 'disk quota exceeded', sample: 'disk quota exceeded' },
+    ]);
+  });
+
+  it('cuts a grouped head on pattern totals, from an unthresholded pass 1', async () => {
+    const groupedResponse = (values: unknown[][]) => {
+      const response = categorizeResponse(values);
+      return {
+        ...response,
+        columns: [...response.columns, { name: 'group_key', type: 'keyword' }],
+      } as unknown as ESQLSearchResponse;
+    };
+    const esql = jest
+      .fn()
+      .mockResolvedValueOnce(
+        groupedResponse([
+          [8, 'request completed', 'request completed', 'cart'],
+          [8, 'request completed', 'request completed', 'checkout'],
+          [3, 'cache miss', 'cache miss', 'cart'],
+        ])
+      )
+      .mockResolvedValueOnce(groupedResponse([[4, 'cache miss', 'cache miss', null]]));
+
+    const rows = await categorizeWithNoiseExclusion({
+      esClient: createTracedEsClient(esql),
+      indices: 'logs-*',
+      field: 'message',
+      total: 1000,
+      samplingProbability: 1,
+      groupBy: [{ field: 'service.name' }],
+    });
+
+    const pass1 = esql.mock.calls[0][1].query;
+    expect(pass1).not.toContain('WHERE count >');
+    expect(pass1).toContain('| SORT count DESC | LIMIT 1000');
+    const pass2 = esql.mock.calls[1][1].query;
+    expect(pass2.match(/NOT MATCH/g)).toHaveLength(1);
+    expect(pass2).toContain('NOT MATCH(message, "request completed", {"operator": "AND"})');
+    expect(rows).toEqual([
+      { count: 8, pattern: 'request completed', sample: 'request completed', group: 'cart' },
+      { count: 8, pattern: 'request completed', sample: 'request completed', group: 'checkout' },
+      { count: 4, pattern: 'cache miss', sample: 'cache miss', group: null },
     ]);
   });
 

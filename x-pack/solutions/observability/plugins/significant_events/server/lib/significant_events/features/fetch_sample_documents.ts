@@ -22,7 +22,12 @@ import { getConditionFields } from '@kbn/streamlang';
 import { partition } from 'lodash';
 import { withSpan } from '@kbn/apm-utils';
 import { timeoutSignal } from '@kbn/std';
-import { type EntityFilter, getEntityFilters, isEntityValuesFilter } from './get_entity_filters';
+import {
+  type EntityField,
+  type EntityFilter,
+  getEntityFilters,
+  isEntityValuesFilter,
+} from './get_entity_filters';
 import { parseError } from '../../streams/parse_error';
 import { createSignificantEventsTracedEsClient } from '../create_significant_events_traced_es_client';
 import { isIndexNotFoundError } from '../latest_source_query';
@@ -75,6 +80,7 @@ export async function fetchSampleDocuments({
   entityFilteredRatio,
   diverseRatio,
   maxEntityFilters,
+  entityFields = [],
   iteration,
   samplingTimeoutMs,
 }: {
@@ -89,6 +95,8 @@ export async function fetchSampleDocuments({
   diverseRatio: number;
   iteration: number;
   maxEntityFilters: number;
+  /** Fields the diverse arm spreads its documents across; none leaves it spread by pattern only. */
+  entityFields?: EntityField[];
   samplingTimeoutMs: number;
 }) {
   if (entityFilteredRatio < 0 || diverseRatio < 0) {
@@ -201,6 +209,7 @@ export async function fetchSampleDocuments({
                   start,
                   end,
                   size: diverseSize,
+                  entityFields,
                   iteration,
                   logger,
                   signal: samplingSignal,
@@ -303,7 +312,9 @@ export async function fetchSampleDocuments({
                   index,
                   start,
                   end,
-                  size: diverseSize + entityFilteredSize,
+                  size: diverseSize,
+                  backfillSize: entityFilteredSize,
+                  entityFields,
                   iteration,
                   logger,
                   signal: samplingSignal,

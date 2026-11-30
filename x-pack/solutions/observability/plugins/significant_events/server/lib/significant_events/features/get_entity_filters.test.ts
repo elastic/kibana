@@ -10,6 +10,7 @@ import type { Condition } from '@kbn/streamlang';
 import {
   MAX_ENTITY_FILTER_COMPARISONS,
   MAX_ENTITY_FILTER_VALUES,
+  getEntityFields,
   getEntityFilters,
 } from './get_entity_filters';
 
@@ -21,6 +22,32 @@ const createFeature = (filter: Condition, day: number): FeatureWithFilter =>
   }) as FeatureWithFilter;
 
 const service = (name: string): Condition => ({ field: 'service.name', eq: name });
+
+describe('getEntityFields', () => {
+  it('ranks equality fields by the entities they name, caps them and ends on the default', () => {
+    const features = [
+      ...['a', 'b', 'c', 'd', 'e', 'f'].map((field, i) => createFeature({ field, eq: 1 }, i + 1)),
+      createFeature({ field: 'controller', eq: 'a' }, 7),
+      createFeature({ field: 'controller', eq: 'a' }, 8),
+      createFeature(service('cart'), 9),
+      createFeature(service('checkout'), 10),
+      createFeature({ field: 'message', contains: 'timeout' }, 11),
+    ];
+
+    expect(getEntityFields(features)).toEqual([
+      { field: 'service.name', values: ['cart', 'checkout'] },
+      { field: 'a', values: ['1'] },
+      { field: 'b', values: ['1'] },
+      { field: 'c', values: ['1'] },
+      { field: 'controller', values: ['a'] },
+      { field: 'service.name' },
+    ]);
+  });
+
+  it('falls back to any value of the default field', () => {
+    expect(getEntityFields([])).toEqual([{ field: 'service.name' }]);
+  });
+});
 
 describe('getEntityFilters', () => {
   it('merges equality filters per field and omits features past the cap', () => {

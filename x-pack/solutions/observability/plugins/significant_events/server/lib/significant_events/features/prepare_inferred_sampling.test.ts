@@ -20,7 +20,7 @@ jest.mock('./fetch_sample_documents', () => ({
 
 const fetchSampleDocumentsMock = jest.mocked(fetchSampleDocuments);
 
-const createFeature = (runId: string): FeatureWithFilter =>
+const createFeature = (runId: string, field = 'service.name'): FeatureWithFilter =>
   ({
     id: 'feature-1',
     uuid: 'feature-uuid-1',
@@ -31,8 +31,8 @@ const createFeature = (runId: string): FeatureWithFilter =>
     confidence: 80,
     updated_at: '2026-01-01T00:00:00.000Z',
     run_id: runId,
-    filter: { field: 'service.name', eq: 'checkout' },
-  }) as FeatureWithFilter;
+    filter: { field, eq: 'checkout' },
+  } as FeatureWithFilter);
 
 const createHit = (id: string): SearchHit<Record<string, unknown>> => ({
   _index: 'logs.test-default',
@@ -65,7 +65,9 @@ describe('prepareInferredSampling', () => {
   it('returns sampled documents and sampling metadata', async () => {
     const feature = createFeature('run-1');
     const kiClient = {
-      getFeatures: jest.fn().mockResolvedValue({ hits: [feature, createFeature('another-run')] }),
+      getFeatures: jest
+        .fn()
+        .mockResolvedValue({ hits: [feature, createFeature('another-run', 'app.id')] }),
     } as unknown as KnowledgeIndicatorClient;
     const sampledDocuments = [createHit('doc-1'), createHit('doc-2')];
     fetchSampleDocumentsMock.mockResolvedValue({
@@ -80,6 +82,11 @@ describe('prepareInferredSampling', () => {
     expect(fetchSampleDocumentsMock).toHaveBeenCalledWith(
       expect.objectContaining({
         features: [feature],
+        entityFields: [
+          { field: 'app.id', values: ['checkout'] },
+          { field: 'service.name', values: ['checkout'] },
+          { field: 'service.name' },
+        ],
         size: 10,
         entityFilteredRatio: 0.4,
         diverseRatio: 0.2,

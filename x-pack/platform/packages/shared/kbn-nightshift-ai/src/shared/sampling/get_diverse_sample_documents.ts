@@ -11,6 +11,7 @@ import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { Logger } from '@kbn/logging';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
+  buildCategorizeGroupExpression,
   buildCountQuery,
   esqlTimeRange,
   getEsqlColumnSchema,
@@ -18,14 +19,29 @@ import {
   getEsqlDocumentId,
   categorizeWithNoiseExclusion,
   columnPath,
+  type CategorizeGroupField,
   type CategorizeWithSampleRow,
 } from '@kbn/ai-tools';
-import { get } from 'lodash';
+import { countBy, get, uniq, uniqBy } from 'lodash';
 
 const MESSAGE_FIELD_CANDIDATES = ['message', 'body.text'];
 const MAX_DOCS_TO_SAMPLE = 100_000;
 // A representative value is not a unique key, so over-fetch per value and keep the first.
 const SOURCE_FETCH_PER_VALUE = 10;
+// Column types the entity key can be read from; anything else (a type conflict included) is skipped.
+const ENTITY_FIELD_TYPES = new Set(['keyword', 'text']);
+const ENTITY_COLUMN = '__entity';
+// Patterns of an entity that backfill never takes, so the window's turns do not meet them.
+const WINDOW_TURNS_PER_ENTITY = 4;
+
+/** A pattern's representative value, within one entity when the sample is entity-balanced. */
+interface Representative {
+  sample: string;
+  group?: string | null;
+}
+
+const representativeKey = ({ sample, group }: Representative): string =>
+  group === undefined ? sample : JSON.stringify([group, sample]);
 
 interface GetDiverseSampleDocumentsOptions {
   esClient: TracedElasticsearchClient;
@@ -34,6 +50,13 @@ interface GetDiverseSampleDocumentsOptions {
   end: number;
   iteration: number;
   size?: number;
+  /** Extra documents, returned after the `size` ones, for the caller to fill unused slots with. */
+  backfillSize?: number;
+  /**
+   * Fields naming the entity a document comes from, by priority. When they tell several entities
+   * apart, the sample takes one pattern per entity before a second one from any.
+   */
+  entityFields?: CategorizeGroupField[];
   logger: Logger;
   signal?: AbortSignal;
 }
@@ -44,6 +67,8 @@ export async function getDiverseSampleDocuments({
   start,
   end,
   size = 100,
+  backfillSize = 0,
+  entityFields = [],
   iteration,
   logger,
   signal,
@@ -51,7 +76,14 @@ export async function getDiverseSampleDocuments({
   const indices = Array.isArray(index) ? index : [index];
 
   // Nothing to categorize in the early returns; the caller's random sampling arm backfills them.
-  const messageField = await detectMessageField({ esClient, index, start, end, signal });
+  const { messageField, entityFields: mappedEntityFields } = await detectFields({
+    esClient,
+    index,
+    start,
+    end,
+    entityFields,
+    signal,
+  });
   if (!messageField) {
     return { hits: [] };
   }
@@ -64,7 +96,7 @@ export async function getDiverseSampleDocuments({
   const samplingProbability =
     MAX_DOCS_TO_SAMPLE / totalDocs < 0.5 ? MAX_DOCS_TO_SAMPLE / totalDocs : 1;
 
-  const rows = await categorizeWithNoiseExclusion({
+  const groupedRows = await categorizeWithNoiseExclusion({
     esClient,
     indices,
     field: messageField,
@@ -72,36 +104,49 @@ export async function getDiverseSampleDocuments({
     samplingProbability,
     start,
     end,
+    groupBy: mappedEntityFields,
   });
 
-  const window = selectStratifiedWindow(rows, { iteration, size });
+  // A single entity leaves nothing to balance.
+  const isBalanced = new Set(groupedRows.map((row) => row.group)).size > 1;
+  const window: Representative[] = isBalanced
+    ? selectEntityBalancedWindow(groupedRows, { iteration, size, backfillSize })
+    : selectStratifiedWindow(groupedRows, { iteration, size: size + backfillSize }).map(
+        ({ sample }) => ({ sample })
+      );
 
   // Skip symbol-only values: MATCH_PHRASE analyzes the string and matches nothing when it tokenizes to zero terms.
-  const sampleValues = Array.from(
-    new Set(window.map((row) => row.sample).filter((sample) => /[\p{L}\p{N}]/u.test(sample)))
+  const representatives = uniqBy(
+    window.filter(({ sample }) => /[\p{L}\p{N}]/u.test(sample)),
+    representativeKey
   );
 
-  if (sampleValues.length === 0) {
+  if (representatives.length === 0) {
     return { hits: [] };
   }
 
-  const valueToHit = await fetchRepresentativeDocuments({
+  const keyToHit = await fetchRepresentativeDocuments({
     esClient,
     indices,
     field: messageField,
-    sampleValues,
+    entityFields: isBalanced ? mappedEntityFields : [],
+    representatives,
     start,
     end,
   });
 
-  const hits: Array<SearchHit<Record<string, unknown>>> = [];
-  const emittedValues = new Set<string>();
-  for (const row of window) {
-    const hit = valueToHit.get(row.sample);
-    if (hit && !emittedValues.has(row.sample)) {
-      emittedValues.add(row.sample);
-      hits.push(hit);
-    }
+  const hits = representatives.flatMap((representative) => {
+    const hit = keyToHit.get(representativeKey(representative));
+    return hit ? [hit] : [];
+  });
+
+  if (isBalanced) {
+    logger.debug(
+      () =>
+        `Diverse sampling: balanced across entities by [${mappedEntityFields
+          .map(({ field }) => field)
+          .join(', ')}]: ${JSON.stringify(countBy(window, ({ group }) => group ?? '<none>'))}`
+    );
   }
 
   if (hits.length < window.length) {
@@ -159,35 +204,97 @@ export const selectStratifiedWindow = (
 };
 
 /**
- * Maps each representative value to its full document. Join key is the field value,
- * not `_id`, so views that drop `_source` work via `parseEsqlSourceDocuments`. A
- * value isn't unique, so one round's `LIMIT` can starve some; re-query the still
- * missing ones each round until none resolve (`pending` shrinks, so it terminates).
+ * Entity-balanced window for one iteration. Patterns are dealt round-robin, one per
+ * entity per round, so every entity gets a turn before any gets a second one and the
+ * entities with more kinds of lines keep getting turns once the others run out.
+ * Iterations read consecutive slices of that deal, so none re-reads a pattern; past
+ * its end the window comes back short and the caller's random arm fills in.
+ *
+ * Backfill is dealt the same way from the far half of each entity's patterns, leaving
+ * at least its first {@link WINDOW_TURNS_PER_ENTITY} to the window: a caller that does
+ * not always use it would otherwise skip entities, or re-read the unused ones next time.
+ * Both orders are by {@link hashPattern}, never by count, to survive sampling jitter.
+ */
+export const selectEntityBalancedWindow = (
+  rows: CategorizeWithSampleRow[],
+  { iteration, size, backfillSize = 0 }: { iteration: number; size: number; backfillSize?: number }
+): CategorizeWithSampleRow[] => {
+  const byHash = (a: string, b: string) => hashPattern(a) - hashPattern(b) || a.localeCompare(b);
+
+  const patternsByEntity = new Map<string | null, CategorizeWithSampleRow[]>();
+  for (const row of rows) {
+    const entity = row.group ?? null;
+    patternsByEntity.set(entity, [...(patternsByEntity.get(entity) ?? []), row]);
+  }
+  // Documents naming no entity go last in a round.
+  const entities = [...patternsByEntity.entries()]
+    .sort(([a], [b]) => Number(a === null) - Number(b === null) || byHash(a ?? '', b ?? ''))
+    .map(([, patterns]) => patterns.sort((a, b) => byHash(a.pattern, b.pattern)));
+
+  const pass = Math.max(0, iteration - 1);
+  const deal = dealRoundRobin(entities);
+  const dealt = new Set(deal.slice(0, (pass + 1) * size));
+  const backfillDeal = dealRoundRobin(
+    entities.map((patterns) =>
+      patterns.slice(Math.max(WINDOW_TURNS_PER_ENTITY, Math.ceil(patterns.length / 2))).reverse()
+    )
+  );
+
+  return [
+    ...deal.slice(pass * size, (pass + 1) * size),
+    ...backfillDeal
+      .slice(pass * backfillSize, (pass + 1) * backfillSize)
+      .filter((row) => !dealt.has(row)),
+  ];
+};
+
+const dealRoundRobin = <T>(hands: T[][]): T[] => {
+  const deal: T[] = [];
+  const rounds = Math.max(0, ...hands.map((hand) => hand.length));
+  for (let round = 0; round < rounds; round++) {
+    for (const hand of hands) {
+      if (round < hand.length) {
+        deal.push(hand[round]);
+      }
+    }
+  }
+  return deal;
+};
+
+/**
+ * Maps each representative to its full document. Join key is the field value (and
+ * the entity, for a balanced sample), not `_id`, so views that drop `_source` work
+ * via `parseEsqlSourceDocuments`. A value isn't unique, so one round's `LIMIT` can
+ * starve some; re-query the still missing ones each round until none resolve
+ * (`pending` shrinks, so it terminates).
  */
 async function fetchRepresentativeDocuments({
   esClient,
   indices,
   field,
-  sampleValues,
+  entityFields,
+  representatives,
   start,
   end,
 }: {
   esClient: TracedElasticsearchClient;
   indices: string[];
   field: string;
-  sampleValues: string[];
+  entityFields: CategorizeGroupField[];
+  representatives: Representative[];
   start: number;
   end: number;
 }): Promise<Map<string, SearchHit<Record<string, unknown>>>> {
-  const valueToHit = new Map<string, SearchHit<Record<string, unknown>>>();
-  let pending = sampleValues;
+  const keyToHit = new Map<string, SearchHit<Record<string, unknown>>>();
+  let pending = representatives;
 
   while (pending.length > 0) {
     const fetchResponse = (await esClient.esql('diverse_sample_fetch_sources', {
       query: buildSourceFetchQuery({
         indices,
         field,
-        values: pending,
+        entityFields,
+        representatives: pending,
         limit: pending.length * SOURCE_FETCH_PER_VALUE,
         start,
         end,
@@ -196,36 +303,63 @@ async function fetchRepresentativeDocuments({
 
     const docs = parseEsqlSourceDocuments(fetchResponse);
     const joinValues = resolveFieldValues({ response: fetchResponse, docs, field });
+    // Mirrors `buildCategorizeGroupExpression`.
+    const entityValues = entityFields.map(({ field: entityField, values: accepted }) =>
+      resolveFieldValues({
+        response: fetchResponse,
+        docs,
+        field: entityField,
+        multivalue: 'min',
+      }).map((value) =>
+        value !== undefined && (!accepted || accepted.includes(value)) ? value : undefined
+      )
+    );
 
-    const resolvedBeforeRound = valueToHit.size;
+    const resolvedBeforeRound = keyToHit.size;
     docs.forEach((doc, i) => {
-      const value = joinValues[i];
-      if (value === undefined || valueToHit.has(value)) {
+      const sample = joinValues[i];
+      if (sample === undefined) {
         return;
       }
-      valueToHit.set(value, { _index: '', _id: getEsqlDocumentId(doc), _source: doc.source });
+      const key = representativeKey(
+        entityFields.length === 0
+          ? { sample }
+          : { sample, group: entityValues.map((values) => values[i]).find(Boolean) ?? null }
+      );
+      if (!keyToHit.has(key)) {
+        keyToHit.set(key, { _index: '', _id: getEsqlDocumentId(doc), _source: doc.source });
+      }
     });
 
-    if (valueToHit.size === resolvedBeforeRound) {
+    if (keyToHit.size === resolvedBeforeRound) {
       break;
     }
-    pending = pending.filter((value) => !valueToHit.has(value));
+    pending = pending.filter((representative) => !keyToHit.has(representativeKey(representative)));
   }
 
-  return valueToHit;
+  return keyToHit;
 }
 
 function resolveFieldValues({
   response,
   docs,
   field,
+  multivalue = 'first',
 }: {
   response: ESQLSearchResponse;
   docs: Array<{ source: Record<string, unknown> }>;
   field: string;
+  multivalue?: 'first' | 'min';
 }): Array<string | undefined> {
-  const normalize = (raw: unknown): string | undefined =>
-    raw == null ? undefined : String(Array.isArray(raw) ? raw[0] : raw);
+  const normalize = (raw: unknown): string | undefined => {
+    if (raw == null) {
+      return undefined;
+    }
+    if (!Array.isArray(raw)) {
+      return String(raw);
+    }
+    return multivalue === 'min' ? raw.map(String).sort()[0] : String(raw[0]);
+  };
 
   // The column read is only safe when rows map 1:1 to the parsed documents.
   const fieldIndex =
@@ -243,62 +377,93 @@ function resolveFieldValues({
 function buildSourceFetchQuery({
   indices,
   field,
-  values,
+  entityFields,
+  representatives,
   limit,
   start,
   end,
 }: {
   indices: string[];
   field: string;
-  values: string[];
+  entityFields: CategorizeGroupField[];
+  representatives: Representative[];
   limit: number;
   start: number;
   end: number;
 }): string {
   const fieldCol = esql.col(columnPath(field));
+  const values = uniq(representatives.map(({ sample }) => sample));
   const phrases = values
     .map((value) => esql.exp`MATCH_PHRASE(${fieldCol}, ${esql.str(value)})`)
     .reduce((acc, clause) => esql.exp`${acc} OR ${clause}`);
 
-  return esql.from(indices, ['_id', '_source']).where`${esqlTimeRange(start, end)}`
-    .where`(${phrases}) AND ${fieldCol}::keyword IN (${values.map((value) => esql.str(value))})`
+  const source = esql.from(indices, ['_id', '_source']).where`${esqlTimeRange(start, end)}`;
+
+  if (entityFields.length === 0) {
+    return source.where`(${phrases}) AND ${fieldCol}::keyword IN (${values.map((value) =>
+      esql.str(value)
+    )})`
+      .limit(limit)
+      .print('basic');
+  }
+
+  // The same line can come from several entities; each representative must resolve within its own.
+  const entity = esql.col(ENTITY_COLUMN);
+  const pairs = representatives
+    .map(({ sample, group }) =>
+      typeof group === 'string'
+        ? esql.exp`${fieldCol}::keyword == ${esql.str(sample)} AND ${entity} == ${esql.str(group)}`
+        : esql.exp`${fieldCol}::keyword == ${esql.str(sample)} AND ${entity} IS NULL`
+    )
+    .reduce((acc, clause) => esql.exp`${acc} OR ${clause}`);
+
+  // Full-text search must come first; the entity is evaluated once, then dropped so a view's
+  // reconstructed document does not carry it.
+  return source.where`${phrases}`.pipe`EVAL ${entity} = ${buildCategorizeGroupExpression(
+    entityFields
+  )}`.where`${pairs}`.pipe`DROP ${entity}`
     .limit(limit)
     .print('basic');
 }
 
-async function detectMessageField({
+/** One probe for the field to categorize and the entity fields the source can group on. */
+async function detectFields({
   esClient,
   index,
   start,
   end,
+  entityFields,
   signal,
 }: {
   esClient: TracedElasticsearchClient;
   index: string | string[];
   start: number;
   end: number;
+  entityFields: CategorizeGroupField[];
   signal?: AbortSignal;
-}): Promise<string | undefined> {
+}): Promise<{ messageField: string | undefined; entityFields: CategorizeGroupField[] }> {
   // Traced esql() hardcodes drop_null_columns: true, which prunes all columns from a LIMIT 0 probe.
   const columns = await getEsqlColumnSchema({
     esClient: esClient.client,
     index,
     start,
     end,
-    fields: MESSAGE_FIELD_CANDIDATES,
+    fields: uniq([...MESSAGE_FIELD_CANDIDATES, ...entityFields.map(({ field }) => field)]),
     signal,
   });
   const textColumnNames = new Set(
     columns.filter((column) => column.type === 'text').map((column) => column.name)
   );
+  const entityColumnNames = new Set(
+    columns.filter((column) => ENTITY_FIELD_TYPES.has(column.type)).map((column) => column.name)
+  );
 
-  for (const candidate of MESSAGE_FIELD_CANDIDATES) {
-    if (textColumnNames.has(candidate)) {
-      return candidate;
-    }
-  }
-
-  return undefined;
+  return {
+    messageField: MESSAGE_FIELD_CANDIDATES.find((candidate) => textColumnNames.has(candidate)),
+    entityFields: entityFields.filter(
+      ({ field }) => entityColumnNames.has(field) && !MESSAGE_FIELD_CANDIDATES.includes(field)
+    ),
+  };
 }
 
 async function runEsqlCount({

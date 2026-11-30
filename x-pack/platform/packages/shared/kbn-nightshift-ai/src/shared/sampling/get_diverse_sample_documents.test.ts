@@ -8,7 +8,11 @@
 import objectHash from 'object-hash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { Logger } from '@kbn/logging';
-import { getDiverseSampleDocuments, selectStratifiedWindow } from './get_diverse_sample_documents';
+import {
+  getDiverseSampleDocuments,
+  selectEntityBalancedWindow,
+  selectStratifiedWindow,
+} from './get_diverse_sample_documents';
 
 const createEsClient = () => {
   const esql = jest.fn();
@@ -374,6 +378,68 @@ describe('getDiverseSampleDocuments', () => {
     expect([first[0]._id, second[0]._id].sort()).toEqual(['doc-1', 'doc-2']);
   });
 
+  it('resolves each representative within its own entity when entity fields tell several apart', async () => {
+    const { esClient, esql, schemaQuery } = createEsClient();
+    schemaQuery.mockResolvedValue(
+      schemaResponse([
+        { name: 'message', type: 'text' },
+        { name: 'service.name', type: 'keyword' },
+        { name: 'app.id', type: 'unsupported' },
+      ])
+    );
+    const groupedResponse = (values: unknown[][]) => {
+      const response = categorizeResponse(values);
+      return { ...response, columns: [...response.columns, { name: 'group_key' }] };
+    };
+    esql
+      .mockResolvedValueOnce(countResponse(10))
+      .mockResolvedValueOnce(
+        groupedResponse([
+          [1, 'started', 'started', 'cart'],
+          [1, 'started', 'started', null],
+        ])
+      )
+      .mockResolvedValueOnce(groupedResponse([]))
+      .mockResolvedValueOnce(
+        concreteFetchResponse([
+          ['doc-1', { message: 'started', service: { name: ['shop-cart', 'cart'] } }],
+          ['doc-2', { message: 'started', service: { name: 'cart' } }],
+          ['doc-3', { message: 'started', service: { name: 'someone' } }],
+        ])
+      );
+
+    const result = await getDiverseSampleDocuments({
+      esClient,
+      index: 'logs-*',
+      start: 100,
+      end: 200,
+      size: 2,
+      entityFields: [
+        { field: 'app.id' },
+        { field: 'service.name', values: ['cart'] },
+        { field: 'message' },
+      ],
+      iteration: 1,
+      logger,
+    });
+
+    expect(schemaQuery.mock.calls[0][0].query).toContain(
+      'KEEP message, body.text, app.id, service.name'
+    );
+    expect(esql.mock.calls[1][1].query).toContain(
+      'BY pattern = CATEGORIZE(message, {"output_format": "tokens"}), ' +
+        'group_key = CASE(MV_MIN(service.name::KEYWORD) IN ("cart"), MV_MIN(service.name::KEYWORD))'
+    );
+    expect(esql.mock.calls[3][1].query).toContain(
+      'WHERE MATCH_PHRASE(message, "started") ' +
+        '| EVAL __entity = CASE(MV_MIN(service.name::KEYWORD) IN ("cart"), MV_MIN(service.name::KEYWORD)) ' +
+        '| WHERE message::KEYWORD == "started" AND __entity == "cart" OR ' +
+        'message::KEYWORD == "started" AND __entity IS NULL ' +
+        '| DROP __entity | LIMIT 20'
+    );
+    expect(result.hits.map(({ _id }) => _id)).toEqual(['doc-1', 'doc-3']);
+  });
+
   it('re-queries only the still-missing values, then stops when a round resolves nothing', async () => {
     const { esClient, esql } = createEsClient();
     esql
@@ -428,5 +494,45 @@ describe('selectStratifiedWindow', () => {
 
     expect(first).not.toEqual(second);
     expect(new Set([...first, ...second]).size).toBe(6);
+  });
+});
+
+describe('selectEntityBalancedWindow', () => {
+  const makeRows = (patternsByEntity: Record<string, number>) =>
+    Object.entries(patternsByEntity).flatMap(([group, patterns]) =>
+      Array.from({ length: patterns }, (_, i) => ({
+        count: 1,
+        pattern: `${group}-p${i}`,
+        sample: `${group}-s${i}`,
+        group,
+      }))
+    );
+  const rows = makeRows({ chatty: 30, cart: 2, checkout: 1 });
+  const groups = (window: Array<{ group?: string | null }>) => window.map(({ group }) => group);
+
+  it('gives every entity a turn before any gets a second one', () => {
+    const window = selectEntityBalancedWindow(rows, { iteration: 1, size: 5 });
+
+    expect(groups(window.slice(0, 3)).sort()).toEqual(['cart', 'chatty', 'checkout']);
+    expect(groups(window.slice(3)).sort()).toEqual(['cart', 'chatty']);
+  });
+
+  it('never re-reads a pattern across iterations, backfill included, and ends short', () => {
+    const windows = [1, 2, 3, 4, 5].map((iteration) =>
+      selectEntityBalancedWindow(rows, { iteration, size: 3, backfillSize: 2 })
+    );
+    const patterns = windows.flat().map(({ pattern }) => pattern);
+
+    expect(new Set(patterns).size).toBe(patterns.length);
+    expect(windows.map((window) => window.length)).toEqual([5, 5, 5, 5, 5]);
+    expect(groups(windows[0].slice(3))).toEqual(['chatty', 'chatty']);
+    expect(
+      selectEntityBalancedWindow(rows, { iteration: 6, size: 3, backfillSize: 26 }).map(
+        ({ pattern }) => pattern
+      )
+    ).not.toEqual(expect.arrayContaining(patterns.slice(0, 3)));
+    expect(selectEntityBalancedWindow(rows, { iteration: 20, size: 3, backfillSize: 2 })).toEqual(
+      []
+    );
   });
 });

@@ -48,8 +48,10 @@ export {
   type EsqlSourceDocument,
 } from './src/utils/parse_esql_source_documents';
 export {
+  buildCategorizeGroupExpression,
   categorizeWithNoiseExclusion,
   columnPath,
+  type CategorizeGroupField,
   type CategorizeWithSampleRow,
 } from './src/utils/esql_categorize';
 
