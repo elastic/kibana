@@ -25,6 +25,16 @@ export const sessionsMetaOf = (version: number) => ({
 });
 export const SESSIONS_META = sessionsMetaOf(SESSIONS_VERSION);
 
+/**
+ * A session's samples of one metric as an Elasticsearch `histogram`: each bucket's value, in
+ * ascending order, and how many samples fell in it. Percentile aggregations merge these across
+ * sessions, which the per-session p75s can't.
+ */
+export interface SessionHistogram {
+  values: number[];
+  counts: number[];
+}
+
 export interface WebVitalSamples {
   count: number;
   good: number;
@@ -52,7 +62,16 @@ export interface SessionDocument {
    * The p75 of the page loads' load event end in milliseconds, and how many page loads reported
    * one, as the Overview's load time reads them.
    */
-  load_time: { p75: number | null; count: number };
+  load_time: {
+    p75: number | null;
+    count: number;
+    /**
+     * The load times as a histogram, absent without one. Mapped without a `SESSIONS_VERSION` bump:
+     * readers find none in a summary written before, or an index created before, and read the
+     * load time from the events instead.
+     */
+    histogram?: SessionHistogram;
+  };
   /** HTTP requests the browser made with a known outcome, and the failed ones. */
   http_request_count: number;
   http_failed_request_count: number;
@@ -105,6 +124,8 @@ export interface SessionDocument {
   web_vitals: Record<CoreWebVital, number | null>;
   /** The samples of each vital by rating, which add up across sessions, unlike the p75. */
   web_vital_samples: Record<CoreWebVital, WebVitalSamples>;
+  /** Each vital's samples as a histogram, like `load_time.histogram`; a vital without any has none. */
+  web_vital_histograms?: Partial<Record<CoreWebVital, SessionHistogram>>;
   /** Lowercased values the list's search matches anywhere in. */
   search: string[];
 }
@@ -116,6 +137,7 @@ export interface SessionDocument {
  */
 export const keyword = { type: 'keyword', ignore_above: SESSIONS_MAX_KEYWORD_LENGTH } as const;
 export const count = { type: 'long' } as const;
+const histogram = { type: 'histogram' } as const;
 
 const frustrationMappings = {
   rage_click_count: count,
@@ -139,7 +161,7 @@ export const sessionsIndexMappings = {
     page_load_count: count,
     click_count: count,
     js_error_count: count,
-    load_time: { properties: { p75: { type: 'double' }, count } },
+    load_time: { properties: { p75: { type: 'double' }, count, histogram } },
     http_request_count: count,
     http_failed_request_count: count,
     http_request_duration: { properties: { sum_ms: { type: 'double' }, count } },
@@ -159,6 +181,9 @@ export const sessionsIndexMappings = {
       properties: Object.fromEntries(
         CORE_WEB_VITALS.map((name) => [name, { type: 'double' as const }])
       ),
+    },
+    web_vital_histograms: {
+      properties: Object.fromEntries(CORE_WEB_VITALS.map((name) => [name, histogram])),
     },
     web_vital_samples: {
       properties: Object.fromEntries(

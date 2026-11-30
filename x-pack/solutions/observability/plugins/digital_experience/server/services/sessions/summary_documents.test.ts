@@ -9,6 +9,7 @@ import { SESSIONS_FRUSTRATION_VALUES } from '../../../common/sessions';
 import {
   sessionDocumentId,
   toEsqlRows,
+  toHistogram,
   toSessionDocuments,
   type EsqlRow,
 } from './summary_documents';
@@ -53,6 +54,9 @@ const summaryRow = (overrides: EsqlRow = {}): EsqlRow => ({
   inp_up_to_needs_improvement: 0,
   load_time_p75: 1800,
   load_time_samples: 1,
+  // A single sample is a single value, the latest ones a list.
+  load_time_values: 1800,
+  lcp_values: [2000, 2010, 2100, 2500],
   ...overrides,
 });
 
@@ -122,7 +126,9 @@ describe('toSessionDocuments', () => {
         fcp: { count: 0, good: 0, needs_improvement: 0, poor: 0 },
         ttfb: { count: 0, good: 0, needs_improvement: 0, poor: 0 },
       },
-      load_time: { p75: 1800, count: 1 },
+      // Each sample is stored as its 2% bucket, to 4 significant digits.
+      load_time: { p75: 1800, count: 1, histogram: { values: [1817], counts: [1] } },
+      web_vital_histograms: { lcp: { values: [2007, 2088, 2495], counts: [2, 1, 1] } },
       search: [
         'session-a',
         'ana@example.com',
@@ -202,7 +208,7 @@ describe('toSessionDocuments', () => {
 
   it('has no load time without a page load that finished loading', () => {
     const [document] = toSessionDocuments([
-      summaryRow({ load_time_p75: null, load_time_samples: 0 }),
+      summaryRow({ load_time_p75: null, load_time_samples: 0, load_time_values: null }),
     ]);
 
     expect(document.load_time).toEqual({ p75: null, count: 0 });
@@ -312,5 +318,31 @@ describe('sessionDocumentId', () => {
   it('tells the same session id of two applications apart', () => {
     expect(sessionDocumentId('a', 'session')).not.toBe(sessionDocumentId('b', 'session'));
     expect(sessionDocumentId('a', 'session')).toBe(sessionDocumentId('a', 'session'));
+  });
+});
+
+describe('toHistogram', () => {
+  it('stores each sample as its 2% bucket, in ascending order, with the samples in it', () => {
+    expect(toHistogram([2500, 2000, 2010, 2100], 4)).toEqual({
+      values: [2007, 2088, 2495],
+      counts: [2, 1, 1],
+    });
+  });
+
+  it('keeps a sample that is not positive as it is, like a CLS of 0', () => {
+    expect(toHistogram([0, 0, 0.1], 3)).toEqual({ values: [0, 0.1005], counts: [2, 1] });
+  });
+
+  it('scales the counts up to every sample of a session that had more than it keeps', () => {
+    // 50 kept of 200: each kept sample stands for four.
+    const histogram = toHistogram([...Array(25).fill(1000), ...Array(25).fill(3000)], 200);
+
+    expect(histogram?.counts).toEqual([100, 100]);
+  });
+
+  it('has no histogram without samples, and skips what is not a number', () => {
+    expect(toHistogram(null, 0)).toBeUndefined();
+    expect(toHistogram([], 0)).toBeUndefined();
+    expect(toHistogram(['x', null, Number.NaN], 3)).toBeUndefined();
   });
 });

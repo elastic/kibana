@@ -8,9 +8,14 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import type { OverviewFilters } from '../../../../common/overview_filters';
+import type { OverviewFilters, OverviewPercentile } from '../../../../common/overview_filters';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
-import { sumOf } from '../../../lib/helpers/aggregations';
+import {
+  getPercentile,
+  percentileOf,
+  sumOf,
+  type PercentilesAggregation,
+} from '../../../lib/helpers/aggregations';
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { OVERVIEW_SESSIONS_KPIS_SPAN_NAME } from '../constants';
 import type { OverviewKpisRow } from './kpis_query';
@@ -23,7 +28,11 @@ export interface SessionsKpisParams {
   environment?: string;
   /** Only the filters the summaries have too (`canReadSummaries`) narrow the sessions. */
   filters?: OverviewFilters;
+  /** The percentile of the load time. */
+  percentile: OverviewPercentile;
 }
+
+const LOAD_TIME_HISTOGRAM = 'load_time.histogram';
 
 const atLeastOne = (field: string): estypes.QueryDslQueryContainer => ({
   range: { [field]: { gte: 1 } },
@@ -40,6 +49,7 @@ export const sessionsKpisSearch = ({
   end,
   environment,
   filters = {},
+  percentile,
 }: SessionsKpisParams) => ({
   index: SESSIONS_INDEX_PATTERN,
   size: 0,
@@ -78,6 +88,10 @@ export const sessionsKpisSearch = ({
     failedHttpRequests: sumOf('http_failed_request_count'),
     requestDurationMs: sumOf('http_request_duration.sum_ms'),
     timedHttpRequests: sumOf('http_request_duration.count'),
+    // The load times of every session as one distribution, which a summary's own p75 can't give.
+    loadTime: percentileOf(LOAD_TIME_HISTOGRAM, percentile),
+    // A `value_count` of a histogram adds up its counts.
+    histogramLoadTimes: { value_count: { field: LOAD_TIME_HISTOGRAM } },
   },
 });
 
@@ -90,10 +104,17 @@ interface SessionsKpisAggregations {
   failedHttpRequests: { value: number | null };
   requestDurationMs: { value: number | null };
   timedHttpRequests: { value: number | null };
+  loadTime: PercentilesAggregation;
+  histogramLoadTimes: { value: number | null };
 }
 
 /** The columns of `OverviewKpisRow` that the summaries have, and the request latency. */
-export type SessionsKpisRow = Omit<OverviewKpisRow, 'load_time' | 'request_duration'> & {
+export type SessionsKpisRow = Omit<OverviewKpisRow, 'request_duration'> & {
+  /**
+   * The page loads with a load time in the summaries' histograms: none where the summaries
+   * predate them, while `load_time_samples` has some.
+   */
+  histogram_load_times: number;
   /** The HTTP requests that report a duration, which the latency averages over. */
   timed_http_requests: number;
   /** The average duration of those requests, `null` without any. */
@@ -109,6 +130,8 @@ const toRow = (response: estypes.SearchResponse<unknown>): SessionsKpisRow => {
     sessions_with_errors: aggregations?.sessionsWithErrors.doc_count ?? 0,
     page_loads: aggregations?.pageLoads.value ?? 0,
     load_time_samples: aggregations?.loadTimeSamples.value ?? 0,
+    load_time: aggregations ? getPercentile(aggregations.loadTime) : null,
+    histogram_load_times: aggregations?.histogramLoadTimes.value ?? 0,
     js_errors: aggregations?.jsErrors.value ?? 0,
     http_requests: aggregations?.httpRequests.value ?? 0,
     failed_http_requests: aggregations?.failedHttpRequests.value ?? 0,

@@ -40,6 +40,7 @@ import {
   SPAN_STATUS_ERROR,
 } from '../../../common/otel_data';
 import {
+  SESSIONS_HISTOGRAM_MAX_SAMPLES,
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
   SESSIONS_FRUSTRATION_VALUES,
   SESSIONS_JOURNEY_URL_CANDIDATES,
@@ -268,6 +269,13 @@ const VITAL_EVALS = CORE_WEB_VITALS.map(
   (vital) => `${vital} = CASE(vital == ${escapeStringValue(vital)}, vital_value, null)`
 );
 
+/**
+ * A session's latest values of `column`, up to `SESSIONS_HISTOGRAM_MAX_SAMPLES`, for its histogram:
+ * a longer session keeps its latest ones, not its lowest.
+ */
+const samplesOf = (column: string): string =>
+  `TOP(@timestamp, ${SESSIONS_HISTOGRAM_MAX_SAMPLES}, "desc", ${column}) WHERE ${column} IS NOT NULL`;
+
 const vitalStatsOf = (vital: CoreWebVital): Stat[] => {
   const { good, needsImprovement } = CORE_WEB_VITAL_THRESHOLDS[vital];
   return [
@@ -275,6 +283,7 @@ const vitalStatsOf = (vital: CoreWebVital): Stat[] => {
     [`${vital}_samples`, `COUNT(${vital})`],
     [`${vital}_good`, `COUNT(*) WHERE ${vital} <= ${asFloat(good)}`],
     [`${vital}_up_to_needs_improvement`, `COUNT(*) WHERE ${vital} <= ${asFloat(needsImprovement)}`],
+    [`${vital}_values`, samplesOf(vital)],
   ];
 };
 
@@ -328,6 +337,7 @@ const VITAL_STATS: Stat[] = CORE_WEB_VITALS.flatMap(vitalStatsOf);
 const LOAD_TIME_STATS: Stat[] = [
   ['load_time_p75', 'PERCENTILE(load_time, 75)'],
   ['load_time_samples', 'COUNT(load_time)'],
+  ['load_time_values', samplesOf('load_time')],
 ];
 
 // A session without a web vital or a timed page load has no row in that branch.
@@ -335,9 +345,15 @@ const BRANCH_COUNT_EVALS = [...VITAL_STATS, ...LOAD_TIME_STATS].flatMap(([column
   aggregation.startsWith('COUNT(') ? [`${column} = COALESCE(${column}, 0)`] : []
 );
 
-// Only one branch has each of these columns, so its row is the only non-null value.
+// Only one branch has each of these columns, so its row is the only non-null value. The samples
+// are lists, which `TOP` keeps whole, duplicates included, where `MAX` would keep the highest.
 const MERGED_STATS: Stat[] = [...SESSION_STATS, ...VITAL_STATS, ...LOAD_TIME_STATS].map(
-  ([column]) => [column, `MAX(${column})`]
+  ([column, aggregation]) => [
+    column,
+    aggregation.startsWith('TOP(')
+      ? `TOP(${column}, ${SESSIONS_HISTOGRAM_MAX_SAMPLES}, "asc")`
+      : `MAX(${column})`,
+  ]
 );
 
 // The branch filters are on the source fields: the COALESCE of `event` and `span` keeps Lucene

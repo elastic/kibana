@@ -229,6 +229,18 @@ describe('sessionSummaryQuery', () => {
     expect(query).toContain('http_timed_request_count = MAX(http_timed_request_count)');
   });
 
+  it('keeps the latest load times and web vital samples of a session, whole, for its histograms', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain(
+      'load_time_values = TOP(@timestamp, 50, "desc", load_time) WHERE load_time IS NOT NULL'
+    );
+    expect(query).toContain('lcp_values = TOP(@timestamp, 50, "desc", lcp) WHERE lcp IS NOT NULL');
+    // MAX would keep only the highest sample.
+    expect(query).toContain('load_time_values = TOP(load_time_values, 50, "asc")');
+    expect(query).toContain('cls_values = TOP(cls_values, 50, "asc")');
+  });
+
   it('counts the signals of each frustrated selector and URL in their own branches, and keeps the most signaled', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
 

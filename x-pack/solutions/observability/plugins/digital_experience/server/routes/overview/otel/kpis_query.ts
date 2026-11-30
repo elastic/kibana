@@ -64,13 +64,13 @@ const REQUEST_DURATION_STAT = `request_duration = AVG(${DURATION}) WHERE is_http
  * the URL text the page loads only, as on the rest of the Overview. Sessions count every event's
  * session, so a session with only clicks counts too.
  *
- * `withCounts` adds the counts, the sessions and the request latency; without it the query has
- * the load time, and the request latency only `withLatency`.
+ * `withCounts` gives every KPI; without it the query has only the load time `withLoadTime` and the
+ * request latency `withLatency`.
  */
 const kpisQuery = (
   filters: OverviewFilters,
   percentile: OverviewPercentile,
-  { withCounts, withLatency }: { withCounts: boolean; withLatency: boolean }
+  { withCounts, withLoadTime, withLatency }: TimingsOptions & { withCounts: boolean }
 ): ComposerQuery => {
   const filterEvals = esqlFilterEvals(filters);
   const documentConditions = esqlDocumentConditions(filters);
@@ -102,7 +102,10 @@ const kpisQuery = (
         'sessions = COUNT_DISTINCT(session_id)',
         `sessions_with_errors = COUNT_DISTINCT(session_id) WHERE ${IS_JS_ERROR} OR is_failed_request`,
       ]
-    : [loadTimeStat(percentile), ...(withLatency ? [REQUEST_DURATION_STAT] : [])];
+    : [
+        ...(withLoadTime ? [loadTimeStat(percentile)] : []),
+        ...(withLatency ? [REQUEST_DURATION_STAT] : []),
+      ];
 
   const query = [
     `FROM ${OTEL_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
@@ -125,34 +128,42 @@ const kpisQuery = (
 export const overviewKpisQuery = (
   filters: OverviewFilters,
   percentile: OverviewPercentile
-): ComposerQuery => kpisQuery(filters, percentile, { withCounts: true, withLatency: true });
+): ComposerQuery =>
+  kpisQuery(filters, percentile, { withCounts: true, withLoadTime: true, withLatency: true });
 
 /** The row of `overviewTimingsQuery`. */
 export type OverviewTimingsRow = Pick<OverviewKpisRow, 'load_time' | 'request_duration'>;
 
+/** The timings an events query reads where the session summaries can't give them. */
+export interface TimingsOptions {
+  /** The load time, for summaries written before they kept the load times' histogram. */
+  withLoadTime: boolean;
+  /** The request latency, for summaries written before they kept the request durations. */
+  withLatency: boolean;
+}
+
 /**
- * Only the KPIs the session summaries can't give: the load time at any percentile, which a
- * summary's p75 can't, and the request latency `withLatency`, for summaries written before they
- * kept the request durations. The summaries have the rest (`sessions_kpis.ts`).
+ * Only the KPIs the session summaries can't give, for summaries written before they kept them. The
+ * summaries have the rest (`sessions_kpis.ts`).
  */
 export const overviewTimingsQuery = (
   filters: OverviewFilters,
   percentile: OverviewPercentile,
-  { withLatency }: { withLatency: boolean }
-): ComposerQuery => kpisQuery(filters, percentile, { withCounts: false, withLatency });
+  options: TimingsOptions
+): ComposerQuery => kpisQuery(filters, percentile, { ...options, withCounts: false });
 
 /**
  * The documents `overviewTimingsQuery` reads, as a filter Elasticsearch applies before ES|QL: the
- * page loads, and the HTTP request spans `withLatency`, instead of every browser log and span.
+ * page loads `withLoadTime` and the HTTP request spans `withLatency`, instead of every browser log
+ * and span.
  */
 export const timingsDocuments = ({
+  withLoadTime,
   withLatency,
-}: {
-  withLatency: boolean;
-}): estypes.QueryDslQueryContainer => ({
+}: TimingsOptions): estypes.QueryDslQueryContainer => ({
   bool: {
     should: [
-      { term: { [OTEL_EVENT_NAME]: EVENT_NAVIGATION_TIMING } },
+      ...(withLoadTime ? [{ term: { [OTEL_EVENT_NAME]: EVENT_NAVIGATION_TIMING } }] : []),
       ...(withLatency
         ? [
             {

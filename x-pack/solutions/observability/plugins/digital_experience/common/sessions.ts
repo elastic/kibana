@@ -99,6 +99,19 @@ export const SESSIONS_JOURNEY_URL_CANDIDATES = 3 * SESSIONS_JOURNEY_SIZE;
 export const SESSIONS_FRUSTRATION_VALUES = 20;
 /** Frustrated URLs collected per session, as URLs that differ in their query or hash share a page. */
 export const SESSIONS_FRUSTRATION_URL_CANDIDATES = 3 * SESSIONS_FRUSTRATION_VALUES;
+/**
+ * Load times and web vital samples kept per session for its histograms, the latest ones. A session
+ * with more keeps its latest, scaled up to all its samples so it weighs as much as it should
+ * across sessions. ES|QL `TOP` reserves memory for this many values per session and metric: with 50 a
+ * summary query of 5,000 sessions peaks at about 55 MB instead of 28 MB, with 1,000 one of 2,500
+ * sessions at about 195 MB.
+ */
+export const SESSIONS_HISTOGRAM_MAX_SAMPLES = 50;
+/**
+ * The ratio between two buckets of a session's histograms: a sample is stored as the bucket it
+ * falls in, at most 1% off, so a long session stays a few dozen buckets.
+ */
+export const SESSIONS_HISTOGRAM_BUCKET_RATIO = 1.02;
 /** The longest value the summaries index as a keyword (`ignore_above`). */
 export const SESSIONS_MAX_KEYWORD_LENGTH = 1024;
 

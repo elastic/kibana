@@ -586,9 +586,11 @@ A Task Manager task (`digital_experience:sessions-summaries`, every minute) summ
 sessions from `traces-*.otel-*,logs-*.otel-*` into `digital-experience-sessions-browser-<version>` with
 ES|QL, one document per `service.name` + `session.id`: start/end time and duration, page views with
 entry/exit page and journey, page loads, clicks, JS errors, frustration signals, HTTP requests and
-failed requests, p75 Core Web Vitals with their samples by rating, the p75 load time (`load_time`,
-from the page loads' `browser.navigation_timing.load_event_end`, with how many page loads had one,
-as the Overview leaves out those without), and app version (`service.version`), environment, user,
+failed requests with the total duration of the requests that report one
+(`http_request_duration`), p75 Core Web Vitals with their samples by rating, the p75 load time
+(`load_time`, from the page loads' `browser.navigation_timing.load_event_end`, with how many page
+loads had one, as the Overview leaves out those without), the load times and each vital's samples as
+`histogram` fields (`load_time.histogram`, `web_vital_histograms`), and app version (`service.version`), environment, user,
 browser, OS, device (else "Mobile" or "Desktop" from `browser.mobile`, as the Overview's device
 filter) and geo attributes.Like the applications list, it only reads browser SDK data (`telemetry.sdk.language: webjs`), and it
 skips events with an empty `service.name` or `session.id`.
@@ -717,9 +719,22 @@ keep Elasticsearch from applying it to the index.
 The field was mapped without a `SESSIONS_VERSION` bump, so a summary has it once its session gets
 new events. Until then the API exposes it as `hasReplay: null`, which is not the same as `false`.
 
-`load_time` was added without a bump too, as nothing reads it yet. An index built before it keeps
-it in `_source` only (`dynamic: false`), and the summaries it already holds lack it until their
-session gets new events, so the first reader of `load_time` needs a `SESSIONS_VERSION` bump.
+`load_time`, `http_request_duration`, `load_time.histogram` and `web_vital_histograms` were added
+without a bump too. An index built before them keeps them in `_source` only (`dynamic: false`), and
+the summaries it already holds lack them until their session gets new events. The Overview KPIs,
+their first reader, take a period whose summaries have load times or requests but none in a
+histogram or timed from the events instead, for both periods so that they compare.
+
+**Histograms.** A percentile across sessions can't come from each session's own p75: on the
+synthtrace data the p75 of p75s was 3% to 5% higher than the p75 of the samples for LCP, INP, FCP
+and TTFB, and 9% to 14% for CLS. Each summary keeps its latest 50 load times and samples of each
+vital (`SESSIONS_HISTOGRAM_MAX_SAMPLES`), which Kibana stores as an Elasticsearch `histogram` of 2%
+buckets, to 4 significant digits; a session with more has its counts scaled up to all its samples.
+A `percentiles` aggregation merges them: the load time at p50, p75 and p95 and the p75 of every vital
+were within 0.3% of the events on the same data. ES|QL `TOP` reserves memory for its whole limit per
+session, so the limit is low: on a batch of 5,000 sessions the summary query's request breaker peak
+went from about 28 MB to about 55 MB with 50, at the same speed, where 1,000 took 2,500 sessions to
+about 195 MB.
 
 ### Summary query
 
@@ -738,12 +753,15 @@ FROM traces-*.otel-*, logs-*.otel-*
             BY service, session, page_url = attributes.url.full)
        (WHERE (event_name == "browser.web_vital" OR name == "browser.web_vital") AND <has a value>
         | EVAL lcp = CASE(vital == "lcp", vital_value, null), ...
-        | STATS lcp_p75 = PERCENTILE(lcp, 75), lcp_samples = COUNT(lcp), ...
+        | STATS lcp_p75 = PERCENTILE(lcp, 75), lcp_samples = COUNT(lcp),
+                lcp_values = TOP(@timestamp, 50, "desc", lcp) WHERE lcp IS NOT NULL, ...
             BY service, session)
        (WHERE event_name == "browser.navigation_timing" AND <has a load event>
-        | STATS load_time_p75 = PERCENTILE(load_time, 75), load_time_samples = COUNT(load_time)
+        | STATS load_time_p75 = PERCENTILE(load_time, 75), load_time_samples = COUNT(load_time),
+                load_time_values = TOP(@timestamp, 50, "desc", load_time) WHERE load_time IS NOT NULL
             BY service, session)
 | STATS <every session, vital and load time column> = MAX(<column>),
+        <each *_values column> = TOP(<column>, 50, "asc"),
         pages = TOP(first_view, 30, "asc", page_url) WHERE page_url IS NOT NULL,
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session

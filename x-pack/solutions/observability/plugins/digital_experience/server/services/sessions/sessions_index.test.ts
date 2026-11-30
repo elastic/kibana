@@ -39,6 +39,8 @@ interface MappingNode {
 const samples = { count: 4, good: 2, needs_improvement: 1, poor: 1 };
 
 /** A summary with every field set, so each one's path can be checked against the mappings. */
+const histogram = { values: [1817], counts: [1] };
+
 const fullDocument: SessionDocument = {
   session: { id: 'session-a' },
   service: { name: 'storefront-web', version: '2.4.0' },
@@ -70,13 +72,23 @@ const fullDocument: SessionDocument = {
   geo: { country_iso: 'ES', region: 'Madrid', city: 'Madrid' },
   web_vitals: { lcp: 2100, inp: 120, cls: 0.05, fcp: 900, ttfb: 300 },
   web_vital_samples: { lcp: samples, inp: samples, cls: samples, fcp: samples, ttfb: samples },
-  load_time: { p75: 1800, count: 1 },
+  web_vital_histograms: {
+    lcp: histogram,
+    inp: histogram,
+    cls: histogram,
+    fcp: histogram,
+    ttfb: histogram,
+  },
+  load_time: { p75: 1800, count: 1, histogram },
   search: ['session-a', 'ana@example.com'],
 };
 
+// A histogram's `values` and `counts` are one field of type `histogram`.
+const isHistogram = (field: object) => 'values' in field && 'counts' in field;
+
 const documentPaths = (value: object, prefix = ''): string[] =>
   Object.entries(value).flatMap(([name, field]) =>
-    field !== null && typeof field === 'object' && !Array.isArray(field)
+    field !== null && typeof field === 'object' && !Array.isArray(field) && !isHistogram(field)
       ? documentPaths(field, `${prefix}${name}.`)
       : [`${prefix}${name}`]
   );

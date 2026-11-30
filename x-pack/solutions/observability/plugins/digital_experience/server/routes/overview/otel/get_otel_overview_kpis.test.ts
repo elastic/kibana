@@ -50,6 +50,8 @@ const sessionsResponse = (sessions: number, aggregations: Record<string, unknown
       failedHttpRequests: { value: 0 },
       requestDurationMs: { value: 0 },
       timedHttpRequests: { value: 0 },
+      loadTime: { values: [{ key: 75, value: null }] },
+      histogramLoadTimes: { value: 0 },
       ...aggregations,
     },
   }) as never;
@@ -238,7 +240,40 @@ describe('getOtelOverviewKpis', () => {
       timedHttpRequests: { value: 40 },
     });
 
-    it('reads every KPI but the load time from the summaries, and the load time from the page loads', async () => {
+    it('reads every KPI from the summaries, with no events query, when they have the histograms and durations', async () => {
+      const { client, esClient } = setup();
+      const withLoadTimes = (response: never, loadTime: number, histogramLoadTimes: number) =>
+        ({
+          ...(response as object),
+          aggregations: {
+            ...(response as { aggregations: object }).aggregations,
+            loadTime: { values: [{ key: 95, value: loadTime }] },
+            histogramLoadTimes: { value: histogramLoadTimes },
+          },
+        }) as never;
+      client.search
+        .mockResolvedValueOnce(withLoadTimes(CURRENT_SESSIONS, 2900, 100))
+        .mockResolvedValueOnce(withLoadTimes(PREVIOUS_SESSIONS, 3100, 90));
+
+      const kpis = await getOtelOverviewKpis({
+        esClient,
+        serviceName: 'storefront-web',
+        start: 2 * HOUR,
+        end: 3 * HOUR,
+        percentile: 95,
+      });
+
+      expect(client.esql.query).not.toHaveBeenCalled();
+      expect(kpis.loadTime).toEqual({ value: 2900, previous: 3100, delta: -200 });
+      expect(kpis.requestLatency).toEqual({ value: 250, previous: 200, delta: 50 });
+      expect(kpis.pageLoads).toEqual({ value: 120, previous: 100, delta: 20 });
+      const [[request]] = client.search.mock.calls;
+      expect(JSON.stringify(request)).toContain(
+        '"percentiles":{"field":"load_time.histogram","percents":[95]'
+      );
+    });
+
+    it('reads the load time from the page loads when a summary predates the load time histograms', async () => {
       const { client, esClient } = setup();
       client.search
         .mockResolvedValueOnce(CURRENT_SESSIONS)

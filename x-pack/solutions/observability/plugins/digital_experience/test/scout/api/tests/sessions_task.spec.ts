@@ -372,7 +372,12 @@ apiTest.describe(
               fcp: noSamples,
               ttfb: noSamples,
             },
-            load_time: { p75: 1500, count: 1 },
+            // Each sample as its 2% bucket, to 4 significant digits.
+            web_vital_histograms: {
+              lcp: { values: [2007], counts: [1] },
+              cls: { values: [0.1005], counts: [1] },
+            },
+            load_time: { p75: 1500, count: 1, histogram: { values: [1491], counts: [1] } },
             search: [
               SESSION.toLowerCase(),
               'jane@example.com',

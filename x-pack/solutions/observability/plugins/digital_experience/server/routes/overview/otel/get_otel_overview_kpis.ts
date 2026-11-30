@@ -25,6 +25,7 @@ import {
   overviewTimingsQuery,
   type OverviewKpisRow,
   type OverviewTimingsRow,
+  type TimingsOptions,
   timingsDocuments,
 } from './kpis_query';
 import { getSessionsKpis, type SessionsKpisRow } from './sessions_kpis';
@@ -124,6 +125,16 @@ export const getOtelPeriodKpis = async ({
  * The KPI row of one EDOT Browser application's Overview: each KPI over the time range against
  * the period of equal length before, with the same filters.
  */
+interface KpisSearch {
+  esClient: ApplicationSearch['esClient'];
+  start: number;
+  end: number;
+  filters: OverviewFilters;
+  percentile: OverviewPercentile;
+  application: Omit<ApplicationSearch, 'start' | 'end' | 'filters' | 'esClient'>;
+  previousPeriod: { start: number; end: number };
+}
+
 /** The KPIs of both periods from the events, with the KQL query applied. */
 const getEventsKpis = async ({
   esClient,
@@ -133,15 +144,7 @@ const getEventsKpis = async ({
   percentile,
   application,
   previousPeriod,
-}: {
-  esClient: ApplicationSearch['esClient'];
-  start: number;
-  end: number;
-  filters: OverviewFilters;
-  percentile: OverviewPercentile;
-  application: Omit<ApplicationSearch, 'start' | 'end' | 'filters' | 'esClient'>;
-  previousPeriod: { start: number; end: number };
-}) => {
+}: KpisSearch) => {
   const query = overviewKpisQuery(filters, percentile);
   const [[currentRow], [previousRow]] = await Promise.all([
     runEsql<OverviewKpisRow>(
@@ -170,19 +173,47 @@ const lacksRequestDurations = ({
 }: SessionsKpisRow) => (requests ?? 0) > 0 && timed === 0;
 
 /**
- * Every KPI but the load time from the session summaries, which are cheap to read, and the load
- * time from the page loads, as a summary keeps only its own p75. `undefined` where the summaries
- * can't answer, or the request has a filter or a KQL query that reads single events.
+ * A summary written before the summaries kept the load times' histogram has load times but none in
+ * a histogram; the page loads then give the load time.
  */
-const getSummariesKpis = async ({
-  esClient,
-  start,
-  end,
-  filters,
-  percentile,
-  application,
-  previousPeriod,
-}: Parameters<typeof getEventsKpis>[0]) => {
+const lacksLoadTimeHistograms = ({
+  load_time_samples: loadTimes,
+  histogram_load_times: inHistograms,
+}: SessionsKpisRow) => (loadTimes ?? 0) > 0 && inHistograms === 0;
+
+/** The timings of both periods from the events, or none when the summaries have them all. */
+const getEventsTimings = async (
+  { esClient, start, end, filters, percentile, application, previousPeriod }: KpisSearch,
+  options: TimingsOptions
+): Promise<Array<OverviewTimingsRow | undefined>> => {
+  if (!options.withLoadTime && !options.withLatency) {
+    return [undefined, undefined];
+  }
+  const query = overviewTimingsQuery(filters, percentile, options);
+  const timingsFilter = (periodStart: number, periodEnd: number) => ({
+    bool: {
+      filter: [periodFilter(application, periodStart, periodEnd), timingsDocuments(options)],
+    },
+  });
+  const [[current], [previous]] = await Promise.all([
+    runEsql<OverviewTimingsRow>(esClient, 'get_overview_timings', query, timingsFilter(start, end)),
+    runEsql<OverviewTimingsRow>(
+      esClient,
+      'get_overview_timings_previous',
+      query,
+      timingsFilter(previousPeriod.start, previousPeriod.end)
+    ),
+  ]);
+  return [current, previous];
+};
+
+/**
+ * Every KPI from the session summaries, which are cheap to read. `undefined` where the summaries
+ * can't answer, or the request has a filter or a KQL query that reads single events. A timing
+ * the summaries of either period predate comes from the events for both, so that they compare.
+ */
+const getSummariesKpis = async (search: KpisSearch) => {
+  const { esClient, start, end, filters, percentile, application, previousPeriod } = search;
   if (!canReadSummaries(filters, application.kuery)) {
     return undefined;
   }
@@ -194,40 +225,28 @@ const getSummariesKpis = async ({
       end,
       environment: application.environment,
       filters,
+      percentile,
     },
     previousPeriod
   );
   if (!sessions) {
     return undefined;
   }
-  // Both periods take the latency from the same source, so that they compare.
-  const withLatency = [sessions.current, sessions.previous].some(lacksRequestDurations);
-  const query = overviewTimingsQuery(filters, percentile, { withLatency });
-  const timingsFilter = (periodStart: number, periodEnd: number) => ({
-    bool: {
-      filter: [
-        periodFilter(application, periodStart, periodEnd),
-        timingsDocuments({ withLatency }),
-      ],
-    },
-  });
-  const [[currentTimings], [previousTimings]] = await Promise.all([
-    runEsql<OverviewTimingsRow>(esClient, 'get_overview_timings', query, timingsFilter(start, end)),
-    runEsql<OverviewTimingsRow>(
-      esClient,
-      'get_overview_timings_previous',
-      query,
-      timingsFilter(previousPeriod.start, previousPeriod.end)
-    ),
-  ]);
+  const periods = [sessions.current, sessions.previous];
+  const options: TimingsOptions = {
+    withLoadTime: periods.some(lacksLoadTimeHistograms),
+    withLatency: periods.some(lacksRequestDurations),
+  };
+  const [currentTimings, previousTimings] = await getEventsTimings(search, options);
   const toPeriodKpis = (
-    { request_latency_ms: requestLatencyMs, ...counts }: SessionsKpisRow,
+    { request_latency_ms: requestLatencyMs, load_time: loadTime, ...counts }: SessionsKpisRow,
     timings: OverviewTimingsRow | undefined
   ) =>
     toKpis({
       ...counts,
-      ...timings,
-      ...(withLatency ? {} : { request_latency_ms: requestLatencyMs }),
+      load_time: options.withLoadTime ? timings?.load_time : loadTime,
+      request_duration: timings?.request_duration,
+      ...(options.withLatency ? {} : { request_latency_ms: requestLatencyMs }),
     });
   return {
     current: toPeriodKpis(sessions.current, currentTimings),
