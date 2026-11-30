@@ -307,11 +307,13 @@ describe('onFetchContextChanged', () => {
         parentApi.timeslice$.next([0, 1]);
         const subscription = fetch$(api).pipe(skip(1)).subscribe(onFetchMock);
         await waitForSearchSession();
+        parentApi.requestSearchSessionId.mockClear();
 
         api.timeRange$.next({ from: 'now-15m', to: 'now' });
         await waitFor(() => {
           expect(onFetchMock).toHaveBeenCalledTimes(1);
         });
+        expect(parentApi.requestSearchSessionId).toHaveBeenCalledTimes(1);
 
         const fetchContext = onFetchMock.mock.calls[0][0];
         expect(fetchContext.timeRange).toEqual({ from: 'now-15m', to: 'now' });
@@ -323,11 +325,13 @@ describe('onFetchContextChanged', () => {
         parentApi.timeslice$.next([0, 1]);
         const subscription = fetch$(api).pipe(skip(1)).subscribe(onFetchMock);
         await waitForSearchSession();
+        parentApi.requestSearchSessionId.mockClear();
 
         api.timeRange$.next(undefined);
         await waitFor(() => {
           expect(onFetchMock).toHaveBeenCalledTimes(1);
         });
+        expect(parentApi.requestSearchSessionId).toHaveBeenCalledTimes(1);
 
         const fetchContext = onFetchMock.mock.calls[0][0];
         expect(fetchContext.timeRange).toEqual({ from: 'now-24h', to: 'now' });
