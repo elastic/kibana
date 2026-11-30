@@ -312,13 +312,16 @@ export const createDashboardAddToChatAction = (
       // an unlinked dashboard, e.g. a managed one, points at a copy it already sent that still matches
       // it, because the chat skips a dashboard input whose content it already stores; a copy the
       // dashboard has since diverged from, e.g. by its filters, is staged again so the agent reads
-      // the current one
+      // the current one. A copy without an origin that no dashboard staged, e.g. since a page reload
+      // cleared the staging record, is a candidate too
       const findSentAttachment = async (
         conversationDashboards: ConversationDashboardAttachment[]
       ): Promise<ConversationDashboardAttachment | undefined> => {
         const candidates = conversationDashboards.filter(
           (attachment) =>
-            stagedDashboards.isStagedFromSameDashboard(attachment.id, dashboardApi) &&
+            (stagedDashboards.isStagedFromSameDashboard(attachment.id, dashboardApi) ||
+              (!attachment.origin &&
+                !stagedDashboards.isStagedFromOtherDashboard(attachment.id, dashboardApi))) &&
             hasPanel(attachment, embeddable.uuid)
         );
         for (const candidate of candidates.toReversed()) {
