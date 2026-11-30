@@ -91,7 +91,6 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
   onIlmPolicyChange?: (ilmPolicy: string | undefined, isInit?: boolean) => void;
   packagePolicyId?: string;
   deploymentSelector?: React.ReactNode;
-  hideInVarGroupOptions?: Record<string, string[]>;
   packageVarGroups?: ReturnType<typeof usePackagePolicyVarGroups>;
   identityFederation?: {
     provider: CloudProvider;
@@ -114,7 +113,6 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     onIlmPolicyChange,
     packagePolicyId,
     deploymentSelector,
-    hideInVarGroupOptions,
     packageVarGroups,
     identityFederation,
   }) => {
@@ -135,7 +133,6 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
       isAgentlessEnabled: isAgentlessSelected,
       onSelectionsChange: updatePackagePolicy,
       packagePolicy,
-      hideInVarGroupOptions,
       isEditPage,
     });
     const {
