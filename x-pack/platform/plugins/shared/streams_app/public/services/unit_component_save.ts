@@ -7,10 +7,13 @@
 
 import { isEqual, omit } from 'lodash';
 import { findSourceLinePipelineId } from './unit_connections';
+import { routeTargets } from './unit_graph';
 import type { ProcessingNodeRef, UnitLine } from './unit_graph';
 import {
   PIPELINE_ENTRY,
   delegatingRules,
+  intersectSignals,
+  narrowSelectors,
   readEntryIds,
   readRouteAt,
   readRoutes,
@@ -46,17 +49,36 @@ export type ProcessingTransplantResult =
 const findPipeline = (unit: Unit, id: string) =>
   unit.unit.pipelines.find((pipeline) => pipeline.id === id);
 
-const incomingRules = (unit: Unit, pipelineId: string) =>
-  delegatingRules(unit.unit.pipelines, pipelineId).map(({ pipeline, ruleIndex }) => {
+const incomingRules = (unit: Unit, pipelineId: string) => {
+  const childTelemetry = findPipeline(unit, pipelineId)?.supported_telemetry;
+  return delegatingRules(unit.unit.pipelines, pipelineId).map(({ pipeline, ruleIndex }) => {
     const rule = readRouteAt(pipeline.config, ruleIndex);
+    const feedTelemetry = intersectSignals(
+      intersectSignals(pipeline.supported_telemetry, childTelemetry),
+      narrowSelectors(rule?.entryTelemetry, rule?.route.telemetry)
+    );
+    // Earlier move rules take matching records out of this feed.
+    const precedingMoves = readRoutes(pipeline.config)
+      .slice(0, ruleIndex)
+      .flatMap((prior, index) => {
+        if (prior.action === 'copy' || routeTargets(prior).length === 0) return [];
+        const entryTelemetry = readRouteAt(pipeline.config, index)?.entryTelemetry;
+        const telemetry = intersectSignals(
+          feedTelemetry,
+          narrowSelectors(entryTelemetry, prior.telemetry)
+        );
+        return telemetry.length > 0 ? [{ when: prior.when, telemetry }] : [];
+      });
     return {
       parentId: pipeline.id,
       telemetry: pipeline.supported_telemetry,
       sources: pipeline.config.filter(({ name }) => name === PIPELINE_ENTRY.sources),
       entryTelemetry: rule?.entryTelemetry,
       route: omit(rule?.route, 'pipelines'),
+      precedingMoves,
     };
   });
+};
 
 const hasSameIncomingRouting = (
   saved: Unit,

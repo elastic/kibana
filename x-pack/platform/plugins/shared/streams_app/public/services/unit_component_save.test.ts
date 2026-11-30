@@ -8,7 +8,7 @@
 import type { UnitDestination } from '@kbn/streams-schema';
 import type { UnitSource } from '../components/streams_layout/sources/source_models';
 import { transplantProcessingDraft, isProcessingSlotSaved } from './unit_component_save';
-import { disconnectLine } from './unit_connections';
+import { disconnectLine, moveLine } from './unit_connections';
 import type { Unit } from './unit_repository';
 
 const input: UnitSource = { id: 'in', type: 'otlp', supported_telemetry: ['logs'] };
@@ -144,6 +144,41 @@ describe('isProcessingSlotSaved', () => {
     expect(isProcessingSlotSaved(routed, upstreamDisconnected, target)).toBe(false);
     expect(isProcessingSlotSaved(routed, siblingDisconnected, target)).toBe(true);
     expect(isProcessingSlotSaved(routed, otherRuleDisconnected, target)).toBe(true);
+  });
+
+  it('blocks processing when an earlier move rule changes the input to its connection', () => {
+    const tail = { ...sibling, id: 'tail' };
+    const parent: Pipeline = {
+      ...pipeline,
+      config: [
+        { name: 'sources', value: [input.id] },
+        {
+          name: 'routes',
+          value: [
+            { when: 'true', action: 'copy', pipelines: [child.id, sibling.id] },
+            { when: 'body["level"] == "error"', destinations: ['archive'] },
+            { when: 'true', action: 'copy', pipelines: [tail.id] },
+          ],
+        },
+      ],
+    };
+    const persisted: Unit = {
+      ...routed,
+      unit: { ...routed.unit, pipelines: [parent, child, sibling, tail] },
+    };
+    const previousOrigin = { kind: 'rule', rule: { pipelineId: parent.id, ruleIndex: 0 } } as const;
+    const origin = { kind: 'rule', rule: { pipelineId: parent.id, ruleIndex: 2 } } as const;
+    const target = { kind: 'pipeline', id: child.id } as const;
+    const processing = { slot: { kind: 'pipeline', pipelineId: child.id } } as const;
+    const moved = moveLine(persisted, { previousOrigin, previousTarget: target, origin, target });
+    const withoutMove = disconnectLine(
+      moved,
+      { kind: 'rule', rule: { pipelineId: parent.id, ruleIndex: 1 } },
+      { kind: 'destination', id: 'archive' }
+    );
+
+    expect(isProcessingSlotSaved(persisted, moved, processing)).toBe(false);
+    expect(isProcessingSlotSaved(moved, withoutMove, processing)).toBe(false);
   });
 
   it.each([
