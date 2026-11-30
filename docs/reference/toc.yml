@@ -143,6 +143,7 @@ toc:
           - file: connectors-kibana/opensearch-aws-opensearch-service-action-type.md
           - file: connectors-kibana/outlook-action-type.md
           - file: connectors-kibana/pagerduty-mcp-action-type.md
+          - file: connectors-kibana/pingone-action-type.md
           - file: connectors-kibana/posthog-action-type.md
           - file: connectors-kibana/prometheus-action-type.md
           - file: connectors-kibana/redis-action-type.md
