@@ -1,0 +1,81 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import COVERAGE_REVIEW_YAML from './coverage_review.yaml';
+import RULE_CREATION_YAML from './coverage_rule_creation.yaml';
+import COVERAGE_WORKER_YAML from './coverage_sweep.yaml';
+import RULE_PREVIEW_YAML from './rule_preview.yaml';
+import RULE_TUNING_REVIEW_YAML from './tuning_review.yaml';
+import RULE_TUNING_WORKER_YAML from './tuning_sweep.yaml';
+import type { ManagedWorkflowDefinition } from '../../../types';
+import {
+  ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
+  ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
+} from '../constants';
+
+export const ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID = 'system-security-coverage-review';
+export const ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID = 'system-security-coverage-worker';
+export const ALERTZERO_RULE_PREVIEW_WORKFLOW_ID = 'system-security-rule-preview';
+export const ALERTZERO_RULE_TUNING_WORKER_WORKFLOW_ID = 'system-security-rule-tuning-worker';
+export const ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID = 'system-security-rule-tuning-review';
+export const ALERTZERO_RULE_CREATION_WORKFLOW_ID = 'system-security-rule-creation';
+
+export const ALERTZERO_COVERAGE_REVIEW_WORKFLOW = {
+  billable: true,
+  id: ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
+  management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
+  pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
+  version: 8,
+  yaml: COVERAGE_REVIEW_YAML,
+} as const satisfies ManagedWorkflowDefinition;
+
+export const ALERTZERO_COVERAGE_WORKER_WORKFLOW = {
+  billable: true,
+  id: ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
+  management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
+  pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
+  version: 6,
+  yaml: COVERAGE_WORKER_YAML,
+} as const satisfies ManagedWorkflowDefinition;
+
+export const ALERTZERO_RULE_PREVIEW_WORKFLOW = {
+  billable: true,
+  id: ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
+  management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
+  pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
+  version: 4,
+  yaml: RULE_PREVIEW_YAML,
+} as const satisfies ManagedWorkflowDefinition;
+
+export const ALERTZERO_RULE_TUNING_WORKER_WORKFLOW = {
+  billable: true,
+  id: ALERTZERO_RULE_TUNING_WORKER_WORKFLOW_ID,
+  management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
+  pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
+  version: 34,
+  yaml: RULE_TUNING_WORKER_YAML,
+} as const satisfies ManagedWorkflowDefinition;
+
+export const ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW = {
+  billable: true,
+  id: ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID,
+  management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
+  pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
+  version: 37,
+  yaml: RULE_TUNING_REVIEW_YAML,
+} as const satisfies ManagedWorkflowDefinition;
+
+export const ALERTZERO_RULE_CREATION_WORKFLOW = {
+  billable: true,
+  id: ALERTZERO_RULE_CREATION_WORKFLOW_ID,
+  management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
+  pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
+  version: 8,
+  yaml: RULE_CREATION_YAML,
+} as const satisfies ManagedWorkflowDefinition;
