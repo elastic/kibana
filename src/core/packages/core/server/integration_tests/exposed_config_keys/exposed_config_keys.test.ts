@@ -185,6 +185,8 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'xpack.cloud.create_deployment_url (string?)',
   'xpack.cloud.create_project_url (string?|never)',
   'xpack.cloud.isSaasContainer (boolean?)',
+  'xpack.cloud.isFedrampHigh (boolean?)',
+  'xpack.cloud.isElasticCloudHosted (boolean?)',
   'xpack.cloud.profile_url (string?)',
   'xpack.cloud.performance_url (string?)',
   'xpack.cloud.users_and_roles_url (string?)',
