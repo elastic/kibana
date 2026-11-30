@@ -20,6 +20,7 @@ import { initializeManagedWorkflows } from './managed_workflows/initialize_manag
 import { registerRoutes } from './routes/register_routes';
 import { createProposalCreator } from './services/create_proposal';
 import { ProposalsService } from './services/proposals_service';
+import { ActionCatalog } from './services/action_catalog';
 import { createProposalPrivilegesChecker } from './services/check_proposal_privileges';
 import type { ProposalPrivilegesChecker } from './services/check_proposal_privileges';
 import { createProposalUserResolver } from './services/resolve_proposal_user';
@@ -40,15 +41,12 @@ import type {
   ProposalsStartDependencies,
 } from './types';
 
-export class ProposalsPlugin
-  implements
-    Plugin<
-      ProposalsPluginSetup,
-      ProposalsPluginStart,
-      ProposalsSetupDependencies,
-      ProposalsStartDependencies
-    >
-{
+export class ProposalsPlugin implements Plugin<
+  ProposalsPluginSetup,
+  ProposalsPluginStart,
+  ProposalsSetupDependencies,
+  ProposalsStartDependencies
+> {
   private readonly logger: Logger;
   private workflowsManagementApi?: WorkflowsServerPluginSetup['management'];
   // `workflowsManagement` is a required plugin, so this is set in setup() and
@@ -113,6 +111,9 @@ export class ProposalsPlugin
     registerStepDefinitions({
       workflowsExtensions,
       getProposalsService: () => this.requireProposalsService(),
+      // From the execution's fake request, never the step context: a step test
+      // can override `workflow.spaceId`, and the privilege check reads this one.
+      getSpaceId: (request) => this.getSpaceId(request),
       resolveUser: (request) => this.requireUserResolver()(request),
       resolveWorkerUser: (params) => this.requireWorkerUserResolver()(params),
       // Steps register during setup but only run once Kibana has started, so
@@ -175,7 +176,16 @@ export class ProposalsPlugin
       );
     });
 
+    const actionCatalog = new ActionCatalog(
+      () => ({
+        getWorkflows: (params, spaceId, request) =>
+          this.requireWorkflowsApi().getWorkflows(params, spaceId, { request }),
+      }),
+      this.logger
+    );
+
     return {
+      listActions: (spaceId, request, options) => actionCatalog.list(spaceId, request, options),
       getProposalsService: () => this.requireProposalsService(),
       getProposalPrivileges: () => this.requireProposalPrivileges(),
       createProposal: createProposalCreator({
