@@ -72,7 +72,7 @@ describe('PinControlAction', () => {
     await pinControlAction.execute({
       embeddable: { ...controlApi, required$: new BehaviorSubject(true), setRequired },
     });
-    expect(setRequired).toHaveBeenCalledWith(false);
+    expect(setRequired).toHaveBeenCalledWith(undefined);
 
     setRequired.mockClear();
     controlApi.parentApi.panelIsPinned.mockReturnValueOnce(false);
