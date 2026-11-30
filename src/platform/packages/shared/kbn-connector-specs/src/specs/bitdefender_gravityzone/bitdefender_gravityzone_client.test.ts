@@ -68,6 +68,23 @@ describe('Bitdefender GravityZone HTTP error handling', () => {
     expect(client.request).toHaveBeenCalledTimes(1);
   });
 
+  it('429 error carries response.status and Retry-After so the Actions executor can back off', async () => {
+    const client = makeClient();
+    const ctx = makeCtx(client);
+    client.request.mockResolvedValueOnce({
+      status: 429,
+      headers: { 'content-type': 'application/json', 'retry-after': '5' },
+      data: {},
+    });
+
+    const handler = BitdefenderGravityzone.actions.searchEndpoints.handler;
+    const err = (await handler(ctx as any, {}).catch((e: unknown) => e)) as Error & {
+      response?: { status: number; headers: Record<string, string> };
+    };
+    expect(err.response?.status).toBe(429);
+    expect(err.response?.headers?.['retry-after']).toBe('5');
+  });
+
   it('throws an error on HTTP 500 (framework handles retry)', async () => {
     const client = makeClient();
     const ctx = makeCtx(client);
