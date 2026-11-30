@@ -3925,6 +3925,7 @@ docs/reference                                @elastic/ski-docs
 docs/release-notes                            @elastic/ski-docs
 docs/docset.yml                               @elastic/ski-docs
 docs/redirects.yml                            @elastic/ski-docs
+docs/api-preview                              @elastic/ski-docs
 
 # Internal developer docs, published to codex.elastic.dev only. Only the shared scaffolding is
 # owned here; teams adding a subject own its directory and add that entry below, rather than in
@@ -4036,6 +4037,8 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.github/workflows/failed-backport-resolver.* @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/shared/flaky-fix-guidelines.md @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/shared/agent-router.md @elastic/kibana-operations @elastic/appex-qa
+/.github/workflows/docs-build.yml @elastic/ski-docs
+/.github/workflows/docs-deploy.yml @elastic/ski-docs
 /.github/scripts/ @elastic/apps-dx
 /.github/scripts/bundle_size_limits_comment* @elastic/kibana-operations
 /.github/aw/ @elastic/kibana-operations
