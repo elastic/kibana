@@ -85,8 +85,9 @@ spaceTest.describe(
             readyTimeout: 45_000,
           });
           await expect(missingDataViewPrompt).toContainText(DELETED_DATA_VIEW_ID);
-          // The session actions stay available to leave the session without another tab
-          await expect(page.testSubj.locator('discoverNewButton')).toBeVisible();
+          // The session actions stay available to leave the session without another tab, inline
+          // or in the overflow popover depending on the viewport
+          expect(await pageObjects.appMenu.hasItem('discoverNewButton')).toBe(true);
           await expect(page.testSubj.locator('discoverSaveButton')).toBeHidden();
         });
 
