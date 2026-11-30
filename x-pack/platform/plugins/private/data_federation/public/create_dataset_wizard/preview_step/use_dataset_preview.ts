@@ -34,16 +34,26 @@ export interface UseDatasetPreviewResult extends DatasetPreviewState {
   refresh: () => void;
 }
 
-/** Runs an ES|QL query and returns the results in the shape the ES|QL data grid renders. */
-export const useDatasetPreview = (esqlQuery: string): UseDatasetPreviewResult => {
+/**
+ * Runs an ES|QL query and returns the results in the shape the ES|QL data grid renders.
+ * Nothing is queried until `isEnabled` is true.
+ */
+export const useDatasetPreview = (
+  esqlQuery: string,
+  isEnabled: boolean
+): UseDatasetPreviewResult => {
   const {
     services: { data, http },
   } = useKibana<DataFederationKibanaServices>();
-  const [state, setState] = useState<DatasetPreviewState>({ isLoading: true });
+  const [state, setState] = useState<DatasetPreviewState>({ isLoading: isEnabled });
   const [refreshCount, setRefreshCount] = useState(0);
   const refresh = useCallback(() => setRefreshCount((count) => count + 1), []);
 
   useEffect(() => {
+    if (!isEnabled) {
+      return;
+    }
+
     const abortController = new AbortController();
     const { signal } = abortController;
 
@@ -81,7 +91,7 @@ export const useDatasetPreview = (esqlQuery: string): UseDatasetPreviewResult =>
     runPreview();
 
     return () => abortController.abort();
-  }, [data, http, esqlQuery, refreshCount]);
+  }, [data, http, esqlQuery, isEnabled, refreshCount]);
 
   return useMemo(() => ({ ...state, refresh }), [state, refresh]);
 };

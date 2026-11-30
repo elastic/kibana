@@ -98,6 +98,7 @@ export function CreateDatasetWizardPage({
 
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [stepContent, setStepContent] = useState(INITIAL_STEP_CONTENT);
+  const [isPreviewRequested, setIsPreviewRequested] = useState(false);
   const [previewGridState, setPreviewGridState] = useState<ESQLDataGridState>({});
   // Field rules only run while their step is mounted, so a step can only be skipped over once it
   // has passed validation, and its result is re-recorded whenever it is left in either direction.
@@ -274,7 +275,9 @@ export function CreateDatasetWizardPage({
                   {activeStepId === 'preview' && (
                     <StepPreview
                       gridState={previewGridState}
+                      isPreviewRequested={isPreviewRequested}
                       onGridStateChange={setPreviewGridState}
+                      onPreviewRequest={() => setIsPreviewRequested(true)}
                     />
                   )}
                   {activeStepId === 'review' && <StepReview dataSources={dataSources} />}

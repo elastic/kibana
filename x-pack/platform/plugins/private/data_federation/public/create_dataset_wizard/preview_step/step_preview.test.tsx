@@ -38,16 +38,18 @@ const esql = jest.fn();
 const dataViews = {};
 const http = {};
 
-const renderStep = (props: StepPreviewProps = {}) =>
-  render(
-    <EuiProvider>
-      <I18nProvider>
-        <KibanaContextProvider services={{ data: { search: { esql }, dataViews }, http }}>
-          <StepPreview {...props} />
-        </KibanaContextProvider>
-      </I18nProvider>
-    </EuiProvider>
-  );
+const StepPreviewWithProviders = (props: Partial<StepPreviewProps>) => (
+  <EuiProvider>
+    <I18nProvider>
+      <KibanaContextProvider services={{ data: { search: { esql }, dataViews }, http }}>
+        <StepPreview isPreviewRequested onPreviewRequest={jest.fn()} {...props} />
+      </KibanaContextProvider>
+    </I18nProvider>
+  </EuiProvider>
+);
+
+const renderStep = (props: Partial<StepPreviewProps> = {}) =>
+  render(<StepPreviewWithProviders {...props} />);
 
 const toResponse = (values: unknown[][]) => ({
   rawResponse: { columns: [{ name: 'message', type: 'keyword' }], values },
@@ -64,6 +66,38 @@ const mockResults = (values: unknown[][]) => {
 describe('StepPreview', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('asks the user to run the preview before querying the dataset', async () => {
+    const onPreviewRequest = jest.fn();
+    renderStep({ isPreviewRequested: false, onPreviewRequest });
+
+    expect(screen.getByRole('heading', { name: 'Preview results (optional)' })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Shows the first 10 rows read from your dataset using the current configuration.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('createDatasetWizardPreviewRefreshButton')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('createDatasetWizardPreviewLoading')).not.toBeInTheDocument();
+    expect(esql).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByTestId('createDatasetWizardPreviewRunButton'));
+
+    expect(onPreviewRequest).toHaveBeenCalledTimes(1);
+    expect(esql).not.toHaveBeenCalled();
+  });
+
+  it('runs the preview once it has been requested', async () => {
+    mockResults([['hello']]);
+    const { rerender } = renderStep({ isPreviewRequested: false });
+
+    rerender(<StepPreviewWithProviders isPreviewRequested />);
+
+    expect(await screen.findByTestId('mockEsqlDataGrid')).toHaveTextContent('1 rows');
+    expect(esql).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('createDatasetWizardPreviewRunButton')).not.toBeInTheDocument();
+    expect(screen.getByTestId('createDatasetWizardPreviewRefreshButton')).toBeInTheDocument();
   });
 
   it('describes what the preview shows', async () => {

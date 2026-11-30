@@ -103,6 +103,9 @@ export const createDatasetWizardStrings = {
   previewStepLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.previewStepLabel', {
     defaultMessage: 'Preview results',
   }),
+  previewStepTitle: i18n.translate('xpack.dataFederation.createDatasetWizard.previewStepTitle', {
+    defaultMessage: 'Preview results (optional)',
+  }),
   previewStepDescription: i18n.translate(
     'xpack.dataFederation.createDatasetWizard.previewStepDescription',
     {
@@ -110,6 +113,9 @@ export const createDatasetWizardStrings = {
         'Shows the first 10 rows read from your dataset using the current configuration.',
     }
   ),
+  previewRunButton: i18n.translate('xpack.dataFederation.createDatasetWizard.previewRunButton', {
+    defaultMessage: 'Preview results',
+  }),
   previewRefreshButton: i18n.translate(
     'xpack.dataFederation.createDatasetWizard.previewRefreshButton',
     {

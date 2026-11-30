@@ -235,8 +235,16 @@ describe('CreateDatasetWizardPage', () => {
   });
 
   it('creates a dataset through the dataset, mapping, preview, and review steps then saves', async () => {
-    const { getByTestId, getByText, findByTestId, history, add, loadDataSets, reportUiCounter } =
-      renderWizard();
+    const {
+      getByTestId,
+      getByText,
+      findByTestId,
+      queryByTestId,
+      history,
+      add,
+      loadDataSets,
+      reportUiCounter,
+    } = renderWizard();
 
     expect(getByTestId('appHeaderTitle')).toHaveTextContent(createDatasetWizardStrings.pageTitle);
     expect(getByTestId('appHeaderBack')).toHaveAttribute(
@@ -287,11 +295,20 @@ describe('CreateDatasetWizardPage', () => {
     await clickNext(getByTestId);
 
     expect(await waitFor(() => getByTestId('createDatasetWizardPreviewStep'))).toBeInTheDocument();
+    expect(queryByTestId('mockDatasetPreview')).not.toBeInTheDocument();
+    fireEvent.click(getByTestId('createDatasetWizardPreviewRunButton'));
     expect(getByTestId('mockDatasetPreview')).toBeInTheDocument();
     expect(getByTestId('nextButton')).toHaveAttribute(
       'data-telemetry-id',
       'dataFederation-datasetWizard-preview-nextButton'
     );
+    await clickNext(getByTestId);
+    expect(await waitFor(() => getByTestId('createDatasetWizardReviewStep'))).toBeInTheDocument();
+
+    // A preview the user already asked for is shown again when they come back to the step.
+    await clickBack(getByTestId);
+    expect(await waitFor(() => getByTestId('mockDatasetPreview'))).toBeInTheDocument();
+    expect(queryByTestId('createDatasetWizardPreviewRunButton')).not.toBeInTheDocument();
     await clickNext(getByTestId);
 
     expect(await waitFor(() => getByTestId('createDatasetWizardReviewStep'))).toBeInTheDocument();
