@@ -9,6 +9,7 @@
 
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import {
+  escapeEsqlColumnName,
   extractCategorizeTokens,
   getCategorizeColumns,
   getCategorizeField,
@@ -157,7 +158,7 @@ export const createPatternsDataSourceProfileProvider = (
 
               const query = {
                 ...executeContext.query,
-                esql: `FROM ${index}\n  | WHERE MATCH(${categoryField}, "${tokens}", {"auto_generate_synonyms_phrase_query": false, "fuzziness": 0, "operator": "AND"})\n  | LIMIT ${DOC_LIMIT}`,
+                esql: `FROM ${index}\n  | WHERE MATCH(${escapeEsqlColumnName(categoryField)}, "${tokens}", {"auto_generate_synonyms_phrase_query": false, "fuzziness": 0, "operator": "AND"})\n  | LIMIT ${DOC_LIMIT}`,
               };
 
               if (toolkit.actions.openInNewTab) {

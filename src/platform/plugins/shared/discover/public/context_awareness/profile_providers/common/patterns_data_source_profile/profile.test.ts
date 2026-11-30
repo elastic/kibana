@@ -14,11 +14,13 @@ import type {
 import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { EsqlSource } from '@kbn/data-source';
 import { mapEsqlResponseToDatatable } from '@kbn/data-plugin/common';
+import { dataViewWithTimefieldMock } from '../../../../__mocks__/data_view_with_timefield';
 import { findPatterns } from '../../../../application/main/components/find_patterns/find_patterns_query';
 import { createProfileProviderSharedServicesMock } from '../../../__mocks__';
 import { DataSourceCategory, SolutionType } from '../../../profiles';
 import { createEsqlDataSource } from '../../../../../common/data_sources';
 import { EMPTY_CONTEXT_AWARENESS_TOOLKIT } from '../../../toolkit';
+import type { ContextAwarenessToolkitActions } from '../../../toolkit';
 import { createPatternsDataSourceProfileProvider } from './profile';
 import { onResizeGridColumn } from '../../../../utils/on_resize_grid_column';
 
@@ -49,11 +51,10 @@ const getConfiguration = (
   })({ columns, settings, dataSource });
 };
 
-it('drills into a generated pattern in the current tab without an index', async () => {
+const getViewMatchingResultsAction = (toolkitActions: ContextAwarenessToolkitActions) => {
   const provider = createPatternsDataSourceProfileProvider(
     createProfileProviderSharedServicesMock()
   );
-  const updateESQLQuery = jest.fn();
   const actions = provider.profile.getAdditionalCellActions?.(() => [], {
     context: {
       category: DataSourceCategory.Default,
@@ -62,13 +63,19 @@ it('drills into a generated pattern in the current tab without an index', async 
     },
     toolkit: {
       ...EMPTY_CONTEXT_AWARENESS_TOOLKIT,
-      actions: { updateESQLQuery },
+      actions: toolkitActions,
     },
   })();
   const action = actions?.find(({ id }) => id === 'patterns-action-view-docs-in-discover');
   if (!action) {
     throw new Error('Expected the View matching results action');
   }
+  return action;
+};
+
+it('drills into a generated pattern in the current tab without an index', async () => {
+  const updateESQLQuery = jest.fn();
+  const action = getViewMatchingResultsAction({ updateESQLQuery });
   const source = 'ROW message = TO_TEXT("connection failed")';
   await action.execute({
     field: {
@@ -82,6 +89,24 @@ it('drills into a generated pattern in the current tab without an index', async 
   });
   expect(updateESQLQuery).toHaveBeenCalledWith(
     source + '\n  | WHERE message RLIKE ".*connection.+failed.*"'
+  );
+});
+
+it('quotes the middle segment of log.my-field.message in the fallback drilldown', async () => {
+  const openInNewTab = jest.fn();
+  const action = getViewMatchingResultsAction({ updateESQLQuery: jest.fn(), openInNewTab });
+  await action.execute({
+    dataView: dataViewWithTimefieldMock,
+    field: { name: 'pattern', type: 'string', searchable: false, aggregatable: false },
+    query: { esql: 'FROM logs | STATS BY pattern = CATEGORIZE(log.`my-field`.message)' },
+    value: '.*?connection.+?failed.*?',
+  });
+  expect(openInNewTab).toHaveBeenCalledWith(
+    expect.objectContaining({
+      query: {
+        esql: expect.stringContaining('WHERE MATCH(log.`my-field`.message, "connection failed",'),
+      },
+    })
   );
 });
 
