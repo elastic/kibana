@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import { EsqlQuery, isFunctionExpression, isIdentifier } from '@elastic/esql';
+import { EsqlQuery, isFunctionExpression, isIdentifier, Walker } from '@elastic/esql';
 import type { ChromeStart, KibanaExecutionContext } from '@kbn/core/public';
-import { SettingNames } from '@kbn/esql-language';
+import { FunctionNames, SettingNames } from '@kbn/esql-language';
 import { i18n } from '@kbn/i18n';
 import {
   queryHasStatsCommand,
@@ -71,9 +71,16 @@ const hasExemplarsSetting = (esql: string): boolean =>
     )
   );
 
+/** Exemplars share the chart's Y axis, which only matches their raw values on percentile charts. */
+const plotsPercentiles = (esql: string): boolean =>
+  Walker.hasFunction(EsqlQuery.fromSrc(esql).ast, FunctionNames.PERCENTILE);
+
 /** Elasticsearch only returns exemplars for `TS ... | STATS` queries. */
 export const isExemplarsQuery = (esql: string): boolean =>
-  queryHasTsSourceCommand(esql) && queryHasStatsCommand(esql) && !hasExemplarsSetting(esql);
+  queryHasTsSourceCommand(esql) &&
+  queryHasStatsCommand(esql) &&
+  plotsPercentiles(esql) &&
+  !hasExemplarsSetting(esql);
 
 export const getExemplarsQuery = (esql: string): string =>
   `SET ${SettingNames.EXEMPLARS}={"limit": ${EXEMPLARS_LIMIT}};\n${esql}`;

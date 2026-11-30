@@ -80,6 +80,13 @@ describe('isExemplarsQuery', () => {
   it('rejects a query that already sets exemplars', () => {
     expect(isExemplarsQuery(`SET exemplars=true;\n${TS_QUERY}`)).toBe(false);
   });
+
+  it.each([
+    ['a counter rate', 'SUM(RATE(orders.created))'],
+    ['a gauge average', 'AVG(AVG_OVER_TIME(http.server.active_requests))'],
+  ])('rejects %s, plotted on another scale than its exemplars', (_, aggregation) => {
+    expect(isExemplarsQuery(`TS metrics-* | STATS ${aggregation} BY TBUCKET(100)`)).toBe(false);
+  });
 });
 
 describe('getExemplarsQuery', () => {
