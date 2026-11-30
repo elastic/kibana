@@ -1,0 +1,95 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import Boom from '@hapi/boom';
+import { z, lazySchema } from '@kbn/zod/v4';
+import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
+import { MAX_ID_LENGTH } from '@kbn/significant-events-schema';
+import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
+import { createServerRoute } from '../../create_server_route';
+import { assertSignificantEventsAccess } from '../../utils/assert_significant_events_access';
+import { getRequestAbortSignal } from '../../utils/get_request_abort_signal';
+import { installMetricsOnboardingAgent } from '../../../agent_builder/agents/metrics_onboarding';
+import { createSignificantEventsAvailability } from '../../../agent_builder/tools/significant_events_availability';
+import { runMetricsOnboardingAgent } from '../../../lib/significant_events/metrics/onboarding_agent/run_metrics_onboarding_agent';
+import { DEFAULT_METRICS_ONBOARDING_BUDGET } from '../../../lib/significant_events/metrics/onboarding_agent/run_budget';
+
+// POC: dry run of the metrics onboarding agent. Returns proposals; writes nothing.
+const exploreMetricsRoute = createServerRoute({
+  endpoint: 'POST /internal/nightshift/sources/{sourceId}/metrics/_explore',
+  options: {
+    access: 'internal',
+    summary: 'Propose metrics worth watching for a source (dry run)',
+    timeout: { idleSocket: 900_000 },
+  },
+  security: {
+    authz: {
+      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read],
+    },
+  },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ sourceId: z.string().max(MAX_ID_LENGTH) }),
+      body: z
+        .object({
+          connectorId: z.string().max(MAX_ID_LENGTH).optional(),
+          maxToolCalls: z.number().int().min(1).max(100).optional(),
+          maxQuerySeconds: z.number().int().min(10).max(600).optional(),
+          maxProposals: z.number().int().min(1).max(40).optional(),
+        })
+        .optional(),
+    })
+  ),
+  handler: async ({ params, request, getScopedClients, server, logger }) => {
+    const scopedClients = await getScopedClients({ request });
+    const { sourcesClient, licensing } = scopedClients;
+
+    await assertSignificantEventsAccess({ server, licensing });
+    await sourcesClient.assertReadable(params.path.sourceId);
+    if (!server.agentBuilder) {
+      throw Boom.notImplemented('Agent Builder is not available');
+    }
+
+    const body = params.body ?? {};
+    const routeLogger = logger.get('metrics_onboarding', params.path.sourceId);
+    const [connectorId, { source }] = await Promise.all([
+      resolveNightshiftModelForRequest({
+        request,
+        inference: server.inference,
+        savedObjects: server.core.savedObjects,
+        uiSettings: server.core.uiSettings,
+        step: 'kiExtraction',
+        requestedId: body.connectorId,
+      }),
+      sourcesClient.get(params.path.sourceId),
+    ]);
+    await installMetricsOnboardingAgent({
+      agentBuilder: server.agentBuilder,
+      spaceId: request.spaceId,
+      availability: createSignificantEventsAvailability({ server, logger: routeLogger }),
+    });
+
+    const result = await runMetricsOnboardingAgent({
+      agentBuilder: server.agentBuilder,
+      request,
+      connectorId,
+      source: { id: source.id, title: source.title },
+      limits: {
+        maxToolCalls: body.maxToolCalls ?? DEFAULT_METRICS_ONBOARDING_BUDGET.maxToolCalls,
+        maxQueryMs:
+          (body.maxQuerySeconds ?? DEFAULT_METRICS_ONBOARDING_BUDGET.maxQueryMs / 1000) * 1000,
+        maxProposals: body.maxProposals ?? DEFAULT_METRICS_ONBOARDING_BUDGET.maxProposals,
+      },
+      signal: getRequestAbortSignal(request),
+    });
+    return { source_id: source.id, connector_id: connectorId, ...result };
+  },
+});
+
+export const internalMetricsOnboardingRoutes = {
+  ...exploreMetricsRoute,
+};
