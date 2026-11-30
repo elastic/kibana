@@ -70,9 +70,9 @@ export const HUNT_INVESTIGATION_ID_NAMESPACE = 'hunt:report:' as const;
 /**
  * Investigation conversation id namespace for a Detection Watch review's subject (a coverage
  * gap, a tuned rule): the id is
- * `uuidv5(${WORKER_INVESTIGATION_ID_NAMESPACE}${spaceId}|${workerId}|${subjectId})`.
+ * `uuidv5(${WORKER_INVESTIGATION_ID_PREFIX}${spaceId}|${workerId}|${subjectId})`.
  */
-export const WORKER_INVESTIGATION_ID_NAMESPACE = 'worker:subject:' as const;
+export const WORKER_INVESTIGATION_ID_PREFIX = 'worker:subject:' as const;
 
 /**
  * Global-catalog space sentinel on `.kibana-threat-reports`. Reads filter to

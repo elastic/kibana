@@ -6,7 +6,7 @@
  */
 
 import { v5 as uuidv5 } from 'uuid';
-import { WORKER_INVESTIGATION_ID_NAMESPACE } from '../../../common/constants';
+import { WORKER_INVESTIGATION_ID_PREFIX } from '../../../common/constants';
 
 /**
  * Fixed namespace UUID for Worker-per-subject Investigation conversation ids. Arbitrary
@@ -32,6 +32,6 @@ export const buildWorkerInvestigationConversationId = ({
   subjectId,
 }: WorkerInvestigationSubject): string =>
   uuidv5(
-    `${WORKER_INVESTIGATION_ID_NAMESPACE}${spaceId}|${workerId}|${subjectId}`,
+    `${WORKER_INVESTIGATION_ID_PREFIX}${spaceId}|${workerId}|${subjectId}`,
     WORKER_INVESTIGATION_UUID_NAMESPACE
   );
