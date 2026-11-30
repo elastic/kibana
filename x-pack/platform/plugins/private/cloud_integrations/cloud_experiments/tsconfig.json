@@ -20,6 +20,7 @@
     "@kbn/core-plugins-server",
     "@kbn/core-feature-flags-server",
     "@kbn/config",
+    "@kbn/std",
   ],
   "exclude": [
     "target/**/*",

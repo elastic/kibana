@@ -85,13 +85,52 @@ describe('cloudExperiments config', () => {
         });
       });
 
-      test('it enforces `launch_darkly` config if not in dev-mode', () => {
-        expect(() =>
-          config.schema.validate({ enabled: true }, ctx)
-        ).toThrowErrorMatchingInlineSnapshot(
-          `"[launch_darkly.sdk_key]: expected value of type [string] but got [undefined]"`
-        );
+      test('it does not enforce any provider config (the plugin validates it on start up)', () => {
+        expect(config.schema.validate({ enabled: true }, ctx)).toStrictEqual({
+          enabled: true,
+          metadata_refresh_interval: moment.duration(1, 'h'),
+        });
       });
+    });
+  });
+
+  describe('config_cat', () => {
+    test('applies the default poll_interval', () => {
+      expect(config.schema.validate({ config_cat: { sdk_key: 'sdk-1234' } })).toStrictEqual({
+        enabled: false,
+        config_cat: { sdk_key: 'sdk-1234', poll_interval: moment.duration(5, 'm') },
+        metadata_refresh_interval: moment.duration(1, 'h'),
+      });
+    });
+
+    test('requires sdk_key', () => {
+      expect(() => config.schema.validate({ config_cat: {} })).toThrowErrorMatchingInlineSnapshot(
+        `"[config_cat.sdk_key]: expected value of type [string] but got [undefined]"`
+      );
+    });
+  });
+
+  describe('confidence', () => {
+    test('applies the default poll_interval', () => {
+      expect(
+        config.schema.validate({ confidence: { sdk_key: 'sdk-1234', encryption_key: 'key' } })
+      ).toStrictEqual({
+        enabled: false,
+        confidence: {
+          sdk_key: 'sdk-1234',
+          encryption_key: 'key',
+          poll_interval: moment.duration(10, 's'),
+        },
+        metadata_refresh_interval: moment.duration(1, 'h'),
+      });
+    });
+
+    test('requires encryption_key', () => {
+      expect(() =>
+        config.schema.validate({ confidence: { sdk_key: 'sdk-1234' } })
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"[confidence.encryption_key]: expected value of type [string] but got [undefined]"`
+      );
     });
   });
 });

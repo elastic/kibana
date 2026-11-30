@@ -27,6 +27,7 @@ dependsOn:
   - '@kbn/core-plugins-server'
   - '@kbn/core-feature-flags-server'
   - '@kbn/config'
+  - '@kbn/std'
 tags:
   - plugin
   - prod

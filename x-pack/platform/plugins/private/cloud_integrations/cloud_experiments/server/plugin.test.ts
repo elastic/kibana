@@ -7,9 +7,29 @@
 
 import { coreMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { cloudMock } from '@kbn/cloud-plugin/server/mocks';
-import { usageCollectionPluginMock } from '@kbn/usage-collection-plugin/server/mocks';
+import {
+  createCollectorFetchContextMock,
+  usageCollectionPluginMock,
+  type Collector,
+} from '@kbn/usage-collection-plugin/server/mocks';
+import { LaunchDarklyProvider } from '@launchdarkly/openfeature-node-server';
 import { config } from './config';
 import { CloudExperimentsPlugin } from './plugin';
+import { ConfigCatProviderWrapper } from './configcat_provider_wrapper';
+import { ConfidenceProviderWrapper } from './confidence_provider_wrapper';
+import type { Usage } from './usage/register_usage_collector';
+
+const getUsageCollector = (
+  usageCollection: ReturnType<typeof usageCollectionPluginMock.createSetupContract>
+) => usageCollection.registerCollector.mock.calls[0][0] as unknown as Collector<Usage>;
+
+// The Confidence provider is ESM-only and loads a WASM resolver, so it's mocked in these tests.
+jest.mock('@spotify-confidence/openfeature-server-provider-local/node', () => ({
+  createConfidenceServerProvider: jest.fn().mockReturnValue({
+    metadata: { name: 'ConfidenceServerProviderLocal' },
+    events: {},
+  }),
+}));
 
 describe('Cloud Experiments server plugin', () => {
   jest.useFakeTimers();
@@ -29,11 +49,117 @@ describe('Cloud Experiments server plugin', () => {
       expect(plugin).toHaveProperty('stop');
     });
 
-    test('fails if launch_darkly is not provided in the config and it is a non-dev environment', () => {
+    test('fails if no provider is provided in the config and it is a non-dev environment', () => {
       const initializerContext = coreMock.createPluginInitializerContext();
       initializerContext.env.mode.dev = false;
       expect(() => new CloudExperimentsPlugin(initializerContext)).toThrow(
-        'xpack.cloud_integrations.experiments.launch_darkly configuration should exist'
+        'One of xpack.cloud_integrations.experiments.{launch_darkly,config_cat,confidence} configurations should exist'
+      );
+    });
+
+    test.each([
+      ['launch_darkly', { launch_darkly: { sdk_key: 'sdk-1234' } }],
+      ['config_cat', { config_cat: { sdk_key: 'sdk-1234' } }],
+      ['confidence', { confidence: { sdk_key: 'sdk-1234', encryption_key: 'key' } }],
+    ])('succeeds in a non-dev environment when %s is provided', (_, providerConfig) => {
+      const initializerContext = coreMock.createPluginInitializerContext(
+        config.schema.validate(providerConfig, { dev: false })
+      );
+      initializerContext.env.mode.dev = false;
+      expect(() => new CloudExperimentsPlugin(initializerContext)).not.toThrow();
+    });
+  });
+
+  describe('OpenFeature provider', () => {
+    let plugin: CloudExperimentsPlugin;
+
+    afterEach(() => {
+      plugin.stop();
+    });
+
+    test('does not set any provider when none is configured', async () => {
+      const initializerContext = coreMock.createPluginInitializerContext(
+        config.schema.validate({}, { dev: true })
+      );
+      initializerContext.env.mode.dev = true;
+      plugin = new CloudExperimentsPlugin(initializerContext);
+      const coreSetupMock = coreMock.createSetup();
+      const usageCollection = usageCollectionPluginMock.createSetupContract();
+      plugin.setup(coreSetupMock, { cloud: cloudMock.createSetup(), usageCollection });
+
+      expect(coreSetupMock.featureFlags.setProvider).not.toHaveBeenCalled();
+      expect(coreSetupMock.featureFlags.setInitialFeatureFlagsGetter).not.toHaveBeenCalled();
+      const collector = getUsageCollector(usageCollection);
+      await expect(collector.fetch(createCollectorFetchContextMock())).resolves.toStrictEqual({
+        initialized: false,
+        flagNames: [],
+        flags: {},
+      });
+    });
+
+    test.each([
+      ['config_cat', { config_cat: { sdk_key: 'sdk-1234' } }, ConfigCatProviderWrapper],
+      [
+        'confidence',
+        { confidence: { sdk_key: 'sdk-1234', encryption_key: 'key' } },
+        ConfidenceProviderWrapper,
+      ],
+    ] as const)(
+      'sets the %s provider and uses it to get all the flags',
+      async (_, providerConfig, ProviderClass) => {
+        const getAllFlagsSpy = jest
+          .spyOn(ProviderClass.prototype, 'getAllFlags')
+          .mockResolvedValue({ 'myPlugin.myFlag': true });
+        plugin = new CloudExperimentsPlugin(
+          coreMock.createPluginInitializerContext(
+            config.schema.validate(providerConfig, { dev: true })
+          )
+        );
+        const coreSetupMock = coreMock.createSetup();
+        const usageCollection = usageCollectionPluginMock.createSetupContract();
+        plugin.setup(coreSetupMock, { cloud: cloudMock.createSetup(), usageCollection });
+
+        expect(coreSetupMock.featureFlags.setProvider).toHaveBeenCalledWith(
+          expect.any(ProviderClass)
+        );
+
+        const [initialFlagsGetter] =
+          coreSetupMock.featureFlags.setInitialFeatureFlagsGetter.mock.calls[0];
+        await expect(initialFlagsGetter()).resolves.toStrictEqual({ 'myPlugin.myFlag': true });
+
+        const collector = getUsageCollector(usageCollection);
+        await expect(collector.fetch(createCollectorFetchContextMock())).resolves.toStrictEqual({
+          initialized: true,
+          flagNames: ['myPlugin.myFlag'],
+          flags: { 'myPlugin.myFlag': true },
+        });
+        expect(getAllFlagsSpy).toHaveBeenCalledTimes(2);
+
+        getAllFlagsSpy.mockRestore();
+      }
+    );
+
+    test('prefers LaunchDarkly when multiple providers are configured', () => {
+      plugin = new CloudExperimentsPlugin(
+        coreMock.createPluginInitializerContext(
+          config.schema.validate(
+            {
+              launch_darkly: { sdk_key: 'sdk-1234' },
+              config_cat: { sdk_key: 'sdk-1234' },
+              confidence: { sdk_key: 'sdk-1234', encryption_key: 'key' },
+            },
+            { dev: true }
+          )
+        )
+      );
+      const coreSetupMock = coreMock.createSetup();
+      plugin.setup(coreSetupMock, {
+        cloud: cloudMock.createSetup(),
+        usageCollection: usageCollectionPluginMock.createSetupContract(),
+      });
+
+      expect(coreSetupMock.featureFlags.setProvider).toHaveBeenCalledWith(
+        expect.any(LaunchDarklyProvider)
       );
     });
   });

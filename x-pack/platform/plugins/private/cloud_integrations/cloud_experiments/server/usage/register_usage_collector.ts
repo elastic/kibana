@@ -15,14 +15,11 @@ export interface Usage {
   flagNames: string[];
 }
 
-export type LaunchDarklyEntitiesGetter = () => {
-  launchDarklyClient?: LDClient;
-  currentContext: EvaluationContext;
-};
+export type AllFlagsGetter = () => Promise<Record<string, unknown> | undefined>;
 
 export function registerUsageCollector(
   usageCollection: UsageCollectionSetup,
-  getLaunchDarklyEntities: LaunchDarklyEntitiesGetter
+  getAllFlagsFromProvider: AllFlagsGetter
 ) {
   usageCollection.registerCollector(
     usageCollection.makeUsageCollector<Usage>({
@@ -52,9 +49,13 @@ export function registerUsageCollector(
         },
       },
       fetch: async () => {
-        const { launchDarklyClient, currentContext } = getLaunchDarklyEntities();
-        if (!launchDarklyClient) return { initialized: false, flagNames: [], flags: {} };
-        return await getAllFlags(launchDarklyClient, currentContext);
+        const maybeFlags = await getAllFlagsFromProvider();
+        const flags = maybeFlags ?? {};
+        return {
+          initialized: typeof maybeFlags === 'object',
+          flagNames: Object.keys(flags),
+          flags,
+        };
       },
     })
   );
