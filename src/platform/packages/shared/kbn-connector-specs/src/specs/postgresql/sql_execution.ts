@@ -67,11 +67,12 @@ export const withReadOnlySession = async <R>(
 ): Promise<R> => {
   const pool = await ctx.getClient('postgresql');
   let remainingBytes = getResponseLimit(pool) ?? DEFAULT_MAX_CONTENT_LENGTH;
-  // Each FETCH gets its own statement_timeout, so the read as a whole is bounded here.
+  const client = await pool.connect();
+  // Each FETCH gets its own statement_timeout, so the read as a whole is bounded here. The clock starts once a
+  // connection is checked out, so waiting for a free pooled connection does not use up the read's budget.
   const timeoutMs = pool.options?.statement_timeout;
   const deadline =
     typeof timeoutMs === 'number' && timeoutMs > 0 ? Date.now() + timeoutMs : undefined;
-  const client = await pool.connect();
   let discard = false;
   // pg-pool drops its own error listener while a client is checked out; without one a connection error is thrown.
   const onClientError = (err: Error) => {
