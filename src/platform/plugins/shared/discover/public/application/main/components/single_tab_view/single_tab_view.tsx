@@ -48,7 +48,7 @@ import { ScopedServicesProvider } from '../../../../components/scoped_services_p
 import { HideTabsBar } from '../tabs_view/hide_tabs_bar';
 import { InitializationError } from './initialization_error';
 import { MissingDataViewPrompt } from './missing_data_view_prompt';
-import { ResetDiscoverTopNavMenu } from '../top_nav/discover_topnav_menu';
+import { DiscoverSessionTopNavMenu } from '../top_nav/discover_session_topnav_menu';
 import type { DiscoverSearchSessionManager } from '../../state_management/discover_search_session';
 
 export interface SingleTabViewProps {
@@ -162,7 +162,7 @@ export const SingleTabView = ({
 
     return (
       <>
-        <ResetDiscoverTopNavMenu />
+        <DiscoverSessionTopNavMenu />
         <MissingDataViewPrompt
           missingDataViewId={currentTabInitializationState.missingDataViewId}
           adHocDataViews={adHocDataViews}

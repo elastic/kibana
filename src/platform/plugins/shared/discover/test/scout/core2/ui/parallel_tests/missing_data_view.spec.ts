@@ -85,6 +85,9 @@ spaceTest.describe(
             readyTimeout: 45_000,
           });
           await expect(missingDataViewPrompt).toContainText(DELETED_DATA_VIEW_ID);
+          // The session actions stay available to leave the session without another tab
+          await expect(page.testSubj.locator('discoverNewButton')).toBeVisible();
+          await expect(page.testSubj.locator('discoverSaveButton')).toBeHidden();
         });
 
         await spaceTest.step('switch to the other tab and back', async () => {

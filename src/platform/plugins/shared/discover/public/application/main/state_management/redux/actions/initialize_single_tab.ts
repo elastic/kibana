@@ -30,6 +30,7 @@ import { type AppStateUrl, cleanupUrlState } from '../../utils/cleanup_url_state
 import {
   canOpenWithoutPersistedDataViews,
   getInitialDataViewTarget,
+  getMissingDataViewId,
   loadAndResolveDataView,
 } from '../../utils/resolve_data_view';
 import { isRefreshIntervalValid, isTimeRangeValid } from '../../../../../utils/validate_time';
@@ -210,19 +211,26 @@ export const initializeSingleTab = createInternalStateAsyncThunk(
       .getValue()
       .trackPerformanceEvent('discoverLoadSavedSearch');
 
+    const initialDataViewIdOrSpec = tabInitialInternalState?.serializedSearchSource?.index;
+    // Unsaved tabs, like duplicated or restored ones, keep their data view in the initial state
     const { dataView: currentDataView, missingDataViewId } = persistedTab
       ? await fromSavedObjectTabToDataView({ tab: persistedTab, services })
-      : { dataView: undefined, missingDataViewId: undefined };
+      : {
+          dataView: undefined,
+          missingDataViewId: isEsqlMode
+            ? undefined
+            : await getMissingDataViewId({ dataViewIdOrSpec: initialDataViewIdOrSpec, services }),
+        };
     const { dataViewId, initialAdHocDataViewSpec } = getInitialDataViewTarget({
       dataSource: urlAppState?.dataSource,
-      initialDataViewIdOrSpec: tabInitialInternalState?.serializedSearchSource?.index,
+      initialDataViewIdOrSpec,
       currentDataView,
     });
 
-    // A classic tab can't open with a deleted saved data view unless the URL or a replacement
-    // picked by the user points to another one, so let the user select a replacement instead.
-    // ES|QL tabs don't depend on the saved data view and open as usual. This is checked before
-    // the no data fallback below, which would hide the tabs bar and block the other tabs.
+    // A classic tab can't open with a deleted data view unless the URL or a replacement picked
+    // by the user points to another one, so let the user select a replacement instead. ES|QL
+    // tabs don't depend on the data view and open as usual. This is checked before the no data
+    // fallback below, which would hide the tabs bar and block the other tabs.
     if (missingDataViewId && !isEsqlMode && (!dataViewId || dataViewId === missingDataViewId)) {
       await dispatch(loadDataViewListOnce());
       return { showNoDataPage: false, missingDataViewId };

@@ -15,7 +15,7 @@ import { getDiscoverInternalStateMock } from '../../../../../__mocks__/discover_
 import { dataViewWithTimefieldMock } from '../../../../../__mocks__/data_view_with_timefield';
 import { dataViewWithNoTimefieldMock } from '../../../../../__mocks__/data_view_no_timefield';
 import { createDataViewDataSource, DataSourceType } from '../../../../../../common/data_sources';
-import { getPersistedTabMock } from '../__mocks__/internal_state.mocks';
+import { getPersistedTabMock, getTabStateMock } from '../__mocks__/internal_state.mocks';
 import { getTabDataView, selectTab, selectTabRuntimeState, TabInitializationStatus } from '..';
 import type { DiscoverAppState } from '../types';
 import * as resolveEsqlSourceModule from '../../../data_fetching/resolve_esql_source';
@@ -139,6 +139,26 @@ describe('initializeSingleTab', () => {
         initializationStatus: TabInitializationStatus.MissingDataView,
         missingDataViewId: deletedDataView.id,
       });
+    });
+
+    it('asks for a replacement in an unsaved duplicate of the tab too', async () => {
+      const { toolkit, services, persistedTab } = await setup();
+      await toolkit.initializeSingleTab({ tabId: persistedTab.id, skipWaitForDataFetching: true });
+      const duplicatedTab = getTabStateMock({
+        id: 'duplicated-tab',
+        duplicatedFromId: persistedTab.id,
+      });
+      await toolkit.addNewTab({ tab: duplicatedTab });
+
+      await toolkit.initializeSingleTab({ tabId: duplicatedTab.id, skipWaitForDataFetching: true });
+
+      expect(
+        selectTab(toolkit.internalState.getState(), duplicatedTab.id).initializationState
+      ).toEqual({
+        initializationStatus: TabInitializationStatus.MissingDataView,
+        missingDataViewId: deletedDataView.id,
+      });
+      expect(services.toastNotifications.addWarning).not.toHaveBeenCalled();
     });
 
     it('opens an ES|QL tab without asking for a replacement', async () => {

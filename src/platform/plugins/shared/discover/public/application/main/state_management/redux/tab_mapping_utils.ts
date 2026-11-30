@@ -7,13 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { DATA_VIEW_SAVED_OBJECT_TYPE, type DataView } from '@kbn/data-views-plugin/common';
+import type { DataView } from '@kbn/data-views-plugin/common';
 import type { ISearchSource } from '@kbn/data-plugin/common';
 import type { DiscoverSession, DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
 import type { SavedSearch, SortOrder } from '@kbn/saved-search-plugin/public';
 import type { DiscoverTabType } from '@kbn/discover-session-constants';
 import { isOfAggregateQueryType } from '@kbn/es-query';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
 import { isEqual, isObject, isUndefined, omitBy } from 'lodash';
 import { createDataSource } from '../../../../../common/data_sources';
 import type { ProfileStateRegistry } from '../../../../../common/context_awareness';
@@ -23,6 +22,7 @@ import { getAllowedSampleSize } from '../../../../utils/get_allowed_sample_size'
 import { DEFAULT_TAB_STATE } from './constants';
 import { extractEsqlVariables, parseControlGroupJson } from './utils';
 import { createSearchSource } from '../utils/create_search_source';
+import { isMissingDataViewError } from '../utils/resolve_data_view';
 
 export const fromSavedObjectTabToAppState = ({
   tab,
@@ -143,11 +143,7 @@ export const fromSavedObjectTabToDataView = async ({
   } catch (error) {
     const { index } = tab.serializedSearchSource;
 
-    if (
-      error instanceof SavedObjectNotFound &&
-      error.savedObjectType === DATA_VIEW_SAVED_OBJECT_TYPE &&
-      typeof index === 'string'
-    ) {
+    if (isMissingDataViewError(error) && typeof index === 'string') {
       return { dataView: undefined, missingDataViewId: index };
     }
 

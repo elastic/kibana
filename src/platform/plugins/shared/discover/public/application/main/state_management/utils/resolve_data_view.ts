@@ -9,7 +9,9 @@
 
 import { i18n } from '@kbn/i18n';
 import type { DataView, DataViewListItem, DataViewSpec } from '@kbn/data-views-plugin/public';
+import { DATA_VIEW_SAVED_OBJECT_TYPE } from '@kbn/data-views-plugin/public';
 import type { ToastsStart } from '@kbn/core/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
 import type { DiscoverServices } from '../../../../build_services';
 import { isDataViewSource } from '../../../../../common/data_sources';
 import type { DiscoverAppState, RuntimeStateManager } from '../redux';
@@ -238,6 +240,35 @@ export const loadAndResolveDataView = async ({
   }
 
   return { fallback, dataView };
+};
+
+/**
+ * Whether the error reports a persisted data view that no longer exists
+ */
+export const isMissingDataViewError = (error: unknown): boolean =>
+  error instanceof SavedObjectNotFound && error.savedObjectType === DATA_VIEW_SAVED_OBJECT_TYPE;
+
+/**
+ * The ID of the given persisted data view when it no longer exists
+ */
+export const getMissingDataViewId = async ({
+  dataViewIdOrSpec,
+  services: { dataViews },
+}: {
+  dataViewIdOrSpec: string | DataViewSpec | undefined;
+  services: DiscoverServices;
+}): Promise<string | undefined> => {
+  if (typeof dataViewIdOrSpec !== 'string') {
+    return undefined;
+  }
+
+  try {
+    await dataViews.get(dataViewIdOrSpec);
+    return undefined;
+  } catch (error) {
+    // Other errors keep the fallback to the default data view
+    return isMissingDataViewError(error) ? dataViewIdOrSpec : undefined;
+  }
 };
 
 /**
