@@ -19,7 +19,7 @@ const REBUILD = { changedTo: WINDOW.changedTo, rebuildFrom: '2026-11-09T10:00:00
 
 // A crash with an unset observed time, e.g. an exporter's zero, is not late: it counts when sent.
 const LATE_CRASH =
-  'NOT COALESCE(event_name IN ("app.crash", "crash") AND TO_DATETIME(observed_timestamp) < @timestamp - 24 hours\n  AND TO_DATETIME(observed_timestamp) + 30 days >= @timestamp, false)';
+  'NOT COALESCE(event_name IN ("app.crash", "crash") AND TO_DATETIME(observed_timestamp) + 24 hours < @timestamp\n  AND TO_DATETIME(observed_timestamp) + 30 days >= @timestamp, false)';
 
 describe('mobileSessionEvents', () => {
   it('reads the EDOT Android and EDOT iOS events by SDK name, as Android’s language is java', () => {

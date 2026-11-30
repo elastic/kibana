@@ -17,13 +17,14 @@ import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../sessions';
 /** An observed time older than this is unset, e.g. the zero an exporter can leave. */
 export const MAX_OBSERVED_CRASH_AGE_DAYS = 30;
 
+// Every date arithmetic here is on the observed time: `@timestamp` reads as `NULL` where no index
+// maps it, which a user who can't read the logs gets, and `NULL - 24 hours` isn't a date.
 const OBSERVED = `TO_DATETIME(${OTEL_OBSERVED_TIMESTAMP})`;
 
 /**
  * When a crash happened: its observed time when sent at most `MOBILE_MAX_CRASH_DELAY_HOURS` later,
  * else `@timestamp`, as for a crash whose observed time is unset.
  */
-// The arithmetic is on the observed time: `@timestamp` reads as `NULL` where no index maps it.
 export const CRASH_TIME = `LEAST(@timestamp, CASE(${OBSERVED} + ${MOBILE_MAX_CRASH_DELAY_HOURS} hours >= @timestamp, ${OBSERVED}, @timestamp))`;
 
 /**
@@ -37,7 +38,7 @@ export const CRASH_TIME_WITH_SENT_LATE = `LEAST(@timestamp, CASE(${OBSERVED} + $
  * has: its session's summary would be rebuilt from after its other events. `NULL` without an
  * observed time.
  */
-export const SENT_LATE = `${OBSERVED} < @timestamp - ${MOBILE_MAX_CRASH_DELAY_HOURS} hours
+export const SENT_LATE = `${OBSERVED} + ${MOBILE_MAX_CRASH_DELAY_HOURS} hours < @timestamp
   AND ${OBSERVED} + ${MAX_OBSERVED_CRASH_AGE_DAYS} days >= @timestamp`;
 
 /**

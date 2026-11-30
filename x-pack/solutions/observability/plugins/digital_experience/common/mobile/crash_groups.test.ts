@@ -41,7 +41,7 @@ describe('crashEvents', () => {
   it('leaves out the crashes sent late, as the session summaries do', () => {
     // A crash whose observed time is unset, e.g. an exporter's zero, is not late.
     expect(query).toContain(
-      'AND NOT COALESCE(TO_DATETIME(observed_timestamp) < @timestamp - 24 hours AND TO_DATETIME(observed_timestamp) + 30 days >= @timestamp, FALSE)'
+      'AND NOT COALESCE(TO_DATETIME(observed_timestamp) + 24 hours < @timestamp AND TO_DATETIME(observed_timestamp) + 30 days >= @timestamp, FALSE)'
     );
   });
 
