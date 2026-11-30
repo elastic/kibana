@@ -51,6 +51,7 @@ function createStartContract(
     dsl: jest.fn(),
     dslPaginated: jest.fn(),
     esql: jest.fn(),
+    esqlStream: jest.fn(),
     eql: jest.fn(),
     sql: jest.fn(),
     showError: jest.fn(),

@@ -107,6 +107,7 @@ export class CascadedDocumentsFetcher {
         scopedProfilesManager: this.scopedProfilesManager,
         inspectorAdapters: { requests: this.requestAdapter },
         esqlApproximation,
+        useEsqlStream: this.services.discoverFeatureFlags.getUseEsqlStream(),
         inspectorConfig: {
           title: i18n.translate('discover.dataCascade.inspector.cascadeQueryTitle', {
             defaultMessage: 'Cascade Row Data Query',

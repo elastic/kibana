@@ -153,6 +153,17 @@ describe('fetchEsql', () => {
     }
   });
 
+  it('should use search.esqlStream when useEsqlStream is true', async () => {
+    jest.mocked(discoverServiceMock.data.search.esqlStream).mockResolvedValueOnce({
+      rawResponse: { columns: [], values: [] },
+      datatable: { type: 'datatable', columns: toColumns(['foo']), rows: [{ foo: 'bar' }] },
+    } as unknown as Awaited<ReturnType<typeof discoverServiceMock.data.search.esqlStream>>);
+    const result = await fetchEsql({ ...fetchEsqlMockProps, useEsqlStream: true });
+    expect(discoverServiceMock.data.search.esqlStream).toHaveBeenCalledTimes(1);
+    expect(discoverServiceMock.data.search.esql).not.toHaveBeenCalled();
+    expect(result.records).toHaveLength(1);
+  });
+
   it('should use inputTimeRange if provided', async () => {
     const timeRange: TimeRange = { from: 'now-15m', to: 'now' };
     mockEsqlResult([], []);

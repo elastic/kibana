@@ -41,9 +41,10 @@ import type {
 import type { ESQLSearchParams } from '@kbn/es-types';
 import type {
   ENHANCED_ES_SEARCH_STRATEGY,
-  ESQL_ASYNC_SEARCH_STRATEGY,
+  ESQL_STREAM_SEARCH_STRATEGY,
   EQL_SEARCH_STRATEGY,
   SQL_SEARCH_STRATEGY,
+  ESQL_ASYNC_SEARCH_STRATEGY,
 } from '..';
 import { getTime } from '../../query';
 import {
@@ -89,6 +90,102 @@ export class SearchMethodsService implements ISearchMethods {
     private readonly search: ISearchGeneric,
     private readonly deps: SearchMethodsServiceDependencies
   ) {}
+
+  async esqlStream(params: IEsqlSearchParams, options?: IEsqlSearchOptions) {
+    const esqlParams = await this.applyEsqlSearchContext(params);
+    const request = this.buildEsqlRequest(esqlParams);
+    const searchOptions = this.mapEsqlOptions(
+      options,
+      params,
+      'esql_stream' as typeof ESQL_STREAM_SEARCH_STRATEGY
+    );
+
+    // A request that was aborted while its context was being resolved (e.g. superseded by a newer one,
+    // which already reset the adapter) must not log a stale entry.
+    const requestId = uuidv4();
+    const requestResponder = options?.abortSignal?.aborted
+      ? undefined
+      : options?.inspector?.adapter.start(options.inspector.title, {
+          description: options.inspector.description,
+          id: requestId,
+        });
+
+    // A request that failed because it was aborted on purpose (e.g. superseded, or ended along with
+    // a sibling) is not worth showing in Inspector, so its entry is removed rather than left PENDING.
+    const dropEntryIfAborted = (): boolean => {
+      if (!options?.abortSignal?.aborted) return false;
+      if (requestResponder) options?.inspector?.adapter.resetRequest(requestId);
+      return true;
+    };
+
+    // The search interceptor falls back to the default routing when the caller gives none, so
+    // log the routing the request is sent with rather than only the caller's override. When a
+    // resolver is configured, an undefined result means no routing is sent (for example, the
+    // browser drops it when cross-project search is unavailable), so the caller's value is only
+    // used when there is no resolver, as on the server.
+    const projectRouting = this.deps.getProjectRouting
+      ? this.deps.getProjectRouting(params.projectRouting)
+      : params.projectRouting;
+    requestResponder?.json({
+      ...((request.params ?? {}) as Record<string, unknown>),
+      ...(params.approximation !== undefined && { approximation: params.approximation }),
+      ...(projectRouting !== undefined && { project_routing: projectRouting }),
+    });
+
+    let id: string | undefined = undefined;
+    let hasMore = true;
+
+    const readStream = async () => {
+      if (!hasMore) return null;
+
+      try {
+        const response = await this.executeSearch(
+          { ...request, params: { ...request.params, id } },
+          searchOptions
+        );
+        id = response.id;
+        hasMore = !response.isCompleted;
+
+        const rawResponse: IEsqlSearchResult['rawResponse'] = response.rawResponse.values?.every(
+          (row: unknown) => Array.isArray(row) && row.length === 0
+        )
+          ? { ...response.rawResponse, values: [] }
+          : response.rawResponse;
+
+        requestResponder?.stats(getEsqlInspectorStats(rawResponse));
+        requestResponder?.ok({
+          json: { rawResponse: response.rawResponse },
+          requestParams: response.requestParams,
+        });
+
+        const datatable = options?.includeDataTable
+          ? mapEsqlResponseToDatatable(rawResponse, {
+              query: params.query,
+              timeRange: params.kibanaQueryContext?.timeRange,
+              esqlVariables: params.kibanaQueryContext?.esqlVariables,
+              warning: response.warning,
+            })
+          : undefined;
+
+        return {
+          rawResponse,
+          warning: response.warning,
+          datatable,
+        };
+      } catch (error) {
+        if (!dropEntryIfAborted()) {
+          requestResponder?.error({
+            json: getInspectorErrorJson(error),
+          });
+        }
+        return formatAndRethrowEsqlError(error);
+      }
+    };
+
+    return {
+      readStream,
+    };
+  }
 
   /**
    * Execute an ES|QL search
@@ -614,7 +711,7 @@ export class SearchMethodsService implements ISearchMethods {
   private mapEsqlOptions(
     options: IEsqlSearchOptions | undefined,
     params: IEsqlSearchParams,
-    strategy: typeof ESQL_ASYNC_SEARCH_STRATEGY
+    strategy: typeof ESQL_STREAM_SEARCH_STRATEGY | typeof ESQL_ASYNC_SEARCH_STRATEGY
   ): ISearchOptions {
     return {
       ...this.mapBaseOptions(options),

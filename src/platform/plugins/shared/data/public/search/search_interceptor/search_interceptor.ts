@@ -76,6 +76,7 @@ import type { IAsyncSearchOptions } from '../../../common';
 import {
   ENHANCED_ES_SEARCH_STRATEGY,
   ESQL_ASYNC_SEARCH_STRATEGY,
+  ESQL_STREAM_SEARCH_STRATEGY,
   getTotalLoaded,
   isRunningResponse,
   pollSearch,
@@ -114,6 +115,20 @@ export interface SearchInterceptorDeps {
 const MAX_CACHE_SIZE_MB = 10;
 
 const DEFAULT_MULTIPLEXING_POLL_LENGTH = '30s';
+
+/**
+ * The http client hands NDJSON back as text or a Blob, or as an already parsed object when the body
+ * is a single line. Returns every line, parsed, in the order received.
+ */
+const parseNdjson = async (body: unknown): Promise<object[]> => {
+  const text = body instanceof Blob ? await body.text() : body;
+  if (typeof text !== 'string') return body ? [body as object] : [];
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+};
 
 export class SearchInterceptor {
   private uiSettingsSubs: Subscription[] = [];
@@ -611,7 +626,19 @@ export class SearchInterceptor {
           asResponse: true,
         }
       )
-      .then((rawResponse) => {
+      .then(async (httpResponse) => {
+        // The stream strategy returns NDJSON; every line is kept. The checks below only look for an
+        // error line, so for this strategy the body they inspect is that line (or an empty object).
+        const ndjsonLines =
+          strategy === ESQL_STREAM_SEARCH_STRATEGY
+            ? await parseNdjson(httpResponse.body)
+            : undefined;
+        const rawResponse = ndjsonLines
+          ? {
+              ...httpResponse,
+              body: (ndjsonLines.find((line) => 'error' in line) ?? {}) as typeof httpResponse.body,
+            }
+          : httpResponse;
         const warning = rawResponse.response?.headers.get('warning');
         const requestParams =
           rawResponse.body && 'requestParams' in rawResponse.body
@@ -650,6 +677,27 @@ export class SearchInterceptor {
               requestParams,
               isRestored,
               ...getTotalLoaded(shimmedResponse),
+            };
+          case ESQL_STREAM_SEARCH_STRATEGY:
+            const lines = (ndjsonLines ?? []) as (EsqlAsyncQueryResponse & {
+              complete?: boolean;
+            })[];
+            // Like esql_async, id and running/partial state come from the response itself; the
+            // last line is the most recent state of the query
+            const lastLine = lines[lines.length - 1];
+            return {
+              id: lastLine?.id,
+              isPartial: lastLine?.is_partial,
+              isRestored,
+              isRunning: lastLine?.is_running,
+              isCompleted: lastLine?.complete,
+              rawResponse: {
+                ...lastLine,
+                columns: lines[0]?.columns,
+                values: lines.slice(1, -1),
+              },
+              requestParams,
+              warning,
             };
           case ESQL_ASYNC_SEARCH_STRATEGY:
             const esqlResponse = rawResponse.body as unknown as EsqlAsyncQueryResponse;

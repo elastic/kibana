@@ -170,6 +170,7 @@ Feature flag keys are re-exported as constants from [public/constants.ts](./publ
 | ------------------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
 | `discover.cascadeLayoutEnabled` | `CASCADE_LAYOUT_ENABLED_FEATURE_FLAG_KEY` | Enables the cascaded documents layout.                           |
 | `discover.isEsqlDefault`        | `IS_ESQL_DEFAULT_FEATURE_FLAG_KEY`        | Makes ES\|QL the default query mode.                             |
+| `discover.useEsqlStream`        | `USE_ESQL_STREAM_FEATURE_FLAG_KEY`        | Fetches ES\|QL results with `search.esqlStream` instead of `search.esql`. |
 
 Discover also exposes plugin config options, defined in [server/config.ts](./server/config.ts):
 

@@ -38,7 +38,7 @@ import type {
 } from '../state_management/discover_data_state_container';
 import type { RecordsFetchResponse } from '../../types';
 import type { DiscoverServices } from '../../../build_services';
-import { fetchEsql } from './fetch_esql';
+import { fetchEsql, fetchEsqlStream } from './fetch_esql';
 import type { InternalStateStore, TabState } from '../state_management/redux';
 import { isReplayedLoad } from '../state_management/utils/is_replayed_load';
 import type { ScopedProfilesManager } from '../../../context_awareness';
@@ -66,7 +66,7 @@ export interface CommonFetchParams {
  * This method returns a promise, which will resolve (without a value), as soon as all queries that have been started
  * have been completed (failed or successfully).
  */
-export function fetchAll(
+export async function fetchAll(
   params: CommonFetchParams & {
     reset: boolean;
     onFetchRecordsComplete?: () => Promise<void>;
@@ -125,7 +125,85 @@ export function fetchAll(
       result: dataSubjects.totalHits$.getValue().result,
     });
 
-    const response: Promise<RecordsFetchResponse> = isEsqlQuery
+    const shouldStreamResults = isEsqlQuery && services.discoverFeatureFlags.getUseEsqlStream();
+
+    if (shouldStreamResults) {
+      const { readStream } = await fetchEsqlStream({
+        query,
+        esqlSource,
+        abortSignal: abortController.signal,
+        inspectorAdapters,
+        data,
+        uiSettings: services.uiSettings,
+        scopedProfilesManager,
+        timeRange: currentTab.dataRequestParams.timeRangeAbsolute,
+        esqlVariables: currentTab.esqlVariables,
+        searchSessionId: params.searchSessionId,
+        esqlApproximation: currentTab.appState.esqlApproximation ?? false,
+      });
+
+      let totalRecords = 0;
+      let response = await readStream();
+
+      if (response) {
+        totalRecords = response.records.length;
+        dataSubjects.documents$.next({
+          fetchStatus: FetchStatus.PARTIAL,
+          result: response.records,
+          dataSource: esqlSource,
+          esqlHeaderWarning: response.esqlHeaderWarning,
+          interceptedWarnings: response.interceptedWarnings,
+          approximationApplied: response.approximationApplied,
+          query,
+          pagination: undefined,
+        });
+
+        response = await readStream();
+      }
+
+      while (response && !abortController.signal.aborted) {
+        // The ES|QL fetch subscriber promotes the PARTIAL emission above to COMPLETE asynchronously.
+        // Waiting for it avoids that promotion overwriting the rows appended below.
+        await firstValueFrom(
+          dataSubjects.documents$.pipe(
+            filter(({ fetchStatus }) =>
+              [FetchStatus.COMPLETE, FetchStatus.ERROR].includes(fetchStatus)
+            )
+          )
+        );
+        if (dataSubjects.documents$.getValue().fetchStatus === FetchStatus.ERROR) return;
+
+        totalRecords += response.records.length;
+        sendLoadingMoreMsg(dataSubjects.documents$);
+        sendLoadingMoreFinishedMsg(dataSubjects.documents$, {
+          moreRecords: response.records,
+          interceptedWarnings: response.interceptedWarnings,
+          pagination: undefined,
+        });
+        response = await readStream();
+      }
+
+      if (abortController.signal.aborted) return;
+
+      // The stream is done: finish the hit count and main$ like the non-streaming path does
+      dataSubjects.totalHits$.next({ fetchStatus: FetchStatus.COMPLETE, result: totalRecords });
+      if (totalRecords === 0) {
+        dataSubjects.documents$.next({
+          ...dataSubjects.documents$.getValue(),
+          fetchStatus: FetchStatus.COMPLETE,
+          result: [],
+        });
+      }
+      checkHitCount(dataSubjects.main$, totalRecords);
+      await onFetchRecordsComplete?.();
+      if (dataSubjects.main$.getValue().fetchStatus !== FetchStatus.ERROR) {
+        sendCompleteMsg(dataSubjects.main$);
+      }
+
+      return;
+    }
+
+    const response: Promise<RecordsFetchResponse> = shouldStreamResults
       ? fetchEsql({
           query,
           esqlSource,

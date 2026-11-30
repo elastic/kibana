@@ -315,6 +315,7 @@ export class SearchService implements Plugin<ISearchSetup, ISearchStart> {
       dslPaginated: ((params: IDslPaginatedSearchParams, options?: IDslPaginatedSearchOptions) =>
         this.searchMethodsService.dslPaginated(params, options)) as ISearchMethods['dslPaginated'],
       esql: (params, options) => this.searchMethodsService.esql(params, options),
+      esqlStream: (params, options) => this.searchMethodsService.esqlStream(params, options),
       eql: (params, options) => this.searchMethodsService.eql(params, options),
       sql: (params, options) => this.searchMethodsService.sql(params, options),
       showError: (e) => {

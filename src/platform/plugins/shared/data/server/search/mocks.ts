@@ -40,6 +40,7 @@ export function createSearchRequestHandlerContext() {
     dsl: jest.fn(),
     dslPaginated: jest.fn(),
     esql: jest.fn(),
+    esqlStream: jest.fn(),
     eql: jest.fn(),
     sql: jest.fn(),
     saveSession: jest.fn(),

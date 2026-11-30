@@ -90,6 +90,7 @@ import {
   SQL_SEARCH_STRATEGY,
   ESQL_SEARCH_STRATEGY,
   ESQL_ASYNC_SEARCH_STRATEGY,
+  ESQL_STREAM_SEARCH_STRATEGY,
   SearchMethodsService,
 } from '../../common/search';
 import { getEsQueryConfigAsync } from '../../common/es_query';
@@ -111,6 +112,7 @@ import { sqlSearchStrategyProvider } from './strategies/sql_search';
 import { searchSessionSavedObjectType } from './saved_objects';
 import { esqlSearchStrategyProvider } from './strategies/esql_search';
 import { esqlAsyncSearchStrategyProvider } from './strategies/esql_async_search';
+import { esqlStreamStrategyProvider } from './strategies/esql_stream_strategy';
 
 type StrategyMap = Map<string | symbol, ISearchStrategy<any, any>>;
 
@@ -199,6 +201,10 @@ export class SearchService {
     this.registerSearchStrategy(
       ESQL_ASYNC_SEARCH_STRATEGY,
       esqlAsyncSearchStrategyProvider(this.initializerContext.config.get().search, this.logger)
+    );
+    this.registerSearchStrategy(
+      ESQL_STREAM_SEARCH_STRATEGY,
+      esqlStreamStrategyProvider(this.initializerContext.config.get().search, this.logger)
     );
 
     this.searchAsInternalUser = enhancedEsSearchStrategyProvider(
@@ -594,6 +600,7 @@ export class SearchService {
         dslPaginated: ((params: IDslPaginatedSearchParams, options?: IDslPaginatedSearchOptions) =>
           searchMethodsService.dslPaginated(params, options)) as ISearchMethods['dslPaginated'],
         esql: (params, options) => searchMethodsService.esql(params, options),
+        esqlStream: (params, options) => searchMethodsService.esqlStream(params, options),
         eql: (params, options) => searchMethodsService.eql(params, options),
         sql: (params, options) => searchMethodsService.sql(params, options),
         cancel: this.cancel.bind(this, deps),

@@ -482,6 +482,14 @@ export interface ISearchMethods {
   esql: (params: IEsqlSearchParams, options?: IEsqlSearchOptions) => Promise<IEsqlSearchResult>;
 
   /**
+   * Execute an ES|QL search through the streaming `_query/stream` API
+   */
+  esqlStream: (
+    params: IEsqlSearchParams,
+    options?: IEsqlSearchOptions
+  ) => Promise<{ readStream: () => Promise<IEsqlSearchResult | null> }>;
+
+  /**
    * Execute a DSL (Elasticsearch Query DSL) search
    */
   dsl: (params: IDslSearchParams, options?: IDslSearchOptions) => Promise<IDslSearchResult>;

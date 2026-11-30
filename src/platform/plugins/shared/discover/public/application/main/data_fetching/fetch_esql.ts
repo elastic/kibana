@@ -21,7 +21,7 @@ import { RequestAdapter, type Adapters } from '@kbn/inspector-plugin/common';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { getEsQueryConfig, type DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { IUiSettingsClient } from '@kbn/core/public';
-import type { DatatableColumn } from '@kbn/expressions-plugin/public';
+import type { Datatable, DatatableColumn } from '@kbn/expressions-plugin/public';
 import { getDocId, type DataTableRecord } from '@kbn/discover-utils';
 import type { EsqlSource } from '@kbn/data-source';
 import type { SearchResponseWarning } from '@kbn/search-response-warnings';
@@ -48,9 +48,83 @@ export interface FetchEsqlParams {
   searchSessionId?: string;
   projectRouting?: ProjectRouting;
   esqlApproximation: boolean;
+  /** Fetches with the streaming search method instead of the default one */
+  useEsqlStream?: boolean;
   inspectorConfig?: {
     title: string;
     description: string;
+  };
+}
+
+export async function fetchEsqlStream({
+  query,
+  inputQuery,
+  filters,
+  timeRange,
+  esqlSource,
+  abortSignal,
+  inspectorAdapters,
+  data,
+  uiSettings,
+  scopedProfilesManager,
+  esqlVariables,
+  searchSessionId,
+  projectRouting,
+  esqlApproximation,
+  inspectorConfig,
+}: FetchEsqlParams & { query: AggregateQuery }) {
+  const { dateFormatTZ } = getEsQueryConfig(uiSettings);
+  const { readStream } = await data.search.esqlStream(
+    {
+      query: query.esql,
+      timeZone: dateFormatTZ ? getTimeZoneFromSettings(dateFormatTZ) : 'UTC',
+      locale: i18n.getLocale(),
+      kibanaQueryContext: {
+        timeRange: timeRange ?? data.query.timefilter.timefilter.getAbsoluteTime(),
+        timeField: esqlSource?.timeFieldName,
+        kibanaFilters: filters,
+        kqlQuery: inputQuery,
+        esqlVariables,
+      },
+      approximation: esqlApproximation,
+      projectRouting,
+      dropNullColumns: true,
+      includeExecutionMetadata: true,
+      columnMetadata: true,
+    },
+    {
+      abortSignal,
+      sessionId: searchSessionId,
+      includeDataTable: true,
+      inspector: {
+        adapter: inspectorAdapters.requests ?? new RequestAdapter(),
+        title:
+          inspectorConfig?.title ??
+          i18n.translate('discover.inspectorEsqlRequestTitle', {
+            defaultMessage: 'Table',
+          }),
+        description:
+          inspectorConfig?.description ??
+          i18n.translate('discover.inspectorEsqlRequestDescription', {
+            defaultMessage: 'This request queries Elasticsearch to fetch results for the table.',
+          }),
+      },
+    }
+  );
+
+  return {
+    readStream: async () => {
+      const result = await readStream();
+      if (!result) return null;
+      return processEsqlResponse({
+        datatable: result.datatable,
+        query,
+        scopedProfilesManager,
+        inspectorAdapters,
+        data,
+        esqlSource,
+      });
+    },
   };
 }
 
@@ -122,48 +196,73 @@ export async function fetchEsql({
       }
     );
 
-    const finalColumns = datatable?.columns ?? [];
-    const rows = datatable?.rows ?? [];
-    const responseTime = moment().format('YYYY-MM-DD_HH_mm_ss');
-    let inlineHighlights: ESQLColumnsWithHighlights | undefined;
-    try {
-      inlineHighlights = getColumnsWithHighlights(
-        query.esql,
-        finalColumns.map(({ name }) => name)
-      );
-    } catch (_e) {
-      inlineHighlights = undefined;
-    }
-    const hasInlineHighlights = Object.keys(inlineHighlights ?? {}).length > 0;
-    const records = rows.map((row, idx) => {
-      const raw = hasInlineHighlights ? { ...row, inline_highlights: inlineHighlights } : row;
-      const record: DataTableRecord = {
-        id: row._index && row._id ? getDocId(row) : `${idx + 1}@${responseTime}`,
-        raw,
-        flattened: row,
-      };
-
-      return scopedProfilesManager.resolveDocumentProfile({ record });
+    return processEsqlResponse({
+      datatable,
+      query,
+      scopedProfilesManager,
+      inspectorAdapters,
+      data,
+      esqlSource,
     });
-
-    const adapter = inspectorAdapters.requests;
-    const interceptedWarnings: SearchResponseWarning[] = [];
-    if (adapter) {
-      data.search.showWarnings(adapter, (warning) => {
-        interceptedWarnings.push(warning);
-        return true; // suppress the default behaviour
-      });
-    }
-    return {
-      records,
-      dataSource: esqlSourceWithColumns(esqlSource, finalColumns),
-      interceptedWarnings,
-      esqlHeaderWarning: datatable?.warning ?? undefined,
-      approximationApplied: datatable?.meta?.approximationApplied,
-    };
   } catch (err) {
     throw new Error(err.message);
   }
+}
+
+function processEsqlResponse({
+  datatable,
+  query,
+  scopedProfilesManager,
+  inspectorAdapters,
+  data,
+  esqlSource,
+}: {
+  datatable: Datatable | undefined;
+  query: AggregateQuery;
+  scopedProfilesManager: ScopedProfilesManager;
+  inspectorAdapters: Adapters;
+  data: DataPublicPluginStart;
+  esqlSource: EsqlSource | undefined;
+}) {
+  const finalColumns = datatable?.columns ?? [];
+  const rows = datatable?.rows ?? [];
+  const responseTime = moment().format('YYYY-MM-DD_HH_mm_ss');
+  let inlineHighlights: ESQLColumnsWithHighlights | undefined;
+  try {
+    inlineHighlights = getColumnsWithHighlights(
+      query.esql,
+      finalColumns.map(({ name }) => name)
+    );
+  } catch (_e) {
+    inlineHighlights = undefined;
+  }
+  const hasInlineHighlights = Object.keys(inlineHighlights ?? {}).length > 0;
+  const records = rows.map((row, idx) => {
+    const raw = hasInlineHighlights ? { ...row, inline_highlights: inlineHighlights } : row;
+    const record: DataTableRecord = {
+      id: row._index && row._id ? getDocId(row) : `${idx + 1}@${responseTime}`,
+      raw,
+      flattened: row,
+    };
+
+    return scopedProfilesManager.resolveDocumentProfile({ record });
+  });
+
+  const adapter = inspectorAdapters.requests;
+  const interceptedWarnings: SearchResponseWarning[] = [];
+  if (adapter) {
+    data.search.showWarnings(adapter, (warning) => {
+      interceptedWarnings.push(warning);
+      return true; // suppress the default behaviour
+    });
+  }
+  return {
+    records,
+    dataSource: esqlSourceWithColumns(esqlSource, finalColumns),
+    interceptedWarnings,
+    esqlHeaderWarning: datatable?.warning ?? undefined,
+    approximationApplied: datatable?.meta?.approximationApplied,
+  };
 }
 
 /** Copies table nullability onto the LIMIT 0 source. An empty table keeps the original source. */
