@@ -75,16 +75,30 @@ export const customContentDataQueriesSchema = lazySchema(() =>
             .describe(
               'Exact index, alias, or data stream this query reads from. Pass it with "description" whenever known.'
             ),
+          remove: z
+            .literal(true)
+            .optional()
+            .describe(
+              'true: remove the query at this position from an existing panel. The queries after it move up one position, and the server updates the template to match. Send it alone, with no "description", "esql" or "index".'
+            ),
         })
         .refine(({ index, description }) => index === undefined || description !== undefined, {
           message:
             'An "index" only applies to an entry with a "description", which is generated from it. Put the "description" on the entry, or drop the "index".',
         })
+        .refine(
+          ({ remove, description, esql, index }) =>
+            !remove || (description === undefined && esql === undefined && index === undefined),
+          {
+            message:
+              'An entry with "remove": true removes the query at its position, so it takes no "description", "esql" or "index".',
+          }
+        )
     )
     .min(1)
     .max(CUSTOM_CONTENT_MAX_ESQL_QUERIES)
     .describe(
-      `The panel's ES|QL queries, by position: one entry for a panel with one query, several for a panel that needs data of more than one shape, such as headline numbers plus a ranked list. The template reads the first as \`rows\` and the n-th as \`queries[n].rows\`, so the order matters. Each entry describes one query ("description"), or gives one ready to use ("esql"). On an existing panel: an entry with "description" regenerates the query at that position, one with "esql" replaces it, an empty entry {} keeps it, an entry past the current queries adds one, and queries not listed are kept. Queries cannot be removed this way. At most ${CUSTOM_CONTENT_MAX_ESQL_QUERIES}.`
+      `The panel's ES|QL queries, by position: one entry for a panel with one query, several for a panel that needs data of more than one shape, such as headline numbers plus a ranked list. The template reads the first as \`rows\` and the n-th as \`queries[n].rows\`, so the order matters. Each entry describes one query ("description"), or gives one ready to use ("esql"). On an existing panel: an entry with "description" regenerates the query at that position, one with "esql" replaces it, an empty entry {} keeps it, {"remove": true} removes it (the queries after it move up), an entry past the current queries adds one, and queries not listed are kept. Positions always refer to the panel's current queries. At most ${CUSTOM_CONTENT_MAX_ESQL_QUERIES}.`
     )
 );
 

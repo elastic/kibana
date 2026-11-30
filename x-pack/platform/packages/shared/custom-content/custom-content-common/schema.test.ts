@@ -192,6 +192,27 @@ describe('customContentDataQueriesSchema', () => {
   });
 });
 
+describe('customContentDataQueriesSchema removal entries', () => {
+  it('accepts removing a query next to kept and changed ones', () => {
+    expect(
+      customContentDataQueriesSchema.safeParse([{}, { remove: true }, { description: 'totals' }])
+        .success
+    ).toBe(true);
+  });
+
+  it.each([
+    [{ remove: true, description: 'totals' }],
+    [{ remove: true, esql: 'FROM logs' }],
+    [{ remove: true, index: 'logs' }],
+  ])('rejects a removal that also carries a query: %j', (entry) => {
+    expect(customContentDataQueriesSchema.safeParse([entry]).success).toBe(false);
+  });
+
+  it('only accepts true as a removal', () => {
+    expect(customContentDataQueriesSchema.safeParse([{ remove: false }]).success).toBe(false);
+  });
+});
+
 describe('customContentDataQueriesSchema entries that would do nothing', () => {
   it.each([
     [[{ index: 'metrics-*' }]],

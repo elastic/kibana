@@ -58,7 +58,7 @@ export const createUpdateCustomContentTool = (): BuiltinToolDefinition<
 - Provide \`prompt\` to describe what to create or change. The server generates the HTML template.
 - When only \`prompt\` is provided (style or layout change, no change to the data), the server refines the existing template directly — no query generation or sampling, preserving layout and design. The panel's queries are kept.
 - When the edit needs different data, such as a new measure ("also show the average bytes"), a new grouping or filter, or another time window, also pass \`dataQueries\` with an entry at the position of the query to change: \`{ description: "…", index: "…" }\`. Without it the stored query is kept and the new data can never appear. The server regenerates that query from the description, keeping the parts the request does not change, and samples the new schema before generating so the template matches the data. Do not write the query yourself; give \`esql\` only when the user supplied a query to use as it is.
-- A panel can hold several queries (read by the template as \`queries[1]\`, \`queries[2]\`, … next to \`rows\`, the first query). In \`dataQueries\`, an entry with \`description\` regenerates the query at its position, one with \`esql\` replaces it, \`{}\` keeps it, and an entry past the current queries adds one. Queries not listed are kept. A description needs a \`prompt\` saying how the panel should now use the data.
+- A panel can hold several queries (read by the template as \`queries[1]\`, \`queries[2]\`, … next to \`rows\`, the first query). In \`dataQueries\`, an entry with \`description\` regenerates the query at its position, one with \`esql\` replaces it, \`{}\` keeps it, \`{ remove: true }\` removes it (the later queries move up and the server updates the template), and an entry past the current queries adds one. Queries not listed are kept, and positions refer to the current queries. A description needs a \`prompt\` saying how the panel should now use the data.
 - Pass \`removeAllQueries: true\` to make the panel static, with no data. It cannot be combined with \`dataQueries\`.
 
 This tool only reaches panels whose context is attached to the conversation — that happens when the user picks "Refine with chat" on a panel. For any other custom content panel on the attached dashboard, use \`${CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID}\` instead, listing the panel's id in \`panels\` with \`type: "custom_content"\` content; it targets the panel by id and needs no attachment.
@@ -108,7 +108,9 @@ On success this returns \`attachment_id\` and \`version\`. You MUST render the u
       // The template only learns how to use a new `queries[n]` from the prompt, as on the dashboard tool.
       if (
         prompt === undefined &&
-        dataQueries?.some((_, position) => position >= existingQueries.length)
+        dataQueries?.some(
+          (dataQuery, position) => !dataQuery.remove && position >= existingQueries.length
+        )
       ) {
         throw new Error(
           'A data query that adds a query needs a "prompt" saying how the panel should now use the data.'

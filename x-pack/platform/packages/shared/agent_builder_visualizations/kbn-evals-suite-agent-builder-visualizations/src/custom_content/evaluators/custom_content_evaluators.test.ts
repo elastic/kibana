@@ -69,6 +69,7 @@ describe('Custom Content Template', () => {
     const result = await run(
       createTemplateValidityEvaluator(),
       outputWith({
+        esql: 'FROM logs',
         template: '<ul>{% for r in rows %}<li>{{ r["host"].value }}</li>{% endfor %}</ul>',
       })
     );
@@ -89,6 +90,36 @@ describe('Custom Content Template', () => {
   ])('fails %s', async (_, panel) => {
     const result = await run(evaluator, outputWith(panel));
     expect(result.score).toBeLessThan(1);
+  });
+});
+
+describe('Custom Content Template on a panel without a query', () => {
+  it('fails a static panel whose template still reads data, which would show as raw text', async () => {
+    const result = await run(
+      createTemplateValidityEvaluator(),
+      outputWith({ template: '<div>{% for r in rows %}{{ r.c.value }}{% endfor %}</div>' }),
+      { data: 'static' }
+    );
+    expect(result.score).toBeLessThan(1);
+    expect(result.explanation).toContain('no Liquid tags');
+  });
+
+  it('passes a static panel of plain HTML and a data panel that uses Liquid', async () => {
+    expect(
+      (
+        await run(createTemplateValidityEvaluator(), outputWith({ template: '<p>Hi</p>' }), {
+          data: 'static',
+        })
+      ).score
+    ).toBe(1);
+    expect(
+      (
+        await run(
+          createTemplateValidityEvaluator(),
+          outputWith({ esql: 'FROM logs', template: '{{ rows.size }}' })
+        )
+      ).score
+    ).toBe(1);
   });
 });
 

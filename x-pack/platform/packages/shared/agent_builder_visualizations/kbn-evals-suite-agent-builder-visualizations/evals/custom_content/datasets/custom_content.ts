@@ -158,6 +158,15 @@ export const CUSTOM_CONTENT_EDIT_EXAMPLES: CustomContentDatasetExample[] = [
     output: { data: 'query', edit: 'data', addsMeasure: 'COUNT(', queryContains: ['COUNT('] },
     metadata: { useCase: 'static-to-data-edit', dataSource: 'logs' },
   },
+  {
+    input: {
+      question: `${CREATE_PANEL} with a status card for each machine.os in ${LOGS}, showing the request count and an OK or Warning badge.`,
+      followUp:
+        'Remove the data from this panel and keep it as a static card titled "Operating systems".',
+    },
+    output: { data: 'static', edit: 'data' },
+    metadata: { useCase: 'data-to-static-edit', dataSource: 'logs' },
+  },
 ];
 
 const MULTI_QUERY_BASE_PROMPT = `${CREATE_PANEL} for ${LOGS} with two parts. First, headline numbers: total requests, the number of 5xx errors and the error rate. Second, a ranked table of the 5 hosts with the most requests, each with its request count.`;
@@ -221,6 +230,22 @@ export const CUSTOM_CONTENT_MULTI_QUERY_EDIT_EXAMPLES: CustomContentDatasetExamp
       limit: 5,
     },
     metadata: { useCase: 'multi-query-add-measure', dataSource: 'logs' },
+  },
+  {
+    input: {
+      question: MULTI_QUERY_BASE_PROMPT,
+      followUp: 'Remove the table of top hosts and keep only the headline numbers.',
+    },
+    output: { data: 'query', edit: 'data', queryCount: 1, unchangedQueries: [0] },
+    metadata: { useCase: 'multi-query-remove-later-query', dataSource: 'logs' },
+  },
+  {
+    input: {
+      question: MULTI_QUERY_BASE_PROMPT,
+      followUp: 'Remove the headline numbers and keep only the table of top hosts.',
+    },
+    output: { data: 'query', edit: 'data', queryCount: 1, groupsBy: ['host'], limit: 5 },
+    metadata: { useCase: 'multi-query-remove-main-query', dataSource: 'logs' },
   },
 ];
 

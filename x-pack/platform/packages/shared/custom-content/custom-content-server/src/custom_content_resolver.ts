@@ -138,7 +138,7 @@ const MULTI_QUERY_DATA_MODEL_GUIDANCE = `MULTIPLE QUERIES — this panel has mor
 - The other queries are read by position: queries[1] is the second query, queries[2] the third, and so on. Each one has its own \`rows\` and \`max\`, in the same shape as above, e.g. {% for row in queries[1].rows %}...{% endfor %} and queries[1].max["column name"]. A column's .pct is relative to that query's own max.
 - Every query has its own columns. Use each query for the data it returns and never look for one query's column in another.
 - A query's rows can be empty on their own; give each section its own empty state where it makes sense.
-- Keep every existing reference to queries[n] in a template you are refining, unless the user asks to remove it.`;
+- Keep every existing reference to queries[n] in a template you are refining, unless the user asks to remove it or the request says queries were removed or moved.`;
 
 function colorSection(): string {
   return `VISUAL DESIGN — ${CSS_VARS_GUIDANCE}
@@ -229,6 +229,10 @@ export type CustomContentTemplateResolver = (params: {
    * that already reads it, and the model is given its text only.
    */
   changedQueries?: readonly boolean[];
+  /** Positions the stored queries had before this edit removed them. */
+  removedQueries?: readonly number[];
+  /** Stored queries that moved to another position because an earlier one was removed. */
+  movedQueries?: ReadonlyArray<{ from: number; to: number }>;
   existingTemplate?: string;
   /** The values of the dashboard controls a query may refer to (`?name`), bound when it is sampled. */
   esqlVariables?: ESQLControlVariable[];
@@ -241,6 +245,46 @@ interface SampledData {
 
 /** What the template calls a query's rows: `rows` for the first, `queries[n]` for the others. */
 const queryName = (position: number): string => (position === 0 ? 'rows' : `queries[${position}]`);
+
+/** How a template names a query, for a note about it. */
+const queryLabel = (position: number): string =>
+  position === 0 ? '`rows` / `max`' : `\`queries[${position}]\``;
+
+/** Every form a template can read a query by: `rows` / `max` are the first query, as is `queries[0]`. */
+const queryReads = (position: number): string =>
+  position === 0
+    ? '`rows`, `max` or `queries[0]`'
+    : `\`queries[${position}]\` (and its \`.rows\` and \`.max\`)`;
+
+const STATIC_PANEL_NOTE = `STATIC PANEL — this panel has no ES|QL query, so its template is shown as plain HTML: Liquid is not rendered, and any {{ }} or {% %} tag would appear on the panel as raw text. If the current template still reads data, rewrite it as static HTML: remove every Liquid tag and everything that reads rows, max or queries (loops, values, empty states), and keep the titles, labels, layout and design.`;
+
+/**
+ * Tells the model which queries are gone and how the references to the others change, all in the
+ * names of the current template, since a freed name can be taken by another query.
+ */
+const describeQueryRemoval = (
+  removed: readonly number[],
+  moved: ReadonlyArray<{ from: number; to: number }>,
+  queryCount: number
+): string =>
+  [
+    'QUERIES REMOVED — the queries of this panel changed. The names below are the ones the CURRENT template uses: apply every change at once, as one rewrite of the current template.',
+    ...removed.map(
+      (position) =>
+        `- The query read as ${queryReads(position)} was removed: delete the parts that show it (its loops, values and empty states).`
+    ),
+    ...moved.map(
+      ({ from, to }) =>
+        `- The query read as ${queryReads(from)} is now read as ${queryLabel(to)}: rename those references.`
+    ),
+    ...removed
+      .filter((position) => position < queryCount && !moved.some(({ to }) => to === position))
+      .map(
+        (position) =>
+          `- After this edit ${queryLabel(position)} is a new or changed query, described in this request, not the removed one.`
+      ),
+    'Keep the rest of the layout and design.',
+  ].join('\n');
 
 /** A query's columns, and a few of its rows. */
 function describeData({ columns, values }: SampledData): string {
@@ -276,6 +320,8 @@ export const createCustomContentTemplateResolver = ({
     prompt,
     esqlQueries = [],
     changedQueries = [],
+    removedQueries = [],
+    movedQueries = [],
     existingTemplate,
     esqlVariables,
   }) => {
@@ -348,9 +394,26 @@ export const createCustomContentTemplateResolver = ({
       }
     } else if (existingTemplate) {
       const withOtherQueries = otherQueriesSection ? `${otherQueriesSection}\n\n` : '';
-      userContent = `Current template:\n${existingTemplate}\n\n${withOtherQueries}Update instructions: ${prompt}\n\nPreserve the overall layout, design, and color choices — only change what is necessary.`;
+      const instructions = prompt
+        ? `Update instructions: ${prompt}\n\n`
+        : changedQueries.some(Boolean)
+          ? 'Update the template to use the changed queries described above.\n\n'
+          : '';
+      userContent = `Current template:\n${existingTemplate}\n\n${withOtherQueries}${instructions}Preserve the overall layout, design, and color choices — only change what is necessary.`;
     } else {
       userContent = otherQueriesSection ? `${prompt}\n\n${otherQueriesSection}` : prompt;
+    }
+
+    // A template that read data must be told what happened to it, or it keeps reading it.
+    const changeNote = !existingTemplate
+      ? undefined
+      : !esqlQuery
+        ? STATIC_PANEL_NOTE
+        : removedQueries.length > 0
+          ? describeQueryRemoval(removedQueries, movedQueries, esqlQueries.length)
+          : undefined;
+    if (changeNote) {
+      userContent = `${changeNote}\n\n${userContent}`;
     }
 
     const { inferenceClient } = await modelProvider.getDefaultModel();

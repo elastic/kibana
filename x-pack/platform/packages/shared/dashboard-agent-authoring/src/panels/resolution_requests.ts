@@ -75,6 +75,12 @@ const toCreationResolutionRequest = (
     if (dataQueries && removeAllQueries) {
       return { error: removeAllExcludesDataQueriesError(id) };
     }
+    const removal = dataQueries?.findIndex((dataQuery) => dataQuery.remove);
+    if (removal !== undefined && removal !== -1) {
+      return {
+        error: `Data query ${removal + 1} of the new panel "${id}" removes a query, but a new panel has none to remove.`,
+      };
+    }
     const empty = dataQueries?.findIndex(
       (dataQuery) => !dataQuery.description?.trim() && !dataQuery.esql?.trim()
     );
@@ -116,7 +122,8 @@ const toEditResolutionRequest = (
     }
     const existingCount = getStoredQueries(existingPanel).length;
     const changesWhatIsShown = dataQueries?.some(
-      (dataQuery, position) => Boolean(dataQuery.description?.trim()) || position >= existingCount
+      (dataQuery, position) =>
+        !dataQuery.remove && (Boolean(dataQuery.description?.trim()) || position >= existingCount)
     );
     if (query === undefined && changesWhatIsShown) {
       return {

@@ -881,6 +881,26 @@ describe('executeDashboardUpsert', () => {
         error: 'Data query 2 of the new panel "kpi" needs a `description` or an `esql` query.',
       },
       {
+        name: 'a new custom_content panel that removes a query',
+        panels: [],
+        upsert: {
+          panels: [
+            {
+              id: 'kpi',
+              content: {
+                type: 'custom_content',
+                query: 'totals',
+                dataQueries: [{ description: 'totals' }, { remove: true }],
+              },
+            },
+          ],
+        },
+        kind: 'panel',
+        identifier: 'kpi',
+        error:
+          'Data query 2 of the new panel "kpi" removes a query, but a new panel has none to remove.',
+      },
+      {
         name: 'a custom_content edit that removes every query and sends data queries',
         panels: [createPanel('cc-1', CUSTOM_CONTENT_EMBEDDABLE_TYPE, { template: '<div />' })],
         upsert: {
@@ -2475,6 +2495,50 @@ describe('executeDashboardUpsert', () => {
         expect.objectContaining({
           type: 'custom_content',
           dataQueries: [{ esql: 'FROM metrics-* | STATS count = COUNT(*)' }],
+          existingPanel,
+        })
+      );
+      expect(result.failures).toEqual([]);
+    });
+
+    it('accepts a custom_content edit that removes one query, without a query', async () => {
+      const existingPanel: AttachmentPanel = {
+        id: 'cc-1',
+        type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+        config: {
+          esql_query: [
+            'FROM logs | STATS count = COUNT(*)',
+            'FROM logs | STATS c = COUNT(*) BY host',
+          ],
+          template: '<div>Old</div>',
+        },
+        grid: { x: 0, y: 0, w: 24, h: 6 },
+      };
+      const resolvePanelContent = createResolverMock(async () =>
+        createResolvedPanelContent({
+          type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+          config: { template: '<div>New</div>' },
+        })
+      );
+
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [existingPanel] },
+        upsert: {
+          panels: [
+            {
+              id: 'cc-1',
+              content: { type: 'custom_content', dataQueries: [{}, { remove: true }] },
+            },
+          ],
+        },
+        logger,
+        resolvePanelContent,
+      });
+
+      expect(resolvePanelContent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'custom_content',
+          dataQueries: [{}, { remove: true }],
           existingPanel,
         })
       );
