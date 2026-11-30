@@ -256,7 +256,7 @@
       "fetchedAt": "2026-10-07T20:19:42.492Z",
       "format": "swagger",
       "latest": {
-        "pattern": "(?:stable|preview)/(\\d{4}-\\d{2}-\\d{2})(?:-preview)?/metricAlert\\.json",
+        "pattern": "(?:stable|preview)/(\\d{4}-\\d{2}-\\d{2}(?:-preview)?)/metricAlert\\.json",
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/preview/2024-03-01-preview/metricAlert.json"
