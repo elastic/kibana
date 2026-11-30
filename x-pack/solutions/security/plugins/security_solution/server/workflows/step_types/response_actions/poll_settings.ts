@@ -1,0 +1,25 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { PollCeilings, PollPolicy } from '@kbn/workflows-extensions/server';
+import type { ResponseActionStepKind } from '../../../../common/workflows/step_types/response_actions/constants';
+
+/** Poll policy shared by all response action steps (elastic/security-team#20175). */
+export const RESPONSE_ACTION_STEP_POLL_POLICY: Readonly<PollPolicy> = {
+  strategy: 'exponential',
+  initialMs: 5_000,
+  maxMs: 30_000,
+  jitter: true,
+};
+
+/** Ceilings per step kind. `maxAttempts` must cover the kind's max `wait_timeout` at the average poll interval. */
+export const RESPONSE_ACTION_STEP_POLL_CEILINGS: Readonly<
+  Record<ResponseActionStepKind, Readonly<PollCeilings>>
+> = {
+  confirm: { maxAttempts: 250, maxWaitMs: 30_000 },
+  retrieve: { maxAttempts: 5_800, maxWaitMs: 30_000 },
+};
