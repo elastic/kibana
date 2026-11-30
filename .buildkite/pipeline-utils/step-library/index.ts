@@ -30,7 +30,10 @@ export {
   ftrBenchSteps,
   jestBenchSteps,
   pageLoadBenchSteps,
+  rstestBenchJobSteps,
+  rstestBenchSteps,
   warmStartMemoryBenchSteps,
+  type RstestBenchJob,
 } from './steps/benchmarks.ts';
 export { fleetCypressSteps } from './steps/fleet_cypress.ts';
 export { kbnHandlebars } from './steps/kbn_handlebars.ts';

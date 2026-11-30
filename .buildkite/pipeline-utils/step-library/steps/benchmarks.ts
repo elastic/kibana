@@ -8,7 +8,14 @@
  */
 
 import { commandStep } from '../helpers.ts';
-import { agentZones, hyperdiskBalanced, onDemandAgent } from '../presets.ts';
+import {
+  agentZones,
+  hyperdiskBalanced,
+  onDemandAgent,
+  retry,
+  spotAgent,
+  spotZones,
+} from '../presets.ts';
 import type { Step } from '../types.ts';
 
 const benchmarkZones = [
@@ -34,6 +41,58 @@ export const jestBenchSteps = (): readonly Step[] => [
       ...agentZones(benchmarkZones),
     },
     timeout_in_minutes: 60,
+    soft_fail: true,
+  }),
+];
+
+// Rstest benchmark (src/dev/rstest_bench). This step uploads `rstestBenchJobSteps`, built from the
+// config list in the full checkout.
+export const rstestBenchSteps = (): readonly Step[] => [
+  commandStep({
+    command: '.buildkite/scripts/steps/rstest_bench/upload_steps.sh',
+    label: 'Rstest Bench',
+    key: 'rstest_bench',
+    agents: spotAgent('n2-standard-2', spotZones.n2),
+    timeout_in_minutes: 10,
+    retry: retry.agentLoss,
+    soft_fail: true,
+  }),
+];
+
+export interface RstestBenchJob {
+  // A name from src/dev/rstest_bench/configs.txt.
+  config: string;
+  // The CI shard, e.g. `3/8`, for a config CI shards.
+  shard?: string;
+}
+
+const rstestBenchJobKey = ({ config, shard }: RstestBenchJob): string =>
+  `rstest_bench_${config}${shard ? `_${shard.replace('/', 'of')}` : ''}`;
+
+// One job per CI shard: Jest and then Rstest, single-threaded as CI runs Jest, on CI's Jest machine
+// type. On demand, so a preemption can't cut a measurement short. Then a report of all of them.
+export const rstestBenchJobSteps = (jobs: readonly RstestBenchJob[]): readonly Step[] => [
+  ...jobs.map((job) =>
+    commandStep({
+      command: '.buildkite/scripts/steps/rstest_bench/run.sh',
+      label: `Rstest Bench: ${job.config}${job.shard ? ` ${job.shard}` : ''}`,
+      key: rstestBenchJobKey(job),
+      agents: onDemandAgent('n2-standard-8'),
+      env: { RSTEST_BENCH_CONFIG: job.config, RSTEST_BENCH_SHARD: job.shard ?? '' },
+      timeout_in_minutes: 120,
+      retry: retry.agentLoss,
+      soft_fail: true,
+    })
+  ),
+  commandStep({
+    command: '.buildkite/scripts/steps/rstest_bench/report.sh',
+    label: 'Rstest Bench: report',
+    key: 'rstest_bench_report',
+    depends_on: jobs.map(rstestBenchJobKey),
+    allow_dependency_failure: true,
+    agents: spotAgent('n2-standard-2', spotZones.n2),
+    timeout_in_minutes: 15,
+    retry: retry.agentLoss,
     soft_fail: true,
   }),
 ];
