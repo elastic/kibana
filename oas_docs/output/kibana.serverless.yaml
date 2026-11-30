@@ -182303,7 +182303,7 @@ components:
           additionalProperties:
             items:
               $ref: '#/components/schemas/Kibana_HTTP_APIs_package_info_kibana_asset_reference'
-            maxItems: 100
+            maxItems: 10000
             type: array
           type: object
         created_at:
