@@ -14,6 +14,8 @@ import type { Exemplar } from './exemplars_overlay_provider';
 
 const FLYOUT_TITLE_ID = 'metricsExemplarsFlyoutTitle';
 
+/* TEMPORARY: This component is a placeholder for the exemplar flyout */
+
 const ExemplarFlyoutContent = ({ exemplar }: { exemplar: Exemplar }) => (
   <>
     <EuiFlyoutHeader hasBorder>
