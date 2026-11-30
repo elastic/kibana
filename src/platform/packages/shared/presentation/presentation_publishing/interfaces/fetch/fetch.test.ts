@@ -302,6 +302,39 @@ describe('onFetchContextChanged', () => {
         subscription.unsubscribe();
       });
 
+      test('should drop the time slice as soon as a local time range is set', async () => {
+        api.timeRange$.next(undefined);
+        parentApi.timeslice$.next([0, 1]);
+        const subscription = fetch$(api).pipe(skip(1)).subscribe(onFetchMock);
+        await waitForSearchSession();
+
+        api.timeRange$.next({ from: 'now-15m', to: 'now' });
+        await waitFor(() => {
+          expect(onFetchMock).toHaveBeenCalledTimes(1);
+        });
+
+        const fetchContext = onFetchMock.mock.calls[0][0];
+        expect(fetchContext.timeRange).toEqual({ from: 'now-15m', to: 'now' });
+        expect(fetchContext.timeslice).toBeUndefined();
+        subscription.unsubscribe();
+      });
+
+      test('should bring the time slice back as soon as the local time range is cleared', async () => {
+        parentApi.timeslice$.next([0, 1]);
+        const subscription = fetch$(api).pipe(skip(1)).subscribe(onFetchMock);
+        await waitForSearchSession();
+
+        api.timeRange$.next(undefined);
+        await waitFor(() => {
+          expect(onFetchMock).toHaveBeenCalledTimes(1);
+        });
+
+        const fetchContext = onFetchMock.mock.calls[0][0];
+        expect(fetchContext.timeRange).toEqual({ from: 'now-24h', to: 'now' });
+        expect(fetchContext.timeslice).toEqual([0, 1]);
+        subscription.unsubscribe();
+      });
+
       test('should not emit on parent time range change', async () => {
         const subscription = fetch$(api).pipe(skip(1)).subscribe(onFetchMock);
         await waitForSearchSession();

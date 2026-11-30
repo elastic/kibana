@@ -63,10 +63,6 @@ function filterByMetaData<FilterType extends ESQLControlVariable | Filter>(
   );
 }
 
-function hasLocalTimeRange(api: unknown) {
-  return apiPublishesTimeRange(api) ? typeof api.timeRange$.value === 'object' : false;
-}
-
 function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload'>> {
   const observables: {
     [key in keyof Omit<FetchContext, 'isReload'>]: Observable<FetchContext[key]>;
@@ -97,8 +93,9 @@ function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload
     observables.projectRouting = api.parentApi.projectRouting$;
   }
 
+  const localTimeRange$ = apiPublishesTimeRange(api) ? api.timeRange$ : of(undefined);
   observables.timeRange = combineLatest({
-    local: apiPublishesTimeRange(api) ? api.timeRange$ : of(undefined),
+    local: localTimeRange$,
     parent:
       apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi)
         ? api.parentApi.timeRange$
@@ -110,11 +107,11 @@ function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload
   );
 
   if (apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi) && api.parentApi.timeslice$) {
-    observables.timeslice = api.parentApi.timeslice$.pipe(
-      map((timeslice) => {
-        return hasLocalTimeRange(api) ? undefined : timeslice;
-      })
-    );
+    // A panel with its own time range ignores the slice, also from the moment it sets or clears it.
+    observables.timeslice = combineLatest({
+      local: localTimeRange$,
+      timeslice: api.parentApi.timeslice$,
+    }).pipe(map(({ local, timeslice }) => (local ? undefined : timeslice)));
   }
 
   if (apiHasParentApi(api) && apiPublishesESQLVariables(api.parentApi)) {
