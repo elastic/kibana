@@ -7,13 +7,15 @@
 
 import { getFlattenedObject } from '@kbn/std';
 
-import { MAX_OBSERVABLE_VALUE_LENGTH } from '../../../common/constants';
+import {
+  MAX_OBSERVABLE_VALUE_LENGTH,
+  CASE_CONFIGURE_SAVED_OBJECT,
+} from '../../../common/constants';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
 import type { Case } from '../../../common/types/domain';
 import type { AlertInfo } from '../../common/types';
 import type { CaseSavedObjectTransformed } from '../../common/types/case';
 import { LICENSING_CASE_OBSERVABLES_FEATURE } from '../../common/constants';
-import { CASE_CONFIGURE_SAVED_OBJECT } from '../../../common/constants';
 import { DEFAULT_OBSERVABLE_TYPES } from '../../../common/observables/default_observable_types';
 import { resolveObservableTypes } from '../../../common/observables/resolve_observable_types';
 import { getObservablesFromEcs } from '../../../common/observables/get_observables_from_ecs';
