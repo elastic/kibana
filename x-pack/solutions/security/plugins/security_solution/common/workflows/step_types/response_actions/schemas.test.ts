@@ -38,6 +38,8 @@ describe('response action step schemas', () => {
 
     it('should enforce alert, case and comment bounds', () => {
       const base = { endpoint_ids: ['a'] };
+      expect(confirm.safeParse({ ...base, alert_ids: [] }).success).toBe(false);
+      expect(confirm.safeParse({ ...base, case_ids: [] }).success).toBe(false);
       expect(confirm.safeParse({ ...base, alert_ids: ids(50) }).success).toBe(true);
       expect(confirm.safeParse({ ...base, alert_ids: ids(51) }).success).toBe(false);
       expect(confirm.safeParse({ ...base, case_ids: ids(50) }).success).toBe(true);
