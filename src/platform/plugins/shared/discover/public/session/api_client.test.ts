@@ -59,6 +59,17 @@ describe('Discover session API client', () => {
     });
   });
 
+  it('shares a GET in flight for the same session without caching it', async () => {
+    const http = httpServiceMock.createStartContract();
+    const client = createDiscoverSessionClient(http);
+    http.get.mockResolvedValue({ body: response, response: new Response() });
+
+    await Promise.all([client.get('session-id'), client.get('session-id')]);
+    await client.get('session-id');
+
+    expect(http.get).toHaveBeenCalledTimes(2);
+  });
+
   it('upserts a session with the expected path, body, and API version', async () => {
     const http = httpServiceMock.createStartContract();
     const client = createDiscoverSessionClient(http);
