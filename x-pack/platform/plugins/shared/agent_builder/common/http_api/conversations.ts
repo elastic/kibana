@@ -93,7 +93,6 @@ export interface CreateThreadRequest {
   /** The thread's first user message. */
   input?: string;
   title?: string;
-  trigger?: 'always' | 'never';
   connector_id?: string | null;
   inference_id?: string | null;
   project_routing?: string;

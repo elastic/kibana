@@ -646,8 +646,8 @@ describe('registerInternalConversationRoutes - _thread', () => {
       conversationId: THREAD_ID,
       connectorId: 'connector-1',
       nextInput: { message: 'Why this host?' },
-      triggerMode: 'always',
     });
+    expect(params.triggerMode).toBeUndefined();
     expect(params.browserApiTools).toBeUndefined();
     expect(useTaskManager).toBe(true);
     expect(response.payload).toMatchObject({ conversation_id: THREAD_ID, execution_id: 'exec-1' });

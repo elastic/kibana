@@ -12,7 +12,6 @@ import {
   CHAT_MESSAGE_MAX_LENGTH,
   CONVERSATION_ID_MAX_LENGTH,
   CONVERSATION_TITLE_MAX_LENGTH,
-  ChatTriggerMode,
   STEER_MESSAGE_MAX_LENGTH,
   agentIdMaxLength,
 } from '@kbn/agent-builder-common';
@@ -403,12 +402,6 @@ export function registerInternalConversationRoutes({
           cut_event_id: schema.maybe(schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH })),
           input: schema.maybe(schema.string({ minLength: 1, maxLength: CHAT_MESSAGE_MAX_LENGTH })),
           title: schema.maybe(schema.string({ maxLength: CONVERSATION_TITLE_MAX_LENGTH })),
-          trigger: schema.maybe(
-            schema.oneOf([
-              schema.literal(ChatTriggerMode.Always),
-              schema.literal(ChatTriggerMode.Never),
-            ])
-          ),
           connector_id: connectorIdSchema,
           inference_id: inferenceIdSchema,
           project_routing: projectRoutingSchema,
@@ -430,7 +423,6 @@ export function registerInternalConversationRoutes({
           cut_event_id: cutEventId,
           input,
           title,
-          trigger,
           ...runSettings
         } = request.body;
 
@@ -458,7 +450,6 @@ export function registerInternalConversationRoutes({
             agent_id: thread.agent_id,
             conversation_id: threadId,
             input,
-            trigger_mode: trigger ?? ChatTriggerMode.Always,
             _execution_mode: 'task_manager',
           },
           request,
