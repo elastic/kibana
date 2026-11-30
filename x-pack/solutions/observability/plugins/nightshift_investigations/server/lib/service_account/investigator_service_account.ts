@@ -248,8 +248,10 @@ export const createInvestigatorServiceAccountService = ({
         )
       )
       .catch(logReadFailure);
+    const staleBefore = Date.now() - FAILURE_SWEEP_STALE_AFTER_MS;
     const management = status?.installed ? workflowsManagement?.management : undefined;
-    const [workflow, lastRun] = management
+    // Pending and skipped runs have no start time, so only a started run proves the schedule.
+    const [workflow, hasRecentRun] = management
       ? await Promise.all([
           management.getWorkflow(workflowId, spaceId, request).catch(logReadFailure),
           management
@@ -259,29 +261,25 @@ export const createInvestigatorServiceAccountService = ({
                 workflowId,
                 executionTypes: [ExecutionType.PRODUCTION],
                 omitStepRuns: true,
-                sortField: 'createdAt',
-                sortOrder: 'desc',
+                startedAfter: new Date(staleBefore).toISOString(),
                 size: 1,
               },
               spaceId
             )
-            .then(({ results }) => results[0] ?? null)
+            .then(({ results }) => results.length > 0)
             .catch(logReadFailure),
         ])
-      : [null, null];
-    const lastRunAt = lastRun?.startedAt || null;
-    const isRecent = (date: string | null | undefined): boolean =>
-      date != null && Date.now() - Date.parse(date) < FAILURE_SWEEP_STALE_AFTER_MS;
+      : [null, false];
+    const lastUpdatedAt = workflow?.lastUpdatedAt;
+    const recentlyUpdated = lastUpdatedAt != null && Date.parse(lastUpdatedAt) >= staleBefore;
     return {
       workflowId,
       installed: status?.installed ?? false,
       enabled: status?.enabled ?? null,
-      lastRunAt,
-      lastRunStatus: lastRun?.status ?? null,
       healthy:
         status?.installed === true &&
         status.enabled === true &&
-        (isRecent(lastRunAt) || isRecent(workflow?.lastUpdatedAt)),
+        (hasRecentRun === true || recentlyUpdated),
     };
   };
 

@@ -45,8 +45,6 @@ const HEALTHY_SWEEP = {
   workflowId: 'system-nightshift-investigation-failure-sweep-default',
   installed: true,
   enabled: true,
-  lastRunAt: '2026-11-30T12:00:00.000Z',
-  lastRunStatus: 'completed',
   healthy: true,
 };
 
@@ -132,7 +130,7 @@ describe('InvestigationIdentitySection', () => {
   });
 
   it('warns about a failure sweep that is not running and repairs it', () => {
-    mockStatus = status({ failureSweep: { ...HEALTHY_SWEEP, lastRunAt: null, healthy: false } });
+    mockStatus = status({ failureSweep: { ...HEALTHY_SWEEP, healthy: false } });
     renderSection();
 
     expect(screen.getByTestId('nightshiftFailureSweepUnhealthy')).toHaveTextContent(
@@ -142,13 +140,12 @@ describe('InvestigationIdentitySection', () => {
     expect(mockRepair).toHaveBeenCalledTimes(1);
   });
 
-  it('offers no repair to a user who cannot set nightshift up', () => {
+  it('does not warn a user who cannot repair the failure sweep', () => {
     mockCanManage = false;
     mockStatus = status({ failureSweep: { ...HEALTHY_SWEEP, healthy: false } });
     renderSection();
 
-    expect(screen.getByTestId('nightshiftFailureSweepUnhealthy')).toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftFailureSweepRepair')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftFailureSweepUnhealthy')).not.toBeInTheDocument();
   });
 
   it('does not warn about the failure sweep of a space that was never set up', () => {

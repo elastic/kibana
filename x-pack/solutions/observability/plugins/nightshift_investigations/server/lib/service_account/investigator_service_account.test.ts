@@ -101,15 +101,15 @@ const setup = ({
   const workflowsExtensions = {
     getClient: jest.fn().mockResolvedValue({ managedWorkflows }),
   } as unknown as WorkflowsExtensionsServerPluginStart;
-  const getWorkflow = jest.fn(
-    async (_id: string): Promise<Record<string, unknown>> => ({
-      enabled: state.enabled,
-      valid: true,
-      definition: { settings: { run_as: state.runAs } },
-    })
-  );
+  const getWorkflow = jest.fn(async (_id: string): Promise<Record<string, unknown>> => ({
+    enabled: state.enabled,
+    valid: true,
+    definition: { settings: { run_as: state.runAs } },
+  }));
   const getWorkflowExecutions = jest.fn(
-    async (): Promise<{ results: Array<{ startedAt: string; status: string }> }> => ({
+    async (_params: {
+      startedAfter?: string;
+    }): Promise<{ results: Array<{ startedAt: string }> }> => ({
       results: [],
     })
   );
@@ -720,9 +720,11 @@ describe('createInvestigatorServiceAccountService', () => {
         lastUpdatedAt,
         definition: { settings: { run_as: AGENT_ACCOUNT } },
       }));
-      mocks.getWorkflowExecutions.mockResolvedValue({
-        results: lastRunAt ? [{ startedAt: lastRunAt, status: 'completed' }] : [],
-      });
+      mocks.getWorkflowExecutions.mockImplementation(
+        async ({ startedAfter = '' }: { startedAfter?: string }) => ({
+          results: lastRunAt && lastRunAt >= startedAfter ? [{ startedAt: lastRunAt }] : [],
+        })
+      );
       return mocks;
     };
 
@@ -750,7 +752,7 @@ describe('createInvestigatorServiceAccountService', () => {
 
       await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({
         bound: true,
-        failureSweep: { installed: true, enabled: true, lastRunAt: null, healthy: false },
+        failureSweep: { installed: true, enabled: true, healthy: false },
       });
     });
 

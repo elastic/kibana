@@ -452,20 +452,21 @@ unchanged; consolidating it with investigation-owned notifications remains follo
 
 Nightshift installs `system-nightshift-investigation-failure-sweep-<spaceId>` when the space is
 onboarded or an investigation is created. The managed copy is enabled using the caller's normal
-Workflows scheduling authorization and retains that scheduler identity. Installation failure is
-logged without failing investigation creation; a subsequent enable/start attempts setup again.
-Existing spaces acquire the sweep on their next onboarding enable or investigation creation.
+Workflows scheduling authorization and retains that scheduler identity. Workflows persists
+`enabled: true` before it creates the schedule, so a failed enable is rolled back to disabled.
+Installation failure is logged without failing investigation creation; a subsequent enable/start
+attempts setup again. Existing spaces acquire the sweep on their next onboarding enable or
+investigation creation.
 
 The service account status (`GET .../service_account`) reports `failureSweep`: whether the copy is
-installed and enabled, its latest production run, and `healthy`. A sweep is healthy when it is
-installed, enabled, and either started a run or was changed in the last 15 minutes (three missed
-runs). Workflows persists `enabled: true` before it creates the schedule, so a sweep whose schedule
-could not be created still reads as enabled; only the missing runs show it. A status read that
-fails counts as missing evidence, so it reads as unhealthy rather than failing the status. Settings
-warns about an unhealthy sweep once the space is set up or the sweep is installed.
-`POST .../service_account/failure_sweep/_repair` installs a missing copy, then disables and
-re-enables it as the caller, so its schedule is recreated with the caller's credentials. Unlike the
-best-effort install, it returns the failure.
+installed and enabled, and `healthy`. A sweep is healthy when it is installed, enabled, and either
+started a run or was changed in the last 15 minutes (three missed runs). A sweep whose schedule was
+lost (for example, a failed rollback or a revoked credential) still reads as enabled; only the
+missing runs show it. A status read that fails counts as missing evidence, so it reads as unhealthy
+rather than failing the status. Settings warns users who can repair it about an unhealthy sweep
+once the space is set up or the sweep is installed. `POST .../service_account/failure_sweep/_repair`
+installs a missing copy, then disables and re-enables it as the caller, so its schedule is recreated
+with the caller's credentials. Unlike the best-effort install, it returns the failure.
 
 The sweep runs every five minutes with a four-minute workflow timeout and drops overlapping runs.
 This budget covers execution reads, context persistence, and notifications; the sweep never invokes

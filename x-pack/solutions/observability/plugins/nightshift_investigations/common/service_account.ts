@@ -50,9 +50,6 @@ export interface NightshiftFailureSweepStatus {
   workflowId: string;
   installed: boolean;
   enabled: boolean | null;
-  /** When its latest production run started, or null when none was found. */
-  lastRunAt: string | null;
-  lastRunStatus: string | null;
   /**
    * Whether it is installed, enabled, and either started a run recently or was changed recently
    * enough that its first run may still be due. A schedule that was never created reads as

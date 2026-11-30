@@ -75,8 +75,10 @@ export const InvestigationIdentitySection = () => {
     }
     const [agent, ...otherAccounts] = status.data.serviceAccounts;
     const { failureSweep } = status.data;
-    // A space that was never set up or onboarded has no sweep to repair.
-    const isFailureSweepBroken = !failureSweep.healthy && (failureSweep.installed || isSetUp);
+    // A space that was never set up or onboarded has no sweep to repair, and only users who can
+    // repair it are warned.
+    const isFailureSweepBroken =
+      canManageAndConfigure && !failureSweep.healthy && (failureSweep.installed || isSetUp);
     const renderAccount = ({ name, id }: { name: string; id: string | null }) => (
       <>
         <EuiCode>{name}</EuiCode>
@@ -116,25 +118,21 @@ export const InvestigationIdentitySection = () => {
                     'Failed, timed-out and stopped investigation runs won’t be reported to Slack until the failure sweep is repaired.',
                 }
               )}
-              actionProps={
-                canManageAndConfigure
-                  ? {
-                      primary: {
-                        children: i18n.translate(
-                          'xpack.nightshift.settings.serviceAccount.repairFailureSweep',
-                          { defaultMessage: 'Repair' }
-                        ),
-                        onClick: () => repairFailureSweep.mutate(),
-                        isLoading: repairFailureSweep.isLoading,
-                        'data-test-subj': 'nightshiftFailureSweepRepair',
-                        ...getEbtProps({
-                          action: NIGHTSHIFT_EBT_ACTIONS.REPAIR_FAILURE_SWEEP,
-                          element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
-                        }),
-                      },
-                    }
-                  : undefined
-              }
+              actionProps={{
+                primary: {
+                  children: i18n.translate(
+                    'xpack.nightshift.settings.serviceAccount.repairFailureSweep',
+                    { defaultMessage: 'Repair' }
+                  ),
+                  onClick: () => repairFailureSweep.mutate(),
+                  isLoading: repairFailureSweep.isLoading,
+                  'data-test-subj': 'nightshiftFailureSweepRepair',
+                  ...getEbtProps({
+                    action: NIGHTSHIFT_EBT_ACTIONS.REPAIR_FAILURE_SWEEP,
+                    element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                  }),
+                },
+              }}
               data-test-subj="nightshiftFailureSweepUnhealthy"
             />
           </EuiFlexItem>

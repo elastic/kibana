@@ -19,8 +19,8 @@ const setup = () => {
   const install = jest.fn();
   const logger = loggerMock.create();
   const deps = {
-    getWorkflowsManagement: () => ({ management } as never),
-    getManagedWorkflowsClient: async () => ({ install } as never),
+    getWorkflowsManagement: () => ({ management }) as never,
+    getManagedWorkflowsClient: async () => ({ install }) as never,
   };
   const ensure = createEnsureFailureSweep({ ...deps, logger });
   const repair = createRepairFailureSweep(deps);
@@ -50,6 +50,30 @@ describe('ensure investigation failure sweep', () => {
     expect(install).not.toHaveBeenCalled();
     expect(management.updateWorkflow).not.toHaveBeenCalled();
   });
+  it('rolls a failed enable back to disabled, so a later call schedules it again', async () => {
+    const { request, getWorkflow, management, logger, ensure } = setup();
+    getWorkflow.mockResolvedValue({ enabled: false });
+    management.updateWorkflow.mockRejectedValueOnce(new Error('API key grant not supported'));
+    await expect(ensure(request, 'ops')).resolves.toBeUndefined();
+    expect(management.updateWorkflow.mock.calls).toEqual([
+      [WORKFLOW_ID, { enabled: true }, 'ops', request],
+      [WORKFLOW_ID, { enabled: false }, 'ops', request],
+    ]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('API key grant not supported')
+    );
+  });
+  it('reports both errors when the rollback also fails', async () => {
+    const { request, getWorkflow, management, logger, ensure } = setup();
+    getWorkflow.mockResolvedValue({ enabled: false });
+    management.updateWorkflow
+      .mockRejectedValueOnce(new Error('API key grant not supported'))
+      .mockRejectedValueOnce(new Error('Version conflict'));
+    await ensure(request, 'ops');
+    const [[message]] = logger.warn.mock.calls;
+    expect(message).toContain('API key grant not supported');
+    expect(message).toContain('Version conflict');
+  });
   it('logs denied installation without failing investigation creation', async () => {
     const { request, getWorkflow, logger, ensure } = setup();
     getWorkflow.mockRejectedValue(new Error('Access denied'));
@@ -69,12 +93,18 @@ describe('ensure investigation failure sweep', () => {
         [WORKFLOW_ID, { enabled: true }, 'ops', request],
       ]);
     });
-    it('rethrows a failure to schedule it', async () => {
+    it('rethrows a failure to schedule it, leaving the sweep disabled', async () => {
       const { request, management, repair } = setup();
       management.updateWorkflow
         .mockResolvedValueOnce({})
         .mockRejectedValueOnce(new Error('no key'));
       await expect(repair(request, 'ops')).rejects.toThrow('no key');
+      expect(management.updateWorkflow).toHaveBeenLastCalledWith(
+        WORKFLOW_ID,
+        { enabled: false },
+        'ops',
+        request
+      );
     });
   });
 });

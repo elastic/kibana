@@ -40,8 +40,6 @@ const SET_UP_SERVICE_ACCOUNT_STATUS: InvestigatorServiceAccountStatus = {
     workflowId: 'system-nightshift-investigation-failure-sweep-default',
     installed: true,
     enabled: true,
-    lastRunAt: null,
-    lastRunStatus: null,
     healthy: true,
   },
 };

@@ -37,6 +37,33 @@ const installIfMissing = async (
   return { workflowId, enabled: workflow.enabled };
 };
 
+const toMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+/**
+ * Workflows persists `enabled: true` before it creates the schedule, so a failed schedule is rolled
+ * back; otherwise the sweep reads as enabled and is never scheduled again.
+ */
+const enableWithRollback = async (
+  management: WorkflowsManagementApi,
+  workflowId: string,
+  request: KibanaRequest,
+  spaceId: string
+): Promise<void> => {
+  try {
+    await management.updateWorkflow(workflowId, { enabled: true }, spaceId, request);
+  } catch (error) {
+    try {
+      await management.updateWorkflow(workflowId, { enabled: false }, spaceId, request);
+    } catch (rollbackError) {
+      throw new Error(
+        `${toMessage(error)}; rollback to disabled also failed: ${toMessage(rollbackError)}`
+      );
+    }
+    throw error;
+  }
+};
+
 /** Best-effort installs and schedules a sweep under the enabling caller's authorized identity. */
 export const createEnsureFailureSweep =
   ({
@@ -54,13 +81,10 @@ export const createEnsureFailureSweep =
         request,
         spaceId
       );
-      if (!enabled)
-        await management.updateWorkflow(workflowId, { enabled: true }, spaceId, request);
+      if (!enabled) await enableWithRollback(management, workflowId, request, spaceId);
     } catch (error) {
       logger.warn(
-        `Could not enable investigation failure sweep in space ${spaceId}: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        `Could not enable investigation failure sweep in space ${spaceId}: ${toMessage(error)}`
       );
     }
   };
@@ -82,5 +106,5 @@ export const createRepairFailureSweep =
       spaceId
     );
     if (enabled) await management.updateWorkflow(workflowId, { enabled: false }, spaceId, request);
-    await management.updateWorkflow(workflowId, { enabled: true }, spaceId, request);
+    await enableWithRollback(management, workflowId, request, spaceId);
   };
