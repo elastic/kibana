@@ -5,25 +5,25 @@
  * 2.0.
  */
 
-import { ScoutTestRunConfigCategory } from "@kbn/scout-info";
-import type { Config, FtrConfigProviderContext } from "@kbn/test";
-import { withUiamCertOfProject } from "@kbn/test-suites-xpack-platform/serverless/shared/uiam_cert";
-import { SecuritySolutionEndpointRegistryHelpers } from "../services/endpoint_registry_helpers";
-import type { TargetTags } from "../target_tags";
-import type { PageObjects } from "../page_objects";
-import type { Services } from "../services";
+import { ScoutTestRunConfigCategory } from '@kbn/scout-info';
+import type { Config, FtrConfigProviderContext } from '@kbn/test';
+import { withUiamCertOfProject } from '@kbn/test-suites-xpack-platform/serverless/shared/uiam_cert';
+import { SecuritySolutionEndpointRegistryHelpers } from '../services/endpoint_registry_helpers';
+import type { TargetTags } from '../target_tags';
+import type { PageObjects } from '../page_objects';
+import type { Services } from '../services';
 
 export const SUITE_TAGS: Record<
-  "ess" | "serverless",
+  'ess' | 'serverless',
   { include: TargetTags[]; exclude: TargetTags[] }
 > = {
   ess: {
-    include: ["@ess"],
-    exclude: ["@skipInEss"],
+    include: ['@ess'],
+    exclude: ['@skipInEss'],
   },
   serverless: {
-    include: ["@serverless"],
-    exclude: ["@skipInServerless", "@brokenInServerless"],
+    include: ['@serverless'],
+    exclude: ['@skipInServerless', '@brokenInServerless'],
   },
 };
 
@@ -51,7 +51,7 @@ export const generateConfig = async ({
   const { createEndpointDockerConfig, getRegistryUrlAsArray } =
     SecuritySolutionEndpointRegistryHelpers();
   const xpackFunctionalConfig = await readConfigFile(
-    require.resolve("@kbn/test-suites-xpack-platform/functional/config.base")
+    require.resolve('@kbn/test-suites-xpack-platform/functional/config.base')
   );
 
   return {
@@ -65,28 +65,25 @@ export const generateConfig = async ({
     },
     services,
     apps: {
-      ...xpackFunctionalConfig.get("apps"),
-      ...baseConfig.get("apps"),
+      ...xpackFunctionalConfig.get('apps'),
+      ...baseConfig.get('apps'),
 
-      ["securitySolutionManagement"]: {
-        pathname: "/app/security/administration",
+      ['securitySolutionManagement']: {
+        pathname: '/app/security/administration',
       },
-      ["security"]: {
-        pathname: "/app/security",
+      ['security']: {
+        pathname: '/app/security',
       },
-      ["securitySolutionTimelines"]: {
-        pathname: "/app/security/timelines",
+      ['securitySolutionTimelines']: {
+        pathname: '/app/security/timelines',
       },
     },
     kbnTestServer: {
-      ...baseConfig.get("kbnTestServer"),
+      ...baseConfig.get('kbnTestServer'),
       serverArgs: [
-        ...(target === "serverless"
-          ? withUiamCertOfProject(
-              baseConfig.get("kbnTestServer.serverArgs"),
-              "security"
-            )
-          : baseConfig.get("kbnTestServer.serverArgs")),
+        ...(target === 'serverless'
+          ? withUiamCertOfProject(baseConfig.get('kbnTestServer.serverArgs'), 'security')
+          : baseConfig.get('kbnTestServer.serverArgs')),
         // if you return an empty string here the kibana server will not start properly but an empty array works
         ...getRegistryUrlAsArray(),
         // always install Endpoint package by default when Fleet sets up
@@ -96,9 +93,9 @@ export const generateConfig = async ({
       ],
     },
     uiSettings: {
-      ...baseConfig.get("uiSettings"),
+      ...baseConfig.get('uiSettings'),
       globalDefaults: {
-        ...baseConfig.get("uiSettings.globalDefaults"),
+        ...baseConfig.get('uiSettings.globalDefaults'),
         hideAnnouncements: true,
       },
     },
@@ -106,15 +103,9 @@ export const generateConfig = async ({
       fixedHeaderHeight: 200,
     },
     suiteTags: {
-      ...baseConfig.get("suiteTags"),
-      include: [
-        ...baseConfig.get("suiteTags.include"),
-        ...SUITE_TAGS[target].include,
-      ],
-      exclude: [
-        ...baseConfig.get("suiteTags.exclude"),
-        ...SUITE_TAGS[target].exclude,
-      ],
+      ...baseConfig.get('suiteTags'),
+      include: [...baseConfig.get('suiteTags.include'), ...SUITE_TAGS[target].include],
+      exclude: [...baseConfig.get('suiteTags.exclude'), ...SUITE_TAGS[target].exclude],
     },
   };
 };
