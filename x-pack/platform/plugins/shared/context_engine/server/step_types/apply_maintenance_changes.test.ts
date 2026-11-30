@@ -12,6 +12,7 @@ import type { AiIndexService } from '../ai_indices/service';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { toMaintenanceItem } from '../maintenance/gather';
 import { createMaintenanceReader, type MaintenanceReader } from '../maintenance/reader';
+import type { SessionMemoryService } from '../session_memory/types';
 import { getApplyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
 import { createMockStepContext, mockKiStepTelemetry } from './test_utils';
 
@@ -74,6 +75,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       isContextEngineEnabled: async () => true,
       isDreamingAvailable: async () => dreamingAvailable,
       checkWritePrivilege: async () => true,
+      getSessionMemoryService: async () => ({}) as SessionMemoryService,
       ...mockKiStepTelemetry(),
     });
 

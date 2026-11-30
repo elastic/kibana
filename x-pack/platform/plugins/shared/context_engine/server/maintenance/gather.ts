@@ -31,6 +31,7 @@ import { kiUri } from '../../common/ki_uri';
 import { isKiDeleted } from '../ai_indices/ki_revision';
 import { isPersonEdited } from '../ai_indices/ki_write';
 import { kindOf, occurrencesOf, type DreamedKi } from '../dreaming/dreamed_ki';
+import { isMemoryKiId, memoryUri } from '../dreaming/ids';
 import {
   audienceKeyOf,
   derivedPermissions,
@@ -38,7 +39,7 @@ import {
   samePermissions,
 } from '../dreaming/permissions';
 import type { MaintenanceReader } from './reader';
-import { citedMemoryKiIds, sourceVerdictOf } from './sources';
+import { citedReadableMemoryIds, sourceVerdictOf } from './sources';
 
 const OPEN_AUDIENCE = 'open';
 
@@ -133,17 +134,18 @@ export const gatherMaintenance = async (
     }
   });
 
-  const deletedMemoryIds = changed.kis
-    .filter((ki) => isMemory(ki) && isKiDeleted(ki))
-    .map(({ id }) => id);
+  const deletedMemoryIds = [
+    ...changed.kis.filter((ki) => isMemory(ki) && isKiDeleted(ki)).map(({ id }) => id),
+    ...(await reader.forgottenSessionMemories(since)),
+  ];
   const citingDeleted = deletedMemoryIds.length
-    ? await reader.citing(deletedMemoryIds.map(kiUri), 'items')
+    ? await reader.citing(deletedMemoryIds.map(memoryUri), 'items')
     : [];
   for (const ki of citingDeleted.filter(isReviewable)) {
-    const cited = new Set(citedMemoryKiIds(ki));
+    const cited = new Set(citedReadableMemoryIds(ki));
     const causes = deletedMemoryIds
       .filter((id) => cited.has(id))
-      .map((id) => positionOf.get(id) ?? 0);
+      .map((id) => positionOf.get(id) ?? changed.kis.length);
     add(ki, 'lost_sources', Math.min(...causes, changed.kis.length));
   }
 
@@ -198,9 +200,11 @@ export const gatherMaintenance = async (
 
   const fixes: MaintenanceChange[] = [];
   const needsReview: MaintenanceChange[] = [];
-  const memories = await reader.latestByIds(
-    [...review.values()].flatMap(({ ki }) => citedMemoryKiIds(ki))
-  );
+  const citedIds = [...review.values()].flatMap(({ ki }) => citedReadableMemoryIds(ki));
+  const memories = new Map([
+    ...(await reader.latestByIds(citedIds.filter(isMemoryKiId))),
+    ...(await reader.sessionMemories(citedIds.filter((id) => !isMemoryKiId(id)))),
+  ]);
   const visibleMemoryOf = (memoryId: string): DreamedKi | undefined => {
     const memory = memories.get(memoryId);
     return memory &&

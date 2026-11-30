@@ -517,6 +517,27 @@ describe('resolveMaintenanceChanges', () => {
     ]);
   });
 
+  it('drops the session memories an item lost from its sources when it is rewritten', () => {
+    const fromSessionMemories = [
+      { uri: 'session-memory://sm-1', relation: 'derived_from' as const },
+      { uri: 'session-memory://sm-2', relation: 'derived_from' as const },
+    ];
+    const kis = [fact('f-1', { references: fromSessionMemories })];
+
+    const resolved = resolve(
+      kis,
+      { rewrites: [{ id: 'f-1', content: 'From sm-2 only.', reason: 'sm-1 forgotten' }] },
+      { extra: { 'f-1': { lost_source_ids: ['session-memory:sm-1'] } } }
+    );
+
+    expect(build(resolved, kis)).toEqual(
+      expect.objectContaining({
+        content: 'From sm-2 only.',
+        references: [fromSessionMemories[1]],
+      })
+    );
+  });
+
   it('refreshes the summary of a reviewed entity that no person edited', () => {
     const kis = [entity('e-1'), entity('e-2', { attributes: personEdited })];
 

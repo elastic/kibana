@@ -22,7 +22,7 @@ import { parseMaintenanceChanges } from '../maintenance/parse_changes';
 import { createMaintenanceReader } from '../maintenance/reader';
 import { resolveMaintenanceChanges, type MaintenanceGroup } from '../maintenance/resolve_changes';
 import { resolveDreamingAiIndex } from './gather_maintenance';
-import type { DreamingKiStepDependencies } from './helpers';
+import type { DreamingKiStepDependencies, DreamingStepDependencies } from './helpers';
 import {
   assertDreamingAvailable,
   assertKiWritePrivilege,
@@ -55,8 +55,9 @@ export const getApplyMaintenanceChangesStepDefinition = ({
   getAiIndexService,
   isDreamingAvailable,
   checkWritePrivilege,
+  getSessionMemoryService,
   logger,
-}: DreamingKiStepDependencies) =>
+}: DreamingKiStepDependencies & Pick<DreamingStepDependencies, 'getSessionMemoryService'>) =>
   createServerStepDefinition({
     ...applyMaintenanceChangesStepCommonDefinition,
     handler: async (context) => {
@@ -94,6 +95,8 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         esClient,
         dest: aiIndex.dest,
         spaceId,
+        aiIndexId,
+        sessionMemoryService: await getSessionMemoryService(),
         abortSignal: context.abortSignal,
       });
 

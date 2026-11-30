@@ -36,7 +36,7 @@ import {
   type DreamedKi,
   type DreamedKiReference,
 } from '../dreaming/dreamed_ki';
-import { relationshipId, relationshipKey } from '../dreaming/ids';
+import { memoryUri, relationshipId, relationshipKey } from '../dreaming/ids';
 import { derivedPermissions, isVisibleInSpace, samePermissions } from '../dreaming/permissions';
 import { audienceOf, isUserScoped, parseRelationship } from './gather';
 
@@ -159,7 +159,7 @@ const rewrite =
     if (!current) {
       return undefined;
     }
-    const lost = new Set(lostIds.map(kiUri));
+    const lost = new Set(lostIds.map(memoryUri));
     return {
       ...current,
       ...withText(current, text),

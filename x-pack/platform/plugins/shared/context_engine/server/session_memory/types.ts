@@ -78,6 +78,21 @@ export interface ReadSessionMemoriesResult {
   next?: { revisedAt: string; id: string };
 }
 
+export interface ReadForgottenSessionMemoriesInput {
+  space: string;
+  /** Only memories whose tombstone lists this AI index. */
+  aiIndexId: string;
+  /** ISO date: reads the tombstones written after it. */
+  since: string;
+  /** The most memories one read looks at. */
+  size: number;
+}
+
+export interface ReadLatestSessionMemoriesInput {
+  space: string;
+  ids: readonly string[];
+}
+
 /**
  * Nothing refreshes the stream, so `get` and `forget` see a write only after the next refresh. A
  * read right after `remember` or `forget` can still miss that write.
@@ -98,4 +113,8 @@ export interface SessionMemoryService {
    * A memory whose latest revision no longer lists the AI index, or is a tombstone, is left out.
    */
   readRevised(input: ReadSessionMemoriesInput): Promise<ReadSessionMemoriesResult>;
+  /** Returns the ids of the memories forgotten since a time, across all users of a space. */
+  readForgotten(input: ReadForgottenSessionMemoriesInput): Promise<string[]>;
+  /** Returns the latest revision of each memory, tombstones included, across all users of a space. */
+  readLatest(input: ReadLatestSessionMemoriesInput): Promise<Map<string, StoredSessionMemory>>;
 }

@@ -41,10 +41,18 @@ const toErrorMessage = ({ type, reason, caused_by: cause }: ErrorCause): string 
   return cause?.reason ? `${message}: ${cause.reason}` : message;
 };
 
-const isTombstone = (revision: StoredSessionMemory): revision is StoredTombstone =>
+const assertReadSpace = (space: string): void => {
+  if (space.trim() === '') {
+    throw new Error('Reading session memories requires a non-empty space');
+  }
+};
+
+/** Whether a revision is the tombstone forget writes. */
+export const isTombstone = (revision: StoredSessionMemory): revision is StoredTombstone =>
   revision.deleted_at !== undefined;
 
-const toSessionMemory = (revision: StoredMemoryRevision): SessionMemory => ({
+/** The memory a revision written by remember holds. */
+export const toSessionMemory = (revision: StoredMemoryRevision): SessionMemory => ({
   id: revision.id,
   sessionId: revision.session_id,
   userId: revision.user_id,
@@ -76,6 +84,25 @@ const toForgetResult = (
     return { id, outcome: 'not_found' };
   }
   return { id, outcome: isTombstone(latest) ? 'already_forgotten' : 'forgotten' };
+};
+
+const latestRevisionsOf = async (
+  esClient: ElasticsearchClient,
+  space: string,
+  ids: readonly string[]
+): Promise<StoredSessionMemory[]> => {
+  const latest = await esClient.search<StoredSessionMemory>({
+    index: SESSION_MEMORY_DATA_STREAM,
+    ignore_unavailable: true,
+    allow_partial_search_results: false,
+    size: ids.length,
+    query: {
+      bool: { filter: [{ term: { space } }, { terms: { id: [...ids] } }] },
+    },
+    collapse: { field: 'id' },
+    sort: [{ '@timestamp': 'desc' }],
+  });
+  return latest.hits.hits.flatMap(({ _source }) => _source ?? []);
 };
 
 /**
@@ -175,9 +202,7 @@ export const createSessionMemoryService = (
   },
 
   readRevised: async ({ space, aiIndexId, since, after, size }) => {
-    if (space.trim() === '') {
-      throw new Error('Reading session memories requires a non-empty space');
-    }
+    assertReadSpace(space);
     const afterCursor: QueryDslQueryContainer[] = [{ range: { '@timestamp': { gt: since } } }];
     if (after) {
       afterCursor.push({
@@ -210,18 +235,11 @@ export const createSessionMemoryService = (
     const next =
       candidates.length === size ? { revisedAt: last['@timestamp'], id: last.id } : undefined;
 
-    const latest = await esClient.search<StoredSessionMemory>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size: candidates.length,
-      query: {
-        bool: { filter: [{ term: { space } }, { terms: { id: candidates.map((c) => c.id) } }] },
-      },
-      collapse: { field: 'id' },
-      sort: [{ '@timestamp': 'desc' }],
-    });
-    const revisions = latest.hits.hits.flatMap(({ _source }) => _source ?? []);
+    const revisions = await latestRevisionsOf(
+      esClient,
+      space,
+      candidates.map((c) => c.id)
+    );
     const byId = new Map(revisions.map((revision) => [revision.id, revision]));
     // A memory revised again past this read's cursor is left for the read that reaches that
     // revision, so that one read does not return it a second time.
@@ -238,5 +256,47 @@ export const createSessionMemoryService = (
         : [];
     });
     return { memories, ...(next && { next }) };
+  },
+
+  readForgotten: async ({ space, aiIndexId, since, size }) => {
+    assertReadSpace(space);
+    const found = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size,
+      sort: [{ '@timestamp': 'desc' }],
+      collapse: { field: 'id' },
+      _source: ['id', 'deleted_at'],
+      query: {
+        bool: {
+          filter: [
+            { term: { space } },
+            { term: { ai_index_id: aiIndexId } },
+            { range: { '@timestamp': { gt: since } } },
+          ],
+        },
+      },
+    });
+    const candidateIds = found.hits.hits.flatMap(({ _source }) =>
+      _source && isTombstone(_source) ? [_source.id] : []
+    );
+    if (candidateIds.length === 0) {
+      return [];
+    }
+    const revisions = await latestRevisionsOf(esClient, space, candidateIds);
+    return revisions
+      .filter((revision) => isTombstone(revision) && revision.ai_index_id.includes(aiIndexId))
+      .map(({ id }) => id);
+  },
+
+  readLatest: async ({ space, ids }) => {
+    assertReadSpace(space);
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) {
+      return new Map();
+    }
+    const revisions = await latestRevisionsOf(esClient, space, uniqueIds);
+    return new Map(revisions.map((revision) => [revision.id, revision]));
   },
 });
