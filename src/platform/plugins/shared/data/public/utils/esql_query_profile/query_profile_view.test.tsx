@@ -655,7 +655,7 @@ describe('QueryProfileView faster query suggestion', () => {
   const licensingWith = (hasEnterprise: boolean) =>
     ({
       license$: of({ isActive: true, hasAtLeast: () => hasEnterprise }),
-    } as unknown as LicensingPluginStart);
+    }) as unknown as LicensingPluginStart;
 
   const setup = (
     suggestedResponse: { columns: object[]; values: unknown[][] },

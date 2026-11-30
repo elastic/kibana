@@ -75,7 +75,7 @@ describe('getConnectorsUrl', () => {
         (app: string, { deepLinkId, path }: { deepLinkId?: string; path?: string }) =>
           `/app/${app}/${deepLinkId}${path}`
       ),
-    } as unknown as Pick<ApplicationStart, 'capabilities' | 'getUrlForApp'>);
+    }) as unknown as Pick<ApplicationStart, 'capabilities' | 'getUrlForApp'>;
 
   it('links to the connectors page for a user who may open it', () => {
     expect(getConnectorsUrl(application(true))).toBe(

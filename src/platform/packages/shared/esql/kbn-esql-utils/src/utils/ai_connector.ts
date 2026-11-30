@@ -28,7 +28,10 @@ export const readRequestErrorMessage = (caught: unknown, fallback: string): stri
 
 /** A request to one of the AI routes that failed, and whether that is because no connector is set up. */
 export class AiRequestFailure extends Error {
-  constructor(message: string, public readonly isNoConnector: boolean) {
+  constructor(
+    message: string,
+    public readonly isNoConnector: boolean
+  ) {
     super(message);
   }
 }
