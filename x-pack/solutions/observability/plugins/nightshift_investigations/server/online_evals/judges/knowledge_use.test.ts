@@ -259,6 +259,30 @@ describe('knowledge use judges', () => {
     });
   });
 
+  it('does not count a page a command named when its output says the file is missing, even with exit code 0', async () => {
+    const result = await wikiPageInfluenceJudge.evaluate({
+      round: round('answer', [
+        {
+          tool_id: 'nightshift_sandbox_bash',
+          arguments: { command: 'grep -h credential /workspace/wiki/alerts/gone.md | head -40' },
+          result: [
+            {
+              type: 'other',
+              data: {
+                stdout: '',
+                stderr: 'grep: /workspace/wiki/alerts/gone.md: No such file or directory',
+              },
+            },
+          ],
+        },
+      ]),
+      inferenceClient: { chatComplete: jest.fn() } as unknown as BoundInferenceClient,
+      log,
+    });
+
+    expect(result.notApplicable).toBeDefined();
+  });
+
   describe.each([
     {
       judge: memoryInfluenceJudge,
