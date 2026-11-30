@@ -139,7 +139,7 @@ export const Main: FunctionComponent = () => {
             }
             return (
               <CreateDatasetWizardPage
-                key={initialDataSet.name}
+                key={`edit:${initialDataSet.name}`}
                 initialDataSet={initialDataSet}
                 dataSources={dataSources}
                 existingDataSetNames={dataSets.map((ds) => ds.name)}
@@ -161,8 +161,10 @@ export const Main: FunctionComponent = () => {
               return <Redirect to={DATASETS_PATH} />;
             }
             return (
+              // Distinct from the edit key so navigating between edit and clone of the same
+              // dataset remounts the wizard instead of keeping the edit form state.
               <CreateDatasetWizardPage
-                key={sourceDataSet.name}
+                key={`clone:${sourceDataSet.name}`}
                 cloneFromDataSet={sourceDataSet}
                 dataSources={dataSources}
                 existingDataSetNames={dataSets.map((ds) => ds.name)}
