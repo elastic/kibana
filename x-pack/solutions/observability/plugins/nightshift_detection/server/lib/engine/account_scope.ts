@@ -72,6 +72,9 @@ export class AccountScope {
     try {
       return await fn(scope);
     } finally {
+      // Once per run, also when the work throws. After a tick's run lock is released, so a slow
+      // write never holds the space; it never throws, so a lost entry never fails the work.
+      await scope.get(ActivityLog).flush();
       // A failing cleanup must not replace the work's result, or its own error, with another one.
       try {
         await scope.unbindAllAsync();
@@ -95,7 +98,7 @@ export class AccountScope {
     const scope = this.injection.fork();
 
     scope.bind(Request).toConstantValue(accountRequest);
-    // One log per run: its entries carry the run id, and the work flushes it once at its end.
+    // One log per run: its entries carry the run id, and `run` flushes it once the work ends.
     scope.bind(ActivityLog).toConstantValue(
       new DataStreamActivityLog({
         spaceId,

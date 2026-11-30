@@ -214,7 +214,7 @@ describe('AlertingRuleReconciler', () => {
       { rule_id: getRuleId(frequent), reason: 'Too many schedules' },
     ]);
     expect([...rulesClient.rules.keys()]).toEqual([getRuleId(rare)]);
-    expect(activity.pending).toContainEqual(
+    expect(activity.recorded).toContainEqual(
       expect.objectContaining({ step: 'rules', action: 'skipped', rule_id: getRuleId(frequent) })
     );
   });
@@ -291,7 +291,7 @@ describe('AlertingRuleReconciler', () => {
     });
     await reconcile([kept]);
 
-    expect(activity.pending.map(({ action, rule_id: ruleId }) => [action, ruleId])).toEqual([
+    expect(activity.recorded.map(({ action, rule_id: ruleId }) => [action, ruleId])).toEqual([
       ['created', getRuleId(kept)],
       ['created', getRuleId(removed)],
       ['strategy_error', undefined],
@@ -300,7 +300,7 @@ describe('AlertingRuleReconciler', () => {
       ['failed', getRuleId(invalid)],
       ['enabled', getRuleId(kept)],
     ]);
-    expect(activity.pending[0]).toEqual({
+    expect(activity.recorded[0]).toEqual({
       step: 'rules',
       action: 'created',
       rule_id: getRuleId(kept),
@@ -309,7 +309,7 @@ describe('AlertingRuleReconciler', () => {
         /^Created rule 'Known failures: Timeouts \([0-9a-f]{8}\)' for source kept\.$/
       ),
     });
-    expect(activity.pending[5].message).toMatch(
+    expect(activity.recorded[5].message).toMatch(
       /^Could not create rule .* for source invalid: Invalid rule data\.$/
     );
   });
