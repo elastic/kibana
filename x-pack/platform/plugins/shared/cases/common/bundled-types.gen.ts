@@ -1274,7 +1274,7 @@ export const ObservableTypesRequest = lazySchema(() =>
 export type ObservableTypesRequest = z.infer<typeof ObservableTypesRequest>;
 
 /**
-  * The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A type without an entry uses its default settings. A PATCH request replaces the whole array and does not merge entries by key. To keep the settings of a type, send its entry again. When a request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed.
+  * The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A type without an entry uses its default settings. A POST request replaces the stored configuration, so the settings that the request omits are removed. A PATCH request replaces the whole array and does not merge entries by key. To keep the settings of a type, send its entry again. When a PATCH request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed. The API stores the settings for every owner. Only an owner that can extract observables, such as Security, uses them.
 
   */
 export const ObservableTypeSettingsRequest = lazySchema(() =>

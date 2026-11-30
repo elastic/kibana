@@ -201,7 +201,7 @@ export default ({ getService }: FtrProviderContext): void => {
         expect(configuration.observableTypeSettings).to.eql([]);
       });
 
-      const rejectedRequests: Array<[string, Record<string, unknown>[]]> = [
+      const rejectedRequests: Array<[string, Record<string, unknown>[], string?]> = [
         ['a key that is not a built-in or a custom type', [{ key: 'unknown-type' }]],
         [
           'two entries for one type',
@@ -212,6 +212,11 @@ export default ({ getService }: FtrProviderContext): void => {
           [{ key: OBSERVABLE_TYPE_AGENT_ID.key, valuePattern: '^a$' }],
         ],
         ['a value pattern that does not compile', [{ ...customSettings, valuePattern: '(' }]],
+        [
+          'a value pattern that can backtrack catastrophically',
+          [{ ...customSettings, valuePattern: '^(a+)+$' }],
+          'can backtrack catastrophically',
+        ],
         [
           'duplicated fields in one entry',
           [
@@ -263,18 +268,23 @@ export default ({ getService }: FtrProviderContext): void => {
           Array.from({ length: MAX_OBSERVABLE_TYPE_SETTINGS + 1 }, (_, i) => ({
             key: `type-${i}`,
           })),
+          'The length of the field observableTypeSettings is too long',
         ],
       ];
 
-      for (const [name, settings] of rejectedRequests) {
+      for (const [name, settings, expectedMessage] of rejectedRequests) {
         it(`should not create a configuration with ${name}`, async () => {
-          await createConfiguration(
+          const response = (await createConfiguration(
             supertest,
             getConfigurationRequest({
               overrides: { observableTypes: [customType], observableTypeSettings: settings },
             }),
             400
-          );
+          )) as unknown as { message: string };
+
+          if (expectedMessage !== undefined) {
+            expect(response.message.includes(expectedMessage)).to.be(true);
+          }
         });
       }
     });
