@@ -232,20 +232,20 @@ describe('mapClassicAlertToEpisode', () => {
         ...baseSource,
         host: { name: 'web-01', ip: ['10.0.0.1'] },
         'service.name': 'checkout',
-        'kibana.alert.top_influencers': [
-          { influencer_field_value: 'web-01' },
-          { influencer_field_value: 'web-02' },
-        ],
-        dns: { answers: [{ name: 'api.internal' }, { type: 'A' }] },
+        'custom.entries': [{ host: 'web-01' }, { host: 'web-02' }],
+        cluster: {
+          nodes: [{ name: 'node-1', tags: ['primary', 'east'] }, { tags: ['west'] }],
+        },
       },
       TEST_INDEX,
       [
         'host.name',
         'host.ip.keyword',
         'service.name',
-        'kibana.alert.top_influencers.influencer_field_value',
-        'dns.answers.name',
-        'dns.answers.missing',
+        'custom.entries.host',
+        'cluster.nodes.name',
+        'cluster.nodes.tags',
+        'cluster.nodes.missing',
         'missing.field',
       ]
     );
@@ -254,8 +254,9 @@ describe('mapClassicAlertToEpisode', () => {
       'host.name': 'web-01',
       'host.ip.keyword': ['10.0.0.1'],
       'service.name': 'checkout',
-      'kibana.alert.top_influencers.influencer_field_value': ['web-01', 'web-02'],
-      'dns.answers.name': ['api.internal'],
+      'custom.entries.host': ['web-01', 'web-02'],
+      'cluster.nodes.name': ['node-1'],
+      'cluster.nodes.tags': ['primary', 'east', 'west'],
     });
   });
 
