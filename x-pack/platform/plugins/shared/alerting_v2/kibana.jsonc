@@ -41,7 +41,8 @@
       "agentBuilderSml",
       "dashboard",
       "cps",
-      "cloud"
+      "cloud",
+      "changeHistoryInsights"
     ],
     "requiredBundles": ["kibanaReact", "agentBuilder", "esql"],
     "extraPublicDirs": []

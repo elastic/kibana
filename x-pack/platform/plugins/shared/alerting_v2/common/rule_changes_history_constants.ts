@@ -10,3 +10,5 @@ export const RULE_CHANGES_HISTORY_MODULE = 'alerting-v2';
 
 /** `event.dataset` used to scope alerting v2 rule changes history entries. */
 export const RULE_CHANGES_HISTORY_DATASET = 'rules';
+
+export const ALERTING_V2_INSIGHTS_PROVIDER_ID = 'alerting-v2-rule';

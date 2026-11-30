@@ -8,6 +8,10 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
+import type {
+  ChangeHistoryInsightsFetchProps,
+  ChangeHistoryInsightsPublicStart,
+} from '@kbn/change-history-insights-plugin/public';
 import { RuleOverviewSection } from './rule_overview_section';
 import { RuleProvider } from '../rule_context';
 import type { RuleApiResponse } from '../../../services/rules_api';
@@ -28,11 +32,21 @@ jest.mock('./artifacts', () => ({
 }));
 
 const mockCanRead = jest.fn();
+const mockChangeHistoryInsights: {
+  current?: ChangeHistoryInsightsPublicStart;
+} = {};
 
 jest.mock('@kbn/core-di-browser', () => ({
   CoreStart: (key: string) => key,
-  useService: () => ({ canRead: mockCanRead }),
+  useService: (token: unknown) =>
+    token === Symbol.for('plugin.start.changeHistoryInsights')
+      ? mockChangeHistoryInsights.current
+      : { canRead: mockCanRead },
 }));
+
+const ChangeHistoryInsightsMock = ({ providerId, objectId }: ChangeHistoryInsightsFetchProps) => (
+  <div data-test-subj="changeHistoryInsightsMock">{`${providerId}:${objectId}`}</div>
+);
 
 const baseRule: RuleApiResponse = {
   id: 'rule-1',
@@ -62,6 +76,7 @@ describe('RuleOverviewSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCanRead.mockReturnValue(true);
+    mockChangeHistoryInsights.current = undefined;
   });
 
   describe('activity section routing', () => {
@@ -95,6 +110,37 @@ describe('RuleOverviewSection', () => {
       renderSection({ ...baseRule, kind: 'signal' });
       expect(screen.getByTestId('signalArtifactsSectionMock')).toBeInTheDocument();
       expect(screen.queryByTestId('artifactsSectionMock')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('change history insights', () => {
+    const enableInsights = () => {
+      mockChangeHistoryInsights.current = {
+        ChangeHistoryInsights:
+          ChangeHistoryInsightsMock as ChangeHistoryInsightsPublicStart['ChangeHistoryInsights'],
+        getInsights: jest.fn(),
+      };
+    };
+
+    it('renders insights for the rule when the plugin is available and the user can read alerts', () => {
+      enableInsights();
+      renderSection(baseRule);
+      expect(screen.getByTestId('changeHistoryInsightsMock')).toHaveTextContent(
+        'alerting-v2-rule:rule-1'
+      );
+    });
+
+    it('omits insights when the plugin is unavailable', () => {
+      renderSection(baseRule);
+      expect(screen.queryByTestId('changeHistoryInsightsMock')).not.toBeInTheDocument();
+      expect(screen.getByTestId('artifactsSectionMock')).toBeInTheDocument();
+    });
+
+    it('omits insights when the user cannot read alerts', () => {
+      enableInsights();
+      mockCanRead.mockReturnValue(false);
+      renderSection(baseRule);
+      expect(screen.queryByTestId('changeHistoryInsightsMock')).not.toBeInTheDocument();
     });
   });
 });

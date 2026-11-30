@@ -12,6 +12,7 @@ import { configSchema } from './config';
 import { bindAgentBuilder } from './setup/bind_agent_builder';
 import { bindArtifactTypes } from './setup/bind_artifact_types';
 import { bindBuilderTypes } from './setup/bind_builder_types';
+import { bindChangeHistoryInsights } from './setup/bind_change_history_insights';
 import { bindContract } from './setup/bind_contract';
 import { bindOnSetup } from './setup/bind_on_setup';
 import { bindOnStart } from './setup/bind_on_start';
@@ -34,6 +35,7 @@ const pluginModule = new KibanaContainerModule((options) => {
   bindArtifactTypes(options);
   bindBuilderTypes(options);
   bindAgentBuilder(options);
+  bindChangeHistoryInsights(options);
   bindOnStart(options);
   bindContract(options);
   bindRoutes(options);
