@@ -23,7 +23,7 @@ You can create a Gmail connector in **{{stack-manage-app}} > {{connectors-ui}}**
 
 Gmail connectors support the following authentication types:
 
-Quick Connect OAuth 2.0 (recommended, read-only) {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6`
+Quick Connect OAuth 2.0 (recommended, read-only) {applies_to}`serverless: preview` {applies_to}`stack: experimental =9.5, preview 9.6+`
 :   Elastic's managed OAuth flow for Gmail. The picker shows a **Recommended** badge on this option. Grants `gmail.readonly` access only. **Write actions are not available** with this authentication type. No app setup is required. Select this option and authorize access through Elastic. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md). On self-managed 9.5, it's experimental and also needs `xpack.actions.auth.ears.enableExperimental`. Refer to [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
 
 ::::{applies-switch}
@@ -250,7 +250,7 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 ### Quick Connect OAuth 2.0
 
 ```{applies_to}
-stack: preview 9.6
+stack: experimental =9.5, preview 9.6+
 serverless: preview
 ```
 
