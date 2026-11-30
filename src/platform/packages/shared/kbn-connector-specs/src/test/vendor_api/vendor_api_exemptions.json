@@ -71,12 +71,6 @@
     "apiType": "database",
     "reason": "Talks to Redis through the ioredis driver's RESP protocol, not an HTTP API"
   },
-  ".salesforce": {
-    "category": "temporary",
-    "blockedBy": 303330,
-    "apiType": "no_public_spec",
-    "reason": "No static, vendor-published OpenAPI for the core REST API (/services/data/v66.0/query, /search, /sobjects/{type}/{id}, /sobjects/{type}/describe, /sobjects/ContentVersion/{id}/VersionData). Salesforce's only OpenAPI for sObjects is a beta that each org generates on demand (POST /services/data/vXX.X/async/specifications/oas3), so it depends on the org and needs auth. The API host is also per-org (instanceUrl). APIs.guru has only salesforce.local:einstein, which is not relevant."
-  },
   ".servicenow_search": {
     "category": "temporary",
     "blockedBy": 303330,

@@ -1,0 +1,75 @@
+{
+  "operations": {
+    "describe": [
+      {
+        "method": "get",
+        "path": "/sobjects/{sObject}/describe",
+        "source": "rest"
+      }
+    ],
+    "download_file": [
+      {
+        "method": "get",
+        "path": "/sobjects/{sObject}/{id}/{blobField}",
+        "source": "rest"
+      }
+    ],
+    "get_record": [
+      {
+        "method": "get",
+        "path": "/sobjects/{sObject}/{id}",
+        "source": "rest"
+      }
+    ],
+    "list_records": [
+      {
+        "method": "get",
+        "path": "/query",
+        "source": "rest"
+      },
+      {
+        "method": "get",
+        "path": "/query/{queryLocator}",
+        "source": "rest"
+      }
+    ],
+    "query": [
+      {
+        "method": "get",
+        "path": "/query",
+        "source": "rest"
+      },
+      {
+        "method": "get",
+        "path": "/query/{queryLocator}",
+        "source": "rest"
+      }
+    ],
+    "search": [
+      {
+        "method": "get",
+        "path": "/query/{queryLocator}",
+        "source": "rest"
+      }
+    ]
+  },
+  "sources": {
+    "rest": {
+      "apiVersion": "68.0",
+      "captured": true,
+      "fetchedAt": "2026-11-30T22:58:26.926Z",
+      "format": "openapi",
+      "note": "sObjects REST API OpenAPI (Beta), generated in a Developer Edition org at v68.0 by POST /services/data/v68.0/async/specifications/oas3 with resources [\"*\"] and sobjects Account, Case, Contact, ContentDocumentLink, ContentVersion, Lead, Opportunity and Task, then GET of its results; the org's My Domain host was replaced with MyDomainName.my.salesforce.com",
+      "url": "https://MyDomainName.my.salesforce.com/services/data/v68.0/async/specifications/oas3"
+    }
+  },
+  "unmatched": {
+    "search": [
+      {
+        "method": "get",
+        "path": "/services/data/{version}/search",
+        "reason": "The sObjects OpenAPI (Beta) covers /sobjects and /query but not /search, and Salesforce publishes no other spec for it; SOSL search is only described at https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_search.htm."
+      }
+    ]
+  }
+}
