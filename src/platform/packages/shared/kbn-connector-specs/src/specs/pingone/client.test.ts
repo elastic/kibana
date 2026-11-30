@@ -349,6 +349,12 @@ describe('describeError', () => {
 });
 
 describe('checkNextLink', () => {
+  // Each refusal is checked for its own message, so a case cannot pass because another rule refused the link first.
+  const REFUSAL = {
+    MUST_POINT: 'nextLink must point to',
+    NOT_VALID: 'nextLink is not a valid absolute URL',
+    NO_CREDS: 'nextLink must not contain a user name or password',
+  };
   const path = `/environments/${ENV_ID}/users/${USER_ID}/memberOfGroups`;
   const good = `${USER_API}/memberOfGroups?expand=group&cursor=abc`;
 
@@ -379,32 +385,49 @@ describe('checkNextLink', () => {
     [
       'another host',
       `https://evil.example/v1/environments/${ENV_ID}/users/${USER_ID}/memberOfGroups`,
+      REFUSAL.MUST_POINT,
     ],
     [
       'a protocol-relative link',
       `//evil.example/v1/environments/${ENV_ID}/users/${USER_ID}/memberOfGroups`,
+      REFUSAL.NOT_VALID,
     ],
     [
       'another region',
       `https://api.pingone.com/v1/environments/${ENV_ID}/users/${USER_ID}/memberOfGroups`,
+      REFUSAL.MUST_POINT,
     ],
     [
       'plain http',
       `http://api.pingone.eu/v1/environments/${ENV_ID}/users/${USER_ID}/memberOfGroups`,
+      REFUSAL.MUST_POINT,
     ],
-    ['another user', `${API}/users/9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b/memberOfGroups`],
-    ['another collection', `${USER_API}/devices`],
-    ['a dot segment', `${USER_API}/memberOfGroups/../devices`],
+    [
+      'another user',
+      `${API}/users/9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b/memberOfGroups`,
+      REFUSAL.MUST_POINT,
+    ],
+    ['another collection', `${USER_API}/devices`, REFUSAL.MUST_POINT],
+    ['a dot segment', `${USER_API}/memberOfGroups/../devices`, REFUSAL.MUST_POINT],
     [
       'credentials',
       `https://u:p@api.pingone.eu/v1/environments/${ENV_ID}/users/${USER_ID}/memberOfGroups`,
+      REFUSAL.NO_CREDS,
     ],
-    ['a relative link', '?cursor=abc'],
-    ['a trailing slash', `${USER_API}/memberOfGroups/?cursor=abc`],
-    ['an encoded separator', `${USER_API}/memberOfGroups%2F..%2Fdevices?cursor=abc`],
-    ['an encoded dot segment', `${USER_API}/memberOfGroups/%2e%2e/devices?cursor=abc`],
-  ])('refuses %s', (_name, link) => {
-    expect(() => checkNextLink(ctx, link, path)).toThrow(/nextLink/);
+    ['a relative link', '?cursor=abc', REFUSAL.NOT_VALID],
+    ['a trailing slash', `${USER_API}/memberOfGroups/?cursor=abc`, REFUSAL.MUST_POINT],
+    [
+      'an encoded separator',
+      `${USER_API}/memberOfGroups%2F..%2Fdevices?cursor=abc`,
+      REFUSAL.MUST_POINT,
+    ],
+    [
+      'an encoded dot segment',
+      `${USER_API}/memberOfGroups/%2e%2e/devices?cursor=abc`,
+      REFUSAL.MUST_POINT,
+    ],
+  ])('refuses %s with its own reason', (_name, link, reason) => {
+    expect(() => checkNextLink(ctx, link, path)).toThrow(reason);
   });
 
   it.each([
@@ -437,15 +460,24 @@ describe('checkNextLink', () => {
   });
 
   it('shortens a very long unknown key in the error', () => {
+    // Longer than the 50 characters the error keeps, but a link far under the nextLink length limit,
+    // so the unknown-key rule (and not the length rule) is the one that refuses it.
+    const key = 'k'.repeat(300);
+    const link = `${good}&${key}=x`;
+    expect(link.length).toBeLessThan(NEXT_LINK_MAX / 2);
     const error = (() => {
       try {
-        return checkNextLink(ctx, `${good}&${'k'.repeat(5000)}=x`, path);
+        return checkNextLink(ctx, link, path);
       } catch (e) {
         return e as Error;
       }
     })();
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message.length).toBeLessThan(200);
+    const { message } = error as Error;
+    expect(message).toContain('nextLink may carry only the cursor, limit and expand parameters');
+    expect(message).toContain(`${'k'.repeat(50)}...`);
+    expect(message).not.toContain('k'.repeat(51));
+    expect(message.length).toBeLessThan(250);
   });
 });
 

@@ -145,11 +145,19 @@ describe('getUserGroups', () => {
   });
 
   it.each([
-    ['another host', `https://evil.example/v1/environments/x/users/${USER_ID}/memberOfGroups`],
-    ['a protocol-relative link', `//evil.example${new URL(GROUPS_URL).pathname}`],
-    ['another user', `${API}/users/${OTHER_USER_ID}/memberOfGroups`],
-  ])('refuses a nextLink to %s and sends no request', async (_name, nextLink) => {
-    await expect(run('getUserGroups', { userId: USER_ID, nextLink })).rejects.toThrow(/nextLink/);
+    [
+      'another host',
+      `https://evil.example/v1/environments/x/users/${USER_ID}/memberOfGroups`,
+      'nextLink must point to',
+    ],
+    [
+      'a protocol-relative link',
+      `//evil.example${new URL(GROUPS_URL).pathname}`,
+      'nextLink is not a valid absolute URL',
+    ],
+    ['another user', `${API}/users/${OTHER_USER_ID}/memberOfGroups`, 'nextLink must point to'],
+  ])('refuses a nextLink to %s and sends no request', async (_name, nextLink, reason) => {
+    await expect(run('getUserGroups', { userId: USER_ID, nextLink })).rejects.toThrow(reason);
     expect(request).not.toHaveBeenCalled();
   });
 
