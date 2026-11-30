@@ -42,9 +42,9 @@ export const getRuleIdFromAttachment = (
 export const getSavedRuleId = (attachment: RuleAttachment): string | undefined =>
   parseRuleFromAttachment(attachment)?.id ?? getRuleIdFromAttachment(attachment);
 
-// Must match the attachment id `attach_draft` uses in rule_creation.yaml: the prefix followed
-// by the execution id of the review that drafted the rule, so each review's draft is its own
-// card. Conversations saved before that change hold the bare prefix.
+// Must match the attachment id `attach_draft` uses in detection/coverage_rule_creation.yaml:
+// the prefix followed by the execution id of the review that drafted the rule, so each
+// review's draft is its own card. Conversations saved before that change hold the bare prefix.
 export const RULE_DRAFT_ATTACHMENT_ID_PREFIX = 'rule-draft';
 
 export const isRuleDraftAttachment = (attachment: Pick<RuleAttachment, 'id'>): boolean =>

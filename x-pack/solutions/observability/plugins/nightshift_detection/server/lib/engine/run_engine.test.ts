@@ -11,9 +11,11 @@ import type { AvailabilityUnavailableReason } from '../../../common/tick';
 import { DetectionStateClient } from '../state/detection_state_client';
 import { StrategyCatalog } from '../strategies/strategy_catalog';
 import type { DetectionStrategy } from '../strategies/detection_strategy';
+import { InMemoryActivityLog } from '../../test_utils/in_memory_activity_log';
 import { InMemorySignalStore } from '../../test_utils/in_memory_signal_store';
 import { InMemorySavedObjectsRepository } from '../../test_utils/in_memory_saved_objects_repository';
 import { createTestStrategy, TEST_STRATEGY_ID } from '../../test_utils/test_strategy';
+import type { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { EngineRunner, RUN_BUDGET_MS } from './run_engine';
 import type { SpaceRunLock } from './space_run_lock';
 
@@ -51,12 +53,14 @@ function createRunner({
   state = createStateClient(),
   signals = new InMemorySignalStore(),
   lock = createSpaceRunLock().lock,
+  activity = new InMemoryActivityLog(),
 }: {
   strategies?: DetectionStrategy[];
   unavailableReason?: AvailabilityUnavailableReason;
   state?: DetectionStateClient;
   signals?: InMemorySignalStore;
   lock?: Pick<SpaceRunLock, 'run'>;
+  activity?: InMemoryActivityLog;
 } = {}) {
   const runner = new EngineRunner(
     { spaceId: SPACE_ID, runId: 'run-1', scheduledMinute: NOW },
@@ -67,10 +71,14 @@ function createRunner({
     signals,
     { list: async () => [] },
     elasticsearchServiceMock.createElasticsearchClient(),
-    loggingSystemMock.createLogger()
+    { listQueries: async () => [], listFeatures: async () => [] },
+    { listManaged: async () => [], readRows: async () => [] } as unknown as ManagedRuleReader,
+    activity,
+    loggingSystemMock.createLogger(),
+    undefined
   );
 
-  return { runner, state, signals };
+  return { runner, state, signals, activity };
 }
 
 function createFailingStrategy(): DetectionStrategy {
@@ -92,9 +100,14 @@ describe('EngineRunner', () => {
   });
 
   it('writes the signals of a due strategy and moves its generator state', async () => {
-    const { runner, state, signals } = createRunner();
+    const { runner, state, signals, activity } = createRunner();
 
     const result = await runner.run({ now: NOW });
+
+    expect(activity.recorded).toEqual([
+      expect.objectContaining({ step: 'generate', action: 'covered', count: 2 }),
+      expect.objectContaining({ step: 'write', action: 'stored', count: 2 }),
+    ]);
 
     expect(result).toMatchObject({
       status: 'completed',
@@ -131,11 +144,13 @@ describe('EngineRunner', () => {
   });
 
   it('keeps the generator state when the store rejects a signal', async () => {
-    const { runner, state } = createRunner({
+    const { runner, state, activity } = createRunner({
       signals: new InMemorySignalStore(['test-series-breached']),
     });
 
     const result = await runner.run({ now: NOW });
+
+    expect(activity.recorded.at(-1)).toMatchObject({ step: 'write', action: 'failed', count: 1 });
 
     expect(result).toMatchObject({
       strategies: [{ id: TEST_STRATEGY_ID, signals: 1, error: expect.any(String) }],
@@ -143,6 +158,55 @@ describe('EngineRunner', () => {
     expect(
       await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
     ).toEqual(new Map());
+  });
+
+  it('records the minutes a skipped backlog jumps over and the readings that do not fit a signal', async () => {
+    const state = createStateClient();
+    await state.advanceGeneratorState({
+      spaceId: SPACE_ID,
+      strategyId: TEST_STRATEGY_ID,
+      processedUntil: NOW - 30 * MINUTE_MS,
+    });
+    const { descriptor, generator } = createTestStrategy();
+    const withMalformedReading: DetectionStrategy = {
+      descriptor,
+      generator: {
+        generate: async (context) => {
+          const { readings, ...rest } = await generator.generate(context);
+          return {
+            ...rest,
+            readings: [readings[0], { ...readings[1], status: 'unknown' } as never],
+          };
+        },
+      },
+    };
+    const { runner, activity } = createRunner({ strategies: [withMalformedReading], state });
+
+    await runner.run({ now: NOW, skipBacklog: true });
+
+    expect(activity.recorded).toEqual([
+      expect.objectContaining({ step: 'generate', action: 'backlog_skipped', count: 29 }),
+      expect.objectContaining({ step: 'generate', action: 'covered', count: 2 }),
+      expect.objectContaining({ step: 'write', action: 'dropped', count: 1 }),
+      expect.objectContaining({ step: 'write', action: 'stored', count: 1 }),
+    ]);
+  });
+
+  it('records the stored signals, then a checkpoint failure, when the state cannot advance', async () => {
+    const state = createStateClient();
+    jest.spyOn(state, 'advanceGeneratorState').mockRejectedValue(new Error('version conflict'));
+    const { runner, activity } = createRunner({ state });
+
+    await runner.run({ now: NOW });
+
+    expect(activity.recorded.slice(-2)).toMatchObject([
+      { step: 'write', action: 'stored', count: 2 },
+      {
+        step: 'write',
+        action: 'failed',
+        message: expect.stringContaining('could not save where the window ended: version conflict'),
+      },
+    ]);
   });
 
   it('keeps the generator state when the run ends while its signals are being stored', async () => {
@@ -155,12 +219,17 @@ describe('EngineRunner', () => {
       controller.abort('the run ended');
       return outcome;
     });
-    const { runner, state } = createRunner({ signals });
+    const { runner, state, activity } = createRunner({ signals });
 
     const result = await runner.run({ now: NOW, abortSignal: controller.signal });
 
     expect(result).toMatchObject({
       strategies: [{ id: TEST_STRATEGY_ID, error: expect.stringContaining('run ended') }],
+    });
+    // The signals went in, so the log must not call it a failed write.
+    expect(activity.recorded.at(-1)).toMatchObject({
+      action: 'failed',
+      message: expect.stringContaining('Stored 2 signal(s)'),
     });
     expect(
       await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
@@ -194,7 +263,7 @@ describe('EngineRunner', () => {
       },
     };
     const { lock, held } = createSpaceRunLock();
-    const { runner } = createRunner({ strategies: [waitsForAbort], lock });
+    const { runner, activity } = createRunner({ strategies: [waitsForAbort], lock });
     const controller = new AbortController();
 
     const running = runner.run({ now: NOW, abortSignal: controller.signal });
@@ -207,6 +276,9 @@ describe('EngineRunner', () => {
       strategies: [{ id: 'waits_for_abort', error: 'aborted' }],
     });
     expect(held.has(SPACE_ID)).toBe(false);
+    expect(activity.recorded).toEqual([
+      expect.objectContaining({ step: 'generate', action: 'aborted', strategy: 'waits_for_abort' }),
+    ]);
   });
 
   it('stores nothing from a run aborted before it starts, even from a generator that returns at once', async () => {
