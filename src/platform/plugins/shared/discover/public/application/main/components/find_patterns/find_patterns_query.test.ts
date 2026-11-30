@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { getCategorizeField } from '@kbn/esql-utils';
 import { getMatchingMessagesQuery, findPatterns } from './find_patterns_query';
 
 describe('findPatterns', () => {
@@ -18,12 +19,30 @@ describe('findPatterns', () => {
     );
   });
 
+  it('drills into the generated grouping for a dotted field with a quoted segment', () => {
+    const source = 'FROM logs | LIMIT 10';
+    const grouped = findPatterns(source, 'log.my-field');
+    const [field] = getCategorizeField(grouped);
+    expect(getMatchingMessagesQuery(grouped, field, '.*?error.*?')).toBe(
+      source + '\n  | WHERE log.`my-field` RLIKE ".*error.*"'
+    );
+  });
+
   it('preserves literal regex characters and escapes Lucene and ES|QL special characters', () => {
     const source = 'FROM logs';
     const grouped = findPatterns(source, 'message');
     const pattern = String.raw`.*?service\.name.+?@"host".*?`;
     expect(getMatchingMessagesQuery(grouped, 'message', pattern)).toBe(
       source + '\n' + String.raw`  | WHERE message RLIKE ".*service\\.name.+\\@\\\"host\\\".*"`
+    );
+  });
+
+  it('preserves literal brackets, backslashes, and wildcard punctuation within a token', () => {
+    const source = 'FROM logs';
+    const grouped = findPatterns(source, 'message');
+    const pattern = String.raw`.*?\[log\\path\.\*\?\].+?failed.*?`;
+    expect(getMatchingMessagesQuery(grouped, 'message', pattern)).toBe(
+      source + '\n' + String.raw`  | WHERE message RLIKE ".*\\[log\\\\path\\.\\*\\?\\].+failed.*"`
     );
   });
 
