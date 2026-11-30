@@ -4201,16 +4201,6 @@ describe('EditOutputFlyout', () => {
         fireEvent.click(getTlsToggle(utils));
         expect(isTlsSectionOpen(utils)).toBe('true');
 
-        const cipherSuitesInput = within(
-          utils.getByTestId('settingsOutputsFlyout.otlpTlsCipherSuitesInput')
-        ).getByTestId('comboBoxSearchInput');
-        fireEvent.change(cipherSuitesInput, {
-          target: { value: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384' },
-        });
-        fireEvent.click(
-          await utils.findByRole('option', { name: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384' })
-        );
-
         change(utils, 'otlpTlsCaPemInput', `${CA_PEM}\n`);
         change(utils, 'otlpTlsCertPemInput', CERT_PEM);
         change(utils, 'otlpTlsKeyPemInput', KEY_PEM);
@@ -4230,12 +4220,35 @@ describe('EditOutputFlyout', () => {
           key_file: null,
           min_version: null,
           max_version: '1.3',
-          cipher_suites: ['TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384'],
+          cipher_suites: null,
           curve_preferences: null,
           reload_interval: null,
         });
         expect(payload.otlp_exporter.tls).not.toHaveProperty('key_pem');
         expect(payload.secrets).toEqual({ otlp_exporter: { tls: { key_pem: KEY_PEM } } });
+      });
+
+      it('should create an output with a cipher suite picked from the list', async () => {
+        const { utils } = renderFlyout();
+        fillNewOtlpOutput(utils);
+        fireEvent.click(getTlsToggle(utils));
+
+        const cipherSuitesInput = within(
+          utils.getByTestId('settingsOutputsFlyout.otlpTlsCipherSuitesInput')
+        ).getByTestId('comboBoxSearchInput');
+        fireEvent.change(cipherSuitesInput, {
+          target: { value: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384' },
+        });
+        fireEvent.click(
+          await utils.findByRole('option', { name: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384' })
+        );
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await createdPayload();
+        expect(payload.otlp_exporter.tls).toEqual(
+          expect.objectContaining({ cipher_suites: ['TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384'] })
+        );
+        expect(payload.secrets).toBeUndefined();
       });
 
       it('should send the authentication credential and the client key together', async () => {
