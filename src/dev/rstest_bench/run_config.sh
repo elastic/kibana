@@ -35,9 +35,14 @@ if [ ! -d "$WORK/deps/node_modules/@swc/plugin-emotion" ]; then
   npm install --prefix "$WORK/deps" --no-save --no-package-lock --no-audit --no-fund @swc/plugin-emotion@20.0.3
 fi
 
+# Every `scripts/jest` call runs without CI and BUILDKITE, as locally: CI=true adds Kibana's JUnit
+# and failed-test reporting, and in Buildkite a call that exits cleanly marks its config/shard done
+# for the job, which makes the next call with that config skip it.
+JEST_ENV=(env -u CI -u BUILDKITE)
+
 # Jest's resolved config and its file list for this run; `scripts/jest` logs a line before both.
-env -u CI node scripts/jest --config "$CONFIG" --showConfig | sed -n '/^{/,$p' > "$WORK/jest_meta/$NAME.config.json"
-env -u CI node scripts/jest --config "$CONFIG" --listTests "${SHARD_ARGS[@]}" | grep '^/' > "$WORK/jest_meta/$RUN.files.txt"
+"${JEST_ENV[@]}" node scripts/jest --config "$CONFIG" --showConfig | sed -n '/^{/,$p' > "$WORK/jest_meta/$NAME.config.json"
+"${JEST_ENV[@]}" node scripts/jest --config "$CONFIG" --listTests "${SHARD_ARGS[@]}" | grep '^/' > "$WORK/jest_meta/$RUN.files.txt"
 
 # measure <mode> <command...>: runs the command with its output in $OUT/<mode>_<run>.{out,err}.
 measure() {
@@ -72,8 +77,7 @@ for mode in $MODES; do
       if [ "$mode" = jest-cold ]; then
         rm -rf data/jest-cache
       fi
-      # Without CI, as locally: CI=true would add Kibana's JUnit and failed-test reporting.
-      measure "$mode" env -u CI JEST_PERF_OUT="$OUT/${mode}_$RUN.perf.jsonl" node scripts/jest \
+      measure "$mode" "${JEST_ENV[@]}" JEST_PERF_OUT="$OUT/${mode}_$RUN.perf.jsonl" node scripts/jest \
         --config "$CONFIG" "${JEST_WORKERS[@]}" "${SHARD_ARGS[@]}" --coverage=false --passWithNoTests \
         --json --outputFile="$OUT/${mode}_$RUN.json" \
         --reporters=default --reporters="$PWD/$BENCH/jest_perf_reporter.js"
