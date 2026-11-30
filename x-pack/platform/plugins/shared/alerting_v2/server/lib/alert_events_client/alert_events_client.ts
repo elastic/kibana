@@ -166,8 +166,8 @@ export class AlertEventsClient {
       },
       space_id: this.spaceId,
       ...(event.severity != null ? { severity: event.severity } : {}),
-      ...(event.routing_tags != null && event.routing_tags.length > 0
-        ? { routing_tags: event.routing_tags }
+      ...(event.routing != null && event.routing.tags.length > 0
+        ? { routing: { tags: event.routing.tags } }
         : {}),
     };
 
@@ -199,7 +199,7 @@ export class AlertEventsClient {
         status: episodeStatus,
         previousStatus,
         // An inactive alert reports no severity, even when the writer sent one.
-        severity: episodeStatus === alertEpisodeStatus.inactive ? null : event.severity ?? null,
+        severity: episodeStatus === alertEpisodeStatus.inactive ? null : (event.severity ?? null),
       });
     }
 

@@ -82,28 +82,31 @@ describe('create alert event body schemas', () => {
     ).toBe(false);
   });
 
-  it('accepts optional routing tags and rejects an empty, oversized, or too-long list', () => {
+  it('accepts optional routing.tags and rejects an empty, oversized, or too-long list', () => {
     expect(
       createAlertEventDataSchema.safeParse({
         ...baseWithSource,
-        routing_tags: ['sre', 'payments'],
-      }).data?.routing_tags
+        routing: { tags: ['sre', 'payments'] },
+      }).data?.routing?.tags
     ).toEqual(['sre', 'payments']);
 
     expect(
-      createAlertEventDataSchema.safeParse({ ...baseWithSource, routing_tags: [] }).success
+      createAlertEventDataSchema.safeParse({ ...baseWithSource, routing: { tags: [] } }).success
     ).toBe(false);
     expect(
       createAlertEventDataSchema.safeParse({
         ...baseWithSource,
-        routing_tags: Array.from({ length: 21 }, (_, i) => `route-${i}`),
+        routing: { tags: Array.from({ length: 21 }, (_, i) => `route-${i}`) },
       }).success
     ).toBe(false);
     expect(
       createAlertEventDataSchema.safeParse({
         ...baseWithSource,
-        routing_tags: ['a'.repeat(129)],
+        routing: { tags: ['a'.repeat(129)] },
       }).success
+    ).toBe(false);
+    expect(
+      createAlertEventDataSchema.safeParse({ ...baseWithSource, routing_tags: ['sre'] }).success
     ).toBe(false);
   });
 

@@ -115,12 +115,13 @@ export const createAlertEventDataSchema = lazySchema(() =>
   createAlertEventBodyBaseObjectSchema
     .extend({
       source: externalEventSourceSchema,
-      routing_tags: tagsSchema
-        .min(1)
+      routing: z
+        .object({
+          tags: tagsSchema.min(1).describe('Routing tags stored on this alert event.'),
+        })
+        .strict()
         .optional()
-        .describe(
-          'Routing tags stored on this alert event. An action policy applies when its matcher.tags contains at least one of these tags. Omit to leave the field unset.'
-        ),
+        .describe('Action-policy routing tags. Omit to leave routing unset.'),
     })
     .strict()
     .superRefine(refineIdentityFields)

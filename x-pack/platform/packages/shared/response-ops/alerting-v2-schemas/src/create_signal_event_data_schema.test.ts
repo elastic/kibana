@@ -62,6 +62,10 @@ describe('createSignalEventDataSchema', () => {
 
   it('rejects routing tags', () => {
     expect(
+      createSignalEventDataSchema.safeParse({ source: 'datadog', routing: { tags: ['sre'] } })
+        .success
+    ).toBe(false);
+    expect(
       createSignalEventDataSchema.safeParse({ source: 'datadog', routing_tags: ['sre'] }).success
     ).toBe(false);
   });
