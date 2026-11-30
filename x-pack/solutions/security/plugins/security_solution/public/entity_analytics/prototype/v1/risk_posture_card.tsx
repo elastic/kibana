@@ -54,7 +54,7 @@ const DESCRIPTION = 'Entities by risk level';
 const MAIN_METRIC = 'Critical- and high-risk entities';
 const CHART_LABEL = 'Entities by risk level per day';
 const SHOW_ENTITIES_CLASS = 'eaRiskPostureShowEntities';
-const CHART_HEIGHT = 220;
+const CHART_HEIGHT = 200;
 /** Height kept free above the plot for the spike flags. */
 const FLAG_ROOM = 28;
 
@@ -242,10 +242,10 @@ const RiskLevelTrendChart: React.FC<{
 const highRisk = (point?: RiskLevelTrendPoint) => (point ? point.Critical + point.High : 0);
 
 /**
- * v.1 top panel of the Overview: a titled card, the critical + high count, and under it the trend
- * across the card's width. The trend's legend carries the per-level counts and picks the levels
- * drawn; flags above its spikes open an AI summary of that day. It reports on the Security time
- * range, set in the page's search bar.
+ * v.1 top panel of the Overview: a titled card with, in one row, the critical + high count and the
+ * trend over the rest of the width. The trend's legend carries the per-level counts and picks the
+ * levels drawn; flags above its spikes open an AI summary of that day. It reports on the Security
+ * time range, set in the page's search bar.
  */
 export const RiskPostureCardV1: React.FC<{
   entities: OverviewEntity[];
@@ -266,12 +266,12 @@ export const RiskPostureCardV1: React.FC<{
   return (
     <OverviewCard title={TITLE} description={`${DESCRIPTION} ${period.phrase}`}>
       <EuiFlexGroup
-        direction="column"
-        gutterSize="m"
+        gutterSize="xl"
+        alignItems="center"
         responsive={false}
         css={{ padding: euiTheme.size.l }}
       >
-        <EuiFlexItem grow={false} css={{ alignSelf: 'flex-start' }}>
+        <EuiFlexItem grow={false} css={{ whiteSpace: 'nowrap' }}>
           <EuiToolTip content="Show the critical- and high-risk entities in All entities">
             <a {...links.allEntities({ eaRiskLevels: 'Critical,High' })} css={blockLinkCss}>
               <EuiFlexGroup gutterSize="s" alignItems="baseline" responsive={false}>
@@ -298,10 +298,7 @@ export const RiskPostureCardV1: React.FC<{
             </a>
           </EuiToolTip>
         </EuiFlexItem>
-        <EuiFlexItem
-          grow={false}
-          css={{ minWidth: 0, height: CHART_HEIGHT, position: 'relative' }}
-        >
+        <EuiFlexItem css={{ minWidth: 0, height: CHART_HEIGHT, position: 'relative' }}>
           <RiskLevelTrendChart
             points={trend}
             spikes={spikes}
