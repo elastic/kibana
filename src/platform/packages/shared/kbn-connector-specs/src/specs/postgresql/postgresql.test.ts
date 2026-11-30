@@ -42,7 +42,7 @@ const makePool = (
 ) => {
   const queue = [...results];
   // Consumes the next scripted result; the last one repeats.
-  const nextResult = (): ScriptedResult => (queue.length > 1 ? queue.shift() ?? {} : queue[0]);
+  const nextResult = (): ScriptedResult => (queue.length > 1 ? (queue.shift() ?? {}) : queue[0]);
   const statements: Array<{ text: string; values?: unknown[] }> = [];
   const cursors = new Map<string, { rows: Row[]; fetchError?: Error }>();
   const client = Object.assign(new EventEmitter(), {
@@ -59,7 +59,7 @@ const makePool = (
         const parts = next.statements ?? [next];
         const outcomes = parts.map((part) => ({
           command: part.command ?? 'SELECT',
-          rowCount: part.rowCount === undefined ? part.rows?.length ?? null : part.rowCount,
+          rowCount: part.rowCount === undefined ? (part.rows?.length ?? null) : part.rowCount,
           rows: [] as Row[],
         }));
         parts.forEach(({ rows = [] }, index) =>
@@ -127,7 +127,7 @@ const makeContext = (pool: unknown): ActionContext =>
     config: makeConfig(),
     log: { info: jest.fn(), debug: jest.fn(), error: jest.fn(), warn: jest.fn() },
     getClient: jest.fn().mockResolvedValue(pool),
-  } as unknown as ActionContext);
+  }) as unknown as ActionContext;
 
 const rowsOf = (count: number): Row[] => Array.from({ length: count }, (_, id) => ({ id }));
 
