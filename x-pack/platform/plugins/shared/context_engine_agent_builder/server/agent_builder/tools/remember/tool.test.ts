@@ -190,11 +190,11 @@ describe('remember tool', () => {
     });
   });
 
-  it('rejects a managed AI index registered with memory_enabled false', async () => {
+  it('rejects an AI index whose dreaming is turned off', async () => {
     get.mockResolvedValue({
       id: 'support',
       managed: true,
-      memory_enabled: false,
+      dreaming: { enabled: false },
       dest: { type: 'index', value: 'ai-index-idx-support' },
     });
 
@@ -205,7 +205,7 @@ describe('remember tool', () => {
         {
           type: ToolResultType.error,
           data: {
-            message: "Failed to store memory: AI index 'support' does not have memory enabled.",
+            message: "Failed to store memory: AI index 'support' does not have dreaming turned on, so it does not take memories.",
           },
         },
       ],

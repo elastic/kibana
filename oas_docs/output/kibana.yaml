@@ -24713,7 +24713,7 @@ paths:
                   type: string
                 memory_enabled:
                   deprecated: true
-                  description: Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.
+                  description: Deprecated and ignored. Whether an AI index takes memory writes follows its dreaming configuration.
                   type: boolean
                 sources:
                   default: []
@@ -25890,7 +25890,7 @@ paths:
                     - enabled
                 memory_enabled:
                   deprecated: true
-                  description: Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.
+                  description: Deprecated and ignored. Whether an AI index takes memory writes follows its dreaming configuration.
                   type: boolean
                 sources:
                   default: []

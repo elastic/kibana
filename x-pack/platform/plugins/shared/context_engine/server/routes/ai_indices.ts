@@ -187,11 +187,8 @@ const hasWorkflowPrivileges = (
 const hasWorkflowDeletePrivilege = (request: KibanaRequest): boolean =>
   hasWorkflowPrivileges(request, WorkflowsManagementOperationPrivileges.delete);
 
-const toPublicAiIndex = ({
-  dreaming: _dreaming,
-  memory_enabled: _memoryEnabled,
-  ...aiIndex
-}: AiIndexItem): AiIndexHttpItem => aiIndex;
+const toPublicAiIndex = ({ dreaming: _dreaming, ...aiIndex }: AiIndexItem): AiIndexHttpItem =>
+  aiIndex;
 
 const findAiIndex = async (
   aiIndexService: AiIndexService,

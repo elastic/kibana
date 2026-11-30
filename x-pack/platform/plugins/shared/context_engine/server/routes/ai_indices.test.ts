@@ -3111,9 +3111,9 @@ describe('ai indices routes', () => {
       });
     });
 
-    it('leaves the config and memory_enabled out of the public AI index', async () => {
-      aiIndexService.get.mockResolvedValue({ ...aiIndexItem, dreaming, memory_enabled: false });
-      readService.list.mockResolvedValue([{ ...aiIndexItem, dreaming, memory_enabled: false }]);
+    it('leaves the config out of the public AI index', async () => {
+      aiIndexService.get.mockResolvedValue({ ...aiIndexItem, dreaming });
+      readService.list.mockResolvedValue([{ ...aiIndexItem, dreaming }]);
 
       await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
       await callRoute('GET', AI_INDEX_PATH, {});

@@ -12,6 +12,9 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import { getWritableMemoryAiIndex } from './get_writable_memory_ai_index';
 
+const DREAMING_OFF_MESSAGE =
+  "AI index 'support' does not have dreaming turned on, so it does not take memories.";
+
 describe('getWritableMemoryAiIndex', () => {
   const request = httpServerMock.createKibanaRequest();
   const get = jest.fn();
@@ -19,6 +22,7 @@ describe('getWritableMemoryAiIndex', () => {
   const aiIndex = {
     id: 'support',
     managed: false,
+    dreaming: { enabled: true, facts: [{ type: 'preference' }] },
     dest: { type: 'index', value: 'ai-index-idx-support' },
   } as AiIndexItem;
   let settings: Record<string, boolean>;
@@ -41,11 +45,8 @@ describe('getWritableMemoryAiIndex', () => {
     get.mockResolvedValue(aiIndex);
   });
 
-  it('returns an AI index without dreaming set up when global memory is on', async () => {
-    const { dreaming, ...withoutDreaming } = aiIndex;
-    get.mockResolvedValue(withoutDreaming);
-
-    await expect(run()).resolves.toEqual(withoutDreaming);
+  it('returns an AI index with dreaming turned on when global memory is on', async () => {
+    await expect(run()).resolves.toEqual(aiIndex);
 
     expect(get).toHaveBeenCalledWith('support', 'space-1');
   });
@@ -56,23 +57,17 @@ describe('getWritableMemoryAiIndex', () => {
     await expect(run()).rejects.toThrow('Context Engine memory is not enabled.');
   });
 
-  it('accepts writes to a managed AI index registered with memory_enabled true', async () => {
-    const managed = { ...aiIndex, managed: true, memory_enabled: true };
-    get.mockResolvedValue(managed);
+  it('rejects writes to an AI index without dreaming set up', async () => {
+    const { dreaming, ...withoutDreaming } = aiIndex;
+    get.mockResolvedValue(withoutDreaming);
 
-    await expect(run()).resolves.toEqual(managed);
+    await expect(run()).rejects.toThrow(DREAMING_OFF_MESSAGE);
   });
 
-  it('rejects writes to a managed AI index registered without memory_enabled', async () => {
-    get.mockResolvedValue({ ...aiIndex, managed: true });
+  it('rejects writes to an AI index whose dreaming is turned off', async () => {
+    get.mockResolvedValue({ ...aiIndex, dreaming: { ...aiIndex.dreaming, enabled: false } });
 
-    await expect(run()).rejects.toThrow("AI index 'support' does not have memory enabled.");
-  });
-
-  it('rejects writes to a managed AI index registered with memory_enabled false', async () => {
-    get.mockResolvedValue({ ...aiIndex, managed: true, memory_enabled: false });
-
-    await expect(run()).rejects.toThrow("AI index 'support' does not have memory enabled.");
+    await expect(run()).rejects.toThrow(DREAMING_OFF_MESSAGE);
   });
 
   it('rejects index-pattern destinations', async () => {

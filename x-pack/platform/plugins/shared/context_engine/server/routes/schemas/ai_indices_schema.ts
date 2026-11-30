@@ -289,7 +289,7 @@ const aiIndexPropertiesSchema = {
     schema.boolean({
       meta: {
         description:
-          'Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.',
+          'Deprecated and ignored. Whether an AI index takes memory writes follows its dreaming configuration.',
         deprecated: true,
       },
     })

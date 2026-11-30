@@ -185,7 +185,7 @@ describe('describeAiIndex', () => {
 
     const response = await describeAiIndex({
       ...params,
-      aiIndex: { ...aiIndex, memory_enabled: true },
+      aiIndex: { ...aiIndex, dreaming: { enabled: true, facts: [{ type: 'preference' }] } },
       includeMemory: true,
     });
 
@@ -235,7 +235,7 @@ describe('describeAiIndex', () => {
   it('omits memory capability when the memory feature flag is disabled', async () => {
     const response = await describeAiIndex({
       ...params,
-      aiIndex: { ...aiIndex, memory_enabled: true },
+      aiIndex: { ...aiIndex, dreaming: { enabled: true, facts: [{ type: 'preference' }] } },
     });
 
     expect(response).not.toContain('\nMemory\n');

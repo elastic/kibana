@@ -32,7 +32,6 @@ const storageSettings = {
       space: types.keyword({}),
       description: types.text({}),
       managed: types.boolean({}),
-      memory_enabled: types.boolean({}),
       date_created: types.date({}),
       date_modified: types.date({}),
       dest: types.object({
@@ -71,7 +70,6 @@ interface AiIndexDocumentFields {
   description?: string;
   feedback_analysis?: AiIndexFeedbackAnalysis;
   dreaming?: AiIndexDreamingConfig;
-  memory_enabled?: boolean;
   // Optional for backward compatibility with entries written before managed
   // indices existed; absence is treated as unmanaged (`false`) on read.
   managed?: boolean;
@@ -101,6 +99,7 @@ export type StoredDreamingConfig = Omit<AiIndexDreamingConfig, 'entities'> & {
 /** What the index may hold: pre-upgrade documents predate `id` and `space`. */
 export interface StoredAiIndexDocument extends Omit<AiIndexDocumentFields, 'dreaming'> {
   dreaming?: StoredDreamingConfig;
+  memory_enabled?: boolean;
   // The logical id was the ES `_id` before ids became a field.
   id?: string;
   // The space was implicitly default before space support existed.

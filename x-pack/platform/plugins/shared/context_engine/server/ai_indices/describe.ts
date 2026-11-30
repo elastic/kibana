@@ -7,7 +7,8 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { AiIndexItem, KiTypeCount } from '../../common/http_api/ai_indices';
-import { MEMORY_KI_TYPES, takesMemories } from '../../common/memory';
+import { isDreamingOn } from '../../common/dreaming';
+import { MEMORY_KI_TYPES } from '../../common/memory';
 import { describeAiIndexAggregations } from './describe_aggregations';
 import { describeAiIndexFields } from './describe_fields';
 import { buildExampleQueries, EXCLUDE_MEMORY_KI_TYPES_FILTER } from './example_queries';
@@ -69,7 +70,7 @@ const tagCountsSection = (counts: AiIndexTagCount[]): string[] =>
   );
 
 const memorySection = (aiIndex: AiIndexItem, target: string): string[] => {
-  if (!takesMemories(aiIndex)) {
+  if (!isDreamingOn(aiIndex.dreaming)) {
     return [];
   }
 
