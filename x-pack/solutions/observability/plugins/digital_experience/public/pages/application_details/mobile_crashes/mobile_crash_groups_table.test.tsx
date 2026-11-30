@@ -87,11 +87,14 @@ describe('MobileCrashGroupsTable', () => {
     expect(row).toHaveTextContent(/4\.2\.0 · /);
   });
 
-  it('marks new only the groups the newest release brought', () => {
+  it('marks new only the groups the newest release brought, inline in the Crash cell', () => {
     renderTable();
 
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6);
     expect(screen.getAllByTestId('digitalExperienceMobileCrashGroupNew')).toHaveLength(1);
-    expect(screen.getByTestId('digitalExperienceMobileCrashGroupNew')).toHaveTextContent(
+    const [, firstRow] = screen.getAllByRole('row');
+    const [crashCell] = within(firstRow).getAllByRole('cell');
+    expect(within(crashCell).getByTestId('digitalExperienceMobileCrashGroupNew')).toHaveTextContent(
       'New in 4.2.0'
     );
   });
