@@ -75,12 +75,15 @@ generator state are not affected. Tests pass
 
 There is no route that reads the log: query `.nightshift-detection_engine-activity` directly, filtering
 on `space_id` and `run_id`, and sorting on `sequence` within a run. Entries become searchable only once
-the run ends and flushes.
+the run ends and flushes. Strategies run concurrently, so `sequence` is the order entries were
+recorded: entries of different strategies interleave, and a reader who wants one strategy's order
+filters on `strategy` before sorting.
 
 The stream is created on the first write, and creating it needs the `kibana_system` grant from
-elastic/elasticsearch#166272. Without the grant, runs still succeed but nothing is stored, so a search
-answers `index_not_found_exception`: a missing stream means no entry was ever written, not a run
-with nothing to record.
+elastic/elasticsearch#166272. Without the grant, runs still succeed but nothing is stored. A run with
+nothing to record, such as a reconciliation that changes no rule, writes nothing either. So
+`index_not_found_exception` only says that no entry was ever written; Kibana's log tells the two
+apart, with one warning for each flush that failed.
 
 The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
 fields are mapped already.
