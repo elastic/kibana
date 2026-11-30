@@ -8,7 +8,11 @@
  */
 
 import { monaco } from '@kbn/code-editor';
-import { getNoTimeFieldWarning } from './no_time_field_warning';
+import {
+  getNoTimeFieldWarning,
+  NO_TIME_FIELD_EXAMPLE,
+  NO_TIME_FIELD_WARNING_CODE,
+} from './no_time_field_warning';
 
 describe('getNoTimeFieldWarning', () => {
   it('is a warning on the first line', () => {
@@ -18,10 +22,14 @@ describe('getNoTimeFieldWarning', () => {
     expect(startLineNumber).toBe(1);
   });
 
-  it('explains how to use the time range', () => {
-    const { message } = getNoTimeFieldWarning();
+  it('explains how to use the time range, leaving the example to be shown as code', () => {
+    const { message, code } = getNoTimeFieldWarning();
 
+    expect(code).toBe(NO_TIME_FIELD_WARNING_CODE);
     expect(message).toContain('No time field was detected');
-    expect(message).toContain('| WHERE <date_field> >= ?_tstart AND <date_field> < ?_tend');
+    expect(message).not.toContain(NO_TIME_FIELD_EXAMPLE);
+    expect(NO_TIME_FIELD_EXAMPLE).toBe(
+      '| WHERE <date_field> >= ?_tstart AND <date_field> < ?_tend'
+    );
   });
 });
