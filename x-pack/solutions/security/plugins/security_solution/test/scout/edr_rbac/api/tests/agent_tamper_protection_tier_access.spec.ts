@@ -9,18 +9,12 @@ import { v4 as uuidv4 } from 'uuid';
 import { agentPolicyRouteService } from '@kbn/fleet-plugin/common';
 import { PUBLIC_API_HEADERS } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import { setupFleetForEndpoint } from '../../../../../common/endpoint/data_loaders/setup_fleet_for_endpoint';
 import {
   deleteIndexedFleetEndpointPolicies,
   indexFleetEndpointPolicy,
   type IndexedFleetEndpointPolicyResponse,
 } from '../../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
-import {
-  apiTest,
-  deleteAgentPoliciesNamed,
-  getInstalledEndpointPackageVersion,
-  tags,
-} from '../fixtures';
+import { apiTest, deleteAgentPoliciesNamed, ensureEndpointPackageVersion, tags } from '../fixtures';
 
 // Setup can install the Endpoint package on a cold project.
 const SUITE_TIMEOUT_MS = 5 * 60 * 1000;
@@ -40,28 +34,9 @@ apiTest.describe(
       return name;
     };
 
-    apiTest.beforeAll(async ({ kbnClient, log, requestAuth }) => {
-      apiTest.setTimeout(SUITE_TIMEOUT_MS);
+    apiTest.beforeAll(async ({ requestAuth }) => {
       const { apiKeyHeader } = await requestAuth.getApiKey('platform_engineer');
       headers = { ...PUBLIC_API_HEADERS, 'kbn-xsrf': 'scout', ...apiKeyHeader };
-
-      // Setup upgrades Elastic Defend to a prerelease that teardown does not remove, so reuse an installed version.
-      let version = await getInstalledEndpointPackageVersion(kbnClient);
-      if (!version) {
-        await setupFleetForEndpoint(kbnClient, log);
-        version = await getInstalledEndpointPackageVersion(kbnClient);
-      }
-      if (!version) {
-        throw new Error('The Elastic Defend package is not installed after the Fleet setup');
-      }
-      // Fleet keeps tamper protection only on agent policies that include Elastic Defend.
-      indexedPolicy = await indexFleetEndpointPolicy(
-        kbnClient,
-        setupPolicyName,
-        version,
-        setupPolicyName,
-        log
-      );
     });
 
     // Looked up by name so a policy that a regressed create request stored is removed as well.
@@ -71,7 +46,7 @@ apiTest.describe(
       }
     });
 
-    // Cleanup failures are logged, not thrown, so they do not fail the suite.
+    // Cleanup failures are logged and rethrown so leaked fixture policies do not go unnoticed.
     apiTest.afterAll(async ({ apiServices, kbnClient, log }) => {
       try {
         if (indexedPolicy) {
@@ -82,13 +57,28 @@ apiTest.describe(
         await deleteAgentPoliciesNamed(apiServices, setupPolicyName);
       } catch (error) {
         log.error(`Failed to clean up agent policy "${setupPolicyName}": ${error}`);
+        throw error;
       }
     });
 
     apiTest(
       'allows enabling tamper protection on an agent policy with Elastic Defend',
-      async ({ apiClient }) => {
-        const [{ id, name }] = indexedPolicy?.agentPolicies ?? [];
+      async ({ apiClient, kbnClient, log }) => {
+        apiTest.setTimeout(SUITE_TIMEOUT_MS);
+
+        const version = await ensureEndpointPackageVersion(kbnClient, log);
+        // Fleet keeps tamper protection only on agent policies that include Elastic Defend.
+        // Monitoring is off so the setup does not install or upgrade the elastic_agent package.
+        indexedPolicy = await indexFleetEndpointPolicy(
+          kbnClient,
+          setupPolicyName,
+          version,
+          setupPolicyName,
+          log,
+          undefined,
+          []
+        );
+        const [{ id, name }] = indexedPolicy.agentPolicies;
 
         const response = await apiClient.put(agentPolicyRouteService.getUpdatePath(id), {
           headers,

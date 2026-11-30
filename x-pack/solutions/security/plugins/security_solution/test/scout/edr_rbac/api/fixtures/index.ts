@@ -8,5 +8,6 @@
 export { apiTest, tags } from '@kbn/scout-security';
 export {
   deleteAgentPoliciesNamed,
+  ensureEndpointPackageVersion,
   getInstalledEndpointPackageVersion,
 } from './agent_policy_helpers';
