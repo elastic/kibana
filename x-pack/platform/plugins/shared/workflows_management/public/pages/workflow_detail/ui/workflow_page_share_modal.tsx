@@ -10,6 +10,7 @@ import {
   EuiButton,
   EuiButtonEmpty,
   EuiCode,
+  EuiConfirmModal,
   EuiCopy,
   EuiFieldText,
   EuiFlexGroup,
@@ -30,7 +31,7 @@ import {
   EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { isHttpFetchError } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -136,12 +137,6 @@ const ShareActionRow = ({
 
 type Action = 'publish' | 'unpublish' | 'enable' | 'disable' | 'rotate';
 
-/** The button that opens each confirmation, where focus returns after it. */
-const TRIGGER_TEST_SUBJ = {
-  rotate: 'workflowPageShareRotate',
-  unpublish: 'workflowPageShareUnpublish',
-} as const;
-
 /** The server's message for an HTTP error, so a 403 says which privilege is missing. */
 const getErrorMessage = (error: unknown): string =>
   isHttpFetchError(error)
@@ -182,14 +177,13 @@ export const WorkflowPageShareModal = ({
   );
   const queryClient = useQueryClient();
   const titleId = useGeneratedHtmlId();
+  const confirmTitleId = useGeneratedHtmlId();
   const pagePath = (suffix = '') => workflowPageApiPath(workflowId, pageId, suffix);
   const queryKey = useMemo(() => workflowPageQueryKey(workflowId, pageId), [workflowId, pageId]);
 
   const [pending, setPending] = useState<Action>();
   const [actionError, setActionError] = useState<string>();
   const [confirming, setConfirming] = useState<'rotate' | 'unpublish'>();
-  // The swapped content unmounts the focused button, so focus moves on explicitly.
-  const [focusTarget, setFocusTarget] = useState<{ testSubj: string }>();
 
   const {
     data: page,
@@ -218,43 +212,21 @@ export const WorkflowPageShareModal = ({
               defaultMessage: 'Copy the new link. The previous one stopped working.',
             }),
           });
-          setFocusTarget({ testSubj: 'workflowPageShareCopy' });
         }
       } catch (error) {
         setActionError(getErrorMessage(error));
-        if (action === 'rotate' || action === 'unpublish') {
-          setFocusTarget({ testSubj: TRIGGER_TEST_SUBJ[action] });
-        }
       } finally {
-        // Back to the share view, which shows the new state or the error.
-        setConfirming(undefined);
+        // Enable the trigger first, so the closing confirmation can return focus to it.
         setPending(undefined);
+        setConfirming(undefined);
       }
     },
     [notifications.toasts, queryClient, queryKey]
   );
 
-  // Runs again on every view or pending change until the target is rendered and enabled:
-  // this app renders without batching, so the target can appear a render later.
-  useEffect(() => {
-    if (!focusTarget) return;
-    const target = document.querySelector<HTMLButtonElement>(
-      `[data-test-subj="${focusTarget.testSubj}"]`
-    );
-    if (!target || target.disabled) return;
-    target.focus();
-    setFocusTarget(undefined);
-  }, [focusTarget, confirming, pending, page]);
-
-  const startConfirm = (kind: 'rotate' | 'unpublish') => {
-    setConfirming(kind);
-    setFocusTarget({ testSubj: 'workflowPageShareConfirmCancel' });
-  };
   const cancelConfirm = () => {
     // Stay until the change settles, so its result or error is always shown.
-    if (!confirming || pending !== undefined) return;
-    setFocusTarget({ testSubj: TRIGGER_TEST_SUBJ[confirming] });
-    setConfirming(undefined);
+    if (pending === undefined) setConfirming(undefined);
   };
 
   const setAccess = (published: boolean) =>
@@ -474,7 +446,7 @@ export const WorkflowPageShareModal = ({
                     size="s"
                     color="text"
                     iconType="refresh"
-                    onClick={() => startConfirm('rotate')}
+                    onClick={() => setConfirming('rotate')}
                     isDisabled={!canManageWorkflowPages || pending !== undefined}
                     data-test-subj="workflowPageShareRotate"
                   >
@@ -493,7 +465,7 @@ export const WorkflowPageShareModal = ({
                 size="s"
                 color="danger"
                 iconType="linkSlash"
-                onClick={() => startConfirm('unpublish')}
+                onClick={() => setConfirming('unpublish')}
                 isDisabled={!canManageWorkflowPages || pending !== undefined}
                 data-test-subj="workflowPageShareUnpublish"
               >
@@ -512,96 +484,75 @@ export const WorkflowPageShareModal = ({
     </EuiBadge>
   );
 
-  // The confirmation replaces the modal's content, not the modal, so the overlay does not blink.
-  if (confirming) {
-    const { title, text, confirm, color } = CONFIRM[confirming];
-    return (
-      <EuiModal
-        onClose={cancelConfirm}
-        aria-labelledby={titleId}
-        maxWidth={560}
-        data-test-subj={`workflowPageShareConfirm-${confirming}`}
-      >
+  return (
+    <>
+      <EuiModal onClose={onClose} aria-labelledby={titleId} maxWidth={560}>
         <EuiModalHeader>
-          <EuiModalHeaderTitle id={titleId}>{title}</EuiModalHeaderTitle>
+          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiModalHeaderTitle id={titleId}>
+                {i18n.translate('workflows.pageShare.title', { defaultMessage: 'Share page' })}
+              </EuiModalHeaderTitle>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>{statusBadge}</EuiFlexItem>
+          </EuiFlexGroup>
         </EuiModalHeader>
         <EuiModalBody>
-          <EuiText size="s">
-            <p>{text}</p>
-          </EuiText>
+          {actionError && (
+            <>
+              <KbnDangerCallout
+                title={actionError}
+                size="s"
+                onDismiss={() => setActionError(undefined)}
+                data-test-subj="workflowPageShareActionError"
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
+          {renderBody()}
         </EuiModalBody>
         <EuiModalFooter>
-          <EuiButtonEmpty
-            onClick={cancelConfirm}
-            isDisabled={pending !== undefined}
-            data-test-subj="workflowPageShareConfirmCancel"
-          >
-            {CANCEL}
-          </EuiButtonEmpty>
-          <EuiButton
-            fill
-            color={color}
-            onClick={confirming === 'rotate' ? rotate : () => setAccess(false)}
-            isLoading={pending !== undefined}
-            data-test-subj="workflowPageShareConfirm"
-          >
-            {confirm}
-          </EuiButton>
+          {page && page.access == null && blockers.length === 0 ? (
+            <>
+              <EuiButtonEmpty onClick={onClose} data-test-subj="workflowPageShareCancel">
+                {CANCEL}
+              </EuiButtonEmpty>
+              {withManageTooltip(
+                <EuiButton
+                  fill
+                  onClick={() => setAccess(true)}
+                  isLoading={pending === 'publish'}
+                  isDisabled={!canManageWorkflowPages || pending !== undefined}
+                  data-test-subj="workflowPageSharePublish"
+                >
+                  {PUBLISH}
+                </EuiButton>
+              )}
+            </>
+          ) : (
+            <EuiButton onClick={onClose} data-test-subj="workflowPageShareDone">
+              {i18n.translate('workflows.pageShare.done', { defaultMessage: 'Done' })}
+            </EuiButton>
+          )}
         </EuiModalFooter>
       </EuiModal>
-    );
-  }
-
-  return (
-    <EuiModal onClose={onClose} aria-labelledby={titleId} maxWidth={560}>
-      <EuiModalHeader>
-        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiModalHeaderTitle id={titleId}>
-              {i18n.translate('workflows.pageShare.title', { defaultMessage: 'Share page' })}
-            </EuiModalHeaderTitle>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>{statusBadge}</EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiModalHeader>
-      <EuiModalBody>
-        {actionError && (
-          <>
-            <KbnDangerCallout
-              title={actionError}
-              size="s"
-              onDismiss={() => setActionError(undefined)}
-              data-test-subj="workflowPageShareActionError"
-            />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        {renderBody()}
-      </EuiModalBody>
-      <EuiModalFooter>
-        {page && page.access == null && blockers.length === 0 ? (
-          <>
-            <EuiButtonEmpty onClick={onClose} data-test-subj="workflowPageShareCancel">
-              {CANCEL}
-            </EuiButtonEmpty>
-            {withManageTooltip(
-              <EuiButton
-                fill
-                onClick={() => setAccess(true)}
-                isLoading={pending === 'publish'}
-                isDisabled={!canManageWorkflowPages || pending !== undefined}
-                data-test-subj="workflowPageSharePublish"
-              >
-                {PUBLISH}
-              </EuiButton>
-            )}
-          </>
-        ) : (
-          <EuiButton onClick={onClose} data-test-subj="workflowPageShareDone">
-            {i18n.translate('workflows.pageShare.done', { defaultMessage: 'Done' })}
-          </EuiButton>
-        )}
-      </EuiModalFooter>
-    </EuiModal>
+      {confirming && (
+        <EuiConfirmModal
+          title={CONFIRM[confirming].title}
+          aria-labelledby={confirmTitleId}
+          titleProps={{ id: confirmTitleId }}
+          onCancel={cancelConfirm}
+          onConfirm={confirming === 'rotate' ? rotate : () => setAccess(false)}
+          cancelButtonText={CANCEL}
+          confirmButtonText={CONFIRM[confirming].confirm}
+          buttonColor={CONFIRM[confirming].color}
+          defaultFocusedButton="cancel"
+          isLoading={pending !== undefined}
+          data-test-subj={`workflowPageShareConfirm-${confirming}`}
+        >
+          <p>{CONFIRM[confirming].text}</p>
+        </EuiConfirmModal>
+      )}
+    </>
   );
 };

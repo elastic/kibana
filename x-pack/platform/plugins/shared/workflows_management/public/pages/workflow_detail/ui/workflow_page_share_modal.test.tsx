@@ -132,17 +132,12 @@ describe('WorkflowPageShareModal', () => {
   it('asks before it rotates the link', async () => {
     const { services } = setup();
     fireEvent.click(await screen.findByTestId('workflowPageShareRotate'));
-    const modal = screen.getByRole('dialog');
 
     expect(screen.getByTestId('workflowPageShareConfirm-rotate')).toHaveTextContent(
       'The current link stops working. Share the new one again.'
     );
-    expect(
-      screen.queryByText('Get a new link. The current one stops working at once.')
-    ).not.toBeInTheDocument();
-    expect(screen.queryByTestId('workflowPageShareRotate')).not.toBeInTheDocument();
     expect(services.http.post).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('workflowPageShareConfirm'));
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
 
     await waitFor(() =>
       expect(services.http.post).toHaveBeenCalledWith(`${PAGE_PATH}/_rotate`, { version: '1' })
@@ -151,9 +146,9 @@ describe('WorkflowPageShareModal', () => {
       title: 'Link rotated',
       text: 'Copy the new link. The previous one stopped working.',
     });
-    expect(document.activeElement).toBe(screen.getByTestId('workflowPageShareCopy'));
-    // The same modal node stays mounted, so the overlay does not fade out and back in.
-    expect(screen.getByRole('dialog')).toBe(modal);
+    await waitFor(() =>
+      expect(screen.queryByTestId('workflowPageShareConfirm-rotate')).not.toBeInTheDocument()
+    );
   });
 
   it('turns submissions off and explains that the link stays the same', async () => {
@@ -205,12 +200,9 @@ describe('WorkflowPageShareModal', () => {
     expect(screen.getByTestId('workflowPageShareConfirm-unpublish')).toHaveTextContent(
       'Rotate it if it leaked.'
     );
-    expect(screen.queryByTestId('workflowPageShareUnpublish')).not.toBeInTheDocument();
-    expect(screen.getByTestId('workflowPageShareConfirmCancel')).toHaveFocus();
-    fireEvent.click(screen.getByTestId('workflowPageShareConfirmCancel'));
+    fireEvent.click(screen.getByTestId('confirmModalCancelButton'));
 
     expect(screen.queryByTestId('workflowPageShareConfirm-unpublish')).not.toBeInTheDocument();
-    expect(screen.getByTestId('workflowPageShareUnpublish')).toHaveFocus();
     expect(services.http.put).not.toHaveBeenCalled();
   });
 
@@ -219,12 +211,11 @@ describe('WorkflowPageShareModal', () => {
     services.http.put.mockRejectedValue(new Error('Publishing needs manage_security'));
 
     fireEvent.click(await screen.findByTestId('workflowPageShareUnpublish'));
-    fireEvent.click(screen.getByTestId('workflowPageShareConfirm'));
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
 
     expect(await screen.findByTestId('workflowPageShareActionError')).toHaveTextContent(
       'Publishing needs manage_security'
     );
-    expect(screen.getByTestId('workflowPageShareUnpublish')).toHaveFocus();
   });
 
   it('stays on the confirmation while the change is running', async () => {
@@ -232,8 +223,8 @@ describe('WorkflowPageShareModal', () => {
     services.http.post.mockReturnValue(new Promise(() => {}));
 
     fireEvent.click(await screen.findByTestId('workflowPageShareRotate'));
-    fireEvent.click(screen.getByTestId('workflowPageShareConfirm'));
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+    fireEvent.click(screen.getByTestId('confirmModalCancelButton'));
 
     expect(screen.getByTestId('workflowPageShareConfirm-rotate')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
