@@ -866,6 +866,8 @@ export const findKeyTagsWithVerdicts = async (
                           { exists: { field: ALERT_FIELDS.reason } },
                         ],
                         must_not: [
+                          // An empty reason is no verdict, as in `findAlertsClosedWithoutFalsePositiveReason`.
+                          { term: { [ALERT_FIELDS.reason]: '' } },
                           {
                             terms: {
                               [ALERT_FIELDS.reason]: [...FP_DECISION_NEUTRAL_CLOSE_REASONS],

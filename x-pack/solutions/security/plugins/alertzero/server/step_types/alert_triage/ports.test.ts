@@ -160,6 +160,7 @@ describe('findKeyTagsWithVerdicts', () => {
   // A model false positive whose proposal failed, expired or was never reviewed is re-tagged
   // `az:inconclusive` and keeps `az:model_fp`: nobody judged it otherwise, so it must not block.
   // An analyst who closes an alert as a true positive adds no verdict tag, only the close reason.
+  // An empty close reason is no verdict, so the query leaves it out.
   it('asks for alerts of the keys with a judged verdict against a false positive', async () => {
     const callKibanaApi = jest.fn().mockResolvedValue(answer(['k1']));
 
@@ -186,6 +187,7 @@ describe('findKeyTagsWithVerdicts', () => {
                   { exists: { field: 'kibana.alert.workflow_reason' } },
                 ],
                 must_not: [
+                  { term: { 'kibana.alert.workflow_reason': '' } },
                   {
                     terms: {
                       'kibana.alert.workflow_reason': [
