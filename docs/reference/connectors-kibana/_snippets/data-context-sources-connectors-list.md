@@ -93,7 +93,9 @@
 
 **Endpoint security**
 
+- [Microsoft Defender XDR](/reference/connectors-kibana/microsoft-defender-xdr-action-type.md): Manage incidents and alerts, run advanced hunting KQL queries, and triage threats in Microsoft Defender XDR.
 - [SentinelOne (v2)](/reference/connectors-kibana/sentinelone-v2-action-type.md): Find and isolate endpoints, triage and mitigate threats, run remote scripts, retrieve files, and manage blocklists, exclusions, indicators, firewall and detection rules.
+- [Sophos Central](/reference/connectors-kibana/sophos-central-action-type.md): Manage alerts, isolate and scan endpoints, maintain the IOC block list, monitor tamper protection status, and query XDR detections in Sophos Central.
 - [TrendAI Vision One](/reference/connectors-kibana/trend-vision-one-action-type.md): Read Workbench alerts, Observed Attack Techniques detections, endpoints, response tasks, and sandbox analysis results.
 
 **Threat intelligence**

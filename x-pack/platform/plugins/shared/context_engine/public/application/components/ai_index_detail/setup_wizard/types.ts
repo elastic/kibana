@@ -13,7 +13,7 @@ import type { SetupWizardStepRules } from '../../../utils/setup_wizard_view';
 export interface SetupWizardStepTexts {
   /** Short name in the steps bar. */
   readonly stepTitle: string;
-  /** Heading of the step's panel. */
+  /** Heading of the step's panel, unless the step gives the layout its own `title`. */
   readonly title: string;
   readonly description: string;
   readonly docsLinkLabel: string;

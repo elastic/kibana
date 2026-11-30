@@ -8,6 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 
+import { REALTIME_BACKING_INDEX_WINDOW } from './constants';
 import type { DataStreamMetadataManager } from './data_stream_metadata_manager';
 import type { DocumentVersionManager } from './document_version_manager';
 
@@ -29,8 +30,6 @@ import type {
   GetExecutionsByIdsResponse,
 } from '../../types';
 import { isBulkUpdaterItem } from '../../types';
-
-const DELETE_PAGE_SIZE = 1000;
 
 const isSoftDeleted = (source: object): boolean =>
   (source as { deleted?: unknown }).deleted === true;
@@ -101,7 +100,7 @@ export class DataStreamDataClient<
     let backingIndexesForFallback: string[] = [];
     if (uncachedIds.length > 0) {
       const { backingIndexes } = await this.deps.metadataManager.getMetaOrLoad();
-      backingIndexesForFallback = backingIndexes.slice(-2);
+      backingIndexesForFallback = backingIndexes.slice(-REALTIME_BACKING_INDEX_WINDOW);
     }
 
     // For uncached ids, add one mget entry per backing index (last two) and
@@ -205,97 +204,16 @@ export class DataStreamDataClient<
   }
 
   public async deleteByQuery(
-    _request: ExecutionsDeleteByQueryRequest
+    request: ExecutionsDeleteByQueryRequest
   ): Promise<estypes.DeleteByQueryResponse> {
-    const startedAt = Date.now();
-    let deleted = 0;
-    let batches = 0;
-    let versionConflicts = 0;
-    let timedOut = false;
-    const failures: estypes.BulkIndexByScrollFailure[] = [];
-
-    // Data stream documents are soft-deleted (deleted: true), page by page. Soft-deleted
-    // documents are filtered out of the next page, so the loop ends on a short page.
-    let hasMore = true;
-    while (hasMore) {
-      const searchResponse = await this.deps.esClient.search({
-        index: this.deps.dataStreamName,
-        query: this.excludeDeleted(_request.query),
-        size: DELETE_PAGE_SIZE,
-        _source: false,
-        ignore_unavailable: true,
-      });
-      // A timed-out page is partial. Stop after it so callers do not treat the purge as finished.
-      if (searchResponse.timed_out) {
-        timedOut = true;
-      }
-      const hits = searchResponse.hits.hits;
-      if (hits.length === 0) {
-        break;
-      }
-      batches++;
-
-      const bulkResponse = await this.privateBulk({
-        // Each page must be visible to the next search.
-        refresh: true,
-        items: hits.map((hit) => ({
-          operation: 'update',
-          document: { id: hit._id, deleted: true } as unknown as Partial<TExecution> & {
-            id: string;
-          },
-          index: hit._index,
-          retryOnConflict: 3,
-        })),
-      });
-
-      let pageDeleted = 0;
-      for (const item of bulkResponse.items) {
-        if (!item.error) {
-          pageDeleted++;
-        } else {
-          const isConflict = item.error.type === 'version_conflict_engine_exception';
-          if (isConflict) {
-            versionConflicts++;
-          }
-          failures.push({
-            cause: item.error,
-            id: item.id,
-            index: item.index,
-            status: isConflict ? 409 : 500,
-          });
-        }
-      }
-      deleted += pageDeleted;
-
-      // Stop on a short page, a timed-out page, or when nothing in the page could be deleted.
-      hasMore = !timedOut && hits.length >= DELETE_PAGE_SIZE && pageDeleted > 0;
-    }
-
-    // Legacy plain indexes hold regular documents, which are hard-deleted.
-    if (this.additionalIndexesToQuery.length > 0) {
-      const legacyResponse = await this.deps.esClient.deleteByQuery({
-        ..._request,
-        index: this.additionalIndexesToQuery,
-        ignore_unavailable: true,
-      });
-      deleted += legacyResponse.deleted ?? 0;
-      batches += legacyResponse.batches ?? 0;
-      versionConflicts += legacyResponse.version_conflicts ?? 0;
-      failures.push(...(legacyResponse.failures ?? []));
-      timedOut = timedOut || legacyResponse.timed_out === true;
-    }
-
-    return {
-      deleted,
-      batches,
-      version_conflicts: versionConflicts,
-      noops: 0,
-      retries: { bulk: 0, search: 0 },
-      timed_out: timedOut,
-      took: Date.now() - startedAt,
-      task: '',
-      failures,
-    };
+    // Data streams support _delete_by_query natively: matching documents are hard-deleted
+    // inside their backing indices. The query is intentionally not wrapped in excludeDeleted
+    // so tombstones left behind by the former soft-delete purge are removed as well.
+    return this.deps.esClient.deleteByQuery({
+      ...request,
+      index: this.indexesToQuery,
+      ignore_unavailable: true,
+    });
   }
 
   // The stream refresh must fail if the stream is missing. Legacy indexes are optional, so a
@@ -326,7 +244,9 @@ export class DataStreamDataClient<
     }
 
     const { backingIndexes } = await this.deps.metadataManager.getMetaOrLoad();
-    const fallbackIndexes = backingIndexes.slice(-2).concat(this.additionalIndexesToQuery);
+    const fallbackIndexes = backingIndexes
+      .slice(-REALTIME_BACKING_INDEX_WINDOW)
+      .concat(this.additionalIndexesToQuery);
 
     const result = new Array<BulkItemResponse>(request.items.length);
     let hasErrors = false;
@@ -486,8 +406,8 @@ export class DataStreamDataClient<
     const preFailed: Array<{ id: string; originalIndex: number; error: estypes.ErrorCause }> = [];
     const pendingIndexes: number[] = [];
 
-    // DataStream requires @timestamp to be set on create and update.
-    // We inject the @timestamp into the document from the date field.
+    // DataStream requires @timestamp on create. Copy it from the date field when that
+    // field is present. A plain create without the date field is rejected above.
     const withTimestamp = (item: BulkPlainItem<TExecution>): BulkPlainItem<TExecution> => {
       if (!this.deps.dateField) return item;
       const ts = item.document[this.deps.dateField];
@@ -525,7 +445,8 @@ export class DataStreamDataClient<
     if (pendingIndexes.length > 0) {
       // Several items may target the same id; each keeps its own slot in the response.
       const uniqueIds = Array.from(new Set(pendingIndexes.map((i) => items[i].document.id)));
-      const versions = await this.deps.versionManager.bulkGetVersions(uniqueIds);
+      const { versions, confirmedMissing } =
+        await this.deps.versionManager.bulkGetVersions(uniqueIds);
 
       for (const i of pendingIndexes) {
         const item = items[i];
@@ -540,17 +461,28 @@ export class DataStreamDataClient<
             originalIndex: i,
           });
         } else {
-          // No version found — document does not exist in the data stream.
-          // upsert without a version becomes a create; plain update has nothing to update.
+          // No version. An upsert becomes a create. A write without the date field gets the
+          // current time when the lookup confirmed the document is absent, and fails otherwise.
           if (item.operation === 'upsert') {
-            sendable.push({
-              item: {
-                ...withTimestamp(item),
-                operation: 'create',
-                index: this.deps.dataStreamName,
-              },
-              originalIndex: i,
-            });
+            const hasDate = typeof item.document[this.deps.dateField] === 'string';
+            if (!hasDate && !confirmedMissing.has(id)) {
+              preFailed.push({
+                id,
+                originalIndex: i,
+                error: {
+                  type: 'illegal_state_exception',
+                  reason: `[_doc][${id}]: could not confirm the document is missing`,
+                },
+              });
+            } else {
+              const document = hasDate
+                ? withTimestamp(item).document
+                : { ...item.document, '@timestamp': new Date().toISOString() };
+              sendable.push({
+                item: { ...item, document, operation: 'create', index: this.deps.dataStreamName },
+                originalIndex: i,
+              });
+            }
           } else {
             preFailed.push({
               id,
