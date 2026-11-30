@@ -22,13 +22,13 @@ import type { SecretMetadata } from '@kbn/secrets';
 import { UserAvatar, getUserDisplayName } from '@kbn/user-profile-components';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 
-interface UpdatedByProps {
+interface AuthorCellProps {
   /** `null` when the author had no profile, such as an API key. */
   profileId: string | null;
   profiles: ReadonlyMap<string, UserProfileWithAvatar>;
 }
 
-const UpdatedBy = ({ profileId, profiles }: UpdatedByProps) => {
+const AuthorCell = ({ profileId, profiles }: AuthorCellProps) => {
   if (profileId === null) {
     return <EuiText size="s">{'—'}</EuiText>;
   }
@@ -64,7 +64,11 @@ export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTab
     // Sorted, so that the same authors always give the same query key, whatever the list order.
     () =>
       [
-        ...new Set(secrets.flatMap(({ updatedBy }) => (updatedBy === null ? [] : [updatedBy]))),
+        ...new Set(
+          secrets.flatMap(({ createdBy, updatedBy }) =>
+            [createdBy, updatedBy].filter((profileId) => profileId !== null)
+          )
+        ),
       ].sort(),
     [secrets]
   );
@@ -88,11 +92,19 @@ export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTab
       render: ({ description }: SecretMetadata) => description,
     },
     {
+      name: i18n.translate('xpack.secretsUi.table.createdByColumn', {
+        defaultMessage: 'Created by',
+      }),
+      render: ({ createdBy }: SecretMetadata) => (
+        <AuthorCell profileId={createdBy} profiles={profiles} />
+      ),
+    },
+    {
       name: i18n.translate('xpack.secretsUi.table.updatedByColumn', {
         defaultMessage: 'Updated by',
       }),
       render: ({ updatedBy }: SecretMetadata) => (
-        <UpdatedBy profileId={updatedBy} profiles={profiles} />
+        <AuthorCell profileId={updatedBy} profiles={profiles} />
       ),
     },
     {
