@@ -258,6 +258,9 @@ const shared = {
   // Kibana's Jest runner passes --passWithNoTests (a describe without tests isn't an error there).
   passWithNoTests: true,
   pool: { type: POOL, maxWorkers: Number(process.env.BENCH_WORKERS ?? globalConfig.maxWorkers) },
+  // BENCH_ISOLATE=false lets the test files a worker runs share its module cache, so each module
+  // loads once per worker instead of once per file. Jest always isolates files.
+  isolate: process.env.BENCH_ISOLATE !== 'false',
   // Rstest rewrites Jest's .snap headers and keys differently; keep its snapshots out of the repo.
   resolveSnapshotPath: (testPath: string, ext: string) =>
     Path.join(WORK_DIR, 'snaps', NAME, Path.relative(REPO_ROOT, testPath) + ext),

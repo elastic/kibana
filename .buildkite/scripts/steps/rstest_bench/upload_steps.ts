@@ -54,6 +54,14 @@ if (poolLabel && !POOLS[poolLabel]) {
 }
 const pool = poolLabel ? POOLS[poolLabel] : undefined;
 
+// `ci:bench-rstest-variants` (parallel layout): Rstest also without the export-getter patch, with
+// `isolate: false`, and with both, each on the same agent as the baseline.
+const prLabels = (process.env.GITHUB_PR_LABELS ?? '').split(',').map((label) => label.trim());
+const variants =
+  layout === 'parallel' && prLabels.includes('ci:bench-rstest-variants')
+    ? ['base', 'nocycle', 'noisolate', 'both']
+    : undefined;
+
 const kibanaDir = getKibanaDir();
 const shardCounts: Record<string, number> = JSON.parse(
   Fs.readFileSync(Path.join(kibanaDir, '.buildkite/sharded_jest_configs.json'), 'utf8')
@@ -79,7 +87,7 @@ const groups = Array.from({ length: Math.ceil(jobs.length / groupSize) }, (_, in
 );
 
 emitPipeline([
-  renderSteps(rstestBenchJobSteps(layout satisfies RstestBenchLayout, groups, pool), {
+  renderSteps(rstestBenchJobSteps(layout satisfies RstestBenchLayout, groups, { pool, variants }), {
     header: true,
   }),
 ]);

@@ -559,4 +559,6 @@ The `ci:bench-rstest-parallel` label runs the same 98 shards in CI's agent layou
 
 Rstest's default pool, `forks`, starts a new process for every test file; Jest's `--runInBand` keeps one process and gives each file a fresh VM context. A `ci:bench-rstest-pool-<type>` label (`forks`, `threads`, `vmforks`, `vmthreads`) runs either layout with that pool; locally, set `BENCH_POOL` (e.g. `BENCH_POOL=vmForks`).
 
+With `ci:bench-rstest-variants`, each parallel-layout job also runs Rstest without the export-getter patch (`BENCH_NO_CYCLE_SAFE=1`), with `isolate: false` (`BENCH_ISOLATE=false`, files in a worker share its module cache), and with both, one after another on the same agent; the report adds time and tests passed per variant. Locally: `RSTEST_VARIANTS="base nocycle noisolate both" src/dev/rstest_bench/run_group.sh ...`.
+
 Locally: `SHARD=1/8 src/dev/rstest_bench/run_config.sh cases` or `src/dev/rstest_bench/run_group.sh g1 cases:1/8 cases:2/8`, then `node src/dev/rstest_bench/report.js target/rstest_bench/results`.

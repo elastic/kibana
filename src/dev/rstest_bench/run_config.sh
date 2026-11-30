@@ -12,6 +12,9 @@
 #   PREPARE  0 skips writing Jest's metadata and installing the emotion plugin (already done).
 #   WORKERS  workers per runner (default 1: Jest --runInBand, as CI runs every config).
 #   BENCH_POOL  Rstest's worker pool: forks, threads, vmForks or vmThreads (default: Rstest's, forks).
+#   BENCH_ISOLATE  false: test files in a Rstest worker share its module cache (Rstest's `isolate`).
+#   BENCH_NO_CYCLE_SAFE  1: drop the export-getter patch that makes import-cycle reads return undefined.
+#   BENCH_VARIANT  names the Rstest results rstest-<variant>_<run> instead of rstest_<run>.
 #   OUT      results directory (default target/rstest_bench/results).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -68,8 +71,9 @@ for mode in $MODES; do
       ;;
     rstest)
       # No persistent cache: Rstest builds from scratch every run.
+      mode=rstest${BENCH_VARIANT:+-$BENCH_VARIANT}
       rm -rf "$WORK/dist/$RUN" "$WORK/snaps/$NAME"
-      measure rstest "$RUN" env -u CI BENCH_CONFIG="$NAME" BENCH_RUN="$RUN" BENCH_WORKERS="$WORKERS" \
+      measure "$mode" "$RUN" env -u CI BENCH_CONFIG="$NAME" BENCH_RUN="$RUN" BENCH_WORKERS="$WORKERS" \
         node_modules/.bin/rstest run --config-loader jiti -c "$BENCH/rstest.config.ts" --reporters=json
       rm -rf "$WORK/dist/$RUN"
       ;;

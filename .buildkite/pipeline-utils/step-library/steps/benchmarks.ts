@@ -77,15 +77,23 @@ export interface RstestBenchJob {
 
 export type RstestBenchPool = 'forks' | 'threads' | 'vmForks' | 'vmThreads';
 
+export interface RstestBenchOptions {
+  // Rstest's worker pool; without one, Rstest's default (forks).
+  pool?: RstestBenchPool;
+  // `parallel` layout only: Rstest variants run one after another on each agent (see
+  // src/dev/rstest_bench/run_group.sh); without them, the baseline alone.
+  variants?: readonly string[];
+}
+
 // One job per group of runs (a single run in the `shard` layout) on CI's Jest machine type. On
-// demand, so a preemption can't cut a measurement short. Then a report of all of them. Without a
-// pool, Rstest uses its default (forks).
+// demand, so a preemption can't cut a measurement short. Then a report of all of them.
 export const rstestBenchJobSteps = (
   layout: RstestBenchLayout,
   groups: ReadonlyArray<readonly RstestBenchJob[]>,
-  pool?: RstestBenchPool
+  { pool, variants }: RstestBenchOptions = {}
 ): readonly Step[] => {
-  const label = `${rstestBenchLabel(layout)}${pool ? ` [${pool}]` : ''}`;
+  const tags = [pool, variants && 'variants'].filter(Boolean);
+  const label = `${rstestBenchLabel(layout)}${tags.length ? ` [${tags.join(', ')}]` : ''}`;
   const keys = groups.map((_, index) => `rstest_bench_${layout}_${index + 1}`);
   return [
     ...groups.map((group, index) =>
@@ -102,8 +110,10 @@ export const rstestBenchJobSteps = (
             .map(({ config, shard }) => (shard ? `${config}:${shard}` : config))
             .join(' '),
           ...(pool ? { BENCH_POOL: pool } : {}),
+          ...(variants ? { RSTEST_VARIANTS: variants.join(' ') } : {}),
         },
-        timeout_in_minutes: 120,
+        // Each variant reruns every shard.
+        timeout_in_minutes: variants ? 180 : 120,
         retry: retry.agentLoss,
         soft_fail: true,
       })

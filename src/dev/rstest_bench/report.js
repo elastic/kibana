@@ -59,8 +59,8 @@ const jestResult = (base, mode, run) => {
 
 // Rstest: build once, then per file `loadDuration` (environment, setup files, importing the test
 // file's module graph) and `duration` (running it). Its JSON report follows any build output.
-const rstestResult = (base, run) => {
-  const path = Path.join(base, `rstest_${run}.out`);
+const rstestResult = (base, mode, run) => {
+  const path = Path.join(base, `${mode}_${run}.out`);
   if (!Fs.existsSync(path)) return {};
   const text = Fs.readFileSync(path, 'utf8');
   const start = text.search(/^\{\s*"tool": "rstest"/m);
@@ -78,7 +78,8 @@ const rstestResult = (base, run) => {
 };
 
 // runs[run][mode]: one run is a config or one shard of it; groups[group][mode] for the timed
-// phases of run_group.sh (jest-group, rstest-group). A retried job appends again; last wins.
+// phases of run_group.sh (jest-group, rstest-group, rstest-group-<variant>). A retried job appends
+// again; last wins.
 const runs = {};
 const groups = {};
 for (const file of filesNamed(DIR, 'times.txt')) {
@@ -95,11 +96,13 @@ for (const file of filesNamed(DIR, 'times.txt')) {
       cpu: Number(user) + Number(sys),
       rss: Number(rss),
     };
-    if (mode.endsWith('-group')) {
+    if (/^(jest|rstest)-group/.test(mode)) {
       (groups[run] ??= {})[mode] = timing;
       continue;
     }
-    const result = mode === 'rstest' ? rstestResult(base, run) : jestResult(base, mode, run);
+    const result = mode.startsWith('rstest')
+      ? rstestResult(base, mode, run)
+      : jestResult(base, mode, run);
     (runs[run] ??= {})[mode] = { ...timing, ...result };
   }
 }
@@ -269,6 +272,79 @@ lines.push(
     '',
   ])
 );
+
+// Rstest variants (run_group.sh RSTEST_VARIANTS); the baseline is mode rstest / rstest-group.
+const VARIANT_LABELS = {
+  '': 'baseline',
+  nocycle: 'no export-getter patch',
+  noisolate: '`isolate: false`',
+  both: '`isolate: false`, no export-getter patch',
+};
+const groupMode = (variant) => (variant ? `rstest-group-${variant}` : 'rstest-group');
+const runMode = (variant) => (variant ? `rstest-${variant}` : 'rstest');
+const variants = Object.keys(VARIANT_LABELS).filter((variant) =>
+  Object.values(groups).some((group) => group[groupMode(variant)])
+);
+if (variants.length > 1) {
+  const complete = groupNames.filter(
+    (group) =>
+      groups[group]['jest-group'] && variants.every((variant) => groups[group][groupMode(variant)])
+  );
+  const phaseTotal = (mode, key) => sum(complete.map((group) => groups[group][mode][key]));
+  const jestTotal = phaseTotal('jest-group', 'real');
+  const baseTotal = variants.includes('') ? phaseTotal('rstest-group', 'real') : undefined;
+  const allRuns = Object.values(runs);
+  lines.push(
+    '',
+    '### Rstest variants (same shards and agent, one variant after another)',
+    '',
+    `Totals over the ${complete.length} groups that ran every variant; Jest took ${n(jestTotal)} s for them (all at once, \`--runInBand\`).`,
+    '',
+    row([
+      'Variant',
+      'Rstest s',
+      'vs Jest',
+      'vs baseline',
+      'CPU s',
+      'Peak RSS MB (largest group)',
+      'Tests passed',
+    ]),
+    row(Array(7).fill('---'))
+  );
+  for (const variant of variants) {
+    const mode = groupMode(variant);
+    const total = phaseTotal(mode, 'real');
+    const results = allRuns.map((modes) => modes[runMode(variant)]).filter(Boolean);
+    lines.push(
+      row([
+        VARIANT_LABELS[variant],
+        n(total),
+        ratio(jestTotal, total),
+        ratio(baseTotal, total),
+        n(phaseTotal(mode, 'cpu')),
+        n(Math.max(...complete.map((group) => groups[group][mode].rss))),
+        `${n(sum(results.map((result) => result.passed ?? 0)))}/${n(sum(results.map((result) => result.tests ?? 0)))}`,
+      ])
+    );
+  }
+  lines.push(
+    '',
+    row(['Config', ...variants.map((variant) => `${VARIANT_LABELS[variant]}: s, passed`)]),
+    row(Array(variants.length + 1).fill('---'))
+  );
+  for (const name of names) {
+    const modes = configs[name].modes;
+    lines.push(
+      row([
+        name,
+        ...variants.map((variant) => {
+          const result = modes[runMode(variant)];
+          return result ? `${n(result.real)}, ${n(result.passed)}/${n(result.tests)}` : '-';
+        }),
+      ])
+    );
+  }
+}
 
 lines.push(
   '',

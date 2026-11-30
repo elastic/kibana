@@ -9,6 +9,8 @@
 # Env:
 #   RSTEST_WORKERS  Rstest workers per run (default: the number of runs, CI's Jest processes per agent).
 #   BENCH_POOL      Rstest's worker pool, as for run_config.sh.
+#   RSTEST_VARIANTS Rstest variants to run one after another, each its own timed phase (default base):
+#                   base, nocycle (BENCH_NO_CYCLE_SAFE=1), noisolate (BENCH_ISOLATE=false), both.
 #   OUT             results directory (default target/rstest_bench/results).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -18,6 +20,7 @@ GROUP=$1
 shift
 RUNS=("$@")
 RSTEST_WORKERS=${RSTEST_WORKERS:-${#RUNS[@]}}
+RSTEST_VARIANTS=${RSTEST_VARIANTS:-base}
 export OUT=${OUT:-target/rstest_bench/results}
 mkdir -p "$OUT"
 source "$BENCH/measure.sh"
@@ -49,17 +52,42 @@ jest_phase() {
   return $code
 }
 
+# Rstest variants: the harness switches each one sets (see run_config.sh).
+variant_env() {
+  case $1 in
+    base) ;;
+    nocycle) echo BENCH_NO_CYCLE_SAFE=1 ;;
+    noisolate) echo BENCH_ISOLATE=false ;;
+    both) echo BENCH_ISOLATE=false BENCH_NO_CYCLE_SAFE=1 ;;
+    *)
+      echo "unknown Rstest variant '$1'" >&2
+      return 2
+      ;;
+  esac
+}
+
 rstest_phase() {
-  local code=0
+  local variant=$1 code=0 envs
+  shift
+  read -ra envs <<< "$(variant_env "$variant")"
+  local name=$variant
+  if [ "$variant" = base ]; then name=; fi
   for run in "$@"; do
-    run_config rstest "$run" PREPARE=0 WORKERS="$RSTEST_WORKERS" || code=$?
+    run_config rstest "$run" PREPARE=0 WORKERS="$RSTEST_WORKERS" BENCH_VARIANT="$name" "${envs[@]}" || code=$?
   done
   return $code
 }
 
-export -f run_config jest_phase rstest_phase
+export -f run_config jest_phase rstest_phase variant_env
 export BENCH RSTEST_WORKERS
+
+for variant in $RSTEST_VARIANTS; do variant_env "$variant" > /dev/null; done
 
 rm -rf data/jest-cache
 measure jest-group "$GROUP" bash -c 'jest_phase "$@"' _ "${RUNS[@]}"
-measure rstest-group "$GROUP" bash -c 'rstest_phase "$@"' _ "${RUNS[@]}"
+# One timed phase per variant, on the same agent: rstest-group, rstest-group-<variant>.
+for variant in $RSTEST_VARIANTS; do
+  suffix=
+  if [ "$variant" != base ]; then suffix=-$variant; fi
+  measure "rstest-group$suffix" "$GROUP" bash -c 'rstest_phase "$@"' _ "$variant" "${RUNS[@]}"
+done
