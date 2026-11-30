@@ -74,10 +74,12 @@ apiTest.describe('Public feature settings validation', { tag: [...INFERENCE_LOCA
   });
 
   apiTest('rejects a document that lists the same saved feature twice', async ({ apiClient }) => {
-    await apiClient.put(spacePath(SPACE_ID, INFERENCE_SETTINGS_API_PATH), {
+    const seedResponse = await apiClient.put(spacePath(SPACE_ID, INFERENCE_SETTINGS_API_PATH), {
       headers: { ...COMMON_HEADERS, ...cookieHeader },
       body: JSON.stringify({ features: [savedFeature] }),
     });
+
+    expect(seedResponse).toHaveStatusCode(200);
 
     const response = await apiClient.put(spacePath(SPACE_ID, PUBLIC_FEATURE_SETTINGS_API_PATH), {
       headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader },
@@ -85,7 +87,9 @@ apiTest.describe('Public feature settings validation', { tag: [...INFERENCE_LOCA
     });
 
     expect(response).toHaveStatusCode(400);
-    expect(response.body.attributes.errors[0]).toContain(savedFeature.feature_id);
+    expect(response.body.attributes.errors[0]).toContain(
+      `Duplicate feature_id values: ${savedFeature.feature_id}`
+    );
   });
 
   apiTest(

@@ -64,12 +64,14 @@ apiTest.describe('Public feature settings CRUD', { tag: [...INFERENCE_LOCAL_TAGS
   });
 
   apiTest(
-    'returns a saved feature, including parameters, from GET and PUT',
+    'reads saved features with parameters and saves a replacement document',
     async ({ apiClient }) => {
-      await apiClient.put(spacePath(SPACE_ID, INFERENCE_SETTINGS_API_PATH), {
+      const seedResponse = await apiClient.put(spacePath(SPACE_ID, INFERENCE_SETTINGS_API_PATH), {
         headers: { ...COMMON_HEADERS, ...cookieHeader },
         body: JSON.stringify({ features: [savedFeature, SAMPLE_FEATURES.attackDiscoveryClaude] }),
       });
+
+      expect(seedResponse).toHaveStatusCode(200);
 
       const readResponse = await apiClient.get(
         spacePath(SPACE_ID, PUBLIC_FEATURE_SETTINGS_API_PATH),
@@ -81,27 +83,49 @@ apiTest.describe('Public feature settings CRUD', { tag: [...INFERENCE_LOCAL_TAGS
         features: [savedFeature, SAMPLE_FEATURES.attackDiscoveryClaude],
       });
 
+      const changedSettings = {
+        features: [
+          {
+            feature_id: savedFeature.feature_id,
+            endpoints: [{ id: '.new-endpoint', parameters: { reasoning: { effort: 'medium' } } }],
+          },
+        ],
+      };
       const writeResponse = await apiClient.put(
         spacePath(SPACE_ID, PUBLIC_FEATURE_SETTINGS_API_PATH),
         {
           headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader },
-          body: JSON.stringify(readResponse.body),
+          body: JSON.stringify(changedSettings),
         }
       );
 
       expect(writeResponse).toHaveStatusCode(200);
-      expect(writeResponse.body).toStrictEqual(readResponse.body);
+      expect(writeResponse.body).toStrictEqual(changedSettings);
+
+      const rereadResponse = await apiClient.get(
+        spacePath(SPACE_ID, PUBLIC_FEATURE_SETTINGS_API_PATH),
+        { headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader } }
+      );
+
+      expect(rereadResponse).toHaveStatusCode(200);
+      expect(rereadResponse.body).toStrictEqual(changedSettings);
     }
   );
 
   apiTest('updates one saved feature and leaves the others unchanged', async ({ apiClient }) => {
-    await apiClient.put(spacePath(SPACE_ID, INFERENCE_SETTINGS_API_PATH), {
+    const seedResponse = await apiClient.put(spacePath(SPACE_ID, INFERENCE_SETTINGS_API_PATH), {
       headers: { ...COMMON_HEADERS, ...cookieHeader },
       body: JSON.stringify({ features: [savedFeature, SAMPLE_FEATURES.attackDiscoveryClaude] }),
     });
 
+    expect(seedResponse).toHaveStatusCode(200);
+
     const endpoints = [
       { id: '.replacement-endpoint', parameters: { reasoning: { effort: 'high' } } },
+    ];
+    const expectedFeatures = [
+      { feature_id: savedFeature.feature_id, endpoints },
+      SAMPLE_FEATURES.attackDiscoveryClaude,
     ];
     const response = await apiClient.put(
       spacePath(SPACE_ID, publicFeatureSettingPath(savedFeature.feature_id)),
@@ -112,9 +136,14 @@ apiTest.describe('Public feature settings CRUD', { tag: [...INFERENCE_LOCAL_TAGS
     );
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body.features).toStrictEqual([
-      { feature_id: savedFeature.feature_id, endpoints },
-      SAMPLE_FEATURES.attackDiscoveryClaude,
-    ]);
+    expect(response.body.features).toStrictEqual(expectedFeatures);
+
+    const readResponse = await apiClient.get(
+      spacePath(SPACE_ID, PUBLIC_FEATURE_SETTINGS_API_PATH),
+      { headers: { ...PUBLIC_FEATURE_SETTINGS_HEADERS, ...apiKeyHeader } }
+    );
+
+    expect(readResponse).toHaveStatusCode(200);
+    expect(readResponse.body.features).toStrictEqual(expectedFeatures);
   });
 });
