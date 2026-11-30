@@ -56,11 +56,7 @@ const LabelWithInfoPopover = ({
 
   return (
     <>
-      {label != null ? (
-        <>
-          {label}{' '}
-        </>
-      ) : null}
+      {label != null ? <>{label} </> : null}
       <EuiPopover
         isOpen={isOpen}
         closePopover={() => setIsOpen(false)}
@@ -331,10 +327,9 @@ export function AlertConditionStep({
       </EuiFormRow>
       <EuiSpacer size="m" />
       <EuiFormRow
-        label={i18n.translate(
-          'xpack.alertingV2.composeDiscover.alertCondition.groupFieldsLabel',
-          { defaultMessage: 'Group fields' }
-        )}
+        label={i18n.translate('xpack.alertingV2.composeDiscover.alertCondition.groupFieldsLabel', {
+          defaultMessage: 'Group fields',
+        })}
         labelAppend={
           <LabelWithInfoPopover
             title={i18n.translate(
