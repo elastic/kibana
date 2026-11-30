@@ -539,6 +539,27 @@ describe('gatherMaintenance', () => {
     expect(output.resume_after_id).toBe('fact-b');
   });
 
+  it('shows two similar items together in one batch only, so a change is proposed once', async () => {
+    const facts = Array.from({ length: 21 }, (_, index) =>
+      fact(`fact-${String(index).padStart(3, '0')}`)
+    );
+
+    const output = await gatherMaintenance(
+      fakeReader([memory('m-1'), ...facts], {
+        changed: facts,
+        similar: { 'fact-000': ['fact-020'], 'fact-020': ['fact-000'] },
+      }),
+      options
+    );
+
+    const [first, second] = output.batches;
+    expect(first.items[0].neighbor_ids).toEqual(['fact-020']);
+    expect(first.neighbors.map(({ id }) => id)).toEqual(['fact-020']);
+    expect(second.items.map(({ id }) => id)).toEqual(['fact-020']);
+    expect(second.items[0].neighbor_ids).toBeUndefined();
+    expect(second.neighbors).toEqual([]);
+  });
+
   it('marks person-edited items', async () => {
     const stored = [
       memory('m-1'),

@@ -102,6 +102,8 @@ const isMemory = (ki: DreamedKi): boolean => DREAMING_MEMORY_KI_TYPES.includes(k
 const newestFirst = (a: DreamedKi, b: DreamedKi): number =>
   Date.parse(String(b.updated_at ?? '')) - Date.parse(String(a.updated_at ?? ''));
 
+const pairOf = (id: string, otherId: string): string => [id, otherId].sort().join(' ');
+
 /** Collects what memory maintenance reviews in one run, as batches for the model and fixes. */
 export const gatherMaintenance = async (
   reader: MaintenanceReader,
@@ -300,7 +302,6 @@ export const gatherMaintenance = async (
         .slice(0, neighbors),
     ])
   );
-
   const known = new Map<string, DreamedKi>();
   for (const ki of [...reviewed, ...[...neighborsOf.values()].flat()]) {
     known.set(ki.id, ki);
@@ -410,16 +411,28 @@ export const gatherMaintenance = async (
       ] as const
   );
 
+  const shownPairs = new Set<string>();
   const batches: MaintenanceBatch[] = batchedChunksOf.flatMap(([audience, chunks]) =>
     chunks.map((part) => {
       const ids = new Set(part.map(({ id }) => id));
+      const unshownNeighborIdsOf = new Map(
+        part.map((ki) => [
+          ki.id,
+          (neighborsOf.get(ki.id) ?? [])
+            .map(({ id }) => id)
+            .filter((id) => !shownPairs.has(pairOf(ki.id, id))),
+        ])
+      );
       const neighborIds = new Set(
-        part
-          .flatMap((ki) => (neighborsOf.get(ki.id) ?? []).map(({ id }) => id))
+        [...unshownNeighborIdsOf.values()]
+          .flat()
           .filter((id) => !ids.has(id) && !unsummarizable.has(id))
           .slice(0, MAX_BATCH_RELATED)
       );
       const shownItems = new Set([...ids, ...neighborIds]);
+      for (const id of ids) {
+        shownItems.forEach((shownId) => shownPairs.add(pairOf(id, shownId)));
+      }
       const aboutFactIds = new Set(
         [...new Set(part.flatMap((ki) => aboutFactIdsOf.get(ki.id) ?? []))]
           .filter((id) => !shownItems.has(id))
@@ -434,9 +447,9 @@ export const gatherMaintenance = async (
       return {
         audience,
         items: part.map((ki) => {
-          const itemNeighborIds = (neighborsOf.get(ki.id) ?? [])
-            .map(({ id }) => id)
-            .filter((id) => shownItems.has(id));
+          const itemNeighborIds = (unshownNeighborIdsOf.get(ki.id) ?? []).filter((id) =>
+            shownItems.has(id)
+          );
           const itemAboutFactIds = (aboutFactIdsOf.get(ki.id) ?? []).filter((id) => shown.has(id));
           return {
             ...toMaintenanceItem(ki),
