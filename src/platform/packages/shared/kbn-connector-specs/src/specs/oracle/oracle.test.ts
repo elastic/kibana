@@ -81,7 +81,7 @@ const makeContext = (pool: unknown): ActionContext =>
     config: { host: 'db.example.com', port: 1521, serviceName: 'ORCLPDB1' },
     log: { info: jest.fn(), debug: jest.fn(), error: jest.fn() },
     getClient: jest.fn().mockResolvedValue(pool),
-  } as unknown as ActionContext);
+  }) as unknown as ActionContext;
 
 const makeConfig = (overrides: Record<string, unknown> = {}) => ({
   host: 'db.example.com',
