@@ -43,6 +43,17 @@ export const FEATURE_PRIVILEGED_ROLE: KibanaRole = {
   ],
 };
 
+export const FEATURE_MANAGE_ROLE: KibanaRole = {
+  elasticsearch: { cluster: [], indices: [] },
+  kibana: [
+    {
+      base: [],
+      feature: { searchInferenceEndpoints: ['all'] },
+      spaces: ['*'],
+    },
+  ],
+};
+
 export const FEATURE_READ_ROLE: KibanaRole = {
   elasticsearch: { cluster: [], indices: [] },
   kibana: [
