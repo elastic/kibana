@@ -22,7 +22,7 @@ const kafkaOutput = (fields: Record<string, unknown>) =>
     is_default: false,
     is_default_monitoring: false,
     ...fields,
-  } as any);
+  }) as any;
 
 describe('validateKafkaOAuth2', () => {
   const oauth2 = {
@@ -265,7 +265,7 @@ describe('validateOtlpTlsCertificatesHaveNoPrivateKey', () => {
       name: 'otlp',
       type: 'otlp',
       otlp_exporter: { endpoint: 'collector.example.com:4317', protocol: 'grpc', tls },
-    } as any);
+    }) as any;
 
   it('accepts certificates, cleared settings and outputs without TLS', () => {
     expect(() =>

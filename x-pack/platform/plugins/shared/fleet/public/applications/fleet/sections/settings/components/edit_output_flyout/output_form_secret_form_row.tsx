@@ -294,8 +294,8 @@ export const SecretFormRow: React.FC<{
   const inputComponent = editMode
     ? editValue
     : isRemoved && !disabled
-    ? removedPanel
-    : valueHiddenPanel;
+      ? removedPanel
+      : valueHiddenPanel;
 
   return useSecretsStorage ? (
     <EuiFormRow
