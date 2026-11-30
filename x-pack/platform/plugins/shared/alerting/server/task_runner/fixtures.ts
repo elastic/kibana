@@ -291,6 +291,7 @@ export const mockedRule: SanitizedRule<typeof mockedRawRuleSO.attributes.params>
   ...mockedRawRuleSO.attributes,
   schedule: mockedRawRuleSO.attributes.schedule as IntervalSchedule,
   nextRun: undefined,
+  lastRun: undefined,
   createdAt: new Date(mockedRawRuleSO.attributes.createdAt),
   updatedAt: new Date(mockedRawRuleSO.attributes.updatedAt),
   lastEnabledAt: mockedRawRuleSO.attributes.lastEnabledAt

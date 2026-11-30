@@ -24,6 +24,7 @@ import {
   rawRuleSchemaV15,
   rawRuleSchemaV16,
   rawRuleSchemaV17,
+  rawRuleSchemaV18,
 } from '../schemas/raw_rule';
 
 export const ruleModelVersions: SavedObjectsModelVersionMap = {
@@ -210,13 +211,26 @@ export const ruleModelVersions: SavedObjectsModelVersionMap = {
       create: rawRuleSchemaV16,
     },
   },
-  // Adds schedule.rrule. The alert mappings are dynamic: false, which ES inherits into
-  // schedule, so the rrule fields are stored in _source without a mappings change.
+  /**
+   * Stores `executionStatus.error.reason` and `lastRun.warning` as plain strings so new
+   * reasons can be added without an intermediate release, and declares the already
+   * mapped `executionStatus.numberOfTriggeredActions`. Attributes are unchanged, so no
+   * backfill is needed.
+   */
   '17': {
     changes: [],
     schemas: {
       forwardCompatibility: rawRuleSchemaV17.extends({}, { unknowns: 'ignore' }),
       create: rawRuleSchemaV17,
+    },
+  },
+  // Adds schedule.rrule. The alert mappings are dynamic: false, which ES inherits into
+  // schedule, so the rrule fields are stored in _source without a mappings change.
+  '18': {
+    changes: [],
+    schemas: {
+      forwardCompatibility: rawRuleSchemaV18.extends({}, { unknowns: 'ignore' }),
+      create: rawRuleSchemaV18,
     },
   },
 };
