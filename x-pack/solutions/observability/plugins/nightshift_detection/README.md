@@ -85,13 +85,13 @@ fields are mapped already.
 
 ## Run summaries and health
 
-Every tick that finds the engine available writes one summary to the hidden
+Every tick that does not find the engine off writes one summary to the hidden
 `.nightshift-detection_engine-run_summaries` data stream (14 days), after the run lock is released or
 refused: its status (`ok`, `partial`, `failed`, `aborted`, `busy`), how long it took, and per due
 strategy the window, the signals stored and breached, the skipped minutes, notes and error. A `busy`
-tick writes one too, so a minute another run held reads differently from a minute nothing ran. The
-counts later phases produce (outcomes, events, judge calls, tokens, cost) are mapped and stay empty
-until those phases fill them. Writing is best effort and gives up after 10 seconds, like the activity log.
+tick writes one too, so a minute another run held reads differently from a minute nothing ran, and so
+does a tick whose availability check throws, as `failed`. The counts later phases produce (outcomes,
+events, judge calls, tokens, cost) are mapped and stay empty until those phases fill them. Writing is best effort and gives up after 10 seconds, like the activity log.
 
 `GET /internal/nightshift/detection/health` (`read_nightshift`) computes the space's health from the
 last hour of summaries, the strategies' generator states and the space's service account
