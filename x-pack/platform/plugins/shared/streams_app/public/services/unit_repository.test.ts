@@ -97,6 +97,21 @@ describe('unit repository', () => {
     });
   });
 
+  it('uses the draft-aware PUT when publishing leased keys', async () => {
+    const fetch = jest.fn().mockResolvedValue({ acknowledged: true });
+    const repository = createRepository(fetch);
+
+    await repository.persist(storedUnit, undefined, ['draft-key']);
+
+    expect(fetch).toHaveBeenCalledWith('PUT /internal/streams/unit/{id}/draft', {
+      params: {
+        path: { id: STREAMS_DEFAULT_UNIT_ID },
+        body: { ...storedUnit, draft_api_key_ids: ['draft-key'] },
+      },
+      signal: null,
+    });
+  });
+
   it('publishes a component save without the routing rule a user left unhooked', async () => {
     const fetch = jest.fn().mockResolvedValue({ acknowledged: true });
     const repository = createRepository(fetch);

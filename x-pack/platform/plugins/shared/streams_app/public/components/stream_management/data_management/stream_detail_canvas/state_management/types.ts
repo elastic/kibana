@@ -32,10 +32,8 @@ import type { SourceEnvironmentLoader } from '../../../../streams_layout/sources
 
 export interface CanvasCreateHistoryHandlers {
   record: () => void;
-  hold: () => void;
   /** Clear the stack after a successful persist so undo cannot restore revoked keys. */
   reset: () => void;
-  discard: () => void;
 }
 
 export interface CanvasCreateHistoryRef {
@@ -54,7 +52,6 @@ export interface CanvasStateServiceDeps extends DestinationsTimeDeps {
 
 export interface UnitValidationInput {
   unit: Unit;
-  checkConnections: boolean;
 }
 
 export type CanvasFlyoutKind = 'destination' | 'index';
@@ -91,21 +88,12 @@ export interface CanvasState {
   urlState: CanvasUrlInput;
   unit: Unit;
   nextUnit: Unit;
-  savingUnit?: Unit;
-  /** Raw Map state to keep after a component save. */
-  savingStagedUnit?: Unit;
-  stagedRollbackUnit?: Unit;
-  savingComponentIds?: string[];
-  savingComponentIntent?: 'create' | 'processing';
-  savingSecrets?: StreamsUnit.Secrets;
+  draftDestinations: Record<string, { secrets?: StreamsUnit.Secrets; apiKeyPatterns?: string[] }>;
+  draftSourceKeys: Record<string, string[]>;
+  draftSourceKeyRequests: Record<string, number>;
   routingFlyout?: CanvasRoutingFlyout;
-  /** The unit a routing flyout save last staged, so the canvas can tell it placed a routing node. */
-  routingStagedUnit?: Unit;
+  flyoutStagedUnit?: Unit;
   processingFlyout?: CanvasProcessingFlyout;
-  /** Processor ids written for the flyout's steps, in step order, while they save. */
-  processingSaveIds?: string[];
-  /** Node positions to return to when a processing flyout save fails. */
-  processingRollbackNodePositions?: Record<string, XYPosition>;
   nodePositions: Record<string, XYPosition>;
   /** Diagnostics of the last failed save that point at routing nodes of `nextUnit`. */
   routingDiagnostics?: RoutingDiagnostic[];
@@ -129,7 +117,12 @@ export type CanvasUrlEvent =
       destinationIds: string[];
       intent: 'create' | 'delete';
       secrets?: StreamsUnit.Secrets;
+      draftApiKeyPatterns?: string[];
     }
+  | { type: 'source.draftKeyRequested'; sourceId: string }
+  | { type: 'source.draftKeyReceived'; sourceId: string; apiKeyId?: string }
+  | { type: 'source.draftKeyDeleted'; sourceId: string; apiKeyId: string }
+  | { type: 'draftKeys.renewed'; expiredSourceKeyIds: string[] }
   | { type: 'unit.stage'; unitDefinition: Unit }
   | { type: 'unit.save' }
   | { type: 'unit.reload' }
@@ -139,11 +132,7 @@ export type CanvasUrlEvent =
   | { type: 'xstate.error.actor.loadUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.validateUnitDefinition'; output: void }
   | { type: 'xstate.error.actor.validateUnitDefinition'; error: unknown }
-  | {
-      type: 'xstate.done.actor.persistUnitDefinition';
-      /** `unitDefinition` is the unit as stored; `stagedUnitDefinition` keeps wiring the save left out. */
-      output: { unitDefinition: Unit; stagedUnitDefinition: Unit };
-    }
+  | { type: 'xstate.done.actor.persistUnitDefinition'; output: Unit }
   | { type: 'xstate.error.actor.persistUnitDefinition'; error: unknown }
   | { type: 'flyout.open'; flyoutName: string; flyoutKind?: CanvasFlyoutKind }
   | { type: 'flyout.tab'; flyoutTab: string }

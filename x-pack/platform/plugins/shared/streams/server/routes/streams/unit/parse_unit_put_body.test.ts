@@ -212,6 +212,29 @@ describe('parseUnitPutBody', () => {
     expect(assertUnitPutEnvelope(parsed)).toEqual({ secrets: { 'es-prod': 'x' } });
   });
 
+  it('accepts the draft API key IDs separately from the unit configuration', () => {
+    const parsed = parseUnitPutBody({
+      body: { unit, draft_api_key_ids: ['pending-key'] },
+      contentType: 'application/json',
+    });
+
+    expect(assertUnitPutEnvelope(parsed)).toEqual({
+      draft_api_key_ids: ['pending-key'],
+    });
+    expect(parsed.unit).toEqual(unit);
+  });
+
+  it('rejects malformed draft API key IDs', () => {
+    const parsed = parseUnitPutBody({
+      body: { unit, draft_api_key_ids: [7] },
+      contentType: 'application/json',
+    });
+
+    expect(() => assertUnitPutEnvelope(parsed)).toThrow(
+      expect.objectContaining({ statusCode: 400 })
+    );
+  });
+
   it('rejects api_keys in the JSON envelope, which only Kibana writes', () => {
     expect(() =>
       parseUnitPutBody({
@@ -256,6 +279,23 @@ describe('parseUnitPutBody', () => {
         },
       ],
     });
+  });
+
+  it('rejects draft mint requests on the V1 route body schema', () => {
+    const { body } = makeZodValidationObject(
+      z.object({
+        body: z.object({
+          destinationId: z.string(),
+          patterns: z.array(z.string()),
+          unitId: streamsUnitIdentifierSchema.optional(),
+        }),
+      })
+    );
+
+    expect(
+      body.safeParse({ destinationId: 'example', patterns: ['logs-example-*'], draft: true })
+        .success
+    ).toBe(false);
   });
 
   it('does not schema-validate the PUT body in route params', () => {

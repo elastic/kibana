@@ -23,7 +23,7 @@ export type ProcessingStepPosition = SlotPosition;
 export type ProcessingStepStatus = 'saved' | 'new' | 'updated';
 
 export interface ProcessingStep {
-  /** Stable list key; processor ids are only allocated when the unit is saved. */
+  /** Stable list key. Processor ids are allocated when the draft is applied to the map. */
   key: string;
   processor: DraftProcessor;
   status: ProcessingStepStatus;
@@ -69,7 +69,7 @@ export type ProcessingFlyoutEvent =
   | {
       type: 'step.commit';
       processor: DraftProcessor;
-      /** The editor could not have the processor checked; the save validates the whole unit. */
+      /** The editor could not check the processor. Saving the map validates the whole unit. */
       unchecked?: boolean;
     }
   | { type: 'step.delete'; key: string }

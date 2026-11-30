@@ -39,6 +39,7 @@ import type {
   StreamsConfigurationSavedObjectAttributes,
   StreamsUiMetadataSavedObjectAttributes,
 } from './streams_configuration';
+import { PENDING_API_KEY_GRACE_PERIOD_MS } from '../unit_config/unit_api_keys';
 import type { InvalidateApiKeysAsInternalUser, UnitApiKey } from '../unit_config/unit_api_keys';
 
 const unit: StreamsUnit.Configuration = {
@@ -2051,7 +2052,10 @@ describe('StreamsUnitService', () => {
     const withApiKeys = (apiKeys: UnitApiKey[], version = 'v1') => ({
       ...storedConfiguration,
       version,
-      attributes: { ...storedConfiguration.attributes, api_keys: apiKeys },
+      attributes: {
+        ...storedConfiguration.attributes,
+        api_keys: apiKeys,
+      },
     });
     const invalidateAll = () =>
       jest.fn<ReturnType<InvalidateApiKeysAsInternalUser>, [string[]]>(async (ids) => ({
@@ -2059,6 +2063,358 @@ describe('StreamsUnitService', () => {
         previously_invalidated_api_keys: [],
         error_count: 0,
       }));
+
+    describe('draft API keys', () => {
+      const draftKey = {
+        ...sourceKey,
+        draft_expires_at: Date.now() + 60_000,
+      };
+      const expiredKey = {
+        ...draftKey,
+        key_id: 'expired-key',
+        draft_expires_at: 1,
+      };
+      const setup = ({
+        apiKeys = [draftKey],
+        publishUnit,
+        validateUnit,
+      }: {
+        apiKeys?: UnitApiKey[];
+        publishUnit?: PublishUnitConfig;
+        validateUnit?: ValidateUnitConfig;
+      } = {}) => {
+        let configuration = {
+          ...withApiKeys(apiKeys),
+          attributes: {
+            ...withApiKeys(apiKeys).attributes,
+            unit: { sources: [], destinations: [], pipelines: [] },
+            key_only: true,
+          } as StreamsConfigurationSavedObjectAttributes,
+        };
+        const soClient = createSoClient();
+        let version = 1;
+        soClient.get.mockImplementation(async (type) => {
+          if (type === 'streams-configuration') {
+            return configuration;
+          }
+          throw notFoundError;
+        });
+        soClient.update.mockImplementation(async (_type, _id, attributes, options) => {
+          if (options?.version !== configuration.version) {
+            throw conflictError;
+          }
+          configuration = {
+            ...configuration,
+            attributes: { ...configuration.attributes, ...attributes },
+            version: `v${++version}`,
+          };
+          return configuration;
+        });
+        soClient.create.mockImplementation(async (type, attributes, options) => {
+          if (type !== 'streams-configuration') {
+            return asSavedObject(type, attributes);
+          }
+          if (options?.version !== configuration.version) {
+            throw conflictError;
+          }
+          configuration = {
+            ...asSavedObject(type, attributes as StreamsConfigurationSavedObjectAttributes),
+            version: `v${++version}`,
+          };
+          return configuration;
+        });
+        const invalidateApiKeys = invalidateAll();
+        const service = new StreamsUnitService({
+          soClient,
+          logger: loggerMock.create(),
+          canEncrypt: true,
+          prepareCredentials: fakePrepareCredentials(),
+          publishUnit,
+          validateUnit,
+          invalidateApiKeys,
+        });
+        return { service, soClient, invalidateApiKeys };
+      };
+
+      it('extends the lease for live pending keys only', async () => {
+        const { service } = setup({ apiKeys: [draftKey, expiredKey] });
+        const beforeHeartbeat = Date.now();
+
+        await expect(
+          service.renewDraftApiKeys('default', [draftKey.key_id, expiredKey.key_id])
+        ).resolves.toEqual([draftKey.key_id]);
+        const [renewedKey, untouchedKey] = await service.listApiKeys('default');
+        const day = 24 * 60 * 60_000;
+        expect(renewedKey.draft_expires_at).toBeGreaterThanOrEqual(beforeHeartbeat + day);
+        expect(renewedKey.draft_expires_at).toBeLessThanOrEqual(Date.now() + day);
+        expect(renewedKey.created_at).toBe(draftKey.created_at);
+        expect(untouchedKey).toEqual(expiredKey);
+      });
+
+      it('releases only the requested drafts and tolerates duplicate release', async () => {
+        const { service, invalidateApiKeys } = setup({
+          apiKeys: [draftKey, expiredKey, removedDestinationKey],
+        });
+        const ids = [draftKey.key_id, draftKey.key_id, removedDestinationKey.key_id, 'unknown'];
+
+        await service.releaseDraftApiKeys('default', ids);
+        await service.releaseDraftApiKeys('default', ids);
+
+        expect(invalidateApiKeys).toHaveBeenCalledTimes(1);
+        expect(invalidateApiKeys).toHaveBeenCalledWith([draftKey.key_id]);
+        await expect(service.listApiKeys('default')).resolves.toEqual([
+          expiredKey,
+          removedDestinationKey,
+        ]);
+      });
+
+      it('keeps an explicitly released key claimed when immediate invalidation fails', async () => {
+        const { service, invalidateApiKeys } = setup();
+        invalidateApiKeys.mockRejectedValueOnce(new Error('Temporarily unavailable'));
+
+        await service.releaseDraftApiKeys('default', [draftKey.key_id]);
+
+        await expect(service.renewDraftApiKeys('default', [draftKey.key_id])).resolves.toEqual([]);
+        await expect(service.listApiKeys('default')).resolves.toEqual([
+          { ...draftKey, draft_expires_at: 0 },
+        ]);
+        await service.revokeStaleApiKeys('default');
+        await expect(service.listApiKeys('default')).resolves.toEqual([]);
+      });
+
+      it('revokes expired drafts and old orphans while a new key is waiting for its first save', async () => {
+        const orphanedKey = {
+          ...sourceKey,
+          key_id: 'lease-lost-during-rollback',
+          created_at: new Date(Date.now() - PENDING_API_KEY_GRACE_PERIOD_MS - 60_000).toISOString(),
+        };
+        const pendingKey = {
+          ...removedDestinationKey,
+          created_at: new Date().toISOString(),
+        };
+        const { service, invalidateApiKeys } = setup({
+          apiKeys: [draftKey, expiredKey, orphanedKey, pendingKey],
+        });
+
+        await service.revokeStaleApiKeys('default');
+
+        expect(invalidateApiKeys).toHaveBeenCalledWith([expiredKey.key_id, orphanedKey.key_id]);
+        await expect(service.listApiKeys('default')).resolves.toEqual([draftKey, pendingKey]);
+        await expect(service.getUnit('default')).rejects.toMatchObject({
+          statusCode: 404,
+        });
+      });
+
+      it('keeps a claimed key recorded for retries when invalidation fails', async () => {
+        const { service, invalidateApiKeys } = setup({ apiKeys: [expiredKey] });
+        invalidateApiKeys.mockRejectedValueOnce(new Error('Temporarily unavailable'));
+
+        await service.revokeStaleApiKeys('default');
+
+        await expect(service.listApiKeys('default')).resolves.toEqual([
+          { ...expiredKey, draft_expires_at: 0 },
+        ]);
+        await service.revokeStaleApiKeys('default');
+        await expect(service.listApiKeys('default')).resolves.toEqual([]);
+      });
+
+      it('promotes the matching draft key on save and cleanup leaves it alone', async () => {
+        const { service, invalidateApiKeys } = setup();
+
+        await service.upsertUnit({
+          unitId: 'default',
+          unit,
+          secrets,
+          draftApiKeyIds: [draftKey.key_id],
+        });
+        await service.revokeStaleApiKeys('default');
+
+        expect(invalidateApiKeys).not.toHaveBeenCalled();
+        await expect(service.listApiKeys('default')).resolves.toEqual([sourceKey]);
+      });
+
+      it('saves a replacement draft source key while the expired key awaits cleanup', async () => {
+        const { service } = setup({ apiKeys: [draftKey, expiredKey] });
+
+        await service.upsertUnit({
+          unitId: 'default',
+          unit,
+          secrets,
+          draftApiKeyIds: [draftKey.key_id],
+        });
+
+        await expect(service.listApiKeys('default')).resolves.toEqual([sourceKey, expiredKey]);
+      });
+
+      it('replaces an expired destination key only with an explicitly included live key', async () => {
+        const expiredDestination = {
+          ...expiredKey,
+          component_type: 'destination' as const,
+          component_id: 'es-prod',
+        };
+        const replacementKey = {
+          ...expiredDestination,
+          key_id: draftKey.key_id,
+          draft_expires_at: draftKey.draft_expires_at,
+        };
+        const unselectedLiveKey = { ...replacementKey, key_id: 'unselected-live' };
+        const { service } = setup({
+          apiKeys: [expiredDestination, replacementKey, unselectedLiveKey],
+        });
+        const localDestination = { ...unit.destinations[0], type: 'elasticsearch' };
+        const save = {
+          unitId: 'default',
+          unit: { ...unit, destinations: [localDestination] },
+          secrets,
+        };
+
+        await expect(service.upsertUnit(save)).rejects.toMatchObject({ statusCode: 409 });
+        await expect(
+          service.upsertUnit({
+            ...save,
+            draftApiKeyIds: [expiredDestination.key_id, replacementKey.key_id],
+          })
+        ).rejects.toMatchObject({ statusCode: 409 });
+        await service.upsertUnit({ ...save, draftApiKeyIds: [replacementKey.key_id] });
+
+        await service.upsertUnit(save);
+        const [abandonedKey, promotedKey, untouchedKey] = await service.listApiKeys('default');
+        expect(abandonedKey).toEqual(expiredDestination);
+        expect(promotedKey.key_id).toBe(replacementKey.key_id);
+        expect(promotedKey.draft_expires_at).toBeUndefined();
+        expect(untouchedKey).toEqual(unselectedLiveKey);
+      });
+
+      it('uses a lease renewed while validating the save', async () => {
+        const now = Date.now();
+        const time = jest.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+          const { service } = setup({
+            apiKeys: [{ ...draftKey, draft_expires_at: now + 1 }],
+            validateUnit: async () => {
+              await service.renewDraftApiKeys('default', [draftKey.key_id]);
+              time.mockReturnValue(now + 2);
+              return {};
+            },
+          });
+
+          await service.upsertUnit({
+            unitId: 'default',
+            unit,
+            secrets,
+            draftApiKeyIds: [draftKey.key_id],
+          });
+          await expect(service.listApiKeys('default')).resolves.toEqual([sourceKey]);
+        } finally {
+          time.mockRestore();
+        }
+      });
+
+      it('preserves a key promoted by a concurrent successful save when an earlier publish fails', async () => {
+        const publishUnit = jest.fn();
+        const { service } = setup({ publishUnit });
+        const save = { unitId: 'default', unit, secrets, draftApiKeyIds: [draftKey.key_id] };
+        publishUnit.mockImplementationOnce(async () => {
+          await service.upsertUnit(save);
+          throw new Error('Failed to publish');
+        });
+
+        await expect(service.upsertUnit(save)).rejects.toThrow('Failed to publish');
+        await expect(service.getUnit('default')).resolves.toMatchObject({ unit });
+        await expect(service.listApiKeys('default')).resolves.toEqual([sourceKey]);
+      });
+
+      it('rejects a save when cleanup claims the key first', async () => {
+        const { service, soClient } = setup();
+        soClient.create.mockImplementationOnce(async () => {
+          const now = jest.spyOn(Date, 'now').mockReturnValueOnce(draftKey.draft_expires_at + 1);
+          try {
+            await service.revokeStaleApiKeys('default');
+          } finally {
+            now.mockRestore();
+          }
+          throw conflictError;
+        });
+
+        await expect(
+          service.upsertUnit({
+            unitId: 'default',
+            unit,
+            secrets,
+            draftApiKeyIds: [draftKey.key_id],
+          })
+        ).rejects.toMatchObject({ statusCode: 409 });
+        await expect(service.getUnit('default')).rejects.toMatchObject({
+          statusCode: 404,
+        });
+      });
+
+      it('does not revoke a key when a save promotes it before the cleanup claim', async () => {
+        const { service, soClient, invalidateApiKeys } = setup();
+        soClient.update.mockImplementationOnce(async () => {
+          await service.upsertUnit({
+            unitId: 'default',
+            unit,
+            secrets,
+            draftApiKeyIds: [draftKey.key_id],
+          });
+          throw conflictError;
+        });
+        const now = jest.spyOn(Date, 'now').mockReturnValueOnce(draftKey.draft_expires_at + 1);
+        try {
+          await service.revokeStaleApiKeys('default');
+        } finally {
+          now.mockRestore();
+        }
+
+        expect(invalidateApiKeys).not.toHaveBeenCalled();
+        await expect(service.listApiKeys('default')).resolves.toEqual([sourceKey]);
+      });
+
+      it('gives post-publish cleanup the key states from its own save', async () => {
+        const publishUnit = jest.fn();
+        const { service } = setup({ publishUnit });
+        publishUnit.mockImplementationOnce(() =>
+          service.upsertUnit({
+            unitId: 'default',
+            unit,
+            secrets,
+            draftApiKeyIds: [draftKey.key_id],
+          })
+        );
+        const onPublished = jest.fn();
+
+        await service.upsertUnit({
+          unitId: 'default',
+          unit: { sources: [], destinations: [], pipelines: [] },
+          onPublished,
+        });
+
+        expect(onPublished).toHaveBeenCalledWith(expect.any(Object), [draftKey]);
+        await expect(service.listApiKeys('default')).resolves.toEqual([sourceKey]);
+      });
+
+      it('keeps the key pending when publishing fails and accepts a retry', async () => {
+        const publishUnit = jest.fn().mockRejectedValueOnce(new Error('Failed to publish'));
+        const { service } = setup({ publishUnit });
+        const save = {
+          unitId: 'default',
+          unit,
+          secrets,
+          draftApiKeyIds: [draftKey.key_id],
+        };
+
+        await expect(service.upsertUnit(save)).rejects.toThrow('Failed to publish');
+        const [restoredKey] = await service.listApiKeys('default');
+        expect(restoredKey).toMatchObject({ key_id: draftKey.key_id });
+        expect(restoredKey.draft_expires_at).toBeGreaterThan(Date.now());
+        await expect(service.getUnit('default')).rejects.toMatchObject({
+          statusCode: 404,
+        });
+        await expect(service.upsertUnit(save)).resolves.toEqual({});
+        await expect(service.listApiKeys('default')).resolves.toEqual([sourceKey]);
+      });
+    });
 
     it('stores a key-only document when the unit has never been saved', async () => {
       const soClient = createSoClient();

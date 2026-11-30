@@ -123,7 +123,6 @@ export const getRoutingStageUpdate = ({
   const nextUnit = getRoutingDraft(context, event);
   return {
     nextUnit,
-    routingStagedUnit: nextUnit,
     error: undefined,
     routingDiagnostics:
       target.kind === 'pipeline'
@@ -140,10 +139,7 @@ export const getRoutingDiagnosticsUpdate = ({
   event.type === 'xstate.error.actor.validateUnitDefinition' ||
   event.type === 'xstate.error.actor.persistUnitDefinition'
     ? {
-        routingDiagnostics: getRoutingDiagnostics(
-          event.error,
-          context.savingUnit ?? context.nextUnit
-        ),
+        routingDiagnostics: getRoutingDiagnostics(event.error, context.nextUnit),
       }
     : {};
 

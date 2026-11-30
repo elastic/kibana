@@ -30,7 +30,7 @@ export interface SourceApiKeyServices {
   checkPrivileges: (
     source: Pick<ConfiguredSource, 'id' | 'type'>
   ) => Promise<SourceApiKeyPrivileges>;
-  generate: (source: ConfiguredSource) => Promise<RevealedApiKey>;
+  generate: (source: ConfiguredSource, draft?: boolean) => Promise<RevealedApiKey>;
   delete: (sourceId: string, apiKeyId: string) => Promise<void>;
 }
 
@@ -74,13 +74,14 @@ export const createSourceApiKeyServices = ({
       failure: response.failure,
     };
   },
-  generate: async (source) => {
+  generate: async (source, draft) => {
     const response = await streamsRepositoryClient.fetch('POST /internal/streams/sources/api_key', {
       params: {
         body: {
           sourceId: source.id,
           sourceTypeSlug: getSourceTypeSlug(source.type),
           unitId,
+          ...(draft ? { draft: true } : {}),
         },
       },
       signal: null,

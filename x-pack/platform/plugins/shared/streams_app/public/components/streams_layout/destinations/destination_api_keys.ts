@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import type { StreamsAppStartDependencies } from '../../../types';
 
 export interface DestinationApiKeyServicesDeps {
@@ -22,7 +23,12 @@ export interface DestinationApiKey {
 }
 
 export interface DestinationApiKeyServices {
-  generate: (destinationId: string, patterns: string[]) => Promise<DestinationApiKey>;
+  checkPrivileges: (patterns: string[]) => Promise<void>;
+  generate: (
+    destinationId: string,
+    patterns: string[],
+    draft?: boolean
+  ) => Promise<DestinationApiKey>;
   delete: (destinationId: string, apiKeyId: string) => Promise<void>;
 }
 
@@ -30,12 +36,26 @@ export const createDestinationApiKeyServices = ({
   streamsRepositoryClient,
   unitId,
 }: DestinationApiKeyServicesDeps): DestinationApiKeyServices => ({
-  generate: async (destinationId, patterns) => {
+  checkPrivileges: async (patterns) => {
+    const { canCreate, errorMessage } = await streamsRepositoryClient.fetch(
+      'POST /internal/streams/destinations/api_key/privileges',
+      { params: { body: { patterns } }, signal: null }
+    );
+    if (!canCreate) {
+      throw new Error(
+        errorMessage ??
+          i18n.translate('xpack.streams.destinations.apiKeyPrivilegeCheckErrorMessage', {
+            defaultMessage: "Your account can't create an API key for this destination.",
+          })
+      );
+    }
+  },
+  generate: async (destinationId, patterns, draft) => {
     const response = await streamsRepositoryClient.fetch(
       'POST /internal/streams/destinations/api_key',
       {
         params: {
-          body: { destinationId, patterns, unitId },
+          body: { destinationId, patterns, unitId, ...(draft ? { draft: true } : {}) },
         },
         signal: null,
       }

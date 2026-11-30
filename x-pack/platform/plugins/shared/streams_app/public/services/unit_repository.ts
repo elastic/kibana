@@ -18,7 +18,7 @@ export type Unit = StreamsUnit.GetResponse;
 
 export interface UnitRepository {
   load: () => Promise<Unit>;
-  persist: (unit: Unit, secrets?: StreamsUnit.Secrets) => Promise<Unit>;
+  persist: (unit: Unit, secrets?: StreamsUnit.Secrets, draftApiKeyIds?: string[]) => Promise<Unit>;
 }
 
 const DEFAULT_SOURCE_ID = 'nop-input';
@@ -87,12 +87,19 @@ export const createUnitRepository = ({
       throw error;
     }
   },
-  persist: async (stagedUnit, secrets) => {
+  persist: async (stagedUnit, secrets, draftApiKeyIds) => {
     const unit = toPublishedUnit(stagedUnit);
-    const response = await streamsRepositoryClient.fetch('PUT /internal/streams/unit/{id}', {
+    const endpoint = draftApiKeyIds?.length
+      ? 'PUT /internal/streams/unit/{id}/draft'
+      : 'PUT /internal/streams/unit/{id}';
+    const response = await streamsRepositoryClient.fetch(endpoint, {
       params: {
         path: { id: unitId },
-        body: secrets ? { ...unit, secrets } : unit,
+        body: {
+          ...unit,
+          ...(secrets && { secrets }),
+          ...(draftApiKeyIds?.length && { draft_api_key_ids: draftApiKeyIds }),
+        },
       },
       signal: null,
     });

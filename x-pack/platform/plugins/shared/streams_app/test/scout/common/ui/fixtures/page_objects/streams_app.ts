@@ -58,6 +58,7 @@ export class StreamsApp {
   public readonly canvasToolbar;
   public readonly canvasUndo;
   public readonly canvasRedo;
+  public readonly canvasSaveChanges;
   public readonly canvasAddSource;
   public readonly canvasAddDestination;
   public readonly canvasContextMenu;
@@ -124,6 +125,7 @@ export class StreamsApp {
     this.canvasToolbar = this.page.testSubj.locator('streamsCanvasToolbar');
     this.canvasUndo = this.page.testSubj.locator('streamsCanvasUndo');
     this.canvasRedo = this.page.testSubj.locator('streamsCanvasRedo');
+    this.canvasSaveChanges = this.page.testSubj.locator('streamsCanvasSaveChanges');
     this.canvasAddSource = this.page.testSubj.locator('streamsCanvasAddSource');
     this.canvasAddDestination = this.page.testSubj.locator('streamsCanvasAddDestination');
     this.canvasContextMenu = this.page.testSubj.locator('streamsCanvasContextMenu');

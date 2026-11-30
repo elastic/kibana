@@ -168,6 +168,16 @@ export const CreateSourceModal = ({
               name={createdSource.name ?? createdSource.id}
             />
             <EuiSpacer size="m" />
+            {stageOnMap && (
+              <>
+                <EuiText size="s" color="subdued">
+                  {i18n.translate('xpack.streams.sources.saveMapToUseSource', {
+                    defaultMessage: 'Save changes on the map to start using this source.',
+                  })}
+                </EuiText>
+                <EuiSpacer size="s" />
+              </>
+            )}
             <SourceSetupInstructions source={createdSource} apiKey={revealedApiKey?.encoded} />
             {revealedApiKey && (
               <>
@@ -266,13 +276,9 @@ export const CreateSourceModal = ({
               isLoading={isCreatingSource || isGeneratingApiKey}
               data-test-subj="streamsCreateSourceContinueButton"
             >
-              {stageOnMap
-                ? i18n.translate('xpack.streams.sources.addToMapButtonLabel', {
-                    defaultMessage: 'Add to map',
-                  })
-                : i18n.translate('xpack.streams.sources.continueButtonLabel', {
-                    defaultMessage: 'Continue',
-                  })}
+              {i18n.translate('xpack.streams.sources.continueButtonLabel', {
+                defaultMessage: 'Continue',
+              })}
             </EuiButton>
           </>
         )}

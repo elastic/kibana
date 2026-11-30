@@ -34,7 +34,7 @@ import { createSourceId, getAvailableSourceTypes, type SourceEnvironment } from 
 import { notifyUnitUpdated } from '../../notify_unit_updated';
 import { getFormattedError } from '../../../../util/errors';
 import { removeComponentFromPipelines } from '../../../../services/unit_connections';
-import { withReservedComponents } from '../../../../services/unit_pipeline';
+import { draftComponentId, withReservedComponents } from '../../../../services/unit_pipeline';
 import type { Unit } from '../../../../services/unit_repository';
 import type {
   ConfiguredSource,
@@ -82,6 +82,7 @@ export interface SourcesStateInput {
   apiKeysBySourceId?: Record<string, SourceApiKey[]>;
   sourceEnvironment?: SourceEnvironment;
   parentRef: AnyActorRef;
+  stageOnMap?: boolean;
 }
 
 /** The source staged from a submitted create form. */
@@ -105,6 +106,7 @@ export interface SourcesStateContext {
   pendingApiKeyId?: string;
   hasReceivedUnit: boolean;
   parentRef: AnyActorRef;
+  stageOnMap?: boolean;
 }
 
 const getReservedUnitDefinition = ({
@@ -136,6 +138,7 @@ export type SourcesStateEvent =
   | { type: 'source.delete'; sourceId: string }
   | { type: 'source.deleteMany'; sourceIds: string[] }
   | { type: 'source.view'; sourceId: string }
+  | { type: 'apiKey.draftExpired'; apiKeyIds: string[] }
   | { type: 'apiKey.generate'; sourceId: string }
   | { type: 'apiKey.delete'; sourceId: string; apiKeyId: string }
   | { type: 'create.done' }
@@ -283,21 +286,40 @@ const createLoadApiKeysActor = ({ services }: { services: SourceApiKeyServices }
 
 const createGenerateApiKeyActor = ({ services }: { services: SourceApiKeyServices }) =>
   fromPromise(
-    async ({ input }: { input: { source: ConfiguredSource } }): Promise<GenerateApiKeyOutput> => ({
-      sourceId: input.source.id,
-      apiKey: await services.generate(input.source),
-    })
+    async ({
+      input: { source, draftParent },
+    }: {
+      input: { source: ConfiguredSource; draftParent?: AnyActorRef };
+    }): Promise<GenerateApiKeyOutput> => {
+      const sourceId = source.id;
+      draftParent?.send({ type: 'source.draftKeyRequested', sourceId });
+      let apiKeyId: string | undefined;
+      try {
+        const apiKey = await services.generate(source, Boolean(draftParent));
+        apiKeyId = apiKey.id;
+        return { sourceId, apiKey };
+      } finally {
+        // The key request can finish after its flyout closes.
+        draftParent?.send({ type: 'source.draftKeyReceived', sourceId, apiKeyId });
+      }
+    }
   );
 
 const createDeleteApiKeyActor = ({ services }: { services: SourceApiKeyServices }) =>
   fromPromise(
     async ({
-      input,
+      input: { sourceId, apiKeyId, draftParent },
     }: {
-      input: { sourceId: string; apiKeyId: string };
+      input: DeleteApiKeyOutput & { draftParent?: AnyActorRef };
     }): Promise<DeleteApiKeyOutput> => {
-      await services.delete(input.sourceId, input.apiKeyId);
-      return input;
+      draftParent?.send({ type: 'source.draftKeyRequested', sourceId });
+      try {
+        await services.delete(sourceId, apiKeyId);
+        draftParent?.send({ type: 'source.draftKeyDeleted', sourceId, apiKeyId });
+        return { sourceId, apiKeyId };
+      } finally {
+        draftParent?.send({ type: 'source.draftKeyReceived', sourceId });
+      }
     }
   );
 
@@ -401,10 +423,11 @@ export const sourcesStateMachine = setup({
       }
       const { sourceType: type, sourceName, signals } = event.formData;
       const name = sourceName.trim();
-      const id = createSourceId({
+      const allocatedId = createSourceId({
         name,
         existingIds: collectUnitComponentIds(getReservedUnitDefinition(context).unit),
       });
+      const id = context.stageOnMap ? draftComponentId(allocatedId) : allocatedId;
       const unitSource = createUnitSource({
         id,
         name,
@@ -525,6 +548,29 @@ export const sourcesStateMachine = setup({
         apiKeysBySourceId: { ...context.apiKeysBySourceId, [sourceId]: apiKeys },
         apiKeyPrivileges: privileges,
         apiKeyError: undefined,
+      };
+    }),
+    clearExpiredDraftKeys: assign(({ context, event }) => {
+      if (event.type !== 'apiKey.draftExpired') {
+        return {};
+      }
+      const expiredIds = new Set(event.apiKeyIds);
+      const keep = ({ id }: SourceApiKey) => !expiredIds.has(id);
+      const createdSource = context.creationContext?.createdSource;
+      return {
+        revealedApiKey:
+          context.revealedApiKey && keep(context.revealedApiKey)
+            ? context.revealedApiKey
+            : undefined,
+        apiKeysBySourceId: Object.fromEntries(
+          Object.entries(context.apiKeysBySourceId).map(([id, keys]) => [id, keys.filter(keep)])
+        ),
+        creationContext: createdSource
+          ? {
+              ...context.creationContext,
+              createdSource: { ...createdSource, apiKeys: createdSource.apiKeys.filter(keep) },
+            }
+          : context.creationContext,
       };
     }),
     storeGeneratedApiKey: assign(({ context, event }) => {
@@ -678,6 +724,8 @@ export const sourcesStateMachine = setup({
         event.sourceIds.includes(createdSourceId)
       );
     },
+    stagedSourceHasEndpoint: ({ context }) =>
+      context.creationContext?.createdSource?.endpoint !== undefined,
     isCreatedSourceWithEndpoint: ({ context, event }) => {
       const createdSourceId = context.creationContext?.createdSource?.id;
       return (
@@ -697,8 +745,7 @@ export const sourcesStateMachine = setup({
       ),
     targetsViewedSource: ({ context, event }) =>
       (event.type === 'apiKey.generate' || event.type === 'apiKey.delete') &&
-      event.sourceId === context.selectedSourceId &&
-      hasSource(context.persistedUnitDefinition, event.sourceId),
+      event.sourceId === context.selectedSourceId,
     deletesViewedSource: ({ context, event }) =>
       event.type === 'source.delete' && event.sourceId === context.selectedSourceId,
     hasSourcesToDelete: ({ event }) =>
@@ -719,9 +766,11 @@ export const sourcesStateMachine = setup({
     availableSourceTypes: getAvailableSourceTypes(input.sourceEnvironment ?? {}),
     hasReceivedUnit: false,
     parentRef: input.parentRef,
+    stageOnMap: input.stageOnMap,
   }),
   on: {
     'unit.loaded': { actions: 'syncLoadedUnit' },
+    'apiKey.draftExpired': { actions: 'clearExpiredDraftKeys' },
     'unit.persisted': { actions: ['syncLoadedUnit', 'notifySourceDeleted'] },
     'unit.persistenceFailed': {
       guard: 'isDeletePersistenceFailure',
@@ -802,7 +851,10 @@ export const sourcesStateMachine = setup({
         },
         persisting: {
           on: {
-            'unit.staged': { target: 'idle', actions: 'clearCreate' },
+            'unit.staged': [
+              { guard: 'stagedSourceHasEndpoint', target: 'apiKey.generating' },
+              { target: 'viewingEndpointInformation' },
+            ],
             'unit.persisted': [
               {
                 guard: 'isCreatedSourceWithEndpoint',
@@ -833,7 +885,10 @@ export const sourcesStateMachine = setup({
                   if (!context.creationContext?.createdSource) {
                     throw new Error('Cannot generate an API key without a created source');
                   }
-                  return { source: context.creationContext.createdSource };
+                  return {
+                    source: context.creationContext.createdSource,
+                    draftParent: context.stageOnMap ? context.parentRef : undefined,
+                  };
                 },
                 onDone: {
                   target: '#configurationEndpointInformation',
@@ -912,9 +967,18 @@ export const sourcesStateMachine = setup({
                   if (!source) {
                     throw new Error('Cannot generate an API key without a selected source');
                   }
-                  return { source };
+                  return {
+                    source,
+                    draftParent:
+                      context.stageOnMap && !hasSource(context.persistedUnitDefinition, source.id)
+                        ? context.parentRef
+                        : undefined,
+                  };
                 },
-                onDone: { target: '#flyoutReady', actions: 'storeGeneratedApiKey' },
+                onDone: {
+                  target: '#flyoutReady',
+                  actions: 'storeGeneratedApiKey',
+                },
                 onError: { target: '#flyoutFailed', actions: 'storeGenerateError' },
               },
             },
@@ -929,9 +993,17 @@ export const sourcesStateMachine = setup({
                   return {
                     sourceId: context.selectedSourceId,
                     apiKeyId: context.pendingApiKeyId,
+                    draftParent:
+                      context.stageOnMap &&
+                      !hasSource(context.persistedUnitDefinition, context.selectedSourceId)
+                        ? context.parentRef
+                        : undefined,
                   };
                 },
-                onDone: { target: '#flyoutReady', actions: 'storeDeletedApiKey' },
+                onDone: {
+                  target: '#flyoutReady',
+                  actions: 'storeDeletedApiKey',
+                },
                 onError: { target: '#flyoutFailed', actions: 'storeDeleteError' },
               },
             },

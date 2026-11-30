@@ -49,13 +49,7 @@ jest.mock('../stream_management/data_management/stream_detail_canvas/state_manag
 
 const slot: ProcessingNodeRef = { kind: 'pipeline', pipelineId: 'p-source' };
 
-const renderFlyout = ({
-  isSlotUnsaved,
-  initialCreate = true,
-}: {
-  isSlotUnsaved: boolean;
-  initialCreate?: boolean;
-}) => {
+const renderFlyout = ({ initialCreate = true } = {}) => {
   const parentRef = createActor(createMachine({})).start();
   const ref = createActor(processingFlyoutMachine, {
     input: {
@@ -70,7 +64,7 @@ const renderFlyout = ({
   const flyout = { slot, ref };
   render(
     <EuiProvider>
-      <ProcessingFlyout flyout={flyout} readOnly={false} isSlotUnsaved={isSlotUnsaved} />
+      <ProcessingFlyout flyout={flyout} readOnly={false} />
     </EuiProvider>
   );
 };
@@ -83,22 +77,29 @@ beforeEach(() => {
   mockStagedUnit.current = emptyUnit;
 });
 
-it('opens an unsaved connection read-only even when opened to add processing', () => {
-  renderFlyout({ isSlotUnsaved: true });
+it('opens the processor editor when adding processing on an unsaved connection', () => {
+  mockStagedUnit.current = {
+    ...emptyUnit,
+    unit: {
+      ...emptyUnit.unit,
+      pipelines: [
+        {
+          id: slot.pipelineId,
+          supported_telemetry: ['logs'],
+          config: [
+            { name: 'sources', value: ['source'] },
+            { name: 'destinations', value: ['es'] },
+          ],
+        },
+      ],
+    },
+  };
+  renderFlyout();
 
-  const callout = screen.getByTestId('streamsProcessingFlyoutUnsavedSlot');
-  expect(callout).toHaveTextContent('Save the map first');
-  expect(screen.getByText('Read only')).toBeInTheDocument();
-  expect(screen.queryByTestId('streamsProcessingFlyoutNewStep')).not.toBeInTheDocument();
-  expect(screen.getByTestId('streamsProcessingFlyoutEmptyAddProcessor')).toBeDisabled();
-  expect(screen.getByTestId('streamsProcessingFlyoutSave')).toBeDisabled();
-
-  fireEvent.click(screen.getByTestId('streamsProcessingFlyoutClose'));
-  expect(mockCloseProcessingFlyout).toHaveBeenCalledTimes(1);
-  expect(mockOpenConfirm).not.toHaveBeenCalled();
+  expect(screen.getByTestId('streamsProcessingFlyoutNewStep')).toBeInTheDocument();
 });
 
-it('blocks editing the shared processor while allowing an independent processor', () => {
+it('opens a shared processor for editing when its other connection has unsaved changes', () => {
   const savedPipeline: Unit['unit']['pipelines'][number] = {
     id: slot.pipelineId,
     supported_telemetry: ['logs'],
@@ -124,16 +125,10 @@ it('blocks editing the shared processor while allowing an independent processor'
     ...mockSavedUnit.current,
     unit: { ...mockSavedUnit.current.unit, pipelines: [savedPipeline, stagedOtherPipeline] },
   };
-  renderFlyout({ isSlotUnsaved: false, initialCreate: false });
+  renderFlyout({ initialCreate: false });
 
-  expect(screen.getByTestId('streamsProcessingFlyoutStepTitle')).toBeDisabled();
-  expect(
-    screen.getByText(
-      'Other connections using this processing have unsaved changes. Save the map before editing the shared processors.'
-    )
-  ).toBeInTheDocument();
-  fireEvent.click(screen.getByTestId('streamsProcessingFlyoutAddProcessor'));
-  expect(screen.getByTestId('streamsProcessingFlyoutNewStep')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('streamsProcessingFlyoutStepTitle'));
+  expect(screen.getByTestId('streamsProcessingFlyoutSharedProcessor')).toBeInTheDocument();
 });
 
 it('checks a new processor under an ID that is free in both the saved and staged units', async () => {
@@ -144,7 +139,7 @@ it('checks a new processor under an ID that is free in both the saved and staged
       processors: [{ id: 'set-1', type: 'set', supported_telemetry: ['logs'] }],
     },
   };
-  renderFlyout({ isSlotUnsaved: false });
+  renderFlyout();
 
   const pathInput = within(screen.getByTestId('componentDefinitionFormPath-path')).getByTestId(
     'comboBoxSearchInput'

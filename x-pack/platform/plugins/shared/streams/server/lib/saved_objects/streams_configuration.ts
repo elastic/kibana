@@ -25,6 +25,13 @@ const unitComponentsSchema = schema.arrayOf(yamlCompatibleObject, { maxSize: 200
 export const STREAMS_CONFIGURATION_ATTRIBUTES_TO_ENCRYPT = ['secrets'] as const;
 export const STREAMS_CONFIGURATION_ATTRIBUTES_IN_AAD = ['unit_id', 'sealed_credentials'] as const;
 
+const apiKeySchemaV1 = schema.object({
+  key_id: schema.string({ maxLength: 256 }),
+  component_type: schema.oneOf([schema.literal('source'), schema.literal('destination')]),
+  component_id: schema.string({ maxLength: 256 }),
+  created_at: schema.string({ maxLength: 64 }),
+});
+
 export const streamsConfigurationSavedObjectAttributesV1 = schema.object({
   unit_id: schema.string({ maxLength: 256 }),
   unit: schema.object({
@@ -54,20 +61,21 @@ export const streamsConfigurationSavedObjectAttributesV1 = schema.object({
   ),
   // Server-only registry of API keys created for this unit's components, so any user with
   // V2 manage can revoke them as the internal user. Never sent to the distributor.
-  api_keys: schema.maybe(
-    schema.arrayOf(
-      schema.object({
-        key_id: schema.string({ maxLength: 256 }),
-        component_type: schema.oneOf([schema.literal('source'), schema.literal('destination')]),
-        component_id: schema.string({ maxLength: 256 }),
-        created_at: schema.string({ maxLength: 64 }),
-      }),
-      { maxSize: 10_000 }
-    )
-  ),
+  api_keys: schema.maybe(schema.arrayOf(apiKeySchemaV1, { maxSize: 10_000 })),
   // Set on documents that only hold `api_keys` for a unit that has not been saved.
   key_only: schema.maybe(schema.boolean()),
 });
+
+const streamsConfigurationSavedObjectAttributesV2 =
+  streamsConfigurationSavedObjectAttributesV1.extends({
+    api_keys: schema.maybe(
+      schema.arrayOf(
+        apiKeySchemaV1.extends({ draft_expires_at: schema.maybe(schema.number({ min: 0 })) }),
+        { maxSize: 10_000 }
+      )
+    ),
+    write_id: schema.maybe(schema.string({ maxLength: 36 })),
+  });
 
 export const streamsConfigurationEncryptedType: EncryptedSavedObjectTypeRegistration = {
   type: STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
@@ -82,6 +90,7 @@ export type StreamsConfigurationSavedObjectAttributes =
     /** Blobs from the last save, reused while kid, target and value are unchanged. */
     sealed_credentials?: StoredUnitCredential[];
     api_keys?: UnitApiKey[];
+    write_id?: string;
     key_only?: boolean;
   };
 
@@ -115,6 +124,16 @@ export const streamsConfigurationSavedObjectType: SavedObjectsType<StreamsConfig
             { unknowns: 'ignore' }
           ),
           create: streamsConfigurationSavedObjectAttributesV1,
+        },
+      },
+      '2': {
+        changes: [],
+        schemas: {
+          forwardCompatibility: streamsConfigurationSavedObjectAttributesV2.extends(
+            {},
+            { unknowns: 'ignore' }
+          ),
+          create: streamsConfigurationSavedObjectAttributesV2,
         },
       },
     },

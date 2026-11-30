@@ -8,14 +8,6 @@
 import { i18n } from '@kbn/i18n';
 import type { DiscardPromptOptions } from '../../hooks/use_discard_confirm';
 
-export const sharedProcessingUnsavedMessage = i18n.translate(
-  'xpack.streams.processingFlyout.sharedProcessingUnsavedMessage',
-  {
-    defaultMessage:
-      'Other connections using this processing have unsaved changes. Save the map before editing the shared processors.',
-  }
-);
-
 export const discardProcessorChangesPromptOptions: DiscardPromptOptions = {
   message: i18n.translate('xpack.streams.processingFlyout.discardProcessor.message', {
     defaultMessage: 'Are you sure you want to discard your changes?',
@@ -33,7 +25,7 @@ export const discardProcessorChangesPromptOptions: DiscardPromptOptions = {
 
 export const discardProcessingChangesPromptOptions: DiscardPromptOptions = {
   message: i18n.translate('xpack.streams.processingFlyout.discardProcessing.message', {
-    defaultMessage: 'Your processing changes have not been saved and applied yet.',
+    defaultMessage: 'Your processing changes have not been applied to the map yet.',
   }),
   title: i18n.translate('xpack.streams.processingFlyout.discardProcessing.title', {
     defaultMessage: 'Discard unsaved processing changes?',
@@ -48,7 +40,8 @@ export const discardProcessingChangesPromptOptions: DiscardPromptOptions = {
 
 export const deleteProcessorPromptOptions: DiscardPromptOptions = {
   message: i18n.translate('xpack.streams.processingFlyout.deleteProcessor.message', {
-    defaultMessage: 'The processor is removed from this processing when you save and apply.',
+    defaultMessage:
+      'The processor is removed from this processing when you apply changes to the map.',
   }),
   title: i18n.translate('xpack.streams.processingFlyout.deleteProcessor.title', {
     defaultMessage: 'Are you sure you want to delete this processor?',
@@ -64,7 +57,7 @@ export const deleteProcessorPromptOptions: DiscardPromptOptions = {
 export const deleteAllProcessorsPromptOptions: DiscardPromptOptions = {
   message: i18n.translate('xpack.streams.processingFlyout.deleteAllProcessors.message', {
     defaultMessage:
-      'All processors are removed from this processing when you save and apply, and the processing node is removed from the map.',
+      'Applying changes to the map removes this processing node and its processor list.',
   }),
   title: i18n.translate('xpack.streams.processingFlyout.deleteAllProcessors.title', {
     defaultMessage: 'Are you sure you want to delete all processors?',

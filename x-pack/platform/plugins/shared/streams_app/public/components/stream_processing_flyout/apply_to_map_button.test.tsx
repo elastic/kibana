@@ -9,16 +9,16 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
-import { SaveAndApplyButton } from './save_and_apply_button';
+import { ApplyToMapButton } from './apply_to_map_button';
 
 const EXPLANATION = 'Create, update or cancel the processor you are editing first.';
 
-const renderButton = (props: Partial<React.ComponentProps<typeof SaveAndApplyButton>> = {}) => {
+const renderButton = (props: Partial<React.ComponentProps<typeof ApplyToMapButton>> = {}) => {
   const onClick = jest.fn();
   render(
     <EuiProvider>
-      <SaveAndApplyButton
-        isSaving={false}
+      <ApplyToMapButton
+        isApplying={false}
         isDisabled={false}
         isEditing={false}
         onClick={onClick}
@@ -29,11 +29,11 @@ const renderButton = (props: Partial<React.ComponentProps<typeof SaveAndApplyBut
   return { onClick, button: screen.getByTestId('streamsProcessingFlyoutSave') };
 };
 
-describe('SaveAndApplyButton', () => {
-  it('saves when there is something to save', async () => {
-    const { onClick, button } = renderButton();
+describe('ApplyToMapButton', () => {
+  it('applies changes to the map when clicked', async () => {
+    const { onClick } = renderButton();
 
-    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('button', { name: 'Apply to map' }));
 
     expect(onClick).toHaveBeenCalledTimes(1);
   });
@@ -50,7 +50,7 @@ describe('SaveAndApplyButton', () => {
     expect(await screen.findByText(EXPLANATION)).toBeTruthy();
   });
 
-  it('shows the explanation on hover too, and does not save when clicked', async () => {
+  it('shows the explanation on hover too, and blocks applying when clicked', async () => {
     const { onClick, button } = renderButton({ isDisabled: true, isEditing: true });
 
     // Pointer events are off on the button; the tooltip listens on the anchor around it.

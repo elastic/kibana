@@ -13,35 +13,35 @@ const finishEditingFirst = i18n.translate('xpack.streams.processingFlyout.saveBl
   defaultMessage: 'Create, update or cancel the processor you are editing first.',
 });
 
-interface SaveAndApplyButtonProps {
-  isSaving: boolean;
-  /** Nothing can be saved: no changes, no permission, or a processor is still being edited. */
+interface ApplyToMapButtonProps {
+  isApplying: boolean;
+  /** There are no changes, editing is restricted, or a processor is still being edited. */
   isDisabled: boolean;
   /** A processor is open in the editor, which is why the button is disabled. */
   isEditing: boolean;
   onClick: () => void;
 }
 
-/** The flyout's save button, which says why it is disabled while a processor is being edited. */
-export function SaveAndApplyButton({
-  isSaving,
+/** The flyout's apply button, which explains why it is disabled while a processor is being edited. */
+export function ApplyToMapButton({
+  isApplying,
   isDisabled,
   isEditing,
   onClick,
-}: SaveAndApplyButtonProps) {
+}: ApplyToMapButtonProps) {
   return (
     <EuiToolTip content={isEditing ? finishEditingFirst : undefined}>
       <EuiButton
         fill
-        isLoading={isSaving}
+        isLoading={isApplying}
         isDisabled={isDisabled}
         // Keeps the button focusable, so the tooltip is reachable by keyboard.
         hasAriaDisabled={isEditing}
         onClick={onClick}
         data-test-subj="streamsProcessingFlyoutSave"
       >
-        {i18n.translate('xpack.streams.processingFlyout.save', {
-          defaultMessage: 'Save and apply',
+        {i18n.translate('xpack.streams.processingFlyout.applyToMapButtonLabel', {
+          defaultMessage: 'Apply to map',
         })}
       </EuiButton>
     </EuiToolTip>

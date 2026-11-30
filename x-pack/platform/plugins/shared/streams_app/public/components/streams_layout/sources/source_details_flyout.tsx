@@ -162,18 +162,17 @@ export const SourceDetailsFlyout = ({
           {isStaged ? (
             <EuiText size="s" color="subdued">
               <FormattedMessage
-                id="xpack.streams.sources.saveMapToSetUpSource"
-                defaultMessage="Save changes on the map to set up this source."
+                id="xpack.streams.sources.saveMapToUseSource"
+                defaultMessage="Save changes on the map to start using this source."
               />
             </EuiText>
-          ) : (
-            <SourceSetupInstructions
-              source={source}
-              apiKey={revealedApiKey?.encoded}
-              showEndpointHelpText={false}
-            />
-          )}
-          {!readOnly && !isStaged && (
+          ) : null}
+          <SourceSetupInstructions
+            source={source}
+            apiKey={revealedApiKey?.encoded}
+            showEndpointHelpText={false}
+          />
+          {!readOnly && (
             <>
               <EuiSpacer size="m" />
               {apiKeyError && (

@@ -91,7 +91,7 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     writes = [];
     await browserAuth.loginAsAdmin();
     await mockComponentCatalogue(page);
-    await page.route('**/internal/streams/unit/default', async (route) => {
+    await page.route(/\/internal\/streams\/unit\/default(?:\/draft)?$/, async (route) => {
       if (route.request().method() === 'PUT') {
         writes.push(route.request().postDataJSON());
         await route.fulfill({ json: { acknowledged: true } });
@@ -111,6 +111,9 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     await page.route('**/internal/streams/unit/*/_resolve_indices?**', (route) =>
       route.fulfill({ json: { destinations: {} } })
     );
+    await page.route('**/internal/streams/destinations/api_key/privileges', (route) =>
+      route.fulfill({ json: { canCreate: true } })
+    );
     await page.route('**/internal/streams/destinations/api_key', (route) =>
       route.fulfill({
         json: {
@@ -128,20 +131,39 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     await restoreCanvasSetting?.();
   });
 
-  test('creating a destination keeps an unsaved line unsaved', async ({
+  test('stages the destination and its wiring until Save changes', async ({
     page,
     pageObjects: { streams },
   }) => {
+    const destination = streams.getCanvasDestinationNode(CREATED);
+    const unsavedLine = streams.getCanvasEdge(`unit-connection-${SOURCE}->${SECOND}`);
     await stageLine(page, streams);
     await expect(streams.canvasUndo).toBeEnabled();
     await createDestination(page, streams);
+    expect(writes).toHaveLength(0);
+
+    await streams.canvasUndo.click();
+    await expect(destination).toBeHidden();
+    await expect(unsavedLine).toBeVisible();
+    await expect(streams.canvasSaveChanges).toBeEnabled();
+
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.reload();
+    await expect(streams.getCanvasDestinationNode(FIRST)).toBeVisible();
+    await expect(destination).toBeHidden();
+    await expect(unsavedLine).toBeHidden();
+    await expect(streams.canvasSaveChanges).toBeHidden();
+    expect(writes).toHaveLength(0);
+
+    await stageLine(page, streams);
+    await createDestination(page, streams);
+    await streams.canvasSaveChanges.click();
+    await expect(streams.canvasSaveChanges).toBeHidden();
     expect(writes).toHaveLength(1);
     expect(writes[0].unit.destinations).toContainEqual(expect.objectContaining({ name: CREATED }));
-    expect(writes[0].unit.pipelines).toStrictEqual(initialUnit.unit.pipelines);
-    await expect(streams.getCanvasEdge(`unit-connection-${SOURCE}->${SECOND}`)).toBeVisible();
-    await expect(page.testSubj.locator('streamsCanvasSaveChanges')).toBeVisible();
-    await expect(streams.getCanvasDestinationNode(CREATED)).toBeVisible();
-    await expect(streams.canvasUndo).toBeDisabled();
+    expect(writes[0].unit.pipelines).not.toStrictEqual(initialUnit.unit.pipelines);
+    await expect(unsavedLine).toBeVisible();
+    await expect(destination).toBeVisible();
   });
 
   test('a connected destination flyout delete can be undone before saving', async ({
@@ -150,7 +172,7 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
   }) => {
     const destination = streams.getCanvasDestinationNode(FIRST);
     const edge = streams.getCanvasEdge(`unit-connection-${SOURCE}->${FIRST}`);
-    const saveChanges = page.testSubj.locator('streamsCanvasSaveChanges');
+    const saveChanges = streams.canvasSaveChanges;
     await expect(edge).toBeVisible();
     const removeDestination = async () => {
       await streams.clickCanvasNode(destination);
@@ -177,22 +199,18 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     expect(writes[0].unit.pipelines).toStrictEqual([]);
   });
 
-  test('processing on an unsaved connection opens read-only and asks to save the map first', async ({
+  test('opens the processing editor on unsaved wiring', async ({
     page,
     pageObjects: { streams },
   }) => {
     await stageLine(page, streams);
     await streams.openCanvasEdgeMenu(`unit-connection-${SOURCE}->${FIRST}`);
     await streams.canvasEdgeMenuAddProcessing.click();
-    await expect(page.testSubj.locator('streamsProcessingFlyoutUnsavedSlot')).toBeVisible();
-    await expect(streams.processingFlyout.getByText('Read only', { exact: true })).toBeVisible();
+    await expect(streams.processingFlyout).toBeVisible();
     await expect(
-      streams.processingFlyout.getByRole('button', { name: /add processor/i, disabled: false })
-    ).toHaveCount(0);
-    await expect(streams.processingFlyoutSave).toBeDisabled();
-    await page.testSubj.locator('streamsProcessingFlyoutClose').click();
-    await expect(streams.processingFlyout).toBeHidden();
-    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+      streams.processingFlyout.getByTestId('streamsProcessingFlyoutEmptyAddProcessor')
+    ).toBeEnabled();
+    await expect(streams.processingFlyoutSave).toHaveText('Apply to map');
     expect(writes).toHaveLength(0);
   });
 });

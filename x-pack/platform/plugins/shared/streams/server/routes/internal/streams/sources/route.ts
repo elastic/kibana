@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { notFound } from '@hapi/boom';
 import { i18n } from '@kbn/i18n';
 import type { IScopedClusterClient } from '@kbn/core-elasticsearch-server';
@@ -135,18 +135,21 @@ const createSourceApiKeyRoute = createServerRoute({
       requiredPrivileges: [STREAMS_V2_API_PRIVILEGES.manage],
     },
   },
-  params: z.object({
-    body: z.object({
-      sourceTypeSlug: sourceTypeSlugSchema,
-      sourceId: sourceIdSchema,
-      unitId: streamsUnitIdentifierSchema.optional(),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        sourceTypeSlug: sourceTypeSlugSchema,
+        sourceId: sourceIdSchema,
+        unitId: streamsUnitIdentifierSchema.optional(),
+        draft: z.literal(true).optional(),
+      }),
+    })
+  ),
   handler: async ({ getScopedClients, request, params, logger }) => {
     const clients = await getScopedClients({ request });
     const { scopedClusterClient, isSecurityEnabled } = clients;
     const {
-      body: { sourceId, sourceTypeSlug, unitId = STREAMS_DEFAULT_UNIT_ID },
+      body: { sourceId, sourceTypeSlug, unitId = STREAMS_DEFAULT_UNIT_ID, draft },
     } = params;
 
     await assertStreamsCanvasEnabled(clients.uiSettingsClient);
@@ -187,6 +190,7 @@ const createSourceApiKeyRoute = createServerRoute({
     await recordComponentApiKey({
       unitApiKeyService: createUnitApiKeyService({ clients, logger }),
       unitId,
+      draft,
       apiKey: {
         key_id: id,
         component_type: 'source',

@@ -335,6 +335,23 @@ describe('StreamsPlugin unit republish task', () => {
     expect(taskManagerStart.runSoon).toHaveBeenCalledWith('streams:republish-units');
   });
 
+  it('schedules draft API key cleanup with canvas enabled and no distributor URL', async () => {
+    const { taskManagerSetup, taskManagerStart } = startPlugin(
+      getConfig({ canvas: { enabled: true } } as Partial<StreamsConfig>)
+    );
+    await flushPromises();
+
+    expect(taskManagerSetup.registerTaskDefinitions).toHaveBeenCalledWith({
+      'streams:cleanup-draft-api-keys': expect.any(Object),
+    });
+    expect(taskManagerStart.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'streams:cleanup-draft-api-keys',
+        schedule: { interval: '5m' },
+      })
+    );
+  });
+
   const setupRepublishRun = async () => {
     const { createConfigDistributorClient: actualCreateClient } = jest.requireActual<
       typeof import('./lib/unit_config/config_distributor_client')
@@ -440,7 +457,9 @@ describe('StreamsPlugin unit republish task', () => {
     expect(taskManagerSetup.registerTaskDefinitions).toHaveBeenCalledWith({
       'streams:republish-units': expect.objectContaining({ timeout: '2m' }),
     });
-    expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalled();
+    expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'streams:republish-units' })
+    );
     expect(taskManagerStart.removeIfExists).toHaveBeenCalledWith('streams:republish-units');
   });
 });

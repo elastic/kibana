@@ -209,7 +209,7 @@ export const useDestinations = ({
     destinationsActorRef,
     (state) =>
       state.matches({ configuring: 'persisting' }) ||
-      state.matches({ configuring: 'mintingApiKey' })
+      state.matches({ configuring: 'preparingApiKey' })
   );
   const isCreateFailed = useSelector(destinationsActorRef, (state) =>
     state.matches({ configuring: 'failed' })

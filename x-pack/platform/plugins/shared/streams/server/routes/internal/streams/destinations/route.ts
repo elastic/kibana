@@ -64,11 +64,17 @@ const getDestinationApiKeyPrivilegesRoute = createServerRoute({
   }),
   handler: async ({ getScopedClients, request, params }) => {
     const { scopedClusterClient, isSecurityEnabled } = await getScopedClients({ request });
-    return getDestinationApiKeyPrivileges({
+    const privileges = await getDestinationApiKeyPrivileges({
       scopedClusterClient,
       isSecurityEnabled,
       patterns: params.body.patterns,
     });
+    return {
+      ...privileges,
+      ...(!privileges.canCreate && {
+        errorMessage: getDestinationApiKeyPrivilegeErrorMessage(privileges),
+      }),
+    };
   },
 });
 
@@ -86,18 +92,21 @@ const createDestinationApiKeyRoute = createServerRoute({
       requiredPrivileges: [STREAMS_V2_API_PRIVILEGES.manage],
     },
   },
-  params: z.object({
-    body: z.object({
-      destinationId: destinationIdSchema,
-      patterns: patternsSchema,
-      unitId: streamsUnitIdentifierSchema.optional(),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        destinationId: destinationIdSchema,
+        patterns: patternsSchema,
+        unitId: streamsUnitIdentifierSchema.optional(),
+        draft: z.literal(true).optional(),
+      }),
+    })
+  ),
   handler: async ({ getScopedClients, request, params, logger }) => {
     const clients = await getScopedClients({ request });
     const { scopedClusterClient, isSecurityEnabled } = clients;
     const {
-      body: { destinationId, patterns, unitId = STREAMS_DEFAULT_UNIT_ID },
+      body: { destinationId, patterns, unitId = STREAMS_DEFAULT_UNIT_ID, draft },
     } = params;
 
     await assertStreamsCanvasEnabled(clients.uiSettingsClient);
@@ -127,6 +136,7 @@ const createDestinationApiKeyRoute = createServerRoute({
     await recordComponentApiKey({
       unitApiKeyService: createUnitApiKeyService({ clients, logger }),
       unitId,
+      draft,
       apiKey: {
         key_id: id,
         component_type: 'destination',

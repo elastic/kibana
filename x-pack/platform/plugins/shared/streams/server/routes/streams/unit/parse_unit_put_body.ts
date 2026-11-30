@@ -7,7 +7,7 @@
 
 import { streamsUnitSecretsSchema, streamsUnitUiMetadataSchema } from '@kbn/streams-schema';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import type { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import YAML from 'yaml';
 import { StatusError } from '../../../lib/streams/errors/status_error';
 
@@ -51,7 +51,12 @@ export interface ParsedUnitPutBody {
   unit: StreamsUnit.Configuration;
   ui_metadata?: StreamsUnit.UiMetadata;
   secrets?: StreamsUnit.Secrets;
+  draft_api_key_ids?: string[];
 }
+
+export const draftApiKeyIdsSchema = lazySchema(() =>
+  z.array(z.string().min(1).max(256)).max(10_000)
+);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -111,6 +116,10 @@ const parseJsonUpsert = (value: unknown): ParsedUnitPutBody => {
     parsed.secrets = value.secrets as StreamsUnit.Secrets;
   }
 
+  if (value.draft_api_key_ids !== undefined) {
+    parsed.draft_api_key_ids = value.draft_api_key_ids as string[];
+  }
+
   return parsed;
 };
 
@@ -128,7 +137,7 @@ const parseJsonRaw = (raw: string): ParsedUnitPutBody => {
 
 /**
  * PUT `/internal/streams/unit/{id}` accepts:
- * - `application/json`: the `{ unit, ui_metadata?, secrets? }` envelope
+ * - `application/json`: the `{ unit, ui_metadata?, secrets?, draft_api_key_ids? }` envelope
  * - YAML (`application/yaml`, `text/yaml`, …): the authored unit document itself
  *
  * Content type only chooses how to decode the body. The config distributor
@@ -189,13 +198,13 @@ export const parseUnitPutBody = ({
  */
 export const assertUnitPutEnvelope = (
   parsed: ParsedUnitPutBody
-): Pick<ParsedUnitPutBody, 'ui_metadata' | 'secrets'> => {
+): Pick<ParsedUnitPutBody, 'ui_metadata' | 'secrets' | 'draft_api_key_ids'> => {
   // Only the shape needed to scan references. Semantic validation stays with the distributor.
   if (!isRecord(parsed.unit)) {
     throw new StatusError('Invalid Streams unit: the unit must be an object.', 400);
   }
 
-  const envelope: Pick<ParsedUnitPutBody, 'ui_metadata' | 'secrets'> = {};
+  const envelope: Pick<ParsedUnitPutBody, 'ui_metadata' | 'secrets' | 'draft_api_key_ids'> = {};
 
   if (parsed.ui_metadata !== undefined) {
     envelope.ui_metadata = parseEnvelopeField(
@@ -207,6 +216,14 @@ export const assertUnitPutEnvelope = (
 
   if (parsed.secrets !== undefined) {
     envelope.secrets = parseEnvelopeField('secrets', streamsUnitSecretsSchema, parsed.secrets);
+  }
+
+  if (parsed.draft_api_key_ids !== undefined) {
+    envelope.draft_api_key_ids = parseEnvelopeField(
+      'draft_api_key_ids',
+      draftApiKeyIdsSchema,
+      parsed.draft_api_key_ids
+    );
   }
 
   return envelope;

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import type { Logger, SavedObject, SavedObjectsClientContract } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ALL_SPACES_ID } from '@kbn/core-spaces-common';
@@ -41,7 +42,12 @@ import {
   credentialReferenceName,
   selectRemoteDestinationsToProbe,
 } from '../unit_config/remote_destinations_to_probe';
-import { invalidateUnitApiKeys } from '../unit_config/unit_api_keys';
+import {
+  DRAFT_API_KEY_LEASE_MS,
+  invalidateUnitApiKeys,
+  isApiKeyOfRemovedComponent,
+  isApiKeyOfUnitComponent,
+} from '../unit_config/unit_api_keys';
 import type { InvalidateApiKeysAsInternalUser, UnitApiKey } from '../unit_config/unit_api_keys';
 
 const isNotFoundError = (error: unknown): boolean => {
@@ -57,6 +63,8 @@ const MAX_WRITE_ATTEMPTS = 5;
 /** The `api_keys` and version of a configuration write, for writes that must not drop keys. */
 interface WrittenApiKeys {
   apiKeys: UnitApiKey[];
+  promotedDraftKeyIds: Set<string>;
+  writeId?: string;
   version?: string;
 }
 
@@ -242,6 +250,105 @@ export class StreamsUnitService {
     });
   }
 
+  async renewDraftApiKeys(unitId: string, apiKeyIds: string[]): Promise<string[]> {
+    const requested = new Set(apiKeyIds);
+    let renewed: string[] = [];
+    await this.retryOnConflict(async () => {
+      renewed = [];
+      const configuration = await this.getConfigurationSavedObject(unitId);
+      if (!configuration) {
+        return;
+      }
+      const now = Date.now();
+      let changed = false;
+      const apiKeys = (configuration.attributes.api_keys ?? []).map((apiKey) => {
+        const { key_id: id, draft_expires_at: expiresAt } = apiKey;
+        if (!requested.has(id) || (expiresAt !== undefined && expiresAt <= now)) {
+          return apiKey;
+        }
+        renewed.push(id);
+        // Save may already have promoted this key while the heartbeat was in flight.
+        if (expiresAt === undefined) {
+          return apiKey;
+        }
+        changed = true;
+        return { ...apiKey, draft_expires_at: now + DRAFT_API_KEY_LEASE_MS };
+      });
+      if (changed) {
+        await this.updateApiKeys(configuration, apiKeys);
+      }
+    });
+    return renewed;
+  }
+
+  async releaseDraftApiKeys(unitId: string, apiKeyIds: string[]): Promise<void> {
+    const requested = new Set(apiKeyIds);
+    await this.claimAndRevokeApiKeys(
+      unitId,
+      () =>
+        ({ key_id: id, draft_expires_at: expiresAt }) =>
+          expiresAt !== undefined && requested.has(id)
+    );
+  }
+
+  async revokeStaleApiKeys(unitId: string, signal?: AbortSignal): Promise<boolean> {
+    return this.claimAndRevokeApiKeys(
+      unitId,
+      (unit, now) => {
+        const isOrphan = isApiKeyOfRemovedComponent(unit, { now });
+        return (apiKey) => {
+          const { draft_expires_at: expiresAt } = apiKey;
+          return expiresAt === undefined ? isOrphan(apiKey) : expiresAt <= now;
+        };
+      },
+      signal
+    );
+  }
+
+  private async claimAndRevokeApiKeys(
+    unitId: string,
+    select: (unit: StreamsUnit.Configuration, now: number) => (apiKey: UnitApiKey) => boolean,
+    signal?: AbortSignal
+  ): Promise<boolean> {
+    const claimedIds = new Set<string>();
+    await this.retryOnConflict(async () => {
+      claimedIds.clear();
+      if (signal?.aborted) {
+        return;
+      }
+      const configuration = await this.getConfigurationSavedObject(unitId);
+      if (!configuration || signal?.aborted) {
+        return;
+      }
+      const shouldRevoke = select(configuration.attributes.unit, Date.now());
+      let changed = false;
+      const apiKeys = (configuration.attributes.api_keys ?? []).map((apiKey) => {
+        const { key_id: id, draft_expires_at: expiresAt } = apiKey;
+        if (!shouldRevoke(apiKey)) {
+          return apiKey;
+        }
+        claimedIds.add(id);
+        if (expiresAt === 0) {
+          return apiKey;
+        }
+        changed = true;
+        return { ...apiKey, draft_expires_at: 0 };
+      });
+      if (changed) {
+        // Claim each key before invalidating it so a racing save or heartbeat must re-read.
+        await this.updateApiKeys(configuration, apiKeys);
+      }
+    });
+    if (claimedIds.size === 0 || signal?.aborted) {
+      return false;
+    }
+    const { apiKeysMayRemain } = await this.revokeApiKeys(
+      unitId,
+      ({ key_id: id, draft_expires_at: expiresAt }) => claimedIds.has(id) && expiresAt === 0
+    );
+    return apiKeysMayRemain;
+  }
+
   /**
    * Invalidates the selected stored API keys as the internal user, then removes the revoked
    * ones from the registry. Keys that may still be active stay recorded so a later call can retry.
@@ -279,14 +386,19 @@ export class StreamsUnitService {
     unit,
     ui_metadata: uiMetadata,
     secrets,
+    draftApiKeyIds = [],
     onPublished,
   }: {
     unitId: string;
     unit: StreamsUnit.Configuration;
     ui_metadata?: StreamsUnit.UiMetadata;
     secrets?: StreamsUnit.Secrets;
+    draftApiKeyIds?: string[];
     /** Runs once the unit is published, before the UI metadata write. */
-    onPublished?: (previousUnit: StreamsUnit.Configuration | undefined) => Promise<void>;
+    onPublished?: (
+      previousUnit: StreamsUnit.Configuration | undefined,
+      writtenApiKeys: readonly UnitApiKey[]
+    ) => Promise<void>;
   }): Promise<
     UnitValidationResult & {
       ui_metadata_not_persisted?: true;
@@ -367,13 +479,74 @@ export class StreamsUnitService {
     // Always overwrite the full document. Partial `soClient.update` must not touch
     // `secrets`, `unit_id` or `sealed_credentials` (ESO encrypted / AAD attributes).
     // A conflict means keys were recorded meanwhile: re-read so they are kept.
-    let written: WrittenApiKeys = { apiKeys: [] };
+    const requestedDraftKeyIds = new Set(draftApiKeyIds);
+    const isOnUnit = isApiKeyOfUnitComponent(unit);
+    const componentKey = ({ component_type: type, component_id: id }: UnitApiKey) =>
+      `${type}:${id}`;
+    let written: WrittenApiKeys = {
+      apiKeys: [],
+      promotedDraftKeyIds: new Set(),
+    };
     await this.retryOnConflict(async (attempt) => {
       const current =
-        attempt === 1 ? existingConfiguration : await this.getConfigurationSavedObject(unitId);
-      const apiKeys = current?.attributes.api_keys ?? [];
+        attempt === 1 && requestedDraftKeyIds.size === 0
+          ? existingConfiguration
+          : await this.getConfigurationSavedObject(unitId);
+      const previousKeys = current?.attributes.api_keys ?? [];
+      const now = Date.now();
+      const isOnPreviousUnit = isApiKeyOfUnitComponent(current?.attributes.unit ?? {});
+      const componentsWithKeys = new Set(
+        previousKeys
+          .filter((apiKey) => {
+            const { key_id: keyId, draft_expires_at: expiresAt } = apiKey;
+            return expiresAt === undefined
+              ? requestedDraftKeyIds.has(keyId) || isOnPreviousUnit(apiKey)
+              : expiresAt > now && requestedDraftKeyIds.has(keyId);
+          })
+          .map(componentKey)
+      );
+      const promotedDraftKeyIds = new Set<string>();
+      const readyKeyIds = new Set<string>();
+      const apiKeys = previousKeys.map((apiKey) => {
+        const { draft_expires_at: expiresAt, ...activeKey } = apiKey;
+        if (!isOnUnit(apiKey)) {
+          return apiKey;
+        }
+        const { key_id: keyId, component_type: componentType } = apiKey;
+        if (expiresAt === undefined) {
+          readyKeyIds.add(keyId);
+          return apiKey;
+        }
+        const expired = expiresAt <= now;
+        if (!requestedDraftKeyIds.has(keyId)) {
+          // A lost mint response can leave another pending key for the same component.
+          if (
+            componentsWithKeys.has(componentKey(apiKey)) ||
+            (componentType === 'source' && expired)
+          ) {
+            return apiKey;
+          }
+          throw new StatusError(
+            'Save must include the API keys for draft Streams components.',
+            409
+          );
+        }
+        if (expired) {
+          return apiKey;
+        }
+        readyKeyIds.add(keyId);
+        promotedDraftKeyIds.add(keyId);
+        return activeKey;
+      });
+      if ([...requestedDraftKeyIds].some((id) => !readyKeyIds.has(id))) {
+        throw new StatusError('A draft Streams API key expired or was revoked.', 409);
+      }
+      // A full write must supersede an in-flight draft publication, unlike a registry update.
+      const writeId =
+        requestedDraftKeyIds.size || current?.attributes.write_id ? randomUUID() : undefined;
       const version = await this.writeConfiguration({
         savedObjectId: unitId,
+        writeId,
         unitId,
         unit,
         secrets: secretsToStore,
@@ -382,7 +555,7 @@ export class StreamsUnitService {
         overwrite: Boolean(current),
         version: current?.version,
       });
-      written = { apiKeys, version };
+      written = { apiKeys, promotedDraftKeyIds, version, writeId };
     });
 
     try {
@@ -399,7 +572,7 @@ export class StreamsUnitService {
       throw error;
     }
 
-    await onPublished?.(existingConfiguration?.attributes.unit);
+    await onPublished?.(existingConfiguration?.attributes.unit, written.apiKeys);
 
     const metadataToWrite =
       uiMetadata !== undefined
@@ -472,7 +645,10 @@ export class StreamsUnitService {
     });
   }
 
-  async listUnitIds(): Promise<string[]> {
+  async listUnitIds(signal?: AbortSignal): Promise<string[]> {
+    if (signal?.aborted) {
+      return [];
+    }
     const finder = this.soClient.createPointInTimeFinder<StreamsConfigurationSavedObjectAttributes>(
       {
         type: STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
@@ -483,6 +659,9 @@ export class StreamsUnitService {
     const ids: string[] = [];
     try {
       for await (const { saved_objects: savedObjects } of finder.find()) {
+        if (signal?.aborted) {
+          break;
+        }
         ids.push(...savedObjects.map(({ id }) => id));
       }
     } finally {
@@ -528,6 +707,7 @@ export class StreamsUnitService {
           apiKeys,
           overwrite: true,
           version: stored.version,
+          writeId: stored.attributes.write_id,
         });
       } catch (error) {
         if (SavedObjectsErrorHelpers.isConflictError(error as Error)) {
@@ -678,6 +858,7 @@ export class StreamsUnitService {
     keyOnly,
     overwrite,
     version,
+    writeId,
   }: {
     savedObjectId: string;
     unitId: string;
@@ -690,6 +871,7 @@ export class StreamsUnitService {
     overwrite: boolean;
     /** When set, the write fails with 409 if the document changed since that version. */
     version?: string;
+    writeId?: string;
   }): Promise<string | undefined> {
     const written = await this.soClient.create<StreamsConfigurationSavedObjectAttributes>(
       STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
@@ -699,6 +881,7 @@ export class StreamsUnitService {
         secrets,
         sealed_credentials: sealedCredentials,
         api_keys: apiKeys,
+        ...(writeId ? { write_id: writeId } : {}),
         ...(keyOnly ? { key_only: keyOnly } : {}),
       },
       {
@@ -791,12 +974,18 @@ export class StreamsUnitService {
                 configuration && {
                   apiKeys: configuration.attributes.api_keys ?? [],
                   version: configuration.version,
+                  writeId: configuration.attributes.write_id,
                 }
             );
-      if (!current) {
+      if (!current || current.writeId !== written.writeId) {
         return;
       }
-      const { apiKeys } = current;
+      const renewedDraftExpiration = Date.now() + DRAFT_API_KEY_LEASE_MS;
+      const apiKeys = current.apiKeys.map((apiKey) =>
+        written.promotedDraftKeyIds.has(apiKey.key_id)
+          ? { ...apiKey, draft_expires_at: renewedDraftExpiration }
+          : apiKey
+      );
 
       if (previousConfiguration) {
         await this.soClient.create<StreamsConfigurationSavedObjectAttributes>(

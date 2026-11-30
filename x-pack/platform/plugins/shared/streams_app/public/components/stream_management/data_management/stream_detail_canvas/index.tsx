@@ -31,6 +31,7 @@ import {
   type XYPosition,
 } from '@xyflow/react';
 import type { ResolvedDestinationIndex } from '@kbn/streams-plugin/common';
+import type { SourceApiKeyGenerationDeps } from '../../../streams_layout/sources/source_api_keys';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { usePageLeavePrompt } from '../../../../hooks/use_page_leave_prompt';
 import { useStreamsPrivileges } from '../../../../hooks/use_streams_privileges';
@@ -88,8 +89,8 @@ import {
   useCanvasHasUnsavedChanges,
   useCanvasIsInitializing,
   useCanvasIsSaving,
-  useCanvasIsSavingProcessing,
-  useCanvasRoutingStagedUnit,
+  useCanvasFlyoutStagedUnit,
+  useCanvasDraftKeyHeartbeat,
   useCanvasIsUnitUnavailable,
   useCanvasNodePositions,
   useCanvasUnitDefinition,
@@ -100,7 +101,6 @@ import {
   useCanvasRoutingDiagnostics,
   useCanvasRoutingFlyout,
   useCanvasProcessingFlyout,
-  useCanvasIsProcessingSlotUnsaved,
 } from './state_management';
 import {
   useSourceApiKeyGenerationDeps,
@@ -207,13 +207,18 @@ export function StreamsCanvas() {
       persistUnitDefinition={unitDefinitionRepository.persist}
     >
       <StatsManagerProvider unitId={unitId} pollIntervalMs={STATS_POLL_INTERVAL_MS}>
-        <StreamsCanvasInner />
+        <StreamsCanvasInner apiKeyGenerationDeps={apiKeyGenerationDeps} />
       </StatsManagerProvider>
     </CanvasStateContextProvider>
   );
 }
 
-function StreamsCanvasInner() {
+function StreamsCanvasInner({
+  apiKeyGenerationDeps,
+}: {
+  apiKeyGenerationDeps: SourceApiKeyGenerationDeps;
+}) {
+  useCanvasDraftKeyHeartbeat(apiKeyGenerationDeps);
   useSyncStatsWithSavedUnit();
   const { euiTheme } = useEuiTheme();
   const {
@@ -237,15 +242,13 @@ function StreamsCanvasInner() {
   const hasUnsavedChanges = useCanvasHasUnsavedChanges();
   usePageLeavePrompt({ hasUnsavedChanges: hasUnsavedChanges && !readOnly });
   const isSaving = useCanvasIsSaving();
-  const isSavingProcessing = useCanvasIsSavingProcessing();
-  const routingStagedUnit = useCanvasRoutingStagedUnit();
+  const flyoutStagedUnit = useCanvasFlyoutStagedUnit();
   const isInitializing = useCanvasIsInitializing();
   const isUnitUnavailable = useCanvasIsUnitUnavailable();
   const nodePositions = useCanvasNodePositions();
   const routingFlyout = useCanvasRoutingFlyout();
   const routingDiagnostics = useCanvasRoutingDiagnostics();
   const processingFlyout = useCanvasProcessingFlyout();
-  const isProcessingSlotUnsaved = useCanvasIsProcessingSlotUnsaved();
   const nodePositionsRef = useRef(nodePositions);
   useEffect(() => {
     nodePositionsRef.current = nodePositions;
@@ -387,7 +390,7 @@ function StreamsCanvasInner() {
     },
     [changeUnitConnection, nodePositions, restoreNodePositions, unitDefinition]
   );
-  const { record, hold, reset, discard, undo, redo, canUndo, canRedo } = useCanvasHistory({
+  const { record, reset, undo, redo, canUndo, canRedo } = useCanvasHistory({
     nodes,
     edges,
     extra: {
@@ -398,7 +401,7 @@ function StreamsCanvasInner() {
     setEdges,
     onRestore: restoreHistory,
   });
-  useBindCanvasCreateHistory({ record, hold, reset, discard });
+  useBindCanvasCreateHistory({ record, reset });
 
   // The unit an edit on this canvas last staged, until the graph sync below sees
   // it. This is how the sync tells a node the user just placed from one that
@@ -413,22 +416,20 @@ function StreamsCanvasInner() {
     [changeUnitConnection, record]
   );
 
-  // The routing flyout stages its rules in the machine, not through stageUserEdit.
-  // Each staged unit counts as an edit once, so undo or redo back to it does not.
-  const seenRoutingStagedUnitRef = useRef<Unit>();
+  // Tidy newly placed flyout nodes once. Undo and Redo restore their positions.
+  const seenFlyoutStagedUnitRef = useRef<Unit>();
 
   const graphNodeIdsRef = useRef('');
   const graphEdgeIdsRef = useRef('');
   const knownNodeIdsRef = useRef<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
-    const isRoutingStage =
-      routingStagedUnit === unitDefinition &&
-      seenRoutingStagedUnitRef.current !== routingStagedUnit;
-    if (isRoutingStage) {
-      seenRoutingStagedUnitRef.current = routingStagedUnit;
+    const isFlyoutStage =
+      flyoutStagedUnit === unitDefinition && seenFlyoutStagedUnitRef.current !== flyoutStagedUnit;
+    if (isFlyoutStage) {
+      seenFlyoutStagedUnitRef.current = flyoutStagedUnit;
     }
-    const isUserEdit = userEditUnitRef.current === unitDefinition || isRoutingStage;
+    const isUserEdit = userEditUnitRef.current === unitDefinition || isFlyoutStage;
     if (userEditUnitRef.current === unitDefinition) {
       userEditUnitRef.current = undefined;
     }
@@ -462,7 +463,7 @@ function StreamsCanvasInner() {
     // or a routing or processing flyout save places a node: one that the initial load, undo,
     // redo or a reload brings in keeps its stored position.
     const placedNodeIds = new Set(
-      isUserEdit || isSavingProcessing
+      isUserEdit
         ? graph.nodes
             .filter(
               ({ id, type }) =>
@@ -500,15 +501,7 @@ function StreamsCanvasInner() {
           .map(({ id, position }) => [id, position])
       )
     );
-  }, [
-    graph,
-    unitDefinition,
-    isSavingProcessing,
-    routingStagedUnit,
-    setNodes,
-    setEdges,
-    updateNodePositions,
-  ]);
+  }, [graph, unitDefinition, flyoutStagedUnit, setNodes, setEdges, updateNodePositions]);
 
   // Tracks whether a pointer drag is in progress so we snapshot each gesture
   // exactly once.
@@ -1068,7 +1061,6 @@ function StreamsCanvasInner() {
                   key={processingFlyout.ref.sessionId}
                   flyout={processingFlyout}
                   readOnly={readOnly}
-                  isSlotUnsaved={isProcessingSlotUnsaved}
                 />
               ) : null}
               <EuiScreenReaderOnly>

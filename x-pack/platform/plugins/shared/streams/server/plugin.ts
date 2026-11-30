@@ -72,6 +72,10 @@ import {
   scheduleRepublishUnitsTask,
 } from './lib/unit_config/republish_units_task';
 import { StreamsUnitService } from './lib/saved_objects/streams_unit_service';
+import {
+  registerDraftApiKeysCleanupTask,
+  scheduleDraftApiKeysCleanupTask,
+} from './lib/unit_config/draft_api_keys_task';
 
 const STREAMS_MANAGED_WORKFLOW_OWNER = 'streams';
 const STREAMS_ALLOWED_PROJECT_TYPES = ['observability', 'security'];
@@ -393,6 +397,26 @@ export class StreamsPlugin implements Plugin<
       },
     });
 
+    const draftApiKeysLogger = this.logger.get('draft-api-keys');
+    registerDraftApiKeysCleanupTask({
+      taskManager: plugins.taskManager,
+      logger: draftApiKeysLogger,
+      enabled: this.config.canvas.enabled,
+      stopSignal: this.stopController.signal,
+      getUnitService: async () => {
+        const [coreStart] = await core.getStartServices();
+        return new StreamsUnitService({
+          soClient: coreStart.savedObjects.getUnsafeInternalClient({
+            includedHiddenTypes: [STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE],
+            excludedExtensions: [SPACES_EXTENSION_ID],
+          }),
+          logger: draftApiKeysLogger,
+          invalidateApiKeys: (ids) =>
+            coreStart.security.authc.apiKeys.invalidateAsInternalUser({ ids }),
+        });
+      },
+    });
+
     const routeRegistrationOptions = {
       dependencies: {
         server: this.server,
@@ -592,6 +616,11 @@ export class StreamsPlugin implements Plugin<
       // Assumes every node has the same config, so a disabled node never removes a task another node needs.
       void removeRepublishUnitsTask(republishTaskDeps);
     }
+    void scheduleDraftApiKeysCleanupTask({
+      taskManager: plugins.taskManager,
+      logger: this.logger.get('draft-api-keys'),
+      enabled: this.config.canvas.enabled,
+    });
 
     return {};
   }

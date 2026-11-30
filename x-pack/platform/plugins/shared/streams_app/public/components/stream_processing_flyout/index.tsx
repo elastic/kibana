@@ -31,7 +31,6 @@ import { SUPPORTED_COMPONENT_CATALOGUE_SCHEMA_VERSIONS } from '@kbn/streams-sche
 import { useDiscardConfirm } from '../../hooks/use_discard_confirm';
 import { useKibana } from '../../hooks/use_kibana';
 import { createComponentChecker, useComponentCatalogue } from '../../services/component_catalogue';
-import { getProcessorIdsOnUnsavedPipelines } from '../../services/unit_component_save';
 import { usedComponentIds } from '../../services/unit_pipeline';
 import { getSharedProcessorIds, type DraftProcessor } from '../../services/unit_processing';
 import type { ComponentReferenceOption } from '../component_definition_form';
@@ -46,9 +45,8 @@ import { ProcessorList } from './processor_list';
 import {
   deleteAllProcessorsPromptOptions,
   discardProcessingChangesPromptOptions,
-  sharedProcessingUnsavedMessage,
 } from './prompt_options';
-import { SaveAndApplyButton } from './save_and_apply_button';
+import { ApplyToMapButton } from './apply_to_map_button';
 
 const deleteAllLabel = i18n.translate('xpack.streams.processingFlyout.deleteAll', {
   defaultMessage: 'Delete all processors',
@@ -63,12 +61,10 @@ const closeLabel = i18n.translate('xpack.streams.processingFlyout.close', {
 export function ProcessingFlyout({
   flyout,
   readOnly = false,
-  isSlotUnsaved = false,
 }: {
   flyout: CanvasProcessingFlyout;
   /** Lists the processors without editing, for users without the V2 manage privilege. */
   readOnly?: boolean;
-  isSlotUnsaved?: boolean;
 }) {
   const { euiTheme } = useEuiTheme();
   const headerId = useGeneratedHtmlId();
@@ -109,16 +105,8 @@ export function ProcessingFlyout({
   );
 
   const isCatalogueUnsupported = unsupportedVersion !== undefined;
-  const canEditSlot = editable && !isCatalogueUnsupported && !readOnly;
-  const canEdit = canEditSlot && !isSlotUnsaved;
+  const canEdit = editable && !isCatalogueUnsupported && !readOnly;
   const isEditingSlot = canEdit && isEditing;
-  const blockedProcessorIds = useMemo(
-    () => getProcessorIdsOnUnsavedPipelines(savedUnit, unit),
-    [savedUnit, unit]
-  );
-  const hasBlockedProcessor = steps.some(
-    ({ processor: { id } }) => id !== undefined && blockedProcessorIds.has(id)
-  );
   // Steps are still listed from an unsupported catalogue, but nothing in it is interpreted, so the
   // list falls back to raw types for display names.
   const listCatalogue = useMemo(
@@ -170,7 +158,6 @@ export function ProcessingFlyout({
     enabled: hasChanges || hasEditorChanges,
     ...discardProcessingChangesPromptOptions,
   });
-  // Closing does not cancel a save in flight, so the flyout stays open until it settles.
   const requestClose = isSaving ? noop : confirmClose;
   const requestDeleteAll = useDiscardConfirm(
     () => ref.send({ type: 'step.deleteAll' }),
@@ -218,7 +205,6 @@ export function ProcessingFlyout({
             telemetry={telemetry}
             diagnostics={diagnostics}
             sharedProcessorIds={sharedProcessorIds}
-            blockedProcessorIds={blockedProcessorIds}
             componentRefs={componentRefs}
             checkComponent={checkComponent}
             componentIds={componentIds}
@@ -320,39 +306,6 @@ export function ProcessingFlyout({
               <EuiSpacer size="m" />
             </>
           ) : null}
-          {canEditSlot && isSlotUnsaved ? (
-            <>
-              <KbnWarningCallout
-                announceOnMount
-                size="s"
-                title={i18n.translate('xpack.streams.processingFlyout.unsavedSlotTitle', {
-                  defaultMessage: 'Save the map first',
-                })}
-                text={i18n.translate('xpack.streams.processingFlyout.unsavedSlotText', {
-                  defaultMessage:
-                    'This connection has unsaved changes. Close this flyout and save the map. If the connection is incomplete, reconnect it before saving.',
-                })}
-                data-test-subj="streamsProcessingFlyoutUnsavedSlot"
-              />
-              <EuiSpacer size="m" />
-            </>
-          ) : null}
-          {canEdit && !isSaving && hasBlockedProcessor ? (
-            <>
-              <KbnWarningCallout
-                announceOnMount
-                size="s"
-                title={i18n.translate(
-                  'xpack.streams.processingFlyout.sharedProcessingUnsavedTitle',
-                  {
-                    defaultMessage: 'Some processors are read only',
-                  }
-                )}
-                text={sharedProcessingUnsavedMessage}
-              />
-              <EuiSpacer size="m" />
-            </>
-          ) : null}
           {stale && listCatalogue ? (
             <>
               <KbnWarningCallout
@@ -402,8 +355,8 @@ export function ProcessingFlyout({
             <>
               <KbnDangerCallout
                 announceOnMount
-                title={i18n.translate('xpack.streams.processingFlyout.saveErrorTitle', {
-                  defaultMessage: 'Unable to save processing',
+                title={i18n.translate('xpack.streams.processingFlyout.applyErrorTitle', {
+                  defaultMessage: 'Unable to apply processing to the map',
                 })}
                 data-test-subj="streamsProcessingFlyoutSaveError"
                 text={
@@ -435,7 +388,7 @@ export function ProcessingFlyout({
                 })}
                 text={i18n.translate('xpack.streams.processingFlyout.validationSkippedText', {
                   defaultMessage:
-                    'The configuration service could not be reached. Your changes are kept and will be validated when you save.',
+                    'The configuration service could not be reached. Your changes will be validated when you save the map.',
                 })}
                 data-test-subj="streamsProcessingFlyoutValidationSkipped"
               />
@@ -459,8 +412,8 @@ export function ProcessingFlyout({
             </EuiButtonEmpty>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <SaveAndApplyButton
-              isSaving={isSaving}
+            <ApplyToMapButton
+              isApplying={isSaving}
               isDisabled={!canEdit || !hasChanges || isEditingSlot}
               isEditing={isEditingSlot}
               onClick={() => ref.send({ type: 'flyout.save' })}
