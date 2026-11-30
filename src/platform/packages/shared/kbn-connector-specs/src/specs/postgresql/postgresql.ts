@@ -438,7 +438,7 @@ export const PostgresqlConnector: ConnectorSpec = {
   skill: [
     '## PostgreSQL Connector',
     '',
-    'Access to a single PostgreSQL database. Read actions (`query`, `searchRows`, `listDatabases`, `listTables`, `describeTable`, `getSchema`) run in read-only transactions and are safe to call freely. `executeSql` is unrestricted — use it only when a write or destructive operation is explicitly required.',
+    'Access to a single PostgreSQL database. Read actions (`query`, `searchRows`, `listDatabases`, `listTables`, `describeTable`, `getSchema`) run in read-only transactions and are safe to call freely.',
     '',
     '### Discovery pattern (schema unknown)',
     '1. `listTables` — list tables and views with their schema (usually `public`).',
