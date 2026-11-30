@@ -38,10 +38,6 @@ export const mapsVisTypeAlias = {
       docTypes: [MAP_SAVED_OBJECT_TYPE],
       searchFields: ['title^3'],
       client: (contentManagement: ContentManagementPublicStart) =>
-        /**
-         * Avoid async importing in the plugin by creating wrappers for each
-         * function in the client
-         */
         ({
           get: async (id: string) => {
             const { mapsVisualizationClient } = await import('./library/maps_visualization_client');
