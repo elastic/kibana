@@ -1,0 +1,46 @@
+overlay: 1.0.0
+info:
+  title: Workday REST API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?(@.url == 'https://<tenantHostname>/common/v1')]
+    description: >-
+      The specs name a placeholder server without the path an integration calls: Workday's REST API
+      Fundamentals (https://developer.workday.com/doc/GUID-85810465-bcfb-4fdf-a26d-55eaff3968a8-enHYPHENus.md)
+      gives "https://{tenantHostname}/api/{serviceName}/{version}/{tenant}", for example
+      "https://tenant1.myworkday.com/api/staffing/v7/gms/workers", and the connector takes the
+      tenant host and name as config.
+    update:
+      url: https://{tenantHostname}/api/common/v1/{tenant}
+      variables:
+        tenantHostname:
+          default: tenant1.myworkday.com
+        tenant:
+          default: gms
+  - target: $.servers[?(@.url == 'https://<tenantHostname>/recruiting/v4')]
+    description: The same server correction, for Recruiting v4.
+    update:
+      url: https://{tenantHostname}/api/recruiting/v4/{tenant}
+      variables:
+        tenantHostname:
+          default: tenant1.myworkday.com
+        tenant:
+          default: gms
+  - target: $.servers[?(@.url == 'https://<tenantHostname>/absenceManagement/v5')]
+    description: The same server correction, for Absence Management v5.
+    update:
+      url: https://{tenantHostname}/api/absenceManagement/v5/{tenant}
+      variables:
+        tenantHostname:
+          default: tenant1.myworkday.com
+        tenant:
+          default: gms
+  - target: $.servers[?(@.url == 'https://<tenantHostname>/holiday/v1')]
+    description: The same server correction, for Holiday v1.
+    update:
+      url: https://{tenantHostname}/api/holiday/v1/{tenant}
+      variables:
+        tenantHostname:
+          default: tenant1.myworkday.com
+        tenant:
+          default: gms

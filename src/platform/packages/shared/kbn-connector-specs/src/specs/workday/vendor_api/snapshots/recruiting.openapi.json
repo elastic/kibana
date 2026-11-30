@@ -1,0 +1,637 @@
+{
+  "components": {
+    "schemas": {
+      "ERROR_MODEL_REFERENCE": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "internalMessage": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "INSTANCE_MODEL_REFERENCE": {
+        "properties": {
+          "descriptor": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "href": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^(([0-9a-f]{32})|(\\S+=\\S+))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "ResourceIdPathValue_jobPostings": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WorkdayId"
+          },
+          {
+            "$ref": "#/components/schemas/WorkdayReferenceId_jobPostings"
+          }
+        ]
+      },
+      "VALIDATION_ERROR_MODEL_REFERENCE": {
+        "allOf": [
+          {
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "errors": {
+                "items": {
+                  "$ref": "#/components/schemas/ERROR_MODEL_REFERENCE"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "error"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "WorkdayId": {
+        "pattern": "^[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "WorkdayReferenceId_jobPostings": {
+        "pattern": "^(Job_Posting_Anchor_ID)=\\S+$",
+        "type": "string"
+      },
+      "additionalLocations_8b241418d7ce1000073b50f95caf003c": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/locationSummary_8b241418d7ce100007a5c9eea7de004c"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "candidateAvailabilityTemplateVersion_e60aa0457a21100011bb304dbba40000": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "categories_8b241418d7ce1000073b510f7c9a003f": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/jobFamilyGroupDetail_8b241418d7ce1000081068ca51810055"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "company_8b241418d7ce1000073b5122b5a90042": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/organizationDetail_8b241418d7ce100008b027833f33005d"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "countryDetail_8b241418d7ce10000797fe76c17a0046": {
+        "allOf": [
+          {
+            "properties": {
+              "alpha3Code": {
+                "maxLength": 3,
+                "type": "string"
+              },
+              "descriptor": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "countryRegionDetail_8b241418d7ce100007a4d8749d270049": {
+        "allOf": [
+          {
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "descriptor": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "country_8b241418d7ce100007a5ca00337b004d": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/countryDetail_8b241418d7ce10000797fe76c17a0046"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "jobFamilyGroupDetail_8b241418d7ce1000081068ca51810055": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "jobPostingAnchorSummary_5597c990f22e10000fc34f022dce0020": {
+        "allOf": [
+          {
+            "properties": {
+              "additionalLocations": {
+                "items": {
+                  "$ref": "#/components/schemas/additionalLocations_8b241418d7ce1000073b50f95caf003c"
+                },
+                "type": "array"
+              },
+              "candidateAvailabilityTemplateVersion": {
+                "$ref": "#/components/schemas/candidateAvailabilityTemplateVersion_e60aa0457a21100011bb304dbba40000"
+              },
+              "categories": {
+                "items": {
+                  "$ref": "#/components/schemas/categories_8b241418d7ce1000073b510f7c9a003f"
+                },
+                "type": "array"
+              },
+              "company": {
+                "$ref": "#/components/schemas/company_8b241418d7ce1000073b5122b5a90042"
+              },
+              "endDate": {
+                "format": "date",
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "jobDescription": {
+                "type": "string"
+              },
+              "jobSite": {
+                "$ref": "#/components/schemas/jobSite_8b241418d7ce1000073b5115cd300040"
+              },
+              "jobType": {
+                "$ref": "#/components/schemas/jobType_8b241418d7ce1000073b511c6e2a0041"
+              },
+              "primaryLocation": {
+                "$ref": "#/components/schemas/primaryLocation_8b241418d7ce1000073b51293ed40043"
+              },
+              "remoteType": {
+                "$ref": "#/components/schemas/remoteType_d0be7f99be971000125025ffa1c40000"
+              },
+              "spotlightJob": {
+                "type": "boolean"
+              },
+              "startDate": {
+                "format": "date",
+                "type": "string"
+              },
+              "timeType": {
+                "$ref": "#/components/schemas/timeType_8b241418d7ce1000073b510155b0003d"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "jobPostingSiteDetail_8b241418d7ce10000818455b78e40057": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "jobSite_8b241418d7ce1000073b5115cd300040": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/jobPostingSiteDetail_8b241418d7ce10000818455b78e40057"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "jobType_8b241418d7ce1000073b511c6e2a0041": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/positionWorkerTypeDetail_8b241418d7ce1000089e70503c92005a"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "locationSummary_8b241418d7ce100007a5c9eea7de004c": {
+        "allOf": [
+          {
+            "properties": {
+              "country": {
+                "$ref": "#/components/schemas/country_8b241418d7ce100007a5ca00337b004d"
+              },
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "region": {
+                "$ref": "#/components/schemas/region_8b241418d7ce100007a5ca0b072e004e"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "organizationDetail_8b241418d7ce100008b027833f33005d": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "positionTimeTypeDetail_8b241418d7ce100007fe51d00f630053": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "positionWorkerTypeDetail_8b241418d7ce1000089e70503c92005a": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "primaryLocation_8b241418d7ce1000073b51293ed40043": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/locationSummary_8b241418d7ce100007a5c9eea7de004c"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "region_8b241418d7ce100007a5ca0b072e004e": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/countryRegionDetail_8b241418d7ce100007a4d8749d270049"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "remoteTypeDefinition_8bdd07e7084f1000151e15ccc3dd0000": {
+        "allOf": [
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "remoteType_d0be7f99be971000125025ffa1c40000": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/remoteTypeDefinition_8bdd07e7084f1000151e15ccc3dd0000"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "timeType_8b241418d7ce1000073b510155b0003d": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/positionTimeTypeDetail_8b241418d7ce100007fe51d00f630053"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "recruiting"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/jobPostings": {
+      "get": {
+        "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "jobPosting",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "jobRequisition",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "jobSite",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/jobPostingAnchorSummary_5597c990f22e10000fc34f022dce0020"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "format": "int32",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobPostings/{ID}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceIdPathValue_jobPostings"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/jobPostingAnchorSummary_5597c990f22e10000fc34f022dce0020"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://<tenantHostname>/recruiting/v4"
+    }
+  ]
+}

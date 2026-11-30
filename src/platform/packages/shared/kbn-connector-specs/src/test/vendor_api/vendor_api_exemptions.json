@@ -104,12 +104,6 @@
     "apiType": "no_public_spec",
     "reason": "APIVoid/URLVoid's legacy api1000 endpoint (api.urlvoid.com/api1000/{apiKey}/host/{domain}) puts the API key in the path and returns XML. The vendor publishes no OpenAPI/Swagger for it."
   },
-  ".workday": {
-    "category": "temporary",
-    "blockedBy": 303330,
-    "apiType": "no_public_spec",
-    "reason": "Workday REST APIs (/ccx/api/common/v1, /recruiting/v4, /absenceManagement/v5, /holiday/v1 under a per-tenant host and tenant name) have no publicly downloadable OpenAPI. Workday's REST API directory and specs sit behind Workday Community login and are tenant-scoped. APIs.guru has no entry."
-  },
   ".zabbix": {
     "category": "permanent",
     "apiType": "jsonrpc",

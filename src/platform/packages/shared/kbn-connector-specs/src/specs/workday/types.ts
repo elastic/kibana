@@ -9,6 +9,15 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
+// Workday's REST specs take a 32-character WID or a Type=Value reference ID in resource paths.
+const WORKER_ID_PATTERN = /^(?:[0-9a-f]{32}|(?:Employee_ID|Contingent_Worker_ID)=\S+)$/;
+const JOB_POSTING_ID_PATTERN = /^(?:[0-9a-f]{32}|Job_Posting_Anchor_ID=\S+)$/;
+
+const workerIdSchema = () =>
+  z.string().max(256).regex(WORKER_ID_PATTERN, {
+    message: 'Must be a 32-character WID, or Employee_ID=<id> or Contingent_Worker_ID=<id>',
+  });
+
 // =============================================================================
 // Action input schemas & inferred types
 // =============================================================================
@@ -46,9 +55,7 @@ export type WhoAmIInput = z.infer<typeof WhoAmIInputSchema>;
 
 export const GetWorkerInputSchema = lazySchema(() =>
   z.object({
-    workerId: z
-      .string()
-      .max(256)
+    workerId: workerIdSchema()
       .optional()
       .describe(
         'Workday worker ID (the WID), returned in the id field of searchWorkers results. ' +
@@ -61,9 +68,7 @@ export type GetWorkerInput = z.infer<typeof GetWorkerInputSchema>;
 
 export const GetDirectReportsInputSchema = lazySchema(() =>
   z.object({
-    workerId: z
-      .string()
-      .max(256)
+    workerId: workerIdSchema()
       .optional()
       .describe(
         'Workday worker ID (WID) of the manager whose direct reports to retrieve. ' +
@@ -89,18 +94,6 @@ export type GetDirectReportsInput = z.infer<typeof GetDirectReportsInputSchema>;
 
 export const ListOrganizationsInputSchema = lazySchema(() =>
   z.object({
-    type: z
-      .enum(['supervisory', 'company', 'cost_center', 'team', 'region'])
-      .optional()
-      .describe(
-        'Filter organizations by type: ' +
-          '"supervisory" (management hierarchy / departments), ' +
-          '"company" (legal entities), ' +
-          '"cost_center" (financial cost centers), ' +
-          '"team" (cross-functional teams), ' +
-          '"region" (geographic regions). ' +
-          'Omit to return all organization types.'
-      ),
     limit: z
       .number()
       .int()
@@ -127,13 +120,6 @@ export type GetOrganizationInput = z.infer<typeof GetOrganizationInputSchema>;
 
 export const ListJobPostingsInputSchema = lazySchema(() =>
   z.object({
-    status: z
-      .enum(['open', 'closed'])
-      .optional()
-      .describe(
-        'Filter job postings by status: "open" (actively accepting applications) or ' +
-          '"closed" (no longer accepting applications). Omit to return all postings.'
-      ),
     limit: z
       .number()
       .int()
@@ -151,6 +137,9 @@ export const GetJobPostingInputSchema = lazySchema(() =>
     jobPostingId: z
       .string()
       .max(256)
+      .regex(JOB_POSTING_ID_PATTERN, {
+        message: 'Must be a 32-character WID or Job_Posting_Anchor_ID=<id>',
+      })
       .describe(
         'Workday job posting ID (WID), returned in the id field of listJobPostings results.'
       ),
@@ -160,18 +149,15 @@ export type GetJobPostingInput = z.infer<typeof GetJobPostingInputSchema>;
 
 export const GetTimeOffBalanceInputSchema = lazySchema(() =>
   z.object({
-    workerId: z
-      .string()
-      .max(256)
+    workerId: workerIdSchema()
       .optional()
       .describe(
         'WID of the worker whose balances to retrieve. ' +
           "Omit to retrieve the current authenticated user's own balances. " +
           "Managers may pass a direct report's WID if their Workday security policy permits it."
       ),
-    effective: z
-      .string()
-      .max(10)
+    effective: z.iso
+      .date()
       .optional()
       .describe(
         'Return balances as of this date (ISO 8601 format, e.g. "2025-06-01"). Omit for current balances.'
@@ -190,24 +176,20 @@ export type GetTimeOffBalanceInput = z.infer<typeof GetTimeOffBalanceInputSchema
 
 export const ListTimeOffEntriesInputSchema = lazySchema(() =>
   z.object({
-    workerId: z
-      .string()
-      .max(256)
+    workerId: workerIdSchema()
       .optional()
       .describe(
         'WID of the worker whose time off entries to retrieve. ' +
           "Omit to retrieve the current authenticated user's own entries."
       ),
-    fromDate: z
-      .string()
-      .max(10)
+    fromDate: z.iso
+      .date()
       .optional()
       .describe(
         'Start of the date range (ISO 8601 date, e.g. "2025-01-01"). Omit for no lower bound.'
       ),
-    toDate: z
-      .string()
-      .max(10)
+    toDate: z.iso
+      .date()
       .optional()
       .describe(
         'End of the date range (ISO 8601 date, e.g. "2025-12-31"). Omit for no upper bound.'
@@ -226,9 +208,7 @@ export type ListTimeOffEntriesInput = z.infer<typeof ListTimeOffEntriesInputSche
 
 export const ListAbsenceTypesInputSchema = lazySchema(() =>
   z.object({
-    workerId: z
-      .string()
-      .max(256)
+    workerId: workerIdSchema()
       .optional()
       .describe(
         'WID of the worker whose eligible absence types to retrieve. ' +
@@ -248,9 +228,7 @@ export type ListAbsenceTypesInput = z.infer<typeof ListAbsenceTypesInputSchema>;
 
 export const ListInboxTasksInputSchema = lazySchema(() =>
   z.object({
-    workerId: z
-      .string()
-      .max(256)
+    workerId: workerIdSchema()
       .optional()
       .describe(
         'WID of the worker whose inbox tasks to retrieve. ' +
@@ -322,21 +300,15 @@ export type ListCandidatesInput = z.infer<typeof ListCandidatesInputSchema>;
 export const ListHolidaysInputSchema = lazySchema(() =>
   z.object({
     workerIds: z
-      .array(z.string().max(256))
+      .array(workerIdSchema())
       .min(1)
       .max(100)
       .describe(
         'One or more worker WIDs to retrieve holidays for. Required — omitting returns empty results. ' +
           'Obtain WIDs from whoAmI (current user) or searchWorkers.'
       ),
-    fromDate: z
-      .string()
-      .max(10)
-      .describe('Start of the date range (ISO 8601 date, e.g. "2025-01-01").'),
-    toDate: z
-      .string()
-      .max(10)
-      .describe('End of the date range (ISO 8601 date, e.g. "2025-12-31").'),
+    fromDate: z.iso.date().describe('Start of the date range (ISO 8601 date, e.g. "2025-01-01").'),
+    toDate: z.iso.date().describe('End of the date range (ISO 8601 date, e.g. "2025-12-31").'),
     limit: z
       .number()
       .int()

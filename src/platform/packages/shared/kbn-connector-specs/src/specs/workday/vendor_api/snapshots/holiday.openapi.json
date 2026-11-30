@@ -1,0 +1,259 @@
+{
+  "components": {
+    "schemas": {
+      "ERROR_MODEL_REFERENCE": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "internalMessage": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "INSTANCE_MODEL_REFERENCE": {
+        "properties": {
+          "descriptor": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "href": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^(([0-9a-f]{32})|(\\S+=\\S+))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "VALIDATION_ERROR_MODEL_REFERENCE": {
+        "allOf": [
+          {
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "errors": {
+                "items": {
+                  "$ref": "#/components/schemas/ERROR_MODEL_REFERENCE"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "error"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "holidayCalendar_4efe1016b8aa10001f302cb31f8d0000": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "holidayEventsInstanceView_b1f478bef08a100011f2bfc7bf3a0100": {
+        "allOf": [
+          {
+            "properties": {
+              "date": {
+                "format": "date",
+                "type": "string"
+              },
+              "holidayCalendar": {
+                "$ref": "#/components/schemas/holidayCalendar_4efe1016b8aa10001f302cb31f8d0000"
+              },
+              "holidayName": {
+                "type": "string"
+              },
+              "worker": {
+                "$ref": "#/components/schemas/worker_b1f478bef08a100011f2bfd5569f0101"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "workerSummary_b1f478bef08a100011f18607286b00fe": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "worker_b1f478bef08a100011f2bfd5569f0101": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/workerSummary_b1f478bef08a100011f18607286b00fe"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "holiday"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/holidayEvents": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fromDate",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "toDate",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "worker",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/holidayEventsInstanceView_b1f478bef08a100011f2bfc7bf3a0100"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "format": "int32",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://<tenantHostname>/holiday/v1"
+    }
+  ]
+}
