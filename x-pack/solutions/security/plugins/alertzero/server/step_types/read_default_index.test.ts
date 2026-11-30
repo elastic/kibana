@@ -16,19 +16,18 @@ const DEFAULT = ['logs-*', 'filebeat-*'];
 
 const setup = ({
   overridden = false,
-  overrideValue = ['override-*'],
+  clientValue = SAVED as unknown,
   savedObjectGet = jest.fn().mockResolvedValue({ attributes: { [KEY]: SAVED } }),
 }: {
   overridden?: boolean;
-  overrideValue?: unknown;
+  clientValue?: unknown;
   savedObjectGet?: jest.Mock;
 } = {}) => {
   const coreStart = coreMock.createStart();
   const scopedClient = { get: savedObjectGet };
   const settingsClient = {
-    get: jest.fn().mockResolvedValue(overrideValue),
+    get: jest.fn().mockResolvedValue(clientValue),
     isOverridden: jest.fn().mockReturnValue(overridden),
-    getRegistered: jest.fn().mockReturnValue({ [KEY]: { value: DEFAULT } }),
   };
   coreStart.savedObjects.getScopedClient.mockReturnValue(
     scopedClient as unknown as ReturnType<CoreStart['savedObjects']['getScopedClient']>
@@ -44,7 +43,7 @@ describe('makeReadDefaultIndex', () => {
   const read = (coreStart: CoreStart, version = '9.7.0') =>
     makeReadDefaultIndex(() => coreStart, version)(request);
 
-  it('returns the saved value as readable', async () => {
+  it("returns the client's value as readable when the saved value is the one it reported", async () => {
     const { coreStart, scopedClient } = setup();
 
     await expect(read(coreStart)).resolves.toEqual({ value: SAVED, readable: true });
@@ -52,15 +51,16 @@ describe('makeReadDefaultIndex', () => {
     expect(coreStart.uiSettings.asScopedToClient).toHaveBeenCalledWith(scopedClient);
   });
 
-  it('takes the value and the flag from one read of the saved settings', async () => {
-    // `uiSettings.get` would answer the defaults after a transient failure while this read succeeds,
-    // so it is not consulted: the value is the saved one the flag describes.
+  it('reads through the settings client first, which creates or upgrades a missing object', async () => {
+    // After a Kibana upgrade the space has no settings object for the new version until core's client
+    // reads it, copying the previous version's. Reading the saved object first would find nothing.
     const { coreStart, scopedClient, settingsClient } = setup();
 
     await read(coreStart);
 
-    expect(scopedClient.get).toHaveBeenCalledTimes(1);
-    expect(settingsClient.get).not.toHaveBeenCalled();
+    expect(settingsClient.get.mock.invocationCallOrder[0]).toBeLessThan(
+      scopedClient.get.mock.invocationCallOrder[0]
+    );
   });
 
   it('reads the settings object by the version without its qualifier, as core names it', async () => {
@@ -71,24 +71,44 @@ describe('makeReadDefaultIndex', () => {
     expect(scopedClient.get).toHaveBeenCalledWith('config', '9.7.0');
   });
 
-  it('uses the registered default when the saved settings do not hold the key', async () => {
+  it('is unreadable when the client ignored a saved value that failed the schema', async () => {
+    // With validation on, a 51-entry list is ignored by core, which answers the default.
+    const tooLong = Array.from({ length: 51 }, (_, i) => `logs-${i}-*`);
     const { coreStart } = setup({
+      clientValue: DEFAULT,
+      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: tooLong } }),
+    });
+
+    await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: false });
+  });
+
+  it('is unreadable when the client answered the default after a failed read but the saved object holds a value', async () => {
+    const { coreStart } = setup({ clientValue: DEFAULT });
+
+    await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: false });
+  });
+
+  it('is readable when the saved settings do not hold the key', async () => {
+    const { coreStart } = setup({
+      clientValue: DEFAULT,
       savedObjectGet: jest.fn().mockResolvedValue({ attributes: { other: 1 } }),
     });
 
     await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: true });
   });
 
-  it('uses the registered default for a reset setting, which is stored as null', async () => {
+  it('is readable for a reset setting, which is stored as null', async () => {
     const { coreStart } = setup({
+      clientValue: DEFAULT,
       savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: null } }),
     });
 
     await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: true });
   });
 
-  it('treats a space with no saved settings as readable: the defaults are the answer', async () => {
+  it('is readable when there is no saved settings object, the defaults being the answer', async () => {
     const { coreStart } = setup({
+      clientValue: DEFAULT,
       savedObjectGet: jest
         .fn()
         .mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError('config', '9.7.0')),
@@ -97,8 +117,9 @@ describe('makeReadDefaultIndex', () => {
     await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: true });
   });
 
-  it('reports unreadable, with the default, when the settings object answers 403', async () => {
+  it('is unreadable when the settings object answers 403', async () => {
     const { coreStart } = setup({
+      clientValue: DEFAULT,
       savedObjectGet: jest
         .fn()
         .mockRejectedValue(SavedObjectsErrorHelpers.decorateForbiddenError(new Error('no'))),
@@ -107,8 +128,9 @@ describe('makeReadDefaultIndex', () => {
     await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: false });
   });
 
-  it('reports unreadable when Elasticsearch is unavailable', async () => {
+  it('is unreadable when Elasticsearch is unavailable', async () => {
     const { coreStart } = setup({
+      clientValue: DEFAULT,
       savedObjectGet: jest
         .fn()
         .mockRejectedValue(SavedObjectsErrorHelpers.decorateEsUnavailableError(new Error('down'))),
@@ -117,14 +139,14 @@ describe('makeReadDefaultIndex', () => {
     await expect(read(coreStart)).resolves.toMatchObject({ readable: false });
   });
 
-  it('reports unreadable for any other read error', async () => {
+  it('is unreadable for any other read error', async () => {
     const { coreStart } = setup({ savedObjectGet: jest.fn().mockRejectedValue(new Error('boom')) });
 
     await expect(read(coreStart)).resolves.toMatchObject({ readable: false });
   });
 
   it('needs no saved read for a value set in kibana.yml', async () => {
-    const { coreStart, scopedClient } = setup({ overridden: true });
+    const { coreStart, scopedClient } = setup({ overridden: true, clientValue: ['override-*'] });
 
     await expect(read(coreStart)).resolves.toEqual({ value: ['override-*'], readable: true });
     expect(scopedClient.get).not.toHaveBeenCalled();
