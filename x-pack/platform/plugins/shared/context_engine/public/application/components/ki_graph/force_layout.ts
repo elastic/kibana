@@ -60,13 +60,13 @@ export interface KiGraphCenterParams {
 const DEFAULT_ALPHA_DECAY = 1 - Math.pow(0.001, 1 / 300);
 
 export const DEFAULT_FORCE_LAYOUT_PARAMS: ForceLayoutParams = {
-  manyBodyStrength: -90,
-  manyBodyDistanceMax: 220,
+  manyBodyStrength: -375,
+  manyBodyDistanceMax: 490,
   manyBodyTheta: 0.9,
   linkStrength: 0.08,
   linkRestBase: 58,
   linkRestPerDegree: 5,
-  gravity: 0.012,
+  gravity: 0.082,
   collisionGap: 6,
   collisionStrength: 1,
   collisionIterations: 2,
