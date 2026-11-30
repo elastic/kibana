@@ -101,6 +101,11 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
       return pluginsStart.inference.getConnectorById(id, request);
     };
 
+    const getConnectorsByIds = async (ids: string[], request: KibanaRequest) => {
+      const [, pluginsStart] = await core.getStartServices();
+      return pluginsStart.inference.getConnectorsByIds(ids, request);
+    };
+
     const getInferenceClient = async (request: KibanaRequest) => {
       const [, pluginsStart] = await core.getStartServices();
       return pluginsStart.inference.getClient({ request });
@@ -113,6 +118,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
       getForFeature,
       getConnectorList,
       getConnectorById,
+      getConnectorsByIds,
       getInferenceClient,
     });
 

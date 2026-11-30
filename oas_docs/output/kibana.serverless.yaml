@@ -563,6 +563,13 @@ tags:
       Enables you to synchronize machine learning saved objects.
     name: ml
     x-displayName: Machine learning
+  - name: model management
+    description: |
+      Use the model management APIs to choose which inference endpoints each AI feature uses in a space, including per-endpoint parameters such as reasoning effort.
+    externalDocs:
+      description: Manage access to AI features
+      url: https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant
+    x-displayName: Model management
   - description: Interact with the Observability AI Assistant resources.
     externalDocs:
       description: Observability AI Assistant
@@ -69477,6 +69484,451 @@ paths:
       summary: Update trained models spaces
       tags:
         - ml
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+  /api/model_management/feature_settings:
+    get:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb get">get</span>&nbsp;<span class="operation-path">/s/{space_id}/api/model_management/feature_settings</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Returns the models assigned to each AI feature in the current space. When nothing is saved, features is an empty list.<br/><br/>[Required authorization] Route required privileges: read_searchInferenceEndpoints.
+      operationId: get-model-management-feature-settings
+      parameters: []
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                emptyFeatureSettings:
+                  summary: Nothing saved
+                  value:
+                    features: []
+                featureSettings:
+                  summary: Feature settings for the current space
+                  value:
+                    features:
+                      - endpoints:
+                          - id: .anthropic-claude-4.6-sonnet-chat_completion
+                            parameters:
+                              reasoning:
+                                effort: low
+                        feature_id: agent_builder
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  features:
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        endpoints:
+                          items:
+                            additionalProperties: false
+                            type: object
+                            properties:
+                              id:
+                                maxLength: 256
+                                minLength: 1
+                                type: string
+                              parameters:
+                                additionalProperties: false
+                                type: object
+                                properties:
+                                  reasoning:
+                                    additionalProperties: false
+                                    type: object
+                                    properties:
+                                      effort:
+                                        enum:
+                                          - none
+                                          - minimal
+                                          - low
+                                          - medium
+                                          - high
+                                          - xhigh
+                                        type: string
+                            required:
+                              - id
+                          maxItems: 30
+                          minItems: 0
+                          type: array
+                        feature_id:
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                        - feature_id
+                        - endpoints
+                    maxItems: 30
+                    type: array
+                required:
+                  - features
+          description: The saved feature settings for the current space.
+      summary: Get feature settings
+      tags:
+        - model management
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+    put:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb put">put</span>&nbsp;<span class="operation-path">/s/{space_id}/api/model_management/feature_settings</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Replaces the model assignments for every AI feature in the current space. Send the document returned by Get feature settings to round-trip parameters, including reasoning effort. Endpoint IDs are not checked for existence; a reasoning effort is checked only against endpoints that exist.<br/><br/>[Required authorization] Route required privileges: manage_searchInferenceEndpoints.
+      operationId: put-model-management-feature-settings
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              replaceFeatureSettings:
+                summary: Replace every feature
+                value:
+                  features:
+                    - endpoints:
+                        - id: .anthropic-claude-4.6-sonnet-chat_completion
+                          parameters:
+                            reasoning:
+                              effort: low
+                      feature_id: agent_builder
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                features:
+                  items:
+                    additionalProperties: false
+                    type: object
+                    properties:
+                      endpoints:
+                        items:
+                          additionalProperties: false
+                          type: object
+                          properties:
+                            id:
+                              maxLength: 256
+                              minLength: 1
+                              type: string
+                            parameters:
+                              additionalProperties: false
+                              type: object
+                              properties:
+                                reasoning:
+                                  additionalProperties: false
+                                  type: object
+                                  properties:
+                                    effort:
+                                      enum:
+                                        - none
+                                        - minimal
+                                        - low
+                                        - medium
+                                        - high
+                                        - xhigh
+                                      type: string
+                          required:
+                            - id
+                        maxItems: 30
+                        minItems: 0
+                        type: array
+                      feature_id:
+                        maxLength: 256
+                        minLength: 1
+                        type: string
+                    required:
+                      - feature_id
+                      - endpoints
+                  maxItems: 30
+                  type: array
+              required:
+                - features
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                savedFeatureSettings:
+                  summary: Saved feature settings
+                  value:
+                    features:
+                      - endpoints:
+                          - id: .anthropic-claude-4.6-sonnet-chat_completion
+                            parameters:
+                              reasoning:
+                                effort: low
+                        feature_id: agent_builder
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  features:
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        endpoints:
+                          items:
+                            additionalProperties: false
+                            type: object
+                            properties:
+                              id:
+                                maxLength: 256
+                                minLength: 1
+                                type: string
+                              parameters:
+                                additionalProperties: false
+                                type: object
+                                properties:
+                                  reasoning:
+                                    additionalProperties: false
+                                    type: object
+                                    properties:
+                                      effort:
+                                        enum:
+                                          - none
+                                          - minimal
+                                          - low
+                                          - medium
+                                          - high
+                                          - xhigh
+                                        type: string
+                            required:
+                              - id
+                          maxItems: 30
+                          minItems: 0
+                          type: array
+                        feature_id:
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                        - feature_id
+                        - endpoints
+                    maxItems: 30
+                    type: array
+                required:
+                  - features
+          description: The feature settings that were saved.
+        '400':
+          content:
+            application/json:
+              examples:
+                unknownFeatureId:
+                  summary: Unknown feature id
+                  value:
+                    attributes:
+                      errors:
+                        - 'Unknown feature_id values: not_a_feature'
+                    message: Invalid inference settings
+          description: The request has an unknown feature_id, the same feature or model listed twice, or a reasoning effort the model does not support.
+        '409':
+          content:
+            application/json:
+              examples:
+                conflict:
+                  summary: Settings changed by another request
+                  value:
+                    error: Conflict
+                    message: Saved object [inference-settings/default] conflict
+                    statusCode: 409
+          description: The feature settings changed after this request read them. Get the feature settings again and retry.
+      summary: Replace feature settings
+      tags:
+        - model management
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+  /api/model_management/feature_settings/{feature_id}:
+    put:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb put">put</span>&nbsp;<span class="operation-path">/s/{space_id}/api/model_management/feature_settings/{feature_id}</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Replaces the models assigned to one AI feature in the current space and leaves the other features unchanged. Endpoint IDs are not checked for existence; a reasoning effort is checked only against endpoints that exist. The response is the full feature settings document.<br/><br/>[Required authorization] Route required privileges: manage_searchInferenceEndpoints.
+      operationId: put-model-management-feature-settings-feature-id
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+        - in: path
+          name: feature_id
+          required: true
+          schema:
+            maxLength: 256
+            minLength: 1
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              updateOneFeature:
+                summary: Replace one feature's models
+                value:
+                  endpoints:
+                    - id: .anthropic-claude-4.6-sonnet-chat_completion
+                      parameters:
+                        reasoning:
+                          effort: high
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                endpoints:
+                  items:
+                    additionalProperties: false
+                    type: object
+                    properties:
+                      id:
+                        maxLength: 256
+                        minLength: 1
+                        type: string
+                      parameters:
+                        additionalProperties: false
+                        type: object
+                        properties:
+                          reasoning:
+                            additionalProperties: false
+                            type: object
+                            properties:
+                              effort:
+                                enum:
+                                  - none
+                                  - minimal
+                                  - low
+                                  - medium
+                                  - high
+                                  - xhigh
+                                type: string
+                    required:
+                      - id
+                  maxItems: 30
+                  minItems: 0
+                  type: array
+              required:
+                - endpoints
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                featureSettingsAfterUpdate:
+                  summary: All feature settings after the update
+                  value:
+                    features:
+                      - endpoints:
+                          - id: .anthropic-claude-4.6-sonnet-chat_completion
+                            parameters:
+                              reasoning:
+                                effort: high
+                        feature_id: agent_builder
+                      - endpoints:
+                          - id: .eis-claude-3.7-sonnet
+                        feature_id: attack_discovery
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  features:
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        endpoints:
+                          items:
+                            additionalProperties: false
+                            type: object
+                            properties:
+                              id:
+                                maxLength: 256
+                                minLength: 1
+                                type: string
+                              parameters:
+                                additionalProperties: false
+                                type: object
+                                properties:
+                                  reasoning:
+                                    additionalProperties: false
+                                    type: object
+                                    properties:
+                                      effort:
+                                        enum:
+                                          - none
+                                          - minimal
+                                          - low
+                                          - medium
+                                          - high
+                                          - xhigh
+                                        type: string
+                            required:
+                              - id
+                          maxItems: 30
+                          minItems: 0
+                          type: array
+                        feature_id:
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                        - feature_id
+                        - endpoints
+                    maxItems: 30
+                    type: array
+                required:
+                  - features
+          description: The feature settings for the current space after the update.
+        '400':
+          content:
+            application/json:
+              examples:
+                unknownFeatureId:
+                  summary: Unknown feature id
+                  value:
+                    attributes:
+                      errors:
+                        - 'Unknown feature_id values: not_a_feature'
+                    message: Invalid inference settings
+          description: The feature_id is unknown, a model is listed twice, or a reasoning effort is not supported by the model.
+        '409':
+          content:
+            application/json:
+              examples:
+                conflict:
+                  summary: Settings changed by another request
+                  value:
+                    error: Conflict
+                    message: Saved object [inference-settings/default] conflict
+                    statusCode: 409
+          description: The feature settings changed after this request read them. Retry the request.
+      summary: Update one feature setting
+      tags:
+        - model management
+      x-state: Technical Preview
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name

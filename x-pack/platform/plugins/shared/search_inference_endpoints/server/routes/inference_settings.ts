@@ -72,11 +72,16 @@ export const defineInferenceSettingsRoutes = ({
   router,
   featureRegistry,
   getConnectorById,
+  getConnectorsByIds,
 }: {
   logger: Logger;
   router: IRouter;
   featureRegistry: InferenceFeatureRegistry;
   getConnectorById: (id: string, request: KibanaRequest) => Promise<InferenceConnector>;
+  getConnectorsByIds: (
+    ids: string[],
+    request: KibanaRequest
+  ) => Promise<Map<string, InferenceConnector>>;
 }) => {
   router.versioned
     .get({
@@ -173,7 +178,7 @@ export const defineInferenceSettingsRoutes = ({
         if (validationErrors.length === 0) {
           validationErrors = await validateEndpointParameters(
             attrs,
-            (id) => getConnectorById(id, request),
+            (ids) => getConnectorsByIds(ids, request),
             logger
           );
         }

@@ -41,7 +41,11 @@ import type {
 } from './types';
 import { getConnectorList } from './util/get_connector_list';
 import { loadDefaultConnector } from './util/load_default_connector';
-import { getConnectorById, getConnectorByIdWithoutClientRequest } from './util/get_connector_by_id';
+import {
+  getConnectorById,
+  getConnectorByIdWithoutClientRequest,
+  getConnectorsByIds,
+} from './util/get_connector_by_id';
 import { getInferenceEndpointById } from './util/get_inference_endpoint_by_id';
 import { InferenceEndpointIdCache } from './util/inference_endpoint_id_cache';
 import { shouldStreamInferenceEndpoint } from './util/should_stream_inference_endpoint';
@@ -444,6 +448,15 @@ export class InferencePlugin implements Plugin<
           actions: pluginsStart.actions,
           request,
           esClient,
+          logger: this.logger,
+        });
+      },
+      getConnectorsByIds: async (ids: string[], request: KibanaRequest) => {
+        return getConnectorsByIds({
+          connectorIds: ids,
+          actions: pluginsStart.actions,
+          request,
+          esClient: core.elasticsearch.client.asInternalUser,
           logger: this.logger,
         });
       },

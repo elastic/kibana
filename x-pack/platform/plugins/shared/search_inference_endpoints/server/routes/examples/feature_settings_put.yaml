@@ -1,0 +1,91 @@
+requestBody:
+  content:
+    application/json:
+      examples:
+        replaceFeatureSettings:
+          summary: Replace every feature
+          value:
+            features:
+              - feature_id: agent_builder
+                endpoints:
+                  - id: .anthropic-claude-4.6-sonnet-chat_completion
+                    parameters:
+                      reasoning:
+                        effort: low
+responses:
+  200:
+    content:
+      application/json:
+        examples:
+          savedFeatureSettings:
+            summary: Saved feature settings
+            value:
+              features:
+                - feature_id: agent_builder
+                  endpoints:
+                    - id: .anthropic-claude-4.6-sonnet-chat_completion
+                      parameters:
+                        reasoning:
+                          effort: low
+  400:
+    description: The request has an unknown feature_id, the same feature or model listed twice, or a reasoning effort the model does not support.
+    content:
+      application/json:
+        examples:
+          unknownFeatureId:
+            summary: Unknown feature id
+            value:
+              statusCode: 400
+              error: Bad Request
+              message: Invalid inference settings
+              attributes:
+                errors:
+                  - 'Unknown feature_id values: not_a_feature'
+  409:
+    description: The feature settings changed after this request read them. Get the feature settings again and retry.
+    content:
+      application/json:
+        examples:
+          conflict:
+            summary: Settings changed by another request
+            value:
+              statusCode: 409
+              error: Conflict
+              message: 'Saved object [inference-settings/default] conflict'
+x-codeSamples:
+- lang: curl
+  source: |
+    curl \
+      -X PUT "${KIBANA_URL}/api/model_management/feature_settings" \
+      -H "Authorization: ApiKey ${API_KEY}" \
+      -H "kbn-xsrf: true" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "features": [
+          {
+            "feature_id": "agent_builder",
+            "endpoints": [
+              {
+                "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                "parameters": { "reasoning": { "effort": "low" } }
+              }
+            ]
+          }
+        ]
+      }'
+- lang: Console
+  source: |
+    PUT kbn://api/model_management/feature_settings
+    {
+      "features": [
+        {
+          "feature_id": "agent_builder",
+          "endpoints": [
+            {
+              "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+              "parameters": { "reasoning": { "effort": "low" } }
+            }
+          ]
+        }
+      ]
+    }

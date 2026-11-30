@@ -268,6 +268,19 @@ export interface InferenceServerStart {
   getConnectorById: (id: string, request: KibanaRequest) => Promise<InferenceConnector>;
 
   /**
+   * Retrieves several inference connectors by ID in one call, listing connectors only once.
+   *
+   * @param ids - The connector or stack connector alias IDs to retrieve
+   * @param request - The Kibana request to scope the operation to
+   * @returns A promise that resolves to a map from each requested ID to its connector; IDs that
+   * match no connector are omitted
+   */
+  getConnectorsByIds: (
+    ids: string[],
+    request: KibanaRequest
+  ) => Promise<Map<string, InferenceConnector>>;
+
+  /**
    * Creates an {@link InferenceClient} using pre-scoped services instead of a
    * {@link KibanaRequest}. This is useful for background tasks (e.g. alerting rule
    * executors) that have scoped clients but no HTTP request context.

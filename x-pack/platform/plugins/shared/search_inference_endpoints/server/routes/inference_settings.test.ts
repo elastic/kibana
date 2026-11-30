@@ -28,6 +28,7 @@ describe('Inference Settings API', () => {
   const mockLogger = loggingSystemMock.createLogger().get();
   let mockRouter: MockRouter;
   let getConnectorById: jest.Mock;
+  let getConnectorsByIds: jest.Mock;
   const mockSOClient = {
     create: jest.fn(),
     get: jest.fn(),
@@ -43,6 +44,7 @@ describe('Inference Settings API', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     getConnectorById = jest.fn().mockRejectedValue(new Error('Not found'));
+    getConnectorsByIds = jest.fn().mockResolvedValue(new Map());
 
     context = {
       core: Promise.resolve(mockCore),
@@ -62,6 +64,7 @@ describe('Inference Settings API', () => {
         router: mockRouter.router,
         featureRegistry: mockFeatureRegistry as any,
         getConnectorById,
+        getConnectorsByIds,
       });
     });
 
@@ -171,6 +174,7 @@ describe('Inference Settings API', () => {
         router: mockRouter.router,
         featureRegistry: mockFeatureRegistry as any,
         getConnectorById,
+        getConnectorsByIds,
       });
     });
 
@@ -348,7 +352,9 @@ describe('Inference Settings API', () => {
         ],
       };
       it('should store parameters the endpoint supports', async () => {
-        getConnectorById.mockResolvedValue(createEisConnector('openai-gpt-5.4', ['low', 'high']));
+        getConnectorsByIds.mockResolvedValue(
+          new Map([['openai-gpt-5.4', createEisConnector('openai-gpt-5.4', ['low', 'high'])]])
+        );
         mockSOClient.create.mockResolvedValue({
           id: INFERENCE_SETTINGS_ID,
           type: INFERENCE_SETTINGS_SO_TYPE,
@@ -358,7 +364,7 @@ describe('Inference Settings API', () => {
 
         await mockRouter.callRoute({ body: settingsWithEffort });
 
-        expect(getConnectorById).toHaveBeenCalledWith('openai-gpt-5.4', expect.anything());
+        expect(getConnectorsByIds).toHaveBeenCalledWith(['openai-gpt-5.4'], expect.anything());
         expect(mockSOClient.create).toHaveBeenCalledWith(
           INFERENCE_SETTINGS_SO_TYPE,
           settingsWithEffort,
@@ -375,7 +381,7 @@ describe('Inference Settings API', () => {
           body: { features: [settingsWithEffort.features[0], settingsWithEffort.features[0]] },
         });
 
-        expect(getConnectorById).not.toHaveBeenCalled();
+        expect(getConnectorsByIds).not.toHaveBeenCalled();
         expect(mockRouter.response.badRequest).toHaveBeenCalledWith({
           body: {
             message: 'Invalid inference settings',
@@ -387,7 +393,7 @@ describe('Inference Settings API', () => {
       });
 
       it('should re-throw connector lookup failures other than not found', async () => {
-        getConnectorById.mockRejectedValue(new Error('Elasticsearch unavailable'));
+        getConnectorsByIds.mockRejectedValue(new Error('Elasticsearch unavailable'));
 
         await expect(mockRouter.callRoute({ body: settingsWithEffort })).rejects.toThrow(
           'Elasticsearch unavailable'
@@ -396,7 +402,9 @@ describe('Inference Settings API', () => {
       });
 
       it('should reject a reasoning effort the endpoint does not support', async () => {
-        getConnectorById.mockResolvedValue(createEisConnector('openai-gpt-5.4', ['low']));
+        getConnectorsByIds.mockResolvedValue(
+          new Map([['openai-gpt-5.4', createEisConnector('openai-gpt-5.4', ['low'])]])
+        );
 
         await mockRouter.callRoute({ body: settingsWithEffort });
 
