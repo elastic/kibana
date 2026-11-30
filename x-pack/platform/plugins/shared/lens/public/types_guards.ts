@@ -12,6 +12,7 @@ import type {
   AnnotationClickTriggerEvent,
 } from '@kbn/charts-plugin/public';
 import type { ExpressionRendererEvent } from '@kbn/expressions-plugin/public';
+import type { OverlayPointClickEvent } from '@kbn/expression-xy-plugin/public';
 import type {
   DragDropOperation,
   LensEditSupportedActions,
@@ -40,6 +41,12 @@ export function isLensAnnotationClickEvent(
   return event.name === 'annotationClick';
 }
 
+export function isLensOverlayPointClickEvent(
+  event: ExpressionRendererEvent
+): event is OverlayPointClickEvent {
+  return event.name === 'overlayPointClick';
+}
+
 export function isLensEditEvent<T extends LensEditSupportedActions>(
   event: ExpressionRendererEvent
 ): event is LensEditEvent<T> {
@@ -62,4 +69,8 @@ export function isOperation(operationCandidate: unknown): operationCandidate is 
     operationCandidate !== null &&
     'columnId' in operationCandidate
   );
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

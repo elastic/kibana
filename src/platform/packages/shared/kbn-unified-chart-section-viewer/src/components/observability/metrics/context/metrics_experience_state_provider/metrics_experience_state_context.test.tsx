@@ -268,6 +268,7 @@ describe('MetricsExperienceStateProvider', () => {
         counterAggregation: 'sum',
         gaugeAggregation: 'avg',
         histogramPercentile: 'p95',
+        histogramVisualization: 'lnsXY',
         dimensions: [],
         searchTerm: '',
       });
@@ -281,6 +282,7 @@ describe('MetricsExperienceStateProvider', () => {
             counterAggregation: 'max',
             gaugeAggregation: 'min',
             histogramPercentile: 'p50',
+            histogramVisualization: 'lnsXY',
             dimensions: ['host.name'],
             searchTerm: 'host',
           }}
@@ -294,6 +296,7 @@ describe('MetricsExperienceStateProvider', () => {
         counterAggregation: 'max',
         gaugeAggregation: 'min',
         histogramPercentile: 'p50',
+        histogramVisualization: 'lnsXY',
         dimensions: ['host.name'],
         searchTerm: 'host',
       });
@@ -336,20 +339,19 @@ describe('MetricsExperienceStateProvider', () => {
         props: { metricsSort?: MetricsSort; onMetricsSortChange?: (sort: MetricsSort) => void },
         { sortingEnabled = true }: { sortingEnabled?: boolean } = {}
       ) =>
-      ({ children }: { children: React.ReactNode }) =>
-        (
-          <ExternalServicesProvider
-            externalServices={{
-              featureFlags: createFeatureFlagsMock({
-                [FEATURE_FLAGS.IS_SORTING_ENABLED]: sortingEnabled,
-              }),
-            }}
-          >
-            <MetricsExperienceStateProvider profileId="test-profile" {...props}>
-              {children}
-            </MetricsExperienceStateProvider>
-          </ExternalServicesProvider>
-        );
+      ({ children }: { children: React.ReactNode }) => (
+        <ExternalServicesProvider
+          externalServices={{
+            featureFlags: createFeatureFlagsMock({
+              [FEATURE_FLAGS.IS_SORTING_ENABLED]: sortingEnabled,
+            }),
+          }}
+        >
+          <MetricsExperienceStateProvider profileId="test-profile" {...props}>
+            {children}
+          </MetricsExperienceStateProvider>
+        </ExternalServicesProvider>
+      );
 
     it('defaults to METRICS_GRID_SORT_DEFAULTS when the prop is omitted', () => {
       const { result } = renderHook(() => useMetricsExperienceState(), {

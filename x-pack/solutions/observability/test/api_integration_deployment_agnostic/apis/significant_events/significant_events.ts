@@ -32,6 +32,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
   const esClient = getService('es');
   const alertingApi = getService('alertingApiCommon');
   const samlAuth = getService('samlAuth');
+  const retry = getService('retry');
   let roleAuthc: RoleCredentials;
   let apiClient: SignificantEventsSupertestRepositoryClient;
 
@@ -39,7 +40,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
     before(async () => {
       roleAuthc = await samlAuth.createM2mApiKeyWithRoleScope('admin');
       apiClient = await createStreamsRepositoryAdminClient(roleScopedSupertest);
-      await enableStreams(apiClient);
+      await retry.tryForTime(30_000, () => enableStreams(apiClient));
     });
 
     after(async () => {
@@ -285,14 +286,14 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
                 },
               }
             : isIlmLifecycle(lifecycle)
-            ? {
-                settings: {
-                  'index.default_pipeline': 'logs@default-pipeline',
-                  'index.lifecycle.prefer_ilm': true,
-                  'index.lifecycle.name': lifecycle.ilm.policy,
-                },
-              }
-            : undefined,
+              ? {
+                  settings: {
+                    'index.default_pipeline': 'logs@default-pipeline',
+                    'index.lifecycle.prefer_ilm': true,
+                    'index.lifecycle.name': lifecycle.ilm.policy,
+                  },
+                }
+              : undefined,
         });
         await esClient.indices.createDataStream({ name });
 

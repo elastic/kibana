@@ -69,6 +69,8 @@ const createStartMock = () => {
     registerDynamicConnector: jest.fn(),
     unregisterDynamicConnector: jest.fn(),
     getRelayClient: jest.fn(),
+    getUsableUserOAuthConnectorIds: jest.fn().mockResolvedValue(new Set<string>()),
+    whenCatalogReady: jest.fn().mockResolvedValue(undefined),
   });
 
   return mock;

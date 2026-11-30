@@ -113,25 +113,25 @@ export const ErrorInsightsPanel = ({
       <EuiSpacer size="s" />
       <EuiFlexGroup gutterSize="m" wrap>
         {hasEmergingTerms && (
-          <EuiFlexItem grow={3} style={{ minWidth: 320 }}>
+          <EuiFlexItem grow={3} style={{ minWidth: 'min(320px, 100%)' }}>
             <EmergingTermsCard terms={insights.emergingTerms} onFilter={filterByQuery} />
           </EuiFlexItem>
         )}
-        <EuiFlexItem grow={2} style={{ minWidth: 280 }}>
+        <EuiFlexItem grow={2} style={{ minWidth: 'min(280px, 100%)' }}>
           <FailingDomainsCard domains={insights.failingDomains} onFilter={filterByQuery} />
         </EuiFlexItem>
-        <EuiFlexItem grow={1} style={{ minWidth: 180 }}>
+        <EuiFlexItem grow={1} style={{ minWidth: 'min(180px, 100%)' }}>
           <MonitorTypeCard
             types={insights.monitorTypeStats}
             onFilter={toggleMonitorType}
             selected={selectedMonitorTypes}
           />
         </EuiFlexItem>
-        <EuiFlexItem grow={1} style={{ minWidth: 200 }}>
+        <EuiFlexItem grow={1} style={{ minWidth: 'min(200px, 100%)' }}>
           <TagBreakdownCard tags={insights.tagStats} onFilter={toggleTag} selected={selectedTags} />
         </EuiFlexItem>
         {hasStatusCodes && (
-          <EuiFlexItem grow={1} style={{ minWidth: 180 }}>
+          <EuiFlexItem grow={1} style={{ minWidth: 'min(180px, 100%)' }}>
             <StatusCodesCard
               codes={insights.statusCodes}
               onFilter={toggleStatusCode}
@@ -200,8 +200,8 @@ const MonitorTypeCard = ({
           t.errorRate >= 0.5
             ? euiTheme.colors.danger
             : t.errorRate >= 0.2
-            ? euiTheme.colors.warning
-            : euiTheme.colors.success;
+              ? euiTheme.colors.warning
+              : euiTheme.colors.success;
         return (
           <EuiToolTip
             key={t.monitorType}
@@ -217,9 +217,11 @@ const MonitorTypeCard = ({
               css={css`
                 ${clickableRow};
                 margin-bottom: 6px;
-                ${isSelected
-                  ? `background: ${euiTheme.colors.lightestShade}; outline: 1px solid ${euiTheme.colors.primary};`
-                  : ''}
+                ${
+                  isSelected
+                    ? `background: ${euiTheme.colors.lightestShade}; outline: 1px solid ${euiTheme.colors.primary};`
+                    : ''
+                }
               `}
               onClick={() => onFilter(t.monitorType)}
               onKeyDown={(e) => {
@@ -342,8 +344,12 @@ const FailingDomainsCard = ({
             margin-bottom: 6px;
           `}
         >
-          <EuiFlexItem>
-            <EuiToolTip content={FILTER_BY_DOMAIN_HINT}>
+          <EuiFlexItem
+            css={css`
+              min-width: 0;
+            `}
+          >
+            <EuiToolTip content={FILTER_BY_DOMAIN_HINT} display="block">
               <EuiLink
                 data-test-subj="syntheticsFailingDomainsCardLink"
                 onClick={() => onFilter(d.domain)}
@@ -414,13 +420,20 @@ const TagBreakdownCard = ({
           const badgeColor = isSelected
             ? 'primary'
             : t.errorRate >= 0.5
-            ? 'danger'
-            : t.errorRate >= 0.2
-            ? 'warning'
-            : 'hollow';
+              ? 'danger'
+              : t.errorRate >= 0.2
+                ? 'warning'
+                : 'hollow';
           return (
-            <EuiFlexItem key={t.tag} grow={false}>
+            <EuiFlexItem
+              key={t.tag}
+              grow={false}
+              css={css`
+                min-width: 0;
+              `}
+            >
               <EuiToolTip
+                display="block"
                 content={`${t.downChecks} errors / ${t.totalChecks} checks (${pct}%) — ${
                   isSelected ? CLICK_TO_REMOVE_FILTER : CLICK_TO_FILTER
                 }`}
@@ -506,9 +519,11 @@ const StatusCodesCard = ({
               css={css`
                 ${clickableRow};
                 margin-bottom: 6px;
-                ${isSelected
-                  ? `background: ${euiTheme.colors.lightestShade}; outline: 1px solid ${euiTheme.colors.primary};`
-                  : ''}
+                ${
+                  isSelected
+                    ? `background: ${euiTheme.colors.lightestShade}; outline: 1px solid ${euiTheme.colors.primary};`
+                    : ''
+                }
               `}
               onClick={() => onFilter(String(c.statusCode))}
               onKeyDown={(e) => {
@@ -536,11 +551,13 @@ const StatusCodesCard = ({
                     css={css`
                       height: 100%;
                       width: ${pct}%;
-                      background: ${codeColor === 'danger'
-                        ? euiTheme.colors.danger
-                        : codeColor === 'warning'
-                        ? euiTheme.colors.warning
-                        : euiTheme.colors.mediumShade};
+                      background: ${
+                        codeColor === 'danger'
+                          ? euiTheme.colors.danger
+                          : codeColor === 'warning'
+                            ? euiTheme.colors.warning
+                            : euiTheme.colors.mediumShade
+                      };
                       border-radius: ${euiTheme.border.radius.small};
                     `}
                   />

@@ -1,5 +1,5 @@
 {
-  "sha1": "6d9ddd5305de7260c3bb58351150be7a29d9429d",
+  "sha1": "044059e64d74d34b41f8c00b1dd0716a4d3006e8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -75,8 +75,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/explore_from_apm.spec.ts",
-        "line": 65,
-        "column": 7
+        "line": 67,
+        "column": 25
       }
     },
     {
@@ -91,8 +91,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/explore_from_apm.spec.ts",
-        "line": 85,
-        "column": 17
+        "line": 84,
+        "column": 29
       }
     },
     {
@@ -107,8 +107,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/explore_from_apm.spec.ts",
-        "line": 128,
-        "column": 17
+        "line": 130,
+        "column": 15
       }
     },
     {
@@ -123,8 +123,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/explore_from_apm.spec.ts",
-        "line": 175,
-        "column": 13
+        "line": 190,
+        "column": 17
       }
     },
     {
@@ -139,8 +139,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/explore_from_apm.spec.ts",
-        "line": 212,
-        "column": 24
+        "line": 221,
+        "column": 17
       }
     },
     {
@@ -155,8 +155,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/explore_from_apm.spec.ts",
-        "line": 236,
-        "column": 40
+        "line": 245,
+        "column": 7
       }
     },
     {
@@ -171,8 +171,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/explore_from_apm.spec.ts",
-        "line": 257,
-        "column": 11
+        "line": 262,
+        "column": 17
       }
     },
     {
@@ -187,8 +187,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/explore_from_apm.spec.ts",
-        "line": 282,
-        "column": 19
+        "line": 287,
+        "column": 33
       }
     },
     {
@@ -203,8 +203,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/explore_from_apm.spec.ts",
-        "line": 326,
-        "column": 35
+        "line": 329,
+        "column": 30
       }
     },
     {
@@ -272,6 +272,86 @@
       }
     },
     {
+      "id": "ca8a0d625d823f2-342e4b3387b8fa6",
+      "title": "Traces in Discover - latency map shows the latency map by default and the RED charts on demand",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/latency_map.spec.ts",
+        "line": 36,
+        "column": 25
+      }
+    },
+    {
+      "id": "ca8a0d625d823f2-2f22c17cedecd0e",
+      "title": "Traces in Discover - latency map a drawn selection rewrites the query and clearing it restores the query",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/latency_map.spec.ts",
+        "line": 53,
+        "column": 24
+      }
+    },
+    {
+      "id": "ca8a0d625d823f2-6e27b9c1cc69ea4",
+      "title": "Traces in Discover - latency map a reload with the selection in the query restores the map and the selection",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/latency_map.spec.ts",
+        "line": 95,
+        "column": 19
+      }
+    },
+    {
+      "id": "ca8a0d625d823f2-c0769ca6f0131c6",
+      "title": "Traces in Discover - latency map focusing an operation from the suggestions dropdown narrows the query",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/latency_map.spec.ts",
+        "line": 110,
+        "column": 71
+      }
+    },
+    {
+      "id": "ca8a0d625d823f2-6ce231b71ac41ae",
+      "title": "Traces in Discover - latency map a click on a cell opens the document flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/latency_map.spec.ts",
+        "line": 140,
+        "column": 29
+      }
+    },
+    {
       "id": "fe6fb329fd8b986-292942683092e7c",
       "title": "Traces in Discover - Logs overview tab Similar errors - occurrences chart renders without error in the log child flyout",
       "expectedStatus": "passed",
@@ -299,7 +379,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/overview_tab_usage.spec.ts",
-        "line": 50,
+        "line": 59,
         "column": 61
       }
     },
@@ -315,7 +395,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/overview_tab_usage.spec.ts",
-        "line": 62,
+        "line": 71,
         "column": 34
       }
     },
@@ -331,7 +411,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/overview_tab_usage.spec.ts",
-        "line": 75,
+        "line": 84,
         "column": 24
       }
     },
@@ -347,7 +427,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/overview_tab_usage.spec.ts",
-        "line": 93,
+        "line": 99,
         "column": 30
       }
     },
@@ -363,7 +443,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/overview_tab_usage.spec.ts",
-        "line": 113,
+        "line": 119,
         "column": 15
       }
     },
@@ -379,7 +459,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/overview_tab_usage.spec.ts",
-        "line": 140,
+        "line": 146,
         "column": 11
       }
     },
@@ -395,7 +475,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/overview_tab_usage.spec.ts",
-        "line": 158,
+        "line": 164,
         "column": 40
       }
     },
@@ -411,7 +491,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/overview_tab_usage.spec.ts",
-        "line": 197,
+        "line": 203,
         "column": 27
       }
     },
@@ -427,7 +507,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/overview_tab_usage.spec.ts",
-        "line": 171,
+        "line": 176,
         "column": 29
       }
     },
@@ -512,8 +592,8 @@
       }
     },
     {
-      "id": "53930ab6f1fc97d-9769bb34d445fad",
-      "title": "Traces in Discover - Profile disabled in non-observability configs should not display trace-specific columns in data view mode (Classic)",
+      "id": "53930ab6f1fc97d-975df6e69d1c960",
+      "title": "Traces in Discover - Profile gated by solution view should not display trace-specific columns in data view mode (Search)",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -521,13 +601,13 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/profile_disabled.spec.ts",
-        "line": 31,
-        "column": 50
+        "line": 30,
+        "column": 33
       }
     },
     {
-      "id": "53930ab6f1fc97d-ba6702658f026b8",
-      "title": "Traces in Discover - Profile disabled in non-observability configs should not render RED metrics charts in ESQL mode (Classic)",
+      "id": "53930ab6f1fc97d-e74660ebaa31fad",
+      "title": "Traces in Discover - Profile gated by solution view should not render RED metrics charts in ESQL mode (Search)",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -535,13 +615,13 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/profile_disabled.spec.ts",
-        "line": 41,
-        "column": 56
+        "line": 40,
+        "column": 37
       }
     },
     {
-      "id": "53930ab6f1fc97d-de0d56f85499f05",
-      "title": "Traces in Discover - Profile disabled in non-observability configs should not show Overview tab in document flyout (Classic)",
+      "id": "53930ab6f1fc97d-65398bb4b948e3b",
+      "title": "Traces in Discover - Profile gated by solution view should not show Overview tab in document flyout (Search)",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -549,13 +629,13 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/profile_disabled.spec.ts",
-        "line": 57,
-        "column": 41
+        "line": 56,
+        "column": 28
       }
     },
     {
-      "id": "53930ab6f1fc97d-a7770e39a4e073a",
-      "title": "Traces in Discover - Profile disabled in non-observability configs should not display trace-specific columns in data view mode (Search)",
+      "id": "53930ab6f1fc97d-3d4a4d699a9dba2",
+      "title": "Traces in Discover - Profile gated by solution view should not display trace-specific columns in data view mode (Security)",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -563,13 +643,13 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/profile_disabled.spec.ts",
-        "line": 31,
-        "column": 50
+        "line": 30,
+        "column": 33
       }
     },
     {
-      "id": "53930ab6f1fc97d-0caf01adc247915",
-      "title": "Traces in Discover - Profile disabled in non-observability configs should not render RED metrics charts in ESQL mode (Search)",
+      "id": "53930ab6f1fc97d-55b78ddfb3e56a2",
+      "title": "Traces in Discover - Profile gated by solution view should not render RED metrics charts in ESQL mode (Security)",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -577,13 +657,13 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/profile_disabled.spec.ts",
-        "line": 41,
-        "column": 56
+        "line": 40,
+        "column": 37
       }
     },
     {
-      "id": "53930ab6f1fc97d-b3574ba39cb8851",
-      "title": "Traces in Discover - Profile disabled in non-observability configs should not show Overview tab in document flyout (Search)",
+      "id": "53930ab6f1fc97d-0e69a6bed2177ff",
+      "title": "Traces in Discover - Profile gated by solution view should not show Overview tab in document flyout (Security)",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -591,50 +671,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/profile_disabled.spec.ts",
-        "line": 57,
-        "column": 41
-      }
-    },
-    {
-      "id": "53930ab6f1fc97d-7fa76165ecffbff",
-      "title": "Traces in Discover - Profile disabled in non-observability configs should not display trace-specific columns in data view mode (Security)",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/profile_disabled.spec.ts",
-        "line": 31,
-        "column": 50
-      }
-    },
-    {
-      "id": "53930ab6f1fc97d-ce21131b4b582fa",
-      "title": "Traces in Discover - Profile disabled in non-observability configs should not render RED metrics charts in ESQL mode (Security)",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/profile_disabled.spec.ts",
-        "line": 41,
-        "column": 56
-      }
-    },
-    {
-      "id": "53930ab6f1fc97d-be0a84e32b7b264",
-      "title": "Traces in Discover - Profile disabled in non-observability configs should not show Overview tab in document flyout (Security)",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/profile_disabled.spec.ts",
-        "line": 57,
-        "column": 41
+        "line": 56,
+        "column": 28
       }
     },
     {
@@ -665,7 +703,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/red_metrics_charts.spec.ts",
-        "line": 54,
+        "line": 59,
         "column": 40
       }
     },
@@ -681,7 +719,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/red_metrics_charts.spec.ts",
-        "line": 72,
+        "line": 81,
         "column": 9
       }
     },
@@ -697,7 +735,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/red_metrics_charts.spec.ts",
-        "line": 84,
+        "line": 93,
         "column": 7
       }
     },
@@ -713,7 +751,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/red_metrics_charts.spec.ts",
-        "line": 99,
+        "line": 108,
         "column": 11
       }
     },
@@ -729,8 +767,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/red_metrics_charts.spec.ts",
-        "line": 122,
-        "column": 27
+        "line": 132,
+        "column": 44
       }
     },
     {

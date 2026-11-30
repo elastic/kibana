@@ -96,37 +96,39 @@ const useHeaderStyles = (
     const primaryRowBottomPadding = bottomPad(hasTabs || hasSecondaryContent);
 
     const root = css`
-      ${sticky &&
-      css`
-        position: sticky;
-        top: 0;
-        z-index: ${euiTheme.levels.mask};
-      `}
+      ${
+        sticky &&
+        css`
+          position: sticky;
+          top: 0;
+          z-index: ${euiTheme.levels.mask};
+        `
+      }
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
       min-width: 0;
       box-sizing: border-box;
-      ${paddingInline &&
-      css`
-        padding-inline: ${paddingInline};
-      `}
-      ${bleedMargin &&
-      css`
-        margin-inline: -${bleedMargin};
-        margin-top: -${bleedMargin};
-      `}
+      ${
+        paddingInline &&
+        css`
+          padding-inline: ${paddingInline};
+        `
+      }
+      ${
+        bleedMargin &&
+        css`
+          margin-inline: -${bleedMargin};
+          margin-top: -${bleedMargin};
+        `
+      }
       background: ${euiTheme.colors.backgroundBasePlain};
-      ${!borderless &&
-      css`
-        border-bottom: ${euiTheme.border.thin};
-        margin-bottom: -${euiTheme.border.width.thin};
-      `}
-
-      &:hover .titleActionsReveal,
-      &:focus-within .titleActionsReveal {
-        opacity: 1;
-        pointer-events: auto;
+      ${
+        !borderless &&
+        css`
+          border-bottom: ${euiTheme.border.thin};
+          margin-bottom: -${euiTheme.border.width.thin};
+        `
       }
     `;
 
@@ -138,20 +140,26 @@ const useHeaderStyles = (
       gap: ${euiTheme.size.m};
       min-width: 0;
       box-sizing: border-box;
-      ${!isMultiRow &&
-      css`
-        min-height: ${minHeight}px;
-      `}
-      ${isMultiRow &&
-      !hasTitleAppend &&
-      css`
-        min-height: calc(${minHeight}px - ${paddingBlock} + ${primaryRowBottomPadding});
-      `}
-      ${!hasTitleAppend &&
-      css`
-        padding-block-start: ${paddingBlock};
-        padding-block-end: ${primaryRowBottomPadding};
-      `}
+      ${
+        !isMultiRow &&
+        css`
+          min-height: ${minHeight}px;
+        `
+      }
+      ${
+        isMultiRow &&
+        !hasTitleAppend &&
+        css`
+          min-height: calc(${minHeight}px - ${paddingBlock} + ${primaryRowBottomPadding});
+        `
+      }
+      ${
+        !hasTitleAppend &&
+        css`
+          padding-block-start: ${paddingBlock};
+          padding-block-end: ${primaryRowBottomPadding};
+        `
+      }
     `;
 
     const titleCluster = css`
@@ -168,10 +176,12 @@ const useHeaderStyles = (
       flex: 0 1 auto;
       min-width: 0;
       max-width: 100%;
-      ${hasTitleAppend &&
-      css`
-        max-width: min(40%, 360px);
-      `}
+      ${
+        hasTitleAppend &&
+        css`
+          max-width: min(40%, 360px);
+        `
+      }
     `;
 
     const titleClusterSpacer = css`
@@ -205,14 +215,11 @@ const useHeaderStyles = (
       padding-block-end: ${bottomPad(hasTabs)};
     `;
 
-    const titleActionsReveal = css`
+    const titleActions = css`
       display: flex;
       flex-shrink: 0;
       align-items: center;
       gap: ${euiTheme.size.xs};
-      opacity: ${hasTitleAppend ? 1 : 0};
-      pointer-events: ${hasTitleAppend ? 'auto' : 'none'};
-      transition: opacity ${euiTheme.animation.fast} ease;
     `;
 
     return {
@@ -223,7 +230,7 @@ const useHeaderStyles = (
       titleClusterSpacer,
       titleAppend,
       trailingSlot,
-      titleActionsReveal,
+      titleActions,
       secondaryContentRow,
       tabsRow,
     };
@@ -261,11 +268,7 @@ export const AppHeaderShell = React.memo<AppHeaderShellProps>(
             <div css={styles.titleGroup}>
               {title}
               {badges}
-              {titleActions && (
-                <div className="titleActionsReveal" css={styles.titleActionsReveal}>
-                  {titleActions}
-                </div>
-              )}
+              {titleActions && <div css={styles.titleActions}>{titleActions}</div>}
             </div>
             {hasTitleAppend && <div css={styles.titleAppend}>{titleAppend}</div>}
             <div css={styles.titleClusterSpacer} aria-hidden />

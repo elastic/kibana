@@ -19,7 +19,11 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
-import type { DocViewerApi, DocViewerRestorableState } from '@kbn/unified-doc-viewer';
+import type {
+  DocViewerApi,
+  DocViewerRestorableState,
+  DocViewerShareableState,
+} from '@kbn/unified-doc-viewer';
 import { getDisplayedColumns } from '@kbn/unified-data-table';
 import {
   DiscoverGridFlyout,
@@ -72,6 +76,7 @@ export const DiscoverDocumentFlyout = memo(
     const expandedDocCascadePath = useCurrentTabSelector((state) => state.expandedDocCascadePath);
     const renderDocumentViewMeta = useCurrentTabSelector((state) => state.renderDocumentViewMeta);
     const initialDocViewerTabId = useCurrentTabSelector((state) => state.initialDocViewerTabId);
+    const docViewerState = useAppStateSelector((state) => state.docViewerState);
     const cascadedLeafDataSource = useCurrentTabRuntimeState(
       (runtimeState) => runtimeState.cascadedLeafDataSource$
     );
@@ -107,7 +112,7 @@ export const DiscoverDocumentFlyout = memo(
         dispatch(
           setExpandedDoc({
             expandedDoc: doc,
-            expandedDocOwner: doc ? expandedDocOwner ?? DEFAULT_EXPANDED_DOC_OWNER : undefined,
+            expandedDocOwner: doc ? (expandedDocOwner ?? DEFAULT_EXPANDED_DOC_OWNER) : undefined,
             expandedDocCascadePath: doc ? expandedDocCascadePath : undefined,
           })
         );
@@ -140,6 +145,16 @@ export const DiscoverDocumentFlyout = memo(
         dispatch(setInitialDocViewerTabIdAction({ initialDocViewerTabId: tabId }));
       },
       [dispatch, setInitialDocViewerTabIdAction]
+    );
+
+    const setDocViewerShareableStateAction = useCurrentTabAction(
+      internalStateActions.setDocViewerShareableState
+    );
+    const onShareableStateChange = useCallback(
+      (newDocViewerState: DocViewerShareableState) => {
+        dispatch(setDocViewerShareableStateAction({ docViewerState: newDocViewerState }));
+      },
+      [dispatch, setDocViewerShareableStateAction]
     );
 
     const flyoutDataSource =
@@ -182,6 +197,8 @@ export const DiscoverDocumentFlyout = memo(
         onUpdateSelectedTabId={onUpdateSelectedTabId}
         initialDocViewerState={docViewerUiState}
         onInitialDocViewerStateChange={onInitialDocViewerStateChange}
+        initialShareableState={docViewerState}
+        onShareableStateChange={onShareableStateChange}
       />
     );
   }

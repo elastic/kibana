@@ -17,15 +17,19 @@ import {
   getDefaultPresetForEsOutput,
   isBeatsOutput,
   isOtelExporterOutput,
+  isOtlpOutput,
 } from '../../../../../../../common/services/output_helpers';
 
 import type {
   KafkaOutput,
   NewElasticsearchOutput,
   NewLogstashOutput,
+  NewOtlpOutput,
   NewOutput,
   NewRemoteElasticsearchOutput,
   OtelExporterOutput,
+  SOSecret,
+  SOSecretOrNull,
 } from '../../../../../../../common/types/models';
 
 import {
@@ -86,6 +90,15 @@ import {
   validateSslPathsCombo,
 } from './output_form_validators';
 import { confirmUpdate } from './confirm_update';
+import type { KafkaKerberosInputs } from './use_kafka_kerberos_inputs';
+import {
+  buildKafkaKerberosConfig,
+  extractKafkaKerberosSecrets,
+  hasKafkaKerberosInput,
+  isKafkaKerberosWithoutSettings,
+  useKafkaKerberosInputs,
+  validateKafkaKerberosInputs,
+} from './use_kafka_kerberos_inputs';
 import type { KafkaOAuth2Inputs } from './use_kafka_oauth2_inputs';
 import {
   buildKafkaOAuth2Config,
@@ -93,10 +106,27 @@ import {
   useKafkaOAuth2Inputs,
   validateKafkaOAuth2Inputs,
 } from './use_kafka_oauth2_inputs';
+import type { OtlpInputs } from './use_otlp_inputs';
+import {
+  buildOtlpExporterConfig,
+  getOtlpInputEndpoints,
+  useOtlpInputs,
+  validateOtlpInputs,
+} from './use_otlp_inputs';
+import type { OtlpAuthInputs } from './use_otlp_auth_inputs';
+import {
+  buildOtlpAuth,
+  getSelectedOtlpAuthHeaderName,
+  isOtlpAuthAvailable,
+  isOtlpAuthSelected,
+  useOtlpAuthInputs,
+  validateOtlpAuthInputs,
+} from './use_otlp_auth_inputs';
 
 const DEFAULT_QUEUE_MAX_SIZE = 4096;
 
-export interface OutputFormInputsType extends KafkaOAuth2Inputs {
+export interface OutputFormInputsType
+  extends KafkaOAuth2Inputs, KafkaKerberosInputs, OtlpInputs, OtlpAuthInputs {
   nameInput: ReturnType<typeof useInput>;
   typeInput: ReturnType<typeof useInput>;
   elasticsearchUrlInput: ReturnType<typeof useComboInput>;
@@ -163,7 +193,32 @@ export interface OutputFormInputsType extends KafkaOAuth2Inputs {
   otelDisableBeatsauthInput: ReturnType<typeof useSwitchInput>;
 }
 
-function extractKafkaOutputSecrets(
+/**
+ * The secret to send for a credential, or `undefined` to send none. An update that leaves out a
+ * stored secret keeps it, so a stored secret the user cleared, or replaced with a plain text value,
+ * is removed with an explicit `null`.
+ */
+export const getSecretToSend = (
+  plainValue: string | undefined,
+  secretValue: SOSecret | undefined,
+  storedSecret: SOSecret | undefined
+): SOSecretOrNull | undefined => {
+  if (!plainValue && secretValue) {
+    return secretValue;
+  }
+  return storedSecret ? null : undefined;
+};
+
+/** The secrets of a Kafka output payload, where `null` removes a stored secret. */
+type KafkaOutputSecretsPayload = Pick<
+  NonNullable<KafkaOutput['secrets']>,
+  'oauth2' | 'kerberos'
+> & {
+  ssl?: { key: SOSecretOrNull };
+  password?: SOSecretOrNull;
+};
+
+export function extractKafkaOutputSecrets(
   inputs: Pick<
     OutputFormInputsType,
     | 'kafkaSslKeyInput'
@@ -171,22 +226,34 @@ function extractKafkaOutputSecrets(
     | 'kafkaAuthPasswordInput'
     | 'kafkaAuthPasswordSecretInput'
   >,
-  oauth2Secrets?: NonNullable<KafkaOutput['secrets']>['oauth2']
-): KafkaOutput['secrets'] | null {
-  const secrets: KafkaOutput['secrets'] = {};
+  methodSecrets?: Pick<NonNullable<KafkaOutput['secrets']>, 'oauth2' | 'kerberos'>,
+  storedSecrets?: KafkaOutput['secrets']
+): KafkaOutputSecretsPayload | null {
+  const secrets: KafkaOutputSecretsPayload = {};
 
-  if (oauth2Secrets) {
-    secrets.oauth2 = oauth2Secrets;
+  if (methodSecrets?.oauth2) {
+    secrets.oauth2 = methodSecrets.oauth2;
+  }
+  if (methodSecrets?.kerberos) {
+    secrets.kerberos = methodSecrets.kerberos;
   }
 
-  if (!inputs.kafkaSslKeyInput.value && inputs.kafkaSslKeySecretInput.value) {
-    secrets.ssl = {
-      key: inputs.kafkaSslKeySecretInput.value,
-    };
+  const sslKey = getSecretToSend(
+    inputs.kafkaSslKeyInput.value,
+    inputs.kafkaSslKeySecretInput.value,
+    storedSecrets?.ssl?.key
+  );
+  if (sslKey !== undefined) {
+    secrets.ssl = { key: sslKey };
   }
 
-  if (!inputs.kafkaAuthPasswordInput.value && inputs.kafkaAuthPasswordSecretInput.value) {
-    secrets.password = inputs.kafkaAuthPasswordSecretInput.value;
+  const password = getSecretToSend(
+    inputs.kafkaAuthPasswordInput.value,
+    inputs.kafkaAuthPasswordSecretInput.value,
+    storedSecrets?.password
+  );
+  if (password !== undefined) {
+    secrets.password = password;
   }
 
   return Object.keys(secrets).length ? secrets : null;
@@ -241,6 +308,7 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
       | keyof KafkaOutput
       | keyof NewRemoteElasticsearchOutput
       | keyof NewElasticsearchOutput
+      | keyof NewOtlpOutput
   ) {
     if (!authz.fleet.allSettings) {
       return true;
@@ -303,16 +371,16 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
   // not the regular ES input. Use the default output hosts instead.
   // For an existing ES output (incl. the PrivateLink output) always show that output's own
   // hosts; only fall back to the default when creating a new output in serverless.
-  const outputHosts = output && isBeatsOutput(output) ? output.hosts ?? [] : [];
+  const outputHosts = output && isBeatsOutput(output) ? (output.hosts ?? []) : [];
   const defaultHosts =
-    defaultOutput && isBeatsOutput(defaultOutput) ? defaultOutput.hosts ?? [] : [];
+    defaultOutput && isBeatsOutput(defaultOutput) ? (defaultOutput.hosts ?? []) : [];
   const elasticsearchUrlDefaultValue = isEditingRemoteEsOutput
     ? defaultHosts
     : outputHosts.length
-    ? outputHosts
-    : isServerless
-    ? defaultHosts
-    : [];
+      ? outputHosts
+      : isServerless
+        ? defaultHosts
+        : [];
   const elasticsearchUrlDisabled = isServerless || isDisabled('hosts');
   const elasticsearchUrlInput = useComboInput(
     'esHostsComboxBox',
@@ -333,8 +401,8 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
 
   const presetInput = useInput(
     output && isBeatsOutput(output)
-      ? output.preset ??
-          getDefaultPresetForEsOutput(output.config_yaml ?? '', yaml?.parse ?? (() => ({})))
+      ? (output.preset ??
+          getDefaultPresetForEsOutput(output.config_yaml ?? '', yaml?.parse ?? (() => ({}))))
       : getDefaultPresetForEsOutput('', yaml?.parse ?? (() => ({}))),
     () => undefined,
     isDisabled('preset')
@@ -568,6 +636,19 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
     isDisabled('oauth2')
   );
 
+  const isKafkaKerberosSelected = kafkaAuthMethodInput.value === kafkaAuthType.Kerberos;
+  const kafkaKerberosInputs = useKafkaKerberosInputs(
+    kafkaOutput,
+    isKafkaKerberosSelected,
+    isDisabled('kerberos')
+  );
+  // An output with the kerberos type and no settings was set up outside of this form, e.g. in the
+  // advanced YAML. Until a Kerberos setting is entered, whether the form is shown or not, there is
+  // nothing to validate or to send for it: the update keeps the authentication as it is.
+  const isKafkaKerberosConfigured =
+    isKafkaKerberosSelected &&
+    (!isKafkaKerberosWithoutSettings(kafkaOutput) || hasKafkaKerberosInput(kafkaKerberosInputs));
+
   const kafkaSslCertificateAuthoritiesInput = useComboInput(
     'kafkaSslCertificateAuthoritiesComboBox',
     kafkaOutput?.ssl?.certificate_authorities ?? [],
@@ -706,6 +787,28 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
   const isLogstash = typeInput.value === outputType.Logstash;
   const isKafka = typeInput.value === outputType.Kafka;
   const isRemoteElasticsearch = typeInput.value === outputType.RemoteElasticsearch;
+  const isOtlp = typeInput.value === outputType.Otlp;
+
+  const isOtlpAuthDisabled = isDisabled('auth');
+  const otlpAuthInputs = useOtlpAuthInputs(
+    output && isOtlpOutput(output) ? output : undefined,
+    isOtlp,
+    isOtlpAuthDisabled
+  );
+  const isOtlpExporterDisabled = isDisabled('otlp_exporter');
+  const otlpInputs = useOtlpInputs(
+    output && isOtlpOutput(output) ? output : undefined,
+    isOtlp,
+    isOtlpExporterDisabled,
+    {
+      headerName: getSelectedOtlpAuthHeaderName(otlpAuthInputs),
+      managedOtlpUrl: cloud?.managedOtlp?.url,
+    }
+  );
+  const isOtlpAuthEnabled = isOtlpAuthAvailable(
+    getOtlpInputEndpoints(otlpInputs),
+    cloud?.managedOtlp?.url
+  );
 
   const inputs: OutputFormInputsType = {
     nameInput,
@@ -751,6 +854,9 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
     kafkaAuthPasswordInput,
     kafkaAuthPasswordSecretInput,
     ...kafkaOAuth2Inputs,
+    ...kafkaKerberosInputs,
+    ...otlpInputs,
+    ...otlpAuthInputs,
     kafkaSaslMechanismInput,
     kafkaPartitionTypeInput,
     kafkaPartitionTypeRandomInput,
@@ -786,6 +892,8 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
     const kafkaPasswordPlainValid = kafkaAuthPasswordInput.validate();
     const kafkaPasswordSecretValid = kafkaAuthPasswordSecretInput.validate();
     const kafkaOAuth2Valid = validateKafkaOAuth2Inputs(kafkaOAuth2Inputs);
+    const kafkaKerberosValid =
+      !isKafkaKerberosConfigured || validateKafkaKerberosInputs(kafkaKerberosInputs);
     const kafkaClientIDValid = kafkaClientIdInput.validate();
     const kafkaSslCertificateAuthoritiesValid = kafkaSslCertificateAuthoritiesInput.validate();
     const kafkaSslCertificateValid = kafkaSslCertificateInput.validate();
@@ -818,6 +926,17 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
       ? kafkaPasswordPlainValid
       : kafkaPasswordSecretValid;
 
+    if (isOtlp) {
+      return [
+        nameInputValid,
+        // an exporter that can not be edited is not sent, so its settings are not checked
+        (output && isOtlpExporterDisabled) || validateOtlpInputs(otlpInputs),
+        // an authentication that is kept for the managed OTLP endpoint has to be removed explicitly
+        isOtlpAuthEnabled
+          ? validateOtlpAuthInputs(otlpAuthInputs, otlpInputs.otlpProtocolInput.value)
+          : !isOtlpAuthSelected(otlpAuthInputs),
+      ].every(Boolean);
+    }
     if (isLogstash) {
       // validate logstash
       return (
@@ -840,6 +959,7 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
         kafkaUsernameValid &&
         kafkaPasswordValid &&
         kafkaOAuth2Valid &&
+        kafkaKerberosValid &&
         kafkaHeadersValid &&
         additionalYamlConfigValid &&
         kafkaClientIDValid &&
@@ -886,6 +1006,8 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
     remoteElasticsearchUrlInput,
     kafkaHostsInput,
     kafkaOAuth2Inputs,
+    kafkaKerberosInputs,
+    isKafkaKerberosConfigured,
     kafkaAuthUsernameInput,
     kafkaAuthPasswordInput,
     kafkaAuthPasswordSecretInput,
@@ -913,9 +1035,15 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
     kafkaPartitionTypeRoundRobinInput,
     kafkaStaticTopicInput,
     kafkaDynamicTopicInput,
+    otlpInputs,
+    otlpAuthInputs,
+    isOtlpAuthEnabled,
+    isOtlpExporterDisabled,
+    output,
     isLogstash,
     isKafka,
     isRemoteElasticsearch,
+    isOtlp,
   ]);
 
   const submit = useCallback(async () => {
@@ -965,8 +1093,19 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
 
       const otelExporterParams: OtelExporterOutput = {
         otel_exporter_config_yaml: otelExporterConfigInput.value || null,
-        otel_disable_beatsauth: otelDisableBeatsauthInput.value ?? null,
+        // Send the toggle value only when the user changed it; otherwise keep the stored value
+        // (or null when unset) so saving other fields does not turn "unset" into `false`
+        otel_disable_beatsauth: otelDisableBeatsauthInput.hasChanged
+          ? otelDisableBeatsauthInput.value
+          : (otelOutput?.otel_disable_beatsauth ?? null),
       };
+
+      // the client SSL key of the Elasticsearch, remote Elasticsearch and Logstash outputs
+      const sslKeySecret = getSecretToSend(
+        sslKeyInput.value,
+        sslKeySecretInput.value,
+        (output as NewElasticsearchOutput | undefined)?.secrets?.ssl?.key
+      );
 
       const payload: NewOutput = (() => {
         const parseIntegerIfStringDefined = (value: string | undefined): number | undefined => {
@@ -980,6 +1119,24 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
         };
 
         switch (typeInput.value) {
+          case outputType.Otlp:
+            // an OTLP output can be the default neither for data nor for monitoring
+            return {
+              name: nameInput.value,
+              type: outputType.Otlp,
+              is_default: false,
+              is_default_monitoring: false,
+              // an update without the exporter keeps it as it is: a preconfigured output that
+              // does not allow editing it must not send it, or the server rejects the update
+              ...(output && isOtlpExporterDisabled
+                ? {}
+                : { otlp_exporter: buildOtlpExporterConfig(otlpInputs) }),
+              ...(output && isOtlpAuthDisabled
+                ? {}
+                : buildOtlpAuth(otlpAuthInputs, {
+                    hasStoredAuth: !!(output && isOtlpOutput(output) && output.auth),
+                  })),
+            } as NewOtlpOutput;
           case outputType.Kafka:
             const definedCA = kafkaSslCertificateAuthoritiesInput.value.filter(
               (val) => val !== ''
@@ -992,7 +1149,15 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
                 kafkaAuthPasswordInput,
                 kafkaAuthPasswordSecretInput,
               },
-              isKafkaOAuth2Selected ? extractKafkaOAuth2Secrets(kafkaOAuth2Inputs) : undefined
+              {
+                ...(isKafkaOAuth2Selected && {
+                  oauth2: extractKafkaOAuth2Secrets(kafkaOAuth2Inputs),
+                }),
+                ...(isKafkaKerberosConfigured && {
+                  kerberos: extractKafkaKerberosSecrets(kafkaKerberosInputs),
+                }),
+              },
+              kafkaOutput?.secrets
             );
 
             return {
@@ -1058,6 +1223,11 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
                     oauth2: buildKafkaOAuth2Config(kafkaOutput?.oauth2, kafkaOAuth2Inputs),
                   }
                 : {}),
+              ...(isKafkaKerberosConfigured
+                ? {
+                    kerberos: buildKafkaKerberosConfig(kafkaOutput?.kerberos, kafkaKerberosInputs),
+                  }
+                : {}),
 
               partition: kafkaPartitionTypeInput.value,
               ...(kafkaPartitionTypeInput.value === kafkaPartitionType.Random &&
@@ -1093,10 +1263,10 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
                     topic: kafkaStaticTopicInput.value,
                   }
                 : kafkaTopicsInput.value === kafkaTopicsType.Dynamic && kafkaDynamicTopicInput.value
-                ? {
-                    topic: kafkaDynamicTopicInput.value,
-                  }
-                : {}),
+                  ? {
+                      topic: kafkaDynamicTopicInput.value,
+                    }
+                  : {}),
               headers: kafkaHeadersInput.value,
               // not supported with OAuth2, the form does not show it then
               ...(isKafkaOAuth2Selected
@@ -1126,35 +1296,24 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
                     ),
                   }
                 : null,
-              ...(!sslKeyInput.value &&
-                sslKeySecretInput.value && {
-                  secrets: {
-                    ssl: logstashEnableSSLInput.value
-                      ? {
-                          key: sslKeySecretInput.value,
-                        }
-                      : undefined,
-                  },
+              // with SSL disabled, `ssl: null` removes the stored key along with the SSL settings
+              ...(logstashEnableSSLInput.value &&
+                sslKeySecret !== undefined && {
+                  secrets: { ssl: { key: sslKeySecret } },
                 }),
               proxy_id: proxyIdValue,
               ...shipperParams,
             } as NewLogstashOutput;
           case outputType.RemoteElasticsearch:
-            let secrets;
-            if (!serviceTokenInput.value && serviceTokenSecretInput.value) {
-              secrets = {
-                service_token: serviceTokenSecretInput.value,
-              };
-            }
-
-            if (!sslKeyInput.value && sslKeySecretInput.value) {
-              secrets = {
-                ...(secrets ?? {}),
-                ssl: {
-                  key: sslKeySecretInput.value,
-                },
-              };
-            }
+            const serviceTokenSecret = getSecretToSend(
+              serviceTokenInput.value,
+              serviceTokenSecretInput.value,
+              (output as NewRemoteElasticsearchOutput | undefined)?.secrets?.service_token
+            );
+            const secrets = {
+              ...(serviceTokenSecret !== undefined && { service_token: serviceTokenSecret }),
+              ...(sslKeySecret !== undefined && { ssl: { key: sslKeySecret } }),
+            };
             return {
               name: nameInput.value,
               type: outputType.RemoteElasticsearch,
@@ -1166,7 +1325,7 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
               ...otelExporterParams,
               service_token: serviceTokenInput.value || undefined,
               kibana_api_key: kibanaAPIKeyInput.value || undefined,
-              ...(secrets ? { secrets } : {}),
+              ...(Object.keys(secrets).length ? { secrets } : {}),
               sync_integrations: syncIntegrationsInput.value,
               kibana_url: kibanaURLInput.value || null,
               sync_uninstalled_integrations: syncUninstalledIntegrationsInput.value,
@@ -1203,14 +1362,9 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
                   (val) => val !== ''
                 ),
               },
-              ...(!sslKeyInput.value &&
-                sslKeySecretInput.value && {
-                  secrets: {
-                    ssl: {
-                      key: sslKeySecretInput.value,
-                    },
-                  },
-                }),
+              ...(sslKeySecret !== undefined && {
+                secrets: { ssl: { key: sslKeySecret } },
+              }),
             } as NewElasticsearchOutput;
         }
       })();
@@ -1268,7 +1422,13 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
     kafkaAuthPasswordSecretInput,
     kafkaOAuth2Inputs,
     isKafkaOAuth2Selected,
+    kafkaKerberosInputs,
+    isKafkaKerberosConfigured,
     kafkaOutput,
+    otlpInputs,
+    isOtlpExporterDisabled,
+    otlpAuthInputs,
+    isOtlpAuthDisabled,
     nameInput.value,
     kafkaHostsInput.value,
     defaultOutputInput.value,
@@ -1315,18 +1475,22 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
     writeToStreams.value,
     otelExporterConfigInput.value,
     otelDisableBeatsauthInput.value,
+    otelDisableBeatsauthInput.hasChanged,
+    otelOutput?.otel_disable_beatsauth,
     caTrustedFingerprintInput.value,
     confirm,
     notifications.toasts,
   ]);
 
-  const isHostsMissing = isKafka
-    ? !kafkaHostsInput.value.some((v) => v.trim())
-    : isLogstash
-    ? !logstashHostsInput.value.some((v) => v.trim())
-    : isRemoteElasticsearch
-    ? !remoteElasticsearchUrlInput.value.some((v) => v.trim())
-    : !elasticsearchUrlInput.value.some((v) => v.trim());
+  const isHostsMissing = isOtlp
+    ? !otlpInputs.otlpEndpointInput.value.trim()
+    : isKafka
+      ? !kafkaHostsInput.value.some((v) => v.trim())
+      : isLogstash
+        ? !logstashHostsInput.value.some((v) => v.trim())
+        : isRemoteElasticsearch
+          ? !remoteElasticsearchUrlInput.value.some((v) => v.trim())
+          : !elasticsearchUrlInput.value.some((v) => v.trim());
 
   return {
     inputs,
@@ -1339,6 +1503,10 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
       (output && !hasChanged) ||
       !nameInput.value ||
       isHostsMissing ||
+      (isOtlp &&
+        Object.values(otlpInputs).some(
+          (input) => (input.formRowProps as { isInvalid?: boolean }).isInvalid
+        )) ||
       (isLogstash && !hasEncryptedSavedObjectConfigured) ||
       (!isKafka &&
         (sslCertificateAuthoritiesInput.props.isInvalid ||
