@@ -7,6 +7,7 @@
 
 import Boom from '@hapi/boom';
 import { getValidatorForObservableType } from '../../common/observables/validators';
+import { compileValuePattern } from '../../common/observables/value_pattern';
 import {
   MAX_OBSERVABLE_DESCRIPTION_LENGTH,
   MAX_OBSERVABLE_VALUE_LENGTH,
@@ -15,7 +16,6 @@ import {
 import type { ObservablePatch } from '../../common/types/api';
 import type { Observable } from '../../common/types/domain';
 import { type CasesClient } from './client';
-import { hasBacktrackingRisk } from './has_backtracking_risk';
 import { getAvailableObservableTypesMap } from './observable_types';
 
 /**
@@ -90,18 +90,9 @@ export const validateDuplicatedObservableTypesInRequest = ({
   }
 };
 
-const isValidPattern = (pattern: string): boolean => {
-  try {
-    RegExp(pattern);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 /**
  * Throws an error if an observable type settings entry has no built-in or custom type, repeats a key or a path,
- * or has a value pattern that is on a built-in type, does not compile, or can backtrack catastrophically.
+ * or has a value pattern that is on a built-in type or is not valid RE2 syntax.
  */
 export const validateObservableTypeSettingsInRequest = ({
   observableTypes = [],
@@ -135,10 +126,10 @@ export const validateObservableTypeSettingsInRequest = ({
       errors.push(`built-in observable type ${key} cannot have a value pattern`);
     }
 
-    if (valuePattern !== undefined && !isValidPattern(valuePattern)) {
-      errors.push(`observable type ${key} has an invalid value pattern`);
-    } else if (valuePattern !== undefined && hasBacktrackingRisk(valuePattern)) {
-      errors.push(`observable type ${key} has a value pattern that can backtrack catastrophically`);
+    if (valuePattern !== undefined && compileValuePattern(valuePattern) === null) {
+      errors.push(
+        `observable type ${key} has a value pattern that is not valid RE2 syntax (lookahead, lookbehind and backreferences are not supported)`
+      );
     }
 
     const pathNames = paths.map(({ path }) => path);

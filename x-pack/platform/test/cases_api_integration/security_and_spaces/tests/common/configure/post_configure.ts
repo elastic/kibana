@@ -213,9 +213,9 @@ export default ({ getService }: FtrProviderContext): void => {
         ],
         ['a value pattern that does not compile', [{ ...customSettings, valuePattern: '(' }]],
         [
-          'a value pattern that can backtrack catastrophically',
-          [{ ...customSettings, valuePattern: '^(a+)+$' }],
-          'can backtrack catastrophically',
+          'a value pattern that RE2 does not support',
+          [{ ...customSettings, valuePattern: '(?=E)\\d+' }],
+          'is not valid RE2 syntax',
         ],
         [
           'duplicated fields in one entry',
