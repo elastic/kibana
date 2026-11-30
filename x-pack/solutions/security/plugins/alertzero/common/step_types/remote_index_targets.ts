@@ -73,6 +73,8 @@ export const remoteIndexTargetsStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  // The step supports the AlertZero managed workflows, like every other AlertZero step.
+  exposure: 'internal',
   inputSchema,
   outputSchema,
 };
