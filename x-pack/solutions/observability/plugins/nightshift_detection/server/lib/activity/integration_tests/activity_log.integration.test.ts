@@ -156,4 +156,55 @@ describe('Activity log of a tick', () => {
 
     expect(new Set(entries.map(({ run_id: runId }) => runId))).toEqual(new Set(['run-1', 'run-2']));
   });
+
+  // A tick fills none of these fields, and the strict mapping refuses any it does not know.
+  it('stores the fields a reconciliation and the judge record', async () => {
+    const logger = loggingSystemMock.createLogger();
+    const activity = new DataStreamActivityLog({
+      spaceId: OTHER_SPACE_ID,
+      runId: 'reconcile-run',
+      dataStreams,
+      logger,
+    });
+    activity.record({
+      step: 'rules',
+      action: 'created',
+      rule_id: 'rule-1',
+      strategy: TEST_STRATEGY_ID,
+      message: "Created rule 'Timeouts' for source logs.",
+    });
+    activity.record({ step: 'rules', action: 'strategy_error', message: 'boom' });
+    activity.record({
+      step: 'judge',
+      action: 'answered',
+      message: 'The judge kept the event.',
+      event_id: 'event-1',
+      signal_group_hash: 'hash-1',
+      notes: ['first note'],
+      judge: {
+        case_kind: 'new_event',
+        instructions_version: 'v1',
+        answer: { verdict: 'keep', nested: { confidence: 0.9 } },
+        corrections: ['dropped an unknown field'],
+      },
+      cost: {
+        model: 'some-model',
+        prompt_tokens: 1200,
+        cached_tokens: 300,
+        completion_tokens: 80,
+        usd: 0.0042,
+      },
+    });
+    await activity.flush();
+    await esClient.indices.refresh({ index: activityDataStream.name });
+
+    const { entries } = await searchActivity({
+      esClient,
+      filters: { spaceId: OTHER_SPACE_ID, runId: 'reconcile-run', size: 100 },
+    });
+
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(entries.map(({ action }) => action)).toEqual(['answered', 'strategy_error', 'created']);
+    expect(entries[0].judge?.answer).toEqual({ verdict: 'keep', nested: { confidence: 0.9 } });
+  });
 });
