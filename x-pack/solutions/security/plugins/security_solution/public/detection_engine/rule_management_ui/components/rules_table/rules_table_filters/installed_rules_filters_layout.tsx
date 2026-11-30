@@ -8,6 +8,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { css } from '@emotion/react';
+import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
@@ -36,6 +37,7 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
   useIsWithinBreakpoints,
+  useResizeObserver,
 } from '@elastic/eui';
 import * as translations from '../../../../common/translations';
 import { useRuleManagementFilters } from '../../../../rule_management/logic/use_rule_management_filters';
@@ -363,12 +365,14 @@ const TagFacet = ({ availableTags, counts, filterTerm }: TagFacetProps) => {
 interface InstalledRulesFacetPanelProps {
   groups: FacetGroup[];
   hasFilters: boolean;
+  maxHeight?: string;
   onClose: () => void;
 }
 
 const InstalledRulesFacetPanel = ({
   groups,
   hasFilters,
+  maxHeight,
   onClose,
 }: InstalledRulesFacetPanelProps) => {
   const {
@@ -412,7 +416,12 @@ const InstalledRulesFacetPanel = ({
 
   return (
     <aside aria-label={FILTERS} data-test-subj="installedRulesFacetPanel">
-      <EuiPanel hasBorder hasShadow={false} paddingSize="m">
+      <EuiPanel
+        hasBorder
+        hasShadow={false}
+        paddingSize="m"
+        css={maxHeight && { display: 'flex', flexDirection: 'column', maxBlockSize: maxHeight }}
+      >
         <EuiFlexGroup
           gutterSize="xs"
           alignItems="center"
@@ -471,7 +480,8 @@ const InstalledRulesFacetPanel = ({
         <div
           className="eui-yScrollWithShadows"
           css={{
-            maxBlockSize: 'min(40rem, 55dvh)',
+            minBlockSize: 0,
+            maxBlockSize: maxHeight ? '40rem' : 'min(40rem, 55dvh)',
             overscrollBehaviorY: 'contain',
             scrollbarGutter: 'stable',
           }}
@@ -530,12 +540,29 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
   const { euiTheme } = useEuiTheme();
   const isNarrow = useIsWithinBreakpoints(['xs', 's', 'm']);
   const [isOpen, setIsOpen] = useState(!isNarrow);
+  const [appHeader, setAppHeader] = useState<Element | null>(null);
+  const [timelineBar, setTimelineBar] = useState<Element | null>(null);
+  const { height: appHeaderHeight } = useResizeObserver(appHeader, 'height');
+  const { height: timelineHeight } = useResizeObserver(timelineBar, 'height');
   const sidebarId = useGeneratedHtmlId();
   const tableId = useGeneratedHtmlId();
 
   useEffect(() => {
     setIsOpen(!isNarrow);
   }, [isNarrow]);
+
+  useEffect(() => {
+    // App Header and Timeline are rendered by separate Kibana layout components without refs.
+    const header = document.querySelector(`[data-test-subj="${APP_HEADER_TEST_SUBJECTS.root}"]`);
+    setAppHeader(header && getComputedStyle(header).position === 'sticky' ? header : null);
+    setTimelineBar(document.querySelector('[data-test-subj="timeline-bottom-bar-container"]'));
+  }, []);
+
+  const sidebarGap = euiTheme.size.s;
+  const sidebarOffset = appHeaderHeight + Number.parseFloat(sidebarGap);
+  const sidebarHeight = `calc(var(--kbn-application--content-height, 100dvh) - ${
+    appHeaderHeight + timelineHeight
+  }px - ${sidebarGap} - ${euiTheme.size.l})`;
 
   const groups = getInstalledRulesFacetGroups(filterOptions, setFilterOptions);
   const activeOptions = groups.flatMap(({ key, options }) =>
@@ -607,10 +634,11 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
     </>
   );
 
-  const renderSidebar = (onClose: () => void) => (
+  const renderSidebar = (onClose: () => void, maxHeight?: string) => (
     <InstalledRulesFacetPanel
       groups={groups}
       hasFilters={activeFilters.length > 0}
+      maxHeight={maxHeight}
       onClose={onClose}
     />
   );
@@ -646,8 +674,12 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
               scrollable={false}
             >
               {isOpen && (
-                <EuiPageSidebar minWidth={0} sticky css={{ overflow: 'visible' }}>
-                  {renderSidebar(toggleSidebar)}
+                <EuiPageSidebar
+                  minWidth={0}
+                  sticky={appHeaderHeight ? { offset: sidebarOffset } : true}
+                  css={{ overflow: 'visible' }}
+                >
+                  {renderSidebar(toggleSidebar, sidebarHeight)}
                 </EuiPageSidebar>
               )}
             </Panel>
