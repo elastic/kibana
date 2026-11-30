@@ -144,6 +144,8 @@ export class RunSummaryStore {
       _source: HEALTH_FIELDS,
       ignore_unavailable: true,
       allow_no_indices: true,
+      // Health read from some shards could call an active space stalled or hide its failures.
+      allow_partial_search_results: false,
       query: {
         bool: { filter: [{ term: { space_id: spaceId } }, sinceGte(Math.min(hourAgo, midnight))] },
       },
