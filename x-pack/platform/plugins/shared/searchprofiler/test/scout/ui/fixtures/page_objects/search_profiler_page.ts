@@ -39,8 +39,7 @@ export class SearchProfilerPage {
     }
 
     const hash = query.size > 0 ? `searchprofiler?${query.toString()}` : 'searchprofiler';
-    await this.page.gotoApp('dev_tools', { hash });
-    await this.container.waitFor();
+    await this.page.gotoApp('dev_tools', { hash, readyWhen: this.container });
   }
 
   async gotoConsole() {
