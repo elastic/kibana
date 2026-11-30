@@ -910,12 +910,15 @@ const annotationManualRange = lazySchema(() =>
 const annotationEsqlShared = {
   data_source: esqlDataSourceSchema,
   time_column: lazySchema(() =>
-    z.string().meta({ description: 'Result column containing event timestamps' })
+    z.string().meta({
+      description:
+        'Result column containing event timestamps. Must be a `date` or `date_nanos` column.',
+    })
   ),
   time_field: lazySchema(() =>
     z.string().optional().meta({
       description:
-        'Source field used to apply the chart time range. When omitted, the time range is only applied through ?_tstart/?_tend query parameters.',
+        'Source field used to apply the chart time range. When omitted, the time range is only applied through the [`?_tstart` and `?_tend` query parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#esql-kibana-time-filter).',
     })
   ),
   label: lazySchema(() =>
@@ -955,6 +958,7 @@ const annotationEsqlPoint = lazySchema(() =>
     .meta({
       id: 'visXyAnnotationEsqlPoint',
       description: 'Point annotations from the rows of an ES|QL query',
+      openapi: { availability: { since: '9.7.0' } },
     })
 );
 
@@ -967,14 +971,18 @@ const annotationEsqlRange = lazySchema(() =>
       ...annotationEventShared,
       ...annotationEsqlShared,
       type: z.literal('esql'),
-      end_time_column: z
-        .string()
-        .meta({ description: 'Result column containing range end timestamps' }),
+      end_time_column: z.string().meta({
+        description:
+          'Result column containing range end timestamps. Must be a `date` or `date_nanos` column.',
+      }),
       fill: z
         .union([z.literal('inside'), z.literal('outside')])
         .default('inside')
         .optional()
-        .meta({ description: 'Fill direction for range' }),
+        .meta({
+          description:
+            'Where to draw the range. `inside` fills the chart area between the start and end times. `outside` draws it as a band along the time axis.',
+        }),
       text: z
         .object({
           column: z.string().meta({ description: 'Result column used as the text label' }),
@@ -987,6 +995,7 @@ const annotationEsqlRange = lazySchema(() =>
     .meta({
       id: 'visXyAnnotationEsqlRange',
       description: 'Range annotations from the rows of an ES|QL query',
+      openapi: { availability: { since: '9.7.0' } },
     })
 );
 
