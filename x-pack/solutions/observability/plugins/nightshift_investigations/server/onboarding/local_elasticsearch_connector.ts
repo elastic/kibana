@@ -13,6 +13,7 @@ import { connectorsSpecs } from '@kbn/connector-specs';
 import type { ElasticsearchClient, ElasticsearchServiceStart, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { OnboardingUnavailableError } from './errors';
+import { getElasticsearchUrlUnresolvedMessage } from '../routes/error_messages';
 
 const LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID = connectorsSpecs.Elasticsearch.metadata.id;
 const LOCAL_ELASTICSEARCH_CONNECTOR_NAME = 'Local Elasticsearch';
@@ -60,7 +61,7 @@ export const resolveLocalElasticsearchUrl = ({
   const candidate = cloud?.elasticsearchUrl || elasticsearch?.publicBaseUrl || esHosts?.[0];
   const url = normalizeUrlOrUndefined(candidate);
   if (!url) {
-    throw new OnboardingUnavailableError('The Elasticsearch URL could not be resolved');
+    throw new OnboardingUnavailableError(getElasticsearchUrlUnresolvedMessage());
   }
   return url;
 };

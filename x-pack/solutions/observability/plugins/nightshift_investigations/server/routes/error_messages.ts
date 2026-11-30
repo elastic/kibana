@@ -94,3 +94,23 @@ export const getUnsupportedSpaceMessage = () =>
     defaultMessage: 'Nightshift is only available in the "{spaceId}" space.',
     values: { spaceId: NIGHTSHIFT_SUPPORTED_SPACE_ID },
   });
+
+export const getWorkflowsUnavailableMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.workflowsUnavailable', {
+    defaultMessage: 'Workflows are not available',
+  });
+
+export const getConnectorsUnavailableMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.connectorsUnavailable', {
+    defaultMessage: 'Connectors are not available',
+  });
+
+export const getOnboardingWorkflowNotInstalledMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.onboardingWorkflowNotInstalled', {
+    defaultMessage: 'The onboarding workflow is not installed',
+  });
+
+export const getElasticsearchUrlUnresolvedMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.elasticsearchUrlUnresolved', {
+    defaultMessage: 'The Elasticsearch URL could not be resolved',
+  });
