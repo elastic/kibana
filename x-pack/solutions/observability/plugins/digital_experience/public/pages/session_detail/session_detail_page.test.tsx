@@ -89,8 +89,8 @@ const withFrustration = (): SessionDetailResponse => {
     },
     timeline: [
       ...base.timeline,
-      frustrationEvent('browser.frustration.rage_click', 40_000, '#pay', 5),
-      frustrationEvent('browser.frustration.dead_click', 42_000, 'a.help'),
+      frustrationEvent('elastic.frustration.rage_click', 40_000, '#pay', 5),
+      frustrationEvent('elastic.frustration.dead_click', 42_000, 'a.help'),
     ],
     pageVisits: [base.pageVisits[0], { ...base.pageVisits[1], frustrationCount: 2 }],
   };
@@ -138,6 +138,7 @@ const detail = (overrides: Partial<SessionDetailResponse> = {}): SessionDetailRe
     failedRequestCount: 2,
     frustration: emptyFrustration(),
     bounced: false,
+    hasReplay: null,
     entryPage: '/',
     exitPage: '/cart',
     journey: ['/', '/cart'],
@@ -148,7 +149,7 @@ const detail = (overrides: Partial<SessionDetailResponse> = {}): SessionDetailRe
     webVitals: { ...emptyWebVitals(), lcp: 1800, cls: 0.3 },
   },
   timeline: [
-    event('page_view', 0, 'documentLoad', 'https://shop.example.com/'),
+    event('page_view', 0, 'browser.navigation', 'https://shop.example.com/'),
     event('click', 5_000, 'click', 'button#add'),
     event('page_view', 30_000, 'navigation', 'https://shop.example.com/cart'),
     event(
@@ -472,7 +473,7 @@ describe('SessionDetailPage', () => {
     const [rage, dead] = within(cart).getAllByTestId('digitalExperienceSessionEvent-frustration');
     expect(rage).toHaveTextContent('Rage click (5 clicks)');
     expect(rage).toHaveTextContent('#pay');
-    expect(rage).not.toHaveTextContent('browser.frustration');
+    expect(rage).not.toHaveTextContent('elastic.frustration');
     expect(dead).toHaveTextContent('Dead click');
     expect(dead).not.toHaveTextContent('clicks');
     expect(within(cart).getByTestId('digitalExperienceVisitFrustration')).toHaveTextContent(
@@ -582,7 +583,7 @@ describe('SessionDetailPage', () => {
     expect(
       within(visits[0]).getByTestId('digitalExperienceSessionEvent-page_view')
     ).toHaveTextContent('Page view');
-    expect(visits[0]).not.toHaveTextContent('documentLoad');
+    expect(visits[0]).not.toHaveTextContent('browser.navigation');
     const error = within(visits[1]).getByTestId('digitalExperienceSessionEvent-error');
     // From the start of the page, to a hundredth of a second.
     expect(error).toHaveTextContent('15.00 s');
@@ -672,7 +673,7 @@ describe('SessionDetailPage', () => {
       timeline: [
         ...base.timeline,
         {
-          ...frustrationEvent('browser.frustration.error_click', 44_000, '#checkout'),
+          ...frustrationEvent('elastic.frustration.error_click', 44_000, '#checkout'),
           exception: {
             type: 'TypeError',
             message: 'cart is undefined',
@@ -717,7 +718,7 @@ describe('SessionDetailPage', () => {
       timeline: [
         ...base.timeline,
         {
-          ...frustrationEvent('browser.frustration.error_click', 44_000, '#checkout'),
+          ...frustrationEvent('elastic.frustration.error_click', 44_000, '#checkout'),
           exception: { type: null, message: 'out of stock', stacktrace: null },
         },
       ],
