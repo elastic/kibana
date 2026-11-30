@@ -3,7 +3,7 @@ navigation_title: Quick Connect OAuth 2.0
 type: overview
 description: "Use Quick Connect OAuth 2.0 to authorize supported Kibana connectors without registering your own OAuth app."
 applies_to:
-  stack: preview 9.6
+  stack: preview 9.5
   serverless: preview
 ---
 
@@ -15,7 +15,11 @@ With other OAuth-based authentication types, you register an app with the servic
 
 ## Requirements on self-managed {{kib}} [quick-connect-oauth-requirements]
 
-Quick Connect OAuth 2.0 appears in the picker only when `xpack.actions.auth.ears.enabled` is `true` and `xpack.actions.auth.ears.url` is set. `xpack.actions.auth.ears.enabled` defaults to `false` in 9.5 and to `true` in 9.6. Without the URL, Quick Connect is not offered.
+Quick Connect OAuth 2.0 appears in the picker only when `xpack.actions.auth.ears.enabled` is `true`. This setting defaults to `false` in 9.5 and to `true` in 9.6 and later.
+
+Set `xpack.actions.auth.ears.url` to the `https` URL of the Elastic-managed OAuth service. {applies_to}`stack: preview 9.6+` In 9.6 and later, Quick Connect is not offered without this URL. {applies_to}`stack: preview =9.5` In 9.5, the option is listed without the URL, but authorization fails.
+
+{applies_to}`stack: preview =9.5` In 9.5, Quick Connect for Gmail, Google Calendar, and Google Drive is experimental. It also requires `xpack.actions.auth.ears.enableExperimental` set to `true`.
 
 ## Supported connectors [quick-connect-oauth-supported-connectors]
 
@@ -23,7 +27,7 @@ The following connectors support Quick Connect OAuth 2.0:
 
 | Connector | Access granted |
 | --- | --- |
-| [Gmail](/reference/connectors-kibana/gmail-action-type.md) | Read-only. Write actions require OAuth 2.0 authorization code authentication. |
+| [Gmail](/reference/connectors-kibana/gmail-action-type.md) | Read-only. Write actions require OAuth 2.0 Authorization Code authentication. |
 | [Google Calendar](/reference/connectors-kibana/google-calendar-action-type.md) | Read-only access to calendars and events. |
 | [Google Drive](/reference/connectors-kibana/google-drive-action-type.md) | Read-only access to files and file metadata. |
 | [Slack (v2)](/reference/connectors-kibana/slack-v2-action-type.md) | Search and read messages, channels, users, and files, and send messages. |
@@ -56,7 +60,7 @@ Slack
 ## How it works [quick-connect-oauth-how-it-works]
 
 - Per-user access: The connector acts as the user who authorized it, so it can only access data that user can access.
-- Fixed scopes: The permissions are predefined for each connector and can't be changed. If you need different scopes, or access that Quick Connect OAuth 2.0 doesn't grant, use the OAuth 2.0 authorization code authentication type with your own app.
+- Fixed scopes: The permissions are predefined for each connector and can't be changed. If you need different scopes, or access that Quick Connect OAuth 2.0 doesn't grant, use the OAuth 2.0 Authorization Code authentication type with your own app.
 - Token refresh: {{kib}} refreshes access tokens automatically. If you revoke the authorization or it expires, re-authorize the connector from the connectors list.
 
 ## When to use another authentication type [quick-connect-oauth-choose]

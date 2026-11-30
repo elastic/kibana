@@ -35,14 +35,14 @@ Bearer token
 :::
 :::{applies-item} stack: preview 9.5
 
-Notion connectors offer **OAuth 2.0 Authorization Code** when you create a connector. Notion signs the user in through {{kib}}, and {{kib}} stores refreshable tokens.
+Notion connectors offer **OAuth 2.0 Authorization Code** when you create a connector. Notion signs the user in through {{kib}}, and {{kib}} stores the tokens it receives.
 
 **Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working. See [Internal integration (Bearer token)](#notion-internal-integration).
 
 :::
 :::{applies-item} serverless: preview
 
-Notion connectors offer **OAuth 2.0 Authorization Code** when you create a connector. Notion signs the user in through {{kib}}, and {{kib}} stores refreshable tokens.
+Notion connectors offer **OAuth 2.0 Authorization Code** when you create a connector. Notion signs the user in through {{kib}}, and {{kib}} stores the tokens it receives.
 
 **Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working. See [Internal integration (Bearer token)](#notion-internal-integration).
 

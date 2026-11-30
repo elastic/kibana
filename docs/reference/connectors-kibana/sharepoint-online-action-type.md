@@ -25,10 +25,10 @@ SharePoint Online connectors support the following authentication types:
 
 ```{applies_to}
 serverless: preview
-stack: preview 9.6
+stack: preview 9.5
 ```
 
-Elastic's managed OAuth flow for SharePoint Online. The picker lists this option first and shows a **Recommended** badge. On self-managed {{kib}}, it requires `xpack.actions.auth.ears.enabled` (default `true`) and `xpack.actions.auth.ears.url`. No app registration is required. Select this option and authorize access through Elastic. Provides delegated access (the connector acts as the authenticated user) with read-only access to sites and files. An administrator might need to approve the Elastic app and grant it access to specific sites. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+Elastic's managed OAuth flow for SharePoint Online. The picker lists this option first and shows a **Recommended** badge. On self-managed {{kib}}, it requires `xpack.actions.auth.ears.enabled` (default `false` in 9.5, `true` in 9.6 and later) and `xpack.actions.auth.ears.url`. No app registration is required. Select this option and authorize access through Elastic. Provides delegated access (the connector acts as the authenticated user) with read-only access to sites and files. An administrator might need to approve the Elastic app and grant it access to specific sites. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 #### OAuth client credentials (app-only auth)
 

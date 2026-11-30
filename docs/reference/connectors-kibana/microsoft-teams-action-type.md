@@ -16,7 +16,7 @@ You can use this connector in **Agent Builder** and **Workflows**.
 Some capabilities of this connector are only available from a certain version:
 
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Quick Connect OAuth 2.0. The picker lists it first and shows a **Recommended** badge. On self-managed {{kib}}, it requires `xpack.actions.auth.ears.enabled` (default `true`) and `xpack.actions.auth.ears.url`.
-- {applies_to}`stack: preview =9.5` **Quick Connect OAuth 2.0** is included only when `xpack.actions.auth.ears.enabled` is `true` and `xpack.actions.auth.ears.url` is set. `xpack.actions.auth.ears.enabled` defaults to `false`.
+- {applies_to}`stack: preview =9.5` **Quick Connect OAuth 2.0** is included only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `false`. Set `xpack.actions.auth.ears.url` to an `https` URL so that authorization succeeds.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.5` **OAuth Client Credentials (Private Key JWT)** is available. **Bearer token** is not offered for a new connector.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Send, update, and create actions to post channel and chat messages, edit a message, look up a user, and create a chat.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Workflow events from Microsoft Graph change notifications.
@@ -31,7 +31,7 @@ In Microsoft Entra ID, you need an app registration for **Bearer token**, **OAut
 :::
 :::{applies-item} stack: preview =9.5
 
-In Microsoft Entra ID, you need an app registration for **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, or **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working. With `xpack.actions.auth.ears.enabled` set to `true`, **Quick Connect OAuth 2.0** is also offered and does not need an app registration.
+In Microsoft Entra ID, you need an app registration for **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, or **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working. With `xpack.actions.auth.ears.enabled` set to `true`, **Quick Connect OAuth 2.0** is also offered and does not need an app registration. Authorization also needs `xpack.actions.auth.ears.url`.
 
 :::
 :::{applies-item} stack: preview 9.6
@@ -69,7 +69,7 @@ serverless: preview
 ::::{applies-switch}
 :::{applies-item} stack: preview =9.5
 
-Included only when `xpack.actions.auth.ears.enabled` is `true` and `xpack.actions.auth.ears.url` is set. `xpack.actions.auth.ears.enabled` defaults to `false`. When Quick Connect is available, select **Quick Connect OAuth 2.0** and follow the authorization prompt. No app registration is required.
+Included only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `false`. Set `xpack.actions.auth.ears.url` to an `https` URL so that authorization succeeds. When Quick Connect is available, select **Quick Connect OAuth 2.0** and follow the authorization prompt. No app registration is required.
 
 :::
 :::{applies-item} stack: preview 9.6
@@ -91,7 +91,7 @@ No setup required. Select **Quick Connect OAuth 2.0** when creating the connecto
 **Bearer token** is not offered when you create a new Microsoft Teams connector. Use these steps only for a connector that already uses a bearer token. That connector keeps working.
 :::
 
-1. Sign in to the [Azure portal](https://portal.azure.com). Select **Azure Active Directory → App registrations**.
+1. Sign in to the [Azure portal](https://portal.azure.com). Select **Microsoft Entra ID → App registrations**.
 2. Create a new application registration.
 3. Under **API permissions**, add the following **Delegated** permissions for Microsoft Graph:
    - `Team.ReadBasic.All` — List joined teams and channels
@@ -105,7 +105,7 @@ No setup required. Select **Quick Connect OAuth 2.0** when creating the connecto
 
 #### OAuth 2.0 Authorization Code (delegated auth)
 
-1. Sign in to the [Azure portal](https://portal.azure.com). Select **Azure Active Directory → App registrations**.
+1. Sign in to the [Azure portal](https://portal.azure.com). Select **Microsoft Entra ID → App registrations**.
 2. Create a new application registration.
 3. Under **Authentication**, select **Add a platform**, choose **Web**, and enter your {{kib}} redirect URI. Copy the following pattern and replace your public {{kib}} hostname. Azure accepts `http://localhost` for a local {{kib}}:
 
@@ -133,7 +133,7 @@ After you add a permission, sign in to the connector again so the stored token i
 
 #### OAuth client credentials (app-only auth)
 
-1. Sign in to the [Azure portal](https://portal.azure.com). Select **Azure Active Directory → App registrations**.
+1. Sign in to the [Azure portal](https://portal.azure.com). Select **Microsoft Entra ID → App registrations**.
 2. Create a new application registration.
 3. Under **API permissions**, add the following **Application** permissions for Microsoft Graph:
    - `Team.ReadBasic.All` — List all teams in the tenant
@@ -155,7 +155,7 @@ serverless: preview
 
 Use this method when you want to authenticate without a client secret, using a certificate registered with your Entra app.
 
-1. Sign in to the [Azure portal](https://portal.azure.com). Select **Azure Active Directory → App registrations**.
+1. Sign in to the [Azure portal](https://portal.azure.com). Select **Microsoft Entra ID → App registrations**.
 2. Create a new application registration (or reuse an existing one).
 3. Under **API permissions**, add the same **Application** permissions as the OAuth client credentials method above.
 4. Select **Grant admin consent**. The permission row must say **Granted**.
@@ -184,7 +184,7 @@ Microsoft Teams connectors support **Bearer token**, **OAuth 2.0 Authorization C
 :::
 :::{applies-item} stack: preview =9.5
 
-On a default installation the picker offers **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working and shows **Token**. **Quick Connect OAuth 2.0** is listed first, with a **Recommended** badge, only when `xpack.actions.auth.ears.enabled` is `true` and `xpack.actions.auth.ears.url` is set.
+On a default installation the picker offers **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working and shows **Token**. **Quick Connect OAuth 2.0** is listed first, with a **Recommended** badge, only when `xpack.actions.auth.ears.enabled` is `true`. Authorization also needs `xpack.actions.auth.ears.url`.
 
 :::
 :::{applies-item} stack: preview 9.6
@@ -238,10 +238,10 @@ Token
 #### OAuth 2.0 Authorization Code (delegated auth)
 
 Authorization URL
-:   The Microsoft Entra ID authorization endpoint. Use the format: `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/authorize`. Replace `{tenant-id}` with your Azure AD tenant ID.
+:   The Microsoft Entra ID authorization endpoint. Use the format: `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/authorize`. Replace `{tenant-id}` with your Microsoft Entra tenant ID.
 
 Token URL
-:   The Microsoft Entra ID token endpoint. Use the format: `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/token`. Replace `{tenant-id}` with your Azure AD tenant ID.
+:   The Microsoft Entra ID token endpoint. Use the format: `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/token`. Replace `{tenant-id}` with your Microsoft Entra tenant ID.
 
 #### OAuth client credentials (app-only auth)
 
@@ -249,10 +249,10 @@ Token URL
 :   The Microsoft Entra ID token endpoint. Use `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/token`. Replace `{tenant-id}` with your tenant ID.
 
 Client ID
-:   The Application (client) ID of your Azure Active Directory (Azure AD) application registration.
+:   The Application (client) ID of your Microsoft Entra application registration.
 
 Client secret
-:   The client secret generated for your Azure AD application.
+:   The client secret generated for your Microsoft Entra application.
 
 #### OAuth Client Credentials (Private Key JWT)
 

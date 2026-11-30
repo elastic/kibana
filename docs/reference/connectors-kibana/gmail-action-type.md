@@ -9,7 +9,9 @@ applies_to:
 
 # Gmail connector [gmail-action-type]
 
-The Gmail connector connects to the Gmail API. It can search and read mail. {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6` It can also change labels, quarantine messages, and send mail.
+The Gmail connector connects to the Gmail API. It can search and read mail.
+
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.6` The connector can also change labels, quarantine messages, and send mail.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
