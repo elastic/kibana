@@ -162741,7 +162741,7 @@ components:
         - total
     Cases_observable_type_settings_request:
       description: |
-        The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A type without an entry uses its default settings. When a request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed.
+        The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A type without an entry uses its default settings. A POST request replaces the stored configuration, so the settings that the request omits are removed. A PATCH request replaces the whole array and does not merge entries by key. To keep the settings of a type, send its entry again. When a PATCH request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed. The API stores the settings for every owner. Only an owner that can extract observables, such as Security, uses them.
       items:
         type: object
         properties:
@@ -162789,7 +162789,7 @@ components:
             type: array
           valuePattern:
             description: |
-              A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error.
+              A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that has nested or overlapping repetition, such as `^(a+)+$` or `(a|aa)+`, can return a 400 error. This check is a heuristic. It does not find every expression that can backtrack, and it can reject a safe expression, such as `^\d+(\.\d+)*$`. A rewrite with bounded repetition changes what the expression matches. For example, `^\d{1,9}(\.\d{1,9}){0,8}$` accepts at most 9 dot-separated parts of at most 9 digits each.
             example: ^E\d{6}$
             maxLength: 256
             minLength: 1
