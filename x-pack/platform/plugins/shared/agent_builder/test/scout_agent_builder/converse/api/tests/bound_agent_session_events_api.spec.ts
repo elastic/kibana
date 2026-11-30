@@ -168,36 +168,40 @@ apiTest.describe(
     );
 
     apiTest.afterAll(async ({ apiClient, kbnClient }) => {
-      llmProxy.close();
-      await apiClient.delete(AGENT_PATH(agentId), {
-        headers: adminHeaders(),
-        responseType: 'json',
-      });
-      await deleteConnectorById(kbnClient, connectorId);
-      await deleteConversationsByIds(kbnClient, conversationIds);
-      if (serviceAccountId) {
+      try {
+        llmProxy.close();
+        await apiClient.delete(AGENT_PATH(agentId), {
+          headers: adminHeaders(),
+          responseType: 'json',
+        });
+        await deleteConnectorById(kbnClient, connectorId);
+        await deleteConversationsByIds(kbnClient, conversationIds);
+        if (serviceAccountId) {
+          await kbnClient.request({
+            method: 'DELETE',
+            path: `${SERVICE_ACCOUNTS_PATH}/${encodeURIComponent(serviceAccountId)}?force=true`,
+            headers: { ...COMMON_HEADERS, ...adminCookieHeader },
+            ignoreErrors: [404],
+          });
+        }
         await kbnClient.request({
           method: 'DELETE',
-          path: `${SERVICE_ACCOUNTS_PATH}/${encodeURIComponent(serviceAccountId)}?force=true`,
-          headers: { ...COMMON_HEADERS, ...adminCookieHeader },
+          path: `/api/security/role/${serviceAccountRole}`,
+          headers: { 'elastic-api-version': ELASTIC_API_VERSION },
           ignoreErrors: [404],
         });
-      }
-      await kbnClient.request({
-        method: 'DELETE',
-        path: `/api/security/role/${serviceAccountRole}`,
-        headers: { 'elastic-api-version': ELASTIC_API_VERSION },
-        ignoreErrors: [404],
-      });
-      if (initialMemorySetting === undefined) {
-        await kbnClient.request({
-          method: 'DELETE',
-          path: `${GLOBAL_SETTINGS_PATH}/${CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID}`,
-        });
-      } else {
-        await kbnClient.uiSettings.updateGlobal({
-          [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: initialMemorySetting,
-        });
+      } finally {
+        // Restored even when the cleanup above fails, so later suites do not inherit memory on.
+        if (initialMemorySetting === undefined) {
+          await kbnClient.request({
+            method: 'DELETE',
+            path: `${GLOBAL_SETTINGS_PATH}/${CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID}`,
+          });
+        } else {
+          await kbnClient.uiSettings.updateGlobal({
+            [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: initialMemorySetting,
+          });
+        }
       }
     });
 
@@ -214,14 +218,15 @@ apiTest.describe(
       const { conversation_id: conversationId } = res.body as { conversation_id: string };
       conversationIds.push(conversationId);
 
+      // Waits for both events: one being searchable does not mean the other is yet.
       await expect
-        .poll(async () => (await findSessionEvents(conversationId)).length, {
-          timeout: SESSION_EVENTS_TIMEOUT,
-        })
-        .toBeGreaterThan(0);
+        .poll(
+          async () => (await findSessionEvents(conversationId)).map(({ type }) => type).sort(),
+          { timeout: SESSION_EVENTS_TIMEOUT }
+        )
+        .toStrictEqual(['assistant', 'user']);
 
       const events = await findSessionEvents(conversationId);
-      expect(events.map(({ type }) => type).sort()).toStrictEqual(['assistant', 'user']);
       for (const event of events) {
         expect(event.user_id).toBe(serviceAccountUserId(serviceAccountId));
         expect(event.ai_index_id).toStrictEqual([agentBuilderDefaultAiIndexId]);
