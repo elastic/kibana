@@ -105,10 +105,19 @@ const writeJson = async (file: string, value: unknown): Promise<void> => {
   await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`);
 };
 
+// The GitHub API allows 60 unauthenticated requests an hour per address, which a CI agent's shared
+// address can use up. `latest` pages there are read with the job's token; no other host gets it.
+const authorizationFor = (url: string): Record<string, string> => {
+  const token = process.env.GITHUB_TOKEN;
+  return token && new URL(url).hostname === 'api.github.com'
+    ? { authorization: `Bearer ${token}` }
+    : {};
+};
+
 const fetchText = async (url: string): Promise<string> => {
   const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: deadline });
+    const response = await fetch(url, { signal: deadline, headers: authorizationFor(url) });
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }

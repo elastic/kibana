@@ -16,8 +16,28 @@ export interface NewerVersion {
   readonly latest: string;
 }
 
-const compareVersions = (a: string, b: string): number =>
-  a.localeCompare(b, undefined, { numeric: true });
+const compareText = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true });
+
+// A version and a pre-release suffix, which starts with a dash and a letter: `2024-03-01-preview`,
+// `v2.0-beta`. The dashes of a date stay in the version.
+const PRERELEASE = /^(.*?)(?:-([a-z].*))?$/i;
+
+/**
+ * Versions compared by their numbers, with a pre-release below its release, as semver orders them:
+ * `2024-03-01-preview` < `2024-03-01` < `2024-04-01-preview`.
+ */
+export const compareVersions = (a: string, b: string): number => {
+  const [, versionA = a, prereleaseA] = PRERELEASE.exec(a) ?? [];
+  const [, versionB = b, prereleaseB] = PRERELEASE.exec(b) ?? [];
+  const byVersion = compareText(versionA, versionB);
+  if (byVersion !== 0 || prereleaseA === prereleaseB) {
+    return byVersion;
+  }
+  if (prereleaseA === undefined || prereleaseB === undefined) {
+    return prereleaseA === undefined ? 1 : -1;
+  }
+  return compareText(prereleaseA, prereleaseB);
+};
 
 /**
  * Whether the vendor names a version above the one in the source's URL: the highest version that

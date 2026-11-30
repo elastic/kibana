@@ -59,12 +59,20 @@ export const factsOf = (
   for (const [source, { status, error, url, servers, newerVersion, pinned }] of Object.entries(
     drift.sources
   )) {
-    // At a pinned URL, or with a newer version announced, the spec at the URL is the one
-    // checked, not the latest.
-    const specLabel = newerVersion || pinned ? 'Checked' : 'Latest';
+    // A captured source isn't fetched. At a pinned URL, or with a newer version announced, the
+    // spec at the URL is the one checked, not the latest.
+    const specLabel =
+      status === 'captured' ? 'Not fetched' : newerVersion || pinned ? 'Checked' : 'Latest';
     const latest = url ? `[${specLabel}](${url})` : specLabel;
+    const statusText: Record<typeof status, string> = {
+      unchanged: 'unchanged',
+      changed: 'changed',
+      unreachable: `unreachable: ${code(error ?? 'unknown error')}`,
+      captured: 'captured',
+      'not-compared': "not compared, as another source didn't load",
+    };
     const state = [
-      status === 'unreachable' ? `unreachable: ${code(error ?? 'unknown error')}` : status,
+      statusText[status],
       ...(pinned ? ['pinned URL'] : []),
       ...(newerVersion ? [`newer version ${code(newerVersion.latest)}`] : []),
     ].join(', ');

@@ -10,7 +10,7 @@
 import type { ConnectorDrift, SpecChange } from '../detect_drift';
 import type { DriftProblem } from '../../drift_problem';
 import { drifted, healthy } from '../drift_fixtures';
-import { renderDriftIssue } from '.';
+import { renderDriftIssue, renderNewerVersionIssue } from '.';
 
 const moved: ConnectorDrift = {
   connector: '.sentry',
@@ -902,6 +902,94 @@ describe('renderDriftIssue', () => {
     );
   });
 
+  it('shows a captured source as not fetched, and a source not compared in words', () => {
+    const { body } = renderDriftIssue(
+      {
+        ...drifted,
+        verdict: 'unknown',
+        sources: {
+          main: { status: 'unreachable', error: '404 Not Found' },
+          box: { status: 'captured' },
+          extra: { status: 'not-compared', url: 'https://x.test/extra.json' },
+        },
+      },
+      { owners: [] }
+    );
+
+    expect(body).toContain('| **Vendor spec `box`** | Not fetched (captured)');
+    expect(body).toContain(
+      "| **Vendor spec `extra`** | [Latest](https://x.test/extra.json) (not compared, as another source didn't load)"
+    );
+  });
+
+  it('names a newer version in an issue about other findings, with how to move to it', () => {
+    const { body } = renderDriftIssue(
+      {
+        ...drifted,
+        sources: {
+          main: { status: 'unchanged', newerVersion: { current: 'v1', latest: 'v2' } },
+        },
+      },
+      { owners: [] }
+    );
+
+    expect(body).toContain('<!-- connector-validation-newer-version:main -->');
+    expect(body).toContain('The vendor has also published a newer version of `main`.');
+    expect(body).toContain(
+      'node scripts/connector_vendor_api --connector acme --source main=<URL of the newer version>'
+    );
+  });
+});
+
+describe('renderNewerVersionIssue', () => {
+  const newer: ConnectorDrift = {
+    ...healthy,
+    sources: {
+      main: {
+        status: 'changed',
+        url: 'https://x.test/v1.json',
+        changes: [
+          { kind: 'non-breaking', id: 'response-optional-property-added', text: 'added `title`' },
+        ],
+        newerVersion: { current: 'v1', latest: 'v2' },
+      },
+      other: { status: 'unchanged' },
+    },
+  };
+
+  it('names the versions and how to move to them, without the spec changes', () => {
+    const { title, body } = renderNewerVersionIssue(newer, { owners: ['elastic/response-ops'] });
+
+    expect(title).toBe('[Connectors][Validation] `.acme`: 1 newer vendor version to move to');
+    expect(body).toContain('<!-- connector-validation:.acme -->');
+    expect(body).toContain('<!-- connector-validation-newer-version:main -->');
+    expect(body).toContain('**The vendor has published a newer version of `main`.**');
+    expect(body).toContain('| **Vendor spec `main`** | [`v1`](https://x.test/v1.json) → `v2` |');
+    expect(body).toContain(
+      'node scripts/connector_vendor_api --connector acme --source main=<URL of the newer version>'
+    );
+    expect(body).toContain('cc @elastic/response-ops');
+    expect(body).not.toContain('added `title`');
+    expect(body).not.toContain('`other`');
+    expect(body).not.toContain('--refresh');
+  });
+
+  it('renders the same whatever the spec changes are', () => {
+    const changedAgain: ConnectorDrift = {
+      ...newer,
+      sources: {
+        ...newer.sources,
+        main: { ...newer.sources.main, status: 'unchanged', changes: undefined },
+      },
+    };
+
+    expect(renderNewerVersionIssue(changedAgain, { owners: [] })).toEqual(
+      renderNewerVersionIssue(newer, { owners: [] })
+    );
+  });
+});
+
+describe('renderDriftIssue, older reports', () => {
   it('renders a report from before the per-action fields', () => {
     const { title, body } = renderDriftIssue(
       { ...healthy, verdict: 'vendor-drift', latestProblems: ['search: limit must be <= 50'] },

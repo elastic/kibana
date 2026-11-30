@@ -24,12 +24,13 @@ import {
   LAST_CHECKED_ROW,
   whySection,
 } from './issue_action_sections';
-import { cell, code, listed, plural } from './issue_markdown';
+import { cell, code, listed, plural, SKILLS } from './issue_markdown';
 import { summaryOf } from './issue_summary';
 import { additionsSectionOf, correctionsSection } from './issue_vendor_sections';
+import { moveCommand, newerVersionMarkers, newerVersionsOf } from './newer_version_issue';
 import { specChanges } from './spec_changes';
 
-const SKILLS = 'src/platform/packages/shared/kbn-connector-specs/.claude/skills';
+export { renderNewerVersionIssue } from './newer_version_issue';
 
 // GitHub rejects issue bodies longer than 65536 characters.
 const MAX_BODY_LENGTH = 60000;
@@ -152,6 +153,20 @@ const whatToDoSection = (
   } else {
     firstStep = `Check the vendor's docs and changelog for the changes above, then update the connector, or correct the spec in \`${OVERLAY}\` where the spec is wrong.`;
   }
+  const newer = newerVersionsOf(drift);
+  // Moving to a newer version is a connector update of its own, which `--refresh` doesn't do.
+  const newerVersionNote =
+    newer.length > 0
+      ? [
+          `The vendor has also published a newer version of ${listed(
+            newer.map(({ source }) => code(source))
+          )}. Moving to it is a separate update:`,
+          '```sh',
+          ...newer.map(({ source }) => moveCommand(drift.connector, source)),
+          '```',
+          '',
+        ]
+      : [];
   return [
     '### What to do',
     '',
@@ -165,6 +180,7 @@ const whatToDoSection = (
     `   node scripts/connector_vendor_api --connector ${id} --refresh`,
     '   ```',
     '',
+    ...newerVersionNote,
     `The \`update-connector\` skill (\`${SKILLS}\`) does all of this: in Claude Code, run \`/update-connector ${id} <link to this issue>\`. It opens a draft PR.`,
     '',
     'The weekly check updates this issue, and closes it once it finds nothing here that needs attention.',
@@ -190,6 +206,7 @@ export const renderDriftIssue = (
     {
       lines: [
         markerOf(drift.connector),
+        ...newerVersionMarkers(drift),
         `> [!${alert}]`,
         // A blank quoted line separates the summary's paragraphs inside the alert.
         ...summary.split('\n').map((line) => (line ? `> ${line}` : '>')),

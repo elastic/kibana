@@ -10,9 +10,11 @@
 import type { ConnectorDrift, DriftReportEntry } from './detect_drift';
 import { DRIFT_ISSUE_LABEL } from './issue_marker';
 import { drifted, healthy } from './drift_fixtures';
-import { renderDriftIssue } from './drift_issue';
+import { renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import type { DriftIssue, IssueTracker, SurfaceDriftOptions } from './surface_drift';
 import { surfaceDrift } from './surface_drift';
+
+const NEWER = { current: 'v1', latest: 'v2' };
 
 const refreshable: ConnectorDrift = {
   ...healthy,
@@ -188,7 +190,7 @@ describe('surfaceDrift', () => {
   });
 
   describe('a newer version', () => {
-    const newerVersion = { current: 'v1', latest: 'v2' };
+    const newerVersion = NEWER;
     const refreshableWithNewer: ConnectorDrift = {
       ...refreshable,
       sources: { main: { ...refreshable.sources.main, newerVersion } },
@@ -245,20 +247,95 @@ describe('surfaceDrift', () => {
       expect(issues[0].state).toBe('open');
       expect(tracker.comment).not.toHaveBeenCalled();
     });
+
+    it('closes its issue once the source moved to the newer version', async () => {
+      const { tracker, issues } = createTracker();
+      await surface([refreshableWithNewer], tracker);
+
+      const { actions } = await surface([refreshable], tracker);
+
+      expect(actions[0]).toMatchObject({ action: 'closed' });
+      expect(issues[0].state).toBe('closed');
+    });
+
+    it('updates an issue about other findings to one about the newer version', async () => {
+      const { tracker, issues, comments } = createTracker([
+        issueOf({ ...drifted, connector: '.other' }, 7, 'open'),
+      ]);
+
+      const { actions } = await surface([refreshableWithNewer], tracker);
+
+      expect(actions[0]).toMatchObject({ action: 'updated', issue: { number: 7 } });
+      expect(issues[0].title).toBe(
+        '[Connectors][Validation] `.other`: 1 newer vendor version to move to'
+      );
+      expect(comments).toHaveLength(1);
+    });
+
+    it('reopens a closed issue as one about the newer version', async () => {
+      const { tracker, issues } = createTracker([
+        issueOf({ ...drifted, connector: '.other' }, 7, 'closed'),
+      ]);
+
+      const { actions } = await surface([refreshableWithNewer], tracker);
+
+      expect(actions[0]).toMatchObject({ action: 'reopened', issue: { number: 7 } });
+      expect(issues[0]).toMatchObject({ state: 'open' });
+      expect(issues[0].body).toContain('--source main=<URL of the newer version>');
+    });
   });
 
-  it('leaves an open issue alone when a release page could not be read', async () => {
-    const { tracker, issues } = createTracker([issueOf(drifted, 7, 'open')]);
+  describe('a release page that could not be read', () => {
     const unchecked: ConnectorDrift = {
       ...healthy,
       sources: { main: { status: 'unchanged', newerVersionError: 'HTTP 503' } },
     };
+    const newerIssue: DriftIssue = {
+      number: 7,
+      state: 'open',
+      url: 'url',
+      ...renderNewerVersionIssue(
+        { ...healthy, sources: { main: { status: 'unchanged', newerVersion: NEWER } } },
+        { owners: [] }
+      ),
+    };
 
-    const { actions } = await surface([unchecked], tracker);
+    it('leaves open an issue that reported a newer version of that source', async () => {
+      const { tracker, issues } = createTracker([newerIssue]);
 
-    expect(actions[0]).toMatchObject({ action: 'inconclusive', issue: { number: 7 } });
-    expect(issues[0].state).toBe('open');
-    expect(tracker.update).not.toHaveBeenCalled();
+      const { actions } = await surface([unchecked], tracker);
+
+      expect(actions[0]).toMatchObject({ action: 'inconclusive', issue: { number: 7 } });
+      expect(issues[0].state).toBe('open');
+      expect(tracker.update).not.toHaveBeenCalled();
+    });
+
+    it('still lists a connector to refresh', async () => {
+      const { tracker } = createTracker([newerIssue]);
+
+      const { actions, refresh } = await surface(
+        [
+          {
+            ...refreshable,
+            connector: '.acme',
+            sources: { main: { ...refreshable.sources.main, newerVersionError: 'HTTP 503' } },
+          },
+        ],
+        tracker
+      );
+
+      expect(actions[0]).toMatchObject({ action: 'inconclusive' });
+      expect(refresh).toEqual(['.acme']);
+    });
+
+    it('closes an open issue about anything else', async () => {
+      const { tracker, issues } = createTracker([issueOf(drifted, 7, 'open')]);
+
+      const { actions } = await surface([unchecked], tracker);
+
+      expect(actions[0]).toMatchObject({ action: 'closed', issue: { number: 7 } });
+      expect(issues[0].state).toBe('closed');
+    });
   });
 
   it('closes the open issue of a connector that no longer exists', async () => {

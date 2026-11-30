@@ -35,6 +35,14 @@ export const isProtocolFormat = (
 ): format is z.infer<typeof protocolSourceFormatSchema> =>
   protocolSourceFormatSchema.safeParse(format).success;
 
+const patternOf = (pattern: string): RegExp | undefined => {
+  try {
+    return new RegExp(pattern);
+  } catch {
+    return undefined;
+  }
+};
+
 const sourceSchema = z
   .object({
     /**
@@ -122,16 +130,14 @@ const sourceSchema = z
     message: 'A pinned source needs a "note" saying why it can\'t follow the vendor',
     path: ['note'],
   })
+  .refine(({ latest }) => latest === undefined || patternOf(latest.pattern) !== undefined, {
+    message: '"latest" needs a pattern that is a valid regular expression',
+    path: ['latest', 'pattern'],
+  })
   .refine(
     ({ latest, url }) => {
-      if (latest === undefined) {
-        return true;
-      }
-      try {
-        return new RegExp(latest.pattern).exec(url)?.[1] !== undefined;
-      } catch {
-        return false;
-      }
+      const pattern = latest && patternOf(latest.pattern);
+      return pattern === undefined || pattern.exec(url)?.[1] !== undefined;
     },
     {
       message: '"latest" needs a pattern with a capture group that finds a version in "url"',

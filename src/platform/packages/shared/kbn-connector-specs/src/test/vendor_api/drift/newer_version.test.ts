@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { findNewerVersion } from './newer_version';
+import { compareVersions, findNewerVersion } from './newer_version';
 
 describe('findNewerVersion', () => {
   const source = {
@@ -50,5 +50,34 @@ describe('findNewerVersion', () => {
         async () => ''
       )
     ).rejects.toThrow(/finds no version in https:\/\/vendor.example.com\/openapi.json/);
+  });
+});
+
+describe('compareVersions', () => {
+  it('orders dates and numbers by value', () => {
+    expect(compareVersions('2026-01-01', '2023-01-01')).toBeGreaterThan(0);
+    expect(compareVersions('v10', 'v9')).toBeGreaterThan(0);
+    expect(compareVersions('v1.2', 'v1.2')).toBe(0);
+  });
+
+  it('puts a pre-release below its release and above the release before it', () => {
+    expect(compareVersions('2024-03-01-preview', '2024-03-01')).toBeLessThan(0);
+    expect(compareVersions('2024-03-01', '2024-03-01-preview')).toBeGreaterThan(0);
+    expect(compareVersions('2024-03-01-preview', '2023-10-01')).toBeGreaterThan(0);
+    expect(compareVersions('v2.0-beta', 'v2.0-alpha')).toBeGreaterThan(0);
+  });
+
+  it('reports a release of a preview the URL names as newer', async () => {
+    const preview = {
+      url: 'https://x.test/preview/2024-03-01-preview/metricAlert.json',
+      latest: {
+        url: 'https://x.test/tree',
+        pattern: '(?:stable|preview)/(\\d{4}-\\d{2}-\\d{2}(?:-preview)?)/metricAlert\\.json',
+      },
+    };
+
+    expect(
+      await findNewerVersion(preview, async () => 'stable/2024-03-01/metricAlert.json')
+    ).toEqual({ current: '2024-03-01-preview', latest: '2024-03-01' });
   });
 });

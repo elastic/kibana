@@ -17,6 +17,9 @@ const REPO_BLOB_URL = 'https://github.com/elastic/kibana/blob/main';
 /** How many names a list shows before it counts the rest. */
 export const MAX_LISTED = 3;
 
+/** Where the connector skills an issue points to live. */
+export const SKILLS = 'src/platform/packages/shared/kbn-connector-specs/.claude/skills';
+
 /** `1 action`, `2 actions`, `3 entries`. */
 export const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;

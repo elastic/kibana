@@ -244,11 +244,20 @@ describe('MCP sources', () => {
     const latest = { url: 'https://vendor.example.com/', pattern: '/(v\\d+\\.\\d+)/' };
 
     expect(parseManifest(withSource({ ...openapi, latest })).sources.mcp.latest).toEqual(latest);
-    for (const pattern of ['/(v\\d+\\.\\d+)/x', '/v\\d+\\.\\d+/', '(']) {
+    for (const pattern of ['/(v\\d+\\.\\d+)/x', '/v\\d+\\.\\d+/']) {
       expect(() =>
         parseManifest(withSource({ ...openapi, latest: { ...latest, pattern } }))
       ).toThrow(/capture group that finds a version/);
     }
+  });
+
+  it('says so when a latest pattern is not a regular expression', () => {
+    const openapi = { format: 'openapi', url: 'https://vendor.example.com/v1.2/openapi.json' };
+    const latest = { url: 'https://vendor.example.com/', pattern: '(' };
+
+    expect(() => parseManifest(withSource({ ...openapi, latest }))).toThrow(
+      /a valid regular expression/
+    );
   });
 
   it('rejects a source that is both captured and pinned', () => {

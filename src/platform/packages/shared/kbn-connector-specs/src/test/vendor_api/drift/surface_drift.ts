@@ -8,8 +8,8 @@
  */
 
 import type { ConnectorDrift, DriftReportEntry, FailedDrift } from './detect_drift';
-import { connectorOf, DRIFT_ISSUE_LABEL, markerOf } from './issue_marker';
-import { findingsOf, renderDriftIssue } from './drift_issue';
+import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from './issue_marker';
+import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import { renderRefreshPr } from './refresh_issue/refresh_pr';
 import type { VendorApiLog } from '../record/update_vendor_api';
 import { errorMessage } from '../values';
@@ -85,21 +85,13 @@ const isFailed = (entry: DriftReportEntry): entry is FailedDrift => 'error' in e
 const hasNewerVersion = ({ sources }: ConnectorDrift): boolean =>
   Object.values(sources).some(({ newerVersion }) => newerVersion !== undefined);
 
-// What the issue of a connector the refresh PR updates shows: only the newer version. Its spec
-// changes are in the refresh PR, and listing them here too would update the issue every week.
-const newerVersionOnly = (drift: ConnectorDrift): ConnectorDrift => ({
-  ...drift,
-  sources: Object.fromEntries(
-    Object.entries(drift.sources).map(([name, source]) => [
-      name,
-      {
-        ...source,
-        status: source.status === 'changed' ? 'unchanged' : source.status,
-        changes: undefined,
-      },
-    ])
-  ),
-});
+// A release page that didn't load says nothing about a newer version, so an open issue that
+// reported one for that source stays open. Any other open issue is judged on the findings alone.
+const unsettledByReleasePage = ({ sources }: ConnectorDrift, issue: DriftIssue): boolean =>
+  Object.entries(sources).some(
+    ([source, { newerVersionError }]) =>
+      newerVersionError !== undefined && reportsNewerVersion(issue.body, source)
+  );
 
 /**
  * Turns a drift report into GitHub issues: one per connector that needs one, found again by the
@@ -147,12 +139,7 @@ export const surfaceDrift = async ({
       }
       // A newer version gets an issue whatever the outcome, and doesn't hold back a refresh.
       if (outcome !== 'issue' && !hasNewerVersion(entry)) {
-        // A release page that didn't load says nothing about a newer version, so an open issue
-        // about one stays open.
-        if (
-          existing?.state === 'open' &&
-          Object.values(entry.sources).some(({ newerVersionError }) => newerVersionError)
-        ) {
+        if (existing?.state === 'open' && unsettledByReleasePage(entry, existing)) {
           actions.push({ connector, action: 'inconclusive', issue: existing });
         } else if (existing?.state === 'open') {
           const finding =
@@ -173,10 +160,9 @@ export const surfaceDrift = async ({
         continue;
       }
 
-      const { title, body } = renderDriftIssue(
-        outcome === 'issue' ? entry : newerVersionOnly(entry),
-        { owners: ownersOf(connector), buildUrl }
-      );
+      // A connector the refresh PR updates gets an issue only about its newer version.
+      const render = outcome === 'issue' ? renderDriftIssue : renderNewerVersionIssue;
+      const { title, body } = render(entry, { owners: ownersOf(connector), buildUrl });
       if (!existing) {
         let created: DriftIssue | undefined;
         await write(`create an issue for ${connector}: ${title}`, async () => {
