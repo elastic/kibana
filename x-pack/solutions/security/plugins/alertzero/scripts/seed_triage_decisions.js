@@ -31,6 +31,8 @@
  *   --space   Kibana space id (default: default)
  *   --clean   Delete what this script wrote instead of seeding
  *   --ui      Write alerts only, for a manual test through the UI: first | matching | mixed (see UI mode)
+ *   --verdict Write a decision for a file pattern, 3 open matches, and one earlier alert of the
+ *             pattern with the given verdict (see Verdict mode)
  *
  * UI mode (`--ui first|matching|mixed`) writes alerts only, with no decision, for a manual test that
  * goes through the UI: a real model analyses the alerts, an analyst approves the proposal, and the
@@ -44,6 +46,18 @@
  *             high severity alert of pattern U, the same pattern in another rule, and another
  *             executable
  *
+ * Verdict mode (`--verdict <kind>`) tests which earlier verdicts block an approved decision. It
+ * writes an approved decision for a file pattern F (a file key, which `on` can act on), 3 open low
+ * alerts of F, and one earlier alert of F that carries F's strict key tag and the given verdict:
+ *
+ *   unjudged          az:inconclusive + az:model_fp (a proposal that expired)   does not block
+ *   judged            az:inconclusive                (a model or analyst verdict) blocks
+ *   true_positive     az:true_positive                                           blocks
+ *   closed_tp         closed with the reason true_positive                       blocks
+ *   closed_duplicate  closed with the reason duplicate                           does not block
+ *
+ * Run `--clean` between kinds, because an earlier blocking alert keeps blocking.
+ *
  * Local stacks only: it uses the development login (`ES_USERNAME` / `ES_PASSWORD`, default
  * elastic / changeme).
  */
@@ -56,6 +70,7 @@ const {
   decisionId,
   buildDecisionDocument,
   groupByStrictKey,
+  strictKeyTag,
 } = require('../server/alert_triage/fp_decisions');
 const { TRIAGE_DECISIONS_AI_INDEX_DEST } = require('../common/step_types/triage_decisions_index');
 
@@ -68,6 +83,7 @@ const ES_URL = flag('--es', 'http://localhost:9200');
 const SPACE = flag('--space', 'default');
 const CLEAN = args.includes('--clean');
 const UI_PHASE = flag('--ui', '');
+const VERDICT = flag('--verdict', '');
 const ALERTS_INDEX = `.alerts-security.alerts-${SPACE}`;
 const DECISIONS_INDEX = TRIAGE_DECISIONS_AI_INDEX_DEST.value;
 const AUTH = `${process.env.ES_USERNAME ?? 'elastic'}:${process.env.ES_PASSWORD ?? 'changeme'}`;
@@ -386,8 +402,82 @@ const uiSeed = async () => {
   console.log(`Wrote ${rows.length} open alerts. No decision was written.`);
 };
 
+// ── Verdict mode ──────────────────────────────────────────────────────────────
+
+const FILE_PATTERN = {
+  executable: 'C:\\Program Files\\Acme\\Updater\\acme-update.exe',
+  subject: 'Acme Corp',
+  extra: {
+    'event.category': ['file'],
+    'file.path': 'C:\\ProgramData\\Acme\\cache\\update.bin',
+    'file.hash.sha256': 'ab'.repeat(32),
+  },
+};
+const VERDICTS = {
+  unjudged: { 'kibana.alert.workflow_tags': ['az:inconclusive', 'az:model_fp'] },
+  judged: { 'kibana.alert.workflow_tags': ['az:inconclusive'] },
+  true_positive: { 'kibana.alert.workflow_tags': ['az:true_positive'] },
+  closed_tp: {
+    'kibana.alert.workflow_status': 'closed',
+    'kibana.alert.workflow_reason': 'true_positive',
+  },
+  closed_duplicate: {
+    'kibana.alert.workflow_status': 'closed',
+    'kibana.alert.workflow_reason': 'duplicate',
+  },
+};
+
+const verdictSeed = async () => {
+  const verdict = VERDICTS[VERDICT];
+  if (!verdict) throw new Error(`--verdict takes one of: ${Object.keys(VERDICTS).join(', ')}`);
+  await assertAlertsIndex();
+  const matches = Array.from({ length: 3 }, () =>
+    alertDocument({ ...FILE_PATTERN, severity: 'low' })
+  );
+  const group = groupByStrictKey({
+    alerts: matches.map(({ uuid, doc }) => ({ id: uuid, doc })),
+    spaceId: SPACE,
+  }).groups[0];
+  const earlier = alertDocument({
+    ...FILE_PATTERN,
+    severity: 'low',
+    timestamp: new Date(Date.now() - 86_400_000),
+    extra: { ...FILE_PATTERN.extra, ...verdict },
+  });
+  earlier.doc['kibana.alert.workflow_tags'] = [
+    ...(earlier.doc['kibana.alert.workflow_tags'] ?? []),
+    strictKeyTag(group.hash),
+  ];
+  await bulk(
+    ALERTS_INDEX,
+    'create',
+    [...matches, earlier].map(({ uuid, doc }) => ({ id: uuid, doc }))
+  );
+  await es('POST', `/${ALERTS_INDEX}/_refresh`);
+  const id = decisionId('false_positive', group.hash);
+  await bulk(DECISIONS_INDEX, 'index', [
+    {
+      id,
+      doc: buildDecisionDocument({
+        kind: 'false_positive',
+        group,
+        provenance: {
+          spaceId: SPACE,
+          proposalId: 'seed-verdict',
+          investigationId: 'triage-decisions-fixture',
+          approver: 'seed-script',
+          now: new Date(),
+        },
+      }),
+    },
+  ]);
+  await es('POST', `/${DECISIONS_INDEX}/_refresh`);
+  console.log(`Wrote decision ${id}, 3 open matches, and 1 earlier alert: ${VERDICT}.`);
+};
+
 const run = () => {
   if (CLEAN) return clean();
+  if (VERDICT) return verdictSeed();
   if (UI_PHASE) return uiSeed();
   return seed();
 };
