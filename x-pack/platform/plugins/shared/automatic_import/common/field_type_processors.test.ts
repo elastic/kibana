@@ -57,8 +57,7 @@ describe('syncFieldTypeProcessors', () => {
         USER_PROCESSOR,
         {
           convert: {
-            description:
-              'Converts source.bytes to match its long field type. Managed by Automatic Import.',
+            description: 'Converts source.bytes to match its long field type.',
             tag: 'automatic_import_field_type:source.bytes',
             field: 'source.bytes',
             type: 'long',
@@ -88,8 +87,7 @@ describe('syncFieldTypeProcessors', () => {
     expect(pipeline.processors).toEqual([
       {
         foreach: {
-          description:
-            'Converts vendor.items.ports.number to match its long field type. Managed by Automatic Import.',
+          description: 'Converts vendor.items.ports.number to match its long field type.',
           tag: 'automatic_import_field_type:vendor.items.ports.number',
           field: 'vendor.items',
           ignore_missing: true,
@@ -174,12 +172,12 @@ describe('syncFieldTypeProcessors', () => {
       ],
     });
     const fieldTypes = [{ name: 'source.bytes', type: 'double', original_type: 'keyword' }];
-    const expected =
-      'Converts source.bytes to match its double field type. Managed by Automatic Import.';
+    const expected = 'Converts source.bytes to match its double field type.';
 
     for (const description of [
       'Generated from the field type in the Table tab.',
       'Converts source.bytes to match its long field type. Managed by Automatic Import.',
+      'Converts source.bytes to match its long field type.',
     ]) {
       const [processor] = syncFieldTypeProcessors(generated(description), fieldTypes, [])
         .processors as Array<{ convert: { description: string } }>;
@@ -196,8 +194,7 @@ describe('syncFieldTypeProcessors', () => {
               tag: 'automatic_import_field_type:user agent',
               field: 'user agent',
               type: 'long',
-              description:
-                'Converts user agent to match its long field type. Managed by Automatic Import.',
+              description: 'Converts user agent to match its long field type.',
             },
           },
         ],
@@ -207,7 +204,7 @@ describe('syncFieldTypeProcessors', () => {
     ).processors as Array<{ convert: { description: string } }>;
 
     expect(processor.convert.description).toBe(
-      'Converts user agent to match its double field type. Managed by Automatic Import.'
+      'Converts user agent to match its double field type.'
     );
   });
 

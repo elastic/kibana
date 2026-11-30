@@ -9,11 +9,12 @@ const FIELD_TYPE_PROCESSOR_TAG_PREFIX = 'automatic_import_field_type:';
 
 const LEGACY_FIELD_TYPE_PROCESSOR_DESCRIPTION = 'Generated from the field type in the Table tab.';
 
+// Also matches the earlier wording that ended with "Managed by Automatic Import."
 const GENERATED_DESCRIPTION_PATTERN =
-  /^Converts .+ to match its \S+ field type\. Managed by Automatic Import\.$/;
+  /^Converts .+ to match its \S+ field type\.( Managed by Automatic Import\.)?$/;
 
 const getFieldTypeProcessorDescription = (fieldName: string, type: string): string =>
-  `Converts ${fieldName} to match its ${type} field type. Managed by Automatic Import.`;
+  `Converts ${fieldName} to match its ${type} field type.`;
 
 type ConvertType = 'integer' | 'long' | 'float' | 'double' | 'boolean' | 'ip' | 'string';
 

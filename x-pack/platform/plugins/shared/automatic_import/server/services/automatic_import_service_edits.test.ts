@@ -45,7 +45,7 @@ const generatedConvert = (field: string, type: string, extras: Record<string, un
   convert: {
     description: `Converts ${field} to match its ${
       type === 'string' ? 'keyword' : type
-    } field type. Managed by Automatic Import.`,
+    } field type.`,
     ...extras,
     tag: `automatic_import_field_type:${field}`,
     field,
