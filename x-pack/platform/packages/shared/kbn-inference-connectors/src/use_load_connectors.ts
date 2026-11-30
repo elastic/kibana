@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback } from 'react';
+import { useState } from 'react';
 import type { UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError, HttpSetup } from '@kbn/core-http-browser';
@@ -45,23 +45,18 @@ export type UseLoadConnectorsResult = UseQueryResult<AIConnector[], IHttpFetchEr
   soEntryFound: boolean;
 };
 
-// `soEntryFound` is cached with the connectors, so every hook instance that shares the query reads
-// it from the same data, including one mounted while the list is already cached.
-interface LoadedConnectors {
-  connectors: AIConnector[];
-  soEntryFound: boolean;
-}
-
 export const useLoadConnectors = ({
   http,
   toasts,
   featureId,
 }: UseLoadConnectorsProps): UseLoadConnectorsResult => {
+  const [soEntryFound, setSoEntryFound] = useState(false);
   const query = useQuery({
     queryKey: [...QUERY_KEY, featureId],
-    queryFn: async (): Promise<LoadedConnectors> => {
-      const { connectors, soEntryFound } = await fetchConnectorsForFeature(http, featureId);
-      return { connectors: connectors.map(toAIConnector), soEntryFound };
+    queryFn: async () => {
+      const result = await fetchConnectorsForFeature(http, featureId);
+      setSoEntryFound(result.soEntryFound);
+      return result.connectors.map(toAIConnector);
     },
     retry: false,
     keepPreviousData: true,
@@ -81,22 +76,5 @@ export const useLoadConnectors = ({
     },
   });
 
-  const { refetch: refetchLoaded } = query;
-  // Keep the result of `refetch` shaped like `data`: the connectors array.
-  const refetch = useCallback<UseLoadConnectorsResult['refetch']>(
-    async (options) => {
-      const result = await refetchLoaded(options);
-      return { ...result, data: result.data?.connectors } as Awaited<
-        ReturnType<UseLoadConnectorsResult['refetch']>
-      >;
-    },
-    [refetchLoaded]
-  );
-
-  return {
-    ...query,
-    data: query.data?.connectors,
-    refetch,
-    soEntryFound: query.data?.soEntryFound ?? false,
-  } as UseLoadConnectorsResult;
+  return { ...query, soEntryFound };
 };

@@ -7,166 +7,57 @@
 
 import { getDefaultConnector, getOptionalRequestParams } from './helpers';
 import type { AIConnector } from '../connectorland/connector_selector';
-import type { SettingsStart } from '@kbn/core-ui-settings-browser';
-import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
+import { OpenAiProviderType } from '../connectorland/helpers';
 import { createMockActionConnector } from '@kbn/alerts-ui-shared/src/common/test_utils/connector.mock';
 
 describe('helpers', () => {
   describe('getDefaultConnector', () => {
-    const defaultConnector: AIConnector = createMockActionConnector({
-      actionTypeId: '.gen-ai',
+    const firstConnector: AIConnector = createMockActionConnector({
+      actionTypeId: '.bedrock',
       secrets: {},
       id: 'c5f91dc0-2197-11ee-aded-897192c5d6f5',
-      name: 'OpenAI',
-      config: {
-        apiProvider: 'OpenAI',
-        apiUrl: 'https://api.openai.com/v1/chat/completions',
-      },
+      name: 'Bedrock',
+      config: {},
     });
 
-    const connector2: AIConnector = {
-      ...defaultConnector,
+    const openAiConnector: AIConnector = {
+      ...firstConnector,
       id: 'c7f91dc0-2197-11ee-aded-897192c5d633',
       name: 'OpenAI',
-      config: {
-        apiProvider: 'OpenAI 2',
-        apiUrl: 'https://api.openai.com/v1/chat/completions',
-      },
+      actionTypeId: '.gen-ai',
+      apiProvider: OpenAiProviderType.OpenAi,
     };
 
-    const clientGet = jest.fn();
-
-    const settings = {
-      client: {
-        get: clientGet,
-      },
-    } as unknown as SettingsStart;
-
-    beforeEach(() => {
-      jest.clearAllMocks();
-      clientGet.mockImplementation((key: string) => {
-        return undefined;
-      });
-    });
-
     it('should return undefined if connectors array is undefined', () => {
-      const connectors = undefined;
-      const result = getDefaultConnector(connectors, settings);
-
-      expect(result).toBeUndefined();
+      expect(getDefaultConnector(undefined)).toBeUndefined();
     });
 
     it('should return undefined if connectors array is empty', () => {
-      const connectors: AIConnector[] = [];
-      const result = getDefaultConnector(connectors, settings);
-
-      expect(result).toBeUndefined();
+      expect(getDefaultConnector([])).toBeUndefined();
     });
 
-    it('should return the first connector if there is only one connector available', () => {
-      const connectors: AIConnector[] = [defaultConnector];
-      const result = getDefaultConnector(connectors, settings);
+    it('should return the first connector, keeping the order of the list from the server', () => {
+      const connectors: AIConnector[] = [firstConnector, openAiConnector];
 
-      expect(result).toBe(connectors[0]);
+      expect(getDefaultConnector(connectors)).toBe(firstConnector);
     });
 
-    it('should return the default connector if there are multiple connectors and default connector is defined', () => {
-      clientGet.mockImplementation((key: string) => {
-        if (key === GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR) {
-          return defaultConnector.id;
-        }
-        return undefined;
-      });
-      const connectors: AIConnector[] = [defaultConnector, connector2];
-      const result = getDefaultConnector(connectors, settings);
-      expect(result).toBe(defaultConnector);
+    it('should not prefer an OpenAI connector over an earlier one', () => {
+      const connectors: AIConnector[] = [firstConnector, openAiConnector];
+
+      expect(getDefaultConnector(connectors)).not.toBe(openAiConnector);
     });
 
-    it('should return the default connector if there are multiple connectors and default connector is defined but they are in a different order', () => {
-      clientGet.mockImplementation((key: string) => {
-        if (key === GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR) {
-          return defaultConnector.id;
-        }
-        return undefined;
-      });
-      const connectors: AIConnector[] = [connector2, defaultConnector];
-      const result = getDefaultConnector(connectors, settings);
-      expect(result).toBe(defaultConnector);
+    it('should skip connectors that are missing secrets', () => {
+      const missingSecrets: AIConnector = { ...firstConnector, isMissingSecrets: true };
+
+      expect(getDefaultConnector([missingSecrets, openAiConnector])).toBe(openAiConnector);
     });
 
-    it('should return the connector flagged as default by the server when the setting holds an alias that matches no id', () => {
-      clientGet.mockImplementation((key: string) => {
-        if (key === GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR) {
-          return '.stack-connector-alias';
-        }
-        return undefined;
-      });
-      const inferenceEndpoint: AIConnector = {
-        ...defaultConnector,
-        id: 'underlying-inference-endpoint',
-        name: 'Underlying endpoint',
-        config: {},
-        isDefault: true,
-      };
+    it('should return undefined if every connector is missing secrets', () => {
+      const missingSecrets: AIConnector = { ...firstConnector, isMissingSecrets: true };
 
-      // The OpenAI connector would win the priority fallback, so the flag must take precedence.
-      const result = getDefaultConnector([connector2, inferenceEndpoint], settings);
-
-      expect(result).toBe(inferenceEndpoint);
-    });
-
-    it.each([undefined, '', 'NO_DEFAULT_CONNECTOR', 'a-stale-setting-value'])(
-      'should use the connector flagged as default by the server when the browser setting is %p',
-      (settingValue) => {
-        clientGet.mockImplementation((key: string) => {
-          if (key === GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR) {
-            return settingValue;
-          }
-          return undefined;
-        });
-        const flagged: AIConnector = { ...connector2, isDefault: true };
-
-        const result = getDefaultConnector([defaultConnector, flagged], settings);
-
-        expect(result).toBe(flagged);
-      }
-    );
-
-    it('should prefer the connector flagged as default by the server over an exact id match of the browser setting', () => {
-      clientGet.mockImplementation((key: string) => {
-        if (key === GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR) {
-          return defaultConnector.id;
-        }
-        return undefined;
-      });
-      const flagged: AIConnector = { ...connector2, isDefault: true };
-
-      const result = getDefaultConnector([defaultConnector, flagged], settings);
-
-      expect(result).toBe(flagged);
-    });
-
-    it('should return the first connector if there are multiple connectors and no default connector is defined', () => {
-      clientGet.mockImplementation(() => {
-        return undefined;
-      });
-
-      const connectors: AIConnector[] = [connector2, defaultConnector];
-      const result = getDefaultConnector(connectors, settings);
-      expect(result).toBe(connectors[0]);
-    });
-
-    it('should return the first connector if there are multiple connectors and a default connector is defined but it does not exist', () => {
-      clientGet.mockImplementation((key: string) => {
-        if (key === GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR) {
-          return 'randomConnectorIdThatDoesNotExist';
-        }
-        return undefined;
-      });
-
-      const connectors: AIConnector[] = [connector2, defaultConnector];
-      const result = getDefaultConnector(connectors, settings);
-      expect(result).toBe(connectors[0]);
+      expect(getDefaultConnector([missingSecrets])).toBeUndefined();
     });
   });
 

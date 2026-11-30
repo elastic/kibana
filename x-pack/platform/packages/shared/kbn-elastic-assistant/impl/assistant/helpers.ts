@@ -5,12 +5,9 @@
  * 2.0.
  */
 
-import type { SettingsStart } from '@kbn/core-ui-settings-browser';
-import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
 import type { AIConnector } from '../connectorland/connector_selector';
 import type { FetchConnectorExecuteResponse } from './api';
 import type { ClientMessage } from '../assistant_context/types';
-import { OpenAiProviderType } from '../connectorland/helpers';
 
 export const getMessageFromRawResponse = (
   rawResponse: FetchConnectorExecuteResponse
@@ -38,56 +35,14 @@ export const getMessageFromRawResponse = (
   }
 };
 
-const ELASTIC_LLM_CONNECTOR_IDS = ['Elastic-Managed-LLM', 'Anthropic-Claude-Sonnet-3-7'];
 /**
- * Returns a default connector if there is only one connector
+ * Returns the connector to start with: the first one that is usable. The model list comes ordered
+ * from the server (the admin's saved order, otherwise the global default first), so it is not re-sorted here.
  * @param connectors
  */
 export const getDefaultConnector = (
-  connectors: AIConnector[] | undefined,
-  settings: SettingsStart
-): AIConnector | undefined => {
-  const defaultAiConnectorId = settings.client.get<string>(
-    GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
-    undefined
-  );
-
-  const validConnectors = connectors?.filter((connector) => !connector.isMissingSecrets);
-  // The server resolves the default setting, which can hold a stack connector alias of an inference
-  // endpoint, and flags the resulting entry. Prefer that over the browser's copy of the setting,
-  // which can be stale or not match the endpoint id; fall back to an exact id match otherwise.
-  const defaultConnector =
-    validConnectors?.find((connector) => connector.isDefault) ??
-    validConnectors?.find((connector) => connector.id === defaultAiConnectorId);
-
-  if (defaultConnector) {
-    // If the user has set a default connector setting, and that connector exists, use it
-    return defaultConnector;
-  }
-
-  if (validConnectors?.length) {
-    // In case the default connector is not set or is invalid, return the prioritized connector
-    const prioritizedConnectors = [...validConnectors].sort((a, b) => {
-      const priority = (connector: (typeof validConnectors)[number]) => {
-        if (ELASTIC_LLM_CONNECTOR_IDS.includes(connector.id)) return 0;
-        if (
-          connector.apiProvider === OpenAiProviderType.OpenAi ||
-          connector.apiProvider === OpenAiProviderType.AzureAi
-        ) {
-          return 1;
-        }
-        return 2;
-      };
-
-      return priority(a) - priority(b);
-    });
-
-    return prioritizedConnectors[0];
-  }
-
-  // If no valid connectors are available, return undefined
-  return undefined;
-};
+  connectors: AIConnector[] | undefined
+): AIConnector | undefined => connectors?.find((connector) => !connector.isMissingSecrets);
 
 interface OptionalRequestParams {
   alertsIndexPattern?: string;

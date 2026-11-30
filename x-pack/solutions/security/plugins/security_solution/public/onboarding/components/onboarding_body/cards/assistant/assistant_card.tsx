@@ -49,13 +49,9 @@ export const AssistantCard: OnboardingCardComponent<AssistantCardMetadata> = ({
   const {
     http,
     assistantAvailability: { isAssistantEnabled },
-    settings,
   } = useAssistantContext();
 
-  const defaultConnector = useMemo(
-    () => getDefaultConnector(connectors, settings),
-    [connectors, settings]
-  );
+  const defaultConnector = useMemo(() => getDefaultConnector(connectors), [connectors]);
 
   const { setApiConfig } = useConversation();
 

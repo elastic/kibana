@@ -102,7 +102,7 @@ export const resolveModelsForFeature = async ({
     }
     const connector = await fetchConnectorById(defaultConnectorId);
     return {
-      connectors: connector ? [{ ...connector, isDefault: true }] : [],
+      connectors: connector ? [connector] : [],
       warnings: [],
       soEntryFound: false,
     };
@@ -152,38 +152,12 @@ export const resolveModelsForFeature = async ({
           ...defaultConnector,
           ...(parameters ? { parameters } : {}),
           ...(isRecommended ? { isRecommended } : {}),
-          isDefault: true,
         },
         ...merged.filter(
           (c) =>
             c.connectorId !== defaultConnectorId && c.connectorId !== defaultConnector.connectorId
         ),
       ];
-    }
-  }
-
-  if (
-    soEntryFound &&
-    !ignoreGlobalDefault &&
-    isDefaultSet(defaultConnectorId) &&
-    connectors.length > 0
-  ) {
-    // A saved override replaces the list, so the default is not added to it. Still flag the
-    // entry the default setting resolves to when the override already contains it. An exact id
-    // match is flagged from the list in memory. A setting that is a known connector id the
-    // override left out has nothing to flag. Only a setting that matches no known id may be a
-    // stack connector alias of an endpoint, which needs a lookup to resolve.
-    let defaultEntryId = connectors.some((c) => c.connectorId === defaultConnectorId)
-      ? defaultConnectorId
-      : undefined;
-    const isKnownConnectorId = allConnectors.some((c) => c.connectorId === defaultConnectorId);
-    if (!defaultEntryId && !isKnownConnectorId) {
-      defaultEntryId = (await fetchConnectorById(defaultConnectorId))?.connectorId;
-    }
-    if (defaultEntryId) {
-      connectors = connectors.map((c) =>
-        c.connectorId === defaultEntryId ? { ...c, isDefault: true } : c
-      );
     }
   }
 
