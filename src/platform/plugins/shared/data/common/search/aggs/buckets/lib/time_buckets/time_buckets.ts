@@ -345,8 +345,10 @@ export class TimeBuckets {
       this._lb.valueOf() < this._ub.valueOf()
     ) {
       const range = toZonedRange(this._lb, this._ub, this._timeBucketConfig['dateFormat:tz']);
-      // The setting is any number, but the picker needs a positive integer. Without one, skip the cap.
-      const maxBars = Math.floor(Number(this._timeBucketConfig['histogram:maxBars']));
+      // The setting is any number, but the picker needs a positive integer. A positive fraction caps at
+      // one bucket, and a missing or non-positive value skips the cap.
+      const configuredMaxBars = Number(this._timeBucketConfig['histogram:maxBars']);
+      const maxBars = configuredMaxBars > 0 ? Math.max(1, Math.floor(configuredMaxBars)) : 0;
       const manual = toPickerInterval(this._i, this._originalInterval);
       if (maxBars >= 1 && !fitsInBuckets(manual, range, maxBars)) {
         const scaled = decoratePicked(pickDateRounding(maxBars, range));
@@ -360,6 +362,14 @@ export class TimeBuckets {
     }
 
     return decorateInterval(this._i);
+  }
+
+  /**
+   * The time zone the buckets are aligned in, which can differ from the display time zone
+   * (for example a field that forces UTC).
+   */
+  getTimeZone(): string | undefined {
+    return this._timeBucketConfig['dateFormat:tz'];
   }
 
   /**

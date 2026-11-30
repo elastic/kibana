@@ -286,8 +286,11 @@ describe('TimeBuckets', () => {
     expect(intervalFor(50.5).scaled).toBe(true);
     // Without a usable cap, the manual interval is kept as is.
     expect(intervalFor(0).expression).toEqual('1m');
-    expect(intervalFor(0.5).scaled).toBeFalsy();
+    expect(intervalFor(0).scaled).toBeFalsy();
     expect(intervalFor(NaN).scaled).toBeFalsy();
+    // A positive fraction below 1 still caps, at one bucket.
+    expect(intervalFor(0.5).scaled).toBe(true);
+    expect(intervalFor(0.5).expression).toEqual(intervalFor(1).expression);
   });
 
   test('auto keeps a calendar pick as a calendar duration', () => {

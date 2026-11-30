@@ -15,7 +15,8 @@ export const createFilterDateHistogram = (
   agg: IBucketDateHistogramAggConfig,
   key: string | number
 ) => {
-  const start = moment.tz(key, agg.aggConfigs.timeZone);
+  // Add the calendar interval in the zone the buckets are aligned in, which a field can force to UTC.
+  const start = moment.tz(key, agg.buckets.getTimeZone() ?? agg.aggConfigs.timeZone);
   const interval = agg.buckets.getInterval();
 
   return buildRangeFilter(

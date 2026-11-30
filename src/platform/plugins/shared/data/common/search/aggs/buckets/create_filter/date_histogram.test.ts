@@ -68,6 +68,44 @@ describe('AggConfig Filters', () => {
       filter = createFilterDateHistogram(agg, bucketKey) as RangeFilter;
     };
 
+    test('ends a calendar bucket in the zone of the histogram, not the display zone', () => {
+      // A UTC daily histogram (for example a rollup field) displayed in New York: adding one day
+      // in New York from March 9 19:00 would cross the spring-forward and end at 23:00 UTC.
+      const utcField = { name: 'date', timeZone: ['UTC'] };
+      const getConfig = jest.fn();
+      getConfig.mockImplementation((key: string) =>
+        key === 'dateFormat:tz' ? 'America/New_York' : undefined
+      );
+      const aggConfigs = new AggConfigs(
+        {
+          id: '1234',
+          title: 'logstash-*',
+          fields: { getByName: () => utcField, filter: () => [utcField] },
+        } as any,
+        [
+          {
+            type: BUCKET_TYPES.DATE_HISTOGRAM,
+            schema: 'segment',
+            params: { field: utcField.name, interval: autoInterval },
+          },
+        ],
+        { typesRegistry: mockAggTypesRegistry() },
+        getConfig
+      );
+      const utcAgg = aggConfigs.aggs[0] as IBucketDateHistogramAggConfig;
+      const key = Date.UTC(2024, 2, 10);
+      utcAgg.buckets.setBounds({
+        min: moment.utc(key),
+        max: moment.utc(key).add(36, 'hours'),
+      });
+      utcAgg.buckets.setInterval('1d');
+
+      const { gte, lt } = (createFilterDateHistogram(utcAgg, key) as RangeFilter).query.range.date;
+
+      expect(gte).toBe('2024-03-10T00:00:00.000Z');
+      expect(lt).toBe('2024-03-11T00:00:00.000Z');
+    });
+
     test('creates a valid range filter', () => {
       init();
 
