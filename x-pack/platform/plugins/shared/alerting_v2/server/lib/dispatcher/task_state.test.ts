@@ -188,6 +188,32 @@ describe('stateSchemaByVersion[3]', () => {
       });
     });
 
+    it('sanitizes negative, NaN, Infinity, fractional, and oversized values in up()', () => {
+      expect(
+        v3.up({
+          eventWatermark: 'a'.repeat(65),
+          stuckTicks: -5,
+          backoffTicks: Number.NaN,
+        })
+      ).toEqual({
+        eventWatermark: undefined,
+        stuckTicks: 0,
+        backoffTicks: 0,
+      });
+
+      expect(
+        v3.up({
+          eventWatermark: '2026-01-22T07:30:00.000Z',
+          stuckTicks: Number.POSITIVE_INFINITY,
+          backoffTicks: 3.9,
+        })
+      ).toEqual({
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 0,
+        backoffTicks: 3,
+      });
+    });
+
     it('returns undefined eventWatermark and 0 counters for empty state', () => {
       expect(v3.up({})).toEqual({
         eventWatermark: undefined,

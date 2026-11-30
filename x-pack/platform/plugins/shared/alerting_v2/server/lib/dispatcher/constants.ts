@@ -49,8 +49,9 @@ export const STUCK_TICK_LIMIT = 10;
 export const PRE_FETCH_STUCK_ADVANCE_LAG_MS = MAX_WINDOW_MINUTES * 60_000;
 
 /**
- * Maximum watermark lag the dispatcher will replay before clamping forward to
- * `startedAt − MAX_STALENESS_HORIZON_MS`.
+ * Maximum watermark lag the dispatcher will replay before clamping `windowStart`
+ * forward to `startedAt − MAX_STALENESS_HORIZON_MS` (`resolvedWatermark` is set
+ * `OVERLAP_WINDOW_MINUTES` ahead of that floor to provide retry hysteresis).
  */
 export const MAX_STALENESS_HORIZON_HOURS = 24;
 export const MAX_STALENESS_HORIZON_MS = MAX_STALENESS_HORIZON_HOURS * 60 * 60_000;
@@ -60,7 +61,7 @@ export const TICK_BACKOFF_MAX_MS = 60_000;
 
 /** Computes the post-tick backoff delay in ms for consecutive transient halts (`0` when healthy). */
 export const getTickBackoffMs = (backoffTicks: number): number =>
-  backoffTicks <= 0
+  Number.isNaN(backoffTicks) || backoffTicks <= 0
     ? 0
     : Math.min(TICK_BACKOFF_MAX_MS, TICK_BACKOFF_BASE_MS * 2 ** Math.min(backoffTicks, 4));
 

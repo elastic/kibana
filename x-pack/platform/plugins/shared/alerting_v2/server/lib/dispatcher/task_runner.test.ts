@@ -6,6 +6,12 @@
  */
 
 import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server/task';
+import {
+  createTaskRunError,
+  TaskErrorSource,
+  throwUnrecoverableError,
+} from '@kbn/task-manager-plugin/server';
+import { getErrorSource } from '@kbn/task-manager-plugin/server/task_running';
 import type { DispatcherServiceContract } from './dispatcher';
 import { createLoggerService } from '../services/logger_service/logger_service.mock';
 import {
@@ -180,6 +186,85 @@ describe('DispatcherTaskRunner', () => {
       expect(params.stuckTicks).toBe(0);
       expect(params.backoffTicks).toBe(0);
     });
+
+    it('catches unhandled dispatcherService errors, increments backoffTicks, schedules runAt, and surfaces taskRunError', async () => {
+      jest.useFakeTimers();
+      try {
+        const now = new Date('2026-01-22T08:00:00.000Z');
+        jest.setSystemTime(now);
+        const esError = new Error('503 Service Unavailable');
+        dispatcherService.run.mockRejectedValue(esError);
+
+        const result = await runner.run({
+          taskInstance: {
+            ...taskInstance,
+            state: {
+              eventWatermark: '2026-01-22T07:30:00.000Z',
+              stuckTicks: 2,
+              backoffTicks: 2,
+            },
+          },
+          signal,
+        });
+
+        expect(result.state).toEqual({
+          eventWatermark: '2026-01-22T07:30:00.000Z',
+          stuckTicks: 2,
+          backoffTicks: 3,
+        });
+        expect(result.runAt).toEqual(new Date(now.getTime() + 40_000));
+        expect(result.taskRunError).toBeInstanceOf(Error);
+        expect(result.taskRunError?.message).toBe('503 Service Unavailable');
+        expect(result.taskRunError && getErrorSource(result.taskRunError)).toBe(
+          TaskErrorSource.FRAMEWORK
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('preserves user error source on taskRunError and rethrows unrecoverable errors', async () => {
+      const userError = createTaskRunError(new Error('invalid query'), TaskErrorSource.USER);
+      dispatcherService.run.mockRejectedValueOnce(userError);
+
+      const userResult = await runner.run({ taskInstance, signal });
+      expect(userResult.taskRunError && getErrorSource(userResult.taskRunError)).toBe(
+        TaskErrorSource.USER
+      );
+
+      dispatcherService.run.mockImplementationOnce(() => {
+        throwUnrecoverableError(new Error('unrecoverable'));
+        return Promise.reject(new Error('unreachable'));
+      });
+      await expect(runner.run({ taskInstance, signal })).rejects.toThrow('unrecoverable');
+    });
+
+    it('sanitizes corrupt unvalidated state passed under allow_reading_invalid_state', async () => {
+      dispatcherService.run.mockResolvedValue({
+        startedAt: new Date('2026-01-22T07:45:00.000Z'),
+        nextWatermark: new Date('2026-01-22T07:45:00.000Z'),
+        nextStuckTicks: 0,
+        nextBackoffTicks: 1,
+        pipelineResult: createMockPipelineResult(),
+      });
+
+      await runner.run({
+        taskInstance: {
+          ...taskInstance,
+          state: {
+            eventWatermark: 'x'.repeat(80),
+            stuckTicks: -5,
+            backoffTicks: 'bad',
+          },
+        },
+        signal,
+      });
+
+      const [params] = dispatcherService.run.mock.calls[0];
+      expect(params.eventWatermark).toBeUndefined();
+      expect(params.stuckTicks).toBe(0);
+      expect(params.backoffTicks).toBe(0);
+    });
   });
 
   describe('when paused', () => {
@@ -228,6 +313,24 @@ describe('DispatcherTaskRunner', () => {
         state: { eventWatermark: undefined, stuckTicks: 0, backoffTicks: 0 },
       });
       expect(result).not.toHaveProperty('runAt');
+    });
+
+    it('sanitizes corrupt unvalidated state while paused', async () => {
+      const result = await pausedRunner.run({
+        taskInstance: {
+          ...taskInstance,
+          state: {
+            eventWatermark: 'x'.repeat(80),
+            stuckTicks: -3,
+            backoffTicks: 'bad',
+          },
+        },
+        signal,
+      });
+
+      expect(result).toEqual({
+        state: { eventWatermark: undefined, stuckTicks: 0, backoffTicks: 0 },
+      });
     });
   });
 });

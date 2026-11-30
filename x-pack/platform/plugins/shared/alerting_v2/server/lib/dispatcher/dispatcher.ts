@@ -101,7 +101,12 @@ export class DispatcherService implements DispatcherServiceContract {
     const startedAt = new Date();
     const logger = this.parentLogger.withLabels({ task_id: taskId });
 
-    const resolvedWatermark = this.resolveWatermark({ eventWatermark, startedAt, logger });
+    const { watermark: resolvedWatermark, resetStuckTicks } = this.resolveWatermark({
+      eventWatermark,
+      startedAt,
+      logger,
+    });
+    const baseStuckTicks = resetStuckTicks ? 0 : stuckTicks;
     const windowStart = new Date(resolvedWatermark.getTime() - OVERLAP_WINDOW_MINUTES * 60_000);
     const maxEnd = new Date(windowStart.getTime() + MAX_WINDOW_MINUTES * 60_000);
     const settled = new Date(startedAt.getTime() - SETTLE_BUFFER_SECONDS * 1_000);
@@ -142,10 +147,9 @@ export class DispatcherService implements DispatcherServiceContract {
       const nextWatermark = computeNextWatermark({ input, result: pipelineResult });
       const isStuck = nextWatermark.getTime() === resolvedWatermark.getTime();
       const isTransientHalt =
-        pipelineResult.haltReason === 'aborted' ||
-        pipelineResult.haltReason === 'commit_failed';
+        pipelineResult.haltReason === 'aborted' || pipelineResult.haltReason === 'commit_failed';
       const nextBackoffTicks = isTransientHalt ? backoffTicks + 1 : 0;
-      const nextStuckTicks = isTransientHalt ? stuckTicks : isStuck ? stuckTicks + 1 : 0;
+      const nextStuckTicks = isTransientHalt ? baseStuckTicks : isStuck ? baseStuckTicks + 1 : 0;
       const scan = pipelineResult.finalState.scan ?? AlertScan.empty();
 
       logger.debug({
@@ -166,7 +170,12 @@ export class DispatcherService implements DispatcherServiceContract {
       });
 
       if (!isTransientHalt && nextStuckTicks >= STUCK_TICK_LIMIT) {
-        return await this.escapeStuckWatermark({ input, pipelineResult, logger });
+        return await this.escapeStuckWatermark({
+          input,
+          pipelineResult,
+          backoffTicks,
+          logger,
+        });
       }
 
       return {
@@ -189,17 +198,23 @@ export class DispatcherService implements DispatcherServiceContract {
     eventWatermark: Date | undefined;
     startedAt: Date;
     logger: LoggerServiceContract;
-  }): Date {
+  }): { watermark: Date; resetStuckTicks: boolean } {
     if (isValidDate(eventWatermark)) {
       const stalenessFloor = new Date(startedAt.getTime() - MAX_STALENESS_HORIZON_MS);
       if (eventWatermark < stalenessFloor) {
+        // Set resolvedWatermark OVERLAP_WINDOW_MINUTES ahead of stalenessFloor so
+        // windowStart (resolvedWatermark - OVERLAP) equals startedAt - 24h exactly
+        // and subsequent halted retry ticks have 10m of hysteresis without re-warning.
+        const clampedWatermark = new Date(
+          stalenessFloor.getTime() + OVERLAP_WINDOW_MINUTES * 60_000
+        );
         logger.warn({
           code: ALERTING_LOG_CODES.DISPATCHER_WATERMARK_STALENESS_SKIPPED,
           message: 'Event watermark exceeded 24h staleness horizon; clamped to 24h floor',
         });
-        return stalenessFloor;
+        return { watermark: clampedWatermark, resetStuckTicks: true };
       }
-      return eventWatermark;
+      return { watermark: eventWatermark, resetStuckTicks: false };
     }
 
     const seed = new Date(startedAt.getTime() - OVERLAP_WINDOW_MINUTES * 60_000);
@@ -211,7 +226,7 @@ export class DispatcherService implements DispatcherServiceContract {
           `eventWatermark is Invalid Date; falling back to cold start ` +
           `(${OVERLAP_WINDOW_MINUTES}m ago). Rule events older than that will not be dispatched.`,
       });
-      return seed;
+      return { watermark: seed, resetStuckTicks: true };
     }
 
     logger.info({
@@ -219,21 +234,23 @@ export class DispatcherService implements DispatcherServiceContract {
         `no persisted watermark; starting from ${OVERLAP_WINDOW_MINUTES}m ago. ` +
         `Rule events older than that will not be dispatched.`,
     });
-    return seed;
+    return { watermark: seed, resetStuckTicks: true };
   }
 
   /**
-   * The watermark has not advanced for STUCK_TICK_LIMIT consecutive ticks:
-   * force-record the blocking alerts as `unmatched` so the `.alert-actions`
+   * The watermark has not advanced for STUCK_TICK_LIMIT consecutive non-transient
+   * ticks: force-record the blocking alerts as `unmatched` so the `.alert-actions`
    * dedup mark moves past them, then advance the watermark.
    */
   private async escapeStuckWatermark({
     input,
     pipelineResult,
+    backoffTicks,
     logger,
   }: {
     input: DispatcherPipelineInput;
     pipelineResult: DispatcherPipelineResult;
+    backoffTicks: number;
     logger: LoggerServiceContract;
   }): Promise<DispatcherExecutionResult> {
     const { startedAt, eventWatermark, windowEnd } = input;
@@ -289,9 +306,8 @@ export class DispatcherService implements DispatcherServiceContract {
     const truncated = pipelineResult.finalState.scan?.truncated ?? false;
     const lastAlert = blockingAlerts[blockingAlerts.length - 1];
     const escapeTarget = truncated ? new Date(lastAlert.last_event_timestamp) : windowEnd;
-    const clampedEscapeTarget = new Date(
-      Math.max(escapeTarget.getTime(), eventWatermark.getTime())
-    );
+    const clampedEscapeTarget =
+      isValidDate(escapeTarget) && escapeTarget > eventWatermark ? escapeTarget : eventWatermark;
 
     logger.error({
       code: ALERTING_LOG_CODES.DISPATCHER_WATERMARK_STUCK,
@@ -304,7 +320,7 @@ export class DispatcherService implements DispatcherServiceContract {
     });
 
     try {
-      await this.storageService.bulkIndexDocs({
+      const { errors } = await this.storageService.bulkIndexDocs({
         index: ALERT_ACTIONS_DATA_STREAM,
         docs: blockingAlerts.map((alert) =>
           toAction({
@@ -315,6 +331,9 @@ export class DispatcherService implements DispatcherServiceContract {
           })
         ),
       });
+      if (errors.length === blockingAlerts.length) {
+        throw new Error(`${errors[0].code}: ${errors[0].message}`);
+      }
     } catch (writeErr) {
       const err = isError(writeErr) ? writeErr : new Error(String(writeErr));
       logger.error({
@@ -324,13 +343,13 @@ export class DispatcherService implements DispatcherServiceContract {
           `escape hatch bulkIndexDocs failed; holding watermark so ` +
           `alerts will be retried. ${err.message}`,
       });
-      // Reset stuckTicks so the hatch does not re-fire (and re-attempt the bulk
-      // write) every tick while ES is unavailable.
+      // Reset stuckTicks and back off so the hatch does not re-fire every 5s
+      // while ES is unavailable or rejecting bulk writes.
       return {
         startedAt,
         nextWatermark: eventWatermark,
         nextStuckTicks: 0,
-        nextBackoffTicks: 0,
+        nextBackoffTicks: backoffTicks + 1,
         pipelineResult,
       };
     }

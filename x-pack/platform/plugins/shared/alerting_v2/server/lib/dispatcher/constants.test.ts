@@ -42,6 +42,8 @@ describe('dispatcher constants invariants', () => {
   );
 
   it.each([
+    [Number.NaN, 0],
+    [Number.NEGATIVE_INFINITY, 0],
     [-1, 0],
     [0, 0],
     [1, 10_000],
@@ -50,7 +52,8 @@ describe('dispatcher constants invariants', () => {
     [4, 60_000],
     [10, 60_000],
     [1_500, 60_000],
-  ])('getTickBackoffMs(%i) returns %ims', (backoffTicks, expectedMs) => {
+    [Number.POSITIVE_INFINITY, 60_000],
+  ])('getTickBackoffMs(%s) returns %ims', (backoffTicks, expectedMs) => {
     expect(TICK_BACKOFF_BASE_MS).toBe(5_000);
     expect(TICK_BACKOFF_MAX_MS).toBe(60_000);
     expect(getTickBackoffMs(backoffTicks)).toBe(expectedMs);

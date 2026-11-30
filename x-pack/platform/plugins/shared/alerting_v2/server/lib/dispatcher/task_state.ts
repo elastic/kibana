@@ -8,6 +8,16 @@
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 
+const MAX_WATERMARK_LENGTH = 64;
+
+/** Sanitizes a persisted watermark string, dropping non-strings and values exceeding schema maxLength. */
+export const sanitizeWatermark = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.length <= MAX_WATERMARK_LENGTH ? value : undefined;
+
+/** Sanitizes a persisted non-negative integer tick counter, defaulting corrupt values to 0. */
+export const sanitizeCounter = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+
 export const stateSchemaByVersion = {
   1: {
     // Migrates the pre-versioned `{ previousStartedAt }` state. The value is a
@@ -24,7 +34,7 @@ export const stateSchemaByVersion = {
             : undefined,
     }),
     schema: schema.object({
-      eventWatermark: schema.maybe(schema.string({ maxLength: 64 })),
+      eventWatermark: schema.maybe(schema.string({ maxLength: MAX_WATERMARK_LENGTH })),
     }),
   },
   2: {
@@ -32,11 +42,11 @@ export const stateSchemaByVersion = {
     // advance. After STUCK_TICK_LIMIT ticks, the dispatcher force-records terminal
     // `unmatched` docs for the blocking alerts and advances.
     up: (state: Record<string, unknown>) => ({
-      eventWatermark: typeof state.eventWatermark === 'string' ? state.eventWatermark : undefined,
-      stuckTicks: typeof state.stuckTicks === 'number' ? state.stuckTicks : 0,
+      eventWatermark: sanitizeWatermark(state.eventWatermark),
+      stuckTicks: sanitizeCounter(state.stuckTicks),
     }),
     schema: schema.object({
-      eventWatermark: schema.maybe(schema.string({ maxLength: 64 })),
+      eventWatermark: schema.maybe(schema.string({ maxLength: MAX_WATERMARK_LENGTH })),
       stuckTicks: schema.number({ defaultValue: 0, min: 0 }),
     }),
   },
@@ -44,12 +54,12 @@ export const stateSchemaByVersion = {
     // Adds backoffTicks: counts consecutive transient halts (`aborted` or
     // `commit_failed`) independently of `stuckTicks` to drive `runAt` backoff.
     up: (state: Record<string, unknown>) => ({
-      eventWatermark: typeof state.eventWatermark === 'string' ? state.eventWatermark : undefined,
-      stuckTicks: typeof state.stuckTicks === 'number' ? state.stuckTicks : 0,
-      backoffTicks: typeof state.backoffTicks === 'number' ? state.backoffTicks : 0,
+      eventWatermark: sanitizeWatermark(state.eventWatermark),
+      stuckTicks: sanitizeCounter(state.stuckTicks),
+      backoffTicks: sanitizeCounter(state.backoffTicks),
     }),
     schema: schema.object({
-      eventWatermark: schema.maybe(schema.string({ maxLength: 64 })),
+      eventWatermark: schema.maybe(schema.string({ maxLength: MAX_WATERMARK_LENGTH })),
       stuckTicks: schema.number({ defaultValue: 0, min: 0 }),
       backoffTicks: schema.number({ defaultValue: 0, min: 0 }),
     }),

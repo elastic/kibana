@@ -5,8 +5,15 @@
  * 2.0.
  */
 
+import {
+  createTaskRunError,
+  isUnrecoverableError,
+  TaskErrorSource,
+} from '@kbn/task-manager-plugin/server';
 import type { RunContext, RunResult } from '@kbn/task-manager-plugin/server/task';
+import { getErrorSource } from '@kbn/task-manager-plugin/server/task_running';
 import { inject, injectable } from 'inversify';
+import { isError } from 'lodash';
 import { ConfigService } from '../services/config_service/config_service';
 import {
   LoggerServiceToken,
@@ -14,6 +21,7 @@ import {
 } from '../services/logger_service/logger_service';
 import { getTickBackoffMs } from './constants';
 import { type DispatcherServiceContract } from './dispatcher';
+import { sanitizeCounter, sanitizeWatermark } from './task_state';
 import { DispatcherServiceInternalToken } from './tokens';
 import type {
   DispatcherExecutionParams,
@@ -43,40 +51,64 @@ export class DispatcherTaskRunner {
       return this.skipPausedTick(taskInstance);
     }
 
-    const params = this.createDispatcherParams(taskInstance, signal);
+    const sanitizedState = this.readSanitizedState(taskInstance);
+    const params: DispatcherExecutionParams = {
+      eventWatermark: sanitizedState.eventWatermark
+        ? new Date(sanitizedState.eventWatermark)
+        : undefined,
+      stuckTicks: sanitizedState.stuckTicks,
+      backoffTicks: sanitizedState.backoffTicks,
+      signal,
+      taskId: taskInstance.id,
+    };
 
-    const result = await this.dispatcherService.run(params);
+    try {
+      const result = await this.dispatcherService.run(params);
+      return this.buildRunResult(result);
+    } catch (err) {
+      if (isUnrecoverableError(err)) {
+        throw err;
+      }
+      const error = isError(err) ? err : new Error(String(err));
+      const source =
+        getErrorSource(error) === TaskErrorSource.USER
+          ? TaskErrorSource.USER
+          : TaskErrorSource.FRAMEWORK;
+      const nextBackoffTicks = sanitizedState.backoffTicks + 1;
+      const backoffMs = getTickBackoffMs(nextBackoffTicks);
 
-    return this.buildRunResult(result);
+      return {
+        state: {
+          eventWatermark: sanitizedState.eventWatermark,
+          stuckTicks: sanitizedState.stuckTicks,
+          backoffTicks: nextBackoffTicks,
+        },
+        runAt: new Date(Date.now() + backoffMs),
+        taskRunError: createTaskRunError(error, source),
+      };
+    }
+  }
+
+  private readSanitizedState(taskInstance: TaskRunParams['taskInstance']): {
+    eventWatermark: string | undefined;
+    stuckTicks: number;
+    backoffTicks: number;
+  } {
+    const state: DispatcherTaskState = taskInstance.state;
+    return {
+      eventWatermark: sanitizeWatermark(state.eventWatermark),
+      stuckTicks: sanitizeCounter(state.stuckTicks),
+      backoffTicks: sanitizeCounter(state.backoffTicks),
+    };
   }
 
   private skipPausedTick(taskInstance: TaskRunParams['taskInstance']): RunResult {
-    const state: DispatcherTaskState = taskInstance.state;
     this.logger.withLabels({ task_id: taskInstance.id }).debug({
       message: 'dispatcher paused by config; tick skipped and watermark held',
     });
 
     return {
-      state: {
-        eventWatermark: state.eventWatermark,
-        stuckTicks: state.stuckTicks ?? 0,
-        backoffTicks: state.backoffTicks ?? 0,
-      },
-    };
-  }
-
-  private createDispatcherParams(
-    taskInstance: TaskRunParams['taskInstance'],
-    signal: AbortSignal
-  ): DispatcherExecutionParams {
-    const state: DispatcherTaskState = taskInstance.state;
-
-    return {
-      eventWatermark: state.eventWatermark ? new Date(state.eventWatermark) : undefined,
-      stuckTicks: state.stuckTicks ?? 0,
-      backoffTicks: state.backoffTicks ?? 0,
-      signal,
-      taskId: taskInstance.id,
+      state: this.readSanitizedState(taskInstance),
     };
   }
 
