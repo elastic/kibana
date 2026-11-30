@@ -38,7 +38,8 @@
     "@kbn/esql-utils",
     "@kbn/usage-collection-plugin",
     "@kbn/analytics",
-    "@kbn/scout"
+    "@kbn/scout",
+    "@kbn/es-errors"
   ],
   "exclude": [
     "target/**/*",

@@ -336,7 +336,8 @@ describe('CreateDatasetWizardPage', () => {
           data_source: 'source-1',
           resource: 's3://bucket/*',
           settings: expect.objectContaining({ format: 'csv' }),
-        })
+        }),
+        { create: true }
       );
       expect(loadDataSets).toHaveBeenCalledTimes(1);
       expect(history.location.pathname).toBe(DATASETS_PATH);
@@ -451,7 +452,8 @@ describe('CreateDatasetWizardPage', () => {
             file_order: 'desc',
             partition_sample_size: '100',
           }),
-        })
+        }),
+        { create: false }
       );
       expect(remove).not.toHaveBeenCalled();
       expect(loadDataSets).toHaveBeenCalledTimes(1);
@@ -484,7 +486,9 @@ describe('CreateDatasetWizardPage', () => {
     await clickNext(getByTestId);
 
     await waitFor(() => {
-      expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: 'logs-dataset' }));
+      expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: 'logs-dataset' }), {
+        create: false,
+      });
     });
     expect(remove).not.toHaveBeenCalled();
   });
@@ -660,7 +664,8 @@ describe('CreateDatasetWizardPage', () => {
             max_field_size: 2048,
             region: 'us-east-1',
           }),
-        })
+        }),
+        { create: false }
       );
       expect(remove).not.toHaveBeenCalled();
       expect(loadDataSets).toHaveBeenCalledTimes(1);
@@ -1039,7 +1044,8 @@ describe('CreateDatasetWizardPage', () => {
               delimiter: ';',
               target_split_size: '64mb',
             }),
-          })
+          }),
+          { create: true }
         );
         expect(history.location.pathname).toBe(DATASETS_PATH);
       });
@@ -1061,7 +1067,8 @@ describe('CreateDatasetWizardPage', () => {
           expect.objectContaining({
             name: 'logs-dataset-copy',
             settings: expect.objectContaining({ format: 'csv', file_exclusions: [] }),
-          })
+          }),
+          { create: true }
         );
       });
     });

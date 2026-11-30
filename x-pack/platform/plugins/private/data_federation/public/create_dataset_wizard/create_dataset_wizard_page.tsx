@@ -165,7 +165,7 @@ export function CreateDatasetWizardPage({
     const savedFormat = values.settings?.format as DatasetFormat | undefined;
     try {
       const payload = buildDatasetPayload(values);
-      await datasetsClient.add(payload);
+      await datasetsClient.add(payload, { create: !isEditMode });
       savedName = payload.name;
     } catch (error) {
       setSaveError(toSaveError(getFlyoutSaveErrorMessage(error)));
