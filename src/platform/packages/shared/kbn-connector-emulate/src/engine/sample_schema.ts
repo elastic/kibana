@@ -214,7 +214,7 @@ export const sampleSchema = (
     if (Array.isArray(node.enum) && node.enum.length > 0) {
       // The last value, unless it is the `null` that nullable enums end with.
       return boundary
-        ? [...node.enum].reverse().find((value) => value !== null) ?? null
+        ? ([...node.enum].reverse().find((value) => value !== null) ?? null)
         : node.enum[0];
     }
     const pointerTo = (...tokens: Array<string | number>) =>
@@ -278,6 +278,22 @@ export const sampleSchema = (
               isRecord(additionalProperties)
                 ? child(additionalProperties, 'additionalProperties')
                 : null,
+            ]);
+          }
+          // Maps such as AWS tags may require entries (`minProperties`).
+          const minProperties = numberOrUndefined(node.minProperties) ?? 0;
+          // Declared names stay reserved even when the sample leaves them out.
+          const names = new Set([...Object.keys(properties), ...sampled.map(([name]) => name)]);
+          for (let index = 1; sampled.length < minProperties; index++) {
+            const name = `key${index}`;
+            if (names.has(name)) {
+              continue;
+            }
+            sampled.push([
+              name,
+              isRecord(additionalProperties)
+                ? child(additionalProperties, 'additionalProperties')
+                : 'value',
             ]);
           }
         }

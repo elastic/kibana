@@ -39,7 +39,10 @@ export class Utils {
   }
 
   static formatErrorToStr(...args: unknown[]) {
-    const error: string = args[0] instanceof Error ? args[0].message : 'Error';
+    const [value] = args;
+    // Other values are not stringified, so a spec-supplied object cannot run its toJSON here.
+    const error =
+      value instanceof Error ? value.message : typeof value === 'string' ? value : 'Error';
     return Utils.formatWarningToStr(error, ...Array.from(args).slice(1));
   }
 }
@@ -91,7 +94,7 @@ export const VegaThemeColors = {
 };
 
 export function getVegaThemeColors<
-  T extends 'grid' | 'title' | 'label' | 'text' | 'default' | 'visColors'
+  T extends 'grid' | 'title' | 'label' | 'text' | 'default' | 'visColors',
 >(theme: CoreTheme, colorToken: T) {
   const colorMode = theme.darkMode ? 'dark' : 'light';
   return VegaThemeColors[theme.name as keyof typeof VegaThemeColors]?.[colorMode][colorToken] as

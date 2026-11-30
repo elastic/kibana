@@ -214,7 +214,7 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
         ({
           ...result,
           tool_result_id: result.tool_result_id ?? getToolResultId(),
-        } as ToolResult)
+        }) as ToolResult
     );
     // Storage guardrail: cap the total persisted size for non-MCP calls
     const guardedResults =
@@ -339,7 +339,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     }),
     resultStore: resultStore.asReadonly(),
     skillsStore: skillsStore.asReadonly(),
-    attachments: attachmentStateManager,
+    attachments: attachmentStateManager.forToolCall(toolCallId),
     skills: await createSkillsService({
       skillServiceStart,
       toolsServiceStart: toolsService,

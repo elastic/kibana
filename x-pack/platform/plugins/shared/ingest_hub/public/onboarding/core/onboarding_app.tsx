@@ -28,11 +28,14 @@ import type { IngestHubStartDependencies } from '../../types';
 
 import { OnboardingShell } from './onboarding_shell';
 import { OnboardingFlowProvider } from '../onboarding_flow_context';
-import { clearOnboardingSession, getOnboardingSessionKey } from './onboarding_session_storage';
+import {
+  clearOnboardingSession,
+  discardMarkedSessions,
+  getOnboardingSessionKey,
+} from './onboarding_session_storage';
 import { ECF_LAUNCH_STEP_SESSION_KEY } from '../step_components/ecf_deployment_section';
 import { ONBOARDING_STEPS } from './steps';
-
-const DEFAULT_RETURN_APP = 'integrations';
+import { DEFAULT_RETURN_APP, saveReturnUrl } from './return_url';
 
 function RootRedirect() {
   const { services } = useKibana();
@@ -88,16 +91,23 @@ export async function hydrateOnboardingSession(
       getOnboardingSessionKey(integrationId, 'serviceSettingsStep'),
       JSON.stringify({
         globalRegion: item.globalRegion ?? '',
+        // Absent on onboardings saved before these fields existed; the default is then prefilled.
+        ...(item.integrationName ? { integrationName: item.integrationName } : {}),
+        ...(item.description ? { description: item.description } : {}),
+        ...(item.namespace ? { namespace: item.namespace } : {}),
+        ...(item.dedicatedNamespaceTemplates ? { dedicatedNamespaceTemplates: true } : {}),
+        ...(item.policySettings ? { policySettings: item.policySettings } : {}),
+        // Left out (not an empty list) on onboardings saved before the instances were stored:
+        // with `instances` absent, the duplicates are still recovered from the saved `serviceVars`.
+        ...(item.instances?.length ? { instances: item.instances } : {}),
         serviceVars: item.serviceVars ?? {},
       })
     );
     const isAgentBased = item.mechanisms?.includes('agent_based') ?? false;
     const policyIds = item.agentPolicyIds ?? [];
-    // CodeQL[js/clear-text-storage-of-sensitive-data] false positive: only UI selector enums are
-    // stored ('static_keys', 'assume_role', 'identity_federation', etc.). Actual credentials
-    // (access keys, ARNs, tokens) are never written to sessionStorage.
     sessionStorage.setItem(
       getOnboardingSessionKey(integrationId, 'authenticateAndDeployStep'),
+      // codeql[js/clear-text-storage-of-sensitive-data] Stores only auth method enum literals (e.g. 'static_keys', 'assume_role') and IDs; actual credentials (access keys, ARNs, tokens) are never written to sessionStorage
       isAgentBased
         ? JSON.stringify({
             deploymentMethod: 'agent_based',
@@ -114,8 +124,8 @@ export async function hydrateOnboardingSession(
             agentCredentialMethod: fromSOAuthMethod(item.authMethod ?? undefined),
           })
         : item.connectorId
-        ? JSON.stringify({ connectorId: item.connectorId, authMethod: 'identity_federation' })
-        : JSON.stringify({ authMethod: 'static_keys' })
+          ? JSON.stringify({ connectorId: item.connectorId, authMethod: 'identity_federation' })
+          : JSON.stringify({ authMethod: 'static_keys' })
     );
     // Seed policyIdsByInstance from packagePolicyIds so isAlreadyDeployed evaluates correctly
     // on resume. Without this, Back→Next would re-run deployToExistingAgentPolicies and create
@@ -161,6 +171,16 @@ export async function hydrateOnboardingSession(
             item.ecfStacks
               .filter((s) => s.serviceIds !== undefined)
               .map((s) => [s.family, s.serviceIds])
+          ),
+          launchedConfigs: Object.fromEntries(
+            item.ecfStacks
+              .filter((s) => s.serviceConfigs !== undefined)
+              .map((s) => [s.family, s.serviceConfigs])
+          ),
+          launchedNamespaces: Object.fromEntries(
+            item.ecfStacks
+              .filter((s) => s.namespace !== undefined)
+              .map((s) => [s.family, s.namespace])
           ),
         })
       );
@@ -238,6 +258,13 @@ export async function renderOnboardingApp(
     }
   }
 
+  // Remember where the user came from, after the clear / hydrate above has wiped session storage.
+  const returnUrl = (state as { returnUrl?: string } | undefined)?.returnUrl;
+  const entryIntegrationId = pathname.split('/').filter(Boolean)[0];
+  if (entryIntegrationId && typeof returnUrl === 'string') {
+    saveReturnUrl(entryIntegrationId, returnUrl);
+  }
+
   const queryClient = new QueryClient();
   const root = createRoot(params.element);
   root.render(
@@ -289,5 +316,9 @@ export async function renderOnboardingApp(
       </StyledComponentsThemeProvider>
     )
   );
-  return () => root.unmount();
+  return () => {
+    root.unmount();
+    // Nothing can rewrite the session now, so a cancelled flow is dropped for good.
+    discardMarkedSessions();
+  };
 }

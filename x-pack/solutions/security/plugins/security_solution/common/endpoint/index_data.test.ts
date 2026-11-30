@@ -7,10 +7,13 @@
 
 import type { Client } from '@elastic/elasticsearch';
 import type { KbnClient } from '@kbn/test';
+import type { ToolingLog } from '@kbn/tooling-log';
 import { indexHostsAndAlerts } from './index_data';
-import { indexEndpointHostDocs } from './data_loaders/index_endpoint_hosts';
-import { enableFleetServerIfNecessary } from './data_loaders/index_fleet_server';
-import { setupFleetForEndpoint } from './data_loaders/setup_fleet_for_endpoint';
+import type { IndexedHostsResponse } from './data_loaders/index_endpoint_hosts';
+import {
+  deleteIndexedEndpointHosts,
+  indexEndpointHostDocs,
+} from './data_loaders/index_endpoint_hosts';
 import {
   startMetadataTransforms,
   stopMetadataTransforms,
@@ -18,91 +21,151 @@ import {
 } from './utils/transforms';
 import { getEndpointPackageInfo } from './utils/package';
 
-jest.mock('./data_loaders/usage_tracker', () => ({
-  usageTracker: { track: (_name: string, fn: unknown) => fn },
-}));
 jest.mock('./data_loaders/index_endpoint_hosts');
-jest.mock('./data_loaders/index_fleet_server');
-jest.mock('./data_loaders/index_alerts');
-jest.mock('./data_loaders/index_device_events');
-jest.mock('./data_loaders/setup_fleet_for_endpoint');
 jest.mock('./utils/transforms');
 jest.mock('./utils/package');
+jest.mock('./data_loaders/setup_fleet_for_endpoint');
+jest.mock('./data_loaders/index_fleet_server');
 
-describe('indexHostsAndAlerts()', () => {
-  const client = {} as Client;
-  const kbnClient = {} as KbnClient;
+const packageVersion = '9.0.0';
+const client = {} as Client;
+const kbnClient = {} as KbnClient;
+const logger = {
+  info: jest.fn(),
+  verbose: jest.fn(),
+  debug: jest.fn(),
+  warning: jest.fn(),
+  error: jest.fn(),
+} as unknown as ToolingLog;
 
-  const callIndexHostsAndAlerts = (fleet: boolean, waitUntilTransformed?: boolean) =>
-    indexHostsAndAlerts(
-      client,
-      kbnClient,
-      'seed',
-      1,
-      1,
-      'metadata-index',
-      'policy-response-index',
-      'event-index',
-      'alert-index',
-      'device-index',
-      0,
-      fleet,
-      undefined,
-      undefined,
-      false,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      waitUntilTransformed
-    );
+const runIndexHostsAndAlerts = (fleet: boolean, waitUntilTransformed?: boolean) =>
+  indexHostsAndAlerts(
+    client,
+    kbnClient,
+    'seed',
+    1,
+    1,
+    'metrics-endpoint.metadata-default',
+    'metrics-endpoint.policy-default',
+    'logs-endpoint.events.process-default',
+    'logs-endpoint.alerts-default',
+    'logs-endpoint.events.device-default',
+    0,
+    fleet,
+    {},
+    undefined,
+    true,
+    undefined,
+    undefined,
+    false,
+    logger,
+    undefined,
+    waitUntilTransformed
+  );
+
+describe('indexHostsAndAlerts', () => {
+  const seedingError = new Error('bulk failed');
 
   beforeEach(() => {
-    jest.mocked(getEndpointPackageInfo).mockResolvedValue({ version: '9.5.0' } as never);
-    jest.mocked(setupFleetForEndpoint).mockResolvedValue(undefined as never);
-    jest.mocked(enableFleetServerIfNecessary).mockResolvedValue(undefined as never);
-    jest.mocked(waitForMetadataTransformsReady).mockResolvedValue(undefined as never);
-    jest.mocked(stopMetadataTransforms).mockResolvedValue(undefined as never);
-    jest.mocked(startMetadataTransforms).mockResolvedValue(undefined as never);
-    jest.mocked(indexEndpointHostDocs).mockResolvedValue({
-      hosts: [],
-      agents: [{ agent: { id: 'agent-1' } }],
-    } as never);
+    jest.mocked(getEndpointPackageInfo).mockResolvedValue({
+      version: packageVersion,
+    } as Awaited<ReturnType<typeof getEndpointPackageInfo>>);
+    jest.mocked(waitForMetadataTransformsReady).mockResolvedValue(undefined);
+    jest.mocked(stopMetadataTransforms).mockResolvedValue(undefined);
+    jest.mocked(startMetadataTransforms).mockResolvedValue(undefined);
+    jest.mocked(indexEndpointHostDocs).mockRejectedValue(seedingError);
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
   });
 
-  it('leaves the metadata transforms untouched when `waitUntilTransformed` is false', async () => {
-    await callIndexHostsAndAlerts(true, false);
+  it('restarts the metadata transforms it stopped when host seeding fails', async () => {
+    await expect(runIndexHostsAndAlerts(true)).rejects.toBe(seedingError);
 
-    expect(indexEndpointHostDocs).toHaveBeenCalledTimes(1);
-    expect(waitForMetadataTransformsReady).not.toHaveBeenCalled();
+    expect(stopMetadataTransforms).toHaveBeenCalledWith(client, packageVersion);
+    expect(startMetadataTransforms).toHaveBeenCalledTimes(1);
+    expect(startMetadataTransforms).toHaveBeenCalledWith(client, [], packageVersion);
+    expect(jest.mocked(stopMetadataTransforms).mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(startMetadataTransforms).mock.invocationCallOrder[0]
+    );
+  });
+
+  it('does not touch the metadata transforms when fleet is disabled', async () => {
+    await expect(runIndexHostsAndAlerts(false)).rejects.toBe(seedingError);
+
     expect(stopMetadataTransforms).not.toHaveBeenCalled();
     expect(startMetadataTransforms).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['omitted', undefined],
-    ['true', true],
-  ])(
-    'waits for, stops and restarts the metadata transforms when `waitUntilTransformed` is %s',
-    async (_label, waitUntilTransformed) => {
-      await callIndexHostsAndAlerts(true, waitUntilTransformed);
+  it('rethrows the seeding error when the transform restart also fails', async () => {
+    jest.mocked(startMetadataTransforms).mockRejectedValue(new Error('restart failed'));
 
-      expect(waitForMetadataTransformsReady).toHaveBeenCalledWith(client, '9.5.0');
-      expect(stopMetadataTransforms).toHaveBeenCalledWith(client, '9.5.0');
-      expect(startMetadataTransforms).toHaveBeenCalledWith(client, ['agent-1'], '9.5.0');
-    }
-  );
+    await expect(runIndexHostsAndAlerts(true)).rejects.toBe(seedingError);
+    expect(startMetadataTransforms).toHaveBeenCalledWith(client, [], packageVersion);
+  });
 
-  it('does not touch the metadata transforms without fleet, regardless of the flag', async () => {
-    await callIndexHostsAndAlerts(false);
+  it('rolls back the seeded hosts before restarting the transforms when the first restart fails', async () => {
+    const restartError = new Error('start failed');
+    jest.mocked(indexEndpointHostDocs).mockResolvedValue({
+      hosts: [{ agent: { id: 'agent-1' } }],
+      agents: [{ agent: { id: 'agent-1' } }],
+    } as unknown as IndexedHostsResponse);
+    jest.mocked(startMetadataTransforms).mockRejectedValueOnce(restartError);
 
-    expect(waitForMetadataTransformsReady).not.toHaveBeenCalled();
-    expect(stopMetadataTransforms).not.toHaveBeenCalled();
-    expect(startMetadataTransforms).not.toHaveBeenCalled();
+    await expect(runIndexHostsAndAlerts(true)).rejects.toBe(restartError);
+
+    const { calls, invocationCallOrder } = jest.mocked(startMetadataTransforms).mock;
+    expect(calls).toEqual([
+      [client, ['agent-1'], packageVersion],
+      [client, [], packageVersion],
+    ]);
+    expect(deleteIndexedEndpointHosts).toHaveBeenCalledTimes(1);
+    expect(invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(deleteIndexedEndpointHosts).mock.invocationCallOrder[0]
+    );
+    expect(jest.mocked(deleteIndexedEndpointHosts).mock.invocationCallOrder[0]).toBeLessThan(
+      invocationCallOrder[1]
+    );
+  });
+
+  describe('when host seeding succeeds', () => {
+    beforeEach(() => {
+      jest.mocked(indexEndpointHostDocs).mockResolvedValue({
+        hosts: [],
+        agents: [{ agent: { id: 'agent-1' } }],
+      } as unknown as IndexedHostsResponse);
+    });
+
+    it('leaves the metadata transforms untouched when `waitUntilTransformed` is false', async () => {
+      await runIndexHostsAndAlerts(true, false);
+
+      expect(indexEndpointHostDocs).toHaveBeenCalledTimes(1);
+      expect(waitForMetadataTransformsReady).not.toHaveBeenCalled();
+      expect(stopMetadataTransforms).not.toHaveBeenCalled();
+      expect(startMetadataTransforms).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['omitted', undefined],
+      ['true', true],
+    ])(
+      'waits for, stops and restarts the metadata transforms when `waitUntilTransformed` is %s',
+      async (_label, waitUntilTransformed) => {
+        await runIndexHostsAndAlerts(true, waitUntilTransformed);
+
+        expect(waitForMetadataTransformsReady).toHaveBeenCalledWith(client, packageVersion);
+        expect(stopMetadataTransforms).toHaveBeenCalledWith(client, packageVersion);
+        expect(startMetadataTransforms).toHaveBeenCalledWith(client, ['agent-1'], packageVersion);
+      }
+    );
+
+    it('does not touch the metadata transforms without fleet, regardless of the flag', async () => {
+      await runIndexHostsAndAlerts(false);
+
+      expect(waitForMetadataTransformsReady).not.toHaveBeenCalled();
+      expect(stopMetadataTransforms).not.toHaveBeenCalled();
+      expect(startMetadataTransforms).not.toHaveBeenCalled();
+    });
   });
 });

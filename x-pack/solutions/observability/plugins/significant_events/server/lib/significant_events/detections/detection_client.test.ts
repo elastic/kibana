@@ -23,19 +23,19 @@ const createDetection = (overrides: StoredDetection): Omit<Detection, 'processed
     rule_name: overrides.rule_name ?? 'Rule 1',
     change_point_type: overrides.change_point_type ?? 'spike',
     ...overrides,
-  } as Omit<Detection, 'processed'>);
+  }) as Omit<Detection, 'processed'>;
 
 const sourceResponse = (docs: Array<Record<string, unknown>>): ESQLSearchResponse =>
   ({
     columns: [{ name: '_source', type: 'object' }],
     values: docs.map((d) => [d]),
-  } as unknown as ESQLSearchResponse);
+  }) as unknown as ESQLSearchResponse;
 
 const countResponse = (total: number): ESQLSearchResponse =>
   ({
     columns: [{ name: 'total', type: 'long' }],
     values: [[total]],
-  } as unknown as ESQLSearchResponse);
+  }) as unknown as ESQLSearchResponse;
 
 interface MarkerRow {
   id: string;
@@ -56,7 +56,7 @@ const markerResponse = (markers: MarkerRow[]): ESQLSearchResponse =>
       at,
       skip ? { processed_by: 'exec-1', skip } : { processed_by: 'exec-1' },
     ]),
-  } as unknown as ESQLSearchResponse);
+  }) as unknown as ESQLSearchResponse;
 
 interface MockResponses {
   // Detections returned by the latest/find data query (already collapsed by groupBy).
@@ -139,6 +139,32 @@ describe('DetectionClient', () => {
       );
       expect(dataQuery).toContain('rule_uuid');
       expect(dataQuery).not.toContain('BY detection_id');
+    });
+
+    it('filters by escaped rule-name search and change type before picking the latest rule row', async () => {
+      const { client, query } = createClient({
+        detections: [
+          createDetection({ '@timestamp': '2026-01-02T00:00:00.000Z', detection_id: 'f-1' }),
+        ],
+        processedIds: [],
+      });
+
+      await client.findLatestPaginated({
+        search: 'Peak*?\\Load',
+        change_point_type: ['spike', 'dip'],
+      });
+
+      const dataQuery =
+        queriesFrom(query).find((q) => !q.includes('STATS total') && !q.includes('processed_by')) ??
+        '';
+      expect(dataQuery).toContain('TO_LOWER(rule_name) LIKE "*peak\\\\*\\\\?\\\\\\\\load*"');
+      expect(dataQuery).toContain('change_point_type IN ("spike", "dip")');
+      expect(dataQuery.indexOf('TO_LOWER(rule_name)')).toBeLessThan(
+        dataQuery.indexOf('INLINE STATS latest_ts')
+      );
+      expect(dataQuery.indexOf('change_point_type IN')).toBeLessThan(
+        dataQuery.indexOf('INLINE STATS latest_ts')
+      );
     });
 
     it('derives processed=true only for detections whose id has a marker', async () => {
@@ -309,9 +335,11 @@ describe('DetectionClient', () => {
 
 describe('DetectionClient.bulkCreate', () => {
   const createWriteClient = (items: BulkResponse['items']) => {
-    const create = jest.fn(
-      async (): Promise<BulkResponse> => ({ errors: items.length > 0, items, took: 1 })
-    );
+    const create = jest.fn(async (): Promise<BulkResponse> => ({
+      errors: items.length > 0,
+      items,
+      took: 1,
+    }));
     const client = new DetectionClient({
       dataStreamClient: { create },
       esClient: elasticsearchServiceMock.createElasticsearchClient(),
@@ -381,9 +409,11 @@ describe('DetectionClient.markSourceDetectionsProcessed', () => {
       }
       return sourceResponse(detections);
     });
-    const create = jest.fn(
-      async (): Promise<BulkResponse> => ({ errors: false, items: [], took: 1 })
-    );
+    const create = jest.fn(async (): Promise<BulkResponse> => ({
+      errors: false,
+      items: [],
+      took: 1,
+    }));
     const client = new DetectionClient({
       dataStreamClient: { create },
       esClient: { esql: { query } } as never,

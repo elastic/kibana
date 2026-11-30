@@ -50,7 +50,7 @@ const createContext = ({
         },
       },
     }),
-  } as unknown as jest.Mocked<RequestHandlerContext>);
+  }) as unknown as jest.Mocked<RequestHandlerContext>;
 
 const makeFeatureRegistry = (ignoreGlobalDefault = false): InferenceFeatureRegistry =>
   ({
@@ -59,7 +59,7 @@ const makeFeatureRegistry = (ignoreGlobalDefault = false): InferenceFeatureRegis
         ? { featureId: 'my_feature', ignoreGlobalDefault: true, recommendedEndpoints: [] }
         : undefined
     ),
-  } as unknown as InferenceFeatureRegistry);
+  }) as unknown as InferenceFeatureRegistry;
 
 describe('GET /internal/search_inference_endpoints/connectors', () => {
   const mockLogger = loggingSystemMock.createLogger().get();
@@ -280,7 +280,7 @@ describe('GET /internal/search_inference_endpoints/connectors', () => {
   });
 
   it('includes declared parameters on recommended connectors in the response body', async () => {
-    const parameters = { reasoning: { effort: 'high' as const }, temperature: 0.2 };
+    const parameters = { reasoning: { effort: 'high' as const } };
     const recommended = { ...inferenceConnector('rec'), parameters };
     const other = inferenceConnector('other');
     getForFeature.mockResolvedValue({

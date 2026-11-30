@@ -48,6 +48,7 @@ import { appContextService } from '../app_context';
 import { checkOtlpOutputAllowed } from '../outputs/helpers';
 import { checkKafkaAuthMethodAllowed } from '../outputs/kafka_auth_gate';
 import { KAFKA_AUTH_METHODS, usesKafkaAuth } from '../outputs/kafka_auth';
+import { validateOtlpTlsCertificatesHaveNoPrivateKey } from '../outputs/validators';
 import type { KafkaAuthMethod } from '../outputs/kafka_auth';
 import { getKafkaSecretLeaves } from '../secrets/outputs';
 import {
@@ -185,7 +186,7 @@ export const createManagedBulkOutputMatcher = (config?: FleetConfigType) => {
   const managedBulkUrls = new Set(
     (config ? getPreconfiguredOutputFromConfig(config) : [])
       .filter(({ id }) => AGENTLESS_MANAGED_BULK_OUTPUT_IDS.has(id))
-      .flatMap((output) => ('hosts' in output ? output.hosts ?? [] : []))
+      .flatMap((output) => ('hosts' in output ? (output.hosts ?? []) : []))
       .flatMap((host) => {
         try {
           return [normalizeHostsForAgents(host)];
@@ -298,6 +299,17 @@ export async function createOrUpdatePreconfiguredOutputs(
       );
     }
 
+    // the output as it is saved, with the settings that `allow_edit` keeps: a private key in a
+    // certificate setting would be stored and returned in plain text, and the service rejects it
+    if (isOtlpOutput(data)) {
+      try {
+        validateOtlpTlsCertificatesHaveNoPrivateKey(data);
+      } catch (error) {
+        logger.warn(`Skipping preconfigured OTLP output ${output.id}: ${error.message}`);
+        return;
+      }
+    }
+
     const isUpdateWithNewData =
       existingOutput && (await isPreconfiguredOutputDifferentFromCurrent(existingOutput, data));
 
@@ -316,6 +328,8 @@ export async function createOrUpdatePreconfiguredOutputs(
         await outputService.update(soClient, esClient, id, data, {
           fromPreconfiguration: true,
           secretHashes,
+          // the Kibana config file declares the whole output: a secret it no longer names is removed
+          declaresAllSecrets: true,
         });
         // Bump revision of all policies using that output
         await agentPolicyService.bumpAllAgentPoliciesForOutput(esClient, id, {
@@ -639,9 +653,10 @@ async function isPreconfiguredOutputDifferentFromCurrent(
         existingOutput.otel_exporter_config_yaml,
         preconfiguredOutput.otel_exporter_config_yaml
       ) ||
+        // `false` and unset are equivalent for this flag
         isDifferent(
-          existingOutput.otel_disable_beatsauth,
-          preconfiguredOutput.otel_disable_beatsauth
+          existingOutput.otel_disable_beatsauth ?? false,
+          preconfiguredOutput.otel_disable_beatsauth ?? false
         ))) ||
     // Kafka does not support proxies; proxy_id is always cleared on save (#267281)
     (existingOutput.type !== 'kafka' &&

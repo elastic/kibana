@@ -6,536 +6,26 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
+import { BREACH_WINDOW_MINUTES } from './classify_batch';
+import { classifyDetectionsStepDefinition } from './classify_detections';
 import {
-  detectionSkipSchema,
-  type BaselineObservation,
-  type SignalVerdict,
-} from '@kbn/significant-events-schema';
-import {
-  MAX_CLASSIFIED_ROWS,
-  classifyBatch,
-  classifyDetectionsStepDefinition,
-  type ClassifyBatchParams,
-  type ClassifyDetectionsOutput,
-} from './classify_detections';
-import type { LiveRuleMembership } from '../lib/significant_events/events/rule_events_client';
-import type { ProbeResult } from './run_probe';
-
-const COLUMNS = ['rule_uuid', '_source', 'score', 'recent_detection_count', 'flaky_probe'];
-const STORED_QUERY = 'FROM $.a | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend';
-
-const NOW = Date.parse('2026-10-19T12:00:00.000Z');
-const HOUR_MS = 3_600_000;
-
-const detectionRow = (ruleUuid: string, sourceId?: string) => [
-  ruleUuid,
-  {
-    detection_id: `${ruleUuid}-detection`,
-    rule_uuid: ruleUuid,
-    ...(sourceId ? { source_id: sourceId } : {}),
-  },
-  70,
-  1,
-  false,
-];
-
-const membership = (
-  verdict: SignalVerdict,
-  esqlQuery: string | undefined = STORED_QUERY
-): LiveRuleMembership => ({
-  eventId: 'event-1',
-  status: 'active',
-  verdict,
-  esqlQuery,
-  evidenceFound: verdict === 'confirms',
-  createdAt: new Date(NOW - HOUR_MS).toISOString(),
-  verifiedAt: undefined,
-  sourceIds: ['logs.checkout'],
-  eventTitle: 'Checkout — request failures',
-});
-
-const probeResult = (status: ProbeResult['status'], hasRows: boolean): ProbeResult => ({
-  status,
-  hasRows,
-  durationMs: 7,
-});
-
-const membersOf = (entries: Record<string, LiveRuleMembership[]>) =>
-  new Map(Object.entries(entries));
-
-type BatchOverrides = Partial<ClassifyBatchParams> & {
-  findLiveMembers?: (ruleUuids: string[]) => Promise<Map<string, LiveRuleMembership[]>>;
-};
-
-const batchParams = ({
-  findLiveMembers = async () => new Map(),
-  ...overrides
-}: BatchOverrides = {}): ClassifyBatchParams => ({
-  rows: [],
-  columns: COLUMNS,
-  maxSkipAgeMs: 24 * HOUR_MS,
-  probeWindowMinutes: 20,
-  now: NOW,
-  probeConcurrency: 5,
-  findLiveMemberships: findLiveMembers,
-  probe: jest.fn(async () => probeResult('ok', true)),
-  observe: jest.fn(async () => undefined),
-  ...overrides,
-});
-
-/** What the classifier decided per rule, read from what it skips and what it hands the agent. */
-const decided = (output: ClassifyDetectionsOutput) => ({
-  ...Object.fromEntries(
-    output.skips.map(({ rule_uuid: id, skip }) => [id, { decision: 'skip', ...skip }])
-  ),
-  ...Object.fromEntries(
-    output.batch.flatMap(({ rule_uuid: id, classifier }) =>
-      id && classifier ? [[id, { decision: 'needs_agent', ...classifier }]] : []
-    )
-  ),
-});
-
-describe('classifyBatch', () => {
-  it('does nothing for an empty batch', async () => {
-    const output = await classifyBatch(batchParams());
-
-    expect(output).toMatchObject({
-      row_count: 0,
-      batch: [],
-      skipped_rule_uuids: [],
-      skipped_count: 0,
-      needs_agent_count: 0,
-    });
-  });
-
-  it('drops skipped rows and lists their rules in enforce mode', async () => {
-    const rows = [detectionRow('rule-A'), detectionRow('rule-B'), detectionRow('rule-C')];
-    const probe = jest.fn(async (query?: string) => probeResult('ok', query === STORED_QUERY));
-    const findLiveMembers = jest.fn(async () =>
-      membersOf({
-        'rule-A': [membership('confirms')],
-        'rule-B': [membership('refutes')],
-      })
-    );
-
-    const output = await classifyBatch(batchParams({ rows, probe, findLiveMembers }));
-
-    expect(decided(output)).toMatchObject({
-      'rule-A': { decision: 'skip', reason: 'still_breaching' },
-      'rule-B': { decision: 'needs_agent', reason: 'state_changed' },
-      'rule-C': { decision: 'needs_agent', reason: 'not_live_member' },
-    });
-    expect(output.batch.map(({ rule_uuid: id }) => id)).toEqual(['rule-B', 'rule-C']);
-    expect(output.row_count).toBe(2);
-    expect(output.skipped_rule_uuids).toEqual(['rule-A']);
-    expect(output.skipped_count).toBe(1);
-    expect(output.needs_agent_count).toBe(2);
-    expect(output.reason_counts).toEqual({
-      still_breaching: 1,
-      state_changed: 1,
-      not_live_member: 1,
-    });
-    expect(output.probe_status_counts).toEqual({ ok: 2 });
-  });
-
-  describe('the escalations that withdraw a skip', () => {
-    it('sends a skippable detection to the agent when its series is older than the limit', async () => {
-      const old = {
-        ...membership('confirms'),
-        createdAt: new Date(NOW - 25 * HOUR_MS).toISOString(),
-      };
-      const findLiveMembers = jest.fn(async () => membersOf({ 'rule-A': [old] }));
-
-      const output = await classifyBatch(
-        batchParams({ rows: [detectionRow('rule-A')], findLiveMembers })
-      );
-
-      expect(output.skipped_count).toBe(0);
-      expect(decided(output)['rule-A']).toMatchObject({
-        decision: 'needs_agent',
-        reason: 'series_too_old',
-      });
-    });
-
-    it('sends a skippable detection to the agent when its series names no event, which a skip needs', async () => {
-      const unnamed = { ...membership('confirms'), eventId: undefined };
-      const findLiveMembers = jest.fn(async () => membersOf({ 'rule-A': [unnamed] }));
-
-      const output = await classifyBatch(
-        batchParams({ rows: [detectionRow('rule-A')], findLiveMembers })
-      );
-
-      expect(output.skipped_count).toBe(0);
-      expect(output.skips).toEqual([]);
-      expect(decided(output)['rule-A']).toMatchObject({
-        decision: 'needs_agent',
-        reason: 'not_live_member',
-      });
-    });
-
-    it('sends a member to the agent when another rule joins its series for the same source', async () => {
-      const findLiveMembers = jest.fn(async () =>
-        membersOf({ 'rule-A': [membership('confirms')], 'rule-B': [] })
-      );
-
-      const output = await classifyBatch(
-        batchParams({
-          rows: [detectionRow('rule-A', 'logs.checkout'), detectionRow('rule-B', 'logs.checkout')],
-          findLiveMembers,
-        })
-      );
-
-      expect(decided(output)).toMatchObject({
-        'rule-A': { reason: 'member_joining' },
-        'rule-B': { reason: 'not_live_member' },
-      });
-      expect(output.skipped_count).toBe(0);
-    });
-
-    it('does not treat members of different live series on one source as joining each other', async () => {
-      const findLiveMembers = jest.fn(async () =>
-        membersOf({
-          'rule-A': [{ ...membership('confirms'), eventId: 'event-1' }],
-          'rule-B': [{ ...membership('confirms'), eventId: 'event-2' }],
-        })
-      );
-
-      const output = await classifyBatch(
-        batchParams({
-          rows: [detectionRow('rule-A', 'logs.checkout'), detectionRow('rule-B', 'logs.checkout')],
-          findLiveMembers,
-        })
-      );
-
-      expect(decided(output)).toMatchObject({
-        'rule-A': { decision: 'skip' },
-        'rule-B': { decision: 'skip' },
-      });
-    });
-
-    it('does not treat a rule on another source as joining', async () => {
-      const findLiveMembers = jest.fn(async () =>
-        membersOf({ 'rule-A': [membership('confirms')] })
-      );
-
-      const output = await classifyBatch(
-        batchParams({
-          rows: [detectionRow('rule-A', 'logs.checkout'), detectionRow('rule-B', 'logs.other')],
-          findLiveMembers,
-        })
-      );
-
-      expect(decided(output)['rule-A']).toMatchObject({
-        decision: 'skip',
-        reason: 'still_breaching',
-      });
-    });
-  });
-
-  describe('the batch the agent reads', () => {
-    const rowOf = (ruleUuid: string) => [
-      ruleUuid,
-      { detection_id: `${ruleUuid}-detection`, rule_uuid: ruleUuid, rule_name: `Rule ${ruleUuid}` },
-      70,
-      2,
-      false,
-    ];
-
-    it('lists the detections the agent receives by field name, in row order', async () => {
-      const rows = [rowOf('rule-A'), rowOf('rule-B'), rowOf('rule-C')];
-      const findLiveMembers = jest.fn(async () =>
-        membersOf({ 'rule-A': [membership('confirms')] })
-      );
-
-      const output = await classifyBatch(batchParams({ rows, findLiveMembers }));
-
-      expect(output.batch.map(({ rule_uuid: id }) => id)).toEqual(['rule-B', 'rule-C']);
-      expect(output.batch[0]).toMatchObject({
-        detection_id: 'rule-B-detection',
-        rule_name: 'Rule rule-B',
-        recent_detection_count: 2,
-        flaky_probe: false,
-      });
-    });
-
-    it('gives each one why it reached the agent, and the events its rule is in, when enforcing', async () => {
-      const rows = [rowOf('rule-A'), rowOf('rule-B')];
-      const findLiveMembers = jest.fn(async () =>
-        membersOf({
-          'rule-A': [{ ...membership('confirms'), eventId: 'event-1', status: 'active' }],
-        })
-      );
-      const probe = jest.fn(async () => probeResult('ok', false));
-
-      const output = await classifyBatch(batchParams({ rows, findLiveMembers, probe }));
-
-      expect(output.batch[0].classifier).toMatchObject({
-        reason: 'state_changed',
-        probe_status: 'ok',
-        live_events: [{ event_id: 'event-1', status: 'active', stored_verdict: 'confirms' }],
-      });
-      expect(output.batch[1].classifier).toEqual({
-        reason: 'not_live_member',
-        live_events: [],
-      });
-    });
-  });
-
-  describe('baseline observation', () => {
-    const observation: BaselineObservation = {
-      decision: 'above_normal',
-      value: 9,
-      samples: 60,
-      median: 5,
-      threshold: 8,
-    };
-    const confirmsA = () => jest.fn(async () => membersOf({ 'rule-A': [membership('confirms')] }));
-
-    it('records the observation on the decision', async () => {
-      const observe = jest.fn(async () => ({ ...observation, decision: 'background' as const }));
-
-      const output = await classifyBatch(
-        batchParams({ rows: [detectionRow('rule-A')], findLiveMembers: confirmsA(), observe })
-      );
-
-      expect(observe).toHaveBeenCalledWith(STORED_QUERY);
-      expect(decided(output)['rule-A']).toMatchObject({
-        decision: 'skip',
-        baseline: { decision: 'background' },
-      });
-    });
-
-    it("withdraws a skip when the match count is above the rule's own normal", async () => {
-      const observe = jest.fn(async () => observation);
-
-      const output = await classifyBatch(
-        batchParams({ rows: [detectionRow('rule-A')], findLiveMembers: confirmsA(), observe })
-      );
-
-      expect(decided(output)['rule-A']).toMatchObject({
-        decision: 'needs_agent',
-        reason: 'above_normal',
-        baseline: observation,
-      });
-    });
-
-    it('does not observe a rule it does not probe, or when there is no observer', async () => {
-      const observe = jest.fn(async () => observation);
-
-      await classifyBatch(batchParams({ rows: [detectionRow('rule-A')], observe }));
-      const output = await classifyBatch(
-        batchParams({ rows: [detectionRow('rule-A')], findLiveMembers: confirmsA() })
-      );
-
-      expect(observe).not.toHaveBeenCalled();
-      expect(decided(output)['rule-A']).not.toHaveProperty('baseline');
-    });
-  });
-
-  it('fails open when live series use different stored queries', async () => {
-    const probe = jest.fn(async () => probeResult('ok', true));
-    const findLiveMembers = jest.fn(async () =>
-      membersOf({
-        'rule-A': [
-          { ...membership('confirms'), esqlQuery: undefined },
-          membership('confirms', 'FROM $.second'),
-        ],
-      })
-    );
-
-    const output = await classifyBatch(
-      batchParams({ rows: [detectionRow('rule-A')], probe, findLiveMembers })
-    );
-
-    expect(probe).not.toHaveBeenCalled();
-    expect(decided(output)['rule-A']).toMatchObject({
-      decision: 'needs_agent',
-      reason: 'probe_unavailable',
-    });
-  });
-
-  it('sends the detection to the agent when the probe fails, and reports the status', async () => {
-    const probe = jest.fn(async () => probeResult('timeout', false));
-    const findLiveMembers = jest.fn(async () => membersOf({ 'rule-A': [membership('confirms')] }));
-
-    const output = await classifyBatch(
-      batchParams({ rows: [detectionRow('rule-A')], probe, findLiveMembers })
-    );
-
-    expect(decided(output)['rule-A']).toMatchObject({
-      decision: 'needs_agent',
-      reason: 'probe_unavailable',
-      probe_status: 'timeout',
-    });
-    expect(output.probe_status_counts).toEqual({ timeout: 1 });
-  });
-
-  it('never runs more probes at once than the concurrency cap', async () => {
-    let inFlight = 0;
-    let maxInFlight = 0;
-    const probe = jest.fn(async () => {
-      inFlight += 1;
-      maxInFlight = Math.max(maxInFlight, inFlight);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      inFlight -= 1;
-      return probeResult('ok', true);
-    });
-    const ruleIds = ['A', 'B', 'C', 'D', 'E', 'F'].map((id) => `rule-${id}`);
-    const findLiveMembers = jest.fn(async () =>
-      membersOf(Object.fromEntries(ruleIds.map((id) => [id, [membership('confirms')]])))
-    );
-
-    await classifyBatch(
-      batchParams({
-        rows: ruleIds.map((id) => detectionRow(id)),
-        probe,
-        findLiveMembers,
-        probeConcurrency: 2,
-      })
-    );
-
-    expect(probe).toHaveBeenCalledTimes(6);
-    expect(maxInFlight).toBe(2);
-  });
-
-  it('classifies at most MAX_CLASSIFIED_ROWS rows and keeps the rest for the agent', async () => {
-    const ruleIds = Array.from({ length: MAX_CLASSIFIED_ROWS + 1 }, (_, i) => `rule-${i}`);
-    const rows = ruleIds.map((id) => detectionRow(id));
-    const probe = jest.fn(async () => probeResult('ok', true));
-    const findLiveMembers = jest.fn(async (requested: string[]) =>
-      membersOf(Object.fromEntries(requested.map((id) => [id, [membership('confirms')]])))
-    );
-
-    const output = await classifyBatch(batchParams({ rows, probe, findLiveMembers }));
-
-    expect(findLiveMembers.mock.calls[0][0]).toHaveLength(MAX_CLASSIFIED_ROWS);
-    expect(probe).toHaveBeenCalledTimes(MAX_CLASSIFIED_ROWS);
-    expect(decided(output)[`rule-${MAX_CLASSIFIED_ROWS}`]).toMatchObject({
-      decision: 'needs_agent',
-      reason: 'over_cap',
-    });
-    expect(output.batch.map(({ rule_uuid: id }) => id)).toEqual([`rule-${MAX_CLASSIFIED_ROWS}`]);
-  });
-
-  describe('the flaky_probe flag', () => {
-    const flakyRow = [...detectionRow('rule-A').slice(0, 4), true];
-    it('sends a flaky probe to the agent instead of skipping it', async () => {
-      const output = await classifyBatch(
-        batchParams({
-          rows: [flakyRow],
-          findLiveMembers: async () => membersOf({ 'rule-A': [membership('confirms')] }),
-        })
-      );
-      expect(output.batch[0]).toMatchObject({
-        flaky_probe: true,
-        classifier: { reason: 'flaky_probe' },
-      });
-      expect(output.skipped_count).toBe(0);
-    });
-  });
-
-  describe('skipped_detection_ids, what a skipped rule is stamped up to', () => {
-    const skippable = () => jest.fn(async () => membersOf({ 'rule-A': [membership('confirms')] }));
-
-    it('lists the detections it skipped, so a newer one it never saw is not stamped', async () => {
-      const output = await classifyBatch(
-        batchParams({
-          rows: [detectionRow('rule-A'), detectionRow('rule-B')],
-          findLiveMembers: skippable(),
-        })
-      );
-
-      expect(output.skipped_detection_ids).toEqual(['rule-A-detection']);
-    });
-
-    it('records on each skip what it saw, in a shape the marker route accepts', async () => {
-      const output = await classifyBatch(
-        batchParams({ rows: [detectionRow('rule-A')], findLiveMembers: skippable() })
-      );
-
-      expect(output.skips).toEqual([
-        {
-          rule_uuid: 'rule-A',
-          skip: {
-            reason: 'still_breaching',
-            probe_status: 'ok',
-            probe_has_rows: true,
-            probe_window_minutes: 20,
-            event_id: 'event-1',
-            event_title: 'Checkout — request failures',
-            stored_verdict: 'confirms',
-          },
-        },
-      ]);
-      const route = detectionSkipSchema.omit({ checked_at: true }).strict();
-      expect(route.safeParse(output.skips[0].skip).success).toBe(true);
-    });
-  });
-
-  describe('the age of the verdict a skip rests on', () => {
-    const aged = (overrides: Partial<LiveRuleMembership>) =>
-      membersOf({ 'rule-A': [{ ...membership('confirms'), ...overrides }] });
-    const decide = async (memberships: Map<string, LiveRuleMembership[]>) =>
-      decided(
-        await classifyBatch(
-          batchParams({ rows: [detectionRow('rule-A')], findLiveMembers: async () => memberships })
-        )
-      )['rule-A'];
-
-    it('keeps the skip when a fresh verdict sits on an old series', async () => {
-      const decision = await decide(
-        aged({
-          createdAt: new Date(NOW - 72 * HOUR_MS).toISOString(),
-          verifiedAt: new Date(NOW - HOUR_MS).toISOString(),
-        })
-      );
-
-      expect(decision).toMatchObject({ decision: 'skip', reason: 'still_breaching' });
-    });
-
-    it('sends it to the agent when an old verdict sits on a new series', async () => {
-      const decision = await decide(
-        aged({
-          createdAt: new Date(NOW - HOUR_MS).toISOString(),
-          verifiedAt: new Date(NOW - 48 * HOUR_MS).toISOString(),
-        })
-      );
-
-      expect(decision).toMatchObject({ decision: 'needs_agent', reason: 'series_too_old' });
-    });
-
-    it.each([
-      ['in the future', () => new Date(NOW + 48 * HOUR_MS).toISOString()],
-      ['unreadable', () => 'not a date'],
-    ])('does not trust a verdict time that is %s: the series age decides', async (_name, time) => {
-      const decision = await decide(
-        aged({ createdAt: new Date(NOW - 48 * HOUR_MS).toISOString(), verifiedAt: time() })
-      );
-
-      expect(decision).toMatchObject({ decision: 'needs_agent', reason: 'series_too_old' });
-    });
-  });
-
-  it('keeps a row it cannot read, without a decision', async () => {
-    const unreadable = [null, {}];
-    const rows = [unreadable, detectionRow('rule-A')];
-
-    const output = await classifyBatch(batchParams({ rows }));
-
-    expect(output.batch).toHaveLength(2);
-    expect(Object.keys(decided(output))).toEqual(['rule-A']);
-  });
-});
+  COLUMNS,
+  STORED_QUERY,
+  NOW,
+  HOUR_MS,
+  detectionRow,
+  heldRow,
+  decided,
+  agentBatchOf,
+} from './classify_test_helpers';
 
 describe('classifyDetectionsStepDefinition', () => {
   const settings = {
     columns: COLUMNS,
     space_id: 'default',
-    probe_window_minutes: 60,
-    probe_timeout_ms: 8_000,
-    probe_concurrency: 5,
-    budget_ms: 20_000,
     max_skip_age_hours: 24,
+    review_fresh_minutes: 240,
+    live_lookback_days: 90,
   };
 
   const createDefinition = () => {
@@ -547,6 +37,7 @@ describe('classifyDetectionsStepDefinition', () => {
     columns: [
       { name: '_source', type: 'object' },
       { name: 'data_json', type: 'keyword' },
+      { name: 'created_at', type: 'date' },
     ],
     values: [
       [
@@ -568,100 +59,313 @@ describe('classifyDetectionsStepDefinition', () => {
             },
           ],
         }),
+        // The live series opened just now, so it is not too old whatever the clock of the run.
+        new Date().toISOString(),
       ],
     ],
   };
 
-  const context = (input: unknown, esClient: unknown) =>
-    ({
-      input,
-      rawInput: input,
-      contextManager: { getScopedEsClient: jest.fn(() => esClient) },
-      abortSignal: new AbortController().signal,
-    } as never);
+  const breachesResponse = (ruleUuids: string[]) => ({
+    columns: [
+      { name: 'latest', type: 'date' },
+      { name: 'rule.id', type: 'keyword' },
+    ],
+    values: ruleUuids.map((ruleUuid) => [new Date(Date.now() - 60_000).toISOString(), ruleUuid]),
+  });
+
+  /**
+   * An ES client that answers the live-series lookup and the read of the rules' breaches, and fails
+   * on any other query: the rule's own record is the only state the gate reads.
+   */
+  const esClientWith = (breaches: () => unknown = () => breachesResponse([])) => {
+    const query = jest.fn(
+      async (request: { query: string; params?: Array<Record<string, string>> }) => {
+        if (request.query.includes('BY `rule.id`')) return breaches();
+        if (request.query.includes('.rule-events')) return membersResponse;
+        throw new Error(`unexpected query: ${request.query}`);
+      }
+    );
+    return { query, esClient: { esql: { query } } };
+  };
 
   const runHandler = async (
     definition: ReturnType<typeof createDefinition>['definition'],
     input: unknown,
-    esClient: unknown
+    esClient: unknown,
+    spaceId = 'default'
   ) => {
-    const { output } = await definition.handler(context(input, esClient));
+    const { output } = await definition.handler({
+      input,
+      rawInput: input,
+      contextManager: {
+        getScopedEsClient: jest.fn(() => esClient),
+        getContext: jest.fn(() => ({ workflow: { spaceId } })),
+      },
+      abortSignal: new AbortController().signal,
+    } as never);
     if (!output) throw new Error('The step returned no output');
     return output;
   };
 
-  it.each([
-    ['probe_concurrency below 1', { probe_concurrency: 0 }],
-    ['probe_concurrency above 10', { probe_concurrency: 11 }],
-    ['probe_window_minutes below 15', { probe_window_minutes: 14 }],
-    ['probe_window_minutes above 360', { probe_window_minutes: 361 }],
-    ['probe_timeout_ms below 1000', { probe_timeout_ms: 999 }],
-    ['probe_timeout_ms above 30000', { probe_timeout_ms: 30_001 }],
-    ['budget_ms below 2000', { budget_ms: 1_999 }],
-    ['budget_ms above 60000', { budget_ms: 60_001 }],
-    ['max_skip_age_hours below 1', { max_skip_age_hours: 0 }],
-    ['max_skip_age_hours above 720', { max_skip_age_hours: 721 }],
-  ])('rejects %s', (_name, override) => {
+  it('bounds every input, and defaults the review and lookback inputs for an older workflow', () => {
     const { definition } = createDefinition();
+    const parse = (override: object) =>
+      definition.inputSchema.safeParse({ ...settings, rows: [], ...override }).success;
+    const bounds = {
+      max_skip_age_hours: [1, 720],
+      live_lookback_days: [1, 90],
+      review_fresh_minutes: [15, 1_440],
+    };
 
-    expect(definition.inputSchema.safeParse({ ...settings, rows: [], ...override }).success).toBe(
-      false
-    );
-    expect(definition.inputSchema.safeParse({ ...settings, rows: [] }).success).toBe(true);
-  });
-
-  it('classifies through the scoped ES client, probes the stored query and logs once', async () => {
-    const { definition, logger } = createDefinition();
-    const query = jest.fn(async (request: { query: string }) =>
-      request.query.includes('.rule-events')
-        ? membersResponse
-        : { columns: [{ name: 'x', type: 'keyword' }], values: [['row']] }
-    );
-    const input = { ...settings, rows: [detectionRow('rule-A')] };
-
-    const output = await runHandler(definition, input, { esql: { query } });
-
-    expect(definition.outputSchema.safeParse(output).success).toBe(true);
-    expect(decided(output)).toMatchObject({
-      'rule-A': { decision: 'skip', reason: 'still_breaching', probe_status: 'ok' },
+    for (const [field, [min, max]] of Object.entries(bounds)) {
+      expect([field, parse({ [field]: min - 1 }), parse({ [field]: max + 1 })]).toEqual([
+        field,
+        false,
+        false,
+      ]);
+      expect([field, parse({ [field]: min }), parse({ [field]: max })]).toEqual([
+        field,
+        true,
+        true,
+      ]);
+    }
+    const { review_fresh_minutes: _fresh, live_lookback_days: _lookback, ...older } = settings;
+    expect(definition.inputSchema.parse({ ...older, rows: [] })).toMatchObject({
+      review_fresh_minutes: 240,
+      live_lookback_days: 90,
     });
-    expect(output.batch).toEqual([]);
-    expect(output.skipped_rule_uuids).toEqual(['rule-A']);
-    const probeRequest = query.mock.calls
-      .map(([request]) => request as { query: string; params?: unknown })
-      .find((request) => request.query.includes('LIMIT 1'));
-    expect(probeRequest?.query).toBe(`${STORED_QUERY}\n| LIMIT 1`);
-    expect(logger.info).toHaveBeenCalledTimes(1);
-    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('classifyDetections'));
   });
 
-  it('runs the bucketed baseline query once', async () => {
+  it('has no probe settings: a workflow that still passes them is read all the same', () => {
     const { definition } = createDefinition();
-    const query = jest.fn(async (request: { query: string }) =>
-      request.query.includes('.rule-events')
-        ? membersResponse
-        : { columns: [{ name: 'x', type: 'keyword' }], values: [] }
+
+    expect(
+      definition.inputSchema.safeParse({
+        ...settings,
+        rows: [],
+        probe_window_minutes: 20,
+        probe_timeout_ms: 8_000,
+        probe_concurrency: 5,
+        budget_ms: 20_000,
+      }).success
+    ).toBe(true);
+  });
+
+  it('reads the live series and the breaches in the execution space, not the input one', async () => {
+    const { definition } = createDefinition();
+    const { query, esClient } = esClientWith();
+
+    await runHandler(
+      definition,
+      { ...settings, space_id: 'input-space', rows: [detectionRow('rule-A')] },
+      esClient,
+      'execution-space'
     );
+
+    const queries = query.mock.calls.map(([request]) => request.query);
+    expect(queries).toHaveLength(2);
+    for (const text of queries) {
+      expect(text).toContain('space_id == "execution-space"');
+      expect(text).not.toContain('input-space');
+    }
+  });
+
+  it('classifies through the scoped ES client, reads the rule breach and logs once', async () => {
+    const { definition, logger } = createDefinition();
+    const { query, esClient } = esClientWith(() => breachesResponse(['rule-A']));
 
     const output = await runHandler(
       definition,
       { ...settings, rows: [detectionRow('rule-A')] },
-      { esql: { query } }
+      esClient
     );
 
-    const bucketed = query.mock.calls.filter(([request]) => request.query.includes('BUCKET'));
-    expect(bucketed).toHaveLength(1);
-    expect(decided(output)['rule-A'].baseline).toMatchObject({ samples: 60 });
+    expect(definition.outputSchema.safeParse(output).success).toBe(true);
+    expect(decided(output)).toMatchObject({
+      'rule-A': {
+        decision: 'skip',
+        reason: 'still_breaching',
+        breach_window_minutes: BREACH_WINDOW_MINUTES,
+      },
+    });
+    expect(output).toMatchObject({ batch: [], skipped_rule_uuids: ['rule-A'], failed: false });
+    // The live series and the breaches, and no other query.
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('classifyDetections'));
   });
 
-  it('treats a missing rows input as an empty batch', async () => {
+  it('counts the confirming rules it sends as changed only because no breach was recorded', async () => {
+    const { definition, logger } = createDefinition();
+    const { esClient } = esClientWith();
+
+    const output = await runHandler(
+      definition,
+      { ...settings, rows: [detectionRow('rule-A')] },
+      esClient
+    );
+
+    expect(decided(output)).toMatchObject({
+      'rule-A': { decision: 'needs_agent', reason: 'state_changed', rule_breached: false },
+    });
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining('"no_breach_state_changed":1')
+    );
+  });
+
+  it('reads live memberships from a lookback, not from the last write of the event', async () => {
     const { definition } = createDefinition();
-    const query = jest.fn();
+    const { query, esClient } = esClientWith();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(NOW);
 
-    expect(definition.inputSchema.safeParse(settings).success).toBe(true);
-    const output = await runHandler(definition, settings, { esql: { query } });
+    try {
+      await runHandler(
+        definition,
+        { ...settings, live_lookback_days: 30, rows: [detectionRow('rule-A')] },
+        esClient
+      );
+    } finally {
+      clock.mockRestore();
+    }
 
-    expect(query).not.toHaveBeenCalled();
-    expect(output).toMatchObject({ batch: [], row_count: 0 });
+    const [{ query: members, params }] = query.mock.calls
+      .map(([request]) => request)
+      .filter((request) => request.query.includes('INLINE STATS created_at'));
+    const lookback = '@timestamp >= TO_DATETIME(?lookbackIso)';
+    expect(members.indexOf(lookback)).toBeGreaterThan(-1);
+    expect(members.indexOf('INLINE STATS created_at')).toBeLessThan(members.indexOf(lookback));
+    expect(members).not.toContain('?fromIso');
+    expect(params).toContainEqual({ lookbackIso: new Date(NOW - 30 * 24 * HOUR_MS).toISOString() });
+  });
+
+  describe('when it cannot judge', () => {
+    it('fails open on an error while classifying: the rows the agent may read go on unjudged', async () => {
+      const { definition, logger } = createDefinition();
+      const esClient = {
+        esql: {
+          query: jest.fn(async () => {
+            throw new Error('the cluster is down');
+          }),
+        },
+      };
+
+      const output = await runHandler(
+        definition,
+        { ...settings, rows: [detectionRow('rule-A'), heldRow('rule-B'), detectionRow('rule-C')] },
+        esClient
+      );
+
+      expect(definition.outputSchema.safeParse(output).success).toBe(true);
+      expect(output).toMatchObject({
+        failed: true,
+        row_count: 2,
+        held_back_count: 1,
+        held_reason_counts: { flaky_rule: 1 },
+        needs_agent_count: 2,
+        skips: [],
+        skipped_detection_ids: [],
+      });
+      expect(agentBatchOf(output)).toEqual(['rule-A', 'rule-C']);
+      expect(output.batch.every((entry) => entry.classifier === undefined)).toBe(true);
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('the cluster is down'));
+    });
+
+    it('fails open up to the batch limit, and leaves the rest pending', async () => {
+      const { definition } = createDefinition();
+      const esClient = {
+        esql: {
+          query: jest.fn(async () => {
+            throw new Error('the cluster is down');
+          }),
+        },
+      };
+
+      const output = await runHandler(
+        definition,
+        {
+          ...settings,
+          batch_max: 2,
+          rows: [detectionRow('rule-A'), detectionRow('rule-B'), detectionRow('rule-C')],
+        },
+        esClient
+      );
+
+      expect(output).toMatchObject({
+        failed: true,
+        row_count: 2,
+        held_back_count: 1,
+        held_reason_counts: { batch_cap: 1 },
+      });
+      expect(agentBatchOf(output)).toEqual(['rule-A', 'rule-B']);
+    });
+
+    it('tells the rows the flaky gate held from the rows the batch limit deferred', async () => {
+      const { definition } = createDefinition();
+      const esClient = {
+        esql: {
+          query: jest.fn(async () => {
+            throw new Error('the cluster is down');
+          }),
+        },
+      };
+
+      const output = await runHandler(
+        definition,
+        {
+          ...settings,
+          batch_max: 1,
+          rows: [
+            heldRow('rule-A'),
+            detectionRow('rule-B'),
+            detectionRow('rule-C'),
+            detectionRow('rule-D'),
+          ],
+        },
+        esClient
+      );
+
+      expect(definition.outputSchema.safeParse(output).success).toBe(true);
+      expect(output).toMatchObject({
+        failed: true,
+        row_count: 1,
+        held_back_count: 3,
+        held_reason_counts: { flaky_rule: 1, batch_cap: 2 },
+      });
+      expect(agentBatchOf(output)).toEqual(['rule-B']);
+    });
+
+    it('fails open when the rules breaches cannot be read, rather than reading every rule as quiet', async () => {
+      const { definition, logger } = createDefinition();
+      const { esClient } = esClientWith(() => {
+        throw new Error('search_phase_execution_exception');
+      });
+
+      const output = await runHandler(
+        definition,
+        { ...settings, rows: [detectionRow('rule-A')] },
+        esClient
+      );
+
+      expect(output).toMatchObject({ failed: true, row_count: 1, skipped_count: 0 });
+      expect(output.batch[0].classifier).toBeUndefined();
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('search_phase_execution_exception')
+      );
+    });
+
+    it('treats missing rows and columns as an empty batch', async () => {
+      const { definition } = createDefinition();
+      const { query, esClient } = esClientWith();
+      const { columns: _columns, ...withoutColumns } = settings;
+
+      for (const input of [settings, withoutColumns]) {
+        expect(definition.inputSchema.safeParse(input).success).toBe(true);
+        expect(await runHandler(definition, input, esClient)).toMatchObject({
+          batch: [],
+          row_count: 0,
+        });
+      }
+      expect(query).not.toHaveBeenCalled();
+    });
   });
 });

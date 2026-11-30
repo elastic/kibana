@@ -1,5 +1,5 @@
 {
-  "sha1": "342cfa6a66c95e2611221a0276f3bbb20ae679eb",
+  "sha1": "9b542ea5f07426574359fb0b8e3e91473acfd20a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1118,8 +1118,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/node_details_semconv_pods.spec.ts",
-        "line": 102,
+        "line": 103,
         "column": 48
+      }
+    },
+    {
+      "id": "b1630f3ffad49cd-4fb85a9734ca9e5",
+      "title": "API /api/metrics/node_details (semconv pods) sums network traffic across interfaces for an OpenTelemetry pod",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/node_details_semconv_pods.spec.ts",
+        "line": 149,
+        "column": 16
       }
     },
     {
@@ -1134,8 +1150,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/node_details_semconv_pods.spec.ts",
-        "line": 146,
-        "column": 79
+        "line": 177,
+        "column": 24
       }
     },
     {
@@ -1150,8 +1166,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/node_details_semconv_pods.spec.ts",
-        "line": 157,
-        "column": 7
+        "line": 189,
+        "column": 82
       }
     },
     {
@@ -1166,8 +1182,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/node_details_semconv_pods.spec.ts",
-        "line": 169,
-        "column": 7
+        "line": 201,
+        "column": 80
       }
     },
     {
@@ -1646,7 +1662,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 111,
+        "line": 112,
         "column": 16
       }
     },
@@ -1662,8 +1678,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 140,
-        "column": 27
+        "line": 142,
+        "column": 31
       }
     },
     {
@@ -1678,7 +1694,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 154,
+        "line": 156,
         "column": 26
       }
     },
@@ -1694,7 +1710,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 159,
+        "line": 161,
         "column": 75
       }
     },
@@ -1710,7 +1726,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 179,
+        "line": 182,
         "column": 14
       }
     },
@@ -1726,7 +1742,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 194,
+        "line": 197,
         "column": 5
       }
     },
@@ -1742,7 +1758,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 205,
+        "line": 208,
         "column": 16
       }
     }

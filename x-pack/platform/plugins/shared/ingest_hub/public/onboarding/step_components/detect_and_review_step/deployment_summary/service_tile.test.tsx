@@ -22,7 +22,6 @@ const ENTRY = {
   name: 'AWS Config',
   packageName: 'aws',
   dataStreams: ['config'],
-  category: 'security_identity_compliance',
   signalTypes: ['logs'],
   deploymentMethods: [{ method: 'managed_integration', preferred: true }],
   defaultEnabled: true,
@@ -45,7 +44,7 @@ function renderTile(status: ServiceChipState, agentInfo?: ServiceAgentInfo) {
 }
 
 const AGENT_INFO = (health: ServiceAgentInfo['health'], issue?: ServiceAgentInfo['issue']) =>
-  ({ health, agentIds: [], liveAgentIds: [], policyId: 'p1', issue } as ServiceAgentInfo);
+  ({ health, agentIds: [], liveAgentIds: [], policyId: 'p1', issue }) as ServiceAgentInfo;
 
 describe('ServiceTile', () => {
   it('renders the service name', () => {
