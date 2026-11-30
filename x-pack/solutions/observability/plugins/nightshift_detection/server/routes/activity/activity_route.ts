@@ -52,7 +52,7 @@ export class ActivityRoute extends BaseEngineRoute {
     access: 'internal' as const,
     summary: "Read the detection engine's activity log in this space",
     description:
-      'Returns what the runs of the space decided, newest first, filtered by run, event, strategy or time, a page at a time. Pass the returned search_after back for the next page.',
+      "Returns what the runs of the space decided, newest first, filtered by run, event, strategy or time, a page at a time. Pass the returned search_after back, with the same filters, for the next page. The time filter is on when an entry was recorded, but a run's entries become searchable only once the run ends, so a later read can return entries older than ones already read: from is not a bookmark for polling.",
   };
   static validate = { request: { query: activityQuerySchema } };
 

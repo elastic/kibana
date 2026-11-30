@@ -13,6 +13,13 @@ import { getErrorMessage } from '../errors/get_error_message';
 import { ACTIVITY_DATA_STREAM, type ActivityMappings } from './activity_data_stream';
 
 /**
+ * How long a flush waits for the write. Until Core's first `initializeClient` succeeds, every flush
+ * runs Core's setup, which retries a busy cluster without end; a reconciliation flushes inside its
+ * space lock, so an unbounded wait would hold the space.
+ */
+const FLUSH_TIMEOUT_MS = 10_000;
+
+/**
  * Records what one run decided, for people reading it later. Bound per account scope with the
  * scope's run id: a step injects it, records its decisions, and the run flushes once at its end.
  */
@@ -20,9 +27,9 @@ export interface ActivityLog {
   /** Buffers an entry, stamped with the time, the space, the run and its order in the run. */
   record(entry: ActivityRecord): void;
   /**
-   * Writes the buffered entries and empties the buffer. Never throws: the log is best effort, so a
-   * failed write is logged and the entries are dropped, and the run, its signals and its generator
-   * state are not affected.
+   * Writes the buffered entries and empties the buffer. Never throws and never waits longer than
+   * `FLUSH_TIMEOUT_MS`: the log is best effort, so a failed or slow write is logged and the entries
+   * are dropped, and the run, its signals and its generator state are not affected.
    */
   flush(): Promise<void>;
 }
@@ -59,11 +66,32 @@ export class DataStreamActivityLog implements ActivityLog {
   }
 
   public async flush(): Promise<void> {
-    const { spaceId, runId, dataStreams, logger } = this.params;
+    const { spaceId, runId, logger } = this.params;
     const documents = this.buffered.splice(0);
     if (documents.length === 0) {
       return;
     }
+
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<'timed_out'>((resolve) => {
+      timer = setTimeout(() => resolve('timed_out'), FLUSH_TIMEOUT_MS);
+    });
+    try {
+      // Core's setup takes no abort signal, so a write that loses the race still runs to its end.
+      const outcome = await Promise.race([this.write(documents), timeout]);
+      if (outcome === 'timed_out') {
+        logger.warn(
+          `Gave up storing the ${documents.length} activity entries of run [${runId}] in space [${spaceId}] after ${FLUSH_TIMEOUT_MS}ms`
+        );
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Writes the entries; never rejects, so a write abandoned by `flush` fails quietly. */
+  private async write(documents: ActivityEntry[]): Promise<'settled'> {
+    const { spaceId, runId, dataStreams, logger } = this.params;
 
     try {
       const client = await dataStreams.initializeClient<ActivityMappings, ActivityEntry>(
@@ -84,5 +112,7 @@ export class DataStreamActivityLog implements ActivityLog {
         } activity entries of run [${runId}] in space [${spaceId}]: ${getErrorMessage(error)}`
       );
     }
+
+    return 'settled';
   }
 }

@@ -67,14 +67,18 @@ reconciliation has a run id of its own, returned by `_reconcile`. Entries carry 
 order within the run.
 
 A step that wants entries injects `ActivityLog` from the run's scope and calls `record`;
-`AccountScope.run` flushes it once the work ends, however it ends, after a tick's run lock is
-released. Writing is best effort: a failed flush is logged and the
-entries are dropped, and the run, its signals and its generator state are not affected. Tests pass
+`AccountScope.run` flushes it once the work ends, however it ends: after a tick's run lock is
+released, but inside a reconciliation's space lock. Writing is best effort: a flush that fails, or
+takes longer than 10 seconds, is logged and the entries are dropped, and the run, its signals and its
+generator state are not affected. Tests pass
 `InMemoryActivityLog` and assert on what it holds.
 
 `GET /internal/nightshift/detection/activity` (`read_nightshift`) reads the current space's entries,
 newest first, filtered by `run_id`, `event_id`, `strategy`, `from` and `to` (epoch milliseconds), up to
-`size` (100 by default, 500 at most) per page; pass the returned `search_after` back for the next page.
+`size` (100 by default, 500 at most) per page; pass the returned `search_after` back, with the same
+filters, for the next page. `from` and `to` filter on when an entry was recorded, but a run's entries
+become searchable only once the run ends and flushes, so a later read can return entries older than
+ones already read: `from` is not a bookmark for polling.
 
 The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
 fields are mapped already.
@@ -87,7 +91,7 @@ refused: its status (`ok`, `partial`, `failed`, `aborted`, `busy`), how long it 
 strategy the window, the signals stored and breached, the skipped minutes, notes and error. A `busy`
 tick writes one too, so a minute another run held reads differently from a minute nothing ran. The
 counts later phases produce (outcomes, events, judge calls, tokens, cost) are mapped and stay empty
-until those phases fill them. Writing is best effort, like the activity log.
+until those phases fill them. Writing is best effort and gives up after 10 seconds, like the activity log.
 
 `GET /internal/nightshift/detection/health` (`read_nightshift`) computes the space's health from the
 last hour of summaries, the strategies' generator states and the space's service account

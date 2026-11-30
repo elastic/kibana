@@ -389,9 +389,21 @@ export class AlertingRuleReconciler {
         );
         changed += affectedCount;
         const failedIds = new Set(failed.map(({ id }) => id));
+        // Tolerated, but this run did not delete it; after a task manager drift it did.
+        const goneIds = new Set(
+          errors
+            .filter(({ error }) => error.code === ALERTING_ERROR_CODES.RULE_NOT_FOUND)
+            .map(({ id }) => id)
+        );
         batch
           .filter((id) => !failedIds.has(id))
-          .forEach((ruleId) => this.recordRule({ ruleId, change: CHANGE_BY_OPERATION[operation] }));
+          .forEach((ruleId) =>
+            this.recordRule(
+              goneIds.has(ruleId)
+                ? { ruleId, change: 'skipped', detail: 'it was already gone' }
+                : { ruleId, change: CHANGE_BY_OPERATION[operation] }
+            )
+          );
         result.failures.push(
           ...failed.map(({ id, error }) => ({ rule_id: id, operation, message: error.message }))
         );
@@ -488,7 +500,17 @@ export class AlertingRuleReconciler {
             detail: enabled ? undefined : 'turned off',
           })
         );
-      // A rule another run created in between is what this one wanted.
+      // A rule another run created in between is what this one wanted: not a failure, but the log
+      // still says why this run left it alone.
+      errors
+        .filter(({ error }) => error.code === ALERTING_ERROR_CODES.RULE_ALREADY_EXISTS)
+        .forEach(({ index }) =>
+          this.recordRule({
+            ruleId: toCreate[index].id,
+            change: 'skipped',
+            detail: 'another run created it first',
+          })
+        );
       result.failures.push(
         ...errors
           .filter(({ error }) => error.code !== ALERTING_ERROR_CODES.RULE_ALREADY_EXISTS)

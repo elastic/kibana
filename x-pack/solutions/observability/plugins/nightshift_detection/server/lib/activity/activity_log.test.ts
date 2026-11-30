@@ -59,4 +59,21 @@ describe('DataStreamActivityLog', () => {
 
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('is unauthorized'));
   });
+
+  // Core retries its setup without end while the cluster is busy, and a reconciliation flushes
+  // inside its space lock.
+  it('gives up on a write that never settles, so the run ends anyway', async () => {
+    jest.useFakeTimers();
+    try {
+      const { log, logger } = createLog(jest.fn().mockReturnValue(new Promise(() => {})));
+
+      const flushed = log.flush();
+      await jest.advanceTimersByTimeAsync(10_000);
+
+      await expect(flushed).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Gave up storing'));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

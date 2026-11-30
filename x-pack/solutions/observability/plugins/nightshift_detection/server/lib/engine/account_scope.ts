@@ -72,8 +72,9 @@ export class AccountScope {
     try {
       return await fn(scope);
     } finally {
-      // Once per run, also when the work throws. After a tick's run lock is released, so a slow
-      // write never holds the space; it never throws, so a lost entry never fails the work.
+      // Once per run, also when the work throws. A tick flushes after its run lock is released, a
+      // reconciliation inside its lock, so the flush gives up on a slow write; it never throws, so a
+      // lost entry never fails the work.
       await scope.get(ActivityLog).flush();
       // A failing cleanup must not replace the work's result, or its own error, with another one.
       try {
