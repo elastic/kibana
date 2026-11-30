@@ -377,13 +377,16 @@ export const PostgresqlConnector: ConnectorSpec = {
           entry.columns.push({ name: column, dataType, isNullable, isPrimaryKey });
           tables.set(table, entry);
         }
-        if (result.rowCount === 0) {
-          throw new Error(
-            `Schema ${schema} was not found or has no readable tables. Use listTables to see available schemas.`
-          );
-        }
+        // The last table may have been cut mid-way, so it is left out.
         const schemaTables = Array.from(tables.values());
         if (result.truncated) schemaTables.pop();
+        if (schemaTables.length === 0) {
+          throw new Error(
+            result.truncated
+              ? `The first table in schema ${schema} is too large to return here. Use listTables to find its name, then describeTable.`
+              : `Schema ${schema} was not found or has no readable tables. Use listTables to see available schemas.`
+          );
+        }
         return { schema, tables: schemaTables, truncated: result.truncated };
       },
     },

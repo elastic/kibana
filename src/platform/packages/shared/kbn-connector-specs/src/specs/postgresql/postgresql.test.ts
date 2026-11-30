@@ -810,6 +810,24 @@ describe('PostgresqlConnector', () => {
       // The last table may have been cut mid-way, so it is left out.
       expect(result.tables).toHaveLength(1999);
     });
+
+    it('points to describeTable when the first table alone exceeds the response budget', async () => {
+      const columns = Array.from({ length: 50 }, (_, i) => ({
+        table: 'wide',
+        type: 'TABLE',
+        column: `c${i}`,
+        dataType: 'integer',
+        isNullable: false,
+        isPrimaryKey: false,
+      }));
+      const { pool } = makePool([{ rows: columns }]);
+      // Room for only a few columns, so the cap cuts inside the first table.
+      setResponseLimit(pool, 500);
+
+      await expect(
+        PostgresqlConnector.actions.getSchema.handler(makeContext(pool), { schema: 'big' })
+      ).rejects.toThrow('first table in schema big is too large to return here. Use listTables');
+    });
   });
 
   describe('searchRows action', () => {
