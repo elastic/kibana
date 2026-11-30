@@ -11,13 +11,14 @@ import type { CoreWebVital } from '../../../common/core_web_vitals';
 import type { VitalRatings, WebVitals } from '../../../common/types/applications';
 import type { ApplicationOverviewKpisResponse } from '../../../common/types/overview';
 import { isNegligibleChange, type ChangeUnit } from '../../../common/negligible_change';
-import type {
-  CoreWebVitalsAssessment,
-  MeasureUnit,
-  ScorecardMeasure,
-  ScorecardPeriod,
-  ScorecardReport,
-  ScorecardVerdict,
+import {
+  ASSESSED_CORE_WEB_VITALS,
+  type CoreWebVitalsAssessment,
+  type MeasureUnit,
+  type ScorecardMeasure,
+  type ScorecardPeriod,
+  type ScorecardReport,
+  type ScorecardVerdict,
 } from '../../../common/types/scorecard';
 
 /** Which direction of change is an improvement; traffic is neither. */
@@ -136,9 +137,6 @@ const VITAL_LABELS: Record<CoreWebVital, string> = {
 
 const VITAL_ORDER: readonly CoreWebVital[] = ['lcp', 'inp', 'cls', 'fcp', 'ttfb'];
 
-/** The vitals Google's assessment rates, in its order; INP only counts with samples. */
-const ASSESSED_VITALS: readonly CoreWebVital[] = ['lcp', 'inp', 'cls'];
-
 /**
  * Google's Core Web Vitals assessment, as PageSpeed Insights makes it: passed when the 75th
  * percentiles of LCP, CLS and INP are all good, or of LCP and CLS without INP samples; not
@@ -148,7 +146,7 @@ export const assessCoreWebVitals = (webVitals: WebVitals): CoreWebVitalsAssessme
   if (vitalValue(webVitals, 'lcp') === null || vitalValue(webVitals, 'cls') === null) {
     return { status: 'notAssessed', failing: [] };
   }
-  const failing = ASSESSED_VITALS.filter((vital) => {
+  const failing = ASSESSED_CORE_WEB_VITALS.filter((vital) => {
     const value = vitalValue(webVitals, vital);
     return value !== null && getVitalRating(vital, value) !== 'good';
   });
