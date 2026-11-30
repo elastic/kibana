@@ -39,13 +39,13 @@ jest.mock('./routes/register_routes', () => ({
   registerRoutes: jest.fn(),
 }));
 
-const createContext = (logger = loggerMock.create()) =>
+const createContext = () =>
   ({
-    logger: { get: () => logger },
-  } as unknown as ConstructorParameters<typeof ProposalsPlugin>[0]);
+    logger: { get: () => loggerMock.create() },
+  }) as unknown as ConstructorParameters<typeof ProposalsPlugin>[0];
 
-const setupPlugin = (logger = loggerMock.create()) => {
-  const plugin = new ProposalsPlugin(createContext(logger));
+const setupPlugin = () => {
+  const plugin = new ProposalsPlugin(createContext());
   const coreSetup = coreMock.createSetup();
   const features = { registerKibanaFeature: jest.fn() };
   const workflowsExtensions = {
@@ -153,7 +153,7 @@ describe('ProposalsPlugin', () => {
       expect(agentBuilder.skills.register).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'proposal-management',
-          availability: expect.objectContaining({ cacheMode: 'none' }),
+          availability: expect.objectContaining({ cacheMode: 'space-user' }),
         })
       );
       const [[skill]] = agentBuilder.skills.register.mock.calls;
@@ -228,7 +228,9 @@ describe('ProposalsPlugin', () => {
 
     it('swallows a proposal cleanup failure so the conversation delete is unaffected', async () => {
       const logger = loggerMock.create();
-      const { plugin, agentBuilder } = setupPlugin(logger);
+      const createLogger = jest.spyOn(loggerMock, 'create').mockReturnValueOnce(logger);
+      const { plugin, agentBuilder } = setupPlugin();
+      createLogger.mockRestore();
       const { contract } = startPlugin(plugin);
       jest
         .spyOn(contract.getProposalsService(), 'deleteByConversation')
