@@ -161,6 +161,7 @@ export function createNavigationTree({
         children: [
           {
             children: [
+              { link: 'streams' },
               { link: 'management:index_management', breadcrumbStatus: 'hidden' },
               { link: 'management:data_federation', breadcrumbStatus: 'hidden' },
               { link: 'management:index_lifecycle_management', breadcrumbStatus: 'hidden' },

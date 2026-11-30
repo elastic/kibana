@@ -129,6 +129,16 @@ describe('Navigation Tree', () => {
     );
   });
 
+  it('includes Streams under Data management > Indices and data streams', () => {
+    const { body } = createNavigationTree(mockApplication);
+    const dataManagement = body.find((item: any) => item.title === 'Data management');
+    const indicesSection = dataManagement?.children?.find(
+      (item: any) => item.title === 'Indices and data streams'
+    );
+
+    expect(indicesSection?.children).toContainEqual(expect.objectContaining({ link: 'streams' }));
+  });
+
   it('shows AI section with GenAI settings and without the classic AI Assistant', () => {
     const { footer } = createNavigationTree(mockApplication);
 
