@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect } from 'react';
-import type { MutationKey, QueryClient, UseInfiniteQueryResult } from '@kbn/react-query';
+import type { MutationKey, QueryClient, QueryKey, UseInfiniteQueryResult } from '@kbn/react-query';
 import {
   focusManager,
   useInfiniteQuery,
@@ -204,6 +204,9 @@ const hasChangedState = (cached: ProposalWithMetadata, listed: ProposalWithMetad
  * Refreshes the cached details that differ from the list. A detail read at or after the start of
  * the list request can be newer than the list, so the list cannot correct it.
  *
+ * The list holds at most one page, and it is newest first. When it is cut off, an open card of an
+ * older proposal can be missing from it, so those cards are refreshed directly.
+ *
  * A replaced card means that the server attached a card for the replacement to the conversation.
  * The chat shows that card only after it refetches the conversation, and it does so on its own
  * only for a shared conversation. So the conversation is refetched too, after the details, which
@@ -217,6 +220,7 @@ const refreshChangedDetails = (
 ): void => {
   const cache = queryClient.getQueryCache();
   const changed = new Set<string>();
+  const cutOffKeys: QueryKey[] = [];
   let hasNewReplacement = false;
   for (const listed of list.proposals) {
     const query = cache.find<ProposalWithMetadata>(queryKeys.proposals.detail(listed.id), {
@@ -234,9 +238,32 @@ const refreshChangedDetails = (
         hasNewReplacement || (isReplacedProposal(listed) && !isReplacedProposal(cached));
     }
   }
+  if (list.total > list.proposals.length) {
+    const listedIds = new Set(list.proposals.map(({ id }) => id));
+    for (const [queryKey, cached] of queryClient.getQueriesData<ProposalWithMetadata>({
+      queryKey: queryKeys.proposals.details,
+    })) {
+      const query = cache.find(queryKey, { exact: true });
+      if (
+        query &&
+        cached &&
+        cached.conversationId === conversationId &&
+        isAwaitingDecision(cached) &&
+        !cached.decision &&
+        !listedIds.has(cached.id) &&
+        query.state.dataUpdatedAt < requestedAt
+      ) {
+        changed.add(query.queryHash);
+        cutOffKeys.push(queryKey);
+      }
+    }
+  }
   if (changed.size > 0) {
     void refreshDetails(queryClient, changed).then(() =>
-      hasNewReplacement
+      hasNewReplacement ||
+      cutOffKeys.some((queryKey) =>
+        isReplacedProposal(queryClient.getQueryData<ProposalWithMetadata>(queryKey))
+      )
         ? queryClient.invalidateQueries(
             { queryKey: queryKeys.proposals.agentBuilderConversation(conversationId), exact: true },
             { cancelRefetch: false }

@@ -1000,6 +1000,7 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     const listFailure: { error?: Error } = {};
     const listHold: { until?: Promise<void> } = {};
     const listLatency = { ms: 0 };
+    const listPage = { size: 0 };
     const events: string[] = [];
     http.get.mockImplementation(async (url: string) => {
       events.push(url === PROPOSALS_INTERNAL_URL ? 'list' : 'detail');
@@ -1017,7 +1018,9 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
           await new Promise<void>((resolve) => setTimeout(resolve, listLatency.ms));
         }
         await listHold.until;
-        return { proposals, total: proposals.length };
+        // A page holds the first rows only, like the API with its page size.
+        const page = listPage.size > 0 ? proposals.slice(0, listPage.size) : proposals;
+        return { proposals: page, total: proposals.length };
       }
       return server[url.split('/').pop() ?? ''];
     });
@@ -1032,6 +1035,7 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
       listFailure,
       listHold,
       listLatency,
+      listPage,
       events,
       fetchesOfList,
       fetchesOf,
@@ -1131,27 +1135,27 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     expect(detailLookups).toHaveLength(Object.keys(server).length);
   });
 
-  describe('the conversation of the chat, which the Agent Builder owns', () => {
-    const mountCardAndConversation = (server: Record<string, Record<string, unknown>>) => {
-      const setupResult = setup(server);
-      const { events, Wrapper } = setupResult;
-      const readConversation = jest.fn(async () => {
-        events.push('conversation');
-        return { id: 'c-1' };
-      });
-      const mounted = renderHook(
-        () => ({
-          card: useProposal('p-1'),
-          conversation: useQuery({
-            queryKey: queryKeys.proposals.agentBuilderConversation('c-1'),
-            queryFn: readConversation,
-          }),
+  const mountCardAndConversation = (server: Record<string, Record<string, unknown>>) => {
+    const setupResult = setup(server);
+    const { events, Wrapper } = setupResult;
+    const readConversation = jest.fn(async () => {
+      events.push('conversation');
+      return { id: 'c-1' };
+    });
+    const mounted = renderHook(
+      () => ({
+        card: useProposal('p-1'),
+        conversation: useQuery({
+          queryKey: queryKeys.proposals.agentBuilderConversation('c-1'),
+          queryFn: readConversation,
         }),
-        { wrapper: Wrapper }
-      );
-      return { ...setupResult, mounted, readConversation };
-    };
+      }),
+      { wrapper: Wrapper }
+    );
+    return { ...setupResult, mounted, readConversation };
+  };
 
+  describe('the conversation of the chat, which the Agent Builder owns', () => {
     it('is refetched, after the details, when a card is replaced', async () => {
       const server: Record<string, Record<string, unknown>> = {
         'p-1': { id: 'p-1', ...open },
@@ -1220,6 +1224,73 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     await advance(CONVERSATION_POLL_INTERVAL_MS + 1000);
 
     expect(fetchesOfList()).toHaveLength(1);
+  });
+
+  describe('when the list page cuts off older proposals', () => {
+    // The list is newest first, and the page holds 3 rows. Two newer closed proposals and one newer
+    // open proposal fill it, so the older open proposal `p-1` is not on the page.
+    const closed = {
+      conversationId: 'c-1',
+      revision: 1,
+      status: 'no_action',
+      decision: 'dismissed',
+    };
+    const cutOffServer = (): Record<string, Record<string, unknown>> => ({
+      'closed-1': { id: 'closed-1', ...closed },
+      'closed-2': { id: 'closed-2', ...closed },
+      'p-2': { id: 'p-2', ...open },
+      'p-1': { id: 'p-1', ...open },
+    });
+
+    it('refreshes an open card that is cut off, when it is decided elsewhere', async () => {
+      const server = cutOffServer();
+      const { listPage, fetchesOf, Wrapper } = setup(server);
+      listPage.size = 3;
+      const cutOff = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+      const onPage = renderHook(() => useProposal('p-2'), { wrapper: Wrapper });
+      await waitFor(() => expect(cutOff.result.current.data?.status).toBe('pending'));
+      await waitFor(() => expect(onPage.result.current.isSuccess).toBe(true));
+
+      server['p-1'] = { ...server['p-1'], ...decided };
+      await advance(CONVERSATION_POLL_INTERVAL_MS);
+
+      await waitFor(() => expect(cutOff.result.current.data?.status).toBe('no_action'));
+      // The open card that the page holds matches the list, so nothing refreshes it.
+      expect(fetchesOf('p-2')).toHaveLength(1);
+    });
+
+    it('refetches the chat conversation when a cut-off card is replaced', async () => {
+      const server = cutOffServer();
+      const { mounted, events, listPage, readConversation } = mountCardAndConversation(server);
+      listPage.size = 3;
+      await waitFor(() => expect(mounted.result.current.conversation.isSuccess).toBe(true));
+      await waitFor(() => expect(mounted.result.current.card.isSuccess).toBe(true));
+      events.length = 0;
+
+      server['p-1'] = { ...server['p-1'], status: 'superseded', supersededBy: 'p-3' };
+      await advance(CONVERSATION_POLL_INTERVAL_MS);
+
+      await waitFor(() => expect(readConversation).toHaveBeenCalledTimes(2));
+      expect(events.at(-1)).toBe('conversation');
+    });
+  });
+
+  it('does not refresh an open card that a list holding the whole conversation misses', async () => {
+    const server: Record<string, Record<string, unknown>> = {
+      'p-1': { id: 'p-1', ...open },
+      'p-9': { id: 'p-9', ...open },
+    };
+    const { fetchesOf, Wrapper } = setup(server);
+    const first = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    const other = renderHook(() => useProposal('p-9'), { wrapper: Wrapper });
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    await waitFor(() => expect(other.result.current.isSuccess).toBe(true));
+
+    // The list does not have p-9 any more, and it is not cut off.
+    delete server['p-9'];
+    await advance(CONVERSATION_POLL_INTERVAL_MS);
+
+    expect(fetchesOf('p-9')).toHaveLength(1);
   });
 
   it('stops polling the conversation when its only open card is decided', async () => {
