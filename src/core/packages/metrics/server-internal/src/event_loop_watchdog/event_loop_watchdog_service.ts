@@ -238,19 +238,22 @@ export class EventLoopWatchdogService {
     watchdog: EventLoopWatchdog
   ): Subscription {
     const flag = EVENT_LOOP_WATCHDOG_CONTEXT_SAMPLING_FEATURE_FLAG;
-    return featureFlags
-      .getBooleanValue$(flag, false)
-      .pipe(
-        // A failed flag counts as off.
-        catchError((error) => {
-          this.logFailure('error', `Sampling flag ${flag} failed, treating it as off`, error);
-          return of(false);
-        }),
-        distinctUntilChanged(),
-        // Sampling starts off, so there's nothing to apply until the flag is first on.
-        skipWhile((enabled) => !enabled)
-      )
-      .subscribe((enabled) => watchdog.setContextSampling(enabled));
+    return (
+      featureFlags
+        // DO NOT MERGE: on by default for the QA test build, where the flag isn't defined yet.
+        .getBooleanValue$(flag, true)
+        .pipe(
+          // A failed flag counts as off.
+          catchError((error) => {
+            this.logFailure('error', `Sampling flag ${flag} failed, treating it as off`, error);
+            return of(false);
+          }),
+          distinctUntilChanged(),
+          // Sampling starts off, so there's nothing to apply until the flag is first on.
+          skipWhile((enabled) => !enabled)
+        )
+        .subscribe((enabled) => watchdog.setContextSampling(enabled))
+    );
   }
 
   private logFailure(level: 'warn' | 'error', message: string, error: Error): void {

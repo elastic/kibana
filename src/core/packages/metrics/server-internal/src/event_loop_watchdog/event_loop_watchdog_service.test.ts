@@ -431,7 +431,8 @@ describe('EventLoopWatchdogService', () => {
     it('reads the flag with a false fallback', async () => {
       await start({ enabled: true });
       expect(EVENT_LOOP_WATCHDOG_CONTEXT_SAMPLING_FEATURE_FLAG).toBe(SAMPLING_FLAG);
-      expect(getBooleanValue$).toHaveBeenCalledWith(SAMPLING_FLAG, false);
+      // DO NOT MERGE: on by default for the QA test build.
+      expect(getBooleanValue$).toHaveBeenCalledWith(SAMPLING_FLAG, true);
     });
 
     it('turns sampling on and off with the flag', async () => {

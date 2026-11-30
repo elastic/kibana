@@ -69,6 +69,10 @@ import { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service'
 import { AdHocTaskCounter } from './lib/adhoc_task_counter';
 import { setupIntervalLogging } from './lib/log_health_metrics';
 import { logEventLoopBlocks } from './lib/log_event_loop_blocks';
+import {
+  debugBlockEventLoopRoute,
+  registerDebugBlockEventLoopTask,
+} from './debug_block_event_loop';
 import type { Metrics } from './metrics';
 import { metricsStream } from './metrics';
 import { TaskManagerMetricsCollector } from './metrics/task_metrics_collector';
@@ -297,6 +301,12 @@ export class TaskManagerPlugin
       getExecutionControlService: () =>
         core.getStartServices().then(() => this.executionControlService!),
       getDefinitions: () => this.definitions,
+    });
+    // DO NOT MERGE: test-only task and route for the QA run of the watchdog sampling.
+    registerDebugBlockEventLoopTask(this.logger, this.definitions);
+    debugBlockEventLoopRoute({
+      router,
+      getTaskManager: () => core.getStartServices().then(([, , taskManager]) => taskManager),
     });
 
     core.status.derivedStatus$.subscribe((status) =>
