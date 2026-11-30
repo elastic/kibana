@@ -1180,6 +1180,12 @@
       "reason": "False positive: the pinned options list and range slider control config schemas were renamed (`kbn-controls-schemas-pinned-*`) so they can accept the new optional `required` boolean (default `false`). oasdiff reports the old `$ref` names as removed from the request `oneOf`, but the accepted request shape only gains that optional property, so existing requests remain valid.",
       "approvedBy": "@elastic/kibana-dashboards",
       "oasdiffId": "request-property-one-of-removed"
+      "path": "/api/osquery/live_queries",
+      "method": "post",
+      "reason": "Intentional: reject empty-string alert_ids. An empty id is falsy in the route and skipped every alert lookup, so it bypassed the alert access check. Empty ids carry no meaning, so valid clients are unaffected.",
+      "approvedBy": "@elastic/security-defend-workflows",
+      "oasdiffId": "request-property-min-length-increased",
+      "prUrl": "https://github.com/elastic/kibana/pull/307027"
     }
   ]
 }
