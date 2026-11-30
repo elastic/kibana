@@ -152,6 +152,7 @@ describe('AutomaticImportService data stream edits', () => {
     acknowledgeBreakingChanges = false,
     ingestPipeline,
     sessionId,
+    version = VERSION,
   }: {
     processors?: Array<Record<string, unknown>>;
     changes?: Array<{ name: string; type: string }>;
@@ -159,13 +160,14 @@ describe('AutomaticImportService data stream edits', () => {
     acknowledgeBreakingChanges?: boolean;
     ingestPipeline?: string;
     sessionId?: string;
+    version?: string;
   } = {}) =>
     service.applyDataStreamEdits({
       integrationId: 'int_1',
       dataStreamId: 'ds_1',
       ingestPipeline: ingestPipeline ?? { processors },
       changes,
-      version: VERSION,
+      version,
       dryRun,
       acknowledgeBreakingChanges,
       sessionId,
@@ -276,6 +278,20 @@ describe('AutomaticImportService data stream edits', () => {
       expect(await service.getDataStreamResults('int_1', 'ds_1')).toEqual(
         expect.objectContaining({ data_stream_approved: true })
       );
+    });
+
+    it('checks approval without listing every data stream', async () => {
+      integrationAttributes = {
+        integration_id: 'int_1',
+        status: 'approved',
+        metadata: { last_approved_data_stream_ids: ['ds_1'] },
+      };
+      await service.getDataStreamResults('int_1', 'ds_1');
+
+      integrationAttributes = { integration_id: 'int_1', status: 'approved', metadata: {} };
+      await service.getDataStreamResults('int_1', 'ds_1');
+
+      expect(savedObjectService.getAllDataStreams).not.toHaveBeenCalled();
     });
 
     it('treats no data stream as approved once such an integration is sent back', async () => {
@@ -1171,6 +1187,43 @@ describe('AutomaticImportService data stream edits', () => {
       expect(savedObjectService.updateDataStreamSavedObjectAttributes).not.toHaveBeenCalled();
     });
   });
+  describe('stale versions', () => {
+    it('rejects a preview from a version that was replaced', async () => {
+      const error = await applyEdits({ dryRun: true, version: 'stale' }).catch((err) => err);
+
+      expect(SavedObjectsErrorHelpers.isConflictError(error)).toBe(true);
+      expect(reportEvent).not.toHaveBeenCalled();
+    });
+
+    it('rejects a save without changes from a version that was replaced', async () => {
+      const error = await applyEdits({ version: 'stale' }).catch((err) => err);
+
+      expect(SavedObjectsErrorHelpers.isConflictError(error)).toBe(true);
+      expect(getReportedEdits()).toEqual(expect.objectContaining({ outcome: 'conflict' }));
+    });
+  });
+
+  describe('telemetry for rejected saves', () => {
+    it('reports an invalid pipeline once, and not for a preview', async () => {
+      esClient.ingest.simulate.mockRejectedValue(
+        new Error('No processor type exists with name [x]')
+      );
+
+      await expect(applyEdits({ dryRun: true })).rejects.toThrow('Invalid ingest pipeline');
+      expect(reportEvent).not.toHaveBeenCalled();
+
+      await expect(applyEdits()).rejects.toThrow('Invalid ingest pipeline');
+      expect(getReportedEdits()).toEqual(expect.objectContaining({ outcome: 'pipeline_errors' }));
+    });
+
+    it('reports invalid pipeline JSON', async () => {
+      await expect(applyEdits({ ingestPipeline: '{"processors": [' })).rejects.toThrow(
+        'Invalid ingest pipeline JSON'
+      );
+      expect(getReportedEdits()).toEqual(expect.objectContaining({ outcome: 'pipeline_errors' }));
+    });
+  });
+
   describe('pipeline regressions', () => {
     it('does not count a parsed error field as a failed sample', async () => {
       const result = await applyEdits({

@@ -208,6 +208,7 @@ export const EditPipelineFlyout = ({
             mappingEditor={mappingEditor}
             editState={editState}
             droppedFieldTypes={draft.droppedFieldTypes}
+            isBusy={isBusy}
           />
         )}
 

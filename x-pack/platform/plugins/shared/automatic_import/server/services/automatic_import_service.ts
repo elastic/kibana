@@ -210,6 +210,40 @@ const getPipelineFailures = (
     return [];
   });
 
+interface ApplyDataStreamEditsParams {
+  integrationId: string;
+  dataStreamId: string;
+  ingestPipeline: string | Record<string, unknown>;
+  changes: FieldTypeChange[];
+  version: string;
+  dryRun: boolean;
+  acknowledgeBreakingChanges?: boolean;
+  esClient: ElasticsearchClient;
+  fieldsMetadataClient: IFieldsMetadataClient;
+  sessionId?: string;
+}
+
+interface EditsTelemetry {
+  /** Adds details known so far to every later report. */
+  setContext: (details: Partial<DataStreamEditsSubmittedPayload>) => void;
+  hasReported: () => boolean;
+  /** Reports one save. Previews are never reported. */
+  report: (
+    outcome: DataStreamEditsOutcome,
+    details?: Partial<DataStreamEditsSubmittedPayload>
+  ) => void;
+}
+
+/** The outcome to report for a save that was rejected with an error, if it counts. */
+const getThrownEditsOutcome = (error: unknown): DataStreamEditsOutcome | undefined => {
+  if (SavedObjectsErrorHelpers.isConflictError(error)) return 'conflict';
+  if (error instanceof InvalidFieldTypeChangeError) return 'field_errors';
+  if (error instanceof Error && error.message.startsWith('Invalid ingest pipeline')) {
+    return 'pipeline_errors';
+  }
+  return undefined;
+};
+
 const getLastApprovedDataStreamIdsFromMetadata = (
   integration: IntegrationAttributes,
   dataStreams: DataStreamAttributes[]
@@ -837,18 +871,62 @@ export class AutomaticImportService {
    * can't be edited, fields from the approved version keep their type, and a save that stops
    * producing any of them needs `acknowledgeBreakingChanges`.
    */
-  public async applyDataStreamEdits(params: {
-    integrationId: string;
-    dataStreamId: string;
-    ingestPipeline: string | Record<string, unknown>;
-    changes: FieldTypeChange[];
-    version: string;
-    dryRun: boolean;
-    acknowledgeBreakingChanges?: boolean;
-    esClient: ElasticsearchClient;
-    fieldsMetadataClient: IFieldsMetadataClient;
-    sessionId?: string;
-  }): Promise<ApplyDataStreamEditsResponse> {
+  public async applyDataStreamEdits(
+    params: ApplyDataStreamEditsParams
+  ): Promise<ApplyDataStreamEditsResponse> {
+    const telemetry = this.createEditsTelemetry(params);
+    try {
+      return await this.runDataStreamEdits(params, telemetry);
+    } catch (error) {
+      // Saves rejected with an error still count, unless they were already reported.
+      const outcome = getThrownEditsOutcome(error);
+      if (outcome && !telemetry.hasReported()) telemetry.report(outcome);
+      throw error;
+    }
+  }
+
+  private createEditsTelemetry({
+    integrationId,
+    dataStreamId,
+    dryRun,
+    acknowledgeBreakingChanges = false,
+    sessionId = 'unknown',
+  }: ApplyDataStreamEditsParams): EditsTelemetry {
+    let reported = false;
+    let context: Partial<DataStreamEditsSubmittedPayload> = {};
+    return {
+      setContext: (details) => {
+        context = { ...context, ...details };
+      },
+      hasReported: () => reported,
+      report: (outcome, details = {}) => {
+        if (dryRun) return;
+        reported = true;
+        this.reportEditsSubmitted({
+          sessionId,
+          integrationId,
+          dataStreamId,
+          outcome,
+          dataStreamApproved: false,
+          pipelineChanged: false,
+          fieldTypeChangeCount: 0,
+          typeChanges: [],
+          fieldTypeOverrideCount: 0,
+          removedApprovedFieldCount: 0,
+          breakingChangesAcknowledged: acknowledgeBreakingChanges,
+          approvalReset: false,
+          fieldErrorIssues: [],
+          ...context,
+          ...details,
+        });
+      },
+    };
+  }
+
+  private async runDataStreamEdits(
+    params: ApplyDataStreamEditsParams,
+    { setContext, report }: EditsTelemetry
+  ): Promise<ApplyDataStreamEditsResponse> {
     assert(this.savedObjectService, 'Saved Objects service not initialized.');
     const {
       integrationId,
@@ -860,7 +938,6 @@ export class AutomaticImportService {
       acknowledgeBreakingChanges = false,
       esClient,
       fieldsMetadataClient,
-      sessionId = 'unknown',
     } = params;
     const pipeline = parseIngestPipeline(ingestPipeline);
 
@@ -873,6 +950,13 @@ export class AutomaticImportService {
       dataStreamSO.version,
       `Data stream ${dataStreamId} is missing its saved object version.`
     );
+    // Previews and saves without changes never reach the versioned write, so check here too.
+    if (version !== dataStreamSO.version) {
+      throw SavedObjectsErrorHelpers.createConflictError(
+        DATA_STREAM_SAVED_OBJECT_TYPE,
+        dataStreamId
+      );
+    }
     const { isApproved, approvedFieldTypes } = await this.getApproval(
       integrationId,
       dataStreamSO.attributes
@@ -884,31 +968,14 @@ export class AutomaticImportService {
     }
 
     const savedOverrides = dataStreamSO.attributes.field_type_overrides ?? [];
-    const report = (
-      outcome: DataStreamEditsOutcome,
-      details: Partial<DataStreamEditsSubmittedPayload> = {}
-    ): void => {
-      if (dryRun) return;
-      this.reportEditsSubmitted({
-        sessionId,
-        integrationId,
-        dataStreamId,
-        outcome,
-        dataStreamApproved: isApproved,
-        pipelineChanged: !isEqual(
-          stripFieldTypeProcessors(pipeline),
-          stripFieldTypeProcessors(result.ingest_pipeline as Pipeline)
-        ),
-        fieldTypeChangeCount: 0,
-        typeChanges: [],
-        fieldTypeOverrideCount: savedOverrides.length,
-        removedApprovedFieldCount: 0,
-        breakingChangesAcknowledged: acknowledgeBreakingChanges,
-        approvalReset: false,
-        fieldErrorIssues: [],
-        ...details,
-      });
-    };
+    setContext({
+      dataStreamApproved: isApproved,
+      pipelineChanged: !isEqual(
+        stripFieldTypeProcessors(pipeline),
+        stripFieldTypeProcessors(result.ingest_pipeline as Pipeline)
+      ),
+      fieldTypeOverrideCount: savedOverrides.length,
+    });
     const fail = (response: DataStreamEditsFailure): DataStreamEditsFailure => {
       const issues = response.field_errors.map(({ issue }) => issue ?? 'unknown');
       report(response.pipeline_errors ? 'pipeline_errors' : 'field_errors', {
@@ -1239,11 +1306,12 @@ export class AutomaticImportService {
   ): Promise<{ isApproved: boolean; approvedFieldTypes: ApprovedFieldType[] }> {
     assert(this.savedObjectService, 'Saved Objects service not initialized.');
     const integration = await this.savedObjectService.getIntegration(integrationId);
-    const dataStreams = await this.savedObjectService.getAllDataStreams(integrationId);
-    const isApproved =
-      getLastApprovedDataStreamIdsFromMetadata(integration, dataStreams)?.includes(
-        dataStream.data_stream_id
-      ) ?? false;
+    // Without stored ids, every data stream of an approved integration counts as approved, so this
+    // data stream's answer doesn't need the others.
+    const stamped = integration.metadata.last_approved_data_stream_ids;
+    const isApproved = Array.isArray(stamped)
+      ? stamped.includes(dataStream.data_stream_id)
+      : integration.status === TASK_STATUSES.approved;
     if (!isApproved) return { isApproved, approvedFieldTypes: [] };
     return {
       isApproved,

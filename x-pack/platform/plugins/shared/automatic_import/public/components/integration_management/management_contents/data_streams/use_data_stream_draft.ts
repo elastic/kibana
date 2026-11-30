@@ -12,6 +12,7 @@ import type {
   DataStreamResults,
   FieldTypeChange,
   FieldTypeEdit,
+  FieldMapping,
   FieldTypeError,
   FieldTypeOverride,
   PipelineDefinition,
@@ -90,21 +91,43 @@ const PIPELINE_ONLY_ISSUES: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether picking other field types in the Table can fix every problem of a failed preview. */
-const isFixableInTable = ({
-  field_errors: fieldErrors,
-  pipeline_errors: pipelineErrors,
-  removed_approved_fields: removedApprovedFields,
-}: DataStreamEditsFailure): boolean =>
-  !pipelineErrors &&
-  !removedApprovedFields?.length &&
-  fieldErrors.length > 0 &&
-  fieldErrors.every(({ issue }) => issue !== undefined && !PIPELINE_ONLY_ISSUES.has(issue));
+const NON_LEAF_TYPES: ReadonlySet<string> = new Set(['group', 'object', 'nested']);
+
+/**
+ * Whether the Table can fix a failed preview: only field type errors, each on a field the Table
+ * lists with a type picker.
+ */
+export const isFixableInTable = (
+  {
+    field_errors: fieldErrors,
+    pipeline_errors: pipelineErrors,
+    removed_approved_fields: removedApprovedFields,
+  }: DataStreamEditsFailure,
+  fieldMappings: readonly FieldMapping[] = []
+): boolean => {
+  const editableFields = new Set(
+    fieldMappings
+      .filter(({ is_ecs: isEcs, type }) => !isEcs && !NON_LEAF_TYPES.has(type))
+      .map(({ name }) => name)
+  );
+  return (
+    !pipelineErrors &&
+    !removedApprovedFields?.length &&
+    fieldErrors.length > 0 &&
+    fieldErrors.every(
+      ({ name, issue }) =>
+        issue !== undefined && !PIPELINE_ONLY_ISSUES.has(issue) && editableFields.has(name)
+    )
+  );
+};
 
 /** Staged types relative to the saved data stream that reproduce the preview. */
-const getPendingFromPreview = (
+export const getPendingFromPreview = (
   preview: DataStreamEditsResult,
   savedOverrides: FieldTypeOverride[]
 ): PendingTypes => {
+  // Type changes can't be saved after approval, so a preview never stages any.
+  if (preview.data_stream_approved) return {};
   const savedTypes = new Map(savedOverrides.map(({ name, type }) => [name, type]));
   const previewNames = new Set(preview.field_type_overrides.map(({ name }) => name));
   const pending: PendingTypes = {};
@@ -117,7 +140,8 @@ const getPendingFromPreview = (
     .filter((name) => !previewNames.has(name) && !preview.dropped_field_types.includes(name));
   for (const name of removedNames) {
     const type = preview.field_mapping.find((mapping) => mapping.name === name)?.type;
-    if (type) pending[name] = type;
+    // The pipeline may now produce the saved type by itself, which needs no change.
+    if (type && type !== savedTypes.get(name)) pending[name] = type;
   }
   return pending;
 };
@@ -152,6 +176,7 @@ export const useDataStreamDraft = ({
   const syncedTextRef = useRef('');
   const checkTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const checkIdRef = useRef(0);
+  const checkAbortRef = useRef<AbortController>();
   const hasCheckResultsRef = useRef(false);
 
   const isDataStreamApproved = data?.data_stream_approved ?? false;
@@ -188,14 +213,21 @@ export const useDataStreamDraft = ({
     }
   }, [data?.version, isDirty]);
 
-  /** Stops a scheduled or running pipeline check; a running one's result is ignored. */
+  /** Stops a scheduled or running pipeline check, and cancels its request. */
   const cancelCheck = useCallback(() => {
     clearTimeout(checkTimerRef.current);
+    checkAbortRef.current?.abort();
     checkIdRef.current += 1;
     setIsChecking(false);
   }, []);
 
-  useEffect(() => () => clearTimeout(checkTimerRef.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(checkTimerRef.current);
+      checkAbortRef.current?.abort();
+    },
+    []
+  );
 
   const clearDraft = useCallback(
     (text: string) => {
@@ -343,6 +375,9 @@ export const useDataStreamDraft = ({
 
       checkIdRef.current += 1;
       const checkId = checkIdRef.current;
+      checkAbortRef.current?.abort();
+      const abortController = new AbortController();
+      checkAbortRef.current = abortController;
       setIsChecking(true);
       try {
         const response = await applyDataStreamEditsMutation.mutateAsync({
@@ -352,6 +387,7 @@ export const useDataStreamDraft = ({
           changes: toChanges(foldPipelineEdits(parsed)),
           version: baseVersion,
           dryRun: true,
+          abortSignal: abortController.signal,
         });
         if (checkId !== checkIdRef.current) return;
         hasCheckResultsRef.current = true;
@@ -430,7 +466,7 @@ export const useDataStreamDraft = ({
       if (response.status === 'failure') {
         setPendingTypes(pending);
         applyFailure(response);
-        return isFixableInTable(response);
+        return isFixableInTable(response, fieldMappings);
       }
       applyPreview(response, pipelineText, parsed);
       return true;
@@ -448,6 +484,7 @@ export const useDataStreamDraft = ({
     cancelCheck,
     data,
     dataStreamId,
+    fieldMappings,
     foldPipelineEdits,
     integrationId,
     isEditable,

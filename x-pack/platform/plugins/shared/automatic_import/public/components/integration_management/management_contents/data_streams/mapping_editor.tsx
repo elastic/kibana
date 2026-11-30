@@ -76,6 +76,8 @@ interface UseMappingEditorProps {
 interface MappingEditorProps {
   editor: MappingEditorState;
   editState: DataStreamEditState;
+  /** Disables type editing, for example while a save is in progress. */
+  isBusy?: boolean;
 }
 
 const getEditStateNotice = (editState: DataStreamEditState): string => {
@@ -414,6 +416,7 @@ export const MappingEditor = ({
     isDataStreamApproved,
   },
   editState,
+  isBusy = false,
 }: MappingEditorProps) => {
   const isEditable = editState === 'editable';
   const canEditTypes = isEditable && !isDataStreamApproved;
@@ -478,6 +481,7 @@ export const MappingEditor = ({
             }
           )}
           onClick={() => setInlineEditingField(row.name)}
+          isDisabled={isBusy}
           data-test-subj={`mappingEditorEditType-${row.name}`}
         />
       </EuiToolTip>
@@ -512,6 +516,7 @@ export const MappingEditor = ({
             setInlineEditingField(null);
           }}
           isInvalid={Boolean(row.validationError)}
+          disabled={isBusy}
           popoverProps={{
             panelMinWidth: TYPE_SELECT_PANEL_MIN_WIDTH,
             repositionOnScroll: true,

@@ -263,6 +263,8 @@ export interface ApplyDataStreamEditsRequest {
   acknowledgeBreakingChanges?: boolean;
   /** Telemetry session ID, so server events can be joined with browser events. */
   sessionId?: string;
+  /** Cancels the request, for example when a newer check replaces it. */
+  abortSignal?: AbortSignal;
 }
 
 export const applyDataStreamEdits = async ({

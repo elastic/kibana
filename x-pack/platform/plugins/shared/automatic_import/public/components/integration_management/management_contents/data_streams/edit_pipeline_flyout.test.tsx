@@ -552,6 +552,16 @@ describe('EditPipelineFlyout', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
+    it('disables type editing while a save is in progress', async () => {
+      mockApplyEdits.mockReturnValue(new Promise(() => {}));
+      render(<EditPipelineFlyout {...defaultProps} />);
+
+      await stageType('test.number', 'integer');
+      await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
+
+      expect(screen.getByTestId('mappingEditorEditType-test.field')).toBeDisabled();
+    });
+
     it('marks rows that failed the server check and keeps save enabled', async () => {
       mockApplyEdits.mockResolvedValue({
         status: 'failure',
@@ -1234,6 +1244,20 @@ describe('EditPipelineFlyout', () => {
 
         expect(screen.queryByTestId('editPipelineFlyoutPipelineErrors')).not.toBeInTheDocument();
         expect(screen.queryByTestId('editPipelineFlyoutChecking')).not.toBeInTheDocument();
+      });
+
+      it('cancels a running check when newer typing replaces it', async () => {
+        mockApplyEdits.mockImplementationOnce(() => new Promise(() => {}));
+        render(<EditPipelineFlyout {...defaultProps} />);
+
+        fireEvent.click(screen.getByTestId('code-editor-set'));
+        await stopTyping();
+        const [[firstCheck]] = mockApplyEdits.mock.calls;
+        expect(firstCheck.abortSignal.aborted).toBe(false);
+
+        fireEvent.click(screen.getByTestId('code-editor-change'));
+
+        expect(firstCheck.abortSignal.aborted).toBe(true);
       });
 
       it('does not check a read-only pipeline', async () => {

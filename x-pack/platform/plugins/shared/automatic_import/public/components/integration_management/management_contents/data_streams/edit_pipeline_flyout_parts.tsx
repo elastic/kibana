@@ -163,6 +163,7 @@ export const TablePanel = ({
   mappingEditor,
   editState,
   droppedFieldTypes,
+  isBusy,
 }: {
   pageCount: number;
   activeDocument: number;
@@ -170,6 +171,7 @@ export const TablePanel = ({
   mappingEditor: MappingEditorState;
   editState: DataStreamEditState;
   droppedFieldTypes: string[];
+  isBusy: boolean;
 }) => (
   <div
     id="editPipelineFlyoutTablePanel"
@@ -208,7 +210,7 @@ export const TablePanel = ({
         <EuiSpacer size="m" />
       </>
     )}
-    <MappingEditor editor={mappingEditor} editState={editState} />
+    <MappingEditor editor={mappingEditor} editState={editState} isBusy={isBusy} />
   </div>
 );
 
