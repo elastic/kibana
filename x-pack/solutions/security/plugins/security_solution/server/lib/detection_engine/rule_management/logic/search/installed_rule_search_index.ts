@@ -78,7 +78,7 @@ export const getRuleSearchIndexStatus = async (
   spaceId: string
 ): Promise<'ready' | 'indexing' | 'error'> => {
   try {
-    const result = await client.get<{ status: 'ready' | 'error' }>({
+    const result = await client.get<{ status: 'indexing' | 'ready' | 'error' }>({
       index: INDEX,
       id: getStatusId(spaceId),
     });
@@ -86,6 +86,19 @@ export const getRuleSearchIndexStatus = async (
   } catch (error) {
     if (isElasticsearchError(error, 404)) return 'indexing';
     throw error;
+  }
+};
+
+export const resetRuleSearchIndexStatus = async (
+  client: ElasticsearchClient,
+  spaceId: string
+): Promise<void> => {
+  if (await client.indices.exists({ index: INDEX })) {
+    await client.index({
+      index: INDEX,
+      id: getStatusId(spaceId),
+      document: { status: 'indexing' },
+    });
   }
 };
 

@@ -32,6 +32,7 @@ import {
   getRuleSearchIndexStatus,
   hasRuleSearchModel,
   makeRuleSearchRepository,
+  resetRuleSearchIndexStatus,
   synchronizeInstalledRuleSearch,
 } from '../../lib/detection_engine/rule_management/logic/search/installed_rule_search_index';
 import type { StartPlugins } from '../../plugin';
@@ -196,6 +197,9 @@ export const registerRuleSearchSettingsRoutes = (
         }
 
         const workflowId = workflowIdForSpace(spaceId);
+        if (!(await isRuleSearchWorkflowEnabled(workflowsExtensions, spaceId))) {
+          await resetRuleSearchIndexStatus(es, spaceId);
+        }
         await client.managedWorkflows.install(APP_ID, SECURITY_RULE_SEARCH_INDEX_WORKFLOW_ID, {
           spaceId,
           workflowId,
