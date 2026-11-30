@@ -143,16 +143,50 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     await expect(streams.canvasUndo).toBeDisabled();
   });
 
-  test('a destination flyout delete can be undone before saving', async ({
+  test('a new source offers setup only after saving the map', async ({
     page,
     pageObjects: { streams },
   }) => {
-    const destination = streams.getCanvasDestinationNode(SECOND);
+    const name = 'new-intake';
+    await streams.addOtlpSourceToCanvas(name);
+    const source = streams.getCanvasSourceNode(name);
+    const saveChanges = page.testSubj.locator('streamsCanvasSaveChanges');
+    const flyout = page.testSubj.locator('streamsSourceDetailsFlyout');
+    const setupNotice = flyout.getByText('Save changes on the map to set up this source.');
+    const endpoint = flyout.getByTestId('streamsSourceEndpointValue-logs');
+    const generateKey = flyout.getByTestId('streamsSourceGenerateApiKeyButton');
+
+    await streams.clickCanvasNode(source);
+    await expect(setupNotice).toBeVisible();
+    await expect(endpoint).toHaveCount(0);
+    await expect(generateKey).toHaveCount(0);
+    expect(writes).toHaveLength(0);
+
+    await page.keyboard.press('Escape');
+    await saveChanges.click();
+    await expect(saveChanges).toBeHidden();
+    expect(writes).toHaveLength(1);
+    expect(writes[0].unit.sources.map(({ id }) => id)).toStrictEqual([SOURCE, name]);
+
+    await streams.clickCanvasNode(source);
+    await expect(endpoint).toBeVisible();
+    await expect(generateKey).toBeEnabled();
+  });
+
+  test('a connected destination flyout delete can be undone before saving', async ({
+    page,
+    pageObjects: { streams },
+  }) => {
+    const destination = streams.getCanvasDestinationNode(FIRST);
+    const edge = streams.getCanvasEdge(`unit-connection-${SOURCE}->${FIRST}`);
+    const saveChanges = page.testSubj.locator('streamsCanvasSaveChanges');
+    await expect(edge).toBeVisible();
     const removeDestination = async () => {
       await streams.clickCanvasNode(destination);
       await page.testSubj.locator('streamsDeleteDestinationButton').click();
       await page.testSubj.locator('confirmModalConfirmButton').click();
       await expect(destination).toBeHidden();
+      await expect(edge).toBeHidden();
       await expect(page.testSubj.locator('streamsUnitDestinationFlyout')).toBeHidden();
       expect(writes).toHaveLength(0);
     };
@@ -160,13 +194,16 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     await removeDestination();
     await streams.canvasUndo.click();
     await expect(destination).toBeVisible();
+    await expect(edge).toBeVisible();
+    await expect(saveChanges).toBeHidden();
     expect(writes).toHaveLength(0);
 
     await removeDestination();
-    await page.testSubj.locator('streamsCanvasSaveChanges').click();
-    await expect.poll(() => writes.length).toBe(1);
-    expect(writes[0].unit.destinations.map(({ id }) => id)).toStrictEqual([FIRST]);
-    expect(writes[0].unit.pipelines).toStrictEqual(initialUnit.unit.pipelines);
+    await saveChanges.click();
+    await expect(saveChanges).toBeHidden();
+    expect(writes).toHaveLength(1);
+    expect(writes[0].unit.destinations.map(({ id }) => id)).toStrictEqual([SECOND]);
+    expect(writes[0].unit.pipelines).toStrictEqual([]);
   });
 
   test('processing on an unsaved connection opens read-only and asks to save the map first', async ({

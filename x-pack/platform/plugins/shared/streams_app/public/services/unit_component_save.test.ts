@@ -81,6 +81,11 @@ const child: Pipeline = {
     { name: 'destinations', value: ['es'] },
   ],
 };
+const sibling: Pipeline = {
+  ...other,
+  id: 'sibling',
+  config: [{ name: 'destinations', value: ['archive'] }],
+};
 const routed: Unit = {
   ...saved,
   unit: {
@@ -94,13 +99,14 @@ const routed: Unit = {
           {
             name: 'routes',
             value: [
-              { when: 'true', action: 'copy', pipelines: [child.id] },
+              { when: 'true', action: 'copy', pipelines: [child.id, sibling.id] },
               { destinations: ['archive'] },
             ],
           },
         ],
       },
       child,
+      sibling,
       {
         ...pipeline,
         id: 'p-second',
@@ -129,7 +135,14 @@ describe('isProcessingSlotSaved', () => {
       { kind: 'destination', id: 'archive' }
     );
 
+    const siblingDisconnected = disconnectLine(
+      routed,
+      { kind: 'rule', rule: { pipelineId: pipeline.id, ruleIndex: 0 } },
+      { kind: 'pipeline', id: sibling.id }
+    );
+
     expect(isProcessingSlotSaved(routed, upstreamDisconnected, target)).toBe(false);
+    expect(isProcessingSlotSaved(routed, siblingDisconnected, target)).toBe(true);
     expect(isProcessingSlotSaved(routed, otherRuleDisconnected, target)).toBe(true);
   });
 

@@ -92,7 +92,8 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
     if (isApplyingRef.current || heldRef.current) {
       return;
     }
-    setPast((stack) => [...stack, captureSnapshot()].slice(-HISTORY_LIMIT));
+    const snapshot = captureSnapshot();
+    setPast((stack) => [...stack, snapshot].slice(-HISTORY_LIMIT));
     setFuture([]);
   }, [captureSnapshot]);
 

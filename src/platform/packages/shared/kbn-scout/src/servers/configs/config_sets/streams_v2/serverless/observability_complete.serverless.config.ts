@@ -18,6 +18,10 @@ export const servers: ScoutServerConfig = {
   ...defaultConfig,
   kbnTestServer: {
     ...defaultConfig.kbnTestServer,
-    serverArgs: [...defaultConfig.kbnTestServer.serverArgs, '--xpack.streams.canvas.enabled=true'],
+    serverArgs: [
+      ...defaultConfig.kbnTestServer.serverArgs,
+      '--xpack.streams.canvas.enabled=true',
+      '--xpack.cloud.managed_otlp.url=https://managed-otlp.scout-test.invalid',
+    ],
   },
 };

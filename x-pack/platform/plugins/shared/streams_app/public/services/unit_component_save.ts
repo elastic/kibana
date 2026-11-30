@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isEqual } from 'lodash';
+import { isEqual, omit } from 'lodash';
 import { findSourceLinePipelineId } from './unit_connections';
 import type { ProcessingNodeRef, UnitLine } from './unit_graph';
 import {
@@ -47,12 +47,16 @@ const findPipeline = (unit: Unit, id: string) =>
   unit.unit.pipelines.find((pipeline) => pipeline.id === id);
 
 const incomingRules = (unit: Unit, pipelineId: string) =>
-  delegatingRules(unit.unit.pipelines, pipelineId).map(({ pipeline, ruleIndex }) => ({
-    parentId: pipeline.id,
-    telemetry: pipeline.supported_telemetry,
-    sources: pipeline.config.filter(({ name }) => name === PIPELINE_ENTRY.sources),
-    rule: readRouteAt(pipeline.config, ruleIndex),
-  }));
+  delegatingRules(unit.unit.pipelines, pipelineId).map(({ pipeline, ruleIndex }) => {
+    const rule = readRouteAt(pipeline.config, ruleIndex);
+    return {
+      parentId: pipeline.id,
+      telemetry: pipeline.supported_telemetry,
+      sources: pipeline.config.filter(({ name }) => name === PIPELINE_ENTRY.sources),
+      entryTelemetry: rule?.entryTelemetry,
+      route: omit(rule?.route, 'pipelines'),
+    };
+  });
 
 const hasSameIncomingRouting = (
   saved: Unit,

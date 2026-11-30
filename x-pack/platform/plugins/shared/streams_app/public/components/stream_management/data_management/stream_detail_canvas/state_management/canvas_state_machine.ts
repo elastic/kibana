@@ -199,10 +199,12 @@ export const canvasStateMachine = setup({
         error: undefined,
       };
     }),
-    storeNextUnit: assign(({ event }) =>
+    storeNextUnit: assign(({ context, event }) =>
       event.type === 'unit.stage' || event.type === 'unit.changed'
         ? {
-            nextUnit: event.unitDefinition,
+            nextUnit: isEqual(event.unitDefinition, context.unit)
+              ? context.unit
+              : event.unitDefinition,
             error: undefined,
           }
         : {}
@@ -314,32 +316,6 @@ export const canvasStateMachine = setup({
           type: 'unit.loaded' as const,
           unitDefinition: event.output,
           persistedUnitDefinition: event.output,
-        };
-      }
-    ),
-    syncStagedUnitToSources: sendTo(
-      ({ context }) => context.sourcesRef,
-      ({ context, event }) => {
-        if (event.type !== 'unit.stage') {
-          throw new Error('Expected a staged unit definition');
-        }
-        return {
-          type: 'unit.loaded' as const,
-          unitDefinition: event.unitDefinition,
-          persistedUnitDefinition: context.unit,
-        };
-      }
-    ),
-    syncStagedUnitToDestinations: sendTo(
-      ({ context }) => context.destinationsRef,
-      ({ context, event }) => {
-        if (event.type !== 'unit.stage') {
-          throw new Error('Expected a staged unit definition');
-        }
-        return {
-          type: 'unit.loaded' as const,
-          unitDefinition: event.unitDefinition,
-          persistedUnitDefinition: context.unit,
         };
       }
     ),
@@ -519,7 +495,7 @@ export const canvasStateMachine = setup({
         },
         'unit.stage': {
           guard: 'canEditUnit',
-          actions: ['storeNextUnit', 'syncStagedUnitToSources', 'syncStagedUnitToDestinations'],
+          actions: ['storeNextUnit', 'syncNextUnitToSources', 'syncNextUnitToDestinations'],
         },
         'flyout.open': {
           actions: [

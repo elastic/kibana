@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { useState } from 'react';
+import { startTransition, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { act, renderHook } from '@testing-library/react';
 import type { Edge, Node } from '@xyflow/react';
 import { useCanvasHistory } from './use_canvas_history';
@@ -42,10 +43,12 @@ describe('useCanvasHistory', () => {
   it('undoes and redoes a recorded change', () => {
     const { result } = renderHook(() => useHistoryHarness());
 
-    act(() => result.current.history.record());
     act(() => {
-      result.current.setMarker(1);
-      result.current.setNodes(moveFirstNodeTo(100));
+      startTransition(() => {
+        result.current.setNodes(moveFirstNodeTo(100));
+        result.current.history.record();
+      });
+      flushSync(() => result.current.setMarker(1));
     });
 
     expect(result.current.history.canUndo).toBe(true);

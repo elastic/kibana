@@ -34,6 +34,7 @@ import { canvasStateMachine, createCanvasMachineImplementations } from './canvas
 import type { destinationsStateMachine } from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
 import type { DestinationApiKeyGenerationDeps } from '../../../../streams_layout/destinations/destination_api_keys';
 import type { sourcesStateMachine } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
+import { getUnitSources, withUnitSources } from '../../../../streams_layout/sources/source_models';
 import { defaultCanvasUrlState } from './types';
 
 const timeState: TimeState = {
@@ -779,6 +780,38 @@ describe('canvas save', () => {
     expect(persist).toHaveBeenCalledTimes(1);
     expect(persist).toHaveBeenCalledWith(withPublishedTelemetry(nextUnit), undefined);
     expect(canvas.getSnapshot().context.unit).toEqual(withPublishedTelemetry(nextUnit));
+    canvas.stop();
+  });
+
+  it('returns to the saved unit after removing a draft source', async () => {
+    const saved = loadedUnit();
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas } = startCanvas(persist, saved);
+    await waitForUnitReady(canvas);
+    const { sourcesRef } = canvas.getSnapshot().context;
+    await waitFor(sourcesRef, (snapshot) => snapshot.matches({ environment: 'ready' }));
+
+    sourcesRef.send({ type: 'modal.openCreate' });
+    sourcesRef.send({
+      type: 'source.create',
+      formData: { sourceType: 'otlp', sourceName: 'Draft', signals: ['logs'] },
+    });
+
+    const { nextUnit } = canvas.getSnapshot().context;
+    const sources = getUnitSources(nextUnit);
+    expect(sources.map(({ id }) => id)).toContain('draft');
+    canvas.send({
+      type: 'unit.stage',
+      unitDefinition: withUnitSources(
+        nextUnit,
+        sources.filter(({ id }) => id !== 'draft')
+      ),
+    });
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+
+    expect(persist).not.toHaveBeenCalled();
+    expect(canvas.getSnapshot().context.nextUnit).toBe(saved);
     canvas.stop();
   });
 
