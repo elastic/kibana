@@ -363,6 +363,13 @@ export async function update(
       configurationId,
     });
 
+    // Authorize before any check that reads the stored configuration, so that an error does not
+    // reveal data of an owner the caller cannot access.
+    await authorization.ensureAuthorized({
+      operation: Operations.updateConfiguration,
+      entities: [{ owner: configuration.attributes.owner, id: configuration.id }],
+    });
+
     const observableTypes = request.observableTypes ?? configuration.attributes.observableTypes;
 
     validateObservableTypeSettingsInRequest({
@@ -398,11 +405,6 @@ export async function update(
       templates: updatedTemplates,
       clientArgs,
       customFields: request.customFields,
-    });
-
-    await authorization.ensureAuthorized({
-      operation: Operations.updateConfiguration,
-      entities: [{ owner: configuration.attributes.owner, id: configuration.id }],
     });
 
     if (version !== configuration.version) {

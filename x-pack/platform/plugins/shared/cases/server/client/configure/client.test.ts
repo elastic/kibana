@@ -27,6 +27,7 @@ import {
   createMockConnectorType,
   createMockConnectorFindResult,
 } from '@kbn/actions-plugin/server/application/connector/mocks';
+import { Operations } from '../../authorization';
 import { ConfigSchema } from '../../config';
 import type { CaseError } from '../../common/error';
 
@@ -1333,6 +1334,27 @@ describe('client', () => {
               id: 'test-id',
               version: 'test-version',
             } as never);
+          });
+
+          it('authorizes the stored owner before it checks the settings against the stored types', async () => {
+            clientArgs.authorization.ensureAuthorized.mockRejectedValueOnce(
+              new Error('Unauthorized to update a configuration')
+            );
+
+            const result = update(
+              'test-id',
+              { version: 'test-version', observableTypeSettings: [{ key: 'unknown-type' }] },
+              clientArgs,
+              casesClientInternal
+            );
+
+            await expect(result).rejects.toThrow('Unauthorized to update a configuration');
+            await expect(result).rejects.not.toThrow('does not exist');
+            expect(clientArgs.authorization.ensureAuthorized).toHaveBeenCalledWith({
+              operation: Operations.updateConfiguration,
+              entities: [{ owner: 'cases', id: 'test-id' }],
+            });
+            expect(clientArgs.services.caseConfigureService.patch).not.toHaveBeenCalled();
           });
 
           it('throws when a settings entry has no built-in or custom type', async () => {
