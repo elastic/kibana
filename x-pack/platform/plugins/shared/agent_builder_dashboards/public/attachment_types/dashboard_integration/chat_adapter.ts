@@ -48,6 +48,8 @@ export interface ChatAdapter {
   stage: (attachment: Omit<DashboardAttachment, 'type'>) => void;
   /** Removes the attachment from the chat input when it is the one staged. */
   unstage: (attachmentId: string) => void;
+  /** Removes the attachment from the chat input, e.g. one another dashboard staged. */
+  remove: (attachmentId: string) => void;
   /** Persists the attachment's origin, keeping the rendered conversation in sync. */
   updateOrigin: (
     attachmentId: string,
@@ -131,6 +133,12 @@ export const createChatAdapter = ({
       }
       agentBuilder.removeAttachment(attachmentId);
       stagedAttachmentId = undefined;
+    },
+    remove: (attachmentId) => {
+      agentBuilder.removeAttachment(attachmentId);
+      if (stagedAttachmentId === attachmentId) {
+        stagedAttachmentId = undefined;
+      }
     },
     updateOrigin: (attachmentId, origin) => getUpdateOrigin(attachmentId)?.(origin),
   };

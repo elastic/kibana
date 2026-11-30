@@ -128,6 +128,17 @@ export const registerDashboardAppIntegration = ({
       isNewConversation && !dashboardAttachment
         ? stagedDashboards.getDraftId(draftAttachmentId, api)
         : draftAttachmentId.current;
+    const { current } = draftAttachmentId;
+    // this dashboard returns to its own draft, which replaces the one staged under the current
+    // draft by a dashboard opened in between, unless a panel pointer points at that one
+    if (
+      draftId !== current &&
+      !stagedDashboards.isPointerTarget(current) &&
+      stagedDashboards.isStagedFromOtherDashboard(current, api)
+    ) {
+      chat.remove(current);
+      stagedDashboards.remove(current);
+    }
     const attachmentId = reconcileStaging({
       dashboardAttachmentId: dashboardAttachment?.id,
       isNewConversation,

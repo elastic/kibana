@@ -25,10 +25,13 @@ export interface StagedDashboards {
   isStagedFromSavedDashboard: (attachmentId: string) => boolean;
   /** Records that a panel pointer staged in the chat input points at the attachment. */
   addPointerTarget: (attachmentId: string) => void;
+  isPointerTarget: (attachmentId: string) => boolean;
   /**
-   * The draft id to stage the dashboard under. Another dashboard staged under the current draft
-   * keeps it only when a panel pointer points at it, so this one gets a new draft id; otherwise
-   * this dashboard replaces it. A saved dashboard opened again is the same dashboard.
+   * The draft id to stage the dashboard under. A dashboard a panel pointer points at keeps its
+   * draft id, also when another dashboard was opened in between. Another dashboard staged under
+   * the current draft keeps it only when a panel pointer points at it, so this one gets a new
+   * draft id; otherwise this dashboard replaces it. A saved dashboard opened again is the same
+   * dashboard.
    */
   getDraftId: (draftAttachmentId: IdGenerator, api: DashboardApi) => string;
 }
@@ -87,11 +90,18 @@ export const createStagedDashboards = (): StagedDashboards => {
     addPointerTarget: (attachmentId) => {
       pointerTargets.add(attachmentId);
     },
+    isPointerTarget: (attachmentId) => pointerTargets.has(attachmentId),
     getDraftId: (draftAttachmentId, api) => {
+      const ownPointerTarget = [...pointerTargets].find(
+        (attachmentId) =>
+          dashboardKeyByAttachmentId.has(attachmentId) &&
+          isStagedFromSameDashboard(attachmentId, api)
+      );
+      if (ownPointerTarget) {
+        return ownPointerTarget;
+      }
       const { current } = draftAttachmentId;
-      return pointerTargets.has(current) &&
-        dashboardKeyByAttachmentId.has(current) &&
-        !isStagedFromSameDashboard(current, api)
+      return pointerTargets.has(current) && dashboardKeyByAttachmentId.has(current)
         ? draftAttachmentId.next()
         : current;
     },
