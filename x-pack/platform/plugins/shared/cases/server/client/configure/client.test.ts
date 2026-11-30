@@ -1334,6 +1334,28 @@ describe('client', () => {
               id: 'test-id',
               version: 'test-version',
             } as never);
+            clientArgs.services.caseConfigureService.patch.mockResolvedValue({
+              id: 'test-id',
+              type: 'cases-configure',
+              version: 'test-version',
+              namespaces: ['default'],
+              references: [],
+              attributes: {
+                connector: { id: 'none', name: 'none', type: ConnectorTypes.none, fields: null },
+                customFields: [],
+                templates: [],
+                closure_type: 'close-by-user',
+                owner: 'cases',
+                extractObservables: true,
+                observableTypes: [{ key: 'employee-id', label: 'Employee ID' }],
+                observableTypeSettings: storedSettings,
+                workflowTags: [],
+                created_at: '2022-01-01T00:00:00.000Z',
+                created_by: { email: null, full_name: null, username: null },
+                updated_at: '2022-01-01T00:00:00.000Z',
+                updated_by: { email: null, full_name: null, username: null },
+              },
+            } as never);
           });
 
           it('authorizes the stored owner before it checks the settings against the stored types', async () => {

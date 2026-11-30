@@ -127,7 +127,7 @@ export const ObservableTypesConfigurationSchema = limitedArraySchema({
 const exactStringSchema = ({ fieldName, max }: { fieldName: string; max: number }) =>
   limitedStringSchema({ fieldName, min: 1, max }).max(max);
 
-export const ObservableTypePathConfigurationSchema = lazySchema(() =>
+const ObservableTypePathConfigurationSchema = lazySchema(() =>
   z.object({
     path: exactStringSchema({ fieldName: 'path', max: MAX_OBSERVABLE_TYPE_PATH_LENGTH }),
     enabled: z.boolean(),

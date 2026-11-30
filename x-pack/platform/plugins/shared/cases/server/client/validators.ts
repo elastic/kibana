@@ -101,7 +101,7 @@ const isValidPattern = (pattern: string): boolean => {
 
 /**
  * Throws an error if an observable type settings entry has no built-in or custom type, repeats a key or a path,
- * or has a value pattern that is on a built-in type or does not compile.
+ * or has a value pattern that is on a built-in type, does not compile, or can backtrack catastrophically.
  */
 export const validateObservableTypeSettingsInRequest = ({
   observableTypes = [],
