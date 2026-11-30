@@ -1486,6 +1486,65 @@ describe('useOnSubmit', () => {
       }
     );
 
+    it('keeps Save blocked while a ready identity is not yet on the policy', async () => {
+      const federationPackage: PackageInfo = {
+        ...awsPackageInfo,
+        var_groups: [
+          {
+            name: 'credential_type',
+            title: 'Setup Access',
+            selector_title: 'Preferred method',
+            options: [
+              {
+                name: 'identity_federation',
+                title: 'Identity Federation',
+                provider: 'aws',
+                vars: [],
+                hide_in_deployment_modes: ['default'],
+              },
+            ],
+          },
+        ],
+      };
+      renderResult = testRenderer.renderHook(() => {
+        const [newAgentPolicy, setNewAgentPolicy] = useState<NewAgentPolicy>({
+          name: 'test',
+          namespace: 'default',
+        });
+        return useOnSubmit({
+          agentCount: 0,
+          packageInfo: federationPackage,
+          withSysMonitoring: false,
+          selectedPolicyTab: SelectedPolicyTab.NEW,
+          newAgentPolicy,
+          queryParamsPolicyId: undefined,
+          hasFleetAddAgentsPrivileges: true,
+          setNewAgentPolicy,
+          setSelectedPolicyTab: jest.fn(),
+        });
+      });
+      await waitFor(() => expect(renderResult.result.current.isInitialized).toBe(true));
+      act(() => {
+        renderResult.result.current.handleSetupTechnologyChange(SetupTechnology.AGENTLESS);
+        renderResult.result.current.updatePackagePolicy({
+          var_group_selections: { credential_type: 'identity_federation' },
+        });
+      });
+      await waitFor(() => expect(renderResult.result.current.isAgentlessSelected).toBe(true));
+      // The setup can report ready before the page has copied the identity onto the policy.
+      act(() => {
+        renderResult.result.current.onIdentityFederationReadyChange?.(true);
+      });
+
+      expect(renderResult.result.current.isIdentityFederationSaveBlocked).toBe(true);
+
+      act(() => {
+        renderResult.result.current.updatePackagePolicy({ cloud_connector_id: 'connector-1' });
+      });
+
+      expect(renderResult.result.current.isIdentityFederationSaveBlocked).toBe(false);
+    });
+
     describe('template details recorded by an Existing Identity stack update', () => {
       const recordedTemplate = {
         iac_key: 'sha256:updated-template',
@@ -1578,6 +1637,41 @@ describe('useOnSubmit', () => {
           await renderResult.result.current.onSubmit({ skipConfirmModal: true });
         });
 
+        expect(sendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', recordedTemplate);
+      });
+
+      it('stores the details for the saved identity even when a later render for another one arrives', async () => {
+        jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
+          item: {
+            id: 'policy-1',
+            name: 'aws_cloudwatch_input_otel-1',
+            namespace: 'default',
+            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            cloud_connector: { cloud_connector_id: 'connector-1' },
+          },
+        } as any);
+        await renderReadyIdentity();
+        // An earlier launch, for another identity and input set, completes after this one.
+        act(() => {
+          renderResult.result.current.onIacTemplateRecorded?.(
+            { ...recordedTemplate, iac_key: 'sha256:other-identity-template' },
+            {
+              cloudConnectorId: 'connector-2',
+              integrations: [
+                {
+                  name: 'aws_cloudwatch_input_otel',
+                  policyTemplates: [{ name: 'aws', enabledInputs: [] }],
+                },
+              ],
+            }
+          );
+        });
+
+        await act(async () => {
+          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+        });
+
+        expect(sendUpdateCloudConnector).toHaveBeenCalledTimes(1);
         expect(sendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', recordedTemplate);
       });
 

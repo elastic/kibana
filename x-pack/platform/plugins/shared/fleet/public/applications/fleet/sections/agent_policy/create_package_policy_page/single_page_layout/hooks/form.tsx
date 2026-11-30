@@ -569,19 +569,29 @@ export function useOnSubmit({
       ? selectedProvider
       : undefined;
   const [identityFederationReady, onIdentityFederationReadyChange] = useState(false);
-  // Stack-update template details wait here until the policy saves (see recorded_iac_template).
-  const [recordedIacTemplate, setRecordedIacTemplate] = useState<RecordedIacTemplate>();
+  // Stack-update template details wait here until the policy saves (see recorded_iac_template),
+  // one per identity and input set, so a late render for another launch cannot replace them.
+  const [recordedIacTemplates, setRecordedIacTemplates] = useState<
+    Record<string, RecordedIacTemplate>
+  >({});
   const onIacTemplateRecorded = useCallback(
-    (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) =>
-      setRecordedIacTemplate(toRecordedIacTemplate(iac, launchedFor)),
+    (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => {
+      const recorded = toRecordedIacTemplate(iac, launchedFor);
+      setRecordedIacTemplates((previous) => ({
+        ...previous,
+        [`${recorded.cloudConnectorId}|${recorded.integrationsKey}`]: recorded,
+      }));
+    },
     []
   );
   useEffect(() => {
     if (!identityFederationProvider) onIdentityFederationReadyChange(false);
   }, [identityFederationProvider]);
-  // The shared setup reports ready once an identity is created or selected and its template
-  // covers the enabled inputs; until then Save stays blocked. The rest is ordinary validation.
-  const isIdentityFederationSaveBlocked = !!identityFederationProvider && !identityFederationReady;
+  // Save waits until the shared setup reports an identity ready (created, or selected with a
+  // template covering the enabled inputs) and that identity is on the policy.
+  const isIdentityFederationSaveBlocked =
+    !!identityFederationProvider &&
+    (!identityFederationReady || !packagePolicy.cloud_connector_id);
 
   const newInputs = useMemo(() => {
     const varGroupSelections = packagePolicy.var_group_selections ?? {};
@@ -831,12 +841,13 @@ export function useOnSubmit({
         );
 
         if (identityFederationProvider && packageInfo) {
+          const integrationsKey = JSON.stringify(
+            getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
+          );
           await persistRecordedIacTemplate({
-            recorded: recordedIacTemplate,
+            recorded: recordedIacTemplates[`${packagePolicy.cloud_connector_id}|${integrationsKey}`],
             cloudConnectorId: packagePolicy.cloud_connector_id,
-            integrationsKey: JSON.stringify(
-              getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
-            ),
+            integrationsKey,
             // The policy is saved either way; only the identity's template details are missing.
             onError: () => notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST),
           });
@@ -962,7 +973,7 @@ export function useOnSubmit({
     [
       isIdentityFederationSaveBlocked,
       identityFederationProvider,
-      recordedIacTemplate,
+      recordedIacTemplates,
       formState,
       hasErrors,
       agentCount,

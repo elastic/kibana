@@ -45,8 +45,6 @@ const verifyIacKeyRoute = '**/internal/fleet/cloud_connectors/*/verify_iac_key';
 const callbacksRoute = /\/internal\/fleet\/iac_provisioner\/callbacks(\/[^/?]+)?(\?.*)?$/;
 // The page creates agentless policies through the managed integrations API.
 const agentlessPoliciesRoute = /\/api\/fleet\/managed_integrations(\?.*)?$/;
-// The confirmation modal only shows for some setups; give it a moment before saving without it.
-const OPTIONAL_CONFIRM_TIMEOUT_MS = 5_000;
 // The page polls the callback record every 3 seconds; three stages fit well inside this.
 const CALLBACK_STAGES_TIMEOUT_MS = 20_000;
 
@@ -159,22 +157,15 @@ async function fillGuardDutyFields(page: ScoutPage) {
 }
 
 async function saveAndCapture(page: ScoutPage, saved: Array<Record<string, any>>) {
+  // Agentless saves go straight to the request; there is no deploy confirmation to accept.
   await page.getByTestId(saveButton).click();
-  const confirm = page.getByTestId('confirmModalConfirmButton');
-  if (
-    await confirm
-      .waitFor({ state: 'visible', timeout: OPTIONAL_CONFIRM_TIMEOUT_MS })
-      .then(() => true)
-      .catch(() => false)
-  ) {
-    await confirm.click();
-  }
   await expect.poll(() => saved.length).toBe(1);
   return saved[0];
 }
 
 /** The saved policy carries the identity and its role ARN, and never an external ID (#284522). */
 function expectIdentityOnSavedPolicy(saved: Record<string, any>, connectorId: string) {
+  expect(saved.var_group_selections).toMatchObject({ credential_type: 'identity_federation' });
   expect(saved.cloud_connector).toMatchObject({ enabled: true, cloud_connector_id: connectorId });
   expect(JSON.stringify(saved.vars)).toContain(roleArn);
   expect(JSON.stringify(saved)).not.toContain('external_id');
@@ -183,10 +174,13 @@ function expectIdentityOnSavedPolicy(saved: Record<string, any>, connectorId: st
 async function openAgentlessGuardDuty(page: ScoutPage) {
   await page.gotoApp('integrations/detail/aws/add-integration/guardduty');
   await expect(page.getByTestId(credentialSelector)).toBeVisible();
+  // Every case here is agentless: an agent-based form hides Identity Federation on its own.
   const agentless = page.getByRole('radio', { name: /Elastic Managed Integration/ });
-  if ((await agentless.count()) && !(await agentless.isChecked())) {
+  await expect(agentless).toBeVisible();
+  if (!(await agentless.isChecked())) {
     await agentless.click();
   }
+  await expect(agentless).toBeChecked();
 }
 
 /**
@@ -417,9 +411,10 @@ test.describe(
       await mockCallbackAvailable(page);
       await mockRenderedTemplate(page);
       await stubAwsConsole(page);
-      // The stack reports in three stages the page polls for: launched, reporting, identity created.
+      // The stack reports in three stages the page polls for: launched, reporting, identity
+      // created. The test moves to the next stage only after it has seen the current one.
       const stages = ['pending', 'receiving', 'received'] as const;
-      let polls = 0;
+      let stage = 0;
       await page.route(callbacksRoute, async (route, request) => {
         const base = {
           id: 'callback-1',
@@ -435,7 +430,7 @@ test.describe(
           return;
         }
         if (request.method() === 'GET') {
-          const status = stages[Math.min(polls++, stages.length - 1)];
+          const status = stages[stage];
           if (status === 'received' && !store.identities.some((i) => i.id === 'connector-cb')) {
             store.identities.push(
               storedIdentity('connector-cb', 'Callback identity', { iac_deployment_id: stackArn })
@@ -473,13 +468,22 @@ test.describe(
         renderedTemplateUrl,
       ]);
 
+      // The stack is told where and how to report back for this record.
+      const stackParams = new URLSearchParams(fragmentQuery);
+      expect(stackParams.getAll('param_ElasticCallbackUrl')).toStrictEqual([
+        'https://kibana.example.com/api/fleet/iac_provisioner/callbacks/callback-1',
+      ]);
+      expect(stackParams.getAll('param_ElasticCallbackToken')).toStrictEqual(['test-token']);
+
       const pending = page.getByTestId('awsIdentityFederationSetup-callbackPending');
       await expect(pending).toContainText('Creating stack', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
+      stage = 1;
       await expect(pending).toContainText('Creating identity', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
+      stage = 2;
       await expect(page.getByTestId(saveButton)).toBeEnabled({
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });

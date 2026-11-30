@@ -334,5 +334,14 @@ export function usePackagePolicyVarGroups({
     savedSelections,
     hideInVarGroupOptions: effectiveHideInVarGroupOptions,
   });
-  return { ...selection, effectiveHideInVarGroupOptions, disabledIdentityFederationProviders };
+  const { selections, handleSelectionChange } = selection;
+  return useMemo(
+    () => ({
+      selections,
+      handleSelectionChange,
+      effectiveHideInVarGroupOptions,
+      disabledIdentityFederationProviders,
+    }),
+    [selections, handleSelectionChange, effectiveHideInVarGroupOptions, disabledIdentityFederationProviders]
+  );
 }
