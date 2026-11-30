@@ -41,9 +41,13 @@ first. The connector's entry in the report has:
   be read) and `pinned: true` (its URL names a fixed version).
 - `snapshotProblems` and `latestProblems`: what recording the actions reported against each.
 - `overlayFindings`: actions in `overlay.yaml` that no longer apply to the latest specs.
-- `outcome`: `none` and `refresh` need no work here, unless a source has `newerVersion`: then follow
-  "A newer vendor version" below, as the outcome doesn't count it. Otherwise say so on the issue and
-  stop: the pipeline closes the issue on its next run, and refreshes in its bot PR.
+- `newer`: when a source has `newerVersion`, the check against the newer versions: whether the
+  connector passes against them (`validates`), whether it sends a version itself (`sentByConnector`),
+  each newer version's `url`, and the drift against them (`drift`), or why they couldn't be checked
+  (`error`).
+- `outcome`: `none` and `refresh` need no work here, unless the issue is about a newer version: then
+  follow "A newer vendor version" below, as the outcome doesn't count it. Otherwise say so on the issue
+  and stop: the pipeline closes the issue on its next run, and refreshes in its bot PR.
 
 The [States](../../../src/test/vendor_api/README.md#states) section of the vendor API README defines each
 of these.
@@ -76,10 +80,17 @@ added to `vendor_api_exemptions.json`, so that needs a decision from the owning 
 ### A newer vendor version: `newerVersion` on a source
 
 The source's URL names a version (a release, a dated file or an Azure `api-version` folder), and the
-vendor has published a higher one, `newerVersion.latest`. The check keeps refreshing the current
-version's snapshot meanwhile, so the issue stays open until the source moves. Find the URL of the newer
-version, usually the current URL with the version replaced (read the source's `note` in `manifest.json`:
-Azure App Service, for one, renamed its file), and move the source, keeping its name:
+vendor has published a higher one, `newerVersion.latest`. The check already tried the connector against
+it, and moves a source the connector passes against in its refresh PR by itself. An issue means one of
+two things:
+
+- `newer.validates` is false: something fails against the newer version, which the issue lists like any
+  drift (or `newer.error` says why it couldn't be checked).
+- `newer.validates` is true and `newer.sentByConnector` is set: every action passes, but the connector
+  sends the version itself, such as Azure's `api-version` query parameter or GitHub's
+  `X-GitHub-Api-Version` header. The check never moves those, as that changes what the connector calls.
+
+Either way, move the source to the newer version's URL, `newer.sources.<name>.url`, keeping its name:
 
 ```bash
 node scripts/connector_vendor_api --connector $0 --source <name>=<url of the newer version>
@@ -87,9 +98,11 @@ node scripts/connector_vendor_api --connector $0 --source <name>=<url of the new
 
 This records the actions against the newer version, refreshes the snapshot and keeps the source's
 `pinned` and `latest`. Then work through what the move reports like any other finding in this step. If
-the connector sends the API version itself, such as Azure's `api-version` query parameter or GitHub's
-`X-GitHub-Api-Version` header, update it to the new version in the same change, or the connector keeps
-calling the old one.
+the connector sends the API version itself, update the constant it sends to the new version in the same
+change, or the connector keeps calling the old one, and in the PR ask the owners to check the vendor's
+changelog between the versions and that the new version is available wherever the connector runs, such as
+sovereign clouds or the on-premises endpoints its configuration allows. The check keeps refreshing the
+current version's snapshot meanwhile, and closes the issue once the source moves.
 
 With `newerVersionError`, the page that names versions couldn't be read or names none. Open the source's
 `latest.url`; if the vendor moved it or changed its layout, fix `latest` in `manifest.json`.

@@ -191,7 +191,7 @@ node scripts/connector_vendor_api --connector monday_com \
   ```
 
   The file has to be the whole document, as the URL serves it: it is the only thing read, so a spec that `$ref`s other files fails, and a Markdown reference, read from an index and the pages it links to, can't be captured. A first capture needs `--note`; a capture again keeps the note unless `--note` replaces it. The source is marked `"captured": true` and is never fetched again: `--refresh` keeps the snapshot, and `--drift` reports the source as `captured` instead of trying to fetch it, which would only answer 401 and open an issue every week. To refresh it, capture it again the same way; the new capture replaces the snapshot, and can also change the source's URL, format or endpoints. Without `--capture`, `--source`, `--format`, `--pages`, `--endpoint` and `--tool` can't change a captured source, as its snapshot was taken from the URL the manifest names. A server such as Box's, whose `tools/list` only answers to credentials, is captured this way.
-- Follow the vendor where you can: a moving branch such as `main`, or a URL that always serves the latest file. A URL pinned to a commit always returns the same document, so `--drift` could never see a vendor change in it. Where the vendor only publishes a file per release or a dated file, with no URL for the latest (UniFi's `/network/v10.4.57/openapi.json`, Google's `GTI_API_v3_openapi_spec_10022025.json`), mark the source `"pinned": true` in `manifest.json` and give it a `note` saying why it can't follow the vendor. It is fetched like any other, so a vendor that removes the file still raises an issue and a change is still reported. Drift reports its status as for any source and adds `pinned: true`, as `unchanged` can't show a vendor change at a fixed URL; a drift issue shows it as `pinned URL`. Refreshing it means moving its URL with `--source`, which keeps `pinned` and `latest`; remove them by hand once a source follows the vendor. A source whose URL names a version can say where the vendor announces newer ones, with `"latest": { "url": ..., "pattern": ... }`: a page or API response, and a pattern with one capture group that finds a version in it and in the source's URL (`/network/(v\d+(?:\.\d+)+)` for UniFi, whose `/network/` page links the latest release). `--drift` fetches the page and, when the highest version it names is above the URL's, reports the source, and `--surface` opens an issue, since nothing else would show a version that is a new file. The newer version alone doesn't hold back the refresh PR: the snapshot of the version the URL names keeps refreshing, and the issue lists only the newer version, as the refresh PR has the spec changes. A page that names no version only logs a warning. Moving to the new version is a connector update: `--source <name>=<url>` refreshes the snapshot and shows what changed. A path that carries an API version, such as Azure's `stable/2021-04-10/`, has the same limit on `main`: a new version is a new file. For Azure, point `latest` at the GitHub contents API listing of the `stable` folder (`https://api.github.com/repos/Azure/azure-rest-api-specs/contents/<folder>/stable`, pattern `stable/(\d{4}-\d{2}-\d{2})`), but only where every version folder holds the file the source reads: a folder shared by several specs, such as Monitor's `Insights/stable`, lists versions that lack it, and would report one that isn't there. Where the vendor renamed the file in newer versions, as Azure App Service did (`WebApps.json`, then `openapi.json`), list the folder anyway and say so in the source's `note`, as a pattern on the old name would never see the move. For those, point `latest` at the recursive Git tree of the folder (`https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:<folder>?recursive=1`) and name the file in the pattern (`stable/(\d{4}-\d{2}-\d{2})/actionGroups_API\.json`), so only versions that hold it count.
+- Follow the vendor where you can: a moving branch such as `main`, or a URL that always serves the latest file. A URL pinned to a commit always returns the same document, so `--drift` could never see a vendor change in it. Where the vendor only publishes a file per release or a dated file, with no URL for the latest (UniFi's `/network/v10.4.57/openapi.json`, Google's `GTI_API_v3_openapi_spec_10022025.json`), mark the source `"pinned": true` in `manifest.json` and give it a `note` saying why it can't follow the vendor. It is fetched like any other, so a vendor that removes the file still raises an issue and a change is still reported. Drift reports its status as for any source and adds `pinned: true`, as `unchanged` can't show a vendor change at a fixed URL; a drift issue shows it as `pinned URL`. Refreshing it means moving its URL with `--source`, which keeps `pinned` and `latest`; remove them by hand once a source follows the vendor. A source whose URL names a version can say where the vendor announces newer ones, with `"latest": { "url": ..., "pattern": ... }`: a page or API response, and a pattern with one capture group that finds a version in it and in the source's URL (`/network/(v\d+(?:\.\d+)+)` for UniFi, whose `/network/` page links the latest release). `--drift` fetches the page and, when the highest version it names is above the URL's, checks the connector against that version too, as if the source had moved: the same comparison as against the latest specs, by the same rules. The newer version's URL is the source's with the version replaced, or `latest.next`, with `{version}` in it, where the vendor moved the file. If the connector passes, the refresh PR moves the source to the newer version. If it doesn't, or the connector sends the version itself, `--surface` opens an issue instead: what fails against the newer version, or that every action passes and the source and the version the connector sends need moving together. Mark the latter with `"sentByConnector": true` in `latest`, as Azure's `api-version` and GitHub's `X-GitHub-Api-Version` are: the check never moves them, as that changes what the connector calls. Neither holds back the refresh PR, which keeps refreshing the snapshot of the version the URL names. A page that names no version only logs a warning. `--source <name>=<url>` moves a source by hand, refreshes its snapshot and shows what changed. A path that carries an API version, such as Azure's `stable/2021-04-10/`, has the same limit on `main`: a new version is a new file. For Azure, point `latest` at the GitHub contents API listing of the `stable` folder (`https://api.github.com/repos/Azure/azure-rest-api-specs/contents/<folder>/stable`, pattern `stable/(\d{4}-\d{2}-\d{2})`), but only where every version folder holds the file the source reads: a folder shared by several specs, such as Monitor's `Insights/stable`, lists versions that lack it, and would report one that isn't there. Where the vendor renamed the file in newer versions, as Azure App Service did (`WebApps.json`, then `openapi.json`), list the folder anyway and point `latest.next` at the new name (`.../stable/{version}/openapi.json`), as a pattern on the old name would never see the move. For those, point `latest` at the recursive Git tree of the folder (`https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:<folder>?recursive=1`) and name the file in the pattern (`stable/(\d{4}-\d{2}-\d{2})/actionGroups_API\.json`), so only versions that hold it count.
 - `--inspect` skips GraphQL and MCP sources, as it reads OpenAPI operations, and captured sources, as the vendor wouldn't serve them to a plain fetch.
 - A `read` action may call GraphQL queries and MCP tools annotated `readOnlyHint`. Anything else needs a `{ "name": "..." }` entry in the action's `queries` in `fixtures.json`, which says it changes no vendor state.
 - `--drift` classifies changes to the operations the connector calls, as `oasdiff` does for OpenAPI. A response that widens is breaking, as a connector reading it may not handle the new value: for GraphQL a new value of an enum a response can hold, or a new union member (`findSchemaChanges`), and for MCP a new output enum value. New optional input is non-breaking, as is a new value of an enum only requests send. An MCP tool losing its `readOnlyHint` is breaking, as read actions may only call read-only tools. Any other change to an MCP schema, such as a tighter bound, is treated as breaking.
@@ -210,7 +210,8 @@ For each connector it:
 - fetches every source in `manifest.json` (a source that doesn't load is reported as unreachable);
 - records the actions against the committed snapshots and against the latest specs, with the overlay applied, as a refresh would, but in a temporary copy of the folder;
 - compares each regenerated snapshot with the committed one and classifies the changes with [`oasdiff`](https://github.com/oasdiff/oasdiff) `changelog`. The binary is `OASDIFF_BIN`, else `oasdiff` on the `PATH`, as for `@kbn/api-contracts`; Kibana's CI agents have it. A response that widens (a new enum value, a longer string) is breaking, since a connector reading the field may not handle it; deprecations are their own kind;
-- reports overlay actions that no longer match the latest specs.
+- reports overlay actions that no longer match the latest specs;
+- for a source whose vendor names a newer version (`latest`), records the actions against that version too, in another copy, and reports in `newer` whether the connector passes against it.
 
 Each connector in the JSON report gets a `verdict` and an `outcome`, and each of its sources a `status`; [States](#states) defines them. A connector the check can't run on at all is reported with an `error` instead.
 
@@ -220,9 +221,9 @@ Each connector in the JSON report gets a `verdict` and an `outcome`, and each of
 node scripts/connector_vendor_api --surface --report target/drift.json --github-repo elastic/kibana --dry-run
 ```
 
-Each connector whose outcome is `issue`, or with a source whose vendor names a newer version, gets one issue labelled `connector-validation`, found again on later runs by a marker in its body. The issue reports the two-mock result, the classified changes, the problems and the stale overlay actions, and mentions the CODEOWNERS of the connector's folder. A later run updates it when the findings change, reopens it when the connector drifts again, and closes it once the connector no longer needs an issue or no longer has vendor API artifacts. The issue points to the `/update-connector` skill, which fixes the connector. The summary (`--summary`, default `target/connector_vendor_api/drift_summary.json`) lists the connectors to refresh, with the body of the refresh PR. `--dry-run` reads the issues but only logs what it would write.
+Each connector whose outcome is `issue`, or whose vendor names a newer version that it fails against or sends itself, gets one issue labelled `connector-validation`, found again on later runs by a marker in its body. The issue reports the two-mock result, the classified changes, the problems and the stale overlay actions, and mentions the CODEOWNERS of the connector's folder. A later run updates it when the findings change, reopens it when the connector drifts again, and closes it once the connector no longer needs an issue or no longer has vendor API artifacts. The issue points to the `/update-connector` skill, which fixes the connector. The summary (`--summary`, default `target/connector_vendor_api/drift_summary.json`) lists the connectors to refresh, under `adopt` the sources the refresh moves to a newer version, and the body of the refresh PR. `--dry-run` reads the issues but only logs what it would write.
 
-The `kibana / connector vendor API drift` Buildkite pipeline (`.buildkite/pipelines/connector_vendor_api_drift.yml`) runs both weekly, creates the `connector-validation` label if it's missing, and refreshes the artifacts of the `refresh` connectors in a single bot PR, which it closes once there is nothing left to refresh. Start a build by hand to check now; set `CONNECTOR_VENDOR_API_CONNECTOR` on the build to check one connector, which leaves the refresh PR alone. `CONNECTOR_VENDOR_API_GITHUB_REPO` in its resource definition switches it from a dry run (empty) to a sandbox repository or to `elastic/kibana`.
+The `kibana / connector vendor API drift` Buildkite pipeline (`.buildkite/pipelines/connector_vendor_api_drift.yml`) runs both weekly, creates the `connector-validation` label if it's missing, and refreshes the artifacts of the `refresh` connectors in a single bot PR, moving the `adopt` sources with `--source`, which it closes once there is nothing left to refresh. Start a build by hand to check now; set `CONNECTOR_VENDOR_API_CONNECTOR` on the build to check one connector, which leaves the refresh PR alone. `CONNECTOR_VENDOR_API_GITHUB_REPO` in its resource definition switches it from a dry run (empty) to a sandbox repository or to `elastic/kibana`.
 
 #### How a run decides
 
@@ -248,7 +249,7 @@ flowchart TD
     surface -- "fails before writing the summary" --> failSurface(["Step fails"])
     surface --> summary[("drift_summary.json:<br/>each connector's action, the connectors to refresh,<br/>the refresh PR body")]
     summary --> anyRefresh{"Connectors to refresh?"}
-    anyRefresh -- "yes" --> refreshEach["--refresh each one;<br/>a refresh that fails is undone, left out of the PR, and fails the step"]
+    anyRefresh -- "yes" --> refreshEach["--refresh each one, with --source for the sources it adopts;<br/>a refresh that fails is undone, left out of the PR, and fails the step"]
     refreshEach --> staged{"Did the refreshes change any artifact?"}
     staged -- "no" --> stale
     staged -- "yes" --> scope{"Mode and scope"}
@@ -295,7 +296,18 @@ flowchart TD
     pageResult -- "a higher version than the URL's" --> newer["newerVersion"]
     pageResult -- "the URL's version or lower" --> noNewer["nothing added"]
     pageResult -- "nothing, or it didn't load" --> newerError["newerVersionError, and a warning"]
-    newer --> pinMark
+    newer --> allLoaded{"Did every latest spec load?"}
+    allLoaded -- "no" --> notChecked["Not checked against the newer version"]
+    allLoaded -- "yes" --> newerLoads{"Does the newer version load?<br/>at the URL with the version replaced, or at latest.next"}
+    newerLoads -- "no" --> newerBroken["newer: doesn't validate, with the error"]
+    newerLoads -- "yes" --> newerCompare["In another copy, record the actions against the newer versions,<br/>as if the sources had moved, and compare as with the latest specs"]
+    newerCompare --> newerOutcome{"Would that outcome be issue?"}
+    newerOutcome -- "yes" --> newerFails["newer: doesn't validate, with what fails"]
+    newerOutcome -- "no" --> newerPasses["newer: validates"]
+    notChecked --> pinMark
+    newerBroken --> pinMark
+    newerFails --> pinMark
+    newerPasses --> pinMark
     noNewer --> pinMark
     newerError --> pinMark["Each source marked pinned in manifest.json: pinned: true"]
     pinMark --> snapProblems{"Snapshot problems?"}
@@ -358,10 +370,13 @@ flowchart TD
     entry(["Report entry"]) --> hasError{"Reported with an error?"}
     hasError -- "yes" --> aFailed(["action: failed"])
     hasError -- "no" --> findIssue["Its issue: labelled connector-validation, with the connector's marker;<br/>the open one, else the latest closed one"]
-    findIssue --> isRefresh{"outcome: refresh?"}
+    findIssue --> adopts{"outcome isn't issue, and the connector passes against<br/>a newer version it doesn't send itself?"}
+    adopts -- "yes" --> addAdopt["Listed for the refresh PR, moving those sources"]
+    adopts -- "no" --> isRefresh{"outcome: refresh?"}
     isRefresh -- "yes" --> addRefresh["Listed for the refresh PR"]
     isRefresh -- "no" --> needIssue
-    addRefresh --> needIssue{"outcome: issue, or does a source have newerVersion?"}
+    addAdopt --> needIssue
+    addRefresh --> needIssue{"outcome: issue, or a newer version<br/>it fails against or sends itself?"}
     needIssue -- "no" --> isOpen{"Is its issue open?"}
     isOpen -- "no" --> aOutcome(["action: refresh or none"])
     isOpen -- "yes" --> pageFailed{"Did the issue report a newer version of a source<br/>whose page couldn't be read this run?"}
@@ -370,7 +385,7 @@ flowchart TD
     closeIssue --> aClosed(["action: closed"])
     needIssue -- "yes" --> isIssue{"outcome: issue?"}
     isIssue -- "yes" --> renderAll["Render every finding"]
-    isIssue -- "no" --> renderNewer["Render the newer-version issue: the versions and how to move to them;<br/>the refresh PR has the spec changes"]
+    isIssue -- "no" --> renderNewer["Render the newer-version issue: what fails against it,<br/>or that the version the connector sends needs moving too"]
     renderAll --> existing
     renderNewer --> existing{"Its issue"}
     existing -- "none" --> create["Create it"]
@@ -414,7 +429,8 @@ Every state a connector, a vendor spec source or a drift run can be in. [How a r
 | Follows the vendor (default) | The URL always serves the vendor's newest spec, such as a file on `main` or a "latest" URL. |
 | `"pinned": true` | The URL names a fixed version, commit or dated file, as the vendor publishes no URL for the newest one. Fetched like any other source. Needs a `note`. |
 | `"captured": true` | The vendor only serves the spec with credentials, so it was captured once and is never fetched; refresh it by capturing it again. Needs a `note`; can't be pinned or have `latest`. |
-| `latest` | A page and a pattern that find the vendor's highest version, to report one above the version in the URL. Works with following and pinned sources. |
+| `latest` | A page and a pattern that find the vendor's highest version, to check the connector against one above the version in the URL. `next` gives the newer version's URL where it isn't the source's with the version replaced. Works with following and pinned sources. |
+| `latest.sentByConnector: true` | The connector sends the version itself, such as Azure's `api-version`. A newer version it passes against gets an issue rather than being moved, as moving changes what the connector calls. |
 
 **Source status** (`sources` in the drift report)
 
@@ -428,6 +444,16 @@ Every state a connector, a vendor spec source or a drift run can be in. [How a r
 | `newerVersion` | With `latest`: the vendor names a higher version than the URL's (`current`, `latest`). |
 | `newerVersionError` | With `latest`: the page didn't load or names no version, so whether a newer one exists is unknown. |
 | `pinned: true` | The source is pinned in the manifest, so `unchanged` can't show a vendor change. |
+
+**Newer version check** (`newer`, when a source has `newerVersion` and every latest spec loaded)
+
+| Field | Definition |
+|---|---|
+| `sources` | Per source with a newer version: `current`, `latest`, the newer version's `url`, and `sentByConnector`. |
+| `validates` | The connector passes against the newer versions by the rules of a refresh: the drift against them has no `issue` outcome. |
+| `sentByConnector` | One of the sources has `latest.sentByConnector`, so the check doesn't move them. |
+| `drift` | The drift against the newer versions, as if the sources had moved, with its own verdict and outcome. |
+| `error` | Why the newer versions couldn't be checked, such as one that didn't load; then there is no `drift`. |
 
 **Verdict** (`verdict`)
 
@@ -446,7 +472,7 @@ Every state a connector, a vendor spec source or a drift run can be in. [How a r
 | `refresh` | Everything passes, and a source changed or the actions call other operations, with no change that needs review. The refresh PR updates the artifacts. |
 | `issue` | The verdict isn't `healthy`, an overlay action no longer applies, a response field an action reads changed, a source is unreachable or unclassified, or a change needs review. Not refreshed. |
 
-A newer version doesn't change the outcome: it gets an issue of its own, which only names the versions and how to move to them, and a `refresh` connector is still refreshed. An `issue` connector's issue names the newer version too. A new `info.version` alone changes nothing, since some vendors bump it on every deploy. A connector the check can't run on at all is reported with an `error` instead of these fields.
+A newer version doesn't change the outcome, which is about the latest specs. One the connector passes against and doesn't send itself is moved to in the refresh PR; any other gets an issue of its own, and a `refresh` connector is still refreshed. An `issue` connector's issue names the newer version too. A new `info.version` alone changes nothing, since some vendors bump it on every deploy. A connector the check can't run on at all is reported with an `error` instead of these fields.
 
 **Surfacing action** (`actions` in the drift summary)
 
@@ -461,7 +487,7 @@ A newer version doesn't change the outcome: it gets an issue of its own, which o
 | `refresh`, `none` | It needs no issue and has no open one: its outcome. |
 | `failed` | The check couldn't run on it, or a GitHub write failed. `--surface` fails after handling every connector. |
 
-The summary's `refresh` list has every connector whose outcome is `refresh`, including those that also get an issue for a newer version.
+The summary's `refresh` list has every connector whose outcome is `refresh`, including those that also get an issue for a newer version, and those that move to a newer version, whose sources and URLs `adopt` lists.
 
 ### Running a connector in Kibana against its contract mock
 
