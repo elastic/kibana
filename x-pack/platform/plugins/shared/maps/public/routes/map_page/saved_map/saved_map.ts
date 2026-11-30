@@ -50,7 +50,7 @@ import {
 } from '../../../actions';
 import { getIsLayerTOCOpen, getOpenTOCDetails } from '../../../selectors/ui_selectors';
 import { mapsLibraryClient } from '../../../library';
-import type { ReadBodyWithResolve } from '../../../library/maps_library_client';
+import type { MapResolve } from '../../../library/maps_library_client';
 import { saveToLibrary } from './save_to_library';
 import {
   getCoreChrome,
@@ -95,7 +95,7 @@ function setMapSettingsFromEncodedState(settings: Partial<MapSettings>) {
 
 export class SavedMap {
   private _attributes: Writable<MapAttributes> | null = null;
-  private _resolve: ReadBodyWithResolve['resolve'] | null = null;
+  private _resolve: MapResolve | null = null;
   private readonly _defaultLayers: LayerDescriptor[];
   private readonly _embeddableId?: string;
   private _initialLayerListConfig: LayerDescriptor[] = [];
@@ -215,12 +215,13 @@ export class SavedMap {
     await whenLicenseInitialized();
 
     if ((this._mapEmbeddableState as MapByReferenceState)?.savedObjectId) {
-      const savedObjectId = (this._mapEmbeddableState as MapByReferenceState).savedObjectId;
       const {
         data: { tags, ...attributes },
         meta,
         resolve,
-      } = await mapsLibraryClient.get(savedObjectId);
+      } = await mapsLibraryClient.get(
+        (this._mapEmbeddableState as MapByReferenceState).savedObjectId
+      );
       this._attributes = attributes;
       this._resolve = resolve;
       this._managed = Boolean(meta.managed);
@@ -401,7 +402,7 @@ export class SavedMap {
    * Saved object resolve info (`outcome`, `aliasTargetId`, `aliasPurpose`) returned when the map
    * was loaded from the library. `null` when the map is not loaded from the library.
    */
-  public getResolve(): ReadBodyWithResolve['resolve'] | null {
+  public getResolve(): MapResolve | null {
     return this._resolve;
   }
 

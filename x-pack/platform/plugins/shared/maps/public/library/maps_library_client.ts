@@ -10,13 +10,13 @@ import { MAP_API_VERSION, MAPS_API_PATH } from '../../common/constants';
 import { getHttp } from '../kibana_services';
 import type { MapReadResponseBody } from '../../server/api/read';
 
-export type ReadBodyWithResolve = MapReadResponseBody & {
-  resolve: {
-    outcome: SavedObjectsResolveResponse['outcome'] | undefined;
-    aliasTargetId: SavedObjectsResolveResponse['alias_target_id'];
-    aliasPurpose: SavedObjectsResolveResponse['alias_purpose'];
-  };
-};
+export interface MapResolve {
+  outcome: SavedObjectsResolveResponse['outcome'] | undefined;
+  aliasTargetId: SavedObjectsResolveResponse['alias_target_id'];
+  aliasPurpose: SavedObjectsResolveResponse['alias_purpose'];
+}
+
+export type ReadBodyWithResolve = MapReadResponseBody & { resolve: MapResolve };
 
 export const mapsLibraryClient = {
   get: async (id: string): Promise<ReadBodyWithResolve> => {
