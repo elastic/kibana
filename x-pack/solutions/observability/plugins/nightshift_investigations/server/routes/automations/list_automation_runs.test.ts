@@ -327,13 +327,13 @@ it('links activation and recovery runs of an alert-only workflow to their own st
             },
           ]
         : stepId === 'follow_up_recovered_alert'
-        ? [
-            {
-              workflowRunId: 'exec-recovered',
-              output: { investigation_id: 'inv-1', execution_id: 'exec-round' },
-            },
-          ]
-        : [],
+          ? [
+              {
+                workflowRunId: 'exec-recovered',
+                output: { investigation_id: 'inv-1', execution_id: 'exec-round' },
+              },
+            ]
+          : [],
   }));
 
   const result = await call('auto-1');
@@ -374,14 +374,14 @@ it('titles a webhook recovery run after its alert, marked as recovered', async (
             },
           ]
         : stepId === 'follow_up_recovered_alert'
-        ? [
-            {
-              workflowRunId: 'exec-recovered',
-              input: { rule_name: 'Disk almost full on web-1' },
-              output: { investigation_id: 'inv-1' },
-            },
-          ]
-        : [],
+          ? [
+              {
+                workflowRunId: 'exec-recovered',
+                input: { rule_name: 'Disk almost full on web-1' },
+                output: { investigation_id: 'inv-1' },
+              },
+            ]
+          : [],
   }));
 
   const result = await call('auto-1');
