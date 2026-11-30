@@ -167,7 +167,7 @@ describe('xy style settings', () => {
       ).not.toBeInTheDocument();
     });
 
-    it.skip('should pass in current time marker visibility setter and current state for time chart', () => {
+    it('should pass in current time marker visibility setter and current state for time chart', () => {
       const datasourceLayers = frame.datasourceLayers as Record<string, DatasourcePublicAPI>;
       (datasourceLayers.first.getOperationForColumnId as jest.Mock).mockReturnValue({
         dataType: 'date',
