@@ -240,9 +240,14 @@ export class EncryptedSavedObjectsService {
     const suppliedAttributes = Object.keys(updatedAttributes).filter(
       (attributeName) => updatedAttributes[attributeName] !== undefined
     );
-    const suppliedSecretsCount = suppliedAttributes.filter((attributeName) =>
+    const suppliedSecrets = suppliedAttributes.filter((attributeName) =>
       typeDefinition.shouldBeEncrypted(attributeName)
-    ).length;
+    );
+    const suppliedSecretsCount = suppliedSecrets.length;
+    // An encrypted attribute that is supplied as `null` is removed, so it has no value to encrypt.
+    const suppliesSecretValue = suppliedSecrets.some(
+      (attributeName) => updatedAttributes[attributeName] !== null
+    );
     const suppliesAAD = suppliedAttributes.some((attributeName) =>
       typeDefinition.shouldBeIncludedInAAD(attributeName)
     );
@@ -253,11 +258,12 @@ export class EncryptedSavedObjectsService {
     }
 
     // Without the primary encryption key nothing can be encrypted again, even if a decryption-only
-    // key can still decrypt the stored attributes. An update that supplies no encrypted attribute
-    // must still go through, so the stored encrypted attributes are kept exactly as they are.
-    if (suppliedSecretsCount === 0 && !this.options.primaryCrypto) {
+    // key can still decrypt the stored attributes. An update that supplies no value for an encrypted
+    // attribute must still go through, so the stored encrypted attributes that it does not remove
+    // are kept exactly as they are.
+    if (!suppliesSecretValue && !this.options.primaryCrypto) {
       this.options.logger.debug(
-        `The encrypted attributes of saved object type "${type}" are kept as stored during update, because encryption is disabled (missing encryption key).`
+        `The stored encrypted attributes of saved object type "${type}" are not encrypted again during update, because encryption is disabled (missing encryption key).`
       );
       return { decryptCurrent: false, encryptRequirement: 'none' };
     }

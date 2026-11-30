@@ -164,6 +164,17 @@ describe('mergeAndEncryptForUpdate', () => {
       expect(encryptionHelper.optionallyEncryptAttributes).not.toHaveBeenCalled();
     });
 
+    it('removes an encrypted attribute that is supplied as `null` and keeps the other ones as stored', async () => {
+      // what the extension asks for when there is no encryption key and no value to encrypt
+      await expect(mergeAndEncrypt({ secretOne: null })).resolves.toEqual({
+        ...storedAttributes,
+        secretOne: null,
+      });
+
+      expect(encryptionHelper.optionallyDecryptAttributes).not.toHaveBeenCalled();
+      expect(encryptionHelper.optionallyEncryptAttributes).not.toHaveBeenCalled();
+    });
+
     it('does not change the top-level stored attributes', async () => {
       const storedAttributesBeforeUpdate = { ...storedAttributes };
 

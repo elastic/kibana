@@ -166,8 +166,9 @@ the update is written, and the encrypted attributes that are not part of the upd
 an update provides it again. An update that provides an encrypted attribute always replaces its stored value without decrypting it, so providing only the
 attributes that cannot be decrypted is enough to repair the object.
 
-The same applies when Kibana has no encryption key and the update provides no encrypted attribute: nothing can be re-encrypted, so the update is written and the
-stored encrypted attributes are kept exactly as they are stored. An update that provides an encrypted attribute fails when Kibana has no encryption key.
+The same applies when Kibana has no encryption key and the update provides no value for an encrypted attribute: nothing can be re-encrypted, so the update is
+written and the stored encrypted attributes are kept exactly as they are stored. An update can still remove an encrypted attribute by setting it to `null`. An
+update that provides a value for an encrypted attribute fails when Kibana has no encryption key.
 
 This protection applies only when attributes are merged, which is the default. With `mergeAttributes: false` the provided attributes replace the stored ones, so
 the entire object must be provided.

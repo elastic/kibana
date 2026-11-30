@@ -2628,6 +2628,7 @@ describe('#getUpdateEncryptionRequirements', () => {
     ['all AAD attributes only', { aadOne: 'x', aadTwo: 'y' }, DECRYPT_AND_ENCRYPT],
     ['an AAD attribute that is `null`', { aadOne: null }, DECRYPT_AND_ENCRYPT],
     ['some of the encrypted attributes', { secretOne: 'x' }, DECRYPT_AND_ENCRYPT],
+    ['an encrypted attribute that is `null`', { secretOne: null }, DECRYPT_AND_ENCRYPT],
     [
       'some of the encrypted attributes, the others being `undefined`',
       { secretOne: 'x', secretTwo: undefined },
@@ -2682,6 +2683,18 @@ describe('#getUpdateEncryptionRequirements', () => {
         { aadOne: 'x', secretOne: undefined },
         NO_ENCRYPTION,
       ],
+      // Nothing has to be encrypted for an attribute that is removed, so these must not fail.
+      ['an encrypted attribute that is `null`', { secretOne: null }, NO_ENCRYPTION],
+      [
+        'an encrypted attribute that is `null` and an AAD attribute',
+        { secretOne: null, aadOne: 'x' },
+        NO_ENCRYPTION,
+      ],
+      [
+        'all encrypted attributes, all being `null`',
+        { secretOne: null, secretTwo: null },
+        NO_ENCRYPTION,
+      ],
       ['some of the encrypted attributes', { secretOne: 'x' }, DECRYPT_AND_ENCRYPT],
       [
         'some of the encrypted attributes and an AAD attribute',
@@ -2689,6 +2702,11 @@ describe('#getUpdateEncryptionRequirements', () => {
         DECRYPT_AND_ENCRYPT,
       ],
       ['all encrypted attributes', { secretOne: 'x', secretTwo: 'y' }, ENCRYPT_ONLY],
+      [
+        'all encrypted attributes, some being `null`',
+        { secretOne: 'x', secretTwo: null },
+        ENCRYPT_ONLY,
+      ],
     ])('when the update supplies %s', (_, updatedAttributes, expected) => {
       expect(
         serviceWithoutPrimaryKey.getUpdateEncryptionRequirements('known-type-1', updatedAttributes)
