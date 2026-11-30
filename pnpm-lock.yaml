@@ -920,6 +920,9 @@ importers:
       '@kbn/change-history':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-change-history
+      '@kbn/change-history-insights-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/change_history_insights
       '@kbn/change-history-ui':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-change-history-ui
@@ -9543,6 +9546,8 @@ importers:
   x-pack/platform/plugins/shared/automatic_import: {}
 
   x-pack/platform/plugins/shared/cases: {}
+
+  x-pack/platform/plugins/shared/change_history_insights: {}
 
   x-pack/platform/plugins/shared/cloud: {}
 

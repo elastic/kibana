@@ -1,0 +1,14 @@
+{
+  "type": "plugin",
+  "id": "@kbn/change-history-insights-plugin",
+  "owner": ["@elastic/kibana-core"],
+  "group": "platform",
+  "visibility": "shared",
+  "description": "Joins change history version windows with per-version activity metrics so users can compare how an object behaved during each version.",
+  "plugin": {
+    "id": "changeHistoryInsights",
+    "browser": true,
+    "server": true,
+    "optionalPlugins": ["security", "spaces"]
+  }
+}

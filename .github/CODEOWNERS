@@ -1287,6 +1287,7 @@ x-pack/platform/plugins/shared/anonymization @elastic/workchat-eng @elastic/secu
 x-pack/platform/plugins/shared/apm_sources_access @elastic/obs-signals-traces-team
 x-pack/platform/plugins/shared/automatic_import @elastic/siem-conduit
 x-pack/platform/plugins/shared/cases @elastic/security-investigations
+x-pack/platform/plugins/shared/change_history_insights @elastic/kibana-core
 x-pack/platform/plugins/shared/cloud @elastic/kibana-core
 x-pack/platform/plugins/shared/cloud_connect @elastic/kibana-management
 x-pack/platform/plugins/shared/connector_events_bridge @elastic/workflows-eng

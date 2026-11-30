@@ -329,6 +329,7 @@
     "@kbn/cbor": "workspace:*",
     "@kbn/cell-actions": "workspace:*",
     "@kbn/change-history": "workspace:*",
+    "@kbn/change-history-insights-plugin": "workspace:*",
     "@kbn/change-history-ui": "workspace:*",
     "@kbn/change-point-chart-viewer": "workspace:*",
     "@kbn/chart-expressions-common": "workspace:*",
