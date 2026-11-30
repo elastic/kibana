@@ -13,9 +13,7 @@ applies_to:
 
 The Cisco Duo connector communicates with Cisco Duo via the Admin API and Auth API. It supports user lifecycle management, group membership, phone and token investigation, bypass code generation, authentication and administrator and telephony log retrieval, and step-up authentication challenges.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/guide/en/kibana/current/run-action-api.html) API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Create connectors in {{kib}} [define-cisco-duo-ui]
 
@@ -70,7 +68,7 @@ The Cisco Duo connector exposes the following actions:
 `updateUser`
 :   Update a Duo user: change status (active, disabled, bypass, locked out), username, email, realname, or notes. The core containment action: set `status` to `disabled` to block all access immediately.
 
-`deleteUser` _(API only)_
+`deleteUser`
 :   Permanently delete a Duo user and all associated data including phones, tokens, and bypass codes. This action is irreversible.
 
 `getAuthenticationLogs`
@@ -82,7 +80,7 @@ The Cisco Duo connector exposes the following actions:
 `listUserPhones`
 :   List phones associated with a Duo user. Use to identify attacker-registered or lost devices that may need removal. Offset-based pagination: pass `offset` and `limit`.
 
-`deleteUserPhone` _(API only)_
+`deleteUserPhone`
 :   Remove a phone from a Duo user as a device containment step. Only removes the user-phone association; the phone record remains in Duo.
 
 `getPhone`
@@ -91,7 +89,7 @@ The Cisco Duo connector exposes the following actions:
 `addUserToGroup`
 :   Add a Duo user to a group, applying the group authentication policy. Use for quarantine or high-assurance policy assignment.
 
-`removeUserFromGroup` _(API only)_
+`removeUserFromGroup`
 :   Remove a Duo user from a group, revoking group-scoped authentication policies. Use after incident remediation.
 
 `listGroups`
@@ -114,5 +112,3 @@ The Cisco Duo connector exposes the following actions:
 
 `listUserTokens`
 :   List hardware tokens (HOTP/TOTP/YubiKey) assigned to a Duo user. Use for token-based MFA investigation during an incident. Offset-based pagination: pass `offset` and `limit`.
-
-Not exposed to Agent Builder agents (marked _(API only)_ above): `deleteUser`, `deleteUserPhone`, `removeUserFromGroup`.

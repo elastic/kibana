@@ -80,7 +80,7 @@ export const CiscoDuo: ConnectorSpec = {
         'Manage Cisco Duo users, groups, phones, bypass codes, and investigate authentication and administrator logs.',
     }),
     minimumLicense: 'enterprise',
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {
@@ -334,8 +334,7 @@ export const CiscoDuo: ConnectorSpec = {
     deleteUser: {
       isTool: false,
       scope: 'destroy',
-      description:
-        'Permanently delete a Duo user and all associated data. Irreversible. ' + '_(API only)_',
+      description: 'Permanently delete a Duo user and all associated data. Irreversible.',
       input: DeleteUserInputSchema,
       handler: async (ctx, input: DeleteUserInput) => {
         try {

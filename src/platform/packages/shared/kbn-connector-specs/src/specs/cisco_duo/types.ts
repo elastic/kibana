@@ -345,7 +345,9 @@ export const AuthenticateInputSchema = lazySchema(() =>
         .string()
         .max(100)
         .optional()
-        .describe('Required when factor is passcode. The OTP or bypass code. This value is saved with the step.'),
+        .describe(
+          'Required when factor is passcode. The OTP or bypass code. This value is saved with the step.'
+        ),
       ipaddr: z.string().max(45).optional().describe("User's IP address for policy evaluation."),
     })
     .strict()

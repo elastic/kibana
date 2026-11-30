@@ -59,7 +59,7 @@ const mockCtx = (opts?: {
       ...opts?.secrets,
     },
     log: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as unknown,
-  } as unknown as ActionContext);
+  }) as unknown as ActionContext;
 
 const OK_RESPONSE = (response: unknown, metadata?: unknown) => ({
   data: { stat: 'OK', response, ...(metadata ? { metadata } : {}) },
@@ -74,7 +74,7 @@ describe('Cisco Duo connector', () => {
     expect(CiscoDuo.metadata.id).toBe('.cisco_duo');
     expect(CiscoDuo.metadata.displayName).toBe('Cisco Duo');
     expect(CiscoDuo.metadata.minimumLicense).toBe('enterprise');
-    expect(CiscoDuo.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    expect(CiscoDuo.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
   });
 
   it('has exactly 18 actions', () => {
@@ -817,6 +817,4 @@ describe('Cisco Duo connector', () => {
       });
     });
   });
-
 });
-

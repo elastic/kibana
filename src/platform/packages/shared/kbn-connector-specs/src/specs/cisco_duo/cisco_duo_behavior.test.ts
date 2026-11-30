@@ -53,7 +53,7 @@ const mockCtx = (opts?: {
       ...opts?.secrets,
     },
     log: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as unknown,
-  } as unknown as ActionContext);
+  }) as unknown as ActionContext;
 
 const OK_RESPONSE = (response: unknown, metadata?: unknown) => ({
   data: { stat: 'OK', response, ...(metadata ? { metadata } : {}) },
@@ -151,9 +151,9 @@ describe('Cisco Duo connector — behavior matrix', () => {
         })
       );
       const ctx = mockCtx({ request });
-      await expect(
-        CiscoDuo.actions.deleteUser.handler(ctx, { user_id: 'DU1234' })
-      ).rejects.toThrow(/Invalid request.*HTTP 400/);
+      await expect(CiscoDuo.actions.deleteUser.handler(ctx, { user_id: 'DU1234' })).rejects.toThrow(
+        /Invalid request.*HTTP 400/
+      );
     });
 
     it('S7: repeat delete returns vendor 404 (already gone)', async () => {
@@ -169,9 +169,9 @@ describe('Cisco Duo connector — behavior matrix', () => {
         );
       const ctx = mockCtx({ request });
       await CiscoDuo.actions.deleteUser.handler(ctx, { user_id: 'DU1234' });
-      await expect(
-        CiscoDuo.actions.deleteUser.handler(ctx, { user_id: 'DU1234' })
-      ).rejects.toThrow(/Resource not found/);
+      await expect(CiscoDuo.actions.deleteUser.handler(ctx, { user_id: 'DU1234' })).rejects.toThrow(
+        /Resource not found/
+      );
     });
   });
 
@@ -438,13 +438,9 @@ describe('Cisco Duo connector — behavior matrix', () => {
       const request = jest
         .fn()
         .mockResolvedValueOnce(OK_RESPONSE({ txid: 'tx1' }))
-        .mockResolvedValueOnce(
-          OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' })
-        )
+        .mockResolvedValueOnce(OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' }))
         .mockResolvedValueOnce(OK_RESPONSE({ txid: 'tx2' }))
-        .mockResolvedValueOnce(
-          OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' })
-        );
+        .mockResolvedValueOnce(OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' }));
       const ctx = mockCtx({ request });
       await CiscoDuo.actions.authenticate.handler(ctx, {
         username: 'alice',
