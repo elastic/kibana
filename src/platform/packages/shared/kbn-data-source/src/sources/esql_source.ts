@@ -29,7 +29,9 @@ import {
 } from '@kbn/esql-utils';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { esFieldTypeToKibanaFieldType } from '@kbn/field-types';
-import type { Column, DataSourceBase, SerializedDataSource } from '../types';
+import type { FieldFormat, FieldFormatsStartCommon } from '@kbn/field-formats-plugin/common';
+import type { Column, DataSourceBase, FormatterField, SerializedDataSource } from '../types';
+import { getDefaultFormatter } from '../formatter_field';
 import { columnFromDatatableColumn, columnToFieldBase } from '../to_column';
 import { sha256 } from '../sha256';
 import { buildFilterableFieldSpecs } from '../filterable_fields';
@@ -91,12 +93,13 @@ export interface EsqlDataset {
 
 function columnsFromSourceInfo(columns: ESQLSourceInfoColumn[], query: string): DatatableColumn[] {
   const querySummary = getQuerySummary(query);
-  return columns.map(({ name, esType }) => ({
+  return columns.map(({ name, esType, columnMeta }) => ({
     id: name,
     name,
     meta: {
       type: esFieldTypeToKibanaFieldType(esType) as DatatableColumn['meta']['type'],
       esType,
+      ...(columnMeta !== undefined && { esMeta: columnMeta }),
     },
     isNull: false,
     isComputedColumn: isComputedColumn(name, querySummary),
@@ -210,8 +213,8 @@ export class EsqlSource implements DataSourceBase {
       args.timeFieldName != null
         ? `${baseKey}\0${args.timeFieldName}`
         : skipsTimeField
-        ? `${baseKey}\0without-time-field`
-        : baseKey;
+          ? `${baseKey}\0without-time-field`
+          : baseKey;
 
     // A caller that skips the time field prefers an instance that has it.
     const cached =
@@ -345,6 +348,10 @@ export class EsqlSource implements DataSourceBase {
     return this.columnsByName.get(name);
   }
 
+  public getFormatter(field: FormatterField, fieldFormats: FieldFormatsStartCommon): FieldFormat {
+    return getDefaultFormatter(field, fieldFormats);
+  }
+
   /** Names of the result columns without values. They stay in {@link getColumns} but are missing from the rows. */
   public getEmptyColumnNames(): readonly string[] {
     return this.emptyColumnNames;
@@ -401,17 +408,22 @@ export class EsqlSource implements DataSourceBase {
    */
   public async toFilterableSource(http?: HttpStart): Promise<FilterableSource> {
     const dataset = await this.getDatasetSource(http);
-    dataset.filterableSource ??= {
-      kind: this.kind,
-      id: dataset.datasetId,
-      title: dataset.title,
-      name: dataset.name,
-      timeFieldName: dataset.timeFieldName,
-      fields: Object.values(
+    if (!dataset.filterableSource) {
+      const fields = Object.values(
         buildFilterableFieldSpecs(dataset.getColumns(), dataset.timeFieldName)
-      ).map((field) => ({ ...field, filterable: isFilterable(field) })),
-      isTimeBased: () => dataset.isTimeBased(),
-    };
+      ).map((field) => ({ ...field, filterable: isFilterable(field) }));
+      const fieldsByName = new Map(fields.map((field) => [field.name, field]));
+      dataset.filterableSource = {
+        kind: this.kind,
+        id: dataset.datasetId,
+        title: dataset.title,
+        name: dataset.name,
+        timeFieldName: dataset.timeFieldName,
+        fields,
+        getFieldByName: (name) => fieldsByName.get(name),
+        isTimeBased: () => dataset.isTimeBased(),
+      };
+    }
     return dataset.filterableSource;
   }
 
