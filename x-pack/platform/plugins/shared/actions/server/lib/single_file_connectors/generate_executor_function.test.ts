@@ -172,7 +172,7 @@ describe('generateExecutorFunction', () => {
         readMessages: jest.fn(),
         readThread: jest.fn(),
         withRunContext: jest.fn(),
-      } as unknown as jest.Mocked<RelayClientContract>);
+      }) as unknown as jest.Mocked<RelayClientContract>;
 
     it('passes the Relay client in the handler context for relay-authenticated executions', async () => {
       const relay = makeRelay();
