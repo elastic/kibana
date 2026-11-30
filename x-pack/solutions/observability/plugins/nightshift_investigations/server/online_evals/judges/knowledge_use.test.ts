@@ -235,6 +235,62 @@ describe('knowledge use judges', () => {
       expect(scores[0]).toEqual(expect.objectContaining({ score: 1, label: '1/1 page' }));
     });
 
+    it('does not count a page when the failed command printed nothing', async () => {
+      const result = await wikiPageInfluenceJudge.evaluate({
+        round: round('answer', [
+          {
+            tool_id: 'nightshift_sandbox_bash',
+            arguments: { command: 'grep -n nothing /workspace/wiki/services/checkout.md' },
+            result: [
+              {
+                type: 'error',
+                data: { message: 'Command exited with code 1.\nstdout:\n\nstderr:\n' },
+              },
+            ],
+          },
+        ]),
+        inferenceClient: { chatComplete: jest.fn() } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      expect(result.notApplicable).toBeDefined();
+    });
+
+    it('counts the page that was printed when a same-named page in another folder is missing', async () => {
+      const chatComplete = jest.fn().mockResolvedValue({
+        toolCalls: [
+          { function: { arguments: { ...judgeOutput, items_used: ['wiki_service_checkout'] } } },
+        ],
+      });
+
+      await wikiPageInfluenceJudge.evaluate({
+        round: round('answer', [
+          {
+            tool_id: 'nightshift_sandbox_bash',
+            arguments: {
+              command:
+                'cat /workspace/wiki/runbooks/checkout.md /workspace/wiki/services/checkout.md',
+            },
+            result: [
+              {
+                type: 'error',
+                data: {
+                  message:
+                    'Command exited with code 1.\nstdout:\n---\ntitle: Service: Checkout\n---\nstderr:\ncat: /workspace/wiki/runbooks/checkout.md: No such file or directory',
+                },
+              },
+            ],
+          },
+        ]),
+        inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      const closing = chatComplete.mock.calls[0][0].messages.at(-1).content;
+      expect(closing).toContain('- wiki_service_checkout');
+      expect(closing).not.toContain('wiki_runbook_checkout');
+    });
+
     it('does not count a page the failed command reported missing', async () => {
       const result = await wikiPageInfluenceJudge.evaluate({
         round: round('answer', [
