@@ -108,8 +108,8 @@ export const ExecuteSqlInputSchema = lazySchema(() =>
       .max(10000)
       .describe(
         'Oracle SQL or PL/SQL statement to execute. Any statement type is permitted (SELECT, INSERT, UPDATE, DELETE, ' +
-          'CREATE, DROP, anonymous PL/SQL blocks, etc.) and it is committed on success. Use with caution — this ' +
-          'action is unrestricted.'
+          'CREATE, DROP, anonymous PL/SQL blocks, etc.) and it is committed on success. A trailing semicolon is removed, except ' +
+          'after PL/SQL blocks that need it. Use with caution — this action is unrestricted.'
       ),
   })
 );

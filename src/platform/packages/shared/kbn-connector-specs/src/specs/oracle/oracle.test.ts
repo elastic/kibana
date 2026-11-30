@@ -494,6 +494,7 @@ describe('OracleConnector', () => {
 
       expect(result).toMatchObject({ rows: [{ name: 'HR' }] });
       expect(queries[0].sql).toContain('FROM ALL_USERS');
+      expect(queries[0].sql).toContain("ORACLE_MAINTAINED = 'N'");
     });
   });
 
@@ -717,6 +718,24 @@ describe('OracleConnector', () => {
         { outFormat: 4002, autoCommit: true, maxRows: 1001 }
       );
       expect(connections[0].close).toHaveBeenCalledWith({ drop: true });
+    });
+
+    it.each([
+      ['UPDATE T SET A = 1;', 'UPDATE T SET A = 1'],
+      ["UPDATE T SET A = 'x;' ; -- done", "UPDATE T SET A = 'x;'  -- done"],
+      ['BEGIN NULL; END;', 'BEGIN NULL; END;'],
+      ['declare x number; begin null; end;', 'declare x number; begin null; end;'],
+      [
+        'CREATE OR REPLACE PROCEDURE P IS BEGIN NULL; END;',
+        'CREATE OR REPLACE PROCEDURE P IS BEGIN NULL; END;',
+      ],
+      ['CREATE TABLE T (A NUMBER);', 'CREATE TABLE T (A NUMBER)'],
+    ])('removes a trailing semicolon only where Oracle rejects it: %s', async (sql, expected) => {
+      const { pool, connections } = makePool(() => [], { rowsAffected: 0 });
+
+      await execute(makeContext(pool), sql);
+
+      expect(connections[0].execute.mock.calls[0][0]).toBe(expected);
     });
 
     it('does not apply the read-only guard or the read-only transaction', async () => {

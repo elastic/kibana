@@ -186,6 +186,8 @@ describe('oracleClientType', () => {
 
       const options = lastPoolOptions();
       expect(options.transportConnectTimeout).toBe(60);
+      expect(options.connectTimeout).toBe(60);
+      expect(options.connectTimeout).toBe(60);
       expect(options.queueTimeout).toBe(60000);
 
       const connection: { callTimeout?: number } = {};
@@ -236,6 +238,7 @@ describe('oracleClientType', () => {
       ['ORA-12514: listener does not currently know of service'],
       ['NJS-503: connection to host db port 1521 could not be established.'],
       ['NJS-511: connection to host db:1521 refused'],
+      ['NJS-515: invalid Easy Connect string'],
       ['NJS-518: cannot connect to database. Service "X" is not registered'],
       ['NJS-506: TLS authentication failed'],
     ])('classifies %s as a user error', (message) => {

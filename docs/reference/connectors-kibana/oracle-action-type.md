@@ -91,7 +91,7 @@ Query
     - **maxRows** (optional): Maximum number of rows to return (1 to 1,000, default: 100).
 
 List Schemas
-:   List the schemas (database users) visible to the connected user, with their creation date. The list includes Oracle-maintained schemas such as `SYS` and `SYSTEM`.
+:   List the schemas (database users) visible to the connected user, with their creation date. The list leaves out Oracle-maintained schemas such as `SYS` and `SYSTEM`.
 
 List Tables
 :   List the tables and views in a schema that the connected user can see, with their type.
@@ -122,7 +122,7 @@ The **Query** and **Search Rows** actions return values as follows:
 
 <!-- Restore when workflow support is added.
 Execute SQL _(not yet available)_
-:   Run any SQL or PL/SQL statement against the database and commit it on success. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, PL/SQL blocks, and data definition language (DDL) statements. Use it only when you explicitly need a write or destructive operation. If a call times out, don't assume that no changes were made. Only the first 1,000 output rows are returned. Not exposed to AI agents; becomes usable when workflow support is added. Prefer **Query** for read-only access.
+:   Run any SQL or PL/SQL statement against the database and commit it on success. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, PL/SQL blocks, and data definition language (DDL) statements. Use it only when you explicitly need a write or destructive operation. The connector removes a trailing semicolon from a statement, except for PL/SQL blocks that need it. If a call times out, don't assume that no changes were made. Only the first 1,000 output rows are returned. Not exposed to AI agents; becomes usable when workflow support is added. Prefer **Query** for read-only access.
     - **sql** (required): The statement to run.
 -->
 

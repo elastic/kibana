@@ -36,6 +36,7 @@ import {
   escapeSearchTerm,
   runQuery,
   runStatement,
+  stripSqlTerminator,
   stripTrailingSemicolon,
 } from '../../lib/oracle_sql';
 import {
@@ -239,14 +240,14 @@ export const OracleConnector: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'List the schemas (database users) visible to the connected user, with their creation date. Includes ' +
-        'Oracle-maintained schemas such as SYS and SYSTEM; application data is usually in the others. Use this to ' +
+        'List the schemas (database users) visible to the connected user, with their creation date. ' +
+        'Oracle-maintained schemas such as SYS and SYSTEM are left out. Use this to ' +
         'discover the schema name to pass to listTables, describeTable, or searchRows, or to qualify tables in query.',
       input: ListSchemasInputSchema,
       handler: async (ctx) =>
         runQuery(
           ctx,
-          'SELECT USERNAME AS "name", CREATED AS "created" FROM ALL_USERS ORDER BY USERNAME',
+          'SELECT USERNAME AS "name", CREATED AS "created" FROM ALL_USERS WHERE ORACLE_MAINTAINED = \'N\' ORDER BY USERNAME',
           {
             maxRows: MAX_MAX_ROWS,
           }
@@ -385,7 +386,8 @@ export const OracleConnector: ConnectorSpec = {
         'not assume that no changes were made. Only the first 1000 output rows are returned (truncated is true ' +
         'when more were produced).',
       input: ExecuteSqlInputSchema,
-      handler: async (ctx, input: ExecuteSqlInput) => runStatement(ctx, input.sql),
+      handler: async (ctx, input: ExecuteSqlInput) =>
+        runStatement(ctx, stripSqlTerminator(input.sql)),
     },
   },
 
@@ -408,7 +410,7 @@ export const OracleConnector: ConnectorSpec = {
       'not available.',
     '',
     '### Discovery pattern (schema unknown)',
-    '1. `listSchemas` — see which schemas exist. Skip Oracle-maintained ones such as SYS, SYSTEM, and the like.',
+    '1. `listSchemas` — see which application schemas exist.',
     '2. `listTables` — list tables and views in a schema (defaults to the connected user).',
     '3. `describeTable` — inspect columns, types, keys, and foreign keys before writing a query.',
     '4. `query` or `searchRows` — read the data.',

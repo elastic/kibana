@@ -25,6 +25,7 @@ const USER_ERROR_CODES = new Set([
   'ORA-12541', // no listener at that host and port
   'NJS-503', // the connection could not be established (wrong host or port, refused, or unreachable)
   'NJS-511', // connection refused (wrong host or port)
+  'NJS-515', // the connect string is not valid
   'NJS-518', // the service name is not registered with the listener
   'NJS-505', // the TLS wallet could not be used
   'NJS-506', // the server certificate was not trusted
@@ -135,6 +136,7 @@ export const oracleClientType: ClientTypeSpec<OraclePool> = {
       queueTimeout: timeout,
       // oracledb takes connect timeouts in seconds, and the per-round-trip call timeout in milliseconds.
       transportConnectTimeout: Math.max(1, Math.ceil(timeout / 1000)),
+      connectTimeout: Math.max(1, Math.ceil(timeout / 1000)),
       // Runs once per new session: the call timeout then applies to every borrow of that connection.
       sessionCallback: (connection, _requestedTag, callback) => {
         connection.callTimeout = timeout;

@@ -126,6 +126,16 @@ export const stripTrailingSemicolon = (sql: string, blanked: string): string => 
   return sql.slice(0, index) + sql.slice(index + 1);
 };
 
+// PL/SQL bodies end in `END;`, and Oracle needs that semicolon; any other statement must not have one.
+const PLSQL_BODY_START =
+  /^(?:BEGIN|DECLARE|CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?(?:PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE))\b/i;
+
+/** Removes a trailing semicolon from a statement unless it is a PL/SQL body, where Oracle requires it. */
+export const stripSqlTerminator = (sql: string): string => {
+  const blanked = blankNonCode(sql);
+  return PLSQL_BODY_START.test(blanked.trim()) ? sql : stripTrailingSemicolon(sql, blanked);
+};
+
 export interface SqlResult {
   rows: Array<Record<string, unknown>>;
   rowCount: number;
