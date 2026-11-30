@@ -1045,6 +1045,8 @@ describe('ProposalsService', () => {
       ['an empty', ''],
       ['a blank, which no read could find,', '   '],
       ['a longer than routable', 'x'.repeat(257)],
+      // 256 characters, but 768 bytes: past Elasticsearch's 512-byte `_id` limit.
+      ['a routable but oversized non-ASCII', '€'.repeat(256)],
       ['a "." path segment as an', '.'],
       ['a ".." path segment as an', '..'],
     ])('refuses %s id, writing nothing', async (_label, id) => {

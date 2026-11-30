@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { createProposalStepCommonDefinition } from '@kbn/proposals-common';
 import { ProposalInvalidGateError } from '../services/errors';
@@ -24,11 +25,13 @@ import { toStepError } from './to_step_error';
  */
 export const getCreateProposalStepDefinition = ({
   getProposalsService,
+  getSpaceId,
   resolveUser,
   resolveWorkerUser,
   privileges,
 }: {
   getProposalsService: () => ProposalsService;
+  getSpaceId: (request: KibanaRequest) => string;
   resolveUser: ResolveProposalUser;
   resolveWorkerUser: ResolveWorkerUser;
   privileges: ProposalPrivilegesChecker;
@@ -39,11 +42,11 @@ export const getCreateProposalStepDefinition = ({
       try {
         const input = parseStepInput(createProposalStepCommonDefinition.inputSchema, context.input);
         const workflowContext = context.contextManager.getContext();
-        const spaceId = workflowContext.workflow.spaceId;
         const workflowExecutionId = workflowContext.execution.id;
         // The step runs under the execution's own credentials, so the fake
         // request is what identifies the Worker that is proposing.
         const request = context.contextManager.getFakeRequest();
+        const spaceId = getSpaceId(request);
 
         // Throws rather than degrading: a Worker without the privilege to write
         // proposals is a misconfiguration, and there is no recovery path worth

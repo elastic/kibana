@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { updateProposalStepCommonDefinition } from '@kbn/proposals-common';
 import type { ProposalsService } from '../services/proposals_service';
@@ -18,11 +19,13 @@ import { toStepError } from './to_step_error';
 
 export const getUpdateProposalStepDefinition = ({
   getProposalsService,
+  getSpaceId,
   resolveUser,
   resolveWorkerUser,
   privileges,
 }: {
   getProposalsService: () => ProposalsService;
+  getSpaceId: (request: KibanaRequest) => string;
   resolveUser: ResolveProposalUser;
   resolveWorkerUser: ResolveWorkerUser;
   privileges: ProposalPrivilegesChecker;
@@ -33,8 +36,8 @@ export const getUpdateProposalStepDefinition = ({
       try {
         const input = parseStepInput(updateProposalStepCommonDefinition.inputSchema, context.input);
         const workflowContext = context.contextManager.getContext();
-        const spaceId = workflowContext.workflow.spaceId;
         const request = context.contextManager.getFakeRequest();
+        const spaceId = getSpaceId(request);
 
         await privileges.assertCanManage(request);
 

@@ -472,13 +472,14 @@ const refreshOnConflict = async (
   http: HttpSetup,
   queryClient: ReturnType<typeof useQueryClient>,
   error: unknown,
-  id: string
+  id: string,
+  hasSettled: (proposal: ProposalWithMetadata) => boolean = hasMovedOn
 ): Promise<void> => {
   if (!isConflict(error)) {
     return;
   }
   await invalidateProposals(queryClient);
-  void pollProposal(http, id, hasMovedOn).then(() => invalidateProposals(queryClient));
+  void pollProposal(http, id, hasSettled).then(() => invalidateProposals(queryClient));
 };
 
 /**
@@ -599,7 +600,10 @@ export const useReopenProposal = () => {
     onSuccess: async () => {
       await invalidateProposals(queryClient);
     },
-    onError: (error, { id }) => refreshOnConflict(services.http!, queryClient, error, id),
+    // The to-do was terminal before either reopen started, so only the successor's link shows
+    // that the one that won has landed.
+    onError: (error, { id }) =>
+      refreshOnConflict(services.http!, queryClient, error, id, isReplacedProposal),
   });
 };
 

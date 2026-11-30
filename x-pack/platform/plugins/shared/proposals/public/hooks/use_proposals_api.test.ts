@@ -1865,6 +1865,43 @@ describe('useReopenProposal', () => {
     await expect(result.current.mutateAsync({ id: 'p-1' })).rejects.toThrow('HTTP 409');
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.proposals.all });
   });
+
+  it('keeps polling a lost reopen until the to-do links to its successor', async () => {
+    jest.useFakeTimers();
+    try {
+      const http = makeHttp();
+      http.post.mockRejectedValue(makeHttpFetchError(409));
+      // Already approved and terminal before either reopen, so only the link shows the winner.
+      const appliedTodo = {
+        id: 'p-1',
+        status: 'executed',
+        decision: 'approved',
+        category: 'todo',
+      };
+      http.get
+        .mockResolvedValueOnce(appliedTodo)
+        .mockResolvedValue({ ...appliedTodo, supersededBy: 'p-2' });
+      useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+        typeof useKibana
+      >);
+
+      const { Wrapper, queryClient } = createWrapper();
+      const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+      const { result } = renderHook(() => useReopenProposal(), { wrapper: Wrapper });
+
+      await act(async () => {
+        await expect(result.current.mutateAsync({ id: 'p-1' })).rejects.toThrow('HTTP 409');
+      });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+
+      expect(http.get).toHaveBeenCalledTimes(2);
+      expect(invalidateSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe('useSettleDeclinedProposal', () => {

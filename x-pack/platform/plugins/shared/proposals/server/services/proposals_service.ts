@@ -189,6 +189,8 @@ const resolveEndedError = (status: ExecutionStatus): string =>
 
 /** The longest proposal id the routes accept (`routes/shared.ts`), so the longest a caller may choose. */
 const MAX_PROPOSAL_ID_LENGTH = 256;
+/** Elasticsearch's `_id` limit, which non-ASCII ids reach before the character limit. */
+const MAX_PROPOSAL_ID_BYTES = 512;
 
 /** How many times an approval re-reads the proposal to record its resolve run. */
 const RECORD_RESOLVE_EXECUTION_ATTEMPTS = 3;
@@ -318,10 +320,12 @@ export class ProposalsService {
     // A blank id could be stored, but `load` refuses it, so nothing could read the proposal.
     if (
       params.id !== undefined &&
-      (blankToUndefined(params.id) === undefined || params.id.length > MAX_PROPOSAL_ID_LENGTH)
+      (blankToUndefined(params.id) === undefined ||
+        params.id.length > MAX_PROPOSAL_ID_LENGTH ||
+        Buffer.byteLength(params.id, 'utf8') > MAX_PROPOSAL_ID_BYTES)
     ) {
       throw new ProposalInvalidIdError(
-        `A proposal id must be 1 to ${MAX_PROPOSAL_ID_LENGTH} characters long and not blank`
+        `A proposal id must be 1 to ${MAX_PROPOSAL_ID_LENGTH} characters (${MAX_PROPOSAL_ID_BYTES} bytes) long and not blank`
       );
     }
     // A browser resolves these as path segments even when encoded, so the

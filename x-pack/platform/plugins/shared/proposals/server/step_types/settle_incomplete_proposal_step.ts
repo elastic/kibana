@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   settleIncompleteProposalStatusSchema,
@@ -25,8 +26,10 @@ import { toStepError } from './to_step_error';
  */
 export const getSettleIncompleteProposalStepDefinition = ({
   getProposalsService,
+  getSpaceId,
 }: {
   getProposalsService: () => ProposalsService;
+  getSpaceId: (request: KibanaRequest) => string;
 }) =>
   createServerStepDefinition({
     ...settleIncompleteProposalStepCommonDefinition,
@@ -37,8 +40,8 @@ export const getSettleIncompleteProposalStepDefinition = ({
           context.input
         );
         const workflowContext = context.contextManager.getContext();
-        const { spaceId } = workflowContext.workflow;
         const request = context.contextManager.getFakeRequest();
+        const spaceId = getSpaceId(request);
         const service = getProposalsService();
 
         // Same adopt the loop does before every write: a revision appended

@@ -24,6 +24,9 @@ const SPACE_ID = 'space-a';
 const WORKFLOW_ID = 'gate-workflow';
 const FAKE_REQUEST = { fake: true } as never;
 const CALLER = { workflowId: WORKFLOW_ID, executionId: EXECUTION_ID, request: FAKE_REQUEST };
+/** What a step test can put in `workflow.spaceId`; no step may read it. */
+const OVERRIDDEN_SPACE_ID = 'space-b';
+const getSpaceId = (request: unknown) => (request === FAKE_REQUEST ? SPACE_ID : 'unknown-space');
 
 /** The step identifies the actor from the execution's own fake request. */
 const resolvedUser = {
@@ -61,7 +64,7 @@ const createContext = (
     contextManager: {
       getContext: jest.fn().mockReturnValue({
         execution: { id: EXECUTION_ID, executedBy: 'worker-user' },
-        workflow: { id: WORKFLOW_ID, spaceId: SPACE_ID },
+        workflow: { id: WORKFLOW_ID, spaceId: OVERRIDDEN_SPACE_ID },
         inputs: runInputs,
       }),
       getScopedEsClient: jest.fn(),
@@ -269,6 +272,7 @@ describe('proposals.createProposal step', () => {
   const createDefinition = (create: jest.Mock, privileges = allowAll()) => ({
     definition: getCreateProposalStepDefinition({
       getProposalsService: () => ({ create }) as unknown as ProposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
@@ -568,6 +572,30 @@ describe('proposals.createProposal step', () => {
     expect(params).not.toHaveProperty('expiresAt');
   });
 
+  it('should write a gateless proposal to the space the privilege check ran in, not workflow.spaceId', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 'p', status: 'pending', gate: 'none' });
+    const { definition, privileges } = createDefinition(create);
+
+    await definition.handler(
+      createContext({
+        conversationId: 'conv-1',
+        origin: 'context_engine',
+        comment: 'Add a knowledge indicator',
+        actionWorkflowId: 'system-context-engine-apply-improvement',
+        gate: 'none',
+      })
+    );
+
+    // A step test can override `workflow.spaceId`; an approvable proposal
+    // planted in another space would skip that space's `manage_proposals`.
+    expect(privileges.assertCanManage).toHaveBeenCalledWith(FAKE_REQUEST);
+    expect(create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ spaceId: SPACE_ID })
+    );
+    expect(create.mock.calls[0][1].spaceId).not.toBe(OVERRIDDEN_SPACE_ID);
+  });
+
   it('should refuse a gateless proposal with a deadline before writing anything', async () => {
     const create = jest.fn();
     const { definition } = createDefinition(create);
@@ -608,6 +636,7 @@ describe('proposals.updateProposal step', () => {
   const updateDefinition = (update: jest.Mock, privileges = allowAll()) =>
     getUpdateProposalStepDefinition({
       getProposalsService: () => ({ update }) as unknown as ProposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
@@ -926,6 +955,7 @@ describe('proposals.getProposal step', () => {
   const getDefinition = (get: jest.Mock, privileges = allowAll()) =>
     getGetProposalStepDefinition({
       getProposalsService: () => ({ get }) as unknown as ProposalsService,
+      getSpaceId,
       privileges,
     });
 
@@ -1035,6 +1065,7 @@ describe('proposals.cloneProposal step', () => {
   const cloneDefinition = (clone: jest.Mock, privileges = allowAll()) =>
     getCloneProposalStepDefinition({
       getProposalsService: () => ({ clone }) as unknown as ProposalsService,
+      getSpaceId,
       privileges,
     });
 
@@ -1077,6 +1108,7 @@ describe('proposals.settleIncompleteProposal step', () => {
   }) =>
     getSettleIncompleteProposalStepDefinition({
       getProposalsService: () => service as unknown as ProposalsService,
+      getSpaceId,
     });
 
   it('should adopt the live head before writing', async () => {
