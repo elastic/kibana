@@ -17,6 +17,17 @@ export const getEditDatasetPath = (datasetName: string): string =>
 export const getCloneDatasetPath = (datasetName: string): string =>
   `/datasets/clone/${encodeURIComponent(datasetName)}`;
 
+/**
+ * Finds the dataset a `:datasetName` route param refers to. The `history` package runs `decodeURI` on
+ * pathnames, so the param is partially decoded and can't be safely decoded again (e.g. `logs%`).
+ * Comparing against each name encoded the same way avoids the second decode.
+ */
+export const findDatasetByRouteParam = <T extends { name: string }>(
+  dataSets: readonly T[],
+  datasetNameParam: string
+): T | undefined =>
+  dataSets.find(({ name }) => decodeURI(encodeURIComponent(name)) === datasetNameParam);
+
 export const isDatasetWizardPath = (pathname: string): boolean =>
   pathname === CREATE_DATASET_PATH ||
   pathname.startsWith(`${DATASETS_PATH}/edit/`) ||

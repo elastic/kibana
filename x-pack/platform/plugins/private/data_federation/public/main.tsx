@@ -27,6 +27,7 @@ import {
   DATASETS_PATH,
   DATA_SOURCES_PATH,
   EDIT_DATASET_PATH,
+  findDatasetByRouteParam,
   isDatasetWizardPath,
 } from './app_paths';
 
@@ -129,8 +130,7 @@ export const Main: FunctionComponent = () => {
           exact
           path={EDIT_DATASET_PATH}
           render={({ match }) => {
-            const datasetName = decodeURIComponent(match.params.datasetName);
-            const initialDataSet = dataSets.find((dataSet) => dataSet.name === datasetName);
+            const initialDataSet = findDatasetByRouteParam(dataSets, match.params.datasetName);
             if (!hasLoadedDataSets) {
               return null;
             }
@@ -153,8 +153,7 @@ export const Main: FunctionComponent = () => {
           exact
           path={CLONE_DATASET_PATH}
           render={({ match }) => {
-            const datasetName = decodeURIComponent(match.params.datasetName);
-            const sourceDataSet = dataSets.find((dataSet) => dataSet.name === datasetName);
+            const sourceDataSet = findDatasetByRouteParam(dataSets, match.params.datasetName);
             if (!hasLoadedDataSets) {
               return null;
             }

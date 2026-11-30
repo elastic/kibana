@@ -16,6 +16,7 @@ import { mainTranslations } from './main_i18n';
 import { Main } from './main';
 import type { DataSetWithName, DataSource } from '../common';
 import { docLinksMock } from './doc_links_mock';
+import { getCloneDatasetPath, getEditDatasetPath } from './app_paths';
 
 jest.mock('./datasets_tab_content', () => ({
   DatasetsTabContent: () => <div data-test-subj="datasetsTabContent" />,
@@ -247,6 +248,33 @@ describe('Main', () => {
     expect(await findByTestId('createDatasetWizard')).toHaveTextContent('clone:logs-dataset');
     expect(queryByTestId('appHeaderTabs')).toBeNull();
     expect(queryByTestId('appHeaderTitle')).toBeNull();
+  });
+
+  it.each([
+    ['edit', getEditDatasetPath],
+    ['clone', getCloneDatasetPath],
+  ])('opens the %s wizard for a dataset name containing a percent sign', async (mode, getPath) => {
+    const datasetName = 'logs%';
+    const services = createServicesMock({
+      dataSources: [{ name: 'source-1', type: 's3', description: '', settings: {} }],
+      dataSets: [
+        { name: datasetName, data_source: 'source-1', resource: 'bucket/*', description: '' },
+      ],
+    });
+
+    const { findByTestId } = render(
+      <EuiProvider>
+        <MockAppHeaderProvider>
+          <KibanaContextProvider services={services}>
+            <MemoryRouter initialEntries={[getPath(datasetName)]}>
+              <Main />
+            </MemoryRouter>
+          </KibanaContextProvider>
+        </MockAppHeaderProvider>
+      </EuiProvider>
+    );
+
+    expect(await findByTestId('createDatasetWizard')).toHaveTextContent(`${mode}:${datasetName}`);
   });
 
   it('redirects to the datasets tab when the clone route dataset is missing', async () => {
