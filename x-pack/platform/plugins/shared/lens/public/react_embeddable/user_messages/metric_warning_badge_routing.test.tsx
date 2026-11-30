@@ -40,8 +40,7 @@ it('routes the multi-row ES|QL metric warning to the themed dashboard badge popo
   const services = makeEmbeddableServices(undefined, undefined, {
     visOverrides: {
       id: visualization.id,
-      getUserMessages: (_state, dependencies) =>
-        visualization.getUserMessages!(state, dependencies),
+      getUserMessages: (_state, { frame }) => visualization.getUserMessages!(state, { frame }),
     },
     dataOverrides: datasource,
   });
@@ -69,10 +68,10 @@ it('routes the multi-row ES|QL metric warning to the themed dashboard badge popo
       },
     },
   });
-  const { getUserMessages } = buildUserMessagesHelpers(api, internalApi, services);
+  const { getUserMessages } = buildUserMessagesHelpers(api, internalApi, services, undefined);
   const warning = 'The metric query returned multiple rows. Only the first row is used.';
 
-  expect(getUserMessages()).toContainEqual(
+  expect(getUserMessages('embeddableBadge')).toContainEqual(
     expect.objectContaining({ severity: 'warning', shortMessage: warning })
   );
   // The same live dashboard panel displays badges while its inline editor is open and after save.

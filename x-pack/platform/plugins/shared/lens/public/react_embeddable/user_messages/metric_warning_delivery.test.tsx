@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import '@testing-library/jest-dom';
 import userEvent from '@testing-library/user-event';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
@@ -39,8 +40,7 @@ it('delivers the multi-row ES|QL metric warning through the dashboard panel badg
   const services = makeEmbeddableServices(undefined, undefined, {
     visOverrides: {
       id: visualization.id,
-      getUserMessages: (_state, dependencies) =>
-        visualization.getUserMessages!(state, dependencies),
+      getUserMessages: (_state, { frame }) => visualization.getUserMessages!(state, { frame }),
     },
     dataOverrides: datasource,
   });
@@ -68,14 +68,14 @@ it('delivers the multi-row ES|QL metric warning through the dashboard panel badg
       },
     },
   });
-  const { getUserMessages } = buildUserMessagesHelpers(api, internalApi, services);
+  const { getUserMessages } = buildUserMessagesHelpers(api, internalApi, services, undefined);
   const warning = 'The metric query returned multiple rows. Only the first row is used.';
 
-  expect(getUserMessages()).toContainEqual(
+  expect(getUserMessages('embeddableBadge')).toContainEqual(
     expect.objectContaining({ severity: 'warning', shortMessage: warning })
   );
   // The same live dashboard panel displays badges while its inline editor is open and after save.
-  render(
+  renderWithKibanaRenderContext(
     <UserMessages
       blockingErrors={[]}
       warningOrErrors={getUserMessages('embeddableBadge', { severity: 'warning' })}
@@ -83,6 +83,6 @@ it('delivers the multi-row ES|QL metric warning through the dashboard panel badg
       canEdit={true}
     />
   );
-  await userEvent.click(screen.getByRole('button', { name: '1 warning' }));
+  await userEvent.click(screen.getByTitle('1 warning'));
   expect(await screen.findByText(warning)).toBeInTheDocument();
 });
