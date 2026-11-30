@@ -225,4 +225,27 @@ describe('mapClassicAlertToEpisode', () => {
     );
     expect(episode.maintenance_window_ids).toEqual(expected);
   });
+
+  it('populates custom_fields for requested extraSourceFields across flat, nested, and .keyword keys', () => {
+    const episode = mapClassicAlertToEpisode(
+      {
+        ...baseSource,
+        host: { name: 'web-01', ip: ['10.0.0.1'] },
+        'service.name': 'checkout',
+      },
+      TEST_INDEX,
+      ['host.name', 'host.ip.keyword', 'service.name', 'missing.field']
+    );
+
+    expect(episode.custom_fields).toEqual({
+      'host.name': 'web-01',
+      'host.ip.keyword': ['10.0.0.1'],
+      'service.name': 'checkout',
+    });
+  });
+
+  it('omits custom_fields when none of the requested extraSourceFields are present', () => {
+    const episode = mapClassicAlertToEpisode(baseSource, TEST_INDEX, ['host.name']);
+    expect(episode.custom_fields).toBeUndefined();
+  });
 });

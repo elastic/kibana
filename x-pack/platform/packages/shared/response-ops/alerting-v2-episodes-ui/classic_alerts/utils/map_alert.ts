@@ -29,8 +29,57 @@ import {
   TIMESTAMP,
 } from '@kbn/rule-data-utils';
 import { flattenObject } from '@kbn/object-utils';
+import { getValueByFieldPath } from '@kbn/alerting-v2-utils';
 import { ALERT_EPISODE_STATUS, type AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
 import type { AlertEpisode } from '../../queries/episodes_query';
+
+const KEYWORD_SUFFIX = '.keyword';
+
+export const stripKeywordSuffix = (field: string): string =>
+  field.endsWith(KEYWORD_SUFFIX) ? field.slice(0, -KEYWORD_SUFFIX.length) : field;
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export const getSourceFieldValue = (source: Record<string, unknown>, field: string): unknown => {
+  const direct = getValueByFieldPath(source, field);
+  if (direct !== undefined) {
+    return direct;
+  }
+
+  for (const [key, value] of Object.entries(source)) {
+    if (field.startsWith(`${key}.`) && isPlainRecord(value)) {
+      const nested = getSourceFieldValue(value, field.slice(key.length + 1));
+      if (nested !== undefined) {
+        return nested;
+      }
+    }
+  }
+
+  return undefined;
+};
+
+const extractExtraSourceFields = (
+  source: Record<string, unknown>,
+  extraSourceFields?: readonly string[]
+): Record<string, unknown> | undefined => {
+  if (!extraSourceFields?.length) {
+    return undefined;
+  }
+
+  const customFields: Record<string, unknown> = {};
+  for (const field of extraSourceFields) {
+    let value = getSourceFieldValue(source, field);
+    if (value === undefined && field.endsWith(KEYWORD_SUFFIX)) {
+      value = getSourceFieldValue(source, stripKeywordSuffix(field));
+    }
+    if (value !== undefined) {
+      customFields[field] = value;
+    }
+  }
+
+  return Object.keys(customFields).length > 0 ? customFields : undefined;
+};
 
 const normalizeV1Severity = (severity: string | undefined): string | null => {
   if (severity == null) return null;
@@ -84,6 +133,7 @@ export interface ClassicAlertSource {
   [ALERT_GROUPING]?: Record<string, unknown>;
   [ALERT_FLAPPING]?: boolean;
   [ALERT_MAINTENANCE_WINDOW_IDS]?: string | string[];
+  [key: string]: unknown;
 }
 
 export interface ClassicAlertActionContext {
@@ -120,7 +170,8 @@ export const mapClassicStatusToEpisodeStatus = (status: string | undefined): Ale
  */
 export const mapClassicAlertToEpisode = (
   source: ClassicAlertSource,
-  index: string
+  index: string,
+  extraSourceFields?: readonly string[]
 ): AlertEpisode => {
   const { [TIMESTAMP]: timestamp, [ALERT_UUID]: uuid } = source;
   const start = source[ALERT_START];
@@ -137,6 +188,7 @@ export const mapClassicAlertToEpisode = (
 
   const workflowTags = asStringArray(source[ALERT_WORKFLOW_TAGS]);
   const grouping = source[ALERT_GROUPING];
+  const customFields = extractExtraSourceFields(source, extraSourceFields);
 
   const actionContext: ClassicAlertActionContext = {
     index,
@@ -173,5 +225,6 @@ export const mapClassicAlertToEpisode = (
     source_grouping: grouping ? flattenObject(grouping) : undefined,
     is_flapping: source[ALERT_FLAPPING] ?? false,
     maintenance_window_ids: asStringArray(source[ALERT_MAINTENANCE_WINDOW_IDS]),
+    ...(customFields ? { custom_fields: customFields } : {}),
   };
 };
