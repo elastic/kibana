@@ -587,7 +587,7 @@ components:
       documents[VERSIONED_URL] = documents[SPEC_URL];
     });
 
-    it('opens an issue when the vendor names a higher version than the URL', async () => {
+    it('reports a higher version than the URL without deciding the outcome', async () => {
       documents[RELEASES_URL] = 'see /v1/ and /v2/';
 
       const { sources, outcome } = await detect();
@@ -596,7 +596,7 @@ components:
         status: 'unchanged',
         newerVersion: { current: 'v1', latest: 'v2' },
       });
-      expect(outcome).toBe('issue');
+      expect(outcome).toBe('none');
     });
 
     it('raises nothing when the URL is at the highest version', async () => {

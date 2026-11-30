@@ -82,11 +82,30 @@ export interface SurfaceDriftOptions {
 
 const isFailed = (entry: DriftReportEntry): entry is FailedDrift => 'error' in entry;
 
+const hasNewerVersion = ({ sources }: ConnectorDrift): boolean =>
+  Object.values(sources).some(({ newerVersion }) => newerVersion !== undefined);
+
+// What the issue of a connector the refresh PR updates shows: only the newer version. Its spec
+// changes are in the refresh PR, and listing them here too would update the issue every week.
+const newerVersionOnly = (drift: ConnectorDrift): ConnectorDrift => ({
+  ...drift,
+  sources: Object.fromEntries(
+    Object.entries(drift.sources).map(([name, source]) => [
+      name,
+      {
+        ...source,
+        status: source.status === 'changed' ? 'unchanged' : source.status,
+        changes: undefined,
+      },
+    ])
+  ),
+});
+
 /**
  * Turns a drift report into GitHub issues: one per connector that needs one, found again by the
  * marker in its body, updated or reopened when the findings change, and closed once the
- * connector no longer needs one or is gone. Connectors that only need a refresh are listed for
- * the refresh PR.
+ * connector no longer needs one or is gone. Connectors that need a refresh are listed for the
+ * refresh PR, including those whose only issue is a newer version.
  */
 export const surfaceDrift = async ({
   report,
@@ -123,10 +142,11 @@ export const surfaceDrift = async ({
         (a, b) => Number(a.state === 'closed') - Number(b.state === 'closed') || b.number - a.number
       );
     try {
-      if (outcome !== 'issue') {
-        if (outcome === 'refresh') {
-          refreshed.push(entry);
-        }
+      if (outcome === 'refresh') {
+        refreshed.push(entry);
+      }
+      // A newer version gets an issue whatever the outcome, and doesn't hold back a refresh.
+      if (outcome !== 'issue' && !hasNewerVersion(entry)) {
         // A release page that didn't load says nothing about a newer version, so an open issue
         // about one stays open.
         if (
@@ -153,7 +173,10 @@ export const surfaceDrift = async ({
         continue;
       }
 
-      const { title, body } = renderDriftIssue(entry, { owners: ownersOf(connector), buildUrl });
+      const { title, body } = renderDriftIssue(
+        outcome === 'issue' ? entry : newerVersionOnly(entry),
+        { owners: ownersOf(connector), buildUrl }
+      );
       if (!existing) {
         let created: DriftIssue | undefined;
         await write(`create an issue for ${connector}: ${title}`, async () => {

@@ -365,6 +365,8 @@ export const reviewOfChange = (
   };
 };
 
+// A newer version doesn't decide the outcome: moving to it is a connector update that can take a
+// while, and the connector's snapshots keep refreshing meanwhile. `surfaceDrift` opens its issue.
 const outcomeOf = (drift: Omit<ConnectorDrift, 'outcome'>): DriftOutcome => {
   const review = reviewOfChange(drift);
   const needsIssue =
@@ -372,9 +374,8 @@ const outcomeOf = (drift: Omit<ConnectorDrift, 'outcome'>): DriftOutcome => {
     drift.overlayFindings.length > 0 ||
     (drift.actions ?? []).some(({ fieldChanges = [] }) => fieldChanges.length > 0) ||
     Object.entries(drift.sources).some(
-      ([source, { status, changes, newerVersion }]) =>
+      ([source, { status, changes }]) =>
         status === 'unreachable' ||
-        newerVersion !== undefined ||
         (status === 'changed' &&
           (changes === undefined || changes.some((change) => review(source, change).needsReview)))
     );

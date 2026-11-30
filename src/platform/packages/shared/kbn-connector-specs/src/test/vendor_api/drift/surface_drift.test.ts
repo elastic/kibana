@@ -187,6 +187,66 @@ describe('surfaceDrift', () => {
     expect(comments[0][1]).not.toContain('healthy');
   });
 
+  describe('a newer version', () => {
+    const newerVersion = { current: 'v1', latest: 'v2' };
+    const refreshableWithNewer: ConnectorDrift = {
+      ...refreshable,
+      sources: { main: { ...refreshable.sources.main, newerVersion } },
+    };
+
+    it('opens an issue for it and still lists the connector for the refresh PR', async () => {
+      const { tracker, issues } = createTracker();
+
+      const { actions, refresh } = await surface([refreshableWithNewer], tracker);
+
+      expect(refresh).toEqual(['.other']);
+      expect(actions[0]).toMatchObject({ connector: '.other', action: 'created' });
+      expect(issues[0].body).toContain('`v2`');
+      // The refresh PR has the spec changes, so the issue doesn't repeat them.
+      expect(issues[0].body).not.toContain('added `title`');
+      expect(issues[0].body).not.toContain('### Spec changes\n\n<details>');
+    });
+
+    it('opens an issue when it is the only finding', async () => {
+      const { tracker } = createTracker();
+      const onlyNewer: ConnectorDrift = {
+        ...healthy,
+        sources: { main: { status: 'unchanged', newerVersion } },
+      };
+
+      const { actions, refresh } = await surface([onlyNewer], tracker);
+
+      expect(refresh).toEqual([]);
+      expect(actions[0]).toMatchObject({ action: 'created' });
+    });
+
+    it('keeps its open issue as the spec changes from week to week', async () => {
+      const { tracker, issues } = createTracker();
+      await surface([refreshableWithNewer], tracker);
+      const nextWeek: ConnectorDrift = {
+        ...refreshableWithNewer,
+        sources: {
+          main: {
+            ...refreshableWithNewer.sources.main,
+            changes: [
+              {
+                kind: 'non-breaking',
+                id: 'response-optional-property-added',
+                text: 'added `body`',
+              },
+            ],
+          },
+        },
+      };
+
+      const { actions } = await surface([nextWeek], tracker);
+
+      expect(actions[0]).toMatchObject({ action: 'unchanged' });
+      expect(issues[0].state).toBe('open');
+      expect(tracker.comment).not.toHaveBeenCalled();
+    });
+  });
+
   it('leaves an open issue alone when a release page could not be read', async () => {
     const { tracker, issues } = createTracker([issueOf(drifted, 7, 'open')]);
     const unchecked: ConnectorDrift = {
