@@ -109,8 +109,8 @@ export interface EuidCompositeAggregation {
  * 3. Filters to the EUID page bounds: WHERE entity_id > lower AND entity_id <= upper
  * 4. STATs alert_count, scores (MV_PSERIES_WEIGHTED_SUM), risk_inputs BY entity_id
  *
- * Column order: [alert_count, scores, risk_inputs, entity_id]
- * This order must match buildBaseScoreRiskScoreBucket().
+ * Column layout: [alert_count, scores, risk_inputs, entity_id], read by `parseEsqlBaseScoreRow`.
+ * `getBaseScoreWithStoreJoinESQL` extends this query with the entity store columns.
  */
 export const getBaseScoreESQL = (
   entityType: EntityType,
@@ -164,6 +164,9 @@ export const getBaseScoreESQL = (
     `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 2, 2)), ${p}), MV_FIRST(MV_SLICE(${f}, 2, 2)), ` +
     `entity_id)`;
 
+  // The STATS aliases and the entity_id key are the row's first four columns, in this order:
+  // see `BASE_SCORE_ROW_COLUMNS` and `parseEsqlBaseScoreRow`.
+  //
   // Filter on entity_id (computed from cheap field evals) BEFORE the
   // CONCAT/base64 builders run, so non-matching alerts skip the per-row
   // string-allocation work.
@@ -197,6 +200,66 @@ export const getBaseScoreESQL = (
 
   return query;
 };
+
+/**
+ * `getBaseScoreESQL` with each of the page's entities joined to its entity store document.
+ *
+ * Column layout: `BASE_SCORE_ROW_COLUMNS`. The store columns are null for an entity the store does
+ * not hold.
+ */
+export const getBaseScoreWithStoreJoinESQL = (
+  entityType: EntityType,
+  bounds: { lower?: string; upper?: string },
+  sampleSize: number,
+  pageSize: number,
+  index: string,
+  entityStoreIndex: string
+): string => {
+  const baseQuery = getBaseScoreESQL(entityType, bounds, sampleSize, pageSize, index);
+  return `${baseQuery.trimEnd()}${buildStoreJoinClause(entityStoreIndex)}\n  `;
+};
+
+/**
+ * The join follows the page's LIMIT so it looks up one page of entities, not every alert group.
+ * The store key is `entity.id`, and a store document has many more fields than the page reads, so
+ * KEEP leaves exactly the columns of `BASE_SCORE_ROW_COLUMNS` whatever else the store index maps.
+ */
+function buildStoreJoinClause(entityStoreIndex: string): string {
+  // The index name is engine-owned, but it is interpolated unquoted like the alerts index.
+  assertValidEsqlSourceIndex(entityStoreIndex);
+
+  return `
+    | RENAME entity_id AS entity.id
+    | LOOKUP JOIN ${entityStoreIndex} ON entity.id
+    | KEEP ${BASE_SCORE_ROW_COLUMNS.join(', ')}`;
+}
+
+/**
+ * Every entity store write path sets the document timestamp: CRUD create and update (through
+ * `validateAndTransformDoc`), `createEntitiesFromSource`, and log extraction, which sets it from the
+ * most recent event timestamp. So after the join a null value means the entity has no store document.
+ * The left side of the join has no `@timestamp` at that point, as the alert timestamp is renamed to
+ * `time` before the aggregation.
+ */
+export const STORE_PRESENCE_FIELD = '@timestamp';
+
+const STORE_JOIN_FIELDS = [
+  STORE_PRESENCE_FIELD,
+  'asset.criticality',
+  'entity.attributes.watchlists',
+] as const;
+
+/**
+ * Columns of a row of the joined base score query, in order: the four columns of `getBaseScoreESQL`
+ * (with `entity.id` renamed from `entity_id`, as the join key), then the joined store fields.
+ */
+export const BASE_SCORE_ROW_COLUMNS = [
+  'alert_count',
+  'scores',
+  'risk_inputs',
+  'entity.id',
+  ...STORE_JOIN_FIELDS,
+] as const;
 
 export const getResolutionCompositeQuery = (
   entityType: EntityType,

@@ -7,8 +7,14 @@
 
 import { EntityType } from '../../../../common/search_strategy';
 import {
+  JOINED_ROW_COLUMNS,
+  SCORE_COLUMNS,
+  STORE_COLUMNS,
+} from './maintainer/steps/base_score_rows.mock';
+import {
   buildEuidRuntimeMappingWithStoredFieldFastPath,
   getBaseScoreESQL,
+  getBaseScoreWithStoreJoinESQL,
   getEuidCompositeQuery,
   getResolutionCompositeQuery,
   getResolutionScoreESQLByIds,
@@ -336,6 +342,105 @@ describe('Calculate risk scores with ESQL', () => {
       for (const query of queries) {
         expect(query).toContain('risk_inputs = TOP(risk_score, 10, "desc", input)');
       }
+    });
+
+    describe('getBaseScoreWithStoreJoinESQL', () => {
+      const entityStoreIndex = '.entities.v2.latest.default-00001';
+      const bounds = { lower: 'host:abel', upper: 'host:zuzanna' };
+      const alertsIndex = '.alerts-security.alerts-default';
+      const buildJoinedQuery = (storeIndex = entityStoreIndex) =>
+        getBaseScoreWithStoreJoinESQL(
+          EntityType.host,
+          bounds,
+          10000,
+          3500,
+          alertsIndex,
+          storeIndex
+        );
+      const queryLines = (query: string) =>
+        query
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean);
+
+      it('leaves the query of getBaseScoreESQL without a join', () => {
+        const query = getBaseScoreESQL(EntityType.host, bounds, 10000, 3500, alertsIndex);
+
+        expect(query).not.toContain('LOOKUP JOIN');
+        expect(query).not.toContain('KEEP');
+        expect(query).not.toContain('RENAME entity_id');
+        expect(query.trimEnd()).toMatch(/\| LIMIT 3500$/);
+      });
+
+      it('joins the entity store on entity.id as the last step, after the page LIMIT', () => {
+        const lines = queryLines(buildJoinedQuery());
+
+        const limitAt = lines.indexOf('| LIMIT 3500');
+        expect(lines.slice(limitAt)).toStrictEqual([
+          '| LIMIT 3500',
+          '| RENAME entity_id AS entity.id',
+          `| LOOKUP JOIN ${entityStoreIndex} ON entity.id`,
+          `| KEEP ${JOINED_ROW_COLUMNS.join(', ')}`,
+        ]);
+      });
+
+      it('extends the query of getBaseScoreESQL without changing any of it', () => {
+        const withoutJoin = getBaseScoreESQL(EntityType.host, bounds, 10000, 3500, alertsIndex);
+
+        expect(buildJoinedQuery()).toEqual(expect.stringContaining(withoutJoin.trimEnd()));
+      });
+
+      it('keeps every score column as a STATS alias, with entity.id as the renamed group key', () => {
+        const query = buildJoinedQuery();
+        const [keepLine] = queryLines(query).filter((line) => line.startsWith('| KEEP'));
+        const keptColumns = keepLine.replace('| KEEP ', '').split(', ');
+        const storeColumns: readonly string[] = STORE_COLUMNS;
+        const scoreColumns = keptColumns.filter(
+          (column) => column !== 'entity.id' && !storeColumns.includes(column)
+        );
+        const stats = query.slice(query.indexOf('| STATS'), query.indexOf('| SORT'));
+
+        expect(scoreColumns).toStrictEqual([...SCORE_COLUMNS]);
+        for (const column of scoreColumns) {
+          expect(stats).toMatch(new RegExp(`(?:^|\\s)${column} = `));
+        }
+        expect(stats).toMatch(/BY entity_id\s*$/);
+        expect(query).toContain('| RENAME entity_id AS entity.id');
+      });
+
+      it.each([
+        '.entities.v2.latest.default-00001',
+        '.entities.v2.latest.security_default',
+        '.entities.v2.latest.my-space-00001',
+        '.entities.v2.latest.3f2c1a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c-00001',
+      ])('accepts the entity store index %s and joins it', (storeIndex) => {
+        expect(buildJoinedQuery(storeIndex)).toContain(`| LOOKUP JOIN ${storeIndex} ON entity.id`);
+      });
+
+      it.each([
+        ['whitespace injection', '.entities.v2.latest.default-00001 ON entity.id'],
+        ['pipe injection', '.entities.v2.latest.default-00001 | LIMIT 0'],
+        ['an empty name', ''],
+      ])('validates the entity store index name: %s', (_label, storeIndex) => {
+        expect(() => buildJoinedQuery(storeIndex)).toThrow(
+          new Error(
+            `Risk scoring source index ${storeIndex} is not a valid index expression and cannot be used in an ES|QL query`
+          )
+        );
+      });
+
+      it('still validates the alerts index', () => {
+        expect(() =>
+          getBaseScoreWithStoreJoinESQL(
+            EntityType.host,
+            bounds,
+            10000,
+            3500,
+            `${alertsIndex} | LIMIT 0`,
+            entityStoreIndex
+          )
+        ).toThrow('is not a valid index expression');
+      });
     });
   });
 

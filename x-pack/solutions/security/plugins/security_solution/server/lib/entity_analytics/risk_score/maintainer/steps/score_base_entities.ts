@@ -13,7 +13,7 @@ import type { WatchlistObject } from '../../../../../../common/api/entity_analyt
 import type { RiskEngineDataWriter } from '../../risk_engine_data_writer';
 import {
   getEuidCompositeQuery,
-  getBaseScoreESQL,
+  getBaseScoreWithStoreJoinESQL,
   type EuidCompositeAggregation,
 } from '../../calculate_esql_risk_scores';
 import {
@@ -24,6 +24,7 @@ import {
 import { RISK_SCORING_REQUEST_TIMEOUT } from '../../constants';
 import type { ParsedRiskScore } from './parse_esql_row';
 import { parseEsqlBaseScoreRow } from './parse_esql_row';
+import { readBaseStoreJoin } from './base_store_join';
 import { applyScoreModifiersFromEntities } from '../../modifiers/apply_modifiers_from_entities';
 import type { RiskScoreModifierEntity, ScoredEntityPage, StepResult } from './pipeline_types';
 import { fetchEntitiesByIds } from '../utils/fetch_entities_by_ids';
@@ -48,14 +49,13 @@ interface ScoreBaseEntitiesParams {
   watchlistConfigs: Map<string, WatchlistObject>;
   calculationRunId: string;
   abortSignal?: AbortSignal;
-  /** Explicit creation opt-in; also makes lookup failures fatal so they cannot be treated as misses. */
-  createMissingEntities: boolean;
   /** Stage-owned collector shared across scoring and persistence, including failed pages. */
   pageTimings: PageStepTimings;
 }
 
 interface ScoreAndPersistBaseEntitiesParams extends ScoreBaseEntitiesParams {
   writer: RiskEngineDataWriter;
+  /** Creates entities missing from the store from a representative alert; otherwise their scores are dropped. */
   createMissingEntities: boolean;
   refresh?: Parameters<typeof persistScoresToRiskIndex>[0]['refresh'];
   /** Entity store `refresh` for the per-page writes. Omit to wait, as single-entity runs do. */
@@ -68,10 +68,10 @@ export interface Phase1BaseScoringSummary extends StepResult {
   pagesProcessed: number;
   scoresWrittenRiskIndex: number;
   scoresCalculated: number;
-  /** Missing-at-lookup scores not recovered by creation; equals `scoresMissingFromStore` when disabled. */
+  /** Scores of entities the store join did not find, not recovered by creation; equals `scoresMissingFromStore` when creation is disabled. */
   scoresDroppedNotInStore: number;
   scores: Record<string, number>;
-  /** Scores absent at lookup time, including entities later created or found through a create race. */
+  /** Scores of entities the store join did not find, including those later created or found through a create race. */
   scoresMissingFromStore: number;
   /** EUID-valid scores whose entity was created via the create-if-missing path. */
   entitiesCreated: number;
@@ -96,14 +96,15 @@ interface EuidPageResult {
  *
  * Each page: a composite aggregation over the alerts index (paginating by EUID)
  * discovers the next page's upper-bound EUID, then a single ES|QL query scores
- * every alert in the half-open EUID range `(previousUpper, currentUpper]`. The
- * Phase-0 lookup index is unused here — Phase 2 (resolution scoring) is its only reader.
+ * every alert in the half-open EUID range `(previousUpper, currentUpper]` and joins the
+ * resulting entities to the entity store, which supplies their modifiers and whether they exist
+ * in the store. A failed query, join included, fails the page, so a failed store read is never
+ * mistaken for entities missing from the store.
+ * The Phase-0 lookup index is unused here: Phase 2 (resolution scoring) is its only reader.
  *
  * When every in-scope alert carries a stamped EUID for this type, pages come from the stamped field
  * and each scoring query reads only its page's alerts. Otherwise a Painless runtime mapping derives
  * the EUIDs of the alerts without one, which runs over every alert on every page.
- *
- * Modifier entities are fetched only for IDs that produced scores.
  */
 export const calculateBaseEntityScores = async function* ({
   esClient,
@@ -118,7 +119,6 @@ export const calculateBaseEntityScores = async function* ({
   watchlistConfigs,
   calculationRunId,
   abortSignal,
-  createMissingEntities,
   pageTimings,
 }: ScoreBaseEntitiesParams): AsyncGenerator<ScoredEntityPage> {
   let afterKey: Record<string, string> | undefined;
@@ -156,13 +156,16 @@ export const calculateBaseEntityScores = async function* ({
     }
 
     afterKey = pageResult.afterKey;
-    const { scores, profileSummary } = await scorePageFromAlerts({
+    // The client resolves the index name once and reuses it, so only the first page pays for it.
+    const entityStoreIndex = await crudClient.latestIndexName();
+    const { scores, entities, profileSummary } = await scorePageFromAlerts({
       esClient,
       entityType,
       bounds: { lower: previousPageUpperBound, upper: pageResult.upperBound },
       sampleSize,
       pageSize,
       alertsIndex,
+      entityStoreIndex,
       alertFilters,
       stamped,
       profile: pageTimings.shouldProfile(),
@@ -174,18 +177,6 @@ export const calculateBaseEntityScores = async function* ({
     }
 
     if (scores.length > 0) {
-      const entities = await pageTimings.time(['entity', 'fetch'], () =>
-        fetchEntitiesByIds({
-          onError: () => pageTimings.count('entityFetchFailures', 1),
-          crudClient,
-          entityIds: scores.map((score) => score.entity_id),
-          logger,
-          errorContext:
-            'Error fetching entities for base modifier application. Base scoring will proceed without modifiers',
-          strict: createMissingEntities,
-        })
-      );
-
       yield pageTimings.timeSync(['modifiers'], () =>
         applyBaseScoreModifiers({
           scores,
@@ -221,11 +212,7 @@ export const scoreBaseEntities = async ({
   let entityCreationsFailed = 0;
   const newScores: Record<string, number> = {};
 
-  for await (const page of calculateBaseEntityScores({
-    ...params,
-    createMissingEntities: createMissingEntitiesEnabled,
-    pageTimings,
-  })) {
+  for await (const page of calculateBaseEntityScores({ ...params, pageTimings })) {
     pagesProcessed += 1;
     pageTimings.count('pagesProcessed', 1);
     scoresCalculated += page.scores.length;
@@ -407,6 +394,7 @@ const scorePageFromAlerts = async ({
   sampleSize,
   pageSize,
   alertsIndex,
+  entityStoreIndex,
   alertFilters,
   stamped,
   profile,
@@ -418,12 +406,24 @@ const scorePageFromAlerts = async ({
   sampleSize: number;
   pageSize: number;
   alertsIndex: string;
+  entityStoreIndex: string;
   alertFilters: QueryDslQueryContainer[];
   stamped: boolean;
   profile: boolean;
   pageTimings: PageStepTimings;
-}): Promise<{ scores: ParsedRiskScore[]; profileSummary?: EsqlPageProfileSummary }> => {
-  const query = getBaseScoreESQL(entityType, bounds, sampleSize, pageSize, alertsIndex);
+}): Promise<{
+  scores: ParsedRiskScore[];
+  entities: Map<string, RiskScoreModifierEntity>;
+  profileSummary?: EsqlPageProfileSummary;
+}> => {
+  const query = getBaseScoreWithStoreJoinESQL(
+    entityType,
+    bounds,
+    sampleSize,
+    pageSize,
+    alertsIndex,
+    entityStoreIndex
+  );
   const startedAt = Date.now();
   const esqlResponse = await pageTimings.time(
     ['esql'],
@@ -445,13 +445,15 @@ const scorePageFromAlerts = async ({
     (response) => response.took
   );
   const wallMs = Date.now() - startedAt;
-  pageTimings.count('esqlRows', esqlResponse.values?.length ?? 0);
+  const rows = esqlResponse.values ?? [];
+  pageTimings.count('esqlRows', rows.length);
   pageTimings.count('partialResponses', Number(esqlResponse.is_partial === true));
 
   return {
-    scores: pageTimings.timeSync(['parse'], () =>
-      (esqlResponse.values ?? []).map(parseEsqlBaseScoreRow(alertsIndex, sampleSize))
-    ),
+    ...pageTimings.timeSync(['parse'], () => ({
+      scores: rows.map(parseEsqlBaseScoreRow(alertsIndex, sampleSize)),
+      entities: readBaseStoreJoin(rows),
+    })),
     profileSummary: profile ? summarizeEsqlPage(esqlResponse, wallMs) : undefined,
   };
 };
