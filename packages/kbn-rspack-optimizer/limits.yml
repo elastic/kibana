@@ -13,7 +13,7 @@ pageLoadAssetSize:
   aiops: 586
   alerting: 8789
   alertingVTwo: 24358
-  alertzero: 9130
+  alertzero: 10663
   apm: 35746
   apmShared: 2226
   apmSourcesAccess: 1174
@@ -23,8 +23,8 @@ pageLoadAssetSize:
   cases: 3341
   charts: 1188
   clientApps: 1368
-  cloud: 9539
-  cloudConnect: 5575
+  cloud: 10666
+  cloudConnect: 5886
   cloudDataMigration: 2042
   cloudDefend: 3030
   cloudFullStory: 1642
@@ -195,7 +195,7 @@ pageLoadAssetSize:
   share: 379
   shared-core: 343301
   shared-misc: 155260
-  shared-packages: 6672186
+  shared-packages: 6672290
   shared-plugins: 13536562
   shared-solution-packages: 386709
   significantEvents: 4439
