@@ -1,3 +1,19 @@
 # @kbn/jest-benchmarks
 
-Benchmarks for a subset of Jest runs, to help us test performance improvements and monitor performance regressions.
+Compare merge-base Jest with Rstest in the current checkout through the existing `@kbn/bench` runner and Jest Bench CI step.
+
+The four existing workloads remain unchanged: Cases shard 1/32, Security server-lib shard 1/16, the Alerting plugin test, and all Streams tests. Each side warms up once and runs five measured repetitions. Jest selects the baseline files once; both runners then execute that exact repository-relative manifest. Preparation, dependency installation, metadata and snapshot copying happen before measurement.
+
+The merge-base worktree runs Jest with `--runInBand`. The current checkout runs the inherited Rstest configuration with one `vmForks` worker and file isolation, so workers are reused without sharing test module state. Both runners use `NODE_ENV=test` and unset `CI` and `BUILDKITE` to avoid reporting overhead and checkpoint skips. Rstest retains Rspack's native barrel optimization.
+
+The standard bench report compares wall time, CPU, GC and aggregate process memory. Max RSS sums each monitored process's lifetime maximum; it is not a simultaneous process-tree peak. The same runner measures both sides; the Rstest harness's separate sampler is not used.
+
+Test failures, file or test-count mismatches, unmatched snapshot counts, unhandled errors and new or updated snapshot assertions invalidate the comparison. Jest's `--ci` and Rstest's `--no-update` disable snapshot writes while the `CI` environment variable remains unset. Expected snapshots are copied to the inherited scratch location; repository snapshots are never regenerated. The shared compatibility setup matches Jest's thrown-message snapshot format while retaining ordinary Error snapshots.
+
+Run from the candidate checkout, using its exact current commit as the right ref:
+
+```sh
+node scripts/bench.js --config src/platform/packages/shared/kbn-jest-benchmarks/benchmark.config.ts --left <merge-base-sha> --right <current-head-sha> --profile --verbose --config-from-cwd
+```
+
+The benchmark configuration is loaded from the current checkout for both sides. Its shared command dispatches by execution directory: the current checkout uses Rstest; the isolated baseline worktree uses Jest. Select the existing `ci:bench-jest` step for CI; the separate sharded Rstest benchmark is not required.

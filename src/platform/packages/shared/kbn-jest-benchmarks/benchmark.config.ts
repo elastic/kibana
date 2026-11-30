@@ -7,17 +7,28 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import Path from 'node:path';
 import type { InitialBenchConfig } from '@kbn/bench';
 import type { ScriptBenchmark } from '@kbn/bench';
 
-function createBenchmark(name: string, config: string, shards: number) {
-  const jestCommand = 'env -u BUILDKITE node scripts/jest';
+function createBenchmark(name: string, config: string, shards: number, testPathPattern = '') {
+  const command = (phase: 'prepare' | 'run') => ({
+    cmd: 'node',
+    args: [
+      Path.resolve(__dirname, '../../../../dev/rstest_bench/jest_bench.ts'),
+      phase,
+      name,
+      config,
+      String(shards),
+      testPathPattern,
+    ],
+  });
 
   return {
     kind: 'script' as const,
     name,
-    beforeAll: `${jestCommand} --clearCache --config ${config} && ${jestCommand} --config ${config} --runInBand --shard=1/${shards}`,
-    run: `${jestCommand} --config ${config} --runInBand --shard=1/${shards}`,
+    beforeAll: command('prepare'),
+    run: command('run'),
     compare: {
       exists: 'lhs' as const,
       missing: 'lhs' as const,
@@ -39,13 +50,22 @@ const config: InitialBenchConfig = {
     ),
     createBenchmark(
       'alerting-plugin-test',
-      'x-pack/platform/plugins/shared/alerting/jest.config.js --testPathPattern x-pack/platform/plugins/shared/alerting/server/plugin.test.ts',
-      1
+      'x-pack/platform/plugins/shared/alerting/jest.config.js',
+      1,
+      'x-pack/platform/plugins/shared/alerting/server/plugin.test.ts'
     ),
     createBenchmark('streams-full', 'x-pack/platform/plugins/shared/streams/jest.config.js', 1),
   ],
   runs: 5,
   timeout: 10 * 300_000,
+  onCompare: ({ left, right }) => {
+    const failedRuns = [...left.benchmarks, ...right.benchmarks].flatMap(({ runs }) =>
+      runs.filter(({ status }) => status !== 'completed')
+    );
+    if (failedRuns.length > 0) {
+      throw new Error(`${failedRuns.length} benchmark runs failed; do not use their comparison.`);
+    }
+  },
 };
 
 // eslint-disable-next-line import/no-default-export

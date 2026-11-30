@@ -11,6 +11,62 @@
 import { expect, rs } from '@rstest/core';
 import moment from 'moment-timezone';
 
+type SnapshotValue = object | string | number | boolean | bigint | symbol | null | undefined;
+interface SnapshotAssertion {
+  _obj: SnapshotValue;
+  __flags: { promise?: string; negate?: boolean };
+}
+type SnapshotMatcher = (this: SnapshotAssertion, ...args: SnapshotValue[]) => SnapshotValue;
+
+const throwSnapshotCompat = Symbol.for('kbn.rstest.throwSnapshotCompat');
+const Assertion = Object.getPrototypeOf(expect(null)).constructor as {
+  [throwSnapshotCompat]?: boolean;
+  overwriteMethod: (name: string, wrap: (original: SnapshotMatcher) => SnapshotMatcher) => void;
+};
+// Rstest reuses Chai's constructor across VM files and resets assertion state without reinstalling matchers.
+if (!Assertion[throwSnapshotCompat]) {
+  for (const matcher of ['toThrowErrorMatchingSnapshot', 'toThrowErrorMatchingInlineSnapshot']) {
+    // Rstest recognizes this wrapper name to preserve inline snapshot locations while matching Jest's thrown messages.
+    Assertion.overwriteMethod(
+      matcher,
+      (original) =>
+        ({
+          ['__INLINE_SNAPSHOT_OFFSET_2__'](this: SnapshotAssertion, ...args: SnapshotValue[]) {
+            const received = this._obj;
+            const { promise, negate } = this.__flags;
+            if (!promise && typeof received !== 'function') {
+              throw new Error('Received value must be a function');
+            }
+            if (negate) throw new Error(`${matcher} cannot be used with "not"`);
+            if (
+              matcher === 'toThrowErrorMatchingInlineSnapshot' &&
+              args[0] !== undefined &&
+              typeof args[0] !== 'string'
+            ) {
+              throw new Error('Inline snapshot must be a string');
+            }
+            let error: SnapshotValue;
+            if (promise) error = received;
+            else {
+              try {
+                (received as () => SnapshotValue)();
+              } catch (caught) {
+                error = caught as SnapshotValue;
+              }
+            }
+            if (error === undefined) throw new Error('Received function did not throw');
+            const message = (error as { message?: SnapshotValue }).message;
+            this._obj = () => {
+              throw message;
+            };
+            return original.apply(this, args);
+          },
+        })['__INLINE_SNAPSHOT_OFFSET_2__']
+    );
+  }
+  Object.defineProperty(Assertion, throwSnapshotCompat, { value: true });
+}
+
 // A DOM, not just a `window` global: VM pools may define `window` in the node environment too.
 const isJsdom = typeof window !== 'undefined' && typeof window.document !== 'undefined';
 

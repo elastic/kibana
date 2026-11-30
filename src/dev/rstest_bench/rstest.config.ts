@@ -17,7 +17,7 @@ import Fs from 'fs';
 import { isBuiltin } from 'module';
 import Path from 'path';
 import { rspack, type RsbuildPlugin, type Rspack } from '@rsbuild/core';
-import { defineConfig } from '@rstest/core';
+import { defineConfig, type RstestConfig } from '@rstest/core';
 import { toRstestConfig } from '@rstest/adapter-rspack';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { getSharedModuleRules, getSharedResolveConfig } from '@kbn/rspack-optimizer';
@@ -249,10 +249,15 @@ const packageExternals = (
     ? callback(undefined, `commonjs ${request}`)
     : callback();
 
+const benchmarkReporters: RstestConfig['reporters'] = process.env.BENCH_JSON_REPORT
+  ? ['default', ['json', { outputPath: process.env.BENCH_JSON_REPORT }]]
+  : undefined;
+
 const shared = {
   root,
   include: files.map((file) => Path.relative(root, file)),
   globals: true,
+  ...(benchmarkReporters ? { reporters: benchmarkReporters } : {}),
   setupFiles,
   testTimeout: globalConfig.testTimeout ?? 5000,
   // Kibana's Jest runner passes --passWithNoTests (a describe without tests isn't an error there).

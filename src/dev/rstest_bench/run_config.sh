@@ -16,6 +16,8 @@
 #   BENCH_NO_CYCLE_SAFE  1: drop the export-getter patch that makes import-cycle reads return undefined.
 #   BENCH_VARIANT  names the Rstest results rstest-<variant>_<run> instead of rstest_<run>.
 #   OUT      results directory (default target/rstest_bench/results).
+#   BENCH_JEST_CONFIG  explicit config path instead of resolving NAME through configs.txt.
+#   BENCH_TEST_FILES   prepared absolute file list instead of asking Jest to select the files again.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
@@ -29,7 +31,7 @@ WORKERS=${WORKERS:-1}
 OUT=${OUT:-$WORK/results}
 source "$BENCH/measure.sh"
 
-CONFIG=$(awk -v name="$NAME" '$1 == name { print $2 }' "$BENCH/configs.txt")
+CONFIG=${BENCH_JEST_CONFIG:-$(awk -v name="$NAME" '$1 == name { print $2 }' "$BENCH/configs.txt")}
 if [ -z "$CONFIG" ]; then
   echo "unknown config '$NAME', see $BENCH/configs.txt" >&2
   exit 2
@@ -50,7 +52,11 @@ if [ "$PREPARE" != 0 ]; then
   fi
   # Jest's resolved config and its file list for this run; `scripts/jest` logs a line before both.
   "${JEST_ENV[@]}" node scripts/jest --config "$CONFIG" --showConfig | sed -n '/^{/,$p' > "$WORK/jest_meta/$NAME.config.json"
-  "${JEST_ENV[@]}" node scripts/jest --config "$CONFIG" --listTests "${SHARD_ARGS[@]}" | grep '^/' > "$WORK/jest_meta/$RUN.files.txt"
+  if [ -n "${BENCH_TEST_FILES:-}" ]; then
+    cp "$BENCH_TEST_FILES" "$WORK/jest_meta/$RUN.files.txt"
+  else
+    "${JEST_ENV[@]}" node scripts/jest --config "$CONFIG" --listTests "${SHARD_ARGS[@]}" | grep '^/' > "$WORK/jest_meta/$RUN.files.txt"
+  fi
 fi
 if [ "$WORKERS" = 1 ]; then
   JEST_WORKERS=(--runInBand)

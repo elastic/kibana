@@ -74,6 +74,7 @@ async function transform(loader, rawSource) {
     .replace(/\bjest\.dontMock\(/g, 'rs.doUnmock(')
     // Also `jest\n  .requireActual(...)` chains split across lines.
     .replace(/\bjest(\s*)\.(?=\s*[a-zA-Z])/g, 'rs$1.')
+    .replace(/\brs(\s*)\.\s*isolateModules\b/g, '__webpack_require__.rstest_isolate_modules')
     // Rstest only transforms mock calls with a string literal path, not a template literal.
     .replace(
       /\brs\.(mock|doMock|unmock|requireActual|requireMock)\(`([^`$]*)`/g,

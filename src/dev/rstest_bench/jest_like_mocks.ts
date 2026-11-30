@@ -68,7 +68,32 @@ const REWRITES: readonly Rewrite[] = [
     to: `${PATCHED_MARKER}
 let actualsInProgress = {};
 let factoryDepth = 0;
+let isolatingModules = false;
 const automockTemplates = {};
+__webpack_require__.rstest_isolate_modules = (callback)=>{
+    if (isolatingModules) throw new Error('isolateModules cannot be nested');
+    const moduleCache = __webpack_module_cache__;
+    const originalModules = __webpack_require__.rstest_original_modules;
+    const originalValues = __webpack_require__.rstest_original_module_values;
+    const inProgress = actualsInProgress;
+    __webpack_module_cache__ = Object.fromEntries(Object.keys(__webpack_require__.rstest_original_module_factories)
+        .filter((id)=>hasOwn(moduleCache, id) && __webpack_modules__[id] !== __webpack_require__.rstest_original_module_factories[id])
+        .map((id)=>[id, moduleCache[id]]));
+    __webpack_require__.rstest_original_modules = {};
+    __webpack_require__.rstest_original_module_values = {};
+    actualsInProgress = {};
+    isolatingModules = true;
+    try {
+        callback();
+    } finally{
+        __webpack_module_cache__ = moduleCache;
+        __webpack_require__.rstest_original_modules = originalModules;
+        __webpack_require__.rstest_original_module_values = originalValues;
+        actualsInProgress = inProgress;
+        isolatingModules = false;
+    }
+    return globalThis.RSTEST_API?.rstest;
+};
 const evaluateOriginalModule = (id)=>{
     if (hasOwn(__webpack_require__.rstest_original_modules, id)) return __webpack_require__.rstest_original_modules[id];
     if (hasOwn(__webpack_require__.rstest_original_module_values, id)) return __webpack_require__.rstest_original_module_values[id];
