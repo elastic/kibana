@@ -140,7 +140,7 @@ export function buildKibanaRequest(
 
   // If no connector found, throw an error suggesting raw API format
   throw new Error(
-    `No connector definition found for ${actionType}. Use the generic 'kibana.request' step instead, with the request directly under 'with': { method: 'GET', path: '/api/endpoint', body: {...} }`
+    `No connector definition found for ${actionType}. Use the generic 'kibana.request' step instead, with the request directly under 'with': { method: 'GET', path: '/s/{{ workflow.spaceId }}/api/endpoint', body: {...} }. A 'kibana.request' step sends the path as written, so space-scoped APIs need the '/s/{{ workflow.spaceId }}' prefix. Cluster-level APIs can use an unprefixed path.`
   );
 }
 

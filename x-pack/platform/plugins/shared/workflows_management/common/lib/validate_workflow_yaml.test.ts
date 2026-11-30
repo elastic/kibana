@@ -862,7 +862,8 @@ steps:
     it('does not report a templated enum inside the SetAlertsStatus union', async () => {
       const result = await validateWorkflowYaml(closeAlertsYaml('"{{ inputs.reason }}"'), schema);
 
-      expect(result.diagnostics.filter((d) => d.source === 'schema')).toEqual([]);
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
     });
 
     // The union issue lands on `with` itself, so these pin that path and the union message.
@@ -927,7 +928,8 @@ steps:
 `;
       const result = await validateWorkflowYaml(yaml, schema);
 
-      expect(result.diagnostics.filter((d) => d.source === 'schema')).toEqual([]);
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
     });
   });
 });
