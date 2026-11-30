@@ -34,6 +34,7 @@ export {
   rstestBenchSteps,
   warmStartMemoryBenchSteps,
   type RstestBenchJob,
+  type RstestBenchLayout,
 } from './steps/benchmarks.ts';
 export { fleetCypressSteps } from './steps/fleet_cypress.ts';
 export { kbnHandlebars } from './steps/kbn_handlebars.ts';

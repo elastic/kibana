@@ -45,14 +45,23 @@ export const jestBenchSteps = (): readonly Step[] => [
   }),
 ];
 
-// Rstest benchmark (src/dev/rstest_bench). This step uploads `rstestBenchJobSteps`, built from the
-// config list in the full checkout.
-export const rstestBenchSteps = (): readonly Step[] => [
+// Rstest benchmark (src/dev/rstest_bench), in one of two layouts:
+// - `shard`: one job per CI shard; Jest (cold, then warm cache) and then Rstest, each single-threaded.
+// - `parallel`: one job per CI Jest agent's worth of shards; Jest runs them all at once as CI does,
+//   Rstest one after another with several workers each.
+export type RstestBenchLayout = 'shard' | 'parallel';
+
+const rstestBenchLabel = (layout: RstestBenchLayout): string =>
+  layout === 'shard' ? 'Rstest Bench' : 'Rstest Bench (parallel)';
+
+// This step uploads `rstestBenchJobSteps`, built from the config list in the full checkout.
+export const rstestBenchSteps = (layout: RstestBenchLayout): readonly Step[] => [
   commandStep({
     command: '.buildkite/scripts/steps/rstest_bench/upload_steps.sh',
-    label: 'Rstest Bench',
-    key: 'rstest_bench',
+    label: rstestBenchLabel(layout),
+    key: `rstest_bench_${layout}`,
     agents: spotAgent('n2-standard-2', spotZones.n2),
+    env: { RSTEST_BENCH_LAYOUT: layout },
     timeout_in_minutes: 10,
     retry: retry.agentLoss,
     soft_fail: true,
@@ -66,36 +75,48 @@ export interface RstestBenchJob {
   shard?: string;
 }
 
-const rstestBenchJobKey = ({ config, shard }: RstestBenchJob): string =>
-  `rstest_bench_${config}${shard ? `_${shard.replace('/', 'of')}` : ''}`;
-
-// One job per CI shard: Jest and then Rstest, single-threaded as CI runs Jest, on CI's Jest machine
-// type. On demand, so a preemption can't cut a measurement short. Then a report of all of them.
-export const rstestBenchJobSteps = (jobs: readonly RstestBenchJob[]): readonly Step[] => [
-  ...jobs.map((job) =>
+// One job per group of runs (a single run in the `shard` layout) on CI's Jest machine type. On
+// demand, so a preemption can't cut a measurement short. Then a report of all of them.
+export const rstestBenchJobSteps = (
+  layout: RstestBenchLayout,
+  groups: ReadonlyArray<readonly RstestBenchJob[]>
+): readonly Step[] => {
+  const label = rstestBenchLabel(layout);
+  const keys = groups.map((_, index) => `rstest_bench_${layout}_${index + 1}`);
+  return [
+    ...groups.map((group, index) =>
+      commandStep({
+        command: '.buildkite/scripts/steps/rstest_bench/run.sh',
+        label: `${label}: ${group
+          .map(({ config, shard }) => (shard ? `${config} ${shard}` : config))
+          .join(', ')}`,
+        key: keys[index],
+        agents: onDemandAgent('n2-standard-8'),
+        env: {
+          RSTEST_BENCH_LAYOUT: layout,
+          RSTEST_BENCH_RUNS: group
+            .map(({ config, shard }) => (shard ? `${config}:${shard}` : config))
+            .join(' '),
+        },
+        timeout_in_minutes: 120,
+        retry: retry.agentLoss,
+        soft_fail: true,
+      })
+    ),
     commandStep({
-      command: '.buildkite/scripts/steps/rstest_bench/run.sh',
-      label: `Rstest Bench: ${job.config}${job.shard ? ` ${job.shard}` : ''}`,
-      key: rstestBenchJobKey(job),
-      agents: onDemandAgent('n2-standard-8'),
-      env: { RSTEST_BENCH_CONFIG: job.config, RSTEST_BENCH_SHARD: job.shard ?? '' },
-      timeout_in_minutes: 120,
+      command: '.buildkite/scripts/steps/rstest_bench/report.sh',
+      label: `${label}: report`,
+      key: `rstest_bench_${layout}_report`,
+      depends_on: keys,
+      allow_dependency_failure: true,
+      agents: spotAgent('n2-standard-2', spotZones.n2),
+      env: { RSTEST_BENCH_LAYOUT: layout },
+      timeout_in_minutes: 15,
       retry: retry.agentLoss,
       soft_fail: true,
-    })
-  ),
-  commandStep({
-    command: '.buildkite/scripts/steps/rstest_bench/report.sh',
-    label: 'Rstest Bench: report',
-    key: 'rstest_bench_report',
-    depends_on: jobs.map(rstestBenchJobKey),
-    allow_dependency_failure: true,
-    agents: spotAgent('n2-standard-2', spotZones.n2),
-    timeout_in_minutes: 15,
-    retry: retry.agentLoss,
-    soft_fail: true,
-  }),
-];
+    }),
+  ];
+};
 
 export const ftrBenchSteps = (): readonly Step[] => [
   commandStep({

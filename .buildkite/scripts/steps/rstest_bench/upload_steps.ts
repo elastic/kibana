@@ -15,17 +15,26 @@
             }
         ] */
 
-// Emits the Rstest benchmark jobs: one per CI shard of each config in src/dev/rstest_bench/configs.txt,
-// with CI's shard counts from sharded_jest_configs.json.
+// Emits the Rstest benchmark jobs for RSTEST_BENCH_LAYOUT: one per CI shard of each config in
+// src/dev/rstest_bench/configs.txt (CI's shard counts from sharded_jest_configs.json), or for the
+// `parallel` layout, one per group of as many shards as CI runs at once on a Jest agent.
 import Fs from 'fs';
 import Path from 'path';
 import { emitPipeline } from '#pipeline-utils';
+import { JEST_AGENTS } from '#pipeline-utils/ci-stats/pick_test_group_run_order/const';
 import { getKibanaDir } from '#pipeline-utils/get_kibana_dir';
 import {
   renderSteps,
   rstestBenchJobSteps,
   type RstestBenchJob,
+  type RstestBenchLayout,
 } from '#pipeline-utils/step-library';
+
+const layout = process.env.RSTEST_BENCH_LAYOUT;
+if (layout !== 'shard' && layout !== 'parallel') {
+  console.error(`RSTEST_BENCH_LAYOUT must be 'shard' or 'parallel', got '${layout}'`);
+  process.exit(1);
+}
 
 const kibanaDir = getKibanaDir();
 const shardCounts: Record<string, number> = JSON.parse(
@@ -46,4 +55,11 @@ const jobs: RstestBenchJob[] = Fs.readFileSync(
       : Array.from({ length: count }, (_, index) => ({ config, shard: `${index + 1}/${count}` }));
   });
 
-emitPipeline([renderSteps(rstestBenchJobSteps(jobs), { header: true })]);
+const groupSize = layout === 'shard' ? 1 : JEST_AGENTS.UNIT.maxParallel;
+const groups = Array.from({ length: Math.ceil(jobs.length / groupSize) }, (_, index) =>
+  jobs.slice(index * groupSize, (index + 1) * groupSize)
+);
+
+emitPipeline([
+  renderSteps(rstestBenchJobSteps(layout satisfies RstestBenchLayout, groups), { header: true }),
+]);
