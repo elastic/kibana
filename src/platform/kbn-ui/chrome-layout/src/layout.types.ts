@@ -25,6 +25,7 @@ export interface LayoutDimensions {
   applicationBottomBarHeight: number;
   applicationMarginTop: number;
   applicationMarginBottom: number;
+  applicationMarginLeft: number;
   applicationMarginRight: number;
 }
 

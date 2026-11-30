@@ -32,6 +32,7 @@ export const LayoutGlobalCSS = () => {
     applicationBottomBarHeight,
     applicationMarginTop,
     applicationMarginBottom,
+    applicationMarginLeft,
     applicationMarginRight,
   } = useLayoutState();
 
@@ -40,7 +41,7 @@ export const LayoutGlobalCSS = () => {
   const applicationTop = headerAndBannerHeight + applicationMarginTop;
   const applicationBottom = footerHeight + applicationMarginBottom;
   const applicationRight = applicationMarginRight + sidebarWidth;
-  const applicationHorizontalOffset = navigationWidth + applicationRight;
+  const applicationHorizontalOffset = navigationWidth + applicationMarginLeft + applicationRight;
   const contentTop = applicationTop + applicationTopBarHeight;
   const contentBottom = applicationBottom + applicationBottomBarHeight;
 
@@ -95,6 +96,7 @@ export const LayoutGlobalCSS = () => {
   const application = css`
     ${layoutVarName('application.marginTop')}: ${applicationMarginTop}px;
     ${layoutVarName('application.marginBottom')}: ${applicationMarginBottom}px;
+    ${layoutVarName('application.marginLeft')}: ${applicationMarginLeft}px;
     ${layoutVarName('application.marginRight')}: ${applicationMarginRight}px;
     ${layoutVarName('application.top')}: ${applicationTop}px;
     ${layoutVarName('application.bottom')}: ${applicationBottom}px;

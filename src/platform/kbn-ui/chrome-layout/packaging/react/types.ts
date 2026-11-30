@@ -36,6 +36,7 @@ export interface LayoutDimensions {
   applicationBottomBarHeight: number;
   applicationMarginTop: number;
   applicationMarginBottom: number;
+  applicationMarginLeft: number;
   applicationMarginRight: number;
 }
 
@@ -64,6 +65,7 @@ export interface ChromeLayoutConfig {
   applicationBottomBarHeight?: number;
   applicationMarginTop?: number;
   applicationMarginBottom?: number;
+  applicationMarginLeft?: number;
   applicationMarginRight?: number;
   appearance?: LayoutAppearance;
 }
