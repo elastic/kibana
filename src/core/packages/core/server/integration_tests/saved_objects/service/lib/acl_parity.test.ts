@@ -439,6 +439,45 @@ describe('ACL storage in Saved Objects', () => {
       ).toEqual([]);
     });
 
+    // Elasticsearch fetches `_source` when `stored_fields` names it, whatever `_source` says.
+    it.each([
+      ['stored_fields', { stored_fields: ['_source'] }],
+      ['stored_fields with another field', { stored_fields: ['_source', 'type'] }],
+      ['_source: false', { stored_fields: ['_source'], _source: false }],
+    ])('leaves the ACL out of the _source that %s names', async (_, topHits) => {
+      interface Hit {
+        _source?: Record<string, unknown>;
+      }
+      const { aggregations } = await repository.find<unknown, { top: { hits: { hits: Hit[] } } }>({
+        type: TYPE,
+        perPage: 0,
+        aggs: { top: { top_hits: { size: 100, ...topHits } } },
+      });
+      const hits = aggregations!.top.hits.hits;
+      expect(hits.length).toBeGreaterThan(0);
+      // The source was fetched, so a missing `acl` means it was excluded.
+      expect(hits.every((hit) => hit._source?.type === TYPE)).toBe(true);
+      expect(
+        hits
+          .flatMap((hit) => Object.keys(hit._source ?? {}))
+          .filter((key) => key === 'acl' || key.startsWith('acl.'))
+      ).toEqual([]);
+    });
+
+    it('fetches no _source for a top_hits with stored_fields that do not name it', async () => {
+      interface Hit {
+        _source?: Record<string, unknown>;
+      }
+      const { aggregations } = await repository.find<unknown, { top: { hits: { hits: Hit[] } } }>({
+        type: TYPE,
+        perPage: 0,
+        aggs: { top: { top_hits: { size: 100, stored_fields: ['type'] } } },
+      });
+      const hits = aggregations!.top.hits.hits;
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits.filter((hit) => hit._source !== undefined)).toEqual([]);
+    });
+
     it.each([
       ['a filter', { filter: `${TYPE}.acl.owner.id: ${OWNER_ID}` }],
       ['an aggregation', { aggs: { owners: { terms: { field: `${TYPE}.acl.owner.id` } } } }],

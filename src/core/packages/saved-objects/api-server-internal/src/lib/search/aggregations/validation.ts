@@ -138,8 +138,9 @@ const ACL_SOURCE_EXCLUDES = [ACL_FIELD, `${ACL_FIELD}.*`];
 /**
  * Keeps the stored ACL out of the documents that a `top_hits` aggregation returns. Whenever the
  * request fetches `_source`, its source filter excludes the ACL. Elasticsearch fetches no `_source`
- * for a request that sets `stored_fields` without `_source`, so that request stays as it is. A sort on
- * the ACL is refused, because the order of the hits would show
+ * for a request that sets `stored_fields` without `_source`, so that request stays as it is, unless
+ * `stored_fields` names `_source`: then Elasticsearch fetches it whatever `_source` says, so the
+ * excludes are always added. A sort on the ACL is refused, because the order of the hits would show
  * the ACL values. `docvalue_fields`, `stored_fields`, and `highlight.fields` entries that name the
  * ACL or a field under it are refused too. Patterns such as `*` stay accepted, as before, and
  * `find` removes the ACL values they return (see `removeAclFromTopHits`).
@@ -160,13 +161,19 @@ const hideAclFromTopHits = (
   }
 
   const { _source: source } = topHits;
-  if (source === false || (source === undefined && topHits.stored_fields !== undefined)) {
+  const storedFieldsFetchSource = fieldNames(topHits.stored_fields).includes('_source');
+  if (
+    !storedFieldsFetchSource &&
+    (source === false || (source === undefined && topHits.stored_fields !== undefined))
+  ) {
     return topHits;
   }
   return {
     ...topHits,
     _source: {
-      ...(source === undefined || source === true ? {} : { includes: castArray(source) }),
+      ...(typeof source === 'boolean' || source === undefined
+        ? {}
+        : { includes: castArray(source) }),
       excludes: ACL_SOURCE_EXCLUDES,
     },
   };

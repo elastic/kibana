@@ -615,6 +615,18 @@ describe('validateAndConvertAggregations and the stored ACL', () => {
     });
   });
 
+  // Elasticsearch fetches `_source` when `stored_fields` names it, whatever `_source` says.
+  it.each([
+    ['stored_fields', { stored_fields: ['_source'] }],
+    ['stored_fields with another field', { stored_fields: ['_source', 'type'] }],
+    ['stored_fields as a string', { stored_fields: '_source' }],
+    ['_source: false', { stored_fields: ['_source'], _source: false }],
+  ])('excludes the ACL when %s names _source', (_, topHits) => {
+    expect(validate({ top: { top_hits: topHits } } as AggsMap)).toEqual({
+      top: { top_hits: { ...topHits, _source: { excludes: ['acl', 'acl.*'] } } },
+    });
+  });
+
   it('excludes the ACL from the documents that top_hits returns', () => {
     expect(validate({ top: { top_hits: { size: 1 } } })).toEqual({
       top: { top_hits: { size: 1, _source: { excludes: ['acl', 'acl.*'] } } },
