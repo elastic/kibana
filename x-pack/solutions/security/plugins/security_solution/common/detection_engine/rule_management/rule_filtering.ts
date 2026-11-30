@@ -94,11 +94,11 @@ export function convertRulesFilterToKQL({
   }
 
   if (ruleTypes.length) {
-    kql.push(convertRuleTypesToKQL(ruleTypes));
+    kql.push(convertFacetValuesToKQL(PARAMS_TYPE_FIELD, ruleTypes));
   }
 
   if (severities.length) {
-    kql.push(`${PARAMS_SEVERITY_FIELD}: (${severities.map(prepareKQLStringParam).join(' OR ')})`);
+    kql.push(convertFacetValuesToKQL(PARAMS_SEVERITY_FIELD, severities));
   }
 
   if (ruleExecutionStatus === RuleExecutionStatusEnum.succeeded) {
@@ -163,6 +163,12 @@ export function convertRuleSearchTermToKQL(searchTerm: string): string {
 export function convertRuleTagsToKQL(tags: string[]): string {
   return `${TAGS_FIELD}:(${tags.map(prepareKQLStringParam).join(' AND ')})`;
 }
+
+const convertFacetValuesToKQL = (field: string, values: string[]): string => {
+  // Saved-object filtering needs a complete field expression for every OR operand.
+  const clauses = values.map((value) => `${field}: ${prepareKQLStringParam(value)}`);
+  return `(${clauses.join(' OR ')})`;
+};
 
 export function convertRuleTypesToKQL(ruleTypes: Type[]): string {
   return `${PARAMS_TYPE_FIELD}: (${ruleTypes.map(prepareKQLStringParam).join(' OR ')})`;
