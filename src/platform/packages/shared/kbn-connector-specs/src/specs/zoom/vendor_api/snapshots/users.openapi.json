@@ -182,8 +182,29 @@
                           "type": "array"
                         },
                         "division_ids": {
+                          "deprecated": true,
                           "items": {
                             "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "divisions": {
+                          "items": {
+                            "properties": {
+                              "division_description": {
+                                "type": "string"
+                              },
+                              "division_id": {
+                                "type": "string"
+                              },
+                              "division_name": {
+                                "type": "string"
+                              },
+                              "is_main_division": {
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
                           },
                           "type": "array"
                         },

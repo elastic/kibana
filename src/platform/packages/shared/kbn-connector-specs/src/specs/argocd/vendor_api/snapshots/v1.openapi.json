@@ -2916,6 +2916,9 @@
             "title": "CAData holds PEM-encoded bytes (typically read from a root certificates bundle).\nCAData takes precedence over CAFile",
             "type": "string"
           },
+          "caTrust": {
+            "type": "string"
+          },
           "certData": {
             "format": "byte",
             "title": "CertData holds PEM-encoded bytes (typically read from a client certificate file).\nCertData takes precedence over CertFile",
