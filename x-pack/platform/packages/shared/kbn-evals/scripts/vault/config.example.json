@@ -4,8 +4,8 @@
   "owner": "REPLACE_ME",
   "environment": "local",
   "refresh_interval": "168h",
-  "openrouter": {
-    "baseUrl": "https://openrouter.ai/api/v1",
+  "llmGateway": {
+    "baseUrl": "https://llm.idea.elastichosting.ai/v1",
     "apiKey": "REPLACE_ME"
   },
   "evaluationConnectorId": "eis-zai-glm-5-2",

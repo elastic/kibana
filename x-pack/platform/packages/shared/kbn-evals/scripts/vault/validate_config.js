@@ -82,7 +82,7 @@ function redact(message) {
   if (!message) return message;
   return (
     String(message)
-      // OpenRouter / provider API keys (sk-...)
+      // Provider API keys (sk-...)
       .replace(/sk-[A-Za-z0-9_-]+/g, '<redacted>')
       // base64 blobs (avoid leaking via error messages)
       .replace(/[A-Za-z0-9+/]{50,}={0,2}/g, '<redacted>')
@@ -191,8 +191,8 @@ function validateConfigShape(config) {
   }
 
   // Required
-  assertNonEmptyString(config, 'openrouter.baseUrl');
-  assertNonEmptyString(config, 'openrouter.apiKey');
+  assertNonEmptyString(config, 'llmGateway.baseUrl');
+  assertNonEmptyString(config, 'llmGateway.apiKey');
   assertNonEmptyString(config, 'evaluationConnectorId');
   assertNonEmptyString(config, 'evaluationsEs.url');
   assertNonEmptyString(config, 'evaluationsEs.apiKey');

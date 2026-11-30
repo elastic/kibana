@@ -24,7 +24,7 @@ import { runScoutHook } from '../../src/cli/scout_hook';
 /**
  * Vault-backed config used by @kbn/evals CI and local development.
  *
- * This is intentionally minimal: we store OpenRouter credentials, plus credentials for
+ * This is intentionally minimal: we store the LLM Gateway settings, plus credentials for
  * the centralized Elasticsearch cluster where eval results are exported.
  */
 
@@ -59,11 +59,14 @@ const configSchema = schema.object(
     creation_date: schema.maybe(schema.string()),
     refresh_interval: schema.maybe(schema.string()),
 
-    openrouter: schema.object(
+    llmGateway: schema.object(
       {
+        /**
+         * OpenAI-compatible base URL of the LLM Gateway (Agent Router), used for non-EIS models.
+         */
         baseUrl: schema.string({ minLength: 1 }),
         /**
-         * OpenRouter API key used for non-EIS models.
+         * llmGateway API key used for non-EIS models.
          */
         apiKey: schema.string({ minLength: 1 }),
       },

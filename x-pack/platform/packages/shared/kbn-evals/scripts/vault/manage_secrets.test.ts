@@ -45,7 +45,7 @@ const SUITE = {
 const SUITE_CONFIG = { sandbox: { apiKey: 'sandbox-key', url: 'https://sandbox.example' } };
 
 const CONFIG = {
-  openrouter: { baseUrl: 'https://openrouter.example', apiKey: 'or-secret-key' },
+  llmGateway: { baseUrl: 'https://llm-gateway.example', apiKey: 'gw-secret-key' },
   evaluationConnectorId: 'judge',
   evaluationsEs: { url: 'https://es.example', apiKey: 'es-secret-key' },
 };
