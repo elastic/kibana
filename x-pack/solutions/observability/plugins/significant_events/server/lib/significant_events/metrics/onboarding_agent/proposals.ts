@@ -79,7 +79,7 @@ export interface MetricsProposal extends Omit<
   'esql_pipeline' | 'window_minutes' | 'links'
 > {
   /** Links whose shared values were checked against the metrics source at submission. */
-  links: Array<MetricsProposalLink & { verified_shared_count: number }>;
+  links: Array<MetricsProposalLink & { verified_shared_count: number; found_by: 'agent' | 'code' }>;
   /** The check query, without a time range. */
   esql: string;
   window: string;
@@ -108,6 +108,7 @@ export const validateProposals = async ({
   proposals,
   maxProposals,
   verifyLink,
+  findLinks,
   signal,
 }: {
   esClient: ElasticsearchClient;
@@ -116,6 +117,8 @@ export const validateProposals = async ({
   maxProposals: number;
   /** Counts the KI's values for ki_field that occur in metric_field. */
   verifyLink: (link: MetricsProposalLink, proposal: MetricsProposalInput) => Promise<number>;
+  /** Links found in code for an accepted proposal, added to the agent's own. */
+  findLinks?: (proposal: MetricsProposalInput) => Promise<MetricsProposal['links']>;
   signal?: AbortSignal;
 }): Promise<{ accepted: MetricsProposal[]; rejected: RejectedProposal[] }> => {
   const budget = new MetricsOnboardingBudget({
@@ -177,10 +180,11 @@ export const validateProposals = async ({
         reject(`Link metric_field ${unusable.metric_field} must be one of the entity fields.`);
         continue;
       }
-      const verified = await Promise.all(
+      const verified: MetricsProposal['links'] = await Promise.all(
         proposal.links.map(async (link) => ({
           ...link,
           verified_shared_count: await verifyLink(link, proposal),
+          found_by: 'agent' as const,
         }))
       );
       const broken = verified.find(({ verified_shared_count: count }) => count === 0);
@@ -190,6 +194,12 @@ export const validateProposals = async ({
         );
         continue;
       }
+      const linkKey = ({ metric_field: field, ki_id: kiId }: MetricsProposalLink) =>
+        `${field}|${kiId}`;
+      const agentLinks = new Set(verified.map(linkKey));
+      const found = findLinks
+        ? (await findLinks(proposal)).filter((link) => !agentLinks.has(linkKey(link)))
+        : [];
       const {
         esql_pipeline: _pipeline,
         window_minutes: windowMinutes,
@@ -199,7 +209,7 @@ export const validateProposals = async ({
       seen.add(key);
       accepted.push({
         ...rest,
-        links: verified,
+        links: [...verified, ...found],
         esql: check,
         window: `${windowMinutes} minutes`,
         validation: {

@@ -30,9 +30,10 @@ import {
 } from '../../../lib/significant_events/metrics/onboarding_agent/metric_catalogue';
 import { getLogKnowledge } from '../../../lib/significant_events/metrics/onboarding_agent/log_knowledge';
 import {
+  findLinks,
   matchLogEntities,
+  sharedValuesInColumn,
   toKiFieldValues,
-  verifyLink,
 } from '../../../lib/significant_events/metrics/onboarding_agent/log_entities';
 import { getSourceOverview } from '../../../lib/significant_events/metrics/onboarding_agent/source_overview';
 import {
@@ -214,14 +215,24 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
           { metric_field: metricField, ki_id: kiId, ki_field: kiField },
           { esql_pipeline: pipeline, window_minutes: windowMinutes }
         ) =>
-          verifyLink(context, {
-            entityColumn: metricField,
-            pipeline,
-            windowMinutes,
-            values: kiValues
-              .filter((entry) => entry.ki_id === kiId && entry.ki_field === kiField)
-              .map(({ value }) => value),
-          }),
+          (
+            await sharedValuesInColumn(context, {
+              entityColumn: metricField,
+              pipeline,
+              windowMinutes,
+              values: kiValues
+                .filter((entry) => entry.ki_id === kiId && entry.ki_field === kiField)
+                .map(({ value }) => value),
+            })
+          ).length,
+        findLinks:
+          kiValues.length === 0
+            ? undefined
+            : ({
+                entity_fields: entityColumns,
+                esql_pipeline: pipeline,
+                window_minutes: windowMinutes,
+              }) => findLinks(context, { kiValues, entityColumns, pipeline, windowMinutes }),
       });
       // The full proposals stay on the run; the model only needs what was accepted and why not.
       context.budget.submission = { proposals: accepted, rejected };

@@ -142,10 +142,10 @@ export const matchLogEntities = async (
 };
 
 /**
- * Counts the KI's values that appear in an entity column of a proposal's check query over its
- * window. Checking the query's output, not raw fields, lets a column the query derives carry a link.
+ * The given values that appear in an entity column of a proposal's check query over its window.
+ * Checking the query's output, not raw fields, lets a column the query derives carry a link.
  */
-export const verifyLink = async (
+export const sharedValuesInColumn = async (
   context: CatalogueContext,
   {
     entityColumn,
@@ -153,15 +153,16 @@ export const verifyLink = async (
     pipeline,
     windowMinutes,
   }: { entityColumn: string; values: string[]; pipeline: string; windowMinutes: number }
-): Promise<number> => {
+): Promise<string[]> => {
   if (!FIELD_NAME.test(entityColumn) || values.length === 0) {
-    return 0;
+    return [];
   }
   const { runnable } = buildCheckQueries(
     context.source.esql,
     `${pipeline}
 | WHERE \`${entityColumn}\` IN (${values.slice(0, MAX_VALUES_PER_QUERY).map(escape).join(', ')})
-| STATS shared = COUNT_DISTINCT(\`${entityColumn}\`)`,
+| STATS n = COUNT(*) BY \`${entityColumn}\`
+| LIMIT 200`,
     windowMinutes
   );
   const { rows } = await runBudgetedQuery({
@@ -170,6 +171,54 @@ export const verifyLink = async (
     budget: context.budget,
     signal: context.signal,
   });
-  const shared = rows[0]?.shared;
-  return typeof shared === 'number' ? shared : 0;
+  return rows.flatMap((row) => {
+    const value = row[entityColumn];
+    return typeof value === 'string' ? [value] : [];
+  });
+};
+
+const MAX_LINKS_PER_PROPOSAL = 20;
+
+/**
+ * Links found in code: for each entity column of a proposal, the run's log KIs whose filter value
+ * appears in that column of the check query output. One query per entity column.
+ */
+export const findLinks = async (
+  context: CatalogueContext,
+  {
+    kiValues,
+    entityColumns,
+    pipeline,
+    windowMinutes,
+  }: { kiValues: KiFieldValue[]; entityColumns: string[]; pipeline: string; windowMinutes: number }
+) => {
+  const values = [...new Set(kiValues.map(({ value }) => value))];
+  const links: Array<{
+    metric_field: string;
+    ki_id: string;
+    ki_field: string;
+    shared_values_sample: string[];
+    shared_count: number;
+    verified_shared_count: number;
+    found_by: 'code';
+  }> = [];
+  for (const entityColumn of entityColumns) {
+    const shared = new Set(
+      await sharedValuesInColumn(context, { entityColumn, values, pipeline, windowMinutes })
+    );
+    for (const { ki_id: kiId, ki_field: kiField, value } of kiValues) {
+      if (shared.has(value) && links.length < MAX_LINKS_PER_PROPOSAL) {
+        links.push({
+          metric_field: entityColumn,
+          ki_id: kiId,
+          ki_field: kiField,
+          shared_values_sample: [value],
+          shared_count: 1,
+          verified_shared_count: 1,
+          found_by: 'code',
+        });
+      }
+    }
+  }
+  return links;
 };
