@@ -9,10 +9,7 @@ import type { IRouter } from '@kbn/core/server';
 import { ApiPrivileges } from '@kbn/core-security-server';
 import { schema } from '@kbn/config-schema';
 import { defaultInferenceEndpoints } from '@kbn/inference-common';
-import {
-  INFERENCE_ID_MAX_LENGTH,
-  validateInferenceId,
-} from '@kbn/product-doc-common';
+import { INFERENCE_ID_MAX_LENGTH, validateInferenceId } from '@kbn/product-doc-common';
 import {
   INSTALLATION_STATUS_API_PATH,
   INSTALL_ALL_API_PATH,
