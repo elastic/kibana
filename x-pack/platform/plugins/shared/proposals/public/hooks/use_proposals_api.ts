@@ -51,7 +51,8 @@ import { useProposalDecisionSignal } from './use_proposal_decision_signal';
 export const RETRY_WAIT_MS = 30_000;
 
 const APPROVAL_LIFTED_ERROR = i18n.translate('xpack.proposals.decision.approvalLiftedError', {
-  defaultMessage: 'The approval did not go through, and the proposal is still open. Try again.',
+  defaultMessage:
+    'The approval did not go through. Check its current status and try again if it is still open.',
 });
 
 const awaitingRetrySince = new Map<string, number>();
@@ -532,7 +533,7 @@ const settleDecision = async (
  * Approving submits the action input the analyst was shown, so the API can
  * refuse an approval that no longer matches the record. An approval the server
  * lifted while it settled rejects once the proposal is refetched, so the card
- * shows the failure beside the proposal it can approve again.
+ * shows the failure beside the proposal's current state.
  */
 export const useApproveProposal = () => {
   const { services } = useKibana();

@@ -1313,35 +1313,44 @@ describe('useApproveProposal', () => {
     expect(isInFlux({ id: 'lag-1', decision: 'approved', status: 'succeeded' })).toBe(false);
   });
 
-  it('rejects a gateless approval the server lifts once the proposals are refetched, and leaves nothing unseen', async () => {
+  it('rejects a gateless approval the server lifts once the proposal on screen is refetched, and leaves nothing unseen', async () => {
+    const pending = { id: 'g-1', status: 'pending', gate: 'none' } as const;
+    const lifted = { ...pending, liftedGateReleasedAt: RELEASED_AT };
     const http = makeHttp();
-    http.post.mockResolvedValue({
-      id: 'g-1',
-      status: 'pending',
-      gate: 'none',
-      gateReleasedAt: RELEASED_AT,
-    });
-    http.get
-      .mockResolvedValueOnce({ status: 'pending', gate: 'none', gateReleasedAt: RELEASED_AT })
-      .mockResolvedValueOnce({
-        status: 'pending',
-        gate: 'none',
-        liftedGateReleasedAt: RELEASED_AT,
-      });
+    http.post.mockResolvedValue({ ...pending, gateReleasedAt: RELEASED_AT });
+    http.get.mockResolvedValueOnce(pending);
     useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
       typeof useKibana
     >);
 
-    const { Wrapper, queryClient } = createWrapper();
-    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
-    const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
-
-    await expect(result.current.mutateAsync({ id: 'g-1', body: {} })).rejects.toThrow(
-      'The approval did not go through'
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(
+      () => ({ proposal: useProposal('g-1'), approve: useApproveProposal() }),
+      { wrapper: Wrapper }
     );
+    await waitFor(() => expect(result.current.proposal.data).toEqual(pending));
 
-    expect(http.get).toHaveBeenCalledTimes(2);
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.proposals.all });
+    // The settle read shows the lift; the refetch of the proposal on screen is held.
+    let releaseRefetch: (proposal: typeof lifted) => void = () => {};
+    http.get
+      .mockResolvedValueOnce(lifted)
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseRefetch = resolve)));
+    let rejection: unknown;
+    const approval = result.current.approve
+      .mutateAsync({ id: 'g-1', body: {} })
+      .catch((error: unknown) => {
+        rejection = error;
+      });
+
+    await waitFor(() => expect(http.get).toHaveBeenCalledTimes(3));
+    expect(rejection).toBeUndefined();
+
+    await act(async () => {
+      releaseRefetch(lifted);
+      await approval;
+    });
+    expect((rejection as Error).message).toContain('did not go through');
+    await waitFor(() => expect(result.current.proposal.data).toEqual(lifted));
     expect(inFlightDecisions.hasUnseen('g-1')).toBe(false);
   });
 

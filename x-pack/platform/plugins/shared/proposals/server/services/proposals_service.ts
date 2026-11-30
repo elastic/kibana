@@ -349,13 +349,18 @@ export class ProposalsService {
       actionWorkflowId === undefined
         ? undefined
         : gate === 'none'
-        ? await this.assertActionProposable(actionWorkflowId, params.actionInput, spaceId, request)
-        : await this.resolveAndValidateAction(
-            actionWorkflowId,
-            params.actionInput,
-            spaceId,
-            request
-          );
+          ? await this.assertActionProposable(
+              actionWorkflowId,
+              params.actionInput,
+              spaceId,
+              request
+            )
+          : await this.resolveAndValidateAction(
+              actionWorkflowId,
+              params.actionInput,
+              spaceId,
+              request
+            );
 
     // Caller first in both: it knows the situation the proposal came out of,
     // which the action's own metadata cannot. A category can end up absent —
@@ -524,7 +529,7 @@ export class ProposalsService {
     const total =
       typeof response.hits.total === 'number'
         ? response.hits.total
-        : response.hits.total?.value ?? current.length;
+        : (response.hits.total?.value ?? current.length);
     return { proposals, total: total - settledAway };
   }
 
