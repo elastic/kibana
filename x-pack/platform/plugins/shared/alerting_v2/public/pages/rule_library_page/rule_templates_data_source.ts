@@ -60,16 +60,9 @@ export type RuleTemplateContentListItem = ContentListItem & {
 
 const SORT_FIELDS = new Set<FindRuleTemplatesSortField>(['name', 'tags']);
 
-/**
- * Maps Content List sort fields onto {@link FindRuleTemplatesSortField}.
- * `Column.Name` sorts by `title`; the templates API expects `name`.
- */
 const toApiSortField = (field: string | undefined): FindRuleTemplatesSortField | undefined => {
   if (!field) {
     return undefined;
-  }
-  if (field === 'title') {
-    return 'name';
   }
   if (SORT_FIELDS.has(field as FindRuleTemplatesSortField)) {
     return field as FindRuleTemplatesSortField;

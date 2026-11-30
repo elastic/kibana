@@ -20,7 +20,23 @@ import {
   ProfileNamesProvider,
   createProfileFieldDefinition,
 } from './profile_filter';
-import { RULES_LIST_LABELS } from '../../translations';
+import {
+  PROFILE_NAME_LABEL,
+  RULE_COLUMNS,
+  RULES_LIST_LABELS,
+  STORAGE_SIZE_LABEL,
+} from '../../translations';
+
+const SORTING = {
+  fields: [
+    { field: 'title', name: RULE_COLUMNS.name },
+    { field: 'boost_profile', name: PROFILE_NAME_LABEL },
+    { field: 'index_pattern', name: RULE_COLUMNS.targets },
+    { field: 'priority', name: RULE_COLUMNS.priority },
+    { field: 'appliesTo', name: RULE_COLUMNS.appliesTo },
+    { field: 'storageSizeInBytes', name: STORAGE_SIZE_LABEL },
+  ],
+};
 
 type RuleItem = ContentListItem &
   BoostRuleListItem & { source: BoostRuleListItem; appliesTo: number; storageSizeInBytes?: number };
@@ -114,6 +130,7 @@ export const RulesListProvider = ({
       labels={RULES_LIST_LABELS}
       matches={matchesRule}
       fields={fields}
+      sorting={SORTING}
       initialSearch={
         initialProfileName && `${PROFILE_FIELD}:"${escapeQueryValue(initialProfileName)}"`
       }
