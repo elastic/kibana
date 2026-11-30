@@ -2501,7 +2501,7 @@ describe('executeDashboardUpsert', () => {
       expect(result.failures).toEqual([]);
     });
 
-    it('accepts a custom_content edit that removes one query, without a query', async () => {
+    it('hands a removal past the current queries to the resolver instead of asking for a query', async () => {
       const existingPanel: AttachmentPanel = {
         id: 'cc-1',
         type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
@@ -2527,7 +2527,7 @@ describe('executeDashboardUpsert', () => {
           panels: [
             {
               id: 'cc-1',
-              content: { type: 'custom_content', dataQueries: [{}, { remove: true }] },
+              content: { type: 'custom_content', dataQueries: [{}, {}, { remove: true }] },
             },
           ],
         },
@@ -2538,7 +2538,7 @@ describe('executeDashboardUpsert', () => {
       expect(resolvePanelContent).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'custom_content',
-          dataQueries: [{}, { remove: true }],
+          dataQueries: [{}, {}, { remove: true }],
           existingPanel,
         })
       );

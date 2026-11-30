@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import { Liquid } from 'liquidjs';
+import { Liquid, TokenKind } from 'liquidjs';
 import {
+  CUSTOM_CONTENT_LIQUID_OPTIONS,
   CUSTOM_CONTENT_MAX_HEIGHT,
   CUSTOM_CONTENT_MAX_TEMPLATE_BYTES,
   CUSTOM_CONTENT_MIN_HEIGHT,
@@ -15,12 +16,10 @@ import {
 import { describeMissingPanel, getQueries } from '../custom_content_output';
 import type { CustomContentEvaluator } from '../types';
 
-const LIQUID_TAG = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/;
-
 export const CUSTOM_CONTENT_TEMPLATE_EVALUATOR_NAME = 'Custom Content Template';
 
 /** The stored template is usable: present, script-free, within the size and height limits. */
-const liquid = new Liquid();
+const liquid = new Liquid(CUSTOM_CONTENT_LIQUID_OPTIONS);
 
 export const isValidLiquid = (template: string): boolean => {
   try {
@@ -28,6 +27,16 @@ export const isValidLiquid = (template: string): boolean => {
     return true;
   } catch {
     return false;
+  }
+};
+
+/** Whether a template has Liquid in it: any part the parser does not read as plain HTML. */
+export const hasLiquidMarkup = (template: string): boolean => {
+  try {
+    return liquid.parse(template).some(({ token }) => token.kind !== TokenKind.HTML);
+  } catch {
+    // Only Liquid syntax can fail to parse, so a template that does not parse has Liquid in it.
+    return true;
   }
 };
 
@@ -62,7 +71,7 @@ export const createTemplateValidityEvaluator = (): CustomContentEvaluator => ({
       {
         // A panel without a query is shown as plain HTML, so a Liquid tag would appear as raw text.
         name: 'has no Liquid tags on a panel without a query',
-        passed: getQueries(panel).length > 0 || !LIQUID_TAG.test(template ?? ''),
+        passed: getQueries(panel).length > 0 || !hasLiquidMarkup(template ?? ''),
       },
       {
         name: 'is within the size limit',

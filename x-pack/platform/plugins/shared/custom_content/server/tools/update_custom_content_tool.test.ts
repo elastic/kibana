@@ -282,14 +282,15 @@ describe('createUpdateCustomContentTool handler', () => {
       expect(mockBuild).toHaveBeenCalled();
     });
 
-    it('lets a removal go without a prompt and hands it to the builder', async () => {
-      await callHandler(
-        { embeddable_id: 'p1', dataQueries: [{ remove: true }] },
+    it('hands a removal past the current queries to the builder instead of asking for a prompt', async () => {
+      const { results } = await callHandler(
+        { embeddable_id: 'p1', dataQueries: [{}, {}, { remove: true }] },
         { ...existing, additional_esql_queries: ['FROM metrics'] }
       );
 
+      expect(JSON.stringify(results)).not.toContain('needs a "prompt"');
       expect(mockBuild).toHaveBeenCalledWith(
-        expect.objectContaining({ nlQuery: undefined, dataQueries: [{ remove: true }] })
+        expect.objectContaining({ nlQuery: undefined, dataQueries: [{}, {}, { remove: true }] })
       );
     });
 

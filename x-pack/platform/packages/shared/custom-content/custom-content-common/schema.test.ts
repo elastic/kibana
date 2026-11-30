@@ -202,11 +202,17 @@ describe('isAddedDataQuery', () => {
 });
 
 describe('customContentDataQueriesSchema removal entries', () => {
-  it('accepts removing a query next to kept and changed ones', () => {
-    expect(
-      customContentDataQueriesSchema.safeParse([{}, { remove: true }, { description: 'totals' }])
-        .success
-    ).toBe(true);
+  it('keeps a removal next to kept and changed queries', () => {
+    const parsed = customContentDataQueriesSchema.safeParse([
+      {},
+      { remove: true },
+      { description: 'totals' },
+    ]);
+    expect(parsed.success && parsed.data).toEqual([
+      {},
+      { remove: true },
+      { description: 'totals' },
+    ]);
   });
 
   it.each([
