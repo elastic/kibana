@@ -252,6 +252,7 @@
       "format": "swagger",
       "latest": {
         "pattern": "stable/(v\\d+)/OperationalInsights\\.json",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/data-plane/OperationalInsights?recursive=1"
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/data-plane/OperationalInsights/stable/v1/OperationalInsights.json"

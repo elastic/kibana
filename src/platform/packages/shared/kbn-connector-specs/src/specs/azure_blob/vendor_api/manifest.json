@@ -63,6 +63,7 @@
         "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/contents/specification/storage/data-plane/BlobStorage/stable"
       },
+      "note": "The connector sends x-ms-version 2021-06-08, a storage service version with no blob.json of its own; this 2021-04-10 spec describes the same operations, as overlay.yaml explains.",
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/storage/data-plane/BlobStorage/stable/2021-04-10/blob.json"
     }
   }
