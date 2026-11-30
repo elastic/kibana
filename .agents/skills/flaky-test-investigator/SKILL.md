@@ -24,6 +24,7 @@ A link to a GitHub issue with the `failed-test` label is required. If none is pr
 
 - **Is it failing on `kibana-on-merge` (local pipeline), on Cloud pipelines, or both?**
   - _Why it matters:_ tells you whether the test is compatible with Elastic Cloud at all, and whether the failure is more likely environmental (more common on Cloud) or a defect in the test itself (more common when both fail).
+  - If every failure is on one specialized pipeline (FIPS, one serverless project type, Cloud) and the tests in the file fail identically, suspect a deterministic environment difference before a timing race: check whether that environment filters out the data the test depends on (e.g. FIPS mode dropping a package from Fleet's catalog list).
   - Recommended: learn more about local versus Elastic Cloud pipelines in `references/pipelines.md`
 - **Did it fail in Buildkite builds with many other unrelated test failures?**
   - _Why it matters:_ broad failure across unrelated tests points to an environment or infrastructure problem, not a problem with this test.

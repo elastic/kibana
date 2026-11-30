@@ -666,6 +666,8 @@ The `/flaky` trigger comment is not an update comment: it contains nothing but t
 
 2. **Recover context from the PR.** From the prefetched context, read `pr-metadata.json` for the `flaky-fix-check:*` labels, and `pr-issue-comments.json` for the prior `## Flaky Test Runner Stats` comments (your run history and build links) and the `/flaky` comments you posted (the configs run; for the run total use `triggeredByBot` from `flaky-run-count.json`). Re-derive `targetedTests` from `pr-diff.txt` and the title/body in `pr-metadata.json`. If you have already acted on this results comment (a later `/flaky` comment exists after it), do nothing.
 
+   Then check the checked-out PR head for a skip on those tests that a branch update merged in from `main` after the fix was opened (`describe.skip` / `it.skip`, usually with a `// FLAKY:` / `// Failing: See` comment). A skipped targeted test never ran, so a green result proves nothing: remove the skip as a revision (see [Pushing a revised fix](#pushing-a-revised-fix)) and re-run instead of judging this result.
+
    Each run's results are tied to the commit the runner built from (the PR head when that `/flaky` was triggered). When you judge the final verdict, only count a config as green if its green run was against the **current** PR head — a green from before a fix you have since pushed is stale and must be re-verified.
 
 3. **Attribute failures (which test failed?).** If any config is not green, you must determine _which_ tests failed before deciding — do not act on the `N/M` count alone:
