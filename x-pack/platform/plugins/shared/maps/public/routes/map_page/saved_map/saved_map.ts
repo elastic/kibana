@@ -215,7 +215,7 @@ export class SavedMap {
     await whenLicenseInitialized();
 
     if ((this._mapEmbeddableState as MapByReferenceState)?.savedObjectId) {
-      const { attributes, managed, references, sharingSavedObjectProps } = await loadFromLibrary(
+      const { attributes, managed, tags, sharingSavedObjectProps } = await loadFromLibrary(
         (this._mapEmbeddableState as MapByReferenceState).savedObjectId!
       );
       this._attributes = attributes;
@@ -224,8 +224,8 @@ export class SavedMap {
       }
       this._managed = managed;
       const savedObjectsTagging = getSavedObjectsTagging();
-      if (savedObjectsTagging && references && references.length) {
-        this._tags = savedObjectsTagging.ui.getTagIdsFromReferences(references);
+      if (savedObjectsTagging && tags.length) {
+        this._tags = tags;
       }
     } else {
       this._attributes = (this._mapEmbeddableState as MapByValueState)?.attributes

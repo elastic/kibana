@@ -6,7 +6,10 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { VisualizationStage } from '@kbn/visualizations-plugin/public';
+import type {
+  BasicVisualizationClient,
+  VisualizationStage,
+} from '@kbn/visualizations-plugin/public';
 import type { MapItem } from '../common/content_management';
 import {
   APP_ID,
@@ -16,6 +19,7 @@ import {
   MAP_SAVED_OBJECT_TYPE,
 } from '../common/constants';
 import { getMapClient } from './content_management';
+import { getMap, toVisualizationGetOut } from './maps_client';
 
 export const mapsVisTypeAlias = {
   alias: {
@@ -34,7 +38,12 @@ export const mapsVisTypeAlias = {
     visualizations: {
       docTypes: [MAP_SAVED_OBJECT_TYPE],
       searchFields: ['title^3'],
-      client: getMapClient,
+      client: (contentManagement) => {
+        return {
+          ...getMapClient(contentManagement),
+          get: async (id: string) => toVisualizationGetOut(await getMap(id)),
+        } as BasicVisualizationClient;
+      },
       toListItem(mapItem: MapItem) {
         const { id, type, updatedAt, attributes, managed } = mapItem;
         const { title, description } = attributes;

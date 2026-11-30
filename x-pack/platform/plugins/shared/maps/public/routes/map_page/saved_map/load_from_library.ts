@@ -5,12 +5,9 @@
  * 2.0.
  */
 
-import type {
-  SavedObjectsResolveResponse,
-  SavedObjectReference,
-} from '@kbn/core-saved-objects-api-server';
+import type { SavedObjectsResolveResponse } from '@kbn/core-saved-objects-api-server';
 import type { MapAttributes } from '../../../../server';
-import { getMapClient } from '../../../content_management';
+import { getMap } from '../../../maps_client';
 
 export interface SharingSavedObjectProps {
   outcome?: SavedObjectsResolveResponse['outcome'];
@@ -23,26 +20,23 @@ export async function loadFromLibrary(savedObjectId: string): Promise<{
   attributes: MapAttributes;
   sharingSavedObjectProps: SharingSavedObjectProps;
   managed: boolean;
-  references?: SavedObjectReference[];
+  tags: string[];
 }> {
   const {
-    item: savedObject,
-    meta: { outcome, aliasPurpose, aliasTargetId },
-  } = await getMapClient().get(savedObjectId);
-
-  if (savedObject.error) {
-    throw savedObject.error;
-  }
+    data: { tags, ...attributes },
+    meta,
+    resolve: { outcome, aliasPurpose, aliasTargetId },
+  } = await getMap(savedObjectId);
 
   return {
-    attributes: savedObject.attributes,
+    attributes,
     sharingSavedObjectProps: {
       aliasTargetId,
       outcome,
       aliasPurpose,
       sourceId: savedObjectId,
     },
-    managed: Boolean(savedObject.managed),
-    references: savedObject.references,
+    managed: Boolean(meta.managed),
+    tags: tags ?? [],
   };
 }
