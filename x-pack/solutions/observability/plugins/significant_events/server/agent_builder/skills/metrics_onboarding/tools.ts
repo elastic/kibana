@@ -184,14 +184,16 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.readKnownFormulas,
     description:
-      'Returns every known signal formula (fields, formula, unit, threshold hint and where the threshold comes from) and every known entity table, whether or not they apply to this source. Reference only; exact and cheap.',
-    schema: sourceOnly,
-    run: async () => readKnownFormulas(),
+      'Without a signal: one line per known signal formula (entity types, unit, datasets) and per known entity table, whether or not they apply to this source. With a signal: its fields, formulas, threshold hint and where the threshold comes from. Reference only; exact and cheap.',
+    schema: sourceOnly.extend({
+      signal: z.string().max(200).optional().describe('A signal from the summary, for its detail.'),
+    }),
+    run: async ({ signal }) => readKnownFormulas(signal),
   }),
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.submitProposals,
     description:
-      'Submits the complete list of proposals. Each query is the check itself: a window of 60 minutes at most, one row per entity with a value column and the entity fields as columns. Runs every query; returns the accepted ones and the rejected ones with the reason. If any are rejected, fix them and submit the complete list again. The last submission is the result.',
+      'Submits the complete list of proposals. Each check query has no time range (the engine adds its window; give it in window_minutes, 60 at most) and returns one row per entity with a value column and the entity fields as columns. Runs every query over its window; returns the accepted ones and the rejected ones with the reason. If any are rejected, fix them and submit the complete list again. The last submission is the result.',
     schema: sourceOnly.extend({
       proposals: z.array(metricsProposalSchema).max(40),
     }),
@@ -213,20 +215,21 @@ export const createMetricsExplorationTools = (deps: ToolDeps): BuiltinSkillBound
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.getMetricCatalogue,
     description:
-      'Lists the fields with recent data in the source: metrics (gauge or counter when the mapping says so), untyped numeric fields, dimensions, and keyword fields that can identify an entity. Without a prefix, returns groups by name prefix with counts and examples; with a prefix, returns the fields under it. Exact and cheap.',
+      "Fields with recent data in the source. Without arguments: a compact summary of metric families (fields grouped by name prefix) with counts per kind (gauge, counter, untyped numeric, dimension, keyword) and mapping types, plus what aggregations mean for the mapping types present. With family: that family's fields, each with its mapping type and kind (keyword fields can identify an entity). With field: one field's mapping and notes. Exact and cheap.",
     schema: sourceOnly.extend({
-      prefix: z
+      family: z
         .string()
         .max(300)
         .optional()
-        .describe('Field name prefix to list in full, taken from a group.'),
+        .describe('A family from the summary, to list its fields.'),
+      field: z.string().max(300).optional().describe('One field, for its mapping and notes.'),
     }),
-    run: async ({ prefix }, context) => getMetricCatalogue(context, prefix),
+    run: async ({ family, field }, context) => getMetricCatalogue(context, { family, field }),
   }),
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.describeMetric,
     description:
-      "Describes one metric field: min, p50, p95, p99 and max over 24 hours and 7 days, the datasets it comes from, the series count and top values per dimension, and for counters the increase per 5 minutes per series. Use the result as the data's own spread.",
+      "Describes one metric field: its mapping type and what aggregations mean for it, its spread over 24 hours and 7 days (percentiles where they describe raw values, otherwise AVG), the datasets it comes from, the series count and top values per dimension, and for counters the increase per 5 minutes per series. Use the result as the data's own spread.",
     schema: sourceOnly.extend({
       field: z.string().max(300),
       dimensions: z

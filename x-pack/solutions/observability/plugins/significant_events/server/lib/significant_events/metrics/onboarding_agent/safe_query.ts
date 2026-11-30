@@ -82,6 +82,39 @@ export const buildSafeQuery = (
   return `${buildMetricsSourceQuery(sourceEsql)}\n| ${commands.map(({ text }) => text).join('\n| ')}`;
 };
 
+const TIME_RANGE = /@timestamp\s*(>=?|<=?|==)|NOW\(\)/i;
+
+/**
+ * Checks a proposal's check query, written without a time range, and returns it twice: as the
+ * check (source plus pipeline, for an engine that adds its own window) and as a runnable copy
+ * bounded by the proposal's window for validation.
+ */
+export const buildCheckQueries = (
+  sourceEsql: string,
+  pipeline: string,
+  windowMinutes: number
+): { check: string; runnable: string } => {
+  const trimmed = pipeline.trim().replace(/^\|\s*/, '');
+  const commands = commandTexts(`FROM placeholder | ${trimmed}`).slice(1);
+  if (commands.some(({ text }) => TIME_RANGE.test(text))) {
+    throw new UnsafeQueryError(
+      'Leave the time range out of the check query; the engine adds its own window. Put the window in window_minutes.'
+    );
+  }
+  if (!commands.some(({ name }) => name === 'stats')) {
+    throw new UnsafeQueryError('The check query must aggregate with STATS.');
+  }
+  const body = commands.map(({ text }) => text).join('\n| ');
+  return {
+    check: `${buildMetricsSourceQuery(sourceEsql)}\n| ${body}`,
+    runnable: buildSafeQuery(
+      sourceEsql,
+      `WHERE @timestamp > NOW() - ${windowMinutes} minutes\n| ${body}`,
+      { maxWindowHours: 1 }
+    ),
+  };
+};
+
 /** Returns the field name as ES|QL accepts it, in backticks when a segment starts with a digit. */
 export const toEsqlFieldName = (name: string): string =>
   name.split('.').some((segment) => /^\d/.test(segment)) ? `\`${name}\`` : name;

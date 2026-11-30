@@ -131,7 +131,13 @@ export const getKnownDefinitions = async (context: ExploreContext) => {
   });
 };
 
-const summarizeDefinition = (definition: MeasurementDefinition) => ({
+// The definition's commands after the source: what a proposal's check query reuses.
+const toPipeline = (definitionEsql: string, sourceEsql: string): string => {
+  const prefix = `${buildMetricsSourceQuery(sourceEsql)}\n| `;
+  return definitionEsql.startsWith(prefix) ? definitionEsql.slice(prefix.length) : definitionEsql;
+};
+
+const summarizeDefinition = (definition: MeasurementDefinition, sourceEsql: string) => ({
   signal: definition.signal,
   entity_type: definition.entity_type,
   entity_fields: definition.entity_fields,
@@ -145,12 +151,17 @@ const summarizeDefinition = (definition: MeasurementDefinition) => ({
     formula,
   })),
   hint: definition.hint,
-  esql: definition.esql,
+  esql_pipeline: toPipeline(definition.esql, sourceEsql),
 });
 
 export const describeKnownDefinitions = async (context: ExploreContext) => {
   const { definitions, skipped } = await getKnownDefinitions(context);
-  return { definitions: definitions.map(summarizeDefinition), skipped };
+  return {
+    definitions: definitions.map((definition) =>
+      summarizeDefinition(definition, context.source.esql)
+    ),
+    skipped,
+  };
 };
 
 const spread = (values: number[]) => {
@@ -193,29 +204,45 @@ export const previewKnownDefinitions = async (context: ExploreContext, signals?:
   }));
 };
 
-export const readKnownFormulas = () => ({
-  signal_templates: SIGNAL_TEMPLATES.map((template) => ({
-    signal: template.signal,
-    entity_types: template.subtypes,
-    metric_type: template.metricType,
-    unit: template.unit,
-    bounded: template.bounded,
-    hint: template.hint,
-    variants: template.variants.map(({ schema, dataset, field, formula, source }) => ({
-      schema,
-      dataset,
-      field,
-      formula,
-      threshold_source: source,
+const templateDatasets = (variants: ReadonlyArray<{ dataset: string }>) => [
+  ...new Set(variants.map(({ dataset }) => dataset)),
+];
+
+/** Without a signal: one line per known formula and entity table. With one: its full detail. */
+export const readKnownFormulas = (signal?: string) => {
+  if (signal) {
+    const template = SIGNAL_TEMPLATES.find((candidate) => candidate.signal === signal);
+    if (!template) {
+      return { signal, error: 'No known formula has this signal.' };
+    }
+    return {
+      signal: template.signal,
+      entity_types: template.subtypes,
+      metric_type: template.metricType,
+      unit: template.unit,
+      bounded: template.bounded,
+      hint: template.hint,
+      variants: template.variants.map(({ schema, dataset, field, formula, source }) => ({
+        schema,
+        dataset,
+        field,
+        formula,
+        threshold_source: source,
+      })),
+    };
+  }
+  return {
+    signal_templates: SIGNAL_TEMPLATES.map((template) => ({
+      signal: template.signal,
+      entity_types: template.subtypes,
+      metric_type: template.metricType,
+      unit: template.unit,
+      datasets: templateDatasets(template.variants),
     })),
-  })),
-  entity_key_table: ENTITY_KEY_TABLE.map(
-    ({ id, families, datasets, datasetPrefixes, subtype }) => ({
+    entity_key_table: ENTITY_KEY_TABLE.map(({ id, subtype, datasets, datasetPrefixes }) => ({
       id,
       entity_type: subtype,
-      dataset_families: families,
-      datasets,
-      dataset_prefixes: datasetPrefixes ?? [],
-    })
-  ),
-});
+      datasets: [...datasets, ...(datasetPrefixes ?? []).map((prefix) => `${prefix}*`)],
+    })),
+  };
+};

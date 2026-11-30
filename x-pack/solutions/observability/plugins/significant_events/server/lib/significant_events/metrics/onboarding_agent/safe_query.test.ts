@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { buildSafeQuery, getSourceIndexPatterns } from './safe_query';
+import { buildCheckQueries, buildSafeQuery, getSourceIndexPatterns } from './safe_query';
 
 const SOURCE = 'FROM remote:metrics-a-*, metrics-b';
 
@@ -36,6 +36,25 @@ describe('buildSafeQuery', () => {
         maxWindowHours: 1,
       })
     ).toThrow('60 minutes');
+  });
+});
+
+describe('buildCheckQueries', () => {
+  it('keeps the check free of a time range and bounds the runnable copy', () => {
+    const { check, runnable } = buildCheckQueries(
+      SOURCE,
+      'WHERE h IS NOT NULL | STATS value = AVG(x) BY h',
+      5
+    );
+    expect(check).not.toMatch(/@timestamp|NOW\(\)|LIMIT/);
+    expect(runnable).toContain('| WHERE @timestamp > NOW() - 5 minutes\n| WHERE h IS NOT NULL');
+    expect(runnable).toMatch(/\| LIMIT 200$/);
+  });
+
+  it('rejects a check query that sets its own time range', () => {
+    expect(() =>
+      buildCheckQueries(SOURCE, 'WHERE @timestamp > NOW() - 5 minutes | STATS value = AVG(x)', 5)
+    ).toThrow('Leave the time range out');
   });
 });
 

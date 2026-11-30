@@ -10,7 +10,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { ExploreSource } from './known_knowledge';
 import { MetricsOnboardingBudget } from './run_budget';
 import { runBudgetedQuery, type QueryRow } from './run_query';
-import { buildSafeQuery } from './safe_query';
+import { buildCheckQueries } from './safe_query';
 
 const text = (max: number) => z.string().max(max);
 
@@ -46,8 +46,14 @@ export const metricsProposalSchema = lazySchema(() =>
     direction: z.enum(['higher_is_worse', 'lower_is_worse']),
     bounded: z.boolean(),
     esql_pipeline: text(4000).describe(
-      'The check itself: ES|QL commands that follow the source, without FROM. Starts with WHERE @timestamp > NOW() - <N> minutes (60 at most, the check window), aggregates with STATS into a column named value BY the entity fields, so it returns one row per monitored entity.'
+      'The check query: ES|QL commands that follow the source, without FROM and without any @timestamp range or NOW() (the engine adds its own window). Aggregates with STATS into a column named value BY the entity fields, so it returns one row per monitored entity.'
     ),
+    window_minutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(60)
+      .describe('The check window the engine applies to the check query.'),
     suggested_check: z.object({
       kind: z.enum(['fixed_threshold', 'learned_normal', 'change_point', 'state']),
       why: text(1000),
@@ -57,7 +63,6 @@ export const metricsProposalSchema = lazySchema(() =>
         .enum(['tool_result', 'known_definition', 'observed_spread'])
         .optional()
         .describe('Required with a threshold: where the number comes from.'),
-      window: text(40).optional(),
     }),
     links: z
       .array(
@@ -78,9 +83,15 @@ export const metricsProposalSchema = lazySchema(() =>
 
 export type MetricsProposalInput = z.infer<typeof metricsProposalSchema>;
 
-export interface MetricsProposal extends Omit<MetricsProposalInput, 'esql_pipeline'> {
+export interface MetricsProposal extends Omit<
+  MetricsProposalInput,
+  'esql_pipeline' | 'window_minutes'
+> {
+  /** The check query, without a time range. */
   esql: string;
-  validation: { row_count: number; took_ms: number; sample: QueryRow[] };
+  window: string;
+  /** The windowed copy that validation ran. */
+  validation: { query: string; row_count: number; took_ms: number; sample: QueryRow[] };
 }
 
 export interface RejectedProposal {
@@ -90,7 +101,6 @@ export interface RejectedProposal {
 }
 
 const VALIDATION_BUDGET_MS = 120_000;
-const PROPOSAL_WINDOW_HOURS = 1;
 
 const proposalKey = ({
   metric,
@@ -140,10 +150,12 @@ export const validateProposals = async ({
       continue;
     }
     try {
-      const esql = buildSafeQuery(source.esql, proposal.esql_pipeline, {
-        maxWindowHours: PROPOSAL_WINDOW_HOURS,
-      });
-      const result = await runBudgetedQuery({ esClient, query: esql, budget, signal });
+      const { check, runnable } = buildCheckQueries(
+        source.esql,
+        proposal.esql_pipeline,
+        proposal.window_minutes
+      );
+      const result = await runBudgetedQuery({ esClient, query: runnable, budget, signal });
       if (result.row_count === 0) {
         reject('The query ran but returned no rows over its window.');
         continue;
@@ -162,12 +174,14 @@ export const validateProposals = async ({
         );
         continue;
       }
-      const { esql_pipeline: _pipeline, ...rest } = proposal;
+      const { esql_pipeline: _pipeline, window_minutes: windowMinutes, ...rest } = proposal;
       seen.add(key);
       accepted.push({
         ...rest,
-        esql,
+        esql: check,
+        window: `${windowMinutes} minutes`,
         validation: {
+          query: runnable,
           row_count: result.row_count,
           took_ms: result.took_ms,
           sample: result.rows.slice(0, 3),
