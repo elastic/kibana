@@ -1,0 +1,160 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useEffect, useRef, useState } from 'react';
+import { render, waitFor } from '@testing-library/react';
+
+import type { AwsIdentityFederationSetupProps } from '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
+import { useGetCloudConnectors } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors';
+import type { UpdatePolicy } from '../../../../../../../../components/cloud_connector/types';
+import type { NewPackagePolicy, PackageInfo } from '../../../../../../types';
+
+import { PackagePolicyAwsIdentityFederationSetup } from './package_policy_aws_identity_federation_setup';
+
+// Like the real setup, this reports its identity from an effect that runs again whenever the
+// `onConnectorIdChange` it was given changes, which is what makes a non-converging attach loop.
+jest.mock(
+  '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup',
+  () => ({
+    AwsIdentityFederationSetup: ({
+      onConnectorIdChange,
+    }: Pick<AwsIdentityFederationSetupProps, 'onConnectorIdChange'>) => {
+      useEffect(() => {
+        onConnectorIdChange?.('connector-1', 'First');
+      }, [onConnectorIdChange]);
+      return <div data-test-subj="identityFederationSetup" />;
+    },
+  })
+);
+jest.mock('../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors');
+
+const roleArn = 'arn:aws:iam::123456789012:role/ElasticFederatedIdentity';
+const MAX_APPLIED_UPDATES = 5;
+
+const packageWithRoleArnVar = (varName: string): PackageInfo =>
+  ({
+    name: 'aws',
+    version: '8.17.0',
+    vars: [{ name: varName, type: 'text', title: 'Role ARN' }],
+    var_groups: [
+      {
+        name: 'credential_type',
+        title: 'Setup Access',
+        selector_title: 'Preferred method',
+        required: true,
+        options: [
+          { name: 'identity_federation', title: 'Identity Federation', provider: 'aws', vars: [] },
+        ],
+      },
+    ],
+  } as unknown as PackageInfo);
+
+const policyWithRoleArnVar = (varName: string): NewPackagePolicy =>
+  ({
+    name: 'aws-1',
+    namespace: 'default',
+    policy_ids: [],
+    supports_agentless: true,
+    var_group_selections: { credential_type: 'identity_federation' },
+    vars: { [varName]: { type: 'text', value: undefined } },
+    inputs: [{ type: 'httpjson', enabled: true, policy_template: 'guardduty', streams: [] }],
+  } as unknown as NewPackagePolicy);
+
+/** Keeps the policy in state, as the create page does, so each update re-renders the adapter. */
+const Host = ({
+  packageInfo,
+  initialPolicy,
+  onUpdate,
+  onPolicy,
+}: {
+  packageInfo: PackageInfo;
+  initialPolicy: NewPackagePolicy;
+  onUpdate: UpdatePolicy;
+  onPolicy: (policy: NewPackagePolicy) => void;
+}) => {
+  const [policy, setPolicy] = useState(initialPolicy);
+  const appliedUpdates = useRef(0);
+  onPolicy(policy);
+  return (
+    <PackagePolicyAwsIdentityFederationSetup
+      packageInfo={packageInfo}
+      packagePolicy={policy}
+      updatePolicy={(update) => {
+        onUpdate(update);
+        // Stop applying after a few updates so a non-converging attach fails the assertion
+        // below instead of looping until the test runner runs out of memory.
+        if (appliedUpdates.current < MAX_APPLIED_UPDATES) {
+          appliedUpdates.current += 1;
+          setPolicy(update.updatedPolicy);
+        }
+      }}
+    />
+  );
+};
+
+describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identity', () => {
+  beforeEach(() => {
+    jest.mocked(useGetCloudConnectors).mockReturnValue({
+      data: [
+        {
+          id: 'connector-1',
+          name: 'First',
+          cloudProvider: 'aws',
+          accountType: 'single-account',
+          vars: { role_arn: { type: 'text', value: roleArn } },
+          packagePolicyCount: 0,
+          created_at: '2026-11-26T10:00:00.000Z',
+          updated_at: '2026-11-26T10:00:00.000Z',
+        },
+      ],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useGetCloudConnectors>);
+  });
+
+  it.each([['role_arn'], ['aws.role_arn']])(
+    'attaches the identity once when the package stores the role ARN as %s',
+    async (varName) => {
+      const onUpdate = jest.fn();
+      let latest: NewPackagePolicy | undefined;
+
+      render(
+        <Host
+          packageInfo={packageWithRoleArnVar(varName)}
+          initialPolicy={policyWithRoleArnVar(varName)}
+          onUpdate={onUpdate}
+          onPolicy={(policy) => {
+            latest = policy;
+          }}
+        />
+      );
+
+      await waitFor(() => expect(latest?.cloud_connector_id).toBe('connector-1'));
+      expect(latest?.vars?.[varName]?.value).toBe(roleArn);
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('attaches the identity once when the package has no role ARN var to fill', async () => {
+    const onUpdate = jest.fn();
+    let latest: NewPackagePolicy | undefined;
+    const withoutVar = { ...policyWithRoleArnVar('role_arn'), vars: {} } as NewPackagePolicy;
+
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={withoutVar}
+        onUpdate={onUpdate}
+        onPolicy={(policy) => {
+          latest = policy;
+        }}
+      />
+    );
+
+    await waitFor(() => expect(latest?.cloud_connector_id).toBe('connector-1'));
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+  });
+});

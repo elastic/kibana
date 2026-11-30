@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
+import { isEqual } from 'lodash';
 
 import {
   applyVarsAtTarget,
@@ -81,7 +82,6 @@ export function PackagePolicyAwsIdentityFederationSetup({
   });
 
   const attachedConnectorId = packagePolicy.cloud_connector_id ?? undefined;
-  const currentRoleArn = extractRawCredentialVars(packagePolicy, packageInfo)?.role_arn?.value;
   const onConnectorIdChange = useCallback(
     (connectorId: string | undefined) => {
       // An identity not in the list yet attaches nothing; validation keeps Save disabled until
@@ -92,14 +92,15 @@ export function PackagePolicyAwsIdentityFederationSetup({
           ? connector.vars.role_arn?.value
           : undefined;
       const roleArn = typeof roleArnValue === 'string' ? roleArnValue : undefined;
-      if (connector?.id === attachedConnectorId && roleArn === currentRoleArn) {
+      const updatedPolicy = withAwsIdentity(packagePolicy, packageInfo, connector?.id, roleArn);
+      // The setup reports again whenever this callback changes, so skip updates that change
+      // nothing; otherwise the report and the policy update would feed each other forever.
+      if (isEqual(updatedPolicy, packagePolicy)) {
         return;
       }
-      updatePolicy({
-        updatedPolicy: withAwsIdentity(packagePolicy, packageInfo, connector?.id, roleArn),
-      });
+      updatePolicy({ updatedPolicy });
     },
-    [attachedConnectorId, connectors, currentRoleArn, packageInfo, packagePolicy, updatePolicy]
+    [connectors, packageInfo, packagePolicy, updatePolicy]
   );
 
   return (
