@@ -18,6 +18,7 @@ import { logged, throwOnErrors } from './utils';
 
 export type {
   CaseWithFieldObservables,
+  DeleteForCasesParams,
   FindObservablesPageArgs,
   GetObservablesPreviewsOptions,
   ObservableKey,
@@ -29,6 +30,9 @@ export type {
 
 /** Objects one bulk create request to Elasticsearch writes. */
 const BULK_CREATE_CHUNK_SIZE = 1_000;
+
+/** Objects one page of a case delete removes. */
+const DELETE_PAGE_SIZE = 1_000;
 
 /**
  * Writes `cases-observables` objects, one per observable of a case; `getter` reads them. The
@@ -135,13 +139,97 @@ export class ObservableService {
   public async bulkDelete(
     observables: Array<SavedObject<ObservablePersistedAttributes>>
   ): Promise<number> {
-    if (observables.length === 0) {
+    return this.deleteByIds(observables.map(({ id }) => id));
+  }
+
+  /**
+   * Deletes every object of the cases now, a page at a time, and returns how many it deleted.
+   * An aborted `signal` stops it before the next page.
+   */
+  public async deleteForCases(
+    caseIds: string[],
+    { signal }: { signal?: AbortSignal } = {}
+  ): Promise<number> {
+    let deleted = 0;
+
+    for (;;) {
+      signal?.throwIfAborted();
+
+      const ids = await this.getter.findIdsForCases(caseIds, DELETE_PAGE_SIZE);
+      const pageDeleted = await this.deleteByIds(ids);
+      deleted += pageDeleted;
+
+      // A full page that deleted nothing would come back from the next find unchanged.
+      if (ids.length < DELETE_PAGE_SIZE || pageDeleted === 0) {
+        return deleted;
+      }
+    }
+  }
+
+  /**
+   * Deletes the objects of cases that were just deleted: in a background task when Task Manager
+   * runs, otherwise before it returns. It never rejects, because the cases are already gone; a
+   * failure is logged and their objects stay in the index.
+   */
+  public async deleteForDeletedCases(caseIds: string[]): Promise<void> {
+    const { log } = this.context;
+    const casesLabel = `[${caseIds.join(', ')}]`;
+
+    try {
+      const count = await this.getter.countForCases(caseIds);
+
+      if (count === 0) {
+        log.debug(`No observables to delete for deleted cases ${casesLabel}`);
+        return;
+      }
+
+      if (await this.scheduleDeleteForCases(caseIds, count)) {
+        return;
+      }
+
+      const deleted = await this.deleteForCases(caseIds);
+      log.debug(`Deleted ${deleted} observables of deleted cases ${casesLabel}`);
+    } catch (error) {
+      log.error(
+        `Failed to delete the observables of deleted cases ${casesLabel}, so they stay in the index: ${error}`,
+        { error }
+      );
+    }
+  }
+
+  /** Returns whether the background deletion was scheduled. */
+  private async scheduleDeleteForCases(caseIds: string[], count: number): Promise<boolean> {
+    const { log, namespace, scheduleDeleteForCases } = this.context;
+    const casesLabel = `[${caseIds.join(', ')}]`;
+
+    if (scheduleDeleteForCases == null) {
+      log.debug(
+        `Task Manager is not available, deleting ${count} observables of ${casesLabel} now`
+      );
+      return false;
+    }
+
+    try {
+      await scheduleDeleteForCases({ caseIds, namespace });
+      log.debug(`Scheduled the deletion of ${count} observables of deleted cases ${casesLabel}`);
+      return true;
+    } catch (error) {
+      log.warn(
+        `Failed to schedule the deletion of ${count} observables of deleted cases ${casesLabel}, deleting them now: ${error}`,
+        { error }
+      );
+      return false;
+    }
+  }
+
+  private async deleteByIds(ids: string[]): Promise<number> {
+    if (ids.length === 0) {
       return 0;
     }
 
-    return logged(this.context.log, `delete ${observables.length} observables`, async () => {
+    return logged(this.context.log, `delete ${ids.length} observables`, async () => {
       const { statuses } = await this.context.unsecuredSavedObjectsClient.bulkDelete(
-        observables.map(({ id }) => ({ type: CASE_OBSERVABLE_SAVED_OBJECT, id })),
+        ids.map((id) => ({ type: CASE_OBSERVABLE_SAVED_OBJECT, id })),
         { refresh: 'wait_for' }
       );
 

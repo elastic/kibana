@@ -25,14 +25,20 @@ import { Operations } from '../../authorization';
 import { createFileEntities, deleteFiles } from '../files';
 
 /**
- * Deletes the specified cases and their attachments.
+ * Deletes the specified cases, their attachments and their observables.
  */
 export async function deleteCases(
   ids: CasesDeleteRequest,
   clientArgs: CasesClientArgs
 ): Promise<void> {
   const {
-    services: { caseService, attachmentService, userActionService, alertsService },
+    services: {
+      caseService,
+      attachmentService,
+      userActionService,
+      alertsService,
+      observableService,
+    },
     logger,
     authorization,
     fileService,
@@ -87,6 +93,9 @@ export async function deleteCases(
     await userActionService.creator.bulkAuditLogCaseDeletion(
       cases.saved_objects.map((caseInfo) => caseInfo.id)
     );
+
+    // A case can hold far more observables than one bulk delete should carry.
+    await observableService.deleteForDeletedCases(ids);
   } catch (error) {
     throw createCaseError({
       message: `Failed to delete cases ids: ${JSON.stringify(ids)}: ${error}`,
