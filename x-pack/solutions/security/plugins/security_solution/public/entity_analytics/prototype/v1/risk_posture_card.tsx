@@ -7,10 +7,12 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AnnotationDomainType,
   AreaSeries,
   Axis,
   Chart,
   CurveType,
+  LineAnnotation,
   Position,
   ScaleType,
   Settings,
@@ -20,22 +22,16 @@ import {
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiIcon,
-  EuiLink,
   EuiText,
-  EuiTitle,
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
 import { useElasticChartsTheme } from '@kbn/charts-theme';
 import { i18n } from '@kbn/i18n';
 import type { EntityRiskLevels } from '../../../../common/api/entity_analytics/common';
-import { getRiskLevel } from '../../../../common/entity_analytics/risk_engine/risk_levels';
 import {
   RISK_LEVELS,
-  getRiskChange,
   getRiskLevelTrend,
-  isHighRisk,
   type OverviewEntity,
   type RiskLevelTrendPoint,
 } from '../../pages/overview/overview_data';
@@ -45,20 +41,22 @@ import {
   getMetricFontCss,
   getRiskLevelColor,
 } from '../../pages/overview/overview_parts';
-import { useOverviewPeriod, type OverviewPeriod } from '../../pages/overview/overview_period';
+import { useOverviewPeriod } from '../../pages/overview/overview_period';
 import {
   LEVEL_LABEL,
   blockLinkCss,
   type OverviewLinks,
 } from '../../pages/overview/overview_cards';
-import { GlobalTimeRangePicker } from './time_range_picker';
+import { RiskSpikeFlag, getRiskSpikes, type RiskSpike } from './risk_spikes';
 
 const TITLE = 'Risk posture';
 const DESCRIPTION = 'Entities by risk level';
 const MAIN_METRIC = 'Critical- and high-risk entities';
 const CHART_LABEL = 'Entities by risk level per day';
-const AI_SUMMARY = 'AI summary';
 const SHOW_ENTITIES_CLASS = 'eaRiskPostureShowEntities';
+const CHART_HEIGHT = 220;
+/** Height kept free above the plot for the spike flags. */
+const FLAG_ROOM = 28;
 
 /** What the chart shows until the user picks other levels in the legend. */
 const DEFAULT_LEVELS: EntityRiskLevels[] = ['Critical', 'High'];
@@ -101,9 +99,12 @@ const useSeriesHiddenByDefault = (labels: string[]) => {
 
 const RiskLevelTrendChart: React.FC<{
   points: RiskLevelTrendPoint[];
+  /** The days flagged above the chart, each with an AI summary of what happened. */
+  spikes: RiskSpike[];
   links: OverviewLinks;
   ariaLabel: string;
-}> = ({ points, links, ariaLabel }) => {
+  onOpen?: (entity: OverviewEntity) => void;
+}> = ({ points, spikes, links, ariaLabel, onOpen }) => {
   const { euiTheme } = useEuiTheme();
   const chartBaseTheme = useElasticChartsTheme();
   const { setContainer, isApplied } = useSeriesHiddenByDefault(HIDDEN_BY_DEFAULT);
@@ -177,7 +178,12 @@ const RiskLevelTrendChart: React.FC<{
           legendPosition={Position.Right}
           legendSize={200}
           legendAction={LevelCountAction}
-          theme={{ background: { color: 'transparent' }, areaSeriesStyle: { area: { opacity: 0.2 } } }}
+          theme={{
+            background: { color: 'transparent' },
+            areaSeriesStyle: { area: { opacity: 0.2 } },
+            // Room for the spike flags above the plot.
+            chartMargins: { top: spikes.length ? FLAG_ROOM : 0 },
+          }}
         />
         <Axis
           id="x"
@@ -209,6 +215,25 @@ const RiskLevelTrendChart: React.FC<{
             color={getRiskLevelColor(euiTheme, level)}
           />
         ))}
+        {spikes.map((spike) => (
+          <LineAnnotation
+            key={spike.x}
+            id={`eaRiskPostureSpike-${spike.x}`}
+            domainType={AnnotationDomainType.XDomain}
+            dataValues={[{ dataValue: spike.x }]}
+            marker={<RiskSpikeFlag spike={spike} onOpen={onOpen} />}
+            markerPosition={Position.Top}
+            hideTooltips
+            style={{
+              line: {
+                strokeWidth: 1,
+                stroke: euiTheme.colors.textAssistance,
+                dash: [3, 3],
+                opacity: 0.6,
+              },
+            }}
+          />
+        ))}
       </Chart>
     </div>
   );
@@ -216,106 +241,16 @@ const RiskLevelTrendChart: React.FC<{
 
 const highRisk = (point?: RiskLevelTrendPoint) => (point ? point.Critical + point.High : 0);
 
-const joinAnd = (items: React.ReactNode[]) =>
-  items.flatMap((item, i) => [
-    i === 0 ? '' : i === items.length - 1 ? ' and ' : ', ',
-    <React.Fragment key={i}>{item}</React.Fragment>,
-  ]);
-
-/** A templated read of the panel's own numbers: the change, who went critical, and what they share. */
-const getSummary = (
-  entities: OverviewEntity[],
-  trend: RiskLevelTrendPoint[],
-  { days, phrase }: OverviewPeriod,
-  onOpen?: (entity: OverviewEntity) => void
-) => {
-  const now = highRisk(trend.at(-1));
-  const before = highRisk(trend[0]);
-  // Only worth saying when there are days in between to compare with.
-  const isPeak = trend.length > 2 && now > before && now >= Math.max(...trend.map(highRisk));
-  const critical = trend.at(-1)?.Critical ?? 0;
-  const turnedCritical = entities.filter((e) => e.level === 'Critical' && e.isNewToCritical);
-  const newlyHigh = entities.filter(
-    (e) => isHighRisk(e.level) && !isHighRisk(getRiskLevel(e.risk - getRiskChange(e, days)))
-  );
-  const byWatchlist = new Map<string, number>();
-  newlyHigh.forEach((e) =>
-    e.watchlists.forEach((name) => byWatchlist.set(name, (byWatchlist.get(name) ?? 0) + 1))
-  );
-  const [watchlist, onWatchlist] = [...byWatchlist].sort((a, b) => b[1] - a[1])[0] ?? [];
-
-  return (
-    <>
-      {'Critical- and high-risk entities '}
-      {now > before ? `rose from ${before} to ` : now < before ? `fell from ${before} to ` : 'held at '}
-      <strong>{now}</strong>
-      {` ${phrase}`}
-      {isPeak ? ', the most in this period. ' : '. '}
-      {watchlist && onWatchlist >= 2 ? (
-        <>
-          {`${onWatchlist} of the ${newlyHigh.length} new ones are on the `}
-          <strong>{watchlist}</strong>
-          {' watchlist. '}
-        </>
-      ) : null}
-      {turnedCritical.length > 0 ? (
-        <>
-          {joinAnd(
-            turnedCritical.slice(0, 2).map((e) => (
-              <EuiLink
-                onClick={() => onOpen?.(e)}
-                title={`Open ${e.name}`}
-                data-test-subj="eaRiskPostureAiSummaryEntity"
-              >
-                {e.name}
-              </EuiLink>
-            ))
-          )}
-          {turnedCritical.length > 2 ? ` and ${turnedCritical.length - 2} more` : ''}
-          {' turned critical today.'}
-        </>
-      ) : critical > 0 ? (
-        `${critical} ${critical === 1 ? 'is' : 'are'} critical.`
-      ) : null}
-    </>
-  );
-};
-
-const AiSummary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { euiTheme } = useEuiTheme();
-  return (
-    <section
-      aria-label={AI_SUMMARY}
-      data-test-subj="eaRiskPostureAiSummary"
-      css={{
-        padding: `${euiTheme.size.m} ${euiTheme.size.base}`,
-        borderRadius: euiTheme.border.radius.control,
-        background: euiTheme.colors.backgroundBaseSubdued,
-        border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseAssistance}`,
-      }}
-    >
-      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-        <EuiIcon type="sparkles" size="s" color={euiTheme.colors.textAssistance} aria-hidden />
-        <EuiTitle size="xxs">
-          <h3>{AI_SUMMARY}</h3>
-        </EuiTitle>
-      </EuiFlexGroup>
-      <EuiText size="xs" css={{ marginTop: euiTheme.size.xs }}>
-        {children}
-      </EuiText>
-    </section>
-  );
-};
-
 /**
- * v.1 top panel of the Overview: a titled card, the critical + high count with an AI summary under
- * it, and the trend whose legend carries the per-level counts and picks the levels drawn. The date
- * picker in its header sets the Security time range, which the whole Overview reports on.
+ * v.1 top panel of the Overview: a titled card, the critical + high count, and under it the trend
+ * across the card's width. The trend's legend carries the per-level counts and picks the levels
+ * drawn; flags above its spikes open an AI summary of that day. It reports on the Security time
+ * range, set in the page's search bar.
  */
 export const RiskPostureCardV1: React.FC<{
   entities: OverviewEntity[];
   links: OverviewLinks;
-  /** Opens the flyout of an entity the AI summary names. */
+  /** Opens the flyout of an entity a spike's AI summary names. */
   onOpen?: (entity: OverviewEntity) => void;
 }> = ({ entities, links, onOpen }) => {
   const { euiTheme } = useEuiTheme();
@@ -324,35 +259,19 @@ export const RiskPostureCardV1: React.FC<{
     () => getRiskLevelTrend(entities, period.trendPoints),
     [entities, period.trendPoints]
   );
-  const summary = useMemo(
-    () => getSummary(entities, trend, period, onOpen),
-    [entities, trend, period, onOpen]
-  );
+  const spikes = useMemo(() => getRiskSpikes(entities, trend), [entities, trend]);
   const now = highRisk(trend.at(-1));
   const change = now - highRisk(trend[0]);
 
   return (
-    <OverviewCard
-      title={TITLE}
-      description={`${DESCRIPTION} ${period.phrase}`}
-      actions={<GlobalTimeRangePicker />}
-    >
+    <OverviewCard title={TITLE} description={`${DESCRIPTION} ${period.phrase}`}>
       <EuiFlexGroup
-        gutterSize="xl"
-        alignItems="stretch"
+        direction="column"
+        gutterSize="m"
         responsive={false}
         css={{ padding: euiTheme.size.l }}
       >
-        <EuiFlexItem
-          grow={false}
-          css={{
-            flex: '0 1 360px',
-            minWidth: 280,
-            // 16px + 4px between the metric and the AI summary.
-            gap: `calc(${euiTheme.size.base} + ${euiTheme.size.xs})`,
-            alignItems: 'stretch',
-          }}
-        >
+        <EuiFlexItem grow={false} css={{ alignSelf: 'flex-start' }}>
           <EuiToolTip content="Show the critical- and high-risk entities in All entities">
             <a {...links.allEntities({ eaRiskLevels: 'Critical,High' })} css={blockLinkCss}>
               <EuiFlexGroup gutterSize="s" alignItems="baseline" responsive={false}>
@@ -378,13 +297,17 @@ export const RiskPostureCardV1: React.FC<{
               </EuiText>
             </a>
           </EuiToolTip>
-          <AiSummary>{summary}</AiSummary>
         </EuiFlexItem>
-        <EuiFlexItem css={{ minWidth: 0, minHeight: 200, position: 'relative' }}>
+        <EuiFlexItem
+          grow={false}
+          css={{ minWidth: 0, height: CHART_HEIGHT, position: 'relative' }}
+        >
           <RiskLevelTrendChart
             points={trend}
+            spikes={spikes}
             links={links}
             ariaLabel={`${CHART_LABEL}, ${period.phrase}`}
+            onOpen={onOpen}
           />
         </EuiFlexItem>
       </EuiFlexGroup>

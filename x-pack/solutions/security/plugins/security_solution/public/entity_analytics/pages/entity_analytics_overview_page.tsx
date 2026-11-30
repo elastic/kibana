@@ -60,11 +60,15 @@ export const getIdentityKql = (doc: Record<string, unknown>): string | undefined
 type RiskPostureProps = React.ComponentProps<typeof RiskPostureCard>;
 type RiskiestEntitiesProps = React.ComponentProps<typeof RiskiestEntitiesCard>;
 
-/** `RiskPosture` and `RiskiestEntities` let a later prototype version swap those panels. */
+/**
+ * `RiskPosture` and `RiskiestEntities` let a later prototype version swap those panels, `TopBar`
+ * lets it put something (a search bar) above them.
+ */
 export const EntityAnalyticsOverviewPage = React.memo<{
+  TopBar?: React.ComponentType;
   RiskPosture?: React.ComponentType<RiskPostureProps>;
   RiskiestEntities?: React.ComponentType<RiskiestEntitiesProps>;
-}>(({ RiskPosture = RiskPostureCard, RiskiestEntities = RiskiestEntitiesCard }) => {
+}>(({ TopBar, RiskPosture = RiskPostureCard, RiskiestEntities = RiskiestEntitiesCard }) => {
   const { euiTheme } = useEuiTheme();
   const euidApi = useEntityStoreEuidApi();
   const spaceId = useSpaceId();
@@ -148,6 +152,11 @@ export const EntityAnalyticsOverviewPage = React.memo<{
       />
       {data ? (
         <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
+          {TopBar && (
+            <EuiFlexItem grow={false}>
+              <TopBar />
+            </EuiFlexItem>
+          )}
           <EuiFlexItem grow={false}>
             <RiskPosture
               entities={data.entities}

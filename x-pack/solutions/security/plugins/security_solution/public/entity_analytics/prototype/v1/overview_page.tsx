@@ -10,7 +10,8 @@ import { EntityAnalyticsOverviewPage } from '../../pages/entity_analytics_overvi
 import { OverviewLayoutProvider, type OverviewLayout } from '../../pages/overview/overview_parts';
 import { RiskPostureCardV1 } from './risk_posture_card';
 import { RiskiestEntitiesCardV1 } from './riskiest_entities_card';
-import { useLast30DaysByDefault } from './time_range_picker';
+import { OverviewSearchBarV1 } from './overview_search_bar';
+import { useLast30DaysByDefault } from './default_time_range';
 
 /**
  * Roomier panels than v.0: insets of 16px vertically and 24px horizontally instead of 12px, air
@@ -34,14 +35,15 @@ const LAYOUT: OverviewLayout = {
 };
 
 /**
- * v.1 Overview: the v.0 page with the reworked top panel, the scrolling Riskiest entities list and
- * roomier, footerless panels.
+ * v.1 Overview: the v.0 page with the All entities search bar on top, the reworked top panel, the
+ * scrolling Riskiest entities list and roomier, footerless panels.
  */
 export const EntityAnalyticsOverviewPageV1: React.FC = () => {
   useLast30DaysByDefault();
   return (
     <OverviewLayoutProvider value={LAYOUT}>
       <EntityAnalyticsOverviewPage
+        TopBar={OverviewSearchBarV1}
         RiskPosture={RiskPostureCardV1}
         RiskiestEntities={RiskiestEntitiesCardV1}
       />

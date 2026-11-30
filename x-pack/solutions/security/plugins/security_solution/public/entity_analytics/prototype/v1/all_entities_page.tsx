@@ -11,7 +11,7 @@ import {
   AllEntitiesOptionsProvider,
   type AllEntitiesPrototypeOptions,
 } from '../all_entities_options';
-import { useLast30DaysByDefault } from './time_range_picker';
+import { useLast30DaysByDefault } from './default_time_range';
 
 const OPTIONS: AllEntitiesPrototypeOptions = {
   kibanaDatePicker: true,
