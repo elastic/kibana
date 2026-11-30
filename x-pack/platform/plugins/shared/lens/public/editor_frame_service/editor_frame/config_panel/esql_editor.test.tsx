@@ -321,7 +321,7 @@ describe('ESQLEditor', () => {
           dataView,
         } as unknown as Awaited<ReturnType<typeof getGridAttrs>>);
         // The new dataset is not added to the frame data views
-        renderWithDataView(undefined, {
+        const result = renderWithDataView(undefined, {
           onLayerQuerySubmit: jest.fn().mockResolvedValue(undefined),
         });
         await waitFor(() => expect(capturedOnSubmit).toBeDefined());
@@ -330,12 +330,35 @@ describe('ESQLEditor', () => {
         const newQuery = { esql: 'FROM new-source' };
         act(() => capturedOnQueryChange!(newQuery));
         await act(() => capturedOnSubmit!(newQuery, new AbortController()));
+        return result;
       };
 
       it('is shown using the data view returned by the run, which the frame does not have', async () => {
         await submitNewSource({ title: 'new-source' });
 
         await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(true));
+      });
+
+      it('is not shown with the data view of another query, after switching to the single-layer path', async () => {
+        const { rerender } = await submitNewSource({ title: 'new-source' });
+        await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(true));
+
+        // A layer is removed: the editor submits queries without the layer-scoped handler
+        rerender(
+          buildEditor(
+            makeProps({
+              attributes: layerAttributes,
+              framePublicAPI: {
+                dataViews: { indexPatterns: {} },
+              } as unknown as ESQLEditorProps['framePublicAPI'],
+            })
+          )
+        );
+        const otherQuery = { esql: 'FROM other-source' };
+        act(() => capturedOnQueryChange!(otherQuery));
+        await act(() => capturedOnSubmit!(otherQuery, new AbortController()));
+
+        await waitFor(() => expect(capturedShowNoTimeFieldWarning).toBe(false));
       });
 
       it('is not shown when the data view returned by the run has a time field', async () => {

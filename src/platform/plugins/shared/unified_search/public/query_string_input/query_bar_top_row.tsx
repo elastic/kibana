@@ -1000,17 +1000,13 @@ export const QueryBarTopRow = React.memo(
       !!adHocDataview &&
       typeof adHocDataview !== 'string' &&
       !adHocDataview.timeFieldName;
-    // The title of an ES|QL data view is the source of its query. The data view is the one of this
-    // query only if they match: it is not when there is no source (e.g. ROW or an empty query),
-    // nor when it was kept from another query (e.g. a new tab).
-    const esqlSource =
-      props.query && isOfAggregateQueryType(props.query)
-        ? getIndexPatternFromESQLQuery(props.query.esql)
-        : '';
-    const hasEsqlSource =
-      Boolean(esqlSource) &&
-      typeof adHocDataview !== 'string' &&
-      adHocDataview?.title === esqlSource;
+
+    const isDataViewOfQuerySource = (query: AggregateQuery): boolean => {
+      const source = getIndexPatternFromESQLQuery(query.esql);
+      return (
+        Boolean(source) && typeof adHocDataview !== 'string' && adHocDataview?.title === source
+      );
+    };
 
     function renderDatePicker() {
       if (!shouldRenderDatePicker()) {
@@ -1563,7 +1559,9 @@ export const QueryBarTopRow = React.memo(
             enableResourceBrowser={props.enableResourceBrowser}
             enableCreateView={props.enableCreateView}
             showNoTimeFieldWarning={
-              Boolean(showDatePicker) && isEsqlWithoutTimeField && hasEsqlSource
+              Boolean(showDatePicker) &&
+              isEsqlWithoutTimeField &&
+              isDataViewOfQuerySource(props.query)
             }
             onESQLDocsFlyoutVisibilityChanged={props.onESQLDocsFlyoutVisibilityChanged}
             onVisorNlResultReady={onVisorNlResultReady}

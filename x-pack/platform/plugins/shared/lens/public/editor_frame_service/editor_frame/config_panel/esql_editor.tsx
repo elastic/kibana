@@ -156,8 +156,10 @@ export function ESQLEditor({
 
   const [errors, setErrors] = useState<Error[]>([]);
   const [submittedQuery, setSubmittedQuery] = useState<AggregateQuery | Query>(initialQuery);
-  // The data view returned by the last successful run of the layer query
-  const [submittedDataView, setSubmittedDataView] = useState<DataView | undefined>();
+  // The last successful run of the layer query, with the data view it returned
+  const [layerQueryRun, setLayerQueryRun] = useState<
+    { query: AggregateQuery | Query; dataView: DataView } | undefined
+  >();
   const [isLayerAccordionOpen, setIsLayerAccordionOpen] = useState(true);
   const [suggestsLimitedColumns, setSuggestsLimitedColumns] = useState(false);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
@@ -174,7 +176,6 @@ export function ESQLEditor({
     prevQuery.current = layerQuery;
     setQuery(layerQuery);
     setSubmittedQuery(layerQuery);
-    setSubmittedDataView(undefined);
     setErrors([]);
   }, [layerQuery]);
 
@@ -203,12 +204,14 @@ export function ESQLEditor({
     return Object.values(framePublicAPI.dataViews.indexPatterns).map((index) => index.spec);
   }, [attributes, framePublicAPI.dataViews.indexPatterns]);
 
-  // The data view of the last run query says nothing about a query being edited. After a run, it is
-  // the one returned by the run: a new dataset is not added to the frame data views.
+
+  const submittedQueryDataView = isEqual(layerQueryRun?.query, submittedQuery)
+    ? layerQueryRun?.dataView
+    : undefined;
   const hasNoTimeField =
     isEqual(query, submittedQuery) &&
     hasSourceWithoutTimeField(
-      submittedDataView ??
+      submittedQueryDataView ??
         getLoadedLayerDataView({
           attributes: currentAttributes,
           layerId,
@@ -268,7 +271,7 @@ export function ESQLEditor({
           setDataGridAttrs({ ...gridAttrs, columns });
           prevQuery.current = q;
           setSubmittedQuery(q);
-          setSubmittedDataView(gridAttrs.dataView);
+          setLayerQueryRun({ query: q, dataView: gridAttrs.dataView });
         } catch (error) {
           if (!abortController?.signal.aborted) {
             setErrors([error instanceof Error ? error : new Error(String(error))]);
