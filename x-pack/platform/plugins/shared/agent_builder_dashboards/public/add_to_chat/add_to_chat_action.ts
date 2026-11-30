@@ -318,7 +318,7 @@ export const createDashboardAddToChatAction = (
       ): Promise<ConversationDashboardAttachment | undefined> => {
         const candidates = conversationDashboards.filter(
           (attachment) =>
-            stagedDashboards.isStagedFrom(attachment.id, dashboardApi) &&
+            stagedDashboards.isStagedFromSameDashboard(attachment.id, dashboardApi) &&
             hasPanel(attachment, embeddable.uuid)
         );
         for (const candidate of candidates.toReversed()) {

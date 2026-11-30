@@ -17,6 +17,8 @@ export interface StagedDashboards {
   /** Forgets the dashboard the attachment was staged from, e.g. once it opened in a new dashboard. */
   remove: (attachmentId: string) => void;
   isStagedFrom: (attachmentId: string, api: DashboardApi) => boolean;
+  /** Whether the attachment was staged from this dashboard, or from the same saved dashboard opened before. */
+  isStagedFromSameDashboard: (attachmentId: string, api: DashboardApi) => boolean;
   /** Whether the attachment was staged from a dashboard other than this one, e.g. for a panel pointer. */
   isStagedFromOtherDashboard: (attachmentId: string, api: DashboardApi) => boolean;
   /** Whether the attachment was staged from a saved dashboard, e.g. a copy of a managed one. */
@@ -77,6 +79,8 @@ export const createStagedDashboards = (): StagedDashboards => {
     },
     isStagedFrom: (attachmentId, api) =>
       dashboardKeyByAttachmentId.has(attachmentId) && isStagedFrom(attachmentId, api),
+    isStagedFromSameDashboard: (attachmentId, api) =>
+      dashboardKeyByAttachmentId.has(attachmentId) && isStagedFromSameDashboard(attachmentId, api),
     isStagedFromOtherDashboard: (attachmentId, api) =>
       dashboardKeyByAttachmentId.has(attachmentId) && !isStagedFrom(attachmentId, api),
     isStagedFromSavedDashboard: (attachmentId) => savedDashboardIdByAttachmentId.has(attachmentId),
