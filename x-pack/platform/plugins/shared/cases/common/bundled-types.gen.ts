@@ -1331,7 +1331,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
             'The alert fields that auto-extraction reads for this type. For a built-in type, send only the fields that you turn off, add, or give excluded values. A field name can appear one time in an entry.\n'
           ),
         /**
-      * A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that has nested or overlapping repetition, such as `^(a+)+$` or `(a|aa)+`, can return a 400 error. This check is a heuristic. It does not find every expression that can backtrack, and it can reject a safe expression, such as `^\d+(\.\d+)*$`. A rewrite with bounded repetition changes what the expression matches. For example, `^\d+(\.\d{1,9}){0,9}$` accepts at most 9 dot-separated parts of at most 9 digits each.
+      * A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that has nested or overlapping repetition, such as `^(a+)+$` or `(a|aa)+`, can return a 400 error. This check is a heuristic. It does not find every expression that can backtrack, and it can reject a safe expression, such as `^\d+(\.\d+)*$`. A rewrite with bounded repetition changes what the expression matches. For example, `^\d{1,9}(\.\d{1,9}){0,8}$` accepts at most 9 dot-separated parts of at most 9 digits each.
 
       */
         valuePattern: z
@@ -1340,7 +1340,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
           .max(256)
           .optional()
           .describe(
-            'A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that has nested or overlapping repetition, such as `^(a+)+$` or `(a|aa)+`, can return a 400 error. This check is a heuristic. It does not find every expression that can backtrack, and it can reject a safe expression, such as `^\\d+(\\.\\d+)*$`. A rewrite with bounded repetition changes what the expression matches. For example, `^\\d+(\\.\\d{1,9}){0,9}$` accepts at most 9 dot-separated parts of at most 9 digits each.\n'
+            'A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that has nested or overlapping repetition, such as `^(a+)+$` or `(a|aa)+`, can return a 400 error. This check is a heuristic. It does not find every expression that can backtrack, and it can reject a safe expression, such as `^\\d+(\\.\\d+)*$`. A rewrite with bounded repetition changes what the expression matches. For example, `^\\d{1,9}(\\.\\d{1,9}){0,8}$` accepts at most 9 dot-separated parts of at most 9 digits each.\n'
           ),
       })
     )

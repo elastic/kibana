@@ -40,7 +40,7 @@ describe('hasBacktrackingRisk', () => {
     '^(?<name>abc)+$',
     '^[\\]a+]+(x)+$',
     '(?:(a)|(b))+',
-    '^\\d+(\\.\\d{1,9}){0,9}$',
+    '^\\d{1,9}(\\.\\d{1,9}){0,8}$',
   ])('does not flag the pattern %s', (pattern) => {
     expect(hasBacktrackingRisk(pattern)).toBe(false);
   });
