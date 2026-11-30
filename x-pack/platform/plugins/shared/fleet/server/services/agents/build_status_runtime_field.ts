@@ -64,8 +64,8 @@ function _buildSource(pathPrefix?: string) {
 
   return `
     long lastCheckinMillis = doc.containsKey(${fieldPath('last_checkin')}) && ${field(
-    'last_checkin'
-  )}.size() > 0
+      'last_checkin'
+    )}.size() > 0
       ? ${field('last_checkin')}.value.toInstant().toEpochMilli()
       : (
           ${field('enrolled_at')}.size() > 0
@@ -75,8 +75,8 @@ function _buildSource(pathPrefix?: string) {
     ${_buildPolicyBaseIdDeclaration({ field, fieldPath })}
     def inactivityCutoff = agentPolicyBaseId.length() > 0 ? params.inactivityCutoffs.get(agentPolicyBaseId) : null;
     if (!doc.containsKey(${fieldPath('active')}) || (${field('active')}.size() > 0 && ${field(
-    'active'
-  )}.value == false)) {
+      'active'
+    )}.value == false)) {
       emit('unenrolled');
     }
     else if (inactivityCutoff != null && lastCheckinMillis > 0 && lastCheckinMillis < ((Number) inactivityCutoff).longValue()) {emit('inactive');}
