@@ -66,6 +66,15 @@ describe('Commander extensions', () => {
       expect(unknownOptions).toEqual({ specialConfig: '----foobar' });
     });
 
+    it('will be collected when the value looks like a shorthand flag', () => {
+      const args = makeArgs('test7', '--code', 'xoxo', '--specialConfig=-x', '--offset=-1');
+
+      const { collectedOptions, unknownOptions } = parseArgs('test7', ['code'], args);
+
+      expect(collectedOptions).toEqual({ code: 'xoxo' });
+      expect(unknownOptions).toEqual({ specialConfig: '-x', offset: -1 });
+    });
+
     it('will crash if they contain bool flags', () => {
       const args = makeArgs('test5', '--code', 'xoxo', '--secretOpt', '1234', '--useSpecial');
 

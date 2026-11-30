@@ -22,6 +22,11 @@
 #       --xpack.security.authc.providers.saml.saml1.order=0
 #
 # When both forms set the same setting, the dotted form wins.
+#
+# A segment that is only digits is read as an array index, so a provider
+# named `0` can't be set this way. Set the parent as JSON instead:
+#
+#       xpack.security.authc.providers={"saml":{"0":{"order":0,"realm":"r"}}}
 
 kibana_vars=(
     apm_oss.apmAgentConfigurationIndex
@@ -508,21 +513,32 @@ kibana_vars=(
     serverless
 )
 
+# This sticks to bash 3.2 features, so kibana_docker.test.ts runs on macOS too.
+
+# 'elasticsearch.hosts' -> 'ELASTICSEARCH_HOSTS'. One `tr` for the whole list
+# is much faster than one per setting.
+env_vars=()
+while IFS= read -r env_var; do
+    env_vars+=("$env_var")
+done < <(printf '%s\n' "${kibana_vars[@]}" | tr 'a-z.' 'A-Z_')
+
 # Each option is its own array element, so values with spaces or glob
 # characters reach Kibana as a single argument.
 longopts=()
-# Setting key -> env var name, for the conflict warning below.
-declare -A upper_case_settings=()
-for kibana_var in "${kibana_vars[@]}"; do
-    # 'elasticsearch.hosts' -> 'ELASTICSEARCH_HOSTS'
-    env_var=$(echo ${kibana_var^^} | tr . _)
+# Settings set through the upper-case form, for the conflict warning below.
+upper_case_settings=()
+upper_case_env_vars=()
+for i in "${!kibana_vars[@]}"; do
+    kibana_var=${kibana_vars[$i]}
+    env_var=${env_vars[$i]}
 
     # Indirectly lookup env var values via the name of the var.
     # REF: http://tldp.org/LDP/abs/html/bashver2.html#EX78
     value=${!env_var}
     if [[ -n $value ]]; then
       longopts+=("--${kibana_var}=${value}")
-      upper_case_settings[$kibana_var]=$env_var
+      upper_case_settings+=("$kibana_var")
+      upper_case_env_vars+=("$env_var")
     fi
 done
 
@@ -537,6 +553,9 @@ done
 # Bash can't hold these names as variables, so we read them back from `env`.
 if [[ $KBN_DOCKER_DOTTED_SETTINGS == "true" ]]; then
   dotted_setting='^[a-z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_-]+)+$'
+  # A parent replaces the whole object, so it has to come before its
+  # children for them to merge into it. A name sorts before any name it
+  # prefixes, so sorting on the name gives that order.
   while IFS= read -r -d '' entry; do
       name=${entry%%=*}
       value=${entry#*=}
@@ -547,14 +566,15 @@ if [[ $KBN_DOCKER_DOTTED_SETTINGS == "true" ]]; then
       # Kibana applies options in order, so these win because they come
       # after the upper-case form. A dotted parent replaces the whole object,
       # so we warn about that too.
-      for setting in "${!upper_case_settings[@]}"; do
+      for i in "${!upper_case_settings[@]}"; do
+        setting=${upper_case_settings[$i]}
         if [[ $setting == "$name" || $setting == "$name".* ]]; then
-          echo "kibana-docker: ${name} overrides ${upper_case_settings[$setting]}" >&2
+          echo "kibana-docker: ${name} overrides ${upper_case_env_vars[$i]}" >&2
         fi
       done
 
       longopts+=("--${name}=${value}")
-  done < <(env -0)
+  done < <(env -0 | LC_ALL=C sort -z -t= -k1,1)
 fi
 
 # Files created at run-time should be group-writable, for Openshift's sake.
