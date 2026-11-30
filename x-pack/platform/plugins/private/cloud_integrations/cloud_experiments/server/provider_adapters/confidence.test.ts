@@ -315,26 +315,59 @@ describe('Confidence adapter', () => {
       );
     });
 
-    test('compares under the previous context if the flags cannot be resolved for the new one', async () => {
+    describe('emits all the flags when the values cannot be compared under the same context', () => {
       const otherContext = { ...context, kibana: { ...context.kibana, has_data: true } };
-      configureNextProvider((mock) =>
-        mock.resolve.mockResolvedValue(resolveResponse({ 'my--flag': true, other: 'on' }))
-      );
-      await provider.initialize();
-      currentContext = otherContext;
-      confidenceProvider.resolve
-        .mockRejectedValueOnce(new Error('Boom'))
-        .mockResolvedValue(resolveResponse({ 'my--flag': false, other: 'on' }));
 
-      await confidenceProvider.updateState();
+      beforeEach(async () => {
+        configureNextProvider((mock) =>
+          mock.resolve.mockResolvedValue(resolveResponse({ 'my--flag': true, other: 'on' }))
+        );
+        await provider.initialize();
+      });
 
-      expect(logger.warn).toHaveBeenCalledWith(
-        'Failed to resolve the flags before the state update: Error: Boom'
-      );
-      expect(confidenceProvider.resolve).toHaveBeenLastCalledWith(context, [], false);
-      expect(configChangedHandler).toHaveBeenCalledWith(
-        expect.objectContaining({ flagsChanged: ['myFlag'] })
-      );
+      test('if the baseline cannot be refreshed for the new context', async () => {
+        currentContext = otherContext;
+        confidenceProvider.resolve.mockRejectedValueOnce(new Error('Boom'));
+
+        await confidenceProvider.updateState();
+
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Failed to resolve the flags before the state update: Error: Boom'
+        );
+        expect(confidenceProvider.resolve).toHaveBeenLastCalledWith(otherContext, [], false);
+        expect(configChangedHandler).toHaveBeenCalledWith(
+          expect.objectContaining({ flagsChanged: ['myFlag', 'other'] })
+        );
+      });
+
+      test('if the context changes while fetching the state', async () => {
+        fetchMock.mockImplementation(async (url: string) => {
+          if (url === STATE_URL) currentContext = otherContext;
+          return { status: 200 };
+        });
+
+        await confidenceProvider.updateState();
+
+        expect(confidenceProvider.resolve).toHaveBeenLastCalledWith(otherContext, [], false);
+        expect(configChangedHandler).toHaveBeenCalledWith(
+          expect.objectContaining({ flagsChanged: ['myFlag', 'other'] })
+        );
+      });
+
+      test('if the context changes while a detection is pending', async () => {
+        confidenceProvider.resolve.mockRejectedValueOnce(new Error('Boom'));
+        await confidenceProvider.updateState();
+        currentContext = otherContext;
+
+        await confidenceProvider.updateState();
+
+        // The baseline isn't refreshed: it must keep the values from before the pending state.
+        expect(confidenceProvider.resolve).toHaveBeenCalledTimes(3);
+        expect(confidenceProvider.resolve).toHaveBeenLastCalledWith(otherContext, [], false);
+        expect(configChangedHandler).toHaveBeenCalledWith(
+          expect.objectContaining({ flagsChanged: ['myFlag', 'other'] })
+        );
+      });
     });
 
     test('is not emitted for the initial state when its detection is retried', async () => {

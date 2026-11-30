@@ -100,15 +100,22 @@ const getChangedFlags = (
 /**
  * Confidence doesn't emit `CONFIGURATION_CHANGED` when it receives a new state
  * (https://github.com/spotify/confidence-resolver/issues/724). Remove this workaround once it does.
- * Whenever the state CDN returns a new state, this compares the values resolved for the current context
- * before and after the update, and emits the event with the flags that changed.
  * It relies on internals: the poller calling `this.updateState()`, and `options.fetch` performing the CDN requests.
+ *
+ * How it works: we keep a snapshot of the flag values. When a new state arrives, we resolve the flags
+ * again and emit the ones whose value is different from the snapshot.
+ *
+ * The snapshot must contain the same values that subscribers have. Subscribers get new values in two ways:
+ * - When the context changes, core re-evaluates all the subscribed flags (using the state installed at that moment).
+ * - When we emit `CONFIGURATION_CHANGED`, core re-evaluates the flags in the event.
+ * That's why the snapshot is refreshed when the context changes, and not only when the state changes.
  */
 const emitConfigurationChangedOnStateUpdates = (
   provider: ConfidenceServerProvider,
   { getContext, logger }: Pick<ConfidenceAdapterOptions, 'getContext' | 'logger'>,
   hasFetchedState: { current: boolean }
 ): void => {
+  // The flag values that subscribers have, and the context used to resolve them.
   let snapshot: { context: EvaluationContext; flags: Record<string, unknown> } | undefined;
   // Set when a new state was installed but its flags couldn't be compared yet.
   let isDetectionPending = false;
@@ -126,18 +133,25 @@ const emitConfigurationChangedOnStateUpdates = (
   // Errors are logged rather than rethrown: Confidence would consider the state update failed and retry it.
   provider.updateState = async (signal) => {
     hasFetchedState.current = false;
-    const currentContext = getContext();
-    if (snapshot && !isDetectionPending && !isEqual(snapshot.context, currentContext)) {
-      // If it fails, keep the previous snapshot: comparing under its context is still accurate.
-      snapshot = (await resolveSnapshot(currentContext)) ?? snapshot;
+    // 1. If the context changed, refresh the snapshot now: after fetching, the old state is gone.
+    //    Skip it while a comparison is pending, so the changes of that pending state are still emitted.
+    const contextBeforeUpdate = getContext();
+    if (snapshot && !isDetectionPending && !isEqual(snapshot.context, contextBeforeUpdate)) {
+      snapshot = (await resolveSnapshot(contextBeforeUpdate)) ?? snapshot;
     }
+    // 2. Fetch the state. If it didn't change (the CDN responds 304), there's nothing to compare.
     await updateState(signal);
     if (!hasFetchedState.current && !isDetectionPending) return;
-    // Compare both states under the same context, so context changes aren't mistaken for state changes.
-    const context = snapshot?.context ?? currentContext;
+    // 3. Compare the new values with the snapshot. The first state has no snapshot: PROVIDER_READY announces it.
     try {
+      const context = getContext();
       const flags = await resolveAllFlags(provider, context);
-      const flagsChanged = snapshot && getChangedFlags(snapshot.flags, flags);
+      // If the context changed since the snapshot was taken, emit all flags: we can't tell which ones effectively changed.
+      const flagsChanged =
+        snapshot &&
+        (isEqual(snapshot.context, context)
+          ? getChangedFlags(snapshot.flags, flags)
+          : Object.keys({ ...snapshot.flags, ...flags }));
       snapshot = { context, flags };
       isDetectionPending = false;
       if (flagsChanged?.length) {
