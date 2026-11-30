@@ -35,7 +35,7 @@ import { CHANGE_POINT_GRID_EMBEDDABLE_TYPE } from '@kbn/discover-plugin/common';
 import { LEGACY_LOG_STREAM_EMBEDDABLE, SEARCH_EMBEDDABLE_TYPE } from '@kbn/discover-utils';
 import { MAP_SAVED_OBJECT_TYPE } from '@kbn/maps-plugin/common';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
-import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vis-type-vega-plugin/common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import type { DashboardApi, DashboardStart } from '@kbn/dashboard-plugin/public';
 import { ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';

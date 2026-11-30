@@ -6,7 +6,7 @@
  */
 
 import { SupportedChartType } from '@kbn/agent-builder-common/tools/tool_result';
-import { VEGA_VIS_TYPE } from '@kbn/agent-builder-visualizations-common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { PanelResolutionRequestBase } from '../../resolve_panel';
@@ -122,7 +122,7 @@ export const lensPanelKind = defineRequestPanelKind({
 
 export const vegaPanelKind = defineRequestPanelKind({
   type: 'vega',
-  embeddableType: VEGA_VIS_TYPE,
+  embeddableType: VEGA_EMBEDDABLE_TYPE,
   label: 'Vega',
   selection: {
     priority: 2,

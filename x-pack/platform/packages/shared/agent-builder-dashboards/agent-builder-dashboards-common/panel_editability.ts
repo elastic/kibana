@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { parse as parseHjson } from 'hjson';
 import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
 import { MARKDOWN_EMBEDDABLE_TYPE } from '@kbn/dashboard-markdown-schemas';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
-import { VEGA_VIS_TYPE } from '@kbn/agent-builder-visualizations-common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
+import { parseSpec } from '@kbn/vega-utils';
 import type { AttachmentPanel } from './types';
 
 const isEsqlDataSourceCarrier = (carrier: unknown): boolean => {
@@ -36,17 +36,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const unwrapVegaSpec = (spec: unknown): unknown =>
   isRecord(spec) && (spec.format === 'hjson' || spec.format === 'json') ? spec.value : spec;
 
-/** Parses a Vega panel spec into its object form; `undefined` when an HJSON spec does not parse. */
+/** Parses a Vega panel spec into its object form; `undefined` when HJSON does not parse to an object. */
 export const parseVegaSpec = (spec: unknown): unknown => {
   const value = unwrapVegaSpec(spec);
-  if (typeof value !== 'string') {
-    return value;
-  }
-  try {
-    return parseHjson(value);
-  } catch {
-    return undefined;
-  }
+  return typeof value === 'string' ? parseSpec({ format: 'hjson', value }) : value;
 };
 
 /** Serializes a Vega panel spec to the text an author edits, keeping HJSON as written. */
@@ -88,7 +81,7 @@ const nestedViewDeclaresData = (view: Record<string, unknown>): boolean =>
  * does not parse is blocked too, since its data sources are unknown.
  */
 export const readsDataVegaEditsCannotKeep = ({ type, config }: AttachmentPanel): boolean => {
-  if (type !== VEGA_VIS_TYPE) {
+  if (type !== VEGA_EMBEDDABLE_TYPE) {
     return false;
   }
   const spec = parseVegaSpec(config?.spec);
@@ -106,7 +99,7 @@ export const readsDataVegaEditsCannotKeep = ({ type, config }: AttachmentPanel):
 const AGENT_EDITABLE_PANEL_TYPES: ReadonlyMap<string, (panel: AttachmentPanel) => boolean> =
   new Map([
     [LENS_EMBEDDABLE_TYPE, isEsqlLensPanel],
-    [VEGA_VIS_TYPE, (panel: AttachmentPanel) => !readsDataVegaEditsCannotKeep(panel)],
+    [VEGA_EMBEDDABLE_TYPE, (panel: AttachmentPanel) => !readsDataVegaEditsCannotKeep(panel)],
     [CUSTOM_CONTENT_EMBEDDABLE_TYPE, () => true],
     [MARKDOWN_EMBEDDABLE_TYPE, () => true],
     ['ml_anomaly_charts', () => true],
