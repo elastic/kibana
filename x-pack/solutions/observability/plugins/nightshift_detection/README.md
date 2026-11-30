@@ -67,9 +67,10 @@ reconciliation has a run id of its own, returned by `_reconcile`. Entries carry 
 order within the run.
 
 A step that wants entries injects `ActivityLog` from the run's scope and calls `record`;
-`AccountScope.run` flushes it once the work ends, however it ends, after a tick's run lock is
-released. Writing is best effort: a failed flush is logged and the
-entries are dropped, and the run, its signals and its generator state are not affected. Tests pass
+`AccountScope.run` flushes it once the work ends, however it ends: after a tick's run lock is
+released, but inside a reconciliation's space lock. Writing is best effort: a flush that fails, or
+takes longer than 10 seconds, is logged and the entries are dropped, and the run, its signals and its
+generator state are not affected. Tests pass
 `InMemoryActivityLog` and assert on what it holds.
 
 `GET /internal/nightshift/detection/activity` (`read_nightshift`) reads the current space's entries,
