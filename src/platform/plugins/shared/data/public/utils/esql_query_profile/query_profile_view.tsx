@@ -15,23 +15,35 @@ import {
   EuiFlexItem,
   EuiLoadingSpinner,
   EuiSpacer,
+  EuiTab,
+  EuiTabs,
   EuiText,
 } from '@elastic/eui';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
+import type { ApplicationStart, HttpStart } from '@kbn/core/public';
+import { getConnectorsUrl, readRequestErrorMessage } from '@kbn/esql-utils';
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { Adapters, Request } from '@kbn/inspector-plugin/public';
 import type { ISearchStart } from '../../search';
 import type { QueryProfileView as QueryProfileViewModel } from './profile/types';
+import { ByCommandTab, computeCommandHeat, hasCommandBreakdown } from './by_command/by_command_tab';
+import type { QueryHeat } from './by_command/map_operators_to_commands';
 import { listEsqlInspectorRequests } from './esql_inspector_requests';
 import { loadEsqlQueryProfile } from './profile/load_esql_query_profile';
 import { ProfileSummary } from './profile_summary';
+import { readRequestQuery } from './shared/json_helpers';
+import { FasterQuerySuggestion } from './suggestion/faster_query_suggestion';
+import { useHasEnterpriseLicense } from './suggestion/use_has_enterprise_license';
 import { TimelineTab } from './timeline/timeline_tab';
 
-/** The message of a caught error, or the fallback when it has none. */
-const readErrorMessage = (caught: unknown, fallback: string): string =>
-  caught instanceof Error && caught.message ? caught.message : fallback;
+type TabId = 'timeline' | 'byCommand';
+
+/** The query of a logged request, or nothing when it has none or an empty one. */
+const readQuery = (request: Request | undefined): string | undefined =>
+  readRequestQuery(request?.json) || undefined;
 
 const completedRequestTime = (request: Request | undefined): string | undefined => {
   const value = request?.stats?.queryTime?.value;
@@ -76,7 +88,9 @@ interface LoadedProfile {
 const useQueryProfile = (
   search: Pick<ISearchStart, 'esql'>,
   request: Request | undefined,
-  runKey: string
+  runKey: string,
+  /** Whether the results of the run are kept, for the AI suggestion to compare them. */
+  keepResults: boolean
 ): {
   view?: QueryProfileViewModel;
   error?: string;
@@ -87,6 +101,10 @@ const useQueryProfile = (
   const [loaded, setLoaded] = useState<LoadedProfile | undefined>();
   const latestRequest = useRef(request);
   latestRequest.current = request;
+  // Whether the suggestion can be offered is known a moment after the view opens, and the profile
+  // starts at once, so this is read when the response arrives.
+  const latestKeepResults = useRef(keepResults);
+  latestKeepResults.current = keepResults;
   // Once a request was logged this stays true. A refetch of the inspected panel empties the adapter
   // for a moment, and that must not cancel the run that is going on, nor start another one.
   const [hasSeenRequest, setHasSeenRequest] = useState(Boolean(request?.json));
@@ -105,7 +123,12 @@ const useQueryProfile = (
     }
 
     const controller = new AbortController();
-    loadEsqlQueryProfile({ search, requestJson, abortSignal: controller.signal })
+    loadEsqlQueryProfile({
+      search,
+      requestJson,
+      abortSignal: controller.signal,
+      keepResults: () => latestKeepResults.current,
+    })
       .then((view) => {
         if (!controller.signal.aborted) {
           setLoaded({ runKey, request: target, view });
@@ -118,7 +141,7 @@ const useQueryProfile = (
         setLoaded({
           runKey,
           request: target,
-          error: readErrorMessage(
+          error: readRequestErrorMessage(
             caught,
             i18n.translate('data.inspector.queryProfile.unknownErrorMessage', {
               defaultMessage: 'The query profile failed.',
@@ -192,39 +215,93 @@ const ProfileLoading = () => (
   </EuiFlexGroup>
 );
 
-/** The timeline, or a note when the profile has no timing for its drivers. */
+/** The timeline and by-command tabs, or a note when the profile has nothing to show in them. */
 const ProfileDetails = ({
   view,
+  heat,
+  activeTab,
+  showByCommand,
   requestId,
+  onTabChange,
 }: {
   view: QueryProfileViewModel;
+  heat?: QueryHeat;
+  activeTab: TabId;
+  showByCommand: boolean;
   requestId?: string;
-}) => (
-  <>
-    <EuiSpacer size="m" />
-    {view.hasTimeline ? (
-      <TimelineTab key={requestId} view={view} />
-    ) : (
-      <EuiText size="s" color="subdued">
-        <p>
-          <FormattedMessage
-            id="data.inspector.queryProfile.noTimelineDescription"
-            defaultMessage="This profile did not include timing for individual drivers."
-          />
-        </p>
-      </EuiText>
-    )}
-  </>
-);
+  onTabChange: (tab: TabId) => void;
+}) => {
+  if (!view.hasTimeline && !showByCommand) {
+    return (
+      <>
+        <EuiSpacer size="m" />
+        <EuiText size="s" color="subdued">
+          <p>
+            <FormattedMessage
+              id="data.inspector.queryProfile.noTimelineDescription"
+              defaultMessage="This profile did not include timing for individual drivers."
+            />
+          </p>
+        </EuiText>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <EuiSpacer size="m" />
+      <EuiTabs size="s" bottomBorder>
+        {view.hasTimeline ? (
+          <EuiTab
+            isSelected={activeTab === 'timeline'}
+            onClick={() => onTabChange('timeline')}
+            data-test-subj="esqlQueryProfileTimelineTab"
+          >
+            {i18n.translate('data.inspector.queryProfile.timelineTabLabel', {
+              defaultMessage: 'Timeline',
+            })}
+          </EuiTab>
+        ) : null}
+        {showByCommand ? (
+          <EuiTab
+            isSelected={activeTab === 'byCommand'}
+            onClick={() => onTabChange('byCommand')}
+            data-test-subj="esqlQueryProfileByCommandTab"
+          >
+            {i18n.translate('data.inspector.queryProfile.byCommandTabLabel', {
+              defaultMessage: 'By command',
+            })}
+          </EuiTab>
+        ) : null}
+      </EuiTabs>
+      <EuiSpacer size="m" />
+      {activeTab === 'byCommand' && heat ? (
+        <ByCommandTab heat={heat} />
+      ) : view.hasTimeline ? (
+        <TimelineTab key={requestId} view={view} />
+      ) : null}
+    </>
+  );
+};
 
 /** Re-runs a logged ES|QL request with profiling and shows where the time went. */
 export const QueryProfileView = ({
   adapters,
   search,
+  http,
+  licensing,
+  application,
 }: {
   adapters: Adapters;
   search: Pick<ISearchStart, 'esql'>;
+  /** Needed for the AI suggestion. Without it the suggestion is not offered. */
+  http?: Pick<HttpStart, 'post'>;
+  /** Needed to know whether the license allows the AI suggestion. */
+  licensing?: LicensingPluginStart;
+  /** Needed to link to the place where an AI connector is set up. */
+  application?: Pick<ApplicationStart, 'capabilities' | 'getUrlForApp'>;
 }) => {
+  const hasEnterpriseLicense = useHasEnterpriseLicense(licensing);
   const requests = useEsqlRequests(adapters);
   // A refetch logs the requests again with new ids but the same names, so the pick is kept by both.
   const [picked, setPicked] = useState<{ id: string; name: string } | undefined>();
@@ -236,10 +313,12 @@ export const QueryProfileView = ({
     [requests, picked]
   );
   const [reloadKey, setReloadKey] = useState(0);
+  const [tab, setTab] = useState<TabId>('timeline');
   const { view, error, profiledRequest, loading } = useQueryProfile(
     search,
     selected,
-    `${picked?.id ?? ''}:${reloadKey}`
+    `${picked?.id ?? ''}:${reloadKey}`,
+    Boolean(http) && hasEnterpriseLicense
   );
   // The request that was profiled can still be pending when the profile starts, so its time is read
   // from the latest copy of it while it is logged, and from the one taken once it is not.
@@ -248,6 +327,15 @@ export const QueryProfileView = ({
   );
   // The inspected panel fetched again since the profile was taken, or its request is gone.
   const hasRequestChanged = Boolean(profiledRequest && selected?.json !== profiledRequest.json);
+  // The commands have to be those of the query that was profiled, which can differ from the selected one.
+  const query = readQuery(profiledRequest);
+  const heat = useMemo(
+    () => (view && query ? computeCommandHeat(view, query) : undefined),
+    [view, query]
+  );
+  const showByCommand = hasCommandBreakdown(heat);
+  const activeTab =
+    showByCommand && (tab === 'byCommand' || !view?.hasTimeline) ? 'byCommand' : 'timeline';
 
   return (
     <div data-test-subj="esqlQueryProfile">
@@ -325,7 +413,27 @@ export const QueryProfileView = ({
       ) : view ? (
         <>
           <ProfileSummary view={view} />
-          <ProfileDetails view={view} requestId={profiledRequest?.id} />
+          {http && hasEnterpriseLicense && profiledRequest?.json && query ? (
+            <>
+              <EuiSpacer size="m" />
+              <FasterQuerySuggestion
+                http={http}
+                search={search}
+                requestJson={profiledRequest.json}
+                originalQuery={query}
+                originalView={view}
+                connectorsUrl={application ? getConnectorsUrl(application) : undefined}
+              />
+            </>
+          ) : null}
+          <ProfileDetails
+            view={view}
+            heat={heat}
+            activeTab={activeTab}
+            showByCommand={showByCommand}
+            requestId={profiledRequest?.id}
+            onTabChange={setTab}
+          />
         </>
       ) : !selected?.json && !loading ? (
         <EuiText size="s" color="subdued" data-test-subj="esqlQueryProfileNoRequest">

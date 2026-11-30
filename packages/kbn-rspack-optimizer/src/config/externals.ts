@@ -53,5 +53,7 @@ export function getExternals(): Record<string, string> {
     'mysql2/promise': 'commonjs mysql2/promise',
     // Native Oracle (TNS) driver, Thin mode — server-only, keep out of the browser bundle.
     oracledb: 'commonjs oracledb',
+    // Redis client (RESP protocol) — server-only, keep out of the browser bundle.
+    ioredis: 'commonjs ioredis',
   };
 }

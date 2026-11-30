@@ -30,6 +30,7 @@ import {
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
   CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+  DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
   EXAMPLE_MANAGED_WORKFLOW_ID,
   EXAMPLE_SERVICE_ACCOUNT_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_AGENT_OPTIMIZE_WORKFLOW_ID,
@@ -200,6 +201,19 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     flakyRuleProbeAfterMinutes: 360,
     flakyRuleExemptSeverityScore: 80,
   },
+  [DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID]: {
+    name: 'Weekly scorecard: checkout-web',
+    serviceName: 'checkout-web',
+    environment: 'production',
+    lookbackDays: 7,
+    frequency: 'WEEKLY',
+    weekday: 'MO',
+    hour: 9,
+    minute: 0,
+    timeZone: 'UTC',
+    connectorId: 'email-connector-1',
+    recipients: ['team@example.com'],
+  },
 };
 
 const templateValuesLookup = templateRepresentativeValuesById as Record<
@@ -248,8 +262,8 @@ const elasticsearchConnectorsByType = new Map(
   getElasticsearchConnectors().map((connector) => [connector.type, connector])
 );
 
-const OBJECT_FORM_HINT =
-  'Hint: the editor schema rejects some shorthand that Elasticsearch accepts. If this is one, use the object form, for example `term: { field: { value: false } }`, `prefix: { field: { value: "a" } }` or `_source: { includes: [...] }`.';
+const SCHEMA_GAP_HINT =
+  'Hint: if Elasticsearch accepts this body, the generated schema is missing a case from the spec. Fix it in the OAS preprocessors (`kbn-workflows/scripts/shared/oas_*.ts`) and run `node scripts/generate_workflow_es_contracts.js`.';
 
 function renderWorkflowYaml(definition: ManagedWorkflowDefinition): string {
   const { id } = definition;
@@ -530,7 +544,7 @@ describe('managedWorkflowDefinitions', () => {
           failures.push({
             path,
             issuePaths: survivingIssues.map((issue) => issue.path.map(String).join('.')),
-            error: `${z.prettifyError(new z.ZodError(survivingIssues))}\n${OBJECT_FORM_HINT}`,
+            error: `${z.prettifyError(new z.ZodError(survivingIssues))}\n${SCHEMA_GAP_HINT}`,
           });
         }
       };
