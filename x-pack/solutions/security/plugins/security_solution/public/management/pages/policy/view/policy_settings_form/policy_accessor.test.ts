@@ -15,7 +15,7 @@ const createPolicy = () =>
     .inputs[0].config.policy.value;
 
 jest.setTimeout(15_000); // Costly: each case drives several popover cycles
-describe('per-OS policy accessor', () => {
+describe('policy accessor', () => {
   it('reads only the requested OS branch', () => {
     const policy = createPolicy();
     policy.windows.popup.malware.message = 'windows message';

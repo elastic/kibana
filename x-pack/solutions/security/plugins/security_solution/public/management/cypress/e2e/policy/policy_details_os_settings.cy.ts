@@ -35,7 +35,7 @@ const expectModeSelectValue = (modeSelectTestSubj: string, label: string) => {
 };
 
 describe(
-  'Policy Details - Per-OS policy settings',
+  'Policy Details - OS settings',
   {
     env: {
       ftrConfig: {

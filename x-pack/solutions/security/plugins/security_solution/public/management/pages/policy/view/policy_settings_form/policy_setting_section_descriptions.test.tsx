@@ -89,7 +89,7 @@ const CARD_CASES: ReadonlyArray<{
   },
 ];
 
-describe('per-OS policy setting section descriptions', () => {
+describe('policy setting section descriptions', () => {
   let mockedContext: AppContextTestRender;
   let policy: PolicyConfig;
 

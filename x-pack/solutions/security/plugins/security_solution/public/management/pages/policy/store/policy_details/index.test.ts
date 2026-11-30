@@ -199,7 +199,7 @@ describe('policy details: ', () => {
       });
     });
 
-    describe('when the user edits linux settings through the legacy (non per-OS) policyConfig action', () => {
+    describe('when linux settings change through the userChangedPolicyConfig action', () => {
       const Platinum = licenseMock.createLicense({
         license: { type: 'platinum', mode: 'platinum' },
       });
