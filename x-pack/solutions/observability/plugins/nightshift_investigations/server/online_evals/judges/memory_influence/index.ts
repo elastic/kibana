@@ -12,14 +12,14 @@ export const memoryInfluenceJudge = createKnowledgeInfluenceJudge({
   kind: 'memory',
   name: 'nightshift_memory_influence',
   description:
-    'Reference-free: which of the Semantic Memories an investigation opened its final answer used, how they shaped the investigation, and how much more they could have.',
+    'Reference-free: whether the Semantic Memories an investigation opened changed what it checked or concluded, as opposed to only saying where to look, and what relevant content it left unused.',
   systemPromptText,
   noun: 'Semantic Memories',
   unit: { singular: 'memory', plural: 'memories' },
   toolName: 'score_memory_influence',
   scoreNames: {
-    referenced: 'memories_referenced',
-    referencedRatio: 'memories_referenced_ratio',
+    steered: 'memories_steered',
+    steeredRatio: 'memories_steered_ratio',
     influence: 'memory_influence',
     missedInfluence: 'memory_missed_influence',
   },

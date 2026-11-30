@@ -12,14 +12,14 @@ export const decisionTreeInfluenceJudge = createKnowledgeInfluenceJudge({
   kind: 'decision_tree',
   name: 'nightshift_decision_tree_influence',
   description:
-    'Reference-free: which of the Decision Trees an investigation opened its final answer used, how they shaped the checks it ran, and how much more they could have.',
+    'Reference-free: whether the Decision Trees an investigation opened changed the checks it ran or what it concluded, as opposed to only being opened, and which applicable checks it skipped.',
   systemPromptText,
   noun: 'Decision Trees',
   unit: { singular: 'tree', plural: 'trees' },
   toolName: 'score_decision_tree_influence',
   scoreNames: {
-    referenced: 'decision_trees_referenced',
-    referencedRatio: 'decision_trees_referenced_ratio',
+    steered: 'decision_trees_steered',
+    steeredRatio: 'decision_trees_steered_ratio',
     influence: 'decision_tree_influence',
     missedInfluence: 'decision_tree_missed_influence',
   },

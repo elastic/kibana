@@ -12,14 +12,14 @@ export const wikiPageInfluenceJudge = createKnowledgeInfluenceJudge({
   kind: 'wiki',
   name: 'nightshift_wiki_page_influence',
   description:
-    'Reference-free: which of the Wiki pages an investigation read its final answer used, how they shaped the investigation, and how much more they could have.',
+    'Reference-free: whether the Wiki pages an investigation opened changed what it checked or concluded, as opposed to only saying where to look, and what relevant content it left unused.',
   systemPromptText,
   noun: 'Wiki pages',
   unit: { singular: 'page', plural: 'pages' },
   toolName: 'score_wiki_page_influence',
   scoreNames: {
-    referenced: 'wiki_pages_referenced',
-    referencedRatio: 'wiki_pages_referenced_ratio',
+    steered: 'wiki_pages_steered',
+    steeredRatio: 'wiki_pages_steered_ratio',
     influence: 'wiki_page_influence',
     missedInfluence: 'wiki_page_missed_influence',
   },

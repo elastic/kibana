@@ -25,6 +25,8 @@ export interface KnowledgeRead {
   slug: string;
   /** What the opening tool call returned; empty when the result carried no text. */
   content: string;
+  /** Index, in the round's steps, of the call that returned `content`. */
+  stepIndex: number;
 }
 
 export type KnowledgeReads = Record<KnowledgeKind, KnowledgeRead[]>;
@@ -181,7 +183,7 @@ export const collectKnowledgeReads = (round: EvidenceRound): KnowledgeReads => {
     decision_tree: new Map(),
   };
 
-  for (const step of stepsFromRound(round.steps.map(toRawStep))) {
+  for (const [stepIndex, step] of stepsFromRound(round.steps.map(toRawStep)).entries()) {
     if (step.kind !== 'tool') {
       continue;
     }
@@ -190,7 +192,12 @@ export const collectKnowledgeReads = (round: EvidenceRound): KnowledgeReads => {
       for (const id of opened[kind]) {
         const existing = reads[kind].get(id);
         if (!existing || (!existing.content && step.resultText)) {
-          reads[kind].set(id, { id, slug: slugFromId(kind, id), content: step.resultText ?? '' });
+          reads[kind].set(id, {
+            id,
+            slug: slugFromId(kind, id),
+            content: step.resultText ?? '',
+            stepIndex,
+          });
         }
       }
     }

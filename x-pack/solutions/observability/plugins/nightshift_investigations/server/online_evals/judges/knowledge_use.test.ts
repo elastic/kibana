@@ -28,9 +28,9 @@ const round = (answer: string, steps: EvidenceRound['steps'] = []): EvidenceRoun
 const readTwoPages = (answer: string) =>
   round(answer, [
     view('/workspace/wiki/INDEX.md', 'index'),
-    view('/workspace/wiki/services/checkout.md', 'Checkout depends on the payments service.'),
-    view('/workspace/wiki/services/checkout.md', 'Checkout depends on the payments service.'),
-    view('/workspace/wiki/runbooks/pool-exhaustion.md', 'Raise the pool size.'),
+    view('/workspace/wiki/services/checkout.md', 'Checkout depends on the payments-service.'),
+    view('/workspace/wiki/services/checkout.md', 'Checkout depends on the payments-service.'),
+    view('/workspace/wiki/runbooks/pool-exhaustion.md', 'Raise the pool_size_limit.'),
     view('/workspace/wiki/services/missing.md', 'No such file', { type: 'error' }),
     { tool_id: 'platform.core.search', arguments: { query: 'x' }, result: { hits: 1 } },
   ]);
@@ -63,7 +63,7 @@ describe('knowledge use judges', () => {
 
   describe('nightshift_wiki_page_influence', () => {
     const judgeOutput = {
-      items_used: ['wiki_service_checkout', 'wiki_service_checkout', 'wiki_service_made_up'],
+      items_steered: ['wiki_service_checkout', 'wiki_service_checkout', 'wiki_service_made_up'],
       influence: 2,
       influence_reasoning: 'The dependency note framed the search.',
       missed_influence: 1,
@@ -76,7 +76,7 @@ describe('knowledge use judges', () => {
       });
 
       const { scores } = await wikiPageInfluenceJudge.evaluate({
-        round: readTwoPages('Payments was slow.'),
+        round: readTwoPages('The payments-service was slow.'),
         inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
         log,
       });
@@ -113,33 +113,37 @@ describe('knowledge use judges', () => {
         role: 'tool',
         name: 'nightshift_sandbox_view_file',
         toolCallId: 'call_2',
-        response: { result: expect.stringContaining('Checkout depends on the payments service.') },
+        response: { result: expect.stringContaining('Checkout depends on the payments-service.') },
       });
-      expect(messages[13]).toEqual({ role: 'assistant', content: 'Payments was slow.' });
+      expect(messages[13]).toEqual({
+        role: 'assistant',
+        content: 'The payments-service was slow.',
+      });
       const closing = messages[14];
       expect(closing.role).toBe('user');
-      expect(closing.content).toContain('- wiki_service_checkout');
-      expect(closing.content).toContain('- wiki_runbook_pool-exhaustion');
+      // only the page whose new words reappear later is put to the model
+      expect(closing.content).toContain('- wiki_service_checkout: payments-service');
+      expect(closing.content).not.toContain('wiki_runbook_pool-exhaustion');
 
       expect(scores).toEqual([
         {
-          name: 'wiki_pages_referenced',
+          name: 'wiki_pages_steered',
           score: 1,
           label: '1/2 pages',
-          explanation: 'Number of the pages opened that the answer relies on',
+          explanation: 'Number of the pages opened that changed what the investigation did',
           metadata: { item_ids: ['wiki_service_checkout'], items_opened: 2 },
         },
         {
-          name: 'wiki_pages_referenced_ratio',
+          name: 'wiki_pages_steered_ratio',
           score: 0.5,
           label: '1/2 pages',
-          explanation: 'Share of the pages opened that the answer relies on',
+          explanation: 'Share of the pages opened that changed what the investigation did',
           metadata: { item_ids: ['wiki_service_checkout'], items_opened: 2 },
         },
         {
           name: 'wiki_page_influence',
           score: 0.667,
-          label: 'supporting (2/3)',
+          label: 'steering (2/3)',
           explanation: 'The dependency note framed the search.',
         },
         {
@@ -160,7 +164,7 @@ describe('knowledge use judges', () => {
             function: {
               arguments: {
                 ...judgeOutput,
-                items_used: ['wiki_service_page-0', 'wiki_service_page-1'],
+                items_steered: ['wiki_service_page-0', 'wiki_service_page-1'],
               },
             },
           },
@@ -169,20 +173,61 @@ describe('knowledge use judges', () => {
 
       const { scores } = await wikiPageInfluenceJudge.evaluate({
         round: round(
-          'answer',
-          pageIds.map((slug) => view(`/workspace/wiki/services/${slug}.md`, 'content'))
+          'Found retry-budget-0 and retry-budget-1 exhausted.',
+          pageIds.map((slug, index) =>
+            view(`/workspace/wiki/services/${slug}.md`, `Watch retry-budget-${index}.`)
+          )
         ),
         inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
         log,
       });
 
       const byName = Object.fromEntries(scores.map((score) => [score.name, score]));
-      expect(byName.wiki_pages_referenced).toEqual(
+      expect(byName.wiki_pages_steered).toEqual(
         expect.objectContaining({ score: 2, label: '2/20 pages' })
       );
-      expect(byName.wiki_pages_referenced_ratio).toEqual(
+      expect(byName.wiki_pages_steered_ratio).toEqual(
         expect.objectContaining({ score: 0.1, label: '2/20 pages' })
       );
+    });
+
+    it('scores 0 without asking the model when nothing a page introduced is used later', async () => {
+      const chatComplete = jest.fn();
+
+      const { scores } = await wikiPageInfluenceJudge.evaluate({
+        round: round('The queue was full.', [
+          view('/workspace/wiki/services/checkout.md', 'Checkout depends on the payments-service.'),
+          { tool_id: 'platform.core.search', arguments: { query: 'queue depth' }, result: {} },
+        ]),
+        inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      expect(chatComplete).not.toHaveBeenCalled();
+      expect(scores.map(({ name, score }) => [name, score])).toEqual([
+        ['wiki_pages_steered', 0],
+        ['wiki_pages_steered_ratio', 0],
+        ['wiki_page_influence', 0],
+      ]);
+    });
+
+    it('does not count words the task or an earlier result already had as reuse', async () => {
+      const chatComplete = jest.fn();
+
+      await wikiPageInfluenceJudge.evaluate({
+        round: round('The payments-service was slow.', [
+          {
+            tool_id: 'platform.core.search',
+            arguments: { query: 'x' },
+            result: 'payments-service',
+          },
+          view('/workspace/wiki/services/checkout.md', 'Checkout depends on the payments-service.'),
+        ]),
+        inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      expect(chatComplete).not.toHaveBeenCalled();
     });
 
     it('is not applicable, and skips the model, when no page was read', async () => {
@@ -212,19 +257,20 @@ describe('knowledge use judges', () => {
           {
             type: 'error',
             data: {
-              message: 'Command exited with code 1.\nstdout:\n---\ntitle: Service: Checkout\n---',
+              message:
+                'Command exited with code 1.\nstdout:\n---\ntitle: Service: Checkout\ndepends: payments-service\n---',
             },
           },
         ],
       };
       const chatComplete = jest.fn().mockResolvedValue({
         toolCalls: [
-          { function: { arguments: { ...judgeOutput, items_used: ['wiki_service_checkout'] } } },
+          { function: { arguments: { ...judgeOutput, items_steered: ['wiki_service_checkout'] } } },
         ],
       });
 
       const { scores } = await wikiPageInfluenceJudge.evaluate({
-        round: round('answer', [failedAfterPrinting]),
+        round: round('The payments-service was slow.', [failedAfterPrinting]),
         inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
         log,
       });
@@ -259,12 +305,12 @@ describe('knowledge use judges', () => {
     it('counts the page that was printed when a same-named page in another folder is missing', async () => {
       const chatComplete = jest.fn().mockResolvedValue({
         toolCalls: [
-          { function: { arguments: { ...judgeOutput, items_used: ['wiki_service_checkout'] } } },
+          { function: { arguments: { ...judgeOutput, items_steered: ['wiki_service_checkout'] } } },
         ],
       });
 
       await wikiPageInfluenceJudge.evaluate({
-        round: round('answer', [
+        round: round('The payments-service was slow.', [
           {
             tool_id: 'nightshift_sandbox_bash',
             arguments: {
@@ -276,7 +322,7 @@ describe('knowledge use judges', () => {
                 type: 'error',
                 data: {
                   message:
-                    'Command exited with code 1.\nstdout:\n---\ntitle: Service: Checkout\n---\nstderr:\ncat: /workspace/wiki/runbooks/checkout.md: No such file or directory',
+                    'Command exited with code 1.\nstdout:\n---\ntitle: Service: Checkout\ndepends: payments-service\n---\nstderr:\ncat: /workspace/wiki/runbooks/checkout.md: No such file or directory',
                 },
               },
             ],
@@ -344,12 +390,13 @@ describe('knowledge use judges', () => {
       judge: memoryInfluenceJudge,
       opened: view(
         '/workspace/memories/gateway-5xx-baseline.md',
-        'The 5xx rate is a normal baseline.'
+        'Treat gateway-5xx-rate as a normal baseline.'
       ),
       id: 'memory_gateway-5xx-baseline',
+      answer: 'The gateway-5xx-rate is its usual baseline.',
       names: [
-        'memories_referenced',
-        'memories_referenced_ratio',
+        'memories_steered',
+        'memories_steered_ratio',
         'memory_influence',
         'memory_missed_influence',
       ],
@@ -357,24 +404,28 @@ describe('knowledge use judges', () => {
     },
     {
       judge: decisionTreeInfluenceJudge,
-      opened: view('/workspace/decision-trees/decision_tree_slo-burn-rate.md', 'flowchart TD'),
+      opened: view(
+        '/workspace/decision-trees/decision_tree_slo-burn-rate.md',
+        'flowchart TD: check slo_burn_rate first'
+      ),
       id: 'symptom:slo-burn-rate',
+      answer: 'The slo_burn_rate was low-volume noise.',
       names: [
-        'decision_trees_referenced',
-        'decision_trees_referenced_ratio',
+        'decision_trees_steered',
+        'decision_trees_steered_ratio',
         'decision_tree_influence',
         'decision_tree_missed_influence',
       ],
       notApplicable: 'no Decision Trees were opened',
     },
-  ])('$judge.name', ({ judge, opened, id, names, notApplicable }) => {
+  ])('$judge.name', ({ judge, opened, id, answer, names, notApplicable }) => {
     it('scores only the kind of item it judges, and lists the opened ones to the model', async () => {
       const chatComplete = jest.fn().mockResolvedValue({
         toolCalls: [
           {
             function: {
               arguments: {
-                items_used: [id],
+                items_steered: [id],
                 influence: 3,
                 influence_reasoning: 'It set the checks.',
                 missed_influence: 0,
@@ -386,7 +437,7 @@ describe('knowledge use judges', () => {
       });
 
       const { scores } = await judge.evaluate({
-        round: round('answer', [view('/workspace/wiki/services/checkout.md', 'page'), opened]),
+        round: round(answer, [view('/workspace/wiki/services/checkout.md', 'page'), opened]),
         inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
         log,
       });
