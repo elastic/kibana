@@ -836,6 +836,8 @@ export function applyDeploymentMethodView(
     dataStreams: ecf.dataStreams,
     inputs: ecf.inputs,
     defaultEnabledInputs: ecf.defaultEnabledInputs,
+    // ECF collects only the trigger ARN, so a source selector would hide it with nothing to replace it.
+    varGroupsByInput: undefined,
     settingsScope: 'ecf',
   };
 }
@@ -931,10 +933,10 @@ export function buildAwsServiceMatrix(
         const ptDataStreamIds: string[] = ptInputType
           ? []
           : (pt as any).data_streams?.length > 0
-          ? (pt as any).data_streams
-          : (packageInfo.data_streams ?? [])
-              .map((ds: any) => ds.path as string)
-              .filter((dsId) => !otherPtDataStreamIds.has(dsId));
+            ? (pt as any).data_streams
+            : (packageInfo.data_streams ?? [])
+                .map((ds: any) => ds.path as string)
+                .filter((dsId) => !otherPtDataStreamIds.has(dsId));
         const includedDsIds = ptDataStreamIds.filter(
           (dsId) => !(excludedDataStreams ?? []).includes(dsId)
         );
@@ -1091,7 +1093,7 @@ export function buildAwsServiceMatrix(
     // Use static fallback signal types when the manifest couldn't be derived (manifest unavailable
     // or no PT matched). Manifest-derived types take precedence when present.
     const signalTypes: SignalType[] =
-      signalTypesSet.size > 0 ? [...signalTypesSet] : entry.signalTypes ?? [];
+      signalTypesSet.size > 0 ? [...signalTypesSet] : (entry.signalTypes ?? []);
     const deploymentMethods = buildDeploymentMethods(
       staticMethods,
       managedIntegrations,
@@ -1165,7 +1167,7 @@ export function makeDsView(service: AwsServiceMatrixEntry, dsId: string): AwsSer
     requiredConfig: isEcfOnly ? service.requiredConfig : dsInfo.requiredConfig,
     optionalConfig: isEcfOnly ? service.optionalConfig : dsInfo.optionalConfig,
     varDefsByInput: dsInfo.varDefsByInput,
-    varGroupsByInput: dsInfo.varGroupsByInput,
+    varGroupsByInput: isEcfOnly ? undefined : dsInfo.varGroupsByInput,
     varDefsByDataStream: { [dsId]: dsInfo },
   };
 }

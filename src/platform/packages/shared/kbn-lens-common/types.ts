@@ -232,7 +232,8 @@ export type SortingHint = string;
 export type ValueLabelConfig = 'hide' | 'show';
 
 export interface IndexPattern {
-  getFormatterForField( // used extensively in lens
+  getFormatterForField(
+    // used extensively in lens
     sourceField: string
   ): unknown;
   id: string;
@@ -268,7 +269,8 @@ export type FieldOnlyDataType =
   | 'geo_shape'
   | 'counter'
   | 'gauge'
-  | 'murmur3';
+  | 'murmur3'
+  | 'number_range';
 export type DataType = 'string' | 'number' | 'date' | 'boolean' | FieldOnlyDataType;
 
 // An operation represents a column in a table, not any information
