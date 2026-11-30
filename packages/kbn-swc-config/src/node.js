@@ -33,6 +33,11 @@ function getNodeSwcConfig(path, options = {}) {
       target: 'es2022',
       keepClassNames: true,
       externalHelpers: true,
+      // V8 stores a whole source file as two-byte if it has one non-Latin1 character, doubling its heap cost.
+      ...(production && {
+        output: { charset: 'ascii' },
+        minify: { compress: false, mangle: false, format: { comments: false } },
+      }),
     },
     sourceMaps: production ? false : 'inline',
     inlineSourcesContent: !production,

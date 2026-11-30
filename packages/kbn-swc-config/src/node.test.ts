@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { transformSync } from '@swc/core';
 import { getSharedConfig } from '@kbn/transpiler-config';
 import { getNodeSwcConfig } from './node';
 
@@ -27,6 +28,11 @@ describe('getNodeSwcConfig', () => {
     it('does not minify', () => {
       expect(config.minify).toBe(false);
     });
+
+    it('keeps comments and the source charset', () => {
+      expect(config.jsc?.minify).toBeUndefined();
+      expect(config.jsc?.output).toBeUndefined();
+    });
   });
 
   describe('production configuration', () => {
@@ -42,6 +48,24 @@ describe('getNodeSwcConfig', () => {
 
     it('does not minify even in production', () => {
       expect(config.minify).toBe(false);
+    });
+
+    it('emits ASCII-only output without comments and keeps formatting and names', () => {
+      const source = [
+        '// comment with an em dash —',
+        'export const longFunctionName = (someArgument: string) => {',
+        '  return `${someArgument} → ✓`;',
+        '};',
+      ].join('\n');
+
+      const { code } = transformSync(source, config);
+
+      expect(code).not.toMatch(/[^\x00-\x7f]/);
+      expect(code).not.toContain('comment');
+      expect(code).toContain('longFunctionName');
+      expect(code).toContain('someArgument');
+      expect(code.split('\n').length).toBeGreaterThan(3);
+      expect(code).toContain('\\u{2192}');
     });
   });
 
