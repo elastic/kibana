@@ -10,8 +10,8 @@ import { loggerMock } from '@kbn/logging-mocks';
 import type { SavedObject, SavedObjectsClient } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { AutomaticImportSavedObjectService } from './saved_objects_service';
-import { INTEGRATION_SAVED_OBJECT_TYPE } from './constants';
-import type { IntegrationAttributes } from './schemas/types';
+import { DATA_STREAM_SAVED_OBJECT_TYPE, INTEGRATION_SAVED_OBJECT_TYPE } from './constants';
+import type { DataStreamAttributes, IntegrationAttributes } from './schemas/types';
 
 const integration = (integrationId: string, title: string) =>
   ({
@@ -141,6 +141,45 @@ describe('AutomaticImportSavedObjectService', () => {
       } as unknown as ReturnType<SavedObjectsClient['createPointInTimeFinder']>);
 
       await expect(service.getAllIntegrationNames()).rejects.toThrow('Not Found');
+    });
+  });
+  describe('resetDataStreamForReanalysis', () => {
+    it('clears type edits and approved types as soon as reanalysis starts', async () => {
+      const attributes: DataStreamAttributes = {
+        integration_id: 'nginx',
+        data_stream_id: 'access',
+        created_by: 'elastic',
+        title: 'Access logs',
+        description: 'Nginx access logs',
+        input_types: ['filestream'],
+        job_info: { job_id: 'old', job_type: 'autoImport', status: 'completed' },
+        metadata: { sample_count: 1, created_at: '2026-11-30T00:00:00.000Z' },
+        field_type_overrides: [{ name: 'nginx.bytes', type: 'long', original_type: 'keyword' }],
+        approved_field_types: [{ name: 'nginx.bytes', type: 'long' }],
+      };
+      clientMock.get.mockResolvedValue({
+        id: 'nginx-access',
+        type: DATA_STREAM_SAVED_OBJECT_TYPE,
+        references: [],
+        attributes,
+      });
+
+      await service.resetDataStreamForReanalysis({
+        integrationId: 'nginx',
+        dataStreamId: 'access',
+        newTaskId: 'new',
+        jobType: 'autoImport',
+      });
+
+      expect(clientMock.update).toHaveBeenCalledWith(
+        DATA_STREAM_SAVED_OBJECT_TYPE,
+        expect.any(String),
+        expect.objectContaining({
+          field_type_overrides: [],
+          approved_field_types: [],
+          job_info: { job_id: 'new', job_type: 'autoImport', status: 'pending' },
+        })
+      );
     });
   });
 });

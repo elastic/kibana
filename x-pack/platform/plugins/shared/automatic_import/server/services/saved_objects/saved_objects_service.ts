@@ -675,6 +675,8 @@ export class AutomaticImportSavedObjectService {
           job_type: jobType,
           status: TASK_STATUSES.pending,
         },
+        // Reanalysis can't be undone, so the old edits and approval go right away.
+        field_type_overrides: [],
         approved_field_types: [],
       };
 
