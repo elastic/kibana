@@ -57,6 +57,7 @@ export interface InternalStateDataRequestParams {
   timeRangeRelative: TimeRange | undefined;
   searchSessionId: string | undefined;
   isSearchSessionRestored: boolean;
+  replayCacheLastFetched?: string;
 }
 
 export interface TabStateGlobalState {
@@ -193,7 +194,7 @@ export type ProfileAppStateDefaultField = (typeof PROFILE_APP_STATE_DEFAULT_FIEL
 
 type NonEmptyProfileAppStateDefaultFields = [
   ProfileAppStateDefaultField,
-  ...ProfileAppStateDefaultField[]
+  ...ProfileAppStateDefaultField[],
 ];
 
 export type ProfileAppStateDefaultFields = 'all' | 'none' | NonEmptyProfileAppStateDefaultFields;
@@ -285,12 +286,18 @@ export enum TabsBarVisibility {
   hidden = 'hidden',
 }
 
+export interface SaveSessionModalState {
+  isOpen: boolean;
+  initialTitle: string | undefined;
+  initialCopyOnSave: boolean;
+}
+
 export interface DiscoverInternalState {
   initializationState: { hasESData: boolean; hasDataView: boolean };
   userId: string | undefined;
   spaceId: string | undefined;
   persistedDiscoverSession: DiscoverSession | undefined;
-  draftSessionTitle: string | undefined;
+  saveSessionModal: SaveSessionModalState;
   hasUnsavedChanges: boolean;
   savedDataViews: DataViewListItem[];
   defaultProfileAdHocDataViewIds: string[];

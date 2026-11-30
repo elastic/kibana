@@ -19,7 +19,7 @@
     "@kbn/scout",
     "@kbn/core",
     "@kbn/screenshotting-plugin",
-    "@kbn/test",
+    "@kbn/jest",
     "@kbn/dev-cli-runner",
     "@kbn/dev-cli-errors",
     "@kbn/repo-info",
@@ -30,6 +30,7 @@
     "@kbn/storybook",
     "@kbn/std",
     "@kbn/dev-utils",
+    "@kbn/oxfmt",
     "@kbn/utils",
     "@kbn/rspack-optimizer",
     "@kbn/peggy",
@@ -52,5 +53,8 @@
     "@kbn/sort-package-json",
     "@kbn/swc-register",
     "@kbn/dev-validation-runner",
+    "@kbn/test",
+    "@kbn/product-doc-common",
+    "@kbn/inference-common",
   ]
 }

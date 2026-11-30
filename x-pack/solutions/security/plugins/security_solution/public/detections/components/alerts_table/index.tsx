@@ -11,11 +11,12 @@ import { EuiFlexGroup } from '@elastic/eui';
 import type { Filter } from '@kbn/es-query';
 import type {
   AlertsTableProps as ResponseOpsAlertsTableProps,
+  BulkActionsConfig,
   RenderContext as ResponseOpsRenderContext,
 } from '@kbn/response-ops-alerts-table/types';
 import { ALERT_BUILDING_BLOCK_TYPE, AlertConsumers } from '@kbn/rule-data-utils';
 import { SECURITY_SOLUTION_RULE_TYPE_IDS } from '@kbn/securitysolution-rules';
-import styled from 'styled-components';
+import styled from '@emotion/styled';
 import { useDispatch, useSelector } from 'react-redux-v7';
 import { getEsQueryConfig } from '@kbn/data-plugin/public';
 import {
@@ -36,10 +37,10 @@ import { PROJECT_ROUTING } from '@kbn/cps-utils';
 import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry';
 import { PageScope } from '../../../data_view_manager/constants';
 import { useDataView } from '../../../data_view_manager/hooks/use_data_view';
+import { getDocumentIdentity } from './get_document_identity';
 import { documentFlyoutHistoryKey } from '../../../flyout_v2/shared/constants/flyout_history';
 import { PaginatedDocumentFlyout } from '../../../flyout_v2/document/pagination/paginated_document_flyout';
 import { usePaginatedFlyout } from '../../../flyout_v2/document/pagination/use_paginated_flyout';
-import type { ScopedPaginationSlice } from '../../../flyout_v2/document/pagination/types';
 import { createCellActionRenderer } from '../../../flyout_v2/shared/components/cell_actions';
 import { useAlertsContext } from './alerts_context';
 import { useBulkActionsByTableType } from '../../hooks/trigger_actions_alert_table/use_bulk_actions';
@@ -139,14 +140,20 @@ const EuiDataGridContainer = styled.div<GridContainerProps>`
   width: 100%;
 `;
 
-interface AlertTableProps
-  extends SetOptional<SecurityAlertsTableProps, 'id' | 'ruleTypeIds' | 'query'> {
+interface AlertTableProps extends SetOptional<
+  SecurityAlertsTableProps,
+  'id' | 'ruleTypeIds' | 'query'
+> {
   inputFilters?: Filter[];
   tableType?: TableId;
   pageScope?: PageScope;
   isLoading?: boolean;
   onRuleChange?: () => void;
   disableAdditionalToolbarControls?: boolean;
+  /** Appended to the security bulk actions, unlike `additionalBulkActions`, which replaces them. */
+  additionalBulkActionItems?: BulkActionsConfig[];
+  /** Adds a "Remove from case" item to each row's more actions menu. */
+  onRemoveFromCase?: (alertId: string) => void;
 }
 
 const sort: GetSecurityAlertsTableProp<'sort'> = [
@@ -178,6 +185,8 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
   isLoading,
   onRuleChange,
   disableAdditionalToolbarControls,
+  additionalBulkActionItems,
+  onRemoveFromCase,
   ...tablePropsOverrides
 }) => {
   const { id } = tablePropsOverrides;
@@ -280,7 +289,7 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
         fontSize: 's',
         header: 'underline',
         stripes: isEventRenderedView,
-      } as EuiDataGridStyle),
+      }) as EuiDataGridStyle,
     [isEventRenderedView]
   );
 
@@ -500,8 +509,9 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
       tableType,
       pageScope,
       openDocumentFlyout,
+      onRemoveFromCase,
     }),
-    [leadingControlColumn, pageScope, openDocumentFlyout, tableType, userProfiles]
+    [leadingControlColumn, pageScope, openDocumentFlyout, onRemoveFromCase, tableType, userProfiles]
   );
 
   const refreshAlertsTable = useCallback(() => {
@@ -517,8 +527,17 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
     tableType,
     finalBoolQuery,
     refreshAlertsTable,
-    runtimeMappings
+    runtimeMappings,
+    // A host's `query` (e.g. a case's attached alert ids) replaces finalBoolQuery on the table.
+    tablePropsOverrides.query ?? finalBoolQuery
   );
+  const tableBulkActions = useMemo(() => {
+    if (!additionalBulkActionItems?.length) {
+      return bulkActions;
+    }
+    const [{ items, ...itemsPanel }, ...panels] = bulkActions;
+    return [{ ...itemsPanel, items: [...items, ...additionalBulkActionItems] }, ...panels];
+  }, [additionalBulkActionItems, bulkActions]);
 
   useEffect(() => {
     if (isDataTableInitialized) return;
@@ -582,12 +601,12 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
       isEventRenderedView
         ? `${DEFAULT_DATA_GRID_HEIGHT}px`
         : /*
-         * We keep fixed height in Event rendered because of the row height issue
-         * as mentioned here
-         */
-        count > 20
-        ? `${DEFAULT_DATA_GRID_HEIGHT}px`
-        : undefined,
+           * We keep fixed height in Event rendered because of the row height issue
+           * as mentioned here
+           */
+          count > 20
+          ? `${DEFAULT_DATA_GRID_HEIGHT}px`
+          : undefined,
     [count, isEventRenderedView]
   );
 
@@ -653,7 +672,7 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
                 shouldRenderAdditionalToolbarControls ? undefined : AdditionalToolbarControls
               }
               actionsColumnWidth={leadingControlColumn.width}
-              additionalBulkActions={bulkActions}
+              additionalBulkActions={tableBulkActions}
               fieldsBrowserOptions={
                 DETECTIONS_TABLE_IDS.some((tableId) => tableId === tableType)
                   ? fieldsBrowserOptions
@@ -673,10 +692,5 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
     </FullWidthFlexGroupTable>
   );
 };
-
-const getDocumentIdentity = (alert: Alert): Partial<ScopedPaginationSlice> => ({
-  flyoutDocumentId: alert._id,
-  flyoutDocumentIndexName: alert._index,
-});
 
 export const AlertsTable = memo(AlertsTableComponent);

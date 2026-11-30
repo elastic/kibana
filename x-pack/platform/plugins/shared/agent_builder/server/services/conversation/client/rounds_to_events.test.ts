@@ -511,7 +511,7 @@ describe('lastTerminatedExecutionIndex', () => {
       execution_id: executionId,
       trigger_event_id: 'r1::user_message',
       data: {},
-    } as unknown as TimelineEvent);
+    }) as unknown as TimelineEvent;
 
   it('returns the index of the last execution_terminated of the round, skipping interrupted ones', () => {
     const events = [
@@ -586,6 +586,20 @@ describe('service account attribution', () => {
         type: EventActorType.user,
         id: 'service_account:kibana/automation',
         username: 'kibana/automation',
+        principal_type: 'service_account',
+      });
+    });
+
+    it('keeps the display name a workflow recorded for a service account author', () => {
+      const actor = userMessageActor(undefined, {
+        author: { ...serviceAccount, full_name: 'Attack Discovery Review' },
+      });
+
+      expect(actor).toEqual({
+        type: EventActorType.user,
+        id: 'service_account:kibana/automation',
+        username: 'kibana/automation',
+        full_name: 'Attack Discovery Review',
         principal_type: 'service_account',
       });
     });

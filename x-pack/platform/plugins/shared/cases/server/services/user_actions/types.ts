@@ -131,7 +131,9 @@ export interface BuilderParameters {
     parameters: { payload: WorkflowUserActionPayload };
   };
   bulkAttachments: {
-    parameters: { payload: { bulkAttachments: BulkAttachmentsPayload } };
+    parameters: {
+      payload: { bulkAttachments: BulkAttachmentsPayload };
+    };
   };
 }
 
@@ -422,13 +424,22 @@ export interface BulkCreateBulkUpdateCaseUserActions extends IndexRefresh {
 }
 
 export interface BulkCreateAttachmentUserAction
-  extends Omit<CommonUserActionArgs, 'owner'>,
-    IndexRefresh {
+  extends Omit<CommonUserActionArgs, 'owner'>, IndexRefresh {
   attachments: Array<{
     id: string;
     owner: string;
     attachment: AttachmentRequestV2;
     savedObjectType?: AttachmentSavedObjectType;
+  }>;
+}
+
+export interface BulkCreateAttachmentBulkDeletionUserAction
+  extends CommonUserActionArgs, IndexRefresh {
+  deletions: Array<{
+    attachmentType: string;
+    count: number;
+    /** The deleted attachments, audited one by one like a single attachment deletion. */
+    attachments: Array<{ id: string; savedObjectType: string }>;
   }>;
 }
 

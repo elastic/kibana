@@ -176,7 +176,8 @@ describe('Fleet integrations', () => {
       linuxDnsEvents: true,
       customYaraSignaturesEnabled: true,
       linuxRansomwareProtection: true,
-      perOsPolicySettings: true,
+      endpointAiDataCollection: true,
+      registryCredentialHardening: true,
     } as ExperimentalFeatures;
     productFeaturesService = endpointAppContextStartContract.productFeaturesService;
 
@@ -787,6 +788,24 @@ describe('Fleet integrations', () => {
 
       beforeEach(() => {
         licenseEmitter.next(Enterprise); // set license level to enterprise
+      });
+
+      it('resolves an update with absent macOS ransomware settings', async () => {
+        const mockPolicy = policyFactory();
+        Reflect.deleteProperty(mockPolicy.mac, 'ransomware');
+        Reflect.deleteProperty(mockPolicy.mac.popup, 'ransomware');
+        const callback = getPackagePolicyUpdateCallback(
+          endpointAppContextServiceMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        );
+        const policyConfig = generator.generatePolicyPackagePolicy();
+        policyConfig.inputs[0]!.config!.policy.value = mockPolicy;
+
+        await expect(
+          callback(policyConfig, soClient, esClient, requestContextMock.convertContext(ctx), req)
+        ).resolves.toBeDefined();
       });
 
       it('should throw if endpointProtectionUpdates productFeature is disabled and user modifies global_manifest_version', async () => {
@@ -1520,6 +1539,123 @@ describe('Fleet integrations', () => {
       });
     });
 
+    describe('when registry credential hardening features are disabled', () => {
+      const soClient = savedObjectsClientMock.create();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+      const setRegistryCredentialHardeningOnPolicy = (policy: PolicyConfig, value: boolean) => {
+        policy.windows.attack_surface_reduction.registry_credential_hardening = {
+          enabled: value,
+        };
+      };
+
+      const expectRegistryCredentialHardeningAbsent = (policy: PolicyConfig) => {
+        expect(policy.windows.attack_surface_reduction).not.toHaveProperty(
+          'registry_credential_hardening'
+        );
+      };
+
+      beforeEach(() => {
+        licenseEmitter.next(Enterprise);
+      });
+
+      it('should strip registry credential hardening when the product feature is disabled', async () => {
+        // @ts-expect-error write to readonly property for testing
+        experimentalFeatures.registryCredentialHardening = true;
+        productFeaturesService = createProductFeaturesServiceMock(
+          ALL_PRODUCT_FEATURE_KEYS.filter(
+            (key) => key !== ProductFeatureSecurityKey.endpointRegistryCredentialHardening
+          )
+        );
+
+        const mockPolicy = policyFactory();
+        setRegistryCredentialHardeningOnPolicy(mockPolicy, true);
+
+        const callback = getPackagePolicyUpdateCallback(
+          endpointAppContextServiceMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        );
+
+        const policyConfig = generator.generatePolicyPackagePolicy();
+        policyConfig.inputs[0]!.config!.policy.value = mockPolicy;
+
+        const updatedPolicyConfig = await callback(
+          policyConfig,
+          soClient,
+          esClient,
+          requestContextMock.convertContext(ctx),
+          req
+        );
+
+        expectRegistryCredentialHardeningAbsent(
+          updatedPolicyConfig.inputs[0]!.config!.policy.value
+        );
+      });
+
+      it('should strip registry credential hardening when the experimental flag is off', async () => {
+        // @ts-expect-error write to readonly property for testing
+        experimentalFeatures.registryCredentialHardening = false;
+
+        const mockPolicy = policyFactory();
+        setRegistryCredentialHardeningOnPolicy(mockPolicy, true);
+
+        const callback = getPackagePolicyUpdateCallback(
+          endpointAppContextServiceMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        );
+
+        const policyConfig = generator.generatePolicyPackagePolicy();
+        policyConfig.inputs[0]!.config!.policy.value = mockPolicy;
+
+        const updatedPolicyConfig = await callback(
+          policyConfig,
+          soClient,
+          esClient,
+          requestContextMock.convertContext(ctx),
+          req
+        );
+
+        expectRegistryCredentialHardeningAbsent(
+          updatedPolicyConfig.inputs[0]!.config!.policy.value
+        );
+      });
+
+      it('should preserve registry credential hardening when both the product feature and experimental flag are enabled', async () => {
+        // @ts-expect-error write to readonly property for testing
+        experimentalFeatures.registryCredentialHardening = true;
+
+        const mockPolicy = policyFactory();
+        setRegistryCredentialHardeningOnPolicy(mockPolicy, true);
+
+        const callback = getPackagePolicyUpdateCallback(
+          endpointAppContextServiceMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        );
+
+        const policyConfig = generator.generatePolicyPackagePolicy();
+        policyConfig.inputs[0]!.config!.policy.value = mockPolicy;
+
+        const updatedPolicyConfig = await callback(
+          policyConfig,
+          soClient,
+          esClient,
+          requestContextMock.convertContext(ctx),
+          req
+        );
+
+        expect(
+          updatedPolicyConfig.inputs[0]!.config!.policy.value.windows.attack_surface_reduction
+            .registry_credential_hardening
+        ).toEqual({ enabled: true });
+      });
+    });
+
     describe('Linux ransomware protection', () => {
       const soClient = savedObjectsClientMock.create();
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
@@ -1528,16 +1664,8 @@ describe('Fleet integrations', () => {
         licenseEmitter.next(Enterprise);
       });
 
-      it.each([
-        ['linuxRansomwareProtection', { linuxRansomwareProtection: false }],
-        ['perOsPolicySettings', { perOsPolicySettings: false }],
-      ])('should strip linux.ransomware from the policy when %s is off', async (_flag, flags) => {
-        experimentalFeatures = {
-          ...experimentalFeatures,
-          linuxRansomwareProtection: true,
-          perOsPolicySettings: true,
-          ...flags,
-        };
+      it('should strip linux.ransomware from the policy when linuxRansomwareProtection is off', async () => {
+        experimentalFeatures = { ...experimentalFeatures, linuxRansomwareProtection: false };
 
         const mockPolicy = policyFactory();
         const callback = getPackagePolicyUpdateCallback(
@@ -1563,7 +1691,7 @@ describe('Fleet integrations', () => {
         expect(linux.popup).not.toHaveProperty('ransomware');
       });
 
-      it('should keep linux.ransomware on the policy when both experimental flags are on', async () => {
+      it('should keep linux.ransomware on the policy when linuxRansomwareProtection is on', async () => {
         const mockPolicy = policyFactory();
         const callback = getPackagePolicyUpdateCallback(
           endpointAppContextServiceMock,
@@ -1629,12 +1757,8 @@ describe('Fleet integrations', () => {
           );
         });
 
-        it('should strip linux ransomware before product-feature validation when the flags are off', async () => {
-          experimentalFeatures = {
-            ...experimentalFeatures,
-            linuxRansomwareProtection: false,
-            perOsPolicySettings: false,
-          };
+        it('should strip linux ransomware before product-feature validation when the flag is off', async () => {
+          experimentalFeatures = { ...experimentalFeatures, linuxRansomwareProtection: false };
           const callback = getPackagePolicyUpdateCallback(
             endpointAppContextServiceMock,
             cloudService,
@@ -1655,12 +1779,8 @@ describe('Fleet integrations', () => {
           expect(linux.popup).not.toHaveProperty('ransomware');
         });
 
-        it('should reject the custom linux ransomware message when the flags are on', async () => {
-          experimentalFeatures = {
-            ...experimentalFeatures,
-            linuxRansomwareProtection: true,
-            perOsPolicySettings: true,
-          };
+        it('should reject the custom linux ransomware message when the flag is on', async () => {
+          experimentalFeatures = { ...experimentalFeatures, linuxRansomwareProtection: true };
           const callback = getPackagePolicyUpdateCallback(
             endpointAppContextServiceMock,
             cloudService,
@@ -1699,19 +1819,15 @@ describe('Fleet integrations', () => {
             req
           );
         };
-        const setFlags = (enabled: boolean) => {
-          experimentalFeatures = {
-            ...experimentalFeatures,
-            linuxRansomwareProtection: enabled,
-            perOsPolicySettings: enabled,
-          };
+        const setFlag = (enabled: boolean) => {
+          experimentalFeatures = { ...experimentalFeatures, linuxRansomwareProtection: enabled };
         };
         const deleteLinuxPopup = (policy: PolicyConfig) => {
           delete (policy.linux as Partial<PolicyConfig['linux']>).popup;
         };
 
-        it('should reject with a license 403 under Gold when flags are off and linux.popup is missing', async () => {
-          setFlags(false);
+        it('should reject with a license 403 under Gold when the flag is off and linux.popup is missing', async () => {
+          setFlag(false);
           licenseEmitter.next(Gold);
           const mockPolicy = policyFactoryWithoutPaidFeatures(policyFactory());
           mockPolicy.windows.memory_protection = {
@@ -1727,8 +1843,8 @@ describe('Fleet integrations', () => {
           });
         });
 
-        it('should reject with a license 403 under Platinum when flags are on and linux.popup is missing', async () => {
-          setFlags(true);
+        it('should reject with a license 403 under Platinum when the flag is on and linux.popup is missing', async () => {
+          setFlag(true);
           licenseEmitter.next(Platinum);
           const mockPolicy = policyFactoryWithoutPaidEnterpriseFeatures();
           mockPolicy.windows.device_control = {
@@ -1743,8 +1859,8 @@ describe('Fleet integrations', () => {
           });
         });
 
-        it('should reject with a license 403 under Platinum when flags are on and linux.ransomware is null', async () => {
-          setFlags(true);
+        it('should reject with a license 403 under Platinum when the flag is on and linux.ransomware is null', async () => {
+          setFlag(true);
           licenseEmitter.next(Platinum);
           const mockPolicy = policyFactoryWithoutPaidEnterpriseFeatures();
           mockPolicy.linux.ransomware = null as unknown as PolicyConfig['linux']['ransomware'];
@@ -1755,8 +1871,8 @@ describe('Fleet integrations', () => {
           });
         });
 
-        it('should strip a null linux.ransomware under Platinum when flags are off', async () => {
-          setFlags(false);
+        it('should strip a null linux.ransomware under Platinum when the flag is off', async () => {
+          setFlag(false);
           licenseEmitter.next(Platinum);
           const mockPolicy = policyFactoryWithoutPaidEnterpriseFeatures();
           mockPolicy.linux.ransomware = null as unknown as PolicyConfig['linux']['ransomware'];
@@ -1772,9 +1888,9 @@ describe('Fleet integrations', () => {
           ['on', true],
           ['off', false],
         ])(
-          'should reject with a 400 under Gold when flags are %s, behavior protection is Platinum-only and linux.popup is missing',
+          'should reject with a 400 under Gold when the flag is %s, behavior protection is Platinum-only and linux.popup is missing',
           async (_label, enabled) => {
-            setFlags(enabled);
+            setFlag(enabled);
             licenseEmitter.next(Gold);
             const mockPolicy = policyFactoryWithoutPaidFeatures(policyFactory());
             mockPolicy.windows.behavior_protection = {
@@ -1793,7 +1909,7 @@ describe('Fleet integrations', () => {
         );
 
         it('should reject with a 400 under Gold when an otherwise compliant policy is missing linux.popup', async () => {
-          setFlags(false);
+          setFlag(false);
           licenseEmitter.next(Gold);
           const mockPolicy = policyFactoryWithoutPaidFeatures(policyFactory());
           deleteLinuxPopup(mockPolicy);
@@ -1804,6 +1920,54 @@ describe('Fleet integrations', () => {
             message: expect.stringContaining('Invalid Elastic Defend policy configuration'),
           });
         });
+      });
+    });
+
+    describe('AI Data Collection', () => {
+      const soClient = savedObjectsClientMock.create();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+      const runUpdate = async () => {
+        const callback = getPackagePolicyUpdateCallback(
+          endpointAppContextServiceMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        );
+        const policyConfig = generator.generatePolicyPackagePolicy();
+        policyConfig.inputs[0]!.config!.policy.value = policyFactory();
+
+        const updatedPolicyConfig = await callback(
+          policyConfig,
+          soClient,
+          esClient,
+          requestContextMock.convertContext(ctx),
+          req
+        );
+
+        return updatedPolicyConfig.inputs[0]!.config!.policy.value;
+      };
+
+      beforeEach(() => {
+        licenseEmitter.next(Enterprise);
+      });
+
+      it('should strip ai_data_collection from every OS when endpointAiDataCollection is off', async () => {
+        experimentalFeatures = { ...experimentalFeatures, endpointAiDataCollection: false };
+
+        const policy = await runUpdate();
+
+        for (const os of ['windows', 'mac', 'linux'] as const) {
+          expect(policy[os]).not.toHaveProperty('ai_data_collection');
+        }
+      });
+
+      it('should keep ai_data_collection when endpointAiDataCollection is on', async () => {
+        const policy = await runUpdate();
+
+        for (const os of ['windows', 'mac', 'linux'] as const) {
+          expect(policy[os].ai_data_collection).toEqual({ enabled: true });
+        }
       });
     });
 

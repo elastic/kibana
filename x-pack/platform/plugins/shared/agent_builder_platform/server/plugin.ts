@@ -23,19 +23,18 @@ import { createConnectorSmlType } from './sml_types/connector';
 import { createConnectorLifecycleHandler } from './connector_lifecycle/connector_lifecycle_handler';
 import { setAgentBuilderDashboard } from './dashboard/install_dashboard';
 
-export class AgentBuilderPlatformPlugin
-  implements
-    Plugin<
-      AgentBuilderPlatformPluginSetup,
-      AgentBuilderPlatformPluginStart,
-      PluginSetupDependencies,
-      PluginStartDependencies
-    >
-{
+export class AgentBuilderPlatformPlugin implements Plugin<
+  AgentBuilderPlatformPluginSetup,
+  AgentBuilderPlatformPluginStart,
+  PluginSetupDependencies,
+  PluginStartDependencies
+> {
   private logger: Logger;
+  private readonly isServerless: boolean;
 
   constructor(context: PluginInitializerContext<PluginConfig>) {
     this.logger = context.logger.get();
+    this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
   }
 
   setup(
@@ -45,10 +44,12 @@ export class AgentBuilderPlatformPlugin
     registerTools({
       coreSetup,
       setupDeps,
+      isServerless: this.isServerless,
     });
     registerAttachmentTypes({
       coreSetup,
       setupDeps,
+      logger: this.logger,
     });
     registerConversationTemplates({ setupDeps });
     registerConversationEventTypes({ setupDeps });

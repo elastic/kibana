@@ -17,6 +17,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { AlertZeroIcon } from '@kbn/security-solution-navigation';
 
 const getEscalationsHeroTitle = ({
   isLoading,
@@ -46,7 +47,8 @@ const getEscalationsHeroTitle = ({
   }
 
   const body = i18n.translate('xpack.alertzero.escalationsHeader.openCountTitle', {
-    defaultMessage: '{count, plural, one {# open escalation} other {# open escalations}}',
+    defaultMessage:
+      '{count, plural, =0 {No open escalations} one {# open escalation} other {# open escalations}}',
     values: { count: openCount },
   });
 
@@ -110,11 +112,12 @@ export const EscalationsPageHeader: React.FC<EscalationsPageHeaderProps> = ({
                 justify-content: center;
                 position: relative;
                 width: calc(${euiTheme.size.xxl} + ${euiTheme.size.s});
-                transition: background ${euiTheme.animation.slow} ease,
+                transition:
+                  background ${euiTheme.animation.slow} ease,
                   border-color ${euiTheme.animation.slow} ease;
               `}
             >
-              <EuiIcon type="sun" size="m" aria-hidden={true} />
+              <EuiIcon type={AlertZeroIcon} size="m" aria-hidden={true} />
               <span
                 style={{
                   display: 'inline-block',

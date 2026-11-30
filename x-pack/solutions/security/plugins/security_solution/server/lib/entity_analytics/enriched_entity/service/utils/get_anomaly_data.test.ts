@@ -68,6 +68,7 @@ const makeAnomalySummaryEntry = (
   partitionFieldValue: null,
   recordScore: 75,
   recordId: 'record-1',
+  entityId: 'user:alice',
   timestamp: '2023-11-14T22:13:20.000Z',
   actual: [],
   typical: [],
@@ -182,7 +183,7 @@ describe('getAnomalyData', () => {
 
       expect(jest.mocked(getEntityAnomalies)).toHaveBeenCalledWith(
         expect.objectContaining({
-          entityId: 'user:alice',
+          entityIds: ['user:alice'],
           entityType: 'user',
           fromMs: 0,
           toMs: 1_700_000_000_000,
@@ -193,7 +194,11 @@ describe('getAnomalyData', () => {
     it('forwards mitreDataClient to getEntityAnomalies when provided', async () => {
       jest.mocked(getEntityAnomalies).mockResolvedValue({ anomalies: [], total: 0 });
 
-      const mockMitreDataClient: MitreAttackDataClient = { list: jest.fn(), getById: jest.fn() };
+      const mockMitreDataClient: MitreAttackDataClient = {
+        list: jest.fn(),
+        getById: jest.fn(),
+        getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+      };
 
       await getAnomalyData({
         ...baseOptions,

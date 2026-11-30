@@ -173,8 +173,8 @@ export function ActionsPopover({
   const readOnlyActionTooltip = isHeartbeat
     ? NOT_AVAILABLE_FOR_HEARTBEAT
     : isRemote
-    ? NOT_AVAILABLE_FOR_REMOTE_MONITORS
-    : undefined;
+      ? NOT_AVAILABLE_FOR_REMOTE_MONITORS
+      : undefined;
   const { space } = useKibanaSpace();
 
   // Precedence mirrors the flyout: prop → overview metadata → lazy CCS fetch.
@@ -301,18 +301,12 @@ export function ActionsPopover({
   const alertLoading = alertStatus(monitor.configId) === FETCH_STATUS.LOADING;
 
   const popoverItems: EuiContextMenuPanelItemDescriptor[] = [
-    // Heartbeat / Elastic Agent monitors have no read-only detail page yet
-    // (coming in a follow-up), so omit "Go to monitor" for them.
-    ...(isHeartbeat
-      ? []
-      : [
-          {
-            name: actionsMenuGoToMonitorName,
-            icon: 'sortRight',
-            href: detailUrl,
-            'data-test-subj': 'actionsPopoverGoToMonitor',
-          },
-        ]),
+    {
+      name: actionsMenuGoToMonitorName,
+      icon: 'sortRight',
+      href: detailUrl,
+      'data-test-subj': 'actionsPopoverGoToMonitor',
+    },
     quickInspectPopoverItem,
     {
       name: isReadOnly ? (
@@ -362,8 +356,8 @@ export function ActionsPopover({
       disabled: isHeartbeat
         ? true
         : isRemote
-        ? !remoteEditUrl
-        : !canEditSynthetics || !isServiceAllowed,
+          ? !remoteEditUrl
+          : !canEditSynthetics || !isServiceAllowed,
       href: isHeartbeat ? undefined : isRemote ? remoteEditUrl : editUrl,
       target: isRemote ? '_blank' : undefined,
       toolTipContent: isHeartbeat
@@ -383,13 +377,13 @@ export function ActionsPopover({
       disabled: isHeartbeat
         ? true
         : isRemote
-        ? !remoteCloneUrl
-        : !canEditSynthetics || !isServiceAllowed,
+          ? !remoteCloneUrl
+          : !canEditSynthetics || !isServiceAllowed,
       href: isHeartbeat
         ? undefined
         : isRemote
-        ? remoteCloneUrl
-        : http?.basePath.prepend(`synthetics/add-monitor?cloneId=${monitor.configId}`),
+          ? remoteCloneUrl
+          : http?.basePath.prepend(`synthetics/add-monitor?cloneId=${monitor.configId}`),
       target: isRemote ? '_blank' : undefined,
       toolTipContent: isHeartbeat
         ? NOT_AVAILABLE_FOR_HEARTBEAT

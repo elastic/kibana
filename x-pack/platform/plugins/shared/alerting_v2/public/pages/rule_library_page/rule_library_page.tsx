@@ -38,7 +38,6 @@ export const RuleLibraryPage = () => {
   return (
     <div data-test-subj="ruleLibraryPage">
       <AppHeader
-        sticky={false}
         title={RULE_LIBRARY_PAGE_TITLE}
         badges={[universalRulesOnlyBadge]}
         spacing="bleed"
@@ -48,7 +47,7 @@ export const RuleLibraryPage = () => {
         appId={ALERTING_V2_RULE_LIBRARY_APP_ID}
         description={UNIVERSAL_RULES_ONLY_CALLOUT_BODY}
       />
-      <RuleLibraryList />
+      <RuleLibraryList onCreateFromTemplate={openCreateFromTemplateFlyout} />
       {flyout}
     </div>
   );

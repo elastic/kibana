@@ -18,6 +18,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { AlertZeroIcon } from '@kbn/security-solution-navigation';
 import { useKibanaTimeZone } from '../../hooks/use_kibana_time_zone';
 
 /**
@@ -175,11 +176,12 @@ export const AlertZeroPageHeader: React.FC<AlertZeroPageHeaderProps> = ({
                 justify-content: center;
                 position: relative;
                 width: calc(${euiTheme.size.xxl} + ${euiTheme.size.s});
-                transition: background ${euiTheme.animation.slow} ease,
+                transition:
+                  background ${euiTheme.animation.slow} ease,
                   border-color ${euiTheme.animation.slow} ease;
               `}
             >
-              <EuiIcon type="sun" size="m" aria-hidden={true} />
+              <EuiIcon type={AlertZeroIcon} size="m" aria-hidden={true} />
               <span
                 style={{
                   display: 'inline-block',

@@ -19,6 +19,7 @@ import {
   OBSERVABILITY_ALERTING_APP_ID,
   OBSERVABILITY_ALERTING_BASE_PATH,
 } from '@kbn/deeplinks-observability';
+import { Storage } from '@kbn/kibana-utils-plugin/public';
 import { from, map, switchMap } from 'rxjs';
 import { getObservabilityAlertingDeepLinks } from './get_observability_alerting_deep_links';
 import type {
@@ -28,15 +29,12 @@ import type {
   ObservabilityAlertingStartDependencies,
 } from './types';
 
-export class ObservabilityAlertingPlugin
-  implements
-    Plugin<
-      ObservabilityAlertingPublicSetup,
-      ObservabilityAlertingPublicStart,
-      ObservabilityAlertingSetupDependencies,
-      ObservabilityAlertingStartDependencies
-    >
-{
+export class ObservabilityAlertingPlugin implements Plugin<
+  ObservabilityAlertingPublicSetup,
+  ObservabilityAlertingPublicStart,
+  ObservabilityAlertingSetupDependencies,
+  ObservabilityAlertingStartDependencies
+> {
   public setup(
     coreSetup: CoreSetup<ObservabilityAlertingStartDependencies, ObservabilityAlertingPublicStart>
   ): ObservabilityAlertingPublicSetup {
@@ -55,21 +53,16 @@ export class ObservabilityAlertingPlugin
       updater$: from(startServices).pipe(
         switchMap(([coreStart]) =>
           coreStart.settings.globalClient.get$<boolean>(ALERTING_V2_ENABLED_SETTING_ID).pipe(
-            map(
-              (settingEnabled): AppUpdater =>
-                () => {
-                  if (!settingEnabled) {
-                    return { status: AppStatus.inaccessible };
-                  }
+            map((settingEnabled): AppUpdater => () => {
+              if (!settingEnabled) {
+                return { status: AppStatus.inaccessible };
+              }
 
-                  return {
-                    status: AppStatus.accessible,
-                    deepLinks: getObservabilityAlertingDeepLinks(
-                      coreStart.application.capabilities
-                    ),
-                  };
-                }
-            )
+              return {
+                status: AppStatus.accessible,
+                deepLinks: getObservabilityAlertingDeepLinks(coreStart.application.capabilities),
+              };
+            })
           )
         )
       ),
@@ -81,6 +74,10 @@ export class ObservabilityAlertingPlugin
           coreStart,
           alertingVTwo: depsStart.alertingVTwo,
           triggersActionsUi: depsStart.triggersActionsUi,
+          cases: depsStart.cases && {
+            service: depsStart.cases,
+            kibanaServices: { ...coreStart, ...depsStart, storage: new Storage(localStorage) },
+          },
           observabilityShared: depsStart.observabilityShared,
           params,
         });
