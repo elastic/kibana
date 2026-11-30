@@ -374,8 +374,11 @@ export const createDashboardAddToChatAction = (
 
       let attachments: Array<PendingDashboardAttachment | PendingDashboardPanelAttachment>;
       if (sentAttachment) {
-        // a reopened dashboard takes the copy's updates, as the dashboard it was staged from did
-        stagedDashboards.add(sentAttachment.id, dashboardApi);
+        // a reopened dashboard takes the copy's updates, as the dashboard it was staged from did,
+        // unless it was reopened again while this click resolved
+        if (deps.dashboardAppApi$.getValue() === dashboardApi) {
+          stagedDashboards.add(sentAttachment.id, dashboardApi);
+        }
         attachments = [buildPanelPointer(sentAttachment.id)];
       } else {
         // without a linked attachment, e.g. in a new conversation, the dashboard is staged under the
