@@ -95,9 +95,11 @@ describe('Bitdefender GravityZone metadata', () => {
     expect(BitdefenderGravityzone.metadata.minimumLicense).toBe('enterprise');
   });
 
-  it('supports agentBuilder only', () => {
-    expect(BitdefenderGravityzone.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
-    expect(BitdefenderGravityzone.metadata.supportedFeatureIds).not.toContain('workflows');
+  it('supports agentBuilder and workflows', () => {
+    expect(BitdefenderGravityzone.metadata.supportedFeatureIds).toEqual([
+      'agentBuilder',
+      'workflows',
+    ]);
   });
 
   it('declares a non-empty description', () => {
@@ -109,75 +111,76 @@ describe('Bitdefender GravityZone metadata', () => {
 // Auth
 
 describe('Bitdefender GravityZone auth', () => {
-  // auth is defined — the connector spec requires it
-  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-  const auth = BitdefenderGravityzone.auth!;
-
   it('uses api_key_header auth type', () => {
-    const authTypes = auth.types;
-    expect(authTypes.length).toBe(1);
-    const apiKeyDef = authTypes.find(
+    const authTypes = BitdefenderGravityzone.auth?.types;
+    expect(authTypes?.length).toBe(1);
+    const apiKeyDef = authTypes?.find(
       (t): t is AuthTypeDef => isAuthTypeDef(t) && t.type === 'api_key_header'
     );
     expect(apiKeyDef).toBeDefined();
   });
 
   it('sets Authorization as the header field', () => {
-    const apiKeyDef = auth.types[0] as AuthTypeDef;
-    expect(apiKeyDef.defaults?.headerField).toBe('Authorization');
+    const apiKeyDef = BitdefenderGravityzone.auth?.types[0] as AuthTypeDef | undefined;
+    expect(apiKeyDef?.defaults?.headerField).toBe('Authorization');
   });
 
   it('overrides the API key label', () => {
-    const apiKeyDef = auth.types[0] as AuthTypeDef;
-    expect(apiKeyDef.overrides?.meta?.Authorization?.label).toBeDefined();
+    const apiKeyDef = BitdefenderGravityzone.auth?.types[0] as AuthTypeDef | undefined;
+    expect(apiKeyDef?.overrides?.meta?.Authorization?.label).toBeDefined();
   });
 });
 
 // Schema
 
 describe('Bitdefender GravityZone schema', () => {
-  // schema is defined — the connector spec requires it
-  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-  const schema = BitdefenderGravityzone.schema!;
-
   it('validates a correct accessUrl', () => {
     expect(
-      schema.safeParse({ accessUrl: 'https://eu.gravityzone.bitdefender.com/api' }).success
+      BitdefenderGravityzone.schema?.safeParse({
+        accessUrl: 'https://eu.gravityzone.bitdefender.com/api',
+      }).success
     ).toBe(true);
   });
 
   it('rejects a non-URL accessUrl', () => {
-    expect(schema.safeParse({ accessUrl: 'not-a-url' }).success).toBe(false);
-  });
-
-  it('rejects HTTP accessUrl (non-loopback)', () => {
-    expect(
-      schema.safeParse({ accessUrl: 'http://cloudap.gravityzone.bitdefender.com/api' }).success
-    ).toBe(false);
-  });
-
-  it('rejects non-gravityzone.bitdefender.com hosts', () => {
-    expect(schema.safeParse({ accessUrl: 'https://my-server.example.com/api' }).success).toBe(
+    expect(BitdefenderGravityzone.schema?.safeParse({ accessUrl: 'not-a-url' }).success).toBe(
       false
     );
   });
 
+  it('rejects HTTP accessUrl (non-loopback)', () => {
+    expect(
+      BitdefenderGravityzone.schema?.safeParse({
+        accessUrl: 'http://cloudap.gravityzone.bitdefender.com/api',
+      }).success
+    ).toBe(false);
+  });
+
+  it('rejects non-gravityzone.bitdefender.com hosts', () => {
+    expect(
+      BitdefenderGravityzone.schema?.safeParse({ accessUrl: 'https://my-server.example.com/api' })
+        .success
+    ).toBe(false);
+  });
+
   it('marks accessUrl with allowedHosts validation for HTTPS enforcement', () => {
-    const accessUrlMeta = schema.shape.accessUrl.meta();
+    const accessUrlMeta = BitdefenderGravityzone.schema?.shape.accessUrl.meta();
     expect(accessUrlMeta?.validate?.allowedHosts).toBe(true);
   });
 
   it('rejects accessUrl with a query string', () => {
     expect(
-      schema.safeParse({ accessUrl: 'https://cloudap.gravityzone.bitdefender.com/api?foo=bar' })
-        .success
+      BitdefenderGravityzone.schema?.safeParse({
+        accessUrl: 'https://cloudap.gravityzone.bitdefender.com/api?foo=bar',
+      }).success
     ).toBe(false);
   });
 
   it('rejects accessUrl with a fragment', () => {
     expect(
-      schema.safeParse({ accessUrl: 'https://cloudap.gravityzone.bitdefender.com/api#section' })
-        .success
+      BitdefenderGravityzone.schema?.safeParse({
+        accessUrl: 'https://cloudap.gravityzone.bitdefender.com/api#section',
+      }).success
     ).toBe(false);
   });
 

@@ -84,7 +84,7 @@ export const BitdefenderGravityzone: ConnectorSpec = {
         'Search and isolate endpoints, scan for malware, manage quarantine and blocklist entries via GravityZone.',
     }),
     minimumLicense: 'enterprise',
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
     isTechnicalPreview: true,
   },
 
