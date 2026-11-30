@@ -265,6 +265,8 @@ export function NightshiftOnboarding({
     connectSources: {
       status: statusOf('connectSources'),
       onClick: linkTo('connectSources'),
+      // Like Add data: the goal is met once another source is connected, before Proceed.
+      isComplete: step !== 'enable' && hasAdditionalSource,
       hint: step === 'connectSources' ? OPTIONAL_HINT : undefined,
     },
     investigate: {
@@ -275,15 +277,19 @@ export function NightshiftOnboarding({
             defaultMessage: 'Agent is investigating…',
           })
         : step === 'investigate' && execution?.status === 'running'
-        ? i18n.translate('xpack.nightshift.onboarding.steps.analyzingHint', {
-            defaultMessage: 'Analyzing your data…',
-          })
-        : undefined,
+          ? i18n.translate('xpack.nightshift.onboarding.steps.analyzingHint', {
+              defaultMessage: 'Analyzing your data…',
+            })
+          : undefined,
     },
     automate: {
       status: hasAutomation ? 'complete' : step === 'automate' ? 'current' : 'disabled',
-      // Only a completed automate step links back; an unfinished one stays unlinked.
-      onClick: hasAutomation && step !== 'automate' ? () => setStepOverride(undefined) : undefined,
+      // Only a completed automate step links back, and only from a detour (clearing it is the way
+      // back); while the trial runs without a detour, clicking would not change the view.
+      onClick:
+        hasAutomation && step !== 'automate' && stepOverride != null
+          ? () => setStepOverride(undefined)
+          : undefined,
     },
   };
 
@@ -317,9 +323,23 @@ export function NightshiftOnboarding({
         {hasAdditionalSource ? PROCEED_LABEL : SKIP_LABEL}
       </EuiButton>
     ) : step === 'investigate' ? (
-      // A finished investigation can be skipped past; a running one is waited for.
-      latestInvestigation != null &&
-      !latestInvestigation.in_progress && (
+      // A finished investigation can be skipped past; a running one is waited for, but a detour to
+      // the suggestions can return to its card.
+      latestInvestigation == null ? null : latestInvestigation.in_progress ? (
+        stepOverride === 'investigate' && (
+          <EuiButton
+            fullWidth
+            size="s"
+            iconType="sortLeft"
+            onClick={() => setStepOverride(undefined)}
+            data-test-subj="nightshiftOnboardingBackToInvestigationButton"
+          >
+            {i18n.translate('xpack.nightshift.onboarding.backToInvestigation', {
+              defaultMessage: 'Back to investigation',
+            })}
+          </EuiButton>
+        )
+      ) : (
         <EuiButton
           fullWidth
           size="s"
