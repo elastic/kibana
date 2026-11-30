@@ -190,6 +190,55 @@ describe('TaskPoller', () => {
     expect(work).toHaveBeenCalledTimes(5);
   });
 
+  test('skips work while paused without emitting events or losing its schedule and poll interval', async () => {
+    const pollInterval = 100;
+    const pollInterval$ = new BehaviorSubject(pollInterval);
+
+    const work = jest.fn(async () => true);
+    const handler = jest.fn();
+    let paused = false;
+    const poller = createTaskPoller<void, boolean>({
+      initialPollInterval: pollInterval,
+      logger: loggingSystemMock.create().get(),
+      pollInterval$,
+      isPaused: () => paused,
+      getCapacity: () => 1,
+      work,
+    });
+    poller.events$.subscribe(handler);
+    poller.start();
+
+    expect(work).toHaveBeenCalledTimes(1);
+
+    await new Promise((resolve) => setImmediate(resolve));
+    clock.tick(pollInterval);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(work).toHaveBeenCalledTimes(2);
+    expect(handler).toHaveBeenCalledTimes(2);
+
+    // a backed-off interval must survive the pause
+    pollInterval$.next(pollInterval * 2);
+    paused = true;
+
+    clock.tick(pollInterval * 2);
+    await new Promise((resolve) => setImmediate(resolve));
+    clock.tick(pollInterval * 2);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(work).toHaveBeenCalledTimes(2);
+    expect(handler).toHaveBeenCalledTimes(2);
+
+    paused = false;
+
+    clock.tick(pollInterval * 2 - 1);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(work).toHaveBeenCalledTimes(2);
+
+    clock.tick(1);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(work).toHaveBeenCalledTimes(3);
+    expect(handler).toHaveBeenCalledTimes(3);
+  });
+
   test('waits for work to complete before emitting the next event', async () => {
     const pollInterval = 100;
 

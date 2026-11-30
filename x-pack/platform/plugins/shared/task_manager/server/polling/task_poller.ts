@@ -30,6 +30,8 @@ interface Opts<H> {
   claimNudge$?: Observable<void>;
   /** While true, claim nudges are ignored. */
   backpressure$?: Observable<boolean>;
+  /** While true, cycles skip `work` but keep their schedule, so the poll interval is preserved. */
+  isPaused?: () => boolean;
   getCapacity: () => number;
   work: WorkFn<H>;
 }
@@ -57,6 +59,7 @@ export function createTaskPoller<T, H>({
   pollInterval$,
   claimNudge$,
   backpressure$,
+  isPaused,
   getCapacity,
   work,
 }: Opts<H>): TaskPoller<T, H> {
@@ -117,7 +120,9 @@ export function createTaskPoller<T, H>({
     isCycleRunning = true;
     claimCycleStart$.next();
     try {
-      if (hasCapacity()) {
+      if (isPaused?.()) {
+        logger.debug('Skipping polling cycle because polling is paused');
+      } else if (hasCapacity()) {
         const result = await work();
         subject.next(asOk(result));
       } else {
