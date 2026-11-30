@@ -452,6 +452,20 @@ describe('Bitdefender GravityZone actions', () => {
     expect(call.data.method).toBe('createRestoreEndpointFromIsolationTask');
   });
 
+  it('scanEndpoint returns the exact string task ID for a single target', async () => {
+    const client = makeClient();
+    const ctx = makeCtx(client);
+    stubJsonRpc(client, TASK_ID);
+
+    const handler = BitdefenderGravityzone.actions.scanEndpoint.handler;
+    const result = await handler(ctx as any, { targetIds: [ENDPOINT_ID], type: 1 });
+
+    expect(result).toBe(TASK_ID);
+    const call = client.request.mock.calls[0][0];
+    expect(call.data.method).toBe('createScanTask');
+    expect(call.data.params.returnAllTaskIds).toBe(true);
+  });
+
   it('scanEndpoint sends createScanTask with returnAllTaskIds and returns all task IDs', async () => {
     const client = makeClient();
     const ctx = makeCtx(client);
