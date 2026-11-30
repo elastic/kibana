@@ -12,7 +12,6 @@ import {
   EuiButton,
   EuiButtonEmpty,
   EuiEmptyPrompt,
-  EuiIcon,
   EuiIllustration,
   EuiPanel,
   EuiProgress,
@@ -30,11 +29,13 @@ import type {
   OnboardingSuggestion,
   OnboardingSuggestionsExecution,
 } from '@kbn/nightshift-investigations-plugin/common';
+import { ShowMoreButton } from '../../../components/ui/show_more_button';
 import { useStartInvestigation } from '../../../data/investigations/use_start_investigation';
 import {
   ConnectSourcesGrid,
   isAdditionalType,
 } from '../../../components/entities/sandbox_connector/connect_sources_grid';
+import { NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { IconMark } from '../../../components/ui/icon_mark';
 import { CONNECT_SOURCES_TITLE } from './connect_sources_step';
 import { useStartOnboardingSuggestions } from './use_onboarding';
@@ -94,7 +95,7 @@ export function OnboardingFirstInvestigationStep({
 
   // A failed run and a run with nothing to suggest look the same: an empty state with a retry.
   const suggestions = useMemo(
-    () => (execution.status === 'failed' ? [] : execution.suggestions ?? []),
+    () => (execution.status === 'failed' ? [] : (execution.suggestions ?? [])),
     [execution.status, execution.suggestions]
   );
   const hasSuggestions = suggestions.length > 0;
@@ -106,6 +107,23 @@ export function OnboardingFirstInvestigationStep({
       startInvestigation(prompt, title);
     },
     [isStarting, startInvestigation]
+  );
+
+  const compose = (
+    <ComposeCard
+      key="compose"
+      title={i18n.translate('xpack.nightshift.onboarding.investigate.customTitle', {
+        defaultMessage: 'Ask your own question',
+      })}
+      value={message}
+      onChange={setMessage}
+      isStarting={isStarting}
+      isLoading={isStarting && startingPrompt === message.trim()}
+      onSubmit={() => {
+        const prompt = message.trim();
+        if (prompt) start(prompt);
+      }}
+    />
   );
 
   if (isRunning) {
@@ -124,8 +142,12 @@ export function OnboardingFirstInvestigationStep({
             <h4>{CONNECT_SOURCES_TITLE}</h4>
           </EuiTitle>
           <EuiSpacer size="m" />
-          <ConnectSourcesGrid filter={isAdditionalType} />
+          <ConnectSourcesGrid
+            ebtElement={NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_CONNECTORS}
+            filter={isAdditionalType}
+          />
         </section>
+        {compose}
       </div>
     );
   }
@@ -204,19 +226,7 @@ export function OnboardingFirstInvestigationStep({
           />
         </EuiPanel>
       )}
-      <ComposeCard
-        title={i18n.translate('xpack.nightshift.onboarding.investigate.customTitle', {
-          defaultMessage: 'Ask your own question',
-        })}
-        value={message}
-        onChange={setMessage}
-        isStarting={isStarting}
-        isLoading={isStarting && startingPrompt === message.trim()}
-        onSubmit={() => {
-          const prompt = message.trim();
-          if (prompt) start(prompt);
-        }}
-      />
+      {compose}
     </div>
   );
 }
@@ -360,48 +370,12 @@ function SuggestionList({
         ))}
       </ul>
       {remaining > 0 && (
-        <button
-          type="button"
-          onClick={() => setVisibleCount((count) => count + SUGGESTIONS_PAGE_SIZE)}
+        <ShowMoreButton
+          count={SUGGESTIONS_PAGE_SIZE}
+          remaining={remaining}
+          onClick={() => setVisibleCount((n) => n + SUGGESTIONS_PAGE_SIZE)}
           data-test-subj="nightshiftOnboardingSuggestionsShowMore"
-          css={css`
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: ${euiTheme.size.xs};
-            width: 100%;
-            padding: ${euiTheme.size.m};
-            border: none;
-            border-top: ${euiTheme.border.thin};
-            background: ${euiTheme.colors.emptyShade};
-            cursor: pointer;
-            font-size: ${euiTheme.size.m};
-            line-height: ${euiTheme.size.base};
-            font-weight: ${euiTheme.font.weight.bold};
-            color: ${euiTheme.colors.textParagraph};
-
-            &:hover {
-              background: ${euiTheme.colors.backgroundBaseSubdued};
-            }
-          `}
-        >
-          <EuiIcon type="chevronSingleDown" size="s" aria-hidden={true} />
-          {i18n.translate('xpack.nightshift.onboarding.investigate.showMore', {
-            defaultMessage: 'Show {count} more',
-            values: { count: Math.min(SUGGESTIONS_PAGE_SIZE, remaining) },
-          })}
-          <span
-            css={css`
-              font-weight: ${euiTheme.font.weight.regular};
-              color: ${euiTheme.colors.textDisabled};
-            `}
-          >
-            {i18n.translate('xpack.nightshift.onboarding.investigate.showMoreOf', {
-              defaultMessage: 'of {count}',
-              values: { count: remaining },
-            })}
-          </span>
-        </button>
+        />
       )}
     </div>
   );

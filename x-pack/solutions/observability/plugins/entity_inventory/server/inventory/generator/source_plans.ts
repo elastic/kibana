@@ -6,11 +6,12 @@
  */
 
 import type { EntityDefinitionWithoutId } from '@kbn/entity-store/common';
+import type { QueryEngine } from '../../../common';
 import { getDynamicBlock } from './dynamic';
 import { InventoryDefinitionError } from './errors';
 import { assertSafeIndexPattern } from './esql_syntax';
 import { canonicalizeEsqlFilter } from './filters';
-import type { QueryEngine, QueryPlan, SourceProbe } from './types';
+import type { QueryPlan, SourceProbe } from './types';
 import { MAX_QUERY_PLANS } from './types';
 
 /**
@@ -35,9 +36,12 @@ export const planSources = (
       // `TS` reads only time-series indices and `FROM` excludes them, so together they cover the
       // pattern once; without a readable time-series index the `TS` query would fail to verify.
       const engines: QueryEngine[] = probes[sourceIndex].hasTimeSeries ? ['TS', 'FROM'] : ['FROM'];
-      return engines.map(
-        (engine): Omit<QueryPlan, 'index'> => ({ sourceIndex, indexPattern, attributes, engine })
-      );
+      return engines.map((engine): Omit<QueryPlan, 'index'> => ({
+        sourceIndex,
+        indexPattern,
+        attributes,
+        engine,
+      }));
     })
     .map((plan, index): QueryPlan => ({ index, ...plan }));
 
