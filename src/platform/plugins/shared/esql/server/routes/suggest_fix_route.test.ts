@@ -172,6 +172,7 @@ describe('registerSuggestFixRoute', () => {
         // The failing query's sources are kept for the fix
         currentQuery: 'FROM kibana_sample_data_flights | SORT avg DESCENGING',
         sourceResolution: 'cascade',
+        allowSourceCommandChange: true,
       })
     );
     expect(response.ok).toHaveBeenCalledWith({

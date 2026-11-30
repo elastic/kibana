@@ -231,7 +231,30 @@ describe('generateEsql — source from the current query', () => {
     expect(result).toEqual(expect.objectContaining({ query: mockGraphOutput.query }));
   });
 
-  it('does not pin the source command when the instruction asks for one', async () => {
+  it.each([
+    ['rewrite this with TS', 'FROM', false],
+    ['show it in PromQL', 'TS', false],
+    ['sort the time series by host', 'TS', true],
+    ['only errors FROM the last hour', 'FROM', true],
+    ['errors from nginx', 'TS', true],
+  ])('for "%s" over %s, keeps the source command pinned: %s', async (nlQuery, command, kept) => {
+    (resolveQueryTarget as jest.Mock).mockResolvedValue({
+      strategy: 'current_query',
+      resource,
+      sourceCommand: command,
+    });
+    const { params } = base();
+
+    await generateEsql({ ...params, nlQuery, currentQuery: `${command} logs-*` });
+
+    expect(createNlToEsqlGraph).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourcePin: { ...(kept ? { sourceCommand: command } : {}), projectRouting: null },
+      })
+    );
+  });
+
+  it('does not pin the source command when the caller allows a change', async () => {
     (resolveQueryTarget as jest.Mock).mockResolvedValue({
       strategy: 'current_query',
       resource,
@@ -241,8 +264,9 @@ describe('generateEsql — source from the current query', () => {
 
     await generateEsql({
       ...params,
-      nlQuery: 'rewrite this with TS',
-      currentQuery: 'FROM logs-*',
+      nlQuery: 'Fix the following ES|QL query. Return only the corrected query.',
+      currentQuery: 'FROM metrics-* | STATS RATE(bytes)',
+      allowSourceCommandChange: true,
     });
 
     expect(createNlToEsqlGraph).toHaveBeenCalledWith(

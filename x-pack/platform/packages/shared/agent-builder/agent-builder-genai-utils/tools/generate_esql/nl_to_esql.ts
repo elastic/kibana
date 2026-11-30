@@ -165,16 +165,29 @@ export interface GenerateEsqlOptions {
    *   Without usable current sources, the model picks one as with `'llm_picker'`.
    */
   sourceResolution?: 'llm_picker' | 'cascade';
+  /**
+   * With `sourceResolution: 'cascade'`, lets the generated query use another source command than
+   * the current query. Fix with AI sets it, since a fix can need one (`RATE` needs `TS`).
+   * Otherwise the command may change only when the instruction names another one.
+   */
+  allowSourceCommandChange?: boolean;
 }
 
 export type GenerateEsqlParams = GenerateEsqlOptions & GenerateEsqlDeps;
 
 /**
- * Whether the instruction asks for a source command (`TS`, `FROM`, PromQL, time series), in
- * which case the current one is not pinned. `FROM` and `TS` count only in capitals.
+ * Whether the instruction names a source command other than the current one, which is then not
+ * pinned. `FROM` and `TS` count only in capitals, so "sort the time series" or "errors from
+ * nginx" keep the command pinned.
  */
-const requestsSourceCommand = (nlQuery: string): boolean =>
-  /\b(?:FROM|TS)\b/.test(nlQuery) || /\b(?:promql|time[ -]?series)\b/i.test(nlQuery);
+const requestsOtherSourceCommand = (nlQuery: string, current: string): boolean => {
+  const named = [
+    ...(/\bFROM\b/.test(nlQuery) ? ['FROM'] : []),
+    ...(/\bTS\b/.test(nlQuery) ? ['TS'] : []),
+    ...(/\bpromql\b/i.test(nlQuery) ? ['PROMQL'] : []),
+  ];
+  return named.some((command) => command !== current);
+};
 
 export const generateEsql = async ({
   nlQuery,
@@ -199,6 +212,7 @@ export const generateEsql = async ({
   sessionId,
   currentQuery,
   sourceResolution = 'llm_picker',
+  allowSourceCommandChange = false,
 }: GenerateEsqlParams): Promise<GenerateEsqlResponse> => {
   const model = modelProvider
     ? await modelProvider.selectModel({ effortLevel: EffortLevels.low })
@@ -301,11 +315,13 @@ export const generateEsql = async ({
       return undefined;
     }
 
-    const { resource } = current;
+    const { resource, sourceCommand } = current;
+    const keepsSourceCommand =
+      sourceCommand &&
+      !allowSourceCommandChange &&
+      !requestsOtherSourceCommand(nlQuery, sourceCommand);
     const sourcePin: SourcePin = {
-      ...(current.sourceCommand && !requestsSourceCommand(nlQuery)
-        ? { sourceCommand: current.sourceCommand }
-        : {}),
+      ...(keepsSourceCommand ? { sourceCommand } : {}),
       // Without routing in the current query, none may be added either.
       projectRouting: current.projectRouting ?? null,
     };
