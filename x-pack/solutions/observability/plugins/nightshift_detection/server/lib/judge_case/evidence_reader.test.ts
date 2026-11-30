@@ -91,7 +91,7 @@ describe('createEvidenceReader', () => {
     expect(reader.stats()).toEqual({ max_queries: 0, started: 0, skipped: 1 });
   });
 
-  it.each([[-1], [1.5], [NaN], [Infinity]])(
+  it.each([[undefined], [-1], [1.5], [NaN], [Infinity]])(
     'falls back to the default for maxQueries %p',
     (maxQueries) => {
       expect(createEvidenceReader({ esClient, maxQueries }).stats().max_queries).toBe(
@@ -115,6 +115,11 @@ describe('createEvidenceReader', () => {
     expect(await reader.read('FROM b')).toBe(aborted);
 
     expect(runEvidenceMock).toHaveBeenCalledTimes(2);
+    expect(runEvidenceMock).toHaveBeenCalledWith({
+      esClient,
+      query: 'FROM a',
+      abortSignal: controller.signal,
+    });
     expect(reader.stats()).toEqual({ max_queries: 1, started: 0, skipped: 0 });
   });
 });

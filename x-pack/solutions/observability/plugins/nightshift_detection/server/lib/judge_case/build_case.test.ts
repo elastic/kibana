@@ -165,7 +165,8 @@ describe('buildCase', () => {
     const reader = fakeReader();
     const earlier = { ...member('own'), evidence_esql: 'FROM own earlier' };
     const sameReading = { ...member('own'), evidence_esql: 'FROM signal' };
-    const closed = event('old', [earlier, sameReading]);
+    const otherSeries = { ...member('other'), evidence_esql: 'FROM signal' };
+    const closed = event('old', [earlier, sameReading, otherSeries]);
 
     const result = await buildCase({
       ...base,
@@ -179,7 +180,7 @@ describe('buildCase', () => {
       ['E1', undefined],
       ['E2', true],
     ]);
-    expect(result.omitted.members).toBe(1);
+    expect(result.omitted.members).toBe(2);
   });
 
   it('join plans a query once across candidates, so a repeat does not take a member slot', async () => {
@@ -314,6 +315,7 @@ describe('buildCase', () => {
       { text: 'one', late: null },
       { text: 'two', late: 'value' },
     ]);
+    expect(evidence[1].result === 'found' && evidence[1].rows_truncated).toBe(false);
   });
 
   it('drops the columns of a member that have no value in the rows it keeps', async () => {
