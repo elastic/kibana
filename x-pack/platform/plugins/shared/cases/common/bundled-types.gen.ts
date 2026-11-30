@@ -1331,7 +1331,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
             'The alert fields that auto-extraction reads for this type. For a built-in type, send only the fields that you turn off, add, or give excluded values. A field name can appear one time in an entry.\n'
           ),
         /**
-      * A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that can backtrack catastrophically, such as `^(a+)+$`, returns a 400 error.
+      * A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that has nested or overlapping repetition, such as `^(a+)+$` or `(a|aa)+`, can return a 400 error. This check is a heuristic. It does not find every expression that can backtrack, and it can reject a safe expression, such as `^\d+(\.\d+)*$`. To keep such an expression, use bounded repetition, for example `^\d+(\.\d{1,9}){0,9}$`.
 
       */
         valuePattern: z
@@ -1340,7 +1340,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
           .max(256)
           .optional()
           .describe(
-            'A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that can backtrack catastrophically, such as `^(a+)+$`, returns a 400 error.\n'
+            'A regular expression. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request with an expression that does not compile returns a 400 error. A request with an expression that has nested or overlapping repetition, such as `^(a+)+$` or `(a|aa)+`, can return a 400 error. This check is a heuristic. It does not find every expression that can backtrack, and it can reject a safe expression, such as `^\\d+(\\.\\d+)*$`. To keep such an expression, use bounded repetition, for example `^\\d+(\\.\\d{1,9}){0,9}$`.\n'
           ),
       })
     )
