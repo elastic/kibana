@@ -69,6 +69,12 @@ describe('createEvidenceLookupEvaluator', () => {
     expect(await score([esqlStep([[0]], tripleQuoteQuery)])).toBe(0);
   });
 
+  it('scores 0 for an ungrouped aggregate whose comment mentions "by"', async () => {
+    const commentQuery = 'FROM logs-* | STATS failures = COUNT(*) /* grouped by user | host */';
+
+    expect(await score([esqlStep([[0]], commentQuery)])).toBe(0);
+  });
+
   it('scores 1 for an ungrouped aggregate that returned a negative number', async () => {
     const offsetQuery = 'FROM logs-* | STATS newest = MAX(age_seconds_from_now)';
 
