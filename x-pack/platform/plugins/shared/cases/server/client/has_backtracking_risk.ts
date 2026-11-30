@@ -13,6 +13,7 @@ interface GroupFrame {
 
 const GROUP_PREFIX = /^\?(?::|=|!|<=|<!|<[^>]+>)/;
 const OPEN_ENDED_BRACES = /^\{\d+,\}/;
+const BOUNDED_BRACES = /^\{\d+,(\d+)\}/;
 
 /**
  * The length of the unbounded quantifier (`*`, `+` or `{n,}`) that starts at the index, or 0.
@@ -28,15 +29,24 @@ const getUnboundedQuantifierLength = (pattern: string, index: number): number =>
   return 0;
 };
 
+/**
+ * The length of a bounded repeat `{n,m}` with an upper limit of 2 or more that starts at the index, or 0.
+ */
+const getBoundedRepeatLength = (pattern: string, index: number): number => {
+  if (pattern[index] !== '{') {
+    return 0;
+  }
+  const match = BOUNDED_BRACES.exec(pattern.slice(index));
+  return match !== null && Number(match[1]) >= 2 ? match[0].length : 0;
+};
+
 const getClassEnd = (pattern: string, start: number): number => {
   let index = start + 1;
   if (pattern[index] === '^') {
     index += 1;
   }
-  // A closing bracket right after the opening one is a member of the class.
-  if (pattern[index] === ']') {
-    index += 1;
-  }
+  // In JavaScript, `[]` is an empty class and `[^]` matches any character. A closing bracket
+  // right after the opening one ends the class.
   while (index < pattern.length && pattern[index] !== ']') {
     index += pattern[index] === '\\' ? 2 : 1;
   }
@@ -51,12 +61,16 @@ const hasOverlappingAlternatives = (alternatives: string[]): boolean =>
   );
 
 /**
- * Detects the two best known shapes of catastrophic backtracking in a regular expression source:
- * a repeated group that has an unbounded quantifier inside, such as `(a+)+`, and a repeated
- * alternation where one alternative starts with another, such as `(a|aa)*`.
+ * Detects the best known shapes of catastrophic backtracking in a regular expression source:
+ * a repeated group that has an unbounded quantifier inside, such as `(a+)+` or `(a+){2,100}`, and
+ * a repeated alternation where one alternative starts with another, such as `(a|aa)*`.
+ * A group repeated with `{n,m}` counts only when m is 2 or more.
+ *
+ * Kibana has a second heuristic in `workflows_extensions` (`detectRedosPatterns`). That plugin does
+ * not export it, and its rules differ, so this check has its own rules.
  *
  * This is a heuristic. It does not run the pattern, and it can miss other shapes, such as
- * repeated classes that overlap or several quantifiers in a row. It can also reject a safe pattern,
+ * a repeated alternation of classes that overlap, such as `(\w|\d)+`, or several quantifiers in a row. It can also reject a safe pattern,
  * such as `\d+(\.\d+)*`. It assumes that the pattern compiles.
  */
 export const hasBacktrackingRisk = (pattern: string): boolean => {
@@ -87,7 +101,8 @@ export const hasBacktrackingRisk = (pattern: string): boolean => {
       index += 1;
     } else if (char === ')' && frames.length > 1) {
       const group = frames.pop() as GroupFrame;
-      const quantifierLength = getUnboundedQuantifierLength(pattern, index + 1);
+      const unboundedLength = getUnboundedQuantifierLength(pattern, index + 1);
+      const quantifierLength = unboundedLength || getBoundedRepeatLength(pattern, index + 1);
       const isRepeated = quantifierLength > 0;
 
       const isRisky =
@@ -97,7 +112,7 @@ export const hasBacktrackingRisk = (pattern: string): boolean => {
         return true;
       }
 
-      if (group.hasUnboundedQuantifier || isRepeated) {
+      if (group.hasUnboundedQuantifier || unboundedLength > 0) {
         current().hasUnboundedQuantifier = true;
       }
       // Keep the source of the group, so that different groups do not look the same.
