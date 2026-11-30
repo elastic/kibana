@@ -78,6 +78,9 @@ export const MAX_ACTIVITY_PAGE_SIZE = 500;
 /** Response of `GET /internal/nightshift/detection/activity`, newest first. */
 export interface ActivityResponse {
   entries: ActivityEntry[];
-  /** Pass back as `search_after` for the next page; absent on the last page. */
+  /**
+   * Pass back as `search_after`, with the same filters, for the next page; absent on the last
+   * page.
+   */
   search_after?: string;
 }

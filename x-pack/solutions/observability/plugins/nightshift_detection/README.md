@@ -75,7 +75,10 @@ generator state are not affected. Tests pass
 
 `GET /internal/nightshift/detection/activity` (`read_nightshift`) reads the current space's entries,
 newest first, filtered by `run_id`, `event_id`, `strategy`, `from` and `to` (epoch milliseconds), up to
-`size` (100 by default, 500 at most) per page; pass the returned `search_after` back for the next page.
+`size` (100 by default, 500 at most) per page; pass the returned `search_after` back, with the same
+filters, for the next page. `from` and `to` filter on when an entry was recorded, but a run's entries
+become searchable only once the run ends and flushes, so a later read can return entries older than
+ones already read: `from` is not a bookmark for polling.
 
 The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
 fields are mapped already.

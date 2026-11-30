@@ -17,7 +17,10 @@ export interface ActivityFilters {
   runId?: string;
   eventId?: string;
   strategy?: string;
-  /** `[from, to)` on `@timestamp`, in epoch milliseconds. */
+  /**
+   * `[from, to)` on `@timestamp`, in epoch milliseconds. The time an entry was recorded, not stored:
+   * a run's entries become searchable only once it ends, so `from` is not a polling bookmark.
+   */
   from?: number;
   to?: number;
   size: number;
