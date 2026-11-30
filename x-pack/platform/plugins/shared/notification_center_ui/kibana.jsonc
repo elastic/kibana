@@ -1,0 +1,14 @@
+{
+  "type": "plugin",
+  "id": "@kbn/notification-center-ui-plugin",
+  "owner": ["@elastic/search-ml-ux"],
+  "description": "Project navigation bell for the Notification Center",
+  "group": "platform",
+  "visibility": "shared",
+  "plugin": {
+    "id": "notificationCenterUi",
+    "browser": true,
+    "server": false,
+    "requiredPlugins": ["share"]
+  }
+}

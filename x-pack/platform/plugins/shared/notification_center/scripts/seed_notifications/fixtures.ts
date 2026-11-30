@@ -31,6 +31,7 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const INFERENCE_ENDPOINTS_CTA: Cta = {
   link: '/app/management/data/inference_endpoints',
   linkText: 'Manage inference endpoints',
+  locator: { id: 'SEARCH_INFERENCE_ENDPOINTS' },
 };
 
 interface StateFixture {

@@ -1,19 +1,21 @@
 # Notification Center plugin
 
-The **Notification Center** is the in-product surface for notifications within search solution,
+The **Notification Center** stores and queries notifications for the search solution,
 such as inference model status updates.
-It is a **presentation + ingestion layer**: consumers evaluate their own state and push notifications
-to the center through submitter helper; this plugin builds the idempotency key, stores and
-queries notifications for users, and renders them.
+It is an **ingestion layer**: consumers evaluate their own state and push notifications
+to the center through the submitter helper; this plugin builds the idempotency key and
+stores and queries notifications for users. The header bell is the
+[`notificationCenterUi`](../notification_center_ui) plugin.
 
 ## Feature flags
 
-The plugin is gated by two [core feature flags](../../../../../src/core/packages/feature-flags/README.mdx),
-both **off by default**:
+The plugin is gated by [core feature flags](../../../../../src/core/packages/feature-flags/README.mdx).
+Boolean flags are **off by default**. `notificationCenter.rolloutSegment` defaults to `search`:
 
 | Key                                              | Purpose                              |
 | ------------------------------------------------ | ------------------------------------ |
 | `notificationCenter.uiEnabled`                   | Kibana UI visibility                 |
+| `notificationCenter.rolloutSegment`              | Solution that may see the bell. v1 default `search` |
 | `notificationCenter.types.inference.modelStatus` | Inference model status notifications |
 
 Individual notification _types_ (model status, etc.) are gated separately and land as
@@ -34,10 +36,16 @@ feature_flags.overrides:
 
 ## Bell
 
-When `notificationCenter.uiEnabled` is on and the space grants the `show` privilege,
-the plugin mounts a bell in the global header, to the left of the AI Agent button. A dot means
-`_unread_status` reported something unread. Opening the bell shows a popover of
+The bell is mounted by `notificationCenterUi`, not this plugin. It registers
+`chrome.controls.notifications` (the project header slot to the left of the AI actions)
+only when `notificationCenter.uiEnabled` is on, chrome style is `project`, the active
+solution matches `notificationCenter.rolloutSegment`, and the space grants `show`.
+`search` matches the Search navigation id `es`. Classic navigation never shows the bell.
+
+An unread badge means `_unread_status` reported something unread. Opening the bell shows a popover of
 every notification for the current user and space. Read rows stay in the list.
+Mark as read and clear all write `core.userStorage` (`notificationCenter:readAllBefore` and
+`notificationCenter:overrides`). The mark routes remain for API clients.
 
 Choosing a notification follows its call-to-action link, when it has one, and marks
 that notification read. **Clear all** advances the user's catch-up marker.
@@ -164,9 +172,12 @@ match them; those documents remain until the data stream's 180-day retention rem
 
 ### Call-to-action (CTA)
 
-`cta` is optional: `{ link, linkText }`. `link` must be an **internal** root-relative path
+`cta` is optional: `{ linkText, link?, locator? }`. At least one of `link` or `locator` is required.
+`link` must be an **internal** root-relative path
 (starts with `/`), validated with `isInternalURL` from `@kbn/std` — external,
 protocol-relative (`//host`), and backslash (`/\host`) URLs are rejected.
+`locator` is `{ id, params? }`. The UI follows a registered locator id, such as
+`SEARCH_INFERENCE_ENDPOINTS`, and uses `link` when that locator is not registered.
 
 ## Notification kind and id
 

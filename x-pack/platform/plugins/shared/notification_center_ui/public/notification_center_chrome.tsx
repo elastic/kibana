@@ -1,0 +1,235 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ApplicationStart, CoreStart, HttpStart, ToastsStart } from '@kbn/core/public';
+import { i18n } from '@kbn/i18n';
+import type { NotificationViewItem } from '@kbn/notification-center-components';
+import { NotificationCenter } from '@kbn/notification-center-components';
+import type { NotificationListItem } from '@kbn/notification-center-plugin/common';
+import type { SharePluginStart } from '@kbn/share-plugin/public';
+import React, { useCallback, useEffect, useState } from 'react';
+import { fetchNotifications, fetchUnreadStatus } from './api';
+import { getNamespacePresentation } from './namespace_presentation';
+import { getCtaHref, navigateToCta } from './open_cta';
+import { markAllNotificationsRead, markNotificationRead } from './read_state_client';
+
+const UNREAD_POLL_INTERVAL_MS = 30_000;
+
+type Locators = SharePluginStart['url']['locators'];
+
+export interface NotificationCenterChromeProps {
+  http: HttpStart;
+  application: ApplicationStart;
+  toasts: ToastsStart;
+  userStorage: CoreStart['userStorage'];
+  locators: Locators;
+}
+
+const toError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error('Notification request failed');
+
+const toViewItem = (
+  notification: NotificationListItem,
+  href: string | undefined
+): NotificationViewItem => {
+  const { prettyName, icon } = getNamespacePresentation(notification.namespace);
+  return {
+    id: notification.notification_id,
+    title: notification.title,
+    timestamp: notification['@timestamp'],
+    severity: notification.severity,
+    isRead: notification.isRead !== false,
+    namespaceLabel: prettyName,
+    namespaceIcon: icon,
+    senderLabel: notification.sender?.name ?? notification.sender?.id,
+    ctaLabel: notification.cta?.linkText,
+    href,
+  };
+};
+
+/** Header bell. Mark-as-read writes `core.userStorage`. A call-to-action resolves through its locator. */
+export const NotificationCenterChrome = ({
+  http,
+  application,
+  toasts,
+  userStorage,
+  locators,
+}: NotificationCenterChromeProps) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [hasUnread, setHasUnread] = useState(false);
+  const [items, setItems] = useState<NotificationListItem[]>([]);
+  const [hrefs, setHrefs] = useState<Record<string, string | undefined>>({});
+  const [listLoaded, setListLoaded] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const [isMarkingAll, setIsMarkingAll] = useState(false);
+
+  const refreshUnread = useCallback(async () => {
+    try {
+      const status = await fetchUnreadStatus(http);
+      setHasUnread(status.hasUnread);
+    } catch {
+      // Keep the last badge. The next poll retries.
+    }
+  }, [http]);
+
+  useEffect(() => {
+    void refreshUnread();
+    const timer = window.setInterval(() => {
+      void refreshUnread();
+    }, UNREAD_POLL_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshUnread();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshUnread]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    let cancelled = false;
+    setIsLoading(true);
+    setHasError(false);
+    fetchNotifications(http)
+      .then(async (result) => {
+        const nextHrefs: Record<string, string | undefined> = {};
+        await Promise.all(
+          result.items.map(async (notification) => {
+            nextHrefs[notification.notification_id] = await getCtaHref(
+              notification.cta,
+              locators,
+              (path) => http.basePath.prepend(path)
+            );
+          })
+        );
+        if (!cancelled) {
+          setItems(result.items);
+          setHrefs(nextHrefs);
+          setListLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHasError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [http, isOpen, locators]);
+
+  const feature = application.capabilities.notificationCenter;
+  const canUpdate =
+    typeof feature === 'object' &&
+    feature !== null &&
+    feature.update === true &&
+    userStorage.isAvailable();
+
+  const markRead = useCallback(
+    async (id: string) => {
+      if (!canUpdate) {
+        return;
+      }
+      try {
+        await markNotificationRead(userStorage, id);
+        setItems((current) =>
+          current.map((item) => (item.notification_id === id ? { ...item, isRead: true } : item))
+        );
+      } catch (error) {
+        toasts.addError(toError(error), {
+          title: i18n.translate('xpack.notificationCenterUi.chrome.markReadErrorMessage', {
+            defaultMessage: 'Notification could not be marked as read.',
+          }),
+        });
+      }
+      void refreshUnread();
+    },
+    [canUpdate, refreshUnread, toasts, userStorage]
+  );
+
+  const onOpen = useCallback(
+    async (id: string) => {
+      const notification = items.find((item) => item.notification_id === id);
+      if (canUpdate && notification?.isRead === false) {
+        await markRead(id);
+      }
+      setIsOpen(false);
+      const followed = await navigateToCta(notification?.cta, locators, application, (path) =>
+        http.basePath.prepend(path)
+      );
+      if (notification?.cta && !followed) {
+        toasts.addError(new Error(notification.cta.locator?.id ?? notification.cta.linkText), {
+          title: i18n.translate('xpack.notificationCenterUi.chrome.locatorErrorMessage', {
+            defaultMessage: 'Notification link could not be opened.',
+          }),
+        });
+      }
+    },
+    [application, canUpdate, http.basePath, items, locators, markRead, toasts]
+  );
+
+  const onMarkAllRead = useCallback(async () => {
+    if (!canUpdate) {
+      return;
+    }
+    setIsMarkingAll(true);
+    try {
+      await markAllNotificationsRead(userStorage);
+      setItems((current) => current.map((item) => ({ ...item, isRead: true })));
+      setHasUnread(false);
+    } catch (error) {
+      toasts.addError(toError(error), {
+        title: i18n.translate('xpack.notificationCenterUi.chrome.markAllReadErrorMessage', {
+          defaultMessage: 'Notifications could not be marked as read.',
+        }),
+      });
+    } finally {
+      setIsMarkingAll(false);
+      void refreshUnread();
+    }
+  }, [canUpdate, refreshUnread, toasts, userStorage]);
+
+  const viewItems = items.map((notification) =>
+    toViewItem(notification, hrefs[notification.notification_id])
+  );
+  const unreadCount = listLoaded ? viewItems.filter((item) => !item.isRead).length : undefined;
+
+  return (
+    <NotificationCenter
+      items={viewItems}
+      isOpen={isOpen}
+      isLoading={isLoading}
+      hasError={hasError}
+      isMarkingAll={isMarkingAll}
+      canUpdate={canUpdate}
+      hasUnread={hasUnread}
+      unreadCount={unreadCount}
+      onOpenChange={setIsOpen}
+      onMarkRead={(id) => {
+        void markRead(id);
+      }}
+      onMarkAllRead={() => {
+        void onMarkAllRead();
+      }}
+      onOpen={(id) => {
+        void onOpen(id);
+      }}
+    />
+  );
+};

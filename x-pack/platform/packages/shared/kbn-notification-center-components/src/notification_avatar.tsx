@@ -10,18 +10,18 @@ import type { IconType } from '@elastic/eui';
 import { EuiAvatar, EuiIcon, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
-import type { NotificationListItem } from '../../common';
-import { getNamespacePresentation } from '../namespace_presentation';
 
 const ML_ICON = 'machineLearningApp';
 const ELASTIC_LOGO = 'logoElastic';
 
-const elasticName = i18n.translate('xpack.notificationCenter.avatar.elasticName', {
+const elasticName = i18n.translate('xpack.notificationCenterComponents.avatar.elasticNameLabel', {
   defaultMessage: 'Elastic',
 });
 
 export interface NotificationAvatarProps {
-  notification: NotificationListItem;
+  namespaceLabel: string;
+  namespaceIcon: IconType;
+  senderLabel?: string;
 }
 
 const useStyles = () => {
@@ -36,7 +36,7 @@ const useStyles = () => {
       `,
       namespaceIcon: css`
         position: absolute;
-        right: -${euiTheme.size.xs};
+        inset-inline-end: -${euiTheme.size.xs};
         bottom: -${euiTheme.size.xxs};
         display: inline-flex;
         padding: 1px;
@@ -63,13 +63,15 @@ const NamespaceBadge = ({ prettyName, icon }: { prettyName: string; icon: IconTy
   );
 };
 
-/** Sender initials with the namespace icon, or the namespace icon alone. ML uses the Elastic logo with the ML icon overlapping. */
-export const NotificationAvatar = ({ notification }: NotificationAvatarProps) => {
+/** Sender initials with the namespace icon, or the namespace icon alone. Machine Learning uses the Elastic logo. */
+export const NotificationAvatar = ({
+  namespaceLabel,
+  namespaceIcon,
+  senderLabel,
+}: NotificationAvatarProps) => {
   const styles = useStyles();
-  const { prettyName, icon } = getNamespacePresentation(notification.namespace);
-  const senderLabel = notification.sender?.name ?? notification.sender?.id;
 
-  if (icon === ML_ICON) {
+  if (namespaceIcon === ML_ICON) {
     return (
       <span css={styles.wrap} data-test-subj="notificationCenterAvatar">
         <EuiAvatar
@@ -80,7 +82,7 @@ export const NotificationAvatar = ({ notification }: NotificationAvatarProps) =>
           color="plain"
           data-test-subj="notificationCenterElasticAvatar"
         />
-        <NamespaceBadge prettyName={prettyName} icon={icon} />
+        <NamespaceBadge prettyName={namespaceLabel} icon={namespaceIcon} />
       </span>
     );
   }
@@ -89,8 +91,8 @@ export const NotificationAvatar = ({ notification }: NotificationAvatarProps) =>
     return (
       <span css={styles.wrap} data-test-subj="notificationCenterAvatar">
         <EuiAvatar
-          name={prettyName}
-          iconType={icon}
+          name={namespaceLabel}
+          iconType={namespaceIcon}
           size="m"
           color="subdued"
           data-test-subj="notificationCenterNamespaceAvatar"
@@ -102,7 +104,7 @@ export const NotificationAvatar = ({ notification }: NotificationAvatarProps) =>
   return (
     <span css={styles.wrap} data-test-subj="notificationCenterAvatar">
       <EuiAvatar name={senderLabel} size="m" data-test-subj="notificationCenterSenderAvatar" />
-      <NamespaceBadge prettyName={prettyName} icon={icon} />
+      <NamespaceBadge prettyName={namespaceLabel} icon={namespaceIcon} />
     </span>
   );
 };

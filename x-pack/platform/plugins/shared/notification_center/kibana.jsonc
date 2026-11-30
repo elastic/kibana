@@ -2,13 +2,13 @@
   "type": "plugin",
   "id": "@kbn/notification-center-plugin",
   "owner": ["@elastic/search-ml-ux"],
-  "description": "Presentation and ingestion layer for search solution notifications",
+  "description": "Ingestion, storage, and query API for search solution notifications",
   "group": "platform",
   "visibility": "shared",
   "plugin": {
     "id": "notificationCenter",
     "server": true,
-    "browser": true,
+    "browser": false,
     "configPath": ["xpack", "notificationCenter"],
     "requiredPlugins": ["features", "taskManager"],
     "optionalPlugins": ["spaces"]

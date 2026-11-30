@@ -11,9 +11,21 @@ export const PLUGIN_NAME = 'Notification Center' as const;
 export {
   NOTIFICATION_CENTER_UI_ENABLED_FLAG,
   NOTIFICATION_CENTER_UI_ENABLED_DEFAULT,
+  NOTIFICATION_CENTER_ROLLOUT_SEGMENT_FLAG,
+  NOTIFICATION_CENTER_ROLLOUT_SEGMENT_DEFAULT,
   NOTIFICATION_TYPE_FLAGS,
   NOTIFICATION_TYPE_ENABLED_DEFAULT,
 } from './feature_flags';
+
+export {
+  READ_ALL_BEFORE_KEY,
+  READ_ALL_BEFORE_DEFAULT,
+  OVERRIDES_KEY,
+  MAX_OVERRIDES,
+  overridesSchema,
+  withMarkedRead,
+} from './read_state_storage';
+export type { ReadOverride, ReadOverrides } from './read_state_storage';
 
 export {
   notificationIdSchema,

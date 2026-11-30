@@ -144,6 +144,32 @@ describe('notificationWriteSchema', () => {
       expect(notificationWriteSchema.parse({ ...validInput, cta }).cta).toEqual(cta);
     });
 
+    it('accepts a locator without an internal path', () => {
+      const cta = { linkText: 'View', locator: { id: 'SEARCH_INFERENCE_ENDPOINTS' } };
+      expect(notificationWriteSchema.parse({ ...validInput, cta }).cta).toEqual(cta);
+    });
+
+    it('rejects a locator id that is empty', () => {
+      expect(() =>
+        notificationWriteSchema.parse({
+          ...validInput,
+          cta: { linkText: 'View', locator: { id: '' } },
+        })
+      ).toThrow();
+    });
+
+    it('rejects a locator with more than 20 params', () => {
+      const params = Object.fromEntries(
+        Array.from({ length: 21 }, (_value, index) => [`key${index}`, 'value'])
+      );
+      expect(() =>
+        notificationWriteSchema.parse({
+          ...validInput,
+          cta: { linkText: 'View', locator: { id: 'SEARCH_INFERENCE_ENDPOINTS', params } },
+        })
+      ).toThrow();
+    });
+
     it.each([
       'http://evil.com',
       'https://evil.com',

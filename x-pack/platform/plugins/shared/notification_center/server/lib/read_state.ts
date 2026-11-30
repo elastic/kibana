@@ -8,10 +8,10 @@
 import type { Logger } from '@kbn/core/server';
 import type { IUserStorageClient } from '@kbn/core-user-storage-common';
 import {
-  MAX_OVERRIDES,
   OVERRIDES_KEY,
   READ_ALL_BEFORE_DEFAULT,
   READ_ALL_BEFORE_KEY,
+  withMarkedRead,
   type ReadOverrides,
 } from '../storage/user_storage';
 
@@ -81,32 +81,16 @@ export const isReadAt = (
   return copyMs <= Date.parse(readAllBefore);
 };
 
-/** Keep the newest MAX_OVERRIDES entries, dropping the oldest by `markedAt`
- * Ensures the overrides object size stays within limits.
- */
-const boundOverrides = (overrides: ReadOverrides): ReadOverrides => {
-  const entries = Object.entries(overrides);
-  if (entries.length <= MAX_OVERRIDES) {
-    return overrides;
-  }
-  return Object.fromEntries(
-    entries
-      .sort(([, a], [, b]) => Date.parse(a.markedAt) - Date.parse(b.markedAt))
-      .slice(-MAX_OVERRIDES)
-  );
-};
-
 /**
  * Mark an individual notification as read, adding it to the overrides for a user.
  * Update `markedAt` if that notification ID was already marked as read.
  */
 export const markRead = async (client: IUserStorageClient, id: string): Promise<void> => {
   const overrides = await client.get<ReadOverrides>(OVERRIDES_KEY);
-  // userStorage doesn't have consistency guarantee, so two concurrent marks from separate tabs
+  // userStorage doesn't have a consistency guarantee, so two concurrent marks from separate tabs
   // can lose one of the ids. This is a risk only for a single id, and will resolve itself
   // by the next mark-all-read or retry by the client.
-  const next = { ...overrides, [id]: { read: true, markedAt: new Date().toISOString() } };
-  await client.set(OVERRIDES_KEY, boundOverrides(next));
+  await client.set(OVERRIDES_KEY, withMarkedRead(overrides, id));
 };
 
 /**

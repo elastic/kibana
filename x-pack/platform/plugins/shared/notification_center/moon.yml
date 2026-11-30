@@ -18,6 +18,10 @@ project:
   sourceRoot: x-pack/platform/plugins/shared/notification_center
 dependsOn:
   - '@kbn/core'
+  - '@kbn/core-security-server'
+  - '@kbn/features-plugin'
+  - '@kbn/spaces-plugin'
+  - '@kbn/i18n'
   - '@kbn/core-elasticsearch-server-mocks'
   - '@kbn/dev-cli-errors'
   - '@kbn/dev-cli-runner'
@@ -42,7 +46,6 @@ tags:
 fileGroups:
   src:
     - common/**/*
-    - public/**/*
     - scripts/**/*
     - server/**/*
     - '!target/**/*'

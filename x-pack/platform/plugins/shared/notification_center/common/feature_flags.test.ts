@@ -6,7 +6,11 @@
  */
 
 import { NOTIFICATION_REGISTRY } from './notification_registry';
-import { NOTIFICATION_TYPE_ENABLED_DEFAULT, NOTIFICATION_TYPE_FLAGS } from './feature_flags';
+import {
+  NOTIFICATION_CENTER_ROLLOUT_SEGMENT_DEFAULT,
+  NOTIFICATION_TYPE_ENABLED_DEFAULT,
+  NOTIFICATION_TYPE_FLAGS,
+} from './feature_flags';
 
 describe('notification type flags', () => {
   it('derives one entry per flagged type, keyed by <namespace>.<typeId>', () => {
@@ -23,5 +27,9 @@ describe('notification type flags', () => {
 
   it('keeps notification types off by default', () => {
     expect(NOTIFICATION_TYPE_ENABLED_DEFAULT).toBe(false);
+  });
+
+  it('defaults the rollout segment to search', () => {
+    expect(NOTIFICATION_CENTER_ROLLOUT_SEGMENT_DEFAULT).toBe('search');
   });
 });

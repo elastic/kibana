@@ -69,20 +69,61 @@ export const notificationSenderSchema = lazySchema(() =>
     .strict()
 );
 
-/** Call-to-action: an internal link and its display text. */
-export const ctaSchema = z
-  .object({
-    /** Internal Kibana path; off-origin URLs are rejected (open-redirect guard). */
-    link: z
-      .string()
-      .min(1)
-      .max(200)
-      .refine((value) => value.startsWith('/') && isInternalURL(value), {
-        message: 'link must be an internal path starting with a single "/"',
-      }),
-    linkText: z.string().min(1).max(200),
-  })
-  .strict();
+const internalLinkSchema = lazySchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(200)
+    .refine((value) => value.startsWith('/') && isInternalURL(value), {
+      message: 'link must be an internal path starting with a single "/"',
+    })
+);
+
+const locatorParamValueSchema = lazySchema(() =>
+  z.union([z.string().max(500), z.number(), z.boolean()])
+);
+
+/** Locator the UI navigates through. `id` is a registered share locator, such as `SEARCH_INFERENCE_ENDPOINTS`. */
+export const ctaLocatorSchema = lazySchema(() =>
+  z
+    .object({
+      id: z.string().min(1).max(200),
+      params: z.record(z.string().min(1).max(64), locatorParamValueSchema).optional(),
+    })
+    .strict()
+    .superRefine((locator, ctx) => {
+      const count = locator.params ? Object.keys(locator.params).length : 0;
+      if (count > 20) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['params'],
+          message: 'locator params cannot exceed 20 entries',
+        });
+      }
+    })
+);
+
+/**
+ * Call-to-action. `link` is an internal path (open-redirect guard). `locator` is
+ * preferred by the UI when both are set. At least one of them is required.
+ */
+export const ctaSchema = lazySchema(() =>
+  z
+    .object({
+      link: internalLinkSchema.optional(),
+      linkText: z.string().min(1).max(200),
+      locator: ctaLocatorSchema.optional(),
+    })
+    .strict()
+    .superRefine((cta, ctx) => {
+      if (!cta.link && !cta.locator) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'cta requires an internal link or a locator',
+        });
+      }
+    })
+);
 
 /** Idempotency key; see notification_id.ts for the ID conventions. */
 export const notificationIdSchema = z.string().min(1).max(512);

@@ -6,8 +6,11 @@
  */
 
 import type { IconType } from '@elastic/eui';
-import { NOTIFICATION_REGISTRY } from '../common';
-import type { NotificationNamespace, NotificationNamespaceIcon } from '../common';
+import { NOTIFICATION_REGISTRY } from '@kbn/notification-center-plugin/common';
+import type {
+  NotificationNamespace,
+  NotificationNamespaceIcon,
+} from '@kbn/notification-center-plugin/common';
 
 const FALLBACK_NAMESPACE_ICON: NotificationNamespaceIcon = 'bell';
 
