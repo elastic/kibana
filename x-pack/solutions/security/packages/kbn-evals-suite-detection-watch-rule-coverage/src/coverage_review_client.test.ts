@@ -72,10 +72,19 @@ describe('extractCoverageCheck', () => {
     });
   });
 
-  it('distinguishes a workflow step failure from a missing verdict in an output', () => {
-    expect(
-      extractCoverageCheck([step({ error: { type: 'Error', message: 'inference timed out' } })])
-    ).toMatchObject({ checkFailed: true, runError: 'inference timed out' });
+  it('distinguishes a review without an executed check from a check without a verdict', () => {
+    expect(extractCoverageCheck([step()])).toMatchObject({
+      checkFailed: true,
+      runError: 'step coverage_check did not return an execution result',
+    });
+    const malformed = extractCoverageCheck([
+      step({ error: { type: 'Error', message: 'agent returned an empty structured response' } }),
+    ]);
+    expect(malformed).toMatchObject({
+      checkFailed: true,
+      checkError: 'agent returned an empty structured response',
+    });
+    expect(malformed.runError).toBeUndefined();
     expect(extractCoverageCheck([step({ output: {} })])).toMatchObject({
       checkFailed: true,
       checkError: 'step coverage_check returned no verdict',

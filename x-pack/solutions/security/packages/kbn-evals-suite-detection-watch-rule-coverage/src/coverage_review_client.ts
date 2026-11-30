@@ -80,15 +80,18 @@ export const extractCoverageCheck = (
 
   const verdict = asString(structured?.verdict);
   if (!structured || !verdict) {
-    if (failedRecord?.error || !output) {
-      const runError = failedRecord?.error
-        ? String(failedRecord.error.message ?? failedRecord.error.type ?? 'unknown error')
-        : `step ${COVERAGE_CHECK_STEP_ID} produced no output`;
-      return { checkFailed: true, runError, connectorId, usage };
+    if (!output && !failedRecord) {
+      return {
+        checkFailed: true,
+        runError: `step ${COVERAGE_CHECK_STEP_ID} did not return an execution result`,
+        connectorId,
+        usage,
+      };
     }
     return {
       checkFailed: true,
-      checkError: `step ${COVERAGE_CHECK_STEP_ID} returned no verdict`,
+      checkError:
+        failedRecord?.error?.message ?? `step ${COVERAGE_CHECK_STEP_ID} returned no verdict`,
       connectorId,
       usage,
     };

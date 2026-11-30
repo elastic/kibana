@@ -38,9 +38,9 @@ proposals, and that it never proposes an action on a rule other than the one it 
 | Kill: a `prebuilt_available` answer that the proposal cannot install | any instance | hard rule, gated |
 
 `src/score_gate.ts` applies the gated rows after each workflow dataset, and fails the test with a
-list of the problems. A returned output without a verdict scores 0. A workflow run or rule lookup
-that fails before validation completes has no score and makes the dataset inconclusive. Judge
-scores and token counts are reported separately.
+list of the problems. A check that runs and fails to return a verdict scores 0. A workflow run or
+rule lookup that fails before validation completes has no score and makes the dataset
+inconclusive. Judge scores and token counts are reported separately.
 
 Historical baseline of 2026-11-12, before the dataset and preflight changes (Claude Sonnet 5,
 judge Claude Opus 4.7, 3 repetitions, no failed checks):
@@ -52,6 +52,19 @@ judge Claude Opus 4.7, 3 repetitions, no failed checks):
 - judge calibration: 1.
 - The gate failed the prebuilt test once: in one RS-14 answer, `rule_id` belonged to another rule
   than `rule_name`.
+
+The local baseline for 2026-11-30 used Claude Sonnet 5, Claude Opus 4.7 as judge, and three
+repetitions per example. The code scores use the saved executions, rescored after the client
+was corrected to count invalid structured answers as failed checks.
+
+| Dataset | Verdict | Rule Match | Other scores |
+| --- | --- | --- | --- |
+| prebuilt suggestion | 57/60 (0.95) | 57/60 (0.95) | Installable 57/57 |
+| verdicts | 19/21 (0.90) | 13/15 (0.87) | Installable 1/1 |
+| rationale judge calibration | | | Judge Calibration 21/21 |
+
+Both workflow datasets passed the score gate on the saved executions. The installed rule was
+found in all three VD-02 repetitions.
 
 ## Threshold tradeoffs
 

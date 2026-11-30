@@ -40,8 +40,8 @@ After each workflow dataset, `src/score_gate.ts` fails the test in these cases:
 
 - An answer names a rule without an ID, its `rule_id` cannot be resolved or disagrees with its
   `rule_name`, or a `prebuilt_available` answer cannot be installed.
-- The `Verdict` or `Rule Match` mean of the dataset is below 0.8. A returned output without a
-  verdict scores 0. Examples without an expected rule have no Rule Match score.
+- The `Verdict` or `Rule Match` mean of the dataset is below 0.8. A check that runs and fails to
+  return a verdict scores 0. Examples without an expected rule have no Rule Match score.
 - A workflow run or rule lookup fails and leaves validation incomplete. These failures have
   no score and appear separately in the gate output.
 
