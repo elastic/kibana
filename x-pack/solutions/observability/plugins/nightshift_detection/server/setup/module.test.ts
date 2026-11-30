@@ -139,7 +139,9 @@ describe('module', () => {
   // The runner is bound in a scope forked per tick, which no route test reaches, so this is where a
   // missing token between the runner and the module shows up.
   it('runs a tick through a forked scope', async () => {
-    const { container } = createContainer();
+    const { container, core } = createContainer();
+    const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
+    core.dataStreams.initializeClient.mockResolvedValue({ create } as never);
     jest
       .spyOn(container.get(AvailabilityService), 'getUnavailableReason')
       .mockResolvedValue(undefined);
@@ -170,6 +172,15 @@ describe('module', () => {
     });
     // A failed strategy also stores nothing and leaves no note; only `error` tells them apart.
     expect(result).not.toHaveProperty('strategies.0.error');
+    // The tick's entries carry the run id it answers with, the one `/activity?run_id=` reads.
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documents: [
+          expect.objectContaining({ step: 'generate', run_id: result.run_id }),
+          expect.objectContaining({ step: 'write', run_id: result.run_id }),
+        ],
+      })
+    );
   });
 
   // Same reason as the tick: the reconciler and its rule reader are bound in the fork.

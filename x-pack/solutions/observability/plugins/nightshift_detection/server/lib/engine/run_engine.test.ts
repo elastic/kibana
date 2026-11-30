@@ -160,6 +160,52 @@ describe('EngineRunner', () => {
     ).toEqual(new Map());
   });
 
+  it('records the minutes a skipped backlog jumps over and the readings that do not fit a signal', async () => {
+    const state = createStateClient();
+    await state.advanceGeneratorState({
+      spaceId: SPACE_ID,
+      strategyId: TEST_STRATEGY_ID,
+      processedUntil: NOW - 30 * MINUTE_MS,
+    });
+    const { descriptor, generator } = createTestStrategy();
+    const withMalformedReading: DetectionStrategy = {
+      descriptor,
+      generator: {
+        generate: async (context) => {
+          const { readings, ...rest } = await generator.generate(context);
+          return {
+            ...rest,
+            readings: [readings[0], { ...readings[1], status: 'unknown' } as never],
+          };
+        },
+      },
+    };
+    const { runner, activity } = createRunner({ strategies: [withMalformedReading], state });
+
+    await runner.run({ now: NOW, skipBacklog: true });
+
+    expect(activity.flushed).toEqual([
+      expect.objectContaining({ step: 'generate', action: 'backlog_skipped', count: 29 }),
+      expect.objectContaining({ step: 'generate', action: 'covered', count: 2 }),
+      expect.objectContaining({ step: 'write', action: 'dropped', count: 1 }),
+      expect.objectContaining({ step: 'write', action: 'stored', count: 1 }),
+    ]);
+  });
+
+  it('records a failure after the window was covered as a failed write', async () => {
+    const state = createStateClient();
+    jest.spyOn(state, 'advanceGeneratorState').mockRejectedValue(new Error('version conflict'));
+    const { runner, activity } = createRunner({ state });
+
+    await runner.run({ now: NOW });
+
+    expect(activity.flushed.at(-1)).toMatchObject({
+      step: 'write',
+      action: 'failed',
+      message: expect.stringContaining('version conflict'),
+    });
+  });
+
   it('keeps the generator state when the run ends while its signals are being stored', async () => {
     const signals = new InMemorySignalStore();
     const write = signals.write.bind(signals);

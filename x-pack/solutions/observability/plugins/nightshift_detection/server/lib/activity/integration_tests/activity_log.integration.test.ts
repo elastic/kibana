@@ -25,6 +25,7 @@ import { DataStreamActivityLog } from '../activity_log';
 import { searchActivity } from '../search_activity';
 
 const SPACE_ID = 'default';
+const OTHER_SPACE_ID = 'other';
 const NOW = Date.UTC(2026, 10, 26, 12, 0);
 
 // Runs a tick against Core's real data stream, so it proves the strict mapping takes every entry
@@ -36,6 +37,7 @@ describe('Activity log of a tick', () => {
   let root: ReturnType<typeof createRootWithCorePlugins>;
   let dataStreams: DataStreamsStart;
   let esClient: ElasticsearchClient;
+  let firstRunLogger: ReturnType<typeof loggingSystemMock.createLogger>;
 
   beforeAll(async () => {
     const { startES } = createTestServers({
@@ -49,6 +51,11 @@ describe('Activity log of a tick', () => {
     const start = await root.start();
     dataStreams = start.dataStreams;
     esClient = start.elasticsearch.client.asInternalUser;
+
+    firstRunLogger = await runTick({ runId: 'run-1' });
+    await runTick({ runId: 'run-2' });
+    await runTick({ runId: 'other-run', spaceId: OTHER_SPACE_ID });
+    await esClient.indices.refresh({ index: activityDataStream.name });
   });
 
   afterAll(async () => {
@@ -56,10 +63,10 @@ describe('Activity log of a tick', () => {
     await esServer?.stop();
   });
 
-  const runTick = async (runId: string) => {
+  async function runTick({ runId, spaceId = SPACE_ID }: { runId: string; spaceId?: string }) {
     const logger = loggingSystemMock.createLogger();
     const runner = new EngineRunner(
-      { spaceId: SPACE_ID, runId, scheduledMinute: NOW },
+      { spaceId, runId, scheduledMinute: NOW },
       { getUnavailableReason: async () => undefined },
       new StrategyCatalog([createTestStrategy()]),
       new DetectionStateClient(new InMemorySavedObjectsRepository().asRepository()),
@@ -69,26 +76,22 @@ describe('Activity log of a tick', () => {
       esClient,
       { listQueries: async () => [], listFeatures: async () => [] },
       { listManaged: async () => [], readRows: async () => [] } as unknown as ManagedRuleReader,
-      new DataStreamActivityLog({ spaceId: SPACE_ID, runId, dataStreams, logger }),
+      new DataStreamActivityLog({ spaceId, runId, dataStreams, logger }),
       logger,
       undefined
     );
     await runner.run({ now: NOW });
 
     return logger;
-  };
+  }
 
   it('stores every entry of a tick and reads the run back in order', async () => {
-    const logger = await runTick('run-1');
-    await runTick('run-2');
-    await esClient.indices.refresh({ index: activityDataStream.name });
-
     const { entries } = await searchActivity({
       esClient,
       filters: { spaceId: SPACE_ID, runId: 'run-1', size: 100 },
     });
 
-    expect(logger.warn).not.toHaveBeenCalled();
+    expect(firstRunLogger.warn).not.toHaveBeenCalled();
     // Newest first.
     expect(entries.map(({ step, action, sequence }) => [step, action, sequence])).toEqual([
       ['write', 'stored', 1],
@@ -121,5 +124,15 @@ describe('Activity log of a tick', () => {
       1, 0,
     ]);
     expect(lastPage).toEqual({ entries: [] });
+  });
+
+  // The read runs as kibana_system, so the space filter is all that keeps spaces apart.
+  it("reads only the current space's entries", async () => {
+    const { entries } = await searchActivity({
+      esClient,
+      filters: { spaceId: SPACE_ID, size: 100 },
+    });
+
+    expect(new Set(entries.map(({ run_id: runId }) => runId))).toEqual(new Set(['run-1', 'run-2']));
   });
 });
