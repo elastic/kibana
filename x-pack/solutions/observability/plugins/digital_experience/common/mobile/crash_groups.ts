@@ -17,7 +17,7 @@ import {
   reportOsVersion,
   reportRelease,
 } from './crash_fingerprint';
-import { CRASH_TIME, SENT_LATE, inDiscoverRange } from './crash_time';
+import { CRASH_TIME, CRASH_TIME_WITH_SENT_LATE, SENT_LATE, inDiscoverRange } from './crash_time';
 import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
 import { inValues, mobileColumn, resultColumn } from './fields';
@@ -48,8 +48,8 @@ const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
 
 export interface CrashEventsOptions {
   /**
-   * Keeps the crashes sent late, which no count has: still a sighting of their group on their
-   * release, for whether a group is new.
+   * Keeps the crashes sent late, which no count has, by when they happened: still a sighting of
+   * their group on their release, for whether a group is new and when it first crashed.
    */
   includeSentLate?: boolean;
 }
@@ -68,10 +68,11 @@ const crashesInRange = (
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
   const isCrash = inValues('eventName', CRASH_EVENTS);
-  const crashes = mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }))
-    .pipe`WHERE ${
-    includeSentLate ? isCrash : esql.exp`${isCrash} AND NOT COALESCE(${esql.exp(SENT_LATE)}, false)`
-  }`.pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
+  const logs = mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }));
+  const crashes = includeSentLate
+    ? logs.pipe`WHERE ${isCrash}`.pipe`EVAL ${crashTime} = ${esql.exp(CRASH_TIME_WITH_SENT_LATE)}`
+    : logs.pipe`WHERE ${isCrash} AND NOT COALESCE(${esql.exp(SENT_LATE)}, false)`
+        .pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
   const crashOsVersion = resultColumn('crashOsVersion');
   const query = inRange(crashes, crashTime).pipe`EVAL ${crashRelease} = ${reportRelease()},
       ${crashOsVersion} = ${reportOsVersion()}`.pipe`EVAL

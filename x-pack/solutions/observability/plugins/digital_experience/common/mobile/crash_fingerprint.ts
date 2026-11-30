@@ -29,11 +29,12 @@ export const CRASH_FRAME_RULES = {
     { pattern: '\\n.*', replacement: '', dotAll: true },
     { pattern: '0x[0-9a-fA-F]+|\\d+', replacement: '#' },
   ],
-  // EDOT React Native's own crash record has the JavaScript stack. Hermes starts it with the
-  // message, which one bug can vary, JavaScriptCore with the first frame, which ends in its line
-  // and column; a rebuild moves every frame's line and column
+  // EDOT React Native's own crash record has the JavaScript stack. Hermes starts it with
+  // `Name: message`, which one bug can vary, even where it ends in digits like a frame does;
+  // JavaScriptCore with the first frame, which has no `: ` and ends in its line and column. A
+  // rebuild moves every frame's line and column
   javascriptStack: [
-    { pattern: '^(?![^\\n]*:\\d+:\\d+\\)?(?:\\n|$))[^\\n]*\\n?', replacement: '' },
+    { pattern: '^(?!(?:[^:\\n]|:(?! ))*:\\d+:\\d+\\)?(?:\\n|$))[^\\n]*\\n?', replacement: '' },
     { pattern: '(?::\\d+)+(\\)?)$', replacement: '$1', multiline: true },
   ],
   // EDOT iOS sends an unsymbolicated PLCrashReporter excerpt, whose load addresses change per
@@ -79,11 +80,6 @@ export const MAX_CRASH_TYPE_LENGTH = 1024;
 export const JAVASCRIPT_EXCEPTION_SUFFIX = 'JavascriptException';
 /** `elastic.exception.source` of the JavaScript errors EDOT React Native reports itself. */
 export const JAVASCRIPT_EXCEPTION_SOURCE = 'javascript';
-/**
- * A JavaScript stack with at least one frame, which ends in its line and column, as ES|QL `RLIKE`
- * matches the whole text, line breaks included.
- */
-export const JAVASCRIPT_FRAME_PATTERN = '.*:[0-9]+:[0-9]+.*';
 /**
  * The release in a PLCrashReporter report's `Version:` line, e.g. `8.4.0` of `8.4.0 (840)`, or an
  * empty string without one. EDOT iOS sends a crash on the next launch, with that launch's resource,
@@ -152,11 +148,10 @@ export const crashFrames = (): ESQLAstExpression => {
   const isJavascriptSource = esql.exp`${mobileColumn(
     'exceptionSource'
   )} == ${JAVASCRIPT_EXCEPTION_SOURCE}`;
+  const javascriptStack = withRules(mobileColumn('exceptionStacktrace'), 'javascriptStack');
   return esql.exp`CASE(
-    ${isJavascriptSource} AND ${mobileColumn(
-    'exceptionStacktrace'
-  )} RLIKE ${JAVASCRIPT_FRAME_PATTERN},
-    ${withRules(mobileColumn('exceptionStacktrace'), 'javascriptStack')},
+    ${isJavascriptSource} AND ${javascriptStack} != "",
+    ${javascriptStack},
     ${mobileColumn('exceptionType')} LIKE ${`*${JAVASCRIPT_EXCEPTION_SUFFIX}`}
       OR ${isJavascriptSource},
     ${withRules(mobileColumn('exceptionMessage'), 'javascript')},

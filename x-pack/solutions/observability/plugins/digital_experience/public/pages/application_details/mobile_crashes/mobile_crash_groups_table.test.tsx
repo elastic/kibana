@@ -160,5 +160,17 @@ describe('MobileCrashGroupsTable', () => {
     );
 
     expect(screen.getByText(/The 100 groups that affected the most users/)).toBeInTheDocument();
+    // Still told apart from the groups the limit hides.
+    expect(
+      screen.getByText(/A crash sent more than 24 hours after it happened is not counted/)
+    ).toBeInTheDocument();
+  });
+
+  it('says a crash sent more than a day late is not counted', () => {
+    renderTable(GROUPS, jest.fn());
+
+    expect(
+      screen.getByText(/A crash sent more than 24 hours after it happened is not counted/)
+    ).toBeInTheDocument();
   });
 });

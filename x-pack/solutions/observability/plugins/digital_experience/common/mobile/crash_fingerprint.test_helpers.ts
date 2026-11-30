@@ -11,7 +11,6 @@ import {
   IOS_REPORT_MARKER,
   JAVASCRIPT_EXCEPTION_SOURCE,
   JAVASCRIPT_EXCEPTION_SUFFIX,
-  JAVASCRIPT_FRAME_PATTERN,
   crashFrameRuleFlags,
   type CrashFrameRule,
   type CrashKind,
@@ -44,12 +43,12 @@ export const crashFramesOf = ({
   stacktrace,
   source,
 }: CrashFields): string | null => {
-  if (
-    source === JAVASCRIPT_EXCEPTION_SOURCE &&
-    stacktrace !== undefined &&
-    new RegExp(`^${JAVASCRIPT_FRAME_PATTERN}$`, 's').test(stacktrace)
-  ) {
-    return applyRules(stacktrace, 'javascriptStack');
+  const javascriptStack =
+    source === JAVASCRIPT_EXCEPTION_SOURCE && stacktrace !== undefined
+      ? applyRules(stacktrace, 'javascriptStack')
+      : '';
+  if (javascriptStack !== '') {
+    return javascriptStack;
   }
   if (type?.endsWith(JAVASCRIPT_EXCEPTION_SUFFIX) || source === JAVASCRIPT_EXCEPTION_SOURCE) {
     return message === undefined ? null : applyRules(message, 'javascript');
@@ -180,6 +179,13 @@ const hermesStack = (caller: string, column: number): string =>
     '    at onPress (index.android.bundle:1:20117)',
   ].join('\n');
 
+/** A Hermes stack whose message ends in a time, as a frame ends in its line and column. */
+const timedHermesStack = (time: string): string =>
+  hermesStack('submitTransfer', 48213).replace(
+    `TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`,
+    `TypeError: Request timed out at ${time}`
+  );
+
 /** A JavaScriptCore stack: the frames alone, the crash site first. */
 const javascriptCoreStack = (caller: string, column: number): string =>
   [`${caller}@main.jsbundle:1:${column}`, 'onPress@main.jsbundle:1:20117'].join('\n');
@@ -272,6 +278,9 @@ export const CRASH_FINGERPRINT_CASES = {
   javascriptSourceCoreOneFrame: javascriptSourceCrash('submitTransfer@main.jsbundle:1:48213'),
   javascriptSourceNoFrames: javascriptSourceCrash(`TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`),
   javascriptSourceHeaderLine: javascriptSourceCrash(`TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}\n`),
+  javascriptSourceTimedA: javascriptSourceCrash(timedHermesStack('12:34:56')),
+  javascriptSourceTimedB: javascriptSourceCrash(timedHermesStack('13:34:56')),
+  javascriptSourceTimedNoFrames: javascriptSourceCrash('TypeError: Request timed out at 12:34:56'),
   // Errors that mention an iOS report's lines: still read as what they are, not as iOS reports.
   jvmMentioningCrashed: {
     type: 'java.lang.IllegalStateException',
@@ -320,6 +329,9 @@ export const EXPECTED_CRASH_FINGERPRINTS: Record<keyof typeof CRASH_FINGERPRINT_
   javascriptSourceCoreOneFrame: 'f1cc1af1a1579fad904c0a436e741319da0a7eae8578a0628c537971c79c13a9',
   javascriptSourceNoFrames: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
   javascriptSourceHeaderLine: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
+  javascriptSourceTimedA: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
+  javascriptSourceTimedB: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
+  javascriptSourceTimedNoFrames: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
   jvmMentioningCrashed: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   jvmMentioningIncident: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   javascriptMentioningCrashed: '911c7fe74e02926a1dd689a73b2dd2635fad699bb11aa8c2af2fe929d4693390',

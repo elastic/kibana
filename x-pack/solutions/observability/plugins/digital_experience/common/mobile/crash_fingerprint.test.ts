@@ -136,6 +136,15 @@ describe('crash fingerprint rules', () => {
     );
   });
 
+  it("doesn't take a message ending in a time for a frame", () => {
+    expect(fingerprintOf('javascriptSourceTimedA')).toBe(fingerprintOf('javascriptSourceTimedB'));
+    expect(fingerprintOf('javascriptSourceTimedA')).toBe(fingerprintOf('javascriptSourceA'));
+    // Without frames, grouped by its message, not by a stack left empty.
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceTimedNoFrames)).toBe(
+      "undefined is not an object (evaluating 'payee.iban')"
+    );
+  });
+
   it("tells an iOS report by how it starts, not by a line an error's message can repeat", () => {
     expect(isIosReportOf(CRASH_FINGERPRINT_CASES.iosLaunchA)).toBe(true);
     expect(isIosReportOf(CRASH_FINGERPRINT_CASES.jvmMentioningCrashed)).toBe(false);
@@ -215,8 +224,10 @@ describe('crashFingerprint', () => {
 
   it('reads JavaScript errors from their stack or message, other crashes from their stack trace', () => {
     expect(printed).toContain(
-      '`attributes.elastic.exception.source` == "javascript" AND `attributes.exception.stacktrace` RLIKE ".*:[0-9]+:[0-9]+.*"'
+      '`attributes.elastic.exception.source` == "javascript" AND REPLACE(REPLACE(`attributes.exception.stacktrace`,'
     );
+    // Only a stack with frames left is grouped on them.
+    expect(printed).toContain('"$1") != ""');
     expect(printed).toContain(
       '`attributes.exception.type` LIKE "*JavascriptException" OR `attributes.elastic.exception.source` == "javascript"'
     );

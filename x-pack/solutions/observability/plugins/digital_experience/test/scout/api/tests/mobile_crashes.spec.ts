@@ -173,6 +173,22 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
   );
 
   apiTest(
+    "keeps a crash sent more than a day late in its group's history, dated when it happened",
+    async ({ apiClient }) => {
+      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.lateHistory);
+
+      // Only the crash on time is counted; the late one shows the group crashed on 1.0.0 first.
+      expect(crashGroups).toHaveLength(1);
+      expect(crashGroups[0]).toMatchObject({
+        events: 1,
+        firstSeen: { time: '2021-01-16T12:10:00.000Z', release: '1.0.0' },
+        lastSeen: { release: '2.0.0' },
+        newInRelease: null,
+      });
+    }
+  );
+
+  apiTest(
     'marks new on the release a late iOS report crashed on, not the update that sent it',
     async ({ apiClient }) => {
       const { crashGroups } = await getGroups(apiClient, CRASH_APPS.iosRelease);

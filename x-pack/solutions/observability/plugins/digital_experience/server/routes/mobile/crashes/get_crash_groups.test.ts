@@ -142,6 +142,9 @@ describe('getCrashGroups', () => {
     // A crash sent late is in no count, but still shows its group was on its release.
     expect(groupsRequest.query).toContain('AND NOT COALESCE(');
     expect(historyRequest.query).not.toContain('NOT COALESCE(');
+    expect(historyRequest.query).toContain(
+      'TO_DATETIME(observed_timestamp) + 30 days >= @timestamp'
+    );
     expect(latestRequest.params).toEqual([
       { service_name: 'trailmap-android' },
       { release_end: new Date(END).toISOString() },

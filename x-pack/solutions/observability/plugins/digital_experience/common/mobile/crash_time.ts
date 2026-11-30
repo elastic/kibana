@@ -10,8 +10,9 @@ import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../sessions';
 
 // EDOT iOS sends a crash on the next launch with only its observed time set to the crash, so these
 // are the only reads of `observed_timestamp`. Once its `@timestamp` is the crash time, as EDOT
-// Android's is (https://github.com/elastic/rum-dev/issues/107), `CRASH_TIME` is `@timestamp`,
-// `SENT_LATE` is `false` and Discover lists every crash of its range.
+// Android's is (https://github.com/elastic/rum-dev/issues/107), `CRASH_TIME` and
+// `CRASH_TIME_WITH_SENT_LATE` are `@timestamp`, `SENT_LATE` is `false` and Discover lists every
+// crash of its range.
 
 /** An observed time older than this is unset, e.g. the zero an exporter can leave. */
 const MAX_OBSERVED_CRASH_AGE_DAYS = 30;
@@ -24,6 +25,12 @@ const OBSERVED = `TO_DATETIME(${OTEL_OBSERVED_TIMESTAMP})`;
  */
 // The arithmetic is on the observed time: `@timestamp` reads as `NULL` where no index maps it.
 export const CRASH_TIME = `LEAST(@timestamp, CASE(${OBSERVED} + ${MOBILE_MAX_CRASH_DELAY_HOURS} hours >= @timestamp, ${OBSERVED}, @timestamp))`;
+
+/**
+ * When a crash happened, the crashes sent late included: its observed time, else `@timestamp`, as
+ * for a crash whose observed time is unset. For a group's history, which dates its first crash.
+ */
+export const CRASH_TIME_WITH_SENT_LATE = `LEAST(@timestamp, CASE(${OBSERVED} + ${MAX_OBSERVED_CRASH_AGE_DAYS} days >= @timestamp, ${OBSERVED}, @timestamp))`;
 
 /**
  * A crash sent more than `MOBILE_MAX_CRASH_DELAY_HOURS` after it happened, which no crash count

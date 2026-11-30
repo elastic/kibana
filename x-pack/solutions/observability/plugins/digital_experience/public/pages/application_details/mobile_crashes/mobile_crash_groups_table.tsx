@@ -49,8 +49,8 @@ const TRUNCATED_SUBTITLE = i18n.translate(
   'xpack.digitalExperience.mobile.crashes.table.truncatedSubtitle',
   {
     defaultMessage:
-      'The {max} groups that affected the most users. Narrow the time range or filters to see the others.',
-    values: { max: ERROR_GROUPS_ROWS },
+      'The {max} groups that affected the most users. Narrow the time range or filters to see the others. A crash sent more than {hours} hours after it happened is not counted.',
+    values: { max: ERROR_GROUPS_ROWS, hours: MOBILE_MAX_CRASH_DELAY_HOURS },
   }
 );
 

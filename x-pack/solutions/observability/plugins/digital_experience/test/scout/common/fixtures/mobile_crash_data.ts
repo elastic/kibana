@@ -25,6 +25,7 @@ export const CRASH_APPS = {
   android: 'scout-crashes-android',
   ios: 'scout-crashes-ios',
   iosRelease: 'scout-crashes-ios-release',
+  lateHistory: 'scout-crashes-late-history',
   fingerprints: 'scout-crash-fingerprints',
   breakdowns: 'scout-crash-breakdowns',
 } as const;
@@ -220,6 +221,22 @@ const CRASHES: Crash[] = [
     observedTimestamp: at('12:50:00'),
     stacktrace: CRASH_FINGERPRINT_CASES.iosLaunchA.stacktrace,
   },
+  // A crash on the older release sent in the range two days after it happened, then on time on the
+  // newest: counted once, but the group crashed on both releases, first two days earlier.
+  ...[
+    { version: '1.0.0', timestamp: at('12:10:00'), observedTimestamp: '2021-01-16T12:10:00.000Z' },
+    { version: '2.0.0', timestamp: at('12:20:00') },
+  ].map((crash, index) => ({
+    ...android,
+    ...crash,
+    serviceName: CRASH_APPS.lateHistory,
+    installationId: `crash-late-history-device-${index + 1}`,
+    type: 'java.lang.IllegalStateException',
+    message: 'Player already released',
+    stacktrace: jvmTrace('java.lang.IllegalStateException', 'com.example.Player.play', 12),
+    deviceModel: 'Pixel 8',
+    osVersion: '15',
+  })),
   // More device models than a breakdown shows, and two crashes without one, which rank first and
   // take a row: "Other" must count both, and the top must still be five models.
   // The first has the zero observed time an exporter can leave: still a crash of the range.
