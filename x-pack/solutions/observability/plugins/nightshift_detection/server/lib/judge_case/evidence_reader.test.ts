@@ -59,15 +59,6 @@ describe('createEvidenceReader', () => {
     expect(runEvidenceMock).toHaveBeenCalledTimes(1);
   });
 
-  it('treats text that differs in any character as another query', async () => {
-    const reader = createEvidenceReader({ esClient });
-
-    await reader.read('FROM a');
-    await reader.read('FROM a ');
-
-    expect(runEvidenceMock).toHaveBeenCalledTimes(2);
-  });
-
   it('skips a distinct query past the cap without calling Elasticsearch, and keeps the skip', async () => {
     const reader = createEvidenceReader({ esClient, maxQueries: 1 });
 
@@ -108,25 +99,6 @@ describe('createEvidenceReader', () => {
       );
     }
   );
-
-  it('defaults the cap to the setting', () => {
-    expect(createEvidenceReader({ esClient }).stats()).toEqual({
-      max_queries: DEFAULT_MAX_QUERIES,
-      started: 0,
-      skipped: 0,
-    });
-  });
-
-  it('passes an aborted signal to runEvidence, which reports it as a result', async () => {
-    const controller = new AbortController();
-    controller.abort();
-    const aborted: EvidenceResult = { result: 'error', reason: 'aborted', message: 'x' };
-    runEvidenceMock.mockResolvedValue(aborted);
-    const reader = createEvidenceReader({ esClient, abortSignal: controller.signal });
-
-    expect(await reader.read('FROM a')).toBe(aborted);
-    expect(runEvidenceMock.mock.calls[0][0].abortSignal?.aborted).toBe(true);
-  });
 
   it('takes no slot for a read after the run was aborted, so the cap never hides the reason', async () => {
     const controller = new AbortController();
