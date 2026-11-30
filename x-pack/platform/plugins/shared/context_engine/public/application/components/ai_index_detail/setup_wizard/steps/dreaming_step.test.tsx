@@ -146,7 +146,7 @@ describe('dreamingStep', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete obligation' }));
 
     expect(screen.getByTestId('contextSetupWizardDreamingLearnsNothing')).toHaveTextContent(
-      'Add a fact type, or turn on entities'
+      'Add a fact type, or turn on entities and add an entity type'
     );
     expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
     expect(screen.queryByTestId('contextSetupWizardContinue')).not.toBeInTheDocument();
@@ -164,6 +164,9 @@ describe('dreamingStep', () => {
 
     // Entities on with no entity types still learns nothing.
     expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
+    expect(screen.getByTestId('contextSetupWizardDreamingLearnsNothing')).toHaveTextContent(
+      'add an entity type'
+    );
   });
 
   it('Continue saves the picked template with the edited description', async () => {
@@ -223,7 +226,7 @@ describe('dreamingStep', () => {
     expect(await save?.()).toBe(false);
   });
 
-  it('shows an error when the templates fail to load', () => {
+  it('shows an error when the templates fail to load, and still offers Custom', () => {
     useDreamingTemplates.mockReturnValue({
       templates: [],
       isLoading: false,
@@ -233,6 +236,10 @@ describe('dreamingStep', () => {
 
     expect(screen.getByTestId('contextDreamingTemplatesError')).toHaveTextContent('Boom');
     expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
+
+    pickTemplate('custom');
+
+    expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).toBeInTheDocument();
   });
 
   it('on a done step, links to Settings and Continue saves nothing', () => {

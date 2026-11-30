@@ -107,20 +107,19 @@ const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps)
     onSave: save,
   };
 
-  if (error) {
-    return (
-      <SetupWizardStepLayout {...layoutProps}>
-        <KbnDangerCallout title={loadErrorTitle} data-test-subj="contextDreamingTemplatesError">
-          {error.message}
-        </KbnDangerCallout>
-      </SetupWizardStepLayout>
-    );
-  }
-
   const aboutTemplate = isCustom ? customHelpText : selected?.description;
 
   return (
     <SetupWizardStepLayout {...layoutProps}>
+      {error && (
+        <>
+          {/* Custom needs no examples, so the picker still shows it. */}
+          <KbnDangerCallout title={loadErrorTitle} data-test-subj="contextDreamingTemplatesError">
+            {error.message}
+          </KbnDangerCallout>
+          <EuiSpacer size="m" />
+        </>
+      )}
       <DreamingTemplatePicker
         ariaLabel={startFromLabel}
         templates={templates}

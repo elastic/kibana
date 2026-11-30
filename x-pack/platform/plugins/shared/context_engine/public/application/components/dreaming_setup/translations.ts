@@ -28,7 +28,8 @@ export const summaryHelpText = i18n.translate(
 export const applyDisabledTitle = i18n.translate(
   'xpack.contextEngine.dreamingTemplate.applyDisabled',
   {
-    defaultMessage: 'Add a fact type, or turn on entities, for dreaming to learn something.',
+    defaultMessage:
+      'Add a fact type, or turn on entities and add an entity type, for dreaming to learn something.',
   }
 );
 
