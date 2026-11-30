@@ -169,6 +169,26 @@ describe('computeHealth', () => {
     });
   });
 
+  it('is stalled when only busy ticks ended since, as when a run never ends and holds the space', () => {
+    const busy = (minutesAgo: number): RunSummary => ({
+      ...createSummary({ minutesAgo }),
+      status: 'busy',
+      strategies: [],
+    });
+
+    expect(
+      computeHealth(
+        healthyInputs({ summaries: [busy(1), busy(2), createSummary({ minutesAgo: 6 })] })
+      )
+    ).toMatchObject({
+      status: 'stalled',
+      reasons: [
+        'No run in the last 5 minutes; the last one ended at 2026-11-26T09:54:00.000Z. 2 tick(s) since found the space held by a run that has not ended.',
+      ],
+      last_run_at: '2026-11-26T09:54:00.000Z',
+    });
+  });
+
   it('is not set up, not stalled, in a space without a detection service account', () => {
     const health = computeHealth(
       healthyInputs({ summaries: [], processedUntil: new Map(), isSetUp: false })

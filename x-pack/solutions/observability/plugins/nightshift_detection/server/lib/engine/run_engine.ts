@@ -26,7 +26,7 @@ import { planWindows } from './plan_windows';
 import type { PlannedWindow } from './plan_windows';
 import { SpaceRunLock } from './space_run_lock';
 import type { StrategyRunResult, TickResult } from '../../../common/tick';
-import { createRunSummary, type SummarizedTickResult } from '../runs/create_run_summary';
+import { createRunSummary } from '../runs/create_run_summary';
 import { RunSummaryStore } from '../runs/run_summary_store';
 import { DetectionEngineDataClient, KnowledgeIndicators, RunContext, Sources } from './tokens';
 
@@ -133,18 +133,24 @@ export class EngineRunner {
     abortSignal?: AbortSignal;
   }): Promise<TickResult> {
     const { runId, spaceId } = this.runContext;
-
-    // 1. Availability: nothing is read or written while the engine is off for this deployment.
-    const unavailableReason = await this.availability.getUnavailableReason();
-    if (unavailableReason !== undefined) {
-      return { run_id: runId, status: 'unavailable', reason: unavailableReason, strategies: [] };
-    }
-
-    // 2. One run per space at a time. The lock is released when the callback ends, however it ends.
     const startedAt = Date.now();
-    let result: SummarizedTickResult | undefined;
+    let result: TickResult | undefined;
     let error: unknown;
     try {
+      // 1. Availability: nothing is read or written while the engine is off for this deployment.
+      // A check that throws says nothing about that, so its run is summarized as failed.
+      const unavailableReason = await this.availability.getUnavailableReason();
+      if (unavailableReason !== undefined) {
+        result = {
+          run_id: runId,
+          status: 'unavailable',
+          reason: unavailableReason,
+          strategies: [],
+        };
+        return result;
+      }
+
+      // 2. One run per space at a time. The lock is released when the callback ends, however it ends.
       const outcome = await this.spaceRunLock.run({
         spaceId,
         callback: () => this.runLocked({ now, skipBacklog, abortSignal }),
@@ -156,17 +162,19 @@ export class EngineRunner {
       throw caught;
     } finally {
       // After the lock is released or refused, so a busy run is summarized too. Never throws.
-      await this.runSummaries.write(
-        createRunSummary({
-          runId,
-          spaceId,
-          startedAt,
-          endedAt: Date.now(),
-          result,
-          error,
-          isAborted: abortSignal?.aborted === true,
-        })
-      );
+      if (result?.status !== 'unavailable') {
+        await this.runSummaries.write(
+          createRunSummary({
+            runId,
+            spaceId,
+            startedAt,
+            endedAt: Date.now(),
+            result,
+            error,
+            isAborted: abortSignal?.aborted === true,
+          })
+        );
+      }
     }
   }
 

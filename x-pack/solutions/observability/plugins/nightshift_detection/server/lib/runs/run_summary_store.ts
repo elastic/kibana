@@ -11,7 +11,7 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { Logger as CoreLogger } from '@kbn/core-di';
 import { CoreStart } from '@kbn/core-di-server';
 import { inject, injectable } from 'inversify';
-import type { RunSummary } from '../../../common/run_summary';
+import type { RunSummary, StrategyRunSummary } from '../../../common/run_summary';
 import { DetectionEngineSystemClient } from '../engine/tokens';
 import { getErrorMessage } from '../errors/get_error_message';
 import { RUN_SUMMARIES_DATA_STREAM, type RunSummaryMappings } from './run_summaries_data_stream';
@@ -22,10 +22,29 @@ const MAX_SUMMARIES_PER_HOUR = 500;
 /** Core retries its setup without end while the cluster is busy, and a tick awaits the write. */
 const WRITE_TIMEOUT_MS = 10_000;
 
+/** The fields of a run summary health reads; the rest, unbounded `notes` above all, stay in Elasticsearch. */
+export type HealthRunSummary = Pick<
+  RunSummary,
+  '@timestamp' | 'started_at' | 'status' | 'error' | 'events'
+> & {
+  strategies: Array<Pick<StrategyRunSummary, 'id' | 'signals' | 'error'>>;
+};
+
+const HEALTH_FIELDS = [
+  '@timestamp',
+  'started_at',
+  'status',
+  'error',
+  'events',
+  'strategies.id',
+  'strategies.signals',
+  'strategies.error',
+];
+
 /** What health reads: the last hour of runs and the day's sums. */
 export interface RecentRunSummaries {
   /** Newest first. */
-  lastHour: RunSummary[];
+  lastHour: HealthRunSummary[];
   /** Judge calls since midnight UTC. */
   judgeCallsToday: number;
   /** Judge cost since midnight UTC, in US dollars. */
@@ -110,10 +129,11 @@ export class RunSummaryStore {
     });
 
     const { hits, aggregations } = await this.esClient.search<
-      RunSummary,
+      Omit<HealthRunSummary, 'strategies'> & { strategies?: HealthRunSummary['strategies'] },
       Record<'today', { judge_calls: { value: number }; cost_usd: { value: number } }>
     >({
       index: RUN_SUMMARIES_DATA_STREAM,
+      _source: HEALTH_FIELDS,
       ignore_unavailable: true,
       allow_no_indices: true,
       query: {
@@ -139,7 +159,10 @@ export class RunSummaryStore {
     const { judge_calls: judgeCalls, cost_usd: costUsd } = aggregations?.today ?? {};
 
     return {
-      lastHour: hits.hits.flatMap(({ _source: source }) => (source ? [source] : [])),
+      // Source filtering can leave out the empty `strategies` of a busy run.
+      lastHour: hits.hits.flatMap(({ _source: source }) =>
+        source ? [{ ...source, strategies: source.strategies ?? [] }] : []
+      ),
       judgeCallsToday: judgeCalls?.value ?? 0,
       costTodayUsd: costUsd?.value ?? 0,
     };

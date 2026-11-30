@@ -22,18 +22,19 @@ const getRunStatus = ({
   if (result?.status === 'busy') {
     return 'busy';
   }
-  if (isAborted) {
-    return 'aborted';
-  }
-  if (result === undefined) {
-    return 'failed';
-  }
 
-  const failed = result.strategies.filter(({ error }) => error !== undefined).length;
+  // Before the abort: one that arrives after every strategy stored its signals cost the run nothing.
+  const failed = result?.strategies.filter(({ error }) => error !== undefined).length;
   if (failed === 0) {
     return 'ok';
   }
-  return failed === result.strategies.length ? 'failed' : 'partial';
+  if (isAborted) {
+    return 'aborted';
+  }
+  if (result === undefined || failed === result.strategies.length) {
+    return 'failed';
+  }
+  return 'partial';
 };
 
 /**
