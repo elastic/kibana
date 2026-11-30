@@ -198,23 +198,13 @@ describe('describeAiIndex', () => {
       '| WHERE type IS NULL OR (type != "memory.session" AND type != "memory.session_fact")'
     );
     expect(response).toContain(
-      [
-        'For cross-session recall, search granular facts with hybrid retrieval:',
-        'FROM ai-index-idx-support* METADATA _id, _index, _score',
-        '| WHERE type == "memory.session_fact"',
-        '| INLINE STATS latest_at = MAX(@timestamp) BY id',
-        '| WHERE @timestamp == latest_at',
-        '  AND (governance.lifecycle.status IS NULL OR governance.lifecycle.status == "active")',
-        '  AND (expires_at IS NULL OR expires_at > NOW())',
-        '| FORK',
-      ].join('\n')
+      '\nDreaming stores what it learns as fact.<type> and entity.<type> KIs, linked by memory.relationship KIs.'
     );
-    expect(response).toContain('| FUSE\n| SORT _score DESC, _id ASC');
-    expect(response).not.toContain('For recall from the current Agent Builder conversation:');
-    expect(response).toContain('references.uri, references.relation, references.description');
     expect(response).toContain(
-      'Select the latest revision before filtering deleted or expired memories'
+      '\nOlder memory.session and memory.session_fact KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:\n'
     );
+    expect(response).not.toContain('type == "memory.session_fact"');
+    expect(response).not.toContain('source conversations');
     expect(response.endsWith(memoryAwareExampleQueriesBlock)).toBe(true);
   });
 
