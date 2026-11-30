@@ -58,8 +58,17 @@ export function createRuleExecutionLogClientForExecutors(
   const baseCorrelationIds = getCorrelationIds(context);
   const baseLogSuffix = baseCorrelationIds.getLogSuffix();
   const baseLogMeta = baseCorrelationIds.getLogMeta();
-  const { executionId, ruleId, ruleUuid, ruleName, ruleRevision, ruleType, spaceId, cpsData } =
-    context;
+  const {
+    executionId,
+    ruleId,
+    ruleUuid,
+    ruleName,
+    ruleRevision,
+    ruleType,
+    spaceId,
+    cpsData,
+    apiKeyCreatedByUser,
+  } = context;
 
   // Buffers the execution related data
   const executionResultBuffer: ExecutionResultBuffer = {
@@ -217,7 +226,8 @@ export function createRuleExecutionLogClientForExecutors(
       message,
       userError: errors.every(
         ({ message: errorMessage, userError }) =>
-          userError || checkErrorDetails(new Error(errorMessage)).isUserError
+          userError ||
+          checkErrorDetails(new Error(errorMessage), { apiKeyCreatedByUser }).isUserError
       ),
     };
   };

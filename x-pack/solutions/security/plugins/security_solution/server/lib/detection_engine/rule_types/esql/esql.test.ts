@@ -142,6 +142,51 @@ describe('esqlExecutor', () => {
       expect(result).not.toHaveProperty('userError');
       expect(result).toHaveProperty('errors', ['Unknown Error']);
     });
+
+    describe('authentication failures', () => {
+      const authenticationFailureReason =
+        'unable to authenticate with provided credentials and anonymous access is not allowed for this request';
+      const runWith = async (apiKeyCreatedByUser: boolean) => {
+        (
+          ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
+        ).mockRejectedValue(
+          new KbnServerError(`security_exception: ${authenticationFailureReason}`, 401, {
+            error: {
+              root_cause: [{ type: 'security_exception', reason: authenticationFailureReason }],
+              type: 'security_exception',
+              reason: authenticationFailureReason,
+            },
+          })
+        );
+
+        return esqlExecutor({
+          ...mockedArguments,
+          sharedParams: getSharedParamsMock({
+            ruleParams: params,
+            rewrites: {
+              completeRule: {
+                ...sharedParams.completeRule,
+                ruleConfig: { ...sharedParams.completeRule.ruleConfig, apiKeyCreatedByUser },
+              },
+            },
+          }),
+        });
+      };
+
+      it('should return result with user error equal true when the API key was created by the user', async () => {
+        const result = await runWith(true);
+
+        expect(result).toHaveProperty('success', false);
+        expect(result).toHaveProperty('userError', true);
+      });
+
+      it('should return result without user error when the API key was created by Kibana', async () => {
+        const result = await runWith(false);
+
+        expect(result).toHaveProperty('success', false);
+        expect(result).not.toHaveProperty('userError');
+      });
+    });
   });
 
   describe('rule state', () => {

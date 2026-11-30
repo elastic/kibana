@@ -232,6 +232,7 @@ export const groupAndBulkCreate = async ({
           result: toReturn,
           inputIndex: sharedParams.inputIndex,
           cpsLinkedProjects: sharedParams.cpsData?.linkedProjects,
+          apiKeyCreatedByUser: sharedParams.completeRule.ruleConfig.apiKeyCreatedByUser,
           unexpectedErrorMessage: 'expected to find aggregations on search result',
         });
 

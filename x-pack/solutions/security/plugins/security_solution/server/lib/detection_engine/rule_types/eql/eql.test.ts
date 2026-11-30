@@ -82,6 +82,47 @@ describe('eql_executor', () => {
       expect(result.userError).toEqual(true);
     });
 
+    describe('authentication failures', () => {
+      const authenticationError = new Error(
+        'security_exception\n\tRoot causes:\n\t\tsecurity_exception: unable to authenticate with provided credentials and anonymous access is not allowed for this request'
+      );
+      const runWith = async (apiKeyCreatedByUser: boolean) => {
+        ruleServices.scopedClusterClient.asCurrentUser.eql.search.mockRejectedValue(
+          authenticationError
+        );
+        const { result } = await eqlExecutor({
+          sharedParams: getSharedParamsMock({
+            ruleParams: params,
+            rewrites: {
+              completeRule: {
+                ...sharedParams.completeRule,
+                ruleConfig: { ...sharedParams.completeRule.ruleConfig, apiKeyCreatedByUser },
+              },
+            },
+          }),
+          services: ruleServices,
+          wrapSuppressedHits: jest.fn(),
+          isAlertSuppressionActive: false,
+          experimentalFeatures: mockExperimentalFeatures,
+          scheduleNotificationResponseActionsService:
+            mockScheduleNotificationResponseActionsService,
+        });
+        return result;
+      };
+
+      it('should classify an authentication failure as a "user error" when the API key was created by the user', async () => {
+        const result = await runWith(true);
+        expect(result.success).toEqual(false);
+        expect(result.userError).toEqual(true);
+      });
+
+      it('should not classify an authentication failure as a "user error" when the API key was created by Kibana', async () => {
+        const result = await runWith(false);
+        expect(result.success).toEqual(false);
+        expect(result.userError).toBeUndefined();
+      });
+    });
+
     it('should handle scheduleNotificationResponseActionsService call', async () => {
       const { result } = await eqlExecutor({
         sharedParams,

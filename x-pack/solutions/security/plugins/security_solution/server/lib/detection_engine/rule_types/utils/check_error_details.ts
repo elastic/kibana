@@ -48,6 +48,64 @@ const isUserErrorReason = (errorString: string): boolean =>
   USER_ERROR_REASON_SUBSTRINGS.some((reason) => errorString.includes(reason)) ||
   isFielddataUserError(errorString);
 
+// Reason Elasticsearch returns with a 401 security_exception when the credentials on the request
+// are rejected, e.g. the rule's API key has expired or was invalidated.
+const AUTHENTICATION_FAILURE_REASON = 'unable to authenticate';
+
+export interface CheckErrorDetailsOptions {
+  /**
+   * Whether the rule runs with an API key the user supplied rather than one Kibana provisioned.
+   * Kibana rotates the keys it creates, so an authentication failure on one of those is a
+   * framework error, while a user-created key expires or is invalidated outside Kibana's control
+   * and only the rule owner can fix it.
+   */
+  apiKeyCreatedByUser?: boolean | null;
+}
+
+interface EsErrorBody {
+  type?: unknown;
+  reason?: unknown;
+  root_cause?: Array<{ reason?: unknown }>;
+}
+
+interface SearchErrorWithBody {
+  errBody: { error: EsErrorBody };
+}
+
+/**
+ * Narrows to the `KbnSearchError` shape carrying an Elasticsearch error body.
+ */
+const isSearchErrorWithBody = (error: unknown): error is SearchErrorWithBody =>
+  (error as SearchErrorWithBody)?.errBody?.error != null;
+
+const getErrorText = (error: unknown): string => {
+  if (isSearchErrorWithBody(error)) {
+    const esError = error.errBody.error;
+    return [
+      esError.type,
+      esError.reason,
+      ...(esError.root_cause ?? []).map((cause) => cause.reason),
+    ]
+      .filter((part): part is string => typeof part === 'string')
+      .join(' ');
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return typeof error === 'string' ? error : '';
+};
+
+/**
+ * Returns true when Elasticsearch rejected the credentials on the request, as opposed to a
+ * security_exception for an action the authenticated user is not authorized to perform.
+ */
+export const isAuthenticationFailure = (error: unknown): boolean => {
+  const errorText = getErrorText(error);
+  return (
+    errorText.includes('security_exception') && errorText.includes(AUTHENTICATION_FAILURE_REASON)
+  );
+};
+
 /**
  *
  * @param error
@@ -68,10 +126,20 @@ export const isMlJobMissingError = (error: unknown): boolean => {
  * if error can be qualified as user error(configurational), returns isUserError: true
  * user errors are excluded from SLO dashboards
  */
-export const checkErrorDetails = (error: unknown): { isUserError: boolean } => {
+export const checkErrorDetails = (
+  error: unknown,
+  options?: CheckErrorDetailsOptions
+): { isUserError: boolean } => {
   // Thrown in Kibana while the rule query is parsed, before any search runs.
   if (error instanceof KQLSyntaxError) {
     return { isUserError: true };
+  }
+
+  // An expired or invalidated API key fails every run with this error, so it is classified by
+  // who owns the key rather than by the generic security_exception entry below. Only a key the
+  // user supplied is the owner's to fix; a failure on a Kibana-provisioned key is Kibana's.
+  if (isAuthenticationFailure(error)) {
+    return { isUserError: options?.apiKeyCreatedByUser === true };
   }
 
   const errorType = (error as KbnSearchError)?.errBody?.error?.type;

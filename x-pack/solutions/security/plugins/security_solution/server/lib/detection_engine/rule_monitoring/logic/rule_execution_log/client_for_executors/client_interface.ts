@@ -128,6 +128,12 @@ export interface RuleExecutionContext {
    * Resolved CPS (Cross-Project Search) data for this execution scope.
    */
   cpsData?: CpsData;
+
+  /**
+   * Whether the rule runs with an API key the user supplied rather than one Kibana provisioned.
+   * Decides whether an authentication failure counts as a user error.
+   */
+  apiKeyCreatedByUser?: boolean | null;
 }
 
 export interface LogMessageOptions {

@@ -6,7 +6,7 @@
  */
 
 import { fromKueryExpression } from '@kbn/es-query';
-import { checkErrorDetails } from './check_error_details';
+import { checkErrorDetails, isAuthenticationFailure } from './check_error_details';
 
 describe('checkErrorDetails', () => {
   describe('syntax errors', () => {
@@ -230,6 +230,94 @@ Error: ResponseError: search_phase_execution_exception
         'security_exception: action [indices:data/read/search] is unauthorized for user [analyst]'
       );
       expect(checkErrorDetails(error)).toEqual({ isUserError: true });
+    });
+  });
+
+  describe('authentication failures', () => {
+    const authenticationFailureReason =
+      'unable to authenticate with provided credentials and anonymous access is not allowed for this request';
+    const authenticationFailureMessage = `security_exception\n\tRoot causes:\n\t\tsecurity_exception: ${authenticationFailureReason}`;
+    const authenticationFailureResponse = {
+      errBody: {
+        error: {
+          root_cause: [{ type: 'security_exception', reason: authenticationFailureReason }],
+          type: 'security_exception',
+          reason: authenticationFailureReason,
+        },
+      },
+    };
+
+    it('should mark an authentication failure as user error when the API key was created by the user', () => {
+      const options = { apiKeyCreatedByUser: true };
+
+      expect(checkErrorDetails(new Error(authenticationFailureMessage), options)).toEqual({
+        isUserError: true,
+      });
+      expect(checkErrorDetails(authenticationFailureMessage, options)).toEqual({
+        isUserError: true,
+      });
+      expect(checkErrorDetails(authenticationFailureResponse, options)).toEqual({
+        isUserError: true,
+      });
+    });
+
+    it('should not mark an authentication failure as user error when the API key was created by Kibana', () => {
+      const options = { apiKeyCreatedByUser: false };
+
+      expect(checkErrorDetails(new Error(authenticationFailureMessage), options)).toEqual({
+        isUserError: false,
+      });
+      expect(checkErrorDetails(authenticationFailureMessage, options)).toEqual({
+        isUserError: false,
+      });
+      expect(checkErrorDetails(authenticationFailureResponse, options)).toEqual({
+        isUserError: false,
+      });
+    });
+
+    it('should not mark an authentication failure as user error when the API key owner is unknown', () => {
+      const error = new Error(authenticationFailureMessage);
+
+      expect(checkErrorDetails(error)).toEqual({ isUserError: false });
+      expect(checkErrorDetails(error, {})).toEqual({ isUserError: false });
+      expect(checkErrorDetails(error, { apiKeyCreatedByUser: null })).toEqual({
+        isUserError: false,
+      });
+    });
+
+    it('should keep marking authorization security_exceptions as user errors regardless of the API key owner', () => {
+      const error = new Error(
+        'security_exception: action [indices:data/read/search] is unauthorized for user [analyst]'
+      );
+
+      expect(checkErrorDetails(error, { apiKeyCreatedByUser: false })).toEqual({
+        isUserError: true,
+      });
+      expect(checkErrorDetails(error, { apiKeyCreatedByUser: true })).toEqual({
+        isUserError: true,
+      });
+    });
+
+    describe('isAuthenticationFailure', () => {
+      it('should detect the failure from an Error, a string and a search response body', () => {
+        expect(isAuthenticationFailure(new Error(authenticationFailureMessage))).toBe(true);
+        expect(isAuthenticationFailure(authenticationFailureMessage)).toBe(true);
+        expect(isAuthenticationFailure(authenticationFailureResponse)).toBe(true);
+      });
+
+      it('should not detect a security_exception that is not an authentication failure', () => {
+        expect(
+          isAuthenticationFailure(
+            new Error('security_exception: action [indices:data/read/search] is unauthorized')
+          )
+        ).toBe(false);
+      });
+
+      it('should not detect an authentication reason that is not a security_exception', () => {
+        expect(isAuthenticationFailure(new Error(authenticationFailureReason))).toBe(false);
+        expect(isAuthenticationFailure(undefined)).toBe(false);
+        expect(isAuthenticationFailure({ errBody: { error: {} } })).toBe(false);
+      });
     });
   });
 

@@ -89,6 +89,43 @@ describe('reportMissingAggregations', () => {
     expect(result).toEqual({ success: false, userError: false, warningMessages: [] });
   });
 
+  describe('authentication failures', () => {
+    const authenticationFailure =
+      'index: "logs-a-000001" reason: "unable to authenticate with provided credentials and anonymous access is not allowed for this request" type: "security_exception"';
+
+    it('marks the result as failed with a user error when the API key was created by the user', () => {
+      const result = { success: true, warningMessages: [] as string[] };
+
+      reportMissingAggregations({
+        searchResult: someShardsResult,
+        searchErrors: [authenticationFailure],
+        searchWarnings: [],
+        result,
+        inputIndex,
+        unexpectedErrorMessage: 'unexpected',
+        apiKeyCreatedByUser: true,
+      });
+
+      expect(result).toEqual({ success: false, userError: true, warningMessages: [] });
+    });
+
+    it('marks the result as failed without a user error when the API key was created by Kibana', () => {
+      const result = { success: true, warningMessages: [] as string[] };
+
+      reportMissingAggregations({
+        searchResult: someShardsResult,
+        searchErrors: [authenticationFailure],
+        searchWarnings: [],
+        result,
+        inputIndex,
+        unexpectedErrorMessage: 'unexpected',
+        apiKeyCreatedByUser: false,
+      });
+
+      expect(result).toEqual({ success: false, userError: false, warningMessages: [] });
+    });
+  });
+
   it('adds a warning and keeps the result successful when the search resolved to no shards', () => {
     const result = { success: true, warningMessages: [] as string[] };
 

@@ -76,6 +76,7 @@ export type RuleData<Params extends RuleTypeParams> = Pick<
   | 'snoozeSchedule'
   | 'alertDelay'
   | 'lastEnabledAt'
+  | 'apiKeyCreatedByUser'
 >;
 
 interface RunOpts<
@@ -189,6 +190,7 @@ export class RuleTypeRunner<
       snoozeSchedule,
       alertDelay,
       lastEnabledAt,
+      apiKeyCreatedByUser,
     } = rule;
 
     const { alertTypeState: ruleTypeState = {}, previousStartedAt } = state;
@@ -330,6 +332,9 @@ export class RuleTypeRunner<
                   snoozeSchedule,
                   alertDelay,
                   ...(lastEnabledAt ? { lastEnabledAt } : {}),
+                  // Lets rule types tell an auth failure on a key the user supplied apart from
+                  // one on a key Kibana provisioned when classifying the run's error source.
+                  ...(typeof apiKeyCreatedByUser === 'boolean' ? { apiKeyCreatedByUser } : {}),
                 },
                 logger: context.logger,
                 flappingSettings: context.flappingSettings ?? DEFAULT_FLAPPING_SETTINGS,
