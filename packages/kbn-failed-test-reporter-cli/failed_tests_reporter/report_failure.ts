@@ -38,14 +38,31 @@ function redactHostnameSuffix(text: string, suffix: string): string {
 const REDACT_HOST_SUFFIXES = ['found.no', 'elastic.co', 'qa.elastic.cloud'] as const;
 
 /**
- * Redacts emails and sensitive hostnames (e.g. *.found.no, *.elastic.co, *.qa.elastic.cloud) from text posted to public GitHub issues.
+ * An `Authorization` header and its credential, as a failure prints it: a JSON-quoted
+ * `"authorization": "ApiKey …"` or a bare `Authorization: Bearer …` header line. The scheme is
+ * captured separately so it survives redaction and the failure stays readable.
+ */
+const AUTHORIZATION_RE =
+  /(['"]?authorization['"]?\s*[:=]\s*['"]?)((?:ApiKey|Bearer|Basic|Token|Digest)\s+)?([^'"\r\n,}]+)/gi;
+
+function redactAuthorizationHeaders(text: string): string {
+  return text.replace(
+    AUTHORIZATION_RE,
+    (_match, prefix, scheme = '') => `${prefix}${scheme}<redacted>`
+  );
+}
+
+/**
+ * Redacts emails, sensitive hostnames (e.g. *.found.no, *.elastic.co, *.qa.elastic.cloud) and
+ * credentials from text posted to public GitHub issues.
  */
 export function redactSensitiveGithubFailureText(text: string): string {
   let out = text.replace(/\bconsole\.qa\.cld\.elstc\.co\b/g, '<redacted>');
   for (const suffix of REDACT_HOST_SUFFIXES) {
     out = redactHostnameSuffix(out, suffix);
   }
-  return out.replace(/\S+@elastic\.co\b/g, '<redacted>@elastic.co');
+  out = out.replace(/\S+@elastic\.co\b/g, '<redacted>@elastic.co');
+  return redactAuthorizationHeaders(out);
 }
 
 function truncateFailureBody(failure: string, maxCharacters: number = 8192): string {

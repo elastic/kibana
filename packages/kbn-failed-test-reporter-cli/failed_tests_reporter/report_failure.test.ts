@@ -71,6 +71,38 @@ describe('redactSensitiveGithubFailureText()', () => {
       'other <redacted>.found.no'
     );
   });
+
+  it('redacts the credential from an Authorization header printed as JSON', () => {
+    const input = dedent`
+      "headers": {
+          "kbn-xsrf": "true",
+          "authorization": "ApiKey ZmFrZS1pZDpmYWtlLXNlY3JldA==",
+          "content-type": "application/json"
+      }
+    `;
+
+    const out = redactSensitiveGithubFailureText(input);
+
+    expect(out).toContain('"authorization": "ApiKey <redacted>"');
+    expect(out).not.toContain('ZmFrZS1pZDpmYWtlLXNlY3JldA==');
+    expect(out).toContain('"kbn-xsrf": "true"');
+    expect(out).toContain('"content-type": "application/json"');
+  });
+
+  it('redacts the credential from a bare Authorization header line', () => {
+    expect(redactSensitiveGithubFailureText('Authorization: Bearer fake-token-value')).toBe(
+      'Authorization: Bearer <redacted>'
+    );
+    expect(redactSensitiveGithubFailureText('authorization=Basic Zm9vOmJhcg==')).toBe(
+      'authorization=Basic <redacted>'
+    );
+  });
+
+  it('redacts an Authorization value that carries no recognised scheme', () => {
+    expect(redactSensitiveGithubFailureText('"Authorization": "fake-opaque-token"')).toBe(
+      '"Authorization": "<redacted>"'
+    );
+  });
 });
 
 describe('createFailureIssue()', () => {
