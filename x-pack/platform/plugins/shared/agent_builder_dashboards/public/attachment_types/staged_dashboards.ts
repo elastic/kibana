@@ -28,6 +28,8 @@ export interface StagedDashboards {
   isPointerTarget: (attachmentId: string) => boolean;
   /** Forgets that panel pointers point at the attachments, e.g. once a conversation has them. */
   removePointerTargets: (attachmentIds: readonly string[]) => void;
+  /** Forgets every panel pointer target, e.g. once the chat input moved to another conversation. */
+  clearPointerTargets: () => void;
   /** The draft id of this dashboard that a panel pointer staged in the chat input points at. */
   getPointedDraftId: (api: DashboardApi) => string | undefined;
   /**
@@ -103,6 +105,9 @@ export const createStagedDashboards = (): StagedDashboards => {
     isPointerTarget: (attachmentId) => pointerTargets.has(attachmentId),
     removePointerTargets: (attachmentIds) => {
       attachmentIds.forEach((attachmentId) => pointerTargets.delete(attachmentId));
+    },
+    clearPointerTargets: () => {
+      pointerTargets.clear();
     },
     getPointedDraftId: (api) => getPointedDraftId(api),
     getDraftId: (draftAttachmentId, api) => {

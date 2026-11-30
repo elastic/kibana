@@ -11,8 +11,10 @@ import {
   combineLatest,
   distinctUntilChanged,
   EMPTY,
+  filter,
   from,
   map,
+  skip,
   switchMap,
 } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
@@ -105,6 +107,17 @@ export const registerDashboardAttachmentUiDefinition = ({
   const shownAttachmentVersion$ = new BehaviorSubject<ShownAttachmentVersion | undefined>(
     undefined
   );
+
+  // switching conversations or sending the first message clears the chat input, so no staged
+  // pointer points at a draft anymore; closing the chat keeps the input
+  const pointerTargetsSubscription = agentBuilder.events.ui.activeConversation$
+    .pipe(
+      filter(Boolean),
+      map(({ id }) => id),
+      distinctUntilChanged(),
+      skip(1)
+    )
+    .subscribe(() => stagedDashboards.clearPointerTargets());
 
   const dashboardAppApiSubscription = combineLatest([
     dashboardPlugin.dashboardAppClientApi$,
@@ -207,6 +220,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   });
 
   return () => {
+    pointerTargetsSubscription.unsubscribe();
     dashboardAppApiSubscription.unsubscribe();
     dashboardApi = undefined;
     updateOriginByAttachmentId.clear();
