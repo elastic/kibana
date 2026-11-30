@@ -13,14 +13,14 @@ export const ALERTZERO_TRAIL_BATCH_URL =
   `${ALERTZERO_TRAILS_URL}/batch/{batch_execution_id}` as const;
 export const ALERTZERO_TRAIL_ALERT_URL = `${ALERTZERO_TRAILS_URL}/alert/{alert_id}` as const;
 
-/** Managed workflow ids and the classification step id the trail builders read executions of. */
-export const TRAIL_BATCH_WORKFLOW_ID = 'system-security-floor-alert-triage-batch' as const;
 /**
  * The managed workflow that creates a proposal: it is the parent of the proposal's own run (the
- * review node), through `context.parentWorkflowId` / `context.parentWorkflowExecutionId`.
+ * review node), through `context.parentWorkflowId` / `context.parentWorkflowExecutionId`. This
+ * copy is for the browser, which cannot import `@kbn/workflows/managed` (it reads YAML from disk);
+ * server code imports `ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID` from there, and a server test pins
+ * this copy to it.
  */
 export const TRAIL_PROPOSAL_CREATION_WORKFLOW_ID = 'system-create-alertzero-proposal' as const;
-export const TRAIL_CLASSIFY_STEP_ID = 'classify_alerts' as const;
 
 /** The longest workflow id, trigger or execution id the server copies from an execution onto a node. */
 export const TRAIL_EXECUTION_TEXT_MAX_LENGTH = 128;

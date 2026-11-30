@@ -7,13 +7,14 @@
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import {
-  TRAIL_BATCH_WORKFLOW_ID,
-  TRAIL_CLASSIFY_STEP_ID,
   TRAIL_EXECUTION_TEXT_MAX_LENGTH,
   TRAIL_NODE_UNAVAILABLE_REASONS,
-  TRAIL_PROPOSAL_CREATION_WORKFLOW_ID,
 } from '@kbn/alertzero-common';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
+import {
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
+  ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { WatchWorkflowsManagementClient } from '../../services/watches/watch_workflows_management_client';
 import type { ProposalCreationRecord, ReviewRecord, TrailSource } from '../build_trail';
 import type { ClassifyOutput } from './classify_output';
@@ -59,6 +60,12 @@ const toBatchInputs = (inputs: Record<string, unknown> | undefined): BatchInputs
     : [],
 });
 
+/**
+ * The batch workflow's classification step. It is a step name in the managed YAML, which has no
+ * exported id, so a test pins it to the YAML.
+ */
+export const CLASSIFY_ALERTS_STEP_ID = 'classify_alerts';
+
 /** Thrown by {@link readBatchRun} when the user may not read the execution. */
 export class BatchExecutionForbiddenError extends Error {
   constructor(executionId: string) {
@@ -84,7 +91,7 @@ export const readBatchRun = async (
     if (isForbidden(error)) throw new BatchExecutionForbiddenError(executionId);
     throw error;
   }
-  if (execution === null || execution.workflowId !== TRAIL_BATCH_WORKFLOW_ID) return undefined;
+  if (execution === null || execution.workflowId !== ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID) return undefined;
 
   let rawInputs: Record<string, unknown> | undefined;
   try {
@@ -135,11 +142,11 @@ export const readClassifyOutputs = async (
 ): Promise<Map<string, ClassifyOutput>> => {
   const parsed = new Map<string, ClassifyOutput>();
   if (executionIds.length === 0) return parsed;
-
+  console.log('executionIds1 ', executionIds);
   const outputs = await management.getStepOutputs(
     {
-      workflowId: TRAIL_BATCH_WORKFLOW_ID,
-      stepId: TRAIL_CLASSIFY_STEP_ID,
+      workflowId: ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
+      stepId: CLASSIFY_ALERTS_STEP_ID,
       workflowExecutionIds: executionIds,
       ...(sourceIncludes ? { sourceIncludes } : {}),
     },
@@ -166,7 +173,7 @@ const boundedString = (value: unknown): string | undefined =>
 const toCreationExecutionId = (
   context: Record<string, unknown> | undefined
 ): string | undefined => {
-  if (context?.parentWorkflowId !== TRAIL_PROPOSAL_CREATION_WORKFLOW_ID) return undefined;
+  if (context?.parentWorkflowId !== ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID) return undefined;
   const parentId = context.parentWorkflowExecutionId;
   return typeof parentId === 'string' &&
     parentId.length > 0 &&
@@ -262,7 +269,7 @@ export const readProposalCreations = async (
         : {
             status: 'ok',
             executionId,
-            workflowId: boundedString(execution.workflowId) ?? TRAIL_PROPOSAL_CREATION_WORKFLOW_ID,
+            workflowId: boundedString(execution.workflowId) ?? ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
             executionStatus: execution.status,
             startedAt: optionalString(execution.startedAt),
             durationMs: typeof execution.duration === 'number' ? execution.duration : undefined,

@@ -11,7 +11,6 @@ import { SECURITY_APP_ID, SecurityPageName } from '@kbn/deeplinks-security';
 import { WORKFLOWS_APP_ID } from '@kbn/deeplinks-workflows';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useOpenInChat } from '@kbn/agentic-investigations-plugin/public';
-import { TRAIL_BATCH_WORKFLOW_ID } from '@kbn/alertzero-common';
 import type { TrailNode } from '@kbn/alertzero-common';
 import {
   MAX_ALERTS_PAGE_PATH_LENGTH,
@@ -72,7 +71,7 @@ export const useTrailLinks = (): TrailLinks => {
 
       switch (node.type) {
         case 'triage_batch':
-          return getExecutionHref(TRAIL_BATCH_WORKFLOW_ID, node.details.executionId);
+          return getExecutionHref(node.details.workflowId, node.details.executionId);
         case 'review': {
           // The run is of whatever workflow its document says; without one there is no page to open.
           const { workflowId, executionId } = node.details;

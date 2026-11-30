@@ -6,12 +6,12 @@
  */
 
 import {
-  TRAIL_BATCH_WORKFLOW_ID,
   type TrailListItem,
   type TrailListResponse,
   type TrailRange,
   type TrailVerdict,
 } from '@kbn/alertzero-common';
+import { ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { readAlerts } from './readers/alerts_reader';
 import type { ClassifyOutput } from './readers/classify_output';
 import { classifiedAlertIds } from './readers/classify_output';
@@ -78,7 +78,7 @@ export const listTrails = async (
 
   const { results, total } = await management.searchExecutions(
     {
-      workflowId: TRAIL_BATCH_WORKFLOW_ID,
+      workflowId: ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
       startedAfter: rangeToStart(range),
       sortOrder: 'desc',
       page,

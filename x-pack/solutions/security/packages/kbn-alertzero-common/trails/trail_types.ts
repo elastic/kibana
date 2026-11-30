@@ -117,6 +117,8 @@ export type TrailNode =
       type: 'triage_batch';
       details: {
         executionId: string;
+        /** The workflow the run belongs to, for the link to its execution page. */
+        workflowId: string;
         durationMs?: number;
         confidenceFloor?: number;
         autonomy?: string;

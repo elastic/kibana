@@ -9,7 +9,6 @@ import {
   TRAIL_CONNECTOR_KIND_BY_LINK,
   TRAIL_NODE_UNAVAILABLE_DETAIL_MAX_LENGTH,
   TRAIL_NODE_UNAVAILABLE_REASONS,
-  TRAIL_PROPOSAL_CREATION_WORKFLOW_ID,
 } from '@kbn/alertzero-common';
 import type {
   Trail,
@@ -22,6 +21,10 @@ import type {
   TrailOutcome,
 } from '@kbn/alertzero-common';
 import { ExecutionStatus } from '@kbn/workflows';
+import {
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
+  ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { AlertGroup, TrailAlertInput } from './group_alerts';
 import { countEarlierAttempts, groupAlerts, parseAlertTags } from './group_alerts';
 import { isKnownProposalStatus, proposalOutcome } from './outcome';
@@ -347,6 +350,7 @@ export const buildTrail = (source: TrailSource): Trail => {
       : {}),
     details: {
       executionId: batch.executionId,
+      workflowId: ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
       durationMs: batch.durationMs,
       confidenceFloor: batch.confidenceFloor,
       autonomy: batch.autonomy,
@@ -527,7 +531,7 @@ export const buildTrail = (source: TrailSource): Trail => {
         ...unavailable(record.reason),
         details: {
           executionId: record.executionId,
-          workflowId: TRAIL_PROPOSAL_CREATION_WORKFLOW_ID,
+          workflowId: ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
         },
       });
     }

@@ -231,7 +231,7 @@ describe('trail_node_frame', () => {
     });
 
     it('shows an em dash for a value that is undefined', () => {
-      renderCard(batchNode({ details: { executionId: 'batch-exec-1' } }));
+      renderCard(batchNode({ details: { executionId: 'batch-exec-1', workflowId: 'wf-batch' } }));
 
       ['duration', 'confidenceFloor', 'autonomy'].forEach((key) =>
         expect(

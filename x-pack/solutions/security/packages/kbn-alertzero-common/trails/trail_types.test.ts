@@ -10,14 +10,11 @@ import {
   ALERTZERO_TRAILS_SUMMARY_URL,
   ALERTZERO_TRAIL_ALERT_URL,
   ALERTZERO_TRAIL_BATCH_URL,
-  TRAIL_BATCH_WORKFLOW_ID,
-  TRAIL_CLASSIFY_STEP_ID,
   TRAIL_CONNECTOR_KINDS,
   TRAIL_CONNECTOR_KIND_BY_LINK,
   TRAIL_EXECUTION_TEXT_MAX_LENGTH,
   TRAIL_NODE_UNAVAILABLE_DETAIL_MAX_LENGTH,
   TRAIL_NODE_UNAVAILABLE_REASONS,
-  TRAIL_PROPOSAL_CREATION_WORKFLOW_ID,
   TRAIL_RANGES,
   buildTrailAlertUrl,
   buildTrailBatchUrl,
@@ -39,12 +36,6 @@ describe('trail constants', () => {
 
   it('range list is 24h, 7d, 30d', () => {
     expect([...TRAIL_RANGES]).toEqual(['24h', '7d', '30d']);
-  });
-
-  it('exports the workflow and step ids', () => {
-    expect(TRAIL_BATCH_WORKFLOW_ID).toBe('system-security-floor-alert-triage-batch');
-    expect(TRAIL_PROPOSAL_CREATION_WORKFLOW_ID).toBe('system-create-alertzero-proposal');
-    expect(TRAIL_CLASSIFY_STEP_ID).toBe('classify_alerts');
   });
 });
 

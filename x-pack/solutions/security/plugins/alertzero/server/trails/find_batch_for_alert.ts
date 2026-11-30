@@ -6,7 +6,7 @@
  */
 
 import type { TrailResolution } from '@kbn/alertzero-common';
-import { TRAIL_BATCH_WORKFLOW_ID } from '@kbn/alertzero-common';
+import { ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { parseAlertTags } from './group_alerts';
 import { readAlertDocuments } from './readers/alerts_reader';
 import { classifiedAlertIds } from './readers/classify_output';
@@ -41,7 +41,7 @@ const scanForRuns = async (
   for (let page = 1; page <= MAX_ALERT_SCAN_PAGES; page++) {
     const { results, total } = await management.searchExecutions(
       {
-        workflowId: TRAIL_BATCH_WORKFLOW_ID,
+        workflowId: ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
         startedAfter,
         sortOrder: 'asc',
         page,

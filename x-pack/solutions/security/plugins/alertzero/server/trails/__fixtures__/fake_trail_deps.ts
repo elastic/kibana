@@ -8,7 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { ConversationPublicClient } from '@kbn/agent-builder-server';
 import type { ConversationWithoutRoundsWithPermissions } from '@kbn/agent-builder-common';
-import { TRAIL_BATCH_WORKFLOW_ID } from '@kbn/alertzero-common';
+import { ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
@@ -36,7 +36,7 @@ export interface FakeExecution {
 
 const toExecutionDto = ({
   id,
-  workflowId = TRAIL_BATCH_WORKFLOW_ID,
+  workflowId = ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
   status = ExecutionStatus.COMPLETED,
   startedAt = '2026-11-20T10:00:00.000Z',
   duration = 42_000,

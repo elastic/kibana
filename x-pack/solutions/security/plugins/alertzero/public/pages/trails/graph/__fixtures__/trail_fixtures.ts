@@ -102,6 +102,7 @@ export const batchNode = (
   title: 'Triage run',
   details: {
     executionId: 'batch-exec-1',
+    workflowId: 'system-security-floor-alert-triage-batch',
     durationMs: 65_000,
     confidenceFloor: 0.85,
     autonomy: 'auto',
