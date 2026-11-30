@@ -25,7 +25,7 @@ export const FIELD_NOTES: Readonly<Record<string, string>> = {
   exponential_histogram: 'A distribution per document. PERCENTILE accepts it.',
   tdigest: 'A distribution per document. PERCENTILE accepts it.',
   counter:
-    'A running total per series. Its raw value, AVG or PERCENTILE do not measure activity; use the increase per series over the window (MAX - MIN BY the series fields).',
+    'A running total per series. ES|QL rejects MIN, MAX, AVG and PERCENTILE on counter fields: convert first (EVAL v = TO_DOUBLE(field)). Activity is the increase per series over the window (MAX(v) - MIN(v) BY the series fields), not the raw value.',
   gauge: 'A point-in-time value. AVG, MAX and percentiles over samples are meaningful.',
   untyped:
     'The mapping does not say gauge or counter. A large increase_p95 next to a small spread suggests a counter.',
@@ -186,6 +186,8 @@ export const profileMetrics = async (context: CatalogueContext, requests: Profil
     // Percentiles describe raw values only for plain numbers and distribution types.
     const percentiles = !types.includes('aggregate_metric_double');
     const isCounter = mapping.metric_type === 'counter';
+    // Counter fields need a conversion before any aggregation but COUNT accepts them.
+    const value = isCounter ? `TO_DOUBLE(${metric})` : metric;
     const window24h = '@timestamp > NOW() - 24 hours';
     const card: Record<string, unknown> = {
       field,
@@ -197,15 +199,15 @@ export const profileMetrics = async (context: CatalogueContext, requests: Profil
     try {
       const spread = await run(
         `WHERE @timestamp > NOW() - 7 days AND ${metric} IS NOT NULL${extra}
-| STATS samples = COUNT(${metric}) WHERE ${window24h}, lo = MIN(${metric}) WHERE ${window24h}, hi = MAX(${metric}) WHERE ${window24h}, ${
+| STATS samples = COUNT(${value}) WHERE ${window24h}, lo = MIN(${value}) WHERE ${window24h}, hi = MAX(${value}) WHERE ${window24h}, ${
           percentiles
-            ? `p50 = PERCENTILE(${metric}, 50) WHERE ${window24h}, p95 = PERCENTILE(${metric}, 95) WHERE ${window24h}, p95_7d = PERCENTILE(${metric}, 95)`
-            : `mean = AVG(${metric}) WHERE ${window24h}, mean_7d = AVG(${metric})`
+            ? `p50 = PERCENTILE(${value}, 50) WHERE ${window24h}, p95 = PERCENTILE(${value}, 95) WHERE ${window24h}, p95_7d = PERCENTILE(${value}, 95)`
+            : `mean = AVG(${value}) WHERE ${window24h}, mean_7d = AVG(${value})`
         }, datasets = VALUES(data_stream.dataset) WHERE ${window24h}
 | LIMIT 1`
       );
-      for (const [key, value] of Object.entries(spread ?? {})) {
-        card[key] = key === 'datasets' ? [value].flat().slice(0, 3) : round(value);
+      for (const [key, cell] of Object.entries(spread ?? {})) {
+        card[key] = key === 'datasets' ? [cell].flat().slice(0, 3) : round(cell);
       }
     } catch (error) {
       card.error = error instanceof Error ? error.message : String(error);
@@ -215,7 +217,7 @@ export const profileMetrics = async (context: CatalogueContext, requests: Profil
       try {
         const series = await run(
           `WHERE @timestamp > NOW() - 1 hour AND ${metric} IS NOT NULL${extra}
-| STATS n = COUNT(${metric}) BY ${dims.join(', ')}
+| STATS n = COUNT(${value}) BY ${dims.join(', ')}
 | STATS series = COUNT(*)
 | LIMIT 1`
         );
@@ -227,7 +229,7 @@ export const profileMetrics = async (context: CatalogueContext, requests: Profil
         try {
           const increase = await run(
             `WHERE @timestamp > NOW() - 24 hours AND ${metric} IS NOT NULL${extra}
-| STATS increase = MAX(${metric}) - MIN(${metric}) BY bucket = BUCKET(@timestamp, 5 minutes), ${dims.join(', ')}
+| STATS increase = MAX(${value}) - MIN(${value}) BY bucket = BUCKET(@timestamp, 5 minutes), ${dims.join(', ')}
 | STATS increase_p50 = PERCENTILE(increase, 50), increase_p95 = PERCENTILE(increase, 95)
 | LIMIT 1`
           );

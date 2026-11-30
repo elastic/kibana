@@ -203,9 +203,15 @@ export const findLinks = async (
     found_by: 'code';
   }> = [];
   for (const entityColumn of entityColumns) {
-    const shared = new Set(
-      await sharedValuesInColumn(context, { entityColumn, values, pipeline, windowMinutes })
-    );
+    let shared: Set<string>;
+    try {
+      shared = new Set(
+        await sharedValuesInColumn(context, { entityColumn, values, pipeline, windowMinutes })
+      );
+    } catch {
+      // A column the check cannot filter on, or a spent budget, yields no link; it never fails the proposal.
+      continue;
+    }
     for (const { ki_id: kiId, ki_field: kiField, value } of kiValues) {
       if (shared.has(value) && links.length < MAX_LINKS_PER_PROPOSAL) {
         links.push({

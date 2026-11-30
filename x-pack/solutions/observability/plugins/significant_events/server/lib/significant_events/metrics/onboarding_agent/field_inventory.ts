@@ -86,10 +86,11 @@ const measureActivity = async (
   for (let start = 0; start < measurable.length; start += ACTIVITY_BATCH) {
     const batch = measurable.slice(start, start + ACTIVITY_BATCH);
     const aggregations = batch
-      .map(
-        ({ name }, index) =>
-          `c${index} = COUNT(${quote(name)}), lo${index} = MIN(${quote(name)}), hi${index} = MAX(${quote(name)})`
-      )
+      .map(({ name, metric_type: metricType }, index) => {
+        // ES|QL rejects MIN and MAX on counter types; converting first keeps the batch valid.
+        const value = metricType === 'counter' ? `TO_DOUBLE(${quote(name)})` : quote(name);
+        return `c${index} = COUNT(${value}), lo${index} = MIN(${value}), hi${index} = MAX(${value})`;
+      })
       .join(', ');
     try {
       const { rows } = await runBudgetedQuery({
