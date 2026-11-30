@@ -105,23 +105,31 @@ export const withCrashReleaseCounts = (query: ComposerQuery): ComposerQuery =>
  * The documents that show which releases ran by `end`, for `withLatestReleases` by their
  * `release_seen_at`: every document sent before `end`, and the crashes sent after it that happened
  * before it, dated when they happened. Such an EDOT iOS report counts on the release in its report,
- * or none, as its resource is the next launch's, which may run an update.
+ * or none, as its resource is the next launch's, which may run an update. Only the crashes sent
+ * after `end`, a day at most, are read past their `@timestamp`, in a `FORK` branch of their own, so
+ * the filters of the lookback's documents reach the index.
  */
 export const withReleaseSightings = (query: ComposerQuery, end: number): ComposerQuery => {
   const releaseEnd = resultColumn('releaseEnd');
   const crashTime = resultColumn('crashTime');
+  const crashRelease = resultColumn('crashRelease');
+  const releaseSeenAt = resultColumn('releaseSeenAt');
   const serviceVersion = mobileColumn('serviceVersion');
-  const sentAfter = esql.exp`@timestamp >= ${releaseEnd}`;
+  // `reportRelease` is `NULL` for a crash that isn't an iOS report, which keeps its own release.
   return query.pipe`EVAL ${releaseEnd} = TO_DATETIME(${{
     release_end: new Date(end).toISOString(),
-  }}), ${crashTime} = ${crashTimeOf()}`.pipe`WHERE @timestamp < ${releaseEnd}
-      OR (${inValues('eventName', CRASH_EVENTS)} AND ${crashTime} < ${releaseEnd})`.pipe`EVAL
-      ${serviceVersion} = CASE(
-        ${sentAfter} AND COALESCE(${isIosReport()}, false),
-        ${nonEmpty(reportRelease())},
-        ${serviceVersion}
-      ),
-      ${resultColumn('releaseSeenAt')} = CASE(${sentAfter}, ${crashTime}, @timestamp)`;
+  }})`.pipe`FORK
+      (WHERE @timestamp < ${releaseEnd} | EVAL ${releaseSeenAt} = @timestamp)
+      (WHERE @timestamp >= ${releaseEnd} AND ${inValues('eventName', CRASH_EVENTS)}
+        | EVAL ${crashTime} = ${crashTimeOf()}
+        | WHERE ${crashTime} < ${releaseEnd}
+        | EVAL ${crashRelease} = ${reportRelease()}
+        | EVAL ${serviceVersion} = CASE(
+            ${crashRelease} IS NULL,
+            ${serviceVersion},
+            ${nonEmpty(crashRelease)}
+          ),
+          ${releaseSeenAt} = ${crashTime})`;
 };
 
 /** The row of `withCrashReleaseCounts`. */

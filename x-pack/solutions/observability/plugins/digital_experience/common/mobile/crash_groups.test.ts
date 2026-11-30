@@ -218,25 +218,23 @@ describe('withReleaseSightings', () => {
 
   it('keeps every document sent in the range, and the crashes sent after it that happened in it', () => {
     expect(params).toEqual([{ release_end: '2021-01-18T13:00:00.000Z' }]);
+    // The lookback's branch filters on `@timestamp` alone, so it reaches the index.
     expect(query).toContain(
-      '| EVAL release_end = TO_DATETIME(?release_end), crash_time = LEAST(@timestamp, CASE(TO_DATETIME(observed_timestamp) + 24 hours >= @timestamp, TO_DATETIME(observed_timestamp), @timestamp))'
-    );
-    expect(query).toContain(
-      '| WHERE @timestamp < release_end OR (event_name IN ("app.crash", "crash")) AND crash_time < release_end |'
+      '| EVAL release_end = TO_DATETIME(?release_end) | FORK (WHERE @timestamp < release_end | EVAL release_seen_at = @timestamp) (WHERE @timestamp >= release_end AND (event_name IN ("app.crash", "crash")) | EVAL crash_time = LEAST(@timestamp, CASE(TO_DATETIME(observed_timestamp) + 24 hours >= @timestamp, TO_DATETIME(observed_timestamp), @timestamp)) | WHERE crash_time < release_end |'
     );
   });
 
-  it("reads a late iOS report's release from its report, and a crash without a stack trace as none", () => {
-    // `NULL LIKE` is `NULL`: a crash without a stack trace keeps its own release.
+  it("reads a late iOS report's release from its report once, and other crashes' from their resource", () => {
     expect(query).toContain(
-      '`service.version` = CASE(@timestamp >= release_end AND COALESCE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*", FALSE), CASE('
+      '| EVAL crash_release = CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*", REPLACE('
     );
-    expect(query).toContain(', `service.version`)');
+    expect(query).toContain(
+      '| EVAL `service.version` = CASE(crash_release IS NULL, `service.version`, CASE(crash_release != "", crash_release, NULL))'
+    );
+    expect(query.match(/LIKE "Incident Identifier:\*"/g)).toHaveLength(1);
   });
 
   it('dates a crash sent after the range when it happened', () => {
-    expect(query).toContain(
-      'release_seen_at = CASE(@timestamp >= release_end, crash_time, @timestamp)'
-    );
+    expect(query).toContain('release_seen_at = crash_time)');
   });
 });
