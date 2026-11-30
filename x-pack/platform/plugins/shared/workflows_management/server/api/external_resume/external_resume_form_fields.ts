@@ -126,8 +126,8 @@ function buildFieldHtml(
     return `
         <label class="field field-checkbox" for="${escapeHtml(name)}">
           <input type="checkbox" id="${escapeHtml(name)}" name="${escapeHtml(name)}" value="true"${
-      raw === true || raw === 'true' || raw === 'on' ? ' checked' : ''
-    } />
+            raw === true || raw === 'true' || raw === 'on' ? ' checked' : ''
+          } />
           <span class="field-label">${label}</span>
           ${description}
         </label>`;
@@ -139,8 +139,8 @@ function buildFieldHtml(
           <span class="field-label">${label}${requiredMarker}</span>
           ${description}
           <input type="number" id="${escapeHtml(name)}" name="${escapeHtml(name)}"${
-      field.type === 'number' ? ' step="any"' : ''
-    }${requiredAttr}${valueAttr} />
+            field.type === 'number' ? ' step="any"' : ''
+          }${requiredAttr}${valueAttr} />
         </label>`;
   }
 
@@ -149,8 +149,8 @@ function buildFieldHtml(
         <span class="field-label">${label}${requiredMarker}</span>
         ${description}
         <input type="text" id="${escapeHtml(name)}" name="${escapeHtml(
-    name
-  )}"${requiredAttr}${valueAttr} />
+          name
+        )}"${requiredAttr}${valueAttr} />
       </label>`;
 }
 

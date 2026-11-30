@@ -188,9 +188,9 @@ apiTest.describe(
           await expect
             .poll(
               async () =>
-                (
-                  await listExecutions(apiClient, pageC.id, `s/${space}/`)
-                ).map(({ status }) => status),
+                (await listExecutions(apiClient, pageC.id, `s/${space}/`)).map(
+                  ({ status }) => status
+                ),
               { timeout: RUN_TEST_TIMEOUT_MS / 2 }
             )
             .toStrictEqual(['completed']);

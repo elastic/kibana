@@ -145,10 +145,10 @@ const TRIGGER_TEST_SUBJ = {
 /** The server's message for an HTTP error, so a 403 says which privilege is missing. */
 const getErrorMessage = (error: unknown): string =>
   isHttpFetchError(error)
-    ? (error.body as { message?: string } | undefined)?.message ?? error.message
+    ? ((error.body as { message?: string } | undefined)?.message ?? error.message)
     : error instanceof Error
-    ? error.message
-    : String(error);
+      ? error.message
+      : String(error);
 
 /** The risk, naming the account submissions run as. */
 const ExposureWarning = ({ serviceAccountId }: { serviceAccountId?: string }) => (

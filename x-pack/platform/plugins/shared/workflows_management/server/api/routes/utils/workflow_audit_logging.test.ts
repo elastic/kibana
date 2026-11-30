@@ -545,7 +545,7 @@ describe('WorkflowManagementAuditLog', () => {
       spaceId: 'default',
     } as const;
     const withUserAgent = (userAgent: string) =>
-      ({ headers: { 'user-agent': userAgent } } as unknown as KibanaRequest);
+      ({ headers: { 'user-agent': userAgent } }) as unknown as KibanaRequest;
 
     it('logs a verified submission with its ids and the user agent', async () => {
       const { audit, log } = await createAuditHarness();
