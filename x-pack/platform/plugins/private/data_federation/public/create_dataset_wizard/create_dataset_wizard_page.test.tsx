@@ -11,6 +11,7 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { createMemoryHistory } from 'history';
 
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { Router } from '@kbn/shared-ux-router';
@@ -1071,6 +1072,24 @@ describe('CreateDatasetWizardPage', () => {
           { create: true }
         );
       });
+    });
+
+    it('shows the localized name-taken message when saving reports a name conflict', async () => {
+      const { getByTestId, findByTestId, history, add } = renderCloneWizard(sourceDataSet);
+      add.mockRejectedValue(
+        createHttpFetchError('Conflict', 'Error', undefined, new Response(null, { status: 409 }), {
+          message: 'A dataset named [logs-dataset-copy] already exists.',
+        })
+      );
+
+      await clickStep(getByTestId, 'review');
+      await waitFor(() => getByTestId('createDatasetWizardReviewStep'));
+      await clickNext(getByTestId);
+
+      const callout = await findByTestId('createDatasetWizardSaveError');
+      expect(callout).toHaveTextContent(createDatasetWizardStrings.nameAlreadyExists);
+      expect(callout).not.toHaveTextContent('[logs-dataset-copy]');
+      expect(history.location.pathname).not.toBe(DATASETS_PATH);
     });
 
     it('validates the copied name against existing dataset names', async () => {

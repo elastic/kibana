@@ -16,6 +16,7 @@ import {
   EuiStepsHorizontal,
 } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
+import { isHttpFetchError } from '@kbn/core-http-browser';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useHistory } from 'react-router-dom';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -67,6 +68,13 @@ const toSaveError = (text: string): SaveError => ({
   title: createDatasetWizardStrings.saveErrorTitle,
   text,
 });
+
+const HTTP_STATUS_CONFLICT = 409;
+
+const getDatasetSaveErrorMessage = (error: unknown): string =>
+  isHttpFetchError(error) && error.response?.status === HTTP_STATUS_CONFLICT
+    ? createDatasetWizardStrings.nameAlreadyExists
+    : getFlyoutSaveErrorMessage(error);
 
 export function CreateDatasetWizardPage({
   dataSources,
@@ -168,7 +176,7 @@ export function CreateDatasetWizardPage({
       await datasetsClient.add(payload, { create: !isEditMode });
       savedName = payload.name;
     } catch (error) {
-      setSaveError(toSaveError(getFlyoutSaveErrorMessage(error)));
+      setSaveError(toSaveError(getDatasetSaveErrorMessage(error)));
       setIsSaving(false);
       return;
     }
