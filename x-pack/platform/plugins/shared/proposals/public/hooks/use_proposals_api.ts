@@ -203,14 +203,21 @@ const hasChangedState = (cached: ProposalWithMetadata, listed: ProposalWithMetad
 /**
  * Refreshes the cached details that differ from the list. A detail read at or after the start of
  * the list request can be newer than the list, so the list cannot correct it.
+ *
+ * A replaced card means that the server attached a card for the replacement to the conversation.
+ * The chat shows that card only after it refetches the conversation, and it does so on its own
+ * only for a shared conversation. So the conversation is refetched too, after the details, which
+ * leaves the server time to attach the card.
  */
 const refreshChangedDetails = (
   queryClient: QueryClient,
+  conversationId: string,
   list: ListProposalsResponse,
   requestedAt: number
 ): void => {
   const cache = queryClient.getQueryCache();
   const changed = new Set<string>();
+  let hasNewReplacement = false;
   for (const listed of list.proposals) {
     const query = cache.find<ProposalWithMetadata>(queryKeys.proposals.detail(listed.id), {
       exact: true,
@@ -223,10 +230,19 @@ const refreshChangedDetails = (
       hasChangedState(cached, listed)
     ) {
       changed.add(query.queryHash);
+      hasNewReplacement =
+        hasNewReplacement || (isReplacedProposal(listed) && !isReplacedProposal(cached));
     }
   }
   if (changed.size > 0) {
-    void refreshDetails(queryClient, changed);
+    void refreshDetails(queryClient, changed).then(() =>
+      hasNewReplacement
+        ? queryClient.invalidateQueries(
+            { queryKey: queryKeys.proposals.agentBuilderConversation(conversationId), exact: true },
+            { cancelRefetch: false }
+          )
+        : undefined
+    );
   }
 };
 
@@ -255,7 +271,7 @@ const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined
         version: PROPOSALS_API_VERSION,
         query: { conversationId, size: MAX_PROPOSALS_PAGE_SIZE, order: 'newest' },
       });
-      refreshChangedDetails(queryClient, list, requestedAt);
+      refreshChangedDetails(queryClient, conversationId, list, requestedAt);
       return list;
     };
     const poll = async (): Promise<void> => {

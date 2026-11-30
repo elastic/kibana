@@ -16,6 +16,11 @@ export const queryKeys = {
     /** The list of all proposals of one conversation, polled to verify if decisions were made elsewhere. */
     conversationPoll: (conversationId: string) =>
       [...queryKeys.proposals.all, 'conversation-poll', conversationId] as const,
+    /**
+     * The Agent Builder's own key for one conversation. It does not export the key, so the
+     * proposals poll uses this copy to make the chat refetch a conversation that gained a card.
+     */
+    agentBuilderConversation: (conversationId: string) => ['conversations', conversationId] as const,
     details: ['proposals', 'detail'] as const,
     detail: (id: string | undefined) => [...queryKeys.proposals.details, id] as const,
   },

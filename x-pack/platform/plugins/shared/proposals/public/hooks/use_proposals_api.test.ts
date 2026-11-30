@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import {
@@ -999,7 +999,9 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     const http = makeHttp();
     const listFailure: { error?: Error } = {};
     const listHold: { until?: Promise<void> } = {};
+    const events: string[] = [];
     http.get.mockImplementation(async (url: string) => {
+      events.push(url === PROPOSALS_INTERNAL_URL ? 'list' : 'detail');
       if (url === PROPOSALS_INTERNAL_URL) {
         if (listFailure.error) {
           throw listFailure.error;
@@ -1021,7 +1023,7 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     const fetchesOfList = () =>
       http.get.mock.calls.filter(([url]) => url === PROPOSALS_INTERNAL_URL);
     const fetchesOf = (id: string) => http.get.mock.calls.filter(([url]) => url.endsWith(`/${id}`));
-    return { http, listFailure, listHold, fetchesOfList, fetchesOf, ...createWrapper() };
+    return { http, listFailure, listHold, events, fetchesOfList, fetchesOf, ...createWrapper() };
   };
 
   const advance = (ms: number) =>
@@ -1114,6 +1116,61 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     // One lookup of a cached detail for each proposal of the list, not for each card.
     const detailLookups = findSpy.mock.calls.filter(([queryKey]) => queryKey[1] === 'detail');
     expect(detailLookups).toHaveLength(Object.keys(server).length);
+  });
+
+  describe('the conversation of the chat, which the Agent Builder owns', () => {
+    const mountCardAndConversation = (server: Record<string, Record<string, unknown>>) => {
+      const setupResult = setup(server);
+      const { events, Wrapper } = setupResult;
+      const readConversation = jest.fn(async () => {
+        events.push('conversation');
+        return { id: 'c-1' };
+      });
+      const mounted = renderHook(
+        () => ({
+          card: useProposal('p-1'),
+          conversation: useQuery({
+            queryKey: queryKeys.proposals.agentBuilderConversation('c-1'),
+            queryFn: readConversation,
+          }),
+        }),
+        { wrapper: Wrapper }
+      );
+      return { ...setupResult, mounted, readConversation };
+    };
+
+    it('is refetched, after the details, when a card is replaced', async () => {
+      const server: Record<string, Record<string, unknown>> = {
+        'p-1': { id: 'p-1', ...open },
+      };
+      const { mounted, events, readConversation } = mountCardAndConversation(server);
+      await waitFor(() => expect(mounted.result.current.conversation.isSuccess).toBe(true));
+      await waitFor(() => expect(mounted.result.current.card.isSuccess).toBe(true));
+      events.length = 0;
+
+      server['p-1'] = { ...server['p-1'], status: 'superseded', supersededBy: 'p-2' };
+      await advance(CONVERSATION_POLL_INTERVAL_MS);
+
+      await waitFor(() => expect(readConversation).toHaveBeenCalledTimes(2));
+      // The server attaches the card of the replacement after it marks the old one, so the chat
+      // reads the conversation last.
+      expect(events).toEqual(['list', 'detail', 'conversation']);
+    });
+
+    it('is not refetched when a card is decided, because no card was added', async () => {
+      const server: Record<string, Record<string, unknown>> = {
+        'p-1': { id: 'p-1', ...open },
+      };
+      const { mounted, readConversation } = mountCardAndConversation(server);
+      await waitFor(() => expect(mounted.result.current.conversation.isSuccess).toBe(true));
+      await waitFor(() => expect(mounted.result.current.card.isSuccess).toBe(true));
+
+      server['p-1'] = { ...server['p-1'], ...decided };
+      await advance(CONVERSATION_POLL_INTERVAL_MS);
+
+      await waitFor(() => expect(mounted.result.current.card.data?.status).toBe('no_action'));
+      expect(readConversation).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('stops polling the conversation when its only open card is decided', async () => {
