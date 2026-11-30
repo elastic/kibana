@@ -19,7 +19,7 @@ import type { Case, ObservablesUserAction } from '@kbn/cases-plugin/common/types
 import { UserActionTypes } from '@kbn/cases-plugin/common/types/domain';
 import type { ObservablePersistedAttributes } from '@kbn/cases-plugin/server/common/types/observable';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
-import { secOnlyRead } from '../../../../common/lib/authentication/users';
+import { secOnlyRead, superUser } from '../../../../common/lib/authentication/users';
 import { getPostCaseRequest } from '../../../../common/lib/mock';
 import type { ObservableToSeed } from '../../../../common/lib/api';
 import {
@@ -219,23 +219,28 @@ export default ({ getService }: FtrProviderContext): void => {
         expect((await getStoredTypeObservable('type-1')).value).to.be('host-1.example.com');
       });
 
-      it('does not let a user without update access edit an object of the type', async () => {
-        const theCase = await createCaseWithFieldObservable();
+      it('does not let a user with read-only access edit an object of the type', async () => {
+        const theCase = await createCase(supertest, getPostCaseRequest(), 200, {
+          user: superUser,
+          space: 'space1',
+        });
         await seedObservables({
           es,
           caseId: theCase.id,
           observables: typeObservables(['host-1.example.com']),
+          space: 'space1',
         });
 
-        await updateObservable({
+        const { message } = (await updateObservable({
           supertest: supertestWithoutAuth,
           caseId: theCase.id,
           observableId: 'type-1',
           params: { observable: { value: 'renamed.example.com', description: null } },
-          auth: { user: secOnlyRead, space: null },
-          expectedHttpCode: 403,
-        });
+          auth: { user: secOnlyRead, space: 'space1' },
+          expectedHttpCode: 400,
+        })) as unknown as { message: string };
 
+        expect(message).to.contain('Unauthorized to update case');
         expect((await getStoredTypeObservable('type-1')).value).to.be('host-1.example.com');
       });
     });

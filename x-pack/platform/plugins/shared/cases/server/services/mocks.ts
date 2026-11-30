@@ -314,7 +314,11 @@ export const createObservableServiceMock = (): ObservableServiceMock => {
     getter: createObservableGetterServiceMock(),
     bulkCreate: jest.fn(),
     update: jest.fn(),
-    bulkDelete: jest.fn(),
+    bulkDelete: jest
+      .fn()
+      .mockImplementation(
+        async (observables: Parameters<ObservableService['bulkDelete']>[0]) => observables.length
+      ),
   });
 
   return service as unknown as ObservableServiceMock;

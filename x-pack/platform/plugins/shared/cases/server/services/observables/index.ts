@@ -129,23 +129,25 @@ export class ObservableService {
   }
 
   /**
-   * Deletes observables `getter.getForCase` returned, which checked they belong to the case. Ones
-   * that are already gone are not an error.
+   * Deletes observables `getter.getForCase` returned, which checked they belong to the case, and
+   * returns how many it deleted. Ones that are already gone are not an error and are not counted.
    */
   public async bulkDelete(
     observables: Array<SavedObject<ObservablePersistedAttributes>>
-  ): Promise<void> {
+  ): Promise<number> {
     if (observables.length === 0) {
-      return;
+      return 0;
     }
 
-    await logged(this.context.log, `delete ${observables.length} observables`, async () => {
+    return logged(this.context.log, `delete ${observables.length} observables`, async () => {
       const { statuses } = await this.context.unsecuredSavedObjectsClient.bulkDelete(
         observables.map(({ id }) => ({ type: CASE_OBSERVABLE_SAVED_OBJECT, id })),
         { refresh: 'wait_for' }
       );
 
       throwOnErrors('delete', statuses, 404);
+
+      return statuses.filter(({ success }) => success).length;
     });
   }
 }
