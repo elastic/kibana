@@ -6,5 +6,3 @@
  */
 
 export { mapsLibraryClient } from './maps_library_client';
-export type { ReadBodyWithResolve } from './maps_library_client';
-export { mapsVisualizationClient } from './maps_visualization_client';
