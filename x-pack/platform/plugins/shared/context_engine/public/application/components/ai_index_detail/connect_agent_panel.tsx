@@ -21,11 +21,14 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { KbnSuccessCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import type { AgentConnectionStatus } from '../../hooks/use_agent_connection';
+import { useCopiedPrompt } from '../../hooks/use_copied_prompt';
 
 interface ConnectAgentPanelProps {
+  /** The copy is remembered per AI index, so every panel of the index shows the wait. */
+  aiIndexId: string;
   prompt: string;
   /** `off`: the panel can't tell when an agent connects, so it never waits for one. */
   connection: AgentConnectionStatus;
@@ -57,12 +60,13 @@ const connectedDescription = i18n.translate(
 
 /** Paste-in prompt for a coding agent, and whether the agent has connected yet. */
 export const ConnectAgentPanel = ({
+  aiIndexId,
   prompt,
   connection,
   layout = 'columns',
   ebtElement = CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageOnboardingPanel,
 }: ConnectAgentPanelProps) => {
-  const [hasCopied, setHasCopied] = useState(false);
+  const { hasCopied, markCopied } = useCopiedPrompt(aiIndexId);
   const isConnected = connection === 'connected';
   // After the copy the user has nothing more to do here, so the panel says what it waits for.
   const isWaiting = connection !== 'off' && !isConnected && hasCopied;
@@ -86,7 +90,7 @@ export const ConnectAgentPanel = ({
           color="primary"
           iconType="copy"
           onClick={() => {
-            setHasCopied(true);
+            markCopied();
             copy();
           }}
           data-test-subj="contextOnboardingCopyPromptButton"

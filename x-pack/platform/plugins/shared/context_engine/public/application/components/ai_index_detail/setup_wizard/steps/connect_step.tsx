@@ -36,6 +36,7 @@ const ConnectStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps) =>
     // Without memory no agent can show it connected, so Continue replaces Skip right away.
     <SetupWizardStepLayout {...layout} hasChanges={!isMemoryEnabled}>
       <ConnectAgentPanel
+        aiIndexId={aiIndex.id}
         prompt={prompt}
         connection={isMemoryEnabled ? connectedState : 'off'}
         layout="stacked"

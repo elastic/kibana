@@ -416,7 +416,11 @@ export const AiIndexDetailPage = () => {
         <>
           {showOnboardingPanel && (
             <>
-              <ConnectAgentPanel prompt={onboardingPrompt} connection={agentConnection.status} />
+              <ConnectAgentPanel
+                aiIndexId={resolvedAiIndexId}
+                prompt={onboardingPrompt}
+                connection={agentConnection.status}
+              />
               <EuiSpacer size="l" />
             </>
           )}

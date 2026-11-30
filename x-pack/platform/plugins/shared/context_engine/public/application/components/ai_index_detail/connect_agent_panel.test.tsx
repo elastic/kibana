@@ -13,6 +13,10 @@ import { ConnectAgentPanel } from './connect_agent_panel';
 
 const SAMPLE_PROMPT = '# Connect to my AI index\n\nUse these APIs...';
 
+// The copy is remembered per AI index for the whole page, so each test uses its own index.
+let testAiIndexCount = 0;
+const nextAiIndexId = () => `ai-index-${++testAiIndexCount}`;
+
 const renderWithProviders = (ui: React.ReactElement) =>
   render(
     <I18nProvider>
@@ -26,7 +30,10 @@ describe('ConnectAgentPanel', () => {
   });
 
   it('renders the title and description', () => {
-    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="off" />);
+    const aiIndexId = nextAiIndexId();
+    renderWithProviders(
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="off" />
+    );
 
     expect(screen.getByText('Connect your coding agent')).toBeInTheDocument();
     expect(
@@ -35,14 +42,20 @@ describe('ConnectAgentPanel', () => {
   });
 
   it('renders the prompt in the code block', () => {
-    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="off" />);
+    const aiIndexId = nextAiIndexId();
+    renderWithProviders(
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="off" />
+    );
 
     const codeBlock = screen.getByTestId('contextOnboardingPromptCodeBlock');
     expect(codeBlock.textContent ?? '').toBe(SAMPLE_PROMPT);
   });
 
   it('copies the prompt and shows EuiCopy feedback when the copy button is clicked', () => {
-    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="off" />);
+    const aiIndexId = nextAiIndexId();
+    renderWithProviders(
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="off" />
+    );
 
     fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
 
@@ -53,7 +66,10 @@ describe('ConnectAgentPanel', () => {
   });
 
   it('keeps the Copy prompt button and shows no waiting state with memory off', () => {
-    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="off" />);
+    const aiIndexId = nextAiIndexId();
+    renderWithProviders(
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="off" />
+    );
 
     fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
 
@@ -64,7 +80,10 @@ describe('ConnectAgentPanel', () => {
   });
 
   it('explains the first conversation when it can track the agent', () => {
-    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="not_connected" />);
+    const aiIndexId = nextAiIndexId();
+    renderWithProviders(
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
+    );
 
     expect(
       screen.getByText(/sets up memory, and asks you to run a first conversation/)
@@ -72,7 +91,10 @@ describe('ConnectAgentPanel', () => {
   });
 
   it('waits for the agent after the copy, and offers to copy again', () => {
-    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="not_connected" />);
+    const aiIndexId = nextAiIndexId();
+    renderWithProviders(
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
+    );
 
     expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
 
@@ -85,15 +107,16 @@ describe('ConnectAgentPanel', () => {
   });
 
   it('shows the agent as connected instead of the prompt', () => {
+    const aiIndexId = nextAiIndexId();
     const { rerender } = renderWithProviders(
-      <ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="not_connected" />
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
     );
     fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
 
     rerender(
       <I18nProvider>
         <EuiProvider>
-          <ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="connected" />
+          <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="connected" />
         </EuiProvider>
       </I18nProvider>
     );
@@ -110,8 +133,14 @@ describe('ConnectAgentPanel', () => {
   });
 
   it('shows only the prompt and the copy button in the stacked layout', () => {
+    const aiIndexId = nextAiIndexId();
     renderWithProviders(
-      <ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="not_connected" layout="stacked" />
+      <ConnectAgentPanel
+        aiIndexId={aiIndexId}
+        prompt={SAMPLE_PROMPT}
+        connection="not_connected"
+        layout="stacked"
+      />
     );
 
     expect(screen.queryByText('Connect your coding agent')).not.toBeInTheDocument();
@@ -120,8 +149,10 @@ describe('ConnectAgentPanel', () => {
   });
 
   it('tracks the copy click with the EBT element it is given', () => {
+    const aiIndexId = nextAiIndexId();
     renderWithProviders(
       <ConnectAgentPanel
+        aiIndexId={aiIndexId}
         prompt={SAMPLE_PROMPT}
         connection="not_connected"
         ebtElement="contextEngine.aiIndexDetailPage.setupWizard"
@@ -135,8 +166,9 @@ describe('ConnectAgentPanel', () => {
   });
 
   it('moves keyboard focus to the connected message when the copy button goes away', () => {
+    const aiIndexId = nextAiIndexId();
     const { rerender } = renderWithProviders(
-      <ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="not_connected" />
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
     );
     const copyButton = screen.getByTestId('contextOnboardingCopyPromptButton');
     copyButton.focus();
@@ -145,7 +177,7 @@ describe('ConnectAgentPanel', () => {
     rerender(
       <I18nProvider>
         <EuiProvider>
-          <ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="connected" />
+          <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="connected" />
         </EuiProvider>
       </I18nProvider>
     );
@@ -156,8 +188,26 @@ describe('ConnectAgentPanel', () => {
   });
 
   it('does not move focus when the agent was connected before any copy', () => {
-    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} connection="connected" />);
+    const aiIndexId = nextAiIndexId();
+    renderWithProviders(
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="connected" />
+    );
 
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('keeps waiting after the panel is shown again, like after Skip and Back', () => {
+    const aiIndexId = nextAiIndexId();
+    const { unmount } = renderWithProviders(
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
+    );
+    fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
+    unmount();
+
+    renderWithProviders(
+      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
+    );
+
+    expect(screen.getByTestId('contextOnboardingWaitingForAgent')).toBeInTheDocument();
   });
 });
