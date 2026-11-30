@@ -12,7 +12,6 @@ import { TASK_SO_NAME } from '../../saved_objects';
 import type { SerializedConcreteTaskInstance } from '../../task';
 import { TaskStatus } from '../../task';
 import { PAGE_SIZE } from './constants';
-import { getFindFilter } from './get_find_filter';
 
 const BULK_GET_SIZE = 100;
 
@@ -72,35 +71,51 @@ const markersFromSavedObjects = (
   return markers;
 };
 
+const quoteKuery = (value: string): string =>
+  `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
 interface CollectProtectedApiKeyIdsOpts {
-  firstPageSavedObjects: Array<{ attributes: ApiKeyToInvalidate }>;
-  total: number;
-  removalDelay: string;
+  apiKeyIds: string[];
   savedObjectsClient: SavedObjectsClientContract;
   savedObjectType: string;
 }
 
-/** Returns apiKeyIds referenced by a task run that is still in progress, across every pending page. */
+/**
+ * Returns apiKeyIds that still belong to a live run.
+ * Every pending object for those ids is read, including objects newer than the removal delay.
+ */
 export async function collectApiKeyIdsProtectedByRunningTasks({
-  firstPageSavedObjects,
-  total,
-  removalDelay,
+  apiKeyIds,
   savedObjectsClient,
   savedObjectType,
 }: CollectProtectedApiKeyIdsOpts): Promise<Set<string>> {
-  const markers = markersFromSavedObjects(firstPageSavedObjects);
-  const filter = getFindFilter({ removalDelay, savedObjectType });
+  const uniqueApiKeyIds = [...new Set(apiKeyIds)].filter((apiKeyId) => apiKeyId.length > 0);
+  if (uniqueApiKeyIds.length === 0) {
+    return new Set();
+  }
 
-  for (let page = 2; (page - 1) * PAGE_SIZE < total; page++) {
-    const pageResult = await savedObjectsClient.find<ApiKeyToInvalidate>({
+  const markers: RunningTaskMarker[] = [];
+  for (let offset = 0; offset < uniqueApiKeyIds.length; offset += PAGE_SIZE) {
+    const batch = uniqueApiKeyIds.slice(offset, offset + PAGE_SIZE);
+    const finder = savedObjectsClient.createPointInTimeFinder<ApiKeyToInvalidate>({
       type: savedObjectType,
-      page,
-      sortField: 'createdAt',
-      sortOrder: 'asc',
       perPage: PAGE_SIZE,
-      ...(filter.length > 0 ? { filter } : {}),
+      filter: batch
+        .map((apiKeyId) => `${savedObjectType}.attributes.apiKeyId: ${quoteKuery(apiKeyId)}`)
+        .join(' OR '),
+      // One point in time, with _shard_doc breaking createdAt ties, so a marker cannot move between pages.
+      sort: [
+        { field: 'createdAt', order: 'asc' },
+        { field: '_shard_doc', order: 'asc' },
+      ],
     });
-    markers.push(...markersFromSavedObjects(pageResult.saved_objects));
+    try {
+      for await (const response of finder.find()) {
+        markers.push(...markersFromSavedObjects(response.saved_objects));
+      }
+    } finally {
+      await finder.close();
+    }
   }
 
   const startedAtByTaskId = await getLiveRunStartedAtByTaskId(

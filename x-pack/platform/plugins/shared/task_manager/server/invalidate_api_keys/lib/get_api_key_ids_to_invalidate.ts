@@ -11,7 +11,10 @@ import type { AggregationsStringTermsBucketKeys } from '@elastic/elasticsearch/l
 import type { ApiKeyToInvalidate } from '../../saved_objects/schemas/api_key_to_invalidate';
 import type { SavedObjectTypesToQuery } from './run_invalidate';
 import { queryForApiKeysInUse } from './query_for_api_keys_in_use';
-import { getLiveRunStartedAtByTaskId } from './running_task_api_keys';
+import {
+  collectApiKeyIdsProtectedByRunningTasks,
+  getLiveRunStartedAtByTaskId,
+} from './running_task_api_keys';
 
 export interface ApiKeyIdAndSOId {
   id: string;
@@ -132,12 +135,19 @@ export async function getApiKeyIdsToInvalidate({
     runningTasks,
     savedObjectsClient
   );
+  // A marker for this key can be a different object, including one newer than the removal delay.
+  const apiKeyIdsProtectedByLiveRuns = await collectApiKeyIdsProtectedByRunningTasks({
+    apiKeyIds: allApiKeyIdStrings,
+    savedObjectsClient,
+    savedObjectType,
+  });
   // Keys are shared across tasks of the same type, so protect every pending SO with the same key.
-  const apiKeyIdsUsedByRunningTasks = new Set(
-    [...apiKeyIds, ...uiamApiKeys]
+  const apiKeyIdsUsedByRunningTasks = new Set([
+    ...[...apiKeyIds, ...uiamApiKeys]
       .filter(({ id }) => soIdsUsedByRunningTasks.has(id))
-      .map(({ apiKeyId }) => apiKeyId)
-  );
+      .map(({ apiKeyId }) => apiKeyId),
+    ...apiKeyIdsProtectedByLiveRuns,
+  ]);
   const isInUse = (apiKeyId: string) =>
     apiKeyIdsUsedByRunningTasks.has(apiKeyId) ||
     apiKeyIdsInUseBuckets.some((bucket) => bucket.key === apiKeyId);

@@ -55,6 +55,13 @@ function createEncryptedSavedObjectsClientMock(opts?: EncryptedSavedObjectsClien
 }
 
 describe('getApiKeyIdsToInvalidate', () => {
+  beforeEach(() => {
+    internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(() => ({
+      find: async function* find() {},
+      close: jest.fn().mockResolvedValue(undefined),
+    }));
+  });
+
   describe('with encryptedSavedObjectsClient', () => {
     afterEach(() => {
       jest.clearAllMocks();
@@ -582,6 +589,46 @@ describe('getApiKeyIdsToInvalidate', () => {
       await getResult([pendingSO('1', 'key-1')]);
 
       expect(internalSavedObjectsRepository.bulkGet).not.toHaveBeenCalled();
+    });
+
+    test('excludes a key when a newer object still belongs to the same run', async () => {
+      internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(() => ({
+        find: async function* find() {
+          yield {
+            saved_objects: [pendingSO('2', 'key-1', 'task-1')],
+            total: 1,
+            per_page: 1,
+            page: 1,
+          };
+        },
+        close: jest.fn().mockResolvedValue(undefined),
+      }));
+      internalSavedObjectsRepository.bulkGet.mockResolvedValueOnce({
+        saved_objects: [
+          runningTaskSO('task-1', {
+            status: 'running',
+            startedAt: taskStartedAt,
+            retryAt: futureRetryAt,
+          }),
+        ],
+      });
+
+      const result = await getResult([pendingSO('1', 'key-1')]);
+
+      expect(internalSavedObjectsRepository.createPointInTimeFinder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'api_key_to_invalidate',
+          filter: 'api_key_to_invalidate.attributes.apiKeyId: "key-1"',
+          sort: [
+            { field: 'createdAt', order: 'asc' },
+            { field: '_shard_doc', order: 'asc' },
+          ],
+        })
+      );
+      expect(result).toEqual({
+        apiKeyIdsToInvalidate: [],
+        apiKeyIdsToExclude: [{ id: '1', apiKeyId: 'key-1' }],
+      });
     });
   });
 
