@@ -21,7 +21,33 @@
 export const ALERTS_INDEX = '.alerts-security.alerts-default';
 
 /** Managed workflow id installed globally by the security solution plugin. */
-export const ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-alert-analysis';
+export const DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-alert-analysis';
+
+/**
+ * Workflow the suite runs. Set `ALERT_ANALYSIS_EVAL_WORKFLOW_ID` to run the same suite against a
+ * copy of the workflow, so that its results compare with the baseline of the original.
+ */
+export const ALERT_ANALYSIS_WORKFLOW_ID =
+  process.env.ALERT_ANALYSIS_EVAL_WORKFLOW_ID || DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID;
+
+/**
+ * Extra workflow inputs for each run, as a JSON object in `ALERT_ANALYSIS_EVAL_WORKFLOW_INPUTS`.
+ * They merge into the run inputs; the `event` input of the suite always wins.
+ */
+export const parseWorkflowInputs = (raw: string | undefined): Record<string, unknown> => {
+  if (!raw) {
+    return {};
+  }
+  const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('ALERT_ANALYSIS_EVAL_WORKFLOW_INPUTS must be a JSON object');
+  }
+  return parsed as Record<string, unknown>;
+};
+
+export const ALERT_ANALYSIS_WORKFLOW_INPUTS = parseWorkflowInputs(
+  process.env.ALERT_ANALYSIS_EVAL_WORKFLOW_INPUTS
+);
 
 /** Public workflows_management API version (`Elastic-Api-Version` header). */
 export const WORKFLOWS_API_VERSION = '2023-10-31';

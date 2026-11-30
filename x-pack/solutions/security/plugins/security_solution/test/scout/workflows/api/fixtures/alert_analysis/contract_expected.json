@@ -1,0 +1,3229 @@
+{
+  "standalone/already-analyzed": {
+    "alerts": {
+      "done": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": [
+          "contract-baseline"
+        ]
+      },
+      "new": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**true_positive**\n\n### Confidence Score\n0.9\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 1 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.true_positive",
+          "contract-baseline.confidence.0.9",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "new"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/auto-close-off": {
+    "alerts": {
+      "a1": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.99\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 1 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.99",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/auto-close-range": {
+    "alerts": {
+      "inside": {
+        "closeReason": "false_positive",
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.7\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n- Auto-close confidence range: 0.5 to 0.8\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "closed",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.closed",
+          "contract-baseline.confidence.0.7",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "over-max": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.95\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n- Auto-close confidence range: 0.5 to 0.8\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.95",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "inside",
+          "over-max"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [
+        "inside"
+      ],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/auto-close-thresholds": {
+    "alerts": {
+      "above": {
+        "closeReason": "false_positive",
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n1\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n- Auto-close confidence range: 0.9 to 1\n\n### Token Usage\nShared across the 4 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "closed",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.closed",
+          "contract-baseline.confidence.1",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "at-min": {
+        "closeReason": "false_positive",
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.9\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n- Auto-close confidence range: 0.9 to 1\n\n### Token Usage\nShared across the 4 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "closed",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.closed",
+          "contract-baseline.confidence.0.9",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "below": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.89\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n- Auto-close confidence range: 0.9 to 1\n\n### Token Usage\nShared across the 4 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.89",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "tp": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**true_positive**\n\n### Confidence Score\n0.99\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n- Auto-close confidence range: 0.9 to 1\n\n### Token Usage\nShared across the 4 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.true_positive",
+          "contract-baseline.confidence.0.99",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 4,
+        "alertKeys": [
+          "above",
+          "at-min",
+          "below",
+          "tp"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [
+        "at-min",
+        "above"
+      ],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/custom-prefix": {
+    "alerts": {
+      "a1": {
+        "closeReason": "false_positive",
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.95\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-custom\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n- Auto-close confidence range: 0.9 to 1\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "closed",
+        "tags": [
+          "contract-custom",
+          "contract-custom.classification.false_positive",
+          "contract-custom.closed",
+          "contract-custom.confidence.0.95",
+          "contract-custom.version.v0.0.4"
+        ]
+      },
+      "a2": {
+        "closeReason": "false_positive",
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.95\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-custom\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n- Auto-close confidence range: 0.9 to 1\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "closed",
+        "tags": [
+          "contract-custom",
+          "contract-custom.classification.false_positive",
+          "contract-custom.closed",
+          "contract-custom.confidence.0.95",
+          "contract-custom.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [
+        "a1",
+        "a2"
+      ],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/false-positive": {
+    "alerts": {
+      "a1": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.8\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.8",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a2": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.8\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.8",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/inconclusive": {
+    "alerts": {
+      "a1": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**inconclusive**\n\n### Confidence Score\n0.4\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.inconclusive",
+          "contract-baseline.confidence.0.4",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a2": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**inconclusive**\n\n### Confidence Score\n0.4\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.inconclusive",
+          "contract-baseline.confidence.0.4",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/large-batch": {
+    "alerts": {
+      "a00": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a01": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a02": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a03": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a04": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a05": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a06": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a07": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a08": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a09": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a10": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a11": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a12": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a13": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a14": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a15": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a16": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a17": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a18": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a19": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a20": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a21": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a22": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a23": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a24": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a25": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a26": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a27": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a28": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a29": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a30": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a31": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a32": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a33": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a34": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a35": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a36": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a37": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a38": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a39": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a40": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a41": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a42": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a43": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a44": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a45": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a46": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a47": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a48": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a49": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a50": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.6\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 51 alerts of this execution,\nclassified in 2 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.6",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 50
+      },
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a50"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/missing-verdict": {
+    "alerts": {
+      "a1": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**true_positive**\n\n### Confidence Score\n0.9\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.true_positive",
+          "contract-baseline.confidence.0.9",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a2": {
+        "noteCount": 1,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/mixed-batch": {
+    "alerts": {
+      "fp": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**false_positive**\n\n### Confidence Score\n0.7\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 3 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.false_positive",
+          "contract-baseline.confidence.0.7",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "inc": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**inconclusive**\n\n### Confidence Score\n0.3\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 3 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.inconclusive",
+          "contract-baseline.confidence.0.3",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "tp": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**true_positive**\n\n### Confidence Score\n0.9\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 3 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.true_positive",
+          "contract-baseline.confidence.0.9",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 3,
+        "alertKeys": [
+          "fp",
+          "inc",
+          "tp"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/model-error-exhausted": {
+    "alerts": {
+      "a1": {
+        "noteCount": 1,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [
+      "if_runPrompt_step",
+      "runPrompt_step"
+    ],
+    "modelCalls": [
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      },
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      },
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      },
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/model-error-then-success": {
+    "alerts": {
+      "a1": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**true_positive**\n\n### Confidence Score\n0.9\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 1 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.true_positive",
+          "contract-baseline.confidence.0.9",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [
+      "if_runPrompt_step",
+      "runPrompt_step"
+    ],
+    "modelCalls": [
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      },
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/no-connector": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/reply-with-extra-ids": {
+    "alerts": {
+      "a1": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**true_positive**\n\n### Confidence Score\n0.9\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.true_positive",
+          "contract-baseline.confidence.0.9",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a2": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**true_positive**\n\n### Confidence Score\n0.9\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.true_positive",
+          "contract-baseline.confidence.0.9",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/true-positive": {
+    "alerts": {
+      "a1": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**true_positive**\n\n### Confidence Score\n0.95\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.true_positive",
+          "contract-baseline.confidence.0.95",
+          "contract-baseline.version.v0.0.4"
+        ]
+      },
+      "a2": {
+        "noteCount": 1,
+        "noteText": "✅ [workflow:<execution>](<url>)\n\n---\n## Automated Alert Analysis\n### Classification\n**true_positive**\n\n### Confidence Score\n0.95\n\n### Rationale\nmocked rationale\n\n### Contributing Factors\n\n- mocked factor\n\n### Analysis Details\n- Workflow version: v0.0.4\n- Tag prefix: contract-baseline\n- Connector: <connector>\n- Analyzed in a batch of up to 50 alerts\n\n\n\n### Token Usage\nShared across the 2 alerts of this execution,\nclassified in 1 model call(s):\n- Input tokens: <n>\n- Output tokens: <n>\n- Total tokens: <n>\n\n### Timestamp\n<time>",
+        "status": "open",
+        "tags": [
+          "contract-baseline",
+          "contract-baseline.classification.true_positive",
+          "contract-baseline.confidence.0.95",
+          "contract-baseline.version.v0.0.4"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "standalone/workflow-disabled": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/already-analyzed": {
+    "alerts": {
+      "done": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": [
+          "contract-baseline"
+        ]
+      },
+      "new": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "done",
+          "new"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "2 alerts with no host field classified as true positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 2,
+      "verdicts": [
+        {
+          "alert_id": "done",
+          "classification": "true_positive",
+          "confidence_score": 0.9,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "new",
+          "classification": "true_positive",
+          "confidence_score": 0.9,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/auto-close-off": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 1,
+      "generated_summary": "",
+      "grouped_counts_summary": "1 alert with no host field classified as false positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": [
+        {
+          "alert_id": "a1",
+          "classification": "false_positive",
+          "confidence_score": 0.99,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/auto-close-range": {
+    "alerts": {
+      "inside": {
+        "closeReason": "false_positive",
+        "noteCount": 0,
+        "status": "closed",
+        "tags": [
+          "contract-baseline.closed"
+        ]
+      },
+      "over-max": {
+        "closeReason": "false_positive",
+        "noteCount": 0,
+        "status": "closed",
+        "tags": [
+          "contract-baseline.closed"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "inside",
+          "over-max"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [
+        "inside",
+        "over-max"
+      ],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 2,
+      "generated_summary": "",
+      "grouped_counts_summary": "2 alerts with no host field classified as false positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": [
+        {
+          "alert_id": "inside",
+          "classification": "false_positive",
+          "confidence_score": 0.7,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "over-max",
+          "classification": "false_positive",
+          "confidence_score": 0.95,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/auto-close-thresholds": {
+    "alerts": {
+      "above": {
+        "closeReason": "false_positive",
+        "noteCount": 0,
+        "status": "closed",
+        "tags": [
+          "contract-baseline.closed"
+        ]
+      },
+      "at-min": {
+        "closeReason": "false_positive",
+        "noteCount": 0,
+        "status": "closed",
+        "tags": [
+          "contract-baseline.closed"
+        ]
+      },
+      "below": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "tp": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 4,
+        "alertKeys": [
+          "above",
+          "at-min",
+          "below",
+          "tp"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [
+        "at-min",
+        "above"
+      ],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 3,
+      "generated_summary": "",
+      "grouped_counts_summary": "1 alert with no host field classified as true positive. 3 alerts with no host field classified as false positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 1,
+      "verdicts": [
+        {
+          "alert_id": "below",
+          "classification": "false_positive",
+          "confidence_score": 0.89,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "at-min",
+          "classification": "false_positive",
+          "confidence_score": 0.9,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "above",
+          "classification": "false_positive",
+          "confidence_score": 1,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "tp",
+          "classification": "true_positive",
+          "confidence_score": 0.99,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/custom-prefix": {
+    "alerts": {
+      "a1": {
+        "closeReason": "false_positive",
+        "noteCount": 0,
+        "status": "closed",
+        "tags": [
+          "contract-custom.closed"
+        ]
+      },
+      "a2": {
+        "closeReason": "false_positive",
+        "noteCount": 0,
+        "status": "closed",
+        "tags": [
+          "contract-custom.closed"
+        ]
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [
+        "a1",
+        "a2"
+      ],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 2,
+      "generated_summary": "",
+      "grouped_counts_summary": "2 alerts with no host field classified as false positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": [
+        {
+          "alert_id": "a1",
+          "classification": "false_positive",
+          "confidence_score": 0.95,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a2",
+          "classification": "false_positive",
+          "confidence_score": 0.95,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/false-positive": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a2": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 2,
+      "generated_summary": "",
+      "grouped_counts_summary": "2 alerts with no host field classified as false positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": [
+        {
+          "alert_id": "a1",
+          "classification": "false_positive",
+          "confidence_score": 0.8,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a2",
+          "classification": "false_positive",
+          "confidence_score": 0.8,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/inconclusive": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a2": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "2 alerts with no host field were inconclusive.",
+      "impacted_entities": [],
+      "inconclusive_count": 2,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": [
+        {
+          "alert_id": "a1",
+          "classification": "inconclusive",
+          "confidence_score": 0.4,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a2",
+          "classification": "inconclusive",
+          "confidence_score": 0.4,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/large-batch": {
+    "alerts": {
+      "a00": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a01": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a02": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a03": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a04": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a05": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a06": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a07": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a08": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a09": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a10": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a11": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a12": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a13": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a14": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a15": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a16": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a17": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a18": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a19": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a20": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a21": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a22": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a23": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a24": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a25": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a26": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a27": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a28": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a29": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a30": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a31": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a32": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a33": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a34": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a35": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a36": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a37": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a38": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a39": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a40": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a41": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a42": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a43": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a44": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a45": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a46": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a47": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a48": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a49": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a50": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 50
+      },
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a50"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 51,
+      "generated_summary": "",
+      "grouped_counts_summary": "51 alerts with no host field classified as false positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 0,
+      "verdicts": [
+        {
+          "alert_id": "a00",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a01",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a02",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a03",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a04",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a05",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a06",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a07",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a08",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a09",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a10",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a11",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a12",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a13",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a14",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a15",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a16",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a17",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a18",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a19",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a20",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a21",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a22",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a23",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a24",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a25",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a26",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a27",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a28",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a29",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a30",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a31",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a32",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a33",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a34",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a35",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a36",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a37",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a38",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a39",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a40",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a41",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a42",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a43",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a44",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a45",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a46",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a47",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a48",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a49",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a50",
+          "classification": "false_positive",
+          "confidence_score": 0.6,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/missing-verdict": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a2": {
+        "noteCount": 1,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "1 alert with no host field classified as true positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [
+        "a2"
+      ],
+      "true_positive_count": 1,
+      "verdicts": [
+        {
+          "alert_id": "a1",
+          "classification": "true_positive",
+          "confidence_score": 0.9,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/mixed-batch": {
+    "alerts": {
+      "fp": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "inc": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "tp": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 3,
+        "alertKeys": [
+          "fp",
+          "inc",
+          "tp"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 1,
+      "generated_summary": "",
+      "grouped_counts_summary": "1 alert with no host field classified as true positive. 1 alert with no host field classified as false positive. 1 alert with no host field was inconclusive.",
+      "impacted_entities": [],
+      "inconclusive_count": 1,
+      "missing_alert_ids": [],
+      "true_positive_count": 1,
+      "verdicts": [
+        {
+          "alert_id": "tp",
+          "classification": "true_positive",
+          "confidence_score": 0.9,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "fp",
+          "classification": "false_positive",
+          "confidence_score": 0.7,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "inc",
+          "classification": "inconclusive",
+          "confidence_score": 0.3,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/model-error-exhausted": {
+    "alerts": {
+      "a1": {
+        "noteCount": 1,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [
+      "if_runPrompt_step",
+      "runPrompt_step"
+    ],
+    "modelCalls": [
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      },
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      },
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      },
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [
+        "a1"
+      ],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/model-error-then-success": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [
+      "if_runPrompt_step",
+      "runPrompt_step"
+    ],
+    "modelCalls": [
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      },
+      {
+        "alertCount": 1,
+        "alertKeys": [
+          "a1"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "1 alert with no host field classified as true positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 1,
+      "verdicts": [
+        {
+          "alert_id": "a1",
+          "classification": "true_positive",
+          "confidence_score": 0.9,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/no-connector": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [
+        "a1"
+      ],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/reply-with-extra-ids": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a2": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "2 alerts with no host field classified as true positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 2,
+      "verdicts": [
+        {
+          "alert_id": "a1",
+          "classification": "true_positive",
+          "confidence_score": 0.9,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a2",
+          "classification": "true_positive",
+          "confidence_score": 0.9,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/true-positive": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      },
+      "a2": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [
+      {
+        "alertCount": 2,
+        "alertKeys": [
+          "a1",
+          "a2"
+        ]
+      }
+    ],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "<connector>",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "2 alerts with no host field classified as true positive.",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [],
+      "true_positive_count": 2,
+      "verdicts": [
+        {
+          "alert_id": "a1",
+          "classification": "true_positive",
+          "confidence_score": 0.95,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        },
+        {
+          "alert_id": "a2",
+          "classification": "true_positive",
+          "confidence_score": 0.95,
+          "contributing_factors": [
+            "mocked factor"
+          ],
+          "host_entity_key": "__missing__",
+          "host_name": "__missing__",
+          "rationale": "mocked rationale",
+          "user_name": "__missing__"
+        }
+      ]
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  },
+  "worker/workflow-disabled": {
+    "alerts": {
+      "a1": {
+        "noteCount": 0,
+        "status": "open",
+        "tags": []
+      }
+    },
+    "executionStatus": "completed",
+    "failedSteps": [],
+    "modelCalls": [],
+    "output": {
+      "agent_id": "",
+      "auto_closed_ids": [],
+      "connector_id": "",
+      "conversation_ids": [],
+      "false_positive_count": 0,
+      "generated_summary": "",
+      "grouped_counts_summary": "",
+      "impacted_entities": [],
+      "inconclusive_count": 0,
+      "missing_alert_ids": [
+        "a1"
+      ],
+      "true_positive_count": 0,
+      "verdicts": []
+    },
+    "unexpectedCalls": 0,
+    "unusedReplies": 0
+  }
+}

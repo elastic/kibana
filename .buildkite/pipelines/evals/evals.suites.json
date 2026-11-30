@@ -536,6 +536,20 @@
       "stepTimeoutInMinutes": 120
     },
     {
+      "id": "security-alert-analysis-workflow-behavior",
+      "name": "Alert Analysis Workflow (standalone behavior baseline)",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-alert-analysis-workflow/behavior.playwright.config.ts",
+      "tags": [
+        "security",
+        "alert-analysis"
+      ],
+      "ciLabels": [
+        "evals:security-alert-analysis-workflow-behavior"
+      ],
+      "stepTimeoutInMinutes": 120
+    },
+    {
       "id": "detection-watch-rule-creation",
       "name": "Detection Watch Rule Creation",
       "slackChannel": "#security-generative-ai-evals",

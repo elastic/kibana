@@ -22,7 +22,7 @@ export interface ApiClient {
   ): Promise<{ statusCode: number; body: unknown }>;
   delete(
     url: string,
-    options?: { headers?: Record<string, string> }
+    options?: { headers?: Record<string, string>; responseType?: 'json'; body?: unknown }
   ): Promise<{ statusCode: number; body: unknown }>;
 }
 

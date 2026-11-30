@@ -18,8 +18,10 @@ import {
   type WorkflowExecutionDto,
   type WorkflowStepExecutionDto,
 } from '@kbn/workflows';
+import { readStandaloneOutput, type StandaloneWorkflowOutput } from './behavior_readback';
 import {
   ALERT_ANALYSIS_WORKFLOW_ID,
+  ALERT_ANALYSIS_WORKFLOW_INPUTS,
   WORKFLOWS_API_VERSION,
   type Classification,
 } from './constants';
@@ -90,6 +92,8 @@ export interface AlertAnalysisVerdict {
   toolCallIds?: string[];
   /** True when trace ES was unreachable or the workflow trace id was invalid. */
   toolCallsUnavailable?: boolean;
+  /** The workflow output fields that a standalone run fills in. */
+  standaloneOutput: StandaloneWorkflowOutput;
 }
 
 export type ClassificationMethod = 'agent' | 'prompt';
@@ -149,7 +153,34 @@ export const readVerdicts = (stepExecutions: WorkflowStepExecutionDto[]): Map<st
   return byId;
 };
 
-/** Triggers the workflow for `alertIds` through the `alert` trigger and polls until it finishes. */
+/**
+ * Calls the workflow the way the Worker does: `calledByWorker` with the alerts inline. `inputs`
+ * carries the Worker's own inputs (auto-close and tag prefix).
+ */
+export interface WorkerCall {
+  inputs: Record<string, unknown>;
+  /** The alert documents (dotted field names) by alert id. The Worker passes the full alert, not a reference. */
+  documents: Record<string, Record<string, unknown>>;
+}
+
+/** Turns a flat document with dotted field names into the nested object that a caller sends. */
+const nestDocument = (document: Record<string, unknown>): Record<string, unknown> => {
+  const nested: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(document)) {
+    const path = field.split('.');
+    const last = path.pop() as string;
+    let cursor = nested;
+    for (const part of path) {
+      const next = cursor[part];
+      cursor[part] = next && typeof next === 'object' ? next : {};
+      cursor = cursor[part] as Record<string, unknown>;
+    }
+    cursor[last] = value;
+  }
+  return nested;
+};
+
+/** Triggers the workflow for `alertIds` through the `alert` trigger (or as the Worker when `worker` is set) and polls until it finishes. */
 const startAndWait = async ({
   fetch,
   log,
@@ -157,6 +188,7 @@ const startAndWait = async ({
   alertIndex,
   maxWaitMs,
   pollIntervalMs,
+  worker,
 }: {
   fetch: HttpHandler;
   log: ToolingLog;
@@ -164,6 +196,7 @@ const startAndWait = async ({
   alertIndex: string;
   maxWaitMs: number;
   pollIntervalMs: number;
+  worker?: WorkerCall;
 }): Promise<{ workflowExecutionId: string; execution: WorkflowExecutionDto }> => {
   const { workflowExecutionId } = (await fetch(
     `/api/workflows/workflow/${ALERT_ANALYSIS_WORKFLOW_ID}/run`,
@@ -172,12 +205,24 @@ const startAndWait = async ({
       version: WORKFLOWS_API_VERSION,
       headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
       body: JSON.stringify({
-        inputs: {
-          event: {
-            triggerType: 'alert',
-            alertIds: alertIds.map((_id) => ({ _id, _index: alertIndex })),
-          },
-        },
+        inputs: worker
+          ? {
+              ...ALERT_ANALYSIS_WORKFLOW_INPUTS,
+              ...worker.inputs,
+              calledByWorker: true,
+              alerts: alertIds.map((_id) => ({
+                ...nestDocument(worker.documents[_id] ?? {}),
+                _id,
+                _index: alertIndex,
+              })),
+            }
+          : {
+              ...ALERT_ANALYSIS_WORKFLOW_INPUTS,
+              event: {
+                triggerType: 'alert',
+                alertIds: alertIds.map((_id) => ({ _id, _index: alertIndex })),
+              },
+            },
       }),
     }
   )) as { workflowExecutionId: string };
@@ -257,6 +302,7 @@ export const runAlertAnalysisWorkflow = async ({
   alertId,
   alertIndex,
   classificationMethod,
+  worker,
   maxWaitMs = 12 * 60_000,
   pollIntervalMs = 3_000,
 }: {
@@ -267,6 +313,8 @@ export const runAlertAnalysisWorkflow = async ({
   alertIndex: string;
   /** What the space is configured to classify with; decides whether agent tool calls are read. */
   classificationMethod: ClassificationMethod;
+  /** Runs the workflow as the Worker calls it instead of through the `alert` trigger. */
+  worker?: WorkerCall;
   maxWaitMs?: number;
   pollIntervalMs?: number;
 }): Promise<AlertAnalysisVerdict> => {
@@ -277,6 +325,7 @@ export const runAlertAnalysisWorkflow = async ({
     alertIndex,
     maxWaitMs,
     pollIntervalMs,
+    worker,
   });
 
   const structured = readVerdict(execution.stepExecutions, alertId);
@@ -309,6 +358,7 @@ export const runAlertAnalysisWorkflow = async ({
     traceId: execution.traceId,
     toolCallIds,
     toolCallsUnavailable: unavailable,
+    standaloneOutput: readStandaloneOutput(execution.stepExecutions),
   };
 };
 
