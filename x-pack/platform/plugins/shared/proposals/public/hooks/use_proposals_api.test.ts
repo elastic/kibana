@@ -1002,7 +1002,7 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     const listLatency = { ms: 0 };
     const listPage = { size: 0 };
     const events: string[] = [];
-    http.get.mockImplementation(async (url: string) => {
+    http.get.mockImplementation(async (url: string, options?: { signal?: AbortSignal }) => {
       events.push(url === PROPOSALS_INTERNAL_URL ? 'list' : 'detail');
       if (url === PROPOSALS_INTERNAL_URL) {
         if (listFailure.error) {
@@ -1015,7 +1015,10 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
           supersededBy: row.supersededBy ?? null,
         }));
         if (listLatency.ms > 0) {
-          await new Promise<void>((resolve) => setTimeout(resolve, listLatency.ms));
+          await new Promise<void>((resolve, reject) => {
+            setTimeout(resolve, listLatency.ms);
+            options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+          });
         }
         await listHold.until;
         // A page holds the first rows only, like the API with its page size.
@@ -1291,6 +1294,36 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     await advance(CONVERSATION_POLL_INTERVAL_MS);
 
     expect(fetchesOf('p-9')).toHaveLength(1);
+  });
+
+  it('keeps one list request in flight for a conversation, however long a response takes', async () => {
+    const server: Record<string, Record<string, unknown>> = {
+      'p-1': { id: 'p-1', ...open },
+    };
+    const { fetchesOfList, listLatency, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    // The response takes 20 s, so the timer of the next interval fires while it is still pending.
+    listLatency.ms = 20_000;
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 2 + 1000);
+
+    expect(fetchesOfList()).toHaveLength(1);
+  });
+
+  it('stops waiting for a list request that never answers, so that polling continues', async () => {
+    const server: Record<string, Record<string, unknown>> = {
+      'p-1': { id: 'p-1', ...open },
+    };
+    const { fetchesOfList, listLatency, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    listLatency.ms = 1_000_000;
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 4 + 1000);
+
+    // The first read starts at 15 s and stops after two intervals, at 45 s. The next read is at 60 s.
+    expect(fetchesOfList()).toHaveLength(2);
   });
 
   it('stops polling the conversation when its only open card is decided', async () => {

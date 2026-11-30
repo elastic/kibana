@@ -273,23 +273,42 @@ const refreshChangedDetails = (
   }
 };
 
-/** When each conversation last started a list read, for each query client. */
-const pollStartedAt = new WeakMap<QueryClient, Map<string, number>>();
+/** How long a list read can run before it is aborted, so that one request cannot stop polling. */
+const CONVERSATION_POLL_TIMEOUT_MS = CONVERSATION_POLL_INTERVAL_MS * 2;
+
+interface PollState {
+  startedAt: number;
+  isInFlight: boolean;
+}
+
+/** The state of the list read of each conversation, for each query client. */
+const pollStates = new WeakMap<QueryClient, Map<string, PollState>>();
 
 /**
- * Lets only one timer of a conversation start a list read for each interval. The window starts
- * with the attempt, not with its response. So a slow response does not skip the next interval,
- * and a failed attempt does not let the other cards retry at once.
+ * Lets only one timer of a conversation start a list read for each interval, and never while a
+ * read is still in flight. The window starts with the attempt, not with its response. So a slow
+ * response does not skip the next interval, and a failed attempt does not let the other cards
+ * retry at once.
  */
 const claimPollSlot = (queryClient: QueryClient, conversationId: string): boolean => {
-  const startedAt = pollStartedAt.get(queryClient) ?? new Map<string, number>();
-  pollStartedAt.set(queryClient, startedAt);
-  const lastStartedAt = startedAt.get(conversationId);
-  if (lastStartedAt && Date.now() - lastStartedAt < CONVERSATION_POLL_INTERVAL_MS - 1000) {
+  const states = pollStates.get(queryClient) ?? new Map<string, PollState>();
+  pollStates.set(queryClient, states);
+  const state = states.get(conversationId);
+  if (
+    state &&
+    (state.isInFlight || Date.now() - state.startedAt < CONVERSATION_POLL_INTERVAL_MS - 1000)
+  ) {
     return false;
   }
-  startedAt.set(conversationId, Date.now());
+  states.set(conversationId, { startedAt: Date.now(), isInFlight: true });
   return true;
+};
+
+const releasePollSlot = (queryClient: QueryClient, conversationId: string): void => {
+  const state = pollStates.get(queryClient)?.get(conversationId);
+  if (state) {
+    state.isInFlight = false;
+  }
 };
 
 /**
@@ -297,8 +316,9 @@ const claimPollSlot = (queryClient: QueryClient, conversationId: string): boolea
  * Instead, the conversation of the card is polled. One list reads all proposals of the
  * conversation. Polling runs while a card of the conversation is open and the tab is visible.
  * Each open card has a timer, and `claimPollSlot` lets only one of them read the list for each
- * interval. The read compares the list with the cached details once, however many cards share
- * it. A failed read changes nothing, and the next interval tries again.
+ * interval, with at most one read in flight. The read compares the list with the cached details
+ * once, however many cards share it. A failed or aborted read changes nothing, and the next
+ * interval tries again.
  */
 const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined): void => {
   const { services } = useKibana();
@@ -316,14 +336,22 @@ const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined
         return;
       }
       const requestedAt = Date.now();
-      const list = await http
-        .get<ListProposalsResponse>(PROPOSALS_INTERNAL_URL, {
-          version: PROPOSALS_API_VERSION,
-          query: { conversationId, size: MAX_PROPOSALS_PAGE_SIZE, order: 'newest' },
-        })
-        .catch(() => undefined);
-      if (list) {
-        refreshChangedDetails(queryClient, conversationId, list, requestedAt);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), CONVERSATION_POLL_TIMEOUT_MS);
+      try {
+        const list = await http
+          .get<ListProposalsResponse>(PROPOSALS_INTERNAL_URL, {
+            version: PROPOSALS_API_VERSION,
+            query: { conversationId, size: MAX_PROPOSALS_PAGE_SIZE, order: 'newest' },
+            signal: controller.signal,
+          })
+          .catch(() => undefined);
+        if (list) {
+          refreshChangedDetails(queryClient, conversationId, list, requestedAt);
+        }
+      } finally {
+        clearTimeout(timeout);
+        releasePollSlot(queryClient, conversationId);
       }
     };
     const timer = setInterval(() => void poll(), CONVERSATION_POLL_INTERVAL_MS);
