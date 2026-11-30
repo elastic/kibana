@@ -9,7 +9,11 @@ import { i18n } from '@kbn/i18n';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
-import { REMOTE_INDEX_TARGETS_MAX_LENGTH } from '../remote_index_targets';
+import {
+  encodedTargetLength,
+  MAX_ENCODED_TARGET_LENGTH,
+  REMOTE_INDEX_TARGETS_MAX_LENGTH,
+} from '../remote_index_targets';
 
 export const REMOTE_INDEX_TARGETS_STEP_ID = 'alertzero.resolveRemoteIndexTargets' as const;
 
@@ -23,6 +27,9 @@ const inputSchema = lazySchema(() =>
       .array(z.string().min(1).max(MAX_LOCAL_PATTERN_LENGTH))
       .min(1)
       .max(MAX_LOCAL_PATTERNS)
+      .refine((patterns) => encodedTargetLength(patterns) <= MAX_ENCODED_TARGET_LENGTH, {
+        message: `The patterns, URL-encoded and joined with commas, must stay within ${MAX_ENCODED_TARGET_LENGTH} characters so the search request line fits in Elasticsearch's limit.`,
+      })
       .describe(
         'Local index patterns the step reads. Each remote cluster alias in the space default data view gets the same patterns, prefixed with the alias.'
       ),

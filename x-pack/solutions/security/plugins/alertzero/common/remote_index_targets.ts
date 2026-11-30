@@ -17,7 +17,11 @@ export const REMOTE_INDEX_TARGETS_MAX_LENGTH = 4096;
  * method, `/_search`, and the query string, about 80 characters. A target past the limit fails the
  * whole search, which hides the clusters that would have fit.
  */
-const MAX_ENCODED_TARGET_LENGTH = 3900;
+export const MAX_ENCODED_TARGET_LENGTH = 3900;
+
+/** The length of a comma-separated target once the search step has URL-encoded it. */
+export const encodedTargetLength = (patterns: readonly string[]): number =>
+  encodeURIComponent(patterns.join(',')).length;
 
 const MAX_PATTERNS = 200;
 const MAX_PATTERN_LENGTH = 1024;
@@ -126,8 +130,10 @@ export interface RemoteIndexTargets {
  * correct. `-cluster:*` would avoid the contact, but Elasticsearch rejects it unless an earlier
  * entry included the cluster.
  *
- * An exclusion that does not fit in the target takes its positive patterns back out, so the search
- * cannot read events the space excluded. Local exclusions, and ES|QL mode prefixes (`_any:`,
+ * An entry of the data view may hold several comma-delimited targets; each is read on its own. An
+ * exclusion that does not fit in the target takes its positive patterns back out, so the search
+ * cannot read events the space excluded, and is then left out too, as is any earlier exclusion
+ * whose includes were taken out. Local exclusions, and ES|QL mode prefixes (`_any:`,
  * `_remote:`, `_coordinator:`), add nothing. The data view's own streams are not searched: a caller
  * reads only the patterns it names.
  *
@@ -153,16 +159,22 @@ export const remoteIndexTargets = (
     incomplete: true,
   });
 
-  if (!Array.isArray(dataViewPatterns) || dataViewPatterns.length > MAX_PATTERNS) {
-    return localOnly();
-  }
+  if (!Array.isArray(dataViewPatterns)) return localOnly();
 
+  // An entry may hold several comma-delimited targets, as the setting's description says. The cap
+  // counts the split targets, and going over it falls back instead of dropping the tail.
+  const entries: string[] = [];
   for (const raw of dataViewPatterns) {
     if (typeof raw !== 'string') continue;
-    const entry = raw.trim();
-    if (entry.length === 0) continue;
-    if (entry.length > MAX_PATTERN_LENGTH) return localOnly();
+    for (const part of raw.split(',')) {
+      const entry = part.trim();
+      if (entry.length === 0) continue;
+      if (entry.length > MAX_PATTERN_LENGTH || entries.length >= MAX_PATTERNS) return localOnly();
+      entries.push(entry);
+    }
+  }
 
+  for (const entry of entries) {
     const { exclude, cluster, index } = parseIndexScopeEntry(entry);
     if (cluster === undefined || cluster.startsWith('_') || !CLUSTER_ALIAS.test(cluster)) continue;
 
@@ -199,18 +211,18 @@ export const remoteIndexTargets = (
       result.push(next);
     }
   }
-  const searchesExcluded = (exclusion: RemoteExclusion): boolean =>
+  const searchesExcluded = (exclusionCluster: string, exclusionIndex: string): boolean =>
     result.slice(locals.length).some((entry) => {
       if (entry.startsWith('-')) return false;
       const separator = entry.indexOf(':');
       return (
-        positiveWouldSearch(entry.slice(0, separator), exclusion.cluster) &&
-        globsOverlap(entry.slice(separator + 1), exclusion.index)
+        positiveWouldSearch(entry.slice(0, separator), exclusionCluster) &&
+        globsOverlap(entry.slice(separator + 1), exclusionIndex)
       );
     });
 
   for (const exclusion of excluded) {
-    if (!searchesExcluded(exclusion)) continue;
+    if (!searchesExcluded(exclusion.cluster, exclusion.index)) continue;
     const next = `-${exclusion.cluster}:${exclusion.index}`;
     if (fits(result, next)) {
       result.push(next);
@@ -230,7 +242,19 @@ export const remoteIndexTargets = (
         leftOut = true;
       }
     }
-    if (fits(result, next)) result.push(next);
+    // Every include the exclusion limited was taken back out, so there is nothing left for it to
+    // exclude. It is not added.
+  }
+
+  // An exclusion written earlier can lose its includes to the length cap. A dangling exclusion
+  // still contacts its cluster, and fails the whole search when that alias is not configured.
+  for (let position = result.length - 1; position >= locals.length; position--) {
+    const entry = result[position];
+    if (!entry.startsWith('-')) continue;
+    const separator = entry.indexOf(':');
+    if (!searchesExcluded(entry.slice(1, separator), entry.slice(separator + 1))) {
+      result.splice(position, 1);
+    }
   }
 
   const clusters = new Set<string>();

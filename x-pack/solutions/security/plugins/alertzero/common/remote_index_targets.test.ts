@@ -393,3 +393,85 @@ describe('remoteIndexTargets and the length cap', () => {
     ).toBe(false);
   });
 });
+
+describe('remoteIndexTargets with comma-delimited entries', () => {
+  const E = 'logs-endpoint.events.*';
+
+  it('applies an exclusion that shares an entry with another target', () => {
+    // The default-index setting is documented as comma-delimited, so one entry can hold several targets.
+    expect(remoteIndexTargets(['*:logs-*', 'logs-*,-archive:*'], [E])).toEqual({
+      index: `${E},*:${E},-archive:${E}`,
+      clusters: ['*'],
+      incomplete: false,
+    });
+  });
+
+  it('reads an include inside a comma-delimited entry', () => {
+    expect(remoteIndexTargets(['remote_a:logs-*, remote_b:logs-*'], [E])).toEqual({
+      index: `${E},remote_a:${E},remote_b:${E}`,
+      clusters: ['remote_a', 'remote_b'],
+      incomplete: false,
+    });
+  });
+
+  it('ignores empty parts', () => {
+    expect(remoteIndexTargets([',remote_a:logs-*,,'], [E]).clusters).toEqual(['remote_a']);
+  });
+
+  it('counts the split targets against the cap and falls back instead of dropping the tail', () => {
+    const many = Array.from({ length: 201 }, (_, i) => `filler-${i}-*`).join(',');
+
+    expect(remoteIndexTargets(['*:logs-*', many, '-remote_private:*'], [E])).toEqual({
+      index: E,
+      clusters: [],
+      incomplete: true,
+    });
+  });
+
+  it('falls back when one part of an entry is longer than the helper reads', () => {
+    expect(
+      remoteIndexTargets([`*:logs-*,-remote_private:logs-${'a'.repeat(1100)}*`], [E]).incomplete
+    ).toBe(true);
+  });
+});
+
+describe('remoteIndexTargets and exclusions left behind by the length cap', () => {
+  const E = 'logs-endpoint.events.*';
+  const narrowExclusions = (cluster: string, count: number) =>
+    Array.from(
+      { length: count },
+      (_, index) =>
+        `-${cluster}:logs-endpoint.events.network-${String(index).padStart(3, '0')}${'n'.repeat(30)}*`
+    );
+
+  it('writes no exclusion for an include the cap took back out', () => {
+    const { index, clusters } = remoteIndexTargets(
+      ['remote_a:logs-*', 'remote_b:logs-*', ...narrowExclusions('remote_a', 120)],
+      [E]
+    );
+    const parts = index.split(',');
+
+    expect(clusters).toEqual(['remote_b']);
+    expect(parts.some((part) => part.startsWith('-remote_a:'))).toBe(false);
+    expect(parts).toContain(`remote_b:${E}`);
+  });
+
+  it('keeps an exclusion whose include is still in the target', () => {
+    const { index } = remoteIndexTargets(
+      ['remote_a:logs-*', '-remote_a:logs-endpoint.events.network-*'],
+      [E]
+    );
+
+    expect(index.split(',')).toContain('-remote_a:logs-endpoint.events.network-*');
+  });
+
+  it('searches the local patterns only, and says so, when they alone are over the limit', () => {
+    const locals = Array.from({ length: 20 }, (_, i) => `local-${i}-${'x'.repeat(200)}*`);
+    const result = remoteIndexTargets(['remote_a:logs-*'], locals);
+
+    expect(result.index).toBe(locals.join(','));
+    expect(result.clusters).toEqual([]);
+    expect(result.incomplete).toBe(true);
+  });
+});
+

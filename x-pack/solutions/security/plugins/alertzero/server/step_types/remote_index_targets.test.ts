@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import type { IUiSettingsClient, KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { SECURITY_SOLUTION_DEFAULT_INDEX_ID } from '@kbn/management-settings-ids';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import {
   getRemoteIndexTargetsStepDefinition,
@@ -18,10 +17,9 @@ const ENDPOINT_EVENTS = 'logs-endpoint.events.*';
 const PROCESS = 'logs-endpoint.events.process-*';
 const NETWORK = 'logs-endpoint.events.network-*';
 
-const settingsWith = (settingValue: unknown, get = jest.fn().mockResolvedValue(settingValue)) => {
-  const getUiSettingsClient = jest.fn().mockReturnValue({ get } as unknown as IUiSettingsClient);
-  return { getUiSettingsClient, get };
-};
+const settingsWith = (value: unknown, readable = true) => ({
+  readDefaultIndex: jest.fn().mockResolvedValue({ value, readable }),
+});
 
 describe('resolveRemoteIndexTargets', () => {
   let request: KibanaRequest;
@@ -31,13 +29,13 @@ describe('resolveRemoteIndexTargets', () => {
   });
 
   it('turns the space data view into local and remote patterns', async () => {
-    const { getUiSettingsClient } = settingsWith([
+    const { readDefaultIndex } = settingsWith([
       'remote_a:logs-aws.cloudtrail*',
       'remote_*:logs-*',
     ]);
 
     await expect(
-      resolveRemoteIndexTargets(getUiSettingsClient, request, [ENDPOINT_EVENTS])
+      resolveRemoteIndexTargets(readDefaultIndex, request, [ENDPOINT_EVENTS])
     ).resolves.toEqual({
       index: `${ENDPOINT_EVENTS},remote_a:${ENDPOINT_EVENTS},remote_*:${ENDPOINT_EVENTS}`,
       clusters: ['remote_a', 'remote_*'],
@@ -46,10 +44,10 @@ describe('resolveRemoteIndexTargets', () => {
   });
 
   it('adds every requested pattern for each cluster', async () => {
-    const { getUiSettingsClient } = settingsWith(['remote_a:logs-*']);
+    const { readDefaultIndex } = settingsWith(['remote_a:logs-*']);
 
     await expect(
-      resolveRemoteIndexTargets(getUiSettingsClient, request, [PROCESS, NETWORK])
+      resolveRemoteIndexTargets(readDefaultIndex, request, [PROCESS, NETWORK])
     ).resolves.toEqual({
       index: `${PROCESS},${NETWORK},remote_a:${PROCESS},remote_a:${NETWORK}`,
       clusters: ['remote_a'],
@@ -57,31 +55,56 @@ describe('resolveRemoteIndexTargets', () => {
     });
   });
 
-  it('reads the Security default data view through the request', async () => {
-    const { getUiSettingsClient, get } = settingsWith(['logs-*']);
+  it('reads the default data view through the request', async () => {
+    const { readDefaultIndex } = settingsWith(['logs-*']);
 
-    await resolveRemoteIndexTargets(getUiSettingsClient, request, [ENDPOINT_EVENTS]);
+    await resolveRemoteIndexTargets(readDefaultIndex, request, [ENDPOINT_EVENTS]);
 
-    expect(getUiSettingsClient).toHaveBeenCalledWith(request);
-    expect(get).toHaveBeenCalledWith(SECURITY_SOLUTION_DEFAULT_INDEX_ID);
+    expect(readDefaultIndex).toHaveBeenCalledWith(request);
+  });
+
+  it('still searches the remotes the data view names, and says the read was incomplete, when the saved settings were unreadable', async () => {
+    // Core answers a 403 or an unavailable Elasticsearch with the built-in defaults.
+    const { readDefaultIndex } = settingsWith(['remote_a:logs-*'], false);
+
+    await expect(
+      resolveRemoteIndexTargets(readDefaultIndex, request, [ENDPOINT_EVENTS])
+    ).resolves.toEqual({
+      index: `${ENDPOINT_EVENTS},remote_a:${ENDPOINT_EVENTS}`,
+      clusters: ['remote_a'],
+      incomplete: true,
+    });
+  });
+
+  it('is complete for a readable data view that names no cluster', async () => {
+    const { readDefaultIndex } = settingsWith(['logs-*'], true);
+
+    await expect(
+      resolveRemoteIndexTargets(readDefaultIndex, request, [ENDPOINT_EVENTS])
+    ).resolves.toEqual({ index: ENDPOINT_EVENTS, clusters: [], incomplete: false });
+  });
+
+  it('is incomplete for default patterns read after the saved settings were unreadable', async () => {
+    const { readDefaultIndex } = settingsWith(['logs-*'], false);
+
+    await expect(
+      resolveRemoteIndexTargets(readDefaultIndex, request, [ENDPOINT_EVENTS])
+    ).resolves.toEqual({ index: ENDPOINT_EVENTS, clusters: [], incomplete: true });
   });
 
   it('returns the local patterns when the setting is missing or not a list', async () => {
-    const { getUiSettingsClient } = settingsWith(undefined);
+    const { readDefaultIndex } = settingsWith(undefined);
 
     await expect(
-      resolveRemoteIndexTargets(getUiSettingsClient, request, [PROCESS, NETWORK])
+      resolveRemoteIndexTargets(readDefaultIndex, request, [PROCESS, NETWORK])
     ).resolves.toEqual({ index: `${PROCESS},${NETWORK}`, clusters: [], incomplete: true });
   });
 
   it('returns the local patterns when the read throws', async () => {
-    const { getUiSettingsClient } = settingsWith(
-      undefined,
-      jest.fn().mockRejectedValue(new Error('saved object unavailable'))
-    );
+    const readDefaultIndex = jest.fn().mockRejectedValue(new Error('saved object unavailable'));
 
     await expect(
-      resolveRemoteIndexTargets(getUiSettingsClient, request, [ENDPOINT_EVENTS])
+      resolveRemoteIndexTargets(readDefaultIndex, request, [ENDPOINT_EVENTS])
     ).resolves.toEqual({ index: ENDPOINT_EVENTS, clusters: [], incomplete: true });
   });
 });
@@ -96,7 +119,7 @@ describe('remote index targets step', () => {
 
   it('returns the local patterns when the workflow has no request', async () => {
     const step = getRemoteIndexTargetsStepDefinition({
-      getUiSettingsClient: () => {
+      readDefaultIndex: () => {
         throw new Error('should not read settings');
       },
     });
@@ -108,7 +131,7 @@ describe('remote index targets step', () => {
 
   it('returns the local patterns when core has not started', async () => {
     const step = getRemoteIndexTargetsStepDefinition({
-      getUiSettingsClient: () => {
+      readDefaultIndex: () => {
         throw new Error('CoreStart is not available until the AlertZero plugin has started');
       },
     });
@@ -119,8 +142,8 @@ describe('remote index targets step', () => {
   });
 
   it('resolves the requested patterns for the running identity', async () => {
-    const { getUiSettingsClient } = settingsWith(['remote_a:logs-*']);
-    const step = getRemoteIndexTargetsStepDefinition({ getUiSettingsClient });
+    const { readDefaultIndex } = settingsWith(['remote_a:logs-*']);
+    const step = getRemoteIndexTargetsStepDefinition({ readDefaultIndex });
 
     const { output } = await step.handler(contextFor(httpServerMock.createKibanaRequest()));
 
@@ -132,12 +155,12 @@ describe('remote index targets step', () => {
   });
 
   it('reports an incomplete resolution for a data view it cannot read in full', async () => {
-    const { getUiSettingsClient } = settingsWith([
+    const { readDefaultIndex } = settingsWith([
       '*:logs-*',
       ...Array.from({ length: 205 }, (_, i) => `filler-${i}-*`),
       '-remote_private:*',
     ]);
-    const step = getRemoteIndexTargetsStepDefinition({ getUiSettingsClient });
+    const step = getRemoteIndexTargetsStepDefinition({ readDefaultIndex });
 
     const { output } = await step.handler(contextFor(httpServerMock.createKibanaRequest()));
 
@@ -146,7 +169,7 @@ describe('remote index targets step', () => {
 
   it('bounds the patterns it accepts', () => {
     const { inputSchema: schema } = getRemoteIndexTargetsStepDefinition({
-      getUiSettingsClient: jest.fn(),
+      readDefaultIndex: jest.fn(),
     });
 
     expect(schema.safeParse({ patterns: [] }).success).toBe(false);
@@ -154,5 +177,7 @@ describe('remote index targets step', () => {
     expect(schema.safeParse({ patterns: ['x'.repeat(257)] }).success).toBe(false);
     expect(schema.safeParse({ patterns: Array(21).fill('logs-*') }).success).toBe(false);
     expect(schema.safeParse({ patterns: [ENDPOINT_EVENTS] }).success).toBe(true);
+    // 20 patterns of 256 characters pass the per-field bounds but cannot fit one search request.
+    expect(schema.safeParse({ patterns: Array(20).fill('x'.repeat(256)) }).success).toBe(false);
   });
 });

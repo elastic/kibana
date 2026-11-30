@@ -82,6 +82,7 @@ import { registerAttachments } from './agent_builder/attachments/register_attach
 import type { StoryProposal } from './services/investigation_summary/format_story';
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
+import { makeReadDefaultIndex } from './step_types/read_default_index';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
 import {
@@ -151,9 +152,13 @@ export class AlertZeroPlugin implements Plugin<
   /** Set in start from `xpack.security.serviceAccounts.enabled`. False until then. */
   private serviceAccountsEnabled = false;
 
+  /** The id of each space's advanced-settings saved object. */
+  private readonly kibanaVersion: string;
+
   constructor(context: PluginInitializerContext<AlertZeroConfig>) {
     this.logger = context.logger.get();
     this.config = context.config.get();
+    this.kibanaVersion = context.env.packageInfo.version;
     this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
     this.workerContext = this.createWorkerServerContext();
   }
@@ -288,10 +293,7 @@ export class AlertZeroPlugin implements Plugin<
       resolveChatModel: (request) => this.resolveSummaryChatModel(request),
       readProposals: (proposalIds, spaceId, request) =>
         this.readProposals(proposalIds, spaceId, request),
-      getUiSettingsClient: (request) => {
-        const core = this.requireCoreStart();
-        return core.uiSettings.asScopedToClient(core.savedObjects.getScopedClient(request));
-      },
+      readDefaultIndex: makeReadDefaultIndex(() => this.requireCoreStart(), this.kibanaVersion),
     });
 
     features.registerKibanaFeature({

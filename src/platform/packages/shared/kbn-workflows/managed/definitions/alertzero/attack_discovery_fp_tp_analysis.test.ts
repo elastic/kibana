@@ -912,6 +912,42 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
         }
       );
 
+      const eventSearches = [
+        'load_events_by_host_id',
+        'load_events_by_host_id_local',
+        'load_events_by_host_name',
+        'load_events_by_host_name_local',
+      ] as const;
+
+      it.each(eventSearches)('is true when the %s search returned with failed shards', (search) => {
+        expect(
+          eventsDegraded({
+            ...resolved([]),
+            [search]: { output: { hits: { total: { value: 1 } }, _shards: { failed: 1 } } },
+          })
+        ).toBe(true);
+      });
+
+      it.each(eventSearches)('is true when the %s search timed out', (search) => {
+        expect(
+          eventsDegraded({
+            ...resolved([]),
+            [search]: { output: { hits: { total: { value: 1 } }, timed_out: true } },
+          })
+        ).toBe(true);
+      });
+
+      it('is false when every shard answered and no search timed out', () => {
+        expect(
+          eventsDegraded({
+            ...resolved([]),
+            load_events_by_host_id: {
+              output: { hits: { total: { value: 1 } }, timed_out: false, _shards: { failed: 0 } },
+            },
+          })
+        ).toBe(false);
+      });
+
       it('is true when a remote was skipped in the host.name search', () => {
         expect(eventsDegraded({ load_events_by_host_name: returned({ skipped: 1 }) })).toBe(true);
       });

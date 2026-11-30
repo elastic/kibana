@@ -5,16 +5,20 @@
  * 2.0.
  */
 
-import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { SECURITY_SOLUTION_DEFAULT_INDEX_ID } from '@kbn/management-settings-ids';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { RemoteIndexTargets } from '../../common/remote_index_targets';
 import { remoteIndexTargets } from '../../common/remote_index_targets';
 import { remoteIndexTargetsStepCommonDefinition } from '../../common/step_types/remote_index_targets';
+import type { DefaultIndexRead } from './read_default_index';
 
 export interface RemoteIndexTargetsStepDependencies {
-  /** The space's advanced settings, read as the request's user. Throws before the plugin starts. */
-  getUiSettingsClient: (request: KibanaRequest) => IUiSettingsClient;
+  /**
+   * Reads the space's default data view as the request's user, and says whether the saved settings
+   * could be read. Throws before the plugin starts.
+   */
+  readDefaultIndex: (request: KibanaRequest) => Promise<DefaultIndexRead>;
   logger?: Logger;
 }
 
@@ -27,25 +31,25 @@ const localOnly = (localTargets: readonly string[]): RemoteIndexTargets => ({
 
 /**
  * Reads `securitySolution:defaultIndex` as the running identity and turns its
- * cluster aliases into a search target for `localTargets`. A missing setting or a
- * failed read returns the local patterns, so the caller still searches this cluster,
- * and reports `incomplete`: the data view may name remote clusters that were not read.
+ * cluster aliases into a search target for `localTargets`. A setting that is not a list, or a
+ * read that throws, returns the local patterns, so the caller still searches this cluster, and
+ * reports `incomplete`: the data view may name remote clusters that were not read. So does a read
+ * that returned the defaults because the saved settings were unreadable.
  */
 export const resolveRemoteIndexTargets = async (
-  getUiSettingsClient: RemoteIndexTargetsStepDependencies['getUiSettingsClient'],
+  readDefaultIndex: RemoteIndexTargetsStepDependencies['readDefaultIndex'],
   request: KibanaRequest,
   localTargets: readonly string[],
   logger?: Logger
 ): Promise<RemoteIndexTargets> => {
   try {
-    const configured = await getUiSettingsClient(request).get<unknown>(
-      SECURITY_SOLUTION_DEFAULT_INDEX_ID
-    );
+    const { value: configured, readable } = await readDefaultIndex(request);
     if (!Array.isArray(configured)) return localOnly(localTargets);
-    return remoteIndexTargets(
+    const resolved = remoteIndexTargets(
       configured.filter((pattern): pattern is string => typeof pattern === 'string'),
       localTargets
     );
+    return readable ? resolved : { ...resolved, incomplete: true };
   } catch (error) {
     logger?.warn(
       `Reading ${SECURITY_SOLUTION_DEFAULT_INDEX_ID} failed; searching the local patterns: ${
@@ -57,7 +61,7 @@ export const resolveRemoteIndexTargets = async (
 };
 
 export const getRemoteIndexTargetsStepDefinition = ({
-  getUiSettingsClient,
+  readDefaultIndex,
   logger,
 }: RemoteIndexTargetsStepDependencies) =>
   createServerStepDefinition({
@@ -70,7 +74,7 @@ export const getRemoteIndexTargetsStepDefinition = ({
         return { output: localOnly(patterns) };
       }
       return {
-        output: await resolveRemoteIndexTargets(getUiSettingsClient, request, patterns, logger),
+        output: await resolveRemoteIndexTargets(readDefaultIndex, request, patterns, logger),
       };
     },
   });

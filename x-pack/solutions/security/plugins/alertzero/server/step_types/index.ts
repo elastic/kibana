@@ -5,13 +5,14 @@
  * 2.0.
  */
 
-import type { IUiSettingsClient, KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import {
   WORKER_SERVER_DEFINITIONS,
   type WorkerServerContext,
   type WorkerServerDefinition,
 } from '../workers';
+import type { DefaultIndexRead } from './read_default_index';
 import { getRemoteIndexTargetsStepDefinition } from './remote_index_targets';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
 import {
@@ -27,15 +28,15 @@ export const registerStepDefinitions = ({
   context,
   resolveChatModel,
   readProposals,
-  getUiSettingsClient,
+  readDefaultIndex,
   workers = WORKER_SERVER_DEFINITIONS,
 }: {
   workflowsExtensions: Pick<WorkflowsExtensionsServerPluginSetup, 'registerStepDefinition'>;
   context: WorkerServerContext;
   resolveChatModel: SummarizeInvestigationStepDependencies['resolveChatModel'];
   readProposals: NonNullable<SummarizeInvestigationStepDependencies['readProposals']>;
-  /** The space's advanced settings, read as the request's user. Throws before the plugin starts. */
-  getUiSettingsClient: (request: KibanaRequest) => IUiSettingsClient;
+  /** The space's default data view as the request's user, and whether it could be read. */
+  readDefaultIndex: (request: KibanaRequest) => Promise<DefaultIndexRead>;
   workers?: readonly WorkerServerDefinition[];
 }): void => {
   const { assertStarted, getConversations, getProposalsPlugin, logger } = context;
@@ -62,7 +63,7 @@ export const registerStepDefinitions = ({
     })
   );
   workflowsExtensions.registerStepDefinition(
-    getRemoteIndexTargetsStepDefinition({ getUiSettingsClient, logger })
+    getRemoteIndexTargetsStepDefinition({ readDefaultIndex, logger })
   );
   for (const worker of workers) {
     for (const definition of worker.getStepDefinitions?.(context) ?? []) {
