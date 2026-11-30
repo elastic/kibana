@@ -30,8 +30,11 @@ export interface CalibrationMetadata extends Record<string, unknown> {
   whatIsWrong: string;
 }
 
-export interface CalibrationExample
-  extends Example<CalibrationInput, CalibrationExpected, CalibrationMetadata> {
+export interface CalibrationExample extends Example<
+  CalibrationInput,
+  CalibrationExpected,
+  CalibrationMetadata
+> {
   input: CalibrationInput;
   output: CalibrationExpected;
   metadata: CalibrationMetadata;
