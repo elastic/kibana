@@ -137,9 +137,10 @@ describe('Activity log of a tick', () => {
       spaceId: SPACE_ID,
       now: Date.now(),
     });
+    const strategies = [{ id: TEST_STRATEGY_ID, signals: 2, notes: [] }];
     expect(lastHour).toEqual([
-      expect.objectContaining({ status: 'ok', strategies: [{ id: TEST_STRATEGY_ID, signals: 2 }] }),
-      expect.objectContaining({ status: 'ok', strategies: [{ id: TEST_STRATEGY_ID, signals: 2 }] }),
+      expect.objectContaining({ status: 'ok', strategies }),
+      expect.objectContaining({ status: 'ok', strategies }),
     ]);
   });
 
