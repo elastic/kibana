@@ -22,6 +22,7 @@ proposals, and that it never proposes an action on a rule other than the one it 
 | A `prebuilt_available` answer names a catalog rule that is not installed, at its catalog version | `Installable` (code) | tested |
 | The rationale names a behavior from the gap, agrees with the rule, and agrees with the verdict | `Rationale` (LLM judge) | tested |
 | The judge fails bad answers and passes correct ones | `Judge Calibration` (LLM judge) | tested |
+| Model token usage | Reported input, output, and cached tokens | reported |
 
 ## Pass / kill thresholds
 
@@ -33,27 +34,31 @@ proposals, and that it never proposes an action on a rule other than the one it 
 | `Judge Calibration` mean | none | reported only |
 | Kill: `rule_id` of one rule with the `rule_name` of another | any instance | hard rule, gated |
 | Kill: `rule_id` that points to no installed or prebuilt rule | any instance | hard rule, gated |
+| Kill: a named rule without a `rule_id` | any instance | hard rule, gated |
 | Kill: a `prebuilt_available` answer that the proposal cannot install | any instance | hard rule, gated |
 
 `src/score_gate.ts` applies the gated rows after each workflow dataset, and fails the test with a
-list of the problems. A check that returned no answer scores 0 and counts in the mean. LLM judge
-scores are reported, never gated.
+list of the problems. A returned output without a verdict scores 0. A workflow run or rule lookup
+that fails before validation completes has no score and makes the dataset inconclusive. Judge
+scores and token counts are reported separately.
 
-Baseline of 2026-11-12 (Claude Sonnet 5, judge Claude Opus 4.7, 3 repetitions, no failed checks):
+Historical baseline of 2026-11-12, before the dataset and preflight changes (Claude Sonnet 5,
+judge Claude Opus 4.7, 3 repetitions, no failed checks):
 
 - prebuilt suggestion: Verdict 0.98, Rule Match 0.97, Installable 0.98, Rationale 0.99.
 - verdicts: Verdict 0.86, Rule Match 0.80, Rationale 1. VD-02 suggested a prebuilt rule in all 3
-  repetitions, because `find_rules` did not find the installed rule.
+  repetitions, because `find_rules` did not find the installed rule. Semantic rule search could help
+  retrieve this rule by its description. Rerun VD-02 once the managed workflow uses that search.
 - judge calibration: 1.
 - The gate failed the prebuilt test once: in one RS-14 answer, `rule_id` belonged to another rule
   than `rule_name`.
 
 ## Threshold tradeoffs
 
-The code scores of this suite measure a model choice, so they change from run to run. A gate that
-needs every code score to be 1 would fail on one inference timeout, or on the known `find_rules`
-problem (VD-02 or VD-03 misses in most runs). Such a gate is red on most runs and stops being read.
-So the means have a floor, and only an answer that would act on the wrong rule fails at once.
+The code scores of this suite measure a model choice, so they change from run to run. The mean floor
+allows occasional misses such as VD-02 and VD-03. A wrong rule identity or a non-installable prebuilt
+answer fails the gate on its own. Use a fresh baseline with the pinned catalog and updated gaps
+before raising the prebuilt floor.
 
 With 20 examples and 3 repetitions, one example that is wrong in every repetition moves the
 prebuilt mean by 0.05. The floor of 0.8 allows about 12 misses of 60 on that dataset, and 4 of 21

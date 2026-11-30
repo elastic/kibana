@@ -8,25 +8,26 @@
 import type { HttpHandler } from '@kbn/core/public';
 import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
+import type { BulkInstallPackagesResponse } from '@kbn/fleet-plugin/common';
 import { getInferenceEndpointId, type EvalConnector } from '@kbn/evals';
 import { ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID } from '@kbn/alertzero-common';
 import {
   AI_INDEX_NAME,
   COVERAGE_CHECK_STEP_ID,
   COVERAGE_REVIEW_WORKFLOW_ID,
-  DETECTION_RULES_API_VERSION,
   EVAL_INDICATOR_TAG,
   FLEET_API_VERSION,
   FLEET_BULK_INSTALL_PATH,
   PREBUILT_RULES_PACKAGE,
+  PREBUILT_RULES_PACKAGE_VERSION,
   SEARCH_INFERENCE_ENDPOINTS_API_VERSION,
   WORKFLOWS_API_VERSION,
 } from './constants';
+import { RuleLookup } from './rule_evidence';
 
-const httpStatus = (error: unknown): number | undefined =>
-  typeof error === 'object' && error !== null && 'status' in error
-    ? (error as { status?: number }).status
-    : undefined;
+interface CoverageCleanupClient {
+  deleteByQuery: OmitThisParameter<EsClient['deleteByQuery']>;
+}
 
 /**
  * Fails when the installed coverage review is missing or no longer has the check step. The
@@ -43,7 +44,10 @@ const assertWorkflowInstalled = async ({
   try {
     ({ yaml } = await fetch<{ yaml: string }>(
       `/api/workflows/workflow/${COVERAGE_REVIEW_WORKFLOW_ID}`,
-      { method: 'GET', headers: { 'elastic-api-version': WORKFLOWS_API_VERSION } }
+      {
+        method: 'GET',
+        headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
+      }
     ));
   } catch (err) {
     throw new Error(
@@ -69,13 +73,32 @@ const installPrebuiltRulesPackage = async ({
   fetch: HttpHandler;
   log: ToolingLog;
 }): Promise<void> => {
-  log.info(`Installing the ${PREBUILT_RULES_PACKAGE} package (prebuilt rules catalog)`);
-  await fetch(FLEET_BULK_INSTALL_PATH, {
+  const name = PREBUILT_RULES_PACKAGE;
+  const version = PREBUILT_RULES_PACKAGE_VERSION;
+  log.info(`Installing ${name} ${version} (prebuilt rules catalog)`);
+  const { items } = await fetch<BulkInstallPackagesResponse>(FLEET_BULK_INSTALL_PATH, {
     method: 'POST',
     headers: { 'elastic-api-version': FLEET_API_VERSION },
-    query: { prerelease: true },
-    body: JSON.stringify({ packages: [PREBUILT_RULES_PACKAGE], force: false }),
+    body: JSON.stringify({
+      packages: [{ name, version }],
+      force: false,
+      allow_outdated_version: true,
+    }),
   });
+  const item = items?.find((candidate) => candidate.name === name);
+  if (!item) {
+    throw new Error(`Fleet returned no install result for ${name} ${version}`);
+  }
+  if ('error' in item) {
+    throw new Error(
+      `Fleet could not install ${name} ${version} (${item.statusCode}): ${item.error}`
+    );
+  }
+  if (item.version !== version) {
+    throw new Error(
+      `Expected ${name} ${version}, but Fleet reports ${item.version}. Use a fresh stack.`
+    );
+  }
 };
 
 /**
@@ -83,7 +106,7 @@ const installPrebuiltRulesPackage = async ({
  * `prebuilt_available` to `covered_enabled` or `covered_disabled`. Fail before any run
  * instead of scoring a correct answer as wrong.
  */
-const assertRulesNotInstalled = async ({
+const assertCatalogRulesAvailable = async ({
   fetch,
   ruleIds,
 }: {
@@ -91,19 +114,23 @@ const assertRulesNotInstalled = async ({
   ruleIds: readonly string[];
 }): Promise<void> => {
   const installed: string[] = [];
-  for (const ruleId of ruleIds) {
-    try {
-      await fetch('/api/detection_engine/rules', {
-        method: 'GET',
-        headers: { 'elastic-api-version': DETECTION_RULES_API_VERSION },
-        query: { rule_id: ruleId },
-      });
+  const missing: string[] = [];
+  const rules = new RuleLookup(fetch);
+  for (const ruleId of new Set(ruleIds)) {
+    const rule = await rules.find(ruleId);
+    if (rule?.source === 'installed') {
       installed.push(ruleId);
-    } catch (err) {
-      if (httpStatus(err) !== 404) {
-        throw err;
-      }
     }
+    if (!rule) {
+      missing.push(ruleId);
+    }
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `Rules missing from the ${PREBUILT_RULES_PACKAGE} ${PREBUILT_RULES_PACKAGE_VERSION} catalog: ${missing.join(
+        ', '
+      )}`
+    );
   }
   if (installed.length > 0) {
     throw new Error(
@@ -120,7 +147,9 @@ interface InferenceFeatureSetting {
 }
 
 const INFERENCE_SETTINGS_PATH = '/internal/search_inference_endpoints/settings';
-const inferenceSettingsHeaders = { 'elastic-api-version': SEARCH_INFERENCE_ENDPOINTS_API_VERSION };
+const inferenceSettingsHeaders = {
+  'elastic-api-version': SEARCH_INFERENCE_ENDPOINTS_API_VERSION,
+};
 
 const putInferenceSettings = async (
   fetch: HttpHandler,
@@ -156,10 +185,12 @@ const pinCoverageCheckModel = async ({
     );
   }
 
-  const { data } = await fetch<{ data: { features: InferenceFeatureSetting[] } }>(
-    INFERENCE_SETTINGS_PATH,
-    { method: 'GET', headers: inferenceSettingsHeaders }
-  );
+  const { data } = await fetch<{
+    data: { features: InferenceFeatureSetting[] };
+  }>(INFERENCE_SETTINGS_PATH, {
+    method: 'GET',
+    headers: inferenceSettingsHeaders,
+  });
   const previous = data.features;
   const pinned = previous.find(
     ({ feature_id: featureId }) => featureId === ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID
@@ -179,7 +210,10 @@ const pinCoverageCheckModel = async ({
     ...previous.filter(
       ({ feature_id: featureId }) => featureId !== ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID
     ),
-    { feature_id: ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID, endpoints: [{ id: inferenceId }] },
+    {
+      feature_id: ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
+      endpoints: [{ id: inferenceId }],
+    },
   ]);
 
   return { inferenceId, restore: () => putInferenceSettings(fetch, previous) };
@@ -193,7 +227,7 @@ const removeLeftoverIndicators = async ({
   esClient,
   log,
 }: {
-  esClient: EsClient;
+  esClient: CoverageCleanupClient;
   log: ToolingLog;
 }): Promise<void> => {
   const { deleted = 0 } = await esClient.deleteByQuery({
@@ -220,7 +254,7 @@ export const prepareCoverageEnvironment = async ({
   expectedPrebuiltRuleIds,
 }: {
   fetch: HttpHandler;
-  esClient: EsClient;
+  esClient: CoverageCleanupClient;
   log: ToolingLog;
   connector: EvalConnector;
   expectedPrebuiltRuleIds: readonly string[];
@@ -228,7 +262,14 @@ export const prepareCoverageEnvironment = async ({
   await assertWorkflowInstalled({ fetch, log });
   await removeLeftoverIndicators({ esClient, log });
   await installPrebuiltRulesPackage({ fetch, log });
-  await assertRulesNotInstalled({ fetch, ruleIds: expectedPrebuiltRuleIds });
-  const { inferenceId, restore } = await pinCoverageCheckModel({ fetch, log, connector });
+  await assertCatalogRulesAvailable({
+    fetch,
+    ruleIds: expectedPrebuiltRuleIds,
+  });
+  const { inferenceId, restore } = await pinCoverageCheckModel({
+    fetch,
+    log,
+    connector,
+  });
   return { inferenceId, cleanup: restore };
 };

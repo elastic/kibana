@@ -7,14 +7,18 @@
 
 import type { DatasetRunResult, EvaluationResult } from '@kbn/evals';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { COVERAGE_ERROR_LABELS, COVERAGE_EVALUATOR_NAMES } from './evaluators';
 
 /**
  * Lowest mean of Verdict and of Rule Match on one dataset. A check that returned no answer scores
- * 0 and counts. The number is not ratified yet, see CAPABILITY_PROFILE.md.
+ * 0 when it returned a malformed model answer. See CAPABILITY_PROFILE.md.
  */
 export const MIN_MEAN_SCORE = 0.8;
 
-const MEAN_GATED_EVALUATORS = ['Verdict', 'Rule Match'];
+const MEAN_GATED_EVALUATORS = [
+  COVERAGE_EVALUATOR_NAMES.verdict,
+  COVERAGE_EVALUATOR_NAMES.ruleMatch,
+];
 
 interface ScoredRun {
   evaluator: string;
@@ -41,17 +45,31 @@ const scoredRuns = ({ runs, evaluationRuns }: DatasetRunResult): ScoredRun[] =>
  */
 const wrongRuleProblem = ({ evaluator, gapId, result }: ScoredRun): string | undefined => {
   const { score, label, explanation, metadata } = result;
-  if (evaluator === 'Rule Match' && metadata?.nameMatchesId === false) {
-    return `${gapId}: the rule_id and the rule_name of the answer are two different rules. ${explanation}`;
+  if (evaluator === COVERAGE_EVALUATOR_NAMES.ruleMatch && metadata?.nameMatchesId === false) {
+    return `${gapId}: the rule_name does not match the rule_id. ${explanation}`;
   }
-  if (evaluator === 'Rule Match' && label === 'unknown_id') {
+  if (
+    evaluator === COVERAGE_EVALUATOR_NAMES.ruleMatch &&
+    (label === 'unknown_id' || label === 'missing_id')
+  ) {
     return `${gapId}: ${explanation}`;
   }
-  if (evaluator === 'Installable' && score === 0) {
+  if (evaluator === COVERAGE_EVALUATOR_NAMES.installable && score === 0) {
     return `${gapId}: the proposal cannot install its rule (${label}). ${explanation}`;
   }
   return undefined;
 };
+
+const infrastructureProblems = (datasetName: string, runs: ScoredRun[]): string[] => [
+  ...new Set(
+    runs.flatMap(({ gapId, result: { score, label, explanation } }) =>
+      score === null &&
+      (label === COVERAGE_ERROR_LABELS.run || label === COVERAGE_ERROR_LABELS.lookup)
+        ? [`${datasetName}: incomplete validation for ${gapId} (${label}): ${explanation}`]
+        : []
+    )
+  ),
+];
 
 const lowMeanProblems = (datasetName: string, runs: ScoredRun[]): string[] =>
   MEAN_GATED_EVALUATORS.flatMap((evaluator) => {
@@ -76,12 +94,13 @@ export const findScoreGateProblems = (results: DatasetRunResult[]): string[] =>
   results.flatMap((result) => {
     const runs = scoredRuns(result);
     return [
+      ...infrastructureProblems(result.datasetName, runs),
       ...runs.flatMap((run) => wrongRuleProblem(run) ?? []),
       ...lowMeanProblems(result.datasetName, runs),
     ];
   });
 
-/** Fails the test when an answer acts on the wrong rule, or when a mean is too low. */
+/** Fails the test if validation is incomplete, a rule is unsafe to act on, or a mean is too low. */
 export const assertScoreGate = (results: DatasetRunResult[], log: ToolingLog): void => {
   const problems = findScoreGateProblems(results);
   if (problems.length > 0) {

@@ -40,6 +40,8 @@ export const CREATE_INVESTIGATION_STEP_ID = 'create_investigation';
 
 /** Fleet package that carries the Elastic prebuilt detection rules catalog. */
 export const PREBUILT_RULES_PACKAGE = 'security_detection_engine';
+// RS-03's expected rule was deprecated in 9.6.2 and disappears from the installable catalog.
+export const PREBUILT_RULES_PACKAGE_VERSION = '9.6.1';
 export const FLEET_BULK_INSTALL_PATH = '/api/fleet/epm/packages/_bulk';
 export const FLEET_API_VERSION = '2023-10-31';
 

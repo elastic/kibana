@@ -89,7 +89,6 @@ const gap = ({
       `Severity: ${severity}`,
       'ES|QL: not executed',
       ...(excerpt ? [`Report excerpt:\n"${excerpt}"`] : []),
-      'Coverage status: no detection rule is currently mapped to this threat.',
     ].join('\n\n'),
     tags: ['consumer:detection', 'status:pending', 'watch:hunt'],
     attributes: {

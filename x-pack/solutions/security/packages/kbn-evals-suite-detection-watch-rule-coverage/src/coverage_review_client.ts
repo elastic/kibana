@@ -6,6 +6,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+import pRetry, { AbortError } from 'p-retry';
 import type { HttpHandler } from '@kbn/core/public';
 import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
@@ -41,6 +42,9 @@ const asRecord = (value: unknown): Record<string, unknown> | undefined =>
 const asString = (value: unknown): string | undefined =>
   typeof value === 'string' && value !== '' ? value : undefined;
 
+const asTokenCount = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+
 const httpStatus = (error: unknown): number | undefined =>
   typeof error === 'object' && error !== null && 'status' in error
     ? (error as { status?: number }).status
@@ -66,23 +70,35 @@ export const extractCoverageCheck = (
   const failedRecord = records.find(({ error }) => error != null);
   const output = stepOutput(steps, COVERAGE_CHECK_STEP_ID);
   const structured = asRecord(output?.structured_output);
-  // The ai.agent step reports the connector it ran on in `metadata.usage.connectorId`.
-  const connectorId = asString(asRecord(asRecord(output?.metadata)?.usage)?.connectorId);
+  const metadataUsage = asRecord(asRecord(output?.metadata)?.usage);
+  const connectorId = asString(metadataUsage?.connectorId);
+  const usage = metadataUsage && {
+    inputTokens: asTokenCount(metadataUsage.inputTokens),
+    outputTokens: asTokenCount(metadataUsage.outputTokens),
+    cachedTokens: asTokenCount(metadataUsage.cachedTokens),
+  };
 
   const verdict = asString(structured?.verdict);
   if (!structured || !verdict) {
-    const checkError = failedRecord?.error
-      ? String(failedRecord.error.message ?? failedRecord.error.type ?? 'unknown error')
-      : records.length === 0
-      ? `step ${COVERAGE_CHECK_STEP_ID} did not run`
-      : `step ${COVERAGE_CHECK_STEP_ID} returned no verdict`;
-    return { checkFailed: true, checkError, connectorId };
+    if (failedRecord?.error || !output) {
+      const runError = failedRecord?.error
+        ? String(failedRecord.error.message ?? failedRecord.error.type ?? 'unknown error')
+        : `step ${COVERAGE_CHECK_STEP_ID} produced no output`;
+      return { checkFailed: true, runError, connectorId, usage };
+    }
+    return {
+      checkFailed: true,
+      checkError: `step ${COVERAGE_CHECK_STEP_ID} returned no verdict`,
+      connectorId,
+      usage,
+    };
   }
 
   const { prebuilt_version: prebuiltVersion } = structured;
   return {
     checkFailed: false,
     connectorId,
+    usage,
     verdict,
     ruleId: asString(structured.rule_id),
     ruleName: asString(structured.rule_name),
@@ -110,8 +126,13 @@ const isCheckSettled = ({ status, stepExecutions = [] }: WorkflowExecutionDto): 
 /** What one run wrote to the stack, so it can be removed. */
 interface OpenRun {
   kiId: string;
-  workflowExecutionId?: string;
+  start: Promise<string>;
   conversationIds: string[];
+}
+
+interface CoverageIndexClient {
+  index: OmitThisParameter<EsClient['index']>;
+  delete: OmitThisParameter<EsClient['delete']>;
 }
 
 /**
@@ -128,36 +149,40 @@ export class CoverageReviewClient {
 
   constructor(
     private readonly fetch: HttpHandler,
-    private readonly esClient: EsClient,
+    private readonly esClient: CoverageIndexClient,
     private readonly log: ToolingLog,
     /** Inference endpoint the check must run on. A run on any other model is an error. */
     private readonly expectedConnectorId: string
   ) {}
 
   /**
-   * An API error fails this example only: it returns a failed check. A thrown error would end
-   * the whole experiment. The only error it throws is a check on the wrong model.
+   * Returns infrastructure errors per example so the other examples can still run.
+   * Throws if the check ran on the wrong model.
    */
   async run(
     { gapId, indicator }: CoverageInput,
     { maxWaitMs = 15 * 60_000, pollIntervalMs = 5_000 } = {}
   ): Promise<CoverageCheckResult> {
-    const openRun: OpenRun = { kiId: uuidv4(), conversationIds: [] };
+    const kiId = uuidv4();
+    const start = this.writeIndicator(kiId, indicator).then(() => this.startReview(kiId));
+    const openRun: OpenRun = { kiId, start, conversationIds: [] };
     this.openRuns.add(openRun);
+    let workflowExecutionId: string | undefined;
     try {
-      await this.writeIndicator(openRun.kiId, indicator);
-      openRun.workflowExecutionId = await this.startReview(openRun.kiId);
-      this.log.info(`[${gapId}] started coverage review ${openRun.workflowExecutionId}`);
+      workflowExecutionId = await start;
+      this.log.info(`[${gapId}] started coverage review ${workflowExecutionId}`);
 
       const execution = await this.pollUntilCheckSettled(
-        openRun.workflowExecutionId,
+        workflowExecutionId,
         maxWaitMs,
-        pollIntervalMs
+        pollIntervalMs,
+        (steps) => {
+          openRun.conversationIds = extractConversationIds(steps);
+        }
       );
       const steps = execution.stepExecutions ?? [];
-      openRun.conversationIds = extractConversationIds(steps);
       const result: CoverageCheckResult = {
-        workflowExecutionId: openRun.workflowExecutionId,
+        workflowExecutionId,
         executionStatus: execution.status,
         ...extractCoverageCheck(steps),
       };
@@ -171,7 +196,7 @@ export class CoverageReviewClient {
       this.log.info(
         `[${gapId}] verdict=${result.verdict ?? 'none'} rule="${result.ruleName ?? ''}" (${
           result.ruleId ?? 'no id'
-        })${result.checkFailed ? ` check failed: ${result.checkError}` : ''}`
+        })${result.checkFailed ? ` check failed: ${result.runError ?? result.checkError}` : ''}`
       );
       return result;
     } catch (err) {
@@ -180,10 +205,10 @@ export class CoverageReviewClient {
       }
       this.log.warning(`[${gapId}] the eval could not run the review: ${errorMessage(err)}`);
       return {
-        workflowExecutionId: openRun.workflowExecutionId ?? 'not started',
+        workflowExecutionId: workflowExecutionId ?? 'not started',
         executionStatus: 'unknown',
         checkFailed: true,
-        checkError: `The eval could not run the review: ${errorMessage(err)}`,
+        runError: `The eval could not run the review: ${errorMessage(err)}`,
       };
     } finally {
       await this.removeRun(openRun);
@@ -200,8 +225,9 @@ export class CoverageReviewClient {
   }
 
   private async removeRun(openRun: OpenRun): Promise<void> {
-    if (openRun.workflowExecutionId) {
-      await this.cancel(openRun.workflowExecutionId);
+    const workflowExecutionId = await openRun.start.catch(() => undefined);
+    if (workflowExecutionId) {
+      await this.cancel(workflowExecutionId);
     }
     await Promise.allSettled(openRun.conversationIds.map((id) => this.deleteConversation(id)));
     await this.deleteIndicator(openRun.kiId);
@@ -218,7 +244,11 @@ export class CoverageReviewClient {
         ...indicator,
         id: kiId,
         tags: [...indicator.tags, EVAL_INDICATOR_TAG],
-        attributes: { ...indicator.attributes, status: 'pending', space_id: EVAL_SPACE_ID },
+        attributes: {
+          ...indicator.attributes,
+          status: 'pending',
+          space_id: EVAL_SPACE_ID,
+        },
         '@timestamp': now,
         updated_at: now,
       },
@@ -226,22 +256,29 @@ export class CoverageReviewClient {
   }
 
   private async startReview(kiId: string): Promise<string> {
-    const { workflowExecutionId } = await this.fetch<{ workflowExecutionId: string }>(
-      `/api/workflows/workflow/${COVERAGE_REVIEW_WORKFLOW_ID}/run`,
-      {
-        method: 'POST',
-        headers: workflowsHeaders,
-        body: JSON.stringify({
-          inputs: { ki_id: kiId, ai_index_id: AI_INDEX_ID, autonomy_level: 'assisted' },
-        }),
-      }
-    );
+    const { workflowExecutionId } = await this.fetch<{
+      workflowExecutionId: string;
+    }>(`/api/workflows/workflow/${COVERAGE_REVIEW_WORKFLOW_ID}/run`, {
+      method: 'POST',
+      headers: workflowsHeaders,
+      body: JSON.stringify({
+        inputs: {
+          ki_id: kiId,
+          ai_index_id: AI_INDEX_ID,
+          autonomy_level: 'assisted',
+        },
+      }),
+    });
     return workflowExecutionId;
   }
 
   private async deleteIndicator(kiId: string): Promise<void> {
     try {
-      await this.esClient.delete({ index: AI_INDEX_NAME, id: kiId, refresh: 'wait_for' });
+      await this.esClient.delete({
+        index: AI_INDEX_NAME,
+        id: kiId,
+        refresh: 'wait_for',
+      });
     } catch (err) {
       if (httpStatus(err) !== 404 && asRecord(err)?.statusCode !== 404) {
         this.log.warning(`Could not delete indicator ${kiId}: ${errorMessage(err)}`);
@@ -267,27 +304,43 @@ export class CoverageReviewClient {
   private async pollUntilCheckSettled(
     workflowExecutionId: string,
     maxWaitMs: number,
-    pollIntervalMs: number
+    pollIntervalMs: number,
+    onPoll: (steps: WorkflowStepExecutionDto[]) => void
   ): Promise<WorkflowExecutionDto> {
     const deadline = Date.now() + maxWaitMs;
-    let execution: WorkflowExecutionDto | undefined;
+    const timeout = `Coverage review ${workflowExecutionId} has no check result after ${maxWaitMs}ms`;
     while (Date.now() < deadline) {
-      execution = await this.fetch<WorkflowExecutionDto>(
-        `/api/workflows/executions/${workflowExecutionId}`,
-        { method: 'GET', headers: workflowsHeaders, query: { includeOutput: true } }
+      const execution = await pRetry(
+        async () => {
+          if (Date.now() >= deadline) {
+            throw new AbortError(timeout);
+          }
+          try {
+            return await this.fetch<WorkflowExecutionDto>(
+              `/api/workflows/executions/${workflowExecutionId}`,
+              {
+                method: 'GET',
+                headers: workflowsHeaders,
+                query: { includeOutput: true },
+              }
+            );
+          } catch (err) {
+            const status = httpStatus(err);
+            if (status && status < 500 && status !== 408 && status !== 429) {
+              throw new AbortError(errorMessage(err));
+            }
+            throw err;
+          }
+        },
+        { retries: 2, minTimeout: 500 }
       );
+      onPoll(execution.stepExecutions ?? []);
       if (isCheckSettled(execution)) {
         return execution;
       }
-      await sleep(pollIntervalMs);
+      await sleep(Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())));
     }
-    if (!execution) {
-      throw new Error(`No execution state returned for ${workflowExecutionId}`);
-    }
-    this.log.warning(
-      `Coverage review ${workflowExecutionId} has no check result after ${maxWaitMs}ms (status ${execution.status})`
-    );
-    return execution;
+    throw new Error(timeout);
   }
 
   private async cancel(workflowExecutionId: string): Promise<void> {

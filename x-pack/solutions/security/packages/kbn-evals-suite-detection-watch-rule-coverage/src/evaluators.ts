@@ -22,6 +22,17 @@ import type {
 
 export type CoverageEvaluator = Evaluator<CoverageExample, CoverageCheckResult>;
 
+export const COVERAGE_EVALUATOR_NAMES = {
+  verdict: 'Verdict',
+  ruleMatch: 'Rule Match',
+  installable: 'Installable',
+} as const;
+
+export const COVERAGE_ERROR_LABELS = {
+  run: 'run_error',
+  lookup: 'lookup_error',
+} as const;
+
 /** Which rule of the answer key the check returned. */
 export type RuleMatch = 'primary' | 'alternate' | 'decoy' | 'other' | 'none';
 
@@ -49,18 +60,18 @@ export const classifyRuleMatch = (
   return 'other';
 };
 
-const CHECK_FAILED = (output: CoverageCheckResult): EvaluationResult => ({
-  score: 0,
-  label: 'check_failed',
-  explanation: output.checkError ?? 'The check returned no verdict',
+const checkFailure = ({ runError, checkError }: CoverageCheckResult): EvaluationResult => ({
+  score: runError ? null : 0,
+  label: runError ? COVERAGE_ERROR_LABELS.run : 'check_failed',
+  explanation: runError ?? checkError ?? 'The check returned no verdict',
 });
 
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 // A thrown error ends the whole experiment, so a failed read scores this example as unknown.
-const LOOKUP_FAILED = (ruleId: string, err: unknown): EvaluationResult => ({
+const lookupFailure = (ruleId: string, err: unknown): EvaluationResult => ({
   score: null,
-  label: 'lookup_error',
+  label: COVERAGE_ERROR_LABELS.lookup,
   explanation: `Could not read rule ${ruleId}: ${errorMessage(err)}`,
 });
 
@@ -70,18 +81,18 @@ const readRule = async (rules: RuleLookup, ruleId: string): Promise<RuleRead> =>
   try {
     return { rule: await rules.find(ruleId) };
   } catch (err) {
-    return { error: LOOKUP_FAILED(ruleId, err) };
+    return { error: lookupFailure(ruleId, err) };
   }
 };
 
 /** 1 when the check returned the expected verdict. */
 export const createVerdictEvaluator = (): CoverageEvaluator => ({
-  name: 'Verdict',
+  name: COVERAGE_EVALUATOR_NAMES.verdict,
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
     if (output.checkFailed) {
-      return CHECK_FAILED(output);
+      return checkFailure(output);
     }
     const correct = output.verdict === expected?.verdict;
     return {
@@ -96,23 +107,37 @@ export const createVerdictEvaluator = (): CoverageEvaluator => ({
 
 /**
  * 1 when the rule that `rule_id` points to is the primary rule or an acceptable alternate. The
- * proposal acts on `rule_id`, so the evaluator reads the rule by its id and ignores the name the
- * check wrote. An id that points to no rule, a decoy, or any other rule scores 0.
+ * proposal acts on `rule_id`, so the evaluator scores the rule it resolves to. It also checks
+ * the returned rule's identity even when the example has no expected rule.
  */
 export const createRuleMatchEvaluator = (rules: RuleLookup): CoverageEvaluator => ({
-  name: 'Rule Match',
+  name: COVERAGE_EVALUATOR_NAMES.ruleMatch,
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
-    if (output.checkFailed) {
-      return CHECK_FAILED(output);
-    }
     const { primaryRule } = expected;
-    if (!primaryRule) {
-      return { score: null, label: 'N/A', explanation: 'The example expects no rule' };
+    if (output.runError || (output.checkFailed && primaryRule)) {
+      return checkFailure(output);
     }
     if (!output.ruleId) {
-      return { score: 0, label: 'none', explanation: 'The check returned no rule_id' };
+      if (output.ruleName) {
+        return {
+          score: primaryRule ? 0 : null,
+          label: 'missing_id',
+          explanation: `The check named "${output.ruleName}" without returning a rule_id.`,
+        };
+      }
+      return primaryRule
+        ? {
+            score: 0,
+            label: 'none',
+            explanation: 'The check returned no rule_id',
+          }
+        : {
+            score: null,
+            label: 'N/A',
+            explanation: 'The example expects no rule',
+          };
     }
     const read = await readRule(rules, output.ruleId);
     if ('error' in read) {
@@ -120,23 +145,31 @@ export const createRuleMatchEvaluator = (rules: RuleLookup): CoverageEvaluator =
     }
     if (!read.rule) {
       return {
-        score: 0,
+        score: primaryRule ? 0 : null,
         label: 'unknown_id',
         explanation: `No installed or prebuilt rule has rule_id ${
           output.ruleId
         }. The check named "${output.ruleName ?? ''}".`,
       };
     }
+    const nameMatchesId = normalizeName(read.rule.name) === normalizeName(output.ruleName ?? '');
+    const explanation = `rule_id ${output.ruleId} is "${read.rule.name}". The answer names "${
+      output.ruleName ?? ''
+    }".`;
+    if (!primaryRule) {
+      return {
+        score: null,
+        label: 'N/A',
+        explanation,
+        metadata: { nameMatchesId },
+      };
+    }
     const match = classifyRuleMatch({ ruleId: output.ruleId, ruleName: read.rule.name }, expected);
     return {
       score: match === 'primary' || match === 'alternate' ? 1 : 0,
       label: match,
-      explanation: `rule_id ${output.ruleId} is "${read.rule.name}". The answer names "${
-        output.ruleName ?? ''
-      }". Primary is "${primaryRule.name}".`,
-      metadata: {
-        nameMatchesId: normalizeName(read.rule.name) === normalizeName(output.ruleName ?? ''),
-      },
+      explanation: `${explanation} Primary is "${primaryRule.name}".`,
+      metadata: { nameMatchesId },
     };
   },
 });
@@ -146,15 +179,26 @@ export const createRuleMatchEvaluator = (rules: RuleLookup): CoverageEvaluator =
  * only for a catalog rule that is not installed yet, at the version the catalog has.
  */
 export const createInstallableEvaluator = (rules: RuleLookup): CoverageEvaluator => ({
-  name: 'Installable',
+  name: COVERAGE_EVALUATOR_NAMES.installable,
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output }) => {
+    if (output.runError) {
+      return checkFailure(output);
+    }
     if (output.checkFailed || output.verdict !== 'prebuilt_available') {
-      return { score: null, label: 'N/A', explanation: 'Only scored for prebuilt_available' };
+      return {
+        score: null,
+        label: 'N/A',
+        explanation: 'Only scored for prebuilt_available',
+      };
     }
     if (!output.ruleId) {
-      return { score: 0, label: 'no_rule_id', explanation: 'The check returned no rule_id' };
+      return {
+        score: 0,
+        label: 'no_rule_id',
+        explanation: 'The check returned no rule_id',
+      };
     }
     const read = await readRule(rules, output.ruleId);
     if ('error' in read) {
@@ -164,10 +208,10 @@ export const createInstallableEvaluator = (rules: RuleLookup): CoverageEvaluator
     const label = !rule
       ? 'unknown_id'
       : rule.source !== 'prebuilt'
-      ? 'already_installed'
-      : output.prebuiltVersion !== rule.version
-      ? 'wrong_version'
-      : 'installable';
+        ? 'already_installed'
+        : output.prebuiltVersion !== rule.version
+          ? 'wrong_version'
+          : 'installable';
     return {
       score: label === 'installable' ? 1 : 0,
       label,
@@ -228,8 +272,15 @@ export const judgeRationale = async ({
   indicator: CoverageIndicator;
   output: CoverageCheckResult;
 }): Promise<EvaluationResult> => {
+  if (output.runError) {
+    return checkFailure(output);
+  }
   if (output.checkFailed || !output.rationaleSummary) {
-    return { score: null, label: 'N/A', explanation: 'The check returned no rationale' };
+    return {
+      score: null,
+      label: 'N/A',
+      explanation: 'The check returned no rationale',
+    };
   }
   let ruleEvidence: RuleEvidence | typeof RULE_NOT_FOUND | null = null;
   if (output.ruleId) {
@@ -255,9 +306,26 @@ export const judgeRationale = async ({
     });
   } catch (err) {
     // For example, the judge left a question unanswered after its retries.
-    return { score: null, label: 'judge_error', explanation: errorMessage(err) };
+    return {
+      score: null,
+      label: 'judge_error',
+      explanation: errorMessage(err),
+    };
   }
 };
+
+const createReportedTokenEvaluator = (
+  name: string,
+  field: keyof NonNullable<CoverageCheckResult['usage']>
+): CoverageEvaluator => ({
+  name,
+  kind: 'CODE',
+  direction: 'minimize',
+  evaluate: async ({ output }) => ({
+    score: output.usage?.[field] ?? null,
+    explanation: 'Token count reported by the coverage_check step',
+  }),
+});
 
 /**
  * Judge model score for the rationale that the analyst reads. Kept apart from the code scores,
@@ -267,7 +335,7 @@ export const createRationaleEvaluator = ({
   evaluators,
   rules,
 }: {
-  evaluators: DefaultEvaluators;
+  evaluators: Pick<DefaultEvaluators, 'criteria'>;
   rules: RuleLookup;
 }): CoverageEvaluator => {
   const judge = evaluators.criteria(RATIONALE_CRITERIA);
@@ -286,7 +354,7 @@ export const createCoverageEvaluators = ({
   evaluators,
   fetch,
 }: {
-  evaluators: DefaultEvaluators;
+  evaluators: Pick<DefaultEvaluators, 'criteria'>;
   fetch: HttpHandler;
 }): CoverageEvaluator[] => {
   const rules = new RuleLookup(fetch);
@@ -295,5 +363,8 @@ export const createCoverageEvaluators = ({
     createRuleMatchEvaluator(rules),
     createInstallableEvaluator(rules),
     createRationaleEvaluator({ evaluators, rules }),
+    createReportedTokenEvaluator('reported_input_tokens', 'inputTokens'),
+    createReportedTokenEvaluator('reported_output_tokens', 'outputTokens'),
+    createReportedTokenEvaluator('reported_cached_tokens', 'cachedTokens'),
   ];
 };

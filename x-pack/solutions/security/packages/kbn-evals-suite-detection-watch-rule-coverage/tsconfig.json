@@ -19,6 +19,7 @@
     "@kbn/tooling-log",
     "@kbn/workflows",
     "@kbn/core",
-    "@kbn/alertzero-common"
+    "@kbn/alertzero-common",
+    "@kbn/fleet-plugin"
   ]
 }

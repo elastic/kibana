@@ -48,8 +48,11 @@ export interface CoverageMetadata extends Record<string, unknown> {
   passCriteria: string;
 }
 
-export interface CoverageExample
-  extends Example<CoverageInput, CoverageExpected, CoverageMetadata> {
+export interface CoverageExample extends Example<
+  CoverageInput,
+  CoverageExpected,
+  CoverageMetadata
+> {
   input: CoverageInput;
   output: CoverageExpected;
   metadata: CoverageMetadata;
@@ -61,8 +64,15 @@ export interface CoverageCheckResult {
   executionStatus: string;
   /** True when the check step did not return a structured verdict. */
   checkFailed: boolean;
+  /** An infrastructure failure that prevented the check from being scored. */
+  runError?: string;
   /** Connector the check ran on, as the ai.agent step reports it. */
   connectorId?: string;
+  usage?: {
+    inputTokens?: number;
+    outputTokens?: number;
+    cachedTokens?: number;
+  };
   checkError?: string;
   verdict?: string;
   ruleId?: string;

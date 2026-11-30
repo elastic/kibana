@@ -31,7 +31,7 @@ export const createJudgeCalibrationEvaluator = ({
   evaluators,
   fetch,
 }: {
-  evaluators: DefaultEvaluators;
+  evaluators: Pick<DefaultEvaluators, 'criteria'>;
   fetch: HttpHandler;
 }): Evaluator<CalibrationExample, CoverageCheckResult> => {
   const judge = evaluators.criteria(RATIONALE_CRITERIA);
@@ -42,9 +42,17 @@ export const createJudgeCalibrationEvaluator = ({
     direction: 'maximize',
     getModel: judge.getModel,
     evaluate: async ({ input, output, expected }) => {
-      const result = await judgeRationale({ judge, rules, indicator: input.indicator, output });
+      const result = await judgeRationale({
+        judge,
+        rules,
+        indicator: input.indicator,
+        output,
+      });
+      if (result.score === null) {
+        return result;
+      }
       const failed = failedQuestions(result);
-      const metadata = { judgeScore: result.score ?? null, failedQuestions: failed };
+      const metadata = { judgeScore: result.score, failedQuestions: failed };
 
       if (expected.judgeShouldPass) {
         const passed = result.score === 1;

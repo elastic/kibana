@@ -1,0 +1,143 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { ToolingLog } from '@kbn/tooling-log';
+import { ExecutionStatus, type WorkflowStepExecutionDto } from '@kbn/workflows';
+import { verdictDataset } from '../datasets/verdicts';
+import { COVERAGE_CHECK_STEP_ID } from './constants';
+import { CoverageReviewClient, extractCoverageCheck } from './coverage_review_client';
+
+const step = (fields: Partial<WorkflowStepExecutionDto> = {}): WorkflowStepExecutionDto => ({
+  id: 'step-execution',
+  stepId: COVERAGE_CHECK_STEP_ID,
+  scopeStack: [],
+  workflowRunId: 'run-id',
+  workflowId: 'workflow-id',
+  status: ExecutionStatus.RUNNING,
+  startedAt: '2026-11-30T10:00:00Z',
+  topologicalIndex: 0,
+  globalExecutionIndex: 0,
+  stepExecutionIndex: 0,
+  ...fields,
+});
+
+const output = {
+  structured_output: {
+    verdict: 'prebuilt_available',
+    rule_id: 'rule-id',
+    rule_name: 'Rule',
+    prebuilt_version: 2,
+  },
+  metadata: {
+    usage: {
+      connectorId: 'inference-id',
+      inputTokens: 120,
+      outputTokens: 30,
+      cachedTokens: 0,
+    },
+  },
+};
+
+describe('extractCoverageCheck', () => {
+  it('reads the result record and its provider-reported usage', () => {
+    expect(extractCoverageCheck([step(), step({ output })])).toMatchObject({
+      checkFailed: false,
+      connectorId: 'inference-id',
+      verdict: 'prebuilt_available',
+      ruleId: 'rule-id',
+      ruleName: 'Rule',
+      prebuiltVersion: 2,
+      usage: { inputTokens: 120, outputTokens: 30, cachedTokens: 0 },
+    });
+  });
+
+  it('retains zero and ignores invalid or absent token counts', () => {
+    expect(
+      extractCoverageCheck([
+        step({
+          output: {
+            ...output,
+            metadata: { usage: { inputTokens: -1, cachedTokens: 0 } },
+          },
+        }),
+      ]).usage
+    ).toEqual({
+      inputTokens: undefined,
+      outputTokens: undefined,
+      cachedTokens: 0,
+    });
+  });
+
+  it('distinguishes a workflow step failure from a missing verdict in an output', () => {
+    expect(
+      extractCoverageCheck([step({ error: { type: 'Error', message: 'inference timed out' } })])
+    ).toMatchObject({ checkFailed: true, runError: 'inference timed out' });
+    expect(extractCoverageCheck([step({ output: {} })])).toMatchObject({
+      checkFailed: true,
+      checkError: 'step coverage_check returned no verdict',
+    });
+  });
+});
+
+describe('CoverageReviewClient', () => {
+  const esClient = {
+    index: jest.fn().mockResolvedValue({}),
+    delete: jest.fn().mockResolvedValue({}),
+  };
+  const log = new ToolingLog();
+  const { input } = verdictDataset[0];
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('retries a transient polling failure and cleans up the run', async () => {
+    jest.useFakeTimers();
+    const fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ workflowExecutionId: 'run-id' })
+      .mockRejectedValueOnce(Object.assign(new Error('503 Unavailable'), { status: 503 }))
+      .mockResolvedValueOnce({
+        status: 'RUNNING',
+        stepExecutions: [step({ output })],
+      })
+      .mockResolvedValueOnce({});
+    const client = new CoverageReviewClient(fetch, esClient, log, 'inference-id');
+
+    try {
+      const run = client.run(input);
+      await jest.advanceTimersByTimeAsync(500);
+      await expect(run).resolves.toMatchObject({
+        checkFailed: false,
+        ruleId: 'rule-id',
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+      expect.stringMatching(/\/run$/),
+      '/api/workflows/executions/run-id',
+      '/api/workflows/executions/run-id',
+      '/api/workflows/executions/run-id/cancel',
+    ]);
+    expect(esClient.delete).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a permanent polling failure without retrying the request', async () => {
+    const denied = Object.assign(new Error('403 Forbidden'), { status: 403 });
+    const fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ workflowExecutionId: 'run-id' })
+      .mockRejectedValueOnce(denied)
+      .mockResolvedValueOnce({});
+    const client = new CoverageReviewClient(fetch, esClient, log, 'inference-id');
+
+    await expect(client.run(input)).resolves.toMatchObject({
+      checkFailed: true,
+      runError: expect.stringContaining('403 Forbidden'),
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});

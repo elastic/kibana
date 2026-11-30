@@ -73,6 +73,14 @@ const toRuleBody = (rule: FixtureRule): Record<string, unknown> => ({
   ],
 });
 
+const removeRules = async (fetch: HttpHandler, rules: readonly FixtureRule[]): Promise<void> => {
+  const results = await Promise.allSettled(rules.map(({ ruleId }) => deleteRule(fetch, ruleId)));
+  const errors = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+  if (errors.length > 0) {
+    throw new AggregateError(errors, 'Could not remove coverage fixture rules');
+  }
+};
+
 /**
  * Installs the rules, replacing a copy that an earlier run left behind. Returns the cleanup
  * that removes them.
@@ -86,20 +94,26 @@ export const installFixtureRules = async ({
   log: ToolingLog;
   rules: readonly FixtureRule[];
 }): Promise<() => Promise<void>> => {
-  const removeAll = async (): Promise<void> => {
-    for (const { ruleId } of rules) {
-      await deleteRule(fetch, ruleId);
+  await removeRules(fetch, rules);
+  const attempted: FixtureRule[] = [];
+  try {
+    for (const rule of rules) {
+      // The API can create the rule before the request fails.
+      attempted.push(rule);
+      await fetch(RULES_PATH, {
+        method: 'POST',
+        headers: rulesHeaders,
+        body: JSON.stringify(toRuleBody(rule)),
+      });
     }
-  };
-
-  await removeAll();
-  for (const rule of rules) {
-    await fetch(RULES_PATH, {
-      method: 'POST',
-      headers: rulesHeaders,
-      body: JSON.stringify(toRuleBody(rule)),
-    });
+  } catch (err) {
+    try {
+      await removeRules(fetch, attempted);
+    } catch (cleanupError) {
+      throw new AggregateError([err, cleanupError], 'Fixture setup and rollback both failed');
+    }
+    throw err;
   }
   log.info(`Installed ${rules.length} fixture rules`);
-  return removeAll;
+  return () => removeRules(fetch, rules);
 };

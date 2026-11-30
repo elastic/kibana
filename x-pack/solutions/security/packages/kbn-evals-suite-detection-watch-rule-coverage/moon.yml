@@ -23,6 +23,7 @@ dependsOn:
   - '@kbn/workflows'
   - '@kbn/core'
   - '@kbn/alertzero-common'
+  - '@kbn/fleet-plugin'
 tags:
   - functional-tests
   - package

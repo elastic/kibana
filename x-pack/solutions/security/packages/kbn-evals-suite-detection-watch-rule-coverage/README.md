@@ -25,9 +25,10 @@ copy of the workflow.
 | Evaluator | Kind | Scores |
 | --- | --- | --- |
 | Verdict | CODE | The verdict is the expected one. |
-| Rule Match | CODE | The rule that `rule_id` points to is the expected rule or an accepted alternate. A decoy, any other rule, or an id with no rule scores 0. |
+| Rule Match | CODE | The rule that `rule_id` resolves to is the expected rule or an accepted alternate. Any returned rule identity is checked, including in examples with no expected rule. |
 | Installable | CODE | For `prebuilt_available`: `rule_id` is a catalog rule that is not installed, and `prebuilt_version` is its catalog version. |
 | Rationale | LLM | The judge model answers 3 questions about `rationale_summary` and `rationale`: it names a behavior from the gap, its claims about the rule agree with the rule description and query, and it does not contradict the verdict. |
+| Reported input, output, and cached tokens | CODE | Counts from the `coverage_check` step's `metadata.usage`, reported for model cost comparisons. |
 
 The judge sees the gap, the answer, and the rule that the answer names. It does not see the
 answer key. It cannot see the other rules in the space, so it does not catch a false "no installed
@@ -37,13 +38,15 @@ rule detects this". Verdict catches that case.
 
 After each workflow dataset, `src/score_gate.ts` fails the test in these cases:
 
-- An answer would make the proposal act on the wrong rule: `rule_id` and `rule_name` name two
-  different rules, `rule_id` points to no rule, or a `prebuilt_available` answer cannot be
-  installed.
-- The `Verdict` or `Rule Match` mean of the dataset is below 0.8. A check that returned no answer
-  scores 0.
+- An answer names a rule without an ID, its `rule_id` cannot be resolved or disagrees with its
+  `rule_name`, or a `prebuilt_available` answer cannot be installed.
+- The `Verdict` or `Rule Match` mean of the dataset is below 0.8. A returned output without a
+  verdict scores 0. Examples without an expected rule have no Rule Match score.
+- A workflow run or rule lookup fails and leaves validation incomplete. These failures have
+  no score and appear separately in the gate output.
 
-The LLM judge scores are reported only. `CAPABILITY_PROFILE.md` gives the reasons for these
+The LLM judge and token counts are reported only. Judge calibration preserves missing scores
+when lookup or judging fails. `CAPABILITY_PROFILE.md` gives the reasons for these
 thresholds.
 
 ## Datasets
@@ -63,6 +66,11 @@ The `coverage_check` step takes its model from the `alertzero_efficient` inferen
 from `--model`. Before the first example, the suite sets that feature to the `--model` endpoint, and
 it restores the previous setting at the end. An example on any other model stops the run.
 
+Preflight requests `security_detection_engine` 9.6.1 and verifies Fleet's per-package result
+and that each expected prebuilt rule is available and uninstalled. This catalog still includes
+the rule expected by RS-03, which was deprecated in 9.6.2. Use a fresh stack if Fleet already
+has a different version of the catalog.
+
 ## Runs as the eval user, not as a service account
 
 In production, the Detection Watch sweep starts the review as the worker service account. The
@@ -74,8 +82,9 @@ anything on the stack.
 ## Cleanup
 
 - Each example removes its run, indicator, and investigation in a `finally` block.
-- An API error fails that example only. A run on the wrong model ends the experiment, and the worker
-  teardown removes the runs that are still open.
+- A transient polling error is retried. A remaining API error is recorded on that example.
+  A run on the wrong model ends the experiment, and the worker teardown removes open runs.
+- If fixture installation fails, the suite requests deletion of every rule it attempted to create.
 - Before the first example, the suite deletes the indicators that a killed run left behind. They
   carry the tag `eval:detection-watch-rule-coverage`. A pending indicator would otherwise start real
   reviews when the Detection Watch sweep runs on this stack.
