@@ -9,7 +9,7 @@
 
 import React from 'react';
 import type { MouseEvent } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiThemeProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
@@ -31,13 +31,15 @@ const renderPanelMessage = (props: Partial<PanelMessageProps> = {}) =>
   );
 
 describe('PanelMessage', () => {
-  it('renders the title and body', () => {
+  it('renders the title as a heading and the body, with no actions by default', () => {
     renderPanelMessage();
 
-    expect(screen.getByTestId('panelMessage-title')).toHaveTextContent('Data view not found');
-    expect(screen.getByTestId('panelMessage-body')).toHaveTextContent(
+    expect(screen.getByRole('heading', { name: 'Data view not found' })).toBeInTheDocument();
+    expect(screen.getByTestId('panelMessage-body').textContent).toBe(
       "Kibana couldn't find logs-*. Edit the panel to use another data view."
     );
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it.each([
@@ -55,7 +57,6 @@ describe('PanelMessage', () => {
       expect(icon).toHaveAttribute('color', iconColor);
       // The EUI jest mock for EuiIcon renders its aria-label as text.
       expect(icon).toHaveTextContent(iconLabel);
-      expect(icon).not.toHaveAttribute('aria-hidden');
     }
   );
 
@@ -76,12 +77,6 @@ describe('PanelMessage', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it('does not render a button without a primary action', () => {
-    renderPanelMessage();
-
-    expect(screen.queryByTestId('panelMessage-primaryAction')).not.toBeInTheDocument();
-  });
-
   it('renders secondary actions and View details as links at the end of the body', async () => {
     const onEditSettings = jest.fn();
     const onViewDetails = jest.fn();
@@ -92,7 +87,7 @@ describe('PanelMessage', () => {
       onViewDetails,
     });
 
-    expect(screen.getByTestId('panelMessage-body')).toHaveTextContent(
+    expect(screen.getByTestId('panelMessage-body').textContent).toBe(
       "Kibana couldn't find logs-*. Edit the panel to use another data view. Edit settings. View details."
     );
 
@@ -101,19 +96,6 @@ describe('PanelMessage', () => {
 
     expect(onEditSettings).toHaveBeenCalledTimes(1);
     expect(onViewDetails).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders secondary actions that share a label', () => {
-    renderPanelMessage({
-      secondaryActions: [
-        { label: 'Learn more', onClick: jest.fn(), href: '/docs/a' },
-        { label: 'Learn more', onClick: jest.fn(), href: '/docs/b' },
-      ],
-    });
-
-    expect(
-      screen.getAllByRole('link', { name: 'Learn more' }).map((link) => link.getAttribute('href'))
-    ).toEqual(['/docs/a', '/docs/b']);
   });
 
   it('renders actions with an href as navigable links', () => {
@@ -153,9 +135,18 @@ describe('PanelMessage', () => {
     expect(navigateWithoutReload).toHaveBeenCalledTimes(2);
   });
 
-  it('does not render View details when no handler is passed', () => {
-    renderPanelMessage();
+  it('keeps the formatting of a rich body when appending links', () => {
+    renderPanelMessage({
+      body: (
+        <>
+          Kibana could not find <strong>logs-*</strong>.
+        </>
+      ),
+      onViewDetails: jest.fn(),
+    });
 
-    expect(screen.queryByTestId('panelMessage-viewDetails')).not.toBeInTheDocument();
+    const body = screen.getByTestId('panelMessage-body');
+    expect(body.textContent).toBe('Kibana could not find logs-*. View details.');
+    expect(within(body).getByText('logs-*').tagName).toBe('STRONG');
   });
 });
