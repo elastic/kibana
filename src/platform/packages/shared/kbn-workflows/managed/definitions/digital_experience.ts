@@ -27,8 +27,7 @@ export const DIGITAL_EXPERIENCE_REPORT_WEEKDAYS = [
 ] as const;
 export type DigitalExperienceReportWeekday = (typeof DIGITAL_EXPERIENCE_REPORT_WEEKDAYS)[number];
 
-export interface DigitalExperienceScorecardReportTemplateValues
-  extends ManagedWorkflowTemplateValues {
+export interface DigitalExperienceScorecardReportTemplateValues extends ManagedWorkflowTemplateValues {
   name: string;
   serviceName: string;
   environment?: string;
