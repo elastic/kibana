@@ -324,7 +324,7 @@ describe('OnPreRouting', () => {
       (context, req, res) => res.ok()
     );
 
-    registerOnPreRouting((req, res, t) => ({} as any));
+    registerOnPreRouting((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -485,7 +485,7 @@ describe('OnPreAuth', () => {
       (context, req, res) => res.ok()
     );
 
-    registerOnPreAuth((req, res, t) => ({} as any));
+    registerOnPreAuth((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -729,7 +729,7 @@ describe('OnPostAuth', () => {
       { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
       (context, req, res) => res.ok()
     );
-    registerOnPostAuth((req, res, t) => ({} as any));
+    registerOnPostAuth((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -1017,9 +1017,8 @@ describe('Auth', () => {
       (context, req, res) => res.ok()
     );
 
-    const sessionStorageFactory = await createCookieSessionStorageFactory<StorageData>(
-      cookieOptions
-    );
+    const sessionStorageFactory =
+      await createCookieSessionStorageFactory<StorageData>(cookieOptions);
     registerAuth((req, res, toolkit) => {
       const user = { id: '42' };
       const sessionStorage = sessionStorageFactory.asScoped(req);
@@ -1055,9 +1054,8 @@ describe('Auth', () => {
     } = await server.setup(setupDeps);
     const router = createRouter('/');
 
-    const sessionStorageFactory = await createCookieSessionStorageFactory<StorageData>(
-      cookieOptions
-    );
+    const sessionStorageFactory =
+      await createCookieSessionStorageFactory<StorageData>(cookieOptions);
     registerAuth((req, res, toolkit) => {
       const user = { id: '42' };
       const sessionStorage = sessionStorageFactory.asScoped(req);
@@ -1341,7 +1339,7 @@ describe('Auth', () => {
       { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
       (context, req, res) => res.ok()
     );
-    registerOnPostAuth((req, res, t) => ({} as any));
+    registerOnPostAuth((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -1589,7 +1587,7 @@ describe('OnPreResponse', () => {
       { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
       (context, req, res) => res.ok()
     );
-    registerOnPreResponse((req, res, t) => ({} as any));
+    registerOnPreResponse((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);

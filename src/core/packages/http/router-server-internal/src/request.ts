@@ -133,9 +133,8 @@ export class CoreKibanaRequest<
   Params = unknown,
   Query = unknown,
   Body = unknown,
-  Method extends RouteMethod = any
-> implements KibanaRequest<Params, Query, Body, Method>
-{
+  Method extends RouteMethod = any,
+> implements KibanaRequest<Params, Query, Body, Method> {
   #events?: KibanaRequestEvents;
   readonly #eventsFactory: KibanaRequestEventsFactory;
 
@@ -366,8 +365,8 @@ export class CoreKibanaRequest<
       sharedSnapshot?.isFakeRequest === false
         ? (request as Request)
         : isRealRawRequest(request)
-        ? request
-        : undefined;
+          ? request
+          : undefined;
     const isRealReq = realRequest !== undefined;
 
     if (sharedSnapshot) {
