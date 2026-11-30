@@ -22,7 +22,7 @@ import {
   scimString,
   tokenUrlProblem,
 } from './client';
-import { REQUEST_TIMEOUT_MS } from './constants';
+import { NEXT_LINK_MAX, REQUEST_TIMEOUT_MS } from './constants';
 import { PingOne } from './pingone';
 import {
   API,
@@ -354,6 +354,21 @@ describe('checkNextLink', () => {
 
   it('returns a link on the configured host and the action path', () => {
     expect(checkNextLink(ctx, good, path)).toBe(good);
+  });
+
+  it('accepts a link of exactly the nextLink input length limit and refuses one character more', () => {
+    const base = `${USER_API}/memberOfGroups?cursor=`;
+    const atLimit = `${base}${'a'.repeat(NEXT_LINK_MAX - base.length)}`;
+    expect(checkNextLink(ctx, atLimit, path)).toBe(atLimit);
+    expect(() => checkNextLink(ctx, `${atLimit}a`, path)).toThrow(
+      `nextLink must not be longer than ${NEXT_LINK_MAX} characters`
+    );
+  });
+
+  it('measures the length after trimming, like the input schema', () => {
+    const base = `${USER_API}/memberOfGroups?cursor=`;
+    const atLimit = `${base}${'a'.repeat(NEXT_LINK_MAX - base.length)}`;
+    expect(checkNextLink(ctx, `  ${atLimit}  `, path)).toBe(atLimit);
   });
 
   it('drops a fragment from an accepted link', () => {

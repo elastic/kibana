@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { NEXT_LINK_MAX } from './constants';
 import {
   API,
   dropLinks,
@@ -79,6 +80,21 @@ describe('searchAuditActivities', () => {
   ])('fails the read when the returned next link %s', async (_name, next) => {
     request.mockResolvedValueOnce(
       ok({ _links: { next: { href: next } }, _embedded: { activities: [] } })
+    );
+    await expect(run('searchAuditActivities', RANGE)).rejects.toThrow(
+      'PingOne returned a next link that cannot be followed'
+    );
+  });
+
+  it('returns a next link of exactly the input length limit and fails one character over it', async () => {
+    const fill = NEXT_LINK_MAX - `${ACTIVITIES_URL}?cursor=`.length;
+    const atLimit = `${ACTIVITIES_URL}?cursor=${'a'.repeat(fill)}`;
+    request.mockResolvedValueOnce(
+      ok({ _links: { next: { href: atLimit } }, _embedded: { activities: [] } })
+    );
+    await expect(run('searchAuditActivities', RANGE)).resolves.toMatchObject({ next: atLimit });
+    request.mockResolvedValueOnce(
+      ok({ _links: { next: { href: `${atLimit}a` } }, _embedded: { activities: [] } })
     );
     await expect(run('searchAuditActivities', RANGE)).rejects.toThrow(
       'PingOne returned a next link that cannot be followed'

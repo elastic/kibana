@@ -12,6 +12,7 @@ import type { ActionContext } from '../../connector_spec';
 import {
   API_PREFIX,
   DEFAULT_API_URL,
+  NEXT_LINK_MAX,
   PERMISSIONS,
   REQUEST_TIMEOUT_MS,
   UUID_PATTERN,
@@ -331,11 +332,17 @@ const NEXT_LINK_QUERY_KEYS = new Set(['cursor', 'limit', 'expand']);
 /**
  * Checks a caller-supplied nextLink: it must be on the configured API host and on the action's own
  * path, so the access token is never sent anywhere else, its query may hold only PingOne's
- * paging parameters, so a caller cannot change the search, and it must carry a nonempty cursor to
- * continue from. It does not prove that PingOne issued the link. Returns the absolute URL to request.
+ * paging parameters, so a caller cannot change the search, it must carry a nonempty cursor to
+ * continue from, and it is no longer than the nextLink input allows. It does not prove that PingOne
+ * issued the link. Returns the absolute URL to request.
  */
 export const checkNextLink = (ctx: ActionContext, nextLink: string, path: string): string => {
   const origin = getApiOrigin(ctx);
+  if (nextLink.trim().length > NEXT_LINK_MAX) {
+    throw new Error(
+      `nextLink must not be longer than ${NEXT_LINK_MAX} characters; pass the next value returned by this action unchanged`
+    );
+  }
   let parsed: URL;
   try {
     parsed = new URL(nextLink.trim());

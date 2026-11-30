@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { NEXT_LINK_MAX } from './constants';
 import {
   API,
   DEVICE_ID,
@@ -47,6 +48,17 @@ describe.each([
       );
     }
   );
+
+  it('returns a next link of exactly the input length limit and fails one character over it', async () => {
+    const fill = NEXT_LINK_MAX - `${pageUrl}?cursor=`.length;
+    const atLimit = `${pageUrl}?cursor=${'a'.repeat(fill)}`;
+    request.mockResolvedValueOnce(ok({ ...body, _links: { next: { href: atLimit } } }));
+    await expect(run(action, input)).resolves.toMatchObject({ next: atLimit });
+    request.mockResolvedValueOnce(ok({ ...body, _links: { next: { href: `${atLimit}a` } } }));
+    await expect(run(action, input)).rejects.toThrow(
+      'PingOne returned a next link that cannot be followed'
+    );
+  });
 
   it('returns a next link that carries a cursor', async () => {
     const next = `${pageUrl}?limit=1&cursor=abc`;
