@@ -46,7 +46,9 @@ const resolveFieldPath = (target: unknown, field: string): unknown => {
     for (const item of target) {
       const resolved = resolveFieldPath(item, field);
       if (Array.isArray(resolved)) {
-        values.push(...resolved);
+        for (const entry of resolved) {
+          values.push(entry);
+        }
       } else if (resolved !== undefined) {
         values.push(resolved);
       }
@@ -62,9 +64,14 @@ const resolveFieldPath = (target: unknown, field: string): unknown => {
     return target[field];
   }
 
-  for (const [key, value] of Object.entries(target)) {
-    if (field.startsWith(`${key}.`)) {
-      const nested = resolveFieldPath(value, field.slice(key.length + 1));
+  for (
+    let dotIndex = field.lastIndexOf('.');
+    dotIndex > 0;
+    dotIndex = field.lastIndexOf('.', dotIndex - 1)
+  ) {
+    const prefix = field.slice(0, dotIndex);
+    if (Object.hasOwn(target, prefix)) {
+      const nested = resolveFieldPath(target[prefix], field.slice(dotIndex + 1));
       if (nested !== undefined) {
         return nested;
       }

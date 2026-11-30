@@ -259,6 +259,30 @@ describe('mapClassicAlertToEpisode', () => {
     });
   });
 
+  it('uses deterministic longest-prefix precedence regardless of _source key order', () => {
+    const dottedFirst = mapClassicAlertToEpisode(
+      {
+        ...baseSource,
+        'kibana.alert': { grouping: { env: 'dotted-prefix' } },
+        kibana: { alert: { grouping: { env: 'nested' } } },
+      },
+      TEST_INDEX,
+      ['kibana.alert.grouping.env']
+    );
+    const nestedFirst = mapClassicAlertToEpisode(
+      {
+        ...baseSource,
+        kibana: { alert: { grouping: { env: 'nested' } } },
+        'kibana.alert': { grouping: { env: 'dotted-prefix' } },
+      },
+      TEST_INDEX,
+      ['kibana.alert.grouping.env']
+    );
+
+    expect(dottedFirst.custom_fields).toEqual({ 'kibana.alert.grouping.env': 'dotted-prefix' });
+    expect(nestedFirst.custom_fields).toEqual({ 'kibana.alert.grouping.env': 'dotted-prefix' });
+  });
+
   it('omits custom_fields when none of the requested extraSourceFields are present', () => {
     const episode = mapClassicAlertToEpisode(baseSource, TEST_INDEX, ['host.name']);
     expect(episode.custom_fields).toBeUndefined();
