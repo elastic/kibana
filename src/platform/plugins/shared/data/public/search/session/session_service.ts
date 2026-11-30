@@ -121,7 +121,7 @@ interface TrackSearchHandler {
    */
   beforePoll(): [
     currentSearchState: { isSearchStored: boolean },
-    afterPoll: (newSearchState: { isSearchStored: boolean }) => void
+    afterPoll: (newSearchState: { isSearchStored: boolean }) => void,
   ];
 }
 
@@ -685,6 +685,11 @@ export class SessionService {
    */
   public isCurrentSession(sessionId?: string): boolean {
     return !!sessionId && this.getSessionId() === sessionId;
+  }
+
+  /** Checks whether the session is current or has an unexpired snapshot available to continue. */
+  public hasSession(sessionId: string): boolean {
+    return this.isCurrentSession(sessionId) || this.sessionSnapshots.has(sessionId);
   }
 
   /**

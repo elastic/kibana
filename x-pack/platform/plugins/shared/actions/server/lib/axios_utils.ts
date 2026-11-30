@@ -24,6 +24,7 @@ import type { ConnectorUsageCollector } from '../types';
 import { combineHeadersWithBasicAuthHeader } from './get_basic_auth_header';
 import { createAndThrowUserError } from './create_and_throw_user_error';
 import { getBeforeRedirectFn } from './before_redirect';
+import { applyNetworkErrorMessage } from './network_error_message';
 
 export const request = async <T = unknown>({
   axios,
@@ -38,6 +39,7 @@ export const request = async <T = unknown>({
   timeout,
   connectorUsageCollector,
   keepAlive,
+  secretHeaderNames,
   ...config
 }: {
   axios: AxiosInstance;
@@ -56,6 +58,8 @@ export const request = async <T = unknown>({
    *  It will be ignored for non-proxied http connections, this issue is tracked in https://github.com/elastic/kibana/issues/252991
    **/
   keepAlive?: boolean;
+  /** Names of headers that hold secrets; they are never sent to another origin on a redirect. */
+  secretHeaderNames?: readonly string[];
 } & AxiosRequestConfig): Promise<AxiosResponse> => {
   configurationUtilities.ensureUriAllowed(url);
 
@@ -105,7 +109,12 @@ export const request = async <T = unknown>({
       proxy: false,
       maxContentLength,
       timeout: Math.max(settingsTimeout, timeout ?? 0),
-      beforeRedirect: getBeforeRedirectFn(configurationUtilities),
+      beforeRedirect: getBeforeRedirectFn(
+        configurationUtilities,
+        logger,
+        connectorUsageCollector?.getConnectorTypeId(),
+        secretHeaderNames
+      ),
     });
 
     if (connectorUsageCollector) {
@@ -118,6 +127,7 @@ export const request = async <T = unknown>({
       connectorUsageCollector.addRequestBodyBytes(error, data);
     }
     if (isAxiosError(error)) {
+      applyNetworkErrorMessage(error);
       createAndThrowUserError(error);
     }
     throw error;

@@ -1008,7 +1008,7 @@ describe('validateMonitor', () => {
   // Partial updates validate the *merged* monitor (previous + patch), not the patch alone.
   describe('merged partial-update gate', () => {
     const mergedWith = (patch: Record<string, unknown>) =>
-      ({ ...testHTTPFields, ...patch } as unknown as MonitorFields);
+      ({ ...testHTTPFields, ...patch }) as unknown as MonitorFields;
 
     it('accepts a valid partial patch on a known field', () => {
       const result = validateMonitor(mergedWith({ [ConfigKey.ENABLED]: false }), 'default');
@@ -1233,6 +1233,21 @@ describe('normalizeAPIConfig', () => {
     expect(result).toEqual({
       formattedConfig: {
         type: 'http',
+      },
+    });
+  });
+
+  it('drops the derived schedule interval instead of rejecting the save', function () {
+    const result = normalizeAPIConfig({
+      type: 'http',
+      schedule: { number: '10', unit: 's' },
+      schedule_interval_seconds: 600,
+    } as any);
+
+    expect(result).toEqual({
+      formattedConfig: {
+        type: 'http',
+        schedule: { number: '10', unit: 's' },
       },
     });
   });
