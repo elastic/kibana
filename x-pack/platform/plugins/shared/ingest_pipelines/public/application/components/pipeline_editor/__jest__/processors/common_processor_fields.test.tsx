@@ -133,7 +133,10 @@ describe('Processor: Common Fields with a script object condition', () => {
   };
 
   const getConditionEditorValue = () =>
-    testBed.find('editProcessorForm').find('[data-test-subj="mockCodeEditor"]').prop('data-currentvalue');
+    testBed
+      .find('editProcessorForm')
+      .find('[data-test-subj="mockCodeEditor"]')
+      .prop('data-currentvalue');
 
   const setCondition = async (value: string) => {
     await act(async () => {
