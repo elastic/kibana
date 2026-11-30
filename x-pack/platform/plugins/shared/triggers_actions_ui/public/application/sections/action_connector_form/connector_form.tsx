@@ -15,7 +15,7 @@ import {
   useFormIsModified,
 } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { EuiSpacer } from '@elastic/eui';
-import type { ConnectorFormSchema } from '@kbn/alerts-ui-shared';
+import type { ConnectorFormHiddenSection, ConnectorFormSchema } from '@kbn/alerts-ui-shared';
 import { connectorTypePublishesKeys } from '@kbn/connector-specs';
 import type { ActionTypeModel, ConnectorValidationFunc } from '../../../types';
 import { ConnectorFormFields } from './connector_form_fields';
@@ -52,6 +52,10 @@ interface Props {
   setResetForm?: (value: ResetForm) => void;
   /** Optional content rendered under Connector settings (e.g. inbound webhook URL). */
   settingsContent?: ReactNode;
+  /** Optional action rendered at the end of the Connector settings title row. */
+  settingsTitleAction?: ReactNode;
+  /** Sections of the connector fields to hide. */
+  hiddenSections?: ConnectorFormHiddenSection[];
   /** The add modal creates and closes, so it cannot reveal a one-time ingest token. */
   showInboundEvents?: boolean;
 }
@@ -64,6 +68,8 @@ const ConnectorFormComponent: React.FC<Props> = ({
   onFormModifiedChange,
   setResetForm,
   settingsContent,
+  settingsTitleAction,
+  hiddenSections,
   showInboundEvents = true,
 }) => {
   const { form } = useForm({
@@ -112,6 +118,8 @@ const ConnectorFormComponent: React.FC<Props> = ({
         isEdit={isEdit}
         registerPreSubmitValidator={registerPreSubmitValidator}
         authMode={connector.authMode}
+        settingsTitleAction={settingsTitleAction}
+        hiddenSections={hiddenSections}
         settingsContent={
           connectorTypePublishesKeys(connector.actionTypeId) ? (
             <>

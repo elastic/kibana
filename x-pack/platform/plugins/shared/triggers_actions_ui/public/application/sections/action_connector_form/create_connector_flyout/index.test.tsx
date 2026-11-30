@@ -1308,6 +1308,89 @@ describe('CreateConnectorFlyout', () => {
     });
   });
 
+  describe('secondary flyout', () => {
+    const initialConnector = {
+      actionTypeId: 'initial-connector',
+      name: 'My test connector',
+      isDeprecated: false,
+      config: { testTextField: 'Prefilled initial value' },
+      secrets: {},
+      isMissingSecrets: false,
+      isConnectorTypeDeprecated: false,
+    };
+    const secondaryFlyout = {
+      buttonLabel: 'How to do it',
+      content: <div data-test-subj="secondary-content">Help</div>,
+    };
+
+    beforeEach(() => {
+      const model = actionTypeRegistryMock.createMockActionTypeModel({
+        id: 'initial-connector',
+        actionConnectorFields: lazy(() => import('../connector_mock')),
+      });
+      actionTypeRegistry.get.mockReturnValue(model);
+      loadActionTypes.mockResolvedValue([
+        {
+          id: model.id,
+          name: 'Test initial connector',
+          enabledInConfig: true,
+          enabledInLicense: true,
+          minimumLicenseRequired: 'basic' as const,
+          supportedFeatureIds: ['alerting'],
+        },
+      ]);
+    });
+
+    const renderFlyout = (
+      props: Partial<React.ComponentProps<typeof CreateConnectorFlyout>> = {}
+    ) =>
+      appMockRenderer.render(
+        <CreateConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          initialConnector={initialConnector}
+          {...props}
+        />
+      );
+
+    it('shows no button by default', async () => {
+      renderFlyout();
+
+      await screen.findByTestId('test-connector-text-field');
+      expect(
+        screen.queryByTestId('create-connector-flyout-secondary-flyout-button')
+      ).not.toBeInTheDocument();
+    });
+
+    it('opens the content next to the main flyout from the button in the settings title', async () => {
+      renderFlyout({ secondaryFlyout });
+
+      const button = await screen.findByTestId('create-connector-flyout-secondary-flyout-button');
+      expect(button).toHaveTextContent('How to do it');
+      expect(screen.queryByTestId('secondary-content')).not.toBeInTheDocument();
+
+      await userEvent.click(button);
+
+      expect(await screen.findByTestId('secondary-content')).toBeInTheDocument();
+      expect(screen.getByTestId('create-connector-flyout')).toBeInTheDocument();
+    });
+
+    it('keeps the main flyout and its values when the secondary flyout is closed', async () => {
+      renderFlyout({ secondaryFlyout: { ...secondaryFlyout, 'data-test-subj': 'help-flyout' } });
+      const field = await screen.findByTestId('test-connector-text-field');
+      await userEvent.clear(field);
+      await userEvent.paste('Typed value');
+      await userEvent.click(screen.getByTestId('create-connector-flyout-secondary-flyout-button'));
+
+      const help = await screen.findByTestId('help-flyout');
+      await userEvent.click(within(help).getByTestId('euiFlyoutCloseButton'));
+
+      await waitFor(() => expect(screen.queryByTestId('help-flyout')).not.toBeInTheDocument());
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByTestId('test-connector-text-field')).toHaveValue('Typed value');
+    });
+  });
+
   describe('Documentation button', () => {
     it('links to the generic connectors docs on the Select a connector step', async () => {
       appMockRenderer.render(

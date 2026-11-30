@@ -8,7 +8,8 @@
 import type { ReactNode } from 'react';
 import React, { memo, Suspense, useContext } from 'react';
 
-import { EuiTitle, EuiSpacer, EuiErrorBoundary } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiTitle, EuiSpacer, EuiErrorBoundary } from '@elastic/eui';
+import type { ConnectorFormHiddenSection } from '@kbn/alerts-ui-shared';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { connectorTypeIsDual } from '@kbn/connector-specs';
 
@@ -28,6 +29,10 @@ interface ConnectorFormFieldsProps {
   authMode?: 'shared' | 'per-user';
   /** Optional content rendered under Connector settings (e.g. inbound webhook URL). */
   settingsContent?: ReactNode;
+  /** Optional action rendered at the end of the Connector settings title row. */
+  settingsTitleAction?: ReactNode;
+  /** Sections of the connector fields to hide. */
+  hiddenSections?: ConnectorFormHiddenSection[];
   /** Saved inbound setting. Used to warn when turning a live dual connector off. */
   savedIsInboundEventsEnabled?: boolean;
   /** False on the add modal, which closes before a one-time ingest token can be shown. */
@@ -40,6 +45,8 @@ const ConnectorFormFieldsComponent: React.FC<ConnectorFormFieldsProps> = ({
   registerPreSubmitValidator,
   authMode,
   settingsContent,
+  settingsTitleAction,
+  hiddenSections,
   savedIsInboundEventsEnabled = false,
   showInboundEvents = true,
 }) => {
@@ -81,6 +88,7 @@ const ConnectorFormFieldsComponent: React.FC<ConnectorFormFieldsProps> = ({
             isEdit={isEdit}
             registerPreSubmitValidator={registerPreSubmitValidator}
             authMode={authMode}
+            hiddenSections={hiddenSections}
           />
         </Suspense>
       </EuiErrorBoundary>
@@ -102,14 +110,33 @@ const ConnectorFormFieldsComponent: React.FC<ConnectorFormFieldsProps> = ({
           {isDual && showInboundEvents ? <OutboundSectionTitle /> : null}
           {showSettingsTitle ? (
             <>
-              <EuiTitle size="xxs" data-test-subj="connector-settings-label">
-                <h4>
-                  <FormattedMessage
-                    id="xpack.triggersActionsUI.sections.actionConnectorForm.connectorSettingsLabel"
-                    defaultMessage="Connector settings"
-                  />
-                </h4>
-              </EuiTitle>
+              <EuiFlexGroup
+                alignItems="center"
+                justifyContent="spaceBetween"
+                responsive={false}
+                gutterSize="s"
+              >
+                <EuiFlexItem grow={false}>
+                  <EuiTitle size="xxs" data-test-subj="connector-settings-label">
+                    <h4>
+                      <FormattedMessage
+                        id="xpack.triggersActionsUI.sections.actionConnectorForm.connectorSettingsLabel"
+                        defaultMessage="Connector settings"
+                      />
+                    </h4>
+                  </EuiTitle>
+                </EuiFlexItem>
+                {settingsTitleAction != null ? (
+                  <EuiFlexItem grow={false}>{settingsTitleAction}</EuiFlexItem>
+                ) : null}
+              </EuiFlexGroup>
+              <EuiSpacer size="s" />
+            </>
+          ) : settingsTitleAction != null ? (
+            <>
+              <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+                <EuiFlexItem grow={false}>{settingsTitleAction}</EuiFlexItem>
+              </EuiFlexGroup>
               <EuiSpacer size="s" />
             </>
           ) : null}
