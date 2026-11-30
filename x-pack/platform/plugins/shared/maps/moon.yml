@@ -88,7 +88,6 @@ dependsOn:
   - '@kbn/content-list-provider-client'
   - '@kbn/esql'
   - '@kbn/es-types'
-  - '@kbn/data-service'
   - '@kbn/code-editor'
   - '@kbn/managed-content-badge'
   - '@kbn/presentation-publishing'
