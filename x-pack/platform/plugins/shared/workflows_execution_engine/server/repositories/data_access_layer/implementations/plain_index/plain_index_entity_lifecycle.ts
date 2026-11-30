@@ -25,9 +25,9 @@ export interface PlainIndexEntityLifecycleDeps {
 }
 
 /** Lifecycle for one plain-index execution entity. Index creation runs at start; setup has nothing to register. */
-export class PlainIndexEntityLifecycle<TDoc extends { id: string }>
-  implements EntityLifecycle<DataClient<TDoc>>
-{
+export class PlainIndexEntityLifecycle<TDoc extends { id: string }> implements EntityLifecycle<
+  DataClient<TDoc>
+> {
   private esClient: ElasticsearchClient | undefined;
   private stopped = false;
 

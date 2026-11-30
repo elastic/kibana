@@ -33,9 +33,9 @@ export interface DataStreamEntityLifecycleDeps<TDoc extends { id: string }> {
 }
 
 /** Lifecycle for one data-stream execution entity. Setup registers the stream; start initializes it. */
-export class DataStreamEntityLifecycle<TDoc extends { id: string }>
-  implements EntityLifecycle<DataClient<TDoc>>
-{
+export class DataStreamEntityLifecycle<TDoc extends { id: string }> implements EntityLifecycle<
+  DataClient<TDoc>
+> {
   private esClient: ElasticsearchClient | undefined;
   private metadataManager: DataStreamMetadataManager | undefined;
   private stopped = false;
