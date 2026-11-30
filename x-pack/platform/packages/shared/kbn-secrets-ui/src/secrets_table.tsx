@@ -56,9 +56,10 @@ interface SecretsTableProps {
   secrets: SecretMetadata[];
   onCreate: () => void;
   onEdit: (secret: SecretMetadata) => void;
+  onDelete: (secret: SecretMetadata) => void;
 }
 
-export const SecretsTable = ({ secrets, onCreate, onEdit }: SecretsTableProps) => {
+export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTableProps) => {
   const profileIds = useMemo(
     // Sorted, so that the same authors always give the same query key, whatever the list order.
     () =>
@@ -120,6 +121,18 @@ export const SecretsTable = ({ secrets, onCreate, onEdit }: SecretsTableProps) =
           isPrimary: true,
           onClick: onEdit,
           'data-test-subj': 'secretEditAction',
+        },
+        {
+          name: i18n.translate('xpack.secretsUi.table.deleteAction', { defaultMessage: 'Delete' }),
+          description: i18n.translate('xpack.secretsUi.table.deleteActionDescription', {
+            defaultMessage: 'Delete the secret',
+          }),
+          icon: 'trash',
+          color: 'danger',
+          type: 'icon',
+          isPrimary: true,
+          onClick: onDelete,
+          'data-test-subj': 'secretDeleteAction',
         },
       ],
     },

@@ -12,6 +12,7 @@ import type { SecretMetadata } from '@kbn/secrets';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { getSecretsErrorMessage } from './api';
 import type { SecretsHttpError } from './api';
+import { DeleteSecretModal } from './delete_secret_modal';
 import { SecretFlyout } from './secret_flyout';
 import { SecretsTable } from './secrets_table';
 import { useSecrets } from './hooks';
@@ -53,11 +54,12 @@ const SecretsLoadError = ({ error }: { error: SecretsHttpError }) => {
   );
 };
 
-/** Lists the secrets of the feature, and creates and edits them. Must be rendered within a `SecretsUiProvider`. */
+/** Lists the secrets of the feature, and creates, edits and deletes them. Must be rendered within a `SecretsUiProvider`. */
 export const SecretsManagement = () => {
   const { data, error, isLoading } = useSecrets();
   // `null` when the flyout is closed, `{}` to create a secret and `{ secret }` to edit one.
   const [flyout, setFlyout] = useState<{ secret?: SecretMetadata } | null>(null);
+  const [secretToDelete, setSecretToDelete] = useState<SecretMetadata | null>(null);
   const secrets = useMemo(() => [...(data?.secrets ?? [])], [data]);
   const existingNames = useMemo(() => secrets.map(({ name }) => name), [secrets]);
 
@@ -105,6 +107,7 @@ export const SecretsManagement = () => {
           secrets={secrets}
           onCreate={createSecret}
           onEdit={(secret) => setFlyout({ secret })}
+          onDelete={setSecretToDelete}
         />
       )}
       {flyout ? (
@@ -113,6 +116,9 @@ export const SecretsManagement = () => {
           existingNames={existingNames}
           onClose={() => setFlyout(null)}
         />
+      ) : null}
+      {secretToDelete ? (
+        <DeleteSecretModal secret={secretToDelete} onClose={() => setSecretToDelete(null)} />
       ) : null}
     </>
   );
