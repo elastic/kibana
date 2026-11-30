@@ -723,6 +723,7 @@ describe('edotBrowser', () => {
           health,
           random: seededRandom(seed),
           slowdown: 1,
+          networkSlowdowns: [],
           reportExceptions: true,
           reportResourceTimings: true,
           reportPageRoutes: true,
@@ -2101,6 +2102,96 @@ describe('edotBrowser', () => {
 
       expect(erroring.failedRequests).toBeGreaterThan(healthy.failedRequests * 3);
       expect(erroring.exceptions).toBeGreaterThan(healthy.exceptions * 3);
+    });
+  });
+  describe('network slowdowns', () => {
+    const END = TIMESTAMP + 3_600_000;
+    const run = (
+      networkSlowdowns: Array<{ start: number; end: number; networkFactor: number }>,
+      random = seededRandom(7)
+    ) =>
+      edotBrowser
+        .session({
+          end: END,
+          client: createClient('session-1'),
+          site: SITE,
+          health: HEALTH_PROFILES.healthy,
+          pageViews: 4,
+          hardNavigationRate: 1,
+          networkSlowdowns,
+          random,
+        })
+        .flatMap((event) => event.serialize());
+    const vitals = (docs: EdotBrowserDocument[], name: string) =>
+      docs
+        .filter(
+          (doc) =>
+            'event_name' in doc &&
+            doc.event_name === 'browser.web_vital' &&
+            doc.attributes?.['browser.web_vital.name'] === name
+        )
+        .map((doc) => Number(doc.attributes?.['browser.web_vital.value']));
+
+    it('leaves a session as it is when no slowdown reaches it', () => {
+      const plain = run([]);
+
+      expect(run([{ start: END + 60_000, end: END + 120_000, networkFactor: 3 }])).toEqual(plain);
+      expect(run([{ start: END - 7_200_000, end: END - 3_600_000, networkFactor: 3 }])).toEqual(
+        plain
+      );
+    });
+
+    it('slows the page loads and the requests of a session inside a slowdown', () => {
+      const plain = run([]);
+      const slow = run([{ start: END - 3_600_000, end: END + 60_000, networkFactor: 3 }]);
+
+      expect(slow).toHaveLength(plain.length);
+      vitals(plain, 'lcp').forEach((value, index) =>
+        expect(vitals(slow, 'lcp')[index]).toBeGreaterThan(value * 2)
+      );
+      const durations = (docs: EdotBrowserDocument[]) =>
+        docs
+          .filter((doc): doc is EdotBrowserSpanDocument => 'duration' in doc)
+          .map(({ duration }) => Number(duration));
+      expect(durations(plain).length).toBeGreaterThan(0);
+      expect(durations(slow).reduce((a, b) => a + b, 0)).toBeGreaterThan(
+        durations(plain).reduce((a, b) => a + b, 0) * 1.5
+      );
+    });
+
+    it('only slows what happens during the slowdown: the page loads of a long session one by one', () => {
+      // A window over the second half of a long session slows its later page loads only
+      const long = (
+        networkSlowdowns: Array<{ start: number; end: number; networkFactor: number }>
+      ) =>
+        edotBrowser
+          .session({
+            end: END,
+            client: createClient('session-1'),
+            site: SITE,
+            health: HEALTH_PROFILES.healthy,
+            pageViews: 12,
+            hardNavigationRate: 1,
+            dwell: { median: 120_000, sigma: 0.1 },
+            networkSlowdowns,
+            random: seededRandom(11),
+          })
+          .flatMap((event) => event.serialize());
+      const plain = long([]);
+      const starts = plain
+        .filter((doc) => 'event_name' in doc && doc.event_name === 'browser.navigation')
+        .map((doc) => Number(doc['@timestamp']));
+      const lcp = (docs: EdotBrowserDocument[]) => vitals(docs, 'lcp');
+      const middle = starts[Math.floor(starts.length / 2)];
+      const slow = long([{ start: middle - 1, end: END + 60_000, networkFactor: 4 }]);
+
+      const before = lcp(plain).slice(0, 3);
+      expect(lcp(slow).slice(0, 3)).toEqual(before);
+      expect(
+        lcp(slow)
+          .slice(-3)
+          .every((value, index) => value > lcp(plain).slice(-3)[index] * 2)
+      ).toBe(true);
     });
   });
 });

@@ -874,7 +874,7 @@ const COUNTRIES: readonly CountryDefinition[] = [
     ],
     cities: [
       ['Manila', 'Metro Manila', 'PH-00', 14.6, 120.98, 4],
-      ['Cebu City', 'Central Visayas', 'PH-CEB', 10.32, 123.89, 1],
+      ['Cebu City', 'Central Visayas', 'PH-07', 10.32, 123.89, 1],
     ],
   },
   {
@@ -1166,6 +1166,24 @@ const COUNTRIES: readonly CountryDefinition[] = [
   },
 ];
 
+const toCity = ([
+  cityName,
+  regionName,
+  regionIsoCode,
+  lat,
+  lon,
+  weight,
+  timezone,
+]: City): GeoCity => ({
+  cityName,
+  regionName,
+  regionIsoCode,
+  lat,
+  lon,
+  weight,
+  ...(timezone ? { timezone } : {}),
+});
+
 const toProfile = ({
   code,
   name,
@@ -1175,7 +1193,7 @@ const toProfile = ({
   timezone,
   market,
   languages,
-  cities,
+  cities: [firstCity, ...otherCities],
 }: CountryDefinition): GeoProfile => ({
   countryIsoCode: code,
   countryName: name,
@@ -1187,17 +1205,7 @@ const toProfile = ({
   timezone,
   market,
   languages: languages.map(([tag, languageWeight]) => ({ tag, weight: languageWeight })),
-  cities: cities.map(
-    ([cityName, regionName, regionIsoCode, lat, lon, cityWeight, cityTimezone]) => ({
-      cityName,
-      regionName,
-      regionIsoCode,
-      lat,
-      lon,
-      weight: cityWeight,
-      ...(cityTimezone ? { timezone: cityTimezone } : {}),
-    })
-  ) as unknown as GeoProfile['cities'],
+  cities: [toCity(firstCity), ...otherCities.map(toCity)],
 });
 
 /** The countries visitors come from, by ISO 3166-1 alpha-2 code. */
@@ -1208,12 +1216,27 @@ export const GEO_PROFILES: Readonly<Record<string, GeoProfile>> = Object.fromEnt
 /** The countries an app's visitors come from, by ISO code, with their weights. */
 export type GeoAudience = Readonly<Record<string, number>>;
 
-/** Throws on a code that isn't a country of {@link GEO_PROFILES}, like a typo in an audience. */
+/**
+ * Throws on a code that isn't a country of {@link GEO_PROFILES}, like a typo in an audience, on a
+ * weight that isn't a finite number from 0 up, and on an audience without any weight.
+ */
 export const assertGeoAudience = (audience: GeoAudience): void => {
   const known = new Set(Object.keys(GEO_PROFILES));
-  const unknown = Object.keys(audience).filter((code) => !known.has(code));
+  const entries = Object.entries(audience);
+  const unknown = entries.filter(([code]) => !known.has(code)).map(([code]) => code);
   if (unknown.length) {
     throw new Error(`Unknown countries in the audience: ${unknown.join(', ')}`);
+  }
+  const invalid = entries.filter(([, weight]) => !Number.isFinite(weight) || weight < 0);
+  if (invalid.length) {
+    throw new Error(
+      `Weights of the audience must be finite and not negative: ${invalid
+        .map(([code, weight]) => `${code}: ${weight}`)
+        .join(', ')}`
+    );
+  }
+  if (!entries.some(([, weight]) => weight > 0)) {
+    throw new Error('The audience needs at least one country with a weight above 0');
   }
 };
 
@@ -1272,22 +1295,28 @@ export interface GeoPick {
 /**
  * Picks the country of a visitor by weight, and one of its cities, its language and where the
  * address resolves near the city. `audience` lets an app set its own countries and their weights:
- * the ones it leaves out never show up. With `time`, countries weigh by how many of their visitors
- * are online then, so the mix follows the sun: Asia at night in Europe, the Americas after it.
+ * the ones it leaves out never show up. With `time`, countries and their cities weigh by how many of
+ * their visitors are online then, in the time zone of each city, so the mix follows the sun.
  */
 export const pickGeoProfile = (
   random: () => number = Math.random,
   { audience, time, peakHour }: { audience?: GeoAudience; time?: number; peakHour?: number } = {}
 ): GeoPick => {
   const profiles = Object.values(GEO_PROFILES);
-  const profile = pickWeighted(
-    random,
-    profiles,
-    ({ countryIsoCode, weight, timezone }) =>
-      (audience ? (audience[countryIsoCode] ?? 0) : weight) *
-      (time === undefined ? 1 : diurnalShare(timezone, time, { peakHour }))
-  );
-  const city = pickWeighted(random, profile.cities, ({ weight }) => weight);
+  // How many of a city's visitors are online, by the time zone of the city itself: San Francisco
+  // peaks three hours after New York
+  const cityShare = (profile: GeoProfile, city: GeoCity) =>
+    time === undefined
+      ? city.weight
+      : city.weight * diurnalShare(city.timezone ?? profile.timezone, time, { peakHour });
+  const countryShare = (profile: GeoProfile) => {
+    const cityWeights = profile.cities.reduce((sum, { weight }) => sum + weight, 0);
+    const online = profile.cities.reduce((sum, city) => sum + cityShare(profile, city), 0);
+    const weight = audience ? (audience[profile.countryIsoCode] ?? 0) : profile.weight;
+    return weight * (online / cityWeights);
+  };
+  const profile = pickWeighted(random, profiles, countryShare);
+  const city = pickWeighted(random, profile.cities, (candidate) => cityShare(profile, candidate));
   const { tag } = pickWeighted(random, profile.languages, ({ weight }) => weight);
   // GeoIP resolves an address to about 10 to 50 km from where its user is
   const jitter = (spread: number) => (random() - 0.5) * 2 * spread;
@@ -1374,41 +1403,58 @@ export interface RegionalSlowdown {
   end: number;
 }
 
-const slowdowns = new Map<string, RegionalSlowdown>();
-
-/** The country that is slow at `time`, if one is: drawn from the seed, the same in every run. */
-export const regionalSlowdownAt = (
+/**
+ * The slowdowns of the periods that overlap `from` to `to`, drawn from the seed: the same in every
+ * run, however the range is cut, as the incidents of an app are.
+ */
+export const regionalSlowdownsBetween = (
   seed: string,
   serviceName: string,
   audience: GeoAudience | undefined,
-  time: number
-): RegionalSlowdown | undefined => {
+  from: number,
+  to: number
+): RegionalSlowdown[] => {
   const { everyHours, minutes } = REGIONAL_SLOWDOWN;
   const period = everyHours * HOUR_MS;
-  const periodStart = Math.floor(time / period) * period;
-  const key = `${seed}:${serviceName}:${periodStart}:${JSON.stringify(audience ?? null)}`;
-  let slowdown = slowdowns.get(key);
-  if (!slowdown) {
+  // One of the biggest countries of the app, where it shows
+  const weightOf = ({ countryIsoCode, weight }: GeoProfile) =>
+    audience ? (audience[countryIsoCode] ?? 0) : weight;
+  const biggest = Object.values(GEO_PROFILES)
+    .sort((a, b) => weightOf(b) - weightOf(a))
+    .slice(0, SLOWDOWN_CANDIDATES);
+  const slowdowns: RegionalSlowdown[] = [];
+  for (
+    let periodStart = Math.floor(from / period) * period;
+    periodStart < to;
+    periodStart += period
+  ) {
     const random = createSeededRandom(`${seed}:${serviceName}:geo-slowdown:${periodStart}`);
     const duration = Math.round((minutes[0] + random() * (minutes[1] - minutes[0])) * MINUTE_MS);
     const start = periodStart + Math.floor(random() * (period - duration));
-    // One of the biggest countries of the app, where it shows, and flattened so that it isn't
-    // always the biggest one
-    const weightOf = ({ countryIsoCode, weight }: GeoProfile) =>
-      audience ? (audience[countryIsoCode] ?? 0) : weight;
-    const biggest = Object.values(GEO_PROFILES)
-      .sort((a, b) => weightOf(b) - weightOf(a))
-      .slice(0, SLOWDOWN_CANDIDATES);
+    // Flattened, so that it isn't always the biggest one
     const { countryIsoCode } = pickWeighted(random, biggest, (profile) =>
       Math.sqrt(weightOf(profile))
     );
-    slowdown = { countryIsoCode, start, end: start + duration };
-    if (slowdowns.size > 5_000) {
-      slowdowns.clear();
-    }
-    slowdowns.set(key, slowdown);
+    slowdowns.push({ countryIsoCode, start, end: start + duration });
   }
-  return time >= slowdown.start && time < slowdown.end ? slowdown : undefined;
+  return slowdowns;
+};
+
+/**
+ * How much slower or faster than the app's usual the connections and devices of its audience are,
+ * on average. A country's factors divided by them keep the health profile of the app for its
+ * audience as a whole, with the countries only spreading around it.
+ */
+export const audienceSpeedMeans = (
+  audience?: GeoAudience
+): Pick<GeoProfile, 'networkFactor' | 'deviceFactor'> => {
+  const profiles = Object.values(GEO_PROFILES);
+  const weightOf = ({ countryIsoCode, weight }: GeoProfile) =>
+    audience ? (audience[countryIsoCode] ?? 0) : weight;
+  const total = profiles.reduce((sum, profile) => sum + weightOf(profile), 0);
+  const mean = (key: 'networkFactor' | 'deviceFactor') =>
+    profiles.reduce((sum, profile) => sum + profile[key] * weightOf(profile), 0) / total;
+  return { networkFactor: mean('networkFactor'), deviceFactor: mean('deviceFactor') };
 };
 
 const scaled = <T extends { median: number }>(distribution: T, factor: number): T => ({
@@ -1418,22 +1464,17 @@ const scaled = <T extends { median: number }>(distribution: T, factor: number): 
 
 /**
  * The health of an app for visitors of a country: the same app, slower or faster to load and to
- * react, by the country's connections, servers and devices. `slowdown` multiplies the network
- * factor, for a country in a regional slowdown. Failure and error rates don't change.
+ * react, by the country's connections, servers and devices. Failure and error rates don't change.
  */
 export const withGeoPerformance = (
   health: HealthProfile,
-  { networkFactor, deviceFactor }: Pick<GeoProfile, 'networkFactor' | 'deviceFactor'>,
-  slowdown = 1
-): HealthProfile => {
-  const network = networkFactor * slowdown;
-  return {
-    ...health,
-    ttfb: scaled(health.ttfb, network),
-    fcp: scaled(health.fcp, network),
-    lcp: scaled(health.lcp, network),
-    inp: scaled(health.inp, deviceFactor),
-    resourceDuration: scaled(health.resourceDuration, network),
-    httpLatency: scaled(health.httpLatency, network),
-  };
-};
+  { networkFactor, deviceFactor }: Pick<GeoProfile, 'networkFactor' | 'deviceFactor'>
+): HealthProfile => ({
+  ...health,
+  ttfb: scaled(health.ttfb, networkFactor),
+  fcp: scaled(health.fcp, networkFactor),
+  lcp: scaled(health.lcp, networkFactor),
+  inp: scaled(health.inp, deviceFactor),
+  resourceDuration: scaled(health.resourceDuration, networkFactor),
+  httpLatency: scaled(health.httpLatency, networkFactor),
+});

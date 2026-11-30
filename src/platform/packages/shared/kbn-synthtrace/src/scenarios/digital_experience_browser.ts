@@ -106,12 +106,16 @@
  *   Singapore and the Nordics, and slower in India, Indonesia, Brazil and above all Africa. LCP,
  *   FCP, TTFB and request durations scale with the connection, INP with the devices, so a map of
  *   the 75th percentile of LCP or INP spans good to poor. Failures and errors don't change
- * - every 4 hours, one of the app's biggest countries has a slowdown of 20 to 45 minutes (a CDN edge
- *   or a carrier with a bad hour): its network is 2.5 times slower. Times come from the seed, the
- *   same in `--live` and in a backfill
+ * - every 4 hours, one of the app's 15 biggest countries has a slowdown of 20 to 45 minutes (a CDN
+ *   edge or a carrier with a bad hour): every page load and request sent in it during that time is
+ *   2.5 times slower. Times come from the seed, the same in `--live` and in a backfill
  * - 3% of the visitors have no location, as with a private network or a VPN
- * - geo changes where sessions are from and what they browse with, and the speed of the app: the
- *   number of sessions, their IDs, pages, users and traffic are the same without it
+ * - each app keeps its health profile for its audience as a whole (storefront-web stays healthy):
+ *   the speed of the countries is relative to the average of the app's audience, so they only
+ *   spread around it
+ * - geo doesn't change how many sessions there are, their IDs, times and users. It changes the
+ *   browser (its language and devices) and the speed of the app, so what a session does differs
+ *   too: browsers throw different errors and slow responses get retried
  *
  * Frustration signals: like EDOT Browser's frustration detection (elastic/elastic-otel-rum-js#191),
  * `elastic.frustration.rage_click`, `dead_click` and `error_click` log records with the clicked

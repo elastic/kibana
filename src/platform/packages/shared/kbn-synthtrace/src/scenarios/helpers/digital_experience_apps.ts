@@ -1767,10 +1767,10 @@ const PACKED_SESSION_RATE = 0.15;
 // Shares of the recorded sessions that get each replay edge case, with `edgeCases`
 const MISSING_CHUNK_SESSION_RATE = 0.15;
 const LATE_REPLAY_SESSION_RATE = 0.15;
-// An app has this many users per session a minute: at about 6 sessions a day each, users come back
 // Share of visitors whose address has no location: private networks, some VPNs and proxies
 const UNLOCATED_VISITOR_RATE = 0.03;
 
+// An app has this many users per session a minute: at about 6 sessions a day each, users come back
 const USERS_PER_SESSION_PER_MINUTE = 240;
 const MIN_USERS = 10;
 // Share of the signed-in sessions that start anonymous and sign in after their first page load
@@ -2008,6 +2008,18 @@ export const generateEdotBrowserSessions = (
       if (countryWeights) {
         edotBrowser.assertGeoAudience(countryWeights);
       }
+      // The app keeps its health profile for its audience as a whole: countries only spread around it
+      const speedMeans = edotBrowser.audienceSpeedMeans(countryWeights);
+      // Like the outages below, those of the whole run and the sessions that may reach into it
+      const regionalSlowdowns = withGeo
+        ? edotBrowser.regionalSlowdownsBetween(
+            seed,
+            serviceName,
+            countryWeights,
+            range.from.getTime() - OUTAGE_MARGIN_SESSIONS * maxDuration,
+            range.to.getTime() + OUTAGE_MARGIN_SESSIONS * maxDuration
+          )
+        : [];
       // Each request fails by its own time, so a session that runs into an outage only fails
       // during it, wherever the session is placed. The outages cover every session of the run,
       // earlier visits included.
@@ -2093,18 +2105,21 @@ export const generateEdotBrowserSessions = (
                 })
               : undefined;
           const { geo } = visitor ?? {};
-          const slowdown = visitor
-            ? edotBrowser.regionalSlowdownAt(seed, serviceName, countryWeights, sessionTime)
-            : undefined;
+          // Slower in a country by its connections and devices, and for a while when its network has
+          // a bad hour, whenever a page loads or a request is sent in it
           const sessionHealth = visitor
-            ? edotBrowser.withGeoPerformance(
-                healthProfile,
-                visitor.profile,
-                slowdown?.countryIsoCode === visitor.profile.countryIsoCode
-                  ? edotBrowser.regionalSlowdown.networkFactor
-                  : 1
-              )
+            ? edotBrowser.withGeoPerformance(healthProfile, {
+                networkFactor: visitor.profile.networkFactor / speedMeans.networkFactor,
+                deviceFactor: visitor.profile.deviceFactor / speedMeans.deviceFactor,
+              })
             : healthProfile;
+          const networkSlowdowns = regionalSlowdowns
+            .filter(({ countryIsoCode }) => countryIsoCode === visitor?.profile.countryIsoCode)
+            .map((slowdown) => ({
+              start: slowdown.start,
+              end: slowdown.end,
+              networkFactor: edotBrowser.regionalSlowdown.networkFactor,
+            }));
           // The browser the country uses, in its language, drawing as many numbers as without it
           const pickedProfile = visitor
             ? edotBrowser.withBrowserLanguage(
@@ -2176,6 +2191,7 @@ export const generateEdotBrowserSessions = (
             const { events, documents } = edotBrowser.sessionWithDocuments({
               site,
               health: sessionHealth,
+              networkSlowdowns,
               random,
               client: visitClient,
               pageViews: views,
@@ -2277,6 +2293,7 @@ export const generateEdotBrowserSessions = (
               client: client({ tabId }),
               site,
               health: sessionHealth,
+              networkSlowdowns,
               random,
               start: returnedAt - expiredFor + SESSION_IDLE_TIMEOUT_MS,
               requestCount: IDLE_REQUEST_COUNT,

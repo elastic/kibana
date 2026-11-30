@@ -1678,11 +1678,13 @@ describe('digital experience apps', () => {
       it('slows one country down for a while, as a CDN edge or a carrier does', () => {
         const serviceName = 'storefront-web';
         const day = Date.UTC(2026, 9, 16);
-        let slowdown: ReturnType<typeof edotBrowser.regionalSlowdownAt>;
-        for (let time = day; !slowdown && time < day + 24 * 3_600_000; time += 60_000) {
-          slowdown = edotBrowser.regionalSlowdownAt('slowdown', serviceName, undefined, time);
-        }
-        const { countryIsoCode = '', start = 0, end = 0 } = slowdown ?? {};
+        const [{ countryIsoCode, start, end }] = edotBrowser.regionalSlowdownsBetween(
+          'slowdown',
+          serviceName,
+          undefined,
+          day,
+          day + 4 * 3_600_000
+        );
         const window = timerange(new Date(start - 3_600_000), new Date(end + 3_600_000));
         const lcp = generateEdotBrowserSessions(window, {
           ...parseDigitalExperienceScenarioOpts(
@@ -1716,17 +1718,40 @@ describe('digital experience apps', () => {
           .filter(({ time }) => time < start || time >= end)
           .map(({ value }) => value);
 
-        expect(slowdown).toBeDefined();
         expect(during.length).toBeGreaterThan(5);
         expect(outside.length).toBeGreaterThan(20);
         expect(median(during)).toBeGreaterThan(median(outside) * 1.6);
+      });
+
+      it('keeps the health of every app for its audience as a whole', () => {
+        const medianLcp = (all: EdotBrowserDocument[], serviceName: string) => {
+          const values = all
+            .filter(
+              (doc) =>
+                doc.resource?.attributes?.['service.name'] === serviceName &&
+                'event_name' in doc &&
+                doc.event_name === 'browser.web_vital' &&
+                doc.attributes?.['browser.web_vital.name'] === 'lcp'
+            )
+            .map((doc) => Number(doc.attributes?.['browser.web_vital.value']))
+            .sort((a, b) => a - b);
+          return values[Math.floor(values.length / 2)];
+        };
+        const withoutGeo = generateGeo({ geo: false });
+
+        ['storefront-web', 'media-portal-web', 'checkout-web'].forEach((serviceName) => {
+          const ratio = medianLcp(geoDocs, serviceName) / medianLcp(withoutGeo, serviceName);
+
+          expect(ratio).toBeGreaterThan(0.8);
+          expect(ratio).toBeLessThan(1.25);
+        });
       });
 
       it('writes no location with geo off', () => {
         expect(generateGeo({ geo: false }).some((doc) => countryOf(doc) !== undefined)).toBe(false);
       });
 
-      it('does not change the sessions, only where they are from', () => {
+      it('keeps the number of sessions and their IDs, whatever country they are from', () => {
         const idsOf = (all: EdotBrowserDocument[]) =>
           new Set(all.map((doc) => doc.attributes?.['session.id']));
 

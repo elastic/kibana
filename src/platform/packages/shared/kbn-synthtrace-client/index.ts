@@ -65,6 +65,7 @@ export {
   type EdotBrowserDocument,
   type EdotBrowserEvent,
   type EdotBrowserExceptionTemplate,
+  type EdotBrowserNetworkSlowdown,
   type EdotBrowserOutage,
   type EdotBrowserPage,
   type EdotBrowserRatedException,

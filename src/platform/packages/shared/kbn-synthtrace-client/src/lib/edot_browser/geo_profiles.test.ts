@@ -17,7 +17,8 @@ import {
   GEO_PROFILES,
   localHourAt,
   pickGeoProfile,
-  regionalSlowdownAt,
+  audienceSpeedMeans,
+  regionalSlowdownsBetween,
   REGIONAL_SLOWDOWN,
   withBrowserLanguage,
   withGeoPerformance,
@@ -96,6 +97,17 @@ describe('geo profiles', () => {
       );
       expect(() => assertGeoAudience({ US: 1, BR: 2 })).not.toThrow();
     });
+
+    it('rejects weights that are not numbers from 0 up, and an audience nobody is in', () => {
+      [-1, NaN, Infinity].forEach((weight) =>
+        expect(() => assertGeoAudience({ US: 1, BR: weight })).toThrow(
+          'Weights of the audience must be finite and not negative'
+        )
+      );
+      expect(() => assertGeoAudience({ US: 0 })).toThrow('at least one country');
+      expect(() => assertGeoAudience({})).toThrow('at least one country');
+      expect(() => assertGeoAudience({ US: 0, BR: 1 })).not.toThrow();
+    });
   });
 
   describe('pickGeoProfile', () => {
@@ -157,6 +169,30 @@ describe('geo profiles', () => {
       );
       expect(continentShare(americasEvening, 'NA')).toBeGreaterThan(
         continentShare(asiaEvening, 'NA') * 1.4
+      );
+    });
+  });
+
+  describe('pickGeoProfile by city', () => {
+    const cityShare = (time: number, city: string) => {
+      const random = createSeededRandom(`city:${time}`);
+      const picked = Array.from(
+        { length: 20_000 },
+        () => pickGeoProfile(random, { audience: { US: 1 }, time }).geo.cityName
+      );
+      return picked.filter((name) => name === city).length / picked.length;
+    };
+
+    it('weights the cities of a country by their own time zone, not by the country’s', () => {
+      // 00:00 UTC is 8 p.m. in New York and 5 p.m. in San Francisco, 03:00 UTC the other way round
+      const newYorkEvening = Date.UTC(2026, 9, 17, 0);
+      const sanFranciscoEvening = Date.UTC(2026, 9, 17, 3);
+
+      expect(cityShare(sanFranciscoEvening, 'San Francisco')).toBeGreaterThan(
+        cityShare(newYorkEvening, 'San Francisco') * 1.05
+      );
+      expect(cityShare(newYorkEvening, 'New York')).toBeGreaterThan(
+        cityShare(sanFranciscoEvening, 'New York') * 1.05
       );
     });
   });
@@ -229,37 +265,34 @@ describe('geo profiles', () => {
     });
   });
 
-  describe('regionalSlowdownAt', () => {
+  describe('regionalSlowdownsBetween', () => {
     const { everyHours, minutes } = REGIONAL_SLOWDOWN;
     const day = Date.UTC(2026, 9, 16);
-    const windows = (audience?: Record<string, number>) => {
-      const found = new Map<number, ReturnType<typeof regionalSlowdownAt>>();
-      for (let time = day; time < day + 24 * HOUR_MS; time += 60_000) {
-        const slowdown = regionalSlowdownAt('seed', 'app', audience, time);
-        if (slowdown) {
-          found.set(slowdown.start, slowdown);
-        }
-      }
-      return [...found.values()];
-    };
+    const between = (audience?: Record<string, number>, from = day, to = day + 24 * HOUR_MS) =>
+      regionalSlowdownsBetween('seed', 'app', audience, from, to);
 
     it('slows one country down for 20 to 45 minutes in every period', () => {
-      const found = windows();
+      const found = between();
 
       expect(found).toHaveLength(24 / everyHours);
-      found.forEach((slowdown) => {
-        const minutesLong = ((slowdown?.end ?? 0) - (slowdown?.start ?? 0)) / 60_000;
+      found.forEach(({ countryIsoCode, start, end }) => {
+        const minutesLong = (end - start) / 60_000;
         expect(minutesLong).toBeGreaterThanOrEqual(minutes[0]);
         expect(minutesLong).toBeLessThanOrEqual(minutes[1]);
-        expect(GEO_PROFILES).toHaveProperty(slowdown?.countryIsoCode ?? '');
+        expect(GEO_PROFILES).toHaveProperty(countryIsoCode);
       });
     });
 
-    it('is the same in every run, and picks from the audience of the app', () => {
-      expect(windows({ BR: 1, DE: 1 })).toEqual(windows({ BR: 1, DE: 1 }));
-      windows({ BR: 1, DE: 1 }).forEach((slowdown) =>
-        expect(['BR', 'DE']).toContain(slowdown?.countryIsoCode)
-      );
+    it('is the same in every run, however the range is cut, and picks from the audience', () => {
+      const audience = { BR: 1, DE: 1 };
+      const whole = between(audience);
+
+      expect(whole).toEqual(between(audience));
+      expect([
+        ...between(audience, day, day + 12 * HOUR_MS),
+        ...between(audience, day + 12 * HOUR_MS),
+      ]).toEqual(whole);
+      whole.forEach(({ countryIsoCode }) => expect(['BR', 'DE']).toContain(countryIsoCode));
     });
 
     it('hits one of the 15 biggest countries of the app, where it shows', () => {
@@ -272,16 +305,35 @@ describe('geo profiles', () => {
           .slice(0, 15)
       );
 
-      windows(audience).forEach((slowdown) => expect(biggest).toContain(slowdown?.countryIsoCode));
+      between(audience).forEach(({ countryIsoCode }) => expect(biggest).toContain(countryIsoCode));
     });
 
     it('is not always the same country, nor the same hour', () => {
-      const found = windows();
+      const found = between();
 
-      expect(new Set(found.map((slowdown) => slowdown?.countryIsoCode)).size).toBeGreaterThan(2);
+      expect(new Set(found.map(({ countryIsoCode }) => countryIsoCode)).size).toBeGreaterThan(2);
       expect(
-        new Set(found.map((slowdown) => (slowdown?.start ?? 0) % (everyHours * HOUR_MS))).size
+        new Set(found.map(({ start }) => start % (everyHours * HOUR_MS))).size
       ).toBeGreaterThan(2);
+    });
+  });
+
+  describe('audienceSpeedMeans', () => {
+    it('is the average of the audience, so that dividing by it keeps the health of the app', () => {
+      const audience = { US: 1, IN: 1 };
+      const { networkFactor, deviceFactor } = audienceSpeedMeans(audience);
+
+      expect(networkFactor).toBeCloseTo(
+        (GEO_PROFILES.US.networkFactor + GEO_PROFILES.IN.networkFactor) / 2
+      );
+      expect(deviceFactor).toBeCloseTo(
+        (GEO_PROFILES.US.deviceFactor + GEO_PROFILES.IN.deviceFactor) / 2
+      );
+      expect(audienceSpeedMeans({ JP: 5 }).networkFactor).toBe(GEO_PROFILES.JP.networkFactor);
+    });
+
+    it('is above 1 for the web, with its slow countries', () => {
+      expect(audienceSpeedMeans().networkFactor).toBeGreaterThan(1.1);
     });
   });
 
@@ -296,13 +348,6 @@ describe('geo profiles', () => {
       expect(slow.fcp.median).toBe(health.fcp.median * 2);
       expect(slow.httpLatency.median).toBe(health.httpLatency.median * 2);
       expect(slow.resourceDuration.median).toBe(health.resourceDuration.median * 2);
-      expect(slow.inp.median).toBe(health.inp.median * 3);
-    });
-
-    it('slows the network further in a regional slowdown, but not the devices', () => {
-      const slow = withGeoPerformance(health, { networkFactor: 2, deviceFactor: 3 }, 2.5);
-
-      expect(slow.lcp.median).toBe(health.lcp.median * 5);
       expect(slow.inp.median).toBe(health.inp.median * 3);
     });
 
