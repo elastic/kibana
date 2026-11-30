@@ -262,7 +262,10 @@ export const createDashboardAddToChatAction = (
   const getAttachmentVersionsKey = (active: ActiveConversation | null | undefined): string =>
     JSON.stringify([
       active?.id,
-      active?.conversation?.attachments?.map(({ id, current_version: version }) => [id, version]),
+      // a restored attachment keeps its version
+      active?.conversation?.attachments?.map(
+        ({ id, current_version: version, active: isActive }) => [id, version, isActive]
+      ),
     ]);
 
   return {
@@ -361,6 +364,12 @@ export const createDashboardAddToChatAction = (
           (attachment) => getLatestVersion(attachment)?.content_hash === contentHash
         );
       };
+      // a copy another dashboard was staged from or links to belongs to that dashboard
+      const isOwnCopy = ({ id, origin }: ConversationDashboardAttachment): boolean =>
+        origin
+          ? origin === dashboardApi.savedObjectId$.getValue()
+          : stagedDashboards.isStagedFromSameDashboard(id, dashboardApi) ||
+            !stagedDashboards.isStagedFromOtherDashboard(id, dashboardApi);
       const resolveConversation = async () => {
         const conversation = await getActiveConversation();
         const conversationDashboards =
@@ -409,6 +418,18 @@ export const createDashboardAddToChatAction = (
         link: { origin, attachment: linkedAttachment },
         stored: storedAttachment,
       } = resolved;
+      if (storedAttachment && !isOwnCopy(storedAttachment)) {
+        toasts.addWarning({
+          title: i18n.translate('xpack.agentBuilderDashboards.addToChat.otherDashboardCopyTitle', {
+            defaultMessage: "Couldn't add the panel to the chat",
+          }),
+          text: i18n.translate('xpack.agentBuilderDashboards.addToChat.otherDashboardCopyText', {
+            defaultMessage:
+              'The conversation already has another dashboard with the same content. Start a new conversation to add this panel.',
+          }),
+        });
+        return;
+      }
       if (storedAttachment && !isAttachmentActive(storedAttachment)) {
         toasts.addWarning({
           title: i18n.translate('xpack.agentBuilderDashboards.addToChat.removedDashboardTitle', {
