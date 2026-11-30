@@ -69523,13 +69523,13 @@ paths:
                 type: object
                 properties:
                   features:
-                    description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, or the recommended endpoints.'
+                    description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, the recommended endpoints, or the Kibana default chat completion endpoint.'
                     items:
                       additionalProperties: false
                       type: object
                       properties:
                         endpoints:
-                          description: The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
                           items:
                             additionalProperties: false
                             type: object
@@ -69550,7 +69550,7 @@ paths:
                                     type: object
                                     properties:
                                       effort:
-                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
                                         enum:
                                           - none
                                           - minimal
@@ -69630,13 +69630,13 @@ paths:
               type: object
               properties:
                 features:
-                  description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, or the recommended endpoints.'
+                  description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, the recommended endpoints, or the Kibana default chat completion endpoint.'
                   items:
                     additionalProperties: false
                     type: object
                     properties:
                       endpoints:
-                        description: The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                        description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
                         items:
                           additionalProperties: false
                           type: object
@@ -69657,7 +69657,7 @@ paths:
                                   type: object
                                   properties:
                                     effort:
-                                      description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.
+                                      description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
                                       enum:
                                         - none
                                         - minimal
@@ -69703,13 +69703,13 @@ paths:
                 type: object
                 properties:
                   features:
-                    description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, or the recommended endpoints.'
+                    description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, the recommended endpoints, or the Kibana default chat completion endpoint.'
                     items:
                       additionalProperties: false
                       type: object
                       properties:
                         endpoints:
-                          description: The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
                           items:
                             additionalProperties: false
                             type: object
@@ -69730,7 +69730,7 @@ paths:
                                     type: object
                                     properties:
                                       effort:
-                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
                                         enum:
                                           - none
                                           - minimal
@@ -69870,7 +69870,7 @@ paths:
               type: object
               properties:
                 endpoints:
-                  description: The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                  description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
                   items:
                     additionalProperties: false
                     type: object
@@ -69891,7 +69891,7 @@ paths:
                             type: object
                             properties:
                               effort:
-                                description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.
+                                description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
                                 enum:
                                   - none
                                   - minimal
@@ -69930,13 +69930,13 @@ paths:
                 type: object
                 properties:
                   features:
-                    description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, or the recommended endpoints.'
+                    description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, the recommended endpoints, or the Kibana default chat completion endpoint.'
                     items:
                       additionalProperties: false
                       type: object
                       properties:
                         endpoints:
-                          description: The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
                           items:
                             additionalProperties: false
                             type: object
@@ -69957,7 +69957,7 @@ paths:
                                     type: object
                                     properties:
                                       effort:
-                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
                                         enum:
                                           - none
                                           - minimal

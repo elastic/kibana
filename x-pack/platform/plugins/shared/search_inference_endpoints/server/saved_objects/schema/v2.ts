@@ -36,7 +36,7 @@ export const inferenceEndpointsSchemaV2 = schema.arrayOf(
                     {
                       meta: {
                         description:
-                          'How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.',
+                          'How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.',
                       },
                     }
                   )
@@ -64,7 +64,7 @@ export const inferenceEndpointsSchemaV2 = schema.arrayOf(
     maxSize: 30,
     meta: {
       description:
-        'The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.',
+        'The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.',
     },
   }
 );
@@ -86,7 +86,7 @@ export const inferenceSettingsSchemaV2 = schema.object({
       maxSize: 30,
       meta: {
         description:
-          'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, or the recommended endpoints.',
+          'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, the recommended endpoints, or the Kibana default chat completion endpoint.',
       },
     }
   ),
