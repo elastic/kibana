@@ -245,11 +245,12 @@ export function MobileCrashFlyout({
   const { detail, error, refresh } = useMobileCrashGroup(serviceName, fingerprint, group?.type);
   const latestCrash = detail?.latestCrash ?? null;
   // A neutral title until there is a crash to name, so a link to a missing group doesn't look like
-  // a crash without a type.
+  // a crash without a type. Once loaded, the header names the crash the body shows.
   const title =
     group || latestCrash
-      ? (group?.type ?? latestCrash?.type ?? UNKNOWN_ERROR_TYPE_LABEL)
+      ? (latestCrash?.type ?? group?.type ?? UNKNOWN_ERROR_TYPE_LABEL)
       : CRASH_DETAILS_TITLE;
+  const message = latestCrash?.message ?? group?.message;
   const counts = group
     ? [
         { title: USERS_LABEL, description: formatNumber(group.users) },
@@ -343,9 +344,9 @@ export function MobileCrashFlyout({
             </EuiFlexItem>
           )}
         </EuiFlexGroup>
-        {(group?.message ?? latestCrash?.message) && (
+        {message && (
           <EuiText size="s" color="subdued">
-            {group?.message ?? latestCrash?.message}
+            {message}
           </EuiText>
         )}
         {counts.length > 0 && (

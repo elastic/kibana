@@ -151,6 +151,28 @@ describe('MobileCrashFlyout', () => {
     );
   });
 
+  it('names the latest crash in the header once loaded, though the list named another', () => {
+    renderFlyout({
+      group: { ...GROUP, type: 'java.lang.IllegalStateException', message: 'Older message' },
+    });
+
+    const flyout = screen.getByTestId('digitalExperienceMobileCrashFlyout');
+    expect(within(flyout).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'java.lang.NullPointerException'
+    );
+    expect(flyout).toHaveTextContent('TrackRecorder is null');
+    expect(flyout).not.toHaveTextContent('Older message');
+  });
+
+  it('names the group as the list does while the latest crash loads', () => {
+    mockDetail({ detail: undefined, isLoading: true });
+    renderFlyout({ group: { ...GROUP, message: 'Listed message' } });
+
+    expect(screen.getByTestId('digitalExperienceMobileCrashFlyout')).toHaveTextContent(
+      'Listed message'
+    );
+  });
+
   it('shows the stack trace of the latest crash, after where it crashed', () => {
     renderFlyout();
 
