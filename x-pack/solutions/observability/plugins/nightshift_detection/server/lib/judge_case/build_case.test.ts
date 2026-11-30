@@ -181,6 +181,48 @@ describe('buildCase', () => {
     ]);
   });
 
+  it('new_episode keeps a member of another series that has the query of E1', async () => {
+    const reader = fakeReader();
+    const otherSeries = { ...member('other'), evidence_esql: 'FROM signal' };
+
+    const result = await buildCase({
+      ...base,
+      kind: 'new_episode',
+      reader,
+      event: event('old', [otherSeries]),
+    });
+
+    expect(result.closed_event?.members.map((m) => m.group_hash)).toEqual(['other']);
+    expect(result.evidence.map(({ id }) => id)).toEqual(['E1', 'E2']);
+  });
+
+  it('keeps a column that is empty in the first kept row and set in the second', async () => {
+    const answers: Record<string, ReadEvidenceResult> = {
+      'FROM a': {
+        result: 'found',
+        rows: [
+          { text: 'one', late: null },
+          { text: 'two', late: 'value' },
+        ],
+        rows_truncated: false,
+        cells_truncated: false,
+      },
+    };
+
+    const { evidence } = await buildCase({
+      ...base,
+      kind: 'join',
+      reader: fakeReader(answers),
+      candidates: [candidate(event('ev', [member('a')]))],
+    });
+
+    expect(evidence[1].result).toBe('found');
+    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([
+      { text: 'one', late: null },
+      { text: 'two', late: 'value' },
+    ]);
+  });
+
   it('drops the columns of a member that have no value in the rows it keeps', async () => {
     const answers: Record<string, ReadEvidenceResult> = {
       'FROM a': {

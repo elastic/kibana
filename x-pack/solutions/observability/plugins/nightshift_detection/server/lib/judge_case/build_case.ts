@@ -57,7 +57,8 @@ const cutFreeText = (text: string): string => cutText(text, TEXT_MAX_LENGTH).tex
 /**
  * Plans the evidence of up to {@link MEMBERS_PER_EVENT} members of the event, numbering from
  * `firstNumber`. In a join the signal's own series is skipped: its evidence is E1. In a new episode
- * a member of that series is an earlier reading, so it is skipped only when its query is E1's.
+ * a member of that series is an earlier reading, so it is skipped only when its query is E1's. A
+ * member of another series is always kept, even with E1's query: the reader runs a shared query once.
  */
 const planEvent = (
   event: CaseEvent,
@@ -67,7 +68,8 @@ const planEvent = (
 ): PlannedEvent => {
   const others = event.members.filter((member) =>
     earlierEpisode
-      ? member.evidence_esql !== signal.data.evidence_esql
+      ? member.group_hash !== signal.group_hash ||
+        member.evidence_esql !== signal.data.evidence_esql
       : member.group_hash !== signal.group_hash
   );
   const kept = others.slice(0, MEMBERS_PER_EVENT);
