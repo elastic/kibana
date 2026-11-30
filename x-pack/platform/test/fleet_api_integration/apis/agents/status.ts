@@ -385,7 +385,7 @@ export default function ({ getService }: FtrProviderContext) {
           // keep both failures in the output: the policies left behind can affect the next tests
           // `cause` is not serialized by all the test reporters, so the original stack is in the message
           const testErrorDetails =
-            testError instanceof Error ? testError.stack ?? testError.message : String(testError);
+            testError instanceof Error ? (testError.stack ?? testError.message) : String(testError);
           throw new Error(
             `${testErrorDetails}\n\nIn addition, ${
               notDeleted.length
