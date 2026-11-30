@@ -11,19 +11,28 @@ import {
   EuiCopy,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLoadingSpinner,
   EuiPanel,
   EuiSpacer,
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
+import { KbnSuccessCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
+import type { AgentConnectionStatus } from '../../hooks/use_agent_connection';
 
 interface ConnectAgentPanelProps {
   prompt: string;
+  /** `off`: the panel can't tell when an agent connects, so it never waits for one. */
+  connection: AgentConnectionStatus;
+  /** `columns`: own bordered panel with a title. `stacked`: body only, for the setup wizard. */
+  layout?: 'columns' | 'stacked';
+  /** EBT element of the place that shows the panel. */
+  ebtElement?: string;
 }
 
 const copyPromptCopiedMessage = i18n.translate(
@@ -31,7 +40,146 @@ const copyPromptCopiedMessage = i18n.translate(
   { defaultMessage: 'Prompt copied to clipboard' }
 );
 
-export const ConnectAgentPanel = ({ prompt }: ConnectAgentPanelProps) => {
+const waitingText = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.waiting',
+  { defaultMessage: 'Waiting for your agent to save its first memory' }
+);
+
+const connectedTitle = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.connectedTitle',
+  { defaultMessage: 'Coding agent is connected' }
+);
+
+const connectedDescription = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.connectedDescription',
+  { defaultMessage: 'First memory saved.' }
+);
+
+/** Paste-in prompt for a coding agent, and whether the agent has connected yet. */
+export const ConnectAgentPanel = ({
+  prompt,
+  connection,
+  layout = 'columns',
+  ebtElement = CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageOnboardingPanel,
+}: ConnectAgentPanelProps) => {
+  const [hasCopied, setHasCopied] = useState(false);
+  const isConnected = connection === 'connected';
+  // After the copy the user has nothing more to do here, so the panel says what it waits for.
+  const isWaiting = connection !== 'off' && !isConnected && hasCopied;
+  const connectedRef = useRef<HTMLDivElement>(null);
+
+  // The copy button the keyboard user was on is gone now, so focus moves to the news.
+  useEffect(() => {
+    if (isConnected && hasCopied && document.activeElement === document.body) {
+      // No scroll: a mouse user who scrolled away while waiting stays where they are.
+      connectedRef.current?.focus({ preventScroll: true });
+    }
+  }, [isConnected, hasCopied]);
+
+  const copyButton = (
+    <EuiCopy textToCopy={prompt} afterMessage={copyPromptCopiedMessage}>
+      {(copy) => (
+        <EuiButton
+          size="s"
+          // In the wizard the footer button is the main action.
+          fill={layout === 'columns' && !isWaiting}
+          color="primary"
+          iconType="copy"
+          onClick={() => {
+            setHasCopied(true);
+            copy();
+          }}
+          data-test-subj="contextOnboardingCopyPromptButton"
+          {...getEbtProps({
+            element: ebtElement,
+            action: CONTEXT_ENGINE_UI_EBT.action.onboarding.COPY_PROMPT,
+          })}
+        >
+          {isWaiting ? (
+            <FormattedMessage
+              id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.copyAgainButton"
+              defaultMessage="Copy again"
+            />
+          ) : (
+            <FormattedMessage
+              id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.copyPromptButton"
+              defaultMessage="Copy prompt"
+            />
+          )}
+        </EuiButton>
+      )}
+    </EuiCopy>
+  );
+
+  const promptBlock = (
+    <EuiPanel color="subdued" paddingSize="none">
+      <EuiCodeBlock
+        language="markdown"
+        overflowHeight={300}
+        fontSize="s"
+        paddingSize="m"
+        lineNumbers
+        data-test-subj="contextOnboardingPromptCodeBlock"
+      >
+        {prompt}
+      </EuiCodeBlock>
+    </EuiPanel>
+  );
+
+  // The live region is always rendered, so screen readers hear when the wait starts. The callout
+  // announces itself.
+  const connectionStatus = (
+    <>
+      <div aria-live="polite">
+        {isWaiting && (
+          <>
+            <EuiSpacer size="m" />
+            <EuiFlexGroup
+              gutterSize="s"
+              alignItems="center"
+              responsive={false}
+              data-test-subj="contextOnboardingWaitingForAgent"
+            >
+              <EuiFlexItem grow={false}>
+                <EuiLoadingSpinner size="m" />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiText size="s" color="subdued">
+                  <p>{waitingText}</p>
+                </EuiText>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </>
+        )}
+      </div>
+      {isConnected && (
+        <div ref={connectedRef} tabIndex={-1}>
+          <KbnSuccessCallout
+            announceOnMount
+            title={connectedTitle}
+            text={<p>{connectedDescription}</p>}
+            data-test-subj="contextOnboardingAgentConnected"
+          />
+        </div>
+      )}
+    </>
+  );
+
+  if (layout === 'stacked') {
+    return (
+      <div data-test-subj="contextOnboardingConnectAgentPanel">
+        {!isConnected && (
+          <>
+            {promptBlock}
+            <EuiSpacer size="m" />
+            {copyButton}
+          </>
+        )}
+        {connectionStatus}
+      </div>
+    );
+  }
+
   return (
     <EuiPanel hasBorder paddingSize="l" data-test-subj="contextOnboardingConnectAgentPanel">
       <EuiFlexGroup gutterSize="xl" responsive wrap alignItems="center">
@@ -45,55 +193,30 @@ export const ConnectAgentPanel = ({ prompt }: ConnectAgentPanelProps) => {
             </h2>
           </EuiTitle>
           <EuiSpacer size="s" />
-          <EuiText size="s" color="subdued">
-            <p>
-              <FormattedMessage
-                id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.description"
-                defaultMessage="Paste this prompt into Claude Code, Cursor, Codex, or another coding agent. It explains this AI index, the APIs your agent can call, and how to start storing memories and knowledge documents."
-              />
-            </p>
-          </EuiText>
-          <EuiSpacer size="m" />
-          <EuiFlexGroup gutterSize="none" responsive={false} alignItems="flexStart">
-            <EuiFlexItem grow={false}>
-              <EuiCopy textToCopy={prompt} afterMessage={copyPromptCopiedMessage}>
-                {(copy) => (
-                  <EuiButton
-                    size="s"
-                    fill
-                    color="primary"
-                    iconType="copy"
-                    onClick={copy}
-                    data-test-subj="contextOnboardingCopyPromptButton"
-                    {...getEbtProps({
-                      element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageOnboardingPanel,
-                      action: CONTEXT_ENGINE_UI_EBT.action.onboarding.COPY_PROMPT,
-                    })}
-                  >
+          {!isConnected && (
+            <>
+              <EuiText size="s" color="subdued">
+                <p>
+                  {connection === 'off' ? (
                     <FormattedMessage
-                      id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.copyPromptButton"
-                      defaultMessage="Copy prompt"
+                      id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.description"
+                      defaultMessage="Paste this prompt into Claude Code, Cursor, Codex, or another coding agent. It explains this AI index, the APIs your agent can call, and how to start storing memories and knowledge documents."
                     />
-                  </EuiButton>
-                )}
-              </EuiCopy>
-            </EuiFlexItem>
-          </EuiFlexGroup>
+                  ) : (
+                    <FormattedMessage
+                      id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.descriptionWithMemory"
+                      defaultMessage="Paste this prompt into Claude Code, Cursor, Codex, or another coding agent. It explains this AI index and its APIs, then asks the agent to save a test memory. The agent shows as connected when that memory arrives."
+                    />
+                  )}
+                </p>
+              </EuiText>
+              <EuiSpacer size="m" />
+              {copyButton}
+            </>
+          )}
+          {connectionStatus}
         </EuiFlexItem>
-        <EuiFlexItem grow={5}>
-          <EuiPanel color="subdued" paddingSize="none">
-            <EuiCodeBlock
-              language="markdown"
-              overflowHeight={300}
-              fontSize="s"
-              paddingSize="m"
-              lineNumbers
-              data-test-subj="contextOnboardingPromptCodeBlock"
-            >
-              {prompt}
-            </EuiCodeBlock>
-          </EuiPanel>
-        </EuiFlexItem>
+        {!isConnected && <EuiFlexItem grow={5}>{promptBlock}</EuiFlexItem>}
       </EuiFlexGroup>
     </EuiPanel>
   );

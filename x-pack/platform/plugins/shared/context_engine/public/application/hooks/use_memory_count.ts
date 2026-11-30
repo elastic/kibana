@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { useCallback } from 'react';
 import { KI_NOT_DELETED_STATUSES } from '../../../common/ki_lifecycle_status';
 import { MEMORY_KI_TYPES } from '../../../common/memory';
 import { useListKi } from './use_list_ki';
@@ -17,6 +18,8 @@ interface UseMemoryCountResult {
   isLoading: boolean;
   /** True when a count request failed. The count is then unknown, not 0. */
   isError: boolean;
+  /** Loads both counts again. */
+  refetch: () => void;
 }
 
 /**
@@ -44,8 +47,15 @@ export const useMemoryCount = (
     retry,
   });
 
+  const { refetch: refetchSessions } = sessions;
+  const { refetch: refetchSessionFacts } = sessionFacts;
+  const refetch = useCallback(() => {
+    refetchSessions();
+    refetchSessionFacts();
+  }, [refetchSessions, refetchSessionFacts]);
+
   if (!enabled) {
-    return { memoryCount: 0, isLoading: false, isError: false };
+    return { memoryCount: 0, isLoading: false, isError: false, refetch };
   }
 
   return {
@@ -56,5 +66,6 @@ export const useMemoryCount = (
       sessions.isPreviousData ||
       sessionFacts.isPreviousData,
     isError: sessions.error !== undefined || sessionFacts.error !== undefined,
+    refetch,
   };
 };

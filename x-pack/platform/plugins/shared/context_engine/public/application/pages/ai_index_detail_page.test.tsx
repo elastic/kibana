@@ -1881,5 +1881,85 @@ describe('AiIndexDetailPage', () => {
       );
       expect(services.notifications.toasts.addSuccess).not.toHaveBeenCalled();
     });
+
+    describe('waiting for an agent', () => {
+      // Documents from sources, but no memory from an agent yet.
+      const withoutMemories = () =>
+        mockUseListKi.mockImplementation(({ type }: { type?: string }) =>
+          type?.startsWith('memory.')
+            ? { ...defaultListKiMock, total: 0, summary: { total: 0, countsByType: [] } }
+            : defaultListKiMock
+        );
+
+      beforeEach(() => {
+        closeSetupWizard();
+      });
+
+      it('keeps the connect panel and shows a Not connected badge, also with documents', async () => {
+        withoutMemories();
+        const services = createServices();
+        services.http.get.mockResolvedValue(aiIndex);
+
+        renderWithProviders(services);
+
+        await waitForAiIndexDetailLoaded();
+
+        expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+        expect(screen.getByTestId('contextAiIndexDetailNotConnectedBadge')).toHaveTextContent(
+          'Not connected'
+        );
+        expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toHaveTextContent(
+          'save a test memory'
+        );
+      });
+
+      it('shows the waiting state after the prompt is copied', async () => {
+        withoutMemories();
+        const services = createServices();
+        services.http.get.mockResolvedValue(aiIndex);
+
+        renderWithProviders(services);
+
+        await waitForAiIndexDetailLoaded();
+        fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
+
+        expect(screen.getByTestId('contextOnboardingWaitingForAgent')).toHaveTextContent(
+          'Waiting for your agent to save its first memory'
+        );
+      });
+
+      it('shows no badge and no waiting state with memory off', async () => {
+        mockUseMemoryEnabled.mockReturnValue(false);
+        withEmptyKi();
+        const services = createServices();
+        services.http.get.mockResolvedValue(aiIndex);
+
+        renderWithProviders(services);
+
+        await waitForAiIndexDetailLoaded();
+        fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
+
+        expect(
+          screen.queryByTestId('contextAiIndexDetailNotConnectedBadge')
+        ).not.toBeInTheDocument();
+        expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
+        expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).not.toHaveTextContent(
+          'save a test memory'
+        );
+      });
+
+      it('shows no badge once an agent is connected', async () => {
+        const services = createServices();
+        services.http.get.mockResolvedValue(aiIndex);
+
+        renderWithProviders(services);
+
+        await waitForAiIndexDetailLoaded();
+
+        expect(
+          screen.queryByTestId('contextAiIndexDetailNotConnectedBadge')
+        ).not.toBeInTheDocument();
+      });
+    });
   });
 });

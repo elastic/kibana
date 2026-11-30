@@ -25,6 +25,7 @@ const baseParams = {
   isLoading: false,
   hasKnowledgeIndicators: false,
   isKnowledgeIndicatorsLoading: false,
+  agentConnection: { status: 'off', isNewlyConnected: false } as const,
 };
 
 describe('useAiIndexOverviewSections', () => {
@@ -102,5 +103,70 @@ describe('useAiIndexOverviewSections', () => {
     expect(result.current.showAutomationsPanel).toBe(true);
     expect(result.current.showNoDocsOverview).toBe(false);
     expect(result.current.hideEditControls).toBe(true);
+  });
+
+  describe('with memory on', () => {
+    it('keeps the connect panel until an agent connects, also with knowledge documents', () => {
+      const { result } = renderHook(() =>
+        useAiIndexOverviewSections({
+          ...baseParams,
+          hasKnowledgeIndicators: true,
+          agentConnection: { status: 'not_connected', isNewlyConnected: false },
+        })
+      );
+
+      expect(result.current.showOnboardingPanel).toBe(true);
+    });
+
+    it('keeps the connect panel right after the agent connects', () => {
+      const { result } = renderHook(() =>
+        useAiIndexOverviewSections({
+          ...baseParams,
+          hasKnowledgeIndicators: true,
+          agentConnection: { status: 'connected', isNewlyConnected: true },
+        })
+      );
+
+      expect(result.current.showOnboardingPanel).toBe(true);
+    });
+
+    it('hides the connect panel when an agent was connected before the page opened', () => {
+      const { result } = renderHook(() =>
+        useAiIndexOverviewSections({
+          ...baseParams,
+          agentConnection: { status: 'connected', isNewlyConnected: false },
+        })
+      );
+
+      expect(result.current.showOnboardingPanel).toBe(false);
+    });
+
+    it('hides the connect panel while the memory count loads, so it does not pop in later', () => {
+      const { result } = renderHook(() =>
+        useAiIndexOverviewSections({
+          ...baseParams,
+          agentConnection: { status: 'loading', isNewlyConnected: false },
+        })
+      );
+
+      expect(result.current.showOnboardingPanel).toBe(false);
+    });
+
+    it('falls back to the empty index rule when the memory count failed', () => {
+      const unknown = { status: 'unknown', isNewlyConnected: false } as const;
+      const { result: empty } = renderHook(() =>
+        useAiIndexOverviewSections({ ...baseParams, agentConnection: unknown })
+      );
+      const { result: withDocuments } = renderHook(() =>
+        useAiIndexOverviewSections({
+          ...baseParams,
+          hasKnowledgeIndicators: true,
+          agentConnection: unknown,
+        })
+      );
+
+      expect(empty.current.showOnboardingPanel).toBe(true);
+      expect(withDocuments.current.showOnboardingPanel).toBe(false);
+    });
   });
 });

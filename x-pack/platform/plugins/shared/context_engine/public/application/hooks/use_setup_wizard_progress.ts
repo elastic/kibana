@@ -12,7 +12,7 @@ import { useAiIndexDreaming } from './use_ai_index_dreaming';
 import { useMemoryCount } from './use_memory_count';
 
 // The wizard waits for this data before it shows, so a failed request shouldn't retry for long.
-const PROGRESS_RETRY = 1;
+export const PROGRESS_RETRY = 1;
 
 export interface UseSetupWizardProgressResult {
   /** Missing until the AI index loads. */

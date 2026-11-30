@@ -12,6 +12,7 @@ describe('buildAiIndexOnboardingPrompt', () => {
     aiIndexId: 'my-ai-index',
     aiIndexDest: 'ai-index-ds-my-ai-index',
     kibanaUrl: 'https://my-kibana.example.com',
+    isMemoryEnabled: false,
   };
 
   it('substitutes the AI index id, dest, and Kibana URL values', () => {
@@ -38,5 +39,17 @@ describe('buildAiIndexOnboardingPrompt', () => {
     expect(prompt).toContain(
       '(plus `platform_context_engine_remember` when memory is on, and `platform_context_engine_forget`)'
     );
+  });
+
+  it('asks the agent to save a test memory that never expires, only with memory on', () => {
+    const withMemory = buildAiIndexOnboardingPrompt({ ...params, isMemoryEnabled: true });
+    const withoutMemory = buildAiIndexOnboardingPrompt(params);
+
+    expect(withMemory).toContain('save a test memory');
+    expect(withMemory).toContain('- aiIndexId: `my-ai-index`');
+    expect(withMemory).toContain('- expires_at: `null`');
+    expect(withMemory).toContain('Keep this memory. Never forget or revise it');
+    expect(withMemory).toContain('If the call fails, tell the user why');
+    expect(withoutMemory).not.toContain('save a test memory');
   });
 });

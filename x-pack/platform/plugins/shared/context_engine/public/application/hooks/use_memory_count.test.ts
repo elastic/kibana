@@ -36,7 +36,7 @@ describe('useMemoryCount', () => {
 
     const { result } = renderHook(() => useMemoryCount('my-ai-index', { enabled: true }));
 
-    expect(result.current).toEqual({ memoryCount: 5, isLoading: false, isError: false });
+    expect(result.current).toMatchObject({ memoryCount: 5, isLoading: false, isError: false });
     expect(useListKi).toHaveBeenCalledWith(
       expect.objectContaining({ aiIndexId: 'my-ai-index', size: 0, type: 'memory.session' })
     );
@@ -68,7 +68,7 @@ describe('useMemoryCount', () => {
 
     const { result } = renderHook(() => useMemoryCount('my-ai-index', { enabled: false }));
 
-    expect(result.current).toEqual({ memoryCount: 0, isLoading: false, isError: false });
+    expect(result.current).toMatchObject({ memoryCount: 0, isLoading: false, isError: false });
   });
 
   it('is an error when one of the counts failed', () => {
@@ -89,5 +89,19 @@ describe('useMemoryCount', () => {
     const { result } = renderHook(() => useMemoryCount('my-ai-index', { enabled: false }));
 
     expect(result.current.isError).toBe(false);
+  });
+
+  it('reloads both counts on refetch', () => {
+    const refetchSessions = jest.fn();
+    const refetchSessionFacts = jest.fn();
+    useListKi.mockImplementation(({ type }: { type: string }) =>
+      listResult({ refetch: type === 'memory.session' ? refetchSessions : refetchSessionFacts })
+    );
+
+    const { result } = renderHook(() => useMemoryCount('my-ai-index', { enabled: true }));
+    result.current.refetch();
+
+    expect(refetchSessions).toHaveBeenCalledTimes(1);
+    expect(refetchSessionFacts).toHaveBeenCalledTimes(1);
   });
 });

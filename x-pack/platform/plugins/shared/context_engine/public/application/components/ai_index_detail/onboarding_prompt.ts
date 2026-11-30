@@ -9,13 +9,33 @@ export interface AiIndexOnboardingPromptParams {
   aiIndexId: string;
   aiIndexDest: string;
   kibanaUrl: string;
+  /** On: the prompt asks the agent to save a test memory, which shows it is connected. */
+  isMemoryEnabled: boolean;
 }
+
+// The page shows an agent as connected once a memory exists. This one never expires, so it stays.
+const buildTestMemoryStep = (aiIndexId: string): string => `
+Right after that check works, save a test memory, so the user sees in Kibana that you are connected. Call \`platform_context_engine_remember\` with:
+
+- aiIndexId: \`${aiIndexId}\`
+- type: \`memory.session_fact\`
+- title: \`Connection check\`
+- description: \`<your name, for example Claude Code> connected to this AI index.\`
+- content: \`Connection check from <your name>. Not project knowledge.\`
+- tags: \`["connection-check"]\`
+- expires_at: \`null\`, so it never expires
+
+Keep this memory. Never forget or revise it: the Kibana page reads it to show that an agent is connected.
+
+If the call fails, tell the user why (for example, the API key can't write to Context Engine, or the MCP server isn't set up), so they can fix it. The Kibana page waits for this memory.
+`;
 
 /** Onboarding prompt for coding agents, filled with values for the viewed AI index. */
 export const buildAiIndexOnboardingPrompt = ({
   aiIndexId,
   aiIndexDest,
   kibanaUrl,
+  isMemoryEnabled,
 }: AiIndexOnboardingPromptParams): string => `
 # You are connecting this project to the "${aiIndexId}" AI index in Elastic Context Engine
 
@@ -70,7 +90,7 @@ Set up this MCP server, filling in the real value of $KIBANA_API_KEY from your s
    }
 
 Verify it works: call \`platform_context_engine_list_ai_indices\`, confirm "${aiIndexId}" is in the result, then call \`platform_context_engine_describe_ai_index\` on it and confirm a real field list comes back. If the MCP server isn't reachable, fall back to the HTTP routes above, authenticating each call with \`Authorization: ApiKey $KIBANA_API_KEY\` read from the environment at call time, never pasted as a literal.
-
+${isMemoryEnabled ? buildTestMemoryStep(aiIndexId) : ''}
 Then give the user a short rundown of what this AI index can do for THIS project, using the table above.
 
 ## Step 3 — Scan this repo for integration points
