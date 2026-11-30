@@ -90,6 +90,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
       'last_run',
       'resume',
       'init',
+      'cursor',
       'drain',
       'more_rounds',
       'dry_run_result',
@@ -150,6 +151,17 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
     expect(engine.parseAndRenderSync(after, scope)).toBe('trace-9');
   });
 
+  it('measures the run from its start, the clock the run timeout uses', () => {
+    const init = findStep(render().steps, 'init').with as Record<string, string>;
+    const startedAt = new Date('2026-11-30T10:00:00.000Z');
+
+    expect(
+      createWorkflowLiquidEngine().evalValueSync(String(init.started_at).slice(3, -2).trim(), {
+        execution: { startedAt },
+      })
+    ).toBe(String(startedAt.getTime() / 1000));
+  });
+
   it('outputs where the read stopped, so the next run continues from there', () => {
     const { steps } = render();
     const active = findStep(pageSteps(render()), 'page').with;
@@ -179,13 +191,10 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
     expect(findStep(pageSteps(render()), 'read_transcripts').with).toEqual(
       expect.objectContaining({ size: 1000, max_tokens: 600000, batch_tokens: 50000 })
     );
-    expect(findStep(pageSteps(render()), 'page').with?.batches).toBe(
-      '${{ steps.read_transcripts.output.batches }}'
-    );
     expect(batches()).toEqual(
       expect.objectContaining({
         type: 'parallel',
-        foreach: '{{ variables.batches | json }}',
+        foreach: '{{ steps.read_transcripts.output.batches | json }}',
         concurrency: 4,
       })
     );
@@ -270,38 +279,40 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
     it('continues only while the last page was capped, a page fits the budget, and it is not a dry run', () => {
       const run = (variables: Record<string, unknown>, inputs: Record<string, unknown> = {}) =>
         evaluate(drain().condition, { variables, inputs, consts });
-      const capped = { resume_after: 'trace-9', projected_s: 600 };
+      const capped = {
+        resume_after: 'trace-9',
+        projected_s: 600,
+        cursor: 't|9',
+        previous_cursor: 't|8',
+      };
 
       expect(run(capped)).toBe(true);
       expect(run({ ...capped, resume_after: '' })).toBe(false);
       expect(run({ ...capped, projected_s: 1500 })).toBe(false);
+      expect(run({ ...capped, previous_cursor: 't|9' })).toBe(false);
       expect(run(capped, { dry_run: true })).toBe(false);
     });
 
     it('projects the next page to take as long as the slowest page so far', () => {
       const steps = drain().steps ?? [];
       const clock = findStep(steps, 'clock').with as Record<string, string>;
-      const slowest = findStep(steps, 'slowest').with as Record<string, string>;
       const budget = findStep(steps, 'budget').with as Record<string, string>;
       const startedAt = Math.floor(Date.now() / 1000) - 300;
       const variables = { started_at: String(startedAt), elapsed_s: 100 };
-      const after = {
-        elapsed_s: Number(evaluate(clock.elapsed_s, { variables })),
-        page_s: Number(evaluate(clock.page_s, { variables })),
-      };
-
-      expect(after.elapsed_s).toBeGreaterThanOrEqual(300);
-      expect(after.page_s).toBeGreaterThanOrEqual(200);
+      const elapsed = Number(evaluate(clock.elapsed_s, { variables }));
       const slowestSoFar = (previous: number) =>
-        Number(
-          evaluate(slowest.slowest_page_s, { variables: { ...after, slowest_page_s: previous } })
-        );
+        Number(evaluate(clock.slowest_page_s, { variables: { ...variables, slowest_page_s: previous } }));
 
-      expect(slowestSoFar(0)).toBe(after.page_s);
+      expect(elapsed).toBeGreaterThanOrEqual(300);
+      expect(slowestSoFar(0)).toBeGreaterThanOrEqual(200);
       expect(slowestSoFar(900)).toBe(900);
       expect(
-        Number(evaluate(budget.projected_s, { variables: { ...after, slowest_page_s: 900 } }))
-      ).toBe(after.elapsed_s + 900);
+        Number(
+          evaluate(budget.projected_s, {
+            variables: { elapsed_s: elapsed, slowest_page_s: 900 },
+          })
+        )
+      ).toBe(elapsed + 900);
     });
 
     it('adds the rounds of the pages up', () => {
@@ -317,21 +328,28 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
 
     it('queues the next run of the same workflow when it stopped at a cap, not on a dry run or a test run', () => {
       const more = findStep(render().steps, 'more_rounds');
+      const moved = { cursor: 't|9', start_cursor: 't|1' };
       const [queue] = more.steps ?? [];
 
-      expect(evaluate(more.condition, { variables: { resume_after: 'trace-9' }, inputs: {} })).toBe(
+      expect(evaluate(more.condition, { variables: { resume_after: 'trace-9', ...moved }, inputs: {} })).toBe(
         true
       );
-      expect(evaluate(more.condition, { variables: { resume_after: '' }, inputs: {} })).toBe(false);
+      expect(evaluate(more.condition, { variables: { resume_after: '', ...moved }, inputs: {} })).toBe(false);
       expect(
         evaluate(more.condition, {
-          variables: { resume_after: 'trace-9' },
+          variables: { resume_after: 'trace-9', ...moved },
           inputs: { dry_run: true },
         })
       ).toBe(false);
       expect(
         evaluate(more.condition, {
-          variables: { resume_after: 'trace-9' },
+          variables: { resume_after: 'trace-9', cursor: 't|1', start_cursor: 't|1' },
+          inputs: {},
+        })
+      ).toBe(false);
+      expect(
+        evaluate(more.condition, {
+          variables: { resume_after: 'trace-9', ...moved },
           inputs: {},
           execution: { isTestRun: true },
         })

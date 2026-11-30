@@ -264,7 +264,16 @@ describe('readSessionTranscripts', () => {
     });
   });
 
-  it('leaves a turn that continues past a full read, and the turns after it, for the next read', async () => {
+  const continuing = (turn: SessionTurn, at: string): SessionTurn => ({
+    ...turn,
+    events: [
+      ...turn.events,
+      { ...turn.events[0], id: `${turn.turnId}-later`, '@timestamp': at } as StoredSessionEvent,
+    ],
+  });
+  const oneEvent = (turn: SessionTurn): SessionTurn => ({ ...turn, events: turn.events.slice(0, 1) });
+
+  it('leaves a turn with events past a full read for the read that lists them, and reads on past it', async () => {
     given(
       [
         position('turn-1', 'turn-1-u', '2026-11-16T09:00:00.000Z'),
@@ -272,9 +281,9 @@ describe('readSessionTranscripts', () => {
         position('turn-3', 'turn-3-u', '2026-11-16T09:02:00.000Z'),
       ],
       [
-        { ...answered('turn-1', 'one'), events: answered('turn-1', 'one').events.slice(0, 1) },
-        { ...answered('turn-2', 'two'), events: answered('turn-2', 'two').events.slice(0, 1) },
-        answered('turn-3', 'three'),
+        oneEvent(answered('turn-1', 'one')),
+        oneEvent(answered('turn-2', 'two')),
+        continuing(oneEvent(answered('turn-3', 'three')), '2026-11-16T09:03:00.000Z'),
       ]
     );
 
@@ -284,10 +293,57 @@ describe('readSessionTranscripts', () => {
       'session:session-1/turn-1',
       'session:session-1/turn-2',
     ]);
-    expect(result.resume_from).toBe('2026-11-16T09:01:00.000Z');
+    expect(result.resume_from).toBe('2026-11-16T09:02:00.000Z');
     expect(decodeAfter(result.resume_after ?? '')).toEqual({
       sessionId: 'session-1',
-      eventId: 'turn-2-u',
+      eventId: 'turn-3-u',
+    });
+  });
+
+  it('reads each turn once when interleaved turns are cut by a full read', async () => {
+    given(
+      [
+        position('turn-a', 'a-1', '2026-11-16T09:00:00.000Z'),
+        position('turn-b', 'b-1', '2026-11-16T09:01:00.000Z'),
+        position('turn-a', 'a-2', '2026-11-16T09:02:00.000Z'),
+        position('turn-b', 'b-2', '2026-11-16T09:03:00.000Z'),
+      ],
+      [
+        answered('turn-a', 'first'),
+        continuing(answered('turn-b', 'second'), '2026-11-16T09:04:00.000Z'),
+      ]
+    );
+
+    const result = await readSessionTranscripts({ ...params, size: 4 });
+
+    expect(result.memories.map(({ id }) => id)).toEqual(['session:session-1/turn-a']);
+    expect(decodeAfter(result.resume_after ?? '')).toEqual({
+      sessionId: 'session-1',
+      eventId: 'b-2',
+    });
+  });
+
+  it('stops before the first event of every turn the token budget left out, interleaved ones too', async () => {
+    given(
+      [
+        position('turn-c', 'c-1', '2026-11-16T09:00:00.000Z'),
+        position('turn-a', 'a-1', '2026-11-16T09:01:00.000Z'),
+        position('turn-b', 'b-1', '2026-11-16T09:02:00.000Z'),
+        position('turn-a', 'a-2', '2026-11-16T09:03:00.000Z'),
+      ],
+      [
+        answered('turn-c', 'x'.repeat(400)),
+        answered('turn-a', 'y'.repeat(400)),
+        answered('turn-b', 'z'.repeat(400)),
+      ]
+    );
+
+    const result = await readSessionTranscripts({ ...params, maxTokens: 250 });
+
+    expect(result.memories.map(({ id }) => id)).toEqual(['session:session-1/turn-c']);
+    expect(decodeAfter(result.resume_after ?? '')).toEqual({
+      sessionId: 'session-1',
+      eventId: 'c-1',
     });
   });
 

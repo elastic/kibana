@@ -137,6 +137,17 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     ).toEqual({ from: '2026-10-01T00:00:00.000Z', after: '' });
   });
 
+  it('measures the run from its start, the clock the run timeout uses', () => {
+    const init = findStep(render().steps, 'init').with as Record<string, string>;
+    const startedAt = new Date('2026-11-30T10:00:00.000Z');
+
+    expect(
+      createWorkflowLiquidEngine().evalValueSync(String(init.started_at).slice(3, -2).trim(), {
+        execution: { startedAt },
+      })
+    ).toBe(String(startedAt.getTime() / 1000));
+  });
+
   it('reads each page after the cursor the previous page left', () => {
     const read = findStep(pageSteps(render()), 'read_memories');
     const engine = createWorkflowLiquidEngine();
@@ -169,45 +180,50 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     it('continues only while the last page was capped, a page fits the budget, and it is not a dry run', () => {
       const run = (variables: Record<string, unknown>, inputs: Record<string, unknown> = {}) =>
         evaluate(drain().condition, { variables, inputs, consts });
-      const capped = { resume_after_id: 'm-9', projected_s: 600 };
+      const capped = {
+        resume_after_id: 'm-9',
+        projected_s: 600,
+        cursor: 't|9',
+        previous_cursor: 't|8',
+      };
 
       expect(run(capped)).toBe(true);
       expect(run({ ...capped, resume_after_id: '' })).toBe(false);
       expect(run({ ...capped, projected_s: 1500 })).toBe(false);
+      expect(run({ ...capped, previous_cursor: 't|9' })).toBe(false);
       expect(run(capped, { dry_run: true })).toBe(false);
     });
 
     it('projects the next page to take as long as the slowest page so far', () => {
       const steps = drain().steps ?? [];
       const clock = findStep(steps, 'clock').with as Record<string, string>;
-      const slowest = findStep(steps, 'slowest').with as Record<string, string>;
       const budget = findStep(steps, 'budget').with as Record<string, string>;
       const startedAt = Math.floor(Date.now() / 1000) - 300;
       const variables = { started_at: String(startedAt), elapsed_s: 100 };
-      const after = {
-        elapsed_s: Number(evaluate(clock.elapsed_s, { variables })),
-        page_s: Number(evaluate(clock.page_s, { variables })),
-      };
-
-      expect(after.elapsed_s).toBeGreaterThanOrEqual(300);
-      expect(after.page_s).toBeGreaterThanOrEqual(200);
+      const elapsed = Number(evaluate(clock.elapsed_s, { variables }));
       const slowestSoFar = (previous: number) =>
-        Number(
-          evaluate(slowest.slowest_page_s, { variables: { ...after, slowest_page_s: previous } })
-        );
+        Number(evaluate(clock.slowest_page_s, { variables: { ...variables, slowest_page_s: previous } }));
 
-      expect(slowestSoFar(0)).toBe(after.page_s);
+      expect(elapsed).toBeGreaterThanOrEqual(300);
+      expect(slowestSoFar(0)).toBeGreaterThanOrEqual(200);
       expect(slowestSoFar(900)).toBe(900);
       expect(
-        Number(evaluate(budget.projected_s, { variables: { ...after, slowest_page_s: 900 } }))
-      ).toBe(after.elapsed_s + 900);
+        Number(
+          evaluate(budget.projected_s, {
+            variables: { elapsed_s: elapsed, slowest_page_s: 900 },
+          })
+        )
+      ).toBe(elapsed + 900);
     });
 
     it('adds the pages up into one total', () => {
-      const count = findStep(drain().steps ?? [], 'count').with as Record<string, string>;
+      const page = findStep(drain().steps ?? [], 'page').with as Record<string, string>;
 
       expect(
-        evaluate(count.memories_total, { variables: { memories_total: 500, memories: [1, 2, 3] } })
+        evaluate(page.memories_total, {
+          variables: { memories_total: 500 },
+          steps: { read_memories: { output: { memories: [1, 2, 3] } } },
+        })
       ).toBe(503);
       expect(findStep(render().steps, 'output_result').with).toEqual(
         expect.objectContaining({ memories: '${{ variables.memories_total | default: 0 }}' })
@@ -216,23 +232,30 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
 
     it('queues the next run of the same workflow when it stopped at a cap, not on a dry run or a test run', () => {
       const more = findStep(render().steps, 'more_memories');
+      const moved = { cursor: 't|9', start_cursor: 't|1' };
       const [queue] = more.steps ?? [];
 
-      expect(evaluate(more.condition, { variables: { resume_after_id: 'm-9' }, inputs: {} })).toBe(
+      expect(evaluate(more.condition, { variables: { resume_after_id: 'm-9', ...moved }, inputs: {} })).toBe(
         true
       );
-      expect(evaluate(more.condition, { variables: { resume_after_id: '' }, inputs: {} })).toBe(
+      expect(evaluate(more.condition, { variables: { resume_after_id: '', ...moved }, inputs: {} })).toBe(
         false
       );
       expect(
         evaluate(more.condition, {
-          variables: { resume_after_id: 'm-9' },
+          variables: { resume_after_id: 'm-9', ...moved },
           inputs: { dry_run: true },
         })
       ).toBe(false);
       expect(
         evaluate(more.condition, {
-          variables: { resume_after_id: 'm-9' },
+          variables: { resume_after_id: 'm-9', cursor: 't|1', start_cursor: 't|1' },
+          inputs: {},
+        })
+      ).toBe(false);
+      expect(
+        evaluate(more.condition, {
+          variables: { resume_after_id: 'm-9', ...moved },
           inputs: {},
           execution: { isTestRun: true },
         })
@@ -279,9 +302,11 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
 
     expect(active).toEqual(
       expect.objectContaining({
-        memories: '${{ steps.read_memories.output.memories }}',
         resume_from: '{{ steps.read_memories.output.resume_from }}',
         resume_after_id: '{{ steps.read_memories.output.resume_after_id }}',
+        previous_cursor: '{{ variables.cursor }}',
+        cursor:
+          '{{ steps.read_memories.output.resume_from }}|{{ steps.read_memories.output.resume_after_id }}',
       })
     );
     expect(output).toEqual(
@@ -470,7 +495,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     ];
     const rendered: Array<Array<{ id: string }>> = JSON.parse(
       createWorkflowLiquidEngine().parseAndRenderSync(String(batches.foreach), {
-        variables: { memories },
+        steps: { read_memories: { output: { memories } } },
       })
     );
 
@@ -537,6 +562,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       'last_run',
       'resume',
       'init',
+      'cursor',
       'drain',
       'more_memories',
       'dry_run_result',

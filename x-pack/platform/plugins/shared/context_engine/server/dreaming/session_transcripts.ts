@@ -236,24 +236,35 @@ export const readSessionTranscripts = async ({
     tokens += memoryTokens;
   }
 
-  // A full read ends in the middle of the last event's turn when that turn has events past the cap:
-  // the next read would load the whole turn again, so it is left, with the turns that follow it.
+  // A turn with events saved after the last event of a full read is still going: its later events
+  // are listed by a later read, which loads the whole turn, so this read leaves it out.
+  const continuing = new Set<string>();
   if (full) {
-    const { sessionId, turnId } = positions[positions.length - 1];
-    const lastKey = turnKey(sessionId, turnId);
-    const index = turns.findIndex((turn) => turnKey(turn.sessionId, turn.turnId) === lastKey);
-    const listed = positions.filter(
-      (candidate) => turnKey(candidate.sessionId, candidate.turnId) === lastKey
-    );
-    if (index > 0 && turns[index].events.length > listed.length) {
-      turns.slice(index).forEach((rest) => left.add(turnKey(rest.sessionId, rest.turnId)));
-    }
+    const { savedAt } = positions[positions.length - 1];
+    turns
+      .filter(({ events }) => events.some((event) => event['@timestamp'] > savedAt))
+      .forEach((turn) => continuing.add(turnKey(turn.sessionId, turn.turnId)));
   }
-  const kept = memories.filter(({ key }) => !left.has(key)).map(({ memory }) => memory);
 
-  const firstLeft = positions.findIndex(({ sessionId, turnId }) =>
-    left.has(turnKey(sessionId, turnId))
-  );
+  // The next read starts at the first listed event of a turn left out, so every turn with an event
+  // listed from there on is left out too, or the next read would read it again.
+  const keyAt = ({ sessionId, turnId }: SessionEventPosition) => turnKey(sessionId, turnId);
+  const held = new Set(left);
+  for (let first = positions.findIndex((p) => held.has(keyAt(p))); first !== -1; ) {
+    const size = held.size;
+    positions.slice(first).forEach((p) => held.add(keyAt(p)));
+    if (held.size === size) {
+      break;
+    }
+    first = positions.findIndex((p) => held.has(keyAt(p)));
+  }
+  // A read that would hold back its first event could not advance: it returns what it found.
+  const leftOut = positions.findIndex((p) => held.has(keyAt(p))) === 0 ? left : held;
+  const kept = memories
+    .filter(({ key }) => !leftOut.has(key) && !continuing.has(key))
+    .map(({ memory }) => memory);
+
+  const firstLeft = positions.findIndex((p) => leftOut.has(keyAt(p)));
   const stoppedAt =
     firstLeft !== -1
       ? positions[firstLeft - 1]
