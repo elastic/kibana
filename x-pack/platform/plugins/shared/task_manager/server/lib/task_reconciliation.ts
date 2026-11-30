@@ -93,7 +93,7 @@ export async function resetInFlightTasksOwnedByThisNode(
       const results = await taskStore.bulkPartialUpdate(batch);
       for (const result of results) {
         if (isOk(result)) {
-          const { id } = result.value;
+          const id = result.value.id;
           const task = tasksById.get(id);
           const taskType = task?.taskType ?? 'unknown';
           logger.info(
