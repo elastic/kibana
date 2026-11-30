@@ -19,6 +19,8 @@ import { RUN_SUMMARIES_DATA_STREAM, type RunSummaryMappings } from './run_summar
 const ONE_HOUR_MS = 60 * 60_000;
 /** More than the runs of an hour, manual ticks included. */
 const MAX_SUMMARIES_PER_HOUR = 500;
+/** Core retries its setup without end while the cluster is busy, and a tick awaits the write. */
+const WRITE_TIMEOUT_MS = 10_000;
 
 /** What health reads: the last hour of runs and the day's sums. */
 export interface RecentRunSummaries {
@@ -45,10 +47,32 @@ export class RunSummaryStore {
   ) {}
 
   /**
-   * Stores one run's summary. Never throws: summaries are best effort, so a failed write is
-   * logged and the run, its signals and its generator state are not affected.
+   * Stores one run's summary, giving up after `WRITE_TIMEOUT_MS`. Never throws: summaries are best
+   * effort, so a failed or slow write is logged and the run, its signals and its generator state
+   * are not affected.
    */
   public async write(summary: RunSummary): Promise<void> {
+    const { run_id: runId, space_id: spaceId } = summary;
+
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<'timed_out'>((resolve) => {
+      timer = setTimeout(() => resolve('timed_out'), WRITE_TIMEOUT_MS);
+    });
+    try {
+      // Core's setup takes no abort signal, so a write that loses the race still runs to its end.
+      const outcome = await Promise.race([this.store(summary), timeout]);
+      if (outcome === 'timed_out') {
+        this.logger.warn(
+          `Gave up storing the summary of run [${runId}] in space [${spaceId}] after ${WRITE_TIMEOUT_MS}ms`
+        );
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Writes the summary; never rejects, so a write abandoned by `write` fails quietly. */
+  private async store(summary: RunSummary): Promise<'settled'> {
     const { run_id: runId, space_id: spaceId } = summary;
     try {
       const client = await this.dataStreams.initializeClient<RunSummaryMappings, RunSummary>(
@@ -67,6 +91,8 @@ export class RunSummaryStore {
         )}`
       );
     }
+
+    return 'settled';
   }
 
   /** The space's newest `size` runs, newest first. */

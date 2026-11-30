@@ -38,5 +38,29 @@ describe('RunSummaryStore', () => {
         'Could not store the summary of run [run-1] in space [default]: security_exception: unauthorized for user [kibana_system]'
       );
     });
+
+    // Core retries its setup without end while the cluster is busy, and a tick awaits this write
+    // before it answers.
+    it('gives up on a write that never settles, so the tick ends anyway', async () => {
+      jest.useFakeTimers();
+      try {
+        const logger = loggingSystemMock.createLogger();
+        const store = new RunSummaryStore(
+          { initializeClient: () => new Promise(() => {}) },
+          elasticsearchServiceMock.createElasticsearchClient(),
+          logger
+        );
+
+        const written = store.write(SUMMARY);
+        await jest.advanceTimersByTimeAsync(10_000);
+
+        await expect(written).resolves.toBeUndefined();
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Gave up storing the summary of run [run-1] in space [default] after 10000ms'
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });
