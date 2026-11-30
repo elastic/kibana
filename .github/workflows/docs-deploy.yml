@@ -16,15 +16,23 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       artifact: ${{ steps.check.outputs.artifact }}
+      links: ${{ steps.check.outputs.links }}
     steps:
       - id: check
-        continue-on-error: true # a failed lookup deploys without the API specs
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
-          count=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "api-preview-specs" and (.expired | not))] | length')
-          if [ "$count" -gt 0 ]; then echo "artifact=api-preview-specs" >> "$GITHUB_OUTPUT"; fi
+          if ! count=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "api-preview-specs" and (.expired | not))] | length'); then
+            echo "::warning::Could not look up the api-preview-specs artifact. Deploying the docs without the API Explorer preview."
+            exit 0
+          fi
+          if [ "$count" -gt 0 ]; then
+            echo "artifact=api-preview-specs" >> "$GITHUB_OUTPUT"
+            printf 'links<<EOF\napi/kibana\napi/kibana-serverless\nEOF\n' >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The build did not upload api-preview-specs. Deploying the docs without the API Explorer preview."
+          fi
   deploy:
     needs: api-preview-specs
     if: ${{ !cancelled() }}
@@ -36,6 +44,5 @@ jobs:
         oas_docs/output/**
       pre-build-artifact: ${{ needs.api-preview-specs.outputs.artifact }}
       pre-build-artifact-path: docs/api-preview
-      preview-links: |
-        api/kibana
-        api/kibana-serverless
+      # Link the API pages only when their specs were deployed.
+      preview-links: ${{ needs.api-preview-specs.outputs.links }}
