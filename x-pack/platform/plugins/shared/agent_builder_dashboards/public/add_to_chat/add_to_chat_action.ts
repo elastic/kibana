@@ -11,6 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import {
   getLatestVersion,
+  hashContent,
   isAttachmentActive,
   type VersionedAttachment,
 } from '@kbn/agent-builder-common/attachments';
@@ -352,6 +353,14 @@ export const createDashboardAddToChatAction = (
         }
         return shownUntracked.length === 1 ? shownUntracked[0] : undefined;
       };
+      const findStoredCopy = (
+        conversationDashboards: ConversationDashboardAttachment[]
+      ): ConversationDashboardAttachment | undefined => {
+        const contentHash = hashContent(dashboardData);
+        return conversationDashboards.findLast(
+          (attachment) => getLatestVersion(attachment)?.content_hash === contentHash
+        );
+      };
       const resolveConversation = async () => {
         const conversation = await getActiveConversation();
         const conversationDashboards =
@@ -362,8 +371,13 @@ export const createDashboardAddToChatAction = (
           attachments: conversationDashboards,
           isStagedFromSavedDashboard: stagedDashboards.isStagedFromSavedDashboard,
         });
-        const sent = link.attachment ? undefined : await findSentAttachment(conversationDashboards);
-        return { conversation, link, sent };
+        // the chat skips a staged dashboard whose content it already stores, also a deleted one,
+        // so the pointer targets that copy
+        const stored = link.attachment
+          ? undefined
+          : ((await findSentAttachment(conversationDashboards)) ??
+            findStoredCopy(conversationDashboards));
+        return { conversation, link, stored };
       };
 
       // the comparison is async: resolve again if the user switched or closed the chat, or its
@@ -393,17 +407,29 @@ export const createDashboardAddToChatAction = (
       const {
         conversation: activeConversation,
         link: { origin, attachment: linkedAttachment },
-        sent: sentAttachment,
+        stored: storedAttachment,
       } = resolved;
+      if (storedAttachment && !isAttachmentActive(storedAttachment)) {
+        toasts.addWarning({
+          title: i18n.translate('xpack.agentBuilderDashboards.addToChat.removedDashboardTitle', {
+            defaultMessage: "Couldn't add the panel to the chat",
+          }),
+          text: i18n.translate('xpack.agentBuilderDashboards.addToChat.removedDashboardText', {
+            defaultMessage:
+              'This dashboard was removed from the conversation. Start a new conversation to add its panels.',
+          }),
+        });
+        return;
+      }
 
       let attachments: Array<PendingDashboardAttachment | PendingDashboardPanelAttachment>;
-      if (sentAttachment) {
+      if (storedAttachment) {
         // a reopened dashboard takes the copy's updates, as the dashboard it was staged from did,
         // unless it was reopened again while this click resolved
         if (deps.dashboardAppApi$.getValue() === dashboardApi) {
-          stagedDashboards.add(sentAttachment.id, dashboardApi);
+          stagedDashboards.add(storedAttachment.id, dashboardApi);
         }
-        attachments = [buildPanelPointer(sentAttachment.id)];
+        attachments = [buildPanelPointer(storedAttachment.id)];
       } else {
         // without a linked attachment, e.g. in a new conversation, the dashboard is staged under the
         // draft id, which the dashboard app integration then keeps up to date
