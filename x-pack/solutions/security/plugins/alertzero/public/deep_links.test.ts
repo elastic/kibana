@@ -9,7 +9,11 @@ import type { Capabilities } from '@kbn/core/public';
 import { SecurityPageName } from '@kbn/deeplinks-security';
 import { getAlertZeroDeepLinks } from './deep_links';
 
-const ALL_LINK_IDS = [SecurityPageName.alertZeroEscalations, SecurityPageName.alertZeroWatches];
+const ALL_LINK_IDS = [
+  SecurityPageName.alertZeroEscalations,
+  SecurityPageName.alertZeroWatches,
+  SecurityPageName.alertZeroTrails,
+];
 
 describe('getAlertZeroDeepLinks', () => {
   it('registers the AlertZero pages without Discover or Dashboards stubs when no capabilities are passed', () => {
@@ -51,6 +55,21 @@ describe('getAlertZeroDeepLinks', () => {
     expect(ids).not.toContain(SecurityPageName.alertZeroEscalations);
     // Other links should still be present.
     expect(ids).toContain(SecurityPageName.alertZeroWatches);
+  });
+
+  it('registers the Trails link at /trails whatever the escalations capability says', () => {
+    const capabilities = {
+      agenticInvestigations: { showEscalations: false },
+    } as unknown as Capabilities;
+
+    [undefined, capabilities].forEach((caps) => {
+      const trails = getAlertZeroDeepLinks(caps).find(
+        (link) => link.id === SecurityPageName.alertZeroTrails
+      );
+
+      expect(trails).toMatchObject({ path: '/trails', title: 'Trails' });
+      expect(trails?.visibleIn).toEqual(['globalSearch', 'projectSideNav']);
+    });
   });
 
   it('includes the escalations link when agenticInvestigations capability namespace is absent', () => {

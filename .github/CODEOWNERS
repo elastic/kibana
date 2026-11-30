@@ -1466,6 +1466,7 @@ x-pack/solutions/security/packages/expandable-flyout @elastic/security-investiga
 x-pack/solutions/security/packages/features @elastic/security-investigations
 x-pack/solutions/security/packages/index-adapter @elastic/security-investigations
 x-pack/solutions/security/packages/kbn-alertzero-common @elastic/alertzero-common-layer
+x-pack/solutions/security/packages/kbn-alertzero-graph @elastic/alertzero-common-layer @elastic/contextual-security-apps
 x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common @elastic/security-investigations
 x-pack/solutions/security/packages/kbn-cloud-security-posture/common @elastic/contextual-security-apps
 x-pack/solutions/security/packages/kbn-cloud-security-posture/graph @elastic/contextual-security-apps

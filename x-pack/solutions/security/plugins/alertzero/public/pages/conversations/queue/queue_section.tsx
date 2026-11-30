@@ -12,6 +12,8 @@ import {
   type Investigation,
 } from '@kbn/agentic-investigations-common';
 import { proposalOutcome } from '../proposal_outcome';
+import { getFirstAlertId } from '../../trails/trail_link';
+import { ViewTrailLink } from './view_trail_link';
 import {
   ALERTZERO_UI_EVENTS,
   classifyError,
@@ -79,6 +81,23 @@ export const QueueSection = ({
   );
   const getOutcomeLabel = useCallback((proposalId: string) => outcomes.get(proposalId), [outcomes]);
 
+  // A row's id is its proposal's id, so the raw proposal (which keeps `actionInput`) is one lookup away.
+  const proposalsById = useMemo(
+    () => new Map(proposals.map((proposal) => [proposal.id, proposal])),
+    [proposals]
+  );
+  const renderRowActions = useCallback(
+    (investigation: Investigation) => {
+      const proposal = proposalsById.get(investigation.id);
+      const alertId = getFirstAlertId(proposal?.actionInput);
+      // Nothing, not an empty control: the row then renders exactly as without the slot.
+      return proposal && alertId ? (
+        <ViewTrailLink proposalId={proposal.id} proposalTitle={proposal.title} alertId={alertId} />
+      ) : null;
+    },
+    [proposalsById]
+  );
+
   useReportErrorShown({
     errorClass: classifyError(loadError),
     isShown: hasLoadError,
@@ -133,6 +152,7 @@ export const QueueSection = ({
       selectedIds={selectedIds}
       getOutcomeLabel={getOutcomeLabel}
       onClickCard={onClickBriefCard}
+      renderRowActions={renderRowActions}
       {...handlers}
     />
   );

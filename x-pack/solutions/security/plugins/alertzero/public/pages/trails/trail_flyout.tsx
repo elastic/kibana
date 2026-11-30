@@ -1,0 +1,160 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import {
+  EuiEmptyPrompt,
+  EuiFlyout,
+  EuiFlyoutBody,
+  EuiFlyoutHeader,
+  EuiLoadingSpinner,
+  EuiText,
+  EuiTitle,
+  useGeneratedHtmlId,
+} from '@elastic/eui';
+import { KbnDangerCallout } from '@kbn/ui-callout';
+import type { Trail, TrailResolution } from '@kbn/alertzero-common';
+import { useTrailByAlert, useTrailByBatch } from '../../hooks/use_trails_api';
+import { TrailGraph } from './graph/trail_graph';
+import {
+  FLYOUT_ERROR_BODY,
+  FLYOUT_ERROR_TITLE,
+  FLYOUT_LOADING,
+  FLYOUT_RETRY,
+  FLYOUT_TITLE,
+  FLYOUT_UNAVAILABLE,
+  FLYOUT_UNAVAILABLE_BATCH,
+  FLYOUT_UNAVAILABLE_UNKNOWN,
+  getFlyoutAlertReference,
+  getFlyoutBatchReference,
+  getFlyoutRuleTitle,
+} from './translations';
+
+interface TrailFlyoutProps {
+  batchExecutionId?: string;
+  alertId?: string;
+  onClose: () => void;
+}
+
+const getRuleName = ({ nodes }: Trail): string | undefined => {
+  const alertsNode = nodes.find(({ type }) => type === 'alerts');
+  return alertsNode?.type === 'alerts' ? alertsNode.details.ruleName : undefined;
+};
+
+const hasCopyFor = (copy: object, reason: string): boolean =>
+  Object.prototype.hasOwnProperty.call(copy, reason);
+
+/** `isBatch` is true for a trail opened by its triage run: the copy then speaks of the run. */
+const UnavailablePrompt: React.FC<{ reason: string; isBatch: boolean }> = ({ reason, isBatch }) => {
+  const { title, body } =
+    isBatch && hasCopyFor(FLYOUT_UNAVAILABLE_BATCH, reason)
+      ? FLYOUT_UNAVAILABLE_BATCH[reason as keyof typeof FLYOUT_UNAVAILABLE_BATCH]
+      : hasCopyFor(FLYOUT_UNAVAILABLE, reason)
+      ? FLYOUT_UNAVAILABLE[reason as keyof typeof FLYOUT_UNAVAILABLE]
+      : FLYOUT_UNAVAILABLE_UNKNOWN;
+
+  return (
+    <EuiEmptyPrompt
+      data-test-subj="trailFlyoutUnavailable"
+      data-reason={reason}
+      iconType="timeline"
+      title={<h2>{title}</h2>}
+      body={<p>{body}</p>}
+    />
+  );
+};
+
+const FlyoutContent: React.FC<{
+  resolution?: TrailResolution;
+  isLoading: boolean;
+  isBatch: boolean;
+  error: Error | null;
+  onRetry: () => void;
+}> = ({ resolution, isLoading, isBatch, error, onRetry }) => {
+  if (error) {
+    return (
+      <KbnDangerCallout
+        announceOnMount
+        title={FLYOUT_ERROR_TITLE}
+        text={<p>{FLYOUT_ERROR_BODY}</p>}
+        actionProps={{
+          primary: {
+            children: FLYOUT_RETRY,
+            onClick: onRetry,
+            'data-test-subj': 'trailFlyoutRetry',
+          },
+        }}
+        data-test-subj="trailFlyoutError"
+      />
+    );
+  }
+
+  if (isLoading || !resolution) {
+    return (
+      <EuiEmptyPrompt
+        data-test-subj="trailFlyoutLoading"
+        icon={<EuiLoadingSpinner size="xl" />}
+        title={<h2>{FLYOUT_LOADING}</h2>}
+      />
+    );
+  }
+
+  return resolution.kind === 'trail' ? (
+    <TrailGraph trail={resolution.trail} />
+  ) : (
+    <UnavailablePrompt reason={resolution.reason} isBatch={isBatch} />
+  );
+};
+
+/**
+ * The trail of one triage run, or of the run that triaged one alert. With a run and an alert the
+ * run is loaded and the alert is highlighted along its path.
+ */
+export const TrailFlyout: React.FC<TrailFlyoutProps> = ({ batchExecutionId, alertId, onClose }) => {
+  const titleId = useGeneratedHtmlId();
+  const byBatch = useTrailByBatch(batchExecutionId, alertId);
+  const byAlert = useTrailByAlert(batchExecutionId ? undefined : alertId);
+  const { data, isLoading, error, refetch } = batchExecutionId ? byBatch : byAlert;
+
+  const ruleName = data?.kind === 'trail' ? getRuleName(data.trail) : undefined;
+  const references = [
+    batchExecutionId ? getFlyoutBatchReference(batchExecutionId) : undefined,
+    alertId ? getFlyoutAlertReference(alertId) : undefined,
+  ].filter((reference): reference is string => reference !== undefined);
+
+  return (
+    <EuiFlyout
+      size="l"
+      ownFocus={false}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      data-test-subj="trailFlyout"
+    >
+      <EuiFlyoutHeader hasBorder>
+        <EuiTitle size="m">
+          <h2 id={titleId} data-test-subj="trailFlyoutTitle">
+            {ruleName ? getFlyoutRuleTitle(ruleName) : FLYOUT_TITLE}
+          </h2>
+        </EuiTitle>
+        <EuiText size="xs" color="subdued" data-test-subj="trailFlyoutReference">
+          {references.join(' · ')}
+        </EuiText>
+      </EuiFlyoutHeader>
+      <EuiFlyoutBody>
+        <FlyoutContent
+          resolution={data}
+          isLoading={isLoading}
+          isBatch={Boolean(batchExecutionId)}
+          error={error}
+          onRetry={() => {
+            void refetch();
+          }}
+        />
+      </EuiFlyoutBody>
+    </EuiFlyout>
+  );
+};

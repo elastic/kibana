@@ -25,7 +25,8 @@ const investigation: Investigation = {
 const renderCard = (
   isSelected?: boolean,
   onClickCard = jest.fn(),
-  renderInFlightStatus?: (inv: Investigation) => React.ReactNode
+  renderInFlightStatus?: (inv: Investigation) => React.ReactNode,
+  renderRowActions?: (inv: Investigation) => React.ReactNode
 ) => {
   renderWithKibanaRenderContext(
     <ConversationCard
@@ -37,6 +38,7 @@ const renderCard = (
       onOpenChat={jest.fn()}
       renderAssignees={() => null}
       renderInFlightStatus={renderInFlightStatus}
+      renderRowActions={renderRowActions}
     />
   );
   return { onClickCard };
@@ -132,5 +134,92 @@ describe('ConversationCard', () => {
     // time zone, but the date it names must be the one the proposal was raised on.
     await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(/2024/));
     expect(screen.getByRole('tooltip')).toHaveTextContent(/March/);
+  });
+
+  describe('renderRowActions', () => {
+    const rowActions = (inv: Investigation) => <button type="button">{`Act on ${inv.id}`}</button>;
+
+    it('renders the row actions the page supplies for this investigation', () => {
+      renderCard(false, jest.fn(), undefined, rowActions);
+
+      expect(screen.getByRole('button', { name: 'Act on inv-1' })).toBeInTheDocument();
+    });
+
+    it('adds no wrapper when the prop is absent', () => {
+      renderCard();
+
+      expect(screen.queryByTestId('conversationRowActions')).not.toBeInTheDocument();
+    });
+
+    it('does not open the card when a control in the row actions is clicked', () => {
+      const { onClickCard } = renderCard(false, jest.fn(), undefined, rowActions);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Act on inv-1' }));
+
+      expect(onClickCard).not.toHaveBeenCalled();
+    });
+
+    it('does not open the card when Enter is pressed on a control in the row actions', () => {
+      const { onClickCard } = renderCard(false, jest.fn(), undefined, rowActions);
+
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Act on inv-1' }), { key: 'Enter' });
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Act on inv-1' }), { key: ' ' });
+
+      expect(onClickCard).not.toHaveBeenCalled();
+    });
+
+    it('keeps Enter and Space on a control in the row actions from reaching ancestors', () => {
+      const onAncestorKeyDown = jest.fn();
+      renderWithKibanaRenderContext(
+        <div onKeyDown={onAncestorKeyDown}>
+          <ConversationCard
+            investigation={investigation}
+            onClickCard={jest.fn()}
+            onClickAction={jest.fn()}
+            onCopyLink={jest.fn()}
+            onOpenChat={jest.fn()}
+            renderAssignees={() => null}
+            renderRowActions={rowActions}
+          />
+        </div>
+      );
+      const control = screen.getByRole('button', { name: 'Act on inv-1' });
+
+      fireEvent.keyDown(control, { key: 'Enter' });
+      fireEvent.keyDown(control, { key: ' ' });
+
+      expect(onAncestorKeyDown).not.toHaveBeenCalled();
+    });
+
+    it('lets a key pressed on the card itself reach ancestors, so the guard covers only the slot', () => {
+      const onAncestorKeyDown = jest.fn();
+      renderWithKibanaRenderContext(
+        <div onKeyDown={onAncestorKeyDown}>
+          <ConversationCard
+            investigation={investigation}
+            onClickCard={jest.fn()}
+            onClickAction={jest.fn()}
+            onCopyLink={jest.fn()}
+            onOpenChat={jest.fn()}
+            renderAssignees={() => null}
+            renderRowActions={rowActions}
+          />
+        </div>
+      );
+
+      fireEvent.keyDown(screen.getByRole('button', { name: investigation.title }), {
+        key: 'Enter',
+      });
+
+      expect(onAncestorKeyDown).toHaveBeenCalledTimes(1);
+    });
+
+    it('still opens the card from a click beside the row actions', () => {
+      const { onClickCard } = renderCard(false, jest.fn(), undefined, rowActions);
+
+      fireEvent.click(screen.getByRole('button', { name: investigation.title }));
+
+      expect(onClickCard).toHaveBeenCalledWith('inv-1');
+    });
   });
 });

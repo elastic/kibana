@@ -20,7 +20,7 @@ import * as i18n from './components/app_chrome/translations';
  * @param capabilities Optional Kibana capabilities object. When absent (e.g. at setup time before
  * capabilities are resolved) all links are included. When present, links guarded by a specific
  * capability are omitted when that capability is false. The escalations link requires
- * `capabilities.agenticInvestigations.showEscalations`.
+ * `capabilities.agenticInvestigations.showEscalations`. The Trails link is not capability-gated.
  */
 export const getAlertZeroDeepLinks = (capabilities?: Capabilities): AppDeepLink[] => {
   const showEscalations =
@@ -41,6 +41,12 @@ export const getAlertZeroDeepLinks = (capabilities?: Capabilities): AppDeepLink[
       id: SecurityPageName.alertZeroWatches,
       title: i18n.NAV_WATCHES,
       path: '/watches',
+      visibleIn: ['globalSearch', 'projectSideNav'],
+    },
+    {
+      id: SecurityPageName.alertZeroTrails,
+      title: i18n.NAV_TRAILS,
+      path: '/trails',
       visibleIn: ['globalSearch', 'projectSideNav'],
     },
   ];

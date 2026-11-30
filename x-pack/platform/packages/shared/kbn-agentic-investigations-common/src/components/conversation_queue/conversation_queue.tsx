@@ -91,6 +91,11 @@ interface ConversationQueueProps {
   renderAssignees: (investigation: Investigation) => React.ReactNode;
   /** Optional: render an in-flight approve/decline badge on each full card. */
   renderInFlightStatus?: (investigation: Investigation) => React.ReactNode;
+  /**
+   * Optional per-row actions, rendered in a container that stops click and keyboard propagation,
+   * so a control inside it never opens the row. Applies to open and closed rows alike.
+   */
+  renderRowActions?: (investigation: Investigation) => React.ReactNode;
 }
 
 const StyledAccordion = styled(EuiAccordion)`
@@ -135,6 +140,7 @@ export const ConversationQueue = memo<ConversationQueueProps>(
     onCopyLink,
     renderAssignees,
     renderInFlightStatus,
+    renderRowActions,
   }) => {
     const { euiTheme } = useEuiTheme();
     // Work already finished reads as a list. Pinned to the bucket, not a prop: which
@@ -206,6 +212,7 @@ export const ConversationQueue = memo<ConversationQueueProps>(
             canManageEscalations,
             canCloseInvestigation,
             onCopyLink,
+            renderRowActions,
           };
 
           return isClosedBucket ? (

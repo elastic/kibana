@@ -141,6 +141,7 @@ export enum SecurityPageName {
    */
   alertZeroEscalations = 'escalations',
   alertZeroWatches = 'watches',
+  alertZeroTrails = 'trails',
   alertZeroWatchesWorkers = 'watches_workers',
   alertZeroWatchesSkills = 'watches_skills',
   alertZeroWatchFloor = 'watch_floor',

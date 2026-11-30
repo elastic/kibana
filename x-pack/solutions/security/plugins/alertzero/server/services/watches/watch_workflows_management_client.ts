@@ -7,6 +7,7 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
+import dateMath from '@kbn/datemath';
 import { ExecutionStatus } from '@kbn/workflows';
 import { ALERTZERO_ACTION_WORKFLOW_IDS } from '@kbn/workflows/managed';
 import type {
@@ -17,8 +18,25 @@ import type {
   WorkflowListDto,
   WorkflowStepExecutionDto,
 } from '@kbn/workflows';
+import { InvalidStartedAfterError } from './invalid_started_after_error';
+
 /** `managedBy` stamped on AlertZero managed workflow executions. */
 const ALERTZERO_MANAGED_BY = 'alertzero';
+
+/** Fields `getStepOutputs` always reads back, so an output can be keyed to its execution. */
+const STEP_OUTPUT_REQUIRED_SOURCE_FIELDS = ['workflowRunId', 'stepId'] as const;
+/**
+ * Step documents per execution read when a step id is shared (one carries the output). A step with
+ * a retry and a fallback writes one document per attempt plus wrapper documents: the shipped
+ * `classify_alerts` step uses `max-attempts: 2` plus a fallback, so 5 leaves headroom. A larger
+ * `max-attempts` would silently truncate the oldest runs of a page, which then read as having no
+ * output; raise this together with it.
+ */
+const STEP_DOCUMENTS_PER_EXECUTION = 5;
+const MAX_STEP_DOCUMENTS = 10000;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * Structural subset of WorkflowsManagementApi used by AlertZero Worker enablement and recent runs.
@@ -83,6 +101,60 @@ export interface WatchWorkflowsManagementClient {
     spaceId: string,
     request: KibanaRequest
   ): Promise<WorkflowExecutionDto | null>;
+
+  /**
+   * The executions with the given ids (managed ones included) in one search, as list items: no
+   * `context`, definition or steps. An id that does not exist, or that the caller may not read, is
+   * absent from the result.
+   */
+  getExecutionsByIds(
+    workflowExecutionIds: string[],
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<WorkflowExecutionListDto['results']>;
+
+  /**
+   * Executions of one workflow started at or after `startedAfter` (ISO date or date math such as
+   * `now-7d`), by start time. Managed executions are included. List items carry no `context`, so
+   * an execution's inputs come from `getExecutionInputs`. Throws `InvalidStartedAfterError` for a
+   * value that does not parse, because the Workflows API silently drops such a bound.
+   */
+  searchExecutions(
+    params: {
+      workflowId: string;
+      startedAfter: string;
+      sortOrder: 'asc' | 'desc';
+      page: number;
+      size: number;
+    },
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<WorkflowExecutionListDto>;
+
+  /**
+   * The output of one step across many executions of a workflow, keyed by `workflowExecutionId`.
+   * An execution with no such step, or whose step has no output, is absent from the map.
+   */
+  getStepOutputs(
+    params: {
+      workflowId: string;
+      stepId: string;
+      workflowExecutionIds: string[];
+      sourceIncludes?: string[];
+    },
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<Map<string, unknown>>;
+
+  /**
+   * The inputs one execution was started with (`context.inputs`), without loading its steps.
+   * `undefined` when the execution is not found or has no object inputs.
+   */
+  getExecutionInputs(
+    workflowExecutionId: string,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<Record<string, unknown> | undefined>;
 
   /**
    * One step of one execution with its output, read without loading the output of every other
@@ -237,6 +309,120 @@ export class WatchWorkflowsManagementClientImpl implements WatchWorkflowsManagem
     return this.management.getClient(request).getWorkflowExecution(workflowExecutionId, spaceId);
   }
 
+  async getExecutionsByIds(
+    workflowExecutionIds: string[],
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<WorkflowExecutionListDto['results']> {
+    const ids = [...new Set(workflowExecutionIds)];
+    if (ids.length === 0) return [];
+
+    const { results } = await this.management.searchExecutionsView(
+      {
+        request,
+        includeManagedExecutions: true,
+        query: { ids: { values: ids } },
+        page: 1,
+        size: ids.length,
+      },
+      spaceId
+    );
+    return results;
+  }
+
+  async searchExecutions(
+    {
+      workflowId,
+      startedAfter,
+      sortOrder,
+      page,
+      size,
+    }: {
+      workflowId: string;
+      startedAfter: string;
+      sortOrder: 'asc' | 'desc';
+      page: number;
+      size: number;
+    },
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<WorkflowExecutionListDto> {
+    if (!dateMath.parse(startedAfter)?.isValid()) {
+      throw new InvalidStartedAfterError(startedAfter);
+    }
+    return this.management.searchExecutionsView(
+      {
+        request,
+        query: { term: { workflowId } },
+        startedAfter,
+        includeManagedExecutions: true,
+        trackTotalHits: true,
+        sortField: 'startedAt',
+        sortOrder,
+        page,
+        size,
+      },
+      spaceId
+    );
+  }
+
+  async getStepOutputs(
+    {
+      workflowId,
+      stepId,
+      workflowExecutionIds,
+      sourceIncludes = ['output'],
+    }: {
+      workflowId: string;
+      stepId: string;
+      workflowExecutionIds: string[];
+      sourceIncludes?: string[];
+    },
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<Map<string, unknown>> {
+    const outputs = new Map<string, unknown>();
+    if (workflowExecutionIds.length === 0) return outputs;
+
+    const { results } = await this.management.searchStepExecutions(
+      {
+        request,
+        workflowId,
+        stepId,
+        workflowExecutionIds,
+        includeOutput: true,
+        sourceIncludes: [...new Set([...sourceIncludes, ...STEP_OUTPUT_REQUIRED_SOURCE_FIELDS])],
+        page: 1,
+        size: Math.min(
+          workflowExecutionIds.length * STEP_DOCUMENTS_PER_EXECUTION,
+          MAX_STEP_DOCUMENTS
+        ),
+      },
+      spaceId
+    );
+    for (const { workflowRunId, output } of results) {
+      // A step wrapped in retry/fallback has wrapper documents under the same step id that store
+      // `output: null`; skipping both `undefined` and `null` keeps them from overwriting the
+      // document that carries the output.
+      if (output !== undefined && output !== null) outputs.set(workflowRunId, output);
+    }
+    return outputs;
+  }
+
+  async getExecutionInputs(
+    workflowExecutionId: string,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<Record<string, unknown> | undefined> {
+    const execution = await this.management.getWorkflowExecution(workflowExecutionId, spaceId, {
+      omitStepExecutions: true,
+      includeInput: true,
+      request,
+    });
+    const inputs = execution?.context?.inputs;
+    return isPlainObject(inputs) ? inputs : undefined;
+  }
+
   async getStepExecution(
     {
       workflowId,
@@ -259,6 +445,9 @@ export class WatchWorkflowsManagementClientImpl implements WatchWorkflowsManagem
       },
       spaceId
     );
+    // Latent only: this skips `undefined` but not `null`, unlike `getStepOutputs` (see its handling
+    // of retry/fallback wrapper documents), so a wrapper with `output: null` could be returned for
+    // a step that has them. Its one caller reads a plain gate step.
     return results.find(({ output }) => output !== undefined) ?? results[0];
   }
 

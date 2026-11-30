@@ -19,6 +19,7 @@ import { type Investigation } from '../../types';
 import type { BaseActionsProps } from '../actions';
 import { ConversationsActionsGroup } from './actions_group';
 import { ConversationMetaInfo } from './conversation_meta_info';
+import { RowActionsSlot } from './row_actions_slot';
 
 /** Fixed, so a longer age does not push the titles out of line. */
 const AGE_COLUMN_WIDTH = '6.5rem';
@@ -61,6 +62,11 @@ interface ConversationCardCompactProps {
   canOpenInvestigationDetails?: boolean;
   chatHref?: string;
   onCopyLink: BaseActionsProps['onCopyLink'];
+  /**
+   * Optional per-row actions, rendered in a container that stops click and keyboard propagation,
+   * so a control inside it never opens the row. Supplied by the page.
+   */
+  renderRowActions?: (investigation: Investigation) => React.ReactNode;
 }
 
 /**
@@ -78,6 +84,7 @@ export const ConversationCardCompact = memo<ConversationCardCompactProps>(
     canOpenInvestigationDetails = true,
     chatHref,
     onCopyLink,
+    renderRowActions,
   }) => {
     const { euiTheme } = useEuiTheme();
     const { proposalDecidedAt } = investigation;
@@ -168,6 +175,7 @@ export const ConversationCardCompact = memo<ConversationCardCompactProps>(
               </EuiFlexItem>
             </EuiFlexGroup>
           </EuiFlexItem>
+          <RowActionsSlot>{renderRowActions?.(investigation)}</RowActionsSlot>
         </EuiFlexGroup>
       </StyledEuiPanel>
     );

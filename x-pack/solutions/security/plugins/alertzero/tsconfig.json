@@ -22,6 +22,7 @@
     "@kbn/cloud-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/alertzero-common",
+    "@kbn/alertzero-graph",
     "@kbn/agentic-investigations-plugin",
     "@kbn/zod",
     "@kbn/zod-helpers",

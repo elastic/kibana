@@ -7,7 +7,7 @@
 
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import { coreMock } from '@kbn/core/public/mocks';
-import { AppStatus, type AppUpdater } from '@kbn/core/public';
+import { AppStatus, type AppDeepLink, type AppUpdater } from '@kbn/core/public';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/public/mocks';
@@ -119,6 +119,16 @@ describe('AlertZeroPublicPlugin app registration', () => {
     );
   });
 
+  // Escalations, Watches and Trails, in nav order. Trails has no capability gate of its own.
+  const expectAlertZeroDeepLinks = (deepLinks: AppDeepLink[] | undefined) => {
+    expect(deepLinks?.map(({ id }) => id)).toEqual(['escalations', 'watches', 'trails']);
+    expect(deepLinks?.find(({ id }) => id === 'trails')).toMatchObject({
+      id: 'trails',
+      path: '/trails',
+      visibleIn: ['globalSearch', 'projectSideNav'],
+    });
+  };
+
   // updater$ is a Subject driven by start(); filter out deep-link-only emissions (no status)
   const statusUpdates$ = (updater$: Observable<AppUpdater>) =>
     updater$.pipe(
@@ -169,7 +179,11 @@ describe('AlertZeroPublicPlugin app registration', () => {
       const update = await nextUpdate;
       expect(update?.status).toBe(AppStatus.accessible);
       expect(update?.visibleIn).toEqual(canRead ? ['projectSideNav', 'globalSearch'] : []);
-      expect(update?.deepLinks?.length).toBe(canRead ? 2 : 0);
+      if (canRead) {
+        expectAlertZeroDeepLinks(update?.deepLinks);
+      } else {
+        expect(update?.deepLinks).toEqual([]);
+      }
       plugin.stop();
     }
   );
@@ -205,7 +219,7 @@ describe('AlertZeroPublicPlugin app registration', () => {
         visibleIn: license.visible ? ['projectSideNav', 'globalSearch'] : [],
         deepLinks: license.visible ? expect.any(Array) : [],
       });
-      if (license.visible) expect(onUpdate.mock.lastCall?.[0].deepLinks).toHaveLength(2);
+      if (license.visible) expectAlertZeroDeepLinks(onUpdate.mock.lastCall?.[0].deepLinks);
     }
     subscription.unsubscribe();
     plugin.stop();
@@ -237,7 +251,7 @@ describe('AlertZeroPublicPlugin app registration', () => {
       visibleIn: ['projectSideNav', 'globalSearch'],
       deepLinks: expect.any(Array),
     });
-    expect(onUpdate.mock.lastCall?.[0].deepLinks).toHaveLength(2);
+    expectAlertZeroDeepLinks(onUpdate.mock.lastCall?.[0].deepLinks);
     contract.setServerlessTierAvailable(false);
     expect(onUpdate).toHaveBeenLastCalledWith({
       status: AppStatus.accessible,

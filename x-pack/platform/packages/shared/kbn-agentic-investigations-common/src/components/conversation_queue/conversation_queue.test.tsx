@@ -244,4 +244,23 @@ describe('ConversationQueue', () => {
     expect(screen.queryByText(investigation.title)).not.toBeInTheDocument();
     expect(screen.queryByText('No events in this category.')).not.toBeInTheDocument();
   });
+
+  describe.each([
+    { briefingType: 'respond' as const, label: 'an open row' },
+    { briefingType: 'closed' as const, label: 'a closed row' },
+  ])('row actions on $label', ({ briefingType }) => {
+    const rowActions = (inv: Investigation) => <span>{`Row actions for ${inv.id}`}</span>;
+
+    it('forwards renderRowActions to the card', () => {
+      renderQueue({ briefingType, renderRowActions: rowActions });
+
+      expect(screen.getByText('Row actions for inv-1')).toBeInTheDocument();
+    });
+
+    it('renders no row actions when the prop is absent', () => {
+      renderQueue({ briefingType });
+
+      expect(screen.queryByTestId('conversationRowActions')).not.toBeInTheDocument();
+    });
+  });
 });

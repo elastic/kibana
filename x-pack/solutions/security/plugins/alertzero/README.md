@@ -164,6 +164,7 @@ AlertZero is a **standalone Security-category app** (`/app/alertzero`) that **us
 | `/app/alertzero/watches` | Watch catalog (`system-security-watch-*`) |
 | `/app/alertzero/watches/:watchId` | Watch detail |
 | `/app/alertzero/watches/workflows` … `/guardrails` | Watches section stubs |
+| `/app/alertzero/trails` | Trails: batch runs and what their alerts led to (see [Trails](#trails)) |
 
 An investigation has no route of its own: it is a templated Agent Builder conversation, so its
 details open in Agent Builder's conversation flyout (`?selectedConversationId=` on the queue) and
@@ -173,7 +174,7 @@ signals, query client and modals from `@kbn/agentic-investigations-plugin/public
 
 ### Security left-rail order (when `securitySolution:enableAlertZero` is on)
 
-**AlertZero → Discover → Dashboards → Escalations → Watches**, then the rest of Security’s existing destinations (including the platform **More** overflow — not an AlertZero stub).
+**AlertZero → Discover → Dashboards → Escalations → Watches → Trails**, then the rest of Security’s existing destinations (including the platform **More** overflow — not an AlertZero stub).
 
 ### Internal API (`/internal/alertzero/*`)
 
@@ -191,6 +192,224 @@ OpenAPI → Zod schemas live in `@kbn/alertzero-common`. Regenerate with:
 cd x-pack/solutions/security/packages/kbn-alertzero-common
 pnpm openapi:generate
 ```
+
+## Trails
+
+A **trail** is one run of the alert triage batch workflow (`system-security-floor-alert-triage-batch`) and
+what its alerts led to: the detection rule that raised them, the verdict groups, the confidence-floor decision for
+each group, the Investigation and proposal that came out of it, the review run, and the outcome once it is final. The
+Trails page answers "what happened to this alert?" without opening workflow executions, conversations and proposals
+one by one.
+
+Trails are read-only and computed on request from existing records (workflow executions, alerts, Investigation
+conversations and proposals); nothing is stored. Verdicts, confidences and rationales come from the batch run's
+`classify_alerts` step output, not from alert notes.
+
+### Trail routes
+
+All four are internal routes (`/internal/alertzero/trails*`, version `1`) and need `alertzero_read`. Those that read
+the proposals service also need the proposals read privilege. The proposals service reads as the internal user, so
+that route privilege is the only gate on proposal data; executions, alerts and Investigations are read as the caller.
+
+| Method | Path | Privileges | Returns |
+|--------|------|------------|---------|
+| GET | `/internal/alertzero/trails?range=&page=&perPage=` | `alertzero_read` | Batch runs started in the range, newest first (`range`: `24h` default, `7d`, `30d`; `page` max 200, `perPage` max 50) |
+| GET | `/internal/alertzero/trails/summary?range=` | `alertzero_read` + proposals read | Alerts in the range counted by triage outcome tag (the `az:` verdict tags and the triage-failed tag, by alert `@timestamp`), plus the number of pending proposals |
+| GET | `/internal/alertzero/trails/batch/{batch_execution_id}?focusAlertId=` | `alertzero_read` + proposals read | The trail of one batch run; the optional `focusAlertId` is the alert the trail is opened for (it marks that alert in its group cards and picks the initial view). An execution of another workflow (a review run id, for example) is `not_found` |
+| GET | `/internal/alertzero/trails/alert/{alert_id}` | `alertzero_read` + proposals read | The trail of the batch run that triaged the alert, with that alert as the focus |
+
+List rows are derived from each run's step output plus one alerts read (rule name, alert count, verdict counts).
+`getExecutionInputs` (confidence floor, rule, autonomy) reads one execution's inputs, only when a single trail is
+built. The batch and alert routes answer with a `TrailResolution`: either `{ kind: 'trail', trail }` or
+`{ kind: 'unavailable', reason }` (`not_found`, `not_triaged`, `pending`, `failed`, `forbidden`) with HTTP 200. Errors
+the services rethrow are mapped: `InvalidStartedAfterError` is 400, a forbidden read 403, any other error 500 with a
+fixed message (the error text is only logged); request schema violations are 400. A route answers 503 when a
+dependency is missing: the list needs workflows management, the
+summary needs the proposals plugin, and the batch and alert routes need both.
+
+### Mapping an alert to its batch run
+
+An alert is mapped to its batch run by an exact, bounded scan, never through an Investigation (an Investigation
+can be shared by several batches, so it cannot name the alert's own run). Starting at the alert's `@timestamp`,
+the batch workflow's runs are read oldest first, 4 pages of 25 runs, and a run matches when the alert id appears in
+its `classify_alerts` step output. When several runs match, the latest one is the trail and `earlierAttempts`
+counts the others. Limits:
+
+- Workflow execution retention applies: an alert triaged before the oldest retained run is `unavailable`
+  (`not_found`), never matched to a guessed run. The exception is an alert tagged `az:triage_pending` or
+  `az:triage_failed`, which resolves to `pending` or `failed`. An alert without a usable `@timestamp` skips the scan
+  and resolves from its tags the same way.
+- The scan covers 100 runs: with more runs after the alert, it can read as `not_found` and `earlierAttempts` can
+  undercount.
+- A running batch, or one whose `classify_alerts` step failed, has no step output yet: it resolves from the alert's
+  `az:` tags to `pending` or `failed`. The scan reads only the verdict ids and counts of each run's output.
+- A joined alert (its proposal was opened by another batch) shows its own batch; the proposal node is flagged
+  `openedByEarlierBatch`, with no link to that batch. A join is claimed only on evidence: an Investigation that lists
+  no execution id (or a lone string is read as one id) counts as the batch's own.
+
+### Nodes and links
+
+Types are in `@kbn/alertzero-common` (`trails/trail_types.ts`). Every node has a `status` (`completed`,
+`in_progress`, `failed`, `skipped`, `pending_creation`, `unavailable`); a hop that cannot be read becomes an
+`unavailable` node and the rest of the trail still renders. The node's `unavailableReason` is a code, never prose
+(`TRAIL_NODE_UNAVAILABLE_REASONS`, such as `investigation_unreadable`, `review_not_loaded` or `creation_not_found`), with an optional short
+`unavailableDetail` (the raw status text of an `unrecognized_*` code). The UI maps each code to a translated sentence
+and shows a code it does not know as it is.
+
+The table lists the logical flow. Each link in it (`kind`) is drawn as a `connector` node between its two nodes.
+
+| Node `type` | Represents | Link into it (`kind`) |
+|-------------|------------|-----------------------|
+| `detection_rule` | The detection rule that raised the alerts (`ruleId`, `ruleName`, `alertCount`); emitted first, only when the batch knows a rule id or name | none (start) |
+| `alerts` | The alerts of the batch, by rule and severity; the origin of the graph | `raised` from `detection_rule` (none without a rule) |
+| `triage_batch` | The batch run (duration, floor, autonomy) | `triaged_in` from `alerts` |
+| `classification` | One verdict group (`true_positive`, `false_positive`, `inconclusive`, `no_verdict`) | `classified_as` from the batch |
+| `triage_decision` | The floor decision for a group (`proposal_candidate`, `below_floor`, `not_a_false_positive`, `failed`), `mint` or `join` | `evaluated` from the classification |
+| `investigation` | The Investigation conversation that holds the proposal | `recorded_in` from the decision |
+| `proposal` | The proposal (latest revision, `rootProposalId`, status, expiry) | `opened` from the Investigation |
+| `proposal_creation` | The run of the workflow that created the proposal (`system-create-alertzero-proposal`): `executionId`, `workflowId`, `executionStatus`, `triggeredBy`, `durationMs`; id `creation:<executionId>`; emitted right before the proposal, only when the proposal's review run names it | `created` from this node into the proposal (a source: nothing links into it) |
+| `review` | The proposal's own run (its `workflowExecutionId`; a `system-create-proposal` execution): `executionId`, `executionStatus` and `workflowId`, the workflow id of its execution document (cut to 128 characters, absent when the document has none) | `reviewed_by` from the proposal |
+| `outcome` | The final end state of a group (`closed_as_false_positive`, `expired`, `dismissed`, `rejected`, `action_failed`, `no_action`, `triage_failed`); not emitted while the proposal awaits a decision | `resulted_in` |
+| `connector` | One link, as a node: `details` hold `connectorKind`, `linkKind`, `sourceId` and `targetId` | `source -> connector -> target` |
+
+Every logical link is two edges, `source -> connector` and `connector -> target`, so no edge joins two plain nodes.
+Both edges carry the link `kind` and a `state`, and the connector's `status` mirrors that state. Links are solid
+unless skipped: the state is `skipped` when the target is `skipped` and `completed` whenever the target node exists,
+even while it is `in_progress` (the node shows the progress). The builder never emits a `pending` state, so no
+connector is `in_progress`; `pending` stays in the type for the generic canvas. The outcome node, and its
+`resulted_in` link, are left out while a group's outcome is `awaiting_decision` (a review in progress, or a proposal
+the review has not created yet), so the trail then ends at the review run or the proposal. The builder emits each
+connector right after its target node, with the id `connector:<linkKind>:<sourceId>:<targetId>` (so the connector of a
+`created` link follows the proposal node). A connector carries
+the generic title "Connector" and no label; the UI
+derives the pill label from the link kind and the neighbouring nodes.
+
+| `connectorKind` | Link kinds | Pill label (UI) |
+|-----------------|------------|-----------------|
+| `detection` | `raised` | "Raised" |
+| `execution` | `triaged_in`, `reviewed_by`, `created` | "Triaged by run", "Reviewed by run", "Created" |
+| `verdict` | `classified_as`, `evaluated` | "Classified: {verdict} ({confidence range})", "Evaluated vs floor {floor}" |
+| `record` | `recorded_in`, `opened` | "Recorded in Investigation", "Proposed" |
+| `outcome` | `resulted_in` | "Resulted in" |
+
+#### The run that created a proposal
+
+A proposal has two actors: the Investigation that opened it (`opened`, the main flow) and the run of the workflow that
+created it (`created`). The main flow is unchanged: `investigation -opened-> proposal -reviewed_by-> review`, and the
+`review` node is still the proposal's own `workflowExecutionId` run (a `system-create-proposal` execution). The creator
+is resolved from that review run, with no extra read of it: the run's `context.parentWorkflowId` must be
+`system-create-alertzero-proposal` (`TRAIL_PROPOSAL_CREATION_WORKFLOW_ID`) and `context.parentWorkflowExecutionId` a
+string of at most 128 characters; any other parent, or none, means no creator node for that proposal (and no error).
+`context.executionChain` is telemetry lineage and is not used. The creator runs of all proposals of a trail are then
+read together in one call (`getExecutionsByIds`, scoped to the space and the caller like the other execution reads);
+a list row costs no such read. The node's `status` goes through the same execution status mapper as the batch and the
+review (`waiting_for_child` is `in_progress`; an unknown status is `unavailable` with `unrecognized_execution_status`),
+and its `timestamp` is the start time. Two proposals created by the same run share one `proposal_creation` node (its
+id is the execution id) with one `created` connector each.
+
+Failure never fails the trail, and follows the review and Investigation pattern: a creator id that is known but whose
+run is not returned (missing, or not visible to the caller) draws the node with `creation_not_found`; a failed read, a
+403 included (as for the review read), draws it with `creation_unreadable`.
+
+Decision and outcome nodes carry the group's `groupId`; decisions also carry `proposalId`, proposal nodes
+`rootProposalId`. The UI uses those ids, not node ids, to find the group of the focus alert for the initial view.
+
+### UI
+
+- **Trails page** (`/app/alertzero/trails`, left-rail entry after Watches): a range selector (kept in the URL), five
+  tiles (true positive, false positive, inconclusive, failed, pending proposals) and the list of runs, with a caption
+  explaining that each row is one triage run. Columns: Triage run (start time as the link; rule name and the first 8
+  characters of the run id under it), Alerts, Verdicts (a badge per non-zero count, a dash for none) and Status. An
+  empty range shows an empty state.
+- **Flyout**: selecting a row opens the trail graph (`@kbn/alertzero-graph`). Group cards list their alerts and a
+  below-floor group shows the compared confidence and floor. Nodes link to the batch run, Investigation and
+  review run where the id is known and the user can open it. Execution links (batch and review) appear only when
+  managed workflows are shown and the user can read workflow executions; the Investigation and Alerts links do not
+  depend on that. The verdict and decision group cards also link to the Alerts page, with a "View in Alerts" link for
+  the group and a link on each listed alert id. The detection rule title links to the Security rule details page
+  (`/rules/id/<ruleId>`, built with the `rules` deep link of the Security app; the Alerts links use its `alerts` deep
+  link) when the rule id is known. The review node links under the workflow id its run carries
+  (`system-create-proposal`), and has no link when the run's document has none, rather than a wrong workflow page.
+  The proposal creation node links to its run in the Workflows app under its own
+  workflow (`/<workflowId>?tab=executions&executionId=<id>`), on the same condition as the other execution links.
+  The other nodes, including the alerts node and connectors, have no link.
+- **Connectors**: a pill as in the entity graph: a 220x72 layout box holding a 26 px pill with a kind icon (`play`,
+  `shield`, `folderOpen`, `checkCircleFill`, `bell` for execution, verdict, record, outcome, detection) and the label.
+  A skipped connector has a dashed border; the pill still pulses a `pending` connector (static under reduced motion),
+  which the server no longer emits. Edges have no label and an arrowhead only when they do not end at a connector.
+- **Cards**: entity-card style, 300 px wide: a header with a tinted icon box, title, subtitle and status badge, then
+  a details grid (two cells per row) and note lines. A group card with more than one alert has the ghost of a second
+  card behind it. Icon and color follow the node type:
+
+  | Node | Icon | Color |
+  |------|------|-------|
+  | `detection_rule` | `radar` | primary |
+  | `alerts` | `bell` | danger |
+  | `triage_batch` | `play` | primary |
+  | `classification` | `shield` | by verdict: true positive danger, false positive success, inconclusive warning, no verdict subdued |
+  | `triage_decision` | `routeSplit` | accent |
+  | `investigation` | `folderOpen` | primary |
+  | `proposal` | `flag` | warning |
+  | `proposal_creation` | `plusCircle` | accentSecondary (teal; no other node type has it) |
+  | `review` | `check` | primary |
+  | `outcome` | `checkCircleFill` | by outcome: closed as false positive success, rejected, action failed and triage failed danger, the rest subdued |
+  | unknown type, verdict or outcome | `question` | subdued |
+
+- **Proposal creation node**: titled "Proposal creation"; the subtitle is the workflow name ("Create AlertZero
+  proposal", the raw workflow id as its tooltip; a workflow this UI does not know is shown by its id). The details
+  grid shows Status, Started, Duration and Triggered by (a dash when unknown); a duration of an hour or more reads
+  `18 h 45 min` because the run waits for the human review. It is 300 x 183 px like the triage run card and, being a
+  source, the layout puts it in the column of the Investigation, just before the proposal. It is not an origin
+  (the origin ring stays on the `alerts` node), and the initial view does not include it.
+- **Rule node**: the first card of a trail. Its title is the rule name ("Detection rule" when the name is unknown), the
+  subtitle is "Detection rule", and the details grid shows "Rule ID" (the first 8 characters of a long id, the full
+  id as the tooltip, a dash when unknown) and "Alerts" (the alert count). It has no origin ring: that stays on the
+  `alerts` node it is connected to.
+- **Alignment**: the layout snaps the center of each node to the 8 px grid (not its top-left corner), so the nodes
+  of a straight chain, whatever their heights, share one center line and their edges are horizontal. Nodes of one
+  rank share the same center x.
+- **Initial view**: the trail opens at no more than 60% zoom (`initialMaxZoom`), centered on the group of the focus
+  alert (its classification, decision and Investigation nodes), or, without a focus alert or when no group lists
+  it, on the first six nodes of the trail (rule, alerts, batch, their connectors and the first verdict), so the
+  first cards are legible. The "Fit view" control still fits every node.
+  The view is re-fitted to this initial subset only when the set of nodes changes (for example a node is added while
+  an in-progress trail is polled), never on a refresh that returns the same nodes, so panning and zooming survive the
+  10-second polling.
+- **Highlight**: as in the entity graph, only the origin is highlighted: the `alerts` node gets the origin ring (the
+  card decides it from the origin ids the view model computes, the ids of the `alerts` nodes), "Center on highlighted
+  nodes" centers on it and the minimap marks only it. The focus alert's path is not highlighted: cards keep a plain
+  border and no edge is highlighted; the focus alert is only marked in the group cards and drives the initial view.
+- **Rings**: the `alerts` node has an origin ring (primary); an `in_progress` or `pending_creation` card has a
+  pulsing warning ring, the only in-progress cue since links are solid. The Expires cell shows a "Past expiry" hint
+  for an overdue pending proposal.
+- **Gate**: the page needs the proposals capability (as the queue does); without it, it shows a prompt naming it.
+- **Freshness**: the list shows its loading state while it holds the previous range or page. The list (a run is
+  executing) and an open trail (a node is `in_progress` or `pending_creation`) are read again every 10 seconds until
+  they settle. The flyout words `not_found` and `forbidden` for the run when opened by `?trail=`, for the alert when
+  opened by `?alert=`.
+- **Queue link**: proposal cards in the queue have a "View trail" link, rendered through the `renderRowActions` slot
+  of `@kbn/agentic-investigations-common`. It opens the trail of the first alert in the proposal's action input.
+- **Direct URL**: `/app/alertzero/trails?alert=<alertId>` opens the flyout for that alert, centered on its group
+  and with the alert marked in the group cards (`?trail=<batchExecutionId>` opens a batch without a focus alert).
+
+### Known approximations
+
+- A re-triaged alert's older batch trail shows the newest tagged Investigation and proposal chain: only the latest
+  chain of each alert is read. The alert route picks the latest batch, so it is right there; opening an older batch
+  directly (`?trail=`) can mix the older verdict with the newer chain.
+- The alert scan assumes the alert's `@timestamp` is not changed after triage: it starts the scan there, so a
+  timestamp bumped later by re-detection or suppression can read as `not_found`.
+- The summary tiles and the list count differently. Tiles count alerts by `@timestamp` and their current `az:` tags;
+  the list is by batch start time, so totals differ. The "Failed" tile counts the triage-failed tag, while the list's
+  Failed status is a batch execution status. `pendingProposals` counts all pending AlertZero proposals (the origin is
+  shared by every AlertZero proposal, not only triage ones).
+- The queue's "View trail" link shows on any proposal whose action input has alert ids; the flyout says so honestly
+  ("not triaged", "no run found") when there is no trail.
+- Only proposals with a review run that names the proposal creation workflow get a creator node. A proposal raised by
+  the Rule Coverage worker (for example) has the same chain, but its alerts do not exist, so it has no alert trail
+  and its creator run is never drawn by this page.
+- `rejected` is part of the outcome union but no current proposal state maps to it. `awaiting_decision` is part of
+  it too, but the builder never draws it (the outcome node appears only when the outcome is final).
 
 ## Managed workflows
 

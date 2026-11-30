@@ -20,3 +20,7 @@ export const NAV_ESCALATIONS = i18n.translate('xpack.alertzero.chrome.nav.escala
 export const NAV_WATCHES = i18n.translate('xpack.alertzero.chrome.nav.watches', {
   defaultMessage: 'Watches',
 });
+
+export const NAV_TRAILS = i18n.translate('xpack.alertzero.chrome.nav.trails', {
+  defaultMessage: 'Trails',
+});

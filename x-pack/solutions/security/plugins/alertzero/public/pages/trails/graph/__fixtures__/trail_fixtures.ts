@@ -1,0 +1,367 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { TRAIL_CONNECTOR_KIND_BY_LINK } from '@kbn/alertzero-common';
+import type {
+  Trail,
+  TrailAlertRef,
+  TrailEdge,
+  TrailEdgeKind,
+  TrailNode,
+  TrailVerdict,
+} from '@kbn/alertzero-common';
+
+type NodeOf<T extends TrailNode['type']> = Extract<TrailNode, { type: T }>;
+
+export const alertRef = (
+  id: string,
+  verdict: TrailVerdict = 'false_positive',
+  overrides: Partial<TrailAlertRef> = {}
+): TrailAlertRef => ({ id, verdict, isFocus: false, ...overrides });
+
+export const edge = (
+  source: string,
+  kind: TrailEdgeKind,
+  target: string,
+  state: TrailEdge['state'] = 'completed'
+): TrailEdge => ({ id: `${source}--${kind}--${target}`, source, target, kind, state });
+
+const CONNECTOR_STATUS_BY_STATE: Record<TrailEdge['state'], NodeOf<'connector'>['status']> = {
+  completed: 'completed',
+  pending: 'in_progress',
+  skipped: 'skipped',
+};
+
+/** The connector node and the two edges the server emits for the link `source -kind-> target`. */
+export const connect = (
+  source: string,
+  kind: TrailEdgeKind,
+  target: string,
+  state: TrailEdge['state'] = 'completed'
+): { node: NodeOf<'connector'>; edges: TrailEdge[] } => {
+  const id = `connector:${kind}:${source}:${target}`;
+  return {
+    node: {
+      id,
+      type: 'connector',
+      status: CONNECTOR_STATUS_BY_STATE[state],
+      title: 'Connector',
+      details: {
+        connectorKind: TRAIL_CONNECTOR_KIND_BY_LINK[kind],
+        linkKind: kind,
+        sourceId: source,
+        targetId: target,
+      },
+    },
+    edges: [edge(source, kind, id, state), edge(id, kind, target, state)],
+  };
+};
+
+/** Draws every edge of a trail of plain links as a connector between its nodes, as the server does. */
+export const connectLinks = ({ nodes, edges, ...rest }: Trail): Trail => {
+  const connected = edges.map(({ source, kind, target, state }) =>
+    connect(source, kind, target, state)
+  );
+  return {
+    ...rest,
+    nodes: [...nodes, ...connected.map(({ node }) => node)],
+    edges: connected.flatMap((link) => link.edges),
+  };
+};
+
+export const ruleNode = (
+  overrides: Partial<NodeOf<'detection_rule'>> = {}
+): NodeOf<'detection_rule'> => ({
+  id: 'rule',
+  type: 'detection_rule',
+  status: 'completed',
+  title: 'Detection rule',
+  details: { ruleId: 'rule-1', ruleName: 'Suspicious Login', alertCount: 4 },
+  ...overrides,
+});
+
+export const alertsNode = (overrides: Partial<NodeOf<'alerts'>> = {}): NodeOf<'alerts'> => ({
+  id: 'alerts',
+  type: 'alerts',
+  status: 'completed',
+  title: 'Alerts',
+  details: { ruleName: 'Suspicious Login', alertCount: 4, severities: { high: 3, low: 1 } },
+  ...overrides,
+});
+
+export const batchNode = (
+  overrides: Partial<NodeOf<'triage_batch'>> = {}
+): NodeOf<'triage_batch'> => ({
+  id: 'batch',
+  type: 'triage_batch',
+  status: 'completed',
+  title: 'Triage run',
+  details: {
+    executionId: 'batch-exec-1',
+    durationMs: 65_000,
+    confidenceFloor: 0.85,
+    autonomy: 'auto',
+  },
+  ...overrides,
+});
+
+export const classificationNode = (
+  alerts: TrailAlertRef[],
+  overrides: Partial<NodeOf<'classification'>> = {}
+): NodeOf<'classification'> => ({
+  id: 'class:false_positive',
+  type: 'classification',
+  status: 'completed',
+  title: 'Classification',
+  details: {
+    verdict: 'false_positive',
+    alertCount: alerts.length,
+    alerts,
+    confidenceMin: 0.57,
+    confidenceMax: 0.93,
+  },
+  ...overrides,
+});
+
+export const decisionNode = (
+  key: string,
+  alerts: TrailAlertRef[],
+  details: Partial<NodeOf<'triage_decision'>['details']> = {}
+): NodeOf<'triage_decision'> => ({
+  id: `decision:${key}`,
+  type: 'triage_decision',
+  status: 'completed',
+  title: 'Decision',
+  details: {
+    outcome: 'proposal_candidate',
+    alertCount: alerts.length,
+    alerts,
+    groupId: key,
+    ...details,
+  },
+});
+
+export const investigationNode = (
+  id: string,
+  overrides: Partial<NodeOf<'investigation'>['details']> = {}
+): NodeOf<'investigation'> => ({
+  id: `investigation:${id}`,
+  type: 'investigation',
+  status: 'completed',
+  title: 'Investigation',
+  details: { conversationId: id, alertCount: 2, investigationStatus: 'open', ...overrides },
+});
+
+export const proposalNode = (
+  id: string,
+  overrides: Partial<NodeOf<'proposal'>> = {}
+): NodeOf<'proposal'> => ({
+  id: `proposal:${id}`,
+  type: 'proposal',
+  status: 'in_progress',
+  title: 'Proposal',
+  details: {
+    proposalId: id,
+    rootProposalId: id,
+    proposalStatus: 'pending',
+    category: 'false_positive',
+  },
+  ...overrides,
+});
+
+export const reviewNode = (executionId: string): NodeOf<'review'> => ({
+  id: `review:${executionId}`,
+  type: 'review',
+  status: 'in_progress',
+  title: 'Review',
+  details: {
+    executionId,
+    executionStatus: 'waiting_for_input',
+    workflowId: 'system-create-proposal',
+  },
+});
+
+export const creationNode = (
+  executionId: string,
+  overrides: Partial<NodeOf<'proposal_creation'>> = {}
+): NodeOf<'proposal_creation'> => ({
+  id: `creation:${executionId}`,
+  type: 'proposal_creation',
+  status: 'completed',
+  title: 'Proposal creation',
+  timestamp: '2026-11-22T10:23:09.757Z',
+  details: {
+    executionId,
+    workflowId: 'system-create-alertzero-proposal',
+    executionStatus: 'completed',
+    triggeredBy: 'workflow-step',
+    durationMs: 90_000,
+  },
+  ...overrides,
+});
+
+export const outcomeNode = (
+  key: string,
+  outcome: NodeOf<'outcome'>['details']['outcome'],
+  alertCount = 1
+): NodeOf<'outcome'> => ({
+  id: `outcome:${key}`,
+  type: 'outcome',
+  status: outcome === 'awaiting_decision' ? 'in_progress' : 'completed',
+  title: 'Outcome',
+  details: { outcome, alertCount, groupId: key },
+});
+
+/**
+ * A batch of four alerts: `a1` and `a2` are a confident false positive that minted a proposal,
+ * `a3` is a false positive below the floor and `a4` is a true positive. Both false-positive groups
+ * share the `false_positive` classification and the proposal's Investigation. `a1` is the focus.
+ * As the server draws it: the detection rule raised the alerts, every link is solid, and the
+ * candidate group has no outcome node while its proposal awaits a decision (its trail ends at the
+ * review run).
+ */
+export const forkedTrail = (focusAlertId?: string): Trail => {
+  const ref = (id: string, verdict: TrailVerdict) =>
+    alertRef(id, verdict, { isFocus: id === focusAlertId, confidence: 0.9 });
+  const candidates = [ref('a1', 'false_positive'), ref('a2', 'false_positive')];
+  const belowFloor = [ref('a3', 'false_positive')];
+  const truePositives = [ref('a4', 'true_positive')];
+
+  return connectLinks({
+    batchExecutionId: 'batch-exec-1',
+    focusAlertId,
+    nodes: [
+      ruleNode(),
+      alertsNode(),
+      batchNode(),
+      classificationNode([...candidates, ...belowFloor]),
+      classificationNode(truePositives, {
+        id: 'class:true_positive',
+        details: { verdict: 'true_positive', alertCount: 1, alerts: truePositives },
+      }),
+      decisionNode('fp-candidate', candidates, {
+        mode: 'mint',
+        confidenceFloor: 0.85,
+        proposalId: 'prop-1',
+      }),
+      decisionNode('fp-below', belowFloor, {
+        outcome: 'below_floor',
+        confidenceFloor: 0.85,
+        confidenceMin: 0.57,
+      }),
+      decisionNode('tp', truePositives, { outcome: 'not_a_false_positive' }),
+      investigationNode('inv-1', { alertCount: 3 }),
+      investigationNode('inv-2', { alertCount: 1 }),
+      proposalNode('prop-1'),
+      reviewNode('review-exec-1'),
+      outcomeNode('fp-below', 'no_action'),
+      outcomeNode('tp', 'no_action'),
+    ],
+    edges: [
+      edge('rule', 'raised', 'alerts'),
+      edge('alerts', 'triaged_in', 'batch'),
+      edge('batch', 'classified_as', 'class:false_positive'),
+      edge('batch', 'classified_as', 'class:true_positive'),
+      edge('class:false_positive', 'evaluated', 'decision:fp-candidate'),
+      edge('class:false_positive', 'evaluated', 'decision:fp-below'),
+      edge('class:true_positive', 'evaluated', 'decision:tp'),
+      edge('decision:fp-candidate', 'recorded_in', 'investigation:inv-1'),
+      edge('decision:fp-below', 'recorded_in', 'investigation:inv-1'),
+      edge('decision:tp', 'recorded_in', 'investigation:inv-2'),
+      edge('investigation:inv-1', 'opened', 'proposal:prop-1'),
+      edge('proposal:prop-1', 'reviewed_by', 'review:review-exec-1'),
+      edge('investigation:inv-1', 'resulted_in', 'outcome:fp-below'),
+      edge('investigation:inv-2', 'resulted_in', 'outcome:tp'),
+    ],
+  });
+};
+
+/**
+ * Two confident false positives on one shared Investigation that minted different proposals: two
+ * candidate groups, one Investigation, two proposals and two reviews. Both reviews have settled
+ * (closed as false positive, dismissed), so each group has a final outcome node.
+ */
+export const twoCandidateTrail = (focusAlertId?: string): Trail => {
+  const ref = (id: string) =>
+    alertRef(id, 'false_positive', { isFocus: id === focusAlertId, confidence: 0.9 });
+  const first = [ref('a1')];
+  const second = [ref('a2')];
+
+  return connectLinks({
+    batchExecutionId: 'batch-exec-1',
+    focusAlertId,
+    nodes: [
+      ruleNode(),
+      alertsNode(),
+      batchNode(),
+      classificationNode([...first, ...second]),
+      decisionNode('cand-1', first, { mode: 'mint', proposalId: 'prop-1' }),
+      decisionNode('cand-2', second, { mode: 'mint', proposalId: 'prop-2' }),
+      investigationNode('inv-1', { alertCount: 2 }),
+      proposalNode('prop-1', { status: 'completed' }),
+      proposalNode('prop-2', { status: 'completed' }),
+      { ...reviewNode('review-1'), status: 'completed' },
+      { ...reviewNode('review-2'), status: 'completed' },
+      outcomeNode('cand-1', 'closed_as_false_positive'),
+      outcomeNode('cand-2', 'dismissed'),
+    ],
+    edges: [
+      edge('rule', 'raised', 'alerts'),
+      edge('alerts', 'triaged_in', 'batch'),
+      edge('batch', 'classified_as', 'class:false_positive'),
+      edge('class:false_positive', 'evaluated', 'decision:cand-1'),
+      edge('class:false_positive', 'evaluated', 'decision:cand-2'),
+      edge('decision:cand-1', 'recorded_in', 'investigation:inv-1'),
+      edge('decision:cand-2', 'recorded_in', 'investigation:inv-1'),
+      edge('investigation:inv-1', 'opened', 'proposal:prop-1'),
+      edge('investigation:inv-1', 'opened', 'proposal:prop-2'),
+      edge('proposal:prop-1', 'reviewed_by', 'review:review-1'),
+      edge('proposal:prop-2', 'reviewed_by', 'review:review-2'),
+      edge('review:review-1', 'resulted_in', 'outcome:cand-1'),
+      edge('review:review-2', 'resulted_in', 'outcome:cand-2'),
+    ],
+  });
+};
+
+/**
+ * An alert trail with a creator run, in the order the server emits it: every connector right after
+ * its target, and the creator run (a source with no incoming link) right before the proposal it
+ * created. Its main flow is the one of {@link forkedTrail}'s candidate group.
+ */
+export const creationTrail = (focusAlertId?: string): Trail => {
+  const candidates = [
+    alertRef('a1', 'false_positive', { isFocus: focusAlertId === 'a1', confidence: 0.9 }),
+  ];
+  const nodes: TrailNode[] = [];
+  const edges: TrailEdge[] = [];
+  const add = (node: TrailNode) => nodes.push(node);
+  const link = (source: string, kind: TrailEdgeKind, target: string) => {
+    const connector = connect(source, kind, target);
+    add(connector.node);
+    edges.push(...connector.edges);
+  };
+
+  add(ruleNode());
+  add(alertsNode());
+  link('rule', 'raised', 'alerts');
+  add(batchNode());
+  link('alerts', 'triaged_in', 'batch');
+  add(classificationNode(candidates));
+  link('batch', 'classified_as', 'class:false_positive');
+  add(decisionNode('fp-candidate', candidates, { mode: 'mint', proposalId: 'prop-1' }));
+  link('class:false_positive', 'evaluated', 'decision:fp-candidate');
+  add(investigationNode('inv-1', { alertCount: 1 }));
+  link('decision:fp-candidate', 'recorded_in', 'investigation:inv-1');
+  add(creationNode('creation-exec-1'));
+  add(proposalNode('prop-1'));
+  link('investigation:inv-1', 'opened', 'proposal:prop-1');
+  link('creation:creation-exec-1', 'created', 'proposal:prop-1');
+  add({ ...reviewNode('review-exec-1'), status: 'completed' });
+  link('proposal:prop-1', 'reviewed_by', 'review:review-exec-1');
+
+  return { batchExecutionId: 'batch-exec-1', focusAlertId, nodes, edges };
+};

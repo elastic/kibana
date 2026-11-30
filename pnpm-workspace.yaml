@@ -1672,6 +1672,7 @@ packages:
   - 'x-pack/solutions/security/packages/features'
   - 'x-pack/solutions/security/packages/index-adapter'
   - 'x-pack/solutions/security/packages/kbn-alertzero-common'
+  - 'x-pack/solutions/security/packages/kbn-alertzero-graph'
   - 'x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common'
   - 'x-pack/solutions/security/packages/kbn-cloud-security-posture/common'
   - 'x-pack/solutions/security/packages/kbn-cloud-security-posture/graph'

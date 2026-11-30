@@ -739,6 +739,9 @@ importers:
       '@kbn/alertzero-common':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/kbn-alertzero-common
+      '@kbn/alertzero-graph':
+        specifier: workspace:*
+        version: link:x-pack/solutions/security/packages/kbn-alertzero-graph
       '@kbn/alertzero-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/security/plugins/alertzero
@@ -9879,6 +9882,8 @@ importers:
   x-pack/solutions/security/packages/index-adapter: {}
 
   x-pack/solutions/security/packages/kbn-alertzero-common: {}
+
+  x-pack/solutions/security/packages/kbn-alertzero-graph: {}
 
   x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common: {}
 

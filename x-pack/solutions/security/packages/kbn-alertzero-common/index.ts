@@ -290,3 +290,42 @@ export {
   type HuntEligibleIocTier,
 } from './impl/hunt/hunt_eligible_ioc';
 export { isNonRoutableIPv4, isNonRoutableIPv6, isNonRoutableIpIoc } from './impl/ip_ranges';
+
+export {
+  ALERTZERO_TRAIL_ALERT_URL,
+  ALERTZERO_TRAIL_BATCH_URL,
+  ALERTZERO_TRAILS_SUMMARY_URL,
+  ALERTZERO_TRAILS_URL,
+  TRAIL_BATCH_WORKFLOW_ID,
+  TRAIL_CLASSIFY_STEP_ID,
+  TRAIL_EXECUTION_TEXT_MAX_LENGTH,
+  TRAIL_PROPOSAL_CREATION_WORKFLOW_ID,
+  buildTrailAlertUrl,
+  buildTrailBatchUrl,
+} from './trails/trail_constants';
+export {
+  TRAIL_CONNECTOR_KINDS,
+  TRAIL_CONNECTOR_KIND_BY_LINK,
+  TRAIL_NODE_UNAVAILABLE_DETAIL_MAX_LENGTH,
+  TRAIL_NODE_UNAVAILABLE_REASONS,
+  TRAIL_RANGES,
+} from './trails/trail_types';
+export type {
+  Trail,
+  TrailAlertRef,
+  TrailConnectorKind,
+  TrailDecisionOutcome,
+  TrailEdge,
+  TrailEdgeKind,
+  TrailListItem,
+  TrailListResponse,
+  TrailNode,
+  TrailNodeStatus,
+  TrailNodeUnavailableReasonCode,
+  TrailOutcome,
+  TrailRange,
+  TrailResolution,
+  TrailSummary,
+  TrailUnavailableReason,
+  TrailVerdict,
+} from './trails/trail_types';

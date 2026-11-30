@@ -115,3 +115,40 @@ export const ALERTZERO_READ_NO_SECURITY_ROLE: KibanaRole = {
     },
   ],
 };
+
+/**
+ * AlertZero read plus Proposed Actions read, with read on the space's alerts index: the
+ * least privilege that answers every trail route. The trail routes read alerts as the caller,
+ * so without the index grant a missing index would be a 403 rather than a missing index.
+ */
+export const TRAILS_READER_ROLE: KibanaRole = {
+  elasticsearch: {
+    cluster: [],
+    indices: [{ names: ['.alerts-security.alerts-*'], privileges: ['read'] }],
+  },
+  kibana: [
+    {
+      base: [],
+      feature: { alertzero: ['read'], proposals: ['read'] },
+      spaces: ['*'],
+    },
+  ],
+};
+
+/**
+ * AlertZero read without Proposed Actions: passes the list route, which never reads proposals,
+ * and is refused by the summary, batch and alert routes.
+ */
+export const ALERTZERO_READ_NO_PROPOSALS_ROLE: KibanaRole = {
+  elasticsearch: {
+    cluster: [],
+    indices: [{ names: ['.alerts-security.alerts-*'], privileges: ['read'] }],
+  },
+  kibana: [
+    {
+      base: [],
+      feature: { alertzero: ['read'] },
+      spaces: ['*'],
+    },
+  ],
+};

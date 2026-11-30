@@ -12,6 +12,7 @@ import { useAlertZeroInvestigationsCapabilities } from './hooks/use_alertzero_in
 import { EscalationsPage } from './pages/escalations';
 import { WatchesRoutes } from './pages/watches/routes';
 import { LandingPage } from './pages/landing_page';
+import { TrailsPage } from './pages/trails/trails_page';
 
 /**
  * Renders the escalations page only when the current user has the `showEscalations`
@@ -36,6 +37,7 @@ export const AlertZeroRoutes: React.FC = () => (
     <Route path="/" exact component={LandingPage} />
     <Route path="/escalations" exact component={EscalationsRoute} />
     <Route path="/watches" component={WatchesRoutes} />
+    <Route path="/trails" exact component={TrailsPage} />
     <Redirect to="/" />
   </Routes>
 );

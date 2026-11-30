@@ -7,6 +7,7 @@
 
 export { apiTest, tags } from '@kbn/scout-security';
 export {
+  ALERTZERO_READ_NO_PROPOSALS_ROLE,
   ALERTZERO_READ_NO_SECURITY_ROLE,
   ALERTZERO_READ_ONLY_ROLE,
   HUNT_ALL_ROUTES,
@@ -18,6 +19,7 @@ export {
   HUNT_WRITE_ROUTES,
   SECURITY_READ_ONLY_ROLE,
   TI_HEADERS,
+  TRAILS_READER_ROLE,
 } from './constants';
 export {
   cleanupThreatReportsByIds,
