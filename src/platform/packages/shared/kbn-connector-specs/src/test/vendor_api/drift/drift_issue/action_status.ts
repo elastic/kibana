@@ -399,8 +399,8 @@ export const statusOf = (
               passedAlong.includes('')
                 ? 'Vendor response has changed, and Connector is passing along the entire changed response'
                 : passedAlong.length > 0
-                ? 'Vendor response has changed, and Connector is passing along parts of it as they are'
-                : notUsingChanged
+                  ? 'Vendor response has changed, and Connector is passing along parts of it as they are'
+                  : notUsingChanged
             ),
           ]),
     ];

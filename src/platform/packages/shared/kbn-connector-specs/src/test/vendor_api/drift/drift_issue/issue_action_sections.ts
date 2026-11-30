@@ -56,9 +56,10 @@ export const factsOf = (
       Object.values(drift.sources).some(({ newerVersion }) => newerVersion !== undefined)
     )} |`,
   ];
-  for (const [source, { status, error, url, servers, newerVersion, pinned, format }] of Object.entries(
-    drift.sources
-  )) {
+  for (const [
+    source,
+    { status, error, url, servers, newerVersion, pinned, format },
+  ] of Object.entries(drift.sources)) {
     // A captured source isn't fetched. At a pinned URL, or with a newer version announced, the
     // spec at the URL is the one checked, not the latest.
     const specLabel =

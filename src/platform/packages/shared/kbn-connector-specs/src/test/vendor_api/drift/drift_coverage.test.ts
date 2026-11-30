@@ -76,7 +76,7 @@ const document = (
     total_actions: 3,
     drift_checkable: true,
     ...fields,
-  } as ConnectorCoverageDocument);
+  }) as ConnectorCoverageDocument;
 
 const drift = (
   connector: string,
@@ -94,7 +94,7 @@ const drift = (
       unmatchedRequests: 1,
       ...coverage,
     },
-  } as ConnectorDrift);
+  }) as ConnectorDrift;
 
 const captured = { followingSources: [], capturedSources: ['mcp'] };
 
@@ -215,7 +215,10 @@ describe('summarizeDriftCoverage', () => {
     ]);
 
     expect(
-      totals.detectVendorChanges + totals.capturedOnly + totals.unreachable + totals.detectionUnknown
+      totals.detectVendorChanges +
+        totals.capturedOnly +
+        totals.unreachable +
+        totals.detectionUnknown
     ).toBe(totals.checked);
     expect(totals).toMatchObject({ unreachable: 2, detectionUnknown: 1 });
   });
