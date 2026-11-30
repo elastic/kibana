@@ -17,7 +17,6 @@ import type {
 } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
 import { forEachRef } from '../json_pointer';
-import { loadVendorSpec } from '../spec/load_vendor_spec';
 import type { VendorApiFixtures } from './fixtures';
 import { vendorApiFixturesSchema } from './fixtures';
 import type {
@@ -50,17 +49,15 @@ import {
   snapshotFile,
 } from '../spec/load_vendor_specs';
 import { parseSpecText } from '../spec/parse_spec_text';
-import {
-  loadProtocolSpec,
-  parseProtocolSnapshot,
-  projectProtocolSpec,
-} from '../spec/protocol_sources';
+import { parseProtocolSnapshot, projectProtocolSpec } from '../spec/protocol_sources';
 import { projectSpec } from '../spec/project_spec';
 import { assessPagination } from './propose_pagination';
 import type { DriftProblem } from '../drift_problem';
 import { otherProblem, problemTextOf } from '../drift_problem';
 import type { ActionsRecording, RecordingFinding } from './record_actions';
 import { recordActions } from './record_actions';
+import type { SpecLoaders } from '../spec/spec_loaders';
+import { defaultSpecLoaders } from '../spec/spec_loaders';
 import { toStableJson } from '../stable_json';
 
 export type { VendorApiLog } from '../spec/load_vendor_specs';
@@ -100,6 +97,8 @@ export interface UpdateVendorApiOptions {
   readonly fetchText: (url: string) => Promise<string>;
   /** When the document `fetchText` returned for a URL was fetched, if not just now. */
   readonly fetchedAt?: (url: string) => Date | undefined;
+  /** How the specs are loaded, such as once for several recordings; see `createSpecLoadersOnce`. */
+  readonly loaders?: SpecLoaders;
   readonly now: () => Date;
   readonly log: VendorApiLog;
 }
@@ -221,6 +220,7 @@ export const updateVendorApi = async ({
   trackFields = false,
   fetchText,
   fetchedAt: fetchedAtOf,
+  loaders = defaultSpecLoaders,
   now,
   log,
 }: UpdateVendorApiOptions): Promise<UpdateVendorApiResult> => {
@@ -376,7 +376,7 @@ export const updateVendorApi = async ({
           requireCapture(name);
         }
         log.info(capturing ? `Loading ${name} from its capture` : `Loading ${name} from ${url}`);
-        protocols[name] = await loadProtocolSpec({
+        protocols[name] = await loaders.protocol({
           url,
           fetchText: fetchTextOf(name),
           format: declaredFormat,
@@ -406,7 +406,7 @@ export const updateVendorApi = async ({
         throw new Error(`${name}: --pages only applies to Markdown references; pass --format`);
       }
       log.info(capturing ? `Loading ${name} from its capture` : `Loading ${name} from ${url}`);
-      const { format, apiVersion, document } = await loadVendorSpec(url, fetchTextOf(name), {
+      const { format, apiVersion, document } = await loaders.vendor(url, fetchTextOf(name), {
         format: referenceFormat,
         pages,
       });

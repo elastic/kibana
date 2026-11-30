@@ -12,7 +12,8 @@ import os from 'os';
 import path from 'path';
 import type { OpenApiDocument, OverlayDocument } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
-import { loadVendorSpec } from '../spec/load_vendor_spec';
+import type { SpecLoaders } from '../spec/spec_loaders';
+import { createSpecLoadersOnce } from '../spec/spec_loaders';
 import { MANIFEST, OVERLAY, readOptional, snapshotFile } from '../spec/load_vendor_specs';
 import { compareFields } from './compare_fields';
 import { fieldTypesOf } from './refresh_issue/field_type';
@@ -32,7 +33,7 @@ import { isNamedCall, isProtocolFormat, parseManifest, serializeManifest } from 
 import type { DriftProblem } from '../drift_problem';
 import { otherProblem } from '../drift_problem';
 import { parseSpecText } from '../spec/parse_spec_text';
-import { diffProtocolSnapshots, loadProtocolSpec } from '../spec/protocol_sources';
+import { diffProtocolSnapshots } from '../spec/protocol_sources';
 import type { DiffSpecs, OasdiffEntry } from './run_oasdiff';
 import { createOasdiff } from './run_oasdiff';
 import type { NewerVersion } from './newer_version';
@@ -520,6 +521,7 @@ const compareWithLatest = async ({
   manifest,
   moved,
   keep = false,
+  loaders,
   fetchText,
   now,
   diff,
@@ -527,6 +529,7 @@ const compareWithLatest = async ({
   readonly manifest: VendorApiManifest;
   readonly moved?: VendorApiManifest;
   readonly keep?: boolean;
+  readonly loaders: SpecLoaders;
   readonly diff: DiffSpecs;
 }): Promise<LatestComparison> => {
   const copy = await fs.mkdtemp(path.join(os.tmpdir(), 'connector-drift-'));
@@ -545,6 +548,7 @@ const compareWithLatest = async ({
       refresh: true,
       trackFields: true,
       fetchText,
+      loaders,
       now,
       log: {
         info: () => {},
@@ -675,61 +679,63 @@ export const detectDrift = async ({
     fetched.set(url, text);
     return text;
   };
+  // Each spec is loaded once, for the reachability check and the recordings alike.
+  const loaders = createSpecLoadersOnce();
   // Why a source's spec doesn't load, if it doesn't, loading it as recording would.
   const loadError = async (source: ManifestSource): Promise<string | undefined> => {
     try {
       await (isProtocolFormat(source.format)
-        ? loadProtocolSpec({
+        ? loaders.protocol({
             url: source.url,
             fetchText: fetchOnce,
             format: source.format,
             endpoints: source.endpoints ?? [],
             tools: source.tools,
           })
-        : loadVendorSpec(source.url, fetchOnce, source));
+        : loaders.vendor(source.url, fetchOnce, source));
       return undefined;
     } catch (error) {
       return errorMessage(error);
     }
   };
+  // Per source, at the same time: whether its spec loads, and whether its vendor names a newer
+  // version. A captured source is neither fetched, as that would only answer 401, nor has a
+  // `latest`.
+  const checks = await Promise.all(
+    Object.entries(manifest.sources).map(async ([name, source]) => {
+      const { latest: where } = source;
+      const [error, newer] = await Promise.all([
+        source.captured ? undefined : loadError(source),
+        where
+          ? findNewerVersion({ url: source.url, latest: where }, fetchOnce).then(
+              (version) => ({ version }),
+              (pageError: unknown) => ({ pageError: errorMessage(pageError) })
+            )
+          : undefined,
+      ]);
+      return { name, source, error, newer };
+    })
+  );
   const sources: Record<string, SourceDrift> = {};
-  for (const [name, source] of Object.entries(manifest.sources)) {
-    const { url } = source;
-    if (source.captured) {
-      // Fetching it would only answer 401, which is not news; it is refreshed by capturing it
-      // again. It is reported even when another source can't be fetched.
-      sources[name] = { status: 'captured' };
-      continue;
-    }
-    const error = await loadError(source);
-    if (error !== undefined) {
-      log.warning(`${connector.metadata.id}: ${name} at ${url} didn't load: ${error}`);
-      sources[name] = { status: 'unreachable', error, url };
-    }
-  }
-
   // A page that fails to name a version is a problem with the page, which a warning reports; it
   // is not news about the vendor's API, so it doesn't open an issue.
   const newerVersions: Record<string, NewerVersion> = {};
   const newerVersionErrors: Record<string, string> = {};
-  for (const [name, source] of Object.entries(manifest.sources)) {
-    const { latest: where } = source;
-    // The manifest gives a captured source no `latest`.
-    if (!where) {
-      continue;
+  for (const { name, source, error, newer } of checks) {
+    if (source.captured) {
+      // It is reported even when another source can't be fetched.
+      sources[name] = { status: 'captured' };
+    } else if (error !== undefined) {
+      log.warning(`${connector.metadata.id}: ${name} at ${source.url} didn't load: ${error}`);
+      sources[name] = { status: 'unreachable', error, url: source.url };
     }
-    try {
-      const newer = await findNewerVersion({ url: source.url, latest: where }, fetchOnce);
-      if (newer) {
-        newerVersions[name] = newer;
-      }
-    } catch (error) {
+    if (newer && 'pageError' in newer) {
       log.warning(
-        `${connector.metadata.id}: couldn't check ${name} for a newer version: ${errorMessage(
-          error
-        )}`
+        `${connector.metadata.id}: couldn't check ${name} for a newer version: ${newer.pageError}`
       );
-      newerVersionErrors[name] = errorMessage(error);
+      newerVersionErrors[name] = newer.pageError;
+    } else if (newer?.version) {
+      newerVersions[name] = newer.version;
     }
   }
 
@@ -741,6 +747,7 @@ export const detectDrift = async ({
         directory,
         manifest,
         keep: Object.keys(newerVersions).length > 0,
+        loaders,
         fetchText: fetchOnce,
         now,
         diff,
@@ -840,19 +847,25 @@ export const detectDrift = async ({
         ),
       },
     };
-    for (const [name, { url }] of Object.entries(moves)) {
-      const error = await loadError(moved.sources[name]);
-      if (error !== undefined) {
-        log.warning(
-          `${connector.metadata.id}: the newer version of ${name} at ${url} didn't load: ${error}`
-        );
-        return {
-          sources: moves,
-          validates: false,
-          sentByConnector,
-          error: `${name} at ${url} didn't load: ${error}`,
-        };
-      }
+    const loadErrors = await Promise.all(
+      Object.entries(moves).map(async ([name, { url }]) => ({
+        name,
+        url,
+        error: await loadError(moved.sources[name]),
+      }))
+    );
+    const unloaded = loadErrors.find(({ error }) => error !== undefined);
+    if (unloaded) {
+      const { name, url, error } = unloaded;
+      log.warning(
+        `${connector.metadata.id}: the newer version of ${name} at ${url} didn't load: ${error}`
+      );
+      return {
+        sources: moves,
+        validates: false,
+        sentByConnector,
+        error: `${name} at ${url} didn't load: ${error}`,
+      };
     }
     // Whatever goes wrong here is about the newer versions, not the connector's latest specs.
     try {
@@ -862,6 +875,7 @@ export const detectDrift = async ({
         directory: baseline,
         manifest: baselineText ? parseManifest(baselineText) : manifest,
         moved,
+        loaders,
         fetchText: fetchOnce,
         now,
         diff,
