@@ -8,10 +8,10 @@
 /* eslint-disable playwright/no-nth-methods */
 
 import { euiSelectors } from '@kbn/scout';
+import { escapeRegExp } from 'lodash';
 import moment from 'moment';
 import {
   AppMenu,
-  EsqlEditor,
   KibanaCodeEditorWrapper,
   type EuiDataGridObject,
   type Locator,
@@ -42,22 +42,9 @@ export class StreamsApp {
   public readonly previewDataGrid;
   public readonly schemaDataGrid;
   public readonly kibanaMonacoEditor;
-  private readonly esqlEditor: EsqlEditor;
   public readonly saveRoutingRuleButton;
   public readonly concatFieldInput;
   public readonly concatLiteralInput;
-  public readonly createStreamButton;
-  public readonly createQueryStreamButton;
-  public readonly childStreamTypeSelector;
-  public readonly queryStreamFlyout;
-  public readonly queryStreamFlyoutSaveButton;
-  public readonly queryStreamCreatedSuccessToast;
-  public readonly childQueryStreamCreatedSuccessToast;
-  public readonly queryStreamUpdatedSuccessToast;
-  public readonly queryStreamDetailsQueryViewerCodeBlock;
-  public readonly deleteQueryStreamModalInput;
-  public readonly queryStreamDeletedSuccessToast;
-  public readonly queryStreamCreateErrorToast;
   public readonly fetchMoreMatchingSamplesButton;
   // Canvas
   public readonly canvasTab;
@@ -119,28 +106,9 @@ export class StreamsApp {
     this.previewDataGrid = this.page.components.dataGrid('streamsAppPreviewDataGrid');
     this.schemaDataGrid = this.page.components.dataGrid('streamsAppSchemaEditorFieldsTableLoaded');
     this.kibanaMonacoEditor = new KibanaCodeEditorWrapper(this.page);
-    this.esqlEditor = new EsqlEditor(this.page);
     this.saveRoutingRuleButton = this.page.getByTestId('streamsAppStreamDetailRoutingSaveButton');
     this.concatFieldInput = this.page.components.superSelect('streamsAppConcatFieldInput');
     this.concatLiteralInput = this.page.getByTestId('streamsAppConcatLiteralInput');
-    this.createStreamButton = this.page.getByTestId('streamsAppCreateStreamButton');
-    this.createQueryStreamButton = this.page.getByTestId('streamsAppCreateQueryStreamButton');
-    this.childStreamTypeSelector = this.page.getByTestId('streamsAppChildStreamTypeSelector');
-    this.queryStreamFlyout = this.page.getByTestId('streamsAppQueryStreamFlyout');
-    this.queryStreamFlyoutSaveButton = this.page.getByTestId(
-      'streamsAppQueryStreamFlyoutSaveButton'
-    );
-    this.queryStreamCreatedSuccessToast = this.toastWithText('Query stream created successfully');
-    this.childQueryStreamCreatedSuccessToast = this.toastWithText('Query stream created');
-    this.queryStreamUpdatedSuccessToast = this.toastWithText('Query stream updated');
-    this.queryStreamDetailsQueryViewerCodeBlock = this.page.getByTestId(
-      'queryStreamDetailsQueryViewerCodeBlock'
-    );
-    this.deleteQueryStreamModalInput = this.page.getByTestId(
-      'streamsAppDeleteStreamModalStreamNameInput'
-    );
-    this.queryStreamDeletedSuccessToast = this.toastWithText('Stream deleted');
-    this.queryStreamCreateErrorToast = this.toastWithText('Error creating query stream');
     this.fetchMoreMatchingSamplesButton = this.page.getByTestId(
       'streamsAppFetchMoreMatchingSamplesButton'
     );
@@ -216,11 +184,19 @@ export class StreamsApp {
   }
 
   async gotoDataQualityTab(streamName: string) {
-    await this.gotoStreamManagementTab(streamName, 'dataQuality');
+    // The KPI cards sit behind the stream definition fetch, the dataset quality controller and two
+    // lazy chunks, and this card only gets its test subject once the last chunk has resolved
+    await this.gotoStreamManagementTab(streamName, 'dataQuality', {
+      readyWhen: this.page.testSubj.locator(
+        'datasetQualityDetailsSummaryKpiCard-Degraded documents'
+      ),
+    });
   }
 
   async gotoOverviewTab(streamName: string) {
-    await this.gotoStreamManagementTab(streamName, 'overview');
+    await this.gotoStreamManagementTab(streamName, 'overview', {
+      readyWhen: this.page.getByTestId('streamsAppManagementTab-overview'),
+    });
   }
 
   async gotoProcessingTab(streamName: string) {
@@ -464,47 +440,11 @@ export class StreamsApp {
   }
 
   async verifyDiscoverButtonLink(streamName: string, sourceCommand: 'FROM' | 'TS' = 'FROM') {
-    const locator = this.page.locator(
-      `[data-test-subj="streamsDiscoverActionButton-${streamName}"]`
-    );
-    await locator.waitFor();
-
-    const href = await locator.getAttribute('href');
-    if (!href) {
-      throw new Error(`Missing href for Discover action button of stream ${streamName}`);
-    }
-
-    // Expect encoded ESQL snippet to appear (basic validation)
-    // '<sourceCommand> <streamName>' should appear URL-encoded
+    // The '<sourceCommand> <streamName>' ES|QL snippet reaches the href URL-encoded.
     const expectedFragment = encodeURIComponent(`${sourceCommand} ${streamName}`);
-    if (!href.includes(expectedFragment)) {
-      throw new Error(
-        `Href for ${streamName} did not contain expected ESQL fragment. href=${href} expectedFragment=${expectedFragment}`
-      );
-    }
-  }
-
-  async getDiscoverButtonLinkSourceCommand(streamName: string): Promise<'FROM' | 'TS' | null> {
-    const locator = this.page.locator(
-      `[data-test-subj="streamsDiscoverActionButton-${streamName}"]`
-    );
-    await locator.waitFor();
-
-    const href = await locator.getAttribute('href');
-    if (!href) {
-      return null;
-    }
-
-    // Check which source command is used in the URL
-    const fromFragment = encodeURIComponent(`FROM ${streamName}`);
-    const tsFragment = encodeURIComponent(`TS ${streamName}`);
-
-    if (href.includes(tsFragment)) {
-      return 'TS';
-    } else if (href.includes(fromFragment)) {
-      return 'FROM';
-    }
-    return null;
+    await expect(
+      this.page.getByTestId(`streamsDiscoverActionButton-${streamName}`)
+    ).toHaveAttribute('href', new RegExp(escapeRegExp(expectedFragment)));
   }
 
   /**
@@ -625,28 +565,7 @@ export class StreamsApp {
   }
 
   async switchToColumnsView() {
-    // Draft streams fetch samples via ES|QL from the parent, which can be slow
     await this.page.getByTestId('streamsAppPreviewTableViewModeToggle').click({ timeout: 60_000 });
-  }
-
-  /**
-   * Draft-stream samples are fetched via ES|QL from the parent stream's `$.` view,
-   * which the server creates asynchronously. Until it propagates, the query fails with
-   * "Unknown index" and the data-source machine treats that as terminal (empty grid, no
-   * auto-retry), so the preview grid — and the view-mode toggle inside its toolbar — never
-   * render and any wait times out. Re-trigger the fetch via the refresh button until the
-   * grid appears, so a not-yet-propagated parent view is retried rather than fatally awaited.
-   */
-  async waitForDraftPreviewSamples() {
-    const grid = this.page.getByTestId('euiDataGridBody');
-    const refreshButton = this.page.getByRole('button', { name: 'Refresh data preview' });
-
-    await expect(async () => {
-      if (await grid.isVisible()) return;
-      // `click` auto-waits for the button to be enabled (i.e. not mid-load) before refetching.
-      await refreshButton.click({ timeout: 15_000 });
-      await expect(grid).toBeVisible({ timeout: 10_000 });
-    }).toPass({ timeout: 90_000 });
   }
 
   async saveRoutingRule() {
@@ -1068,6 +987,16 @@ export class StreamsApp {
     // `readySignal` can legitimately match multiple elements (e.g. both create buttons),
     // so avoid strict-locator assertions like `toBeVisible()` which require a single match.
     await expect.poll(async () => readySignal.count(), { timeout: 60_000 }).toBeGreaterThan(0);
+  }
+
+  // Toasts rendered in the globalToastList can overlay buttons (Save / Delete) and
+  // intercept pointer events, causing flaky click timeouts. Use before clicking a
+  // primary action that lives near the bottom of the viewport.
+  async waitForEmptyGlobalToastList(timeout: number = 15_000) {
+    await expect(this.page.testSubj.locator('globalToastList').locator(':scope > *')).toHaveCount(
+      0,
+      { timeout }
+    );
   }
 
   async clickSaveStepsListChanges() {
@@ -1587,127 +1516,8 @@ export class StreamsApp {
     await this.concatLiteralInput.fill(value);
   }
 
-  async openCreateStreamPopover() {
-    await this.createStreamButton.click();
-  }
-
   async openStreamsSettings() {
     await this.appMenu.clickItem('streamsAppSettingsButton');
-  }
-
-  async clickCreateQueryStreamButton() {
-    await this.openCreateStreamPopover();
-    await this.createQueryStreamButton.click();
-  }
-
-  async clickQueryStreamFlyoutSaveButton() {
-    await this.queryStreamFlyoutSaveButton.click();
-  }
-
-  async selectChildStreamType(type: 'Query' | 'Index') {
-    await this.childStreamTypeSelector.getByRole('button', { name: type }).click();
-  }
-
-  async clickQueryModeCreateQueryStreamButton() {
-    await this.page.getByTestId('streamsAppQueryModeCreateButton').click();
-  }
-
-  async clickQueryStreamFormCreateButton() {
-    await this.page.getByTestId('streamsAppQueryStreamFormSaveButton').click();
-  }
-
-  async clickQueryStreamLink(streamName: string) {
-    await this.page.getByTestId(`streamsAppQueryStreamEntryButton-${streamName}`).click();
-  }
-
-  async clickQueryStreamDetailsTab(tabName: string) {
-    await this.page.getByTestId(`queryStreamDetails-${tabName}-tab`).click();
-  }
-
-  async clickQueryStreamDetailsEditQueryButton() {
-    await this.page.getByTestId('queryStreamDetailsEditQueryButton').click();
-  }
-
-  async clickDeleteQueryStreamButton() {
-    await this.appMenu.clickItem('streamsDeleteStreamButton');
-  }
-
-  async fillDeleteQueryStreamModalInput(value: string) {
-    await this.deleteQueryStreamModalInput.fill(value);
-  }
-
-  async clickDeleteQueryStreamModalDeleteButton() {
-    // Toast notifications rendered in the globalToastList can overlap the confirm
-    // button and intercept pointer events. Wait until the list is empty before clicking.
-    await this.waitForEmptyGlobalToastList();
-    await this.page.getByTestId('streamsAppDeleteStreamModalDeleteButton').click();
-  }
-
-  // Toasts rendered in the globalToastList can overlay buttons (Save / Delete) and
-  // intercept pointer events, causing flaky click timeouts. Use before clicking a
-  // primary action that lives near the bottom of the viewport.
-  async waitForEmptyGlobalToastList(timeout: number = 15_000) {
-    await expect(this.page.testSubj.locator('globalToastList').locator(':scope > *')).toHaveCount(
-      0,
-      { timeout }
-    );
-  }
-
-  async clickQueryStreamEditButton(streamName: string) {
-    await this.page.getByTestId(`streamsAppQueryStreamEditButton-${streamName}`).click();
-  }
-
-  async clickQueryStreamFormSaveButton() {
-    await this.page.getByTestId('streamsAppQueryStreamFormSaveButton').click();
-  }
-
-  async saveInlineQueryStreamEdit() {
-    await this.clickQueryStreamFormSaveButton();
-    await this.queryStreamUpdatedSuccessToast.waitFor({ state: 'visible' });
-  }
-
-  async saveFlyoutQueryStreamCreate() {
-    await this.waitForEmptyGlobalToastList();
-    await this.clickQueryStreamFlyoutSaveButton();
-    await this.queryStreamCreatedSuccessToast.waitFor({ state: 'visible' });
-  }
-
-  async saveFlyoutQueryStreamEdit() {
-    await this.waitForEmptyGlobalToastList();
-    await this.clickQueryStreamFlyoutSaveButton();
-    await this.queryStreamUpdatedSuccessToast.waitFor({ state: 'visible' });
-  }
-
-  async clickQueryStreamFormDeleteButton() {
-    await this.page.getByTestId('streamsAppQueryStreamFormDeleteButton').click();
-  }
-
-  async createRootQueryStream(name: string, esqlQuery: string) {
-    await this.clickCreateQueryStreamButton();
-    await this.fillRoutingRuleName(name);
-    await this.esqlEditor.setQuery(esqlQuery);
-    await this.saveFlyoutQueryStreamCreate();
-  }
-
-  async openCreateChildQueryStreamForm() {
-    await this.clickQueryModeCreateQueryStreamButton();
-    await this.esqlEditor.waitReady();
-  }
-
-  async fillChildQueryStreamForm(childName: string, esqlQuery: string) {
-    await this.fillRoutingRuleName(childName);
-    await this.esqlEditor.setQuery(esqlQuery);
-  }
-
-  async saveChildQueryStream() {
-    await this.clickQueryStreamFormCreateButton();
-    await this.childQueryStreamCreatedSuccessToast.waitFor({ state: 'visible' });
-  }
-
-  async createChildQueryStreamFromPartitioningTab(childName: string, esqlQuery: string) {
-    await this.openCreateChildQueryStreamForm();
-    await this.fillChildQueryStreamForm(childName, esqlQuery);
-    await this.saveChildQueryStream();
   }
 
   async clickFetchMoreUntilThresholdReached({ maxClicks = 10 } = {}) {
@@ -1726,14 +1536,5 @@ export class StreamsApp {
         .waitFor({ state: 'hidden', timeout: 10000 })
         .catch(() => {});
     }
-  }
-
-  async deleteQueryStreamFromOverviewTab(streamName: string) {
-    await this.clickStreamNameLink(streamName);
-    await this.clickQueryStreamDetailsTab('overview');
-    await this.clickDeleteQueryStreamButton();
-    await this.fillDeleteQueryStreamModalInput(streamName);
-    await this.clickDeleteQueryStreamModalDeleteButton();
-    await this.queryStreamDeletedSuccessToast.waitFor({ state: 'visible' });
   }
 }
