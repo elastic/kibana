@@ -13,20 +13,15 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
 import {
-  DEFAULT_FILE_EXCLUSIONS,
   DEFAULT_PARTITION_DETECTION,
   validatePartitionPath,
   type CreateDatasetFormValues,
 } from '../../create_dataset_form_state';
 import { ErrorConfig } from './fields/error_config';
 import { FormRowLabelWithInfo } from '../../components/form_row_label_with_info';
-import { FileExclusionsSelect } from './fields/file_exclusions_select';
+import { FileExclusionsField } from './fields/file_exclusions_field';
 import { PartitionDetectionSelect } from '../../components/fields/partition_detection_select';
 import { useComboBoxSelectionValidity } from '../../components/combo_box_selection_validity';
-
-const DEFAULT_FILE_EXCLUSIONS_DISPLAY = `[${DEFAULT_FILE_EXCLUSIONS.map(
-  (pattern) => `"${pattern}"`
-).join(', ')}]`;
 
 export function SharedAdvancedSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
   const {
@@ -45,24 +40,7 @@ export function SharedAdvancedSettings({ control }: { control: Control<CreateDat
   });
   return (
     <div data-test-subj="createDatasetSharedAdvancedSettings">
-      <EuiFormRow
-        label={
-          <FormRowLabelWithInfo
-            label={createDatasetWizardStrings.settingsFileExclusionsLabel}
-            infoText={createDatasetWizardStrings.settingsFileExclusionsDescription}
-          />
-        }
-        helpText={
-          <FormattedMessage
-            id="xpack.dataFederation.createDatasetForm.settingsFileExclusionsHelpText"
-            defaultMessage="{defaultValue} by default"
-            values={{ defaultValue: <EuiCode>{DEFAULT_FILE_EXCLUSIONS_DISPLAY}</EuiCode> }}
-          />
-        }
-        fullWidth
-      >
-        <FileExclusionsSelect control={control} />
-      </EuiFormRow>
+      <FileExclusionsField control={control} />
 
       <EuiFormRow
         label={

@@ -76,7 +76,6 @@ export const emptyDatasetFormValues = (): CreateDatasetFormValues => ({
     errorModeIsValid: true,
     schemaResolutionIsValid: true,
     unmanagedSettings: {},
-    fileExclusionsExplicitlyEmpty: false,
   },
   mappings: {
     ...emptyMappingEditorValue,
@@ -118,6 +117,7 @@ const settingsToFormValues = (
     ...defaults,
     format: s.format ?? '',
     // Universal
+    file_exclusions_mode: s.file_exclusions ? 'custom' : 'default',
     file_exclusions: s.file_exclusions ? [...s.file_exclusions] : [...defaults.file_exclusions],
     partition_detection: s.partition_detection ?? '',
     schema_resolution: s.schema_resolution ?? '',
@@ -160,7 +160,6 @@ export const dataSetToFormValues = (data: DataSetWithName): CreateDatasetFormVal
     errorModeIsValid: true,
     schemaResolutionIsValid: true,
     unmanagedSettings: getUnmanagedDatasetSettings(data.settings),
-    fileExclusionsExplicitlyEmpty: data.settings?.file_exclusions?.length === 0,
   },
   mappings: mappingsToEditorValue(data.mappings),
 });

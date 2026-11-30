@@ -27,6 +27,7 @@ const allSettingsForFormat = (format: CreateDatasetSettingsFormValues['format'])
   const settings: CreateDatasetSettingsFormValues = {
     ...emptyCreateDatasetSettingsFormValues(),
     format,
+    file_exclusions_mode: 'custom',
     file_exclusions: ['**/skip/*'],
     partition_detection: 'hive',
     schema_resolution: 'union_by_name',
@@ -246,6 +247,14 @@ describe('getSettingsReviewItems', () => {
 
     expect(items.find((item) => item.key === 'file_exclusions')?.value).toBe(
       '"**/tmp ", **/\\t*, **/_*'
+    );
+  });
+
+  it('shows an empty file exclusions list as None instead of a blank value', () => {
+    const items = allReviewItems({ format: 'csv', file_exclusions: [] });
+
+    expect(items.find((item) => item.key === 'file_exclusions')?.value).toBe(
+      createDatasetWizardStrings.settingsFileExclusionsNoneValue
     );
   });
 

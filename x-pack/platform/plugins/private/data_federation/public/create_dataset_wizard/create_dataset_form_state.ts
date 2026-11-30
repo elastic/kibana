@@ -33,6 +33,12 @@ export type DatasetPartitionDetectionFormValue = '' | DatasetPartitionDetection;
 export type DatasetSchemaResolutionFormValue = '' | DatasetSchemaResolution;
 export type DatasetBooleanFormValue = '' | DatasetBooleanString;
 
+/**
+ * `default` omits `file_exclusions` so Elasticsearch applies its default list; `custom` sends the
+ * list as entered, where an empty list excludes nothing.
+ */
+export type FileExclusionsMode = 'default' | 'custom';
+
 export const DEFAULT_FILE_EXCLUSIONS = [
   '**/_*',
   '**/.*',
@@ -87,6 +93,7 @@ export const encodeEscapeCharacterToFormValue = (value: string): string => {
 export interface CreateDatasetSettingsFormValues {
   format: DatasetFormatFormValue;
   // Universal
+  file_exclusions_mode: FileExclusionsMode;
   file_exclusions: string[];
   partition_detection: DatasetPartitionDetectionFormValue;
   schema_resolution: DatasetSchemaResolutionFormValue;
@@ -137,18 +144,13 @@ export interface CreateDatasetFormValues {
      * Used to preserve API-supported settings on edit, and included in request output.
      */
     unmanagedSettings: SerializableRecord;
-    /**
-     * The loaded dataset set `file_exclusions: []`, which turns off Elasticsearch's default
-     * exclusions. The form can't distinguish an empty list from an omitted one, so this keeps
-     * the explicit empty list in the request while the list stays empty.
-     */
-    fileExclusionsExplicitlyEmpty: boolean;
   } & Record<ComboBoxValidityFlag, boolean>;
   mappings: MappingEditorValue;
 }
 
 export const emptyCreateDatasetSettingsFormValues = (): CreateDatasetSettingsFormValues => ({
   format: '',
+  file_exclusions_mode: 'default',
   file_exclusions: [],
   partition_detection: '',
   schema_resolution: '',
@@ -282,7 +284,7 @@ export const buildDatasetSettingsFromFormValues = (
   if (settings.format) applied.format = settings.format;
 
   // Universal — applies under every format
-  if (settings.file_exclusions.length > 0) {
+  if (settings.file_exclusions_mode === 'custom') {
     applied.file_exclusions = settings.file_exclusions;
   }
   if (settings.partition_detection) applied.partition_detection = settings.partition_detection;

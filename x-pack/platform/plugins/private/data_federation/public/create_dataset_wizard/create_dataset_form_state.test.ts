@@ -276,6 +276,7 @@ describe('create_dataset_form_state', () => {
     it('returns empty-string defaults for all fields', () => {
       expect(empty()).toEqual({
         format: '',
+        file_exclusions_mode: 'default',
         file_exclusions: [],
         partition_detection: '',
         schema_resolution: '',
@@ -332,15 +333,29 @@ describe('create_dataset_form_state', () => {
       ).toEqual({ partition_detection: 'hive' });
     });
 
-    it('omits file_exclusions when empty and includes custom values', () => {
+    it('omits file_exclusions in default mode, even with patterns entered', () => {
       expect(buildDatasetSettingsFromFormValues(empty())).toBeUndefined();
       expect(
         buildDatasetSettingsFromFormValues({
           ...empty(),
+          file_exclusions_mode: 'default',
           file_exclusions: ['**/tmp/**'],
         })
-      ).toEqual({ file_exclusions: ['**/tmp/**'] });
+      ).toBeUndefined();
     });
+
+    it.each([[['**/tmp/**']], [[]]])(
+      'sends file_exclusions %p in custom mode',
+      (fileExclusions: string[]) => {
+        expect(
+          buildDatasetSettingsFromFormValues({
+            ...empty(),
+            file_exclusions_mode: 'custom',
+            file_exclusions: fileExclusions,
+          })
+        ).toEqual({ file_exclusions: fileExclusions });
+      }
+    );
 
     it('ignores format-specific fields when no format is selected', () => {
       expect(buildDatasetSettingsFromFormValues({ ...empty(), error_mode: 'skip_row' })).toEqual({

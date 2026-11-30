@@ -80,12 +80,7 @@ const getCompatibleUnmanagedSettings = (
 
 export const buildDatasetPayload = (values: CreateDatasetFormValues): DataSetWithName => {
   const description = values.description?.trim();
-  const keepsEmptyFileExclusions =
-    values.ui.fileExclusionsExplicitlyEmpty && values.settings.file_exclusions.length === 0;
-  const appliedSettings: DatasetSettingsFile = {
-    ...buildDatasetSettingsFromFormValues(values.settings),
-    ...(keepsEmptyFileExclusions ? { file_exclusions: [] } : {}),
-  };
+  const appliedSettings = buildDatasetSettingsFromFormValues(values.settings) ?? {};
   const unmanagedSettings = getCompatibleUnmanagedSettings(
     values.ui.unmanagedSettings ?? {},
     appliedSettings

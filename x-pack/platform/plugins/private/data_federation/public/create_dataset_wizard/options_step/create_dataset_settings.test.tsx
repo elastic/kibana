@@ -306,7 +306,7 @@ describe('CreateDatasetAdditionalSettings', () => {
 
     expect(getByTestId('createDatasetWizardAdvancedSettings')).toBeInTheDocument();
     expect(getByTestId('createDatasetSharedAdvancedSettings')).toBeInTheDocument();
-    expect(getByTestId('createDatasetSettingsFileExclusions')).toBeInTheDocument();
+    expect(getByTestId('createDatasetSettingsFileExclusionsMode')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsPartitionDetection')).toBeInTheDocument();
     expect(queryByTestId('createDatasetSettingsPartitionPath')).toBeNull();
     expect(getByTestId('createDatasetSettingsErrorMode')).toBeInTheDocument();

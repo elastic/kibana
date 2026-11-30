@@ -109,9 +109,16 @@ const formatString = (key: SettingKey, value: string): string => {
   return label === character ? formatText(character) : label;
 };
 
+const formatList = (key: SettingKey, value: readonly string[]): string => {
+  if (key === 'file_exclusions' && value.length === 0) {
+    return createDatasetWizardStrings.settingsFileExclusionsNoneValue;
+  }
+  return value.map(formatText).join(', ');
+};
+
 const formatValue = (key: SettingKey, value: SettingValue): string => {
   if (typeof value === 'boolean') return formatBoolean(key, value);
-  if (Array.isArray(value)) return value.map(formatText).join(', ');
+  if (Array.isArray(value)) return formatList(key, value);
   if (typeof value === 'string') return formatString(key, value);
   return String(value);
 };

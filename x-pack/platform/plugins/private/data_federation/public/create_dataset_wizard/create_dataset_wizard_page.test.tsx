@@ -1074,6 +1074,33 @@ describe('CreateDatasetWizardPage', () => {
       });
     });
 
+    it('restores the default file exclusions when the copy switches back to Default', async () => {
+      const { getByTestId, getByRole, add } = renderCloneWizard({
+        ...sourceDataSet,
+        settings: { format: 'csv', file_exclusions: [] },
+      });
+
+      await clickStep(getByTestId, 'settings');
+      fireEvent.click(
+        within(getByTestId('createDatasetWizardAdvancedSettings')).getByText(
+          createDatasetWizardStrings.advancedSettingsSectionTitle
+        )
+      );
+      fireEvent.click(
+        getByRole('button', {
+          name: createDatasetWizardStrings.settingsFileExclusionsDefaultModeLabel,
+        })
+      );
+      await clickStep(getByTestId, 'review');
+      await waitFor(() => getByTestId('createDatasetWizardReviewStep'));
+      await clickNext(getByTestId);
+
+      await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+      const [[payload]] = add.mock.calls;
+      expect(payload.settings).toEqual(expect.objectContaining({ format: 'csv' }));
+      expect(payload.settings).not.toHaveProperty('file_exclusions');
+    });
+
     it('names the rejected dataset when saving reports a name conflict', async () => {
       const { getByTestId, findByTestId, history, add } = renderCloneWizard(sourceDataSet);
       add.mockRejectedValue(
