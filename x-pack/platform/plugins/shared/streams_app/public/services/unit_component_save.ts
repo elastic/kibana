@@ -7,20 +7,19 @@
 
 import { isEqual, omit } from 'lodash';
 import { findSourceLinePipelineId } from './unit_connections';
-import { routeTargets } from './unit_graph';
+import { PROCESSING_SLOT_KIND, routeTargets } from './unit_graph';
 import type { ProcessingNodeRef, UnitLine } from './unit_graph';
 import {
   PIPELINE_ENTRY,
   delegatingRules,
-  intersectSignals,
-  narrowSelectors,
   readEntryIds,
   readRouteAt,
   readRoutes,
   removeOrphanedProcessors,
   replaceUnit,
 } from './unit_pipeline';
-import type { UnitPipeline } from './unit_pipeline';
+import type { UnitPipeline, UnitSignal } from './unit_pipeline';
+import { getProcessingSlotTelemetry } from './unit_processing';
 import type { Unit } from './unit_repository';
 
 export const applyDestinationCreate = (base: Unit, staged: Unit, ids: readonly string[]): Unit => {
@@ -49,51 +48,59 @@ export type ProcessingTransplantResult =
 const findPipeline = (unit: Unit, id: string) =>
   unit.unit.pipelines.find((pipeline) => pipeline.id === id);
 
-const incomingRules = (unit: Unit, pipelineId: string) => {
-  const childTelemetry = findPipeline(unit, pipelineId)?.supported_telemetry;
-  return delegatingRules(unit.unit.pipelines, pipelineId).map(({ pipeline, ruleIndex }) => {
-    const rule = readRouteAt(pipeline.config, ruleIndex);
-    const feedTelemetry = intersectSignals(
-      intersectSignals(pipeline.supported_telemetry, childTelemetry),
-      narrowSelectors(rule?.entryTelemetry, rule?.route.telemetry)
+const includesSignal = (telemetry: readonly UnitSignal[] | undefined, signal: UnitSignal) =>
+  telemetry?.includes(signal) ?? true;
+
+const incomingRules = (unit: Unit, pipelineId: string, signal: UnitSignal) =>
+  delegatingRules(unit.unit.pipelines, pipelineId).flatMap(({ pipeline, ruleIndex }) => {
+    const feed = readRouteAt(pipeline.config, ruleIndex);
+    if (
+      !feed ||
+      !pipeline.supported_telemetry.includes(signal) ||
+      !includesSignal(feed.entryTelemetry, signal) ||
+      !includesSignal(feed.route.telemetry, signal)
+    ) {
+      return [];
+    }
+    // The feed receives records that match none of the earlier move predicates.
+    const precedingMoves = new Set(
+      readRoutes(pipeline.config)
+        .slice(0, ruleIndex)
+        .flatMap((prior, index) => {
+          if (prior.action === 'copy' || routeTargets(prior).length === 0) return [];
+          const entryTelemetry = readRouteAt(pipeline.config, index)?.entryTelemetry;
+          return includesSignal(entryTelemetry, signal) && includesSignal(prior.telemetry, signal)
+            ? [prior.when]
+            : [];
+        })
     );
-    // Earlier move rules take matching records out of this feed.
-    const precedingMoves = readRoutes(pipeline.config)
-      .slice(0, ruleIndex)
-      .flatMap((prior, index) => {
-        if (prior.action === 'copy' || routeTargets(prior).length === 0) return [];
-        const entryTelemetry = readRouteAt(pipeline.config, index)?.entryTelemetry;
-        const telemetry = intersectSignals(
-          feedTelemetry,
-          narrowSelectors(entryTelemetry, prior.telemetry)
-        );
-        return telemetry.length > 0 ? [{ when: prior.when, telemetry }] : [];
-      });
-    return {
-      parentId: pipeline.id,
-      telemetry: pipeline.supported_telemetry,
-      sources: pipeline.config.filter(({ name }) => name === PIPELINE_ENTRY.sources),
-      entryTelemetry: rule?.entryTelemetry,
-      route: omit(rule?.route, 'pipelines'),
-      precedingMoves,
-    };
+    return [
+      {
+        parentId: pipeline.id,
+        sources: pipeline.config.filter(({ name }) => name === PIPELINE_ENTRY.sources),
+        route: omit(feed.route, ['pipelines', 'telemetry']),
+        precedingMoves,
+      },
+    ];
   });
-};
 
 const hasSameIncomingRouting = (
   saved: Unit,
   staged: Unit,
   pipelineId: string,
+  signal: UnitSignal,
   visited = new Set<string>()
 ): boolean => {
   if (saved.unit.pipelines === staged.unit.pipelines || visited.has(pipelineId)) {
     return true;
   }
   visited.add(pipelineId);
-  const incoming = incomingRules(saved, pipelineId);
+  const incoming = incomingRules(saved, pipelineId, signal);
   return (
-    isEqual(incoming, incomingRules(staged, pipelineId)) &&
-    incoming.every(({ parentId }) => hasSameIncomingRouting(saved, staged, parentId, visited))
+    isEqual(incoming, incomingRules(staged, pipelineId, signal)) &&
+    incoming.every(({ parentId }) =>
+      hasSameIncomingRouting(saved, staged, parentId, signal, visited)
+    )
   );
 };
 
@@ -109,11 +116,11 @@ export const isProcessingSlotSaved = (
     ? findSourceLinePipelineId(staged, line.sourceId, line.destinationId)
     : slot.pipelineId;
   const owner = id === undefined ? undefined : findPipeline(staged, id);
-  return (
-    !!owner &&
-    isEqual(owner, findPipeline(persisted, owner.id)) &&
-    hasSameIncomingRouting(persisted, staged, owner.id)
-  );
+  if (!owner || !isEqual(owner, findPipeline(persisted, owner.id))) {
+    return false;
+  }
+  const telemetry = line ? owner.supported_telemetry : getProcessingSlotTelemetry(staged, slot);
+  return telemetry.every((signal) => hasSameIncomingRouting(persisted, staged, owner.id, signal));
 };
 
 const byId = <T extends { id: string }>(components: readonly T[]) =>
@@ -133,12 +140,27 @@ export const getProcessorIdsOnUnsavedPipelines = (
   const current = byId(staged.unit.pipelines);
   return new Set(
     [...previous.values(), ...current.values()].flatMap((pipeline) => {
-      const { id } = pipeline;
+      const { id, config, supported_telemetry: telemetry } = pipeline;
       const ids = processorIds(pipeline);
-      return ids.length > 0 &&
-        (!isEqual(previous.get(id), current.get(id)) || !hasSameIncomingRouting(saved, staged, id))
-        ? ids
-        : [];
+      if (ids.length === 0) return [];
+      if (!isEqual(previous.get(id), current.get(id))) return ids;
+
+      const changedSignals = telemetry.filter(
+        (signal) => !hasSameIncomingRouting(saved, staged, id, signal)
+      );
+      if (changedSignals.length === 0) return [];
+      return [
+        ...readEntryIds(config, PIPELINE_ENTRY.processors),
+        ...readRoutes(config).flatMap(({ processors }, routeIndex) => {
+          if (!processors?.length) return [];
+          const slotTelemetry = getProcessingSlotTelemetry(staged, {
+            kind: PROCESSING_SLOT_KIND.route,
+            pipelineId: id,
+            routeIndex,
+          });
+          return changedSignals.some((signal) => slotTelemetry.includes(signal)) ? processors : [];
+        }),
+      ];
     })
   );
 };

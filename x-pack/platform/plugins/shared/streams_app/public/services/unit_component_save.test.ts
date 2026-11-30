@@ -7,8 +7,13 @@
 
 import type { UnitDestination } from '@kbn/streams-schema';
 import type { UnitSource } from '../components/streams_layout/sources/source_models';
-import { transplantProcessingDraft, isProcessingSlotSaved } from './unit_component_save';
-import { disconnectLine, moveLine } from './unit_connections';
+import {
+  getProcessorIdsOnUnsavedPipelines,
+  isProcessingSlotSaved,
+  transplantProcessingDraft,
+} from './unit_component_save';
+import { disconnectLine, moveLine, writePipelineRoutes } from './unit_connections';
+import type { RouteRule } from './unit_pipeline';
 import type { Unit } from './unit_repository';
 
 const input: UnitSource = { id: 'in', type: 'otlp', supported_telemetry: ['logs'] };
@@ -179,6 +184,78 @@ describe('isProcessingSlotSaved', () => {
 
     expect(isProcessingSlotSaved(persisted, moved, processing)).toBe(false);
     expect(isProcessingSlotSaved(moved, withoutMove, processing)).toBe(false);
+  });
+
+  describe('move rules two hops upstream of a logs-only slot', () => {
+    const signals = ['logs', 'metrics'] satisfies Pipeline['supported_telemetry'];
+    const metricsMove: RouteRule = {
+      when: 'true',
+      telemetry: ['metrics'],
+      destinations: ['archive'],
+    };
+    const errors: RouteRule = { when: 'body["level"] == "error"', destinations: ['es'] };
+    const warnings: RouteRule = { ...errors, when: 'body["level"] == "warning"' };
+    const feed: RouteRule = { pipelines: ['router'] };
+    const persisted: Unit = {
+      ...routed,
+      unit: {
+        ...routed.unit,
+        sources: [{ ...input, supported_telemetry: signals }],
+        destinations: [
+          elasticsearch,
+          { ...elasticsearch, id: 'archive', supported_telemetry: ['metrics'] },
+        ],
+        pipelines: [
+          {
+            ...pipeline,
+            supported_telemetry: signals,
+            config: [
+              { name: 'sources', value: [input.id] },
+              { name: 'routes', value: [metricsMove, errors, warnings, feed] },
+            ],
+          },
+          {
+            id: 'router',
+            supported_telemetry: signals,
+            config: [{ name: 'routes', value: [{ pipelines: [child.id] }] }],
+          },
+          {
+            ...child,
+            supported_telemetry: signals,
+            config: [
+              {
+                name: 'routes',
+                value: [
+                  { telemetry: ['logs'], destinations: ['es'], processors: [processor.id] },
+                  { telemetry: ['metrics'], destinations: ['archive'] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    it.each([
+      [
+        'keeps processing editable after a metrics-only edit',
+        [{ ...metricsMove, when: 'false' }, errors, warnings, feed],
+        true,
+      ],
+      [
+        'keeps processing editable after reordering moves',
+        [metricsMove, warnings, errors, feed],
+        true,
+      ],
+      ['blocks processing after changing which logs are moved', [metricsMove, errors, feed], false],
+    ] as const)('%s', (_name, rules, editable) => {
+      const draft = writePipelineRoutes(persisted, pipeline.id, rules);
+      const target = { slot: { kind: 'route', pipelineId: child.id, routeIndex: 0 } } as const;
+
+      expect(draft).not.toBe(persisted);
+      expect(isProcessingSlotSaved(persisted, draft, target)).toBe(editable);
+      expect(getProcessorIdsOnUnsavedPipelines(persisted, draft).has(processor.id)).toBe(!editable);
+    });
   });
 
   it.each([
