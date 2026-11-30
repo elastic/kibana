@@ -48,6 +48,13 @@ describe('response action step schemas', () => {
       expect(confirm.safeParse({ ...base, comment: 'c'.repeat(30001) }).success).toBe(false);
     });
 
+    it('should reject whitespace-only ids', () => {
+      expect(confirm.safeParse({ endpoint_ids: [' '] }).success).toBe(false);
+      expect(confirm.safeParse({ endpoint_ids: ['a', '\t'] }).success).toBe(false);
+      expect(confirm.safeParse({ endpoint_ids: ['a'], alert_ids: ['  '] }).success).toBe(false);
+      expect(confirm.safeParse({ endpoint_ids: ['a'], case_ids: [' '] }).success).toBe(false);
+    });
+
     it('should accept any agent_type string', () => {
       expect(confirm.safeParse({ endpoint_ids: ['a'], agent_type: 'sentinel_one' }).success).toBe(
         true
