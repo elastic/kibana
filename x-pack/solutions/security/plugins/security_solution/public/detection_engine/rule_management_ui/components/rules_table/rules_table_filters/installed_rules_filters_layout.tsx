@@ -21,6 +21,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiHealth,
+  EuiHorizontalRule,
   EuiNotificationBadge,
   EuiPageSidebar,
   EuiPanel,
@@ -87,7 +88,7 @@ const FacetChoices = ({ options, counts, isTagFacet }: FacetChoicesProps) => {
               <span
                 css={css`
                   display: flex;
-                  align-items: baseline;
+                  align-items: center;
                   justify-content: space-between;
                   gap: ${euiTheme.size.s};
                 `}
@@ -106,16 +107,9 @@ const FacetChoices = ({ options, counts, isTagFacet }: FacetChoicesProps) => {
                   )}
                 </span>
                 {count !== undefined && (
-                  <EuiText
-                    size="xs"
-                    color="subdued"
-                    component="span"
-                    css={css`
-                      font-variant-numeric: tabular-nums;
-                    `}
-                  >
+                  <EuiNotificationBadge size="s" color="subdued">
                     {count.toLocaleString()}
-                  </EuiText>
+                  </EuiNotificationBadge>
                 )}
               </span>
             }
@@ -184,12 +178,7 @@ const TagFacet = ({ availableTags, counts, searching }: TagFacetProps) => {
     : availableTags.filter((tag) => matchesFilterSearch(tag, needle));
 
   return (
-    <FacetSection
-      label={translations.TAGS}
-      initiallyOpen
-      searching={searching}
-      selectedCount={tags.length}
-    >
+    <FacetSection label={translations.TAGS} searching={searching} selectedCount={tags.length}>
       {!searching && (
         <>
           <EuiFieldSearch
@@ -273,7 +262,7 @@ const InstalledRulesFacetPanel = ({
     <FacetSection
       key={key}
       label={label}
-      initiallyOpen={key !== 'type' && key !== 'lastRunOutcome'}
+      initiallyOpen={key === 'source' || key === 'severity'}
       searching={Boolean(term)}
       selectedCount={
         groups.find((group) => group.key === key)?.options.filter(({ isSelected }) => isSelected)
@@ -286,7 +275,7 @@ const InstalledRulesFacetPanel = ({
 
   return (
     <aside aria-label={FILTERS} data-test-subj="installedRulesFacetPanel">
-      <EuiPanel hasBorder hasShadow={false} paddingSize="s">
+      <EuiPanel hasBorder hasShadow={false} paddingSize="m">
         <EuiFlexGroup
           gutterSize="xs"
           alignItems="center"
@@ -330,7 +319,7 @@ const InstalledRulesFacetPanel = ({
             </EuiToolTip>
           </EuiFlexItem>
         </EuiFlexGroup>
-        <EuiSpacer size="s" />
+        <EuiSpacer size="m" />
         <EuiFieldSearch
           compressed
           fullWidth
@@ -341,13 +330,13 @@ const InstalledRulesFacetPanel = ({
           aria-label={FIND_FILTERS}
           data-test-subj="installedRulesFacetSearch"
         />
-        <EuiSpacer size="s" />
+        <EuiSpacer size="m" />
         <div
           className="eui-yScrollWithShadows"
           css={{ maxBlockSize: 'min(40rem, 55dvh)' }}
           data-test-subj="installedRulesFacetScroll"
         >
-          <EuiFlexGroup direction="column" gutterSize="s">
+          <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
             {hasError && (
               <KbnWarningCallout
                 announceOnMount
@@ -358,16 +347,6 @@ const InstalledRulesFacetPanel = ({
               />
             )}
             {ruleGroups.map(renderGroup)}
-            {stateGroups.length > 0 && (
-              <EuiTitle size="xxxs">
-                <h3>
-                  {i18n.translate('xpack.securitySolution.rules.facets.ruleState', {
-                    defaultMessage: 'Rule state',
-                  })}
-                </h3>
-              </EuiTitle>
-            )}
-            {stateGroups.map(renderGroup)}
             {showTags && (
               <TagFacet
                 availableTags={visibleTags}
@@ -375,6 +354,19 @@ const InstalledRulesFacetPanel = ({
                 searching={Boolean(term)}
               />
             )}
+            {stateGroups.length > 0 && (
+              <>
+                {(ruleGroups.length > 0 || showTags) && <EuiHorizontalRule margin="none" />}
+                <EuiText size="xs" color="subdued" role="heading" aria-level={3}>
+                  <strong>
+                    {i18n.translate('xpack.securitySolution.rules.facets.ruleState', {
+                      defaultMessage: 'Rule state',
+                    })}
+                  </strong>
+                </EuiText>
+              </>
+            )}
+            {stateGroups.map(renderGroup)}
             {!showTags && visibleGroups.length === 0 && (
               <EuiText size="s" color="subdued">
                 {i18n.translate('xpack.securitySolution.rules.facets.noFilterMatches', {
@@ -394,6 +386,7 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
     state: { filterOptions },
     actions: { setFilterOptions },
   } = useRulesTableContext();
+  const { euiTheme } = useEuiTheme();
   const isNarrow = useIsWithinBreakpoints(['xs', 's', 'm']);
   const [isOpen, setIsOpen] = useState(!isNarrow);
   const sidebarId = useGeneratedHtmlId();
@@ -438,6 +431,8 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
           </EuiFlexItem>
         )}
         <RuleSearchField
+          compressed
+          placeholder={translations.SEARCH_RULES}
           initialValue={filterOptions.filter}
           onSearch={(filter) => setFilterOptions({ filter: filter.trim() })}
         />
@@ -520,7 +515,8 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
               id={tableId}
               initialSize={78}
               minSize="520px"
-              paddingSize={isOpen ? 's' : 'none'}
+              paddingSize="none"
+              css={isOpen && { paddingInlineStart: euiTheme.size.l }}
             >
               {renderToolbar(toggleSidebar)}
               {children}

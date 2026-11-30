@@ -21,12 +21,14 @@ const SearchBarWrapper = styled(EuiFlexItem)`
 `;
 
 interface RuleSearchFieldProps {
+  compressed?: boolean;
   initialValue?: string;
   onSearch: (value: string) => void;
   placeholder?: string;
 }
 
 export function RuleSearchField({
+  compressed,
   initialValue,
   onSearch,
   placeholder,
@@ -45,6 +47,7 @@ export function RuleSearchField({
     <SearchBarWrapper grow>
       <EuiFieldSearch
         aria-label={i18n.SEARCH_RULES}
+        compressed={compressed}
         fullWidth
         incremental={false}
         placeholder={placeholder ?? i18n.SEARCH_PLACEHOLDER}
