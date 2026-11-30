@@ -160,7 +160,9 @@ export const describeKnownDefinitions = async (context: ExploreContext) => {
     definitions: definitions.map((definition) =>
       summarizeDefinition(definition, context.source.esql)
     ),
-    skipped,
+    // Skips repeat per entity type; a sample is enough.
+    skipped: skipped.slice(0, 15),
+    skipped_total: skipped.length,
   };
 };
 

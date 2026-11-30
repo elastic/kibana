@@ -33,8 +33,8 @@ export const getLogKnowledge = async ({
     features: features
       .filter(({ properties }) => properties.origin !== 'metrics')
       .slice(0, MAX_FEATURES)
-      .map(({ id, source_id: sourceId, type, subtype, title, properties, filter }) => ({
-        ki_id: id,
+      .map(({ uuid, source_id: sourceId, type, subtype, title, properties, filter }) => ({
+        ki_id: uuid,
         source_id: sourceId,
         type,
         subtype,

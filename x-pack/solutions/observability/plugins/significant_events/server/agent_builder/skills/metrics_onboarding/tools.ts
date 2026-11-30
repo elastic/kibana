@@ -10,26 +10,31 @@ import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools/handler';
 import type { Logger } from '@kbn/core/server';
-import { MAX_ID_LENGTH } from '@kbn/significant-events-schema';
 import { z, lazySchema, type ZodObject } from '@kbn/zod/v4';
 import type { GetScopedClients, RouteHandlerScopedClients } from '../../../routes/types';
 import type { SignificantEventsServer } from '../../../types';
 import { assertCanReadSignificantEvents } from '../../../routes/utils/assert_can_manage_significant_events';
-import { createKnowledgeIndicatorReader } from '../../../lib/knowledge_indicators/contract/knowledge_indicator_reader';
+import {
+  createKnowledgeIndicatorReader,
+  type KnowledgeIndicatorReader,
+} from '../../../lib/knowledge_indicators/contract/knowledge_indicator_reader';
 import {
   describeKnownDefinitions,
-  getEntityTypeKIs,
-  listDatasets,
   previewKnownDefinitions,
   readKnownFormulas,
-  summarizeTypeKIs,
   type ExploreContext,
 } from '../../../lib/significant_events/metrics/onboarding_agent/known_knowledge';
 import {
-  describeMetric,
   getMetricCatalogue,
+  profileMetrics,
 } from '../../../lib/significant_events/metrics/onboarding_agent/metric_catalogue';
 import { getLogKnowledge } from '../../../lib/significant_events/metrics/onboarding_agent/log_knowledge';
+import {
+  matchLogEntities,
+  toKiFieldValues,
+  verifyLink,
+} from '../../../lib/significant_events/metrics/onboarding_agent/log_entities';
+import { getSourceOverview } from '../../../lib/significant_events/metrics/onboarding_agent/source_overview';
 import {
   metricsProposalSchema,
   validateProposals,
@@ -42,28 +47,20 @@ import { runBudgetedQuery } from '../../../lib/significant_events/metrics/onboar
 import { buildSafeQuery } from '../../../lib/significant_events/metrics/onboarding_agent/safe_query';
 
 export const METRICS_ONBOARDING_TOOL_IDS = {
-  listDatasets: 'platform_sig_events_metrics_list_datasets',
-  getEntityTypes: 'platform_sig_events_metrics_get_entity_types',
+  sourceOverview: 'platform_sig_events_metrics_source_overview',
   getKnownDefinitions: 'platform_sig_events_metrics_get_known_definitions',
   previewDefinitions: 'platform_sig_events_metrics_preview_definitions',
   readKnownFormulas: 'platform_sig_events_metrics_read_known_formulas',
+  submitProposals: 'platform_sig_events_metrics_submit_proposals',
   getMetricCatalogue: 'platform_sig_events_metrics_get_metric_catalogue',
-  describeMetric: 'platform_sig_events_metrics_describe_metric',
+  profileMetrics: 'platform_sig_events_metrics_profile_metrics',
   runEsql: 'platform_sig_events_metrics_run_esql',
   getLogKnowledge: 'platform_sig_events_metrics_get_log_knowledge',
-  submitProposals: 'platform_sig_events_metrics_submit_proposals',
+  matchLogEntities: 'platform_sig_events_metrics_match_log_entities',
 } as const;
 
-const sourceOnly = lazySchema(() =>
-  z.object({
-    source_id: z
-      .string()
-      .min(1)
-      .max(MAX_ID_LENGTH)
-      .optional()
-      .describe("The source id from the task. Defaults to the run's source."),
-  })
-);
+// The run fixes the source, so tools take no source argument.
+const noParams = lazySchema(() => z.object({}));
 
 interface ToolDeps {
   getScopedClients: GetScopedClients;
@@ -74,6 +71,7 @@ interface ToolDeps {
 interface ResolvedContext extends ExploreContext {
   scopedClients: RouteHandlerScopedClients;
   budget: MetricsOnboardingBudget;
+  cached: <T>(key: string, load: () => Promise<T>) => Promise<T>;
 }
 
 const defineTool = <Schema extends ZodObject<any>>(
@@ -105,18 +103,16 @@ const defineTool = <Schema extends ZodObject<any>>(
     const budget = getRunBudget(toolContext.request);
     try {
       const { request } = toolContext;
+      if (!budget.sourceId) {
+        throw new Error('These tools run only inside a metrics explore run.');
+      }
       if (countsAgainstBudget) {
         budget.startToolCall(id);
       }
       await assertCanReadSignificantEvents({ request, server });
       const scopedClients = await getScopedClients({ request });
-      // Inside a run the source is fixed; a model-supplied id only matters outside one.
-      const sourceId = budget.sourceId ?? (params as { source_id?: string }).source_id;
-      if (!sourceId) {
-        throw new Error('source_id is required outside an explore run.');
-      }
-      await scopedClients.sourcesClient.assertReadable(sourceId);
-      const { source } = await scopedClients.sourcesClient.get(sourceId);
+      await scopedClients.sourcesClient.assertReadable(budget.sourceId);
+      const { source } = await scopedClients.sourcesClient.get(budget.sourceId);
       const data = await run(
         params,
         {
@@ -139,43 +135,46 @@ const defineTool = <Schema extends ZodObject<any>>(
   },
 });
 
-/** Tools over the known entity tables and signal formulas, plus submission. None writes. */
+// Only the run's log sources: never list the space's other sources.
+const getLogReader = async ({
+  scopedClients,
+  budget,
+  source,
+}: ResolvedContext): Promise<{ reader: KnowledgeIndicatorReader; logSourceIds: string[] }> => {
+  const logSourceIds = budget.logSourceIds.filter((id) => id !== source.id);
+  await Promise.all(logSourceIds.map((id) => scopedClients.sourcesClient.assertReadable(id)));
+  const kiClient = await scopedClients.getKnowledgeIndicatorClient();
+  return { reader: createKnowledgeIndicatorReader({ indicatorReader: kiClient }), logSourceIds };
+};
+
+const NO_LOG_SOURCES = {
+  log_source_ids: [],
+  note: 'No log sources were given for this run, so no log knowledge was read.',
+};
+
+/** Overview, known definitions and formulas, and submission. None writes. */
 export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBoundedTool[] => [
   defineTool(deps, {
-    id: METRICS_ONBOARDING_TOOL_IDS.listDatasets,
+    id: METRICS_ONBOARDING_TOOL_IDS.sourceOverview,
     description:
-      'Lists the datasets with data in the source during the last hour, and which known entity tables cover each one. Exact and cheap.',
-    schema: sourceOnly,
-    run: async (_params, context) => ({ datasets: await listDatasets(context) }),
-  }),
-  defineTool(deps, {
-    id: METRICS_ONBOARDING_TOOL_IDS.getEntityTypes,
-    description:
-      'Returns the entity types that known entity tables find in the source (entity fields, member count, list query). Exact and cheap. Empty when no known table covers the source.',
-    schema: sourceOnly,
-    run: async (_params, context) => {
-      const { datasets, typeKIs } = await getEntityTypeKIs(context);
-      return { datasets, entity_types: summarizeTypeKIs(typeKIs) };
-    },
+      'One compact view of the source: datasets and the known tables that cover them, streams sharing one metric schema (with their entity values), entity types, known definitions (summary), live metric families, what pruning dropped (no data, constant, always zero, rate twins), and what aggregations mean per field type. Exact.',
+    schema: noParams,
+    run: async (_params, context) => getSourceOverview(context),
   }),
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.getKnownDefinitions,
     description:
-      'Returns the measurement definitions that known formulas produce for this source: signal, entity fields, unit, direction, a runnable ES|QL query, and a threshold hint with its documented source. Also lists known signals skipped and why. Exact and cheap.',
-    schema: sourceOnly,
+      'The known measurement definitions in full: entity fields, formula fields, threshold hint with its documented source, and the check query (esql_pipeline) to reuse. Exact.',
+    schema: noParams,
     run: async (_params, context) => describeKnownDefinitions(context),
   }),
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.previewDefinitions,
     description:
-      'Runs the known definitions per minute over the last 15 minutes and returns, per signal, the entity count, the value spread and how many samples cross the threshold hint. Exact and cheap.',
-    schema: sourceOnly.extend({
-      signals: z
-        .array(z.string().max(200))
-        .max(30)
-        .optional()
-        .describe('Signals to preview. Omit for all.'),
-    }),
+      'Runs known definitions per minute over the last 15 minutes: entity count, value spread, samples past the hint.',
+    schema: lazySchema(() =>
+      z.object({ signals: z.array(z.string().max(200)).max(30).optional() })
+    ),
     run: async ({ signals }, context) => ({
       previews: await previewKnownDefinitions(context, signals),
     }),
@@ -183,76 +182,95 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.readKnownFormulas,
     description:
-      'Without a signal: one line per known signal formula (entity types, unit, datasets) and per known entity table, whether or not they apply to this source. With a signal: its fields, formulas, threshold hint and where the threshold comes from. Reference only; exact and cheap.',
-    schema: sourceOnly.extend({
-      signal: z.string().max(200).optional().describe('A signal from the summary, for its detail.'),
-    }),
+      'All known signal formulas and entity tables, one line each. With signal: that formula in full. Reference only.',
+    schema: lazySchema(() => z.object({ signal: z.string().max(200).optional() })),
     run: async ({ signal }) => readKnownFormulas(signal),
   }),
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.submitProposals,
     description:
-      'Submits the complete list of proposals. Each check query has no time range (the engine adds its window; give it in window_minutes, 60 at most) and returns one row per entity with a value column and the entity fields as columns. Runs every query over its window; returns the accepted ones and the rejected ones with the reason. If any are rejected, fix them and submit the complete list again. The last submission is the result.',
-    schema: sourceOnly.extend({
-      proposals: z.array(metricsProposalSchema).max(40),
-    }),
+      'Submits the complete list of proposals; the last submission is the result. Runs each check query over its window and verifies each link. Returns accepted and rejected proposals with reasons; fix the rejected ones and submit the full list again.',
+    schema: lazySchema(() => z.object({ proposals: z.array(metricsProposalSchema).max(40) })),
     countsAgainstBudget: false,
     run: async ({ proposals }, context) => {
+      const { reader, logSourceIds } = await getLogReader(context);
+      const kiValues =
+        logSourceIds.length === 0
+          ? []
+          : await context.cached('log_ki_values', async () =>
+              toKiFieldValues(
+                await reader.listFeatures({
+                  sourceIds: logSourceIds,
+                  types: ['entity', 'dependency', 'infrastructure'],
+                })
+              )
+            );
       const { accepted, rejected } = await validateProposals({
         esClient: context.esClient,
         source: context.source,
         proposals,
         maxProposals: context.budget.limits.maxProposals,
+        verifyLink: async ({ metric_field: metricField, ki_id: kiId, ki_field: kiField }) =>
+          verifyLink(context, {
+            metricField,
+            values: kiValues
+              .filter((entry) => entry.ki_id === kiId && entry.ki_field === kiField)
+              .map(({ value }) => value),
+          }),
       });
-      return { accepted_count: accepted.length, rejected, proposals: accepted };
+      // The full proposals stay on the run; the model only needs what was accepted and why not.
+      context.budget.submission = { proposals: accepted, rejected };
+      return {
+        accepted: accepted.map(({ metric, window, links }) => ({
+          metric,
+          window,
+          ...(links.length > 0 ? { links: links.length } : {}),
+        })),
+        rejected,
+      };
     },
   }),
 ];
 
-/** Tools that read any metric in the source and what other sources know. None writes. */
+/** Metric reads, guarded ES|QL, and log knowledge from the run's log sources. None writes. */
 export const createMetricsExplorationTools = (deps: ToolDeps): BuiltinSkillBoundedTool[] => [
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.getMetricCatalogue,
     description:
-      "Fields with recent data in the source. Without arguments: a compact summary of metric families (fields grouped by name prefix) with counts per kind (gauge, counter, untyped numeric, dimension, keyword) and mapping types, plus what aggregations mean for the mapping types present. With family: that family's fields, each with its mapping type and kind (keyword fields can identify an entity). With field: one field's mapping and notes. Exact and cheap.",
-    schema: sourceOnly.extend({
-      family: z
-        .string()
-        .max(300)
-        .optional()
-        .describe('A family from the summary, to list its fields.'),
-      field: z.string().max(300).optional().describe('One field, for its mapping and notes.'),
-    }),
+      "Live fields after pruning. With family: that family's fields with type and kind (keyword and dimension fields can identify an entity). With field: one field and its notes. Without arguments: the family summary.",
+    schema: lazySchema(() =>
+      z.object({
+        family: z.string().max(300).optional(),
+        field: z.string().max(300).optional(),
+      })
+    ),
     run: async ({ family, field }, context) => getMetricCatalogue(context, { family, field }),
   }),
   defineTool(deps, {
-    id: METRICS_ONBOARDING_TOOL_IDS.describeMetric,
+    id: METRICS_ONBOARDING_TOOL_IDS.profileMetrics,
     description:
-      "Describes one metric field: its mapping type and what aggregations mean for it, its spread over 24 hours and 7 days (percentiles where they describe raw values, otherwise AVG), the datasets it comes from, the series count and top values per dimension, and for counters the increase per 5 minutes per series. Use the result as the data's own spread.",
-    schema: sourceOnly.extend({
-      field: z.string().max(300),
-      dimensions: z
-        .array(z.string().max(300))
-        .max(4)
-        .optional()
-        .describe('Dimension fields that identify one series.'),
-      filter: z
-        .string()
-        .max(1000)
-        .optional()
-        .describe('Optional ES|QL boolean condition, for example on data_stream.dataset.'),
-      counter: z.boolean().optional().describe('True when the field only goes up.'),
-    }),
-    run: async ({ field, dimensions, filter, counter }, context) =>
-      describeMetric(context, { field, dimensions, filter, counter }),
+      "Profiles up to 20 metrics in one call; one compact card each, computed server side: type and note keys, 24 hour spread (percentiles, or mean where percentiles mislead), p95 over 7 days, datasets, series count for the given dimensions, and the increase per 5 minutes for counters. Use cards as the data's own spread.",
+    schema: lazySchema(() =>
+      z.object({
+        metrics: z
+          .array(
+            z.object({
+              field: z.string().max(300),
+              dimensions: z.array(z.string().max(300)).max(4).optional(),
+              filter: z.string().max(1000).optional().describe('ES|QL boolean condition.'),
+            })
+          )
+          .min(1)
+          .max(20),
+      })
+    ),
+    run: async ({ metrics }, context) => profileMetrics(context, metrics),
   }),
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.runEsql,
     description:
-      'Runs a read-only ES|QL pipeline on the source. Write only the commands after FROM: start with WHERE @timestamp > NOW() - <N> <minutes|hours|days> (7 days at most) and aggregate with STATS. LIMIT 200 is added when missing. Returns rows; 30 second limit.',
-    schema: sourceOnly.extend({
-      pipeline: z.string().max(4000),
-    }),
+      "Read-only ES|QL after the source's FROM: start with WHERE @timestamp > NOW() - <N> <minutes|hours|days> (7 days at most), aggregate with STATS. LIMIT 200 is added when missing.",
+    schema: lazySchema(() => z.object({ pipeline: z.string().max(4000) })),
     run: async ({ pipeline }, context) => {
       const query = buildSafeQuery(context.source.esql, pipeline);
       return { query, ...(await runBudgetedQuery({ ...context, query })) };
@@ -261,36 +279,37 @@ export const createMetricsExplorationTools = (deps: ToolDeps): BuiltinSkillBound
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.getLogKnowledge,
     description:
-      'Returns what the log sources given for this run already know: entity, dependency and infrastructure KIs, and their detection queries. Reads no other source; returns nothing when the run has no log sources. Use it to link metrics to log signals. Exact and cheap.',
-    schema: sourceOnly.extend({
-      types: z
-        .array(z.string().max(50))
-        .max(5)
-        .optional()
-        .describe('KI feature types. Default: entity, dependency, infrastructure.'),
-    }),
-    run: async ({ types }, { scopedClients, source, budget }) => {
-      const logSourceIds = budget.logSourceIds.filter((id) => id !== source.id);
+      'KIs and detection queries from the log sources given for this run only; nothing when there are none.',
+    schema: lazySchema(() => z.object({ types: z.array(z.string().max(50)).max(5).optional() })),
+    run: async ({ types }, context) => {
+      const { reader, logSourceIds } = await getLogReader(context);
       if (logSourceIds.length === 0) {
-        return {
-          log_source_ids: [],
-          note: 'No log sources were given for this run, so no log knowledge was read.',
-        };
+        return NO_LOG_SOURCES;
       }
-      // Only the run's log sources: never list the space's other sources.
-      const others = await Promise.all(
-        logSourceIds.map(async (id) => {
-          await scopedClients.sourcesClient.assertReadable(id);
-          return (await scopedClients.sourcesClient.get(id)).source;
-        })
+      const sources = await Promise.all(
+        logSourceIds.map(async (id) => (await context.scopedClients.sourcesClient.get(id)).source)
       );
-      const kiClient = await scopedClients.getKnowledgeIndicatorClient();
       return getLogKnowledge({
-        reader: createKnowledgeIndicatorReader({ indicatorReader: kiClient }),
-        sourceIds: others.map(({ id }) => id),
-        sourceTitles: new Map(others.map(({ id, title }) => [id, title])),
+        reader,
+        sourceIds: logSourceIds,
+        sourceTitles: new Map(sources.map(({ id, title }) => [id, title])),
         types,
       });
+    },
+  }),
+  defineTool(deps, {
+    id: METRICS_ONBOARDING_TOOL_IDS.matchLogEntities,
+    description:
+      "Which log KI filter values (from the run's log sources) occur in this source's dimension and keyword fields over the last hour. Returns field-level matches with shared values and KI ids, ready to use as proposal links.",
+    schema: noParams,
+    run: async (_params, context) => {
+      const { reader, logSourceIds } = await getLogReader(context);
+      if (logSourceIds.length === 0) {
+        return NO_LOG_SOURCES;
+      }
+      return context.cached('log_matches', () =>
+        matchLogEntities(context, { reader, logSourceIds })
+      );
     },
   }),
 ];

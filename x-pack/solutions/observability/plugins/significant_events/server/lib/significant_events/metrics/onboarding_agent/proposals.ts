@@ -26,52 +26,39 @@ export const METRICS_PROPOSAL_ROLES = [
 
 export const metricsProposalSchema = lazySchema(() =>
   z.object({
-    metric: text(300).describe('The metric field, or a short name for a derived value.'),
-    origin: z
-      .enum(['known_definition', 'extends_known', 'new'])
-      .describe(
-        'known_definition: a known definition as is. extends_known: a known formula applied to other fields or entities. new: neither.'
-      ),
+    metric: text(300),
+    origin: z.enum(['known_definition', 'extends_known', 'new']),
     roles: z.array(z.enum(METRICS_PROPOSAL_ROLES)).min(1).max(7),
-    why: text(1000).describe('Why this is worth watching, in one or two sentences.'),
-    entity_fields: z
-      .array(text(300))
-      .max(8)
-      .describe(
-        'Fields that identify one monitored thing (one series). Empty only when the data shows the source has a single one.'
-      ),
+    why: text(1000),
+    entity_fields: z.array(text(300)).max(8).describe('Fields that identify one series.'),
     entity_type: text(100).nullable(),
     metric_type: z.enum(['gauge', 'counter', 'state']),
     unit: text(40),
     direction: z.enum(['higher_is_worse', 'lower_is_worse']),
     bounded: z.boolean(),
     esql_pipeline: text(4000).describe(
-      'The check query: ES|QL commands that follow the source, without FROM and without any @timestamp range or NOW() (the engine adds its own window). Aggregates with STATS into a column named value BY the entity fields, so it returns one row per monitored entity.'
+      'Check query after FROM, with no @timestamp range or NOW(): STATS value = ... BY the entity fields.'
     ),
-    window_minutes: z
-      .number()
-      .int()
-      .min(1)
-      .max(60)
-      .describe('The check window the engine applies to the check query.'),
+    window_minutes: z.number().int().min(1).max(60),
     suggested_check: z.object({
       kind: z.enum(['fixed_threshold', 'learned_normal', 'change_point', 'state']),
       why: text(1000),
       comparison: z.enum(['>', '>=', '<', '<=', '==']).optional(),
       threshold: z.number().optional(),
-      threshold_source: z
-        .enum(['tool_result', 'known_definition', 'observed_spread'])
-        .optional()
-        .describe('Required with a threshold: where the number comes from.'),
+      threshold_source: z.enum(['tool_result', 'known_definition', 'observed_spread']).optional(),
     }),
     links: z
       .array(
         z.object({
+          metric_field: text(300),
           ki_id: text(300),
-          relation: z.enum(['same_entity', 'same_symptom', 'dependency']),
+          ki_field: text(300),
+          shared_values_sample: z.array(text(300)).max(5),
+          shared_count: z.number().int().min(0),
         })
       )
-      .max(10),
+      .max(20)
+      .describe('Field-level links from match_log_entities; metric_field must be an entity field.'),
     evidence: z.object({
       tool: text(100),
       query: text(4000).optional(),
@@ -83,10 +70,14 @@ export const metricsProposalSchema = lazySchema(() =>
 
 export type MetricsProposalInput = z.infer<typeof metricsProposalSchema>;
 
+export type MetricsProposalLink = MetricsProposalInput['links'][number];
+
 export interface MetricsProposal extends Omit<
   MetricsProposalInput,
-  'esql_pipeline' | 'window_minutes'
+  'esql_pipeline' | 'window_minutes' | 'links'
 > {
+  /** Links whose shared values were checked against the metrics source at submission. */
+  links: Array<MetricsProposalLink & { verified_shared_count: number }>;
   /** The check query, without a time range. */
   esql: string;
   window: string;
@@ -114,12 +105,15 @@ export const validateProposals = async ({
   source,
   proposals,
   maxProposals,
+  verifyLink,
   signal,
 }: {
   esClient: ElasticsearchClient;
   source: ExploreSource;
   proposals: MetricsProposalInput[];
   maxProposals: number;
+  /** Counts the KI's values for ki_field that occur in metric_field. */
+  verifyLink: (link: MetricsProposalLink) => Promise<number>;
   signal?: AbortSignal;
 }): Promise<{ accepted: MetricsProposal[]; rejected: RejectedProposal[] }> => {
   const budget = new MetricsOnboardingBudget({
@@ -174,10 +168,36 @@ export const validateProposals = async ({
         );
         continue;
       }
-      const { esql_pipeline: _pipeline, window_minutes: windowMinutes, ...rest } = proposal;
+      const unusable = proposal.links.find(
+        ({ metric_field: metricField }) => !proposal.entity_fields.includes(metricField)
+      );
+      if (unusable) {
+        reject(`Link metric_field ${unusable.metric_field} must be one of the entity fields.`);
+        continue;
+      }
+      const verified = await Promise.all(
+        proposal.links.map(async (link) => ({
+          ...link,
+          verified_shared_count: await verifyLink(link),
+        }))
+      );
+      const broken = verified.find(({ verified_shared_count: count }) => count === 0);
+      if (broken) {
+        reject(
+          `Link to ${broken.ki_id} shares no ${broken.ki_field} value with ${broken.metric_field} in the last hour.`
+        );
+        continue;
+      }
+      const {
+        esql_pipeline: _pipeline,
+        window_minutes: windowMinutes,
+        links: _links,
+        ...rest
+      } = proposal;
       seen.add(key);
       accepted.push({
         ...rest,
+        links: verified,
         esql: check,
         window: `${windowMinutes} minutes`,
         validation: {

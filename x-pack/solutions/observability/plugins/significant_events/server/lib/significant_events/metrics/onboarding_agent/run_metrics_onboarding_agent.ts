@@ -182,11 +182,13 @@ export const runMetricsOnboardingAgent = async ({
     step.order = index + 1;
   });
 
-  const lastSubmit = [...results.values()]
-    .filter(({ data }) => sameTool(data.tool_id, METRICS_ONBOARDING_TOOL_IDS.submitProposals))
-    .map(({ data }) => data.results.find(({ type }) => type !== 'error')?.data)
-    .filter(isSubmitResultData)
-    .pop();
+  const lastSubmit =
+    budget.submission ??
+    [...results.values()]
+      .filter(({ data }) => sameTool(data.tool_id, METRICS_ONBOARDING_TOOL_IDS.submitProposals))
+      .map(({ data }) => data.results.find(({ type }) => type !== 'error')?.data)
+      .filter(isSubmitResultData)
+      .pop();
   const round = events.map(({ event }) => event).find(isRoundCompleteEvent)?.data.round;
   const usage = round?.model_usage;
   const toolOutputChars = trace.reduce((sum, step) => sum + step.output_chars, 0);

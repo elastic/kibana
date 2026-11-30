@@ -5,63 +5,34 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient } from '@kbn/core/server';
-import type { ExploreSource } from './known_knowledge';
+import pLimit from 'p-limit';
+import { getFieldInventory, type InventoryContext, type InventoryField } from './field_inventory';
 import type { MetricsOnboardingBudget } from './run_budget';
-import { runBudgetedQuery, type QueryResult } from './run_query';
+import { runBudgetedQuery, type QueryRow } from './run_query';
 import { buildSafeQuery, getSourceIndexPatterns, toEsqlFieldName } from './safe_query';
 
-const NUMERIC_TYPES = new Set([
-  'long',
-  'integer',
-  'short',
-  'byte',
-  'double',
-  'float',
-  'half_float',
-  'scaled_float',
-  'unsigned_long',
-  'aggregate_metric_double',
-  'histogram',
-  'exponential_histogram',
-  'tdigest',
-]);
 const MAX_FAMILIES = 40;
 const MAX_FAMILY_FIELDS = 60;
+const MAX_PROFILES = 20;
+const PROFILE_CONCURRENCY = 3;
 const FIELD_NAME = /^[\w.@-]{1,300}$/;
 
 // What ES|QL aggregations mean for each kind of field. Checked against ES|QL behavior, not docs.
-const MAPPING_TYPE_NOTES: Readonly<Record<string, string>> = {
+export const FIELD_NOTES: Readonly<Record<string, string>> = {
   aggregate_metric_double:
-    'Each document is a pre-aggregated summary of many raw values (some of min, max, sum, value_count). COUNT returns the number of raw values, SUM the sum of raw values, AVG their mean (SUM / COUNT). MIN and MAX are null unless the summary stores them. PERCENTILE does not give a percentile of the raw values.',
-  histogram:
-    'Each document holds a distribution of raw values. ES|QL aggregations, PERCENTILE included, do not accept this type.',
-  exponential_histogram:
-    'Each document holds a distribution of raw values. PERCENTILE accepts this type.',
-  tdigest: 'Each document holds a distribution of raw values. PERCENTILE accepts this type.',
-};
-const METRIC_TYPE_NOTES: Readonly<Record<string, string>> = {
+    'Each document summarizes many raw values. COUNT gives the number of raw values, SUM their sum, AVG their mean. MIN and MAX are null unless the summary stores them. PERCENTILE is not a percentile of the raw values.',
+  histogram: 'A distribution per document. ES|QL cannot aggregate it, PERCENTILE included.',
+  exponential_histogram: 'A distribution per document. PERCENTILE accepts it.',
+  tdigest: 'A distribution per document. PERCENTILE accepts it.',
   counter:
-    'A running total per series that only goes up (and resets). The raw value, its AVG or its PERCENTILE do not measure activity; use the increase per series over the window (MAX - MIN BY the series fields).',
+    'A running total per series. Its raw value, AVG or PERCENTILE do not measure activity; use the increase per series over the window (MAX - MIN BY the series fields).',
   gauge: 'A point-in-time value. AVG, MAX and percentiles over samples are meaningful.',
+  untyped:
+    'The mapping does not say gauge or counter. A large increase_p95 next to a small spread suggests a counter.',
 };
-const UNTYPED_NOTE =
-  'The mapping does not say whether this is a gauge or a counter. describe_metric with counter: true shows whether it only goes up.';
 
-interface CatalogueField {
-  name: string;
-  mapping_types: string[];
-  metric_type?: string;
-  dimension: boolean;
-  numeric: boolean;
-}
-
-export interface CatalogueContext {
-  esClient: ElasticsearchClient;
-  source: ExploreSource;
+export interface CatalogueContext extends InventoryContext {
   budget: MetricsOnboardingBudget;
-  signal?: AbortSignal;
-  cached?: <T>(key: string, load: () => Promise<T>) => Promise<T>;
 }
 
 const familyOf = (name: string): string => {
@@ -69,67 +40,15 @@ const familyOf = (name: string): string => {
   return parts.length >= 3 ? parts.slice(0, 2).join('.') : parts[0];
 };
 
-const fieldKind = ({ metric_type: metricType, dimension, numeric }: CatalogueField) =>
+const fieldKind = ({ metric_type: metricType, dimension, numeric }: InventoryField) =>
   metricType ?? (dimension ? 'dimension' : numeric ? 'untyped_numeric' : 'keyword');
 
-const fieldNotes = (field: CatalogueField): string[] => [
-  ...field.mapping_types.flatMap((type) =>
-    MAPPING_TYPE_NOTES[type] ? [MAPPING_TYPE_NOTES[type]] : []
-  ),
-  ...(field.metric_type && METRIC_TYPE_NOTES[field.metric_type]
-    ? [METRIC_TYPE_NOTES[field.metric_type]]
-    : []),
-  ...(!field.metric_type && field.numeric && !field.dimension ? [UNTYPED_NOTE] : []),
+/** Keys into FIELD_NOTES that apply to a field. */
+export const noteKeys = (field: InventoryField): string[] => [
+  ...field.mapping_types.filter((type) => FIELD_NOTES[type]),
+  ...(field.metric_type && FIELD_NOTES[field.metric_type] ? [field.metric_type] : []),
+  ...(!field.metric_type && field.numeric && !field.dimension ? ['untyped'] : []),
 ];
-
-const loadFields = async ({
-  esClient,
-  source,
-  signal,
-}: CatalogueContext): Promise<CatalogueField[]> => {
-  const index = getSourceIndexPatterns(source.esql);
-  if (index.length === 0) {
-    return [];
-  }
-  const response = await esClient.fieldCaps(
-    {
-      index,
-      fields: '*',
-      include_unmapped: false,
-      ignore_unavailable: true,
-      allow_no_indices: true,
-      index_filter: { range: { '@timestamp': { gte: 'now-1h' } } },
-    },
-    { signal }
-  );
-  return Object.entries(response.fields).flatMap(([name, byType]): CatalogueField[] => {
-    const entries = Object.entries(byType);
-    if (name.startsWith('_') || entries.some(([, caps]) => caps.metadata_field)) {
-      return [];
-    }
-    const metricType = entries.find(([, caps]) => caps.time_series_metric)?.[1].time_series_metric;
-    const dimension = entries.some(([, caps]) => caps.time_series_dimension === true);
-    const mappingTypes = entries.map(([type]) => type).filter((type) => type !== 'object');
-    const numeric = mappingTypes.some((type) => NUMERIC_TYPES.has(type));
-    if (!metricType && !dimension && !numeric && !mappingTypes.includes('keyword')) {
-      return [];
-    }
-    return [
-      {
-        name,
-        mapping_types: mappingTypes,
-        metric_type: metricType ?? undefined,
-        dimension,
-        numeric,
-      },
-    ];
-  });
-};
-
-const getFields = (context: CatalogueContext) =>
-  context.cached
-    ? context.cached(`catalogue:${context.source.id}`, () => loadFields(context))
-    : loadFields(context);
 
 const countBy = (values: string[]) =>
   values.reduce<Record<string, number>>((counts, value) => {
@@ -137,45 +56,51 @@ const countBy = (values: string[]) =>
     return counts;
   }, {});
 
-const presentNotes = (fields: CatalogueField[]) => {
-  const mappingTypes = new Set(fields.flatMap(({ mapping_types: types }) => types));
-  const metricTypes = new Set(fields.flatMap(({ metric_type: type }) => (type ? [type] : [])));
+/** The notes for the keys present in a set of fields, each text once. */
+export const presentNotes = (fields: InventoryField[]) =>
+  Object.fromEntries([...new Set(fields.flatMap(noteKeys))].map((key) => [key, FIELD_NOTES[key]]));
+
+const fieldLine = (field: InventoryField) => ({
+  name: field.name,
+  ...(toEsqlFieldName(field.name) !== field.name ? { esql_name: toEsqlFieldName(field.name) } : {}),
+  type: field.mapping_types.join('|'),
+  kind: fieldKind(field),
+  ...(field.rate_field ? { rate_field: field.rate_field } : {}),
+});
+
+/** Compact family summary: counts per kind and mapping types, metrics-heavy families first. */
+export const summarizeFamilies = (fields: InventoryField[]) => {
+  const families = new Map<string, InventoryField[]>();
+  for (const field of fields) {
+    const key = familyOf(field.name);
+    families.set(key, [...(families.get(key) ?? []), field]);
+  }
+  const summaries = [...families.entries()]
+    .map(([name, members]) => ({
+      family: name,
+      kinds: countBy(members.map(fieldKind)),
+      types: [...new Set(members.flatMap(({ mapping_types: types }) => types))],
+      metrics: members.filter(({ numeric, dimension }) => numeric && !dimension).length,
+    }))
+    .filter(({ metrics, kinds }) => metrics > 0 || (kinds.dimension ?? 0) > 0)
+    .sort((left, right) => right.metrics - left.metrics);
   return {
-    ...Object.fromEntries(
-      [...mappingTypes].flatMap((type) =>
-        MAPPING_TYPE_NOTES[type] ? [[type, MAPPING_TYPE_NOTES[type]]] : []
-      )
-    ),
-    ...Object.fromEntries(
-      [...metricTypes].flatMap((type) =>
-        METRIC_TYPE_NOTES[type] ? [[type, METRIC_TYPE_NOTES[type]]] : []
-      )
-    ),
+    families_total: summaries.length,
+    families: summaries.slice(0, MAX_FAMILIES).map(({ metrics, ...rest }) => rest),
   };
 };
 
-const describeField = (field: CatalogueField) => ({
-  name: field.name,
-  ...(toEsqlFieldName(field.name) !== field.name ? { esql_name: toEsqlFieldName(field.name) } : {}),
-  mapping_types: field.mapping_types,
-  kind: fieldKind(field),
-});
-
-/**
- * Without arguments: a compact summary of metric families (fields grouped by name prefix) with
- * counts per kind and mapping type. With `family`: the fields of one family. With `field`: one
- * field's mapping and what aggregations mean for it.
- */
+/** With family: that family's fields. With field: one field and its notes. Otherwise the summary. */
 export const getMetricCatalogue = async (
   context: CatalogueContext,
   { family, field }: { family?: string; field?: string } = {}
 ) => {
-  const fields = await getFields(context);
+  const { fields } = await getFieldInventory(context);
   if (field) {
     const match = fields.find(({ name }) => name === field);
     return match
-      ? { ...describeField(match), notes: fieldNotes(match) }
-      : { field, error: 'No field with recent data has this name.' };
+      ? { ...fieldLine(match), notes: noteKeys(match).map((key) => FIELD_NOTES[key]) }
+      : { field, error: 'No live field has this name (it may have been pruned).' };
   }
   if (family) {
     const matching = fields.filter(({ name }) => name === family || name.startsWith(`${family}.`));
@@ -198,29 +123,12 @@ export const getMetricCatalogue = async (
             ),
           }
         : {}),
-      fields: metricsFirst.slice(0, MAX_FAMILY_FIELDS).map(describeField),
-      notes: presentNotes(matching),
+      fields: metricsFirst.slice(0, MAX_FAMILY_FIELDS).map(fieldLine),
     };
   }
-  const families = new Map<string, CatalogueField[]>();
-  for (const item of fields) {
-    const key = familyOf(item.name);
-    families.set(key, [...(families.get(key) ?? []), item]);
-  }
-  const summaries = [...families.entries()]
-    .map(([name, members]) => ({
-      family: name,
-      kinds: countBy(members.map(fieldKind)),
-      mapping_types: [...new Set(members.flatMap(({ mapping_types: types }) => types))],
-      metrics: members.filter(({ numeric }) => numeric).length,
-    }))
-    .filter(({ metrics, kinds }) => metrics > 0 || (kinds.dimension ?? 0) > 0)
-    .sort((left, right) => right.metrics - left.metrics);
   return {
     index_patterns: getSourceIndexPatterns(context.source.esql),
-    field_kinds: countBy(fields.map(fieldKind)),
-    families_total: summaries.length,
-    families: summaries.slice(0, MAX_FAMILIES).map(({ metrics, ...rest }) => rest),
+    ...summarizeFamilies(fields),
     notes: presentNotes(fields),
   };
 };
@@ -232,143 +140,114 @@ const quote = (field: string): string => {
   return `\`${field}\``;
 };
 
-const spreadAggregations = (
-  field: string,
-  suffix: string,
-  condition?: string,
-  percentiles = true
-) => {
-  const where = condition ? ` WHERE ${condition}` : '';
-  return [
-    `samples_${suffix} = COUNT(${field})${where}`,
-    `min_${suffix} = MIN(${field})${where}`,
-    ...(percentiles
-      ? [
-          `p50_${suffix} = PERCENTILE(${field}, 50)${where}`,
-          `p95_${suffix} = PERCENTILE(${field}, 95)${where}`,
-          `p99_${suffix} = PERCENTILE(${field}, 99)${where}`,
-        ]
-      : [`avg_${suffix} = AVG(${field})${where}`]),
-    `max_${suffix} = MAX(${field})${where}`,
-  ].join(', ');
-};
+const round = (value: unknown) =>
+  typeof value === 'number' ? Number(value.toPrecision(4)) : (value ?? null);
 
-const settle = async (
-  label: string,
-  run: () => Promise<QueryResult>
-): Promise<Record<string, unknown>> => {
-  try {
-    const { rows, took_ms: tookMs } = await run();
-    return { [label]: rows, [`${label}_took_ms`]: tookMs };
-  } catch (error) {
-    return { [`${label}_error`]: error instanceof Error ? error.message : String(error) };
-  }
-};
+export interface ProfileRequest {
+  field: string;
+  dimensions?: string[];
+  filter?: string;
+}
 
-/** Mapping, spread over 24 hours and 7 days, series count and top dimension values for one metric. */
-export const describeMetric = async (
-  context: CatalogueContext,
-  {
-    field,
-    dimensions = [],
-    filter,
-    counter = false,
-  }: { field: string; dimensions?: string[]; filter?: string; counter?: boolean }
-) => {
-  const metric = quote(field);
-  const dims = dimensions.slice(0, 4).map(quote);
-  const extra = filter ? ` AND (${filter})` : '';
-  const run = (pipeline: string) => () =>
-    runBudgetedQuery({
-      esClient: context.esClient,
-      query: buildSafeQuery(context.source.esql, pipeline),
-      budget: context.budget,
-      signal: context.signal,
-    });
+/**
+ * One compact card per metric, computed server side: mapping, spread over 24 hours (and p95 over
+ * 7 days), its datasets, series count, and for counters the increase per 5 minutes per series.
+ */
+export const profileMetrics = async (context: CatalogueContext, requests: ProfileRequest[]) => {
+  const { fields } = await getFieldInventory(context);
+  const byName = new Map(fields.map((field) => [field.name, field]));
+  const run = async (pipeline: string): Promise<QueryRow | undefined> =>
+    (
+      await runBudgetedQuery({
+        esClient: context.esClient,
+        query: buildSafeQuery(context.source.esql, pipeline),
+        budget: context.budget,
+        signal: context.signal,
+      })
+    ).rows[0];
 
-  const mapping = (await getFields(context)).find(({ name }) => name === field);
-  const mappingTypes = mapping?.mapping_types ?? [];
-  // Percentiles only describe raw values for plain numbers and distribution types.
-  const percentiles = !mappingTypes.some(
-    (type) => type === 'aggregate_metric_double' || type === 'histogram'
-  );
-  const isCounter = counter || mapping?.metric_type === 'counter';
-  const results: Record<string, unknown> = {
-    field,
-    mapping_types: mappingTypes,
-    kind: mapping ? fieldKind(mapping) : 'unknown',
-    notes: mapping ? fieldNotes(mapping) : [],
-    dimensions,
-    filter,
-  };
-  if (mappingTypes.includes('histogram')) {
-    return { ...results, spread_error: 'ES|QL cannot aggregate histogram fields.' };
-  }
-  Object.assign(
-    results,
-    await settle(
-      'spread',
-      run(
-        `WHERE @timestamp > NOW() - 7 days AND ${metric} IS NOT NULL${extra}
-| STATS ${spreadAggregations(metric, '24h', '@timestamp > NOW() - 24 hours', percentiles)}, ${spreadAggregations(metric, '7d', undefined, percentiles)}
-| LIMIT 1`
-      )
-    )
-  );
-  Object.assign(
-    results,
-    await settle(
-      'datasets',
-      run(
-        `WHERE @timestamp > NOW() - 1 hour AND ${metric} IS NOT NULL${extra}
-| STATS samples = COUNT(${metric}) BY data_stream.dataset
-| SORT samples DESC
-| LIMIT 10`
-      )
-    )
-  );
-  if (dims.length > 0) {
-    Object.assign(
-      results,
-      await settle(
-        'series',
-        run(
-          `WHERE @timestamp > NOW() - 1 hour AND ${metric} IS NOT NULL${extra}
-| STATS samples = COUNT(${metric}) BY ${dims.join(', ')}
-| STATS series = COUNT(*), ${dims.map((dim, index) => `distinct_${index} = COUNT_DISTINCT(${dim})`).join(', ')}
-| LIMIT 1`
-        )
-      )
-    );
-    const typical = percentiles ? `p50 = PERCENTILE(${metric}, 50)` : `avg = AVG(${metric})`;
-    for (const [index, dim] of dims.entries()) {
-      Object.assign(
-        results,
-        await settle(
-          `top_values_${dimensions[index]}`,
-          run(
-            `WHERE @timestamp > NOW() - 1 hour AND ${metric} IS NOT NULL${extra}
-| STATS samples = COUNT(${metric}), ${typical}, max = MAX(${metric}) BY ${dim}
-| SORT samples DESC
-| LIMIT 5`
-          )
-        )
-      );
+  const profile = async ({ field, dimensions = [], filter }: ProfileRequest) => {
+    const mapping = byName.get(field);
+    if (!mapping) {
+      return { field, error: 'No live field has this name (it may have been pruned).' };
     }
-    if (isCounter) {
-      Object.assign(
-        results,
-        await settle(
-          'increase_per_5m',
-          run(
+    const types = mapping.mapping_types;
+    if (types.includes('histogram')) {
+      return {
+        field,
+        type: types.join('|'),
+        notes: noteKeys(mapping),
+        error: 'Not aggregatable in ES|QL.',
+      };
+    }
+    const metric = quote(field);
+    const dims = dimensions.slice(0, 4).map(quote);
+    const extra = filter ? ` AND (${filter})` : '';
+    // Percentiles describe raw values only for plain numbers and distribution types.
+    const percentiles = !types.includes('aggregate_metric_double');
+    const isCounter = mapping.metric_type === 'counter';
+    const window24h = '@timestamp > NOW() - 24 hours';
+    const card: Record<string, unknown> = {
+      field,
+      type: types.join('|'),
+      kind: fieldKind(mapping),
+      notes: noteKeys(mapping),
+      ...(mapping.rate_field ? { rate_field: mapping.rate_field } : {}),
+    };
+    try {
+      const spread = await run(
+        `WHERE @timestamp > NOW() - 7 days AND ${metric} IS NOT NULL${extra}
+| STATS samples = COUNT(${metric}) WHERE ${window24h}, lo = MIN(${metric}) WHERE ${window24h}, hi = MAX(${metric}) WHERE ${window24h}, ${
+          percentiles
+            ? `p50 = PERCENTILE(${metric}, 50) WHERE ${window24h}, p95 = PERCENTILE(${metric}, 95) WHERE ${window24h}, p95_7d = PERCENTILE(${metric}, 95)`
+            : `mean = AVG(${metric}) WHERE ${window24h}, mean_7d = AVG(${metric})`
+        }, datasets = VALUES(data_stream.dataset) WHERE ${window24h}
+| LIMIT 1`
+      );
+      for (const [key, value] of Object.entries(spread ?? {})) {
+        card[key] = key === 'datasets' ? [value].flat().slice(0, 3) : round(value);
+      }
+    } catch (error) {
+      card.error = error instanceof Error ? error.message : String(error);
+      return card;
+    }
+    if (dims.length > 0) {
+      try {
+        const series = await run(
+          `WHERE @timestamp > NOW() - 1 hour AND ${metric} IS NOT NULL${extra}
+| STATS n = COUNT(${metric}) BY ${dims.join(', ')}
+| STATS series = COUNT(*)
+| LIMIT 1`
+        );
+        card.series_1h = series?.series ?? 0;
+      } catch (error) {
+        card.series_error = error instanceof Error ? error.message : String(error);
+      }
+      if (isCounter || !mapping.metric_type) {
+        try {
+          const increase = await run(
             `WHERE @timestamp > NOW() - 24 hours AND ${metric} IS NOT NULL${extra}
 | STATS increase = MAX(${metric}) - MIN(${metric}) BY bucket = BUCKET(@timestamp, 5 minutes), ${dims.join(', ')}
-| STATS samples = COUNT(increase), p50 = PERCENTILE(increase, 50), p95 = PERCENTILE(increase, 95), p99 = PERCENTILE(increase, 99), max = MAX(increase)
+| STATS increase_p50 = PERCENTILE(increase, 50), increase_p95 = PERCENTILE(increase, 95)
 | LIMIT 1`
-          )
-        )
-      );
+          );
+          card.increase_per_5m = {
+            p50: round(increase?.increase_p50),
+            p95: round(increase?.increase_p95),
+          };
+        } catch {
+          // Not every numeric type supports MAX - MIN; the card stays without it.
+        }
+      }
     }
-  }
-  return results;
+    return card;
+  };
+
+  const limit = pLimit(PROFILE_CONCURRENCY);
+  return {
+    cards: await Promise.all(
+      requests.slice(0, MAX_PROFILES).map((request) => limit(() => profile(request)))
+    ),
+    ...(requests.length > MAX_PROFILES ? { skipped: requests.length - MAX_PROFILES } : {}),
+  };
 };

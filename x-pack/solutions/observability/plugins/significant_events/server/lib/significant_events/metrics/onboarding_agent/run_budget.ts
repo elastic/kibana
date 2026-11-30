@@ -6,6 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+import type { MetricsProposal, RejectedProposal } from './proposals';
 import { MetricsOnboardingBudgetError } from './budget_error';
 
 export { MetricsOnboardingBudgetError };
@@ -30,6 +31,8 @@ export class MetricsOnboardingBudget {
   private toolCalls = 0;
   private queryMs = 0;
   readonly toolDurations = new Map<string, number>();
+  /** The last accepted submission of this run. */
+  submission?: { proposals: MetricsProposal[]; rejected: RejectedProposal[] };
   /** Results reused across tool calls in one run, such as the dry-run type KIs. */
   readonly cache = new Map<string, Promise<unknown>>();
 
