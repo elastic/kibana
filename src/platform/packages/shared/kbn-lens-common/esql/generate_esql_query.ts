@@ -22,7 +22,7 @@ import type {
 } from '../datasources/operations';
 import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
 import { isColumnFormatted, isColumnOfType } from '../datasources/form_based/helpers';
-import { DEFAULT_STATIC_VALUE } from './constants';
+import { AUTO_TARGET_NUMBER_OF_BUCKETS, DEFAULT_STATIC_VALUE } from './constants';
 import { convertToAbsoluteDateRange } from './date_range';
 import { resolveTimeShift } from './time_shift';
 import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
@@ -530,7 +530,7 @@ export function generateEsqlQuery(
           const to = new Date(toDate).getTime();
           intervalInMs =
             Number.isFinite(from) && Number.isFinite(to) && from < to
-              ? pickDateRounding(histogramBarsTarget, {
+              ? pickDateRounding(AUTO_TARGET_NUMBER_OF_BUCKETS, {
                   from,
                   to,
                   timeZone: ianaTimeZoneOrUtc(uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ)),

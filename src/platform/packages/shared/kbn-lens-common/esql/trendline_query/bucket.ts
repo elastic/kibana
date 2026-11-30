@@ -16,13 +16,13 @@ import {
   isColumn,
 } from '@elastic/esql';
 import type { ESQLCommand, ESQLProperNode } from '@elastic/esql/types';
-import { DEFAULT_HISTOGRAM_BAR_TARGET } from '@kbn/data-service';
+import { AUTO_TARGET_NUMBER_OF_BUCKETS } from '../constants';
 
 /**
  * Builds the BUCKET expression used for trendline time bucketing.
  *
- * `n` defaults to the `histogram:barTarget` default, the same target Lens form-based
- * `auto` date_histogram uses when converting to ES|QL.
+ * Uses `AUTO_TARGET_NUMBER_OF_BUCKETS` (75), the same fixed target as Lens form-based
+ * `auto` date_histogram conversions to ES|QL, and not `histogram:barTarget`.
  *
  * Uses `esql.col()` to properly escape field names that contain special
  * characters (e.g. `order.date` → `` `order.date` ``).
@@ -32,13 +32,11 @@ import { DEFAULT_HISTOGRAM_BAR_TARGET } from '@kbn/data-service';
  * the column name). This means the column name is already stable across time
  * range changes without needing an alias.
  */
-export const buildTrendlineBucketExpression = (
-  timeField: string,
-  n: number = DEFAULT_HISTOGRAM_BAR_TARGET
-): string => `BUCKET(${esql.col(timeField)}, ${n}, ?_tstart, ?_tend)`;
+export const buildTrendlineBucketExpression = (timeField: string): string =>
+  `BUCKET(${esql.col(timeField)}, ${AUTO_TARGET_NUMBER_OF_BUCKETS}, ?_tstart, ?_tend)`;
 
-export const buildTrendlineTbucketExpression = (n: number = DEFAULT_HISTOGRAM_BAR_TARGET): string =>
-  `TBUCKET(${n})`;
+export const buildTrendlineTbucketExpression = (): string =>
+  `TBUCKET(${AUTO_TARGET_NUMBER_OF_BUCKETS})`;
 
 /** A time-bucketing grouping found in a STATS BY clause. */
 export interface TimeGrouping {

@@ -31,27 +31,7 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) BY order_date = BUCKET(order_date, 100, ?_tstart, ?_tend)`,
-        columnNames: ['COUNT(*)', 'order_date'],
-        expectedSourceIds: {
-          'COUNT(*)': ['col2'],
-          order_date: ['col1'],
-        },
-      },
-    },
-    {
-      group: 'date_histogram',
-      dataset: ecommerce,
-      description: 'date histogram (auto interval) honors a non-default histogram:barTarget',
-      histogramBarTarget: 50,
-      columns: {
-        col1: dateHistogram('order_date', { interval: 'auto' }),
-        col2: count(),
-      },
-      columnOrder: ['col1', 'col2'],
-      expected: {
-        success: true,
-        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) BY order_date = BUCKET(order_date, 50, ?_tstart, ?_tend)`,
+        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) BY order_date = BUCKET(order_date, 75, ?_tstart, ?_tend)`,
         columnNames: ['COUNT(*)', 'order_date'],
         expectedSourceIds: {
           'COUNT(*)': ['col2'],
@@ -89,7 +69,7 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) BY order_date = BUCKET(order_date, 100, ?_tstart, ?_tend)`,
+        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) BY order_date = BUCKET(order_date, 75, ?_tstart, ?_tend)`,
         columnNames: ['COUNT(*)', 'order_date'],
         expectedSourceIds: {
           'COUNT(*)': ['col2'],
@@ -166,7 +146,7 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) BY order_date = BUCKET(order_date, 100, ?_tstart, ?_tend)`,
+        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) BY order_date = BUCKET(order_date, 75, ?_tstart, ?_tend)`,
         columnNames: ['COUNT(*)', 'order_date'],
         expectedSourceIds: {
           'COUNT(*)': ['col2'],
@@ -199,7 +179,7 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       skipApiExecution: true,
       expected: {
         success: true,
-        esql: `${ecommerceFrom} | WHERE \`order-date\` >= ?_tstart AND \`order-date\` <= ?_tend | STATS COUNT(*) BY \`order-date\` = BUCKET(\`order-date\`, 100, ?_tstart, ?_tend)`,
+        esql: `${ecommerceFrom} | WHERE \`order-date\` >= ?_tstart AND \`order-date\` <= ?_tend | STATS COUNT(*) BY \`order-date\` = BUCKET(\`order-date\`, 75, ?_tstart, ?_tend)`,
         columnNames: ['COUNT(*)', 'order-date'],
         expectedSourceIds: {
           'COUNT(*)': ['col2'],
