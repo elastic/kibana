@@ -10,7 +10,7 @@ import type { KnowledgeIndicatorReader } from '../../../knowledge_indicators/con
 import { getFieldInventory } from './field_inventory';
 import type { CatalogueContext } from './metric_catalogue';
 import { runBudgetedQuery } from './run_query';
-import { buildSafeQuery } from './safe_query';
+import { buildCheckQueries, buildSafeQuery } from './safe_query';
 
 const KI_TYPES = ['entity', 'dependency', 'infrastructure'];
 const MAX_CANDIDATES_PER_FIELD = 8;
@@ -63,7 +63,12 @@ export interface LogEntityMatch {
 export const matchLogEntities = async (
   context: CatalogueContext,
   { reader, logSourceIds }: { reader: KnowledgeIndicatorReader; logSourceIds: readonly string[] }
-): Promise<{ matches: LogEntityMatch[]; ki_fields_without_match: string[]; kis_read: number }> => {
+): Promise<{
+  matches: LogEntityMatch[];
+  ki_fields_without_match: string[];
+  kis_read: number;
+  note: string;
+}> => {
   const features = await reader.listFeatures({ sourceIds: [...logSourceIds], types: KI_TYPES });
   const kiValues = toKiFieldValues(features);
   const { fields } = await getFieldInventory(context);
@@ -132,30 +137,39 @@ export const matchLogEntities = async (
     matches: matches.sort((left, right) => right.shared_count - left.shared_count),
     ki_fields_without_match: withoutMatch,
     kis_read: features.length,
+    note: 'A link can use any entity column of a proposal whose values come from metric_field, including one a known definition derives. Submission verifies it on the check query output.',
   };
 };
 
-/** Counts how many of a KI's filter values for a field occur in a metric field over the last hour. */
+/**
+ * Counts the KI's values that appear in an entity column of a proposal's check query over its
+ * window. Checking the query's output, not raw fields, lets a column the query derives carry a link.
+ */
 export const verifyLink = async (
-  context: Omit<CatalogueContext, 'budget'> & Pick<CatalogueContext, 'budget'>,
-  { metricField, values }: { metricField: string; values: string[] }
+  context: CatalogueContext,
+  {
+    entityColumn,
+    values,
+    pipeline,
+    windowMinutes,
+  }: { entityColumn: string; values: string[]; pipeline: string; windowMinutes: number }
 ): Promise<number> => {
-  if (!FIELD_NAME.test(metricField) || values.length === 0) {
+  if (!FIELD_NAME.test(entityColumn) || values.length === 0) {
     return 0;
   }
+  const { runnable } = buildCheckQueries(
+    context.source.esql,
+    `${pipeline}
+| WHERE \`${entityColumn}\` IN (${values.slice(0, MAX_VALUES_PER_QUERY).map(escape).join(', ')})
+| STATS shared = COUNT_DISTINCT(\`${entityColumn}\`)`,
+    windowMinutes
+  );
   const { rows } = await runBudgetedQuery({
     esClient: context.esClient,
-    query: buildSafeQuery(
-      context.source.esql,
-      `WHERE @timestamp > NOW() - 1 hour AND \`${metricField}\` IN (${values
-        .slice(0, MAX_VALUES_PER_QUERY)
-        .map(escape)
-        .join(', ')})
-| STATS n = COUNT(*) BY \`${metricField}\`
-| LIMIT 200`
-    ),
+    query: runnable,
     budget: context.budget,
     signal: context.signal,
   });
-  return rows.length;
+  const shared = rows[0]?.shared;
+  return typeof shared === 'number' ? shared : 0;
 };

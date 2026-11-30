@@ -58,7 +58,9 @@ export const metricsProposalSchema = lazySchema(() =>
         })
       )
       .max(20)
-      .describe('Field-level links from match_log_entities; metric_field must be an entity field.'),
+      .describe(
+        'Field-level links from match_log_entities. metric_field is the entity column of this proposal that carries the shared values.'
+      ),
     evidence: z.object({
       tool: text(100),
       query: text(4000).optional(),
@@ -113,7 +115,7 @@ export const validateProposals = async ({
   proposals: MetricsProposalInput[];
   maxProposals: number;
   /** Counts the KI's values for ki_field that occur in metric_field. */
-  verifyLink: (link: MetricsProposalLink) => Promise<number>;
+  verifyLink: (link: MetricsProposalLink, proposal: MetricsProposalInput) => Promise<number>;
   signal?: AbortSignal;
 }): Promise<{ accepted: MetricsProposal[]; rejected: RejectedProposal[] }> => {
   const budget = new MetricsOnboardingBudget({
@@ -178,7 +180,7 @@ export const validateProposals = async ({
       const verified = await Promise.all(
         proposal.links.map(async (link) => ({
           ...link,
-          verified_shared_count: await verifyLink(link),
+          verified_shared_count: await verifyLink(link, proposal),
         }))
       );
       const broken = verified.find(({ verified_shared_count: count }) => count === 0);

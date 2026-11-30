@@ -210,9 +210,14 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
         source: context.source,
         proposals,
         maxProposals: context.budget.limits.maxProposals,
-        verifyLink: async ({ metric_field: metricField, ki_id: kiId, ki_field: kiField }) =>
+        verifyLink: async (
+          { metric_field: metricField, ki_id: kiId, ki_field: kiField },
+          { esql_pipeline: pipeline, window_minutes: windowMinutes }
+        ) =>
           verifyLink(context, {
-            metricField,
+            entityColumn: metricField,
+            pipeline,
+            windowMinutes,
             values: kiValues
               .filter((entry) => entry.ki_id === kiId && entry.ki_field === kiField)
               .map(({ value }) => value),
