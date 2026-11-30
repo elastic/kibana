@@ -1074,7 +1074,7 @@ describe('CreateDatasetWizardPage', () => {
       });
     });
 
-    it('shows the localized name-taken message when saving reports a name conflict', async () => {
+    it('names the rejected dataset when saving reports a name conflict', async () => {
       const { getByTestId, findByTestId, history, add } = renderCloneWizard(sourceDataSet);
       add.mockRejectedValue(
         createHttpFetchError('Conflict', 'Error', undefined, new Response(null, { status: 409 }), {
@@ -1087,9 +1087,24 @@ describe('CreateDatasetWizardPage', () => {
       await clickNext(getByTestId);
 
       const callout = await findByTestId('createDatasetWizardSaveError');
-      expect(callout).toHaveTextContent(createDatasetWizardStrings.nameAlreadyExists);
+      expect(callout).toHaveTextContent(
+        createDatasetWizardStrings.saveNameConflict('logs-dataset-copy')
+      );
       expect(callout).not.toHaveTextContent('[logs-dataset-copy]');
       expect(history.location.pathname).not.toBe(DATASETS_PATH);
+
+      await clickStep(getByTestId, 'dataset');
+      fireEvent.change(await findByTestId('createDatasetName'), {
+        target: { value: 'logs-dataset-renamed' },
+      });
+      await clickStep(getByTestId, 'review');
+      await waitFor(() => getByTestId('createDatasetWizardReviewStep'));
+
+      const calloutAfterRename = getByTestId('createDatasetWizardSaveError');
+      expect(calloutAfterRename).toHaveTextContent(
+        createDatasetWizardStrings.saveNameConflict('logs-dataset-copy')
+      );
+      expect(calloutAfterRename).not.toHaveTextContent('logs-dataset-renamed');
     });
 
     it('validates the copied name against existing dataset names', async () => {

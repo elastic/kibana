@@ -71,9 +71,9 @@ const toSaveError = (text: string): SaveError => ({
 
 const HTTP_STATUS_CONFLICT = 409;
 
-const getDatasetSaveErrorMessage = (error: unknown): string =>
+const getDatasetSaveErrorMessage = (error: unknown, datasetName: string): string =>
   isHttpFetchError(error) && error.response?.status === HTTP_STATUS_CONFLICT
-    ? createDatasetWizardStrings.nameAlreadyExists
+    ? createDatasetWizardStrings.saveNameConflict(datasetName)
     : getFlyoutSaveErrorMessage(error);
 
 export function CreateDatasetWizardPage({
@@ -176,7 +176,7 @@ export function CreateDatasetWizardPage({
       await datasetsClient.add(payload, { create: !isEditMode });
       savedName = payload.name;
     } catch (error) {
-      setSaveError(toSaveError(getDatasetSaveErrorMessage(error)));
+      setSaveError(toSaveError(getDatasetSaveErrorMessage(error, values.name.trim())));
       setIsSaving(false);
       return;
     }
