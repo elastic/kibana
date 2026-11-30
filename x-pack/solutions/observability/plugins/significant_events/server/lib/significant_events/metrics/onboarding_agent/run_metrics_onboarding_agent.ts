@@ -26,9 +26,32 @@ export interface MetricsOnboardingTraceStep {
   order: number;
   tool: string;
   input: unknown;
+  /** The model turn that asked for the call; calls asked for together share a turn. */
+  turn: number;
   duration_ms: number | null;
+  /** Characters of the tool result sent back to the model. */
+  output_chars: number;
   ok: boolean;
   error?: string;
+}
+
+export interface MetricsOnboardingTokenComposition {
+  llm_calls: number;
+  input_tokens: number;
+  cached_input_tokens: number;
+  uncached_input_tokens: number;
+  output_tokens: number;
+  /** Input of the last model call: the full context at the end of the run. */
+  last_call_input_tokens: number | null;
+  tool_output_chars: number;
+  /** Tool output at about 4 characters per token. An estimate, not a count. */
+  tool_output_tokens_estimate: number;
+  /**
+   * First-turn input (instructions, skills, tool schemas, task), derived as the last call's input
+   * minus what the run added: tool output (estimated) and model output. An estimate.
+   */
+  first_turn_input_tokens_estimate: number | null;
+  per_turn: Array<{ turn: number; tools: string[]; output_chars: number }>;
 }
 
 export interface MetricsOnboardingRunResult {
@@ -38,6 +61,7 @@ export interface MetricsOnboardingRunResult {
   final_message: string | null;
   trace: MetricsOnboardingTraceStep[];
   tokens: ChatCompletionTokenCount;
+  token_composition: MetricsOnboardingTokenComposition;
   budget: ReturnType<ReturnType<typeof createRunBudget>['snapshot']>;
   duration_ms: number;
 }
@@ -122,10 +146,20 @@ export const runMetricsOnboardingAgent = async ({
       isToolResultEvent(event) ? [[event.data.tool_call_id, { data: event.data, at }] as const] : []
     )
   );
+  // A tool call after a tool result starts a new model turn.
+  let turn = 0;
+  let lastWasCall = false;
   const trace: MetricsOnboardingTraceStep[] = events.flatMap(({ event, at }) => {
+    if (isToolResultEvent(event)) {
+      lastWasCall = false;
+    }
     if (!isToolCallEvent(event)) {
       return [];
     }
+    if (!lastWasCall) {
+      turn++;
+    }
+    lastWasCall = true;
     const result = results.get(event.data.tool_call_id);
     const error = result?.data.results.find(({ type }) => type === 'error')?.data as
       | { message?: string }
@@ -135,6 +169,8 @@ export const runMetricsOnboardingAgent = async ({
         order: 0,
         tool: event.data.tool_id,
         input: event.data.params,
+        turn,
+        output_chars: result ? JSON.stringify(result.data.results).length : 0,
         duration_ms:
           budget.toolDurations.get(event.data.tool_call_id) ?? (result ? result.at - at : null),
         ok: Boolean(result) && !error,
@@ -152,6 +188,32 @@ export const runMetricsOnboardingAgent = async ({
     .filter(isSubmitResultData)
     .pop();
   const round = events.map(({ event }) => event).find(isRoundCompleteEvent)?.data.round;
+  const usage = round?.model_usage;
+  const toolOutputChars = trace.reduce((sum, step) => sum + step.output_chars, 0);
+  const toolOutputTokens = Math.round(toolOutputChars / 4);
+  const lastCallInput = usage?.last_call_input_tokens ?? null;
+  const tokenComposition: MetricsOnboardingTokenComposition = {
+    llm_calls: usage?.llm_calls ?? 0,
+    input_tokens: usage?.input_tokens ?? 0,
+    cached_input_tokens: usage?.cached_input_tokens ?? 0,
+    uncached_input_tokens: (usage?.input_tokens ?? 0) - (usage?.cached_input_tokens ?? 0),
+    output_tokens: usage?.output_tokens ?? 0,
+    last_call_input_tokens: lastCallInput,
+    tool_output_chars: toolOutputChars,
+    tool_output_tokens_estimate: toolOutputTokens,
+    first_turn_input_tokens_estimate:
+      lastCallInput === null
+        ? null
+        : Math.max(0, lastCallInput - toolOutputTokens - (usage?.output_tokens ?? 0)),
+    per_turn: [...new Set(trace.map((step) => step.turn))].map((turnNumber) => {
+      const steps = trace.filter((step) => step.turn === turnNumber);
+      return {
+        turn: turnNumber,
+        tools: steps.map(({ tool }) => tool.replace('platform_sig_events_metrics_', '')),
+        output_chars: steps.reduce((sum, step) => sum + step.output_chars, 0),
+      };
+    }),
+  };
 
   return {
     proposals: lastSubmit?.proposals ?? [],
@@ -159,7 +221,8 @@ export const runMetricsOnboardingAgent = async ({
     submitted: Boolean(lastSubmit),
     final_message: round?.response?.message ?? null,
     trace,
-    tokens: chatTokenCountFromModelUsage(round?.model_usage) ?? { ...EMPTY_TOKENS },
+    tokens: chatTokenCountFromModelUsage(usage) ?? { ...EMPTY_TOKENS },
+    token_composition: tokenComposition,
     budget: budget.snapshot(),
     duration_ms: Date.now() - startedAt,
   };
