@@ -140,7 +140,7 @@ export function buildKibanaRequest(
 
   // If no connector found, throw an error suggesting raw API format
   throw new Error(
-    `No connector definition found for ${actionType}. Use raw API format with 'request' parameter: { request: { method: 'GET', path: '/api/endpoint', body: {...} } }`
+    `No connector definition found for ${actionType}. Use the generic 'kibana.request' step instead, with the request directly under 'with': { method: 'GET', path: '/api/endpoint', body: {...} }`
   );
 }
 

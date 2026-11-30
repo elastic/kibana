@@ -1223,7 +1223,13 @@ export const ElasticsearchRequestStepInputSchema = lazySchema(() =>
   })
 );
 
-/** Params of the generic `kibana.request` step, which calls a Kibana API by method and path. */
+/**
+ * Params of the generic `kibana.request` step, which calls a Kibana API by method and path.
+ *
+ * This is the editor and Run contract: `method` and `path` sit directly under `with`. The engine also
+ * still runs the older nested form (`with.request`) and `KibanaStepInputSchema` still accepts it, but
+ * the editor rejects it, so write new workflows in the flat form.
+ */
 export const KibanaRequestStepInputSchema = lazySchema(() =>
   z.object({
     method: KibanaHttpMethodSchema.optional().describe('The HTTP method to use for the request.'),

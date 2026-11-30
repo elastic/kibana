@@ -834,7 +834,7 @@ steps:
   });
 
   describe('kibana steps', () => {
-    const closeAlertsYaml = (reason: string) => `
+    const closeAlertsYaml = (reason: string, conflicts = 'proceed') => `
 version: '1'
 name: Test
 triggers:
@@ -851,7 +851,7 @@ steps:
     with:
       status: closed
       reason: ${reason}
-      conflicts: proceed
+      conflicts: ${conflicts}
       query:
         bool:
           filter:
@@ -865,12 +865,26 @@ steps:
       expect(result.diagnostics.filter((d) => d.source === 'schema')).toEqual([]);
     });
 
+    // The union issue lands on `with` itself, so these pin that path and the union message.
+    const unionIssue = expect.objectContaining({
+      source: 'schema',
+      path: ['steps', 0, 'with'],
+      message: expect.stringContaining('with must be one of'),
+    });
+
     it('still reports a concrete reason that SetAlertsStatus does not accept', async () => {
       const result = await validateWorkflowYaml(closeAlertsYaml('not_a_reason'), schema);
 
-      expect(
-        result.diagnostics.some((d) => d.source === 'schema' && d.path?.includes('with'))
-      ).toBe(true);
+      expect(result.diagnostics).toEqual(expect.arrayContaining([unionIssue]));
+    });
+
+    it('still reports a wrong sibling when the reason is a template', async () => {
+      const result = await validateWorkflowYaml(
+        closeAlertsYaml('"{{ inputs.reason }}"', 'bogus'),
+        schema
+      );
+
+      expect(result.diagnostics).toEqual(expect.arrayContaining([unionIssue]));
     });
 
     it('reports a kibana.request whose request is nested under with.request', async () => {
