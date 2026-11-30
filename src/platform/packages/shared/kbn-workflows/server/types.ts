@@ -208,8 +208,7 @@ export interface RegisteredManagedWorkflowsLifecycleApi {
 }
 
 export interface ManagedWorkflowsSystemApi
-  extends RegisteredManagedWorkflowsLifecycleApi,
-    ManagedWorkflowStateApi {}
+  extends RegisteredManagedWorkflowsLifecycleApi, ManagedWorkflowStateApi {}
 
 /**
  * Plugin-bound API for managed workflow operations that do not require a Kibana request.
@@ -254,8 +253,7 @@ export interface ManagedWorkflowsApi {
  * Consumer-facing managed workflows client returned by workflows_extensions.
  */
 export interface PluginScopedManagedWorkflowsApi
-  extends RegisteredManagedWorkflowsLifecycleApi,
-    ManagedWorkflowStateApi {
+  extends RegisteredManagedWorkflowsLifecycleApi, ManagedWorkflowStateApi {
   execute: (
     request: KibanaRequest,
     id: ManagedWorkflowId,
@@ -278,6 +276,14 @@ export interface ResumeExternalHitlParams {
 
 export interface WorkflowsClient {
   isWorkflowsAvailable: boolean;
+  /**
+   * Emit a trigger event.
+   *
+   * `authenticatedUser` is a principal from a verified authentication, the same kind of value
+   * the inbound hub forwards after Elasticsearch authenticates a service-account bearer. It is
+   * written as `executedBy` and skips the missing-identity check, so an unverified name is
+   * recorded as the run's identity.
+   */
   emitEvent: (
     triggerId: string,
     payload: Record<string, unknown>,
