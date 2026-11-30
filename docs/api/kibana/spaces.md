@@ -11,7 +11,7 @@ For example:
 
 ```bash
 curl -X GET "http://${KIBANA_URL}/s/marketing/api/data_views" \
--H "Authorization: ApiKey ${API_KEY}"
+  -H "Authorization: ApiKey ${API_KEY}"
 ```
 
 If you use the Kibana console to send API requests, it automatically adds the appropriate space identifier.
