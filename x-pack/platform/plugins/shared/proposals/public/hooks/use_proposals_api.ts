@@ -246,13 +246,32 @@ const refreshChangedDetails = (
   }
 };
 
+/** When each conversation last started a list read, for each query client. */
+const pollStartedAt = new WeakMap<QueryClient, Map<string, number>>();
+
+/**
+ * Lets only one timer of a conversation start a list read for each interval. The window starts
+ * with the attempt, not with its response. So a slow response does not skip the next interval,
+ * and a failed attempt does not let the other cards retry at once.
+ */
+const claimPollSlot = (queryClient: QueryClient, conversationId: string): boolean => {
+  const startedAt = pollStartedAt.get(queryClient) ?? new Map<string, number>();
+  pollStartedAt.set(queryClient, startedAt);
+  const lastStartedAt = startedAt.get(conversationId);
+  if (lastStartedAt && Date.now() - lastStartedAt < CONVERSATION_POLL_INTERVAL_MS - 1000) {
+    return false;
+  }
+  startedAt.set(conversationId, Date.now());
+  return true;
+};
+
 /**
  * An open card does not poll its own proposal, so a decision made elsewhere never reaches it.
  * Instead, the conversation of the card is polled. One list reads all proposals of the
  * conversation. Polling runs while a card of the conversation is open and the tab is visible.
- * The cards of one conversation share the list read, because `staleTime` limits them to about one
- * request per interval. The read compares the list with the cached details once, however many
- * cards share it. A failed read changes nothing, and the next interval tries again.
+ * Each open card has a timer, and `claimPollSlot` lets only one of them read the list for each
+ * interval. The read compares the list with the cached details once, however many cards share
+ * it. A failed read changes nothing, and the next interval tries again.
  */
 const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined): void => {
   const { services } = useKibana();
@@ -265,28 +284,20 @@ const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined
     if (!http || !conversationId || !isOpen) {
       return;
     }
-    const readConversation = async (): Promise<ListProposalsResponse> => {
-      const requestedAt = Date.now();
-      const list = await http.get<ListProposalsResponse>(PROPOSALS_INTERNAL_URL, {
-        version: PROPOSALS_API_VERSION,
-        query: { conversationId, size: MAX_PROPOSALS_PAGE_SIZE, order: 'newest' },
-      });
-      refreshChangedDetails(queryClient, conversationId, list, requestedAt);
-      return list;
-    };
     const poll = async (): Promise<void> => {
-      if (!focusManager.isFocused()) {
+      if (!focusManager.isFocused() || !claimPollSlot(queryClient, conversationId)) {
         return;
       }
-      await queryClient
-        .fetchQuery({
-          queryKey: queryKeys.proposals.conversationPoll(conversationId),
-          queryFn: readConversation,
-          staleTime: CONVERSATION_POLL_INTERVAL_MS - 1000,
-          // The list read must outlive one interval, so that the cards can share it.
-          cacheTime: CONVERSATION_POLL_INTERVAL_MS * 2,
+      const requestedAt = Date.now();
+      const list = await http
+        .get<ListProposalsResponse>(PROPOSALS_INTERNAL_URL, {
+          version: PROPOSALS_API_VERSION,
+          query: { conversationId, size: MAX_PROPOSALS_PAGE_SIZE, order: 'newest' },
         })
         .catch(() => undefined);
+      if (list) {
+        refreshChangedDetails(queryClient, conversationId, list, requestedAt);
+      }
     };
     const timer = setInterval(() => void poll(), CONVERSATION_POLL_INTERVAL_MS);
     return () => clearInterval(timer);

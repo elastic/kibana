@@ -999,6 +999,7 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     const http = makeHttp();
     const listFailure: { error?: Error } = {};
     const listHold: { until?: Promise<void> } = {};
+    const listLatency = { ms: 0 };
     const events: string[] = [];
     http.get.mockImplementation(async (url: string) => {
       events.push(url === PROPOSALS_INTERNAL_URL ? 'list' : 'detail');
@@ -1012,6 +1013,9 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
           decision: row.decision ?? null,
           supersededBy: row.supersededBy ?? null,
         }));
+        if (listLatency.ms > 0) {
+          await new Promise<void>((resolve) => setTimeout(resolve, listLatency.ms));
+        }
         await listHold.until;
         return { proposals, total: proposals.length };
       }
@@ -1023,7 +1027,16 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     const fetchesOfList = () =>
       http.get.mock.calls.filter(([url]) => url === PROPOSALS_INTERNAL_URL);
     const fetchesOf = (id: string) => http.get.mock.calls.filter(([url]) => url.endsWith(`/${id}`));
-    return { http, listFailure, listHold, events, fetchesOfList, fetchesOf, ...createWrapper() };
+    return {
+      http,
+      listFailure,
+      listHold,
+      listLatency,
+      events,
+      fetchesOfList,
+      fetchesOf,
+      ...createWrapper(),
+    };
   };
 
   const advance = (ms: number) =>
@@ -1171,6 +1184,42 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
       await waitFor(() => expect(mounted.result.current.card.data?.status).toBe('no_action'));
       expect(readConversation).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('reads the list at every interval, however long a response takes', async () => {
+    const server: Record<string, Record<string, unknown>> = {
+      'p-1': { id: 'p-1', ...open },
+    };
+    const { fetchesOfList, listLatency, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    // Each response takes 2 s, which is longer than the 1 s margin of the shared read.
+    listLatency.ms = 2000;
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 4 + 1000);
+
+    expect(fetchesOfList()).toHaveLength(4);
+  });
+
+  it('sends one list request per interval for staggered cards while the list request fails', async () => {
+    const ids = ['p-1', 'p-2', 'p-3'];
+    const server: Record<string, Record<string, unknown>> = Object.fromEntries(
+      ids.map((id) => [id, { id, ...open }])
+    );
+    const { listFailure, fetchesOfList, Wrapper } = setup(server);
+
+    // The cards mount 100 ms apart, so their timers fire at different times.
+    const cards: Array<{ result: { current: { isSuccess: boolean } } }> = [];
+    for (const id of ids) {
+      cards.push(renderHook(() => useProposal(id), { wrapper: Wrapper }));
+      await advance(100);
+    }
+    await waitFor(() => expect(cards.every((card) => card.result.current.isSuccess)).toBe(true));
+
+    listFailure.error = makeHttpFetchError(500);
+    await advance(CONVERSATION_POLL_INTERVAL_MS + 1000);
+
+    expect(fetchesOfList()).toHaveLength(1);
   });
 
   it('stops polling the conversation when its only open card is decided', async () => {
