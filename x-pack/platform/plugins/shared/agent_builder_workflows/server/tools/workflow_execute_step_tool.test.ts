@@ -137,11 +137,9 @@ interface MockContextOptions {
 }
 
 const createMockContext = (yaml?: string, options: MockContextOptions = {}) => {
-  const askForConfirmation = jest.fn(
-    (def: ConfirmPromptDefinition): ToolHandlerPromptReturn => ({
-      prompt: { type: AgentPromptType.confirmation, ...def },
-    })
-  );
+  const askForConfirmation = jest.fn((def: ConfirmPromptDefinition): ToolHandlerPromptReturn => ({
+    prompt: { type: AgentPromptType.confirmation, ...def },
+  }));
   const checkConfirmationStatus = jest.fn().mockReturnValue({
     status: options.promptStatus ?? ConfirmationStatus.unprompted,
   });
@@ -184,7 +182,7 @@ const createMockContext = (yaml?: string, options: MockContextOptions = {}) => {
   };
 };
 
-const getActions = () => ({} as ActionsPluginStart);
+const getActions = () => ({}) as ActionsPluginStart;
 
 describe('registerWorkflowExecuteStepTool', () => {
   let registeredTool: BuiltinToolDefinition;

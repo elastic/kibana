@@ -302,8 +302,21 @@ export class ActionsClient {
     return getAuthStatus({ context: this.context });
   }
 
-  public async getConnectorSpec({ id }: { id: string }) {
-    return getConnectorSpecAsJsonSchema({ context: this.context, id });
+  public async getConnectorSpec({
+    id,
+    specVersion,
+    configurationUtilities,
+  }: {
+    id: string;
+    specVersion?: string;
+    configurationUtilities?: ActionsConfigurationUtilities;
+  }) {
+    return getConnectorSpecAsJsonSchema({
+      context: this.context,
+      id,
+      specVersion,
+      configurationUtilities,
+    });
   }
 
   /**
@@ -369,9 +382,8 @@ export class ActionsClient {
     ];
 
     const bulkGetOpts = actionSavedObjectsIds.map((id) => ({ id, type: 'action' }));
-    const bulkGetResult = await this.context.unsecuredSavedObjectsClient.bulkGet<RawAction>(
-      bulkGetOpts
-    );
+    const bulkGetResult =
+      await this.context.unsecuredSavedObjectsClient.bulkGet<RawAction>(bulkGetOpts);
 
     bulkGetResult.saved_objects.forEach((so) => {
       if (!isSavedObjectErrorResult(so) && this.context.auditLogger) {

@@ -8,6 +8,8 @@
 import type { IRouter } from '@kbn/core/server';
 import {
   type GetConnectorSpecParamsV1,
+  type GetConnectorSpecQueryV1,
+  getConnectorSpecQuerySchemaV1,
   getConnectorSpecParamsSchemaV1,
 } from '../../../../common/routes/connector/apis/get_spec';
 import {
@@ -17,6 +19,7 @@ import {
 import type { ActionsRequestHandlerContext } from '../../../types';
 import { INTERNAL_BASE_ACTION_API_PATH } from '../../../../common';
 import type { ILicenseState } from '../../../lib';
+import type { ActionsConfigurationUtilities } from '../../../actions_config';
 import { verifyAccessAndContext } from '../../verify_access_and_context';
 import { DEFAULT_ACTION_ROUTE_SECURITY } from '../../constants';
 import { transformGetConnectorSpecResponseV1 } from './transforms';
@@ -31,7 +34,8 @@ import { transformGetConnectorSpecResponseV1 } from './transforms';
  */
 export const getConnectorSpecRoute = (
   router: IRouter<ActionsRequestHandlerContext>,
-  licenseState: ILicenseState
+  licenseState: ILicenseState,
+  configurationUtilities: ActionsConfigurationUtilities
 ) => {
   router.get(
     {
@@ -47,11 +51,20 @@ export const getConnectorSpecRoute = (
       validate: {
         request: {
           params: getConnectorSpecParamsSchemaV1,
+          ...(configurationUtilities.isCatalogEnabled() && {
+            query: getConnectorSpecQuerySchemaV1,
+          }),
         },
         response: {
           200: {
             description: 'Connector specification returned successfully.',
-            body: () => getConnectorSpecResponseBodySchemaV1,
+            body: () =>
+              getConnectorSpecResponseBodySchemaV1({
+                includeSpecVersionField: configurationUtilities.isCatalogEnabled(),
+              }),
+          },
+          400: {
+            description: 'Invalid or unknown connector spec version.',
           },
           404: {
             description: 'Connector type not found or not spec-based.',
@@ -62,11 +75,17 @@ export const getConnectorSpecRoute = (
         },
       },
     },
+
     router.handleLegacyErrors(
       verifyAccessAndContext(licenseState, async function (context, req, res) {
         const actionsClient = (await context.actions).getActionsClient();
         const { id }: GetConnectorSpecParamsV1 = req.params;
-        const specResult = await actionsClient.getConnectorSpec({ id });
+        const { spec_version: specVersion }: GetConnectorSpecQueryV1 = req.query;
+        const specResult = await actionsClient.getConnectorSpec({
+          id,
+          configurationUtilities,
+          ...(configurationUtilities.isCatalogEnabled() && { specVersion }),
+        });
         const responseBody: GetConnectorSpecResponseV1 =
           transformGetConnectorSpecResponseV1(specResult);
         return res.ok({ body: responseBody });

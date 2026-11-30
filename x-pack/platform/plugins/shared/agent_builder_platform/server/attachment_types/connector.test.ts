@@ -56,7 +56,7 @@ describe('connector attachment type', () => {
   const connectorType = createConnectorAttachmentType({
     getActionSavedObjectsClient: async () => soClient as never,
     getActionsStart: async () =>
-      ({ getActionsClientWithRequest: async () => ({}) } as unknown as ActionsPluginStart),
+      ({ getActionsClientWithRequest: async () => ({}) }) as unknown as ActionsPluginStart,
   });
 
   beforeEach(() => {
@@ -553,9 +553,9 @@ describe('connector attachment type', () => {
 
 describe('connector toSurfaceComposition', () => {
   const connectorType = createConnectorAttachmentType({
-    getActionSavedObjectsClient: async () => ({} as never),
+    getActionSavedObjectsClient: async () => ({}) as never,
     getActionsStart: async () =>
-      ({ getActionsClientWithRequest: async () => ({}) } as unknown as ActionsPluginStart),
+      ({ getActionsClientWithRequest: async () => ({}) }) as unknown as ActionsPluginStart,
   });
   const spec = {
     metadata: {

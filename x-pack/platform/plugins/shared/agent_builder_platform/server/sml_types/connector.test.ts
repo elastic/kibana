@@ -61,7 +61,7 @@ async function collectPages(iterable: AsyncIterable<SmlListItem[]>): Promise<Sml
 describe('connectorSmlType', () => {
   const connectorSmlType = createConnectorSmlType({
     getActionSavedObjectsClient: mockGetActionSavedObjectsClient,
-    getActionsStart: async () => ({} as ActionsPluginStart),
+    getActionsStart: async () => ({}) as ActionsPluginStart,
     logger: mockLogger,
   });
 

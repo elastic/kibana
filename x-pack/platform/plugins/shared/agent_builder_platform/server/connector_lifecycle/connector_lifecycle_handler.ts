@@ -29,7 +29,7 @@ interface ConnectorLifecycleHandlerDeps {
         agentBuilderSml: AgentBuilderSmlPluginStart;
         actions: ActionsPluginStart;
       },
-      unknown
+      unknown,
     ]
   >;
 }

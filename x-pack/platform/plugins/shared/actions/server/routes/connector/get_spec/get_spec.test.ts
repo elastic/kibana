@@ -11,8 +11,13 @@ import { licenseStateMock } from '../../../lib/license_state.mock';
 import { mockHandlerArguments } from '../../_mock_handler_arguments';
 import { verifyAccessAndContext } from '../../verify_access_and_context';
 import { getConnectorSpecRoute } from './get_spec';
+import type { ActionsConfigurationUtilities } from '../../../actions_config';
 import { DEFAULT_ACTION_ROUTE_SECURITY } from '../../constants';
 import { actionsClientMock } from '../../../mocks';
+import { getConnectorSpecQuerySchemaV1 } from '../../../../common/routes/connector/apis/get_spec';
+import { CONNECTOR_SPEC_VERSION_MAX_LENGTH } from '../../../../common';
+import type { GetConnectorSpecResponseV1 } from '../../../../common/routes/connector/response';
+import type { Type } from '@kbn/config-schema';
 
 jest.mock('../../verify_access_and_context', () => ({
   verifyAccessAndContext: jest.fn(),
@@ -23,12 +28,43 @@ beforeEach(() => {
   (verifyAccessAndContext as jest.Mock).mockImplementation((license, handler) => handler);
 });
 
+const createActionsConfigUtilsMock = (
+  overrides: Partial<{
+    pfxEnabled: boolean;
+    earsEnabled: boolean;
+    catalogEnabled: boolean;
+  }> = {}
+): ActionsConfigurationUtilities =>
+  ({
+    getWebhookSettings: jest.fn(() => ({
+      ssl: { pfx: { enabled: overrides.pfxEnabled ?? true } },
+    })),
+    isEarsEnabled: jest.fn(() => overrides.earsEnabled ?? false),
+    isCatalogEnabled: jest.fn(() => overrides.catalogEnabled ?? false),
+  }) as unknown as ActionsConfigurationUtilities;
+
+const createConnectorSpecResponseBody = (
+  includeSpecVersion: boolean
+): GetConnectorSpecResponseV1 => ({
+  metadata: {
+    id: 'test-connector',
+    display_name: 'Test Connector',
+    description: 'A test connector',
+    minimum_license: 'basic',
+    supported_feature_ids: ['alerting'],
+    ...(includeSpecVersion && { spec_version: '1.3' }),
+  },
+  schema: {},
+  is_testable: true,
+  actions: [],
+});
+
 describe('getConnectorSpecRoute', () => {
   it('registers the route with correct path', async () => {
     const licenseState = licenseStateMock.create();
     const router = httpServiceMock.createRouter();
 
-    getConnectorSpecRoute(router, licenseState);
+    getConnectorSpecRoute(router, licenseState, createActionsConfigUtilsMock());
 
     expect(router.get).toHaveBeenCalledTimes(1);
     const [config] = router.get.mock.calls[0];
@@ -39,7 +75,7 @@ describe('getConnectorSpecRoute', () => {
     const licenseState = licenseStateMock.create();
     const router = httpServiceMock.createRouter();
 
-    getConnectorSpecRoute(router, licenseState);
+    getConnectorSpecRoute(router, licenseState, createActionsConfigUtilsMock());
 
     const [config] = router.get.mock.calls[0];
     expect(config.options?.access).toBe('internal');
@@ -49,7 +85,7 @@ describe('getConnectorSpecRoute', () => {
     const licenseState = licenseStateMock.create();
     const router = httpServiceMock.createRouter();
 
-    getConnectorSpecRoute(router, licenseState);
+    getConnectorSpecRoute(router, licenseState, createActionsConfigUtilsMock());
 
     const [config] = router.get.mock.calls[0];
     expect(config.security).toEqual(DEFAULT_ACTION_ROUTE_SECURITY);
@@ -58,9 +94,11 @@ describe('getConnectorSpecRoute', () => {
   it('returns 200 with body from actionsClient.getConnectorSpec', async () => {
     const licenseState = licenseStateMock.create();
     const router = httpServiceMock.createRouter();
+    const actionsConfigUtils = createActionsConfigUtilsMock({ catalogEnabled: true });
     const actionsClient = actionsClientMock.create();
     const clientResult = {
       metadata: {
+        specVersion: '1.3',
         id: 'test-connector',
         displayName: 'Test Connector',
         description: 'A test connector',
@@ -80,6 +118,7 @@ describe('getConnectorSpecRoute', () => {
     };
     const responseBody = {
       metadata: {
+        spec_version: '1.3',
         id: 'test-connector',
         display_name: 'Test Connector',
         description: 'A test connector',
@@ -93,13 +132,13 @@ describe('getConnectorSpecRoute', () => {
     };
     actionsClient.getConnectorSpec.mockResolvedValue(clientResult as never);
 
-    getConnectorSpecRoute(router, licenseState);
+    getConnectorSpecRoute(router, licenseState, actionsConfigUtils);
 
     const [, handler] = router.get.mock.calls[0];
 
     const [context, req, res] = mockHandlerArguments(
       { actionsClient },
-      { params: { id: 'test-connector' } },
+      { params: { id: 'test-connector' }, query: { spec_version: '1.3' } },
       ['ok', 'notFound']
     );
 
@@ -107,12 +146,17 @@ describe('getConnectorSpecRoute', () => {
 
     expect(result).toEqual({ body: responseBody });
     expect(res.ok).toHaveBeenCalled();
-    expect(actionsClient.getConnectorSpec).toHaveBeenCalledWith({ id: 'test-connector' });
+    expect(actionsClient.getConnectorSpec).toHaveBeenCalledWith({
+      id: 'test-connector',
+      specVersion: '1.3',
+      configurationUtilities: actionsConfigUtils,
+    });
   });
 
   it('maps isTestable false to is_testable false in the response body', async () => {
     const licenseState = licenseStateMock.create();
     const router = httpServiceMock.createRouter();
+    const actionsConfigUtils = createActionsConfigUtilsMock();
     const actionsClient = actionsClientMock.create();
     actionsClient.getConnectorSpec.mockResolvedValue({
       metadata: {
@@ -127,13 +171,13 @@ describe('getConnectorSpecRoute', () => {
       actions: [],
     } as never);
 
-    getConnectorSpecRoute(router, licenseState);
+    getConnectorSpecRoute(router, licenseState, actionsConfigUtils);
 
     const [, handler] = router.get.mock.calls[0];
 
     const [context, req, res] = mockHandlerArguments(
       { actionsClient },
-      { params: { id: 'test-connector' } },
+      { params: { id: 'test-connector' }, query: {} },
       ['ok', 'notFound']
     );
 
@@ -141,6 +185,44 @@ describe('getConnectorSpecRoute', () => {
 
     expect(result).toEqual({
       body: expect.objectContaining({ is_testable: false }),
+    });
+  });
+
+  it('passes configuration utilities from route registration to getConnectorSpec', async () => {
+    const licenseState = licenseStateMock.create();
+    const router = httpServiceMock.createRouter();
+    const actionsConfigUtils = createActionsConfigUtilsMock({
+      pfxEnabled: false,
+      earsEnabled: true,
+    });
+    const actionsClient = actionsClientMock.create();
+    actionsClient.getConnectorSpec.mockResolvedValue({
+      metadata: {
+        id: 'test-connector',
+        displayName: 'Test',
+        description: 'Test',
+        minimumLicense: 'basic',
+        supportedFeatureIds: ['alerting'],
+      },
+      schema: {},
+      actions: [],
+    } as never);
+
+    getConnectorSpecRoute(router, licenseState, actionsConfigUtils);
+
+    const [, handler] = router.get.mock.calls[0];
+
+    const [context, req, res] = mockHandlerArguments(
+      { actionsClient },
+      { params: { id: 'test-connector' }, query: {} },
+      ['ok', 'notFound']
+    );
+
+    await handler(context, req, res);
+
+    expect(actionsClient.getConnectorSpec).toHaveBeenCalledWith({
+      id: 'test-connector',
+      configurationUtilities: actionsConfigUtils,
     });
   });
 
@@ -152,13 +234,13 @@ describe('getConnectorSpecRoute', () => {
       Boom.notFound('Spec for connector type "unknown-connector" not found.')
     );
 
-    getConnectorSpecRoute(router, licenseState);
+    getConnectorSpecRoute(router, licenseState, createActionsConfigUtilsMock());
 
     const [, handler] = router.get.mock.calls[0];
 
     const [context, req, res] = mockHandlerArguments(
       { actionsClient },
-      { params: { id: 'unknown-connector' } },
+      { params: { id: 'unknown-connector' }, query: {} },
       ['ok', 'customError']
     );
 
@@ -188,13 +270,13 @@ describe('getConnectorSpecRoute', () => {
       actions: [],
     } as never);
 
-    getConnectorSpecRoute(router, licenseState);
+    getConnectorSpecRoute(router, licenseState, createActionsConfigUtilsMock());
 
     const [, handler] = router.get.mock.calls[0];
 
     const [context, req, res] = mockHandlerArguments(
       { actionsClient },
-      { params: { id: 'test-connector' } },
+      { params: { id: 'test-connector' }, query: {} },
       ['ok']
     );
 
@@ -211,7 +293,7 @@ describe('getConnectorSpecRoute', () => {
       throw new Error('License check failed');
     });
 
-    getConnectorSpecRoute(router, licenseState);
+    getConnectorSpecRoute(router, licenseState, createActionsConfigUtilsMock());
 
     const [, handler] = router.get.mock.calls[0];
 
@@ -232,13 +314,13 @@ describe('getConnectorSpecRoute', () => {
       new Error('Failed to serialize connector spec: Serialization error')
     );
 
-    getConnectorSpecRoute(router, licenseState);
+    getConnectorSpecRoute(router, licenseState, createActionsConfigUtilsMock());
 
     const [, handler] = router.get.mock.calls[0];
 
     const [context, req, res] = mockHandlerArguments(
       { actionsClient },
-      { params: { id: 'test-connector' } },
+      { params: { id: 'test-connector' }, query: {} },
       ['ok']
     );
 
@@ -247,30 +329,136 @@ describe('getConnectorSpecRoute', () => {
     );
   });
 
-  it('validates request params schema', async () => {
+  it('omits the query schema when catalog is not enabled', () => {
     const licenseState = licenseStateMock.create();
     const router = httpServiceMock.createRouter();
+    getConnectorSpecRoute(
+      router,
+      licenseState,
+      createActionsConfigUtilsMock({ catalogEnabled: false })
+    );
 
-    getConnectorSpecRoute(router, licenseState);
+    const [config] = router.get.mock.calls[0];
+    const validateConfig = config.validate as { request?: { query?: Type<unknown> } };
+
+    expect(config.validate).toBeDefined();
+    expect(validateConfig.request?.query).toBeUndefined();
+  });
+
+  it('accepts the spec_version query when catalog is enabled', () => {
+    const licenseState = licenseStateMock.create();
+    const router = httpServiceMock.createRouter();
+    getConnectorSpecRoute(
+      router,
+      licenseState,
+      createActionsConfigUtilsMock({ catalogEnabled: true })
+    );
 
     const [config] = router.get.mock.calls[0];
 
     expect(config.validate).toBeDefined();
-    const validateConfig = config.validate as { request?: { params?: unknown } };
-    expect(validateConfig.request?.params).toBeDefined();
+    const validateConfig = config.validate as { request?: { query?: Type<unknown> } };
+    expect(validateConfig.request?.query).toBeDefined();
+    expect(validateConfig.request?.query!.validate({ spec_version: '1.0' })).toEqual({
+      spec_version: '1.0',
+    });
   });
 
-  it('has proper response schema validation', async () => {
+  it('rejects an oversized spec_version query', () => {
+    expect(() =>
+      getConnectorSpecQuerySchemaV1.validate({
+        spec_version: '1'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH + 1),
+      })
+    ).toThrow('maximum length');
+  });
+
+  it('propagates an invalid version as a bad request', async () => {
+    const router = httpServiceMock.createRouter();
+    const actionsClient = actionsClientMock.create();
+    actionsClient.getConnectorSpec.mockRejectedValue(Boom.badRequest('Invalid spec_version'));
+    getConnectorSpecRoute(
+      router,
+      licenseStateMock.create(),
+      createActionsConfigUtilsMock({ catalogEnabled: true })
+    );
+    const [, handler] = router.get.mock.calls[0];
+    const [context, req, res] = mockHandlerArguments(
+      { actionsClient },
+      { params: { id: 'test-connector' }, query: { spec_version: 'invalid' } },
+      ['ok']
+    );
+
+    await expect(handler(context, req, res)).rejects.toMatchObject({
+      output: { statusCode: 400 },
+    });
+    expect(res.ok).not.toHaveBeenCalled();
+  });
+
+  it('validates request params and query schema', async () => {
     const licenseState = licenseStateMock.create();
     const router = httpServiceMock.createRouter();
 
-    getConnectorSpecRoute(router, licenseState);
+    getConnectorSpecRoute(
+      router,
+      licenseState,
+      createActionsConfigUtilsMock({ catalogEnabled: true })
+    );
 
     const [config] = router.get.mock.calls[0];
 
-    const validateConfig = config.validate as { response?: Record<number, unknown> };
-    expect(validateConfig.response?.[200]).toBeDefined();
+    expect(config.validate).toBeDefined();
+    const validateConfig = config.validate as { request?: { params?: unknown; query?: unknown } };
+    expect(validateConfig.request?.params).toBeDefined();
+    expect(validateConfig.request?.query).toBeDefined();
+  });
+
+  it('registers a response schema that includes optional spec_version when catalog is enabled', () => {
+    const licenseState = licenseStateMock.create();
+    const router = httpServiceMock.createRouter();
+
+    getConnectorSpecRoute(
+      router,
+      licenseState,
+      createActionsConfigUtilsMock({ catalogEnabled: true })
+    );
+
+    const [config] = router.get.mock.calls[0];
+    const validateConfig = config.validate as {
+      response?: Record<number, { body?: () => Type<GetConnectorSpecResponseV1> }>;
+    };
+    const responseSchema = validateConfig.response?.[200].body?.();
+    expect(validateConfig.response?.[400]).toBeDefined();
     expect(validateConfig.response?.[404]).toBeDefined();
     expect(validateConfig.response?.[500]).toBeDefined();
+
+    expect(responseSchema!.validate(createConnectorSpecResponseBody(true))).toEqual(
+      createConnectorSpecResponseBody(true)
+    );
+    expect(responseSchema!.validate(createConnectorSpecResponseBody(false))).toEqual(
+      createConnectorSpecResponseBody(false)
+    );
+  });
+
+  it('registers a response schema that omits spec_version when catalog is disabled', () => {
+    const licenseState = licenseStateMock.create();
+    const router = httpServiceMock.createRouter();
+
+    getConnectorSpecRoute(
+      router,
+      licenseState,
+      createActionsConfigUtilsMock({ catalogEnabled: false })
+    );
+
+    const [config] = router.get.mock.calls[0];
+    const validateConfig = config.validate as {
+      response?: Record<number, { body?: () => Type<GetConnectorSpecResponseV1> }>;
+    };
+    const responseSchema = validateConfig.response?.[200].body?.();
+    expect(responseSchema!.validate(createConnectorSpecResponseBody(false))).toEqual(
+      createConnectorSpecResponseBody(false)
+    );
+    expect(() => responseSchema!.validate(createConnectorSpecResponseBody(true))).toThrow(
+      'spec_version'
+    );
   });
 });

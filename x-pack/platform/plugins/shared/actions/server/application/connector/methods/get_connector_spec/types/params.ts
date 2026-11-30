@@ -6,8 +6,12 @@
  */
 
 import type { ActionsClientContext } from '../../../../../actions_client';
+import type { ActionsConfigurationUtilities } from '../../../../../actions_config';
 
 export interface GetConnectorSpecParams {
   context: ActionsClientContext;
   id: string;
+  specVersion?: string;
+  /** Defaults to the utilities held by the action type registry. */
+  configurationUtilities?: ActionsConfigurationUtilities;
 }
