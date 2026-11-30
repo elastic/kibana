@@ -5,14 +5,14 @@
  * 2.0.
  */
 
-import type { Logger } from "@kbn/core/server";
-import { chunk } from "lodash";
-import { TaskStatus } from "../task";
-import type { PartialConcreteTaskInstance } from "../task";
-import type { TaskStore } from "../task_store";
-import { isOk } from "./result_type";
-import { mustBeAllOf, shouldBeOneOf } from "../queries/query_clauses";
-import { createWrappedLogger } from "./wrapped_logger";
+import type { Logger } from '@kbn/core/server';
+import { chunk } from 'lodash';
+import { TaskStatus } from '../task';
+import type { PartialConcreteTaskInstance } from '../task';
+import type { TaskStore } from '../task_store';
+import { isOk } from './result_type';
+import { mustBeAllOf, shouldBeOneOf } from '../queries/query_clauses';
+import { createWrappedLogger } from './wrapped_logger';
 
 export const MAX_TASKS_TO_RESET = 10_000;
 const RESET_BATCH_SIZE = 100;
