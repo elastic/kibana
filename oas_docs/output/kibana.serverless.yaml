@@ -163492,6 +163492,22 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                              isSecretRef:
+                                type: boolean
+                              yaml:
+                                type: string
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -163522,6 +163538,22 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                        isSecretRef:
+                          type: boolean
+                        yaml:
+                          type: string
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -163573,6 +163605,22 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                  isSecretRef:
+                    type: boolean
+                  yaml:
+                    type: string
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
@@ -165158,6 +165206,22 @@ components:
                                 required:
                                   - id
                                   - isSecretRef
+                              - additionalProperties: false
+                                type: object
+                                properties:
+                                  ids:
+                                    items:
+                                      maxLength: 255
+                                      type: string
+                                    maxItems: 500
+                                    type: array
+                                  isSecretRef:
+                                    type: boolean
+                                  yaml:
+                                    type: string
+                                required:
+                                  - ids
+                                  - isSecretRef
                             default: null
                             nullable: true
                           description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -165188,6 +165252,22 @@ components:
                               type: boolean
                           required:
                             - id
+                            - isSecretRef
+                        - additionalProperties: false
+                          type: object
+                          properties:
+                            ids:
+                              items:
+                                maxLength: 255
+                                type: string
+                              maxItems: 500
+                              type: array
+                            isSecretRef:
+                              type: boolean
+                            yaml:
+                              type: string
+                          required:
+                            - ids
                             - isSecretRef
                       default: null
                       nullable: true
@@ -165315,6 +165395,22 @@ components:
                         type: boolean
                     required:
                       - id
+                      - isSecretRef
+                  - additionalProperties: false
+                    type: object
+                    properties:
+                      ids:
+                        items:
+                          maxLength: 255
+                          type: string
+                        maxItems: 500
+                        type: array
+                      isSecretRef:
+                        type: boolean
+                      yaml:
+                        type: string
+                    required:
+                      - ids
                       - isSecretRef
                 default: null
                 nullable: true
@@ -175383,6 +175479,22 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                              isSecretRef:
+                                type: boolean
+                              yaml:
+                                type: string
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -175413,6 +175525,22 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                        isSecretRef:
+                          type: boolean
+                        yaml:
+                          type: string
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -175473,6 +175601,22 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                  isSecretRef:
+                    type: boolean
+                  yaml:
+                    type: string
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
@@ -183100,6 +183244,22 @@ components:
                                 required:
                                   - id
                                   - isSecretRef
+                              - additionalProperties: false
+                                type: object
+                                properties:
+                                  ids:
+                                    items:
+                                      maxLength: 255
+                                      type: string
+                                    maxItems: 500
+                                    type: array
+                                  isSecretRef:
+                                    type: boolean
+                                  yaml:
+                                    type: string
+                                required:
+                                  - ids
+                                  - isSecretRef
                             default: null
                             nullable: true
                           description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -183130,6 +183290,22 @@ components:
                               type: boolean
                           required:
                             - id
+                            - isSecretRef
+                        - additionalProperties: false
+                          type: object
+                          properties:
+                            ids:
+                              items:
+                                maxLength: 255
+                                type: string
+                              maxItems: 500
+                              type: array
+                            isSecretRef:
+                              type: boolean
+                            yaml:
+                              type: string
+                          required:
+                            - ids
                             - isSecretRef
                       default: null
                       nullable: true
@@ -183257,6 +183433,22 @@ components:
                         type: boolean
                     required:
                       - id
+                      - isSecretRef
+                  - additionalProperties: false
+                    type: object
+                    properties:
+                      ids:
+                        items:
+                          maxLength: 255
+                          type: string
+                        maxItems: 500
+                        type: array
+                      isSecretRef:
+                        type: boolean
+                      yaml:
+                        type: string
+                    required:
+                      - ids
                       - isSecretRef
                 default: null
                 nullable: true
@@ -184697,6 +184889,22 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                              isSecretRef:
+                                type: boolean
+                              yaml:
+                                type: string
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -184727,6 +184935,22 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                        isSecretRef:
+                          type: boolean
+                        yaml:
+                          type: string
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -184796,6 +185020,22 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                  isSecretRef:
+                    type: boolean
+                  yaml:
+                    type: string
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
