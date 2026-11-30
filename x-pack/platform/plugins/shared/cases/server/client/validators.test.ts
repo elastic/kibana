@@ -302,6 +302,17 @@ describe('validators', () => {
       );
     });
 
+    it('throws for a value pattern that can backtrack catastrophically', () => {
+      expect(() =>
+        validateObservableTypeSettingsInRequest({
+          observableTypes,
+          observableTypeSettings: [{ key: 'custom_type', valuePattern: '^(a+)+$' }],
+        })
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"Invalid observable type settings in request: observable type custom_type has a value pattern that can backtrack catastrophically"`
+      );
+    });
+
     it('throws for duplicated paths', () => {
       expect(() =>
         validateObservableTypeSettingsInRequest({

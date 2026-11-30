@@ -15,6 +15,7 @@ import {
 import type { ObservablePatch } from '../../common/types/api';
 import type { Observable } from '../../common/types/domain';
 import { type CasesClient } from './client';
+import { hasBacktrackingRisk } from './has_backtracking_risk';
 import { getAvailableObservableTypesMap } from './observable_types';
 
 /**
@@ -136,6 +137,10 @@ export const validateObservableTypeSettingsInRequest = ({
 
     if (valuePattern !== undefined && !isValidPattern(valuePattern)) {
       errors.push(`observable type ${key} has an invalid value pattern`);
+    } else if (valuePattern !== undefined && hasBacktrackingRisk(valuePattern)) {
+      errors.push(
+        `observable type ${key} has a value pattern that can backtrack catastrophically`
+      );
     }
 
     const pathNames = paths.map(({ path }) => path);
