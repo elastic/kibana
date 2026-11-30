@@ -5,7 +5,15 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { css } from '@emotion/react';
 import {
   EuiBadge,
@@ -31,7 +39,12 @@ import { formatBytes } from '../../../utils/format_bytes';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import type { VisitDetailsState } from '../hooks/use_visit_details';
 import { buildVisitActivity, formatElapsed, type ActivityFilters } from '../utils/visit_activity';
-import { VIRTUALIZE_ABOVE_VISITS } from '../utils/journey_navigation';
+import {
+  AUTO_COLLAPSE_ABOVE_VISITS,
+  VIRTUALIZE_ABOVE_VISITS,
+  scrollContainerOf,
+} from '../utils/journey_navigation';
+import { visibleRangeOf, type VisibleRangeStore } from '../utils/visible_range';
 import { JOURNEY_TOOLBAR_HEIGHT_PX, STICKY_TOP, TOOLBAR_HEIGHT_VAR } from './journey_toolbar';
 import { VirtualList } from './virtual_list';
 import { VisitActivity } from './visit_activity';
@@ -374,6 +387,8 @@ export function PageJourney({
   onToggleVisit,
   onRequestDetails,
   onRetryDetails,
+  rangeStore,
+  topEdge,
 }: {
   visits: SessionPageVisit[];
   colors: Map<string, string>;
@@ -389,7 +404,13 @@ export function PageJourney({
   onToggleVisit: (index: number) => void;
   onRequestDetails: (startTime: string) => void;
   onRetryDetails: (startTime: string) => void;
+  /** Told which visits are on the screen as the page scrolls, for the timeline to highlight. */
+  rangeStore: VisibleRangeStore;
+  /** What sticks to the top of the page above the journey, which the visits on the screen start under. */
+  topEdge: RefObject<HTMLElement>;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  const trackRange = useRef<() => void>();
   const elements = useRef(new Map<number, HTMLElement>());
   const registerVisit = useCallback((index: number, element: HTMLElement | null) => {
     if (element) {
@@ -408,6 +429,54 @@ export function PageJourney({
     [visits, visibleVisits]
   );
   const isWindowed = shown.length > VIRTUALIZE_ABOVE_VISITS;
+  // A short journey fits the screen, and has nothing to point at on the timeline.
+  const isTracked = shown.length > AUTO_COLLAPSE_ABOVE_VISITS;
+
+  // Which visits are on the screen, as the page scrolls: read from the cards drawn, which are the
+  // ones near it, so the cost is the same for a journey of any length.
+  useEffect(() => {
+    const element = root.current;
+    if (!element || !isTracked) {
+      rangeStore.set(null);
+      return;
+    }
+    const scroller = scrollContainerOf(element);
+    const scrolled: HTMLElement | Window = scroller ?? window;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const viewTop =
+        topEdge.current?.getBoundingClientRect().bottom ??
+        (scroller ? scroller.getBoundingClientRect().top : 0);
+      const viewBottom = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
+      const cards = [...elements.current].map(([index, card]) => {
+        const { top, bottom } = card.getBoundingClientRect();
+        return { index, top, bottom };
+      });
+      rangeStore.set(visibleRangeOf(cards, viewTop, viewBottom));
+    };
+    const schedule = () => {
+      if (frame === 0) {
+        frame = requestAnimationFrame(update);
+      }
+    };
+    trackRange.current = schedule;
+    scrolled.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      scrolled.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      trackRange.current = undefined;
+      rangeStore.set(null);
+    };
+  }, [isTracked, rangeStore, topEdge]);
+
+  // Cards move without a scroll when they open, close or finish loading.
+  useEffect(() => {
+    trackRange.current?.();
+  });
 
   // Cards that are all drawn scroll themselves into place; a windowed list scrolls by position.
   useEffect(() => {
@@ -444,22 +513,27 @@ export function PageJourney({
     );
   };
 
-  if (isWindowed) {
-    return (
-      <div data-test-subj="digitalExperiencePageJourney">
-        <VirtualList
-          count={shown.length}
-          renderItem={(position) => card(shown[position])}
-          scrollRequest={windowedRequest}
-        />
-      </div>
-    );
-  }
   return (
-    <EuiFlexGroup direction="column" gutterSize="m" data-test-subj="digitalExperiencePageJourney">
-      {shown.map((index) => (
-        <EuiFlexItem key={`${visits[index].startTime}-${index}`}>{card(index)}</EuiFlexItem>
-      ))}
-    </EuiFlexGroup>
+    <div ref={root}>
+      {isWindowed ? (
+        <div data-test-subj="digitalExperiencePageJourney">
+          <VirtualList
+            count={shown.length}
+            renderItem={(position) => card(shown[position])}
+            scrollRequest={windowedRequest}
+          />
+        </div>
+      ) : (
+        <EuiFlexGroup
+          direction="column"
+          gutterSize="m"
+          data-test-subj="digitalExperiencePageJourney"
+        >
+          {shown.map((index) => (
+            <EuiFlexItem key={`${visits[index].startTime}-${index}`}>{card(index)}</EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
+      )}
+    </div>
   );
 }

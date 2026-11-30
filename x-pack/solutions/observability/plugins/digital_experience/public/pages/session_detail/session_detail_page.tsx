@@ -66,6 +66,7 @@ import {
   VIRTUALIZE_ABOVE_VISITS,
 } from './utils/journey_navigation';
 import { layoutWaterfall } from './utils/session_timeline';
+import { createVisibleRangeStore } from './utils/visible_range';
 import { ACTIVITY_KINDS, type ActivityFilters } from './utils/visit_activity';
 
 const BACK_TO_SESSIONS = i18n.translate(
@@ -215,6 +216,8 @@ function SessionDetail({
   const timelineRef = useRef<HTMLDivElement>(null);
   const timelineHeight = useElementHeight(timelineRef);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  // Where the page is scrolled to in the journey, which only the timeline draws.
+  const rangeStore = useMemo(createVisibleRangeStore, []);
   const toolbarHeight = useElementHeight(toolbarRef);
   const colors = useMemo(() => pageColors(pageVisits), [pageVisits]);
   const layout = useMemo(
@@ -399,6 +402,7 @@ function SessionDetail({
                 pageVisits={pageVisits}
                 colors={colors}
                 visibleVisits={visibleVisits}
+                rangeStore={rangeStore}
                 onSelectVisit={selectVisit}
               />
             </EuiPanel>
@@ -490,6 +494,8 @@ function SessionDetail({
               onToggleVisit={toggleVisit}
               onRequestDetails={requestDetails}
               onRetryDetails={retryDetails}
+              rangeStore={rangeStore}
+              topEdge={toolbarRef}
             />
           </div>
         </>

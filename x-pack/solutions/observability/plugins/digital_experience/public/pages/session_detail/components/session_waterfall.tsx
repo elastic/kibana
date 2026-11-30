@@ -32,6 +32,8 @@ import { UNKNOWN_PAGE } from '../../../labels';
 import { formatBytes } from '../../../utils/format_bytes';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import { formatElapsed, frustrationLabelOf } from '../utils/visit_activity';
+import type { VisibleRangeStore } from '../utils/visible_range';
+import { ScrollHighlight } from './scroll_highlight';
 import type { SessionWaterfallLayout, WaterfallMarker } from '../utils/session_timeline';
 import { nearestVisibleVisit } from '../utils/journey_navigation';
 import { formatOffset, visitIndexAtPercent } from '../utils/session_timeline';
@@ -530,11 +532,14 @@ export function SessionWaterfall({
   pageVisits,
   colors,
   visibleVisits,
+  rangeStore,
   onSelectVisit,
 }: {
   layout: SessionWaterfallLayout;
   pageVisits: SessionPageVisit[];
   colors: Map<string, string>;
+  /** Where the page is scrolled to in the journey, which the bar highlights. */
+  rangeStore: VisibleRangeStore;
   /** The visits a search leaves, which the others are dimmed to show; null when every visit shows. */
   visibleVisits: ReadonlySet<number> | null;
   onSelectVisit: (index: number) => void;
@@ -618,6 +623,7 @@ export function SessionWaterfall({
             </span>
           );
         })}
+        <ScrollHighlight store={rangeStore} layout={layout} />
         <Markers
           markers={layout.errorMarkers}
           labelOf={({ offsetMs, name, detail }) =>
