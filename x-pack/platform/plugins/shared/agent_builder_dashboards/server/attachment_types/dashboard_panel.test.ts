@@ -90,7 +90,7 @@ describe('createDashboardPanelAttachmentType', () => {
     expect(description).toContain('Do not change the dashboard');
     expect(description).toContain(dashboardTools.generateDashboard);
     expect(description).toContain('edit the panel in place through');
-    expect(description).toContain('offer to recreate it as an ES|QL chart');
+    expect(description).toContain('offers to recreate it as an ES|QL chart');
     expect(description).toContain('A pointer from an earlier message does not make later messages');
     expect(description).toContain('Never create a new visualization attachment');
     expect(description).toContain('read it with `attachment_read`');

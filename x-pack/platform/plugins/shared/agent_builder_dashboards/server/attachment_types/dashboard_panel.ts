@@ -15,6 +15,7 @@ import {
   getConfigPanelContentType,
   getRequestPanelContentType,
 } from '@kbn/dashboard-agent-authoring';
+import { internalTools } from '@kbn/agent-builder-common';
 import { dashboardTools } from '../../common';
 
 /** A pointer carries only ids: the agent reads it and the dashboard through `attachment_read`. */
@@ -41,10 +42,10 @@ export const createDashboardPanelAttachmentType = (): AttachmentTypeDefinition<
 - The message a pointer is attached to is about that panel, even when it does not mention it. A message with several pointers is about all of their panels. Tell from the message what the user wants:
   - A question about the panel or its data (what it shows, why a value looks the way it does, an error): read the panel, then answer in chat with whichever skill fits the question. Do not change the dashboard.
   - A change to the panel: load the dashboards skill and edit the panel in place through \`${dashboardTools.generateDashboard}\`, with \`dashboardId\` set to its \`dashboard_attachment_id\` and the panel edit the pointer's text gives, by its panel id. Never create a new visualization attachment or add a new panel to refine a panel that already exists. After editing, render only the dashboard attachment.
-  - A change to a panel the pointer's text says cannot be edited: do not change it. Tell the user it cannot be edited, and offer to recreate it as an ES|QL chart that can be; recreate it only after they agree, as the pointer's text says.
+  - A change to a panel the pointer's text says cannot be edited: do not change it. Call \`${internalTools.askUserQuestion}\` on its own, never alongside other tool calls, with one question that says the panel cannot be edited and offers to recreate it as an ES|QL chart that can be, with the change applied. Recreate it only when the user accepts, as the pointer's text says, and leave the panel unchanged when they decline or skip the question.
   - Moving or copying the panel, to a section or another dashboard: do it as the pointer's text says, whether or not the panel can be edited.
   - Any change, move, copy or removal when the pointer's text says the user cannot change the dashboard: do not call \`${dashboardTools.generateDashboard}\` or create any attachment. Tell the user they don't have permission to change dashboards; questions about the panel and its data can still be answered.
-- A pointer from an earlier message does not make later messages about its panel: handle a later message on its own, unless it mentions the panel, continues the same change, or answers your question or offer about the panel. A reply like "yes, go" to your offer to recreate the panel is about that panel: act on it without asking which panel.
+- A pointer from an earlier message does not make later messages about its panel: handle a later message on its own, unless it mentions the panel, continues the same change, or answers your question or offer about the panel.
 - If the panel no longer exists, tell the user instead of recreating it.`,
 });
 
@@ -98,7 +99,7 @@ const formatDashboardPanelAttachment = ({
     ? `To edit it, ${generateCall(
         `[{ id: ${quotedPanelId}, content: ${getEditContent(panelType)} }]`
       )}.`
-    : `It cannot be edited: read its config in the dashboard attachment to answer questions about it or its data. To recreate it as an editable ES|QL chart, once the user agrees, first ${generateCall(
+    : `It cannot be edited: read its config in the dashboard attachment to answer questions about it or its data. To recreate it as an editable ES|QL chart, once the user accepts, first ${generateCall(
         '[{ id: <a new id>, section: <the original panel\'s section id, if it is in one>, content: { type: "vis", query: <the chart>, chartType: <its chart type> } }]'
       )}. Only once that call added the new panel, remove the original in another call: call \`${
         dashboardTools.generateDashboard
