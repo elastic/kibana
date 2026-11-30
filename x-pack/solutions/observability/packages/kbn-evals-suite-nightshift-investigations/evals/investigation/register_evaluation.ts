@@ -21,7 +21,7 @@ import {
   saveConnectorSetOnInvestigator,
   saveConnectorsOnInvestigator,
 } from './connector_sets';
-import { createInvestigationJudges } from './judges';
+import { createInvestigationJudges } from './investigation_judges';
 import { createOrcaEvaluators } from './orca/evaluators';
 import { addOrcaReport, assertOrcaReportsWritten } from './orca/report';
 import { assertOrcaRubricsCover, loadOrcaRubrics } from './orca/rubrics';

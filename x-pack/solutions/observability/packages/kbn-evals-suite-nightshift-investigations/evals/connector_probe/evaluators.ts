@@ -6,7 +6,7 @@
  */
 
 import type { DefaultEvaluators } from '@kbn/evals';
-import { extractReferenceAnswer } from '../investigation/judges/scoring';
+import { extractReferenceAnswer } from '@kbn/nightshift-investigation-evaluators';
 import type { TrajectoryStep } from '../investigation/types';
 import type { ConnectorProbeEvaluator } from './types';
 

@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+import {
+  MEMORY_READ_JUDGE_VERSION,
+  MEMORY_WRITE_JUDGE_VERSION,
+  READ_JUDGE_EVALUATOR_NAME,
+  WRITE_JUDGE_EVALUATOR_NAME,
+} from '@kbn/nightshift-investigation-evaluators';
 import { createHash } from 'crypto';
 import { ConversationRoundStepType, type ConversationRound } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
@@ -25,12 +31,6 @@ import {
   type InvestigationRoundKind,
 } from '../investigation_round';
 import { buildOnlineEvalScoreEvent, type EvaluateResult } from '../online_evals/build_score_event';
-import {
-  MEMORY_READ_JUDGE_VERSION,
-  MEMORY_WRITE_JUDGE_VERSION,
-  READ_JUDGE_EVALUATOR_NAME,
-  WRITE_JUDGE_EVALUATOR_NAME,
-} from '../online_evals/judges';
 import type { NightshiftTelemetryClient } from '../telemetry';
 import { toDeterministicTraceId, withNightshiftBackgroundSpan } from '../tracing';
 import { createWikiStore } from '../wiki/register_wiki';

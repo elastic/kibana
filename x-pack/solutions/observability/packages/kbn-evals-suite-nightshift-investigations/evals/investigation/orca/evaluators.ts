@@ -5,10 +5,10 @@
  * 2.0.
  */
 
+import { createRunMemo, composeAnswerText } from '@kbn/nightshift-investigation-evaluators';
 import type { InvestigationExample, InvestigationTaskOutput } from '../types';
 import type { InvestigationEvaluator, JudgeDeps } from '../judges/invoke_judge';
-import { createRunMemo, getModelFactory, invokeJudge } from '../judges/invoke_judge';
-import { composeAnswerText } from '../judges/scoring';
+import { getModelFactory, invokeJudge } from '../judges/invoke_judge';
 import { scoreOrcaHallucination, scoreOrcaRcaAccuracy } from '../judges/orca_scoring';
 import type { JsonValue, OrcaAggregate, OrcaJudgeMode, OrcaRubric } from './check_prediction';
 import {

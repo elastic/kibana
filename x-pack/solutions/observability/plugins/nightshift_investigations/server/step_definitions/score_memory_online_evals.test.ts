@@ -17,7 +17,7 @@ import {
   memoryWriteJudge,
   READ_JUDGE_EVALUATOR_NAME,
   WRITE_JUDGE_EVALUATOR_NAME,
-} from '../online_evals/judges';
+} from '@kbn/nightshift-investigation-evaluators';
 import type { NightshiftTelemetryClient } from '../telemetry';
 import {
   MEMORY_EVALUATOR_SET,

@@ -7,7 +7,7 @@
 
 import { ConversationRoundStepType, type ConversationRound } from '@kbn/agent-builder-common';
 import type { EvaluateEvidence, ToolCallEvidence } from '@kbn/evals-plugin/server';
-import { keepHeadAndTail } from './keep_head_and_tail';
+import { keepHeadAndTail } from '@kbn/nightshift-investigation-evaluators';
 
 /** The most tool calls `evaluate()` accepts for one round. */
 export const MAX_EVIDENCE_TOOL_CALLS = 200;

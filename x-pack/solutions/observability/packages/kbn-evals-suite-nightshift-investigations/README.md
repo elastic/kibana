@@ -8,6 +8,8 @@ conversation and full agent trace. `NIGHTSHIFT_DATASETS` selects the other evals
 [Customer-0 stored datasets](#customer-0-stored-datasets) and the
 [ORCA benchmark](#orca-benchmark), each on its own Scout server.
 
+The [shared investigation judge registry](../kbn-nightshift-investigation-evaluators/README.md) lists the judges available to the runtime and the offline investigation suite.
+
 Investigation evals grade each run with five RCA judges and an `execution_success` score. A run
 that ends without a conclusion scores 0 there but doesn't fail the eval on its own; the eval fails
 when fewer than 80% of runs complete.
@@ -378,7 +380,7 @@ NIGHTSHIFT_DATASETS=recovery \
 ```
 
 The cases carry no reference answers, so the reference-based RCA judges skip them. The recovery
-judges (`causal_checklist`, `root_cause_evidence` and `evidence_families`) share their prompts with
+judges (`causal_checklist`, `root_cause_evidence` and `evidence_families`) share their assessments with
 the online evals and run on every case, next to execution success and tool-call health.
 
 #### Production replay

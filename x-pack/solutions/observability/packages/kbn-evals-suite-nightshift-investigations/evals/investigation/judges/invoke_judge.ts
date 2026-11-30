@@ -74,21 +74,3 @@ export const invokeJudge = async <TArgs>(
         }
       )
   );
-
-/**
- * Runs `run` once per investigation. Two evaluators fed by one judge call share its verdict, so
- * the judge isn't paid for twice; a run without an investigation id can't be keyed and isn't shared.
- */
-export const createRunMemo = <T>() => {
-  const cache = new Map<string, Promise<T>>();
-  return (output: InvestigationTaskOutput, run: () => Promise<T>): Promise<T> => {
-    const key = output.investigation_id;
-    if (!key) return run();
-    const cached = cache.get(key);
-    if (cached) return cached;
-    const pending = run();
-    cache.set(key, pending);
-    pending.catch(() => cache.delete(key));
-    return pending;
-  };
-};

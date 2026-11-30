@@ -2924,6 +2924,9 @@ importers:
       '@kbn/nightshift-detection-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/observability/plugins/nightshift_detection
+      '@kbn/nightshift-investigation-evaluators':
+        specifier: workspace:*
+        version: link:x-pack/solutions/observability/packages/kbn-nightshift-investigation-evaluators
       '@kbn/nightshift-investigations-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/observability/plugins/nightshift_investigations
@@ -9779,6 +9782,8 @@ importers:
   x-pack/solutions/observability/packages/kbn-investigation-output: {}
 
   x-pack/solutions/observability/packages/kbn-nightshift-decision-trees: {}
+
+  x-pack/solutions/observability/packages/kbn-nightshift-investigation-evaluators: {}
 
   x-pack/solutions/observability/packages/kbn-nightshift-shared: {}
 

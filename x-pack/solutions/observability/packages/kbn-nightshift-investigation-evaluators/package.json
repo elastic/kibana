@@ -1,0 +1,8 @@
+{
+  "name": "@kbn/nightshift-investigation-evaluators",
+  "description": "Shared judges for online and offline Nightshift investigation evaluations",
+  "private": true,
+  "version": "1.0.0",
+  "license": "Elastic License 2.0",
+  "sideEffects": false
+}

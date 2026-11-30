@@ -2003,6 +2003,8 @@
       "@kbn/nightshift-decision-trees/*": ["./x-pack/solutions/observability/packages/kbn-nightshift-decision-trees/*"],
       "@kbn/nightshift-detection-plugin": ["./x-pack/solutions/observability/plugins/nightshift_detection"],
       "@kbn/nightshift-detection-plugin/*": ["./x-pack/solutions/observability/plugins/nightshift_detection/*"],
+      "@kbn/nightshift-investigation-evaluators": ["./x-pack/solutions/observability/packages/kbn-nightshift-investigation-evaluators"],
+      "@kbn/nightshift-investigation-evaluators/*": ["./x-pack/solutions/observability/packages/kbn-nightshift-investigation-evaluators/*"],
       "@kbn/nightshift-investigations-plugin": ["./x-pack/solutions/observability/plugins/nightshift_investigations"],
       "@kbn/nightshift-investigations-plugin/*": ["./x-pack/solutions/observability/plugins/nightshift_investigations/*"],
       "@kbn/nightshift-plugin": ["./x-pack/solutions/observability/plugins/nightshift"],

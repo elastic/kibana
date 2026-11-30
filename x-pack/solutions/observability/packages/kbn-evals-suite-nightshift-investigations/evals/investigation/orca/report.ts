@@ -5,6 +5,11 @@
  * 2.0.
  */
 
+import {
+  composeAnswerText,
+  composeEvidenceText,
+  composeTrajectoryText,
+} from '@kbn/nightshift-investigation-evaluators';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import type { InvestigationTaskOutput } from '../types';
 import {
@@ -15,7 +20,6 @@ import {
 import { MIN_EXECUTION_SUCCESS_RATE } from '../execution_success';
 import type { JudgeDeps } from '../judges/invoke_judge';
 import { invokeJudge } from '../judges/invoke_judge';
-import { composeAnswerText, composeEvidenceText, composeTrajectoryText } from '../judges/scoring';
 import { isEmptyReport } from './check_prediction';
 import { OrcaReportPrompt } from './prompts';
 

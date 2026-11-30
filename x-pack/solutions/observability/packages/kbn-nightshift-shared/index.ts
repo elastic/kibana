@@ -203,3 +203,5 @@ export {
   type NightshiftInvestigationAccountKind,
   type NightshiftServiceAccountKind,
 } from './src/service_accounts/service_account';
+
+export { APPLIED_WRITE_STORES, type AppliedWriteStore } from './src/applied_write_stores';
