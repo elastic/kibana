@@ -122,7 +122,9 @@
       "fetchedAt": "2026-10-07T20:19:20.106Z",
       "format": "swagger",
       "latest": {
+        "next": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/web/resource-manager/Microsoft.Web/AppService/stable/{version}/openapi.json",
         "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/contents/specification/web/resource-manager/Microsoft.Web/AppService/stable"
       },
       "note": "From API version 2025-03-01 on, Azure publishes App Service as one stable/<version>/openapi.json instead of WebApps.json, so moving to a newer version also changes the file name in the URL.",

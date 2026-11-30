@@ -131,6 +131,7 @@
       "format": "openapi",
       "latest": {
         "pattern": "api\\.github\\.com\\.(\\d{4}-\\d{2}-\\d{2})\\.json",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/github/rest-api-description/contents/descriptions/api.github.com"
       },
       "url": "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.2022-11-28.json"

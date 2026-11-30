@@ -197,6 +197,7 @@
       "format": "swagger",
       "latest": {
         "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})/actionGroups_API\\.json",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2021-09-01/actionGroups_API.json"
@@ -207,6 +208,7 @@
       "format": "swagger",
       "latest": {
         "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})/activityLogAlerts_API\\.json",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2020-10-01/activityLogAlerts_API.json"
@@ -217,6 +219,7 @@
       "format": "swagger",
       "latest": {
         "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})/activityLogs_API\\.json",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2015-04-01/activityLogs_API.json"
@@ -227,6 +230,7 @@
       "format": "swagger",
       "latest": {
         "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/contents/specification/alertsmanagement/resource-manager/Microsoft.AlertsManagement/AlertProcessingRules/stable"
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/alertsmanagement/resource-manager/Microsoft.AlertsManagement/AlertProcessingRules/stable/2021-08-08/AlertProcessingRules.json"
@@ -237,6 +241,7 @@
       "format": "swagger",
       "latest": {
         "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/contents/specification/alertsmanagement/resource-manager/Microsoft.AlertsManagement/AlertsManagement/stable"
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/alertsmanagement/resource-manager/Microsoft.AlertsManagement/AlertsManagement/stable/2019-03-01/AlertsManagement.json"
@@ -256,7 +261,9 @@
       "fetchedAt": "2026-10-07T20:19:42.492Z",
       "format": "swagger",
       "latest": {
+        "next": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/{version}/metricAlert.json",
         "pattern": "(?:stable|preview)/(\\d{4}-\\d{2}-\\d{2}(?:-preview)?)/metricAlert\\.json",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/preview/2024-03-01-preview/metricAlert.json"
@@ -267,6 +274,7 @@
       "format": "swagger",
       "latest": {
         "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})/metrics_API\\.json",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2023-10-01/metrics_API.json"
@@ -277,6 +285,7 @@
       "format": "swagger",
       "latest": {
         "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})/scheduledQueryRule_API\\.json",
+        "sentByConnector": true,
         "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
       },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2021-08-01/scheduledQueryRule_API.json"
