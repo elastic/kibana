@@ -15,7 +15,7 @@ kbn-connector-specs/src/specs/
 │   ├── events.test.ts
 │   ├── slack.test.ts           # Tests
 │   ├── types.ts                # Zod schemas and inferred types
-│   ├── constants.ts            # Event keys and buildEventId results
+│   ├── constants.ts            # Connector type id and parser keys. Event ids live in @kbn/connector-topics
 │   └── icon/
 │       └── index.tsx           # Brand icon component
 ├── github/
@@ -95,10 +95,7 @@ export const YourConnector: ConnectorSpec = {
       defaultMessage: 'Search items, list collections, and retrieve details from Your Service',
     }),
     minimumLicense: 'enterprise',
-    // A new connector type must reach Production-NonCanary before it can declare
-    // user-facing features. Ship ['agentBuilder'] first, then add 'workflows'
-    // and others in a follow-up PR.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {
@@ -167,19 +164,39 @@ bi-directional connector does not get a second type, and it does not get a class
 The package README's [Inbound events](../../../../README.md#inbound-events) section is the contract.
 This section is the file layout.
 
-Omit `events` when the connector only calls the vendor. On the first PR for a new connector type, omit
-them even when the vendor pushes webhooks. Triggers are registered from `events.definitions` without
-reading `supportedFeatureIds`, and the workflows connector list includes event types that do not
-declare `'workflows'`. Add this file in the follow-up that adds `'workflows'`, once the type is
-registered in every Production-NonCanary version. Record the event keys in the first PR's description.
+Omit `events` when the connector only calls the vendor.
 
 ```
+@kbn/connector-topics/src/events/{connector}.ts   # { name, eventSchema } per event
 {connector}/
-├── events.ts            # ConnectorSpecEvents: definitions + handleEvents
-├── events.test.ts
-├── constants.ts         # EVENT_KEY and buildEventId(metadata.id, key)
-└── types.ts             # event payload schemas, or event_schemas.ts when types.ts is already large
+├── events.ts            # toConnectorSpecEvent(...) plus handleEvents
+└── events.test.ts
 ```
+
+The topic export is the definition. The spec builds its event from that export. `title` and
+`description` stay on the spec.
+
+```typescript
+import { myConnectorItemCreated } from '@kbn/connector-topics';
+import { toConnectorSpecEvent } from '../../connector_spec_events';
+
+export const myConnectorEvents: ConnectorSpecEvents = {
+  definitions: {
+    item_created: toConnectorSpecEvent(myConnectorItemCreated, {
+      title: i18n.translate('connectorSpecs.myConnector.events.itemCreated.title', {
+        defaultMessage: 'Item created',
+      }),
+      description: i18n.translate('connectorSpecs.myConnector.events.itemCreated.description', {
+        defaultMessage: 'An item was created.',
+      }),
+    }),
+  },
+  handleEvents,
+};
+```
+
+`handleEvents` emits `myConnectorItemCreated.name`. Do not copy the schema into `types.ts` and do
+not declare a second event id.
 
 Assign the export on the spec. Do not spread it into `actions`:
 
@@ -195,7 +212,7 @@ export const MyConnector: ConnectorSpec = {
 Rules the contract tests enforce:
 
 - `metadata.id` is in `SPECS_ALLOWED_EVENTS` (`src/specs_allowed_events.ts`)
-- each `eventId` equals `buildEventId(metadata.id, definitionKey)` (`.github` + `issues` → `github.issues`)
+- each `eventId` is the `@kbn/connector-topics` `name`, which equals `buildEventId(metadata.id, definitionKey)` (`.github` + `issues` → `github.issues`)
 - `events.headers` are lowercase and are not `authorization` or `cookie`
 
 `handleEvents` returns one of:
@@ -273,10 +290,7 @@ export const YourMcpConnector: ConnectorSpec = {
     displayName: 'Your MCP Connector',
     description: 'Search and retrieve data via Your Service MCP server',
     minimumLicense: 'enterprise',
-    // A new connector type must reach Production-NonCanary before it can declare
-    // user-facing features. Ship ['agentBuilder'] first, then add 'workflows'
-    // and others in a follow-up PR.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {
@@ -779,8 +793,8 @@ Set `isTool: true` on actions that should be discoverable by AI agents in Agent 
 
 Set `isTool: false` (or omit it) for actions that exist for completeness but should not be invoked by an agent autonomously — for example, destructive operations, admin-only actions, or low-level helpers that are only useful as building blocks for other actions.
 
-On a first-PR connector with `supportedFeatureIds: ['agentBuilder']`, an `isTool: false` action is not
-reachable from any UI: agents cannot see it and workflows are not enabled yet. It can only be called
+On a connector with `supportedFeatureIds: ['agentBuilder']` only, an `isTool: false` action is not
+reachable from any UI: agents cannot see it and workflows are not enabled. It can only be called
 through the `_execute` API. Say so on the docs page rather than listing it alongside the agent actions,
 as the GKE docs did for `createCluster` and `deleteCluster`.
 
