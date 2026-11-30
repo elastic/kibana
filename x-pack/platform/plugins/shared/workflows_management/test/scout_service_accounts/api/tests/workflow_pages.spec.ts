@@ -515,7 +515,7 @@ steps:
       'an author who can execute but not manage pages reads the page and cannot change it',
       async ({ apiClient, samlAuth }) => {
         const { sessionHeaders } = getContext();
-        const { id } = await createPublishedPage(apiClient, {
+        const { id, path } = await createPublishedPage(apiClient, {
           yaml: pageYaml(getContext().accountId),
         });
         const { cookieHeader } = await samlAuth.asInteractiveUser({
@@ -532,7 +532,7 @@ steps:
 
         const page = await apiClient.get(pageApi(id), { headers, responseType: 'json' });
         expect(page).toHaveStatusCode(200);
-        expect(page.body.url).toContain(`/pages/${id}/default/k/`);
+        expect(page.body.url).toBe(`/${path}`);
         const changes = await Promise.all([
           apiClient.put(`${pageApi(id)}/enabled`, { headers, body: { enabled: false } }),
           apiClient.put(`${pageApi(id)}/access`, { headers, body: { access: null } }),
