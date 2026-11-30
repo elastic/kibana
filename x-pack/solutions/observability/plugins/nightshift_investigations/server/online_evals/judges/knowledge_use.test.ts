@@ -8,6 +8,8 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EvidenceRound } from '@kbn/evals-plugin/server';
 import type { BoundInferenceClient } from '@kbn/inference-common';
+import { decisionTreeInfluenceJudge } from './decision_tree_influence';
+import { memoryInfluenceJudge } from './memory_influence';
 import { wikiPageInfluenceJudge } from './wiki_page_influence';
 import { wikiPagesReadJudge } from './wiki_pages_read';
 
@@ -33,7 +35,7 @@ const readTwoPages = (answer: string) =>
     { tool_id: 'platform.core.search', arguments: { query: 'x' }, result: { hits: 1 } },
   ]);
 
-describe('wiki page judges', () => {
+describe('knowledge use judges', () => {
   const log = loggingSystemMock.createLogger();
 
   describe('nightshift_wiki_pages_read', () => {
@@ -61,7 +63,7 @@ describe('wiki page judges', () => {
 
   describe('nightshift_wiki_page_influence', () => {
     const judgeOutput = {
-      pages_used: ['wiki_service_checkout', 'wiki_service_checkout', 'wiki_service_made_up'],
+      items_used: ['wiki_service_checkout', 'wiki_service_checkout', 'wiki_service_made_up'],
       influence: 2,
       influence_reasoning: 'The dependency note framed the search.',
       missed_influence: 1,
@@ -124,15 +126,15 @@ describe('wiki page judges', () => {
           name: 'wiki_pages_referenced',
           score: 1,
           label: '1/2 pages',
-          explanation: 'Number of the pages read that the answer relies on',
-          metadata: { page_ids: ['wiki_service_checkout'], pages_read: 2 },
+          explanation: 'Number of the pages opened that the answer relies on',
+          metadata: { item_ids: ['wiki_service_checkout'], items_opened: 2 },
         },
         {
           name: 'wiki_pages_referenced_ratio',
           score: 0.5,
           label: '1/2 pages',
-          explanation: 'Share of the pages read that the answer relies on',
-          metadata: { page_ids: ['wiki_service_checkout'], pages_read: 2 },
+          explanation: 'Share of the pages opened that the answer relies on',
+          metadata: { item_ids: ['wiki_service_checkout'], items_opened: 2 },
         },
         {
           name: 'wiki_page_influence',
@@ -158,7 +160,7 @@ describe('wiki page judges', () => {
             function: {
               arguments: {
                 ...judgeOutput,
-                pages_used: ['wiki_service_page-0', 'wiki_service_page-1'],
+                items_used: ['wiki_service_page-0', 'wiki_service_page-1'],
               },
             },
           },
@@ -197,6 +199,134 @@ describe('wiki page judges', () => {
         scores: [],
         notApplicable: { reason: 'no Wiki pages were read' },
       });
+    });
+
+    it('counts a page that was printed before a later part of the command failed', async () => {
+      const failedAfterPrinting = {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: {
+          command:
+            'cat /workspace/wiki/services/checkout.md | head -80; ls /workspace/wiki/runbooks | grep -i pool',
+        },
+        result: [
+          {
+            type: 'error',
+            data: {
+              message: 'Command exited with code 1.\nstdout:\n---\ntitle: Service: Checkout\n---',
+            },
+          },
+        ],
+      };
+      const chatComplete = jest.fn().mockResolvedValue({
+        toolCalls: [
+          { function: { arguments: { ...judgeOutput, items_used: ['wiki_service_checkout'] } } },
+        ],
+      });
+
+      const { scores } = await wikiPageInfluenceJudge.evaluate({
+        round: round('answer', [failedAfterPrinting]),
+        inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      expect(chatComplete.mock.calls[0][0].messages.at(-1).content).toContain(
+        '- wiki_service_checkout'
+      );
+      expect(scores[0]).toEqual(expect.objectContaining({ score: 1, label: '1/1 page' }));
+    });
+
+    it('does not count a page the failed command reported missing', async () => {
+      const result = await wikiPageInfluenceJudge.evaluate({
+        round: round('answer', [
+          {
+            tool_id: 'nightshift_sandbox_bash',
+            arguments: { command: 'cat /workspace/wiki/services/gone.md' },
+            result: [
+              {
+                type: 'error',
+                data: {
+                  message: 'Command exited with code 1.\ncat: gone.md: No such file or directory',
+                },
+              },
+            ],
+          },
+        ]),
+        inferenceClient: { chatComplete: jest.fn() } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      expect(result.notApplicable).toBeDefined();
+    });
+  });
+
+  describe.each([
+    {
+      judge: memoryInfluenceJudge,
+      opened: view(
+        '/workspace/memories/gateway-5xx-baseline.md',
+        'The 5xx rate is a normal baseline.'
+      ),
+      id: 'memory_gateway-5xx-baseline',
+      names: [
+        'memories_referenced',
+        'memories_referenced_ratio',
+        'memory_influence',
+        'memory_missed_influence',
+      ],
+      notApplicable: 'no Semantic Memories were opened',
+    },
+    {
+      judge: decisionTreeInfluenceJudge,
+      opened: view('/workspace/decision-trees/decision_tree_slo-burn-rate.md', 'flowchart TD'),
+      id: 'symptom:slo-burn-rate',
+      names: [
+        'decision_trees_referenced',
+        'decision_trees_referenced_ratio',
+        'decision_tree_influence',
+        'decision_tree_missed_influence',
+      ],
+      notApplicable: 'no Decision Trees were opened',
+    },
+  ])('$judge.name', ({ judge, opened, id, names, notApplicable }) => {
+    it('scores only the kind of item it judges, and lists the opened ones to the model', async () => {
+      const chatComplete = jest.fn().mockResolvedValue({
+        toolCalls: [
+          {
+            function: {
+              arguments: {
+                items_used: [id],
+                influence: 3,
+                influence_reasoning: 'It set the checks.',
+                missed_influence: 0,
+                missed_influence_reasoning: 'Nothing went unused.',
+              },
+            },
+          },
+        ],
+      });
+
+      const { scores } = await judge.evaluate({
+        round: round('answer', [view('/workspace/wiki/services/checkout.md', 'page'), opened]),
+        inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      const closing = chatComplete.mock.calls[0][0].messages.at(-1).content;
+      expect(closing).toContain(`- ${id}`);
+      expect(closing).not.toContain('wiki_service_checkout');
+      expect(scores.map(({ name }) => name)).toEqual(names);
+      expect(scores[0]).toEqual(expect.objectContaining({ score: 1 }));
+      expect(scores[2]).toEqual(expect.objectContaining({ score: 1, label: 'decisive (3/3)' }));
+    });
+
+    it('is not applicable when none of its kind was opened', async () => {
+      const result = await judge.evaluate({
+        round: round('answer', [view('/workspace/wiki/services/checkout.md', 'page')]),
+        inferenceClient: { chatComplete: jest.fn() } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      expect(result).toEqual({ scores: [], notApplicable: { reason: notApplicable } });
     });
   });
 });
