@@ -178,9 +178,9 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
       const { crashGroups } = await getGroups(apiClient, CRASH_APPS.iosRelease);
 
       // 9.0.0 only sent the report and launched after the range: 8.5.0 is the newest release.
-      expect(
-        crashGroups.find(({ type }) => type === 'NSInvalidArgumentException')
-      ).toMatchObject({ newInRelease: '8.5.0' });
+      expect(crashGroups.find(({ type }) => type === 'NSInvalidArgumentException')).toMatchObject({
+        newInRelease: '8.5.0',
+      });
     }
   );
 

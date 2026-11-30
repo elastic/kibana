@@ -153,7 +153,9 @@ export const crashFrames = (): ESQLAstExpression => {
     'exceptionSource'
   )} == ${JAVASCRIPT_EXCEPTION_SOURCE}`;
   return esql.exp`CASE(
-    ${isJavascriptSource} AND ${mobileColumn('exceptionStacktrace')} RLIKE ${JAVASCRIPT_FRAME_PATTERN},
+    ${isJavascriptSource} AND ${mobileColumn(
+    'exceptionStacktrace'
+  )} RLIKE ${JAVASCRIPT_FRAME_PATTERN},
     ${withRules(mobileColumn('exceptionStacktrace'), 'javascriptStack')},
     ${mobileColumn('exceptionType')} LIKE ${`*${JAVASCRIPT_EXCEPTION_SUFFIX}`}
       OR ${isJavascriptSource},
