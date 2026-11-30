@@ -298,6 +298,7 @@
     "datadog.searchLogs",
     "datadog.unmuteMonitor",
     "datadog.updateIncident",
+    "digital-experience.getScorecardReport",
     "dropbox.callTool",
     "dropbox.createSharedLink",
     "dropbox.getFileContent",
@@ -1116,11 +1117,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "bf871ef99cda9b183a9cb7284276aa63bcaafd48c633cd4dec2352b2f33580c4"
+      "sha256": "9db26873d597517a156ecef57313981d86e12d3fed5dc33f013aea7ca015e3c2"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "e4a275b2d37d73d16c29e4fec97d4c360d5c71f89a7b6a723bff9bc1bfc5abfe"
+      "sha256": "c980d804b4720d2f87116ef5e002c4f43151bea753575866ee483b213b80f702"
     }
   }
 }
