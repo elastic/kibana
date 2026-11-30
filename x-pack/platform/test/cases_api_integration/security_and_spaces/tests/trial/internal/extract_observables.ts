@@ -18,7 +18,6 @@ import {
   createCase,
   createConfiguration,
   deleteAllCaseItems,
-  deleteConfiguration,
   bulkCreateAttachments,
   createComment,
   getCase,
@@ -91,7 +90,6 @@ export default ({ getService }: FtrProviderContext): void => {
 
     afterEach(async () => {
       await deleteAllCaseItems(es);
-      await deleteConfiguration(es);
     });
 
     describe('with extractObservables: true', () => {
