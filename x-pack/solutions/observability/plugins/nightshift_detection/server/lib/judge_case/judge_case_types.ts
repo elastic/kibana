@@ -16,8 +16,8 @@ export type CaseSignal = DetectionSignal;
 export interface CaseMember {
   /**
    * The member's series. In a join a member with the signal's own `group_hash` is not read again;
-   * in a new episode only a member with the signal's own query is skipped, since another one of
-   * that series is an earlier reading.
+   * in a new episode a member of that series is an earlier reading, so it stays unless its query
+   * is already planned.
    */
   group_hash: DetectionSignal['group_hash'];
   title: string;
