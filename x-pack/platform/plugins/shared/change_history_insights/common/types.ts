@@ -58,23 +58,3 @@ export interface ObjectInsightsResponse {
   readonly versions: readonly VersionInsight[];
   readonly hasMore: boolean;
 }
-
-export interface ProviderSummary {
-  readonly id: string;
-  readonly label: string;
-  readonly metrics: readonly MetricDefinition[];
-  readonly supportsSearch: boolean;
-}
-
-export interface ListProvidersResponse {
-  readonly providers: readonly ProviderSummary[];
-}
-
-export interface ProviderObjectSummary {
-  readonly id: string;
-  readonly title: string;
-}
-
-export interface SearchProviderObjectsResponse {
-  readonly objects: readonly ProviderObjectSummary[];
-}

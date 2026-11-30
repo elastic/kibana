@@ -13,9 +13,8 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { InsightsService } from '../services/insights_service';
 import { registerRoutes } from './register_routes';
 
-const PROVIDERS = '/internal/change_history_insights/providers';
-const OBJECTS = `${PROVIDERS}/{providerId}/objects`;
-const OBJECT = `${OBJECTS}/{objectId}`;
+const OBJECT = '/internal/change_history_insights/providers/{providerId}/objects/{objectId}';
+const OBJECT_PARAMS = { providerId: 'rules', objectId: 'rule-1' };
 
 interface SafeParseSchema {
   safeParse: (value: unknown) => { success: boolean };
@@ -23,8 +22,6 @@ interface SafeParseSchema {
 
 const setup = ({ spaces }: { spaces?: SpacesPluginStart } = {}) => {
   const insights = {
-    listProviders: jest.fn().mockResolvedValue({ providers: [] }),
-    searchProviderObjects: jest.fn().mockResolvedValue({ objects: [] }),
     getObjectInsights: jest.fn().mockResolvedValue({ versions: [] }),
   };
   const router = httpServiceMock.createRouter();
@@ -69,19 +66,13 @@ const setup = ({ spaces }: { spaces?: SpacesPluginStart } = {}) => {
 };
 
 describe('registerRoutes', () => {
-  it('registers every route with delegated authorization', () => {
+  it('registers only the object insights route, with delegated authorization', () => {
     const { router } = setup();
 
-    expect(router.get.mock.calls.map(([config]) => config.path)).toEqual([
-      PROVIDERS,
-      OBJECTS,
-      OBJECT,
-    ]);
-    for (const [config] of router.get.mock.calls) {
-      expect(config.security).toEqual({
-        authz: { enabled: false, reason: expect.stringContaining('insights providers') },
-      });
-    }
+    expect(router.get.mock.calls.map(([config]) => config.path)).toEqual([OBJECT]);
+    expect(router.get.mock.calls[0][0].security).toEqual({
+      authz: { enabled: false, reason: expect.stringContaining('insights providers') },
+    });
   });
 
   it('hands the service a request context scoped to the caller and space', async () => {
@@ -90,42 +81,37 @@ describe('registerRoutes', () => {
       spaces: { spacesService: { getSpaceId } } as unknown as SpacesPluginStart,
     });
 
-    const { res, request } = await call(PROVIDERS);
+    const { res, request } = await call(OBJECT, { params: OBJECT_PARAMS });
 
-    expect(insights.listProviders).toHaveBeenCalledWith({
-      request,
-      spaceId: 'team-a',
-      esClient: { asCurrentUser },
-      savedObjectsClient,
-    });
+    expect(insights.getObjectInsights).toHaveBeenCalledWith(
+      {
+        request,
+        spaceId: 'team-a',
+        esClient: { asCurrentUser },
+        savedObjectsClient,
+      },
+      expect.anything()
+    );
     expect(getSpaceId).toHaveBeenCalledWith(request);
-    expect(res.ok).toHaveBeenCalledWith({ body: { providers: [] } });
+    expect(res.ok).toHaveBeenCalledWith({ body: { versions: [] } });
   });
 
   it('uses the default space without the spaces plugin', async () => {
     const { insights, call } = setup();
 
-    await call(PROVIDERS);
+    await call(OBJECT, { params: OBJECT_PARAMS });
 
-    expect(insights.listProviders).toHaveBeenCalledWith(
-      expect.objectContaining({ spaceId: 'default' })
+    expect(insights.getObjectInsights).toHaveBeenCalledWith(
+      expect.objectContaining({ spaceId: 'default' }),
+      expect.anything()
     );
   });
 
   it('passes path and query parameters to the service', async () => {
     const { insights, call } = setup();
 
-    await call(OBJECTS, { params: { providerId: 'rules' }, query: { search: 'cpu', size: 5 } });
-    await call(OBJECT, {
-      params: { providerId: 'rules', objectId: 'rule-1' },
-      query: { limit: 3 },
-    });
+    await call(OBJECT, { params: OBJECT_PARAMS, query: { limit: 3 } });
 
-    expect(insights.searchProviderObjects).toHaveBeenCalledWith(expect.anything(), {
-      providerId: 'rules',
-      search: 'cpu',
-      size: 5,
-    });
     expect(insights.getObjectInsights).toHaveBeenCalledWith(expect.anything(), {
       providerId: 'rules',
       objectId: 'rule-1',
@@ -142,7 +128,7 @@ describe('registerRoutes', () => {
     const { insights, call } = setup();
     insights.getObjectInsights.mockRejectedValue(error);
 
-    const { res } = await call(OBJECT, { params: { providerId: 'rules', objectId: 'rule-1' } });
+    const { res } = await call(OBJECT, { params: OBJECT_PARAMS });
 
     expect(res.customError).toHaveBeenCalledWith({
       statusCode,
@@ -153,36 +139,17 @@ describe('registerRoutes', () => {
 
   it('lets unexpected errors reach the router', async () => {
     const { insights, call } = setup();
-    insights.listProviders.mockRejectedValue(new Error('boom'));
+    insights.getObjectInsights.mockRejectedValue(new Error('boom'));
 
-    await expect(call(PROVIDERS)).rejects.toThrow('boom');
+    await expect(call(OBJECT, { params: OBJECT_PARAMS })).rejects.toThrow('boom');
   });
 
   describe('validation', () => {
     it.each([
-      [{ providerId: 'rules' }, true],
-      [{ providerId: '' }, false],
-      [{ providerId: 'x'.repeat(257) }, false],
-      [{ providerId: 'rules', extra: 'x' }, false],
-    ])('objects params %j valid=%s', (params, valid) => {
-      expect(setup().getSchemas(OBJECTS).params.safeParse(params).success).toBe(valid);
-    });
-
-    it.each([
-      [{}, true],
-      [{ search: 'cpu', size: '20' }, true],
-      [{ size: '100' }, true],
-      [{ size: '101' }, false],
-      [{ size: '0' }, false],
-      [{ size: '1.5' }, false],
-      [{ search: 'x'.repeat(1025) }, false],
-      [{ other: 'x' }, false],
-    ])('objects query %j valid=%s', (query, valid) => {
-      expect(setup().getSchemas(OBJECTS).query.safeParse(query).success).toBe(valid);
-    });
-
-    it.each([
       [{ providerId: 'rules', objectId: 'rule-1' }, true],
+      [{ providerId: '', objectId: 'rule-1' }, false],
+      [{ providerId: 'x'.repeat(257), objectId: 'rule-1' }, false],
+      [{ providerId: 'rules', objectId: 'rule-1', extra: 'x' }, false],
       [{ providerId: 'rules', objectId: '' }, false],
       [{ providerId: 'rules', objectId: 'x'.repeat(513) }, false],
     ])('object params %j valid=%s', (params, valid) => {

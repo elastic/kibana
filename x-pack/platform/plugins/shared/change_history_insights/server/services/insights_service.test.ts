@@ -78,13 +78,12 @@ const createSecurity = ({ granted = [], rbac = true }: { granted?: string[]; rba
 const setup = ({
   providers = [createProvider()],
   documents = [] as ChangeHistoryDocument[],
-  security = createSecurity({ granted: ['rules_read'] }).security as
-    | SecurityPluginStart
-    | undefined,
+  security = createSecurity({ granted: ['rules_read'] }).security,
 }: {
   providers?: InsightsProvider[];
   documents?: ChangeHistoryDocument[];
-  security?: SecurityPluginStart;
+  /** `null` runs the service with security disabled. */
+  security?: SecurityPluginStart | null;
 } = {}) => {
   const registry = new ProviderRegistry();
   providers.forEach((provider) => registry.register(provider));
@@ -103,7 +102,12 @@ const setup = ({
     userProfileService: {} as CoreStart['userProfile'],
     createClient,
   });
-  const service = new InsightsService({ registry, pool, security, now: () => Date.parse(NOW) });
+  const service = new InsightsService({
+    registry,
+    pool,
+    security: security ?? undefined,
+    now: () => Date.parse(NOW),
+  });
   const ctx: ProviderRequestContext = {
     request: httpServerMock.createKibanaRequest(),
     spaceId: 'team-a',
@@ -123,82 +127,6 @@ const statusOf = async (promise: Promise<unknown>) => {
 };
 
 describe('InsightsService', () => {
-  describe('listProviders', () => {
-    it('lists only providers whose privileges the caller holds in the request space', async () => {
-      const { security, atSpace } = createSecurity({ granted: ['rules_read'] });
-      const { service, ctx } = setup({
-        security,
-        providers: [
-          createProvider({ searchObjects: jest.fn() }),
-          createProvider({ id: 'monitors', requiredPrivileges: ['monitors_read'] }),
-          createProvider({ id: 'public', requiredPrivileges: undefined }),
-        ],
-      });
-
-      const { providers } = await service.listProviders(ctx);
-
-      expect(providers).toEqual([
-        {
-          id: 'rules',
-          label: 'Rules',
-          metrics: [{ id: 'executions', label: 'Executions', computePerDayRate: true }],
-          supportsSearch: true,
-        },
-        expect.objectContaining({ id: 'public', supportsSearch: false }),
-      ]);
-      expect(atSpace).toHaveBeenCalledWith('team-a', expect.anything());
-    });
-
-    it.each([
-      ['RBAC does not apply to the request', createSecurity({ rbac: false }).security],
-      ['security is disabled', undefined],
-    ])('lists every provider when %s', async (_name, security) => {
-      const { service, ctx } = setup({
-        security,
-        providers: [createProvider(), createProvider({ id: 'monitors' })],
-      });
-
-      const { providers } = await service.listProviders(ctx);
-
-      expect(providers.map(({ id }) => id)).toEqual(['rules', 'monitors']);
-    });
-  });
-
-  describe('searchProviderObjects', () => {
-    it('passes the search to the provider', async () => {
-      const searchObjects = jest.fn().mockResolvedValue([{ id: 'rule-1', title: 'My rule' }]);
-      const { service, ctx } = setup({ providers: [createProvider({ searchObjects })] });
-
-      const result = await service.searchProviderObjects(ctx, {
-        providerId: 'rules',
-        search: 'my',
-        size: 5,
-      });
-
-      expect(result).toEqual({ objects: [{ id: 'rule-1', title: 'My rule' }] });
-      expect(searchObjects).toHaveBeenCalledWith(ctx, { search: 'my', size: 5 });
-    });
-
-    it('returns no objects for a provider that does not support search', async () => {
-      const { service, ctx } = setup();
-
-      await expect(service.searchProviderObjects(ctx, { providerId: 'rules' })).resolves.toEqual({
-        objects: [],
-      });
-    });
-
-    it('rejects unknown providers and providers the caller cannot use', async () => {
-      const searchObjects = jest.fn();
-      const { service, ctx } = setup({
-        providers: [createProvider({ searchObjects, requiredPrivileges: ['rules_write'] })],
-      });
-
-      expect(await statusOf(service.searchProviderObjects(ctx, { providerId: 'nope' }))).toBe(404);
-      expect(await statusOf(service.searchProviderObjects(ctx, { providerId: 'rules' }))).toBe(403);
-      expect(searchObjects).not.toHaveBeenCalled();
-    });
-  });
-
   describe('getObjectInsights', () => {
     it('joins version windows with metrics, actors, and summaries', async () => {
       const getMetrics = jest
@@ -377,6 +305,29 @@ describe('InsightsService', () => {
       ).toBe(403);
       expect(authorize).not.toHaveBeenCalled();
       expect(getHistory).not.toHaveBeenCalled();
+    });
+
+    it('checks the provider privileges in the request space', async () => {
+      const { security, atSpace } = createSecurity({ granted: ['rules_read'] });
+      const { service, ctx } = setup({ security });
+
+      await service.getObjectInsights(ctx, { providerId: 'rules', objectId: 'rule-1' });
+
+      expect(atSpace).toHaveBeenCalledWith('team-a', { kibana: ['api:rules_read'] });
+    });
+
+    it.each([
+      ['RBAC does not apply to the request', createSecurity({ rbac: false }).security],
+      ['security is disabled', null],
+    ])('skips the privilege check when %s', async (_name, security) => {
+      const { service, ctx, getHistory } = setup({
+        security,
+        providers: [createProvider({ requiredPrivileges: ['rules_write'] })],
+      });
+
+      await service.getObjectInsights(ctx, { providerId: 'rules', objectId: 'rule-1' });
+
+      expect(getHistory).toHaveBeenCalled();
     });
 
     it('does not read history when the provider rejects the object', async () => {

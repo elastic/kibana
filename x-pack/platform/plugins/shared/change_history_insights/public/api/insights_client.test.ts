@@ -6,12 +6,7 @@
  */
 
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import {
-  fetchObjectInsights,
-  fetchProviderObjects,
-  fetchProviders,
-  getErrorMessage,
-} from './insights_client';
+import { fetchObjectInsights, getErrorMessage } from './insights_client';
 
 describe('insights client', () => {
   const http = httpServiceMock.createStartContract();
@@ -19,30 +14,6 @@ describe('insights client', () => {
   beforeEach(() => {
     http.get.mockReset();
     http.get.mockResolvedValue({});
-  });
-
-  it('fetches the provider list', async () => {
-    const { signal } = new AbortController();
-    const response = { providers: [] };
-    http.get.mockResolvedValueOnce(response);
-
-    await expect(fetchProviders(http, { signal })).resolves.toBe(response);
-    expect(http.get).toHaveBeenCalledWith('/internal/change_history_insights/providers', {
-      signal,
-    });
-  });
-
-  it('searches provider objects with an encoded provider id', async () => {
-    await fetchProviderObjects(http, {
-      providerId: 'a/b c',
-      search: 'cpu',
-      size: 5,
-    });
-
-    expect(http.get).toHaveBeenCalledWith(
-      '/internal/change_history_insights/providers/a%2Fb%20c/objects',
-      { query: { search: 'cpu', size: 5 }, signal: undefined }
-    );
   });
 
   it('fetches object insights with encoded ids, limit, and signal', async () => {

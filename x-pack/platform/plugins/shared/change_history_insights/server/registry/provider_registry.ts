@@ -40,10 +40,6 @@ export class ProviderRegistry {
     return this.providers.get(id);
   }
 
-  list(): readonly InsightsProvider[] {
-    return [...this.providers.values()];
-  }
-
   seal(): void {
     this.sealed = true;
   }

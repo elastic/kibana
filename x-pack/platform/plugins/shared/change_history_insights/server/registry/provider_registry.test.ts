@@ -20,7 +20,7 @@ const createProvider = (overrides: Partial<InsightsProvider> = {}): InsightsProv
   }) as InsightsProvider;
 
 describe('ProviderRegistry', () => {
-  it('returns registered providers by id and in a list', () => {
+  it('returns registered providers by id', () => {
     const registry = new ProviderRegistry();
     const rules = createProvider();
     const monitors = createProvider({ id: 'monitors' });
@@ -28,14 +28,14 @@ describe('ProviderRegistry', () => {
     registry.register(monitors);
 
     expect(registry.get('rules')).toBe(rules);
+    expect(registry.get('monitors')).toBe(monitors);
     expect(registry.get('unknown')).toBeUndefined();
-    expect(registry.list()).toEqual([rules, monitors]);
   });
 
   it('rejects an empty id', () => {
     const registry = new ProviderRegistry();
     expect(() => registry.register(createProvider({ id: '' }))).toThrow();
-    expect(registry.list()).toEqual([]);
+    expect(registry.get('')).toBeUndefined();
   });
 
   it('rejects a duplicate id and keeps the first provider', () => {

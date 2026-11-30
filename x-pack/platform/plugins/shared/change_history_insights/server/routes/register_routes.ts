@@ -17,12 +17,7 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { CHANGE_HISTORY_INSIGHTS_API_BASE_PATH } from '../../common';
 import type { InsightsService } from '../services/insights_service';
 import type { ProviderRequestContext } from '../types';
-import {
-  objectInsightsQuerySchema,
-  objectParamsSchema,
-  providerParamsSchema,
-  searchObjectsQuerySchema,
-} from './schemas';
+import { objectInsightsQuerySchema, objectParamsSchema } from './schemas';
 
 export interface RouteServices {
   readonly insights: InsightsService;
@@ -76,28 +71,6 @@ export const registerRoutes = ({
       },
     };
   };
-
-  router.get(
-    { path: PROVIDERS_PATH, validate: false, security: ROUTE_SECURITY },
-    async (ctx, req, res) => {
-      const { insights, context } = await getContext(ctx, req);
-      return respond(res, () => insights.listProviders(context));
-    }
-  );
-
-  router.get(
-    {
-      path: `${PROVIDERS_PATH}/{providerId}/objects`,
-      validate: { request: { params: providerParamsSchema, query: searchObjectsQuerySchema } },
-      security: ROUTE_SECURITY,
-    },
-    async (ctx, req, res) => {
-      const { insights, context } = await getContext(ctx, req);
-      return respond(res, () =>
-        insights.searchProviderObjects(context, { ...req.params, ...req.query })
-      );
-    }
-  );
 
   router.get(
     {

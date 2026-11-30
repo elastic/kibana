@@ -6,21 +6,21 @@ Correlates Kibana object change history versions with Elasticsearch activity met
 
 Change history records what changed in a Kibana object and when it changed, but it does not show how that change affected behavior. This plugin joins version windows from `.kibana_change_history` with activity metrics from Elasticsearch so users can compare how an object behaved during each version.
 
-The plugin delivers three things in one place:
+The plugin delivers three things:
 
 - A server registry where Kibana plugins register an object type and its metrics query.
-- A shared explorer page where a user picks a registered object type and an object to inspect its version metrics.
+- One internal HTTP route, `GET /internal/change_history_insights/providers/{providerId}/objects/{objectId}`, that returns the insights for one object.
 - An embeddable React component and a raw data fetcher on the public plugin contract so teams can show insights inside their own pages.
+
+The plugin registers no app or page of its own. Insights appear only where an integrating plugin embeds them.
 
 ## Enabling the plugin
 
 The plugin is off by default. Set `xpack.change_history_insights.enabled: true` in `kibana.yml` to enable it. When it is disabled, core never loads the plugin, so other plugins see `plugins.changeHistoryInsights` as `undefined` and skip their integration.
 
-The explorer app registers with `visibleIn: []`. It does not appear in the Management navigation or global search, so users who cannot use any provider never see an empty page. It stays reachable by URL at `/app/changeHistoryInsights`.
-
 ## Architecture
 
-Everything starts in one plugin at `x-pack/platform/plugins/shared/change_history_insights`. A plugin owns a runtime registry, central HTTP routes, and the shared explorer page. Stateless packages such as `@kbn/change-history` and `@kbn/change-history-ui` cannot own routes or cross-plugin discovery without every adopting team writing its own HTTP endpoints and browser adapters.
+Everything starts in one plugin at `x-pack/platform/plugins/shared/change_history_insights`. A plugin owns a runtime registry and a central HTTP route. Stateless packages such as `@kbn/change-history` and `@kbn/change-history-ui` cannot own routes or cross-plugin discovery without every adopting team writing its own HTTP endpoints and browser adapters.
 
 Other plugins integrate without adding routes:
 
@@ -89,10 +89,6 @@ interface InsightsProviderBase {
     previous?: ChangeHistoryDocument
   ): string | undefined;
   isInactiveVersion?(document: ChangeHistoryDocument): boolean;
-  searchObjects?(
-    ctx: ProviderRequestContext,
-    params: { readonly search?: string; readonly size?: number }
-  ): Promise<readonly { readonly id: string; readonly title: string }[]>;
 }
 
 export type InsightsProvider =
@@ -111,11 +107,9 @@ export type InsightsProvider =
 
 `changeHistoryScope` is a discriminated union because some domains use a static `(module, dataset, objectType)` tuple (such as `alerting_v2` and dashboards) while others resolve `module` per object (such as alerting v1 rules). Metric values are `number | null` to separate missing or expired data from zero.
 
-### HTTP routes
+### HTTP route
 
-- `GET /internal/change_history_insights/providers` returns metadata for the providers the caller has privileges to read.
-- `GET /internal/change_history_insights/providers/{providerId}/objects?search=&size=` calls `provider.searchObjects` for the explorer object picker.
-- `GET /internal/change_history_insights/providers/{providerId}/objects/{objectId}?limit=10` returns `ObjectInsightsResponse` with `metricDefinitions`, `versions` (newest first), and `hasMore`.
+`GET /internal/change_history_insights/providers/{providerId}/objects/{objectId}?limit=10` returns `ObjectInsightsResponse` with `metricDefinitions`, `versions` (newest first), and `hasMore`. `limit` accepts 1 to 25.
 
 ### Public browser contract
 
@@ -136,13 +130,12 @@ export interface ChangeHistoryInsightsPublicStart {
 
 ## Authorization
 
-All routes derive `spaceId` from the request and pass it to privilege checks, `savedObjectsClient`, `@kbn/change-history`, and `provider.getMetrics`.
+The route derives `spaceId` from the request and pass it to privilege checks, `savedObjectsClient`, `@kbn/change-history`, and `provider.getMetrics`.
 
-- Routes opt out of static route-level authz with a specific delegation reason because each provider defines its own privileges.
+- The route opts out of static route-level authz with a specific delegation reason because each provider defines its own privileges.
 - When `security.authz.mode.useRbacForRequest(req)` is true, the framework verifies `provider.requiredPrivileges` via `security.authz.checkPrivilegesWithRequest(req).atSpace(spaceId, ...)` before running any handler.
 - `provider.authorize(ctx, objectId)` always runs before `.kibana_change_history` is read with `asInternalUser`.
 - `ProviderRequestContext` exposes only `asCurrentUser` so providers cannot read restricted indices with internal privileges by accident. Providers backed by internal system data streams (such as `.rule-events`) query through their own authorized plugin service.
-- `GET /providers` filters out providers whose `requiredPrivileges` the caller does not hold.
 
 ## Initial scope
 

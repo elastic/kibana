@@ -8,12 +8,8 @@
 import Boom from '@hapi/boom';
 import type { ChangeHistoryDocument } from '@kbn/change-history';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
-import type {
-  ListProvidersResponse,
-  ObjectInsightsResponse,
-  SearchProviderObjectsResponse,
-} from '../../common';
-import { DEFAULT_INSIGHTS_LIMIT, DEFAULT_OBJECT_SEARCH_SIZE } from '../../common';
+import type { ObjectInsightsResponse } from '../../common';
+import { DEFAULT_INSIGHTS_LIMIT } from '../../common';
 import { buildVersionWindows } from '../domain/build_version_windows';
 import { computeMetrics } from '../domain/compute_metrics';
 import { formatFallbackSummary } from '../domain/format_fallback_summary';
@@ -68,36 +64,6 @@ export class InsightsService {
     this.pool = pool;
     this.security = security;
     this.now = now;
-  }
-
-  async listProviders(ctx: ProviderRequestContext): Promise<ListProvidersResponse> {
-    const providers = this.registry.list();
-    const allowed = await Promise.all(
-      providers.map((provider) => this.canUseProvider(ctx, provider))
-    );
-    return {
-      providers: providers
-        .filter((_provider, index) => allowed[index])
-        .map(({ id, label, metrics, searchObjects }) => ({
-          id,
-          label,
-          metrics,
-          supportsSearch: searchObjects !== undefined,
-        })),
-    };
-  }
-
-  async searchProviderObjects(
-    ctx: ProviderRequestContext,
-    {
-      providerId,
-      search,
-      size = DEFAULT_OBJECT_SEARCH_SIZE,
-    }: { readonly providerId: string; readonly search?: string; readonly size?: number }
-  ): Promise<SearchProviderObjectsResponse> {
-    const provider = await this.getUsableProvider(ctx, providerId);
-    if (!provider.searchObjects) return { objects: [] };
-    return { objects: await provider.searchObjects(ctx, { search, size }) };
   }
 
   async getObjectInsights(

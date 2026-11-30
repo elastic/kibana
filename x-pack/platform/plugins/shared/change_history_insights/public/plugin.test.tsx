@@ -8,7 +8,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { coreMock } from '@kbn/core/public/mocks';
-import { DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
 import type { ObjectInsightsResponse } from '../common';
 import { ChangeHistoryInsightsPublicPlugin } from './plugin';
 
@@ -22,27 +21,21 @@ const insights: ObjectInsightsResponse = {
 };
 
 describe('ChangeHistoryInsightsPublicPlugin', () => {
-  it('registers the explorer app under management, reachable only by URL', () => {
+  it('registers no apps during setup', () => {
     const coreSetup = coreMock.createSetup();
 
-    new ChangeHistoryInsightsPublicPlugin().setup(coreSetup, {});
-
-    expect(coreSetup.application.register).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'changeHistoryInsights',
-        title: 'Change History Insights',
-        category: DEFAULT_APP_CATEGORIES.management,
-        visibleIn: [],
-      })
-    );
+    expect(new ChangeHistoryInsightsPublicPlugin().setup(coreSetup, {})).toEqual({});
+    expect(coreSetup.application.register).not.toHaveBeenCalled();
   });
 
   describe('start contract', () => {
     const coreStart = coreMock.createStart();
-    const { ChangeHistoryInsights, getInsights } = new ChangeHistoryInsightsPublicPlugin().start(
-      coreStart,
-      {}
-    );
+    const contract = new ChangeHistoryInsightsPublicPlugin().start(coreStart, {});
+    const { ChangeHistoryInsights, getInsights } = contract;
+
+    it('exposes only the embeddable component and the insights fetcher', () => {
+      expect(Object.keys(contract).sort()).toEqual(['ChangeHistoryInsights', 'getInsights']);
+    });
 
     beforeEach(() => {
       coreStart.http.get.mockReset();

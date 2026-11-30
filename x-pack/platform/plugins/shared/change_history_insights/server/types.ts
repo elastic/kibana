@@ -13,7 +13,7 @@ import type {
 } from '@kbn/core/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import type { MetricDefinition, ProviderObjectSummary, VersionWindow } from '../common';
+import type { MetricDefinition, VersionWindow } from '../common';
 
 /** The `(module, dataset, objectType)` tuple that locates an object's history in `.kibana_change_history`. */
 export interface ChangeHistoryScope {
@@ -50,10 +50,6 @@ interface InsightsProviderBase {
   ): string | undefined;
   /** Marks a version that was live but switched off, so its counts are reported without a daily rate or comparison. */
   isInactiveVersion?(document: ChangeHistoryDocument): boolean;
-  searchObjects?(
-    ctx: ProviderRequestContext,
-    params: { readonly search?: string; readonly size?: number }
-  ): Promise<readonly ProviderObjectSummary[]>;
 }
 
 interface StaticScopeInsightsProvider extends InsightsProviderBase {

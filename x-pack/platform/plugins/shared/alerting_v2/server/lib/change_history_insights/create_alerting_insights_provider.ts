@@ -24,7 +24,7 @@ import type { RulesClient } from '../rules_client';
 import { ALERTING_V2_API_PRIVILEGES } from '../security/privileges';
 
 export interface AlertingInsightsProviderDeps {
-  readonly getRulesClient: (request: KibanaRequest) => Pick<RulesClient, 'getRule' | 'findRules'>;
+  readonly getRulesClient: (request: KibanaRequest) => Pick<RulesClient, 'getRule'>;
   readonly getInternalEsClient: () => ElasticsearchClient;
 }
 
@@ -121,14 +121,6 @@ export const createAlertingInsightsProvider = ({
   async authorize({ request }, ruleId) {
     const rule = await getRulesClient(request).getRule({ id: ruleId });
     return { title: rule.metadata.name };
-  },
-
-  async searchObjects({ request }, { search, size }) {
-    const { items } = await getRulesClient(request).findRules({
-      search,
-      perPage: size,
-    });
-    return items.map((rule) => ({ id: rule.id, title: rule.metadata.name }));
   },
 
   summarizeChange,

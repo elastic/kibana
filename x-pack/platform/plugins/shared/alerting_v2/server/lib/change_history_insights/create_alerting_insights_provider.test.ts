@@ -35,7 +35,7 @@ const docWithSnapshot = (snapshot: Record<string, unknown>): ChangeHistoryDocume
 };
 
 const setup = () => {
-  const rulesClient = { getRule: jest.fn(), findRules: jest.fn() };
+  const rulesClient = { getRule: jest.fn() };
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const request = httpServerMock.createKibanaRequest();
   const getRulesClient = jest.fn().mockReturnValue(rulesClient);
@@ -94,27 +94,6 @@ describe('createAlertingInsightsProvider', () => {
       rulesClient.getRule.mockRejectedValue(notFound);
 
       await expect(provider.authorize(ctx, 'missing')).rejects.toBe(notFound);
-    });
-  });
-
-  describe('searchObjects', () => {
-    it('maps found rules to id and title', async () => {
-      const { provider, rulesClient, ctx } = setup();
-      rulesClient.findRules.mockResolvedValue({
-        items: [buildRule('rule-1', 'CPU high'), buildRule('rule-2', 'Disk full')],
-        total: 2,
-        page: 1,
-        perPage: 5,
-      });
-
-      await expect(provider.searchObjects?.(ctx, { search: 'high', size: 5 })).resolves.toEqual([
-        { id: 'rule-1', title: 'CPU high' },
-        { id: 'rule-2', title: 'Disk full' },
-      ]);
-      expect(rulesClient.findRules).toHaveBeenCalledWith({
-        search: 'high',
-        perPage: 5,
-      });
     });
   });
 
