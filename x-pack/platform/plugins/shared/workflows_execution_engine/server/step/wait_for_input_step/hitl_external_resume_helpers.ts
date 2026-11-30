@@ -10,7 +10,6 @@ import { computeTokenHmac } from '@kbn/crypto';
 import {
   HITL_TOKEN_EXPIRES_AT_INPUT_FIELD,
   HITL_TOKEN_HASH_INPUT_FIELD,
-  readHitlExternalResumeToken,
 } from '@kbn/workflows';
 import { computeHitlWaitDeadlineMs } from './hitl_timeout_helpers';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
@@ -96,11 +95,16 @@ export function removeHitlExternalResumeTokenFields(
 const readStepInput = (stepExecutionRuntime: StepExecutionRuntime): Promise<unknown> =>
   stepExecutionRuntime.getCurrentStepInput();
 
+const hasHitlExternalResumeTokenFields = (value: Record<string, unknown>): boolean =>
+  Object.hasOwn(value, HITL_TOKEN_HASH_INPUT_FIELD) ||
+  Object.hasOwn(value, HITL_TOKEN_EXPIRES_AT_INPUT_FIELD);
+
 export async function invalidateHitlExternalResumeTokenIfPresent(
   stepExecutionRuntime: StepExecutionRuntime
 ): Promise<void> {
   const state = stepExecutionRuntime.getCurrentStepState() ?? {};
-  if (readHitlExternalResumeToken({ state })) {
+  const stateHasTokenFields = hasHitlExternalResumeTokenFields(state);
+  if (stateHasTokenFields) {
     stepExecutionRuntime.setCurrentStepState({
       ...state,
       [HITL_TOKEN_HASH_INPUT_FIELD]: null,
@@ -113,7 +117,8 @@ export async function invalidateHitlExternalResumeTokenIfPresent(
     return;
   }
   const input = stepInput as Record<string, unknown>;
-  if (!readHitlExternalResumeToken({ input })) {
+  // The step document may hold null tombstones while the canonical IO copy still has the token.
+  if (!stateHasTokenFields && !hasHitlExternalResumeTokenFields(input)) {
     return;
   }
   stepExecutionRuntime.setInput(removeHitlExternalResumeTokenFields(input));

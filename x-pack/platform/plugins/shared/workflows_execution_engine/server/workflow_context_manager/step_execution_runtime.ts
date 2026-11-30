@@ -230,6 +230,7 @@ export class StepExecutionRuntime {
       type: 'input',
       value: input as JsonValue,
     });
+
     if (this.isInputRecorded) {
       return;
     }
