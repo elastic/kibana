@@ -78,14 +78,14 @@ export const WorkflowsManagementOperationPrivileges = {
 // UI actions are scoped by feature ID ("workflowsManagement"), so no need to add any prefix.
 // example: application.capabilities.workflowsManagement.createWorkflow
 export enum WorkflowsManagementUiActions {
-  'create' = 'createWorkflow',
-  'read' = 'readWorkflow',
-  'readManaged' = 'readManagedWorkflow',
-  'update' = 'updateWorkflow',
-  'delete' = 'deleteWorkflow',
-  'execute' = 'executeWorkflow',
-  'readExecution' = 'readWorkflowExecution',
-  'readManagedExecution' = 'readManagedWorkflowExecution',
-  'cancelExecution' = 'cancelWorkflowExecution',
-  'managePages' = 'manageWorkflowPages',
+  create = 'createWorkflow',
+  read = 'readWorkflow',
+  readManaged = 'readManagedWorkflow',
+  update = 'updateWorkflow',
+  delete = 'deleteWorkflow',
+  execute = 'executeWorkflow',
+  readExecution = 'readWorkflowExecution',
+  readManagedExecution = 'readManagedWorkflowExecution',
+  cancelExecution = 'cancelWorkflowExecution',
+  managePages = 'manageWorkflowPages',
 }
