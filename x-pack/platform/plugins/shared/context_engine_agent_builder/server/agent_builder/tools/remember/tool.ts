@@ -20,21 +20,11 @@ import {
   MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH,
 } from '@kbn/context-engine-plugin/common/constants';
-import { assertAiIndicesWritable } from '@kbn/context-engine-plugin/server/ai_indices/assert_ai_indices_writable';
-import type { AiIndexService } from '@kbn/context-engine-plugin/server/ai_indices/service';
-import { sessionMemoryRememberAuditEvent } from '@kbn/context-engine-plugin/server/audit/audit_events';
-import { toError } from '@kbn/context-engine-plugin/server/routes/memory_user';
-import type { SessionMemoryService } from '@kbn/context-engine-plugin/server/session_memory/types';
-import type { CoreStart } from '@kbn/core/server';
-import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+import type { SessionMemoryClient } from '@kbn/context-engine-plugin/server';
+import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { z, lazySchema } from '@kbn/zod/v4';
 import dedent from 'dedent';
-import { assertContextEngineWriteAccess } from '../../assert_context_engine_write_access';
-import {
-  createMemoryToolsAvailability,
-  isContextEngineMemoryEnabled,
-} from '../ai_index_tools_availability';
-import { getCallerProfileId } from '../memory_caller';
+import { createMemoryToolsAvailability } from '../ai_index_tools_availability';
 import { nonBlankStringSchema } from '../non_blank_string_schema';
 
 const rememberSchema = lazySchema(() =>
@@ -73,18 +63,12 @@ const rememberSchema = lazySchema(() =>
 );
 
 export const createRememberTool = ({
-  getAiIndexService,
-  getSessionMemoryService,
+  getSessionMemoryClient,
   getCoreStart,
-  getSecurityStart,
-  generateId = randomUUID,
   generateSessionId = randomUUID,
 }: {
-  getAiIndexService: () => Promise<AiIndexService>;
-  getSessionMemoryService: () => Promise<SessionMemoryService>;
+  getSessionMemoryClient: (request: KibanaRequest) => Promise<SessionMemoryClient>;
   getCoreStart: () => Promise<CoreStart>;
-  getSecurityStart: () => Promise<SecurityPluginStart | undefined>;
-  generateId?: () => string;
   generateSessionId?: () => string;
 }): BuiltinToolDefinition<typeof rememberSchema> => ({
   id: contextEngineMemoryTools.remember,
@@ -101,14 +85,18 @@ export const createRememberTool = ({
   description: dedent`
     Save a short-term memory for the current user in this space. Record what is worth keeping
     from this session, such as a discovered fact, an approach that worked, or what to do
-    differently next time. The memory is not written to an AI index directly. Dreaming may later promote it into the AI indices listed in aiIndexIds.
+    differently next time. The memory is not written to an AI index directly. Dreaming may later
+    promote it into the AI indices listed in aiIndexIds.
     The write runs in the background, so recalling the memory right after this call may miss it.
     Pass id to revise a memory, which replaces it in full. For MCP calls, omit sessionId unless
     continuing with the sessionId returned by an earlier remember call.
   `,
   schema: rememberSchema,
-  handler: async (params, context) => {
-    const { request, spaceId, esClient, runContext, logger, callContext } = context;
+  handler: async (
+    { id, sessionId: requestedSessionId, content, aiIndexIds, attributes },
+    context
+  ) => {
+    const { request, runContext, logger, callContext } = context;
     const conversationId = getAgentFromRunContext(runContext)?.conversationId || undefined;
 
     if (!conversationId && callContext?.callSource !== 'mcp') {
@@ -122,72 +110,22 @@ export const createRememberTool = ({
       };
     }
 
-    const sessionId = conversationId ?? params.sessionId ?? generateSessionId();
-    const revision = params.id !== undefined;
-    const aiIndexIds = [...new Set(params.aiIndexIds)];
-    let coreStart: CoreStart | undefined;
-    let userId: string | undefined;
-
-    const audit = (outcome: { memoryId?: string; error?: Error }) =>
-      coreStart?.security.audit.asScoped(request).log(
-        sessionMemoryRememberAuditEvent({
-          sessionId,
-          targetUserId: userId,
-          revision,
-          ...outcome,
-        })
-      );
+    const sessionId = conversationId ?? requestedSessionId ?? generateSessionId();
 
     try {
-      await assertContextEngineWriteAccess({ request, spaceId, getCoreStart, getSecurityStart });
-      coreStart = await getCoreStart();
-
-      if (!(await isContextEngineMemoryEnabled({ coreStart, request }))) {
-        throw new Error('Context Engine memory is disabled.');
-      }
-
-      let service: SessionMemoryService;
-      try {
-        userId = await getCallerProfileId({ coreStart, request });
-        await assertAiIndicesWritable({
-          aiIndexService: await getAiIndexService(),
-          esClient: esClient.asCurrentUser,
-          spaceId,
-          aiIndexIds,
-        });
-        service = await getSessionMemoryService();
-      } catch (error) {
-        audit({ memoryId: params.id, error: toError(error) });
-        throw error;
-      }
-
-      const scope = { space: spaceId, userId };
-      const memoryId = params.id ?? generateId();
-      const writeInBackground = async () => {
-        try {
-          await service.remember(scope, {
-            id: memoryId,
-            sessionId,
-            content: params.content,
-            aiIndexIds,
-            attributes: params.attributes,
-          });
-          audit({ memoryId });
-        } catch (error) {
-          const normalizedError = toError(error);
-          logger.error(
-            `Failed to remember session memory [id=${memoryId}]: ${normalizedError.message}`
-          );
-          audit({ memoryId, error: normalizedError });
-        }
-      };
-      void writeInBackground();
-
+      const client = await getSessionMemoryClient(request);
+      const { id: memoryId } = await client.remember({
+        id,
+        sessionId,
+        content,
+        aiIndexIds,
+        attributes,
+      });
       return {
         results: [{ type: ToolResultType.other, data: { id: memoryId, sessionId } }],
       };
     } catch (error) {
-      const message = toError(error).message;
+      const message = error instanceof Error ? error.message : String(error);
       logger.error(`Error running ${contextEngineMemoryTools.remember}: ${message}`, { error });
       return {
         results: [

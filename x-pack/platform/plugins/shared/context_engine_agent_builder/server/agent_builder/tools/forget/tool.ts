@@ -13,22 +13,11 @@ import {
   MAX_MEMORY_ID_LENGTH,
   MAX_SESSION_MEMORY_FORGET_IDS,
 } from '@kbn/context-engine-plugin/common/constants';
-import {
-  auditFailureForResult,
-  sessionMemoryForgetAuditEvent,
-} from '@kbn/context-engine-plugin/server/audit/audit_events';
-import type {
-  ForgetResult,
-  SessionMemoryService,
-} from '@kbn/context-engine-plugin/server/session_memory/types';
-import { toError } from '@kbn/context-engine-plugin/server/routes/memory_user';
-import type { CoreStart } from '@kbn/core/server';
-import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+import type { SessionMemoryClient } from '@kbn/context-engine-plugin/server';
+import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { z, lazySchema } from '@kbn/zod/v4';
 import dedent from 'dedent';
-import { assertContextEngineWriteAccess } from '../../assert_context_engine_write_access';
 import { createMemoryToolsAvailability } from '../ai_index_tools_availability';
-import { getCallerProfileId } from '../memory_caller';
 import { nonBlankStringSchema } from '../non_blank_string_schema';
 
 const forgetSchema = lazySchema(() =>
@@ -42,13 +31,11 @@ const forgetSchema = lazySchema(() =>
 );
 
 export const createForgetTool = ({
-  getSessionMemoryService,
+  getSessionMemoryClient,
   getCoreStart,
-  getSecurityStart,
 }: {
-  getSessionMemoryService: () => Promise<SessionMemoryService>;
+  getSessionMemoryClient: (request: KibanaRequest) => Promise<SessionMemoryClient>;
   getCoreStart: () => Promise<CoreStart>;
-  getSecurityStart: () => Promise<SecurityPluginStart | undefined>;
 }): BuiltinToolDefinition<typeof forgetSchema> => ({
   id: contextEngineMemoryTools.forget,
   type: ToolType.builtin,
@@ -68,37 +55,13 @@ export const createForgetTool = ({
     call, and a memory written moments ago may report not_found.
   `,
   schema: forgetSchema,
-  handler: async ({ ids }, context) => {
-    const { request, spaceId, logger } = context;
-    const uniqueIds = [...new Set(ids)];
-    let coreStart: CoreStart | undefined;
-    let userId: string | undefined;
-
-    const audit = (memoryId: string, failure?: 'not_found' | Error) =>
-      coreStart?.security.audit
-        .asScoped(request)
-        .log(sessionMemoryForgetAuditEvent({ memoryId, targetUserId: userId, failure }));
-
+  handler: async ({ ids }, { request, logger }) => {
     try {
-      await assertContextEngineWriteAccess({ request, spaceId, getCoreStart, getSecurityStart });
-      coreStart = await getCoreStart();
-
-      let results: ForgetResult[];
-      try {
-        userId = await getCallerProfileId({ coreStart, request });
-        results = await (
-          await getSessionMemoryService()
-        ).forget({ space: spaceId, userId }, uniqueIds);
-      } catch (error) {
-        const failure = toError(error);
-        uniqueIds.forEach((memoryId) => audit(memoryId, failure));
-        throw error;
-      }
-
-      results.forEach((result) => audit(result.id, auditFailureForResult(result)));
+      const client = await getSessionMemoryClient(request);
+      const results = await client.forget({ ids });
       return { results: [{ type: ToolResultType.other, data: { results } }] };
     } catch (error) {
-      const { message } = toError(error);
+      const message = error instanceof Error ? error.message : String(error);
       logger.error(`Error running ${contextEngineMemoryTools.forget}: ${message}`, { error });
       return {
         results: [

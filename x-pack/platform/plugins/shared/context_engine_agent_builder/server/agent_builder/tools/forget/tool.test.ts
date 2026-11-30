@@ -9,155 +9,84 @@ import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
 import { contextEngineMemoryTools } from '@kbn/agent-builder-common/tools';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
-import type {
-  ForgetResult,
-  SessionMemoryService,
-} from '@kbn/context-engine-plugin/server/session_memory/types';
+import {
+  ContextEngineDisabledError,
+  type SessionMemoryClient,
+} from '@kbn/context-engine-plugin/server';
 import { coreMock } from '@kbn/core/server/mocks';
-import { assertContextEngineWriteAccess } from '../../assert_context_engine_write_access';
 import { createForgetTool } from './tool';
-
-jest.mock('../../assert_context_engine_write_access', () => ({
-  assertContextEngineWriteAccess: jest.fn(),
-}));
-
-const assertContextEngineWriteAccessMock = jest.mocked(assertContextEngineWriteAccess);
 
 describe('forget tool', () => {
   const forget = jest.fn();
-  const auditLog = jest.fn();
-  const getCurrentProfileId = jest.fn();
+  const getSessionMemoryClient = jest.fn();
 
-  const createTool = () => {
-    const coreStart = coreMock.createStart();
-    coreStart.userProfile.getCurrentProfileId = getCurrentProfileId;
-    coreStart.security.audit.asScoped = jest.fn().mockReturnValue({ log: auditLog });
-    return createForgetTool({
-      getSessionMemoryService: async () => ({ forget } as unknown as SessionMemoryService),
-      getCoreStart: async () => coreStart,
-      getSecurityStart: async () => undefined,
+  const createTool = () =>
+    createForgetTool({
+      getSessionMemoryClient,
+      getCoreStart: async () => coreMock.createStart(),
     });
-  };
 
-  const createContext = (): ToolHandlerContext =>
-    ({
-      ...agentBuilderMocks.tools.createHandlerContext(),
-      spaceId: 'space-1',
-      runContext: { runId: 'run-1', stack: [] },
-    } as unknown as ToolHandlerContext);
-
-  const run = async (ids: string[]) => {
+  const run = async (input: Record<string, unknown>) => {
     const tool = createTool();
     const { handler } = tool;
     if (!handler) {
       throw new Error('Expected forget tool handler');
     }
-    const context = createContext();
-    const result = await handler(tool.schema.parse({ ids }), context);
+    const context = agentBuilderMocks.tools.createHandlerContext() as unknown as ToolHandlerContext;
+    const result = await handler(tool.schema.parse(input), context);
     return { result, context };
   };
 
-  const errorResult = (message: string) => ({
-    results: [{ type: ToolResultType.error, data: { message } }],
-  });
-
   beforeEach(() => {
     jest.clearAllMocks();
-    assertContextEngineWriteAccessMock.mockResolvedValue();
-    getCurrentProfileId.mockResolvedValue('profile-1');
+    getSessionMemoryClient.mockResolvedValue({ forget } as unknown as SessionMemoryClient);
   });
 
-  it('registers a destructive, idempotent tool that takes bounded ids', () => {
-    const tool = createTool();
+  it('registers a destructive, idempotent tool that takes bounded, non-blank ids', () => {
+    const { annotations, schema } = createTool();
 
-    expect(tool.id).toBe(contextEngineMemoryTools.forget);
-    expect(tool.availability?.cacheMode).toBe('none');
-    expect(tool.annotations?.destructiveHint).toBe(true);
-    expect(tool.annotations?.idempotentHint).toBe(true);
-    expect(tool.confirmation).toBeUndefined();
-    expect(tool.schema.safeParse({ ids: ['a'] }).success).toBe(true);
-    expect(tool.schema.safeParse({ ids: [] }).success).toBe(false);
-    expect(tool.schema.safeParse({ ids: [''] }).success).toBe(false);
-    expect(tool.schema.safeParse({ ids: ['a', ' \t'] }).success).toBe(false);
+    expect(annotations).toEqual(
+      expect.objectContaining({ destructiveHint: true, idempotentHint: true })
+    );
+    expect(schema.safeParse({ ids: ['memory-1'] }).success).toBe(true);
+    expect(schema.safeParse({ ids: [] }).success).toBe(false);
+    expect(schema.safeParse({ ids: ['  '] }).success).toBe(false);
     expect(
-      tool.schema.safeParse({ ids: Array.from({ length: 101 }, (_, i) => `id-${i}`) }).success
+      schema.safeParse({ ids: Array.from({ length: 101 }, (_, i) => `memory-${i}`) }).success
     ).toBe(false);
-    expect(tool.schema.safeParse({ id: 'a' }).success).toBe(false);
   });
 
-  it('forgets the unique ids for the caller scope and returns one result per id', async () => {
-    const results: ForgetResult[] = [
-      { id: 'a', outcome: 'forgotten' },
-      { id: 'b', outcome: 'already_forgotten' },
+  it('forgets through the client for the request and returns one result per id', async () => {
+    const results = [
+      { id: 'memory-1', outcome: 'forgotten' },
+      { id: 'memory-2', outcome: 'not_found' },
     ];
     forget.mockResolvedValue(results);
 
-    const { result } = await run(['a', 'b', 'a']);
+    const { result, context } = await run({ ids: ['memory-1', 'memory-2'] });
 
-    expect(assertContextEngineWriteAccessMock).toHaveBeenCalled();
-    expect(forget).toHaveBeenCalledWith({ space: 'space-1', userId: 'profile-1' }, ['a', 'b']);
+    expect(getSessionMemoryClient).toHaveBeenCalledWith(context.request);
+    expect(forget).toHaveBeenCalledWith({ ids: ['memory-1', 'memory-2'] });
     expect(result).toEqual({ results: [{ type: ToolResultType.other, data: { results } }] });
   });
 
-  it('audits one event per result with the outcome mapped to success or failure', async () => {
-    forget.mockResolvedValue([
-      { id: 'a', outcome: 'forgotten' },
-      { id: 'b', outcome: 'already_forgotten' },
-      { id: 'c', outcome: 'not_found' },
-      { id: 'd', outcome: 'failed', error: 'rejected' },
-    ]);
+  it('returns the client error to the agent and logs it', async () => {
+    forget.mockRejectedValue(new ContextEngineDisabledError());
 
-    await run(['a', 'b', 'c', 'd']);
+    const { result, context } = await run({ ids: ['memory-1'] });
+    const { message } = new ContextEngineDisabledError();
 
-    const events = auditLog.mock.calls.map(([event]) => event);
-    expect(events.map(({ kibana }) => kibana.saved_object.id)).toEqual(['a', 'b', 'c', 'd']);
-    expect(events.map(({ event }) => event.outcome)).toEqual([
-      'success',
-      'success',
-      'failure',
-      'failure',
-    ]);
-    expect(events[2].error).toEqual({ code: 'not_found', message: 'Session memory not found' });
-    expect(events[3].error).toEqual({ code: 'failed', message: 'rejected' });
-    expect(events[0].user).toEqual({ target: { id: 'profile-1' } });
-  });
-
-  it('returns an error and forgets nothing when write access is denied', async () => {
-    assertContextEngineWriteAccessMock.mockRejectedValue(new Error('Insufficient privileges'));
-
-    const { result, context } = await run(['a']);
-
-    expect(result).toEqual(errorResult('Failed to forget memory: Insufficient privileges'));
-    expect(context.logger.error).toHaveBeenCalled();
-    expect(forget).not.toHaveBeenCalled();
-    expect(auditLog).not.toHaveBeenCalled();
-  });
-
-  it('returns an error and audits a failure for every id when the caller has no user profile', async () => {
-    getCurrentProfileId.mockResolvedValue(null);
-
-    const { result } = await run(['a', 'b']);
-
-    expect(result).toEqual(
-      errorResult(
-        'Failed to forget memory: The caller has no user profile, so memory cannot be attributed to a user.'
-      )
-    );
-    expect(forget).not.toHaveBeenCalled();
-    expect(auditLog).toHaveBeenCalledTimes(2);
-    auditLog.mock.calls.forEach(([event]) => {
-      expect(event.event.outcome).toBe('failure');
-      expect(event.error.code).toBe('Forbidden');
+    expect(result).toEqual({
+      results: [
+        {
+          type: ToolResultType.error,
+          data: { message: `Failed to forget memory: ${message}` },
+        },
+      ],
     });
-  });
-
-  it('returns an error and audits a failure for every id when the service throws', async () => {
-    forget.mockRejectedValue(new Error('search failed'));
-
-    const { result } = await run(['a', 'b']);
-
-    expect(result).toEqual(errorResult('Failed to forget memory: search failed'));
-    expect(auditLog).toHaveBeenCalledTimes(2);
-    auditLog.mock.calls.forEach(([event]) => expect(event.event.outcome).toBe('failure'));
+    expect(context.logger.error).toHaveBeenCalledWith(
+      `Error running ${contextEngineMemoryTools.forget}: ${message}`,
+      expect.objectContaining({ error: expect.any(ContextEngineDisabledError) })
+    );
   });
 });
