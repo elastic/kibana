@@ -1,0 +1,93 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import React, { Suspense } from 'react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { I18nProvider } from '@kbn/i18n-react';
+import { docLinksServiceMock } from '@kbn/core/public/mocks';
+import { connectorsSpecs } from '@kbn/connector-specs';
+import { serializeConnectorSpec } from '@kbn/connector-specs/src/lib/serialize_connector_spec';
+import { Form, useForm } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
+import type { ConnectorFormHiddenSection } from '../types/action_types';
+import type { ConnectorSpecResponse } from './action_type_model_utils';
+import { transformSpecToActionTypeModel } from './action_type_model_utils';
+
+const docLinks = docLinksServiceMock.createStartContract();
+
+const spec: ConnectorSpecResponse = {
+  metadata: {
+    id: '.multi-action',
+    displayName: 'Multi action',
+    description: 'A connector with several actions',
+    minimumLicense: 'basic',
+    supportedFeatureIds: ['alerting'],
+  },
+  schema: serializeConnectorSpec(connectorsSpecs.AlienVaultOTXConnector).schema as Record<
+    string,
+    unknown
+  >,
+  isTestable: false,
+  actions: [
+    { name: 'first', description: 'First', isTool: true },
+    { name: 'second', description: 'Second', isTool: true },
+  ],
+};
+
+const { actionConnectorFields: FieldsComponent } = transformSpecToActionTypeModel(spec, docLinks);
+
+const onFormData = jest.fn();
+
+const FormFixture = ({ hiddenSections }: { hiddenSections?: ConnectorFormHiddenSection[] }) => {
+  const { form } = useForm({ defaultValue: { config: { selectedActions: ['first'] } } });
+  if (!FieldsComponent) return null;
+  return (
+    <Form form={form}>
+      <Suspense fallback={null}>
+        <FieldsComponent
+          readOnly={false}
+          isEdit={false}
+          registerPreSubmitValidator={() => {}}
+          hiddenSections={hiddenSections}
+        />
+      </Suspense>
+      <button data-test-subj="readFormData" onClick={() => onFormData(form.getFormData())} />
+    </Form>
+  );
+};
+
+const renderForm = (hiddenSections?: ConnectorFormHiddenSection[]) =>
+  render(
+    <I18nProvider>
+      <FormFixture hiddenSections={hiddenSections} />
+    </I18nProvider>
+  );
+
+describe('SpecConnectorFormFields hiddenSections', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('shows the action selector by default', async () => {
+    renderForm();
+
+    expect(await screen.findByTestId('connectorActionSelectorTable')).toBeInTheDocument();
+  });
+
+  it('hides the action selector but keeps its field registered with the selected actions', async () => {
+    renderForm(['actions']);
+
+    // The connector fields load lazily; the spec's own fields show once they are in.
+    await screen.findByTestId('generator-field-secrets-X-OTX-API-KEY');
+    await userEvent.click(screen.getByTestId('readFormData'));
+
+    expect(screen.queryByTestId('connectorActionSelectorTable')).not.toBeInTheDocument();
+    expect(onFormData).toHaveBeenCalledWith(
+      expect.objectContaining({ config: expect.objectContaining({ selectedActions: ['first'] }) })
+    );
+  });
+});
