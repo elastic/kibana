@@ -10,6 +10,18 @@
 # will cause Kibana to be invoked with:
 #
 #       --elasticsearch.logQueries=true
+#
+# Setting KBN_DOCKER_DOTTED_SETTINGS=true also reads environment variables
+# named exactly like a Kibana setting. This covers settings with
+# user-defined segments. Setting:
+#
+#       xpack.security.authc.providers.saml.saml1.order=0
+#
+# will cause Kibana to be invoked with:
+#
+#       --xpack.security.authc.providers.saml.saml1.order=0
+#
+# When both forms set the same setting, the dotted form wins.
 
 kibana_vars=(
     apm_oss.apmAgentConfigurationIndex
@@ -496,8 +508,12 @@ kibana_vars=(
     serverless
 )
 
-longopts=''
-for kibana_var in ${kibana_vars[*]}; do
+# Each option is its own array element, so values with spaces or glob
+# characters reach Kibana as a single argument.
+longopts=()
+# Setting key -> env var name, for the conflict warning below.
+declare -A upper_case_settings=()
+for kibana_var in "${kibana_vars[@]}"; do
     # 'elasticsearch.hosts' -> 'ELASTICSEARCH_HOSTS'
     env_var=$(echo ${kibana_var^^} | tr . _)
 
@@ -505,10 +521,41 @@ for kibana_var in ${kibana_vars[*]}; do
     # REF: http://tldp.org/LDP/abs/html/bashver2.html#EX78
     value=${!env_var}
     if [[ -n $value ]]; then
-      longopt="--${kibana_var}=${value}"
-      longopts+=" ${longopt}"
+      longopts+=("--${kibana_var}=${value}")
+      upper_case_settings[$kibana_var]=$env_var
     fi
 done
+
+# Environment variables named after a Kibana setting are passed through as-is,
+# the same way the Elasticsearch image does it. This covers settings with a
+# user-defined segment that can't be in the list above, like
+# 'xpack.security.authc.providers.saml.<name>.order'. Kibana validates the
+# keys, so this needs no allow list.
+# This is opt-in because these variables were ignored before. A stray one,
+# like an Elasticsearch setting from a shared env file, would otherwise stop
+# Kibana from starting after an upgrade.
+# Bash can't hold these names as variables, so we read them back from `env`.
+if [[ $KBN_DOCKER_DOTTED_SETTINGS == "true" ]]; then
+  dotted_setting='^[a-z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_-]+)+$'
+  while IFS= read -r -d '' entry; do
+      name=${entry%%=*}
+      value=${entry#*=}
+      if [[ ! $name =~ $dotted_setting || -z $value ]]; then
+        continue
+      fi
+
+      # Kibana applies options in order, so these win because they come
+      # after the upper-case form. A dotted parent replaces the whole object,
+      # so we warn about that too.
+      for setting in "${!upper_case_settings[@]}"; do
+        if [[ $setting == "$name" || $setting == "$name".* ]]; then
+          echo "kibana-docker: ${name} overrides ${upper_case_settings[$setting]}" >&2
+        fi
+      done
+
+      longopts+=("--${name}=${value}")
+  done < <(env -0)
+fi
 
 # Files created at run-time should be group-writable, for Openshift's sake.
 umask 0002
@@ -526,4 +573,4 @@ umask 0002
 # Therefore, we set this value here so that cgroup statistics are
 # available for the container this process will run in.
 
-exec /usr/share/kibana/bin/kibana --ops.cGroupOverrides.cpuPath=/ --ops.cGroupOverrides.cpuAcctPath=/ ${longopts} "$@"
+exec /usr/share/kibana/bin/kibana --ops.cGroupOverrides.cpuPath=/ --ops.cGroupOverrides.cpuAcctPath=/ "${longopts[@]}" "$@"
