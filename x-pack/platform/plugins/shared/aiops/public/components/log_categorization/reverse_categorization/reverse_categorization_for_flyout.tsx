@@ -207,7 +207,7 @@ export const ReverseCategorizationFlyout: FC<ReverseCategorizationPageProps> = (
         : {}),
       searchQuery: buildEsQuery(
         dataView,
-        isEsqlQuery ? [] : query ?? [],
+        isEsqlQuery ? [] : (query ?? []),
         filters,
         uiSettings ? getEsQueryConfig(uiSettings) : undefined
       ),
@@ -439,7 +439,7 @@ export const ReverseCategorizationFlyout: FC<ReverseCategorizationPageProps> = (
               earliest,
               latest,
               intervalMs,
-              search: search.search,
+              search,
               timeRange: esTimeRange,
               filter: timeFilter,
               signal: abortSignal,
@@ -533,7 +533,7 @@ export const ReverseCategorizationFlyout: FC<ReverseCategorizationPageProps> = (
     toasts,
     isEsqlQuery,
     query,
-    search.search,
+    search,
   ]);
 
   useEffect(() => {

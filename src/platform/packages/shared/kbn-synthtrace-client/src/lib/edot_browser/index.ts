@@ -7,9 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { pickWeighted } from '../edot_shared/random';
 import { BROWSER_PROFILES, pickBrowserProfile, withoutBrowserDetails } from './browser_profiles';
 import { EdotBrowserApp, type EdotBrowserAppOptions } from './edot_browser_app';
-import { idleTab, session, sessionWithDocuments } from './edot_browser_session';
+import { idleTab, readPropertyErrors, session, sessionWithDocuments } from './edot_browser_session';
 import { HEALTH_PROFILES } from './health_profiles';
 import { replaySession, REPLAY_SIZES } from './replay/edot_browser_replay';
 
@@ -18,10 +19,14 @@ export type { HealthProfileName } from './health_profiles';
 export type { EdotBrowserClientOptions, EdotBrowserUser } from './edot_browser_client';
 export type { EdotBrowserSpanDocument } from './edot_browser_span';
 export type {
+  EdotBrowserClickTarget,
   EdotBrowserDocument,
   EdotBrowserEvent,
   EdotBrowserExceptionTemplate,
+  EdotBrowserOutage,
   EdotBrowserPage,
+  EdotBrowserRatedException,
+  EdotBrowserRequest,
   EdotBrowserResource,
   EdotBrowserSite,
   EdotBrowserSessionDocument,
@@ -40,6 +45,8 @@ export const edotBrowser = {
   replaySession,
   replaySizes: REPLAY_SIZES,
   idleTab,
+  readPropertyErrors,
+  pickWeighted,
   browserProfiles: BROWSER_PROFILES,
   pickBrowserProfile,
   withoutBrowserDetails,
