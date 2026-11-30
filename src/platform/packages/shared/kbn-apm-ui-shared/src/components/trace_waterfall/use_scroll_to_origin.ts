@@ -33,7 +33,7 @@ export function useScrollToOrigin({
 
   scrollToOriginRef.current = () => {
     if (contextSpanIndex !== undefined) {
-      listRef.current?.scrollToRow({ index: contextSpanIndex });
+      listRef.current?.scrollToRow({ index: contextSpanIndex, align: 'center' });
     }
   };
 

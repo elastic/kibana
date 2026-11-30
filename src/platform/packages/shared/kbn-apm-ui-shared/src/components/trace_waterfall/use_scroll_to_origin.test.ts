@@ -129,7 +129,7 @@ describe('useScrollToOrigin', () => {
       scrollToOriginRef.current();
 
       // 'b' is at index 1
-      expect(scrollToRow).toHaveBeenCalledWith({ index: 1 });
+      expect(scrollToRow).toHaveBeenCalledWith({ index: 1, align: 'center' });
     });
 
     it('does not call scrollToRow when context span is not in the visible list', () => {
@@ -170,12 +170,12 @@ describe('useScrollToOrigin', () => {
 
       // 'b' starts at index 1
       scrollToOriginRef.current();
-      expect(scrollToRow).toHaveBeenLastCalledWith({ index: 1 });
+      expect(scrollToRow).toHaveBeenLastCalledWith({ index: 1, align: 'center' });
 
       // after prepending 'x', 'b' moves to index 2
       rerender({ list: extendedList });
       scrollToOriginRef.current();
-      expect(scrollToRow).toHaveBeenLastCalledWith({ index: 2 });
+      expect(scrollToRow).toHaveBeenLastCalledWith({ index: 2, align: 'center' });
     });
   });
 });
