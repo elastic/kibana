@@ -10,15 +10,22 @@ import { CUSTOM_CONTENT_LIQUID_OPTIONS } from '@kbn/custom-content-common';
 
 const liquid = new Liquid(CUSTOM_CONTENT_LIQUID_OPTIONS);
 
+/** The query position a `queries` index names: Liquid reads `queries["1"]` as `queries[1]`. */
+const toPosition = (index: unknown): number | undefined => {
+  const position =
+    typeof index === 'string' && String(Number(index)) === index ? Number(index) : index;
+  return typeof position === 'number' && Number.isInteger(position) ? position : undefined;
+};
+
 /** The positions of the `queries[n]` a template reads that the panel does not have. */
 const readMissingQueries = (templates: Template[], queryCount: number): number[] => {
-  const { globals } = liquid.analyzeSync(templates);
-  const positions = (globals.queries ?? []).map(({ segments: [, position] }) => position);
+  // Only the template itself: following an include would look the partial up on the server.
+  const { globals } = liquid.analyzeSync(templates, { partials: false });
+  const positions = (globals.queries ?? []).map(({ segments: [, index] }) => toPosition(index));
   return [
     ...new Set(
       positions.filter(
-        (position): position is number =>
-          typeof position === 'number' && Number.isInteger(position) && position >= queryCount
+        (position): position is number => position !== undefined && position >= queryCount
       )
     ),
   ];

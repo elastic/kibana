@@ -249,6 +249,7 @@ export const CUSTOM_CONTENT_MULTI_QUERY_EDIT_EXAMPLES: CustomContentDatasetExamp
       edit: 'data',
       queryCount: 1,
       movedQueries: [{ from: 1, to: 0 }],
+      groupsBy: ['host'],
       limit: 5,
     },
     metadata: { useCase: 'multi-query-remove-main-query', dataSource: 'logs' },

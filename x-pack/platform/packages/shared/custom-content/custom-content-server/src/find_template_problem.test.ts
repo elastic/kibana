@@ -73,6 +73,18 @@ describe('findTemplateProblem', () => {
       ).toBeUndefined();
     });
 
+    it('reads a quoted index as the query it names', () => {
+      expect(findTemplateProblem('{{ queries["1"].rows.size }}', dataPanel)).toBe(
+        'it reads queries[1], but the panel has only 1 query'
+      );
+    });
+
+    it('checks only the template itself, never a partial it includes', () => {
+      expect(() =>
+        findTemplateProblem('{{ rows.size }}{% include "missing" %}', dataPanel)
+      ).not.toThrow();
+    });
+
     it('does not guess at a query picked by a variable', () => {
       expect(
         findTemplateProblem(
