@@ -32,6 +32,7 @@ describe('dataset_form_initial_values', () => {
       errorModeIsValid: true,
       schemaResolutionIsValid: true,
       unmanagedSettings: {},
+      fileExclusionsExplicitlyEmpty: false,
     });
     expect(values.settings.format).toBe('');
     expect(values.settings.error_mode).toBe('');
@@ -132,6 +133,34 @@ describe('dataset_form_initial_values', () => {
     expect(result.settings.schema_resolution).toBe('union_by_name');
     expect(result.settings.partition_path).toBe('/year={year}/');
     expect(result.settings.file_exclusions).toEqual(['**/tmp/**']);
+    expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(false);
+  });
+
+  it.each([
+    ['an explicit empty list', { file_exclusions: [] }, true],
+    ['an omitted setting', { format: 'csv' as const }, false],
+    ['missing settings', undefined, false],
+  ])('flags file_exclusions as explicitly empty only for %s', (_label, settings, expected) => {
+    const result = dataSetToFormValues({
+      name: 'id',
+      data_source: 'source',
+      resource: 'r',
+      settings,
+    });
+
+    expect(result.settings.file_exclusions).toEqual([]);
+    expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(expected);
+  });
+
+  it('keeps an explicit empty file_exclusions when copying a dataset', () => {
+    const result = cloneDataSetToFormValues({
+      name: 'logs',
+      data_source: 'source',
+      resource: 'r',
+      settings: { file_exclusions: [] },
+    });
+
+    expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(true);
   });
 
   it('copies a dataset to form values with "-copy" appended to the name', () => {

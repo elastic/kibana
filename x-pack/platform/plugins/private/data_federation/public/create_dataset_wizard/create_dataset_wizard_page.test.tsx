@@ -1046,6 +1046,26 @@ describe('CreateDatasetWizardPage', () => {
       expect(reportUiCounter).toHaveBeenCalledWith(['dataset_create', 'dataset_create_csv']);
     });
 
+    it('keeps an explicit empty file_exclusions from the source when saving the copy', async () => {
+      const { getByTestId, add } = renderCloneWizard({
+        ...sourceDataSet,
+        settings: { format: 'csv', file_exclusions: [] },
+      });
+
+      await clickStep(getByTestId, 'review');
+      await waitFor(() => getByTestId('createDatasetWizardReviewStep'));
+      await clickNext(getByTestId);
+
+      await waitFor(() => {
+        expect(add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'logs-dataset-copy',
+            settings: expect.objectContaining({ format: 'csv', file_exclusions: [] }),
+          })
+        );
+      });
+    });
+
     it('validates the copied name against existing dataset names', async () => {
       const { getByTestId, queryByTestId, add } = renderCloneWizard(sourceDataSet, [
         'logs-dataset',
