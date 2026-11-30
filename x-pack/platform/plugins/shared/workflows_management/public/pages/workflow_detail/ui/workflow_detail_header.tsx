@@ -18,19 +18,10 @@ import { ChangeHistoryModalContext } from '@kbn/change-history-ui';
 import type { AppMenuConfig, AppMenuItemType } from '@kbn/core-chrome-app-menu-components';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
-import { useQuery } from '@kbn/react-query';
 import { getPageTriggerId, isPageTrigger } from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
-import {
-  getPageShareStatusView,
-  WORKFLOW_PAGE_API_VERSION,
-  workflowPageApiPath,
-  workflowPageQueryKey,
-} from './page_share_model';
 import { WorkflowAccessControlModal } from './workflow_access_control_modal';
-import { WorkflowPageShareModal } from './workflow_page_share_modal';
 import { PLUGIN_ID, WORKFLOWS_DOCUMENTATION_URL } from '../../../../common';
-import type { WorkflowPageResponse } from '../../../../common/pages';
 import { useUpdateWorkflow } from '../../../entities/workflows/model/use_update_workflow';
 import {
   selectHasChanges,
@@ -42,6 +33,11 @@ import {
 } from '../../../entities/workflows/store/workflow_detail/selectors';
 import { useDisableWorkflowsConfirmation } from '../../../features/linked_rules/model/use_disable_workflows_confirmation';
 import { useSaveYamlWithConfirmation } from '../../../features/linked_rules/model/use_save_yaml_with_confirmation';
+import {
+  getPageShareStatusView,
+  useWorkflowPage,
+  WorkflowPageShareModal,
+} from '../../../features/share_page';
 import { useWorkflowDependentsContext } from '../../../features/workflow_dependents/model/workflow_dependents_context';
 import {
   getCalledWorkflowsBadge,
@@ -130,7 +126,7 @@ export const WorkflowDetailHeader = React.memo(
     onOpenExecutionList,
   }: WorkflowDetailHeaderProps) => {
     const { id: workflowId } = useParams<{ id?: string }>();
-    const { application, http } = useKibana().services;
+    const { application } = useKibana().services;
     const back = useWorkflowDetailHeaderBack();
     const styles = useMemoCss(componentStyles);
     const [isAccessOpen, setIsAccessOpen] = useState(false);
@@ -327,20 +323,7 @@ export const WorkflowDetailHeader = React.memo(
       [workflow?.definition?.triggers]
     );
     const pageId = savedPageTrigger ? getPageTriggerId(savedPageTrigger) : undefined;
-    const { data: sharedPage } = useQuery({
-      queryKey: workflowPageQueryKey(workflowId ?? '', pageId ?? ''),
-      queryFn: () => {
-        if (!workflowId || !pageId) {
-          throw new Error('Workflow page query ran without a workflow or page id');
-        }
-        return http.get<WorkflowPageResponse>(
-          workflowPageApiPath(workflowId, pageId),
-          WORKFLOW_PAGE_API_VERSION
-        );
-      },
-      enabled: Boolean(workflowId && pageId && canSharePage),
-      refetchOnWindowFocus: false,
-    });
+    const { data: sharedPage } = useWorkflowPage(workflowId, pageId, { enabled: canSharePage });
     const pageShareStatus = useMemo(
       () => (sharedPage ? getPageShareStatusView(sharedPage, 'header') : undefined),
       [sharedPage]

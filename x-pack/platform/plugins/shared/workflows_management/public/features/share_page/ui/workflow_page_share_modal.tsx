@@ -35,10 +35,11 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { isHttpFetchError } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { useQuery, useQueryClient } from '@kbn/react-query';
+import { useQueryClient } from '@kbn/react-query';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { WORKFLOWS_MANAGEMENT_FEATURE_ID } from '@kbn/workflows';
 import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
+import { useKibana } from '../../../hooks/use_kibana';
 import {
   getPageShareStatusView,
   isBlockingPageReason,
@@ -46,9 +47,8 @@ import {
   WORKFLOW_PAGE_API_VERSION,
   workflowPageApiPath,
   workflowPageQueryKey,
-} from './page_share_model';
-import type { WorkflowPageResponse } from '../../../../common/pages';
-import { useKibana } from '../../../hooks/use_kibana';
+} from '../model/page_share_model';
+import { useWorkflowPage } from '../model/use_workflow_page';
 
 const NO_MANAGE_PRIVILEGE = i18n.translate('workflows.pageShare.noManagePrivilege', {
   defaultMessage: 'You need the Manage pages privilege.',
@@ -185,15 +185,7 @@ export const WorkflowPageShareModal = ({
   const [actionError, setActionError] = useState<string>();
   const [confirming, setConfirming] = useState<'rotate' | 'unpublish'>();
 
-  const {
-    data: page,
-    error: loadError,
-    refetch,
-  } = useQuery({
-    queryKey,
-    queryFn: () => http.get<WorkflowPageResponse>(pagePath(), WORKFLOW_PAGE_API_VERSION),
-    refetchOnWindowFocus: false,
-  });
+  const { data: page, error: loadError, refetch } = useWorkflowPage(workflowId, pageId);
 
   const run = useCallback(
     async (action: Action, request: () => Promise<unknown>) => {
