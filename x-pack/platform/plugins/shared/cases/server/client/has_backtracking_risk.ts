@@ -115,13 +115,14 @@ export const hasBacktrackingRisk = (pattern: string): boolean => {
       if (group.hasUnboundedQuantifier || unboundedLength > 0) {
         current().hasUnboundedQuantifier = true;
       }
-      // Keep the source of the group, so that different groups do not look the same.
-      appendLiteral(pattern.slice(group.start, index + 1));
+      // Keep the source of the group and its repeat, so that different groups do not look the same.
+      appendLiteral(pattern.slice(group.start, index + 1 + quantifierLength));
       index += 1 + quantifierLength;
     } else {
       const quantifierLength = getUnboundedQuantifierLength(pattern, index);
       if (quantifierLength > 0) {
         current().hasUnboundedQuantifier = true;
+        appendLiteral(pattern.slice(index, index + quantifierLength));
         index += quantifierLength;
       } else {
         appendLiteral(char);
