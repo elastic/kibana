@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -72,6 +72,10 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
   const isConnected = available && status === RELAY_APP_CONNECTION_STATUS.connected;
   const channels = useAllRelayAppBindings({ enabled: isConnected });
   const [isConnectOpen, setIsConnectOpen] = useState(false);
+  // A dialog left open when Slack disconnects must not reappear on the next connect.
+  useEffect(() => {
+    if (!isConnected) setIsConnectOpen(false);
+  }, [isConnected]);
 
   if (isLoading || (!available && !hasStatusRequestError)) {
     return null;

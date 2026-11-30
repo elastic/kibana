@@ -90,13 +90,15 @@ function setup(canEdit = true) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const ui = () => (
     <I18nProvider>
       <QueryClientProvider client={queryClient}>
         <SlackChannelsSection canEdit={canEdit} />
       </QueryClientProvider>
     </I18nProvider>
   );
+  const view = render(ui());
+  return { ...view, rerenderSection: () => view.rerender(ui()) };
 }
 
 const openWorkspaceDisconnect = async () => {
@@ -670,13 +672,16 @@ describe('SlackChannelsSection', () => {
     makeBindings([
       { channel: 'C001', displayName: 'alerts', status: 'bound_to_self' },
       { channel: 'C002', displayName: 'oncall', status: 'bound_to_self' },
-      { channel: 'C003', displayName: 'other', status: 'bound_to_self' },
+      { channel: 'G003', visibility: 'private', status: 'bound_to_self' },
     ]);
     setup();
 
     const alerts = await screen.findByRole('checkbox', { name: 'Select #alerts' });
-    // The channel ID stays out of the checkbox attributes that click telemetry collects.
-    expect(alerts.outerHTML).not.toContain('C001');
+    // Channel IDs stay out of the checkbox attributes that click telemetry collects.
+    expect(screen.getByRole('checkbox', { name: 'Select channel' })).toBeInTheDocument();
+    for (const checkbox of screen.getAllByRole('checkbox')) {
+      expect(checkbox.outerHTML).not.toMatch(/C001|C002|G003/);
+    }
     fireEvent.click(alerts);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select #oncall' }));
     expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('2 selected');
@@ -685,7 +690,7 @@ describe('SlackChannelsSection', () => {
     const list = await screen.findByTestId('streamsSlackAppBulkDisconnectList');
     expect(list).toHaveTextContent('#alerts');
     expect(list).toHaveTextContent('#oncall');
-    expect(list).not.toHaveTextContent('#other');
+    expect(list).not.toHaveTextContent('G003');
 
     const modal = screen.getByTestId('streamsSlackAppBulkDisconnectModal');
     fireEvent.click(within(modal).getByRole('button', { name: /^disconnect channels$/i }));
@@ -696,5 +701,25 @@ describe('SlackChannelsSection', () => {
     expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('1 selected');
     expect(screen.getByRole('checkbox', { name: 'Select #oncall' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Select #alerts' })).not.toBeChecked();
+  });
+
+  it('keeps an open disconnect confirmation on its channel when an earlier channel appears', async () => {
+    makeBindings([{ channel: 'C002', displayName: 'oncall', status: 'bound_to_self' }]);
+    const { rerenderSection } = setup();
+
+    fireEvent.click(await screen.findByTestId('streamsSlackAppUnbindChannelButton'));
+    expect(await screen.findByTestId('streamsSlackAppUnbindConfirmModal')).toHaveTextContent(
+      '#oncall'
+    );
+
+    makeBindings([
+      { channel: 'C001', displayName: 'alerts', status: 'bound_to_self' },
+      { channel: 'C002', displayName: 'oncall', status: 'bound_to_self' },
+    ]);
+    rerenderSection();
+
+    const modal = screen.getByTestId('streamsSlackAppUnbindConfirmModal');
+    expect(modal).toHaveTextContent('#oncall');
+    expect(modal).not.toHaveTextContent('#alerts');
   });
 });

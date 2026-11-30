@@ -152,11 +152,14 @@ function ChannelsTable({ bindings, isLoading, canEdit }: ChannelsTableProps) {
     [bindings, query]
   );
   // EUI writes the row id into the checkbox's id and data-test-subj, and Kibana's click
-  // telemetry collects every attribute, so rows are keyed by position, not channel ID.
-  const rowKeys = useMemo(
-    () => new Map(bindings.map(({ channel }, index) => [channel, `row-${index}`])),
-    [bindings]
-  );
+  // telemetry collects every attribute, so rows get an opaque key instead of the channel ID.
+  // EUI also keys rows by it, so a channel keeps its key across refreshes.
+  const rowKeys = useRef(new Map<string | undefined, string>());
+  const rowKey = (channel?: string): string => {
+    const key = rowKeys.current.get(channel) ?? `row-${rowKeys.current.size}`;
+    rowKeys.current.set(channel, key);
+    return key;
+  };
   // A channel disconnected elsewhere drops out of the selection.
   const selection = useMemo(
     () => selected.filter(({ channel }) => bindings.some((binding) => binding.channel === channel)),
@@ -280,7 +283,7 @@ function ChannelsTable({ bindings, isLoading, canEdit }: ChannelsTableProps) {
   const tableProps = {
     css: { width: '100%' },
     items: pageItems,
-    itemId: (binding: SlackChannelBinding) => rowKeys.get(binding.channel) ?? '',
+    itemId: (binding: SlackChannelBinding) => rowKey(binding.channel),
     columns,
     loading: isLoading,
     tableLayout: 'auto' as const,
