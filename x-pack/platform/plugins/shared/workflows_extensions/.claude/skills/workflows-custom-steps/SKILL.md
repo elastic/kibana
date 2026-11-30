@@ -127,7 +127,7 @@ These are easy to miss during implementation or review — they are not always s
 | `selection.getDetails` | Avoid network calls when `option` is present — use `option.label` / `option.value` / `context.values`. Only fetch when `option === null`. The combined `resolve` + `getDetails` outcome is cached for ~30s per logical field |
 | Dynamic output schema | Express via `editorHandlers.dynamicSchema.getOutputSchema({ input, config })` for autocomplete; **server still validates against the static `outputSchema`** in the common definition, so keep that schema as the union of all possible shapes |
 | Public async loader | Prefer async import to keep zod + step module out of the plugin's main bundle. A plugin with several steps registers them with one `registerStepDefinitions` loader: each `import()` adds its own chunk-loading code to the page load bundle. Loaders that reject (or throw inside the registry) are caught and logged; one broken loader does NOT prevent other steps from registering — verify the log when a step is silently missing |
-| Conditional registration | Loaders run once. Return `undefined` only for a decision that cannot change after startup. Feature flags must be subscribed to in `start()` and checked in the handler — do not snapshot them with `firstValueFrom` |
+| Conditional registration | Loaders run once. Return `undefined` (or, in a `registerStepDefinitions` loader, leave the step out of the list) only for a decision that cannot change after startup. Feature flags must be subscribed to in `start()` and checked in the handler — do not snapshot them with `firstValueFrom` |
 | Server + client registration | Every step id registered on the server must also be registered on the client, and vice versa. A server-only step runs but the editor flags it as an unknown type; a client-only step shows in the editor but fails at run time. A server-only plugin must add a browser side (`"browser": true`) to register the public definition. Conditional loaders must apply the same condition on both sides. Enforced by the Scout UI test in `test/scout/ui/tests/step_definitions_client_registration.spec.ts`, for the steps registered with the default configuration only: for a step behind a flag that is off by default, run the check locally in the PR that turns the flag on |
 | Registration timing | All `registerStepDefinition` calls happen in `setup()`, never `start()`. Engine and UI both `await workflowsExtensions.isReady()` before reading the registry |
 | `exposure` | Optional field on the common definition, `open` by default. Restrict it for steps that only exist to support the owner's managed workflows. `internal`: not suggested, warning in workflows that aren't managed. `managed_only`: not suggested, error in workflows that aren't managed, and hidden from the AI authoring tools. The server also checks it whenever it saves or runs YAML: those workflows are stored invalid when saved, and test runs and inline runs are refused. Workflows saved before a step became `managed_only` keep running until their YAML is saved again. Any managed workflow passes, whichever plugin installed it. Never change it on another team's step: the step owner decides. Restricting an existing step affects user workflows that already use it |
@@ -157,7 +157,7 @@ For the YAML naming conventions (the single most common mistake — only the ste
 | Server + client registration | Register every step on both sides | n/a | Editor rejects server-only steps as unknown types; client-only steps fail at run time |
 | `exposure` | `internal` or `managed_only` on steps meant only for the owner's managed workflows | `open`, suggested everywhere | Users are nudged toward internal steps; or user workflows that already use the step start failing validation |
 | Public registration | Async loader to keep modules out of main bundle; one `registerStepDefinitions` loader for several steps | sync inline | Step module + zod inflate plugin bundle; one `import()` per step grows the page load bundle |
-| Conditional registration | Loader returns `undefined` to skip | always registers | Cannot feature-flag |
+| Conditional registration | `registerStepDefinition` loader returns `undefined` to skip; a `registerStepDefinitions` loader leaves the step out of the list | always registers | Cannot feature-flag |
 | Approval gate | Create/update `approved_step_definitions/<step.id>.txt` with the new `definitionHash` (one file per step) | test fails | CI blocks merge until updated |
 
 ## Author checklist
@@ -203,7 +203,7 @@ When adding a new step:
    - [ ] The step is registered on **both** the server and the public side (the plugin has `"browser": true`); conditional loaders use the same condition on both sides
    - [ ] Local [Server and Client Registration Check](../../dev_docs/STEPS.md#server-and-client-registration-check) passes
    - [ ] Public side uses async loader (`() => import('./...').then(...)`) to keep zod + step module out of the main bundle; several steps share one `registerStepDefinitions` loader
-   - [ ] Feature flags are subscribed to in `start()` and checked in the handler. Loaders do not snapshot them with `firstValueFrom`. `undefined` from a loader is only for a decision that cannot change after startup
+   - [ ] Feature flags are subscribed to in `start()` and checked in the handler. Loaders do not snapshot them with `firstValueFrom`. `undefined` from a loader, or a step left out of a `registerStepDefinitions` list, is only for a decision that cannot change after startup
    - [ ] All `registerStepDefinition` calls happen in `setup()`, never `start()`
 
 6. **Approval gate** — see [STEPS.md Step Definition Approval Process](../../dev_docs/STEPS.md#step-definition-approval-process)
@@ -232,7 +232,7 @@ When reviewing a PR that adds or modifies a custom step:
 - [ ] Every new step id is registered on both the server and the public side — a server-only registration (or a plugin with no browser side) is a blocker
 - [ ] A change to an existing step's `exposure` is made by the step's owning team, and the PR says whether user workflows already use the step
 - [ ] Public registration uses an async loader unless the step module is trivially small, and several steps share one `registerStepDefinitions` loader
-- [ ] Conditional registration paths return `undefined`, not `null` or a rejected promise
+- [ ] Conditional registration paths return `undefined`, not `null` or a rejected promise; with `registerStepDefinitions`, they leave the step out of the list
 - [ ] No `registerStepDefinition` call moved into `start()`
 - [ ] Per-step approval file `approved_step_definitions/<step.id>.txt` is added or updated with the new `definitionHash`; workflows-eng review requested
 

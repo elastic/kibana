@@ -227,6 +227,19 @@ describe('PublicStepRegistry', () => {
         error: loadError,
       });
     });
+
+    it('should log an error and resolve whenReady() when loader throws before returning a promise', async () => {
+      const loadError = new Error('Failed before loading');
+      registry.register(() => {
+        throw loadError;
+      });
+
+      await expect(registry.whenReady()).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith('Failed to register step definition', {
+        error: loadError,
+      });
+    });
   });
 
   describe('registerMany', () => {
@@ -270,6 +283,20 @@ describe('PublicStepRegistry', () => {
     it('should log an error and resolve whenReady() when the loader rejects', async () => {
       const loadError = new Error('Failed to load step modules');
       registry.registerMany(() => Promise.reject(loadError));
+
+      await expect(registry.whenReady()).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith('Failed to register step definitions', {
+        error: loadError,
+      });
+      expect(registry.getAll()).toHaveLength(0);
+    });
+
+    it('should log an error and resolve whenReady() when the loader throws before returning a promise', async () => {
+      const loadError = new Error('Failed before loading');
+      registry.registerMany(() => {
+        throw loadError;
+      });
 
       await expect(registry.whenReady()).resolves.toBeUndefined();
 
