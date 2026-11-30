@@ -481,12 +481,20 @@ test.describe(
       await expect(pending).toContainText('Creating stack', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
-      // "Creating stack" shows as soon as the record exists; move on only after the page has
-      // polled once and kept waiting on a pending answer.
+      // "Creating stack" shows as soon as the record exists. A second pending poll means the page
+      // handled the first pending answer and kept waiting; it must still say "Creating stack".
       await expect
-        .poll(() => served.includes('pending'), { timeout: CALLBACK_STAGES_TIMEOUT_MS })
-        .toBe(true);
+        .poll(() => served.filter((status) => status === 'pending').length, {
+          timeout: CALLBACK_STAGES_TIMEOUT_MS,
+        })
+        .toBeGreaterThanOrEqual(2);
+      await expect(pending).toContainText('Creating stack');
+      await expect(pending).not.toContainText('Creating identity');
       stage = 1;
+      // Accept "Creating identity" only once the page has been told the stack is reporting.
+      await expect
+        .poll(() => served.includes('receiving'), { timeout: CALLBACK_STAGES_TIMEOUT_MS })
+        .toBe(true);
       await expect(pending).toContainText('Creating identity', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });

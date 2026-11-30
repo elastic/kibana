@@ -109,6 +109,17 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   const onTemplateRecordedRef = useRef(onTemplateRecorded);
   onTemplateRecordedRef.current = onTemplateRecorded;
 
+  // A render can finish after the host has unmounted this check (it keys the check by identity),
+  // for example when the user switched identity while the update was rendering. That launch no
+  // longer belongs to any check on screen, so nothing is recorded for it.
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const onTemplateRendered = useCallback(
     ({ key, blueprintId, blueprintVersion }: TemplateRendered) => {
       // Runs on the "Update CloudFormation stack" click, once the render succeeded and the console
@@ -116,7 +127,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
       // user applying the update in AWS, so the launch itself is what lifts the block ("let them
       // finish"): the callout switches to its launched state and the host is told the identity is
       // ready.
-      if (!key || !cloudConnectorId) {
+      if (!key || !cloudConnectorId || !isMountedRef.current) {
         return;
       }
       setLaunchedFor({ connectorId: cloudConnectorId, integrationsKey });

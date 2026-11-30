@@ -608,6 +608,30 @@ describe('IacKeyCheck', () => {
     });
 
     describe('writeOnRender={false}', () => {
+      it('records nothing when the render finishes after the check has gone', async () => {
+        // The user switched identity while the update was rendering, which unmounts this check
+        // (the host keys it by identity); coming back mounts a new one that launched nothing.
+        mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+        const getOnTemplateRendered = captureOnTemplateRendered();
+        const onTemplateRecorded = jest.fn();
+
+        const { unmount } = renderWithIntl(
+          <IacKeyCheck
+            {...defaultProps}
+            writeOnRender={false}
+            onTemplateRecorded={onTemplateRecorded}
+          />
+        );
+        const lateOnTemplateRendered = getOnTemplateRendered();
+        unmount();
+
+        await act(async () => {
+          lateOnTemplateRendered?.(rendered);
+        });
+
+        expect(onTemplateRecorded).not.toHaveBeenCalled();
+      });
+
       it('hands the template details to the host instead of writing the connector', async () => {
         mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
         const getOnTemplateRendered = captureOnTemplateRendered();
