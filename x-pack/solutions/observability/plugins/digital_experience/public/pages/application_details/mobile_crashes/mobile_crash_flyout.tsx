@@ -48,6 +48,9 @@ import { CrashBreakdowns } from './crash_breakdowns';
 import { CrashTimeline } from './crash_timeline';
 import { useMobileCrashGroup } from './use_mobile_crash_group';
 
+/** Room for the breakdowns side by side and the timeline's columns. */
+const MIN_FLYOUT_WIDTH = 480;
+
 const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.loadError', {
   defaultMessage: 'Could not load the crash',
 });
@@ -329,6 +332,8 @@ export function MobileCrashFlyout({
     <EuiFlyout
       onClose={onClose}
       size="l"
+      resizable
+      minWidth={MIN_FLYOUT_WIDTH}
       aria-labelledby={titleId}
       data-test-subj="digitalExperienceMobileCrashFlyout"
     >

@@ -173,8 +173,11 @@ export function MobileCrashGroupsTable({
               </EuiLink>
             </EuiFlexItem>
             {newInRelease && (
-              // Leaves the type at least 6em in a narrow cell, rather than only an ellipsis.
-              <EuiFlexItem grow={false} css={{ minWidth: 0, maxWidth: 'calc(100% - 6em)' }}>
+              // Kept whole while the type can shrink, and only cut to leave the type 6em.
+              <EuiFlexItem
+                grow={false}
+                css={{ flexShrink: 0, minWidth: 0, maxWidth: 'calc(100% - 6em)' }}
+              >
                 <EuiBadge
                   color="warning"
                   title={NEW_IN_RELEASE_TOOLTIP}
