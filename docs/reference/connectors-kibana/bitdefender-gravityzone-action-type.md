@@ -11,7 +11,7 @@ applies_to:
 
 The Bitdefender GravityZone connector communicates with GravityZone Cloud through its JSON-RPC 2.0 API. It supports endpoint search, endpoint isolation and restore, on-demand scanning, task monitoring, quarantine management, blocklist operations, and configuration discovery. On-premises GravityZone deployments aren't supported.
 
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ aren't available to agents yet. You can run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. In the request body, set `params.subAction` to the action name (for example `"isolateEndpoint"`) and `params.subActionParams` to the input fields listed under that action below.
+You can use this connector in **Agent Builder** and **Workflows**. Actions that change data (isolate, scan, quarantine, blocklist writes) aren't exposed as agent tools; use them in Workflows or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API instead. In the request body, set `params.subAction` to the action name (for example `"isolateEndpoint"`) and `params.subActionParams` to the input fields listed under that action below.
 
 ## Create connectors in {{kib}} [define-bitdefender-gravityzone-ui]
 
@@ -61,11 +61,11 @@ The Bitdefender GravityZone connector exposes the following actions:
 `getTask`
 :   Poll the status of an asynchronous task. Status: 1=Pending, 2=In progress, 3=Finished. Set `returnSubtasks` to true for per-endpoint detail. Requires the **Network** API area.
 
-`isolateEndpoint` _(API only)_
+`isolateEndpoint`
 :   Network-isolate one or more endpoints. The endpoint retains connectivity to GravityZone but is cut off from all other network traffic. Returns task IDs. Validation is all-or-nothing: if any endpoint ID is invalid, the entire request is rejected. Requires the **Incidents** API area.
     - `endpointIds` (required): Array of endpoint IDs to isolate. Each must be a 24-character hex string. Max 1,000.
 
-`restoreEndpointFromIsolation` _(API only)_
+`restoreEndpointFromIsolation`
 :   Restore one or more endpoints from network isolation, reconnecting them to the network. Returns task IDs. Requires the **Incidents** API area.
     - `endpointIds` (required): Array of endpoint IDs to restore. Each must be a 24-character hex string. Max 1,000.
 
@@ -75,17 +75,17 @@ The Bitdefender GravityZone connector exposes the following actions:
 `listQuarantineItems`
 :   List quarantined files for the account with optional endpoint filtering. Each item includes threat name, original file path, endpoint name, and quarantine date. Paginated. Requires the **Quarantine** API area.
 
-`restoreQuarantineItem` _(API only)_
+`restoreQuarantineItem`
 :   Restore one or more quarantined files to their original or a specified location. Optionally adds an exclusion policy to prevent re-detection. Requires the **Quarantine** API area.
     - `quarantineItemsIds` (required): Array of quarantine item IDs to restore. Retrieve them with `listQuarantineItems`. Max 100.
     - `locationToRestore` (optional): Absolute path to restore the file to. Restores to the original location if omitted.
     - `addExclusionInPolicy` (optional): Set to `true` to add an exclusion policy that prevents the file from being re-detected.
 
-`deleteQuarantineItem` _(API only)_
+`deleteQuarantineItem`
 :   Permanently delete one or more quarantined files. Deletion is irreversible. Requires the **Quarantine** API area.
     - `quarantineItemsIds` (required): Array of quarantine item IDs to delete. Retrieve them with `listQuarantineItems`. Max 100.
 
-`quarantineFile` _(API only)_
+`quarantineFile`
 :   Quarantine a specific file by absolute path on one or more endpoints. The endpoint must have the EDR Sensor module in Detection and prevention mode. Requires the **Quarantine** API area.
     - `endpointIds` (required): Array of endpoint IDs on which to quarantine the file. Each must be a 24-character hex string. Max 100.
     - `filePath` (required): Absolute path of the file to quarantine on each target endpoint.
@@ -96,7 +96,7 @@ The Bitdefender GravityZone connector exposes the following actions:
 `getBlocklistItems`
 :   List blocklist entries for the company. Each item shows the hash type, hash value, source, and optional filename. Paginated. Requires the **Incidents** API area.
 
-`removeFromBlocklist` _(API only)_
+`removeFromBlocklist`
 :   Remove an entry from the GravityZone blocklist by its item ID. Requires the **Incidents** API area.
     - `hashItemId` (required): ID of the blocklist entry to remove. Retrieve it with `getBlocklistItems`.
 
