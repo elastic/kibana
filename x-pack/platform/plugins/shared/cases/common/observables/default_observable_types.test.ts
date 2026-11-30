@@ -36,14 +36,7 @@ describe('DEFAULT_OBSERVABLE_TYPES', () => {
     expect(paths.map(({ path }) => path)).toEqual(getHashFields());
   });
 
-  it.each([
-    '192.168.1.1',
-    '0.0.0.0',
-    '255.255.255.255',
-    '10.4.0.1',
-    '01.2.3.4',
-    '001.002.003.004',
-  ])(
+  it.each(['192.168.1.1', '0.0.0.0', '255.255.255.255', '10.4.0.1', '01.2.3.4', '001.002.003.004'])(
     'the IPv4 pattern matches only the IPv4 value "%s"',
     (value) => {
       expect(new RegExp(IPV4_VALUE_PATTERN).test(value)).toBe(true);
