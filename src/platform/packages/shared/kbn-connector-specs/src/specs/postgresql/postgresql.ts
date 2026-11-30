@@ -416,7 +416,7 @@ export const PostgresqlConnector: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Execute any SQL against the PostgreSQL database. No restrictions — INSERT, UPDATE, DELETE, DROP, COPY, and DDL are all permitted, and several statements may be sent at once (they run in a single implicit transaction). Use only when the workflow explicitly requires a write or destructive operation. Prefer query for read-only access. Returns one result per statement with its command tag and affected row count; at most the first 1000 rows of each are returned (truncated is true when more were produced).',
+        'Execute any SQL against the PostgreSQL database. No restrictions — INSERT, UPDATE, DELETE, DROP, COPY, and DDL are all permitted, and several statements may be sent at once (they run in a single implicit transaction, and a script that starts a transaction without ending it fails). Use only when the workflow explicitly requires a write or destructive operation. Prefer query for read-only access. Returns one result per statement with its command tag and affected row count; at most the first 1000 rows of each are returned (truncated is true when more were produced).',
       input: ExecuteSqlInputSchema,
       handler: async (ctx, input: ExecuteSqlInput) => {
         return { results: await runUnrestricted(ctx, input.sql) };

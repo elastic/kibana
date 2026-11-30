@@ -42,7 +42,7 @@ const makePool = (
 ) => {
   const queue = [...results];
   // Consumes the next scripted result; the last one repeats.
-  const nextResult = (): ScriptedResult => (queue.length > 1 ? queue.shift() ?? {} : queue[0]);
+  const nextResult = (): ScriptedResult => (queue.length > 1 ? (queue.shift() ?? {}) : queue[0]);
   const statements: Array<{ text: string; values?: unknown[] }> = [];
   const cursors = new Map<string, { rows: Row[]; fetchError?: Error }>();
   const client = Object.assign(new EventEmitter(), {
@@ -59,7 +59,7 @@ const makePool = (
         const parts = next.statements ?? [next];
         const outcomes = parts.map((part) => ({
           command: part.command ?? 'SELECT',
-          rowCount: part.rowCount === undefined ? part.rows?.length ?? null : part.rowCount,
+          rowCount: part.rowCount === undefined ? (part.rows?.length ?? null) : part.rowCount,
           rows: [] as Row[],
         }));
         parts.forEach(({ rows = [] }, index) =>
@@ -105,6 +105,7 @@ const makePool = (
         ? { command: 'SELECT', rowCount: next.rows.length, rows: next.rows }
         : { command: next.command, rowCount: next.rowCount ?? null, rows: next.rows ?? [] };
     }),
+    getTransactionStatus: jest.fn().mockReturnValue('I'),
     release: jest.fn(),
   });
   const pool = { connect: jest.fn().mockResolvedValue(client) };
@@ -127,7 +128,7 @@ const makeContext = (pool: unknown): ActionContext =>
     config: makeConfig(),
     log: { info: jest.fn(), debug: jest.fn(), error: jest.fn(), warn: jest.fn() },
     getClient: jest.fn().mockResolvedValue(pool),
-  } as unknown as ActionContext);
+  }) as unknown as ActionContext;
 
 const rowsOf = (count: number): Row[] => Array.from({ length: count }, (_, id) => ({ id }));
 
@@ -370,6 +371,26 @@ describe('PostgresqlConnector', () => {
       expect(result).toMatchObject({ rowCount: 5, truncated: true });
       // Only one batch of 20 rows was pulled from the server, not all 100.
       expect(statements.filter(({ text }) => text.startsWith('FETCH '))).toHaveLength(1);
+    });
+
+    it('fails and releases the connection when the whole read outlasts the statement timeout', async () => {
+      const { pool, client, statements } = makePool([
+        { rows: Array.from({ length: 100 }, (_, i) => ({ v: i })) },
+      ]);
+      (pool as unknown as { options: { statement_timeout: number } }).options = {
+        statement_timeout: 1000,
+      };
+      // The deadline is set at 0 + 1000 ms; the first batch is read in time, then the clock is past it.
+      const now = jest.spyOn(Date, 'now');
+      now.mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(5000);
+
+      await expect(
+        PostgresqlConnector.actions.query.handler(makeContext(pool), { sql: 'SELECT v FROM slow' })
+      ).rejects.toThrow('did not finish reading within 1000 ms');
+      now.mockRestore();
+
+      expect(statements.filter(({ text }) => text.startsWith('FETCH '))).toHaveLength(1);
+      expect(client.release).toHaveBeenCalledTimes(1);
     });
 
     const fetchSizes = (statements: Array<{ text: string }>) =>
@@ -855,12 +876,30 @@ describe('PostgresqlConnector', () => {
     });
 
     it('destroys the connection afterwards so session state cannot leak into the pool', async () => {
-      const { pool, client } = makePool([{ command: 'BEGIN', rowCount: null, rows: [] }]);
+      const { pool, client } = makePool([{ command: 'SET', rowCount: null, rows: [] }]);
 
-      await PostgresqlConnector.actions.executeSql.handler(makeContext(pool), { sql: 'BEGIN' });
+      await PostgresqlConnector.actions.executeSql.handler(makeContext(pool), {
+        sql: 'SET search_path = sales',
+      });
 
       expect(client.release).toHaveBeenCalledWith(true);
     });
+
+    it.each(['T', 'E'])(
+      'fails instead of reporting success when the script leaves a transaction open (status %s)',
+      async (status) => {
+        const { pool, client } = makePool([{ command: 'INSERT', rowCount: 1, rows: [] }]);
+        client.getTransactionStatus.mockReturnValue(status);
+
+        await expect(
+          PostgresqlConnector.actions.executeSql.handler(makeContext(pool), {
+            sql: 'BEGIN; INSERT INTO t VALUES (1)',
+          })
+        ).rejects.toThrow('left a transaction open');
+
+        expect(client.release).toHaveBeenCalledWith(true);
+      }
+    );
 
     it('destroys the connection and logs when the statement fails on a broken connection', async () => {
       const { pool, client } = makePool();

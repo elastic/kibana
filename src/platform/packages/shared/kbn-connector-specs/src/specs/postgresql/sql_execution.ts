@@ -67,6 +67,10 @@ export const withReadOnlySession = async <R>(
 ): Promise<R> => {
   const pool = await ctx.getClient('postgresql');
   let remainingBytes = getResponseLimit(pool) ?? DEFAULT_MAX_CONTENT_LENGTH;
+  // Each FETCH gets its own statement_timeout, so the read as a whole is bounded here.
+  const timeoutMs = pool.options?.statement_timeout;
+  const deadline =
+    typeof timeoutMs === 'number' && timeoutMs > 0 ? Date.now() + timeoutMs : undefined;
   const client = await pool.connect();
   let discard = false;
   // pg-pool drops its own error listener while a client is checked out; without one a connection error is thrown.
@@ -89,6 +93,9 @@ export const withReadOnlySession = async <R>(
     let truncated = false;
     let batchSize = Math.min(FETCH_BATCH_SIZE, maxRows + 1);
     for (;;) {
+      if (deadline !== undefined && Date.now() >= deadline) {
+        throw new Error(`The query did not finish reading within ${timeoutMs} ms`);
+      }
       const { rows: batch } = await client.query<T>(`FETCH ${batchSize} FROM ${cursor}`);
       const capped = capRows(batch, maxRows - rows.length, remainingBytes);
       rows.push(...capped.rows);
@@ -204,6 +211,13 @@ export const runUnrestricted = async (
       });
       client.query(query);
     });
+    // A script that starts its own transaction and does not end it is rolled back when the connection is
+    // destroyed below, so reporting success would hide lost writes.
+    if (client.getTransactionStatus() !== 'I') {
+      throw new Error(
+        'The statements left a transaction open, so none of its changes were saved. End the transaction with COMMIT or ROLLBACK.'
+      );
+    }
   } finally {
     // The statements may change session state (an unfinished BEGIN, SET, advisory locks), so destroy the
     // connection instead of returning it to the shared pool.
