@@ -1274,7 +1274,7 @@ export const ObservableTypesRequest = lazySchema(() =>
 export type ObservableTypesRequest = z.infer<typeof ObservableTypesRequest>;
 
 /**
-  * The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A type without an entry uses its default settings. A POST request replaces the stored configuration, so the settings that the request omits are removed. A PATCH request replaces the whole array and does not merge entries by key. To keep the settings of a type, send its entry again. When a PATCH request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed. The API stores the settings for every owner. Only an owner that can extract observables, such as Security, uses them.
+  * The auto-extraction settings of the built-in and custom observable types. Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time. A request with a key that matches no built-in type and no custom type of the request returns a 400 error. A type without an entry uses its default settings. A POST request replaces the stored configuration, so the settings that the request omits are removed. A PATCH request replaces the whole array and does not merge entries by key. To keep the settings of a type, send its entry again. When a PATCH request changes `observableTypes` and omits this property, the settings of the deleted custom types are removed. The API stores the settings for every owner. Only an owner that can extract observables, such as Security, uses them.
 
   */
 export const ObservableTypeSettingsRequest = lazySchema(() =>
@@ -1333,7 +1333,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
             'The alert fields that auto-extraction reads for this type. For a built-in type, send only the fields that you turn off, add, or give excluded values. A field name can appear one time in an entry.\n'
           ),
         /**
-      * A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences. A request with an expression that is not valid RE2 syntax returns a 400 error. An expression cannot be only whitespace.
+      * A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request that sends it for a built-in type returns a 400 error. RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences. A request with an expression that is not valid RE2 syntax returns a 400 error. An expression cannot be only whitespace.
 
       */
         valuePattern: z
@@ -1342,7 +1342,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
           .max(256)
           .optional()
           .describe(
-            'A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences. A request with an expression that is not valid RE2 syntax returns a 400 error. An expression cannot be only whitespace.\n'
+            'A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it. It applies only to a custom type, and to values of at most 1024 characters. A request that sends it for a built-in type returns a 400 error. RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences. A request with an expression that is not valid RE2 syntax returns a 400 error. An expression cannot be only whitespace.\n'
           ),
       })
     )
