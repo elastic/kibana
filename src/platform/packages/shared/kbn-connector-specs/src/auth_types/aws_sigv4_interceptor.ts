@@ -25,6 +25,8 @@ export interface AwsSigningRequestConfig {
 export interface AwsSigningRequest {
   /** The AWS Region parsed from the request hostname. */
   region: string;
+  /** The caller's abort signal, so a wait for credentials can be cancelled with the request. */
+  signal?: AbortSignal;
 }
 
 export interface AwsSigningCredentials {
@@ -68,6 +70,7 @@ export const createAwsSigV4Interceptor =
 
     const { accessKeyId, secretAccessKey, sessionToken } = await getCredentials({
       region: awsInfo.region,
+      signal: config.signal instanceof AbortSignal ? config.signal : undefined,
     });
 
     const method = (config.method || 'GET').toUpperCase();

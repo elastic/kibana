@@ -92,6 +92,29 @@ const storeCredentials = (cacheKey: string, credentials: TempCredentials): void 
   credentialCache.set(cacheKey, credentials);
 };
 
+/** Longest an AssumeRole call may take, however the Actions response timeout is configured. */
+const STS_DEADLINE_MS = 30_000;
+
+/**
+ * Lets one caller stop waiting on a shared promise when its own signal aborts, without cancelling the
+ * promise for the other callers.
+ */
+const abortable = <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> => {
+  if (!signal) {
+    return promise;
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new Error('The request was aborted'));
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    // Always attach handlers, so a later rejection of the shared promise is never unhandled.
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+};
+
 /** Turns an STS failure into a message that names AssumeRole, not the service the caller wanted. */
 const describeStsError = (error: unknown): string => {
   const { response } = error as { response?: { status?: number; data?: unknown } };
@@ -164,6 +187,10 @@ async function callAssumeRole(
   );
 
   let response;
+  // The refresh is shared, so it gets a deadline of its own: the inherited timeout can be disabled
+  // (`xpack.actions.responseTimeout: 0`) and only covers an idle socket.
+  const deadline = new AbortController();
+  const deadlineTimer = setTimeout(() => deadline.abort(), STS_DEADLINE_MS);
   try {
     response = await httpClient.post(`https://${host}/`, body, {
       headers: {
@@ -172,9 +199,17 @@ async function callAssumeRole(
       },
       // The signed request carries the long-lived access key; never follow it to another host.
       maxRedirects: 0,
+      signal: deadline.signal,
     });
   } catch (error: unknown) {
+    if (deadline.signal.aborted) {
+      throw new Error(
+        `AWS STS AssumeRole failed: no response within ${STS_DEADLINE_MS / 1000} seconds`
+      );
+    }
     throw new Error(describeStsError(error));
+  } finally {
+    clearTimeout(deadlineTimer);
   }
 
   const parser = new Parser({ explicitArray: false, ignoreAttrs: true });
@@ -213,7 +248,8 @@ async function getTemporaryCredentials(
   secretAccessKey: string,
   roleArn: string,
   roleSessionName: string,
-  externalId?: string
+  externalId?: string,
+  signal?: AbortSignal
 ): Promise<TempCredentials> {
   const cacheKey = await getCacheKey(
     region,
@@ -232,7 +268,7 @@ async function getTemporaryCredentials(
   // Concurrent requests on a cold or expiring entry share one AssumeRole call.
   const pending = pendingRefreshes.get(cacheKey);
   if (pending) {
-    return pending;
+    return abortable(pending, signal);
   }
 
   const refresh = callAssumeRole(
@@ -252,7 +288,7 @@ async function getTemporaryCredentials(
       pendingRefreshes.delete(cacheKey);
     });
   pendingRefreshes.set(cacheKey, refresh);
-  return refresh;
+  return abortable(refresh, signal);
 }
 
 // ============================================================================
@@ -333,11 +369,12 @@ export const AwsIamRoleAuth: AuthTypeSpec<AuthSchemaType> = {
     // interceptor — which would otherwise create a circular dependency since STS
     // is also an *.amazonaws.com host.
     // The per-execution abort signal is dropped: concurrent executions share one AssumeRole call, so
-    // one caller disconnecting must not cancel it for the others. The inherited timeout still bounds it.
+    // one caller disconnecting must not cancel it for the others. Each caller stops waiting on its own
+    // signal instead, and the call has its own deadline.
     const stsClient = axios.create({ ...axiosInstance.defaults, signal: undefined });
 
     axiosInstance.interceptors.request.use(
-      createAwsSigV4Interceptor(({ region }) =>
+      createAwsSigV4Interceptor(({ region, signal }) =>
         getTemporaryCredentials(
           stsClient,
           region,
@@ -345,7 +382,8 @@ export const AwsIamRoleAuth: AuthTypeSpec<AuthSchemaType> = {
           secretAccessKey,
           roleArn,
           roleSessionName,
-          externalId
+          externalId,
+          signal
         )
       )
     );

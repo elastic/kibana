@@ -94,6 +94,7 @@ describe('AwsIamRoleAuth', () => {
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -231,6 +232,63 @@ describe('AwsIamRoleAuth', () => {
       const [stsConfig] = (axios.create as jest.Mock).mock.calls[0];
       expect(stsConfig.signal).toBeUndefined();
       expect(stsConfig.timeout).toBe(30_000);
+    });
+
+    it("lets a caller stop waiting on its own signal without cancelling the others' wait", async () => {
+      let finishSts: (value: ReturnType<typeof stsSuccess>) => void = () => {};
+      mockStsPost.mockReturnValueOnce(new Promise((resolve) => (finishSts = resolve)));
+      const interceptor = await getInterceptor(makeSecret());
+      const controller = new AbortController();
+      const cancelled = interceptor({ ...makeRequest(), signal: controller.signal });
+      const other = interceptor(makeRequest());
+      const cancelledOutcome = cancelled.catch((error: unknown) => error);
+
+      controller.abort(new Error('client disconnected'));
+
+      await expect(cancelledOutcome).resolves.toEqual(new Error('client disconnected'));
+      finishSts(stsSuccess());
+      const signed = await other;
+      expect(signed.headers.get('X-Amz-Security-Token')).toBe('temporary-session-token');
+      expect(mockStsPost).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects at once when the caller aborted before asking for credentials', async () => {
+      const interceptor = await getInterceptor(makeSecret());
+      const controller = new AbortController();
+      controller.abort(new Error('already gone'));
+
+      await expect(interceptor({ ...makeRequest(), signal: controller.signal })).rejects.toThrow(
+        'already gone'
+      );
+    });
+
+    it('gives the AssumeRole call a deadline of its own', async () => {
+      const interceptor = await getInterceptor(makeSecret(), { timeout: 0 });
+
+      await interceptor(makeRequest());
+
+      const [, , requestConfig] = mockStsPost.mock.calls[0];
+      expect(requestConfig.signal).toBeInstanceOf(AbortSignal);
+      expect(requestConfig.signal.aborted).toBe(false);
+    });
+
+    it('reports a timeout when the deadline passes before STS answers', async () => {
+      jest.useFakeTimers();
+      mockStsPost.mockImplementationOnce(
+        (_url: string, _body: string, { signal }: { signal: AbortSignal }) =>
+          new Promise((_, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('canceled')));
+          })
+      );
+      const interceptor = await getInterceptor(makeSecret());
+
+      const outcome = interceptor(makeRequest());
+      const assertion = expect(outcome).rejects.toThrow(
+        'AWS STS AssumeRole failed: no response within 30 seconds'
+      );
+      await jest.advanceTimersByTimeAsync(30_000);
+
+      await assertion;
     });
 
     it('lets the next request retry after a concurrent AssumeRole failed', async () => {
