@@ -11,6 +11,7 @@ import { INFERENCE_LOCAL_TAGS } from '../../scout_test_tags';
 import { apiTest } from '../fixtures';
 import {
   COMMON_HEADERS,
+  FEATURE_MANAGE_ROLE,
   FEATURE_PRIVILEGED_ROLE,
   INFERENCE_SETTINGS_API_PATH,
   PUBLIC_FEATURE_SETTINGS_API_PATH,
@@ -31,7 +32,7 @@ apiTest.describe('Public feature settings spaces', { tag: [...INFERENCE_LOCAL_TA
   let cookieHeader: Record<string, string>;
 
   apiTest.beforeAll(async ({ apiServices, requestAuth, samlAuth }) => {
-    ({ apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(FEATURE_PRIVILEGED_ROLE));
+    ({ apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(FEATURE_MANAGE_ROLE));
     ({ cookieHeader } = await samlAuth.asInteractiveUser(FEATURE_PRIVILEGED_ROLE));
     await apiServices.spaces.create({ id: SPACE_A, name: 'Space A', disabledFeatures: [] });
     await apiServices.spaces.create({ id: SPACE_B, name: 'Space B', disabledFeatures: [] });
