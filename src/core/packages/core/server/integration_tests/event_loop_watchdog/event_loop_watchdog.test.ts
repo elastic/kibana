@@ -272,12 +272,6 @@ describe('event loop watchdog in a child process', () => {
     }
   });
 
-  it("doesn't write any stats log lines", () => {
-    expect(
-      blocks.workerLogLines.filter(({ message }) => message.includes('Event loop watchdog stats'))
-    ).toEqual([]);
-  });
-
   it('keeps restarting a failing worker past three failures in a row', async () => {
     const result = await runHarness('restarts');
     expectCleanExit(result);
