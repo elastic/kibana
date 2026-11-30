@@ -8,6 +8,14 @@
 import type { estypes } from '@elastic/elasticsearch';
 
 import type { KibanaRequest } from '@kbn/core/server';
+import type {
+  CoreScopedOlsService,
+  OlsFilterVisibleParams,
+  OlsGetPermissionsParams,
+  OlsGetReadFilterParams,
+  OlsObjectAccessParams,
+  OlsValidateInitialAclParams,
+} from '@kbn/core-security-server';
 import { ALL_SPACES_ID, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import {
   type AccessOperation,
@@ -41,66 +49,6 @@ import { resolvePrincipal } from './principal';
 import { validateRecipients } from './recipients';
 import { getRecoveryAction } from './recovery';
 import type { RequestState } from './request_state';
-
-/**
- * Parameters shared by the methods that decide one operation for objects of one type.
- */
-export interface OlsObjectAccessParams {
-  /** The object type. */
-  type: string;
-  /** The space the objects are in. */
-  spaceId: string;
-  /** The operation to decide, as named by the type's access policy. */
-  operation: string;
-  /** The objects, each with its stored ACL and its display name for audit events. */
-  objects: Array<{ id: string; name?: string; acl?: StoredAcl }>;
-}
-
-/**
- * Parameters of {@link ScopedOlsServiceContract.getPermissions}.
- */
-export interface OlsGetPermissionsParams {
-  /** The object type. */
-  type: string;
-  /** The space the object is in. */
-  spaceId: string;
-  /** The object's stored ACL. */
-  acl?: StoredAcl;
-}
-
-/**
- * Parameters of {@link ScopedOlsService.filterVisible}.
- */
-export interface OlsFilterVisibleParams<T extends { id: string; acl?: StoredAcl }> {
-  /** The object type. */
-  type: string;
-  /** The space the objects are in. */
-  spaceId: string;
-  /** The objects, each with its stored ACL. */
-  objects: T[];
-}
-
-/**
- * Parameters of {@link ScopedOlsService.getReadFilter}.
- */
-export interface OlsGetReadFilterParams {
-  /** The object type. */
-  type: string;
-  /** The spaces the search covers, `*` meaning every space. */
-  spaceIds: string[];
-}
-
-/**
- * Parameters of {@link ScopedOlsService.validateInitialAcl}.
- */
-export interface OlsValidateInitialAclParams {
-  /** The type of the new object. */
-  type: string;
-  /** The space the object is created in. */
-  spaceId: string;
-  /** The access the caller asks for. The type's default applies when it's left out. */
-  requested?: InitialAccess;
-}
 
 /**
  * Parameters of {@link ScopedOlsService.prepareInitialAcl}.
@@ -147,29 +95,12 @@ export interface OlsAuthorizedChange {
 }
 
 /**
- * Object-level security (OLS) for one request, as other code uses it.
+ * Object-level security (OLS) for one request, as code in the Security plugin uses it. Core gives
+ * other plugins only the {@link CoreScopedOlsService} part of it.
  */
-export interface ScopedOlsServiceContract {
+export interface ScopedOlsServiceContract extends CoreScopedOlsService {
   /** @returns `true` when OLS is enforced. */
   isEnabled(): boolean;
-  /** See {@link ScopedOlsService.getPrincipal}. */
-  getPrincipal(): Promise<Principal | undefined>;
-  /** See {@link ScopedOlsService.getPermissions}. */
-  getPermissions(params: OlsGetPermissionsParams): Promise<AclDecision>;
-  /** See {@link ScopedOlsService.authorizeObjectAccess}. */
-  authorizeObjectAccess(params: OlsObjectAccessParams): Promise<Map<string, AclObjectDecision>>;
-  /** See {@link ScopedOlsService.ensureObjectAccess}. */
-  ensureObjectAccess(params: OlsObjectAccessParams): Promise<void>;
-  /** See {@link ScopedOlsService.filterVisible}. */
-  filterVisible<T extends { id: string; acl?: StoredAcl }>(
-    params: OlsFilterVisibleParams<T>
-  ): Promise<T[]>;
-  /** See {@link ScopedOlsService.getReadFilter}. */
-  getReadFilter(
-    params: OlsGetReadFilterParams
-  ): Promise<estypes.QueryDslQueryContainer | undefined>;
-  /** See {@link ScopedOlsService.validateInitialAcl}. */
-  validateInitialAcl(params: OlsValidateInitialAclParams): Promise<void>;
   /** See {@link ScopedOlsService.prepareInitialAcl}. */
   prepareInitialAcl(params: OlsPrepareInitialAclParams): Promise<Acl | undefined>;
   /** See {@link ScopedOlsService.authorizeChange}. */

@@ -67,6 +67,8 @@ operation. ACLs never grant more than the caller's feature privileges allow.
 - lets entries grant `none`, or nothing at all.
 - misses `view`, `edit`, or `delete`, or lets `view` need access other than `view`.
 - defines `manage_access` or `transfer`, which belong to the platform (`isReservedOperation`).
+- keeps its operations in an object with a prototype other than `Object.prototype` or `null`, so that operations
+  could be inherited. Every reader then sees the same operations, whether it lists them or looks one up by name.
 
 ## ACL shapes
 
