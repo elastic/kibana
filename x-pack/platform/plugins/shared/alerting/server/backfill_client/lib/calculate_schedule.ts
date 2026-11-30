@@ -98,8 +98,8 @@ const getScheduleFromRrule = (
     const gapMs = previous
       ? runAt.valueOf() - previous.valueOf()
       : next
-      ? next.valueOf() - runAt.valueOf()
-      : runAt.valueOf() - new Date(start).valueOf();
+        ? next.valueOf() - runAt.valueOf()
+        : runAt.valueOf() - new Date(start).valueOf();
 
     return {
       status: adHocRunStatus.PENDING,
