@@ -293,6 +293,25 @@ describe('TimeBuckets', () => {
     expect(intervalFor(0.5).expression).toEqual(intervalFor(1).expression);
   });
 
+  test('manual interval is not scaled to a finer interval than itself', () => {
+    const timeBuckets = new TimeBuckets({
+      ...timeBucketConfig,
+      'histogram:maxBars': 1,
+      'dateFormat:tz': 'UTC',
+    });
+    timeBuckets.setBounds({
+      min: moment.utc('2000-01-01T00:00:00.000Z'),
+      max: moment.utc('2020-01-01T00:00:00.000Z'),
+    });
+    timeBuckets.setInterval('1000d');
+
+    const interval = timeBuckets.getInterval();
+
+    // Nothing fits one bucket, so the picker falls back to 1y, which would make 20 buckets from 9.
+    expect(interval.expression).toEqual('1000d');
+    expect(interval.scaled).toBeFalsy();
+  });
+
   test('auto keeps a calendar pick as a calendar duration', () => {
     const timeBuckets = new TimeBuckets({
       ...timeBucketConfig,

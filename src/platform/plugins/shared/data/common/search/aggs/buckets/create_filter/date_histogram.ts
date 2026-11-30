@@ -16,7 +16,11 @@ export const createFilterDateHistogram = (
   key: string | number
 ) => {
   // Add the calendar interval in the zone the buckets are aligned in, which a field can force to UTC.
-  const start = moment.tz(key, agg.buckets.getTimeZone() ?? agg.aggConfigs.timeZone);
+  const timeZone = agg.buckets.getTimeZone() ?? agg.aggConfigs.timeZone;
+  // Elasticsearch also accepts fixed offsets such as +05:30, which Moment Timezone does not know as a zone.
+  const start = moment.tz.zone(timeZone)
+    ? moment.tz(key, timeZone)
+    : moment.utc(key).utcOffset(timeZone);
   const interval = agg.buckets.getInterval();
 
   return buildRangeFilter(

@@ -106,6 +106,41 @@ describe('AggConfig Filters', () => {
       expect(lt).toBe('2024-03-11T00:00:00.000Z');
     });
 
+    test('ends a calendar bucket in a fixed UTC offset time zone', () => {
+      const offsetField = { name: 'date' };
+      const aggConfigs = new AggConfigs(
+        {
+          id: '1234',
+          title: 'logstash-*',
+          fields: { getByName: () => offsetField, filter: () => [offsetField] },
+        } as any,
+        [
+          {
+            type: BUCKET_TYPES.DATE_HISTOGRAM,
+            schema: 'segment',
+            // Elasticsearch accepts a fixed offset as the time_zone of a date histogram.
+            params: { field: offsetField.name, interval: autoInterval, time_zone: '+05:30' },
+          },
+        ],
+        { typesRegistry: mockAggTypesRegistry() },
+        jest.fn()
+      );
+      const offsetAgg = aggConfigs.aggs[0] as IBucketDateHistogramAggConfig;
+      // March 1 at 00:00 in +05:30. One calendar month later is April 1 at 00:00 in +05:30.
+      const key = Date.UTC(2024, 1, 29, 18, 30);
+      offsetAgg.buckets.setBounds({
+        min: moment.utc(key),
+        max: moment.utc(key).add(40, 'days'),
+      });
+      offsetAgg.buckets.setInterval('1M');
+
+      const { gte, lt } = (createFilterDateHistogram(offsetAgg, key) as RangeFilter).query.range
+        .date;
+
+      expect(gte).toBe('2024-02-29T18:30:00.000Z');
+      expect(lt).toBe('2024-03-31T18:30:00.000Z');
+    });
+
     test('creates a valid range filter', () => {
       init();
 
