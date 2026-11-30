@@ -96,12 +96,13 @@ export const SeverityPicker: React.FC<SeverityPickerProps> = ({
     <EuiBadge
       iconType={isLoading ? undefined : 'chevronSingleDown'}
       iconSide="right"
-      onClick={isLoading ? () => {} : togglePopover}
+      onClick={togglePopover}
       onClickAriaLabel={CHANGE_SEVERITY_LABEL}
       color={color}
       data-test-subj={dataTestSubj}
+      // Disabled while the change is applied: the shown value is not saved yet.
+      isDisabled={isLoading}
       aria-busy={isLoading}
-      style={isLoading ? { cursor: 'default', pointerEvents: 'none' } : undefined}
     >
       {label}
       {isLoading && <BadgeLoadingSpinner data-test-subj={`${dataTestSubj}Loading`} />}

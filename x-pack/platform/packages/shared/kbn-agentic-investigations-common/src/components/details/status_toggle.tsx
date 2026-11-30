@@ -90,12 +90,13 @@ export const StatusToggle: React.FC<StatusToggleProps> = ({
     <EuiBadge
       iconType={isLoading ? undefined : 'chevronSingleDown'}
       iconSide="right"
-      onClick={isLoading ? () => {} : togglePopover}
+      onClick={togglePopover}
       onClickAriaLabel={CHANGE_STATUS_LABEL}
       color={config.color}
       data-test-subj={dataTestSubj}
+      // Disabled while the change is applied: the shown value is not saved yet.
+      isDisabled={isLoading}
       aria-busy={isLoading}
-      style={isLoading ? { cursor: 'default', pointerEvents: 'none' } : undefined}
     >
       {config.label}
       {isLoading && <BadgeLoadingSpinner data-test-subj={`${dataTestSubj}Loading`} />}

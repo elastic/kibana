@@ -52,12 +52,13 @@ describe('StatusToggle', () => {
     await waitFor(() => expect(screen.queryByTestId('statusToggleOpen')).not.toBeInTheDocument());
   });
 
-  it('shows a spinner and a busy badge while loading, and keeps the popover closed', () => {
+  it('shows a spinner on a disabled, busy badge while loading, and keeps the popover closed', () => {
     const onChange = jest.fn();
     renderWithKibanaRenderContext(<StatusToggle status="open" onChange={onChange} isLoading />);
 
     expect(screen.getByTestId('statusToggleLoading')).toBeInTheDocument();
     expect(screen.getByTestId('statusToggle')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: 'Change status' })).toBeDisabled();
     openPopover();
 
     expect(screen.queryByTestId('statusToggleClosed')).not.toBeInTheDocument();
