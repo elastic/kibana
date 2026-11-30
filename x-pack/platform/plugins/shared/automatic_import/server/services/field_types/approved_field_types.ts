@@ -89,18 +89,9 @@ export const pinApprovedFieldTypes = (
   const errors: FieldTypeError[] = findStructureConflicts(fieldMapping, approvedTypes).map(
     (name) => ({ name, issue: 'approved_field_locked', approved_type: approvedTypes.get(name) })
   );
-  const pinned = fieldMapping.map((mapping) => {
-    const { name, type, is_ecs: isEcs } = mapping;
-    const approvedType = approvedTypes.get(name);
-    if (approvedType === undefined || isEcs || type === approvedType) return mapping;
-
-    if (type === 'group') {
-      errors.push({ name, issue: 'approved_field_locked', approved_type: approvedType });
-      return mapping;
-    }
-
+  const checkValues = (name: string, type: string, approvedType: string) => {
     const { status, issue, failingDocuments, totalDocuments } = getFieldTypeCompatibility(
-      approvedType,
+      type,
       documents.map((document) => (document ? getFieldValue(document, name) : undefined))
     );
     if (status === 'certain_failure') {
@@ -112,6 +103,25 @@ export const pinApprovedFieldTypes = (
         approved_type: approvedType,
       });
     }
+  };
+  const pinned = fieldMapping.map((mapping) => {
+    const { name, type, is_ecs: isEcs } = mapping;
+    const approvedType = approvedTypes.get(name);
+    if (approvedType === undefined) return mapping;
+
+    // ECS fields keep their ECS type, which the mapping alone doesn't check against the values.
+    if (isEcs) {
+      checkValues(name, type, approvedType);
+      return mapping;
+    }
+    if (type === approvedType) return mapping;
+
+    if (type === 'group') {
+      errors.push({ name, issue: 'approved_field_locked', approved_type: approvedType });
+      return mapping;
+    }
+
+    checkValues(name, approvedType, approvedType);
     return { ...mapping, type: approvedType };
   });
   return { fieldMapping: pinned, errors };

@@ -111,6 +111,53 @@ describe('syncFieldTypeProcessors', () => {
     ]);
   });
 
+  it('keeps user settings on the inner processors of a generated foreach', () => {
+    const tag = 'automatic_import_field_type:vendor.items.number';
+    const onFailure = [{ set: { field: 'failed', value: true } }];
+    const pipeline = syncFieldTypeProcessors(
+      {
+        processors: [
+          {
+            foreach: {
+              tag,
+              field: 'vendor.items',
+              ignore_missing: true,
+              processor: {
+                convert: {
+                  tag,
+                  field: '_ingest._value.number',
+                  type: 'long',
+                  ignore_missing: true,
+                  if: 'ctx._ingest._value.number != null',
+                  on_failure: onFailure,
+                },
+              },
+            },
+          },
+        ],
+      },
+      [{ name: 'vendor.items.number', type: 'double', original_type: 'keyword' }],
+      [{ vendor: { items: [{ number: '80' }] } }]
+    );
+
+    expect(pipeline.processors).toEqual([
+      {
+        foreach: expect.objectContaining({
+          processor: {
+            convert: {
+              tag,
+              field: '_ingest._value.number',
+              type: 'double',
+              ignore_missing: true,
+              if: 'ctx._ingest._value.number != null',
+              on_failure: onFailure,
+            },
+          },
+        }),
+      },
+    ]);
+  });
+
   it('converts arrays of plain values without foreach', () => {
     const pipeline = syncFieldTypeProcessors(
       { processors: [] },

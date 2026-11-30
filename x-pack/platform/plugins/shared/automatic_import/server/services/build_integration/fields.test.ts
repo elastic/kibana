@@ -361,6 +361,32 @@ describe('fields', () => {
       });
     });
 
+    it('ignores an agent type that the sample values do not fit', async () => {
+      const docs = [
+        { my_app: { ratio: 3, client: '10.0.0.1', seen: 'yesterday' } },
+        { my_app: { ratio: 3.14, client: 'not-an-ip', seen: 'today' } },
+      ];
+      const agentFieldMappings = [
+        { name: 'my_app.ratio', type: 'long' as const },
+        { name: 'my_app.client', type: 'ip' as const },
+        { name: 'my_app.seen', type: 'date' as const },
+      ];
+      const fields = await generateFieldMappings(docs, fieldsMetadataClient, agentFieldMappings);
+
+      expect(fields).toContainEqual({ name: 'my_app.ratio', type: 'double', is_ecs: false });
+      expect(fields).toContainEqual({ name: 'my_app.client', type: 'keyword', is_ecs: false });
+      expect(fields).toContainEqual({ name: 'my_app.seen', type: 'keyword', is_ecs: false });
+    });
+
+    it('keeps an agent type for whole-number strings', async () => {
+      const docs = [{ my_app: { port: '443' } }, { my_app: { port: '8080' } }];
+      const fields = await generateFieldMappings(docs, fieldsMetadataClient, [
+        { name: 'my_app.port', type: 'long' as const },
+      ]);
+
+      expect(fields).toContainEqual({ name: 'my_app.port', type: 'long', is_ecs: false });
+    });
+
     it('ECS types take precedence over agent field mappings', async () => {
       const docs = [
         {

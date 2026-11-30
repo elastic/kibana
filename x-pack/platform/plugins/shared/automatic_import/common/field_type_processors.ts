@@ -239,6 +239,23 @@ const buildConvertNode = ({
   };
 };
 
+/**
+ * Copies the settings a user added to an existing generated processor (such as `if`) onto the
+ * rebuilt one, at every level of a `foreach`. The managed keys always come from the rebuilt one.
+ */
+const keepUserSettings = (built: Processor, existing: unknown): Processor => {
+  const [builtType] = Object.keys(built);
+  const builtConfig = built[builtType] as Record<string, unknown>;
+  const existingConfig = getProcessorConfig(existing);
+  const userConfig = Object.fromEntries(
+    Object.entries(existingConfig ?? {}).filter(([key]) => !MANAGED_CONFIG_KEYS.has(key))
+  );
+  const nested = isPlainObject(builtConfig.processor)
+    ? { processor: keepUserSettings(builtConfig.processor, existingConfig?.processor) }
+    : {};
+  return { [builtType]: { ...userConfig, ...builtConfig, ...nested } };
+};
+
 const isGeneratedDescription = (description: unknown): boolean =>
   description === undefined ||
   description === LEGACY_FIELD_TYPE_PROCESSOR_DESCRIPTION ||
@@ -266,21 +283,15 @@ const buildFieldTypeProcessor = ({
     convertType,
     tag: getFieldTypeProcessorTag(fieldName),
   });
-  const [builtType] = Object.keys(built);
-  const builtConfig = built[builtType] as Record<string, unknown>;
-  const { description: userDescription, ...userConfig } = Object.fromEntries(
-    Object.entries(getProcessorConfig(existing) ?? {}).filter(
-      ([key]) => !MANAGED_CONFIG_KEYS.has(key)
-    )
-  );
+  const [builtType, builtConfig] = Object.entries(keepUserSettings(built, existing))[0];
+  const { description: userDescription, ...config } = builtConfig as Record<string, unknown>;
 
   return {
     [builtType]: {
       description: isGeneratedDescription(userDescription)
         ? getFieldTypeProcessorDescription(fieldName, type)
         : userDescription,
-      ...userConfig,
-      ...builtConfig,
+      ...config,
     },
   };
 };

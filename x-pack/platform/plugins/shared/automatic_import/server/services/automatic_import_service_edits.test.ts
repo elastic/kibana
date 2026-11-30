@@ -128,6 +128,7 @@ describe('AutomaticImportService data stream edits', () => {
       const source = getParsedSample(doc, index);
       if (verbose) return { processor_results: fakeVerboseResults(pipeline.processors, source) };
       for (const processor of pipeline.processors) {
+        if (processor.set) source[String(processor.set.field)] = processor.set.value;
         if (processor.fail) {
           return { error: { type: 'fail_processor_exception', reason: 'Failed on purpose' } };
         }
@@ -221,6 +222,17 @@ describe('AutomaticImportService data stream edits', () => {
       getAllDataStreams: jest.fn().mockImplementation(async () => [dataStreamAttributes]),
       updateDataStreamSavedObjectAttributes: jest.fn().mockResolvedValue(undefined),
       updateIntegration: jest.fn().mockResolvedValue(undefined),
+      updateIntegrationAttributes: jest
+        .fn()
+        .mockImplementation(
+          async (
+            _integrationId: string,
+            update: (current: Record<string, unknown>) => Record<string, unknown> | undefined
+          ) => {
+            const updated = update(integrationAttributes);
+            if (updated) integrationAttributes = updated;
+          }
+        ),
       resetDataStreamForReanalysis: jest.fn().mockResolvedValue(undefined),
     };
     samplesIndexService = {
@@ -276,6 +288,23 @@ describe('AutomaticImportService data stream edits', () => {
 
       expect(await service.getDataStreamResults('int_1', 'ds_1')).toEqual(
         expect.objectContaining({ data_stream_approved: false })
+      );
+    });
+
+    it('stores the approved data stream ids when a saved edit sends such an integration back', async () => {
+      integrationAttributes = { integration_id: 'int_1', status: 'approved', metadata: {} };
+
+      const result = await applyEdits({
+        processors: [USER_PROCESSOR, { set: { field: 'extra', value: 'x' } }],
+      });
+
+      expect(result.status).toBe('saved');
+      expect(savedObjectService.updateIntegration).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'completed',
+          metadata: expect.objectContaining({ last_approved_data_stream_ids: ['ds_1'] }),
+        }),
+        expect.any(String)
       );
     });
 
@@ -548,18 +577,22 @@ describe('AutomaticImportService data stream edits', () => {
         removeDataStreamCreationTask: jest.fn().mockResolvedValue(undefined),
         scheduleDataStreamCreationTask: jest.fn().mockResolvedValue({ taskId: 'task_1' }),
       };
+      const reanalyze = (dataStreamId: string) =>
+        service.reanalyzeDataStream(
+          { integrationId: 'int_1', dataStreamId, connectorId: 'connector' },
+          {} as KibanaRequest
+        );
 
-      await service.reanalyzeDataStream(
-        { integrationId: 'int_1', dataStreamId: 'ds_1', connectorId: 'connector' },
-        {} as KibanaRequest
-      );
+      await Promise.all([reanalyze('ds_1'), reanalyze('ds_2')]);
 
-      expect(savedObjectService.updateIntegration).toHaveBeenCalledWith(
+      expect(integrationAttributes).toEqual(
         expect.objectContaining({
           status: 'completed',
-          metadata: expect.objectContaining({ last_approved_data_stream_ids: ['ds_2'] }),
-        }),
-        '1.1.0'
+          metadata: expect.objectContaining({
+            version: '1.1.0',
+            last_approved_data_stream_ids: [],
+          }),
+        })
       );
     });
   });
@@ -773,8 +806,8 @@ describe('AutomaticImportService data stream edits', () => {
     });
 
     it('reports samples the generated convert fails on', async () => {
-      // Passes the client rules but overflows a long.
-      parsedSamples[1].bytes = '0xFFFFFFFFFFFFFFFFF';
+      // Passes the client rules, but the simulated convert rejects it.
+      parsedSamples[1].bytes = '+7';
 
       expect(
         await applyEdits({ processors: [USER_PROCESSOR, generatedConvert('bytes', 'long')] })
@@ -790,7 +823,7 @@ describe('AutomaticImportService data stream edits', () => {
       'reports samples the generated convert fails on when on_failure is %s',
       async (mode) => {
         onFailure = mode;
-        parsedSamples[1].bytes = '0xFFFFFFFFFFFFFFFFF';
+        parsedSamples[1].bytes = '+7';
 
         expect(
           await applyEdits({ processors: [USER_PROCESSOR, generatedConvert('bytes', 'long')] })
@@ -808,7 +841,7 @@ describe('AutomaticImportService data stream edits', () => {
       onFailure = 'tagless';
       parsedSamples[0].count = '1';
       parsedSamples[1].count = '2';
-      parsedSamples[1].bytes = '0xFFFFFFFFFFFFFFFFF';
+      parsedSamples[1].bytes = '+7';
       esClient.ingest.simulate.mockImplementation((request) =>
         request.verbose
           ? { docs: request.docs.map(() => ({ processor_results: [] })) }
@@ -1136,6 +1169,71 @@ describe('AutomaticImportService data stream edits', () => {
 
       await expect(applyEdits()).rejects.toBe(error);
       expect(savedObjectService.updateDataStreamSavedObjectAttributes).not.toHaveBeenCalled();
+    });
+  });
+  describe('pipeline regressions', () => {
+    it('does not count a parsed error field as a failed sample', async () => {
+      const result = await applyEdits({
+        processors: [
+          USER_PROCESSOR,
+          { set: { field: 'error', value: { message: 'NullPointerException' } } },
+        ],
+      });
+
+      expect(result.status).toBe('saved');
+    });
+
+    it('counts samples the standard on_failure handler marks as pipeline errors', async () => {
+      const result = await applyEdits({
+        processors: [
+          USER_PROCESSOR,
+          { set: { field: 'event', value: { kind: 'pipeline_error' } } },
+        ],
+      });
+
+      expect(result).toEqual(expect.objectContaining({ status: 'failure' }));
+    });
+  });
+
+  describe('analyzed field types', () => {
+    it('keeps the analyzed type of fields the edit does not change', async () => {
+      dataStreamAttributes.result = {
+        ingest_pipeline: { processors: [USER_PROCESSOR] },
+        field_mapping: [
+          { name: 'when', type: 'date', is_ecs: false },
+          { name: 'bytes', type: 'keyword', is_ecs: false },
+        ],
+        pipeline_docs: [],
+      };
+
+      const result = await applyEdits({ changes: [{ name: 'bytes', type: 'long' }] });
+
+      expect(result.status).toBe('saved');
+      expect(getSaved().fieldMapping).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'when', type: 'date' }),
+          expect.objectContaining({ name: 'bytes', type: 'long' }),
+        ])
+      );
+    });
+
+    it("uses an overridden field's original type, not its edited type, as the base", async () => {
+      dataStreamAttributes.field_type_overrides = [
+        { name: 'bytes', type: 'long', original_type: 'keyword' },
+      ];
+      dataStreamAttributes.result = {
+        ingest_pipeline: { processors: [USER_PROCESSOR, generatedConvert('bytes', 'long')] },
+        field_mapping: [{ name: 'bytes', type: 'long', is_ecs: false }],
+        pipeline_docs: [],
+      };
+
+      const result = await applyEdits({ changes: [{ name: 'bytes', type: 'keyword' }] });
+
+      expect(result.status).toBe('saved');
+      expect(getSaved().fieldTypeOverrides).toEqual([]);
+      expect(getSaved().fieldMapping).toEqual(
+        expect.arrayContaining([expect.objectContaining({ name: 'bytes', type: 'keyword' })])
+      );
     });
   });
 });

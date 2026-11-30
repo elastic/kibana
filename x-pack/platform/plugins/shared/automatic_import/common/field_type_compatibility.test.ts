@@ -76,6 +76,23 @@ describe('getFieldTypeCompatibility', () => {
     );
   });
 
+  it('checks hexadecimal whole numbers against the type range', () => {
+    expect(
+      getFieldTypeCompatibility('long', ['0xFFFFFFFFFFFFFFFFFF'], { isConverted: true })
+    ).toEqual({
+      status: 'certain_failure',
+      issue: 'out_of_range',
+      failingDocuments: 1,
+      totalDocuments: 1,
+    });
+    expect(getFieldTypeCompatibility('byte', ['0x80'], { isConverted: true }).issue).toBe(
+      'out_of_range'
+    );
+    expect(getFieldTypeCompatibility('byte', ['-0x80', '0x7F'], { isConverted: true }).status).toBe(
+      'compatible'
+    );
+  });
+
   it('accepts dates in the default strict_date_optional_time or epoch_millis format', () => {
     expect(
       getFieldTypeCompatibility('date', [
@@ -97,6 +114,11 @@ describe('getFieldTypeCompatibility', () => {
       totalDocuments: 2,
     });
     expect(getFieldTypeCompatibility('date', ['2024-03-05 10:15:30']).issue).toBe('not_date');
+    expect(getFieldTypeCompatibility('date', ['2024-02-30']).issue).toBe('not_date');
+    expect(getFieldTypeCompatibility('date', ['2023-02-29']).issue).toBe('not_date');
+    expect(getFieldTypeCompatibility('date', ['2024-13-01']).issue).toBe('not_date');
+    expect(getFieldTypeCompatibility('date', ['2024-03-05T25:00']).issue).toBe('not_date');
+    expect(getFieldTypeCompatibility('date', ['2024-02-29T23:59:59Z']).status).toBe('compatible');
     expect(getFieldTypeCompatibility('date', [true]).issue).toBe('not_date');
   });
 

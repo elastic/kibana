@@ -44,6 +44,7 @@ import type {
 } from '../../common';
 import {
   AutomaticImportTelemetryEventType,
+  getFieldValue,
   readBackFieldTypeProcessors,
   stripFieldTypeProcessors,
   syncFieldTypeProcessors,
@@ -67,7 +68,7 @@ import type {
   CreateDataStreamParams,
   CreateUpdateIntegrationParams,
 } from '../routes/types';
-import { TASK_STATUSES } from './saved_objects/constants';
+import { DATA_STREAM_SAVED_OBJECT_TYPE, TASK_STATUSES } from './saved_objects/constants';
 import type { BuildIntegrationPackageResult } from './build_integration/build_integration_service';
 import { buildIntegrationPackage } from './build_integration/build_integration_service';
 import { generateFieldMappings } from './build_integration/fields';
@@ -86,6 +87,7 @@ import {
   pinApprovedFieldTypes,
   toApprovedFieldTypes,
 } from './field_types/approved_field_types';
+import type { FailedSample } from '../agents/tools/pipeline_utils';
 import { groupErrors, processSimulationResults } from '../agents/tools/pipeline_utils';
 import { MAX_TELEMETRY_FIELD_ERROR_ISSUES, MAX_TELEMETRY_TYPE_CHANGES } from '../telemetry/events';
 import { describeTypeChanges } from '../telemetry/describe_type_changes';
@@ -185,6 +187,28 @@ const compactDocuments = (
   documents: Array<Record<string, unknown> | undefined>
 ): Array<Record<string, unknown>> =>
   documents.filter((document): document is Record<string, unknown> => document !== undefined);
+
+/**
+ * Samples the pipeline failed on: an error from Elasticsearch, a dropped document, or one the
+ * standard `on_failure` handler marked. A parsed `error` field on its own isn't a failure.
+ */
+const getPipelineFailures = (
+  response: estypes.IngestSimulateResponse,
+  samples: string[]
+): FailedSample[] =>
+  response.docs.flatMap((doc, sampleIndex): FailedSample[] => {
+    const sample = samples[sampleIndex];
+    if (!doc) return [{ sampleIndex, sample, error: 'Document was dropped by the pipeline' }];
+    if (doc.error) {
+      const error = doc.error.reason ?? doc.error.type ?? JSON.stringify(doc.error);
+      return [{ sampleIndex, sample, error }];
+    }
+    const source = doc.doc?._source;
+    if (source && getFieldValue(source, 'event.kind') === 'pipeline_error') {
+      return [{ sampleIndex, sample, error: JSON.stringify(source.error ?? 'pipeline_error') }];
+    }
+    return [];
+  });
 
 const getLastApprovedDataStreamIdsFromMetadata = (
   integration: IntegrationAttributes,
@@ -506,11 +530,12 @@ export class AutomaticImportService {
     // Stamp the data streams first, so a failed or conflicting stamp leaves the integration
     // unapproved. Each stamp is checked against the version it was read at, so an edit saved in
     // between causes a conflict instead of approving stale field types.
+    const stampedVersions = new Map<string, string | undefined>();
     for (const { data_stream_id: dataStreamId } of dataStreams) {
       const { attributes, version: dataStreamVersion } =
         await this.savedObjectService.getDataStream(dataStreamId, integrationId);
       assert(dataStreamVersion, `Data stream ${dataStreamId} is missing its saved object version.`);
-      await this.savedObjectService.updateDataStreamApprovedFieldTypes(
+      const stampedVersion = await this.savedObjectService.updateDataStreamApprovedFieldTypes(
         dataStreamId,
         integrationId,
         mergeApprovedFieldTypes(
@@ -519,8 +544,28 @@ export class AutomaticImportService {
         ),
         dataStreamVersion
       );
+      stampedVersions.set(dataStreamId, stampedVersion);
     }
     await this.savedObjectService.updateIntegration(updateData, version);
+
+    // An edit opened after a stamp still saw the integration as unapproved, and may have replaced
+    // the stamp. If any data stream changed, undo the approval.
+    for (const [dataStreamId, stampedVersion] of stampedVersions) {
+      const { version: currentVersion } = await this.savedObjectService.getDataStream(
+        dataStreamId,
+        integrationId
+      );
+      if (stampedVersion !== undefined && currentVersion !== stampedVersion) {
+        await this.savedObjectService.updateIntegration(
+          existing,
+          existing.metadata?.version || '0.1.0'
+        );
+        throw SavedObjectsErrorHelpers.createConflictError(
+          DATA_STREAM_SAVED_OBJECT_TYPE,
+          dataStreamId
+        );
+      }
+    }
   }
 
   public async buildIntegrationPackage(
@@ -697,25 +742,26 @@ export class AutomaticImportService {
       jobType: DATA_STREAM_CREATION_TASK_TYPE,
     });
 
-    // Reanalysis starts the data stream over, so it leaves the last approved version.
+    // Reanalysis starts the data stream over, so it leaves the last approved version. The change is
+    // applied to a fresh read, so concurrent reanalyses don't undo each other's removals.
     const dataStreams = await this.savedObjectService.getAllDataStreams(integrationId);
-    const lastApprovedDataStreamIds = getLastApprovedDataStreamIdsFromMetadata(
-      integration,
-      dataStreams
-    );
-    const leavesApprovedVersion = lastApprovedDataStreamIds?.includes(dataStreamId) ?? false;
-    const isApproved = integration.status === TASK_STATUSES.approved;
+    await this.savedObjectService.updateIntegrationAttributes(integrationId, (current) => {
+      const lastApprovedDataStreamIds = getLastApprovedDataStreamIdsFromMetadata(
+        current,
+        dataStreams
+      );
+      const leavesApprovedVersion = lastApprovedDataStreamIds?.includes(dataStreamId) ?? false;
+      const isApproved = current.status === TASK_STATUSES.approved;
+      if (!isApproved && !leavesApprovedVersion) return undefined;
 
-    if (isApproved || leavesApprovedVersion) {
-      const currentVersion = integration.metadata?.version || '0.1.0';
-      const newVersion = isApproved ? bumpMinorVersion(currentVersion) : currentVersion;
-
-      const updateData: IntegrationAttributes = {
-        ...integration,
-        status: isApproved ? TASK_STATUSES.completed : integration.status,
+      const currentVersion = current.metadata?.version || '0.1.0';
+      return {
+        ...current,
+        last_updated_at: new Date().toISOString(),
+        status: isApproved ? TASK_STATUSES.completed : current.status,
         metadata: {
-          ...integration.metadata,
-          version: newVersion,
+          ...current.metadata,
+          version: isApproved ? bumpMinorVersion(currentVersion) : currentVersion,
           ...(leavesApprovedVersion && lastApprovedDataStreamIds
             ? {
                 last_approved_data_stream_ids: lastApprovedDataStreamIds.filter(
@@ -725,12 +771,7 @@ export class AutomaticImportService {
             : {}),
         },
       };
-
-      await this.savedObjectService.updateIntegration(updateData, newVersion);
-      this.logger.debug(
-        `Integration ${integrationId} updated for reanalysis of ${dataStreamId} (version ${newVersion})`
-      );
-    }
+    });
 
     this.logger.debug(`Data stream ${dataStreamId} scheduled for reanalysis with task ${taskId}`);
   }
@@ -893,7 +934,20 @@ export class AutomaticImportService {
 
     const baseDocuments = getSimulatedDocuments(baseResponse);
     const basePipelineDocs = compactDocuments(baseDocuments);
-    const baseFieldMapping = await generateFieldMappings(basePipelineDocs, fieldsMetadataClient);
+    // Fields keep their analyzed type when the values still fit it. Overridden fields start from
+    // the type they had before the edit.
+    const savedOriginalTypes = new Map(
+      savedOverrides.map(({ name, original_type: originalType }) => [name, originalType])
+    );
+    const analyzedTypes = (result.field_mapping ?? []).map(({ name, type }) => ({
+      name,
+      type: savedOriginalTypes.get(name) ?? type,
+    }));
+    const baseFieldMapping = await generateFieldMappings(
+      basePipelineDocs,
+      fieldsMetadataClient,
+      analyzedTypes
+    );
 
     const { overrides: storedOverrides, dropped } = refreshFieldTypeOverrides(
       baseFieldMapping,
@@ -1071,7 +1125,7 @@ export class AutomaticImportService {
     baseResponse: estypes.IngestSimulateResponse;
     savedPipeline: Pipeline;
   }): Promise<PipelineErrors | undefined> {
-    const { failedSamples } = processSimulationResults(baseResponse, samples);
+    const failedSamples = getPipelineFailures(baseResponse, samples);
     if (failedSamples.length === 0) return undefined;
 
     const savedBasePipeline = stripFieldTypeProcessors(savedPipeline);
@@ -1079,8 +1133,7 @@ export class AutomaticImportService {
     if (!isEqual(savedBasePipeline, basePipeline)) {
       try {
         const savedResponse = await this.simulatePipeline(esClient, savedBasePipeline, samples);
-        baselineFailedSamples = processSimulationResults(savedResponse, samples).failedSamples
-          .length;
+        baselineFailedSamples = getPipelineFailures(savedResponse, samples).length;
       } catch (error) {
         this.logger.debug(`Saved ingest pipeline could not be simulated: ${error}`);
         baselineFailedSamples = samples.length;
@@ -1262,10 +1315,28 @@ export class AutomaticImportService {
     const newVersion = bumpMinorVersion(currentVersion);
     const title = integration.metadata?.title ?? integrationId;
     const changelogEntry = this.createChangelogEntry(newVersion, title, integration.changelog);
+    // Integrations approved before the ids were stored only count as approved while approved, so
+    // store them before leaving that status.
+    const lastApprovedDataStreamIds = Array.isArray(
+      integration.metadata.last_approved_data_stream_ids
+    )
+      ? undefined
+      : getLastApprovedDataStreamIdsFromMetadata(
+          integration,
+          await this.savedObjectService.getAllDataStreams(integrationId)
+        );
     const updateData: IntegrationAttributes = {
       ...integration,
       status: TASK_STATUSES.completed,
       changelog: [changelogEntry, ...(integration.changelog ?? [])],
+      ...(lastApprovedDataStreamIds
+        ? {
+            metadata: {
+              ...integration.metadata,
+              last_approved_data_stream_ids: lastApprovedDataStreamIds,
+            },
+          }
+        : {}),
     };
 
     await this.savedObjectService.updateIntegration(updateData, newVersion);

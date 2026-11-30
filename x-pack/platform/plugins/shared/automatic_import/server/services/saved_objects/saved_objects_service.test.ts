@@ -182,4 +182,47 @@ describe('AutomaticImportSavedObjectService', () => {
       );
     });
   });
+  describe('updateIntegrationAttributes', () => {
+    it('applies the update to a fresh read and retries after a conflict', async () => {
+      const stored = (ids: string[], version: string) => ({
+        ...integration('nginx', 'Nginx'),
+        version,
+        attributes: {
+          ...integration('nginx', 'Nginx').attributes,
+          metadata: { title: 'Nginx', last_approved_data_stream_ids: ids },
+        },
+      });
+      clientMock.get
+        .mockResolvedValueOnce(stored(['a', 'b'], 'v1'))
+        .mockResolvedValueOnce(stored(['b'], 'v2'));
+      clientMock.update
+        .mockRejectedValueOnce(SavedObjectsErrorHelpers.createConflictError('integration', 'nginx'))
+        .mockResolvedValueOnce({
+          id: 'nginx',
+          type: INTEGRATION_SAVED_OBJECT_TYPE,
+          references: [],
+          attributes: {},
+        });
+
+      await service.updateIntegrationAttributes('nginx', (current) => ({
+        ...current,
+        metadata: {
+          ...current.metadata,
+          last_approved_data_stream_ids: (
+            current.metadata.last_approved_data_stream_ids ?? []
+          ).filter((id) => id !== 'b'),
+        },
+      }));
+
+      expect(clientMock.update).toHaveBeenCalledTimes(2);
+      expect(clientMock.update).toHaveBeenLastCalledWith(
+        INTEGRATION_SAVED_OBJECT_TYPE,
+        'nginx',
+        expect.objectContaining({
+          metadata: expect.objectContaining({ last_approved_data_stream_ids: [] }),
+        }),
+        { version: 'v2' }
+      );
+    });
+  });
 });

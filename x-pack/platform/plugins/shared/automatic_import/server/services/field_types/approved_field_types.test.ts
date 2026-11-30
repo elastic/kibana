@@ -90,6 +90,25 @@ describe('pinApprovedFieldTypes', () => {
     expect(fieldMapping).toEqual([field('source.ip', 'ip', true)]);
   });
 
+  it('reports values an approved ECS field cannot store', () => {
+    const { fieldMapping, errors } = pinApprovedFieldTypes(
+      [field('event.severity', 'long', true)],
+      new Map([['event.severity', 'long']]),
+      [{ event: { severity: 'abc' } }, { event: { severity: 3 } }]
+    );
+
+    expect(errors).toEqual([
+      {
+        name: 'event.severity',
+        issue: 'not_numeric',
+        failing_documents: 1,
+        total_documents: 2,
+        approved_type: 'long',
+      },
+    ]);
+    expect(fieldMapping).toEqual([field('event.severity', 'long', true)]);
+  });
+
   it('reports values the approved type cannot store', () => {
     expect(
       pinApprovedFieldTypes([field('label', 'keyword')], new Map([['label', 'long']]), [

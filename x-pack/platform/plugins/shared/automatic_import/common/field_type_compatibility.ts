@@ -83,24 +83,55 @@ const STRICT_DATE_OPTIONAL_TIME_PATTERN =
   /^\d{4}(-\d{2}(-\d{2}(T\d{2}(:\d{2}(:\d{2}([.,]\d{1,9})?)?)?(Z|[+-]\d{2}(:?\d{2})?)?)?)?)?$/;
 const EPOCH_MILLIS_PATTERN = /^-?\d+(\.\d+)?$/;
 
+const DATE_PARTS_PATTERN =
+  /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2})(?::(\d{2})(?::(\d{2}))?)?)?)?)?/;
+
+/** Checks that the month, day, and time exist, for example rejecting `2024-02-30`. */
+const hasValidDateParts = (value: string): boolean => {
+  const [, year, month = '01', day = '01', hour = '00', minute = '00', second = '00'] =
+    DATE_PARTS_PATTERN.exec(value) ?? [];
+  if (year === undefined) return false;
+  const monthNumber = Number(month);
+  if (monthNumber < 1 || monthNumber > 12) return false;
+  const daysInMonth = new Date(Date.UTC(Number(year), monthNumber, 0)).getUTCDate();
+  const dayNumber = Number(day);
+  return (
+    dayNumber >= 1 &&
+    dayNumber <= daysInMonth &&
+    Number(hour) < 24 &&
+    Number(minute) < 60 &&
+    Number(second) < 60
+  );
+};
+
 const isDate = (value: unknown): boolean => {
   if (typeof value === 'number') return Number.isFinite(value);
   if (typeof value !== 'string') return false;
-  return STRICT_DATE_OPTIONAL_TIME_PATTERN.test(value) || EPOCH_MILLIS_PATTERN.test(value);
+  if (EPOCH_MILLIS_PATTERN.test(value)) return true;
+  return STRICT_DATE_OPTIONAL_TIME_PATTERN.test(value) && hasValidDateParts(value);
 };
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
+const HEX_INTEGER_PATTERN = /^(-?)0x([0-9a-fA-F]+)$/;
+
 const toInteger = (value: unknown): bigint | undefined => {
   if (typeof value === 'number') return Number.isInteger(value) ? BigInt(value) : undefined;
-  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) return BigInt(value.trim());
-  return undefined;
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (/^-?\d+$/.test(trimmed)) return BigInt(trimmed);
+  // The `convert` processor also reads `0x` hexadecimal whole numbers.
+  const [, sign, digits] = HEX_INTEGER_PATTERN.exec(trimmed) ?? [];
+  if (digits === undefined) return undefined;
+  const magnitude = BigInt(`0x${digits}`);
+  return sign ? -magnitude : magnitude;
 };
 
 const toNumber = (value: unknown): number | undefined => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
   if (typeof value !== 'string' || value.trim() === '') return undefined;
+  if (HEX_INTEGER_PATTERN.test(value.trim())) return Number(toInteger(value));
   const parsed = Number(value.trim());
   return Number.isFinite(parsed) ? parsed : undefined;
 };

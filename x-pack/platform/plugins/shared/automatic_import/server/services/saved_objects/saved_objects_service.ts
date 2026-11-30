@@ -118,6 +118,38 @@ export class AutomaticImportSavedObjectService {
   }
 
   /**
+   * Updates an integration from a fresh read, checked against the version it read. Retries when
+   * another write lands in between. `update` returns undefined to skip the write.
+   */
+  public async updateIntegrationAttributes(
+    integrationId: string,
+    update: (current: IntegrationAttributes) => IntegrationAttributes | undefined
+  ): Promise<void> {
+    const maxAttempts = 3;
+    for (let attempt = 1; ; attempt++) {
+      const { attributes, version } = await this.savedObjectsClient.get<IntegrationAttributes>(
+        INTEGRATION_SAVED_OBJECT_TYPE,
+        integrationId
+      );
+      const updated = update(attributes);
+      if (!updated) return;
+      try {
+        await this.savedObjectsClient.update<IntegrationAttributes>(
+          INTEGRATION_SAVED_OBJECT_TYPE,
+          integrationId,
+          updated,
+          { version }
+        );
+        return;
+      } catch (error) {
+        if (!SavedObjectsErrorHelpers.isConflictError(error) || attempt === maxAttempts) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  /**
    * Create or update an integration
    * @param data - The integration data. Must include an integration_id.
    * @param newVersion - The target version to store in integration metadata.
@@ -568,23 +600,24 @@ export class AutomaticImportSavedObjectService {
     }
   }
 
-  /** Stores the field types that an approval shipped for a data stream. */
+  /** Stores the field types that an approval shipped for a data stream. Returns the new version. */
   public async updateDataStreamApprovedFieldTypes(
     dataStreamId: string,
     integrationId: string,
     approvedFieldTypes: ApprovedFieldType[],
     expectedVersion: string
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     const compositeId = this.getDataStreamCompositeId(integrationId, dataStreamId);
     const updatedAttributes: Partial<DataStreamAttributes> = {
       approved_field_types: approvedFieldTypes,
     };
-    await this.savedObjectsClient.update(
+    const { version } = await this.savedObjectsClient.update(
       DATA_STREAM_SAVED_OBJECT_TYPE,
       compositeId,
       updatedAttributes,
       { version: expectedVersion }
     );
+    return version;
   }
 
   /**
