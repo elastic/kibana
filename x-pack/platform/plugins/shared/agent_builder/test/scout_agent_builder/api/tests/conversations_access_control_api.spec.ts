@@ -9,6 +9,8 @@ import { randomUUID } from 'crypto';
 import {
   AgentAccessControlMode,
   ConversationAccessControlMode,
+  ConversationOriginType,
+  ExecutionStatus,
   type Conversation,
   type ConversationWithoutRounds,
 } from '@kbn/agent-builder-common';
@@ -16,7 +18,12 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { createLlmProxy, type LlmProxy } from '@kbn/ftr-llm-proxy';
 import type { ChatResponse } from '../../../../common/http_api/chat';
+import type {
+  CallbackPayload,
+  ChatCallbackSuccessPayload,
+} from '../../../../common/http_api/chat_callback';
 import type { ListConversationsResponse } from '../../../../common/http_api/conversations';
+import { CallbackTestServer } from '../../../scout_agent_builder_shared/lib/callback_test_server';
 import { setupAgentDirectAnswer } from '../../../scout_agent_builder_shared/lib/proxy_scenario';
 import { internalApiPath, publicApiPath } from '../../../../common/constants';
 import { apiTest } from '../fixtures';
@@ -785,6 +792,82 @@ apiTest.describe(
           { headers: headersFor(bob), responseType: 'json' }
         );
         expect(bobView).toHaveStatusCode(404);
+      }
+    );
+
+    // ── callback origin ─────────────────────────────────────────────────────
+
+    apiTest(
+      "callback origin lookup never resolves to another user's public conversation",
+      async ({ apiClient }) => {
+        const agentId = `${ACCESS_CONTROL_TEST_PREFIX}-origin-agent-${testRunId.slice(0, 8)}`;
+        await createAgentAs(apiClient, alice, mockAgent(agentId, AgentAccessControlMode.Shared));
+
+        const callbackServer = new CallbackTestServer();
+        const callbackServerUrl = await callbackServer.start();
+
+        const origin = {
+          type: ConversationOriginType.Slack,
+          external_conversation_id: `slack:T1:C1:${testRunId}`,
+        };
+
+        const converseCallbackAs = async (
+          user: { username: string; password: string },
+          input: string
+        ): Promise<string> => {
+          await setupAgentDirectAnswer({
+            proxy: llmProxy,
+            title: input,
+            response: `Response to: ${input}`,
+          });
+
+          const response = await apiClient.post(`${accessControlInternalBase}/converse/callback`, {
+            headers: { ...headersFor(user), 'elastic-api-version': '1' },
+            body: {
+              input,
+              agent_id: agentId,
+              connector_id: connectorId,
+              execution_idempotency_key: `Ev-origin-${user.username}-${testRunId}`,
+              origin,
+              access_control: { access_mode: ConversationAccessControlMode.Public },
+              callback: { url: `${callbackServerUrl}/callback` },
+            },
+            responseType: 'json',
+          });
+
+          expect(response).toHaveStatusCode(202);
+
+          const { body } = await callbackServer.waitForRequest();
+          const payload = body as CallbackPayload;
+
+          await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
+
+          expect(payload.status).toBe(ExecutionStatus.completed);
+
+          return (payload as ChatCallbackSuccessPayload).response.conversation_id;
+        };
+
+        try {
+          const aliceConversationId = await converseCallbackAs(alice, 'Alice claims the thread');
+          const bobConversationId = await converseCallbackAs(bob, 'Bob writes in the thread');
+
+          expect(bobConversationId).not.toBe(aliceConversationId);
+
+          const aliceView = await apiClient.get(
+            `${accessControlApiBase}/conversations/${encodeURIComponent(aliceConversationId)}`,
+            { headers: headersFor(alice), responseType: 'json' }
+          );
+
+          expect(aliceView).toHaveStatusCode(200);
+
+          const { rounds } = aliceView.body as Conversation;
+
+          expect(rounds.map((round) => round.input.message)).toStrictEqual([
+            'Alice claims the thread',
+          ]);
+        } finally {
+          await callbackServer.stop();
+        }
       }
     );
 
