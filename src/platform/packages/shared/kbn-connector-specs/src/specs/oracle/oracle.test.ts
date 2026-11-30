@@ -725,6 +725,11 @@ describe('OracleConnector', () => {
       ["UPDATE T SET A = 'x;' ; -- done", "UPDATE T SET A = 'x;'  -- done"],
       ['BEGIN NULL; END;', 'BEGIN NULL; END;'],
       ['declare x number; begin null; end;', 'declare x number; begin null; end;'],
+      ['<<outer>> BEGIN NULL; END;', '<<outer>> BEGIN NULL; END;'],
+      [
+        '<<a>> <<b>> DECLARE x NUMBER; BEGIN NULL; END;',
+        '<<a>> <<b>> DECLARE x NUMBER; BEGIN NULL; END;',
+      ],
       [
         'CREATE OR REPLACE PROCEDURE P IS BEGIN NULL; END;',
         'CREATE OR REPLACE PROCEDURE P IS BEGIN NULL; END;',
