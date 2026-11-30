@@ -114,3 +114,9 @@ export const getElasticsearchUrlUnresolvedMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.elasticsearchUrlUnresolved', {
     defaultMessage: 'The Elasticsearch URL could not be resolved',
   });
+
+export const getLocalConnectorApiKeyFailedMessage = (reason: string) =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.localConnectorApiKeyFailed', {
+    defaultMessage: 'Could not create the Elasticsearch API key for the local connector: {reason}',
+    values: { reason },
+  });
