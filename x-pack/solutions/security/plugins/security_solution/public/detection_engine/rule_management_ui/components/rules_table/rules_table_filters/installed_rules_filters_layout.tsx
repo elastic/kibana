@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -254,10 +254,14 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
     actions: { setFilterOptions },
   } = useRulesTableContext();
   const [isOpen, setIsOpen] = useState(true);
-  const [sidebarSize, setSidebarSize] = useState(22);
   const sidebarId = useGeneratedHtmlId();
   const tableId = useGeneratedHtmlId();
   const isNarrow = useIsWithinBreakpoints(['xs', 's', 'm']);
+
+  useEffect(() => {
+    setIsOpen(true);
+  }, [isNarrow]);
+
   const groups = getInstalledRulesFacetGroups(filterOptions, setFilterOptions);
   const activeOptions = groups.flatMap(({ key, options }) =>
     options
@@ -270,7 +274,7 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
   }));
   const activeFilters = [...activeOptions, ...activeTags];
 
-  const toolbar = (
+  const renderToolbar = (onToggle: () => void) => (
     <>
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
         <EuiFlexItem grow={false}>
@@ -279,7 +283,7 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
             size="s"
             aria-expanded={isOpen}
             aria-controls={isOpen ? sidebarId : undefined}
-            onClick={() => setIsOpen(!isOpen)}
+            onClick={onToggle}
             data-test-subj="installedRulesFiltersToggle"
           >
             {activeFilters.length > 0
@@ -330,7 +334,7 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
   if (isNarrow) {
     return (
       <>
-        {toolbar}
+        {renderToolbar(() => setIsOpen(!isOpen))}
         {isOpen && (
           <div id={sidebarId}>
             {sidebar}
@@ -343,30 +347,18 @@ export const InstalledRulesFiltersLayout = ({ children }: PropsWithChildren) => 
   }
 
   return (
-    <EuiResizableContainer
-      direction="horizontal"
-      onPanelWidthChange={(sizes) => {
-        const width = sizes[sidebarId];
-        if (width !== undefined && Number.isFinite(width)) {
-          setSidebarSize(width);
-        }
-      }}
-    >
-      {(Panel, ResizeButton) => (
+    <EuiResizableContainer direction="horizontal">
+      {(Panel, ResizeButton, actions) => (
         <>
-          {isOpen && (
-            <Panel id={sidebarId} size={sidebarSize} minSize="220px" paddingSize="s">
-              {sidebar}
-            </Panel>
-          )}
-          {isOpen && <ResizeButton />}
-          <Panel
-            id={tableId}
-            size={isOpen ? 100 - sidebarSize : 100}
-            minSize="520px"
-            paddingSize={isOpen ? 's' : 'none'}
-          >
-            {toolbar}
+          <Panel id={sidebarId} initialSize={22} minSize="220px" paddingSize="s">
+            {isOpen && sidebar}
+          </Panel>
+          <ResizeButton />
+          <Panel id={tableId} initialSize={78} minSize="520px" paddingSize={isOpen ? 's' : 'none'}>
+            {renderToolbar(() => {
+              actions.togglePanel?.(sidebarId, { direction: 'left' });
+              setIsOpen(!isOpen);
+            })}
             {children}
           </Panel>
         </>
