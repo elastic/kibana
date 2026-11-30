@@ -18,10 +18,12 @@ const setup = ({
   overridden = false,
   clientValue = SAVED as unknown,
   savedObjectGet = jest.fn().mockResolvedValue({ attributes: { [KEY]: SAVED } }),
+  validate = jest.fn().mockResolvedValue({ valid: true }),
 }: {
   overridden?: boolean;
   clientValue?: unknown;
   savedObjectGet?: jest.Mock;
+  validate?: jest.Mock;
 } = {}) => {
   const coreStart = coreMock.createStart();
   const scopedClient = { get: savedObjectGet };
@@ -29,6 +31,7 @@ const setup = ({
     get: jest.fn().mockResolvedValue(clientValue),
     isOverridden: jest.fn().mockReturnValue(overridden),
     getRegistered: jest.fn().mockReturnValue({ [KEY]: { value: DEFAULT } }),
+    validate,
   };
   coreStart.savedObjects.getScopedClient.mockReturnValue(
     scopedClient as unknown as ReturnType<CoreStart['savedObjects']['getScopedClient']>
@@ -72,36 +75,80 @@ describe('makeReadDefaultIndex', () => {
     expect(scopedClient.get).toHaveBeenCalledWith('config', '9.7.0');
   });
 
-  it('drops the value, and is unreadable, when the client ignored a saved list that may fail the schema', async () => {
+  it("drops the value, and is unreadable, when the client ignored a saved list core's schema rejects", async () => {
     // With validation on, a 51-entry list is ignored by core, which answers the default.
     const tooLong = Array.from({ length: 51 }, (_, i) => `logs-${i}-*`);
+    const validate = jest.fn().mockResolvedValue({ valid: false, errorMessage: 'too many' });
     const { coreStart } = setup({
       clientValue: DEFAULT,
+      validate,
       savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: tooLong } }),
+    });
+
+    await expect(read(coreStart)).resolves.toEqual({ value: undefined, readable: false });
+    expect(validate).toHaveBeenCalledWith(KEY, tooLong);
+  });
+
+  it('uses the fresh saved value when core accepts it and the cached one is stale', async () => {
+    // Another Kibana node saved a new exclusion; this node's shared cache still holds the old list.
+    const stale = ['logs-*', 'remote_a:logs-*'];
+    const fresh = ['logs-*', 'remote_a:logs-*', '-remote_private:*'];
+    const validate = jest.fn().mockResolvedValue({ valid: true });
+    const { coreStart } = setup({
+      clientValue: stale,
+      validate,
+      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: fresh } }),
+    });
+
+    await expect(read(coreStart)).resolves.toEqual({ value: fresh, readable: true });
+    expect(validate).toHaveBeenCalledWith(KEY, fresh);
+  });
+
+  it('accepts a long fresh list when validations are off, as core does', async () => {
+    // The 50-entry limit only exists with the validations flag, so the schema check decides, not a number.
+    const long = Array.from({ length: 80 }, (_, i) => `logs-${i}-*`);
+    const { coreStart } = setup({
+      clientValue: DEFAULT,
+      validate: jest.fn().mockResolvedValue({ valid: true }),
+      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: long } }),
+    });
+
+    await expect(read(coreStart)).resolves.toEqual({ value: long, readable: true });
+  });
+
+  it('drops the value when the schema check throws', async () => {
+    const { coreStart } = setup({
+      clientValue: DEFAULT,
+      validate: jest.fn().mockRejectedValue(new Error('setting not registered')),
+      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: ['logs-*', 'x:y-*'] } }),
     });
 
     await expect(read(coreStart)).resolves.toEqual({ value: undefined, readable: false });
   });
 
-  it('uses the fresh saved value when it validates and the cached one is stale', async () => {
-    // Another Kibana node saved a new exclusion; this node's shared cache still holds the old list.
-    const stale = ['logs-*', 'remote_a:logs-*'];
-    const fresh = ['logs-*', 'remote_a:logs-*', '-remote_private:*'];
+  it.each([
+    ['a string instead of a list', 'logs-*,remote_a:logs-*'],
+    ['a list with a non-string entry', ['logs-*', 42]],
+  ])('drops the value when core rejects %s', async (_, bad) => {
     const { coreStart } = setup({
-      clientValue: stale,
-      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: fresh } }),
+      clientValue: DEFAULT,
+      validate: jest.fn().mockResolvedValue({ valid: false, errorMessage: 'bad' }),
+      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: bad } }),
     });
 
-    await expect(read(coreStart)).resolves.toEqual({ value: fresh, readable: true });
+    await expect(read(coreStart)).resolves.toEqual({ value: undefined, readable: false });
   });
 
   it('uses the registered default when the setting was reset and the cache still holds a list', async () => {
+    const validate = jest.fn().mockResolvedValue({ valid: true });
     const { coreStart } = setup({
       clientValue: SAVED,
+      validate,
       savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: null } }),
     });
 
     await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: true });
+    expect(validate).not.toHaveBeenCalled();
   });
 
   it('uses the registered default when the key was removed and the cache still holds a list', async () => {
@@ -111,29 +158,6 @@ describe('makeReadDefaultIndex', () => {
     });
 
     await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: true });
-  });
-
-  it.each([
-    ['a string instead of a list', 'logs-*,remote_a:logs-*'],
-    ['a list with a non-string entry', ['logs-*', 42]],
-    ['a list past the schema limit', Array.from({ length: 51 }, (_, i) => `logs-${i}-*`)],
-  ])('drops the value when the saved value is %s and differs from the cached one', async (_, bad) => {
-    const { coreStart } = setup({
-      clientValue: DEFAULT,
-      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: bad } }),
-    });
-
-    await expect(read(coreStart)).resolves.toEqual({ value: undefined, readable: false });
-  });
-
-  it('accepts a saved list of exactly the schema limit that differs from the cached one', async () => {
-    const atLimit = Array.from({ length: 50 }, (_, i) => `logs-${i}-*`);
-    const { coreStart } = setup({
-      clientValue: DEFAULT,
-      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: atLimit } }),
-    });
-
-    await expect(read(coreStart)).resolves.toEqual({ value: atLimit, readable: true });
   });
 
   it('keeps the remote patterns core read from the previous version while the new object is still missing', async () => {

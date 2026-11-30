@@ -5,30 +5,30 @@
  * 2.0.
  */
 
-import type { CoreStart, KibanaRequest } from '@kbn/core/server';
+import type { CoreStart, IUiSettingsClient, KibanaRequest } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { SECURITY_SOLUTION_DEFAULT_INDEX_ID } from '@kbn/management-settings-ids';
 import { stripVersionQualifier } from '@kbn/std';
 
-/**
- * The most entries the registered schema accepts when UI settings validation is on. A saved list
- * past it may have been ignored by core, which cannot be told apart from a stale cache here.
- */
-const MAX_VALIDATED_ENTRIES = 50;
-
-/** Whether `value` passes what the registered schema accepts, whichever way validation is set. */
-const isValidDefaultIndex = (value: unknown): value is string[] =>
-  Array.isArray(value) &&
-  value.length <= MAX_VALIDATED_ENTRIES &&
-  value.every((entry) => typeof entry === 'string');
+/** Whether core's schema check for the setting accepts `value`. An error from it is not accepted. */
+const isAccepted = async (
+  uiSettings: Pick<IUiSettingsClient, 'validate'>,
+  value: unknown
+): Promise<boolean> => {
+  try {
+    return (await uiSettings.validate(SECURITY_SOLUTION_DEFAULT_INDEX_ID, value)).valid;
+  } catch {
+    return false;
+  }
+};
 
 export interface DefaultIndexRead {
   /**
    * The setting's value for the space. Core's settings client reports it from a cache shared by
    * requests, which another Kibana node's save can leave stale, so when a fresh read of the saved
-   * settings disagrees the fresh value is used if it validates, and the registered default for a
-   * reset. `undefined` when the fresh value cannot be validated, so no stale or ignored list is
-   * searched: it could read clusters the space has since excluded.
+   * settings disagrees the fresh value is used if core's own schema check accepts it, and the
+   * registered default for a reset. `undefined` when the fresh value is not accepted, so no stale or
+   * ignored list is searched: it could read clusters the space has since excluded.
    */
   value: unknown;
   /**
@@ -56,9 +56,11 @@ export interface DefaultIndexRead {
  * - A saved value that differs from the one the client reported, or no saved value while the client
  *   reported something other than the registered default, means the client did not use the saved
  *   value: it was stale, it failed the schema, or its read failed. A reset or absent saved value
- *   is the registered default, and a saved list that passes the schema's checks is used as read.
- *   A saved value that does not pass them might be what the client ignored, so the client's value
- *   is dropped, the search stays local, and the read is reported unreadable.
+ *   is the registered default, and a saved value that core's `uiSettings.validate` accepts is used
+ *   as read. That is the registered schema, with or without the validations flag, the check core
+ *   applies when it reads saved values. A saved value it does not accept is what the client
+ *   ignored, so the client's value is dropped, the search stays local, and the read is reported
+ *   unreadable.
  * - A missing settings object is the defaults, or the previous version's settings that the client
  *   read but could not write into a new object, which a read-only identity cannot create. The
  *   client's value is kept as a complete read.
@@ -93,7 +95,7 @@ export const makeReadDefaultIndex =
       if (JSON.stringify(expected) === JSON.stringify(value)) return { value, readable: true };
       // The client's value is stale, or it ignored the saved one. The saved value is the current
       // one, so it is used when it validates, and so is the default for a reset.
-      if (isReset || isValidDefaultIndex(saved)) return { value: expected, readable: true };
+      if (isReset || (await isAccepted(uiSettings, saved))) return { value: expected, readable: true };
       return { value: undefined, readable: false };
     } catch (error) {
       return { value, readable: SavedObjectsErrorHelpers.isNotFoundError(error) };
