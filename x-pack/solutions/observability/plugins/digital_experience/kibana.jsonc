@@ -18,6 +18,8 @@
       "security",
       "dashboard",
       "lens",
+      "actions",
+      "licensing",
       "workflowsExtensions",
       "workflowsManagement"
     ],

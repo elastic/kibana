@@ -17,6 +17,7 @@ project:
   owner: '@elastic/obs-signals-rum-team'
   sourceRoot: x-pack/solutions/observability/plugins/digital_experience
 dependsOn:
+  - '@kbn/actions-plugin'
   - '@kbn/apm-data-access-plugin'
   - '@kbn/apm-types'
   - '@kbn/apm-types-shared'
@@ -51,6 +52,7 @@ dependsOn:
   - '@kbn/lens-plugin'
   - '@kbn/lens-common'
   - '@kbn/lens-embeddable-utils'
+  - '@kbn/licensing-plugin'
   - '@kbn/as-code-dashboard-schema'
   - '@kbn/dashboard-markdown-schemas'
   - '@kbn/observability-plugin'

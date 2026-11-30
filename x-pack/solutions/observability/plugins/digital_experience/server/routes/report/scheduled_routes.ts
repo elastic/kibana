@@ -234,13 +234,19 @@ export const scheduledReportsRouteRepository = {
         body: scheduledReportBody(),
       })
     ),
-    handler: async ({ params, request, getScheduledReportsServices }): Promise<ScheduledReport> =>
+    handler: async ({
+      params,
+      request,
+      logger,
+      getScheduledReportsServices,
+    }): Promise<ScheduledReport> =>
       updateScheduledReport({
         services: await getScheduledReportsServices(),
         request,
         serviceName: params.path.serviceName,
         scheduleId: params.path.scheduleId,
         input: params.body,
+        logger,
       }),
   }),
 

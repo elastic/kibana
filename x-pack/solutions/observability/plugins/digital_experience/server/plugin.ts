@@ -12,9 +12,11 @@ import type {
   PluginInitializerContext,
   Plugin as PluginType,
 } from '@kbn/core/server';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
 import type { EncryptedSavedObjectsPluginSetup } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import { registerRoutes } from '@kbn/server-route-repository';
 import type { SharePluginSetup } from '@kbn/share-plugin/server';
@@ -53,14 +55,16 @@ interface DigitalExperienceSetupDeps {
   encryptedSavedObjects?: EncryptedSavedObjectsPluginSetup;
   /** Optional: the scorecard step and managed reports are only registered where Workflows is. */
   workflowsExtensions?: WorkflowsExtensionsServerPluginSetup;
-  /** Optional: manages schedule enablement, execution history, and email connectors. */
+  /** Optional: manages schedule enablement and execution history. */
   workflowsManagement?: WorkflowsServerPluginSetup;
 }
 
 interface DigitalExperienceStartDeps {
   taskManager?: TaskManagerStartContract;
-  /** Optional: checks the manage sessions privilege in all spaces. */
+  /** Optional: checks manage sessions and email connector execution privileges. */
   security?: SecurityPluginStart;
+  actions?: ActionsPluginStart;
+  licensing?: LicensingPluginStart;
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
 }
 
@@ -121,10 +125,13 @@ export class Plugin implements PluginType<
         },
         getScheduledReportsServices: async () => {
           const [, pluginsStart] = await core.getStartServices();
-          const { workflowsExtensions } = pluginsStart;
+          const { actions, licensing, security, workflowsExtensions } = pluginsStart;
           return {
             workflowsExtensions,
             workflowsManagement: plugins.workflowsManagement?.management,
+            actions,
+            licensing,
+            authz: security?.authz,
             // Init per call because the managed client captures license availability at init time.
             getManagedWorkflowsClient: async () =>
               workflowsExtensions?.initManagedWorkflowsClient(MANAGED_WORKFLOW_OWNER),

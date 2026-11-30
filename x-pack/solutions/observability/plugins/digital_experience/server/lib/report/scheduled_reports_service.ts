@@ -6,10 +6,14 @@
  */
 
 import { randomUUID } from 'crypto';
-import { badRequest, notFound, serverUnavailable } from '@hapi/boom';
+import { badRequest, conflict, forbidden, notFound, serverUnavailable } from '@hapi/boom';
+import { WorkflowsConnectorFeatureId } from '@kbn/actions-plugin/common';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
+import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import {
   WorkflowDisabledError,
   WorkflowInvalidError,
@@ -46,6 +50,9 @@ import { DEFAULT_REPORT_LOOKBACK_DAYS } from '../../../common/types/scheduled_re
 import { describeError } from '../helpers/errors';
 
 const EMAIL_CONNECTOR_TYPE_ID = '.email';
+const ACTION_SAVED_OBJECT_TYPE = 'action';
+const ACTION_TASK_PARAMS_SAVED_OBJECT_TYPE = 'action_task_params';
+const EXECUTION_FETCH_CONCURRENCY = 5;
 const VALID_FREQUENCIES = new Set<string>(DIGITAL_EXPERIENCE_REPORT_FREQUENCIES);
 const VALID_WEEKDAYS = new Set<string>(DIGITAL_EXPERIENCE_REPORT_WEEKDAYS);
 
@@ -64,12 +71,17 @@ const WORKFLOW_ID_TO_REPORT_TYPE: ReadonlyMap<string, ReportType> = new Map(
 export interface ScheduledReportsWorkflowsServices {
   workflowsExtensions: WorkflowsExtensionsServerPluginStart | undefined;
   workflowsManagement: WorkflowsManagementApi | undefined;
+  actions: ActionsPluginStart | undefined;
+  licensing: LicensingPluginStart | undefined;
+  authz: AuthorizationServiceSetup | undefined;
   getManagedWorkflowsClient: () => Promise<PluginScopedManagedWorkflowsApi | undefined>;
 }
 
 interface ActiveWorkflowsServices {
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;
   workflowsManagement: WorkflowsManagementApi;
+  actions: ActionsPluginStart;
+  authz: AuthorizationServiceSetup | undefined;
   managedWorkflows: PluginScopedManagedWorkflowsApi;
 }
 
@@ -230,12 +242,41 @@ const toScheduledReport = ({
   ...(lastRun ? { lastRun } : {}),
 });
 
+const areTemplateValuesEqual = (
+  a: DigitalExperienceScorecardReportTemplateValues,
+  b: DigitalExperienceScorecardReportTemplateValues
+): boolean =>
+  a.name === b.name &&
+  a.serviceName === b.serviceName &&
+  a.environment === b.environment &&
+  a.lookbackDays === b.lookbackDays &&
+  a.frequency === b.frequency &&
+  a.weekday === b.weekday &&
+  a.monthday === b.monthday &&
+  a.hour === b.hour &&
+  a.minute === b.minute &&
+  a.timeZone === b.timeZone &&
+  a.connectorId === b.connectorId &&
+  a.recipients.length === b.recipients.length &&
+  a.recipients.every((recipient, index) => recipient === b.recipients[index]);
+
 const resolveActiveServices = async (
   services: ScheduledReportsWorkflowsServices,
   request: KibanaRequest
 ): Promise<ActiveWorkflowsServices | undefined> => {
-  const { workflowsExtensions, workflowsManagement, getManagedWorkflowsClient } = services;
-  if (!workflowsExtensions || !workflowsManagement) {
+  const {
+    workflowsExtensions,
+    workflowsManagement,
+    actions,
+    licensing,
+    authz,
+    getManagedWorkflowsClient,
+  } = services;
+  if (!workflowsExtensions || !workflowsManagement || !actions || !licensing) {
+    return undefined;
+  }
+  const license = await licensing.getLicense();
+  if (!license.isActive) {
     return undefined;
   }
   const client = await workflowsExtensions.getClient(request);
@@ -246,7 +287,7 @@ const resolveActiveServices = async (
   if (!managedWorkflows) {
     return undefined;
   }
-  return { workflowsExtensions, workflowsManagement, managedWorkflows };
+  return { workflowsExtensions, workflowsManagement, actions, authz, managedWorkflows };
 };
 
 const requireActiveServices = async (
@@ -264,28 +305,82 @@ const requireActiveServices = async (
   return active;
 };
 
-const fetchEmailConnectors = async (
-  workflowsManagement: WorkflowsManagementApi,
+const persistFailedError = () =>
+  serverUnavailable(
+    i18n.translate('xpack.digitalExperience.api.scheduledReportPersistFailed', {
+      defaultMessage: 'Workflows is temporarily unavailable. Try again shortly.',
+    })
+  );
+
+// Matches `ActionsAuthorization` execute check so missing Actions privileges fail upfront instead
+// of later inside a scheduled Task Manager run.
+const assertCanExecuteAction = async (
+  authz: AuthorizationServiceSetup | undefined,
   spaceId: string,
   request: KibanaRequest
-): Promise<EmailConnectorOption[]> => {
-  const { connectorTypes } = await workflowsManagement.getAvailableConnectors(spaceId, request);
-  const instances = connectorTypes[EMAIL_CONNECTOR_TYPE_ID]?.instances ?? [];
-  return instances.map(({ id, name, isPreconfigured, isDeprecated }) => ({
-    id,
-    name,
-    ...(isPreconfigured !== undefined ? { isPreconfigured } : {}),
-    ...(isDeprecated !== undefined ? { isDeprecated } : {}),
-  }));
+): Promise<void> => {
+  if (!authz || !authz.mode.useRbacForRequest(request)) {
+    return;
+  }
+  const { hasAllRequested } = await authz.checkPrivilegesWithRequest(request).atSpace(spaceId, {
+    kibana: [
+      authz.actions.savedObject.get(ACTION_SAVED_OBJECT_TYPE, 'get'),
+      authz.actions.savedObject.get(ACTION_TASK_PARAMS_SAVED_OBJECT_TYPE, 'create'),
+    ],
+  });
+  if (!hasAllRequested) {
+    throw forbidden(
+      i18n.translate('xpack.digitalExperience.api.scheduledReportConnectorForbidden', {
+        defaultMessage: 'You do not have permission to execute email connectors in this space.',
+      })
+    );
+  }
+};
+
+const fetchEmailConnectors = async (
+  actions: ActionsPluginStart,
+  request: KibanaRequest
+): Promise<{ enabled: boolean; connectors: EmailConnectorOption[] }> => {
+  const actionsClient = await actions.getActionsClientWithRequest(request);
+  const [actionTypes, connectors] = await Promise.all([
+    actionsClient.listTypes({
+      featureId: WorkflowsConnectorFeatureId,
+      includeSystemActionTypes: false,
+    }),
+    actionsClient.getAll({ includeSystemActions: false }),
+  ]);
+
+  const emailType = actionTypes.find((type) => type.id === EMAIL_CONNECTOR_TYPE_ID);
+  if (!emailType?.enabled) {
+    return { enabled: false, connectors: [] };
+  }
+
+  return {
+    enabled: true,
+    connectors: connectors
+      .filter((connector) => connector.actionTypeId === EMAIL_CONNECTOR_TYPE_ID)
+      .map(({ id, name, isPreconfigured, isDeprecated }) => ({
+        id,
+        name,
+        ...(isPreconfigured !== undefined ? { isPreconfigured } : {}),
+        ...(isDeprecated !== undefined ? { isDeprecated } : {}),
+      })),
+  };
 };
 
 const assertValidEmailConnector = async (
-  workflowsManagement: WorkflowsManagementApi,
-  spaceId: string,
+  actions: ActionsPluginStart,
   request: KibanaRequest,
   connectorId: string
 ): Promise<EmailConnectorOption> => {
-  const connectors = await fetchEmailConnectors(workflowsManagement, spaceId, request);
+  const { enabled, connectors } = await fetchEmailConnectors(actions, request);
+  if (!enabled) {
+    throw badRequest(
+      i18n.translate('xpack.digitalExperience.api.scheduledReportEmailConnectorDisabled', {
+        defaultMessage: 'Email connectors are disabled.',
+      })
+    );
+  }
   const matched = connectors.find((connector) => connector.id === connectorId);
   if (!matched) {
     throw badRequest(
@@ -301,6 +396,7 @@ interface OwnedSchedule {
   definitionId: ReportWorkflowDefinitionId;
   reportType: ReportType;
   values: DigitalExperienceScorecardReportTemplateValues;
+  documentVersion: ManagedWorkflowInstanceState['documentVersion'];
 }
 
 const assertOwnedSchedule = async (
@@ -321,7 +417,12 @@ const assertOwnedSchedule = async (
   if (!values || values.serviceName !== serviceName) {
     throw notFound();
   }
-  return { definitionId: REPORT_TYPE_WORKFLOW_IDS[reportType], reportType, values };
+  return {
+    definitionId: REPORT_TYPE_WORKFLOW_IDS[reportType],
+    reportType,
+    values,
+    documentVersion: state.documentVersion,
+  };
 };
 
 const fetchLatestExecution = async (
@@ -350,7 +451,6 @@ const fetchLatestExecution = async (
     return {
       status: latest.status,
       startedAt: latest.startedAt,
-      ...(latest.error?.message ? { error: latest.error.message } : {}),
     };
   } catch (error) {
     logger.debug(
@@ -358,6 +458,32 @@ const fetchLatestExecution = async (
     );
     return undefined;
   }
+};
+
+const fetchLatestExecutions = async (
+  workflowsManagement: WorkflowsManagementApi,
+  workflowIds: readonly string[],
+  spaceId: string,
+  request: KibanaRequest,
+  logger: Logger
+): Promise<Map<string, ScheduledReportLastRun | undefined>> => {
+  const results = new Map<string, ScheduledReportLastRun | undefined>();
+  for (let i = 0; i < workflowIds.length; i += EXECUTION_FETCH_CONCURRENCY) {
+    const batch = workflowIds.slice(i, i + EXECUTION_FETCH_CONCURRENCY);
+    const entries = await Promise.all(
+      batch.map(
+        async (workflowId) =>
+          [
+            workflowId,
+            await fetchLatestExecution(workflowsManagement, workflowId, spaceId, request, logger),
+          ] as const
+      )
+    );
+    for (const [workflowId, lastRun] of entries) {
+      results.set(workflowId, lastRun);
+    }
+  }
+  return results;
 };
 
 /** Lists email connectors in the caller's space when Workflows is available. */
@@ -372,9 +498,8 @@ export const listEmailConnectors = async ({
   if (!active) {
     return { available: false, emailConnectors: [] };
   }
-  const spaceId = getSpaceId(request);
-  const emailConnectors = await fetchEmailConnectors(active.workflowsManagement, spaceId, request);
-  return { available: true, emailConnectors };
+  const { connectors } = await fetchEmailConnectors(active.actions, request);
+  return { available: true, emailConnectors: connectors };
 };
 
 /** Lists the scheduled scorecard reports of one application in the caller's space. */
@@ -420,50 +545,41 @@ export const listScheduledReports = async ({
   }
 
   const workflowIds = matchingStates.map(({ workflowId }) => workflowId);
-  const [workflows, connectorNames, lastRuns] = await Promise.all([
+  const [workflows, connectorNames] = await Promise.all([
     active.workflowsManagement.getWorkflowsByIds(workflowIds, spaceId, request),
-    fetchEmailConnectors(active.workflowsManagement, spaceId, request)
-      .then((connectors) => new Map(connectors.map(({ id, name }) => [id, name])))
+    fetchEmailConnectors(active.actions, request)
+      .then(({ connectors }) => new Map(connectors.map(({ id, name }) => [id, name])))
       .catch((error) => {
         logger.debug(`Could not resolve email connector names: ${describeError(error)}`);
         return new Map<string, string>();
       }),
-    Promise.all(
-      workflowIds.map(async (workflowId) => [
-        workflowId,
-        await fetchLatestExecution(
-          active.workflowsManagement,
-          workflowId,
-          spaceId,
-          request,
-          logger
-        ),
-      ])
-    ).then((entries) => new Map(entries as Array<[string, ScheduledReportLastRun | undefined]>)),
   ]);
 
   const workflowsById = new Map(workflows.map((workflow) => [workflow.id, workflow]));
+  const visibleEntries = matchingStates.flatMap((entry) => {
+    const workflow = workflowsById.get(entry.workflowId);
+    return workflow ? [{ ...entry, workflow }] : [];
+  });
+  const lastRuns = await fetchLatestExecutions(
+    active.workflowsManagement,
+    visibleEntries.map(({ workflowId }) => workflowId),
+    spaceId,
+    request,
+    logger
+  );
 
-  const reports = matchingStates
-    .flatMap(({ workflowId, reportType, values }) => {
-      const workflow = workflowsById.get(workflowId);
-      if (!workflow) {
-        return [];
-      }
-      return [
-        {
-          lastUpdatedAt: workflow.lastUpdatedAt ?? '',
-          report: toScheduledReport({
-            id: workflowId,
-            reportType,
-            values,
-            enabled: workflow.enabled,
-            connectorName: connectorNames.get(values.connectorId),
-            lastRun: lastRuns.get(workflowId),
-          }),
-        },
-      ];
-    })
+  const reports = visibleEntries
+    .map(({ workflowId, reportType, values, workflow }) => ({
+      lastUpdatedAt: workflow.lastUpdatedAt ?? '',
+      report: toScheduledReport({
+        id: workflowId,
+        reportType,
+        values,
+        enabled: workflow.enabled,
+        connectorName: connectorNames.get(values.connectorId),
+        lastRun: lastRuns.get(workflowId),
+      }),
+    }))
     .sort(
       (a, b) =>
         b.lastUpdatedAt.localeCompare(a.lastUpdatedAt) || a.report.name.localeCompare(b.report.name)
@@ -489,12 +605,8 @@ export const createScheduledReport = async ({
 }): Promise<ScheduledReport> => {
   const active = await requireActiveServices(services, request);
   const spaceId = getSpaceId(request);
-  const connector = await assertValidEmailConnector(
-    active.workflowsManagement,
-    spaceId,
-    request,
-    input.connectorId
-  );
+  await assertCanExecuteAction(active.authz, spaceId, request);
+  const connector = await assertValidEmailConnector(active.actions, request, input.connectorId);
 
   const definitionId = REPORT_TYPE_WORKFLOW_IDS[input.reportType];
   const values = toTemplateValues(serviceName, input);
@@ -509,11 +621,7 @@ export const createScheduledReport = async ({
   // `install` is best-effort during ES readiness gating; confirm the doc exists before scheduling.
   const installed = await active.managedWorkflows.getInstalledWorkflowState(workflowId, spaceId);
   if (!installed) {
-    throw serverUnavailable(
-      i18n.translate('xpack.digitalExperience.api.scheduledReportPersistFailed', {
-        defaultMessage: 'Workflows is temporarily unavailable. Try again shortly.',
-      })
-    );
+    throw persistFailedError();
   }
 
   // `install` writes the document only; `updateWorkflow` applies enablement and schedules the trigger.
@@ -555,12 +663,14 @@ export const updateScheduledReport = async ({
   serviceName,
   scheduleId,
   input,
+  logger,
 }: {
   services: ScheduledReportsWorkflowsServices;
   request: KibanaRequest;
   serviceName: string;
   scheduleId: string;
   input: ScheduledReportInput;
+  logger: Logger;
 }): Promise<ScheduledReport> => {
   const active = await requireActiveServices(services, request);
   const spaceId = getSpaceId(request);
@@ -577,19 +687,33 @@ export const updateScheduledReport = async ({
       })
     );
   }
-  const connector = await assertValidEmailConnector(
-    active.workflowsManagement,
-    spaceId,
-    request,
-    input.connectorId
-  );
+  await assertCanExecuteAction(active.authz, spaceId, request);
+  const connector = await assertValidEmailConnector(active.actions, request, input.connectorId);
 
   const values = toTemplateValues(serviceName, input);
   await active.managedWorkflows.install(owned.definitionId, {
     spaceId,
     workflowId: scheduleId,
     values,
+    expectedDocumentVersion: owned.documentVersion,
   });
+
+  // `install` silently skips on version mismatch, deletion, or ES readiness gating; verify the stored state.
+  const installed = await active.managedWorkflows.getInstalledWorkflowState(scheduleId, spaceId);
+  if (!installed) {
+    throw notFound();
+  }
+  const persistedValues = parseTemplateValues(installed.templateValues);
+  if (!persistedValues || !areTemplateValuesEqual(persistedValues, values)) {
+    if (installed.documentVersion !== owned.documentVersion) {
+      throw conflict(
+        i18n.translate('xpack.digitalExperience.api.scheduledReportConflict', {
+          defaultMessage: 'The scheduled report was modified concurrently. Refresh and try again.',
+        })
+      );
+    }
+    throw persistFailedError();
+  }
 
   try {
     const updated = await active.workflowsManagement.updateWorkflow(
@@ -602,6 +726,20 @@ export const updateScheduledReport = async ({
       throw invalidWorkflowError();
     }
   } catch (error) {
+    if (!areTemplateValuesEqual(owned.values, values)) {
+      await active.managedWorkflows
+        .install(owned.definitionId, {
+          spaceId,
+          workflowId: scheduleId,
+          values: owned.values,
+          expectedDocumentVersion: installed.documentVersion,
+        })
+        .catch((rollbackError) => {
+          logger.debug(
+            `Could not restore scheduled report ${scheduleId} after failed update: ${describeError(rollbackError)}`
+          );
+        });
+    }
     throw mapWorkflowError(error);
   }
 
@@ -631,6 +769,9 @@ export const setScheduledReportEnabled = async ({
   const active = await requireActiveServices(services, request);
   const spaceId = getSpaceId(request);
   await assertOwnedSchedule(active.managedWorkflows, scheduleId, spaceId, serviceName);
+  if (enabled) {
+    await assertCanExecuteAction(active.authz, spaceId, request);
+  }
   try {
     await active.workflowsManagement.updateWorkflow(scheduleId, { enabled }, spaceId, request);
   } catch (error) {
@@ -659,6 +800,7 @@ export const runScheduledReport = async ({
     spaceId,
     serviceName
   );
+  await assertCanExecuteAction(active.authz, spaceId, request);
 
   const workflow = await active.workflowsManagement.getWorkflow(scheduleId, spaceId, request);
   if (!workflow) {

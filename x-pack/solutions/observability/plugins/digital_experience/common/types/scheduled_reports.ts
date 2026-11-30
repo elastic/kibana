@@ -67,7 +67,6 @@ export interface ScheduledReportInput {
 export interface ScheduledReportLastRun {
   status: string;
   startedAt: string;
-  error?: string;
 }
 
 export interface ScheduledReport extends ScheduledReportInput {
