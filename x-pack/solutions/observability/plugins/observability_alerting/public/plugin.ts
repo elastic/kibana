@@ -30,15 +30,12 @@ import type {
   ObservabilityAlertingStartDependencies,
 } from './types';
 
-export class ObservabilityAlertingPlugin
-  implements
-    Plugin<
-      ObservabilityAlertingPublicSetup,
-      ObservabilityAlertingPublicStart,
-      ObservabilityAlertingSetupDependencies,
-      ObservabilityAlertingStartDependencies
-    >
-{
+export class ObservabilityAlertingPlugin implements Plugin<
+  ObservabilityAlertingPublicSetup,
+  ObservabilityAlertingPublicStart,
+  ObservabilityAlertingSetupDependencies,
+  ObservabilityAlertingStartDependencies
+> {
   public setup(
     coreSetup: CoreSetup<ObservabilityAlertingStartDependencies, ObservabilityAlertingPublicStart>,
     { share }: ObservabilityAlertingSetupDependencies
@@ -60,21 +57,16 @@ export class ObservabilityAlertingPlugin
       updater$: from(startServices).pipe(
         switchMap(([coreStart]) =>
           coreStart.settings.globalClient.get$<boolean>(ALERTING_V2_ENABLED_SETTING_ID).pipe(
-            map(
-              (settingEnabled): AppUpdater =>
-                () => {
-                  if (!settingEnabled) {
-                    return { status: AppStatus.inaccessible };
-                  }
+            map((settingEnabled): AppUpdater => () => {
+              if (!settingEnabled) {
+                return { status: AppStatus.inaccessible };
+              }
 
-                  return {
-                    status: AppStatus.accessible,
-                    deepLinks: getObservabilityAlertingDeepLinks(
-                      coreStart.application.capabilities
-                    ),
-                  };
-                }
-            )
+              return {
+                status: AppStatus.accessible,
+                deepLinks: getObservabilityAlertingDeepLinks(coreStart.application.capabilities),
+              };
+            })
           )
         )
       ),
