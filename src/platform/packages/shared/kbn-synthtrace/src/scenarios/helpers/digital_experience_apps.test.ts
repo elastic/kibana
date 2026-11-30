@@ -59,6 +59,7 @@ const collect = (
     // Pin the seed so the minimums the tests rely on don't depend on the range's start
     seed: 'digital-experience-test',
     frustration: true,
+    idleRequests: true,
   }).flatMap((generator) =>
     Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
   );
@@ -80,6 +81,7 @@ describe('digital experience apps', () => {
         scale: 1,
         seed: getDefaultSeed(FROM),
         frustration: true,
+        idleRequests: true,
       });
     });
 
@@ -99,6 +101,7 @@ describe('digital experience apps', () => {
             ongoingSessions: false,
             scale: 3,
             frustration: false,
+            idleRequests: false,
           },
           FROM
         )
@@ -116,6 +119,7 @@ describe('digital experience apps', () => {
         scale: 3,
         seed: getDefaultSeed(FROM),
         frustration: false,
+        idleRequests: false,
       });
     });
 
@@ -130,6 +134,7 @@ describe('digital experience apps', () => {
             edgeCases: 'true',
             scale: '2.5',
             frustration: 'false',
+            idleRequests: 'false',
           },
           FROM
         )
@@ -147,6 +152,7 @@ describe('digital experience apps', () => {
         scale: 2.5,
         seed: getDefaultSeed(FROM),
         frustration: false,
+        idleRequests: false,
       });
     });
 
@@ -599,12 +605,14 @@ describe('digital experience apps', () => {
           withSessionId = true,
           scale = 1,
           frustration = true,
+          idleRequests = true,
         }: {
           timeRange?: Timerange;
           from?: number;
           withSessionId?: boolean;
           scale?: number;
           frustration?: boolean;
+          idleRequests?: boolean;
         } = {}
       ) =>
         generateEdotBrowserSessions(timeRange, {
@@ -624,6 +632,7 @@ describe('digital experience apps', () => {
           // Like the scenarios, without a seed option the parser defaults it to the run's start
           seed: parseDigitalExperienceScenarioOpts(seed === undefined ? {} : { seed }, from).seed,
           frustration,
+          idleRequests,
         }).flatMap((generator) =>
           Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
         );
@@ -826,6 +835,20 @@ describe('digital experience apps', () => {
           });
         });
 
+        it('leaves out the requests of expired tabs, and nothing else, without idleRequests', () => {
+          const withoutIdle = generate('seed-a', {
+            timeRange: hour,
+            from: 0,
+            scale: 3,
+            idleRequests: false,
+          });
+          const inSessions = docs.filter((doc) => attribute(doc, 'session.id'));
+
+          expect(docs.some((doc) => !attribute(doc, 'session.id'))).toBe(true);
+          expect(withoutIdle.some((doc) => !attribute(doc, 'session.id'))).toBe(false);
+          expect(withoutIdle).toEqual(inSessions);
+        });
+
         it('never writes after the end of the run', () => {
           docs.forEach((doc) => {
             expect(Number(doc['@timestamp'])).toBeLessThan(hour.to.getTime());
@@ -947,6 +970,7 @@ describe('digital experience apps', () => {
         scale: 2,
         seed: 'digital-experience-test',
         frustration: true,
+        idleRequests: true,
       }).flatMap((generator) =>
         Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
       );
@@ -1259,6 +1283,7 @@ describe('digital experience apps', () => {
           scale: 1,
           seed: 'digital-experience-test',
           frustration: true,
+          idleRequests: true,
         }).flatMap((generator) =>
           Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
         );

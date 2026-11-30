@@ -171,6 +171,13 @@ export interface DigitalExperienceScenarioOpts {
    * default. Like users, they need sessions: with `withSessionId` off, there are none.
    */
   frustration: boolean;
+  /**
+   * Let the tab of an expired session send background requests with no session ID before the user
+   * returns, which EDOT Browser does and no session can claim. Turn off for data where every
+   * request belongs to a session, e.g. to compare the session summaries with the raw events. Like
+   * users, they need sessions: with `withSessionId` off, there are none.
+   */
+  idleRequests: boolean;
 }
 
 const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
@@ -187,6 +194,7 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   scale: 1,
   signedInRate: undefined,
   frustration: true,
+  idleRequests: true,
 };
 
 export const PRODUCTION_ENVIRONMENT = 'production';
@@ -1286,7 +1294,8 @@ type BooleanOptKey =
   | 'environments'
   | 'edgeCases'
   | 'ongoingSessions'
-  | 'frustration';
+  | 'frustration'
+  | 'idleRequests';
 
 /** Parses a boolean scenario option given as a boolean or a `true`/`false` string. */
 export const parseBooleanOption = (key: string, value: unknown, defaultValue: boolean): boolean => {
@@ -1435,6 +1444,7 @@ export const parseDigitalExperienceScenarioOpts = (
         ? undefined
         : parseRate('signedInRate', opts.signedInRate, 0),
     frustration: parseBooleanOpt(opts, 'frustration'),
+    idleRequests: parseBooleanOpt(opts, 'idleRequests'),
   };
 };
 
@@ -1806,6 +1816,7 @@ export const generateEdotBrowserSessions = (
     seed,
     signedInRate,
     frustration,
+    idleRequests,
   } = opts;
   const { minPageViews, maxPageViews, dwell, maxDuration } = SESSION_LENGTHS[sessionLength];
   // Every option changes the sessions, so ongoing sessions are kept apart for each set of them
@@ -2059,17 +2070,19 @@ export const generateEdotBrowserSessions = (
             const requestInterval = Math.floor(
               (expiredFor - SESSION_IDLE_TIMEOUT_MS) / IDLE_REQUEST_COUNT
             );
-            const idleRequests = edotBrowser.idleTab({
-              client: client({ tabId }),
-              site,
-              health: healthProfile,
-              random,
-              start: returnedAt - expiredFor + SESSION_IDLE_TIMEOUT_MS,
-              requestCount: IDLE_REQUEST_COUNT,
-              intervalMs: requestInterval,
-              ...reporting,
-            });
-            return withReplay(keep([...expiredVisit, ...idleRequests, ...visit]));
+            const idleTabRequests = idleRequests
+              ? edotBrowser.idleTab({
+                  client: client({ tabId }),
+                  site,
+                  health: healthProfile,
+                  random,
+                  start: returnedAt - expiredFor + SESSION_IDLE_TIMEOUT_MS,
+                  requestCount: IDLE_REQUEST_COUNT,
+                  intervalMs: requestInterval,
+                  ...reporting,
+                })
+              : [];
+            return withReplay(keep([...expiredVisit, ...idleTabRequests, ...visit]));
           }
 
           return withReplay(

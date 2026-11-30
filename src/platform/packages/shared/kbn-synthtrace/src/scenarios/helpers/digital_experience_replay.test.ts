@@ -44,6 +44,7 @@ const generate = (
     scale: 1,
     seed: 'digital-experience-replay-test',
     frustration: true,
+    idleRequests: true,
     ...opts,
   }).flatMap((generator) =>
     Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())

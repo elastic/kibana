@@ -157,6 +157,10 @@
  *   signed-in user in every app. Users need sessions: with `withSessionId=false` there are none
  * - frustration (boolean, default: true): report rage, dead and error clicks, like EDOT Browser
  *   does by default. They need sessions too: with `withSessionId=false` there are none
+ * - idleRequests (boolean, default: true): the tab of an expired session sends background requests
+ *   with no session ID before the user returns, as EDOT Browser does, so no session claims them.
+ *   Set to false when every request should belong to a session, e.g. to compare the session
+ *   summaries with the raw events
  * - scale (number, default: 1): multiplies the number of sessions per minute of every app
  * - seed (string or number, default: the run's `from` in milliseconds): makes the data
  *   reproducible
@@ -170,6 +174,7 @@
  *   node scripts/synthtrace digital_experience_browser --from=now-3h --to=now --scenarioOpts replayRate=1,sessionLength=marathon,scale=0.05
  *   node scripts/synthtrace digital_experience_browser --live --scenarioOpts sessionLength=long,ongoingSessions=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts signedInRate=1
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts idleRequests=false
  */
 
 import type { Scenario } from '../cli/scenario';
