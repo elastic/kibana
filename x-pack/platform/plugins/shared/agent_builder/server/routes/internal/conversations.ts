@@ -435,7 +435,6 @@ export function registerInternalConversationRoutes({
         if (!created || !input) {
           return response.ok<CreateThreadResponse>({
             body: {
-              conversation_id: threadId,
               ...(thread.active_execution
                 ? { execution_id: thread.active_execution.execution_id }
                 : {}),
@@ -458,7 +457,6 @@ export function registerInternalConversationRoutes({
 
         return response.ok<CreateThreadResponse>({
           body: {
-            conversation_id: threadId,
             ...(executionId ? { execution_id: executionId } : {}),
             conversation: await client.getThread(threadId),
           },

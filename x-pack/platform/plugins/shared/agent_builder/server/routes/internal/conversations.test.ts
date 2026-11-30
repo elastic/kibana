@@ -629,7 +629,7 @@ describe('registerInternalConversationRoutes - _thread', () => {
       { source: 'http_api' }
     );
     expect(maybeExecuteAgent).not.toHaveBeenCalled();
-    expect(response.payload).toEqual({ conversation_id: THREAD_ID, conversation: thread });
+    expect(response.payload).toEqual({ conversation: thread });
   });
 
   it('starts the first run on the input, without browser tools', async () => {
@@ -650,7 +650,7 @@ describe('registerInternalConversationRoutes - _thread', () => {
     expect(params.triggerMode).toBeUndefined();
     expect(params.browserApiTools).toBeUndefined();
     expect(useTaskManager).toBe(true);
-    expect(response.payload).toMatchObject({ conversation_id: THREAD_ID, execution_id: 'exec-1' });
+    expect(response.payload).toMatchObject({ execution_id: 'exec-1' });
   });
 
   it('starts no second run on a resend and returns the run in progress', async () => {
@@ -666,6 +666,6 @@ describe('registerInternalConversationRoutes - _thread', () => {
     );
 
     expect(maybeExecuteAgent).not.toHaveBeenCalled();
-    expect(response.payload).toMatchObject({ conversation_id: THREAD_ID, execution_id: 'exec-1' });
+    expect(response.payload).toMatchObject({ execution_id: 'exec-1' });
   });
 });

@@ -77,9 +77,8 @@ apiTest.describe(
         });
         expect(created).toHaveStatusCode(200);
 
-        const { conversation_id: createdId, execution_id: executionId } =
-          created.body as CreateThreadResponse;
-        expect(createdId).toBe(threadId);
+        const { conversation, execution_id: executionId } = created.body as CreateThreadResponse;
+        expect(conversation.id).toBe(threadId);
         expect(executionId).toBeUndefined();
 
         const thread = await asAdmin.get(CONVERSATION_PATH(threadId), { responseType: 'json' });
@@ -112,7 +111,7 @@ apiTest.describe(
       expect(await asAdmin.post(THREAD_PATH(parentId), { body })).toHaveStatusCode(200);
       const resent = await asAdmin.post(THREAD_PATH(parentId), { body, responseType: 'json' });
       expect(resent).toHaveStatusCode(200);
-      expect((resent.body as CreateThreadResponse).conversation_id).toBe(threadId);
+      expect((resent.body as CreateThreadResponse).conversation.id).toBe(threadId);
 
       const parent = await asAdmin.get(CONVERSATION_PATH(parentId), { responseType: 'json' });
       const recorded = (parent.body as GetConversationResponse).events?.filter(
