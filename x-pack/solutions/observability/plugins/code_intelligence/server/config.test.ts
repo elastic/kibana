@@ -8,18 +8,17 @@
 import { config } from './config';
 
 describe('Code Intelligence configuration', () => {
-  it('is disabled and has no token by default', () => {
+  it('is disabled by default with expected index names', () => {
     expect(config.schema.validate({})).toEqual({
       enabled: false,
       catalogIndex: 'code-intelligence-catalog',
       findingsIndex: 'code-intelligence-findings',
       settingsIndex: 'code-intelligence-settings',
-      github: {},
     });
   });
 
-  it('never exposes the GitHub token to the browser or usage collection', () => {
+  it('exposes no settings to the browser or usage collection', () => {
     expect(config.exposeToBrowser).toEqual({});
-    expect(config.exposeToUsage).toEqual({ github: { token: false } });
+    expect(config.exposeToUsage).toEqual({});
   });
 });

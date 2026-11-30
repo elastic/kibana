@@ -6,10 +6,17 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { RunCommandParams, RunCommandResult } from '@kbn/sandbox-plugin/server';
+import type { RunCommandParams, RunCommandResult, SecretEnvKey } from '@kbn/sandbox-plugin/server';
 
 import type { GitCommandFailure } from './sandbox_git_helpers';
-import type { GitCredentialsProvider, GitRemote } from './git_credentials_provider';
+import {
+  EMPTY_SANDBOX_GIT_CREDENTIALS,
+  GitCredentialsError,
+  redactSecrets,
+  type GitCredentialsProvider,
+  type GitRemote,
+  type SandboxGitCredentials,
+} from './git_credentials_provider';
 import {
   FIXED_GIT_ENV,
   PROBE_FAILED_EXIT,
@@ -105,9 +112,11 @@ export class SandboxGitWorkspace {
     this.pins.set(repository, pin);
   }
 
-  public async credentialsFor(repository: string): Promise<Record<string, string>> {
+  public async credentialsFor(repository: string): Promise<SandboxGitCredentials> {
     const remote = this.remotes.get(repository);
-    return remote === undefined ? {} : this.options.credentials.envFor(remote);
+    return remote === undefined
+      ? EMPTY_SANDBOX_GIT_CREDENTIALS
+      : this.options.credentials.credentialsFor(remote);
   }
 
   /** Runs one command and converts transport errors into typed outcomes. Never rejects. */
@@ -115,6 +124,9 @@ export class SandboxGitWorkspace {
     readonly command: string;
     readonly env: Readonly<Record<string, string>>;
     readonly timeoutSeconds: number;
+    readonly secretEnvKeys?: readonly SecretEnvKey[];
+    readonly allowedHosts?: readonly string[];
+    readonly secretValues?: readonly string[];
   }): Promise<SandboxCommandOutcome> {
     this.used = true;
     try {
@@ -125,9 +137,27 @@ export class SandboxGitWorkspace {
           GIT_ALLOW_PROTOCOL: this.options.allowedProtocols ?? 'https',
           ...params.env,
         },
+        ...(params.secretEnvKeys !== undefined && params.secretEnvKeys.length > 0
+          ? { secret_env_keys: [...params.secretEnvKeys] }
+          : {}),
+        ...(params.allowedHosts !== undefined && params.allowedHosts.length > 0
+          ? { allowed_hosts: [...params.allowedHosts] }
+          : {}),
         timeout_seconds: params.timeoutSeconds,
       });
-      return result.timed_out ? { kind: 'lost', reason: 'timed_out' } : { kind: 'result', result };
+      if (result.timed_out) return { kind: 'lost', reason: 'timed_out' };
+      const secretValues = params.secretValues ?? [];
+      return {
+        kind: 'result',
+        result:
+          secretValues.length === 0
+            ? result
+            : {
+                ...result,
+                stdout: redactSecrets(result.stdout, secretValues),
+                stderr: redactSecrets(result.stderr, secretValues),
+              },
+      };
     } catch (error: unknown) {
       const code = grpcCode(error);
       if (code === GRPC_UNAVAILABLE) return { kind: 'lost', reason: 'unavailable' };
@@ -220,17 +250,32 @@ export class SandboxGitWorkspace {
           message: 'Repository is not configured for sandbox access.',
           retryable: false,
         };
-      const env = {
-        ...(await this.options.credentials.envFor(remote)),
-        CI_ROOT: this.rootPath,
-        CI_REPO: this.repositoryPath(repository),
-        CI_REMOTE: remote.remoteUrl,
-        CI_SHA: commitSha,
-      };
       for (let attempt = 0; attempt < 2; attempt++) {
+        let credentials: SandboxGitCredentials;
+        try {
+          credentials = await this.options.credentials.credentialsFor(remote);
+        } catch (error: unknown) {
+          return {
+            code: 'git_credentials_unavailable',
+            message:
+              error instanceof GitCredentialsError
+                ? error.message
+                : 'Git credentials could not be resolved.',
+            retryable: false,
+          };
+        }
         const outcome = await this.run({
           command: RESTORE_SCRIPT,
-          env,
+          env: {
+            ...credentials.env,
+            CI_ROOT: this.rootPath,
+            CI_REPO: this.repositoryPath(repository),
+            CI_REMOTE: remote.remoteUrl,
+            CI_SHA: commitSha,
+          },
+          secretEnvKeys: credentials.secretEnvKeys,
+          allowedHosts: credentials.allowedHosts,
+          secretValues: credentials.secretValues,
           timeoutSeconds: SANDBOX_GIT_TIMEOUTS.cloneSeconds,
         });
         if (outcome.kind === 'failure') return outcome.failure;

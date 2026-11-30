@@ -29,7 +29,7 @@ export const OBJECT_MISSING_EXIT = 3;
 /** A source-window path names a tree or other non-blob object. */
 export const OBJECT_NOT_BLOB_EXIT = 4;
 
-/** Git policy applied to every command: no hooks, no replace objects, no credential helpers, no system or global config. */
+/** Git policy applied to every command: no hooks, no replace objects, no system or global config; credential helpers are disabled unless explicitly enabled for a connector-backed command. */
 export const FIXED_GIT_ENV: Readonly<Record<string, string>> = {
   LC_ALL: 'C',
   LANGUAGE: 'C',
@@ -38,9 +38,17 @@ export const FIXED_GIT_ENV: Readonly<Record<string, string>> = {
   GIT_TERMINAL_PROMPT: '0',
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_COUNT: '0',
+  CI_GIT_CREDENTIAL_HELPER: '',
 };
 
-const GIT_FUNCTION = `g() { git --no-replace-objects -c core.hooksPath=/dev/null -c credential.helper= --git-dir="$CI_REPO" "$@"; }`;
+const GIT_FUNCTION = `g() {
+  if [ "\${CI_GIT_CREDENTIAL_HELPER:-}" = 1 ]; then
+    git --no-replace-objects -c core.hooksPath=/dev/null --git-dir="$CI_REPO" "$@"
+  else
+    git --no-replace-objects -c core.hooksPath=/dev/null -c credential.helper= --git-dir="$CI_REPO" "$@"
+  fi
+}`;
 
 /** Proves the clone at `$CI_REPO` is bare, bound to `$CI_REMOTE`, and contains `$CI_SHA`. */
 const PROBE = `[ "$(g rev-parse --is-bare-repository 2>/dev/null)" = true ] && [ "$(g config --get remote.origin.url 2>/dev/null)" = "$CI_REMOTE" ] && g cat-file -e "$CI_SHA^{commit}" 2>/dev/null || exit ${PROBE_FAILED_EXIT}`;

@@ -7,6 +7,7 @@
 
 import { randomBytes } from 'node:crypto';
 
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type {
   CoreSetup,
   CoreStart,
@@ -32,10 +33,7 @@ import type {
   WorkflowsServerPluginStart,
 } from '@kbn/workflows-management-plugin/server';
 
-import {
-  ConfigGitCredentialsProvider,
-  sandboxGitSourceSessionFactory,
-} from './adapters/sandbox_git/sandbox_git';
+import { sandboxGitSourceSessionFactory } from './adapters/sandbox_git/sandbox_git';
 import { SkippedQueryValidator } from './adapters/workflows/skipped_query_validator';
 import { registerAgentBuilder } from './agent_builder/register_agent_builder';
 import type { CodeIntelligenceConfig } from './config';
@@ -56,6 +54,7 @@ interface SetupDependencies {
 }
 
 interface StartDependencies {
+  actions?: ActionsPluginStart;
   sandbox?: SandboxPluginStart;
   spaces?: SpacesPluginStart;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;
@@ -138,7 +137,7 @@ export class CodeIntelligencePlugin
 
     const getSpaceId: RouteServices['getSpaceId'] = (request) =>
       plugins.spaces?.spacesService.getSpaceId(request) ?? 'default';
-    const createSourceSession = this.sourceSessionFactory(plugins.sandbox);
+    const createSourceSession = this.sourceSessionFactory(plugins.sandbox, plugins.actions);
     if (createSourceSession === undefined) {
       this.logger.error(SANDBOX_UNAVAILABLE_MESSAGE);
       this.services = { extractionUnavailableReason: SANDBOX_UNAVAILABLE_MESSAGE, getSpaceId };
@@ -159,11 +158,14 @@ export class CodeIntelligencePlugin
 
   public stop(): void {}
 
-  private sourceSessionFactory(sandbox?: SandboxPluginStart): SourceSessionFactory | undefined {
+  private sourceSessionFactory(
+    sandbox?: SandboxPluginStart,
+    actions?: ActionsPluginStart
+  ): SourceSessionFactory | undefined {
     if (!this.sandboxAvailable || sandbox === undefined) return undefined;
     return sandboxGitSourceSessionFactory({
       sandbox,
-      credentials: new ConfigGitCredentialsProvider(this.config.github.token),
+      actions,
       cursorSecret: randomBytes(32).toString('hex'),
       logger: this.logger.get('sandbox_git'),
     });

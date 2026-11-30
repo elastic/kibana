@@ -14,6 +14,7 @@ import type {
   RepositoryRevisionRequest,
   ResolvedRepository,
 } from '../../domain';
+import { GitCredentialsError, type SandboxGitCredentials } from './git_credentials_provider';
 import { commandFailure, failure, isSafeRevision } from './sandbox_git_helpers';
 import {
   CLONE_SETUP_FAILED_EXIT,
@@ -71,8 +72,7 @@ export class SandboxGitRepositoryResolver implements RepositoryResolver {
               false
             );
       }
-      const env = {
-        ...(await this.workspace.credentialsFor(request.repository)),
+      const baseEnv = {
         CI_ROOT: this.workspace.rootPath,
         CI_REPO: this.workspace.repositoryPath(request.repository),
         CI_REMOTE: this.workspace.remote(request.repository)?.remoteUrl ?? '',
@@ -80,10 +80,30 @@ export class SandboxGitRepositoryResolver implements RepositoryResolver {
         CI_REVISION: request.revision,
       };
       // Cloning from scratch is idempotent, so a lost pod or a timeout is retried once.
+      // Credentials are resolved per attempt so OAuth tokens refresh on retries.
       for (let attempt = 0; attempt < 2; attempt++) {
+        let credentials: SandboxGitCredentials;
+        try {
+          credentials = await this.workspace.credentialsFor(request.repository);
+        } catch (error: unknown) {
+          if (error instanceof GitCredentialsError) {
+            return failure('git_credentials_unavailable', error.message, false);
+          }
+          return failure(
+            'git_credentials_unavailable',
+            'Git credentials could not be resolved.',
+            false
+          );
+        }
         const outcome = await this.workspace.run({
           command: RESOLVE_SCRIPT,
-          env,
+          env: {
+            ...credentials.env,
+            ...baseEnv,
+          },
+          secretEnvKeys: credentials.secretEnvKeys,
+          allowedHosts: credentials.allowedHosts,
+          secretValues: credentials.secretValues,
           timeoutSeconds: SANDBOX_GIT_TIMEOUTS.cloneSeconds,
         });
         if (outcome.kind === 'failure') return commandFailure(outcome.failure);

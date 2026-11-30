@@ -13,24 +13,48 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import type { Logger } from '@kbn/core/server';
-import type { RunCommandParams, RunCommandResult } from '@kbn/sandbox-plugin/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
+import type {
+  RunCommandParams,
+  RunCommandResult,
+  SandboxPluginStart,
+} from '@kbn/sandbox-plugin/server';
 
 import type { ResolvedRepository } from '../../domain';
 import type { SourceSession } from '../../source_session';
-import { createSandboxGitSourceSession, type SandboxCommandRunner } from './sandbox_git';
-import { githubTokenEnv } from './git_credentials_provider';
+import {
+  buildConnectorGitCredentials,
+  createSandboxGitSourceSession,
+  EMPTY_SANDBOX_GIT_CREDENTIALS,
+  GIT_CREDENTIAL_CONNECTOR_HELPER,
+  GitCredentialsError,
+  REDACTED_PLACEHOLDER,
+  sandboxGitSourceSessionFactory,
+  SandboxGitWorkspace,
+  type GitCredentialsProvider,
+  type SandboxCommandRunner,
+} from './sandbox_git';
 import { RESTORE_SCRIPT } from './sandbox_git_scripts';
 
 const run = promisify(execFile);
 const STDOUT_LIMIT = 4 * 1024 * 1024;
 const TOKEN = 'ghp_test_secret_token_value_0123456789';
+const PLACEHOLDER = 'acp_abcdefghijklmnopqrstuvwxyz234567';
 const repository = 'elastic/example';
+
+const connectorCredentials = (token = TOKEN) =>
+  buildConnectorGitCredentials({
+    connectorId: 'gh-private',
+    actionTypeId: '.github',
+    config: { serverUrl: 'https://api.githubcopilot.com/mcp/' },
+    headers: { Authorization: `Bearer ${token}` },
+    hosts: ['api.github.com', 'api.githubcopilot.com', 'github.com'],
+  });
 
 type Hook = (params: RunCommandParams) => Promise<RunCommandResult | undefined>;
 
@@ -130,14 +154,30 @@ const open = (
     readonly pageSize?: number;
     readonly chunkBytes?: number;
     readonly log?: Logger;
+    readonly githubConnectorId?: string;
+    readonly credentials?: GitCredentialsProvider;
   } = {}
 ): { session: BashSandboxSession; source: SourceSession; root: string } => {
   const session = new BashSandboxSession(workDir);
   const root = join(workDir, `pod-${randomUUID()}`, 'code-intelligence');
+  const credentials: GitCredentialsProvider = options.credentials ?? {
+    credentialsFor: async (remote) =>
+      remote.githubConnectorId === undefined
+        ? EMPTY_SANDBOX_GIT_CREDENTIALS
+        : connectorCredentials(),
+  };
   const source = createSandboxGitSourceSession({
     session,
-    repositories: [{ repository, remoteUrl }],
-    credentials: { envFor: async () => githubTokenEnv(TOKEN) },
+    repositories: [
+      {
+        repository,
+        remoteUrl,
+        ...(options.githubConnectorId === undefined
+          ? {}
+          : { githubConnectorId: options.githubConnectorId }),
+      },
+    ],
+    credentials,
     cursorSecret: 'a-cursor-secret-of-sufficient-length',
     logger: options.log,
     rootPath: root,
@@ -539,9 +579,9 @@ describe('SandboxGit probe and restore', () => {
 });
 
 describe('SandboxGit credentials and cleanup', () => {
-  it('passes the token only as clone and fetch environment, never in command text or logs', async () => {
+  it('passes connector credentials and enables the helper only on clone/restore commands, never in command text, .git/config, or logs', async () => {
     const log = logger();
-    const { session, source, root } = open({ log });
+    const { session, source, root } = open({ log, githubConnectorId: 'gh-private' });
     const repo = await resolved(source);
     await source.reader.grep({ repository: repo, pattern: 'logger' });
     await source.reader.readWindow({
@@ -553,17 +593,196 @@ describe('SandboxGit credentials and cleanup', () => {
     await rm(join(root, 'elastic__example.git'), { recursive: true, force: true });
     await source.reader.listSourcePage({ repository: repo });
 
-    for (const { command, env } of session.commands) {
+    const cloneConfig = await readFile(join(root, 'elastic__example.git', 'config'), 'utf8');
+    expect(cloneConfig).not.toContain(TOKEN);
+    expect(cloneConfig).not.toContain(PLACEHOLDER);
+    expect(cloneConfig).not.toContain(GIT_CREDENTIAL_CONNECTOR_HELPER);
+
+    for (const { command, env, secret_env_keys: secretEnvKeys, allowed_hosts: allowedHosts } of session.commands) {
       expect(command).not.toContain(TOKEN);
-      const carriesCredential = JSON.stringify(env).includes('GIT_CONFIG_VALUE_0');
-      expect(carriesCredential).toBe(
-        command.includes('fetch_ref') // only the resolve and restore scripts fetch
-      );
+      expect(command).not.toContain(PLACEHOLDER);
+      const isFetch = command.includes('fetch_ref');
+      if (isFetch) {
+        expect(env?.CONNECTOR_HEADER_AUTHORIZATION).toBe(`Bearer ${TOKEN}`);
+        expect(env?.CI_GIT_CREDENTIAL_HELPER).toBe('1');
+        expect(env?.GIT_CONFIG_COUNT).toBe('2');
+        expect(env?.GIT_CONFIG_KEY_0).toBe('credential.helper');
+        expect(env?.GIT_CONFIG_VALUE_0).toBe('');
+        expect(env?.GIT_CONFIG_KEY_1).toBe('credential.helper');
+        expect(env?.GIT_CONFIG_VALUE_1).toBe(GIT_CREDENTIAL_CONNECTOR_HELPER);
+        expect(secretEnvKeys).toEqual([
+          {
+            key: 'CONNECTOR_HEADER_AUTHORIZATION',
+            allowed_hosts: ['api.github.com', 'api.githubcopilot.com', 'github.com'],
+          },
+        ]);
+        expect(allowedHosts).toEqual(['api.github.com', 'api.githubcopilot.com', 'github.com']);
+      } else {
+        expect(env?.CONNECTOR_HEADER_AUTHORIZATION).toBeUndefined();
+        expect(env?.CI_GIT_CREDENTIAL_HELPER).toBe('');
+        expect(env?.GIT_CONFIG_COUNT).toBe('0');
+        expect(secretEnvKeys).toBeUndefined();
+        expect(allowedHosts).toBeUndefined();
+      }
     }
     expect(JSON.stringify(log.debug.mock.calls)).not.toContain(TOKEN);
-    expect(JSON.stringify(log.debug.mock.calls)).not.toContain(
-      githubTokenEnv(TOKEN).GIT_CONFIG_VALUE_0
-    );
+    expect(JSON.stringify(log.debug.mock.calls)).not.toContain(PLACEHOLDER);
+  });
+
+  it('keeps credential helpers disabled for public repositories without a connector', async () => {
+    const { session, source } = open();
+    const repo = await resolved(source);
+    await source.reader.grep({ repository: repo, pattern: 'logger' });
+
+    expect(session.commands.length).toBeGreaterThan(0);
+    for (const { env, secret_env_keys: secretEnvKeys, allowed_hosts: allowedHosts } of session.commands) {
+      expect(env?.CI_GIT_CREDENTIAL_HELPER).toBe('');
+      expect(env?.GIT_CONFIG_COUNT).toBe('0');
+      expect(env?.CONNECTOR_HEADER_AUTHORIZATION).toBeUndefined();
+      expect(secretEnvKeys).toBeUndefined();
+      expect(allowedHosts).toBeUndefined();
+    }
+  });
+
+  it('resolves effective git credential.helper only when CI_GIT_CREDENTIAL_HELPER=1', async () => {
+    const session = new BashSandboxSession(workDir);
+    const root = join(workDir, `pod-${randomUUID()}`, 'code-intelligence');
+    const workspace = new SandboxGitWorkspace({
+      session,
+      repositories: [{ repository, remoteUrl, githubConnectorId: 'gh-private' }],
+      credentials: { credentialsFor: async () => connectorCredentials() },
+      rootPath: root,
+      allowedProtocols: 'file',
+    });
+    const probeHelperScript = `if [ "\${CI_GIT_CREDENTIAL_HELPER:-}" = 1 ]; then
+  git --no-replace-objects -c core.hooksPath=/dev/null config --get-all credential.helper
+else
+  git --no-replace-objects -c core.hooksPath=/dev/null -c credential.helper= config --get-all credential.helper
+fi`;
+
+    const publicOutcome = await workspace.run({
+      command: probeHelperScript,
+      env: {},
+      timeoutSeconds: 10,
+    });
+    expect(publicOutcome.kind).toBe('result');
+    if (publicOutcome.kind === 'result') {
+      expect(publicOutcome.result.stdout).toBe('\n');
+    }
+
+    const creds = connectorCredentials();
+    const connectorOutcome = await workspace.run({
+      command: probeHelperScript,
+      env: creds.env,
+      secretEnvKeys: creds.secretEnvKeys,
+      allowedHosts: creds.allowedHosts,
+      secretValues: creds.secretValues,
+      timeoutSeconds: 10,
+    });
+    expect(connectorOutcome.kind).toBe('result');
+    if (connectorOutcome.kind === 'result') {
+      expect(connectorOutcome.result.stdout).toBe(`\n${GIT_CREDENTIAL_CONNECTOR_HELPER}\n`);
+    }
+  });
+
+  it('redacts secret values from command stdout and stderr', async () => {
+    const session = new BashSandboxSession(workDir);
+    const workspace = new SandboxGitWorkspace({
+      session,
+      repositories: [{ repository, remoteUrl, githubConnectorId: 'gh-private' }],
+      credentials: { credentialsFor: async () => connectorCredentials() },
+      rootPath: join(workDir, `pod-${randomUUID()}`, 'code-intelligence'),
+      allowedProtocols: 'file',
+    });
+    const creds = connectorCredentials();
+
+    const outcome = await workspace.run({
+      command: `printf 'out:%s' "$CONNECTOR_HEADER_AUTHORIZATION"; printf 'err:%s' "${TOKEN}" >&2`,
+      env: creds.env,
+      secretEnvKeys: creds.secretEnvKeys,
+      allowedHosts: creds.allowedHosts,
+      secretValues: creds.secretValues,
+      timeoutSeconds: 10,
+    });
+
+    expect(outcome.kind).toBe('result');
+    if (outcome.kind === 'result') {
+      expect(outcome.result.stdout).toBe(`out:${REDACTED_PLACEHOLDER}`);
+      expect(outcome.result.stderr).toBe(`err:${REDACTED_PLACEHOLDER}`);
+      expect(outcome.result.stdout).not.toContain(TOKEN);
+      expect(outcome.result.stderr).not.toContain(TOKEN);
+    }
+  });
+
+  it('resolves fresh credentials per command on resolve retry and restore', async () => {
+    const credentialsFor = jest
+      .fn()
+      .mockResolvedValueOnce(connectorCredentials('gho_token_attempt_1_000000'))
+      .mockResolvedValueOnce(connectorCredentials('gho_token_attempt_2_000000'))
+      .mockResolvedValueOnce(connectorCredentials('gho_token_restore_3_000000'));
+    const { session, source, root } = open({
+      githubConnectorId: 'gh-private',
+      credentials: { credentialsFor },
+    });
+    session.hooks.push(async () => {
+      throw Object.assign(new Error('14 UNAVAILABLE'), { code: 14 });
+    });
+
+    const repo = await resolved(source);
+    await rm(join(root, 'elastic__example.git'), { recursive: true, force: true });
+    await expect(source.reader.listSourcePage({ repository: repo })).resolves.toMatchObject({
+      status: 'complete',
+    });
+
+    expect(credentialsFor).toHaveBeenCalledTimes(3);
+    const fetchCommands = session.commands.filter(({ command }) => command.includes('fetch_ref'));
+    expect(fetchCommands.map(({ env }) => env?.CONNECTOR_HEADER_AUTHORIZATION)).toEqual([
+      'Bearer gho_token_attempt_1_000000',
+      'Bearer gho_token_attempt_2_000000',
+      'Bearer gho_token_restore_3_000000',
+    ]);
+  });
+
+  it('returns git_credentials_unavailable when credential resolution fails during resolve or restore', async () => {
+    const failing = open({
+      githubConnectorId: 'gh-private',
+      credentials: {
+        credentialsFor: async () => {
+          throw new GitCredentialsError('Connector missing.');
+        },
+      },
+    });
+    await expect(
+      failing.source.repositoryResolver.resolve({ repository, revision: 'HEAD' })
+    ).resolves.toEqual({
+      status: 'failure',
+      error: {
+        code: 'git_credentials_unavailable',
+        message: 'Connector missing.',
+        retryable: false,
+      },
+    });
+    expect(failing.session.commands).toHaveLength(0);
+
+    const credentialsFor = jest
+      .fn()
+      .mockResolvedValueOnce(connectorCredentials())
+      .mockRejectedValueOnce(new GitCredentialsError('Connector revoked.'));
+    const restoreFail = open({
+      githubConnectorId: 'gh-private',
+      credentials: { credentialsFor },
+    });
+    const repo = await resolved(restoreFail.source);
+    await rm(join(restoreFail.root, 'elastic__example.git'), { recursive: true, force: true });
+
+    await expect(restoreFail.source.reader.listSourcePage({ repository: repo })).resolves.toEqual({
+      status: 'failure',
+      error: {
+        code: 'git_credentials_unavailable',
+        message: 'Connector revoked.',
+        retryable: false,
+      },
+    });
   });
 
   it('deletes the clone and its spools when a repository finishes, and the root when the batch closes', async () => {
@@ -586,5 +805,80 @@ describe('SandboxGit credentials and cleanup', () => {
     await source.close();
 
     expect(session.commands).toHaveLength(0);
+  });
+
+  it('adapts SandboxSession RPC results and resolves connector credentials in sandboxGitSourceSessionFactory', async () => {
+    const runCommand = jest.fn().mockResolvedValue({
+      value: { stdout: `${mainSha}\n`, stderr: '', exit_code: 0, timed_out: false },
+      rpc: {
+        conversationId: 'default__code-intelligence__batch-1',
+        method: 'sandbox.SandboxService/RunCommand',
+        statusCode: 'OK',
+        durationNs: 1000,
+      },
+    });
+    const getSession = jest.fn().mockReturnValue({
+      isReset: true,
+      runCommand,
+      readFiles: jest.fn(),
+      writeFiles: jest.fn(),
+      mkdirs: jest.fn(),
+      statFiles: jest.fn(),
+    });
+    const getSandboxCredentials = jest.fn().mockResolvedValue({
+      connectorId: 'gh-private',
+      actionTypeId: '.github',
+      config: { serverUrl: 'https://api.githubcopilot.com/mcp/' },
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      hosts: ['api.github.com', 'api.githubcopilot.com', 'github.com'],
+    });
+    const getActionsClientWithRequest = jest.fn().mockResolvedValue({ getSandboxCredentials });
+    const fakeRequest = {} as KibanaRequest;
+    const factory = sandboxGitSourceSessionFactory({
+      sandbox: {
+        getSession,
+        getSessionForSpace: jest.fn(),
+      } as unknown as SandboxPluginStart,
+      actions: { getActionsClientWithRequest },
+      cursorSecret: 'a-cursor-secret-of-sufficient-length',
+      logger: logger(),
+    });
+
+    const source = factory({
+      batchId: 'batch-1',
+      request: fakeRequest,
+      repositories: [
+        {
+          repository,
+          remoteUrl: 'https://github.com/elastic/example.git',
+          githubConnectorId: 'gh-private',
+        },
+      ],
+    });
+    const result = await source.repositoryResolver.resolve({ repository, revision: 'HEAD' });
+
+    expect(result).toEqual({
+      status: 'success',
+      value: { commitSha: mainSha, repository, requestedRevision: 'HEAD' },
+    });
+    expect(getSession).toHaveBeenCalledWith(fakeRequest, 'code-intelligence__batch-1');
+    expect(getActionsClientWithRequest).toHaveBeenCalledWith(fakeRequest);
+    expect(getSandboxCredentials).toHaveBeenCalledWith({ id: 'gh-private' });
+    expect(runCommand).toHaveBeenCalledWith(
+      expect.objectContaining({
+        env: expect.objectContaining({
+          CONNECTOR_HEADER_AUTHORIZATION: `Bearer ${TOKEN}`,
+          CI_GIT_CREDENTIAL_HELPER: '1',
+          GIT_CONFIG_VALUE_1: GIT_CREDENTIAL_CONNECTOR_HELPER,
+        }),
+        secret_env_keys: [
+          {
+            key: 'CONNECTOR_HEADER_AUTHORIZATION',
+            allowed_hosts: ['api.github.com', 'api.githubcopilot.com', 'github.com'],
+          },
+        ],
+        allowed_hosts: ['api.github.com', 'api.githubcopilot.com', 'github.com'],
+      })
+    );
   });
 });

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { Logger } from '@kbn/core/server';
 import type { SandboxPluginStart } from '@kbn/sandbox-plugin/server';
 
@@ -13,13 +14,29 @@ import {
   type SourceSession,
   type SourceSessionFactory,
 } from '../../source_session';
-import type { GitCredentialsProvider } from './git_credentials_provider';
+import {
+  ConnectorGitCredentialsProvider,
+  type GitCredentialsProvider,
+  type SandboxCredentialsActionsStart,
+} from './git_credentials_provider';
 import { SandboxGitRepositoryResolver } from './sandbox_git_repository_resolver';
 import { SandboxGitSourceReader } from './sandbox_git_source_reader';
 import { SandboxGitWorkspace, type SandboxCommandRunner } from './sandbox_git_workspace';
 
-export { ConfigGitCredentialsProvider } from './git_credentials_provider';
-export type { GitCredentialsProvider, GitRemote } from './git_credentials_provider';
+export {
+  buildConnectorGitCredentials,
+  ConnectorGitCredentialsProvider,
+  EMPTY_SANDBOX_GIT_CREDENTIALS,
+  GIT_CREDENTIAL_CONNECTOR_HELPER,
+  GitCredentialsError,
+  REDACTED_PLACEHOLDER,
+  redactSecrets,
+} from './git_credentials_provider';
+export type {
+  GitCredentialsProvider,
+  GitRemote,
+  SandboxGitCredentials,
+} from './git_credentials_provider';
 export { SandboxGitRepositoryResolver } from './sandbox_git_repository_resolver';
 export { SandboxGitSourceReader } from './sandbox_git_source_reader';
 export { SandboxGitWorkspace } from './sandbox_git_workspace';
@@ -65,19 +82,24 @@ export const createSandboxGitSourceSession = (options: {
 /** Builds a factory that opens 1 sandbox session per batch through the Kibana `sandbox` plugin. */
 export const sandboxGitSourceSessionFactory = ({
   sandbox,
-  credentials,
+  actions,
   cursorSecret,
   logger,
 }: {
   readonly sandbox: SandboxPluginStart;
-  readonly credentials: GitCredentialsProvider;
+  readonly actions?:
+    | Pick<ActionsPluginStart, 'getActionsClientWithRequest'>
+    | SandboxCredentialsActionsStart;
   readonly cursorSecret: string;
   readonly logger: Logger;
 }): SourceSessionFactory => {
   return ({ batchId, request, repositories }) => {
     let session: SandboxCommandRunner;
     try {
-      session = sandbox.getSession(request, batchSessionId(batchId));
+      const sandboxSession = sandbox.getSession(request, batchSessionId(batchId));
+      session = {
+        runCommand: async (params) => (await sandboxSession.runCommand(params)).value,
+      };
     } catch (error: unknown) {
       throw new SourceUnavailableError(
         error instanceof Error ? error.message : 'Sandbox is not configured in this deployment.'
@@ -86,7 +108,7 @@ export const sandboxGitSourceSessionFactory = ({
     return createSandboxGitSourceSession({
       session,
       repositories,
-      credentials,
+      credentials: new ConnectorGitCredentialsProvider({ actions, request, logger }),
       cursorSecret,
       logger,
     });

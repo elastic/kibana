@@ -29,10 +29,6 @@ const configSchema = schema.object({
     maxLength: 255,
   }),
   workflowConnectorId: schema.maybe(schema.string({ minLength: 1, maxLength: 1024 })),
-  github: schema.object({
-    /** Interim Git credential for private GitHub remotes until connector-backed credentials land. */
-    token: schema.maybe(schema.string({ minLength: 1, maxLength: 1024 })),
-  }),
 });
 
 export type CodeIntelligenceConfig = TypeOf<typeof configSchema>;
@@ -40,5 +36,5 @@ export type CodeIntelligenceConfig = TypeOf<typeof configSchema>;
 export const config: PluginConfigDescriptor<CodeIntelligenceConfig> = {
   schema: configSchema,
   exposeToBrowser: {},
-  exposeToUsage: { github: { token: false } },
+  exposeToUsage: {},
 };

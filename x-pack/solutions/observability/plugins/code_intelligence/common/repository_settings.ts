@@ -22,7 +22,7 @@ export interface RepositorySettings {
   readonly remoteUrl: string;
   readonly defaultRef: string;
   readonly enabled: boolean;
-  /** Reserved for connector-backed Git credentials; not used for extraction yet. */
+  /** Optional GitHub connector ID used to authenticate sandbox clones of private repositories. */
   readonly githubConnectorId?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
