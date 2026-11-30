@@ -60,6 +60,8 @@ export const METRICS_ONBOARDING_TOOL_IDS = {
   matchLogEntities: 'platform_sig_events_metrics_match_log_entities',
 } as const;
 
+const RUN_ESQL_ROWS = 20;
+
 // The run fixes the source, so tools take no source argument.
 const noParams = lazySchema(() => z.object({}));
 
@@ -285,11 +287,25 @@ export const createMetricsExplorationTools = (deps: ToolDeps): BuiltinSkillBound
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.runEsql,
     description:
-      "Read-only ES|QL after the source's FROM: start with WHERE @timestamp > NOW() - <N> <minutes|hours|days> (7 days at most), aggregate with STATS. LIMIT 200 is added when missing.",
+      "Read-only ES|QL after the source's FROM: start with WHERE @timestamp > NOW() - <N> <minutes|hours|days> (7 days at most), aggregate with STATS. Returns the first 20 rows and the total row count; aggregate further to see more.",
     schema: lazySchema(() => z.object({ pipeline: z.string().max(4000) })),
     run: async ({ pipeline }, context) => {
       const query = buildSafeQuery(context.source.esql, pipeline);
-      return { query, ...(await runBudgetedQuery({ ...context, query })) };
+      const {
+        rows,
+        row_count: rowCount,
+        took_ms: tookMs,
+      } = await runBudgetedQuery({
+        ...context,
+        query,
+      });
+      // Every result is re-sent on each later turn, so raw rows stay few.
+      return {
+        rows: rows.slice(0, RUN_ESQL_ROWS),
+        row_count: rowCount,
+        ...(rowCount > RUN_ESQL_ROWS ? { truncated: true } : {}),
+        took_ms: tookMs,
+      };
     },
   }),
   defineTool(deps, {
