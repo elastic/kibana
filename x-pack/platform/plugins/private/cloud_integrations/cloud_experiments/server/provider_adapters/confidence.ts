@@ -123,9 +123,8 @@ export const createConfidenceAdapter = ({
 }: ConfidenceAdapterOptions): ProviderAdapter<ConfidenceServerProvider> => ({
   name: 'Confidence',
   load: async () => {
-    const { createConfidenceServerProvider: createProvider } = await import(
-      '@spotify-confidence/openfeature-server-provider-local/node'
-    );
+    const { createConfidenceServerProvider: createProvider } =
+      await import('@spotify-confidence/openfeature-server-provider-local/node');
     const hasFetchedState = { current: false };
     const { fetch: fetchFn = fetch } = providerOptions;
     const provider = createProvider({

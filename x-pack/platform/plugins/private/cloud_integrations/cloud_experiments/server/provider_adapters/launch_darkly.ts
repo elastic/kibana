@@ -26,9 +26,8 @@ export const createLaunchDarklyAdapter = ({
 }: LaunchDarklyAdapterOptions): ProviderAdapter<LaunchDarklyProvider> => ({
   name: 'LaunchDarkly',
   load: async () => {
-    const { LaunchDarklyProvider: Provider } = await import(
-      '@launchdarkly/openfeature-node-server'
-    );
+    const { LaunchDarklyProvider: Provider } =
+      await import('@launchdarkly/openfeature-node-server');
     return new Provider(sdkKey, { logger, application });
   },
   getAllFlags: async (provider, context) => {
