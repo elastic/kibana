@@ -70,6 +70,21 @@ describe('searchAuditActivities', () => {
     await expect(run('searchAuditActivities', RANGE)).resolves.toMatchObject({ next });
   });
 
+  it.each([
+    ['has no cursor', `${ACTIVITIES_URL}?limit=100`],
+    ['has an empty cursor', `${ACTIVITIES_URL}?cursor=`],
+    ['points to another host', 'https://evil.example.com/v1/environments/x/activities?cursor=abc'],
+    ['points to another path', `${API}/users?cursor=abc`],
+    ['adds its own filter', `${ACTIVITIES_URL}?cursor=abc&filter=x`],
+  ])('fails the read when the returned next link %s', async (_name, next) => {
+    request.mockResolvedValueOnce(
+      ok({ _links: { next: { href: next } }, _embedded: { activities: [] } })
+    );
+    await expect(run('searchAuditActivities', RANGE)).rejects.toThrow(
+      'PingOne returned a next link that cannot be followed'
+    );
+  });
+
   it('reads a nextLink with GET, unchanged and without a body', async () => {
     const link = `${ACTIVITIES_URL}?cursor=Zm9v`;
     request.mockResolvedValueOnce(ok({ _embedded: { activities: [] } }));

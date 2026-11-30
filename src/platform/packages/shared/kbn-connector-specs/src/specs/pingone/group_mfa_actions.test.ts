@@ -28,6 +28,38 @@ resetMocksAroundEachTest();
 const GROUPS_URL = `${USER_API}/memberOfGroups`;
 const DEVICES_URL = `${USER_API}/devices`;
 
+describe.each([
+  ['getUserGroups', { userId: USER_ID }, GROUPS_URL, { _embedded: { groupMemberships: [] } }],
+  ['listMfaDevices', { userId: USER_ID }, DEVICES_URL, { _embedded: { devices: [] } }],
+])('%s returned next link', (action, input, pageUrl, body) => {
+  it.each([
+    ['has no cursor', `${pageUrl}?limit=1`],
+    ['has an empty cursor', `${pageUrl}?limit=1&cursor=`],
+    ['points to another host', `https://evil.example.com${new URL(pageUrl).pathname}?cursor=abc`],
+    ['points to another path', `${API}/users?cursor=abc`],
+    ['adds its own filter', `${pageUrl}?cursor=abc&filter=x`],
+  ])(
+    'fails the read when the link %s, because the caller could not pass it back',
+    async (_name, next) => {
+      request.mockResolvedValueOnce(ok({ ...body, _links: { next: { href: next } } }));
+      await expect(run(action, input)).rejects.toThrow(
+        'PingOne returned a next link that cannot be followed'
+      );
+    }
+  );
+
+  it('returns a next link that carries a cursor', async () => {
+    const next = `${pageUrl}?limit=1&cursor=abc`;
+    request.mockResolvedValueOnce(ok({ ...body, _links: { next: { href: next } } }));
+    await expect(run(action, input)).resolves.toMatchObject({ next });
+  });
+
+  it('still returns null when the page has no next link', async () => {
+    request.mockResolvedValueOnce(ok(body));
+    await expect(run(action, input)).resolves.toMatchObject({ next: null });
+  });
+});
+
 describe('getUserGroups', () => {
   const membership = {
     _links: { self: { href: `${GROUPS_URL}/${GROUP_ID}` } },

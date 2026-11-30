@@ -10,6 +10,7 @@
 import type { ActionContext } from '../../connector_spec';
 import type { Params } from './client';
 import { checkNextLink, nextLinkOf, numberOrNull, pageUrl, pingRequest } from './client';
+import { VENDOR } from './constants';
 
 export interface PageRequest {
   action: string;
@@ -32,6 +33,24 @@ export interface Page {
   next: string | null;
 }
 
+/**
+ * A next link is handed back only when the caller can pass it back unchanged: it must pass the same check
+ * as a caller nextLink. Otherwise the read fails now, instead of ending as a result that cannot be paged
+ * (or as a last page, which would hide that results are missing).
+ */
+const returnableLink = (ctx: ActionContext, next: string, req: PageRequest): string => {
+  try {
+    checkNextLink(ctx, next, req.path);
+    return next;
+  } catch (error) {
+    throw new Error(
+      `${VENDOR} returned a next link that cannot be followed (${
+        (error as Error).message.split(';')[0]
+      }), so the remaining results cannot be read`
+    );
+  }
+};
+
 /** Reads one page: the first one, or the page a checked caller nextLink names. */
 export const readPage = async (ctx: ActionContext, req: PageRequest): Promise<Page> => {
   const url = req.nextLink ? checkNextLink(ctx, req.nextLink, req.path) : undefined;
@@ -47,10 +66,15 @@ export const readPage = async (ctx: ActionContext, req: PageRequest): Promise<Pa
     notFound: req.notFound,
   });
   const body = (data ?? {}) as { count?: unknown; size?: unknown };
+  const next = nextLinkOf(
+    ctx,
+    data,
+    url ?? pageUrl(ctx, req.path, firstPagePost ? {} : req.params)
+  );
   return {
     data,
     count: numberOrNull(body.count),
     size: numberOrNull(body.size),
-    next: nextLinkOf(ctx, data, url ?? pageUrl(ctx, req.path, firstPagePost ? {} : req.params)),
+    next: next === null ? null : returnableLink(ctx, next, req),
   };
 };
