@@ -41,6 +41,12 @@ const applyChanges = <T extends object>(
   return updated;
 };
 
+const getUpdateWorkflowFailedMessage = (message: string) =>
+  i18n.translate('xpack.nightshiftInvestigations.automations.updateWorkflowFailed', {
+    defaultMessage: 'Failed to update backing workflow: {message}',
+    values: { message },
+  });
+
 export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'PUT /internal/nightshift/automations/{id}',
   options: {
@@ -163,7 +169,7 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
               universalAlerts: isUniversalAlertingAvailable(),
             });
       } catch (err) {
-        throw badRequest(`Failed to update backing workflow: ${err.message}`);
+        throw badRequest(getUpdateWorkflowFailedMessage(err.message));
       }
       if (yaml) await assertValidWorkflowYaml({ management, yaml, spaceId, request });
       try {
@@ -185,12 +191,7 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
             );
           }
         } else {
-          throw badRequest(
-            i18n.translate('xpack.nightshiftInvestigations.automations.updateWorkflowFailed', {
-              defaultMessage: 'Failed to update backing workflow: {message}',
-              values: { message: err.message },
-            })
-          );
+          throw badRequest(getUpdateWorkflowFailedMessage(err.message));
         }
       }
     } else if (!pauseOnly) {

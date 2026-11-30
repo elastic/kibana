@@ -43,6 +43,12 @@ const runtimeSchema = z.object({
   overlapPolicy: z.enum(['drop', 'cancel_in_progress', 'queue']).optional(),
 });
 
+const getCreateWorkflowFailedMessage = (message: string) =>
+  i18n.translate('xpack.nightshiftInvestigations.automations.createWorkflowFailed', {
+    defaultMessage: 'Failed to create backing workflow: {message}',
+    values: { message },
+  });
+
 export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/automations',
   options: {
@@ -140,12 +146,7 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
       });
     } catch (err) {
       await removeAutomation();
-      throw badRequest(
-        i18n.translate('xpack.nightshiftInvestigations.automations.createWorkflowFailed', {
-          defaultMessage: 'Failed to create backing workflow: {message}',
-          values: { message: err.message },
-        })
-      );
+      throw badRequest(getCreateWorkflowFailedMessage(err.message));
     }
 
     try {
@@ -165,7 +166,7 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
       workflow = await workflowsManagement.management.createWorkflow({ yaml }, spaceId, request);
     } catch (err) {
       await removeAutomation();
-      throw badRequest(`Failed to create backing workflow: ${err.message}`);
+      throw badRequest(getCreateWorkflowFailedMessage(err.message));
     }
     const workflowId = workflow.id;
 
