@@ -252,6 +252,14 @@ export function useWorkflowLayout({
     ];
 
     const nodeById = new Map(allDomainNodes.map((n) => [n.id, n]));
+    const fallbackNodesByOwner = new Map<string, string[]>();
+    allDomainNodes.forEach((node) => {
+      if (node.type === 'trigger' || node.data.fallbackOf === undefined) return;
+      const ownerId = node.data.fallbackOf;
+      const laneNodes = fallbackNodesByOwner.get(ownerId);
+      if (laneNodes) laneNodes.push(node.id);
+      else fallbackNodesByOwner.set(ownerId, [node.id]);
+    });
 
     const allEdges = [
       ...transformed.edges,
@@ -280,6 +288,7 @@ export function useWorkflowLayout({
       innerNodeCountByGroupId,
       allDomainNodes,
       nodeById,
+      fallbackNodesByOwner,
       allEdges,
       mergeNodeIds,
     };
@@ -290,10 +299,9 @@ export function useWorkflowLayout({
     transformed.edges,
   ]);
 
-  // Branch-aware execution highlighting. Computes which fork edges (and which
-  // bypass lanes) belong to the branch that actually executed, so only the
-  // taken path is drawn as traversed. Recomputed on status polls (cheap) but
-  // not on structural changes.
+  const { forkNodeToJoinId } = transformed;
+
+  // Resolve the taken fork edges, empty branches and completed joins on each status update.
   const branchTraversal = useMemo(() => {
     const { allBypassLaneIds, nodeById, allEdges } = topologyMeta;
     type ForkEdge = (typeof allEdges)[number];
@@ -317,13 +325,13 @@ export function useWorkflowLayout({
       scopeIds: Set<string> | undefined
     ): ForkEdge[] => {
       const matched = forkEdges.filter((e) =>
-        scopeIds?.has(e.label === 'default' ? 'default' : `case_${e.label}`)
+        scopeIds?.has(e.branchIndex === undefined ? 'default' : `case_${e.label}`)
       );
       if (matched.length > 0) return matched;
       // No case matched and no default body ran → the completed switch fell
       // through its default lane (the transform always emits one default edge,
       // whether a real branch or a synthesized bypass).
-      const defaultEdge = forkEdges.find((e) => e.label === 'default');
+      const defaultEdge = forkEdges.find((e) => e.branchIndex === undefined);
       return defaultEdge ? [defaultEdge] : [];
     };
 
@@ -369,11 +377,18 @@ export function useWorkflowLayout({
       // neutral until they resolve.
       if (getStatus(gateId) !== ExecutionStatus.COMPLETED) return;
 
+      // The engine completes the gate when control reaches its join.
+      const joinId = forkNodeToJoinId.get(gateId);
+      if (joinId !== undefined) traversedBypassIds.add(joinId);
+
       const gateLabel = nodeLabel(nodeById.get(gateId)) ?? gateId;
       const scopeIds = scopeIdsByStepId.get(gateLabel) ?? scopeIdsByStepId.get(gateId);
 
+      const isParallel = forkEdges.some((e) => e.branchType === 'parallel');
       const isSwitch = forkEdges.some((e) => e.branchType === 'switch');
-      const takenEdges = isSwitch
+      const takenEdges = isParallel
+        ? forkEdges
+        : isSwitch
         ? resolveSwitchTakenEdges(forkEdges, scopeIds)
         : resolveIfTakenEdges(forkEdges, scopeIds);
 
@@ -384,7 +399,7 @@ export function useWorkflowLayout({
     });
 
     return { traversedForkEdgeIds, traversedBypassIds };
-  }, [stepExecutionMap, scopeIdsByStepId, topologyMeta]);
+  }, [stepExecutionMap, scopeIdsByStepId, topologyMeta, forkNodeToJoinId]);
 
   const derivedNodes = useMemo<Node[]>(() => {
     const { allBypassLaneIds, innerNodeToGroupId, innerNodeCountByGroupId, allDomainNodes } =
@@ -537,11 +552,14 @@ export function useWorkflowLayout({
   ]);
 
   const derivedEdges = useMemo<Edge[]>(() => {
-    const { allBypassLaneIds, nodeById, allEdges, mergeNodeIds } = topologyMeta;
+    const { allBypassLaneIds, nodeById, allEdges, mergeNodeIds, fallbackNodesByOwner } =
+      topologyMeta;
     const { traversedForkEdgeIds, traversedBypassIds } = branchTraversal;
-    // Sources that mount dual `step`/`error` handles (any outgoing failure edge).
+    // Regular step cards with a failure route mount named continuation handles.
     const nodesWithFailureHandle = new Set(
-      allEdges.filter((e) => e.isFailure).map((e) => e.source)
+      allEdges
+        .filter((e) => e.isFailure && nodeById.get(e.source)?.type === 'step')
+        .map((e) => e.source)
     );
 
     const getExec = (nodeId: string): WorkflowStepExecutionDto | undefined => {
@@ -552,15 +570,14 @@ export function useWorkflowLayout({
     const mapped = allEdges.map((e) => {
       const isFailure = e.isFailure === true;
 
-      // Fork edges (if/switch branches) highlight only for the branch that ran;
-      // edges leaving an empty (bypass) lane inherit that lane's traversal;
-      // failure edges traverse when their fallback step has a step record (step
-      // records are created at RUNNING, never SKIPPED); everything else falls
-      // back to source-step completion.
       let traversed: boolean;
-      if (e.isFailure) {
-        // An error route only lights up when its fallback step actually ran.
-        traversed = getExec(e.target)?.status !== undefined;
+      if (isFailure) {
+        // A guard can skip the lane head while a later step still runs.
+        traversed =
+          fallbackNodesByOwner.get(e.source)?.some((nodeId) => {
+            const status = getExec(nodeId)?.status;
+            return status !== undefined && status !== ExecutionStatus.SKIPPED;
+          }) ?? false;
       } else if (e.branchType) {
         traversed = traversedForkEdgeIds.has(e.id);
       } else if (allBypassLaneIds.has(e.source)) {
@@ -582,7 +599,6 @@ export function useWorkflowLayout({
       } else if (e.branchType === 'then' || e.branchType === 'else') {
         sourceHandle = e.branchType;
       } else if (nodesWithFailureHandle.has(e.source)) {
-        // Owner mounts dual handles (`step` + `error`) once a fallback exists.
         sourceHandle = 'step';
       }
       return {

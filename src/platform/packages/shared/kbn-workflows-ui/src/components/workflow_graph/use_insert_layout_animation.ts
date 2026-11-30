@@ -38,13 +38,29 @@ interface Position {
 const BYPASS_LANE_TYPE = 'bypassLane';
 
 interface TrackedNode extends Position {
-  readonly isBypassLane: boolean;
+  readonly type: Node['type'];
+  readonly parentId: Node['parentId'];
 }
 
-function sameNodeIds(a: readonly Node[], b: readonly Node[]): boolean {
-  if (a.length !== b.length) return false;
-  const ids = new Set(a.map((n) => n.id));
-  return b.every((n) => ids.has(n.id));
+function sameLayout(
+  a: ReadonlyMap<string, TrackedNode>,
+  b: ReadonlyMap<string, TrackedNode>
+): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const [id, next] of b) {
+    const prev = a.get(id);
+    if (
+      !prev ||
+      prev.x !== next.x ||
+      prev.y !== next.y ||
+      prev.type !== next.type ||
+      prev.parentId !== next.parentId
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -75,7 +91,19 @@ export function useInsertLayoutAnimation({
   readonly isSliding: boolean;
 } {
   const prevPositionsRef = useRef<Map<string, TrackedNode>>(new Map());
-  const [displayNodes, setDisplayNodes] = useState(nodes);
+  const layoutRef = useRef(prevPositionsRef.current);
+  const nextPositions = useMemo(() => {
+    const positions = new Map<string, TrackedNode>();
+    for (const { id, position, type, parentId } of nodes) {
+      positions.set(id, { ...position, type, parentId });
+    }
+    return positions;
+  }, [nodes]);
+  if (!sameLayout(layoutRef.current, nextPositions)) {
+    layoutRef.current = nextPositions;
+  }
+  const layout = layoutRef.current;
+  const [displayPositions, setDisplayPositions] = useState<ReadonlyMap<string, Position>>();
   // Ids of the nodes inserted by the running slide; `null` when not sliding.
   const [insertedIds, setInsertedIds] = useState<ReadonlySet<string> | null>(null);
   const isSliding = insertedIds !== null;
@@ -99,15 +127,6 @@ export function useInsertLayoutAnimation({
 
   useLayoutEffect(() => {
     const prev = prevPositionsRef.current;
-    const nextPositions = new Map<string, TrackedNode>();
-    for (const n of nodes) {
-      nextPositions.set(n.id, {
-        x: n.position.x,
-        y: n.position.y,
-        isBypassLane: n.type === BYPASS_LANE_TYPE,
-      });
-    }
-
     const slideGen = ++slideGenRef.current;
 
     const endSlide = () => {
@@ -119,7 +138,7 @@ export function useInsertLayoutAnimation({
     // Not sliding → `nodes` render directly, so there is no display state to sync.
     const finish = () => {
       if (slideGen !== slideGenRef.current) return;
-      prevPositionsRef.current = nextPositions;
+      prevPositionsRef.current = layout;
       endSlide();
     };
 
@@ -134,24 +153,23 @@ export function useInsertLayoutAnimation({
     }
 
     const newIds = new Set<string>();
-    for (const n of nodes) {
-      if (!prev.has(n.id)) newIds.add(n.id);
+    let anyMoved = false;
+    for (const [id, next] of layout) {
+      const old = prev.get(id);
+      if (!old) newIds.add(id);
+      else if (
+        Math.abs(old.x - next.x) > POSITION_EPSILON ||
+        Math.abs(old.y - next.y) > POSITION_EPSILON
+      ) {
+        anyMoved = true;
+      }
     }
-
-    const anyMoved = nodes.some((n) => {
-      const old = prev.get(n.id);
-      return (
-        old !== undefined &&
-        (Math.abs(old.x - n.position.x) > POSITION_EPSILON ||
-          Math.abs(old.y - n.position.y) > POSITION_EPSILON)
-      );
-    });
 
     // A removed real step means a different graph (workflow switch), not an insert.
     // Removed bypass lanes are fine: inserting into an empty branch replaces its lane.
     let removedRealNode = false;
     for (const [id, old] of prev) {
-      if (!nextPositions.has(id) && !old.isBypassLane) {
+      if (!layout.has(id) && old.type !== BYPASS_LANE_TYPE) {
         removedRealNode = true;
         break;
       }
@@ -168,32 +186,27 @@ export function useInsertLayoutAnimation({
 
     slidingRef.current = true;
     setInsertedIds(newIds);
-    const startNodes = nodes.map((n) => {
-      const old = prev.get(n.id);
-      if (!old) return n;
-      return { ...n, position: { x: old.x, y: old.y } };
-    });
-    setDisplayNodes(startNodes);
+    const displayAt = (progress: number) => {
+      const positions = new Map<string, Position>();
+      for (const [id, next] of layout) {
+        const old = prev.get(id);
+        if (old && old.parentId === next.parentId) {
+          positions.set(id, {
+            x: old.x + (next.x - old.x) * progress,
+            y: old.y + (next.y - old.y) * progress,
+          });
+        }
+      }
+      setDisplayPositions(positions);
+    };
+    displayAt(0);
 
     const startedAt = performance.now();
     const tick = (now: number) => {
       if (slideGen !== slideGenRef.current) return;
       const t = Math.min(1, (now - startedAt) / INSERT_LAYOUT_MS);
-      const eased = easeOutCubic(t);
-      setDisplayNodes(
-        nodes.map((n) => {
-          const old = prev.get(n.id);
-          if (!old) return n;
-          return {
-            ...n,
-            position: {
-              x: old.x + (n.position.x - old.x) * eased,
-              y: old.y + (n.position.y - old.y) * eased,
-            },
-          };
-        })
-      );
       if (t < 1) {
+        displayAt(easeOutCubic(t));
         rafRef.current = requestAnimationFrame(tick);
       } else {
         rafRef.current = null;
@@ -208,23 +221,23 @@ export function useInsertLayoutAnimation({
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
         // Snap to this effect's target so a re-run never leaves nodes mid-tween.
-        prevPositionsRef.current = nextPositions;
+        prevPositionsRef.current = layout;
       }
       // Always end sliding — a completed RAF nulls rafRef before finish()'s
       // setState flushes, and a parent update can tear down this effect in that
       // window, leaving edges on draw-in forever.
       endSlide();
     };
-  }, [nodes]);
+  }, [layout]);
 
-  // While sliding, render the tweened positions. If state is briefly behind the
-  // latest layout (new node id not in displayNodes yet), prefer `nodes` so React Flow
-  // can resolve edge endpoints — missing nodes make edges drop out of the graph.
-  // Otherwise render `nodes` directly so identity changes need no extra state sync.
-  const nodesForRender = useMemo(
-    () => (isSliding && sameNodeIds(displayNodes, nodes) ? displayNodes : nodes),
-    [isSliding, displayNodes, nodes]
-  );
+  // Apply the animated positions to the latest nodes so selection and execution data stay current.
+  const nodesForRender = useMemo(() => {
+    if (!isSliding || !displayPositions) return nodes;
+    return nodes.map((node) => {
+      const position = displayPositions.get(node.id);
+      return position ? { ...node, position } : node;
+    });
+  }, [isSliding, displayPositions, nodes]);
 
   const animatedNodes = useMemo(() => {
     if (!flashNodeId || !flashReady) return nodesForRender;

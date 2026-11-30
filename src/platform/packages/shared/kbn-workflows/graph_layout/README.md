@@ -53,9 +53,10 @@ Choose one of two paths based on the step's rendering model:
 | Rendering model | Where to add |
 |---|---|
 | **Container group** (step body shown as an EUI panel, children laid out inside) — like `foreach`/`while` | Add type to `CONTAINER_STEP_TYPES` (step 2); `transformInternal` recurses automatically. |
-| **Diamond / branching** — like `if`/`switch`/`parallel` | Add an explicit `else if (step.type === 'x')` arm alongside the existing `if` / `parallel` / `switch` / `merge` arms in `transformInternal`, defining: edge labels, `branchType`, bypass-lane synthesis for missing branches. |
+| **Diamond / branching** — like `if`/`switch`/`parallel` | Add an explicit `else if (step.type === 'x')` arm alongside those branches in `transformInternal`. Define edge labels and `branchType`, synthesize bypass nodes for empty branches, and converge branch exits at a join. |
+| **Attached sequence** — like `merge` | Recurse into the step's body and attach the resulting sequence to the step in `transformInternal`. |
 
-Bypass-lane nodes (1×1 invisible nodes) are synthesised by the bypass-lane helper in
+Bypass-lane nodes are synthesised by the bypass-lane helper in
 `transformInternal` when a branch has no steps. They keep dagre's lane allocation balanced. Always synthesise one
 for each missing optional branch.
 

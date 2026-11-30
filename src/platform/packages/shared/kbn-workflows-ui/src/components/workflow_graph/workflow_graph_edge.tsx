@@ -25,17 +25,18 @@ const drawInStroke = keyframes({
   to: { strokeDashoffset: 0 },
 });
 
-function displayEdgeLabel(label: string): string {
-  if (label === 'true') {
+function displayEdgeLabel({ label, branchType, isFailure }: WorkflowEdgeData): string {
+  if (label === undefined) return '';
+  if (branchType === 'then') {
     return i18n.translate('workflowsUi.graph.trueBranchLabel', { defaultMessage: 'true' });
   }
-  if (label === 'false') {
+  if (branchType === 'else') {
     return i18n.translate('workflowsUi.graph.falseBranchLabel', { defaultMessage: 'false' });
   }
-  if (label === 'on failure') {
+  if (isFailure) {
     return i18n.translate('workflowsUi.graph.onFailureLabel', { defaultMessage: 'on failure' });
   }
-  if (label === '') {
+  if (branchType === 'switch' && label === '') {
     return i18n.translate('workflowsUi.graph.emptyCaseLabel', { defaultMessage: '""' });
   }
   return label;
@@ -97,10 +98,7 @@ function WorkflowGraphEdgeInner(props: WorkflowEdgeProps) {
   const strokeDasharray = isFailure ? '6 3' : undefined;
   const strokeWidth = 1;
 
-  // Only call displayEdgeLabel when label is explicitly set — undefined means
-  // "no label" and must not render the '""' empty-string chip.
-  const rawLabel = edgeData?.label;
-  const fullLabel = rawLabel !== undefined ? displayEdgeLabel(rawLabel) : '';
+  const fullLabel = edgeData ? displayEdgeLabel(edgeData) : '';
   const truncated =
     fullLabel.length > EDGE_LABEL_MAX_CHARS
       ? `${fullLabel.slice(0, EDGE_LABEL_MAX_CHARS - 1)}…`
