@@ -215,6 +215,23 @@ describe('registerFindingsRecorder', () => {
     expect(failed.coordinator.release).toHaveBeenCalledWith('c1');
   });
 
+  it('skips the final pass, and says so, when the round has no final answer', async () => {
+    const stopped = afterExecution({
+      round: {
+        status: ConversationRoundStatus.completed,
+        input: { message: 'Why is checkout failing?' },
+        steps: [],
+        response: { message: '   ' },
+      },
+    });
+
+    await stopped.run();
+
+    expect(stopped.coordinator.runFinal).not.toHaveBeenCalled();
+    expect(stopped.coordinator.release).toHaveBeenCalledWith('c1');
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('no final answer'));
+  });
+
   it('never fails the investigation when the final pass throws', async () => {
     const { run, coordinator } = afterExecution();
     coordinator.runFinal.mockRejectedValue(new Error('boom'));

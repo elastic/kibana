@@ -410,7 +410,47 @@ export const runFindingsPass = async (
       toolCallId: string;
       function: { name: string; arguments: unknown };
     }
+    // Where a pass spends its time is the first thing to know when it does not finish: each model
+    // call and each file read says how long it took, and how it ended.
+    const passStartedAt = Date.now();
+    const seconds = (since: number) => Math.round((Date.now() - since) / 100) / 10;
+    const kind = final ? 'final' : 'live';
+    let modelCalls = 0;
     const ask = async (
+      conversationMessages: Message[],
+      toolDefinitions: Record<string, unknown>,
+      toolChoice: unknown,
+      withFiles: boolean
+    ) => {
+      const startedAt = Date.now();
+      const callNumber = ++modelCalls;
+      try {
+        const response = await askModel(
+          conversationMessages,
+          toolDefinitions,
+          toolChoice,
+          withFiles
+        );
+        logger.info(
+          `Findings recorder ${kind} pass for ${conversationId}: model call ${callNumber}${
+            withFiles ? ' (may read files)' : ''
+          } took ${seconds(startedAt)}s, ${response.toolCalls?.length ?? 0} tool call(s), ${seconds(
+            passStartedAt
+          )}s into the pass`
+        );
+        return response;
+      } catch (error) {
+        logger.warn(
+          `Findings recorder ${kind} pass for ${conversationId}: model call ${callNumber} failed after ${seconds(
+            startedAt
+          )}s (${seconds(passStartedAt)}s into the pass): ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        throw error;
+      }
+    };
+    const askModel = async (
       conversationMessages: Message[],
       toolDefinitions: Record<string, unknown>,
       toolChoice: unknown,
@@ -454,13 +494,27 @@ export const runFindingsPass = async (
         return `Error: ${call.function.name} is not available here. Answer with ${STRUCTURED_OUTPUT_TOOL}.`;
       }
       const args = (call.function.arguments ?? {}) as Record<string, unknown>;
+      const startedAt = Date.now();
       try {
-        return await ws.readFile({
+        const content = await ws.readFile({
           path: String(args.path ?? ''),
           offset: typeof args.offset === 'number' ? args.offset : undefined,
           length: typeof args.length === 'number' ? args.length : undefined,
         });
+        logger.info(
+          `Findings recorder ${kind} pass for ${conversationId}: read ${String(
+            args.path ?? ''
+          )} in ${seconds(startedAt)}s`
+        );
+        return content;
       } catch (error) {
+        logger.warn(
+          `Findings recorder ${kind} pass for ${conversationId}: reading ${String(
+            args.path ?? ''
+          )} failed after ${seconds(startedAt)}s: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
         return `Error: ${error instanceof Error ? error.message : String(error)}`;
       }
     };
@@ -508,6 +562,11 @@ export const runFindingsPass = async (
       return undefined;
     };
 
+    logger.info(
+      `Findings recorder ${kind} pass for ${conversationId} started: ${
+        workspace ? 'with workspace files' : 'without workspace files'
+      }`
+    );
     if (workspace) {
       try {
         output = await readThenAnswer(workspace);

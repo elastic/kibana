@@ -122,6 +122,16 @@ export const registerFindingsRecorder = ({
           try {
             const startedAt = Date.now();
             const answer = extractAnswer({ responseMessage: round.response?.message }) ?? '';
+            // The final pass makes the record final from the agent's answer. A round with none,
+            // such as one that was stopped, has nothing to conclude, and running the pass only
+            // holds up what comes next until it times out.
+            if (answer.trim() === '') {
+              logger.info(
+                `Findings recorder skipped the final pass for ${conversationId}: the round has no final answer`
+              );
+              coordinator.release(conversationId);
+              return;
+            }
             const wrote = await coordinator.runFinal({
               conversationId,
               timeoutMs: FINDINGS_RECORDER_FINAL_TIMEOUT_MS,
