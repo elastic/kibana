@@ -199,6 +199,135 @@ describe('ScopedOlsService', () => {
     });
   });
 
+  describe('#getPolicy', () => {
+    it('returns the access policy of a type', () => {
+      expect(createOlsService().asScoped(request).getPolicy(TYPE)).toBe(POLICY);
+    });
+
+    it('returns no policy for a type without one', () => {
+      expect(createOlsService().asScoped(request).getPolicy('gadget')).toBeUndefined();
+    });
+  });
+
+  describe('#getAccessPrivilegeActions', () => {
+    const getActions = (access: EntryAccess, policy = POLICY) =>
+      createOlsService().asScoped(request).getAccessPrivilegeActions(policy, access);
+
+    it('returns the actions of the operations that an access permits', () => {
+      expect(getActions('view')).toEqual([VIEW_ACTION]);
+      expect(getActions('use')).toEqual([VIEW_ACTION, USE_ACTION]);
+    });
+
+    it('accepts an access that entries cannot grant', () => {
+      // `POLICY.entryAccess` doesn't include `edit`.
+      expect(getActions('edit')).toEqual([VIEW_ACTION, USE_ACTION, EDIT_ACTION, DELETE_ACTION]);
+    });
+
+    it('returns each action one time', () => {
+      const policy: AccessPolicy = {
+        ...POLICY,
+        operations: {
+          ...POLICY.operations,
+          delete: {
+            access: 'edit',
+            privileges: { savedObject: [{ type: TYPE, operation: 'update' }] },
+          },
+        },
+      };
+
+      expect(getActions('edit', policy)).toEqual([VIEW_ACTION, USE_ACTION, EDIT_ACTION]);
+    });
+
+    it('returns the actions of the policy for `manage`, without its reserved operation', () => {
+      // `manage` permits the reserved `manage_access` operation, which no policy defines.
+      const policy: AccessPolicy = { ...POLICY, entryAccess: ['use', 'manage'] };
+
+      expect(getActions('manage', policy)).toEqual([
+        VIEW_ACTION,
+        USE_ACTION,
+        EDIT_ACTION,
+        DELETE_ACTION,
+      ]);
+    });
+
+    it('ignores a reserved operation that the operations inherit', () => {
+      const policy: AccessPolicy = {
+        ...POLICY,
+        entryAccess: ['use', 'manage'],
+        operations: Object.assign(
+          Object.create({
+            manage_access: { access: 'edit', privileges: { api: ['manage-widget'] } },
+          }),
+          POLICY.operations
+        ),
+      };
+
+      expect(getActions('manage', policy)).toEqual([
+        VIEW_ACTION,
+        USE_ACTION,
+        EDIT_ACTION,
+        DELETE_ACTION,
+      ]);
+    });
+  });
+
+  describe('#getOperationPrivilegeActions', () => {
+    // A second operation at `view`, with privileges that the named `view` operation doesn't need.
+    const POLICY_WITH_EXPORT: AccessPolicy = {
+      ...POLICY,
+      operations: {
+        ...POLICY.operations,
+        export: { access: 'view', privileges: { api: ['export-widget'] } },
+      },
+    };
+    const getActions = (names: string[]) =>
+      createOlsService().asScoped(request).getOperationPrivilegeActions(POLICY_WITH_EXPORT, names);
+
+    it('returns the actions of the named operations only', () => {
+      expect(getActions(['view'])).toEqual([VIEW_ACTION]);
+      expect(getActions(['view', 'edit'])).toEqual([VIEW_ACTION, EDIT_ACTION]);
+      expect(
+        createOlsService().asScoped(request).getAccessPrivilegeActions(POLICY_WITH_EXPORT, 'view')
+      ).toEqual([VIEW_ACTION, 'api:export-widget']);
+    });
+
+    it('returns each action one time', () => {
+      expect(getActions(['view', 'view'])).toEqual([VIEW_ACTION]);
+    });
+
+    it('returns no actions for an operation without feature privileges', () => {
+      const policy: AccessPolicy = {
+        ...POLICY,
+        operations: { ...POLICY.operations, view: { access: 'view', privileges: {} } },
+      };
+
+      expect(
+        createOlsService().asScoped(request).getOperationPrivilegeActions(policy, ['view'])
+      ).toEqual([]);
+    });
+
+    it('throws for an operation that the policy does not define as its own', () => {
+      expect(() => getActions(['view', 'unknown'])).toThrow(
+        'Operation "unknown" is not defined by the access policy.'
+      );
+      // An inherited property of the operations object is not an operation.
+      expect(() => getActions(['toString'])).toThrow(
+        'Operation "toString" is not defined by the access policy.'
+      );
+      const inherited: AccessPolicy = {
+        ...POLICY,
+        operations: Object.assign(Object.create({ edit: POLICY.operations.edit }), {
+          view: POLICY.operations.view,
+          use: POLICY.operations.use,
+          delete: POLICY.operations.delete,
+        }),
+      };
+      expect(() =>
+        createOlsService().asScoped(request).getOperationPrivilegeActions(inherited, ['edit'])
+      ).toThrow('Operation "edit" is not defined by the access policy.');
+    });
+  });
+
   describe('#authorizeObjectAccess', () => {
     const authorize = (
       operation: string,
