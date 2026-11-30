@@ -20,7 +20,6 @@ import {
   fromStoredDataView as toAsCodeEmbeddedDataView,
   toStoredDataView as toDataViewSpec,
 } from '@kbn/as-code-data-views-transforms';
-import type { SavedObjectsResolveResponse } from '@kbn/core-saved-objects-api-server';
 import type { MapAttributes } from '../../../../server';
 import {
   APP_ID,
@@ -51,6 +50,7 @@ import {
 } from '../../../actions';
 import { getIsLayerTOCOpen, getOpenTOCDetails } from '../../../selectors/ui_selectors';
 import { mapsLibraryClient } from '../../../library';
+import type { ReadBodyWithResolve } from '../../../library/maps_library_client';
 import { saveToLibrary } from './save_to_library';
 import {
   getCoreChrome,
@@ -93,16 +93,9 @@ function setMapSettingsFromEncodedState(settings: Partial<MapSettings>) {
   });
 }
 
-export interface SharingSavedObjectProps {
-  outcome?: SavedObjectsResolveResponse['outcome'];
-  aliasTargetId?: SavedObjectsResolveResponse['alias_target_id'];
-  aliasPurpose?: SavedObjectsResolveResponse['alias_purpose'];
-  sourceId?: string;
-}
-
 export class SavedMap {
   private _attributes: Writable<MapAttributes> | null = null;
-  private _sharingSavedObjectProps: SharingSavedObjectProps | null = null;
+  private _resolve: ReadBodyWithResolve['resolve'] | null = null;
   private readonly _defaultLayers: LayerDescriptor[];
   private readonly _embeddableId?: string;
   private _initialLayerListConfig: LayerDescriptor[] = [];
@@ -229,7 +222,7 @@ export class SavedMap {
         resolve,
       } = await mapsLibraryClient.get(savedObjectId);
       this._attributes = attributes;
-      this._sharingSavedObjectProps = { ...resolve, sourceId: savedObjectId };
+      this._resolve = resolve;
       this._managed = Boolean(meta.managed);
       this._tags = tags ?? [];
     } else {
@@ -404,8 +397,12 @@ export class SavedMap {
       : (this._attributes?.settings?.autoFitToDataBounds ?? false);
   }
 
-  public getSharingSavedObjectProps(): SharingSavedObjectProps | null {
-    return this._sharingSavedObjectProps;
+  /**
+   * Saved object resolve info (`outcome`, `aliasTargetId`, `aliasPurpose`) returned when the map
+   * was loaded from the library. `null` when the map is not loaded from the library.
+   */
+  public getResolve(): ReadBodyWithResolve['resolve'] | null {
+    return this._resolve;
   }
 
   public isManaged(): boolean {
