@@ -69,6 +69,7 @@ describe('Activity log of a tick', () => {
 
   async function runTick({ runId, spaceId = SPACE_ID }: { runId: string; spaceId?: string }) {
     const logger = loggingSystemMock.createLogger();
+    const activity = new DataStreamActivityLog({ spaceId, runId, dataStreams, logger });
     const runner = new EngineRunner(
       { spaceId, runId, scheduledMinute: NOW },
       { getUnavailableReason: async () => undefined },
@@ -80,12 +81,14 @@ describe('Activity log of a tick', () => {
       esClient,
       { listQueries: async () => [], listFeatures: async () => [] },
       { listManaged: async () => [], readRows: async () => [] } as unknown as ManagedRuleReader,
-      new DataStreamActivityLog({ spaceId, runId, dataStreams, logger }),
+      activity,
       new RunSummaryStore(dataStreams, esClient, logger),
       logger,
       undefined
     );
     await runner.run({ now: NOW });
+    // AccountScope flushes once the work ends; this test builds the runner without one.
+    await activity.flush();
 
     return logger;
   }
