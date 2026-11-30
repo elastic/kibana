@@ -151,12 +151,15 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     const name = 'new-intake';
     const source = streams.getCanvasSourceNode(name);
     const saveChanges = page.testSubj.locator('streamsCanvasSaveChanges');
+    const stagedLine = streams.getCanvasEdge(`unit-connection-${SOURCE}->${SECOND}`);
 
+    await stageLine(page, streams);
     await streams.addOtlpSourceToCanvas(name);
     await expect(source).toBeVisible();
     await streams.canvasUndo.click();
     await expect(source).toBeHidden();
-    await expect(saveChanges).toBeHidden();
+    await expect(stagedLine).toBeVisible();
+    await expect(saveChanges).toBeVisible();
     expect(writes).toHaveLength(0);
 
     await streams.addOtlpSourceToCanvas(name);
