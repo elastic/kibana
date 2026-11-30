@@ -9,6 +9,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { ControlGroupRenderer, type ControlGroupRendererApi } from '@kbn/control-group-renderer';
+import { useQueryProfileHeat } from '@kbn/data-plugin/public';
 import { DataViewType, type DataView, type DataViewSpec } from '@kbn/data-views-plugin/public';
 import {
   DiscoverFlyouts,
@@ -50,6 +51,7 @@ import {
 import { DiscoverTopNavMenu } from './discover_topnav_menu';
 import { DiscoverSessionSaveModalContainer } from './save_discover_session';
 import { useDiscoverTopNav } from './use_discover_topnav';
+import { useClearQueryProfileHeatOnFetch } from '../../hooks/use_clear_query_profile_heat';
 import { useESQLVariables } from './use_esql_variables';
 import type { UpdateESQLQueryFn } from '../../../../context_awareness/types';
 import { FetchStatus } from '../../../types';
@@ -208,6 +210,8 @@ export const DiscoverTopNav = ({
     [dispatch, updateAppState]
   );
 
+  // Where the query spent its time, when the user asked the query profile to show it on the editor.
+  const queryProfileHeat = useQueryProfileHeat();
   const dataStateContainer = useCurrentTabDataStateContainer();
   const esqlQueryStats = useESQLQueryStats(
     isEsqlMode,
@@ -330,6 +334,7 @@ export const DiscoverTopNav = ({
     [dispatch, setVisorUiState]
   );
   const mainDataState = useDataState(dataStateContainer.data$.main$);
+  useClearQueryProfileHeatOnFetch(mainDataState.fetchStatus);
   const isUninitializedEsqlTab =
     isEsqlMode && mainDataState.fetchStatus === FetchStatus.UNINITIALIZED;
   // Unsubmitted ES|QL lives in the search draft; app state stays empty until Search.
@@ -471,6 +476,7 @@ export const DiscoverTopNav = ({
             : undefined
         }
         esqlQueryStats={esqlQueryStats}
+        esqlCommandHeat={isEsqlMode ? queryProfileHeat : undefined}
         onOpenQueryInNewTab={onOpenQueryInNewTab}
         esqlApproximation={
           isEsqlMode

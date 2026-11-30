@@ -222,6 +222,7 @@ const ProfileDetails = ({
   activeTab,
   showByCommand,
   requestId,
+  editorQuery,
   onTabChange,
 }: {
   view: QueryProfileViewModel;
@@ -229,6 +230,8 @@ const ProfileDetails = ({
   activeTab: TabId;
   showByCommand: boolean;
   requestId?: string;
+  /** The profiled query, when it is the one in the editor, so the shares can be shown on it. */
+  editorQuery?: string;
   onTabChange: (tab: TabId) => void;
 }) => {
   if (!view.hasTimeline && !showByCommand) {
@@ -276,7 +279,7 @@ const ProfileDetails = ({
       </EuiTabs>
       <EuiSpacer size="m" />
       {activeTab === 'byCommand' && heat ? (
-        <ByCommandTab heat={heat} />
+        <ByCommandTab heat={heat} editorQuery={editorQuery} />
       ) : view.hasTimeline ? (
         <TimelineTab key={requestId} view={view} />
       ) : null}
@@ -291,6 +294,7 @@ export const QueryProfileView = ({
   http,
   licensing,
   application,
+  editorQuery,
 }: {
   adapters: Adapters;
   search: Pick<ISearchStart, 'esql'>;
@@ -300,6 +304,11 @@ export const QueryProfileView = ({
   licensing?: LicensingPluginStart;
   /** Needed to link to the place where an AI connector is set up. */
   application?: Pick<ApplicationStart, 'capabilities' | 'getUrlForApp'>;
+  /**
+   * The query in the editor, when the host has one. The shares of the commands can only be shown on
+   * it, and only while it is the query that was profiled.
+   */
+  editorQuery?: string;
 }) => {
   const hasEnterpriseLicense = useHasEnterpriseLicense(licensing);
   const requests = useEsqlRequests(adapters);
@@ -329,6 +338,8 @@ export const QueryProfileView = ({
   const hasRequestChanged = Boolean(profiledRequest && selected?.json !== profiledRequest.json);
   // The commands have to be those of the query that was profiled, which can differ from the selected one.
   const query = readQuery(profiledRequest);
+  const isOnEditor =
+    editorQuery !== undefined && query !== undefined && editorQuery.trim() === query.trim();
   const heat = useMemo(
     () => (view && query ? computeCommandHeat(view, query) : undefined),
     [view, query]
@@ -432,6 +443,7 @@ export const QueryProfileView = ({
             activeTab={activeTab}
             showByCommand={showByCommand}
             requestId={profiledRequest?.id}
+            editorQuery={isOnEditor ? query : undefined}
             onTabChange={setTab}
           />
         </>

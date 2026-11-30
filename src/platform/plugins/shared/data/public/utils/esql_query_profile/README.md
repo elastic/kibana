@@ -9,7 +9,8 @@ What it shows:
 - **Summary:** total time, planning against execution, and operator time by kind of work.
 - **Timeline:** one lane per driver on a shared clock, with the waits. Click a lane for its details
   and operators.
-- **By command:** the share of the time that belongs to each command of your query.
+- **By command:** the share of the time that belongs to each command of your query. **Show on query**
+  marks each command in the query editor with its share, while the editor still has that query.
 - **Suggest a faster query:** asks the AI for a rewrite, and on request runs it and compares its
   time and its results with the original.
 
@@ -42,6 +43,12 @@ feature folders.
 - **Lists come from the profile schema** that `@elastic/esql-definitions` publishes, not from code
   here (see `profile/profile_schema.ts`). When that package is updated and `profile_schema.test.ts`
   fails, Elasticsearch changed a field the view reads. Check it.
+- **Show on query needs a host with an editor.** The inspector only offers it when the host passes
+  the query of its editor as the `editorQuery` option of the view (Discover does, in ES|QL mode), and
+  only while the profiled query is that query. The shares are kept in a small shared store
+  (`useQueryProfileHeat`), which the host reads and passes to the editor as `commandHeat`. The editor
+  shows them only while its text equals the text they were measured on, so they go away when the
+  query is edited.
 - **The AI suggestion** needs an enterprise license and an AI connector. It is served by
   `POST /internal/esql/optimize_query` in the `esql` plugin. The suggestion is only shown, never
   applied, and it runs only when the user asks.

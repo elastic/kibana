@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isOfAggregateQueryType } from '@kbn/es-query';
 import type {
   InspectorSession,
   Start as InspectorPublicPluginStart,
@@ -51,6 +52,15 @@ export function useInspector({ inspector }: { inspector: InspectorPublicPluginSt
 
   const dispatch = useInternalStateDispatch();
   const currentTabId = useCurrentTabSelector((state) => state.id);
+  // The query in the editor, so an inspector view can tell it from the query of another request,
+  // such as the one behind a visualization. It is what is in the editor now, which can be an edit
+  // that was not run yet and lives in the search draft until it is.
+  const editorQueryRef = useRef<string | undefined>();
+  editorQueryRef.current = useCurrentTabSelector((state) => {
+    const draftQuery = state.uiState.searchDraft?.query;
+    const query = isOfAggregateQueryType(draftQuery) ? draftQuery : state.appState.query;
+    return isOfAggregateQueryType(query) ? query.esql : undefined;
+  });
   const runtimeStateManager = useRuntimeStateManager();
   const setExpandedDoc = useCurrentTabAction(internalStateActions.setExpandedDoc);
 
@@ -85,7 +95,13 @@ export function useInspector({ inspector }: { inspector: InspectorPublicPluginSt
             },
           }),
         },
-        { title: persistedDiscoverSession?.title }
+        {
+          title: persistedDiscoverSession?.title,
+          options:
+            editorQueryRef.current !== undefined
+              ? { editorQuery: editorQueryRef.current }
+              : undefined,
+        }
       );
 
       setInspectorSession(session);

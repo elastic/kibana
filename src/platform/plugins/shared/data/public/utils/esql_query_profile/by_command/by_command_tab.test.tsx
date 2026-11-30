@@ -8,10 +8,13 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ByCommandTab } from './by_command_tab';
+import type { QueryHeat } from './map_operators_to_commands';
+import { setQueryProfileHeat, useQueryProfileHeat } from './query_profile_heat_store';
 
 describe('ByCommandTab', () => {
   it('shows a command exactly as it was written, including repeated spaces inside a string', () => {
@@ -82,6 +85,121 @@ describe('ByCommandTab', () => {
       expect(screen.getByTestId('esqlQueryProfileUnattributed')).toHaveTextContent(
         '71% of the operator time could not be matched to a command.'
       );
+    });
+  });
+
+  describe('show on query', () => {
+    const query = 'FROM logs | STATS c = COUNT(*)';
+    const heat: QueryHeat = {
+      commands: [
+        {
+          command: { name: 'FROM', text: 'FROM logs', start: 0, end: 9 },
+          share: 0.6,
+          operators: ['LuceneSource'],
+        },
+        {
+          command: { name: 'STATS', text: 'STATS c = COUNT(*)', start: 12, end: 30 },
+          share: 0,
+          operators: [],
+        },
+      ],
+      unattributedShare: 0,
+      unattributedOperators: [],
+      hasSubqueries: false,
+    };
+
+    /** What an editor would read, written where the test can see it. */
+    const SharedHeat = () => {
+      const shared = useQueryProfileHeat();
+      return <div data-test-subj="sharedHeat">{JSON.stringify(shared)}</div>;
+    };
+
+    const renderTab = (editorQuery?: string) =>
+      render(
+        <EuiProvider>
+          <I18nProvider>
+            <ByCommandTab heat={heat} editorQuery={editorQuery} />
+            <SharedHeat />
+          </I18nProvider>
+        </EuiProvider>
+      );
+
+    afterEach(() => act(() => setQueryProfileHeat(undefined)));
+
+    it('is not offered when the query is not the one in the editor', () => {
+      renderTab();
+
+      expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+    });
+
+    it('shares the commands that took time, and takes them back', async () => {
+      renderTab(query);
+
+      await userEvent.click(screen.getByTestId('esqlQueryProfileShowOnQuery'));
+
+      expect(JSON.parse(screen.getByTestId('sharedHeat').textContent ?? '')).toEqual({
+        query,
+        commands: [{ start: 0, end: 9, share: 0.6, operators: ['LuceneSource'] }],
+      });
+      expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent('Hide on query');
+
+      await userEvent.click(screen.getByTestId('esqlQueryProfileShowOnQuery'));
+
+      expect(screen.getByTestId('sharedHeat')).toBeEmptyDOMElement();
+      expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent('Show on query');
+    });
+
+    it('updates the shares on the editor when the profile of the shown query is taken again', async () => {
+      const view = (queryHeat: QueryHeat) => (
+        <EuiProvider>
+          <I18nProvider>
+            <ByCommandTab heat={queryHeat} editorQuery={query} />
+            <SharedHeat />
+          </I18nProvider>
+        </EuiProvider>
+      );
+      const { rerender } = render(view(heat));
+      await userEvent.click(screen.getByTestId('esqlQueryProfileShowOnQuery'));
+
+      const next: QueryHeat = {
+        ...heat,
+        commands: [{ ...heat.commands[0], share: 0.9, operators: ['Other'] }, heat.commands[1]],
+      };
+      rerender(view(next));
+
+      expect(JSON.parse(screen.getByTestId('sharedHeat').textContent ?? '')).toEqual({
+        query,
+        commands: [{ start: 0, end: 9, share: 0.9, operators: ['Other'] }],
+      });
+    });
+
+    it('does not put shares on the editor for a profile that was not shown', () => {
+      const { rerender } = render(
+        <EuiProvider>
+          <I18nProvider>
+            <ByCommandTab heat={heat} editorQuery={query} />
+            <SharedHeat />
+          </I18nProvider>
+        </EuiProvider>
+      );
+
+      rerender(
+        <EuiProvider>
+          <I18nProvider>
+            <ByCommandTab heat={{ ...heat }} editorQuery={query} />
+            <SharedHeat />
+          </I18nProvider>
+        </EuiProvider>
+      );
+
+      expect(screen.getByTestId('sharedHeat')).toBeEmptyDOMElement();
+    });
+
+    it('offers to show it again for another query that was shown on the editor before', async () => {
+      setQueryProfileHeat({ query: 'FROM other', commands: [] });
+      renderTab(query);
+
+      expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent('Show on query');
     });
   });
 });

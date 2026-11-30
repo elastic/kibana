@@ -9,6 +9,7 @@
 
 export type { DataErrorsControl, VisorNlResultHandler } from './src/types';
 export type { ESQLEditorProps, ESQLEditorApi } from './src/esql_editor';
+export type { EditorCommandHeat, EditorCommandHeatEntry } from './src/query_heat/query_heat';
 export type { RestorableStateProviderApi } from '@kbn/restorable-state';
 import { ESQLEditor } from './src/esql_editor';
 export type { ESQLEditorRestorableState } from './src/restorable_state';

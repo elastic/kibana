@@ -7,14 +7,23 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { css } from '@emotion/react';
-import { EuiProgress, EuiSpacer, EuiText, useEuiFontSize, useEuiTheme } from '@elastic/eui';
+import {
+  EuiButtonEmpty,
+  EuiProgress,
+  EuiSpacer,
+  EuiText,
+  useEuiFontSize,
+  useEuiTheme,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { QueryProfileView } from '../profile/types';
 import { mapOperatorsToCommands } from './map_operators_to_commands';
 import type { CommandHeat, QueryHeat } from './map_operators_to_commands';
+import { buildQueryProfileHeat } from './query_profile_heat';
+import { setQueryProfileHeat, useQueryProfileHeat } from './query_profile_heat_store';
 import { splitQueryCommands } from './query_commands';
 import { formatShare } from '../shared/profile_format';
 import { heatLevel } from '../shared/profile_heat';
@@ -132,8 +141,47 @@ const GroupHeading = ({ subquery, isFirst }: { subquery?: number; isFirst: boole
   </>
 );
 
+/** Shows the share of each command next to the commands in the query editor, or hides it again. */
+const ShowOnQueryButton = ({ heat, query }: { heat: QueryHeat; query: string }) => {
+  const shownHeat = useQueryProfileHeat();
+  const isShown = shownHeat?.query === query;
+
+  // A profile taken again for the query that is shown replaces its shares, so the editor never
+  // keeps the numbers of an older run.
+  useEffect(() => {
+    if (isShown) {
+      setQueryProfileHeat(buildQueryProfileHeat(heat, query));
+    }
+  }, [heat, isShown, query]);
+
+  return (
+    <EuiButtonEmpty
+      size="xs"
+      flush="left"
+      iconType={isShown ? 'eyeSlash' : 'eye'}
+      onClick={() => setQueryProfileHeat(isShown ? undefined : buildQueryProfileHeat(heat, query))}
+      data-test-subj="esqlQueryProfileShowOnQuery"
+    >
+      {isShown
+        ? i18n.translate('data.inspector.queryProfile.hideOnQueryButtonLabel', {
+            defaultMessage: 'Hide on query',
+          })
+        : i18n.translate('data.inspector.queryProfile.showOnQueryButtonLabel', {
+            defaultMessage: 'Show on query',
+          })}
+    </EuiButtonEmpty>
+  );
+};
+
 /** The query, one command per row, with the share of the operator time that belongs to it. */
-export const ByCommandTab = ({ heat }: { heat: QueryHeat }) => (
+export const ByCommandTab = ({
+  heat,
+  editorQuery,
+}: {
+  heat: QueryHeat;
+  /** The query, when it is the one in the editor, so that the shares can be shown on it. */
+  editorQuery?: string;
+}) => (
   <div data-test-subj="esqlQueryProfileByCommand">
     <EuiText size="xs" color="subdued">
       <p>
@@ -143,6 +191,7 @@ export const ByCommandTab = ({ heat }: { heat: QueryHeat }) => (
         />
       </p>
     </EuiText>
+    {editorQuery === undefined ? null : <ShowOnQueryButton heat={heat} query={editorQuery} />}
     <EuiSpacer size="s" />
     {heat.commands.map((entry, index) => (
       <React.Fragment key={`${entry.command.name}-${index}`}>

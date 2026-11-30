@@ -12,10 +12,15 @@ import type { ApplicationStart, HttpStart } from '@kbn/core/public';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { InspectorViewProps } from '@kbn/inspector-plugin/public';
 import type { ISearchStart } from '../../search';
+import { isRecord } from './shared/json_helpers';
 
 const QueryProfileView = lazy(() =>
   import('./query_profile_view').then((module) => ({ default: module.QueryProfileView }))
 );
+
+/** The query in the editor of the host that opened the inspector, when it passed one. */
+const readEditorQuery = (options: unknown): string | undefined =>
+  isRecord(options) && typeof options.editorQuery === 'string' ? options.editorQuery : undefined;
 
 /** Returns the lazy panel registered as the Query profile inspector view. */
 export const getQueryProfileViewComponent =
@@ -27,7 +32,7 @@ export const getQueryProfileViewComponent =
       application: ApplicationStart;
     }
   ) =>
-  ({ adapters }: InspectorViewProps) => {
+  ({ adapters, options }: InspectorViewProps) => {
     const { search, http, licensing, application } = getStartServices();
     return (
       <QueryProfileView
@@ -36,6 +41,7 @@ export const getQueryProfileViewComponent =
         http={http}
         licensing={licensing}
         application={application}
+        editorQuery={readEditorQuery(options)}
       />
     );
   };

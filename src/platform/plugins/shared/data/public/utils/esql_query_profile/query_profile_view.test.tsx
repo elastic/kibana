@@ -21,6 +21,7 @@ import { of } from 'rxjs';
 import type { ISearchStart } from '../../search';
 import { getEsqlQueryProfileViewDescription } from '.';
 import { QueryProfileView } from './query_profile_view';
+import { setQueryProfileHeat } from './by_command/query_profile_heat_store';
 
 const QUERY = 'FROM logs\n| WHERE a > 1\n| STATS c = COUNT(*) BY a\n| SORT c DESC';
 
@@ -127,6 +128,40 @@ const renderProfileOf = (query: string, search: Pick<ISearchStart, 'esql'>) => {
   logRequest(requests, 'Documents', { query, include_execution_metadata: true });
   return renderView(<QueryProfileView adapters={{ requests }} search={search} />);
 };
+
+describe('the query of the editor of the host', () => {
+  const view = getEsqlQueryProfileViewDescription(() => ({
+    search: {
+      esql: jest.fn(async () => ({ rawResponse: { profile } })),
+    } as unknown as ISearchStart,
+    http: {} as HttpStart,
+    application: {} as ApplicationStart,
+  }));
+  const Panel = view.component;
+  const open = (options: unknown) => {
+    const requests = new RequestAdapter();
+    logRequest(requests, 'Documents', { query: QUERY, include_execution_metadata: true });
+    return renderView(<Panel adapters={{ requests }} title="Inspector" options={options} />);
+  };
+
+  it('is read from the options the host opened the inspector with', async () => {
+    open({ editorQuery: QUERY });
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileByCommandTab'));
+
+    expect(await screen.findByTestId('esqlQueryProfileShowOnQuery')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['no options', undefined],
+    ['options of another kind', { editorQuery: 5 }],
+  ])('is left out with %s', async (_, options) => {
+    open(options);
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileByCommandTab'));
+
+    await screen.findByTestId('esqlQueryProfileByCommand');
+    expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+  });
+});
 
 describe('getEsqlQueryProfileViewDescription', () => {
   const view = getEsqlQueryProfileViewDescription(() => ({
@@ -605,6 +640,42 @@ describe('QueryProfileView', () => {
 
       expect(await screen.findByTestId('esqlQueryProfileByCommand')).toBeInTheDocument();
       expect(screen.queryByTestId('esqlQueryProfileTimelineTab')).not.toBeInTheDocument();
+    });
+
+    describe('show on query', () => {
+      const renderWithEditor = (editorQuery?: string) => {
+        const requests = new RequestAdapter();
+        logRequest(requests, 'Documents', { query: QUERY, include_execution_metadata: true });
+        return renderView(
+          <QueryProfileView adapters={{ requests }} search={search} editorQuery={editorQuery} />
+        );
+      };
+      const openByCommand = async () =>
+        userEvent.click(await screen.findByTestId('esqlQueryProfileByCommandTab'));
+
+      afterEach(() => act(() => setQueryProfileHeat(undefined)));
+
+      it('is offered when the profiled query is the one in the editor, whatever the space around it', async () => {
+        renderWithEditor(`\n${QUERY}  `);
+        await openByCommand();
+
+        await userEvent.click(await screen.findByTestId('esqlQueryProfileShowOnQuery'));
+
+        expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent(
+          'Hide on query'
+        );
+      });
+
+      it.each([
+        ['the editor has another query', 'FROM other | LIMIT 1'],
+        ['the host has no editor', undefined],
+      ])('is not offered when %s', async (_, editorQuery) => {
+        renderWithEditor(editorQuery);
+        await openByCommand();
+
+        await screen.findByTestId('esqlQueryProfileByCommand');
+        expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+      });
     });
 
     it('has no tab when the profile does not tie operators to commands, as with older Elasticsearch', async () => {
