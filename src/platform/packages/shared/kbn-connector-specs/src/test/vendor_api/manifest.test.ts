@@ -256,6 +256,13 @@ describe('MCP sources', () => {
       parseManifest(withSource({ ...mcp, captured: true, pinned: true, note: 'Both.' }))
     ).toThrow(/captured or pinned, not both/);
   });
+
+  it('rejects a captured source with a "latest"', () => {
+    const latest = { url: 'https://example.com/releases', pattern: '(example)' };
+    expect(() =>
+      parseManifest(withSource({ ...mcp, captured: true, latest, note: 'Captured.' }))
+    ).toThrow(/A captured source has no/);
+  });
 });
 
 describe('fixtures', () => {

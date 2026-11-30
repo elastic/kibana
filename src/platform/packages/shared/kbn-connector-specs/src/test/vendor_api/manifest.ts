@@ -69,7 +69,8 @@ const sourceSchema = z
     /**
      * Set when the vendor only serves this spec to a request carrying credentials, so it was
      * captured once and committed as the snapshot. It is never fetched again: `--refresh` and
-     * `--drift` read the snapshot, and drift reports the source as pinned rather than unreachable.
+     * `--drift` read the snapshot, and drift reports the source as `captured` rather than
+     * unreachable. It can't have a `latest`, which would need the vendor's newer version fetched.
      * Refreshing it means capturing it again, by hand, with credentials. Needs a `note` saying
      * what the capture took.
      */
@@ -140,6 +141,10 @@ const sourceSchema = z
   .refine(({ pinned, captured }) => pinned === undefined || captured === undefined, {
     message: 'A source is captured or pinned, not both: a captured one is never fetched',
     path: ['pinned'],
+  })
+  .refine(({ latest, captured }) => latest === undefined || captured === undefined, {
+    message: 'A captured source has no "latest": it is never fetched, so it is captured again',
+    path: ['latest'],
   });
 
 const located = { in: z.enum(['query', 'body', 'header']).optional() };

@@ -505,7 +505,7 @@ components:
       }
     };
 
-    it('reports it as pinned without fetching it, so a source only credentials open raises nothing', async () => {
+    it('reports it as captured without fetching it, so a source only credentials open raises nothing', async () => {
       await capture('main');
       const fetchText = jest.fn(async () => {
         throw new Error('401 Unauthorized');
@@ -514,7 +514,7 @@ components:
       const drift = await detect({ fetchText });
 
       expect(fetchText).not.toHaveBeenCalled();
-      expect(drift.sources).toEqual({ main: { status: 'pinned' } });
+      expect(drift.sources).toEqual({ main: { status: 'captured' } });
       expect(drift).toMatchObject({ verdict: 'healthy', outcome: 'none' });
     });
 
@@ -530,9 +530,54 @@ components:
 
       expect(sources).toEqual({
         main: { status: 'unreachable', error: '404 Not Found', url: SPEC_URL },
-        extra: { status: 'pinned' },
+        extra: { status: 'captured' },
       });
       expect(outcome).toBe('issue');
+    });
+  });
+
+  describe('with a source that loads while another does not', () => {
+    const EXTRA_URL = 'https://specs.example.com/v1/extra.yaml';
+    const RELEASES_URL = 'https://specs.example.com/releases';
+
+    beforeEach(async () => {
+      const manifestFile = path.join(directory, 'manifest.json');
+      const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+      manifest.sources.extra = {
+        format: 'openapi',
+        url: EXTRA_URL,
+        fetchedAt: '2026-10-07T12:00:00.000Z',
+        latest: { url: RELEASES_URL, pattern: '/(v\\d+)/' },
+      };
+      await fs.writeFile(manifestFile, JSON.stringify(manifest));
+      documents[EXTRA_URL] = documents[SPEC_URL];
+      delete documents[SPEC_URL];
+    });
+
+    it('reports it as not compared, with its newer-version check', async () => {
+      const { sources, outcome } = await detect();
+
+      expect(sources).toEqual({
+        main: { status: 'unreachable', error: '404 Not Found', url: SPEC_URL },
+        extra: {
+          status: 'not-compared',
+          url: EXTRA_URL,
+          newerVersionError: expect.any(String),
+        },
+      });
+      expect(outcome).toBe('issue');
+    });
+
+    it('reports a newer version of it', async () => {
+      documents[RELEASES_URL] = 'see /v1/ and /v2/';
+
+      const { sources } = await detect();
+
+      expect(sources.extra).toEqual({
+        status: 'not-compared',
+        url: EXTRA_URL,
+        newerVersion: { current: 'v1', latest: 'v2' },
+      });
     });
   });
 

@@ -74,11 +74,17 @@ export interface SpecChange {
 
 export interface SourceDrift {
   /**
-   * `unreachable` when the latest spec couldn't be fetched or loaded, and `pinned` for a captured
-   * source, which has no latest to compare with until someone captures it again with credentials,
-   * and for a source at a fixed URL that answered with the snapshot: it can't notice a change.
+   * - `unchanged` / `changed`: the latest spec loaded and is the same as, or differs from, the
+   *   snapshot.
+   * - `unreachable`: the latest spec couldn't be fetched or loaded.
+   * - `pinned`: a source at a fixed URL answered with the snapshot, which can't show a vendor
+   *   change.
+   * - `captured`: never fetched; it has no latest until someone captures it again with
+   *   credentials.
+   * - `not-compared`: it loaded, but another source of the connector didn't, and the actions are
+   *   only recorded against all of them at once.
    */
-  readonly status: 'unchanged' | 'changed' | 'unreachable' | 'pinned';
+  readonly status: 'unchanged' | 'changed' | 'unreachable' | 'pinned' | 'captured' | 'not-compared';
   readonly error?: string;
   /** For changed sources; undefined when no `oasdiff` was available to classify them. */
   readonly changes?: readonly SpecChange[];
@@ -514,7 +520,7 @@ const compareWithLatest = async ({
     const sources: Record<string, SourceDrift> = {};
     for (const [name, { format, captured }] of Object.entries(manifest.sources)) {
       if (captured) {
-        sources[name] = { status: 'pinned' };
+        sources[name] = { status: 'captured' };
         continue;
       }
       const [committed, current] = await Promise.all(
@@ -623,7 +629,7 @@ export const detectDrift = async ({
     if (source.captured) {
       // Fetching it would only answer 401, which is not news; it is refreshed by capturing it
       // again. It is reported even when another source can't be fetched.
-      sources[name] = { status: 'pinned' };
+      sources[name] = { status: 'captured' };
       continue;
     }
     try {
@@ -654,7 +660,8 @@ export const detectDrift = async ({
   const newerVersionErrors: Record<string, string> = {};
   for (const [name, source] of Object.entries(manifest.sources)) {
     const { latest: where } = source;
-    if (!where || source.captured) {
+    // The manifest gives a captured source no `latest`.
+    if (!where) {
       continue;
     }
     try {
@@ -671,15 +678,12 @@ export const detectDrift = async ({
       newerVersionErrors[name] = errorMessage(error);
     }
   }
-  // When another source didn't load there is no comparison, so the sources that did load have no
-  // entry yet; one with a newer version still gets one.
+  // When another source didn't load there is no comparison, so the sources that did load are
+  // reported as not compared rather than left out.
   const compared: Record<string, SourceDrift> = latest?.sources ?? sources;
   const checked = Object.fromEntries(
-    [...new Set([...Object.keys(compared), ...Object.keys(newerVersions)])].map((name) => {
-      const source: SourceDrift = compared[name] ?? {
-        status: 'unchanged',
-        url: manifest.sources[name]?.url,
-      };
+    Object.entries(manifest.sources).map(([name, { url }]) => {
+      const source: SourceDrift = compared[name] ?? { status: 'not-compared', url };
       return [
         name,
         {
