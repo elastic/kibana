@@ -59,7 +59,11 @@ export interface OnboardingClientDeps {
  * workflow: the latest execution's output holds the suggested first investigations.
  */
 export interface OnboardingClient {
-  get: (request: KibanaRequest) => Promise<GetOnboardingResponse>;
+  /** `includeProgress`: add the running agent's tool calls (callers with the manage privilege). */
+  get: (
+    request: KibanaRequest,
+    options?: { includeProgress?: boolean }
+  ) => Promise<GetOnboardingResponse>;
   /** Enables Nightshift in the space: installs the investigation agent, and the assistant when enabled, there. */
   enable: (request: KibanaRequest) => Promise<EnableOnboardingResponse>;
   /** Starts an exploration run of the investigation agent. */
@@ -170,7 +174,7 @@ export const createOnboardingClient = ({
   };
 
   return {
-    get: async (request) => {
+    get: async (request, { includeProgress = false } = {}) => {
       const agentInstalled = await isAgentInstalled(request);
       const { management } = getWorkflowsManagement();
       const spaceId = getSpaceId(request);
@@ -195,7 +199,9 @@ export const createOnboardingClient = ({
       if (!execution) return { agent_installed: agentInstalled };
       const response = toExecutionResponse(execution);
       const progress =
-        response.status === 'running' ? await getProgress(request, execution.id) : undefined;
+        includeProgress && response.status === 'running'
+          ? await getProgress(request, execution.id)
+          : undefined;
       return {
         agent_installed: agentInstalled,
         execution: progress ? { ...response, progress } : response,

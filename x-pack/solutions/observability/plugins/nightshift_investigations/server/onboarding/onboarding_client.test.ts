@@ -335,6 +335,7 @@ describe('createOnboardingClient', () => {
       type: 'tool_call',
       data: { tool_call_id: id, tool_id: 'bash', params: { command: 'secret' }, ...data },
     });
+    const withProgress = { includeProgress: true };
     const runningSetup = (overrides: Parameters<typeof setup>[0] = {}) =>
       setup({
         executions: [{ id: 'exec-1' }],
@@ -342,6 +343,15 @@ describe('createOnboardingClient', () => {
         agentExecutions: [{ executionId: 'agent-1' }],
         ...overrides,
       });
+
+    it('reports no progress to a caller without the manage privilege', async () => {
+      const { client, agentExecutionService, request } = runningSetup({
+        agentExecution: { events: [toolCall('c1', { intent: 'Checking active alerts' })] },
+      });
+
+      expect((await client.get(request)).execution).not.toHaveProperty('progress');
+      expect(agentExecutionService.findExecutions).not.toHaveBeenCalled();
+    });
 
     it("reports the agent's tool calls, without params or results", async () => {
       const { client, agentExecutionService, request } = runningSetup({
@@ -355,7 +365,7 @@ describe('createOnboardingClient', () => {
         },
       });
 
-      const { execution } = await client.get(request);
+      const { execution } = await client.get(request, withProgress);
 
       expect(execution?.progress).toEqual([
         { tool_call_id: 'c1', tool_id: 'bash', intent: 'Checking active alerts' },
@@ -379,7 +389,7 @@ describe('createOnboardingClient', () => {
         },
       });
 
-      const progress = (await client.get(request)).execution?.progress;
+      const progress = (await client.get(request, withProgress)).execution?.progress;
 
       expect(progress).toHaveLength(20);
       expect(progress?.[0].tool_call_id).toBe('c5');
@@ -391,13 +401,13 @@ describe('createOnboardingClient', () => {
       const { client, request } = runningSetup({
         agentExecution: { events: [{ type: 'reasoning', data: {} }] },
       });
-      expect((await client.get(request)).execution?.progress).toBeUndefined();
+      expect((await client.get(request, withProgress)).execution?.progress).toBeUndefined();
     });
 
     it('reports no progress before the agent execution exists', async () => {
       const { client, agentExecutionService, request } = runningSetup({ agentExecutions: [] });
 
-      expect((await client.get(request)).execution).not.toHaveProperty('progress');
+      expect((await client.get(request, withProgress)).execution).not.toHaveProperty('progress');
       expect(agentExecutionService.getExecution).not.toHaveBeenCalled();
     });
 
@@ -407,7 +417,7 @@ describe('createOnboardingClient', () => {
         execution: { id: 'exec-1', status: 'completed', context: {} },
       });
 
-      expect((await client.get(request)).execution).not.toHaveProperty('progress');
+      expect((await client.get(request, withProgress)).execution).not.toHaveProperty('progress');
       expect(agentExecutionService.findExecutions).not.toHaveBeenCalled();
     });
 
@@ -415,7 +425,7 @@ describe('createOnboardingClient', () => {
       const { client, agentExecutionService, logger, request } = runningSetup();
       agentExecutionService.findExecutions.mockRejectedValue(new Error('index missing'));
 
-      expect((await client.get(request)).execution).toEqual(
+      expect((await client.get(request, withProgress)).execution).toEqual(
         expect.objectContaining({ status: 'running' })
       );
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('index missing'));
@@ -425,13 +435,13 @@ describe('createOnboardingClient', () => {
       const { client, agentExecutionService, logger, request } = runningSetup();
       agentExecutionService.getExecution.mockRejectedValue(new Error('boom'));
 
-      expect((await client.get(request)).execution).not.toHaveProperty('progress');
+      expect((await client.get(request, withProgress)).execution).not.toHaveProperty('progress');
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
     });
 
     it('still answers when Agent Builder has no execution service', async () => {
       const { client, request } = runningSetup({ withExecutionService: false });
-      expect((await client.get(request)).execution).toEqual(
+      expect((await client.get(request, withProgress)).execution).toEqual(
         expect.objectContaining({ status: 'running' })
       );
     });
