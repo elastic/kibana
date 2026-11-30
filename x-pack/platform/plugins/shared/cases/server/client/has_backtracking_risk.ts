@@ -6,6 +6,7 @@
  */
 
 interface GroupFrame {
+  start: number;
   hasUnboundedQuantifier: boolean;
   alternatives: string[];
 }
@@ -59,7 +60,7 @@ const hasOverlappingAlternatives = (alternatives: string[]): boolean =>
  * such as `\d+(\.\d+)*`. It assumes that the pattern compiles.
  */
 export const hasBacktrackingRisk = (pattern: string): boolean => {
-  const frames: GroupFrame[] = [{ hasUnboundedQuantifier: false, alternatives: [''] }];
+  const frames: GroupFrame[] = [{ start: 0, hasUnboundedQuantifier: false, alternatives: [''] }];
   const current = () => frames[frames.length - 1];
   const appendLiteral = (text: string) => {
     const { alternatives } = current();
@@ -78,7 +79,7 @@ export const hasBacktrackingRisk = (pattern: string): boolean => {
       appendLiteral(pattern.slice(index, end + 1));
       index = end + 1;
     } else if (char === '(') {
-      frames.push({ hasUnboundedQuantifier: false, alternatives: [''] });
+      frames.push({ start: index, hasUnboundedQuantifier: false, alternatives: [''] });
       index += 1;
       index += GROUP_PREFIX.exec(pattern.slice(index))?.[0].length ?? 0;
     } else if (char === '|') {
@@ -99,7 +100,8 @@ export const hasBacktrackingRisk = (pattern: string): boolean => {
       if (group.hasUnboundedQuantifier || isRepeated) {
         current().hasUnboundedQuantifier = true;
       }
-      appendLiteral('()');
+      // Keep the source of the group, so that different groups do not look the same.
+      appendLiteral(pattern.slice(group.start, index + 1));
       index += 1 + quantifierLength;
     } else {
       const quantifierLength = getUnboundedQuantifierLength(pattern, index);
