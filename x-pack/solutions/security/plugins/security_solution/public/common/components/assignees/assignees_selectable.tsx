@@ -122,7 +122,7 @@ export const AssigneesSelectable: FC<AssigneesSelectableProps> = memo(
       setSelectedUserProfiles((previousProfiles) => {
         const profilesById = toProfilesById(previousProfiles, assignedUserProfiles);
         const nextProfiles = selectedUserIds.flatMap((uid) =>
-          uid === NO_ASSIGNEES_VALUE ? [NO_ASSIGNEES_VALUE] : profilesById.get(uid) ?? []
+          uid === NO_ASSIGNEES_VALUE ? [NO_ASSIGNEES_VALUE] : (profilesById.get(uid) ?? [])
         );
         return isEqual(nextProfiles, previousProfiles) ? previousProfiles : nextProfiles;
       });
