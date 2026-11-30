@@ -10,7 +10,6 @@
     "@kbn/agent-builder-common",
     "@kbn/agent-builder-dashboards-common",
     "@kbn/vega-constants",
-    "@kbn/vega-utils",
     "@kbn/as-code-dashboard-schema",
     "@kbn/dashboard-constants",
     "@kbn/ui-theme",
