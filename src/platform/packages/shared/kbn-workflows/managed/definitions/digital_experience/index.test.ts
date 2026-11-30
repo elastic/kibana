@@ -11,7 +11,7 @@ import { parse } from 'yaml';
 import {
   DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW,
   type DigitalExperienceScorecardReportTemplateValues,
-} from './digital_experience';
+} from '.';
 
 const baseValues: DigitalExperienceScorecardReportTemplateValues = {
   name: 'Weekly scorecard: checkout-web',

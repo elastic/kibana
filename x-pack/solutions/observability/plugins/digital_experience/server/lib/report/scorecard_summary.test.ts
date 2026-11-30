@@ -83,6 +83,19 @@ describe('buildScorecardSummary', () => {
     );
   });
 
+  it('escapes Markdown in the service and environment names', () => {
+    const summary = buildScorecardSummary(
+      report({
+        serviceName: 'shop_[click](https://evil.test)*bold*',
+        environment: '![img](https://evil.test)\n# heading',
+      })
+    );
+
+    expect(summary).toContain(
+      '**Digital Experience scorecard: shop\\_\\[click\\]\\(https://evil.test\\)\\*bold\\* (\\!\\[img\\]\\(https://evil.test\\) # heading)**'
+    );
+  });
+
   it('lists each measure with its value and its change', () => {
     const summary = buildScorecardSummary(report());
 

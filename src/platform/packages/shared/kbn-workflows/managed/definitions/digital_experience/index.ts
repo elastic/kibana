@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ManagedWorkflowDefinition, ManagedWorkflowTemplateValues } from '../types';
+import type { ManagedWorkflowDefinition, ManagedWorkflowTemplateValues } from '../../types';
 
 export const DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID =
   'system-digital-experience-scorecard-report';

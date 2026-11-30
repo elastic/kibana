@@ -66,6 +66,11 @@ const formatDay = (timestamp: number): string => new Date(timestamp).toISOString
 const formatPeriod = ({ start, end }: ScorecardPeriod): string =>
   `${formatDay(start)} – ${formatDay(end)}`;
 
+const MARKDOWN_SPECIAL_CHARS = /[\\*_~`[\]()!<>]/g;
+
+const escapeMarkdown = (value: string): string =>
+  value.replace(/[\r\n]+/g, ' ').replace(MARKDOWN_SPECIAL_CHARS, '\\$&');
+
 /** The scorecard as markdown: a line per measure with its change, e.g. for a message or an email. */
 export const buildScorecardSummary = ({
   serviceName,
@@ -74,14 +79,15 @@ export const buildScorecardSummary = ({
   previousPeriod,
   sections,
 }: ScorecardReport): string => {
+  const safeServiceName = escapeMarkdown(serviceName);
   const title = environment
     ? i18n.translate('xpack.digitalExperience.report.summary.titleWithEnvironment', {
         defaultMessage: 'Digital Experience scorecard: {serviceName} ({environment})',
-        values: { serviceName, environment },
+        values: { serviceName: safeServiceName, environment: escapeMarkdown(environment) },
       })
     : i18n.translate('xpack.digitalExperience.report.summary.title', {
         defaultMessage: 'Digital Experience scorecard: {serviceName}',
-        values: { serviceName },
+        values: { serviceName: safeServiceName },
       });
   const periods = i18n.translate('xpack.digitalExperience.report.summary.periods', {
     defaultMessage: '{period}, compared with {previousPeriod}',

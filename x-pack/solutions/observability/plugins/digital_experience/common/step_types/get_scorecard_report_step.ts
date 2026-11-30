@@ -10,6 +10,7 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { MAX_ENVIRONMENT_LENGTH, MAX_SERVICE_NAME_LENGTH } from '../filter_lengths';
+import { ASSESSED_CORE_WEB_VITALS } from '../types/scorecard';
 
 export const GetScorecardReportStepTypeId = 'digital-experience.getScorecardReport';
 
@@ -52,7 +53,7 @@ const VitalRatingsSchema = lazySchema(() =>
 const CoreWebVitalsAssessmentSchema = lazySchema(() =>
   z.object({
     status: z.enum(['passed', 'failed', 'notAssessed']),
-    failing: z.array(z.enum(['lcp', 'inp', 'cls', 'fcp', 'ttfb'])),
+    failing: z.array(z.enum(ASSESSED_CORE_WEB_VITALS)),
   })
 );
 
@@ -113,6 +114,7 @@ export const getScorecardReportStepCommonDefinition: CommonStepDefinition<
 > = {
   id: GetScorecardReportStepTypeId,
   category: StepCategory.Kibana,
+  exposure: 'internal',
   label: i18n.translate('xpack.digitalExperience.workflows.getScorecardReport.label', {
     defaultMessage: 'Digital Experience scorecard',
   }),

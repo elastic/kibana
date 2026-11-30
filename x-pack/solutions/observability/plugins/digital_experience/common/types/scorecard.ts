@@ -59,6 +59,14 @@ export interface ScorecardPeriod {
   end: number;
 }
 
+/** The vitals Google's Core Web Vitals assessment rates, in its order. */
+export const ASSESSED_CORE_WEB_VITALS = [
+  'lcp',
+  'inp',
+  'cls',
+] as const satisfies readonly CoreWebVital[];
+export type AssessedCoreWebVital = (typeof ASSESSED_CORE_WEB_VITALS)[number];
+
 /**
  * Google's Core Web Vitals assessment of a period: passed when LCP, CLS and, with samples, INP are
  * all good at the 75th percentile; not assessed without LCP or CLS samples.
@@ -66,7 +74,7 @@ export interface ScorecardPeriod {
 export interface CoreWebVitalsAssessment {
   status: 'passed' | 'failed' | 'notAssessed';
   /** The vitals that are not good, in LCP, INP, CLS order. */
-  failing: CoreWebVital[];
+  failing: AssessedCoreWebVital[];
 }
 
 export interface ScorecardReport {
