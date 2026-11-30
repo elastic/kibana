@@ -507,7 +507,12 @@ describe('EditOutputFlyout', () => {
 
       change(utils, 'kafkaKerberosConfigPathInput', '/etc/krb5.conf');
       change(utils, 'kafkaKerberosRealmInput', 'EXAMPLE.COM');
+      // the username is the principal to look up in the keytab
+      expect(
+        utils.getByTestId('settingsOutputsFlyout.kafkaKerberosUsernameInput')
+      ).toBeInTheDocument();
       change(utils, 'kafkaKerberosKeytabInput', '/etc/kafka.keytab');
+      change(utils, 'kafkaKerberosUsernameInput', 'kafka/host@EXAMPLE.COM');
       change(utils, 'kafkaKerberosServiceNameInput', 'kafka');
       save(utils);
 
@@ -521,6 +526,7 @@ describe('EditOutputFlyout', () => {
               config_path: '/etc/krb5.conf',
               realm: 'EXAMPLE.COM',
               keytab: '/etc/kafka.keytab',
+              username: 'kafka/host@EXAMPLE.COM',
               service_name: 'kafka',
             },
           })
@@ -582,6 +588,7 @@ describe('EditOutputFlyout', () => {
         expect(utils.getByText('Kerberos configuration file is required')).toBeInTheDocument();
         expect(utils.getByText('Realm is required')).toBeInTheDocument();
         expect(utils.getByText('Keytab file is required')).toBeInTheDocument();
+        expect(utils.getByText('Username is required')).toBeInTheDocument();
       });
       expect(mockSendPutOutput).not.toHaveBeenCalled();
     });
@@ -655,6 +662,7 @@ describe('EditOutputFlyout', () => {
         auth_type: 'keytab',
         config_path: '/etc/krb5.conf',
         keytab: '/etc/kafka.keytab',
+        username: 'kafka',
         realm: 'EXAMPLE.COM',
       };
       const { utils } = renderFlyout({ ...kafkaOutput, auth_type: 'kerberos', kerberos });
@@ -2090,6 +2098,30 @@ describe('EditOutputFlyout', () => {
   });
 
   describe('OTLP output', () => {
+    const storedQueue = {
+      enabled: true,
+      num_consumers: 4,
+      queue_size: 500,
+      sizer: 'items' as const,
+      wait_for_result: true,
+      block_on_overflow: true,
+      batch: {
+        flush_timeout: '2s',
+        min_size: 100,
+        max_size: 200,
+        sizer: 'items' as const,
+        partition: { metadata_keys: ['tenant', 'env'] },
+      },
+    };
+    const storedRetry = {
+      enabled: true,
+      initial_interval: '2s',
+      randomization_factor: 0.3,
+      multiplier: 2,
+      max_interval: '1m',
+      max_elapsed_time: '10m',
+    };
+
     const otlpOutput: Output = {
       id: 'outputOtlp',
       name: 'otlp output',
@@ -2109,6 +2141,8 @@ describe('EditOutputFlyout', () => {
         wait_for_ready: true,
         user_agent: 'my-agent',
         authority: 'collector.internal',
+        sending_queue: storedQueue,
+        retry_on_failure: storedRetry,
       },
     };
 
@@ -2298,6 +2332,7 @@ describe('EditOutputFlyout', () => {
             wait_for_ready: false,
             user_agent: null,
             authority: null,
+            retry_on_failure: null,
           },
         });
       });
@@ -2608,6 +2643,8 @@ describe('EditOutputFlyout', () => {
               wait_for_ready: true,
               user_agent: null,
               authority: null,
+              sending_queue: storedQueue,
+              retry_on_failure: storedRetry,
             },
           })
         );
@@ -2628,6 +2665,942 @@ describe('EditOutputFlyout', () => {
             }),
           })
         );
+      });
+    });
+
+    describe('sending queue and retry', () => {
+      const QUEUE_TEXT_FIELDS = [
+        'otlpQueueNumConsumersInput',
+        'otlpQueueSizeInput',
+        'otlpBatchFlushTimeoutInput',
+        'otlpBatchMinSizeInput',
+        'otlpBatchMaxSizeInput',
+        'otlpBatchMetadataKeysInput',
+      ];
+      const RETRY_TEXT_FIELDS = [
+        'otlpRetryInitialIntervalInput',
+        'otlpRetryRandomizationFactorInput',
+        'otlpRetryMultiplierInput',
+        'otlpRetryMaxIntervalInput',
+        'otlpRetryMaxElapsedTimeInput',
+      ];
+
+      const isExpanded = (utils: ReturnType<typeof renderFlyout>['utils'], testSubj: string) =>
+        utils
+          .getByTestId(`settingsOutputsFlyout.${testSubj}`)
+          .querySelector('button[aria-expanded]')
+          ?.getAttribute('aria-expanded') === 'true';
+
+      const value = (utils: ReturnType<typeof renderFlyout>['utils'], testSubj: string) =>
+        (utils.getByTestId(`settingsOutputsFlyout.${testSubj}`) as HTMLInputElement).value;
+
+      const setValue = (
+        utils: ReturnType<typeof renderFlyout>['utils'],
+        testSubj: string,
+        newValue: string
+      ) =>
+        fireEvent.change(utils.getByTestId(`settingsOutputsFlyout.${testSubj}`), {
+          target: { value: newValue },
+        });
+
+      const click = (utils: ReturnType<typeof renderFlyout>['utils'], testSubj: string) =>
+        fireEvent.click(utils.getByTestId(`settingsOutputsFlyout.${testSubj}`));
+
+      it('should render both sections collapsed for a new output', () => {
+        const { utils } = renderFlyout();
+        selectOtlpType(utils);
+
+        expect(isExpanded(utils, 'otlpSendingQueueSettings')).toBe(false);
+        expect(isExpanded(utils, 'otlpRetrySettings')).toBe(false);
+      });
+
+      it('should expand the sections of an output that has stored settings', () => {
+        const { utils } = renderFlyout(otlpOutput);
+
+        expect(isExpanded(utils, 'otlpSendingQueueSettings')).toBe(true);
+        expect(isExpanded(utils, 'otlpRetrySettings')).toBe(true);
+      });
+
+      it('should keep the sections collapsed for an output without queue and retry settings', () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            protocol: 'grpc',
+            endpoint: 'collector.example.com:4317',
+          },
+        } as Output);
+
+        expect(isExpanded(utils, 'otlpSendingQueueSettings')).toBe(false);
+        expect(isExpanded(utils, 'otlpRetrySettings')).toBe(false);
+        expect(value(utils, 'otlpQueueSizeInput')).toBe('');
+      });
+
+      it('should leave the settings of a new output empty, with batching off', () => {
+        const { utils } = renderFlyout();
+        selectOtlpType(utils);
+
+        // the batch settings are hidden while batching is off
+        ['otlpQueueNumConsumersInput', 'otlpQueueSizeInput'].forEach((testSubj) =>
+          expect(value(utils, testSubj)).toBe('')
+        );
+        expect(value(utils, 'otlpQueueSizerInput')).toBe('requests');
+        expect(utils.getByTestId('settingsOutputsFlyout.otlpQueueEnabledInput')).toBeChecked();
+        expect(
+          utils.getByTestId('settingsOutputsFlyout.otlpQueueBlockOnOverflowInput')
+        ).not.toBeChecked();
+        expect(utils.getByTestId('settingsOutputsFlyout.otlpBatchEnabledInput')).not.toBeChecked();
+        RETRY_TEXT_FIELDS.forEach((testSubj) => expect(value(utils, testSubj)).toBe(''));
+        expect(utils.getByTestId('settingsOutputsFlyout.otlpRetryEnabledInput')).toBeChecked();
+        expect(isExpanded(utils, 'otlpSendingQueueSettings')).toBe(false);
+      });
+
+      describe('defaults of the managed endpoint', () => {
+        const MANAGED_URL = 'https://managed.example.com';
+        const queueSettings = (utils: ReturnType<typeof renderFlyout>['utils']) =>
+          utils.getByTestId('settingsOutputsFlyout.otlpSendingQueueSettings');
+
+        it('should show the spec defaults for an endpoint that is not managed', () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          setValue(utils, 'otlpEndpointInput', 'collector.example.com:4317');
+          click(utils, 'otlpBatchEnabledInput');
+
+          const queue = within(queueSettings(utils));
+          ['1000', 'requests', 'false', '200ms', '8192'].forEach((defaultValue) =>
+            expect(queue.getAllByText(defaultValue).length).toBeGreaterThan(0)
+          );
+        });
+
+        it('should show the defaults that the server applies on the managed endpoint', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          expect(
+            utils.getByTestId('settingsOutputsFlyout.otlpBatchEnabledInput')
+          ).not.toBeChecked();
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+
+          await waitFor(() => {
+            expect(value(utils, 'otlpQueueSizerInput')).toBe('bytes');
+          });
+          expect(
+            utils.getByTestId('settingsOutputsFlyout.otlpQueueBlockOnOverflowInput')
+          ).toBeChecked();
+          // the managed endpoint batches by default
+          expect(utils.getByTestId('settingsOutputsFlyout.otlpBatchEnabledInput')).toBeChecked();
+          const queue = within(queueSettings(utils));
+          ['50000000', '1s', '1000000', '4000000'].forEach((defaultValue) =>
+            expect(queue.getByText(defaultValue)).toBeInTheDocument()
+          );
+          expect(queue.getByText('Default (bytes)')).toBeInTheDocument();
+          QUEUE_TEXT_FIELDS.forEach((testSubj) => expect(value(utils, testSubj)).toBe(''));
+        });
+
+        it('should show the Elastic queue size only for a queue of the managed endpoint that counts bytes', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+          setValue(utils, 'otlpQueueSizerInput', 'items');
+          setValue(utils, 'otlpBatchSizerInput', 'items');
+
+          // the Elastic queue size is in bytes: a queue that counts items keeps the spec default
+          await waitFor(() => {
+            expect(utils.getByTestId('settingsOutputsFlyout.otlpQueueSizeInput')).toHaveAttribute(
+              'placeholder',
+              '1000'
+            );
+          });
+          expect(utils.getByTestId('settingsOutputsFlyout.otlpBatchMinSizeInput')).toHaveAttribute(
+            'placeholder',
+            '1000000'
+          );
+        });
+
+        it('should send the empty settings of the managed endpoint as null for the server to fill', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+            target: { value: 'managed otlp' },
+          });
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => {
+            expect(mockSendPostOutput).toHaveBeenCalledWith(
+              expect.objectContaining({
+                otlp_exporter: expect.objectContaining({
+                  sending_queue: {
+                    enabled: true,
+                    num_consumers: null,
+                    queue_size: null,
+                    sizer: 'bytes',
+                    wait_for_result: false,
+                    block_on_overflow: true,
+                    batch: { flush_timeout: null, min_size: null, max_size: null, partition: null },
+                  },
+                }),
+              })
+            );
+          });
+        });
+
+        it('should keep a switch that was switched when the endpoint changes', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          const blockOnOverflow = () =>
+            utils.getByTestId('settingsOutputsFlyout.otlpQueueBlockOnOverflowInput');
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+          await waitFor(() => expect(blockOnOverflow()).toBeChecked());
+
+          // turned off where it defaults to on, then through an endpoint where it defaults to off
+          click(utils, 'otlpQueueBlockOnOverflowInput');
+          setValue(utils, 'otlpEndpointInput', 'collector.example.com:4317');
+          await waitFor(() => expect(value(utils, 'otlpQueueSizerInput')).toBe('requests'));
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+          await waitFor(() => expect(value(utils, 'otlpQueueSizerInput')).toBe('bytes'));
+
+          expect(blockOnOverflow()).not.toBeChecked();
+        });
+
+        it('should load the settings that a stored queue leaves out as the defaults of the endpoint', () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout({
+            ...otlpOutput,
+            otlp_exporter: {
+              protocol: 'grpc',
+              endpoint: 'managed.example.com:443',
+              sending_queue: { batch: null },
+            },
+          } as Output);
+
+          expect(value(utils, 'otlpQueueSizerInput')).toBe('bytes');
+          expect(utils.getByTestId('settingsOutputsFlyout.otlpQueueEnabledInput')).toBeChecked();
+          expect(
+            utils.getByTestId('settingsOutputsFlyout.otlpQueueBlockOnOverflowInput')
+          ).toBeChecked();
+        });
+
+        it('should keep a stored queue that opts out of the defaults of the managed endpoint', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout({
+            ...otlpOutput,
+            otlp_exporter: {
+              protocol: 'grpc',
+              endpoint: 'managed.example.com:443',
+              sending_queue: null,
+            },
+          } as Output);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+            target: { value: 'renamed' },
+          });
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          // the stored opt-out is sent back
+          await waitFor(() => expect(mockSendPutOutput).toHaveBeenCalled());
+          expect(
+            (mockSendPutOutput.mock.calls[0][1] as any).otlp_exporter.sending_queue
+          ).toBeNull();
+        });
+
+        it('should apply the defaults of the managed endpoint to an output saved without a queue', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout({
+            ...otlpOutput,
+            otlp_exporter: { protocol: 'grpc', endpoint: 'collector.example.com:4317' },
+          } as Output);
+          expect(
+            utils.getByTestId('settingsOutputsFlyout.otlpBatchEnabledInput')
+          ).not.toBeChecked();
+
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+
+          await waitFor(() =>
+            expect(utils.getByTestId('settingsOutputsFlyout.otlpBatchEnabledInput')).toBeChecked()
+          );
+          expect(value(utils, 'otlpQueueSizerInput')).toBe('bytes');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+          await waitFor(() => expect(mockSendPutOutput).toHaveBeenCalled());
+          expect((mockSendPutOutput.mock.calls[0][1] as any).otlp_exporter.sending_queue).toEqual(
+            expect.objectContaining({
+              sizer: 'bytes',
+              block_on_overflow: true,
+              batch: expect.objectContaining({ flush_timeout: null }),
+            })
+          );
+        });
+
+        it('should opt out of the defaults of the managed endpoint for a queue set to the spec defaults', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+            target: { value: 'otlp' },
+          });
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+          await waitFor(() =>
+            expect(utils.getByTestId('settingsOutputsFlyout.otlpBatchEnabledInput')).toBeChecked()
+          );
+          setValue(utils, 'otlpQueueSizerInput', 'requests');
+          click(utils, 'otlpQueueBlockOnOverflowInput');
+          click(utils, 'otlpBatchEnabledInput');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => expect(mockSendPostOutput).toHaveBeenCalled());
+          expect(
+            (mockSendPostOutput.mock.calls[0][0] as any).otlp_exporter.sending_queue
+          ).toBeNull();
+        });
+
+        it('should leave out the untouched queue of a new output that is not on the managed endpoint', async () => {
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+            target: { value: 'otlp' },
+          });
+          setValue(utils, 'otlpEndpointInput', 'collector.example.com:4317');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => expect(mockSendPostOutput).toHaveBeenCalled());
+          expect(
+            (mockSendPostOutput.mock.calls[0][0] as any).otlp_exporter.sending_queue
+          ).toBeUndefined();
+        });
+
+        it('should compare a minimum batch size with the recommended maximum', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+          setValue(utils, 'otlpBatchMinSizeInput', '5000000');
+          fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchMaxSizeInput'));
+
+          await waitFor(() => {
+            expect(
+              utils.getByText(/can not be less than the minimum size \(5000000\)/)
+            ).toBeInTheDocument();
+          });
+        });
+      });
+
+      it('should show the stored settings', () => {
+        const { utils } = renderFlyout(otlpOutput);
+
+        expect(value(utils, 'otlpQueueNumConsumersInput')).toBe('4');
+        expect(value(utils, 'otlpQueueSizeInput')).toBe('500');
+        expect(value(utils, 'otlpQueueSizerInput')).toBe('items');
+        expect(value(utils, 'otlpBatchMetadataKeysInput')).toBe('tenant, env');
+        expect(value(utils, 'otlpRetryInitialIntervalInput')).toBe('2s');
+        expect(value(utils, 'otlpRetryRandomizationFactorInput')).toBe('0.3');
+        expect(value(utils, 'otlpRetryMaxElapsedTimeInput')).toBe('10m');
+      });
+
+      it('should show the settings for the HTTP protocol too', () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            protocol: 'http/protobuf',
+            endpoint: 'https://collector.example.com:4318',
+            sending_queue: storedQueue,
+            retry_on_failure: storedRetry,
+          },
+        } as Output);
+
+        expect(value(utils, 'otlpQueueSizeInput')).toBe('500');
+        expect(value(utils, 'otlpRetryMultiplierInput')).toBe('2');
+      });
+
+      it('should link the spec of the exporter helper once in each section', () => {
+        const { utils } = renderFlyout(otlpOutput);
+
+        ['otlpSendingQueueSettings', 'otlpRetrySettings'].forEach((section) => {
+          const links = within(
+            utils.getByTestId(`settingsOutputsFlyout.${section}`)
+          ).getAllByTestId('settingsOutputsFlyout.otlpSpecLink.exporterHelper');
+          expect(links).toHaveLength(1);
+          expect(links[0]).toHaveAttribute(
+            'href',
+            expect.stringContaining('/v0.155.0/exporter/exporterhelper/README.md')
+          );
+        });
+      });
+
+      it('should show the spec defaults in the hints', () => {
+        const { utils } = renderFlyout(otlpOutput);
+
+        ['10', '1000', '200ms', '8192', '5s', '0.5', '1.5', '30s', '5m'].forEach((spec) =>
+          expect(utils.getAllByText(spec).length).toBeGreaterThan(0)
+        );
+      });
+
+      it('should send null for both sections when everything is cleared', async () => {
+        const { utils } = renderFlyout(otlpOutput);
+        [...QUEUE_TEXT_FIELDS, ...RETRY_TEXT_FIELDS].forEach((testSubj) => clear(utils, testSubj));
+        setValue(utils, 'otlpQueueSizerInput', 'requests');
+        click(utils, 'otlpBatchEnabledInput');
+        click(utils, 'otlpQueueWaitForResultInput');
+        click(utils, 'otlpQueueBlockOnOverflowInput');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalledWith(
+            'outputOtlp',
+            expect.objectContaining({
+              otlp_exporter: expect.objectContaining({
+                sending_queue: null,
+                retry_on_failure: null,
+              }),
+            })
+          );
+        });
+      });
+
+      it('should send the batch as null when batching is turned off', async () => {
+        const { utils } = renderFlyout(otlpOutput);
+        click(utils, 'otlpBatchEnabledInput');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalledWith(
+            'outputOtlp',
+            expect.objectContaining({
+              otlp_exporter: expect.objectContaining({
+                sending_queue: { ...storedQueue, batch: null },
+              }),
+            })
+          );
+        });
+      });
+
+      it('should keep a stored empty batch, which enables batching with the defaults', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            protocol: 'grpc',
+            endpoint: 'collector.example.com:4317',
+            sending_queue: { enabled: true, sizer: 'bytes', queue_size: 50000000, batch: {} },
+          },
+        } as Output);
+        expect(utils.getByTestId('settingsOutputsFlyout.otlpBatchEnabledInput')).toBeChecked();
+        expect(value(utils, 'otlpBatchSizerInput')).toBe('');
+        fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+          target: { value: 'renamed' },
+        });
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalledWith(
+            'outputOtlp',
+            expect.objectContaining({
+              otlp_exporter: expect.objectContaining({
+                // no unit: the batch keeps the unit of the queue
+                sending_queue: expect.objectContaining({
+                  batch: { flush_timeout: null, min_size: null, max_size: null, partition: null },
+                }),
+              }),
+            })
+          );
+        });
+      });
+
+      it('should show the batch settings only while batching is on', () => {
+        const { utils } = renderFlyout(otlpOutput);
+        expect(utils.queryByTestId('settingsOutputsFlyout.otlpBatchMinSizeInput')).not.toBeNull();
+
+        click(utils, 'otlpBatchEnabledInput');
+
+        expect(utils.queryByTestId('settingsOutputsFlyout.otlpBatchMinSizeInput')).toBeNull();
+      });
+
+      it('should send null for a cleared setting of a section that still has settings', async () => {
+        const { utils } = renderFlyout(otlpOutput);
+        clear(utils, 'otlpQueueNumConsumersInput');
+        clear(utils, 'otlpBatchMetadataKeysInput');
+        clear(utils, 'otlpRetryMaxElapsedTimeInput');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalledWith(
+            'outputOtlp',
+            expect.objectContaining({
+              otlp_exporter: expect.objectContaining({
+                sending_queue: {
+                  ...storedQueue,
+                  num_consumers: null,
+                  batch: { ...storedQueue.batch, partition: null },
+                },
+                retry_on_failure: { ...storedRetry, max_elapsed_time: null },
+              }),
+            })
+          );
+        });
+      });
+
+      it('should send the disabled queue and retry rather than null', async () => {
+        const { utils } = renderFlyout(otlpOutput);
+        [...QUEUE_TEXT_FIELDS, ...RETRY_TEXT_FIELDS].forEach((testSubj) => clear(utils, testSubj));
+        setValue(utils, 'otlpQueueSizerInput', 'requests');
+        setValue(utils, 'otlpBatchSizerInput', 'items');
+        click(utils, 'otlpQueueWaitForResultInput');
+        click(utils, 'otlpQueueBlockOnOverflowInput');
+        click(utils, 'otlpQueueEnabledInput');
+        click(utils, 'otlpRetryEnabledInput');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalledWith(
+            'outputOtlp',
+            expect.objectContaining({
+              otlp_exporter: expect.objectContaining({
+                sending_queue: expect.objectContaining({ enabled: false }),
+                retry_on_failure: expect.objectContaining({ enabled: false }),
+              }),
+            })
+          );
+        });
+      });
+
+      it('should send the metadata keys as a list', async () => {
+        const { utils } = renderFlyout(otlpOutput);
+        setValue(utils, 'otlpBatchMetadataKeysInput', ' a , b,c ');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalledWith(
+            'outputOtlp',
+            expect.objectContaining({
+              otlp_exporter: expect.objectContaining({
+                sending_queue: expect.objectContaining({
+                  batch: expect.objectContaining({
+                    partition: { metadata_keys: ['a', 'b', 'c'] },
+                  }),
+                }),
+              }),
+            })
+          );
+        });
+      });
+
+      it('should validate the settings on blur', () => {
+        const { utils } = renderFlyout(otlpOutput);
+        setValue(utils, 'otlpBatchFlushTimeoutInput', 'soon');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchFlushTimeoutInput'));
+        setValue(utils, 'otlpQueueSizeInput', '0');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpQueueSizeInput'));
+        setValue(utils, 'otlpRetryMultiplierInput', 'fast');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpRetryMultiplierInput'));
+
+        expect(utils.getByText(/Specify a duration such as/)).toBeInTheDocument();
+        expect(utils.getByText('Specify a whole number, 1 or more')).toBeInTheDocument();
+        expect(utils.getByText('Specify a number, 0 or more')).toBeInTheDocument();
+      });
+
+      it('should require a flush timeout longer than zero, and consumers of at least 1', () => {
+        const { utils } = renderFlyout(otlpOutput);
+        setValue(utils, 'otlpBatchFlushTimeoutInput', '0s');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchFlushTimeoutInput'));
+        setValue(utils, 'otlpQueueNumConsumersInput', '0');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpQueueNumConsumersInput'));
+
+        expect(utils.getByText(/Specify a duration longer than zero, such as/)).toBeInTheDocument();
+        expect(utils.getByText('Specify a whole number, 1 or more')).toBeInTheDocument();
+      });
+
+      it('should require a randomization factor from 0 to 1', () => {
+        const { utils } = renderFlyout(otlpOutput);
+        setValue(utils, 'otlpRetryRandomizationFactorInput', '1.5');
+        fireEvent.blur(
+          utils.getByTestId('settingsOutputsFlyout.otlpRetryRandomizationFactorInput')
+        );
+
+        expect(utils.getByText('Specify a number from 0 to 1')).toBeInTheDocument();
+      });
+
+      it('should accept the exponent notation of a small number that was saved', () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            ...otlpOutput.otlp_exporter,
+            retry_on_failure: { ...storedRetry, randomization_factor: 1e-7 },
+          },
+        } as Output);
+        expect(value(utils, 'otlpRetryRandomizationFactorInput')).toBe('1e-7');
+        fireEvent.blur(
+          utils.getByTestId('settingsOutputsFlyout.otlpRetryRandomizationFactorInput')
+        );
+
+        expect(utils.queryByText('Specify a number, 0 or more')).toBeNull();
+      });
+
+      it('should require unique metadata keys, whatever their case', () => {
+        const { utils } = renderFlyout(otlpOutput);
+        setValue(utils, 'otlpBatchMetadataKeysInput', 'tenant, Tenant');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchMetadataKeysInput'));
+
+        expect(
+          utils.getByText('Metadata keys must be unique, whatever their case')
+        ).toBeInTheDocument();
+      });
+
+      it('should require a maximum elapsed time of at least the longest retry interval', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            ...otlpOutput.otlp_exporter,
+            retry_on_failure: { enabled: true },
+          },
+        } as Output);
+        setValue(utils, 'otlpRetryMaxElapsedTimeInput', '10s');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpRetryMaxElapsedTimeInput'));
+
+        // the maximum interval is blank: the default is 30s
+        expect(
+          utils.getByText(/can not be less than the longest retry interval \(30s\)/)
+        ).toBeInTheDocument();
+
+        setValue(utils, 'otlpRetryMaxIntervalInput', '5s');
+        await waitFor(() => {
+          expect(utils.queryByText(/can not be less than the longest retry interval/)).toBeNull();
+        });
+
+        setValue(utils, 'otlpRetryMaxElapsedTimeInput', '0');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpRetryMaxElapsedTimeInput'));
+        expect(utils.queryByText(/can not be less than the longest retry interval/)).toBeNull();
+      });
+
+      it('should require a minimum batch size that fits in the queue when both use the same unit', async () => {
+        const { utils } = renderFlyout();
+        selectOtlpType(utils);
+        click(utils, 'otlpBatchEnabledInput');
+        setValue(utils, 'otlpQueueSizerInput', 'bytes');
+        setValue(utils, 'otlpQueueSizeInput', '5000');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpQueueSizeInput'));
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchMinSizeInput'));
+
+        // 8192 bytes of the default minimum do not fit in 5000 bytes
+        expect(utils.getByText(/can not be more than the queue size \(5000\)/)).toBeInTheDocument();
+
+        // another unit for the batch is not compared
+        setValue(utils, 'otlpBatchSizerInput', 'items');
+        await waitFor(() => {
+          expect(utils.queryByText(/can not be more than the queue size/)).toBeNull();
+        });
+      });
+
+      it('should not save when the maximum batch size is below the minimum', async () => {
+        const { utils } = renderFlyout(otlpOutput);
+        setValue(utils, 'otlpBatchMinSizeInput', '1000');
+        setValue(utils, 'otlpBatchMaxSizeInput', '10');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(
+            utils.getByText(
+              'The maximum size can not be less than the minimum size (1000), unless it is 0'
+            )
+          ).toBeInTheDocument();
+        });
+        expect(mockSendPutOutput).not.toHaveBeenCalled();
+      });
+
+      it('should clear the maximum batch size error when the minimum is lowered', async () => {
+        const { utils } = renderFlyout(otlpOutput);
+        setValue(utils, 'otlpBatchMinSizeInput', '1000');
+        setValue(utils, 'otlpBatchMaxSizeInput', '10');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchMaxSizeInput'));
+        expect(
+          utils.getByText(/The maximum size can not be less than the minimum size/)
+        ).toBeInTheDocument();
+
+        setValue(utils, 'otlpBatchMinSizeInput', '5');
+
+        await waitFor(() => {
+          expect(
+            utils.queryByText(/The maximum size can not be less than the minimum size/)
+          ).toBeNull();
+        });
+      });
+
+      it('should compare the maximum batch size with the default minimum when the minimum is blank', () => {
+        const { utils } = renderFlyout(otlpOutput);
+        clear(utils, 'otlpBatchMinSizeInput');
+        setValue(utils, 'otlpBatchMaxSizeInput', '200');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchMaxSizeInput'));
+
+        expect(utils.getByText(/minimum size \(8192\)/)).toBeInTheDocument();
+      });
+
+      it('should not offer the unit of the queue for a batch whose unit is stored', () => {
+        const { utils } = renderFlyout(otlpOutput);
+
+        expect(
+          within(utils.getByTestId('settingsOutputsFlyout.otlpBatchSizerInput')).queryByText(
+            'Same as the queue'
+          )
+        ).toBeNull();
+      });
+
+      it('should offer the unit of the queue for a new batch', () => {
+        const { utils } = renderFlyout();
+        selectOtlpType(utils);
+        click(utils, 'otlpBatchEnabledInput');
+        setValue(utils, 'otlpQueueSizerInput', 'bytes');
+
+        expect(
+          within(utils.getByTestId('settingsOutputsFlyout.otlpBatchSizerInput')).getByText(
+            'Same as the queue'
+          )
+        ).toBeInTheDocument();
+      });
+
+      it('should not let the batch use the requests of the queue as its unit', () => {
+        const { utils } = renderFlyout();
+        selectOtlpType(utils);
+        click(utils, 'otlpBatchEnabledInput');
+        setValue(utils, 'otlpBatchSizerInput', '');
+        setValue(utils, 'otlpQueueSizerInput', 'requests');
+
+        const sizer = utils.getByTestId('settingsOutputsFlyout.otlpBatchSizerInput');
+        expect(within(sizer).queryByText('Same as the queue')).toBeNull();
+        expect(value(utils, 'otlpBatchSizerInput')).toBe('items');
+      });
+
+      it('should not mark an output as changed because its queue counts requests', () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            protocol: 'grpc',
+            endpoint: 'collector.example.com:4317',
+            sending_queue: { enabled: true, batch: {} },
+          },
+        } as Output);
+
+        expect(utils.getByText('Save and apply settings').closest('button')).toBeDisabled();
+      });
+
+      it('should send the items unit for a batch under a queue that counts requests', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            protocol: 'grpc',
+            endpoint: 'collector.example.com:4317',
+            sending_queue: { enabled: true, batch: {} },
+          },
+        } as Output);
+        fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+          target: { value: 'renamed' },
+        });
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalledWith(
+            'outputOtlp',
+            expect.objectContaining({
+              otlp_exporter: expect.objectContaining({
+                sending_queue: expect.objectContaining({
+                  batch: expect.objectContaining({ sizer: 'items' }),
+                }),
+              }),
+            })
+          );
+        });
+      });
+
+      it('should keep a batch unit inherited from the queue after the queue unit was changed back', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            protocol: 'grpc',
+            endpoint: 'collector.example.com:4317',
+            sending_queue: { enabled: true, sizer: 'bytes', queue_size: 50000000, batch: {} },
+          },
+        } as Output);
+        setValue(utils, 'otlpQueueSizerInput', 'requests');
+        setValue(utils, 'otlpQueueSizerInput', 'bytes');
+        fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+          target: { value: 'renamed' },
+        });
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalledWith(
+            'outputOtlp',
+            expect.objectContaining({
+              otlp_exporter: expect.objectContaining({
+                sending_queue: expect.objectContaining({
+                  batch: { flush_timeout: null, min_size: null, max_size: null, partition: null },
+                }),
+              }),
+            })
+          );
+        });
+      });
+
+      describe('minimum batch size of a batch without a unit', () => {
+        const itemsQueue = (endpoint: string) =>
+          ({
+            ...otlpOutput,
+            otlp_exporter: {
+              protocol: 'grpc',
+              endpoint,
+              sending_queue: { enabled: true, sizer: 'items', queue_size: 1000, batch: {} },
+            },
+          }) as Output;
+
+        it('should compare it with the queue size on an endpoint that is not managed', () => {
+          mockStartServices(false, 'https://managed.example.com');
+          const { utils } = renderFlyout(itemsQueue('collector.example.com:4317'));
+          fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchMinSizeInput'));
+
+          // the batch inherits the unit of the queue: 8192 items do not fit in 1000 items
+          expect(utils.getByText(/minimum size \(8192\) can not be more than/)).toBeInTheDocument();
+        });
+
+        it('should not compare it on the managed endpoint, where the unit is bytes', () => {
+          mockStartServices(false, 'https://managed.example.com');
+          const { utils } = renderFlyout(itemsQueue('managed.example.com:443'));
+          fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchMinSizeInput'));
+
+          expect(utils.queryByText(/minimum size \(8192\) can not be more than/)).toBeNull();
+        });
+
+        it('should compare it on the managed endpoint when the batch counts items', () => {
+          mockStartServices(false, 'https://managed.example.com');
+          const { utils } = renderFlyout({
+            ...itemsQueue('managed.example.com:443'),
+            otlp_exporter: {
+              protocol: 'grpc',
+              endpoint: 'managed.example.com:443',
+              sending_queue: {
+                enabled: true,
+                sizer: 'items',
+                queue_size: 1000,
+                batch: { sizer: 'items' },
+              },
+            },
+          } as Output);
+          fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchMinSizeInput'));
+
+          expect(
+            utils.getByText(/minimum size \(1000000\) can not be more than/)
+          ).toBeInTheDocument();
+        });
+
+        it('should clear the error and enable Save when the endpoint becomes the managed one', async () => {
+          mockStartServices(false, 'https://managed.example.com');
+          const { utils } = renderFlyout(itemsQueue('collector.example.com:4317'));
+          fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchMinSizeInput'));
+          expect(utils.getByText(/minimum size \(8192\) can not be more than/)).toBeInTheDocument();
+
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.otlpEndpointInput'), {
+            target: { value: 'managed.example.com:443' },
+          });
+
+          await waitFor(() => {
+            expect(utils.queryByText(/minimum size \(8192\) can not be more than/)).toBeNull();
+            expect(utils.getByText('Save and apply settings').closest('button')).toBeEnabled();
+          });
+        });
+      });
+
+      it('should save a queue that is off with a size of 0', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            ...otlpOutput.otlp_exporter,
+            sending_queue: { enabled: false, queue_size: 0 },
+          },
+        } as Output);
+        fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+          target: { value: 'renamed' },
+        });
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalled();
+        });
+      });
+
+      it('should clear the queue size error when the queue is turned off', async () => {
+        const { utils } = renderFlyout(otlpOutput);
+        setValue(utils, 'otlpQueueSizeInput', '0');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpQueueSizeInput'));
+        expect(utils.getByText('Specify a whole number, 1 or more')).toBeInTheDocument();
+
+        click(utils, 'otlpQueueEnabledInput');
+
+        await waitFor(() => {
+          expect(utils.queryByText('Specify a whole number, 1 or more')).toBeNull();
+        });
+      });
+
+      it('should compare the default minimum batch size with the queue size', () => {
+        const { utils } = renderFlyout(otlpOutput);
+        setValue(utils, 'otlpQueueSizeInput', '1000');
+        clear(utils, 'otlpBatchMinSizeInput');
+        clear(utils, 'otlpBatchMaxSizeInput');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpBatchMinSizeInput'));
+
+        // the queue and the batch both count items
+        expect(
+          utils.getByText(/minimum size \(8192\) can not be more than the queue size \(1000\)/)
+        ).toBeInTheDocument();
+      });
+
+      it('should not check the maximum elapsed time while retry is off', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            ...otlpOutput.otlp_exporter,
+            retry_on_failure: { enabled: true },
+          },
+        } as Output);
+        setValue(utils, 'otlpRetryMaxElapsedTimeInput', '10s');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpRetryMaxElapsedTimeInput'));
+        expect(utils.getByText(/longest retry interval/)).toBeInTheDocument();
+
+        click(utils, 'otlpRetryEnabledInput');
+
+        await waitFor(() => {
+          expect(utils.queryByText(/longest retry interval/)).toBeNull();
+        });
+        fireEvent.click(utils.getByText('Save and apply settings'));
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalled();
+        });
+      });
+
+      it('should use the default maximum elapsed time when it is blank', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: {
+            ...otlpOutput.otlp_exporter,
+            retry_on_failure: { enabled: true, max_interval: '10m' },
+          },
+        } as Output);
+        fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+          target: { value: 'renamed' },
+        });
+        // the default is 5m: it is less than the 10m interval
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(utils.getByText(/longest retry interval \(10m\)/)).toBeInTheDocument();
+        });
+        expect(mockSendPutOutput).not.toHaveBeenCalled();
+      });
+
+      it('should accept a maximum batch size of 0, which has no limit', async () => {
+        const { utils } = renderFlyout(otlpOutput);
+        setValue(utils, 'otlpBatchMaxSizeInput', '0');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalled();
+        });
       });
     });
 
@@ -2658,6 +3631,8 @@ describe('EditOutputFlyout', () => {
           force_attempt_http2: false,
           compression_params: { level: 9 },
           cookies: { enabled: true },
+          sending_queue: storedQueue,
+          retry_on_failure: storedRetry,
         },
       };
 
@@ -2808,6 +3783,7 @@ describe('EditOutputFlyout', () => {
               force_attempt_http2: false,
               compression_params: { level: -1 },
               cookies: { enabled: true },
+              retry_on_failure: null,
             },
           });
         });
@@ -2917,6 +3893,8 @@ describe('EditOutputFlyout', () => {
                 http2_ping_timeout: null,
                 compression_params: null,
                 cookies: null,
+                sending_queue: storedQueue,
+                retry_on_failure: storedRetry,
               }),
             })
           );
@@ -3083,6 +4061,8 @@ describe('EditOutputFlyout', () => {
                 force_attempt_http2: true,
                 compression_params: null,
                 cookies: null,
+                sending_queue: storedQueue,
+                retry_on_failure: storedRetry,
               },
             })
           );
@@ -3114,9 +4094,584 @@ describe('EditOutputFlyout', () => {
                 wait_for_ready: false,
                 user_agent: null,
                 authority: null,
+                sending_queue: storedQueue,
+                retry_on_failure: storedRetry,
               },
             })
           );
+        });
+      });
+    });
+
+    describe('TLS', () => {
+      const pem = (label: string) => `-----BEGIN ${label}-----\nMIIB\n-----END ${label}-----`;
+      const CA_PEM = pem('CERTIFICATE');
+      const CERT_PEM = pem('CERTIFICATE');
+      const KEY_PEM = pem('PRIVATE KEY');
+
+      const storedTls = {
+        ca_pem: CA_PEM,
+        cert_pem: CERT_PEM,
+        min_version: '1.2',
+        cipher_suites: ['TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256'],
+      };
+      const otlpOutputWithTls: Output = {
+        ...otlpOutput,
+        otlp_exporter: { ...otlpOutput.otlp_exporter, tls: storedTls },
+        secrets: { otlp_exporter: { tls: { key_pem: { id: 'key-pem-secret-id' } } } },
+      } as Output;
+
+      const fillNewOtlpOutput = (utils: ReturnType<typeof renderFlyout>['utils']) => {
+        selectOtlpType(utils);
+        fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+          target: { value: 'my otlp' },
+        });
+        fireEvent.change(utils.getByTestId('settingsOutputsFlyout.otlpEndpointInput'), {
+          target: { value: 'collector.example.com:4317' },
+        });
+      };
+
+      const change = (
+        utils: ReturnType<typeof renderFlyout>['utils'],
+        testSubj: string,
+        value: string
+      ) =>
+        fireEvent.change(utils.getByTestId(`settingsOutputsFlyout.${testSubj}`), {
+          target: { value },
+        });
+
+      const getTlsToggle = (utils: ReturnType<typeof renderFlyout>['utils']) =>
+        within(utils.getByTestId('settingsOutputsFlyout.otlpTlsSettings')).getByRole('button', {
+          name: /^TLS/,
+        });
+
+      const isTlsSectionOpen = (utils: ReturnType<typeof renderFlyout>['utils']) =>
+        getTlsToggle(utils).getAttribute('aria-expanded');
+
+      const createdPayload = async () => {
+        await waitFor(() => {
+          expect(mockSendPostOutput).toHaveBeenCalled();
+        });
+        return mockSendPostOutput.mock.calls[0][0] as any;
+      };
+
+      const updatedPayload = async () => {
+        await waitFor(() => {
+          expect(mockSendPutOutput).toHaveBeenCalled();
+        });
+        return mockSendPutOutput.mock.calls[0][1] as any;
+      };
+
+      it('should be collapsed by default, and link to the versioned TLS spec', () => {
+        const { utils } = renderFlyout();
+        selectOtlpType(utils);
+
+        expect(isTlsSectionOpen(utils)).toBe('false');
+        expect(
+          utils.getByTestId('settingsOutputsFlyout.otlpSpecLink.configTls').getAttribute('href')
+        ).toBe(
+          'https://github.com/open-telemetry/opentelemetry-collector/blob/v0.155.0/config/configtls/README.md'
+        );
+      });
+
+      it('should be open when the output has TLS settings, and show them', () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+
+        expect(isTlsSectionOpen(utils)).toBe('true');
+        expect(utils.getByTestId('settingsOutputsFlyout.otlpTlsCaPemInput')).toHaveValue(CA_PEM);
+        expect(utils.getByTestId('settingsOutputsFlyout.otlpTlsMinVersionInput')).toHaveValue(
+          '1.2'
+        );
+        expect(utils.getByText('Replace Client key, PEM')).toBeInTheDocument();
+      });
+
+      it('should leave TLS out of a new output without TLS settings', async () => {
+        const { utils } = renderFlyout();
+        fillNewOtlpOutput(utils);
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await createdPayload();
+        expect(payload.otlp_exporter.tls).toBeUndefined();
+        expect(payload.secrets).toBeUndefined();
+      });
+
+      it('should create an output with TLS settings and the client key as a secret', async () => {
+        const { utils } = renderFlyout();
+        fillNewOtlpOutput(utils);
+        fireEvent.click(getTlsToggle(utils));
+        expect(isTlsSectionOpen(utils)).toBe('true');
+
+        change(utils, 'otlpTlsCaPemInput', `${CA_PEM}\n`);
+        change(utils, 'otlpTlsCertPemInput', CERT_PEM);
+        change(utils, 'otlpTlsKeyPemInput', KEY_PEM);
+        change(utils, 'otlpTlsMaxVersionInput', '1.3');
+        fireEvent.click(utils.getByTestId('settingsOutputsFlyout.otlpTlsInsecureSkipVerifyInput'));
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await createdPayload();
+        // the switches that are off and were never set are left out
+        expect(payload.otlp_exporter.tls).toEqual({
+          insecure_skip_verify: true,
+          server_name_override: null,
+          ca_pem: CA_PEM,
+          ca_file: null,
+          cert_pem: CERT_PEM,
+          cert_file: null,
+          key_file: null,
+          min_version: null,
+          max_version: '1.3',
+          cipher_suites: null,
+          curve_preferences: null,
+          reload_interval: null,
+        });
+        expect(payload.otlp_exporter.tls).not.toHaveProperty('key_pem');
+        expect(payload.secrets).toEqual({ otlp_exporter: { tls: { key_pem: KEY_PEM } } });
+      });
+
+      it('should create an output with a cipher suite picked from the list', async () => {
+        const { utils } = renderFlyout();
+        fillNewOtlpOutput(utils);
+        fireEvent.click(getTlsToggle(utils));
+
+        const cipherSuitesInput = within(
+          utils.getByTestId('settingsOutputsFlyout.otlpTlsCipherSuitesInput')
+        ).getByTestId('comboBoxSearchInput');
+        fireEvent.change(cipherSuitesInput, {
+          target: { value: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384' },
+        });
+        fireEvent.click(
+          await utils.findByRole('option', { name: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384' })
+        );
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await createdPayload();
+        expect(payload.otlp_exporter.tls).toEqual(
+          expect.objectContaining({ cipher_suites: ['TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384'] })
+        );
+        expect(payload.secrets).toBeUndefined();
+      });
+
+      it('should send the authentication credential and the client key together', async () => {
+        const { utils } = renderFlyout();
+        fillNewOtlpOutput(utils);
+        change(utils, 'otlpAuthTypeInput', 'auth_header');
+        change(utils, 'otlpAuthCredentialInput', 'my-credential');
+        change(utils, 'otlpTlsCertFileInput', '/etc/cert.pem');
+        change(utils, 'otlpTlsKeyPemInput', KEY_PEM);
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await createdPayload();
+        expect(payload.secrets).toEqual({
+          auth: { credential: 'my-credential' },
+          otlp_exporter: { tls: { key_pem: KEY_PEM } },
+        });
+      });
+
+      it('should keep the stored client key, and send cleared settings as null', async () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        clear(utils, 'otlpTlsCaPemInput');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.otlp_exporter.tls).toEqual(
+          expect.objectContaining({
+            ca_pem: null,
+            cert_pem: CERT_PEM,
+            min_version: '1.2',
+            cipher_suites: ['TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256'],
+          })
+        );
+        expect(payload.secrets).toBeUndefined();
+      });
+
+      it('should remove the stored client key with the Remove action', async () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        fireEvent.click(utils.getByText('Remove Client key, PEM'));
+        expect(
+          utils.getByText('The saved Client key, PEM is removed when you save.')
+        ).toBeInTheDocument();
+        change(utils, 'otlpTlsKeyFileInput', '/etc/key.pem');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.otlp_exporter.tls).toEqual(
+          expect.objectContaining({ key_file: '/etc/key.pem' })
+        );
+        expect(payload.secrets).toEqual({ otlp_exporter: { tls: { key_pem: null } } });
+      });
+
+      it('should keep the stored client key when its removal is cancelled', async () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        fireEvent.click(utils.getByText('Remove Client key, PEM'));
+        fireEvent.click(utils.getByText('Cancel Client key, PEM removal'));
+        expect(utils.getByText('Replace Client key, PEM')).toBeInTheDocument();
+        change(utils, 'nameInput', 'renamed otlp output');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.secrets).toBeUndefined();
+      });
+
+      it('should not save an empty replacement of the stored client key', async () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        fireEvent.click(utils.getByText('Replace Client key, PEM'));
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(
+            utils.getByText('Enter the new client key, or cancel the change')
+          ).toBeInTheDocument();
+        });
+        expect(mockSendPutOutput).not.toHaveBeenCalled();
+      });
+
+      it('should send tls: null when all the TLS settings are cleared', async () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        clear(utils, 'otlpTlsCaPemInput');
+        clear(utils, 'otlpTlsCertPemInput');
+        change(utils, 'otlpTlsMinVersionInput', '');
+        fireEvent.click(
+          within(utils.getByTestId('settingsOutputsFlyout.otlpTlsCipherSuitesInput')).getByRole(
+            'button',
+            { name: /Clear input/ }
+          )
+        );
+        fireEvent.click(utils.getByText('Remove Client key, PEM'));
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.otlp_exporter.tls).toBeNull();
+        expect(payload.secrets).toEqual({ otlp_exporter: { tls: { key_pem: null } } });
+      });
+
+      it('should not remove the TPM secrets set with the API when the settings are cleared', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          otlp_exporter: { ...otlpOutput.otlp_exporter, tls: { ca_pem: CA_PEM } },
+          secrets: {
+            otlp_exporter: { tls: { tpm: { owner_auth: { id: 'owner-auth-secret-id' } } } },
+          },
+        } as Output);
+        clear(utils, 'otlpTlsCaPemInput');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.otlp_exporter.tls).toEqual(expect.objectContaining({ ca_pem: null }));
+        // neither `tls` nor `tpm` is null, which would remove the TPM secret
+        expect(payload.otlp_exporter.tls).not.toHaveProperty('tpm');
+        expect(payload.secrets).toBeUndefined();
+      });
+
+      it('should not send TLS settings for an output whose only TLS data are TPM secrets', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          secrets: {
+            otlp_exporter: { tls: { tpm: { owner_auth: { id: 'owner-auth-secret-id' } } } },
+          },
+        } as Output);
+        change(utils, 'nameInput', 'renamed otlp output');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.otlp_exporter).not.toHaveProperty('tls');
+      });
+
+      it('should show the errors of settings that cannot be set together, and disable saving', () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        const saveButton = utils.getByTestId('saveApplySettingsBtn');
+
+        change(utils, 'otlpTlsCaFileInput', '/etc/ca.pem');
+        expect(
+          utils.getByText('Specify the certificate authority either as PEM or as a file, not both')
+        ).toBeInTheDocument();
+        expect(saveButton).toBeDisabled();
+
+        clear(utils, 'otlpTlsCaPemInput');
+        expect(
+          utils.queryByText(
+            'Specify the certificate authority either as PEM or as a file, not both'
+          )
+        ).toBeNull();
+        expect(saveButton).not.toBeDisabled();
+
+        change(utils, 'otlpTlsMaxVersionInput', '1.1');
+        expect(utils.getByText(/cannot be lower than the minimum TLS version/)).toBeInTheDocument();
+        expect(saveButton).toBeDisabled();
+      });
+
+      it('should require the client key of a client certificate', async () => {
+        const { utils } = renderFlyout();
+        fillNewOtlpOutput(utils);
+        change(utils, 'otlpTlsCertPemInput', CERT_PEM);
+
+        expect(
+          utils.getByText(/Specify the client key of the client certificate/)
+        ).toBeInTheDocument();
+        expect(utils.getByTestId('saveApplySettingsBtn')).toBeDisabled();
+      });
+
+      it('should keep the TLS settings when the protocol changes', async () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        fireEvent.click(utils.getByLabelText('HTTP/Protobuf'));
+        change(utils, 'otlpEndpointInput', 'https://collector.example.com:4318');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.otlp_exporter.protocol).toBe('http/protobuf');
+        expect(payload.otlp_exporter.tls).toEqual(expect.objectContaining({ ca_pem: CA_PEM }));
+      });
+
+      it('should keep the section open while a setting shows an error, and say why', () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        change(utils, 'otlpTlsCaFileInput', '/etc/ca.pem');
+
+        expect(getTlsToggle(utils)).toBeDisabled();
+        expect(getTlsToggle(utils)).toHaveTextContent(
+          'Fix the errors in this section to collapse it'
+        );
+        expect(isTlsSectionOpen(utils)).toBe('true');
+
+        clear(utils, 'otlpTlsCaFileInput');
+
+        expect(getTlsToggle(utils)).not.toBeDisabled();
+        expect(
+          utils.queryByTestId('settingsOutputsFlyout.otlpTlsSettingsErrors')
+        ).not.toBeInTheDocument();
+        fireEvent.click(getTlsToggle(utils));
+        expect(isTlsSectionOpen(utils)).toBe('false');
+      });
+
+      it('should keep the section open once an error that opened it is fixed', async () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        fireEvent.click(utils.getByText('Replace Client key, PEM'));
+        fireEvent.click(getTlsToggle(utils));
+        expect(isTlsSectionOpen(utils)).toBe('false');
+
+        fireEvent.click(utils.getByText('Save and apply settings'));
+        await waitFor(() => {
+          expect(isTlsSectionOpen(utils)).toBe('true');
+        });
+
+        change(utils, 'otlpTlsKeyPemInput', KEY_PEM);
+
+        expect(
+          utils.queryByTestId('settingsOutputsFlyout.otlpTlsSettingsErrors')
+        ).not.toBeInTheDocument();
+        expect(isTlsSectionOpen(utils)).toBe('true');
+      });
+
+      it('should reject a value that is not PEM in a PEM setting', async () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        change(utils, 'otlpTlsCaPemInput', '/etc/ssl/ca.pem');
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpTlsCaPemInput'));
+
+        expect(utils.getByText(/Paste the PEM content/)).toBeInTheDocument();
+        expect(utils.getByTestId('saveApplySettingsBtn')).toBeDisabled();
+      });
+
+      it('should show a stored TLS version that the collector does not support, and reject it', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutputWithTls,
+          otlp_exporter: {
+            ...otlpOutput.otlp_exporter,
+            tls: { ...storedTls, min_version: '1.2.0' },
+          },
+        } as Output);
+
+        expect(utils.getByTestId('settingsOutputsFlyout.otlpTlsMinVersionInput')).toHaveValue(
+          '1.2.0'
+        );
+        change(utils, 'nameInput', 'renamed otlp output');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(utils.getByText(/"1.2.0" is not a TLS version/)).toBeInTheDocument();
+        });
+        expect(mockSendPutOutput).not.toHaveBeenCalled();
+      });
+
+      it('should reject unknown cipher suites, and insecure ones that are not allowed', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutputWithTls,
+          otlp_exporter: {
+            ...otlpOutput.otlp_exporter,
+            tls: { ...storedTls, cipher_suites: ['TLS_TYPO', 'TLS_RSA_WITH_RC4_128_SHA'] },
+          },
+        } as Output);
+
+        expect(
+          utils.getByText(/to use the insecure cipher suite TLS_RSA_WITH_RC4_128_SHA/)
+        ).toBeInTheDocument();
+        fireEvent.click(
+          utils.getByTestId('settingsOutputsFlyout.otlpTlsIncludeInsecureCipherSuitesInput')
+        );
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        await waitFor(() => {
+          expect(
+            utils.getByText('"TLS_TYPO" is not a cipher suite that the collector supports')
+          ).toBeInTheDocument();
+        });
+        expect(mockSendPutOutput).not.toHaveBeenCalled();
+      });
+
+      it('should show the Fleet Server version that OTLP outputs require on their secrets', () => {
+        const { utils } = renderFlyout();
+        fillNewOtlpOutput(utils);
+        change(utils, 'otlpAuthTypeInput', 'auth_header');
+
+        expect(
+          utils.getAllByText(
+            'This field uses secret storage and requires Fleet Server v9.6.0 and above.'
+          )
+        ).toHaveLength(2);
+      });
+
+      it('should rename a preconfigured output whose read-only TLS settings would not be valid', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          is_preconfigured: true,
+          allow_edit: ['name'],
+          otlp_exporter: {
+            ...otlpOutput.otlp_exporter,
+            tls: { ca_pem: 'not pem', ca_file: '/etc/ca.pem', reload_interval: '+1h' },
+          },
+        } as Output);
+        change(utils, 'nameInput', 'renamed otlp output');
+
+        expect(utils.queryByText(/either as PEM or as a file/)).toBeNull();
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.name).toBe('renamed otlp output');
+        expect(payload.otlp_exporter).toBeUndefined();
+      });
+
+      it('should replace the client key of a preconfigured output that only allows editing secrets', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutputWithTls,
+          is_preconfigured: true,
+          allow_edit: ['secrets'],
+        } as Output);
+
+        expect(utils.getByTestId('settingsOutputsFlyout.otlpTlsCaPemInput')).toBeDisabled();
+        // removing the key would leave the read-only client certificate without its key
+        expect(utils.queryByText('Remove Client key, PEM')).toBeNull();
+
+        fireEvent.click(utils.getByText('Replace Client key, PEM'));
+        change(utils, 'otlpTlsKeyPemInput', KEY_PEM);
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.otlp_exporter).toBeUndefined();
+        expect(payload.secrets).toEqual({ otlp_exporter: { tls: { key_pem: KEY_PEM } } });
+      });
+
+      it('should reject a private key pasted in the client certificate', () => {
+        const { utils } = renderFlyout(otlpOutputWithTls);
+        change(utils, 'otlpTlsCertPemInput', `${CERT_PEM}\n${KEY_PEM}`);
+        fireEvent.blur(utils.getByTestId('settingsOutputsFlyout.otlpTlsCertPemInput'));
+
+        expect(
+          utils.getByText(/Remove the private key: this setting is saved in plain text/)
+        ).toBeInTheDocument();
+        expect(utils.getByTestId('saveApplySettingsBtn')).toBeDisabled();
+      });
+
+      it('should add the first client key of a read-only client certificate that needs one', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          is_preconfigured: true,
+          allow_edit: ['secrets'],
+          otlp_exporter: { ...otlpOutput.otlp_exporter, tls: storedTls },
+        } as Output);
+
+        change(utils, 'otlpTlsKeyPemInput', KEY_PEM);
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.otlp_exporter).toBeUndefined();
+        expect(payload.secrets).toEqual({ otlp_exporter: { tls: { key_pem: KEY_PEM } } });
+      });
+
+      it.each([
+        ['no client certificate', { ca_pem: CA_PEM }],
+        ['a key file', { cert_file: '/etc/cert.pem', key_file: '/etc/key.pem' }],
+        [
+          'a client certificate set both as PEM and as a file',
+          { cert_pem: CERT_PEM, cert_file: '/etc/cert.pem' },
+        ],
+      ])('should not offer to add a client key to read-only TLS settings with %s', (_name, tls) => {
+        const { utils } = renderFlyout({
+          ...otlpOutput,
+          is_preconfigured: true,
+          allow_edit: ['secrets'],
+          otlp_exporter: { ...otlpOutput.otlp_exporter, tls },
+        } as Output);
+
+        // a key would make the read-only settings invalid, and they cannot be changed
+        expect(utils.getByTestId('settingsOutputsFlyout.otlpTlsKeyPemInput')).toBeDisabled();
+      });
+
+      it('should not offer to change the client key of a preconfigured output that does not allow editing secrets', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutputWithTls,
+          is_preconfigured: true,
+          allow_edit: ['otlp_exporter'],
+        } as Output);
+
+        expect(utils.getByText('The saved Client key, PEM is hidden.')).toBeInTheDocument();
+        expect(utils.queryByText('Replace Client key, PEM')).toBeNull();
+        expect(utils.queryByText('Remove Client key, PEM')).toBeNull();
+
+        change(utils, 'otlpTlsCaFileInput', '/etc/ca.pem');
+        clear(utils, 'otlpTlsCaPemInput');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.otlp_exporter.tls).toEqual(
+          expect.objectContaining({ ca_pem: null, ca_file: '/etc/ca.pem' })
+        );
+        expect(payload.secrets).toBeUndefined();
+      });
+
+      it('should send neither TLS settings nor secrets for a preconfigured output that only allows renaming', async () => {
+        const { utils } = renderFlyout({
+          ...otlpOutputWithTls,
+          is_preconfigured: true,
+          allow_edit: ['name'],
+        });
+        change(utils, 'nameInput', 'renamed otlp output');
+        fireEvent.click(utils.getByText('Save and apply settings'));
+
+        const payload = await updatedPayload();
+        expect(payload.otlp_exporter).toBeUndefined();
+        expect(payload.secrets).toBeUndefined();
+      });
+    });
+
+    it('should rename a preconfigured output whose locked queue the form would reject', async () => {
+      const { utils } = renderFlyout({
+        ...otlpOutput,
+        is_preconfigured: true,
+        allow_edit: ['name'],
+        otlp_exporter: {
+          ...otlpOutput.otlp_exporter,
+          sending_queue: { queue_size: 0 },
+        },
+      } as any);
+
+      fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+        target: { value: 'renamed otlp output' },
+      });
+      fireEvent.click(utils.getByText('Save and apply settings'));
+
+      await waitFor(() => {
+        expect(mockSendPutOutput).toHaveBeenCalledWith('outputOtlp', {
+          name: 'renamed otlp output',
+          type: 'otlp',
+          is_default: false,
+          is_default_monitoring: false,
         });
       });
     });

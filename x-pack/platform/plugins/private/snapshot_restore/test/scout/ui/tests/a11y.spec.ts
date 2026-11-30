@@ -59,8 +59,7 @@ test.describe('Snapshot & Restore — accessibility', { tag: tags.stateful.class
     const { snapshotRestore } = pageObjects;
 
     await browserAuth.loginAsAdmin();
-    await page.gotoApp('management/data/snapshot_restore');
-    await snapshotRestore.waitForSnapshotsTab();
+    await snapshotRestore.goto();
 
     await test.step('snapshots tab (empty)', async () => {
       const { violations } = await page.checkA11y({ include: A11Y_SELECTORS });
@@ -103,8 +102,7 @@ test.describe('Snapshot & Restore — accessibility', { tag: tags.stateful.class
       wait_for_completion: true,
     });
     await browserAuth.loginAsAdmin();
-    await page.gotoApp('management/data/snapshot_restore');
-    await snapshotRestore.waitForSnapshotsTab({ state: 'hasSnapshots' });
+    await snapshotRestore.goto({ state: 'hasSnapshots' });
 
     await test.step('snapshots table with data', async () => {
       const { violations } = await page.checkA11y({ include: A11Y_SELECTORS });
@@ -134,10 +132,9 @@ test.describe('Snapshot & Restore — accessibility', { tag: tags.stateful.class
     policyName = `testpolicy-${Date.now()}`;
 
     await browserAuth.loginAsAdmin();
-    await page.gotoApp('management/data/snapshot_restore');
     // The wizard only needs a repository to select; the snapshot count is irrelevant (and non-zero
     // on ECH, where the managed `found-snapshots` repository always holds SLM snapshots).
-    await snapshotRestore.waitForSnapshotsTab({ state: 'loaded' });
+    await snapshotRestore.goto({ state: 'loaded' });
     await snapshotRestore.navToPolicies();
 
     await test.step('page one', async () => {
