@@ -26,4 +26,4 @@ export const createNestedDataView = (base: DataView): DataView =>
       },
     ],
     getName: () => 'nested',
-  } as unknown as DataView);
+  }) as unknown as DataView;
