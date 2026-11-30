@@ -5,13 +5,46 @@
  * 2.0.
  */
 
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import React from 'react';
 import type { SetupWizardProgress } from '../../../../utils/setup_wizard_view';
 import { createTestLayoutControls, renderWithServices, testAiIndex } from '../test_utils';
 import { getStartedStep } from './get_started_step';
 
 jest.mock('../../../../hooks/use_memory_enabled');
+
+// React Flow needs a real browser layout. The step's own part is which boxes and labels it passes.
+jest.mock('@xyflow/react', () => ({
+  ...jest.requireActual('@xyflow/react'),
+  ReactFlow: ({
+    nodes,
+    edges,
+  }: {
+    nodes: Array<{ id: string; data: { title: string; subtitle: string } }>;
+    edges: Array<{
+      id: string;
+      data?: { label?: string; labelTestSubj?: string; isPlaying?: boolean };
+    }>;
+  }) => (
+    <ul>
+      {nodes.map(({ id, data: { title, subtitle } }) => (
+        <li key={id} data-test-subj={`contextSetupWizardDiagram-${id}`}>
+          <span>{title}</span>
+          <span>{subtitle}</span>
+        </li>
+      ))}
+      {edges.map(({ id, data }) => (
+        <li key={id} data-test-subj={`edge-${id}`} data-playing={String(data?.isPlaying)}>
+          {data?.label && (
+            <span data-test-subj={`contextSetupWizardDiagram-${data.labelTestSubj}`}>
+              {data.label}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  ),
+}));
 
 const { useMemoryEnabled } = jest.requireMock('../../../../hooks/use_memory_enabled');
 
@@ -22,6 +55,12 @@ const renderStep = () => {
     <Content aiIndex={testAiIndex} onSaved={jest.fn()} onBusyChange={jest.fn()} layout={layout} />
   );
   return { layout, services };
+};
+
+/** The diagram loads lazily, so it shows after a moment. */
+const renderDiagram = async () => {
+  renderStep();
+  return screen.findByTestId('contextSetupWizardDiagram');
 };
 
 const progress: SetupWizardProgress = {
@@ -58,8 +97,8 @@ describe('getStartedStep', () => {
     );
   });
 
-  it('shows the whole diagram with memory', () => {
-    renderStep();
+  it('shows the whole diagram with memory', async () => {
+    await renderDiagram();
 
     [...memoryBoxes, ...otherBoxes].forEach((box) => {
       expect(screen.getByTestId(`contextSetupWizardDiagram-${box}`)).toBeInTheDocument();
@@ -68,9 +107,9 @@ describe('getStartedStep', () => {
     expect(screen.getByText('Search before answering')).toBeInTheDocument();
   });
 
-  it('leaves out agent conversations and dreaming without memory', () => {
+  it('leaves out agent conversations and dreaming without memory', async () => {
     useMemoryEnabled.mockReturnValue(false);
-    renderStep();
+    await renderDiagram();
 
     memoryBoxes.forEach((box) => {
       expect(screen.queryByTestId(`contextSetupWizardDiagram-${box}`)).not.toBeInTheDocument();
@@ -83,43 +122,33 @@ describe('getStartedStep', () => {
   it.each([
     [true, /Agent conversations go through dreaming/],
     [false, /^Your data and apps go through automations/],
-  ])('tells screen readers the flow (memory: %s)', (isMemoryEnabled, label) => {
+  ])('tells screen readers the flow (memory: %s)', async (isMemoryEnabled, label) => {
     useMemoryEnabled.mockReturnValue(isMemoryEnabled);
-    renderStep();
+    const diagram = await renderDiagram();
 
-    expect(screen.getByRole('img', { name: label })).toBe(
-      screen.getByTestId('contextSetupWizardDiagram')
-    );
+    expect(screen.getByRole('img', { name: label })).toBe(diagram);
   });
 
-  describe('moving the mouse over the diagram', () => {
-    const hoverWithAnimations = (playStates: AnimationPlayState[]) => {
-      const animations = playStates.map((playState) => ({ playState, play: jest.fn() }));
-      renderStep();
-      const wrapper = screen.getByTestId('contextSetupWizardDiagram').parentElement as HTMLElement;
-      wrapper.getAnimations = jest.fn(() => animations as unknown as Animation[]);
-      fireEvent.mouseEnter(wrapper);
-      return animations;
-    };
+  describe('dots', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
 
-    it('plays the dots again once they stopped', () => {
-      const animations = hoverWithAnimations(['finished', 'finished']);
+    const isPlaying = () =>
+      screen.getByTestId('edge-sources-knowledge').getAttribute('data-playing') === 'true';
 
-      animations.forEach(({ play }) => expect(play).toHaveBeenCalledTimes(1));
+    it('stop after a few runs, and play again when the mouse moves over the diagram', async () => {
+      const diagram = await renderDiagram();
+      expect(isPlaying()).toBe(true);
+
+      act(() => jest.advanceTimersByTime(10_000));
+      expect(isPlaying()).toBe(false);
+
+      fireEvent.mouseEnter(diagram.parentElement!);
+      expect(isPlaying()).toBe(true);
+
+      act(() => jest.advanceTimersByTime(10_000));
+      expect(isPlaying()).toBe(false);
     });
-
-    it('does not restart dots that still move', () => {
-      const animations = hoverWithAnimations(['finished', 'running']);
-
-      animations.forEach(({ play }) => expect(play).not.toHaveBeenCalled());
-    });
-  });
-
-  it('nothing in the diagram is clickable', () => {
-    renderStep();
-
-    const diagram = screen.getByTestId('contextSetupWizardDiagram');
-    expect(diagram.querySelectorAll('a, button, [role="button"], [tabindex]')).toHaveLength(0);
   });
 
   it('has Exit setup and Continue, but no Skip or Back', () => {

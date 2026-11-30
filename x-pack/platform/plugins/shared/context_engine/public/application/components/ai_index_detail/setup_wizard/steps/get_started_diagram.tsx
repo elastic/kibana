@@ -5,20 +5,47 @@
  * 2.0.
  */
 
-import type { IconType, UseEuiTheme } from '@elastic/eui';
+import type { IconType } from '@elastic/eui';
 import {
   EuiBadge,
   EuiIcon,
-  EuiPanel,
-  EuiSpacer,
   EuiText,
   euiCanAnimate,
-  euiMinBreakpoint,
+  useEuiTheme,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
-import type { SerializedStyles } from '@emotion/react';
 import { css, keyframes } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import React, { useRef } from 'react';
+import {
+  BaseEdge,
+  EdgeLabelRenderer,
+  Handle,
+  MarkerType,
+  Position,
+  ReactFlow,
+  getBezierPath,
+  type Edge,
+  type EdgeProps,
+  type Node,
+  type NodeProps,
+  type ReactFlowInstance,
+  type XYPosition,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import type { CSSProperties } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AGENTS_GAP,
+  JOIN_GAP,
+  ROW_GAP,
+  TOP_DOWN_AGENTS_GAP,
+  TOP_DOWN_COLUMN_GAP,
+  TOP_DOWN_LABELED_ROW_GAP,
+  TOP_DOWN_LABEL_OFFSET,
+  getLayout,
+  type BoxSize,
+  type DiagramLayout,
+} from './get_started_diagram_layout';
 
 const texts = {
   conversations: {
@@ -78,523 +105,468 @@ const withoutMemoryLabel = i18n.translate(
   }
 );
 
-type ThemedStyle = (euiThemeContext: UseEuiTheme) => SerializedStyles;
+/** How fast a dot moves along an edge. Every edge takes the time its length needs. */
+const DOT_SPEED_PX_PER_S = 160;
+const DOT_PAUSE_MS = 250;
+/** Runs before the dots stop, so the motion ends within 5 seconds (WCAG 2.2.2, Pause, Stop, Hide). */
+export const DOT_RUNS = 2;
+/** The dot hides right after it arrives, instead of fading out over the rest of the cycle. */
+const HIDE_STEP_PERCENT = 0.01;
 
-/** Boxes and lines side by side need room, so narrower screens show the boxes stacked. */
-const wide = (euiThemeContext: UseEuiTheme) => euiMinBreakpoint(euiThemeContext, 'm');
+type DiagramNodeId = 'memory' | 'sources' | 'knowledge' | 'agents';
 
-/** The gap between the memory row and the sources row. Both curves meet in its middle. */
-const getRowGap = ({ euiTheme }: UseEuiTheme) => euiTheme.size.l;
-/**
- * The space between a source box and Knowledge documents: a straight part with the label, then the
- * curve. The straight part is wide enough that the curve starts after the label.
- */
-const getJoinWidth = ({ euiTheme }: UseEuiTheme) =>
-  `calc(${euiTheme.size.xxxxl} * 2 + ${euiTheme.size.xxxl})`;
-const getCurveWidth = ({ euiTheme }: UseEuiTheme) => euiTheme.size.xxxxl;
-/** The space between Knowledge documents and Your agents. */
-const getLineGapWidth = ({ euiTheme }: UseEuiTheme) => `calc(${euiTheme.size.xxl} * 2)`;
+interface DiagramNodeData extends Record<string, unknown> {
+  icon: IconType;
+  title: string;
+  subtitle: string;
+  layout: DiagramLayout;
+}
 
-/*
- * A curve is an S from the start of its box to the opposite corner. Its control points are the same
- * as the CSS easing below, so a dot that moves sideways at a steady speed and up or down with that
- * easing stays on the curve at any box size.
- */
-const CURVE_EASING = 'cubic-bezier(0.42, 0, 0.58, 1)';
-const DOWN_CURVE_PATH = 'M0,0 C42,0 58,100 100,100';
-const UP_CURVE_PATH = 'M0,100 C42,100 58,0 100,0';
-
-/** The dot moves on a line from `startMs` for `lengthMs`, and again every `periodMs`. */
+/** The dot moves on an edge from `startMs` for `lengthMs`, and again every `periodMs`. */
 interface DotTiming {
   startMs: number;
   lengthMs: number;
   periodMs: number;
+  /** After the dots stop, this dot waits at the start of its edge. Else it is hidden. */
+  restsAtStart: boolean;
 }
 
-interface DotMove {
-  from: string;
-  to: string;
-  /** Without motion, the dot stays here: the middle of its line. */
-  resting: string;
-  easing: string;
+interface DiagramEdgeData extends Record<string, unknown> {
+  dot: DotTiming;
+  label?: string;
+  labelTestSubj?: string;
+  /** Top-down, the label sits right under its source box, so the two labels don't touch. */
+  isLabelUnderSource: boolean;
 }
 
-// A track is as big as its line, so moving it by 100% of its size moves the dot to the line's end.
-const moveRight: DotMove = {
-  from: 'translateX(0)',
-  to: 'translateX(100%)',
-  resting: 'translateX(50%)',
-  easing: 'linear',
-};
-const moveDown: DotMove = {
-  from: 'translateY(0)',
-  to: 'translateY(100%)',
-  resting: 'translateY(50%)',
-  easing: CURVE_EASING,
-};
-const moveUp: DotMove = {
-  from: 'translateY(100%)',
-  to: 'translateY(0)',
-  resting: 'translateY(50%)',
-  easing: CURVE_EASING,
-};
-
-/** Moves the dot in the first `movingPercent` of the cycle, then hides it until its next turn. */
-const getMoveKeyframes = ({ from, to, easing }: DotMove, movingPercent: number) => keyframes`
-  0% { opacity: 1; transform: ${from}; animation-timing-function: ${easing}; }
-  ${movingPercent}% { opacity: 1; transform: ${to}; }
-  ${movingPercent + 0.01}%, 100% { opacity: 0; transform: ${to}; }
-`;
-
-/** Runs before the dots stop, so the motion ends within 5 seconds (WCAG 2.2.2, Pause, Stop, Hide). */
-const DOT_RUNS = 2;
-
-const getTrackStyle = (
-  move: DotMove,
-  { startMs, lengthMs, periodMs }: DotTiming
-): SerializedStyles => {
-  const moveKeyframes = getMoveKeyframes(move, Number(((lengthMs / periodMs) * 100).toFixed(3)));
-  // A negative delay starts the cycle at once, already `startMs` in. That uses up one cycle, so the
-  // animation plays one more. After the last one, the dot stays hidden.
-  const delayMs = startMs - periodMs;
-
-  return css`
-    position: absolute;
-    inset: 0;
-    transform: ${move.resting};
-
-    ${euiCanAnimate} {
-      animation: ${moveKeyframes} ${periodMs}ms linear ${delayMs}ms ${DOT_RUNS + 1} forwards;
-    }
-  `;
-};
-
-const getDotStyle =
-  (top: '0' | '50%'): ThemedStyle =>
-  ({ euiTheme }) =>
-    css`
-      &::before {
-        content: '';
-        position: absolute;
-        top: ${top};
-        left: 0;
-        width: ${euiTheme.size.s};
-        height: ${euiTheme.size.s};
-        border-radius: 50%;
-        background-color: ${euiTheme.colors.primary};
-        transform: translate(-50%, -50%);
-      }
-    `;
-
-const dotOnStraightLine = getDotStyle('50%');
-const dotOnCurve = getDotStyle('0');
-
-interface StraightDot {
-  track: SerializedStyles;
+interface DiagramFlowEdgeData extends DiagramEdgeData {
+  /** Off: the dots stopped and rest. */
+  isPlaying: boolean;
 }
 
-interface CurveDot {
-  sideways: SerializedStyles;
-  upOrDown: SerializedStyles;
+type DiagramNode = Node<DiagramNodeData, 'diagramBox'>;
+type DiagramEdge = Edge<DiagramEdgeData, 'diagramFlow'>;
+type DiagramFlowEdge = Edge<DiagramFlowEdgeData, 'diagramFlow'>;
+
+interface BoxPositions {
+  /** Without memory, there is no memory box. */
+  memory?: XYPosition;
+  sources: XYPosition;
+  knowledge: XYPosition;
+  agents: XYPosition;
 }
 
-const getStraightDot = (timing: DotTiming): StraightDot => ({
-  track: getTrackStyle(moveRight, timing),
-});
+const boxTexts: Record<DiagramNodeId, { icon: IconType; title: string; subtitle: string }> = {
+  memory: { icon: 'comment', ...texts.conversations },
+  sources: { icon: 'database', ...texts.data },
+  knowledge: { icon: 'document', ...texts.knowledge },
+  agents: { icon: 'sparkles', ...texts.agents },
+};
 
-const getCurveDot = (direction: 'down' | 'up', timing: DotTiming): CurveDot => ({
-  sideways: getTrackStyle(moveRight, timing),
-  upOrDown: getTrackStyle(direction === 'down' ? moveDown : moveUp, timing),
-});
+/** Where each box sits, in diagram px. */
+const getPositions = (
+  isMemoryEnabled: boolean,
+  { isTopDown, box }: DiagramLayout
+): BoxPositions => {
+  if (isTopDown) {
+    const joinX = isMemoryEnabled ? (box.width + TOP_DOWN_COLUMN_GAP) / 2 : 0;
+    const knowledgeY = box.height + TOP_DOWN_LABELED_ROW_GAP;
+    return {
+      ...(isMemoryEnabled && { memory: { x: 0, y: 0 } }),
+      sources: { x: isMemoryEnabled ? box.width + TOP_DOWN_COLUMN_GAP : 0, y: 0 },
+      knowledge: { x: joinX, y: knowledgeY },
+      agents: { x: joinX, y: knowledgeY + box.height + TOP_DOWN_AGENTS_GAP },
+    };
+  }
+  const joinY = isMemoryEnabled ? (box.height + ROW_GAP) / 2 : 0;
+  const knowledgeX = box.width + JOIN_GAP;
+  return {
+    ...(isMemoryEnabled && { memory: { x: 0, y: 0 } }),
+    sources: { x: 0, y: isMemoryEnabled ? box.height + ROW_GAP : 0 },
+    knowledge: { x: knowledgeX, y: joinY },
+    agents: { x: knowledgeX + box.width + AGENTS_GAP, y: joinY },
+  };
+};
 
-/*
- * Dots run from the source boxes to Your agents, one line after another. With memory, both rows run
- * side by side and their dots meet where the curves join, so one dot goes on. Each run ends with a
- * short pause. Every line takes the time its length needs, so the dot keeps one speed.
- */
-const DOT_SPEED_PX_PER_S = 160;
-const PAUSE_MS = 250;
-// Line lengths in px, from the widths above (EUI sizes are fixed px). The curve also depends on the
-// box height, so its length is an estimate.
-const JOIN_PX = 176;
-const CURVE_WIDTH_PX = 64;
-const CURVE_PX = 88;
-const STRAIGHT_PX = JOIN_PX - CURVE_WIDTH_PX;
-const TO_AGENTS_PX = 80;
+/** Where an edge starts and ends: the middle of a box side. */
+const getHandlePoint = (
+  { x, y }: XYPosition,
+  side: 'source' | 'target',
+  { isTopDown, box }: DiagramLayout
+): XYPosition => {
+  if (isTopDown) {
+    return { x: x + box.width / 2, y: side === 'source' ? y + box.height : y };
+  }
+  return { x: side === 'source' ? x + box.width : x, y: y + box.height / 2 };
+};
+
+/** Edges are gentle curves, so their straight length is close enough to time the dots. */
+const getEdgeLength = (from: XYPosition, to: XYPosition, layout: DiagramLayout): number => {
+  const sourcePoint = getHandlePoint(from, 'source', layout);
+  const targetPoint = getHandlePoint(to, 'target', layout);
+  return Math.hypot(targetPoint.x - sourcePoint.x, targetPoint.y - sourcePoint.y);
+};
 
 const toMs = (px: number): number => Math.round((px / DOT_SPEED_PX_PER_S) * 1000);
 
-const STRAIGHT_MS = toMs(STRAIGHT_PX);
-const CURVE_MS = toMs(CURVE_PX);
-const TO_AGENTS_MS = toMs(TO_AGENTS_PX);
-const WITH_MEMORY_RUN_MS = STRAIGHT_MS + CURVE_MS + TO_AGENTS_MS + PAUSE_MS;
+/**
+ * The boxes and edges. Dots run from the source boxes to Your agents, one edge after another. With
+ * memory, both source edges run side by side and their dots meet at Knowledge documents, so one dot
+ * goes on. Each run ends with a short pause.
+ */
+export const getDiagram = ({
+  isMemoryEnabled,
+  layout,
+}: {
+  isMemoryEnabled: boolean;
+  layout: DiagramLayout;
+}): { nodes: DiagramNode[]; edges: DiagramEdge[] } => {
+  const { memory, sources, knowledge, agents } = getPositions(isMemoryEnabled, layout);
 
-// Both rows use the same timing, so their dots move side by side.
-const withMemoryDots = {
-  straight: getStraightDot({ startMs: 0, lengthMs: STRAIGHT_MS, periodMs: WITH_MEMORY_RUN_MS }),
-  curveDown: getCurveDot('down', {
-    startMs: STRAIGHT_MS,
-    lengthMs: CURVE_MS,
-    periodMs: WITH_MEMORY_RUN_MS,
-  }),
-  curveUp: getCurveDot('up', {
-    startMs: STRAIGHT_MS,
-    lengthMs: CURVE_MS,
-    periodMs: WITH_MEMORY_RUN_MS,
-  }),
-  toAgents: getStraightDot({
-    startMs: STRAIGHT_MS + CURVE_MS,
-    lengthMs: TO_AGENTS_MS,
-    periodMs: WITH_MEMORY_RUN_MS,
-  }),
+  const intoKnowledgeMs = toMs(getEdgeLength(sources, knowledge, layout));
+  const toAgentsMs = toMs(getEdgeLength(knowledge, agents, layout));
+  const periodMs = intoKnowledgeMs + toAgentsMs + DOT_PAUSE_MS;
+  const intoKnowledgeDot = { startMs: 0, lengthMs: intoKnowledgeMs, periodMs, restsAtStart: true };
+  const isLabelUnderSource = layout.isTopDown;
+
+  const boxPositions: Array<[DiagramNodeId, XYPosition | undefined]> = [
+    ['memory', memory],
+    ['sources', sources],
+    ['knowledge', knowledge],
+    ['agents', agents],
+  ];
+  const nodes = boxPositions.flatMap(([id, position]): DiagramNode[] =>
+    position ? [{ id, type: 'diagramBox', position, data: { ...boxTexts[id], layout } }] : []
+  );
+
+  const edges: DiagramEdge[] = [
+    ...(isMemoryEnabled
+      ? [
+          {
+            id: 'memory-knowledge',
+            source: 'memory',
+            target: 'knowledge',
+            data: {
+              dot: intoKnowledgeDot,
+              label: texts.dreaming,
+              labelTestSubj: 'dreaming',
+              isLabelUnderSource,
+            },
+          },
+        ]
+      : []),
+    {
+      id: 'sources-knowledge',
+      source: 'sources',
+      target: 'knowledge',
+      data: {
+        dot: intoKnowledgeDot,
+        label: texts.automations,
+        labelTestSubj: 'automations',
+        isLabelUnderSource,
+      },
+    },
+    {
+      id: 'knowledge-agents',
+      source: 'knowledge',
+      target: 'agents',
+      data: {
+        dot: { startMs: intoKnowledgeMs, lengthMs: toAgentsMs, periodMs, restsAtStart: false },
+        isLabelUnderSource,
+      },
+    },
+  ].map((edge) => ({ ...edge, type: 'diagramFlow' }));
+
+  return { nodes, edges };
 };
 
-// Without memory, the one row goes straight into Knowledge documents.
-const FULL_JOIN_MS = toMs(JOIN_PX);
-const WITHOUT_MEMORY_RUN_MS = FULL_JOIN_MS + TO_AGENTS_MS + PAUSE_MS;
-const withoutMemoryDots = {
-  straight: getStraightDot({ startMs: 0, lengthMs: FULL_JOIN_MS, periodMs: WITHOUT_MEMORY_RUN_MS }),
-  toAgents: getStraightDot({
-    startMs: FULL_JOIN_MS,
-    lengthMs: TO_AGENTS_MS,
-    periodMs: WITHOUT_MEMORY_RUN_MS,
-  }),
+/** The size of the boxes and edges together, in diagram px. */
+const getContentSize = (nodes: DiagramNode[], { box }: DiagramLayout): BoxSize => ({
+  width: Math.max(...nodes.map(({ position }) => position.x)) + box.width,
+  height: Math.max(...nodes.map(({ position }) => position.y)) + box.height,
+});
+
+/*
+ * Edges attach to the box border. A handle with a size would leave a gap before the arrow tip, and
+ * React Flow sizes handles in its own stylesheet with no prop for it, so this goes in `style`.
+ */
+const hiddenHandleStyle: CSSProperties = {
+  width: 0,
+  height: 0,
+  minWidth: 0,
+  minHeight: 0,
+  border: 0,
+  opacity: 0,
 };
 
-/** On narrow screens, the source boxes sit side by side, with their label under each. */
-const getDiagramStyle =
-  ({
-    wideRowCount,
-    narrowColumnCount,
-  }: {
-    wideRowCount: number;
-    narrowColumnCount: number;
-  }): ThemedStyle =>
-  (euiThemeContext) => {
-    const { euiTheme } = euiThemeContext;
+const DiagramBox = ({ id, data: { icon, title, subtitle, layout } }: NodeProps<DiagramNode>) => {
+  const { euiTheme } = useEuiTheme();
+  const { isTopDown, box } = layout;
+  return (
+    <>
+      <Handle
+        type="target"
+        position={isTopDown ? Position.Top : Position.Left}
+        isConnectable={false}
+        style={hiddenHandleStyle}
+      />
+      <div
+        css={css`
+          width: ${box.width}px;
+          height: ${box.height}px;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          gap: ${euiTheme.size.xs};
+          padding: ${isTopDown ? euiTheme.size.s : euiTheme.size.m};
+          overflow-wrap: anywhere;
+          hyphens: auto;
+          overflow: hidden;
+          color: ${euiTheme.colors.textParagraph};
+          background: ${euiTheme.colors.backgroundBasePlain};
+          border: ${euiTheme.border.thin};
+          border-radius: ${euiTheme.border.radius.medium};
+        `}
+        data-test-subj={`contextSetupWizardDiagram-${id}`}
+      >
+        <EuiIcon type={icon} color="primary" aria-hidden={true} />
+        <EuiText size="xs">
+          <strong>{title}</strong>
+        </EuiText>
+        <EuiText size="xs" color="subdued">
+          {subtitle}
+        </EuiText>
+      </div>
+      <Handle
+        type="source"
+        position={isTopDown ? Position.Bottom : Position.Right}
+        isConnectable={false}
+        style={hiddenHandleStyle}
+      />
+    </>
+  );
+};
+
+/** Moves the dot in the first `movingPercent` of the cycle, then hides it until its next turn. */
+const getMoveKeyframes = (movingPercent: number) => keyframes`
+  0% { opacity: 1; offset-distance: 0%; }
+  ${movingPercent}% { opacity: 1; offset-distance: 100%; }
+  ${movingPercent + HIDE_STEP_PERCENT}%, 100% { opacity: 0; offset-distance: 100%; }
+`;
+
+const DiagramFlow = ({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  markerEnd,
+  data,
+}: EdgeProps<DiagramFlowEdge>) => {
+  const { euiTheme } = useEuiTheme();
+  const [path, middleX, middleY] = getBezierPath({
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    sourcePosition,
+    targetPosition,
+  });
+  const [labelX, labelY] = data?.isLabelUnderSource
+    ? [sourceX, sourceY + TOP_DOWN_LABEL_OFFSET]
+    : [middleX, middleY];
+
+  const dotStyle = useMemo(() => {
+    if (!data) {
+      return undefined;
+    }
+    const { startMs, lengthMs, periodMs, restsAtStart } = data.dot;
+    const moveKeyframes = getMoveKeyframes(Number(((lengthMs / periodMs) * 100).toFixed(3)));
+    // The dot first moves `startMs` after the start. A negative delay gets there with no empty cycle.
+    const delayMs = startMs - periodMs;
     return css`
-      display: grid;
-      grid-template-columns: repeat(${narrowColumnCount}, minmax(0, 1fr));
-      gap: ${euiTheme.size.s};
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: ${euiTheme.size.s};
+      height: ${euiTheme.size.s};
+      border-radius: 50%;
+      background-color: ${euiTheme.colors.primary};
+      offset-path: path('${path}');
+      offset-rotate: 0deg;
+      /*
+       * At rest (stopped, or reduced motion), the source dots wait just past the box border, ready
+       * to go, and the other dot is hidden. A plain style, so every browser shows the same state.
+       */
+      opacity: ${restsAtStart ? 1 : 0};
+      offset-distance: ${euiTheme.size.s};
+      pointer-events: none;
 
-      ${wide(euiThemeContext)} {
-        grid-template-columns:
-          minmax(0, 1fr) ${getJoinWidth(euiThemeContext)} minmax(0, 1fr)
-          ${getLineGapWidth(euiThemeContext)} minmax(0, 1fr);
-        /* Equal rows, so the middle of the gap between them is the middle of the diagram. */
-        grid-template-rows: repeat(${wideRowCount}, 1fr);
-        row-gap: ${getRowGap(euiThemeContext)};
-        column-gap: 0;
+      ${euiCanAnimate} {
+        ${
+          data.isPlaying &&
+          css`
+            animation: ${moveKeyframes} ${periodMs}ms linear ${delayMs}ms infinite;
+          `
+        }
       }
     `;
-  };
+  }, [data, euiTheme, path]);
 
-// Lines only make sense side by side, so narrow screens show no lines.
-const connectorStyle = (euiThemeContext: UseEuiTheme) => css`
-  display: none;
+  return (
+    <>
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} />
+      <EdgeLabelRenderer>
+        {/* The label comes after the dot, so the dot passes behind it. */}
+        <span css={dotStyle} />
+        {data?.label && (
+          <span
+            className="nodrag nopan"
+            css={css`
+              position: absolute;
+              transform: translate(-50%, -50%) translate(${labelX}px, ${labelY}px);
+              pointer-events: none;
+            `}
+            data-test-subj={`contextSetupWizardDiagram-${data.labelTestSubj}`}
+          >
+            <EuiBadge color="hollow">{data.label}</EuiBadge>
+          </span>
+        )}
+      </EdgeLabelRenderer>
+    </>
+  );
+};
 
-  ${wide(euiThemeContext)} {
-    display: block;
-    position: relative;
-  }
-`;
-
-const straightLineStyle = ({ euiTheme }: UseEuiTheme) => css`
-  position: absolute;
-  top: 50%;
-  left: 0;
-  height: ${euiTheme.border.width.thick};
-  margin-top: calc(${euiTheme.border.width.thick} / -2);
-  background-color: ${euiTheme.colors.borderBasePlain};
-`;
-
-const fullWidthStyle = css`
-  right: 0;
-`;
-
-const beforeCurveStyle = (euiThemeContext: UseEuiTheme) => css`
-  right: ${getCurveWidth(euiThemeContext)};
-`;
-
-const curveBoxStyle = (euiThemeContext: UseEuiTheme) => css`
-  position: absolute;
-  left: calc(100% - ${getCurveWidth(euiThemeContext)});
-  right: 0;
-`;
-
-// From the middle of the row down (or up) to the middle of the gap between the rows.
-const downCurveStyle = (euiThemeContext: UseEuiTheme) => css`
-  top: 50%;
-  bottom: calc(${getRowGap(euiThemeContext)} / -2);
-`;
-
-const upCurveStyle = (euiThemeContext: UseEuiTheme) => css`
-  top: calc(${getRowGap(euiThemeContext)} / -2);
-  bottom: 50%;
-`;
-
-// The curve is stretched to its box, so its stroke keeps its width (`non-scaling-stroke`).
-const curveSvgStyle = css`
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-`;
-
-const curvePathStyle = ({ euiTheme }: UseEuiTheme) => css`
-  fill: none;
-  stroke: ${euiTheme.colors.borderBasePlain};
-  stroke-width: ${euiTheme.border.width.thick};
-`;
+const nodeTypes = { diagramBox: DiagramBox };
+const edgeTypes = { diagramFlow: DiagramFlow };
 
 /*
- * On wide screens, the label shares the line's grid cell and sits on the line. It comes after the
- * line and is positioned too, so it covers the line and the dot passes behind it.
+ * Only a picture: no pointer or touch reaches React Flow. Its canvas would otherwise block touch
+ * scrolling of the page. Hovering still reaches the wrapper, which replays the dots.
  */
-const lineLabelStyle = (euiThemeContext: UseEuiTheme) => css`
-  position: relative;
-  justify-self: center;
-
-  ${wide(euiThemeContext)} {
-    align-self: center;
-    justify-self: start;
-    margin-left: ${euiThemeContext.euiTheme.size.s};
-  }
+const stillPictureStyle = css`
+  pointer-events: none;
 `;
 
-const StraightLine = ({ dot, isFullWidth }: { dot: StraightDot; isFullWidth: boolean }) => (
-  <div css={[straightLineStyle, isFullWidth ? fullWidthStyle : beforeCurveStyle]}>
-    <span css={[dot.track, dotOnStraightLine]} />
-  </div>
-);
-
-const Curve = ({ direction, dot }: { direction: 'down' | 'up'; dot: CurveDot }) => (
-  <div css={[curveBoxStyle, direction === 'down' ? downCurveStyle : upCurveStyle]}>
-    <svg css={curveSvgStyle} viewBox="0 0 100 100" preserveAspectRatio="none">
-      <path
-        css={curvePathStyle}
-        d={direction === 'down' ? DOWN_CURVE_PATH : UP_CURVE_PATH}
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-    <span css={dot.sideways}>
-      <span css={[dot.upOrDown, dotOnCurve]} />
-    </span>
-  </div>
-);
-
-/**
- * The line from a source box toward Knowledge documents. With memory, it ends in a curve to the
- * middle of the gap between the rows, where both lines meet.
- */
-const Join = ({
-  cell,
-  curve,
-}: {
-  cell: ThemedStyle;
-  curve?: { direction: 'down' | 'up'; dot: CurveDot };
-}) => (
-  <div css={[connectorStyle, cell]} aria-hidden={true}>
-    <StraightLine
-      dot={curve ? withMemoryDots.straight : withoutMemoryDots.straight}
-      isFullWidth={curve === undefined}
-    />
-    {curve && <Curve {...curve} />}
-  </div>
-);
-
-/** What happens on the way from a source box: on its line, or under the box on narrow screens. */
-const LineLabel = ({
-  label,
-  cell,
-  testSubj,
-}: {
-  label: string;
-  cell: ThemedStyle;
-  testSubj: string;
-}) => (
-  <span css={[lineLabelStyle, cell]} data-test-subj={`contextSetupWizardDiagram-${testSubj}`}>
-    <EuiBadge color="hollow">{label}</EuiBadge>
-  </span>
-);
-
-/** The line from Knowledge documents to Your agents. */
-const ToAgents = ({ cell, dot }: { cell: ThemedStyle; dot: StraightDot }) => (
-  <div css={[connectorStyle, cell]} aria-hidden={true}>
-    <StraightLine dot={dot} isFullWidth />
-  </div>
-);
-
-/*
- * A box keeps its content in the middle when its row is taller. Boxes can be narrow (side by side
- * on a phone), so a long word breaks with a hyphen where the language allows it, else anywhere,
- * instead of spilling out of the box.
- */
-const boxStyle = css`
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  hyphens: auto;
-`;
-
-const Box = ({
-  icon,
-  title,
-  subtitle,
-  cell,
-  testSubj,
-}: {
-  icon: IconType;
-  title: string;
-  subtitle: string;
-  cell: ThemedStyle;
-  testSubj: string;
-}) => (
-  <EuiPanel
-    css={[boxStyle, cell]}
-    hasBorder
-    hasShadow={false}
-    paddingSize="m"
-    data-test-subj={`contextSetupWizardDiagram-${testSubj}`}
-  >
-    <EuiIcon type={icon} color="primary" aria-hidden={true} />
-    <EuiSpacer size="s" />
-    <EuiText size="s">
-      <strong>{title}</strong>
-    </EuiText>
-    <EuiText size="xs" color="subdued">
-      {subtitle}
-    </EuiText>
-  </EuiPanel>
-);
-
-interface GridPlace {
-  column: number | string;
-  row: number | string;
-}
-
-/**
- * Where an item sits on narrow and on wide screens. Left out on narrow: the item is hidden there.
- * `isCentered`: a box that spans both wide rows sits in the middle, where the curves meet.
- */
-const gridCell =
-  ({
-    narrow,
-    wide: widePlace,
-    isCentered = false,
-  }: {
-    narrow?: GridPlace;
-    wide: GridPlace;
-    isCentered?: boolean;
-  }): ThemedStyle =>
-  (euiThemeContext) =>
-    css({
-      ...(narrow && { gridColumn: narrow.column, gridRow: narrow.row }),
-      [wide(euiThemeContext)]: {
-        gridColumn: widePlace.column,
-        gridRow: widePlace.row,
-        ...(isCentered && { alignSelf: 'center' }),
-      },
-    });
-
-const ALL = '1 / -1';
+/** The width the diagram gets, so it can pick its layout and height. */
+const useElementWidth = (element: HTMLElement | null): number => {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!element || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return width;
+};
 
 /**
  * How an AI index gets its knowledge: memory and sources flow into knowledge documents, which
- * agents search. Only a picture, nothing in it is clickable.
+ * agents search. Only a picture: nothing in it can be clicked, dragged or zoomed.
  */
 export const GetStartedDiagram = ({ isMemoryEnabled }: { isMemoryEnabled: boolean }) => {
-  const diagramRef = useRef<HTMLDivElement>(null);
+  const { euiTheme, colorMode } = useEuiTheme();
+  // The dots run a few times, then stop. Moving the mouse over the picture plays them again.
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [diagramElement, setDiagramElement] = useState<HTMLDivElement | null>(null);
+  const [flow, setFlow] = useState<ReactFlowInstance<DiagramNode, DiagramFlowEdge>>();
+  // React Flow builds its hidden description and marker ids from this, so it must be unique.
+  const flowId = useGeneratedHtmlId({ prefix: 'contextSetupWizardDiagram' });
+  const width = useElementWidth(diagramElement);
+  const {
+    isTopDown,
+    box: { width: boxWidth, height: boxHeight },
+  } = getLayout({ width, isMemoryEnabled });
 
-  // The dots stop after a few runs. Moving the mouse over the picture plays them again.
-  const replayDots = () => {
-    const animations = diagramRef.current?.getAnimations?.({ subtree: true }) ?? [];
-    if (animations.length > 0 && animations.every(({ playState }) => playState === 'finished')) {
-      animations.forEach((animation) => animation.play());
+  const lineColor = euiTheme.colors.borderBaseProminent;
+  // Built again only when the layout changes, so a resize doesn't restart the dots every pixel.
+  const { layout, nodes, edges } = useMemo(() => {
+    const diagramLayout = { isTopDown, box: { width: boxWidth, height: boxHeight } };
+    const diagram = getDiagram({ isMemoryEnabled, layout: diagramLayout });
+    return {
+      layout: diagramLayout,
+      nodes: diagram.nodes,
+      edges: diagram.edges,
+    };
+  }, [isMemoryEnabled, isTopDown, boxWidth, boxHeight]);
+  const flowEdges = useMemo(
+    () =>
+      edges.map((edge): DiagramFlowEdge => ({
+        ...edge,
+        data: edge.data && { ...edge.data, isPlaying },
+        markerEnd: { type: MarkerType.ArrowClosed, color: lineColor },
+      })),
+    [edges, isPlaying, lineColor]
+  );
+
+  // A timer stops the dots, so the stop doesn't depend on how a browser ends a CSS animation.
+  const runMs = edges[0]?.data?.dot.periodMs ?? 0;
+  useEffect(() => {
+    if (!isPlaying) {
+      return;
     }
-  };
+    const timer = setTimeout(() => setIsPlaying(false), DOT_RUNS * runMs);
+    return () => clearTimeout(timer);
+  }, [isPlaying, runMs]);
+  const content = getContentSize(nodes, layout);
+  // The picture shrinks to fit the width, but never grows. Its height follows.
+  const scale = width > 0 ? Math.min(1, width / content.width) : 1;
+  const height = Math.ceil(content.height * scale);
 
-  // With memory, sources are the second wide row and the second narrow column.
-  const sources = isMemoryEnabled ? 2 : 1;
-  // After the join, a wide box spans both rows. Narrow, it spans both columns.
-  const afterJoinRow = isMemoryEnabled ? ALL : 1;
+  // After a resize, React Flow measures its new size first, so the fit waits a frame.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => flow?.fitView({ padding: 0, maxZoom: 1 }));
+    return () => cancelAnimationFrame(frame);
+  }, [flow, width, nodes]);
+
+  const flowStyle = {
+    '--xy-background-color': 'transparent',
+    '--xy-edge-stroke': lineColor,
+    '--xy-edge-stroke-width': euiTheme.border.width.thick,
+  } as CSSProperties;
 
   return (
     // Hovering only replays the dots, so the wrapper needs no role or keyboard access.
-    <div ref={diagramRef} onMouseEnter={replayDots}>
+    <div onMouseEnter={() => setIsPlaying(true)}>
       <div
-        css={getDiagramStyle({ wideRowCount: sources, narrowColumnCount: sources })}
+        ref={setDiagramElement}
+        css={css`
+          height: ${height}px;
+        `}
         role="img"
         aria-label={isMemoryEnabled ? withMemoryLabel : withoutMemoryLabel}
         data-test-subj="contextSetupWizardDiagram"
       >
-        {isMemoryEnabled && (
-          <>
-            <Box
-              icon="comment"
-              {...texts.conversations}
-              cell={gridCell({ narrow: { column: 1, row: 1 }, wide: { column: 1, row: 1 } })}
-              testSubj="memory"
-            />
-            <Join
-              cell={gridCell({ wide: { column: 2, row: 1 } })}
-              curve={{ direction: 'down', dot: withMemoryDots.curveDown }}
-            />
-            <LineLabel
-              label={texts.dreaming}
-              cell={gridCell({ narrow: { column: 1, row: 2 }, wide: { column: 2, row: 1 } })}
-              testSubj="dreaming"
-            />
-          </>
-        )}
-        <Box
-          icon="database"
-          {...texts.data}
-          cell={gridCell({
-            narrow: { column: sources, row: 1 },
-            wide: { column: 1, row: sources },
-          })}
-          testSubj="sources"
-        />
-        <Join
-          cell={gridCell({ wide: { column: 2, row: sources } })}
-          curve={isMemoryEnabled ? { direction: 'up', dot: withMemoryDots.curveUp } : undefined}
-        />
-        <LineLabel
-          label={texts.automations}
-          cell={gridCell({
-            narrow: { column: sources, row: 2 },
-            wide: { column: 2, row: sources },
-          })}
-          testSubj="automations"
-        />
-        <Box
-          icon="document"
-          {...texts.knowledge}
-          cell={gridCell({
-            narrow: { column: ALL, row: 3 },
-            wide: { column: 3, row: afterJoinRow },
-            isCentered: isMemoryEnabled,
-          })}
-          testSubj="knowledge"
-        />
-        <ToAgents
-          cell={gridCell({ wide: { column: 4, row: afterJoinRow } })}
-          dot={isMemoryEnabled ? withMemoryDots.toAgents : withoutMemoryDots.toAgents}
-        />
-        <Box
-          icon="sparkles"
-          {...texts.agents}
-          cell={gridCell({
-            narrow: { column: ALL, row: 4 },
-            wide: { column: 5, row: afterJoinRow },
-            isCentered: isMemoryEnabled,
-          })}
-          testSubj="agents"
+        <ReactFlow
+          id={flowId}
+          css={stillPictureStyle}
+          nodes={nodes}
+          edges={flowEdges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          colorMode={colorMode === 'DARK' ? 'dark' : 'light'}
+          style={flowStyle}
+          onInit={setFlow}
+          fitView
+          fitViewOptions={{ padding: 0, maxZoom: 1 }}
+          minZoom={0.1}
+          maxZoom={1}
+          nodesDraggable={false}
+          nodesConnectable={false}
+          nodesFocusable={false}
+          edgesFocusable={false}
+          elementsSelectable={false}
+          panOnDrag={false}
+          panOnScroll={false}
+          zoomOnScroll={false}
+          zoomOnPinch={false}
+          zoomOnDoubleClick={false}
+          preventScrolling={false}
+          proOptions={{ hideAttribution: true }}
         />
       </div>
     </div>

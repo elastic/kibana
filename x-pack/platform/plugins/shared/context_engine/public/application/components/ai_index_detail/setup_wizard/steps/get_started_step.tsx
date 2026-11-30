@@ -5,12 +5,18 @@
  * 2.0.
  */
 
+import { EuiSkeletonRectangle } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useMemoryEnabled } from '../../../../hooks/use_memory_enabled';
 import { SetupWizardStepLayout } from '../setup_wizard_step_layout';
 import type { SetupWizardStep, SetupWizardStepContentProps } from '../types';
-import { GetStartedDiagram } from './get_started_diagram';
+import { getSideBySideHeight } from './get_started_diagram_layout';
+
+// Only a new AI index shows the diagram, so its graph library loads only then.
+const GetStartedDiagram = lazy(() =>
+  import('./get_started_diagram').then(({ GetStartedDiagram: Diagram }) => ({ default: Diagram }))
+);
 
 const stepTitle = i18n.translate('xpack.contextEngine.setupWizard.getStarted.stepTitle', {
   defaultMessage: 'Get started',
@@ -28,7 +34,13 @@ const GetStartedStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps)
   return (
     // The AI index id is its name.
     <SetupWizardStepLayout {...layout} title={getTitle(aiIndex.id)}>
-      <GetStartedDiagram isMemoryEnabled={isMemoryEnabled} />
+      <Suspense
+        fallback={
+          <EuiSkeletonRectangle width="100%" height={getSideBySideHeight(isMemoryEnabled)} />
+        }
+      >
+        <GetStartedDiagram isMemoryEnabled={isMemoryEnabled} />
+      </Suspense>
     </SetupWizardStepLayout>
   );
 };
