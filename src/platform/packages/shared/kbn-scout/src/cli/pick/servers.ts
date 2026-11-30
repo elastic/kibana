@@ -101,7 +101,7 @@ const inspectMatch = async (pid: number): Promise<MatchState> => {
 
 const getFlag = (args: string[], name: string) => {
   const index = args.findIndex((arg) => arg === `--${name}` || arg.startsWith(`--${name}=`));
-  return index === -1 ? undefined : args[index].split('=')[1] ?? args[index + 1];
+  return index === -1 ? undefined : (args[index].split('=')[1] ?? args[index + 1]);
 };
 
 /** `node scripts/scout start-server` processes with the target they were started for */
