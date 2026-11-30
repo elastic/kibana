@@ -203198,10 +203198,10 @@ components:
           required:
             - visible
         time_column:
-          description: Result column containing event timestamps
+          description: Result column containing event timestamps. Must be a `date` or `date_nanos` column.
           type: string
         time_field:
-          description: Source field used to apply the chart time range. When omitted, the time range is only applied through ?_tstart/?_tend query parameters.
+          description: Source field used to apply the chart time range. When omitted, the time range is only applied through the [`?_tstart` and `?_tend` query parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#esql-kibana-time-filter).
           type: string
         type:
           enum:
@@ -203214,6 +203214,7 @@ components:
         - data_source
         - time_column
         - type
+      x-state: Added in 9.7.0
     Kibana_HTTP_APIs_visXyAnnotationEsqlRange:
       additionalProperties: false
       description: Range annotations from the rows of an ES|QL query
@@ -203228,7 +203229,7 @@ components:
         data_source:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_esqlDataSource'
         end_time_column:
-          description: Result column containing range end timestamps
+          description: Result column containing range end timestamps. Must be a `date` or `date_nanos` column.
           type: string
         extra_columns:
           description: Additional result columns for the annotation tooltip
@@ -203246,7 +203247,7 @@ components:
                 - outside
               type: string
           default: inside
-          description: Fill direction for range
+          description: Where to draw the range. `inside` fills the chart area between the start and end times. `outside` draws it as a band along the time axis.
         label:
           description: Label text for the annotation
           type: string
@@ -203261,10 +203262,10 @@ components:
           required:
             - column
         time_column:
-          description: Result column containing event timestamps
+          description: Result column containing event timestamps. Must be a `date` or `date_nanos` column.
           type: string
         time_field:
-          description: Source field used to apply the chart time range. When omitted, the time range is only applied through ?_tstart/?_tend query parameters.
+          description: Source field used to apply the chart time range. When omitted, the time range is only applied through the [`?_tstart` and `?_tend` query parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#esql-kibana-time-filter).
           type: string
         type:
           enum:
@@ -203278,6 +203279,7 @@ components:
         - time_column
         - type
         - end_time_column
+      x-state: Added in 9.7.0
     Kibana_HTTP_APIs_visXyAnnotationLayerESQL:
       additionalProperties: false
       description: Layer containing static and ES|QL annotations (points and ranges)
