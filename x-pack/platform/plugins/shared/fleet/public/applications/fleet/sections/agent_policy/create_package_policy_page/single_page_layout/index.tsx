@@ -456,10 +456,10 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     addIntegrationFlyoutProps?.updateHasErrors(
       Boolean(
         packageInfo &&
-          (formState === 'INVALID' ||
-            hasAgentPolicyError ||
-            isAgentVersionAcknowledgementMissing ||
-            isIdentityFederationSaveBlocked)
+        (formState === 'INVALID' ||
+          hasAgentPolicyError ||
+          isAgentVersionAcknowledgementMissing ||
+          isIdentityFederationSaveBlocked)
       )
     );
   }, [
@@ -532,8 +532,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
           queryParamsPolicyId
             ? [queryParamsPolicyId]
             : defaultPolicyData?.policy_ids
-            ? defaultPolicyData?.policy_ids
-            : []
+              ? defaultPolicyData?.policy_ids
+              : []
         }
       />
     ),

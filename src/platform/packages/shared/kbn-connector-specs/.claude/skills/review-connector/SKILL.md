@@ -43,16 +43,9 @@ and whether the vendor API artifacts are trustworthy.
   they operate on (e.g., "Search messages, list public channels, and send messages in Slack"). Flag descriptions that
   are vague ("Connect to X to pull data"), say nothing about capabilities ("Kibana Stack Connector for X"), or omit
   actions the connector actually provides. Keep to one sentence, ~15 words.
-- **`supportedFeatureIds` on a brand-new connector type**: A new connector must reach Production-NonCanary
-  before it can declare user-facing features, otherwise a rollout or rollback can leave a node without the
-  type and break any user action referencing it. A PR that adds a connector may only declare
-  `['agentBuilder']`. Flag `'workflows'` or any other user-facing feature ID on a newly added
-  connector and ask for it to move to a follow-up PR. Flag `events` on that same first PR. Triggers are
-  registered from `events.definitions` without reading `supportedFeatureIds`, and
-  `getAvailableConnectors()` includes event connector types even without `'workflows'`, so the feature
-  id does not hide them. `events` land in the follow-up that adds `'workflows'`. A PR that adds feature
-  IDs or `events` to an existing connector is fine as long as that connector is already registered in
-  every Production-NonCanary version.
+- **`supportedFeatureIds` on a new connector type**: A new connector ships
+  `['agentBuilder', 'workflows']` and its `events` in the same PR. Flag a new connector that leaves out
+  `'workflows'` or the agreed `events` for a follow-up PR.
 - **Schema UI**: Every config field in `schema` has `.meta()` with at least `label` (or uses a `UISchemas.*` helper).
   Otherwise fields render as unlabeled.
 - **Config fields without a widget**: Flag a `z.boolean()`, `z.array()`, or `z.record()` field in the
@@ -476,7 +469,7 @@ Report documentation issues alongside code issues.
   the PR description
 - **TypeScript** (touched files): Use strict equality (`===` / `!==`), follow repo style (early returns, explicit
   types, no `any`)
-- **Lint**: Run `node scripts/eslint <touched files>` and treat any reported error as a must-fix. This is
+- **Lint**: Run `node scripts/lint <touched files>` and treat any reported error as a must-fix. This is
   fast, requires no running Kibana/Elasticsearch, and catches mechanical rule violations (e.g. a forbidden
   non-null assertion, `@typescript-eslint/no-non-null-assertion`, in a freshly-written test file) that a
   manual reading pass can miss and that would otherwise only surface once CI's lint step fails.
