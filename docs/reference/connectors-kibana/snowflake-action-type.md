@@ -149,7 +149,13 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ## Get API credentials [snowflake-api-credentials]
 
-The Snowflake connector supports **OAuth 2.0 Authorization Code** and **Programmatic access token (PAT)**. The picker lists **OAuth 2.0 Authorization Code** first.
+Choose one of these authentication types when you create the connector. The picker lists **OAuth 2.0 Authorization Code** first.
+
+OAuth 2.0 Authorization Code
+:   Each user authorizes the connector with their own Snowflake account.
+
+Programmatic access token (PAT)
+:   A token tied to a specific Snowflake user and role. Best for quick setup or automated access.
 
 ### OAuth 2.0 Authorization Code
 

@@ -149,7 +149,7 @@ After you add a permission, sign in to the connector again so the stored token i
 #### OAuth client credentials with certificate (app-only auth using private key JWT) [microsoft-teams-private-key-jwt]
 
 ```{applies_to}
-stack: preview 9.5
+stack: preview 9.5+
 serverless: preview
 ```
 
@@ -257,7 +257,7 @@ Client secret
 #### OAuth Client Credentials (Private Key JWT)
 
 ```{applies_to}
-stack: preview 9.5
+stack: preview 9.5+
 serverless: preview
 ```
 

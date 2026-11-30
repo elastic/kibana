@@ -19,13 +19,9 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 ### Connector configuration [salesforce-connector-configuration]
 
-The Salesforce connector supports **OAuth Client Credentials** and **OAuth 2.0 Authorization Code** authentication in
-{{kib}}. The fields you fill in depend on which authentication type you select.
+Choose an authentication type when you create the connector: **OAuth Client Credentials** or **OAuth 2.0 Authorization Code**. The fields you fill in depend on the type.
 
-:::{note}
-:applies_to: {"stack": "preview 9.5", "serverless": "preview"}
-The picker lists **OAuth 2.0 Authorization Code** first and marks it with a **Recommended** badge.
-:::
+{applies_to}`stack: preview 9.5+` {applies_to}`serverless: preview` The picker lists **OAuth 2.0 Authorization Code** first and marks it **Recommended**.
 
 Token URL
 :   The OAuth 2.0 token endpoint for your Salesforce instance. Use your **domain** plus `/services/oauth2/token`.

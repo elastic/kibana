@@ -13,7 +13,7 @@ The {{sn}} connector connects {{kib}} to your {{sn}} instance through the {{sn}}
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-Some capabilities of this connector are only available from a certain version:
+Some capabilities depend on your version:
 
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Write actions to create, update, close, and delete records, add comments and work notes, and upload attachments.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Lookup actions to find choice values, user IDs, and the identity of the connector account before you write.
@@ -84,12 +84,9 @@ The connector automatically configures the correct {{sn}} OAuth endpoints for yo
 
 You can create connectors in **{{stack-manage-app}} → {{connectors-ui}}**.
 
-{{sn}} connectors support **OAuth Client Credentials** and **OAuth 2.0 Authorization Code** authentication. Select the authentication type when you create or edit the connector.
+Choose an authentication type when you create the connector: **OAuth Client Credentials** or **OAuth 2.0 Authorization Code**.
 
-:::{note}
-:applies_to: {"stack": "preview 9.5", "serverless": "preview"}
-The picker lists **OAuth 2.0 Authorization Code** first and marks it with a **Recommended** badge.
-:::
+{applies_to}`stack: preview 9.5+` {applies_to}`serverless: preview` The picker lists **OAuth 2.0 Authorization Code** first and marks it **Recommended**.
 
 Instance URL
 :   The URL of your {{sn}} instance (for example, `https://your-instance.service-now.com`).

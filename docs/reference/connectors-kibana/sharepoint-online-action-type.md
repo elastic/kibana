@@ -19,16 +19,25 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 ### Connector configuration [sharepoint-online-connector-configuration]
 
-SharePoint Online connectors support the following authentication types:
+Choose an authentication type when you create the connector. When it's available, the picker lists **Quick Connect OAuth 2.0** first and marks it **Recommended**.
 
-#### Quick Connect OAuth 2.0 (recommended for delegated access)
+| Authentication type | Acts as | Credentials |
+| --- | --- | --- |
+| **Quick Connect OAuth 2.0** {applies_to}`stack: preview 9.5+` {applies_to}`serverless: preview` | The signed-in user (read-only) | None. Elastic manages the app. |
+| **OAuth 2.0 Authorization Code** | The signed-in user | Authorization URL, token URL, client ID, and client secret from your Microsoft Entra app |
+| **OAuth Client Credentials** | The app (no user sign-in) | Token URL, client ID, and client secret from your Microsoft Entra app |
+| **OAuth Client Credentials (Private Key JWT)** {applies_to}`stack: preview 9.5+` {applies_to}`serverless: preview` | The app (no user sign-in) | Token URL and client ID from your Microsoft Entra app, plus a certificate and private key (PEM files) and an optional private key passphrase |
+
+#### Quick Connect OAuth 2.0
 
 ```{applies_to}
 serverless: preview
-stack: preview 9.5
+stack: preview 9.5+
 ```
 
-Elastic's managed OAuth flow for SharePoint Online. The picker lists this option first and shows a **Recommended** badge. On self-managed {{kib}}, it requires `xpack.actions.auth.ears.enabled` (default `false` in 9.5, `true` in 9.6 and later) and `xpack.actions.auth.ears.url`. No app registration is required. Select this option and authorize access through Elastic. Provides delegated access (the connector acts as the authenticated user) with read-only access to sites and files. An administrator might need to approve the Elastic app and grant it access to specific sites. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+Elastic's managed OAuth flow. No app registration is required. The connector acts as the signed-in user and has read-only access to sites and files. An administrator might need to approve the Elastic app and grant it access to specific sites.
+
+Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md). On self-managed {{kib}}, it needs extra settings. Refer to [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
 
 #### OAuth client credentials (app-only auth)
 
@@ -44,7 +53,7 @@ Client secret
 #### OAuth Client Credentials (Private Key JWT) [sharepoint-online-connector-cert-config]
 
 ```{applies_to}
-stack: preview 9.5
+stack: preview 9.5+
 serverless: preview
 ```
 
@@ -66,10 +75,10 @@ Private key passphrase
 #### OAuth 2.0 Authorization Code (delegated auth)
 
 Authorization URL
-:   The Microsoft Entra ID authorization endpoint. Use the format: `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/authorize`. Replace `{tenant-id}` with your Azure AD tenant ID.
+:   The Microsoft Entra ID authorization endpoint. Use the format: `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/authorize`. Replace `{tenant-id}` with your Microsoft Entra tenant ID.
 
 Token URL
-:   The Microsoft Entra ID token endpoint. Use the format: `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/token`. Replace `{tenant-id}` with your Azure AD tenant ID.
+:   The Microsoft Entra ID token endpoint. Use the format: `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/token`. Replace `{tenant-id}` with your Microsoft Entra tenant ID.
 
 ## Test connectors [sharepoint-online-action-configuration]
 
@@ -180,7 +189,7 @@ To use app-only authentication, register an application in Microsoft Entra (form
 ### OAuth Client Credentials (Private Key JWT) [sharepoint-online-cert-credentials]
 
 ```{applies_to}
-stack: preview 9.5
+stack: preview 9.5+
 serverless: preview
 ```
 

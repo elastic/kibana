@@ -11,7 +11,7 @@ applies_to:
 
 The Gmail connector connects to the Gmail API. It can search and read mail.
 
-{applies_to}`serverless: preview` {applies_to}`stack: preview 9.6` The connector can also change labels, quarantine messages, and send mail.
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` It can also change labels, quarantine messages, and send mail.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -125,7 +125,7 @@ Retrieve an attachment by message ID and attachment ID. Call `getMessage` with `
 ### Labels and read state
 
 ```{applies_to}
-stack: preview 9.6
+stack: preview 9.6+
 serverless: preview
 ```
 
@@ -163,7 +163,7 @@ Add or remove labels on a message. The quarantine primitive: pass the quarantine
 ### Quarantine and rollback
 
 ```{applies_to}
-stack: preview 9.6
+stack: preview 9.6+
 serverless: preview
 ```
 
@@ -184,7 +184,7 @@ Restore a message from Trash. Rolls back a `trashMessage` call. Only effective w
 ### Compose
 
 ```{applies_to}
-stack: preview 9.6
+stack: preview 9.6+
 serverless: preview
 ```
 
@@ -232,7 +232,7 @@ Send a reply to an existing message, preserving the thread. The connector fetche
 ## Limitations [gmail-limitations]
 
 ```{applies_to}
-stack: preview 9.6
+stack: preview 9.6+
 serverless: preview
 ```
 

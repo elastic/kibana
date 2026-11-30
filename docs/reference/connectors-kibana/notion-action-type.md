@@ -122,7 +122,7 @@ When a user authorizes the connector, Notion prompts them to select which pages 
 ### Internal integration (Bearer token) [notion-internal-integration]
 
 :::{note}
-:applies_to: {"stack": "preview 9.5", "serverless": "preview"}
+:applies_to: {"stack": "preview 9.5+", "serverless": "preview"}
 **Bearer token** is not offered when you create a new Notion connector. Use this method only for a connector that already authenticates with an internal integration token. That connector keeps working.
 :::
 

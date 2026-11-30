@@ -155,7 +155,7 @@ Cloud recordings (including transcripts and chat logs) require a Zoom Pro plan o
 ### Server-to-Server OAuth [zoom-server-to-server]
 
 :::{note}
-:applies_to: {"stack": "preview 9.5", "serverless": "preview"}
+:applies_to: {"stack": "preview 9.5+", "serverless": "preview"}
 **Bearer token** is not offered when you create a new Zoom connector. Use this method only for a connector that already stores a Server-to-Server OAuth access token. That connector keeps working. Tokens expire after 1 hour.
 :::
 
@@ -186,7 +186,7 @@ Use this method for automated or backend access without user interaction. Tokens
      -u "YOUR_CLIENT_ID:YOUR_CLIENT_SECRET"
    ```
 
-9. Copy the `access_token` from the JSON response. On 9.4, enter it in **Zoom access token**. From 9.5, and on Serverless, enter it in **Token** on a connector that already uses **Bearer token**.
+9. Copy the `access_token` from the JSON response. Enter it in **Zoom access token** (9.4) or in **Token** (9.5 and later, and Serverless) on a connector that uses **Bearer token**.
 
 ::::{note}
 Zoom Server-to-Server OAuth tokens expire after 1 hour. You need to regenerate the token when it expires. Cloud recordings (including transcripts and chat logs) require a Zoom Pro plan or higher.

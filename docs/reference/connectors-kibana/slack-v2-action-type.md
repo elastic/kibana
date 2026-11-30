@@ -315,10 +315,10 @@ Additional scopes may be required for certain actions. For example, `channels:wr
 ## Get API credentials (Bot Token) [slack-v2-api-credentials-bot-token]
 ```{applies_to}
 serverless: preview
-stack: preview 9.5
+stack: preview 9.5+
 ```
 
-Bot Token authentication is available starting with 9.5.4.
+Bot Token authentication is available from 9.5.4.
 
 To use Bot Token authentication, you need a Slack app with a bot token.
 
