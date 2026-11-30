@@ -18,6 +18,7 @@ import type { ApplicationOverviewKpisResponse } from '../../../../common/types/o
 import { runEsql, timeFilter } from '../../../lib/esql';
 import { serviceDocuments } from '../../../lib/otel/queries';
 import type { ApplicationSearch } from '../../application_tab_route';
+import { overviewDiscoverQueries } from './discover_queries';
 import { overviewKpisQuery, type OverviewKpisRow } from './kpis_query';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
@@ -76,6 +77,35 @@ const periodFilter = (
   },
 });
 
+/** The KPIs of one period, `start` included and `end` not. */
+export type PeriodKpis = ReturnType<typeof toKpis>;
+
+/**
+ * The KPIs of one EDOT Browser application over `start`-`end` alone, e.g. a baseline that spans
+ * several periods.
+ */
+export const getOtelPeriodKpis = async ({
+  esClient,
+  start,
+  end,
+  filters = {},
+  percentile = DEFAULT_OVERVIEW_PERCENTILE,
+  operationName,
+  ...application
+}: ApplicationSearch & {
+  percentile?: OverviewPercentile;
+  /** Names the search's span. */
+  operationName: string;
+}): Promise<PeriodKpis> => {
+  const [row] = await runEsql<OverviewKpisRow>(
+    esClient,
+    operationName,
+    overviewKpisQuery(filters, percentile),
+    periodFilter(application, start, end)
+  );
+  return toKpis(row);
+};
+
 /**
  * The KPI row of one EDOT Browser application's Overview: each KPI over the time range against
  * the period of equal length before, with the same filters.
@@ -86,9 +116,12 @@ export const getOtelOverviewKpis = async ({
   end,
   filters = {},
   percentile = DEFAULT_OVERVIEW_PERCENTILE,
+  kueryText,
   ...application
 }: ApplicationSearch & {
   percentile?: OverviewPercentile;
+  /** The KQL query as typed, which Discover runs; `application.kuery` is its translation. */
+  kueryText?: string;
 }): Promise<ApplicationOverviewKpisResponse> => {
   const previousPeriod = getPreviousPeriod(start, end);
   const query = overviewKpisQuery(filters, percentile);
@@ -111,6 +144,12 @@ export const getOtelOverviewKpis = async ({
 
   return {
     percentile,
+    discover: overviewDiscoverQueries({
+      serviceName: application.serviceName,
+      environment: application.environment,
+      filters,
+      kuery: kueryText,
+    }),
     sessions: toComparedValue(current.sessions, previous.sessions),
     errorFreeSessions: toComparedValue(current.errorFreeSessions, previous.errorFreeSessions),
     pageLoads: toComparedValue(current.pageLoads, previous.pageLoads),
