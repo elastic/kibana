@@ -83,8 +83,8 @@ describe('reference editor', () => {
         typeof setter === 'function'
           ? setter(props.layer)
           : 'columns' in setter
-          ? setter
-          : { ...props.layer, columns: { ...props.layer.columns, [props.columnId]: setter } };
+            ? setter
+            : { ...props.layer, columns: { ...props.layer.columns, [props.columnId]: setter } };
       props = { ...props, layer: nextLayer };
       rerender(<ReferenceEditor {...props} />);
     };

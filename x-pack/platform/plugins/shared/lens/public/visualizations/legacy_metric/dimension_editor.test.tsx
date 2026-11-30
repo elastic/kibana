@@ -23,7 +23,9 @@ import type { DatasourcePublicAPI } from '../..';
 import { renderWithProviders } from '../../test_utils/test_utils';
 
 jest.mock('@kbn/coloring-components', () => {
-  const actual = jest.requireActual<typeof import('@kbn/coloring-components')>('@kbn/coloring-components');
+  const actual = jest.requireActual<typeof import('@kbn/coloring-components')>(
+    '@kbn/coloring-components'
+  );
   return {
     ...actual,
     CustomizablePalette: jest.fn(
