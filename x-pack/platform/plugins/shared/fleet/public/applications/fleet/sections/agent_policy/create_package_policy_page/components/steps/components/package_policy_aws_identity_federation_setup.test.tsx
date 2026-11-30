@@ -51,7 +51,7 @@ const packageWithRoleArnVar = (varName: string): PackageInfo =>
         ],
       },
     ],
-  } as unknown as PackageInfo);
+  }) as unknown as PackageInfo;
 
 const policyWithRoleArnVar = (varName: string): NewPackagePolicy =>
   ({
@@ -62,7 +62,7 @@ const policyWithRoleArnVar = (varName: string): NewPackagePolicy =>
     var_group_selections: { credential_type: 'identity_federation' },
     vars: { [varName]: { type: 'text', value: undefined } },
     inputs: [{ type: 'httpjson', enabled: true, policy_template: 'guardduty', streams: [] }],
-  } as unknown as NewPackagePolicy);
+  }) as unknown as NewPackagePolicy;
 
 /** Keeps the policy in state, as the create page does, so each update re-renders the adapter. */
 const Host = ({
