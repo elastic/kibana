@@ -21,9 +21,9 @@ import { isHttpFetchError, type HttpStart } from '@kbn/core-http-browser';
 import { FormattedDate, FormattedMessage } from '@kbn/i18n-react';
 import { useQuery } from '@kbn/react-query';
 import { getEbtProps } from '@kbn/ebt-click';
+import { parseSlackChannelInput } from '@kbn/nightshift-investigations-plugin/common';
 import type { NightshiftInvestigationsPublicStart } from '@kbn/nightshift-investigations-plugin/public';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
-import { parseSlackChannelInput } from '../../../common/parse_slack_channel_input';
 import { slackDeliveriesQueryKey } from '../../../data/query_keys';
 import {
   formatChannelLabel,
