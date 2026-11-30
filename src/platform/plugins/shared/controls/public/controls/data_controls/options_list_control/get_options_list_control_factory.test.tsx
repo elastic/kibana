@@ -310,18 +310,16 @@ describe('Options List Control Api', () => {
       ['required with selected options', { required: true, selected_options: ['a'] }, false],
       ['required with exists selected', { required: true, exists_selected: true }, false],
       ['not required with no selection', { required: false }, false],
-    ])('isAwaitingFilters is correct for %s', (_, state, expected) => {
+    ])('Factory - isAwaitingFilters is correct for %s', (_, state, expected) => {
       expect(factory.isAwaitingFilters?.(state as OptionsListDSLControlState)).toBe(expected);
     });
 
-    test('awaitingRequiredFilters$ is true when required with no selection', async () => {
-      const { api } = await buildWithState({ required: true });
-      expect(api.awaitingRequiredFilters$.value).toBe(true);
-    });
-
-    test('awaitingRequiredFilters$ is false when required with an initial selection', async () => {
-      const { api } = await buildWithState({ required: true, selected_options: ['a'] });
-      await waitFor(() => expect(api.awaitingRequiredFilters$.value).toBe(false));
+    test.each([
+      ['equired with no selection', { required: true }, true],
+      ['required with an initial selection', { required: true, selected_options: ['a'] }, false],
+    ])('API - awaitingRequiredFilters$ is initially correct for %s', async (_, state, expected) => {
+      const { api } = await buildWithState(state);
+      await waitFor(() => expect(api.awaitingRequiredFilters$.value).toBe(expected));
     });
 
     test('awaitingRequiredFilters$ follows selections being made and cleared', async () => {

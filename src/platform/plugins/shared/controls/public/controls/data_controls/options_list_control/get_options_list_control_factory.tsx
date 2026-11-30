@@ -58,7 +58,7 @@ import { fetchAndValidate$ } from './fetch_and_validate';
 import { OptionsListControlContext } from './options_list_context_provider';
 import { OptionsListStrings } from './options_list_strings';
 import {
-  hasInitialSelections,
+  hasSelection,
   initializeSelectionsManager,
   selectionComparators,
 } from './selections_manager';
@@ -81,7 +81,7 @@ export const getOptionsListControlFactory = (): EmbeddablePublicDefinition<
   return {
     type: OPTIONS_LIST_CONTROL,
     getPlacementHints,
-    isAwaitingFilters: (state) => Boolean(state.required && !hasInitialSelections(state)),
+    isAwaitingFilters: (state) => Boolean(state.required && !hasSelection(state)),
     layoutConstraints: LAYOUT_CONSTRAINTS,
     buildEmbeddable: async ({ initialState: state, finalizeApi, uuid, parentApi }) => {
       const editorStateManager = initializeEditorStateManager(state);
@@ -180,13 +180,13 @@ export const getOptionsListControlFactory = (): EmbeddablePublicDefinition<
         // if there was an error during fetch, set suggestion load error and return early
         if (Object.hasOwn(result, 'error')) {
           const { error } = result as { error: Error };
-          // a cancelled request is not a failure; keep the current state so required controls stay blocking
+          // a cancelled request is not a failure - don't set a blocking error
           if (error?.name === 'AbortError') return;
           suggestionLoadError = error;
           dataControlManager.api.setBlockingError(suggestionLoadError);
           return;
         } else if (suggestionLoadError) {
-          // otherwise, if there was a previous suggestion error, clear it (without clobbering other control errors)
+          // otherwise, if there was a previous suggestion error, clear it
           if (dataControlManager.api.blockingError$.value === suggestionLoadError) {
             dataControlManager.api.setBlockingError(undefined);
           }

@@ -237,19 +237,13 @@ describe('initializeDataControlManager', () => {
 
     const selectedFilter = { meta: {}, query: { match_phrase: { myFieldName: 'a' } } };
 
-    test('is false when the control is not required', async () => {
-      const manager = await buildManager({ required: false });
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(false);
-    });
-
-    test('is true when required and there is no selection', async () => {
-      const manager = await buildManager({ required: true });
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(true);
-    });
-
-    test('is false when required and the initial state has a selection', async () => {
-      const manager = await buildManager({ required: true }, true);
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(false);
+    test.each([
+      ['the control is not required', { required: false }, false, false],
+      ['required and there is no selection', { required: true }, false, true],
+      ['required and the initial state has a selection', { required: true }, true, false],
+    ])('initially, when %s', async (_, state, willHaveInitialFilter, expected) => {
+      const manager = await buildManager(state, willHaveInitialFilter);
+      expect(manager.api.awaitingRequiredFilters$.value).toBe(expected);
     });
 
     test('updates as filters are output and cleared', async () => {

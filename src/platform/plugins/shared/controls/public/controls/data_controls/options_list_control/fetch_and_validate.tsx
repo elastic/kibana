@@ -65,6 +65,13 @@ export function fetchAndValidate$({
   const requestCache = new OptionsListFetchCache();
   let abortController: AbortController | undefined;
 
+  const cancelRequests = () => {
+    if (abortController) {
+      abortController.abort();
+      abortController = undefined;
+    }
+  };
+
   const suggestions$ = combineLatest({
     dataSources: api.dataSources$,
     field: api.field$,
@@ -174,20 +181,12 @@ export function fetchAndValidate$({
     // Unsubscribing, as the control does when it unmounts, does not stop the async fetch above,
     // so abort its request: the route then cancels the search it started.
     finalize(() => {
-      if (abortController) {
-        abortController.abort();
-        abortController = undefined;
-      }
+      cancelRequests();
     })
   );
 
   return {
     suggestions$,
-    cancelRequests: () => {
-      if (abortController) {
-        abortController.abort();
-        abortController = undefined;
-      }
-    },
+    cancelRequests,
   };
 }

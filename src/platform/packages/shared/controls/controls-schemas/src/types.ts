@@ -58,7 +58,7 @@ export type ControlState = z.output<typeof controlTitleSchema>;
 
 /**
  * `required` is only part of the pinned schemas, but runtime state is shared with non-pinned controls,
- * so it is optional here.
+ * so it is optional here
  */
 export type StrictDataControlState = z.output<typeof dataControlSchema> & { required?: boolean };
 export type DataControlState = LooseUnion<StrictDataControlState>;

@@ -37,7 +37,7 @@ import { initializeRangeControlSelections } from './range_control_selections';
 import { RangeSliderStrings } from './range_slider_strings';
 import type { RangeSliderControlApi } from './types';
 import { editorComparators, initializeEditorStateManager } from './editor_state_manager';
-import { buildFilter, hasNumericBound } from './utils/filter_utils';
+import { buildFilter, hasSelection } from './utils/filter_utils';
 import { getPlacementHints, LAYOUT_CONSTRAINTS } from '../../constants';
 
 export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
@@ -47,7 +47,7 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
   return {
     type: RANGE_SLIDER_CONTROL,
     getPlacementHints,
-    isAwaitingFilters: (state) => Boolean(state.required && !hasNumericBound(state.value)),
+    isAwaitingFilters: (state) => Boolean(state.required && !hasSelection(state.value)),
     layoutConstraints: LAYOUT_CONSTRAINTS,
     buildEmbeddable: async ({ initialState, finalizeApi, uuid, parentApi }) => {
       const state = initialState;
@@ -65,7 +65,7 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
         typeDisplayName: RangeSliderStrings.control.getDisplayName(),
         state,
         parentApi,
-        willHaveInitialFilter: hasNumericBound(state.value),
+        willHaveInitialFilter: hasSelection(state.value),
         getInitialFilter: (dataSource) => buildFilter(dataSource, uuid, state),
         editorStateManager,
       });
@@ -188,7 +188,7 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
           max: number | undefined;
         }) => {
           if (error) {
-            // a cancelled request is not a failure; keep the current state so required controls stay blocking
+            // a cancelled request is not a failure - don't set a blocking error
             if (error.name === 'AbortError') return;
             dataControlManager.api.setBlockingError(error);
           }
