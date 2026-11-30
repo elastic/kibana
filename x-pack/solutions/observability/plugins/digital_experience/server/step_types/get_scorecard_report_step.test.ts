@@ -8,11 +8,14 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import type { ScorecardReport } from '../../common/types/scorecard';
+import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
 import { getScorecardReport } from '../lib/report/get_scorecard_report';
 import { getScorecardReportStepDefinition } from './get_scorecard_report_step';
 
+jest.mock('../lib/create_digital_experience_traced_es_client');
 jest.mock('../lib/report/get_scorecard_report');
 
+const createTracedEsClientMock = jest.mocked(createDigitalExperienceTracedEsClient);
 const getScorecardReportMock = jest.mocked(getScorecardReport);
 
 const REPORT: ScorecardReport = {
@@ -29,7 +32,8 @@ const REPORT: ScorecardReport = {
   sections: [],
 };
 
-const esClient = { search: jest.fn() };
+const scopedEsClient = { search: jest.fn() };
+const tracedEsClient = { search: jest.fn() };
 const request = {};
 const checkPrivileges = jest.fn();
 const authz = {
@@ -53,7 +57,7 @@ const run = async (
   );
   const result = await definition.handler({
     input,
-    contextManager: { getScopedEsClient: () => esClient, getFakeRequest: () => request },
+    contextManager: { getScopedEsClient: () => scopedEsClient, getFakeRequest: () => request },
     abortSignal,
     logger: loggingSystemMock.createLogger(),
   } as unknown as Parameters<typeof definition.handler>[0]);
@@ -64,6 +68,9 @@ describe('digital-experience.getScorecardReport', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers().setSystemTime(NOW);
+    createTracedEsClientMock.mockReturnValue(
+      tracedEsClient as unknown as ReturnType<typeof createDigitalExperienceTracedEsClient>
+    );
     getScorecardReportMock.mockResolvedValue(REPORT);
     authz.mode.useRbacForRequest.mockReturnValue(true);
     checkPrivileges.mockResolvedValue({ hasAllRequested: true });
@@ -80,14 +87,17 @@ describe('digital-experience.getScorecardReport', () => {
       lookbackDays: 3,
     });
 
-    expect(getScorecardReportMock).toHaveBeenCalledWith({
-      client: esClient,
+    expect(createTracedEsClientMock).toHaveBeenCalledWith({
+      client: scopedEsClient,
       logger: coreLogger,
+      abortSignal,
+    });
+    expect(getScorecardReportMock).toHaveBeenCalledWith({
+      esClient: tracedEsClient,
       serviceName: 'shop',
       environment: 'production',
       start: NOW - 3 * 24 * 60 * 60 * 1000,
       end: NOW,
-      signal: abortSignal,
     });
     expect(result).toEqual({
       output: { report: REPORT, summary: expect.stringContaining('scorecard: shop') },

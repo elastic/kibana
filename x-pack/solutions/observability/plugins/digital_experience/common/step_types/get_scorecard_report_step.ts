@@ -52,7 +52,7 @@ const VitalRatingsSchema = lazySchema(() =>
 const CoreWebVitalsAssessmentSchema = lazySchema(() =>
   z.object({
     status: z.enum(['passed', 'failed', 'notAssessed']),
-    failing: z.array(z.enum(['lcp', 'inp', 'cls'])),
+    failing: z.array(z.enum(['lcp', 'inp', 'cls', 'fcp', 'ttfb'])),
   })
 );
 

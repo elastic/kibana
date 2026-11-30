@@ -13,6 +13,7 @@ import {
   getScorecardReportStepCommonDefinition,
   InputSchema,
 } from '../../common/step_types/get_scorecard_report_step';
+import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
 import { getScorecardReport } from '../lib/report/get_scorecard_report';
 import { buildScorecardSummary } from '../lib/report/scorecard_summary';
 
@@ -50,13 +51,15 @@ export const getScorecardReportStepDefinition = (
 
         const end = Date.now();
         const report = await getScorecardReport({
-          client: contextManager.getScopedEsClient(),
-          logger: coreLogger,
+          esClient: createDigitalExperienceTracedEsClient({
+            client: contextManager.getScopedEsClient(),
+            logger: coreLogger,
+            abortSignal,
+          }),
           serviceName,
           start: end - lookbackDays * DAY_MS,
           end,
           environment,
-          signal: abortSignal,
         });
 
         return { output: { report, summary: buildScorecardSummary(report) } };

@@ -61,7 +61,8 @@ const renderScorecardReportYaml = ({
   minute,
   timeZone,
   connectorId,
-  recipients,
+  // Default for registry-wide tests that render every yamlTemplate with placeholder values.
+  recipients = [],
 }: DigitalExperienceScorecardReportTemplateValues): string => {
   const scope = environment ? `${serviceName} (${environment})` : serviceName;
   const rruleLines = [
