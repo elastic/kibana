@@ -171,14 +171,14 @@ export const SlackDeliveryStatus = ({
         const label = binding
           ? formatChannelLabel(binding)
           : available?.displayName !== undefined
-          ? `#${available.displayName}`
-          : channel;
+            ? `#${available.displayName}`
+            : channel;
         const message =
           status === 'failed'
-            ? delivery.message ?? failedMessage
+            ? (delivery.message ?? failedMessage)
             : status === 'unconfirmed'
-            ? unconfirmedMessage
-            : undefined;
+              ? unconfirmedMessage
+              : undefined;
         return (
           <EuiFlexGroup
             key={id}

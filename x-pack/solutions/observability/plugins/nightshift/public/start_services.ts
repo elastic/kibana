@@ -21,9 +21,8 @@ import type { FocusedSignificantEventService } from './chat/focused_significant_
 import type { NightshiftStartDependencies } from './types';
 
 const LazySlackDeliveryStatus = React.lazy(async () => {
-  const { SlackDeliveryStatus } = await import(
-    './components/entities/investigation/slack_delivery_status'
-  );
+  const { SlackDeliveryStatus } =
+    await import('./components/entities/investigation/slack_delivery_status');
   return { default: SlackDeliveryStatus };
 });
 
