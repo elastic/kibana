@@ -35,8 +35,10 @@ const HASH_PARENTS = ['dll', 'file', 'process'] as const;
 export const getHashFields = (): string[] =>
   HASH_PARENTS.map((parent) => HASH_FIELDS.map((field) => `${parent}.hash.${field}`)).flat();
 
-// The two patterns must never match the same value: a value with ':' is IPv6, any other is IPv4.
-export const IPV4_VALUE_PATTERN = '^[^:]*$';
+// The two patterns must never match the same value. A value with ':' is IPv6. A dotted quad is IPv4.
+// A value that is neither, such as a hostname, matches none of them.
+const IPV4_OCTET_PATTERN = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
+export const IPV4_VALUE_PATTERN = `^${IPV4_OCTET_PATTERN}(?:\\.${IPV4_OCTET_PATTERN}){3}$`;
 export const IPV6_VALUE_PATTERN = ':';
 
 export interface ObservableTypePath {
