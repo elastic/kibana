@@ -21,6 +21,7 @@ dependsOn:
   - '@kbn/security-plugin-types-server'
   - '@kbn/core-saved-objects-common'
   - '@kbn/config-schema'
+  - '@kbn/core-http-server-mocks'
 tags:
   - shared-common
   - package
