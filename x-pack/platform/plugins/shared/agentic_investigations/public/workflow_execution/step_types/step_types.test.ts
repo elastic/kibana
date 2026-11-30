@@ -5,16 +5,12 @@
  * 2.0.
  */
 
-import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { AppendWorkflowExecutionIdStepId } from '../../../common/workflow_execution/step_types';
 import { registerWorkflowExecutionPublicStepDefinitions } from '.';
 
 it('lazily registers the append step with the same ID as the server', async () => {
-  const extensions: jest.Mocked<WorkflowsExtensionsPublicPluginSetup> = {
-    registerStepDefinition: jest.fn(),
-    registerStepDefinitions: jest.fn(),
-    registerTriggerDefinition: jest.fn(),
-  };
+  const extensions = workflowsExtensionsMock.createSetup();
   registerWorkflowExecutionPublicStepDefinitions(extensions);
 
   expect(extensions.registerStepDefinition).toHaveBeenCalledTimes(1);
