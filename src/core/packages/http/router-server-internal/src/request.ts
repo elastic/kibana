@@ -402,9 +402,9 @@ export class CoreKibanaRequest<
       this.#rawSocket = realRequest ? resolveRawSocket(realRequest.raw.req) : undefined;
       this.#eventsFactory = createRequestEventsFactory(realRequest);
     }
-    this.socket = this.#rawSocket
-      ? new KibanaSocket(this.#rawSocket)
-      : KibanaSocket.getFakeSocket();
+    this.socket = this.isFakeRequest
+      ? KibanaSocket.getFakeSocket()
+      : new KibanaSocket(this.#rawSocket);
     Object.defineProperty(this, 'events', {
       configurable: true,
       enumerable: true,

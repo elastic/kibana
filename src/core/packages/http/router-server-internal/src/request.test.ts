@@ -172,6 +172,19 @@ describe('CoreKibanaRequest', () => {
         expect(auth.socket.getPeerCertificate()).toBeNull();
       });
 
+      it('rejects renegotiation for real requests without a raw socket', async () => {
+        const request = hapiMocks.createRequest();
+        Object.defineProperty(request.raw.req, 'socket', { value: undefined });
+
+        CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
+        const auth = CoreKibanaRequest.fromForAuth(request);
+
+        expect(auth.isFakeRequest).toBe(false);
+        await expect(auth.socket.renegotiate({})).rejects.toThrow(
+          'Cannot renegotiate a connection when TLS is not enabled.'
+        );
+      });
+
       it('materializes and caches facade events after the request is frozen', () => {
         const request = hapiMocks.createRequest();
         const kibanaRequest = CoreKibanaRequest.fromForLifecycle(request, 'preAuth');
