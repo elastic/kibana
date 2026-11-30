@@ -327,7 +327,7 @@ describe('update_agent_tags', () => {
 
   describe('a batch whose update is incomplete', () => {
     const agentsOf = (count: number) =>
-      Array.from({ length: count }, (_, index) => ({ id: `agent${index}` } as Agent));
+      Array.from({ length: count }, (_, index) => ({ id: `agent${index}` }) as Agent);
     // a batch of the runner, which retries a batch that fails
     const batch = (agentsOfBatch: Agent[], retryCount?: number) =>
       updateTagsBatch(
@@ -752,10 +752,7 @@ describe('update_agent_tags', () => {
 
         expect(queryOf(0)).toEqual({
           bool: {
-            filter: [
-              { terms: { _id: ['agent1', 'agent2'] } },
-              { term: { namespaces: 'myspace' } },
-            ],
+            filter: [{ terms: { _id: ['agent1', 'agent2'] } }, { term: { namespaces: 'myspace' } }],
           },
         });
       });
@@ -765,7 +762,7 @@ describe('update_agent_tags', () => {
         await updateTagsBatch(
           soClient,
           esClient,
-          ids.map((id) => ({ id } as Agent)),
+          ids.map((id) => ({ id }) as Agent),
           {},
           { tagsToAdd: ['new'], tagsToRemove: [], total: ids.length, spaceId: 'myspace' }
         );
@@ -779,7 +776,7 @@ describe('update_agent_tags', () => {
         await updateTagsBatch(
           soClient,
           esClient,
-          ids.map((id) => ({ id } as Agent)),
+          ids.map((id) => ({ id }) as Agent),
           {},
           { tagsToAdd: ['new'], tagsToRemove: [], total: ids.length, spaceId: 'default' }
         );
