@@ -111,7 +111,8 @@ const defineTool = <Schema extends ZodObject<any>>(
       }
       await assertCanReadSignificantEvents({ request, server });
       const scopedClients = await getScopedClients({ request });
-      const sourceId = (params as { source_id?: string }).source_id ?? budget.sourceId;
+      // Inside a run the source is fixed; a model-supplied id only matters outside one.
+      const sourceId = budget.sourceId ?? (params as { source_id?: string }).source_id;
       if (!sourceId) {
         throw new Error('source_id is required outside an explore run.');
       }

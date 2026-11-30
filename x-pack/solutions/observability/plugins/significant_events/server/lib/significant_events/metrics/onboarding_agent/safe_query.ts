@@ -29,7 +29,9 @@ const commandTexts = (query: string): Array<{ name: string; text: string }> => {
       `Invalid ES|QL: ${errors
         .slice(0, 3)
         .map(({ message }) => message)
-        .join('; ')}`
+        .join(
+          '; '
+        )}. Quote field names that have a segment starting with a digit in backticks, as the catalogue's esql_name shows.`
     );
   }
   return root.commands.map((command) => ({
@@ -79,6 +81,10 @@ export const buildSafeQuery = (
   }
   return `${buildMetricsSourceQuery(sourceEsql)}\n| ${commands.map(({ text }) => text).join('\n| ')}`;
 };
+
+/** Returns the field name as ES|QL accepts it, in backticks when a segment starts with a digit. */
+export const toEsqlFieldName = (name: string): string =>
+  name.split('.').some((segment) => /^\d/.test(segment)) ? `\`${name}\`` : name;
 
 /** Returns the index patterns of the source's FROM command. */
 export const getSourceIndexPatterns = (sourceEsql: string): string[] => {

@@ -9,7 +9,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { ExploreSource } from './known_knowledge';
 import type { MetricsOnboardingBudget } from './run_budget';
 import { runBudgetedQuery, type QueryResult } from './run_query';
-import { buildSafeQuery, getSourceIndexPatterns } from './safe_query';
+import { buildSafeQuery, getSourceIndexPatterns, toEsqlFieldName } from './safe_query';
 
 const NUMERIC_TYPES = new Set([
   'long',
@@ -100,6 +100,7 @@ export const getMetricCatalogue = async (context: CatalogueContext, prefix?: str
         .slice(0, MAX_FIELDS)
         .map(({ name, es_types: esTypes, metric_type: metricType, dimension }) => ({
           name,
+          ...(toEsqlFieldName(name) !== name ? { esql_name: toEsqlFieldName(name) } : {}),
           es_types: esTypes,
           ...(metricType ? { metric_type: metricType } : {}),
           ...(dimension ? { dimension } : {}),
