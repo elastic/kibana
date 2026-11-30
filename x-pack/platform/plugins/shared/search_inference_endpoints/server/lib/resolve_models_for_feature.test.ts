@@ -311,12 +311,14 @@ describe('resolveModelsForFeature', () => {
     const endpoint = inferenceConnector('endpoint-id');
     const other = inferenceConnector('other');
     getForFeature.mockResolvedValue({ endpoints: [], warnings: [], soEntryFound: false });
-    getConnectorList.mockResolvedValue([endpoint, other]);
+    // The endpoint is not first in the catalog, so only resolving the alias can put it first.
+    getConnectorList.mockResolvedValue([other, endpoint]);
     // The alias `.my-alias` resolves to the inference endpoint, whose id differs from the setting.
     getConnectorById.mockResolvedValue(endpoint);
 
     const result = await resolve({ defaultConnectorId: '.my-alias' });
 
+    expect(getConnectorById).toHaveBeenCalledWith('.my-alias');
     expect(result.connectors).toEqual([endpoint, other]);
   });
 
