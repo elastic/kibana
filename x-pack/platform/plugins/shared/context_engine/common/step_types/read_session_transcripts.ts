@@ -16,8 +16,8 @@ import {
   DEFAULT_TRANSCRIPTS_READ_TOKENS,
   MAX_TRANSCRIPTS_BATCH_TOKENS,
   MAX_TRANSCRIPTS_READ_TOKENS,
-  dreamingMemorySchema,
 } from './dreaming_memory';
+import { sessionTurnRefSchema } from './load_session_transcripts';
 
 export const READ_SESSION_TRANSCRIPTS_STEP_ID = 'context-engine.readSessionTranscripts' as const;
 
@@ -27,8 +27,27 @@ export const DEFAULT_SESSION_TRANSCRIPTS_READ_SIZE = 500;
 const MAX_TIMESTAMP_LENGTH = 64;
 const MAX_CURSOR_LENGTH = 2048;
 
+/** The most batches one read returns: the workflow engine runs at most this many in parallel. */
+export const MAX_SESSION_TRANSCRIPTS_BATCHES = 100;
+
+/**
+ * What is wrong with a read budget, or `undefined`: it must fit in at most
+ * {@link MAX_SESSION_TRANSCRIPTS_BATCHES} batches.
+ */
+export const validateTranscriptsBudget = ({
+  maxTokens,
+  batchTokens,
+}: {
+  maxTokens: number;
+  batchTokens: number;
+}): string | undefined =>
+  Math.ceil(maxTokens / batchTokens) > MAX_SESSION_TRANSCRIPTS_BATCHES
+    ? `max_tokens (${maxTokens}) over batch_tokens (${batchTokens}) makes more than ${MAX_SESSION_TRANSCRIPTS_BATCHES} batches: raise batch_tokens or lower max_tokens.`
+    : undefined;
+
 export const readSessionTranscriptsInputSchema = lazySchema(() =>
-  z.object({
+  z
+    .object({
     ai_index_id: aiIndexIdSchema,
     since: z
       .string()
@@ -79,19 +98,24 @@ export const readSessionTranscriptsInputSchema = lazySchema(() =>
         `Leave events saved this recently for the next run: their turn may still be running. Defaults to ${DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.`
       ),
   })
+    .superRefine(({ max_tokens: maxTokens, batch_tokens: batchTokens }, context) => {
+      const message = validateTranscriptsBudget({
+        maxTokens: maxTokens ?? DEFAULT_TRANSCRIPTS_READ_TOKENS,
+        batchTokens: batchTokens ?? DEFAULT_TRANSCRIPTS_BATCH_TOKENS,
+      });
+      if (message) {
+        context.addIssue({ code: 'custom', message, path: ['max_tokens'] });
+      }
+    })
 );
 
 export const readSessionTranscriptsOutputSchema = lazySchema(() =>
   z.object({
-    memories: z
-      .array(dreamingMemorySchema)
-      .describe(
-        'One transcript per turn, oldest first, shaped as the memories applyDreamChanges takes'
-      ),
+    turns: z.number().describe('How many turns the batches hold'),
     batches: z
-      .array(z.array(dreamingMemorySchema))
+      .array(z.array(sessionTurnRefSchema))
       .describe(
-        'The memories in batches for the model, a call each: each session together and in order, whole sessions up to batch_tokens'
+        'The turns in batches for the model, a call each: turns that share permissions, each session together and in order, whole sessions up to batch_tokens. Pass each to loadSessionTranscripts for its transcripts'
       ),
     resume_from: z
       .string()

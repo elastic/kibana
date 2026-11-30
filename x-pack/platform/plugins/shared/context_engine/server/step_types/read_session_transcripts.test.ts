@@ -20,6 +20,7 @@ import { createMockStepContext } from './test_utils';
 const NOW = new Date('2026-11-11T13:20:00.000Z');
 const input = { ai_index_id: 'support', since: '2026-11-11T12:00:00.000Z' };
 const read = { memories: [], resume_from: '2026-11-11T13:15:00.000Z', skipped: 0 };
+const { memories: _memories, ...readOutput } = read;
 
 describe('readSessionTranscripts step', () => {
   const sessionEvents = {} as SessionEventsService;
@@ -50,7 +51,7 @@ describe('readSessionTranscripts step', () => {
 
   it('reads the session events of the AI index in the space, up to the settle time', async () => {
     await expect(run({ ...input, after: '["s","e"]', size: 20 })).resolves.toEqual({
-      output: { ...read, batches: [] },
+      output: { ...readOutput, turns: 0, batches: [] },
     });
     expect(readSessionTranscripts).toHaveBeenCalledWith({
       sessionEvents,
@@ -83,7 +84,7 @@ describe('readSessionTranscripts step', () => {
       title: '',
       content: 'x'.repeat(400),
       updated_at: '2026-11-11T13:00:00.000Z',
-      attributes: { 'session.id': session },
+      attributes: { 'session.id': session, 'session.turn_id': id },
       permissions: { kibana: { privileges: [{ space: 'team-a' }] } },
     });
     jest.mocked(readSessionTranscripts).mockResolvedValue({
@@ -93,17 +94,17 @@ describe('readSessionTranscripts step', () => {
 
     const result = await run({ ...input, batch_tokens: 200 });
 
-    expect(result.output?.batches.map((batch) => batch.map(({ id }) => id))).toEqual([
-      ['a1', 'a2'],
-      ['b1'],
-    ]);
+    expect(result.output?.turns).toBe(3);
+    expect(
+      result.output?.batches.map((batch) => batch.map(({ session_id: session, turn_id: id }) => `${session}/${id}`))
+    ).toEqual([['a/a1', 'a/a2'], ['b/b1']]);
   });
 
   it('reads nothing, keeping the cursor, while memory is off', async () => {
     memoryEnabled = false;
 
     await expect(run()).resolves.toEqual({
-      output: { memories: [], batches: [], resume_from: input.since, skipped: 0 },
+      output: { turns: 0, batches: [], resume_from: input.since, skipped: 0 },
     });
     expect(readSessionTranscripts).not.toHaveBeenCalled();
   });

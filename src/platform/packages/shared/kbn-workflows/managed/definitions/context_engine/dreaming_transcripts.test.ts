@@ -74,6 +74,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
       batch_workflow_id:
         'system-context-engine-transcript-dreaming-batch-support-cases-0123456789abcdef',
       drain_budget_seconds: 1440,
+      batch_tokens: 50000,
     });
   });
 
@@ -169,7 +170,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
     const scope = {
       steps: {
         read_transcripts: {
-          output: { memories: [], resume_from: '2026-11-05T00:00:00Z', resume_after: 'trace-9' },
+          output: { turns: 0, resume_from: '2026-11-05T00:00:00Z', resume_after: 'trace-9' },
         },
       },
     };
@@ -189,7 +190,11 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
 
   it('reads up to a token budget, and runs the batches the read packed, 4 at a time', () => {
     expect(findStep(pageSteps(render()), 'read_transcripts').with).toEqual(
-      expect.objectContaining({ size: 1000, max_tokens: 600000, batch_tokens: 50000 })
+      expect.objectContaining({
+        size: 1000,
+        max_tokens: 600000,
+        batch_tokens: '${{ consts.batch_tokens }}',
+      })
     );
     expect(batches()).toEqual(
       expect.objectContaining({
@@ -205,7 +210,8 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
         with: {
           'workflow-id': '{{ consts.batch_workflow_id }}',
           inputs: {
-            memories: '${{ foreach.item }}',
+            turns: '${{ foreach.item }}',
+            batch_tokens: '${{ consts.batch_tokens }}',
             dry_run: '${{ inputs.dry_run == true }}',
           },
         },
@@ -323,7 +329,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
       expect(
         evaluate(page.rounds, {
           variables: { rounds: 1000 },
-          steps: { read_transcripts: { output: { memories: [1, 2, 3] } } },
+          steps: { read_transcripts: { output: { turns: 3 } } },
         })
       ).toBe(1003);
     });

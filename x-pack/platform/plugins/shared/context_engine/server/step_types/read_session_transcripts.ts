@@ -15,7 +15,7 @@ import {
   DEFAULT_SESSION_TRANSCRIPTS_READ_SIZE,
   readSessionTranscriptsStepCommonDefinition,
 } from '../../common/step_types/read_session_transcripts';
-import { batchByConversation } from '../dreaming/transcript_batches';
+import { batchRefsByConversation } from '../dreaming/transcript_batches';
 import { readSessionTranscripts } from '../dreaming/session_transcripts';
 import type { DreamingStepDependencies } from './helpers';
 import { assertAiIndexReadable } from './read_session_helpers';
@@ -44,7 +44,7 @@ export const getReadSessionTranscriptsStepDefinition = (
         settle_minutes: settleMinutes = DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
       } = context.input;
       if (!(await assertAiIndexReadable(deps, context, aiIndexId, spaceId))) {
-        return { output: { memories: [], batches: [], resume_from: since, skipped: 0 } };
+        return { output: { turns: 0, batches: [], resume_from: since, skipped: 0 } };
       }
 
       const until = new Date(getCurrentDate().getTime() - settleMinutes * MINUTE_MS).toISOString();
@@ -58,6 +58,13 @@ export const getReadSessionTranscriptsStepDefinition = (
         size,
         maxTokens,
       });
-      return { output: { ...output, batches: batchByConversation(output.memories, batchTokens) } };
+      const { memories, ...rest } = output;
+      return {
+        output: {
+          ...rest,
+          turns: memories.length,
+          batches: batchRefsByConversation(memories, batchTokens),
+        },
+      };
     },
   });

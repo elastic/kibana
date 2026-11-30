@@ -7,7 +7,12 @@
 
 import { MAX_DREAMING_STEP_MEMORIES } from '../../common/dreaming';
 import type { DreamingMemory } from '../../common/step_types/dreaming_memory';
-import { batchByConversation, estimateTokens, splitRound } from './transcript_batches';
+import {
+  batchByConversation,
+  batchRefsByConversation,
+  estimateTokens,
+  splitRound,
+} from './transcript_batches';
 
 const round = (
   id: string,
@@ -29,6 +34,11 @@ const ids = (batches: DreamingMemory[][]) => batches.map((batch) => batch.map(({
 describe('batchByConversation', () => {
   it('estimates a round at 4 characters a token', () => {
     expect(estimateTokens({ title: 'abcd', content: 'efgh1' })).toBe(3);
+  });
+
+  it('counts the escapes of the JSON the model reads, and a non-ASCII character as a whole token', () => {
+    expect(estimateTokens({ title: '', content: '\n\n\n\n' })).toBe(2);
+    expect(estimateTokens({ title: '', content: '日本語日本語' })).toBe(6);
   });
 
   it("keeps each conversation's rounds together and in order, however the read interleaved them", () => {
@@ -139,5 +149,35 @@ describe('batchByConversation', () => {
 
     expect(ids(batchByConversation(rounds, 1000))).toEqual([['a1', 'a2', 'x'], ['b1']]);
     expect(batchByConversation([], 1000)).toEqual([]);
+  });
+});
+
+describe('batchRefsByConversation', () => {
+  const turn = (turnId: string, session: string, tokens: number): DreamingMemory => ({
+    ...round(`session:${session}/${turnId}`, session, tokens),
+    attributes: { 'session.id': session, 'session.turn_id': turnId },
+  });
+
+  it('names the turns of each batch the way batchByConversation batches them', () => {
+    const rounds = [turn('t1', 'a', 10), turn('t2', 'b', 10), turn('t3', 'a', 10)];
+
+    expect(batchRefsByConversation(rounds, 20)).toEqual([
+      [
+        { session_id: 'a', turn_id: 't1' },
+        { session_id: 'a', turn_id: 't3' },
+      ],
+      [{ session_id: 'b', turn_id: 't2' }],
+    ]);
+  });
+
+  it('names the parts of a long turn each batch holds as one range', () => {
+    const long = turn('long', 'a', 100);
+    const batches = batchRefsByConversation([long], 40);
+    const ranges = batches.flatMap((batch) => batch.map(({ parts }) => parts));
+
+    expect(batches.length).toBeGreaterThan(1);
+    expect(ranges[0]?.from).toBe(0);
+    expect(ranges.every((range) => range && range.to > range.from)).toBe(true);
+    expect(ranges[ranges.length - 1]?.to).toBe(splitRound(long, 40).length);
   });
 });
