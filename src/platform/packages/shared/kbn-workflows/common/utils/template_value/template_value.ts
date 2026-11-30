@@ -64,43 +64,53 @@ export function isTemplateValue(value: unknown): boolean {
 
 type ValidationIssue = ZodError['issues'][number];
 
-/**
- * Whether `issue` is only there because a template (see `isTemplateValue`) sits where a concrete
- * value is expected, so it can't be judged before the template renders. `root` is the parsed value
- * the issue paths point into.
- *
- * An issue on a template value is dropped, whatever its code. That covers a discriminated union that
- * cannot pick a branch: zod reports `invalid_union` on the discriminator with no branch errors.
- *
- * An `invalid_union` issue on a larger object sits on the union's own path, where the value is never
- * a template. Its `errors` hold one list of issues per branch, with paths relative to the union. The
- * union is satisfied when one branch fails on templates alone, so the issue is dropped then. Unions
- * nest, hence the recursion.
- */
-export function isIssueOnTemplateValue(
-  issue: ValidationIssue,
+const getValueAtPath = (
   root: unknown,
-  basePath: ReadonlyArray<PropertyKey> = []
-): boolean {
-  const path = [...basePath, ...(issue.path ?? [])];
-  if (path.length > 0 && isTemplateAt(root, path)) {
-    return true;
-  }
-  if (issue.code === 'invalid_union') {
-    return issue.errors.some((branchIssues) =>
-      branchIssues.every((branchIssue) => isIssueOnTemplateValue(branchIssue, root, path))
-    );
-  }
-  return false;
-}
-
-const isTemplateAt = (root: unknown, path: ReadonlyArray<PropertyKey>): boolean => {
-  let value: unknown = root;
+  path: ReadonlyArray<PropertyKey>
+): { found: boolean; value: unknown } => {
+  let value = root;
   for (const segment of path) {
     if (value == null || typeof value !== 'object') {
-      return false; // The path leads nowhere, so there is no template to excuse the issue.
+      return { found: false, value: undefined };
     }
     value = (value as Record<PropertyKey, unknown>)[segment];
   }
-  return isTemplateValue(value);
+  return { found: true, value };
 };
+
+/**
+ * Whether `issue` is only there because a template (see `isTemplateValue`) sits where a concrete
+ * value is expected, so it can't be judged before the template renders. The issue path is relative
+ * to `root`, the parsed value it points into.
+ *
+ * Returns true for an issue on a template value, whatever its code. That covers a discriminated
+ * union that cannot pick a branch: zod reports `invalid_union` on the discriminator with no branch
+ * errors.
+ *
+ * An `invalid_union` issue on a larger object sits on the union's own path, where the value is never
+ * a template. Its `errors` hold one list of issues per branch, with paths relative to the union. The
+ * union is satisfied when one branch fails on templates alone, so it returns true then. Unions nest,
+ * hence the recursion.
+ *
+ * Trade-off: with non-strict branches, a template in a field that only one branch has can hide a
+ * concrete mistake meant for another branch, since the union might still render into the first one.
+ * A branch's `.refine()` does not run when a template fails first either.
+ */
+export function isIssueOnTemplateValue(issue: ValidationIssue, root: unknown): boolean {
+  // An empty path is the value itself, for example a union nested in a union branch.
+  const { found, value } = getValueAtPath(root, issue.path ?? []);
+  if (!found) {
+    return false;
+  }
+  if (isTemplateValue(value)) {
+    return true;
+  }
+  return (
+    issue.code === 'invalid_union' &&
+    (issue.errors ?? []).some(
+      (branchIssues) =>
+        branchIssues.length > 0 &&
+        branchIssues.every((branchIssue) => isIssueOnTemplateValue(branchIssue, value))
+    )
+  );
+}

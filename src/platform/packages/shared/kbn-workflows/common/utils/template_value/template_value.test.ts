@@ -54,15 +54,21 @@ describe('isIssueOnTemplateValue', () => {
     expect(isIssueOnTemplateValue(root[0], 'x')).toBe(false);
   });
 
-  it('treats a template that supplies the whole value as a template, given a base path', () => {
+  it('treats a template that supplies the whole value as a template', () => {
     const issues = issuesOf(z.object({ reason }), '${{ inputs.request }}');
 
     expect(issues).toHaveLength(1);
     expect(issues[0].path).toEqual([]);
-    expect(isIssueOnTemplateValue(issues[0], { with: '${{ inputs.request }}' }, ['with'])).toBe(
-      true
-    );
-    expect(isIssueOnTemplateValue(issues[0], { with: 'plain' }, ['with'])).toBe(false);
+    expect(isIssueOnTemplateValue(issues[0], '${{ inputs.request }}')).toBe(true);
+    expect(isIssueOnTemplateValue(issues[0], 'plain')).toBe(false);
+  });
+
+  it('does not throw on an invalid_union issue without branch errors', () => {
+    const issue = { code: 'invalid_union', path: [], message: 'x' } as unknown as Parameters<
+      typeof isIssueOnTemplateValue
+    >[0];
+
+    expect(isIssueOnTemplateValue(issue, { a: 1 })).toBe(false);
   });
 
   describe('invalid_union', () => {
