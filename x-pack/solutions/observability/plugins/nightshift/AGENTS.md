@@ -1,6 +1,6 @@
 # Nightshift: Agent Context
 
-This file applies to the `nightshift` plugin. `nightshift_investigations`, `nightshift_sources` and `@kbn/nightshift-shared` point here for the testing rule below.
+This file applies to the `nightshift` plugin. `nightshift_investigations`, `nightshift_sources` and `@kbn/nightshift-shared` point here for the testing rule below. `nightshift_investigations`, `nightshift_sources` and `nightshift_detection` also follow the server error message rule.
 
 Source of the rule: `ai-essentials/rules/test-value.mdc` (copied in, keep in sync by hand).
 
@@ -101,3 +101,14 @@ These are not valid reasons: "it is a state change", "it is important". A click 
 ## Verify
 
 Run Kibana with `telemetry.localShipper: true`. Click each tagged control with real mouse and keyboard input. Read click events in the `ebt-kibana-browser` index. Check that `properties.target` holds the expected `data-ebt-action=...` entry and no unexpected ancestor tag. Check that each click sends one event.
+
+# Server error messages
+
+Every message that a server route returns to a user goes through `i18n.translate` from `@kbn/i18n`.
+
+- Applies to the text you pass to `badRequest`, `notFound`, `conflict`, `forbidden`, `serverUnavailable`, `tooManyRequests` and `EngineHttpError`. It also applies to the message of an error class that a route passes through.
+- Use the id `xpack.<pluginName>.<area>.<camelCaseKey>`. The plugin's prefix must exist in `x-pack/.i18nrc.json`.
+- Pass dynamic values as `values` placeholders. Never concatenate or interpolate them into `defaultMessage`.
+- Write one getter per string in the plugin's `error_messages.ts`, as a function, so translation runs after i18n initializes. Use the getter at every call site. Never register one string under two ids.
+- Do not translate pass-through text from Zod, Elasticsearch or parsers, logger lines, or errors that only developers see: startup guards and invariants.
+- Run `node scripts/i18n_check --fix` before you push.
