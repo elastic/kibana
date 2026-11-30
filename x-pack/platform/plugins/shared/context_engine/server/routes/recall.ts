@@ -9,6 +9,7 @@ import { schema, type Type } from '@kbn/config-schema';
 import type { IRouter, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { isResponseError } from '@kbn/es-errors';
+import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import {
   AI_INDEX_API_VERSION,
   MAX_MEMORY_ID_LENGTH,
@@ -35,6 +36,7 @@ import {
 } from '../session_memory_client/errors';
 import type { GetAiIndexDataReadServiceParams } from '../types';
 import { formatEsError } from '../utils/format_es_error';
+import { resolveSpaceId } from '../utils/resolve_space_id';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
 import { errorResponseSchema } from './schemas/ai_indices_schema';
 import { withContextEngineFeatureFlag } from './with_feature_flag';
@@ -117,7 +119,7 @@ const recallBodySchema = schema.object({
   ),
 });
 
-const recallResultSchema = schema.object(
+const aiIndexRecallResultSchema = schema.object(
   {
     id: schema.string({ meta: { description: 'The result id.' } }),
     source: schema.string({
@@ -141,12 +143,43 @@ const recallResultSchema = schema.object(
   }
 );
 
+const sessionMemoryRecallResultSchema = schema.object(
+  {
+    id: schema.string({ meta: { description: 'The memory id.' } }),
+    session_id: schema.string({ meta: { description: 'The session the memory belongs to.' } }),
+    source: schema.oneOf([schema.literal('session_memory')], {
+      meta: { description: 'Always `session_memory`.' },
+    }),
+    date: schema.string({ meta: { description: 'When the memory was last revised.' } }),
+    content: schema.string({ meta: { description: 'The remembered text.' } }),
+    attributes: schema.maybe(
+      schema.recordOf(schema.string(), schema.string(), {
+        meta: { description: 'The attributes stored with the memory.' },
+      })
+    ),
+  },
+  {
+    meta: {
+      id: 'context_engine_recall_session_memory_result',
+      description: 'A recalled session memory.',
+    },
+  }
+);
+
+const recallResultSchema = schema.oneOf([
+  aiIndexRecallResultSchema,
+  sessionMemoryRecallResultSchema,
+]);
+
 const recallResponseSchema = () =>
   schema.object(
     {
       // codeql[js/kibana/unbounded-array-in-schema] Response schema: validates server output, not request input
       results: schema.arrayOf(recallResultSchema, {
-        meta: { description: 'The recalled results, most relevant first.' },
+        meta: {
+          description:
+            'The recalled results: AI index results, then session memories, each most relevant first.',
+        },
       }),
       took_ms: schema.number({
         meta: { description: 'How long the recall took, in milliseconds.' },
@@ -160,12 +193,14 @@ export const registerRecallRoutes = ({
   logger,
   getRecallService,
   getAiIndexDataReadService,
+  getSpaces,
   isMemoryEnabled,
 }: {
   router: IRouter;
   logger: Logger;
   getRecallService: () => Promise<RecallService>;
   getAiIndexDataReadService: (params: GetAiIndexDataReadServiceParams) => AiIndexDataReadServiceApi;
+  getSpaces: () => Promise<SpacesPluginStart | undefined>;
   isMemoryEnabled: (request: KibanaRequest) => Promise<boolean>;
 }): void => {
   router.versioned
@@ -175,7 +210,7 @@ export const registerRecallRoutes = ({
       access: 'public',
       summary: 'Recall context',
       description: [
-        'Searches the AI indices named in `include` (`ai_index:*` or `ai_index:<ai_index_id>`) for Knowledge Indicators relevant to `query`, most relevant first. `session_events` and `session_memory` are accepted but return no results yet.',
+        'Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, and `session_memory` for the memories of `user_id` in this space, narrowed to `session_ids` when given. Results from each store are most relevant first, AI index results before session memories. `session_events` is accepted but returns no results yet.',
         'The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.',
         'Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.',
         'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), or when memory is turned off (`contextEngine:memoryEnabled`) and `include` names `session_events` or `session_memory`.',
@@ -229,8 +264,12 @@ export const registerRecallRoutes = ({
             esClient: elasticsearch.client.asCurrentUser,
             request,
           });
+          const spaceId = resolveSpaceId(await getSpaces(), request);
           const recallService = await getRecallService();
-          const body = await recallService.recall({ aiIndexDataReadService }, request.body);
+          const body = await recallService.recall(
+            { aiIndexDataReadService, spaceId },
+            request.body
+          );
           return response.ok({ body });
         } catch (error) {
           if (isResponseError(error) && error.statusCode === 429) {

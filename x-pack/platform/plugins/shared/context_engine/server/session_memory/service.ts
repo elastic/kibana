@@ -6,12 +6,24 @@
  */
 
 import { randomUUID } from 'crypto';
-import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  ErrorCause,
+  EsqlNamedValue,
+  EsqlQueryResponse,
+  FieldValue,
+  QueryDslQueryContainer,
+} from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { MAX_SESSION_MEMORY_FORGET_IDS } from '../../common/constants';
+import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
+import {
+  MAX_AI_INDEX_QUERY_LIMIT,
+  MAX_RECALL_SESSION_IDS,
+  MAX_SESSION_MEMORY_FORGET_IDS,
+} from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
+  SearchSessionMemoriesInput,
   SessionMemory,
   SessionMemoryScope,
   SessionMemoryService,
@@ -19,6 +31,9 @@ import type {
   StoredSessionMemory,
   StoredTombstone,
 } from './types';
+
+type EsqlCell = FieldValue | readonly EsqlCell[] | { readonly [key: string]: EsqlCell };
+type Row = Record<string, EsqlCell | undefined>;
 
 const assertScope = ({ space, userId }: SessionMemoryScope): void => {
   if (space.trim() === '') {
@@ -76,6 +91,106 @@ const toForgetResult = (
     return { id, outcome: 'not_found' };
   }
   return { id, outcome: isTombstone(latest) ? 'already_forgotten' : 'forgotten' };
+};
+
+const LATEST_LIVE_REVISION_PIPELINE = [
+  '| INLINE STATS latest = MAX(@timestamp) BY id',
+  '| WHERE @timestamp == latest',
+  '| INLINE STATS latest_doc = MAX(_id) BY id',
+  '| WHERE _id == latest_doc',
+  '| WHERE deleted_at IS NULL',
+] as const;
+
+const validateSearchInput = ({ query, sessionIds, size }: SearchSessionMemoriesInput): string[] => {
+  if (query.trim() === '') {
+    throw new Error('Session memory search requires a non-empty query');
+  }
+  if (!Number.isInteger(size) || size < 0 || size > MAX_AI_INDEX_QUERY_LIMIT) {
+    throw new Error(
+      `Session memory search size must be an integer from 0 to ${MAX_AI_INDEX_QUERY_LIMIT}`
+    );
+  }
+  const uniqueSessionIds = [...new Set(sessionIds ?? [])];
+  if (uniqueSessionIds.some((sessionId) => sessionId.trim() === '')) {
+    throw new Error('Session memory search requires non-empty session ids');
+  }
+  if (uniqueSessionIds.length > MAX_RECALL_SESSION_IDS) {
+    throw new Error(`Cannot search more than ${MAX_RECALL_SESSION_IDS} sessions at once`);
+  }
+  return uniqueSessionIds;
+};
+
+const buildSearchQuery = (sessionIdParams: readonly string[], size: number): string =>
+  [
+    `FROM ${JSON.stringify(SESSION_MEMORY_DATA_STREAM)} METADATA _id, _index, _score`,
+    ...LATEST_LIVE_REVISION_PIPELINE,
+    ...(sessionIdParams.length > 0
+      ? [`| WHERE session_id IN (${sessionIdParams.map((name) => `?${name}`).join(', ')})`]
+      : []),
+    '| FORK',
+    `    ( WHERE MATCH(content, ?query) | SORT _score DESC | LIMIT ${size} )`,
+    `    ( WHERE MATCH(content.semantic_text, ?query) | SORT _score DESC | LIMIT ${size} )`,
+    '| FUSE',
+    '| SORT _score DESC, _id ASC',
+    `| LIMIT ${size}`,
+    '| KEEP id, session_id, user_id, ai_index_id, content, attributes, @timestamp',
+  ].join('\n');
+
+const toRows = ({ columns, values }: EsqlQueryResponse): Row[] =>
+  values.map((value) =>
+    Object.fromEntries(columns.map(({ name }, column) => [name, value[column]]))
+  );
+
+const nonEmptyString = (value: EsqlCell | undefined): string | undefined =>
+  typeof value === 'string' && value !== '' ? value : undefined;
+
+const isRecord = (value: EsqlCell | undefined): value is { readonly [key: string]: EsqlCell } =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const toAiIndexIds = (value: EsqlCell | undefined): string[] => {
+  if (typeof value === 'string') {
+    return [value];
+  }
+  return Array.isArray(value)
+    ? value.filter((aiIndexId): aiIndexId is string => typeof aiIndexId === 'string')
+    : [];
+};
+
+const toAttributes = (value: EsqlCell | undefined): Record<string, string> =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (entry): entry is [string, string] => typeof entry[1] === 'string'
+        )
+      )
+    : {};
+
+const toSearchedSessionMemory = (row: Row): SessionMemory[] => {
+  const id = nonEmptyString(row.id);
+  const sessionId = nonEmptyString(row.session_id);
+  const userId = nonEmptyString(row.user_id);
+  const content = nonEmptyString(row.content);
+  const revisedAt = nonEmptyString(row['@timestamp']);
+  if (
+    id === undefined ||
+    sessionId === undefined ||
+    userId === undefined ||
+    content === undefined ||
+    revisedAt === undefined
+  ) {
+    return [];
+  }
+  return [
+    {
+      id,
+      sessionId,
+      userId,
+      aiIndexIds: toAiIndexIds(row.ai_index_id),
+      content,
+      attributes: toAttributes(row.attributes),
+      revisedAt,
+    },
+  ];
 };
 
 /**
@@ -172,6 +287,37 @@ export const createSessionMemoryService = (
     }
 
     return uniqueIds.map((id) => toForgetResult(id, latestById.get(id), errorsById.get(id)));
+  },
+
+  search: async (scope, input) => {
+    assertScope(scope);
+    const uniqueSessionIds = validateSearchInput(input);
+    const { query, size } = input;
+    if (size === 0) {
+      return [];
+    }
+
+    const sessionIdParams = uniqueSessionIds.map((_, index) => `sessionId${index}`);
+    const params: EsqlNamedValue[] = [
+      { query },
+      ...uniqueSessionIds.map((sessionId, index) => ({ [sessionIdParams[index]]: sessionId })),
+    ];
+    let response: EsqlQueryResponse;
+    try {
+      response = await esClient.esql.query({
+        query: buildSearchQuery(sessionIdParams, size),
+        params,
+        filter: { bool: { filter: scopeFilter(scope) } },
+        allow_partial_results: false,
+        drop_null_columns: true,
+      });
+    } catch (error) {
+      if (isEsqlUnknownIndexError(error)) {
+        return [];
+      }
+      throw error;
+    }
+    return toRows(response).flatMap(toSearchedSessionMemory);
   },
 
   readRevised: async ({ space, aiIndexId, since, after, size }) => {

@@ -5,9 +5,21 @@
  * 2.0.
  */
 
-import type { BulkResponse, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
+import { Parser } from '@elastic/esql';
+import { errors } from '@elastic/elasticsearch';
+import type {
+  BulkResponse,
+  EsqlQueryResponse,
+  FieldValue,
+  SearchResponse,
+} from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { MAX_SESSION_MEMORY_FORGET_IDS } from '../../common/constants';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import {
+  MAX_AI_INDEX_QUERY_LIMIT,
+  MAX_RECALL_SESSION_IDS,
+  MAX_SESSION_MEMORY_FORGET_IDS,
+} from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import { createSessionMemoryService } from './service';
 import type { StoredSessionMemory } from './types';
@@ -271,7 +283,7 @@ describe('createSessionMemoryService', () => {
       ['empty userId', { space: 'default', userId: '' }, /userId/],
       ['blank userId', { space: 'default', userId: '   ' }, /userId/],
     ])(
-      'rejects %s on remember, get, and forget before calling Elasticsearch',
+      'rejects %s on remember, get, forget, and search before calling Elasticsearch',
       async (_, invalidScope, pattern) => {
         await expect(
           service.remember(invalidScope, { sessionId: 'session-1', content: 'note' })
@@ -279,12 +291,281 @@ describe('createSessionMemoryService', () => {
         await expect(service.get(invalidScope, 'memory-1')).rejects.toThrow(pattern);
         await expect(service.forget(invalidScope, ['memory-1'])).rejects.toThrow(pattern);
         await expect(service.forget(invalidScope, [])).rejects.toThrow(pattern);
+        await expect(service.search(invalidScope, { query: 'pool', size: 10 })).rejects.toThrow(
+          pattern
+        );
+        await expect(service.search(invalidScope, { query: 'pool', size: 0 })).rejects.toThrow(
+          pattern
+        );
 
         expect(esClient.index).not.toHaveBeenCalled();
         expect(esClient.search).not.toHaveBeenCalled();
         expect(esClient.bulk).not.toHaveBeenCalled();
+        expect(esClient.esql.query).not.toHaveBeenCalled();
       }
     );
+  });
+
+  describe('search', () => {
+    const COLUMNS = [
+      'id',
+      'session_id',
+      'user_id',
+      'ai_index_id',
+      'content',
+      'attributes',
+      '@timestamp',
+    ];
+    const esqlResponse = (
+      rows: Array<Record<string, FieldValue | FieldValue[] | object | undefined>>
+    ): EsqlQueryResponse =>
+      ({
+        columns: COLUMNS.map((name) => ({ name, type: 'keyword' })),
+        values: rows.map((row) => COLUMNS.map((name) => row[name] ?? null)),
+      }) as EsqlQueryResponse;
+    const row = {
+      id: 'memory-1',
+      session_id: 'session-1',
+      user_id: 'jdoe',
+      ai_index_id: 'ops-memory',
+      content: 'checkout-service latency comes from the connection pool limit',
+      attributes: { incident: 'INC-4211' },
+      '@timestamp': '2026-11-09T09:00:00.000Z',
+    };
+    const lastRequest = () => esClient.esql.query.mock.calls[0][0];
+    const lastQuery = () => lastRequest().query;
+
+    beforeEach(() => {
+      esClient.esql.query.mockResolvedValue(esqlResponse([]));
+    });
+
+    it('runs a hybrid search over the latest live revisions in the caller scope', async () => {
+      await service.search(scope, { query: 'connection pool', size: 10 });
+
+      expect(lastQuery()).toBe(
+        [
+          'FROM ".context-engine-session-memory" METADATA _id, _index, _score',
+          '| INLINE STATS latest = MAX(@timestamp) BY id',
+          '| WHERE @timestamp == latest',
+          '| INLINE STATS latest_doc = MAX(_id) BY id',
+          '| WHERE _id == latest_doc',
+          '| WHERE deleted_at IS NULL',
+          '| FORK',
+          '    ( WHERE MATCH(content, ?query) | SORT _score DESC | LIMIT 10 )',
+          '    ( WHERE MATCH(content.semantic_text, ?query) | SORT _score DESC | LIMIT 10 )',
+          '| FUSE',
+          '| SORT _score DESC, _id ASC',
+          '| LIMIT 10',
+          '| KEEP id, session_id, user_id, ai_index_id, content, attributes, @timestamp',
+        ].join('\n')
+      );
+      expect(lastRequest()).toEqual({
+        query: expect.any(String),
+        params: [{ query: 'connection pool' }],
+        filter: {
+          bool: { filter: [{ term: { space: 'default' } }, { term: { user_id: 'jdoe' } }] },
+        },
+        allow_partial_results: false,
+        drop_null_columns: true,
+      });
+    });
+
+    it('narrows to the unique session ids right after dropping tombstones', async () => {
+      await service.search(scope, {
+        query: 'connection pool',
+        sessionIds: ['session-1', 'session-2', 'session-1'],
+        size: 5,
+      });
+
+      expect(lastQuery()).toContain(
+        '| WHERE deleted_at IS NULL\n| WHERE session_id IN (?sessionId0, ?sessionId1)\n| FORK'
+      );
+      expect(lastRequest().params).toEqual([
+        { query: 'connection pool' },
+        { sessionId0: 'session-1' },
+        { sessionId1: 'session-2' },
+      ]);
+    });
+
+    it('searches every session for an empty session id list, as when it is omitted', async () => {
+      await service.search(scope, { query: 'connection pool', sessionIds: [], size: 10 });
+      await service.search(scope, { query: 'connection pool', size: 10 });
+
+      const [[withEmpty], [omitted]] = esClient.esql.query.mock.calls;
+      expect(withEmpty).toEqual(omitted);
+      expect(withEmpty.query).not.toContain('session_id IN');
+      expect(withEmpty.params).toEqual([{ query: 'connection pool' }]);
+    });
+
+    it('emits queries that parse as valid ES|QL', async () => {
+      await service.search(scope, { query: 'pool', size: 10 });
+      await service.search(scope, { query: 'pool', sessionIds: ['s1', 's2'], size: 10 });
+
+      for (const [{ query }] of esClient.esql.query.mock.calls) {
+        expect(Parser.parse(query).errors).toEqual([]);
+      }
+    });
+
+    it('returns nothing without calling Elasticsearch for size 0', async () => {
+      await expect(service.search(scope, { query: 'pool', size: 0 })).resolves.toEqual([]);
+      expect(esClient.esql.query).not.toHaveBeenCalled();
+    });
+
+    it('maps rows to session memories in rank order', async () => {
+      esClient.esql.query.mockResolvedValue(
+        esqlResponse([
+          row,
+          {
+            ...row,
+            id: 'memory-2',
+            ai_index_id: ['ops-memory', 7, 'docs'],
+            attributes: { incident: 'INC-1', count: 3, tags: ['a'] },
+          },
+          { ...row, id: 'memory-3', ai_index_id: undefined, attributes: undefined },
+          { ...row, id: 'memory-4', attributes: ['not', 'an', 'object'] },
+          { ...row, id: 'memory-5', attributes: 'incident' },
+        ])
+      );
+
+      const memories = await service.search(scope, { query: 'pool', size: 10 });
+
+      expect(memories).toEqual([
+        {
+          id: 'memory-1',
+          sessionId: 'session-1',
+          userId: 'jdoe',
+          aiIndexIds: ['ops-memory'],
+          content: 'checkout-service latency comes from the connection pool limit',
+          attributes: { incident: 'INC-4211' },
+          revisedAt: '2026-11-09T09:00:00.000Z',
+        },
+        expect.objectContaining({
+          id: 'memory-2',
+          aiIndexIds: ['ops-memory', 'docs'],
+          attributes: { incident: 'INC-1' },
+        }),
+        expect.objectContaining({ id: 'memory-3', aiIndexIds: [], attributes: {} }),
+        expect.objectContaining({ id: 'memory-4', attributes: {} }),
+        expect.objectContaining({ id: 'memory-5', attributes: {} }),
+      ]);
+    });
+
+    it('defaults aiIndexIds and attributes when ES|QL drops all-null columns', async () => {
+      esClient.esql.query.mockResolvedValue({
+        columns: ['id', 'session_id', 'user_id', 'content', '@timestamp'].map((name) => ({
+          name,
+          type: 'keyword',
+        })),
+        values: [['memory-1', 'session-1', 'jdoe', 'bare memory', '2026-11-09T09:00:00.000Z']],
+      });
+
+      await expect(service.search(scope, { query: 'bare', size: 10 })).resolves.toEqual([
+        {
+          id: 'memory-1',
+          sessionId: 'session-1',
+          userId: 'jdoe',
+          aiIndexIds: [],
+          content: 'bare memory',
+          attributes: {},
+          revisedAt: '2026-11-09T09:00:00.000Z',
+        },
+      ]);
+    });
+
+    it.each(['id', 'session_id', 'user_id', 'content', '@timestamp'])(
+      'skips rows with a missing, empty, or non-string %s',
+      async (column) => {
+        esClient.esql.query.mockResolvedValue(
+          esqlResponse([
+            { ...row, id: 'missing', [column]: undefined },
+            { ...row, id: 'empty', [column]: '' },
+            { ...row, id: 'number', [column]: 42 },
+            { ...row, id: 'kept' },
+          ])
+        );
+
+        const memories = await service.search(scope, { query: 'pool', size: 10 });
+
+        expect(memories.map(({ id }) => id)).toEqual(['kept']);
+      }
+    );
+
+    it('returns nothing when the data stream does not exist yet', async () => {
+      esClient.esql.query.mockRejectedValue(
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 400,
+            body: {
+              error: {
+                type: 'verification_exception',
+                reason: 'Unknown index [.context-engine-session-memory]',
+              },
+            },
+          })
+        )
+      );
+
+      await expect(service.search(scope, { query: 'pool', size: 10 })).resolves.toEqual([]);
+    });
+
+    it.each([
+      [
+        'an Elasticsearch 429',
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 429,
+            body: { error: { type: 'es_rejected_execution_exception', reason: 'queue full' } },
+          })
+        ),
+      ],
+      ['a shard failure', new Error('all shards failed')],
+    ])('rethrows %s', async (_, error) => {
+      esClient.esql.query.mockRejectedValue(error);
+
+      await expect(service.search(scope, { query: 'pool', size: 10 })).rejects.toBe(error);
+    });
+
+    it.each<[string, { query: string; size: number; sessionIds?: string[] }, RegExp]>([
+      ['an empty query', { query: '', size: 10 }, /query/],
+      ['a blank query', { query: '   ', size: 10 }, /query/],
+      ['a negative size', { query: 'pool', size: -1 }, /size/],
+      ['a fractional size', { query: 'pool', size: 1.5 }, /size/],
+      ['a NaN size', { query: 'pool', size: NaN }, /size/],
+      ['an infinite size', { query: 'pool', size: Infinity }, /size/],
+      ['a size above the limit', { query: 'pool', size: MAX_AI_INDEX_QUERY_LIMIT + 1 }, /size/],
+      ['a blank session id', { query: 'pool', sessionIds: ['s1', ' '], size: 10 }, /session/],
+      ['a blank session id with size 0', { query: 'pool', sessionIds: [''], size: 0 }, /session/],
+      [
+        'too many unique session ids',
+        {
+          query: 'pool',
+          sessionIds: Array.from({ length: MAX_RECALL_SESSION_IDS + 1 }, (_, i) => `s${i}`),
+          size: 10,
+        },
+        /sessions/,
+      ],
+      [
+        'too many unique session ids with size 0',
+        {
+          query: 'pool',
+          sessionIds: Array.from({ length: MAX_RECALL_SESSION_IDS + 1 }, (_, i) => `s${i}`),
+          size: 0,
+        },
+        /sessions/,
+      ],
+      ['a blank query with size 0', { query: ' ', size: 0 }, /query/],
+    ])('rejects %s before calling Elasticsearch', async (_, input, pattern) => {
+      await expect(service.search(scope, input)).rejects.toThrow(pattern);
+      expect(esClient.esql.query).not.toHaveBeenCalled();
+    });
+
+    it('counts a repeated session id once against the limit', async () => {
+      const sessionIds = Array.from({ length: MAX_RECALL_SESSION_IDS }, (_, i) => `s${i}`);
+
+      await service.search(scope, { query: 'pool', sessionIds: [...sessionIds, 's0'], size: 10 });
+
+      expect(lastRequest().params).toHaveLength(MAX_RECALL_SESSION_IDS + 1);
+    });
   });
 
   describe('readRevised', () => {
