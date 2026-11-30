@@ -151,6 +151,16 @@ describe('registerSessionEventsHook', () => {
   });
 
   describe('does not save', () => {
+    it('for a run bound to a service account', async () => {
+      const { handler, saveEvents, getSetting } = setup();
+
+      await handler(createContext({ runAs: 'my-service-account' }));
+
+      expect(getSetting).not.toHaveBeenCalled();
+      expect(getUserFromRequestMock).not.toHaveBeenCalled();
+      expect(saveEvents).not.toHaveBeenCalled();
+    });
+
     it('without a conversation id', async () => {
       const { handler, saveEvents, getSetting } = setup();
 

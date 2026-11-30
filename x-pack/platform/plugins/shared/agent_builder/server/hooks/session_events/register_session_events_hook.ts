@@ -30,8 +30,12 @@ const saveRound = async (
   context: AfterExecutionHookContext,
   { getInternalServices, getStartServices, logger }: RegisterSessionEventsHookDeps
 ): Promise<void> => {
-  const { conversationId, conversationAccess, round, agentConfiguration, request } = context;
+  const { conversationId, conversationAccess, round, agentConfiguration, request, runAs } = context;
 
+  // Runs bound to a service account have no user to save the round under.
+  if (runAs) {
+    return;
+  }
   // Only `readWrite` runs store the round: this excludes read-only and ephemeral workflow runs.
   if (!conversationId || conversationAccess !== 'readWrite') {
     return;
