@@ -1744,7 +1744,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         return;
       }
       workflowTaskManager.requestImmediateClaim(taskId).catch((error) => {
-        this.logger.debug(`Could not request an immediate claim for task ${taskId}: ${error.message}`);
+        this.logger.debug(
+          `Could not request an immediate claim for task ${taskId}: ${error.message}`
+        );
       });
     };
 
