@@ -293,31 +293,19 @@ describe('PackageInstaller', () => {
     });
   });
 
-  describe('uninstallSecurityLabs', () => {
-    it('deletes the single Security Labs index for the inference id', async () => {
-      const inferenceId = defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL;
-      await packageInstaller.uninstallSecurityLabs({ inferenceId });
-
-      expect(esClient.indices.delete).toHaveBeenCalledTimes(1);
-      expect(esClient.indices.delete).toHaveBeenCalledWith(
-        { index: getSecurityLabsIndexName(inferenceId) },
-        expect.objectContaining({ ignore: [404] })
-      );
-    });
-
-    it('does not delete any index when the inference id would expand to multiple indices', async () => {
+  describe('uninstallAll', () => {
+    it('rejects an invalid inference id before marking any product as uninstalling', async () => {
       await expect(
-        packageInstaller.uninstallSecurityLabs({
-          inferenceId: `${defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL},.kibana_9.6.0_001`,
+        packageInstaller.uninstallAll({
+          inferenceId: `${defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL},.kibana_8.19.0_001`,
         })
       ).rejects.toThrow('inferenceId must be');
 
+      expect(productDocClient.setUninstallationStarted).not.toHaveBeenCalled();
       expect(esClient.indices.delete).not.toHaveBeenCalled();
-      expect(productDocClient.setSecurityLabsUninstalled).not.toHaveBeenCalled();
+      expect(productDocClient.setUninstalled).not.toHaveBeenCalled();
     });
-  });
 
-  describe('uninstallAll', () => {
     it('calls uninstall for all packages', async () => {
       jest.spyOn(packageInstaller, 'uninstallPackage');
       const totalProducts = Object.keys(DocumentationProduct).length;
