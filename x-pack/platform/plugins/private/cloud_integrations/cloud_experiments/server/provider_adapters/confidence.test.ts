@@ -314,5 +314,42 @@ describe('Confidence adapter', () => {
         expect.objectContaining({ flagsChanged: ['myFlag'] })
       );
     });
+
+    test('compares under the previous context if the flags cannot be resolved for the new one', async () => {
+      const otherContext = { ...context, kibana: { ...context.kibana, has_data: true } };
+      configureNextProvider((mock) =>
+        mock.resolve.mockResolvedValue(resolveResponse({ 'my--flag': true, other: 'on' }))
+      );
+      await provider.initialize();
+      currentContext = otherContext;
+      confidenceProvider.resolve
+        .mockRejectedValueOnce(new Error('Boom'))
+        .mockResolvedValue(resolveResponse({ 'my--flag': false, other: 'on' }));
+
+      await confidenceProvider.updateState();
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Failed to resolve the flags before the state update: Error: Boom'
+      );
+      expect(confidenceProvider.resolve).toHaveBeenLastCalledWith(context, [], false);
+      expect(configChangedHandler).toHaveBeenCalledWith(
+        expect.objectContaining({ flagsChanged: ['myFlag'] })
+      );
+    });
+
+    test('is not emitted for the initial state when its detection is retried', async () => {
+      configureNextProvider((mock) =>
+        mock.resolve
+          .mockRejectedValueOnce(new Error('Boom'))
+          .mockResolvedValue(resolveResponse({ 'my--flag': true }))
+      );
+      await provider.initialize();
+      mockFetchResponses(304);
+
+      await confidenceProvider.updateState();
+
+      expect(confidenceProvider.resolve).toHaveBeenCalledTimes(2);
+      expect(configChangedHandler).not.toHaveBeenCalled();
+    });
   });
 });

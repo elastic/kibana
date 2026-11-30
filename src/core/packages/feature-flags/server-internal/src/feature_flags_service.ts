@@ -87,7 +87,7 @@ export interface InternalFeatureFlagsSetup extends FeatureFlagsSetup {
   getOverrides: () => Record<string, unknown>;
   /**
    * Required to bootstrap the browser-side OpenFeature client with a seed of the feature flags for faster load-times
-   * and to work-around air-gapped environments.
+   * and to work-around air-gapped environments. Resolves to an empty object if the registered getter fails.
    */
   getInitialFeatureFlags: () => Promise<Record<string, unknown>>;
 }
@@ -215,7 +215,15 @@ export class FeatureFlagsService {
 
     return {
       getOverrides: () => this.overrides$.value,
-      getInitialFeatureFlags: () => this.initialFeatureFlagsGetter(),
+      getInitialFeatureFlags: async () => {
+        try {
+          return await this.initialFeatureFlagsGetter();
+        } catch (error) {
+          // Failing here would break the page render. OFREP calls the getter directly to report failures instead.
+          this.logger.warn(`Failed to get the initial feature flags: ${error}`);
+          return {};
+        }
+      },
       setInitialFeatureFlagsGetter: (getter: InitialFeatureFlagsGetter) => {
         this.initialFeatureFlagsGetter = getter;
       },

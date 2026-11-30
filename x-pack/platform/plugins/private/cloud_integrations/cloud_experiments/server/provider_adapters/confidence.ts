@@ -126,13 +126,15 @@ const emitConfigurationChangedOnStateUpdates = (
   // Errors are logged rather than rethrown: Confidence would consider the state update failed and retry it.
   provider.updateState = async (signal) => {
     hasFetchedState.current = false;
-    const context = getContext();
-    // Compare both states under the same context, so context changes aren't mistaken for state changes.
-    if (snapshot && !isDetectionPending && !isEqual(snapshot.context, context)) {
-      snapshot = await resolveSnapshot(context);
+    const currentContext = getContext();
+    if (snapshot && !isDetectionPending && !isEqual(snapshot.context, currentContext)) {
+      // If it fails, keep the previous snapshot: comparing under its context is still accurate.
+      snapshot = (await resolveSnapshot(currentContext)) ?? snapshot;
     }
     await updateState(signal);
     if (!hasFetchedState.current && !isDetectionPending) return;
+    // Compare both states under the same context, so context changes aren't mistaken for state changes.
+    const context = snapshot?.context ?? currentContext;
     try {
       const flags = await resolveAllFlags(provider, context);
       const flagsChanged = snapshot && getChangedFlags(snapshot.flags, flags);

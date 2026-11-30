@@ -1075,6 +1075,18 @@ describe('FeatureFlagsService Server', () => {
       await expect(getInitialFeatureFlags()).resolves.toEqual({ myFlag: true });
       expect(mockGetter).toHaveBeenCalledTimes(1);
     });
+
+    test('returns empty initial feature flags and logs a warning if the getter fails', async () => {
+      const { setInitialFeatureFlagsGetter, getInitialFeatureFlags } = featureFlagsService.setup({
+        http: httpServiceMock.createInternalSetupContract(),
+        savedObjects: savedObjectsServiceMock.createInternalSetupContract(),
+      });
+      setInitialFeatureFlagsGetter(jest.fn().mockRejectedValue(new Error('Provider is not ready')));
+      await expect(getInitialFeatureFlags()).resolves.toEqual({});
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Failed to get the initial feature flags: Error: Provider is not ready'
+      );
+    });
   });
 
   describe('runtime overrides', () => {

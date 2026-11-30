@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { coreMock, loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
+import { coreMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { cloudMock } from '@kbn/cloud-plugin/server/mocks';
 import {
   createCollectorFetchContextMock,
@@ -132,26 +132,25 @@ describe('Cloud Experiments server plugin', () => {
       getAllFlagsSpy.mockRestore();
     });
 
-    test('falls back to no initial flags if the provider fails to get them', async () => {
+    test('lets the initial flags getter fail if the provider fails to get them', async () => {
       const getAllFlagsSpy = jest
         .spyOn(ProviderWrapper.prototype, 'getAllFlags')
         .mockRejectedValue(new Error('Provider is not ready'));
-      const initializerContext = coreMock.createPluginInitializerContext(
-        config.schema.validate({ config_cat: { sdk_key: 'sdk-1234' } }, { dev: true })
+      plugin = new CloudExperimentsPlugin(
+        coreMock.createPluginInitializerContext(
+          config.schema.validate({ config_cat: { sdk_key: 'sdk-1234' } }, { dev: true })
+        )
       );
-      plugin = new CloudExperimentsPlugin(initializerContext);
       const coreSetupMock = coreMock.createSetup();
       plugin.setup(coreSetupMock, {
         cloud: cloudMock.createSetup(),
         usageCollection: usageCollectionPluginMock.createSetupContract(),
       });
 
+      // Core decides how to handle the failure: rendering falls back to no flags, while OFREP reports the error.
       const [initialFlagsGetter] =
         coreSetupMock.featureFlags.setInitialFeatureFlagsGetter.mock.calls[0];
-      await expect(initialFlagsGetter()).resolves.toStrictEqual({});
-      expect(loggingSystemMock.collect(initializerContext.logger).warn).toEqual([
-        ['Failed to get the initial feature flags: Error: Provider is not ready'],
-      ]);
+      await expect(initialFlagsGetter()).rejects.toThrow('Provider is not ready');
 
       getAllFlagsSpy.mockRestore();
     });
