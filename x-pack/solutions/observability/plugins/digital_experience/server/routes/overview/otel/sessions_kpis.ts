@@ -1,0 +1,132 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { estypes } from '@elastic/elasticsearch';
+import { isResponseError } from '@kbn/es-errors';
+import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { OverviewFilters } from '../../../../common/overview_filters';
+import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import { sumOf } from '../../../lib/helpers/aggregations';
+import { sessionScopeFilters } from '../../sessions/list_sessions';
+import { OVERVIEW_SESSIONS_KPIS_SPAN_NAME } from '../constants';
+import type { OverviewKpisRow } from './kpis_query';
+import { summaryFilterClauses } from './summary_filters';
+
+export interface SessionsKpisParams {
+  serviceName: string;
+  start: number;
+  end: number;
+  environment?: string;
+  /** Only the filters the summaries have too (`canReadSummaries`) narrow the sessions. */
+  filters?: OverviewFilters;
+}
+
+const atLeastOne = (field: string): estypes.QueryDslQueryContainer => ({
+  range: { [field]: { gte: 1 } },
+});
+
+/**
+ * The KPIs the session summaries hold, of the sessions that overlap the period, as the
+ * Applications list reads them: a session counts with all its events, also those outside the
+ * period. A session without a JS error or a failed HTTP request has none of the two counts.
+ */
+export const sessionsKpisSearch = ({
+  serviceName,
+  start,
+  end,
+  environment,
+  filters = {},
+}: SessionsKpisParams) => ({
+  index: SESSIONS_INDEX_PATTERN,
+  size: 0,
+  track_total_hits: true,
+  // Before sessions are set up there is no index, and no sessions.
+  ignore_unavailable: true,
+  allow_no_indices: true,
+  // A shard that fails fails the search, so a failure is never shown as lower or zero metrics.
+  allow_partial_search_results: false,
+  query: {
+    bool: {
+      filter: [
+        ...sessionScopeFilters({
+          serviceName,
+          start: new Date(start).toISOString(),
+          end: new Date(end).toISOString(),
+          environment,
+        }),
+        ...summaryFilterClauses(filters),
+      ],
+    },
+  },
+  aggs: {
+    sessionsWithErrors: {
+      filter: {
+        bool: {
+          should: [atLeastOne('js_error_count'), atLeastOne('http_failed_request_count')],
+          minimum_should_match: 1,
+        },
+      },
+    },
+    pageLoads: sumOf('page_load_count'),
+    loadTimeSamples: sumOf('load_time.count'),
+    jsErrors: sumOf('js_error_count'),
+    httpRequests: sumOf('http_request_count'),
+    failedHttpRequests: sumOf('http_failed_request_count'),
+  },
+});
+
+interface SessionsKpisAggregations {
+  sessionsWithErrors: { doc_count: number };
+  pageLoads: { value: number | null };
+  loadTimeSamples: { value: number | null };
+  jsErrors: { value: number | null };
+  httpRequests: { value: number | null };
+  failedHttpRequests: { value: number | null };
+}
+
+/** The columns of `OverviewKpisRow` that the summaries have. */
+export type SessionsKpisRow = Omit<OverviewKpisRow, 'load_time' | 'request_duration'>;
+
+const toRow = (response: estypes.SearchResponse<unknown>): SessionsKpisRow => {
+  const aggregations = response.aggregations as unknown as SessionsKpisAggregations | undefined;
+  const { total } = response.hits;
+  return {
+    sessions: typeof total === 'number' ? total : (total?.value ?? 0),
+    sessions_with_errors: aggregations?.sessionsWithErrors.doc_count ?? 0,
+    page_loads: aggregations?.pageLoads.value ?? 0,
+    load_time_samples: aggregations?.loadTimeSamples.value ?? 0,
+    js_errors: aggregations?.jsErrors.value ?? 0,
+    http_requests: aggregations?.httpRequests.value ?? 0,
+    failed_http_requests: aggregations?.failedHttpRequests.value ?? 0,
+  };
+};
+
+/**
+ * The KPIs of both periods from the session summaries, or `undefined` when they can't answer: the
+ * user can't read them, or neither period has a session, as when sessions are not enabled (yet),
+ * and the events have to.
+ */
+export const getSessionsKpis = async (
+  esClient: TracedElasticsearchClient,
+  params: SessionsKpisParams,
+  previousPeriod: Pick<SessionsKpisParams, 'start' | 'end'>
+): Promise<{ current: SessionsKpisRow; previous: SessionsKpisRow } | undefined> => {
+  try {
+    const [current, previous] = await Promise.all(
+      [params, { ...params, ...previousPeriod }].map(async (period) =>
+        toRow(await esClient.search(OVERVIEW_SESSIONS_KPIS_SPAN_NAME, sessionsKpisSearch(period)))
+      )
+    );
+    return current.sessions === 0 && previous.sessions === 0 ? undefined : { current, previous };
+  } catch (error) {
+    // The KPI route asks for the Overview's privileges, not the read of the summaries.
+    if (isResponseError(error) && error.statusCode === 403) {
+      return undefined;
+    }
+    throw error;
+  }
+};

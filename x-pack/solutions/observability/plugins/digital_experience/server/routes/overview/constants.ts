@@ -7,3 +7,7 @@
 
 /** Name of the APM span that traces the Overview searches. */
 export const OVERVIEW_SEARCH_SPAN_NAME = 'get_digital_experience_otel_overview';
+
+/** Name of the APM span that traces the KPI searches over the session summaries. */
+export const OVERVIEW_SESSIONS_KPIS_SPAN_NAME =
+  'get_digital_experience_otel_overview_sessions_kpis';

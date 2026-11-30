@@ -12,6 +12,7 @@ import { getPreviousPeriod, toComparedValue } from '../../../../common/mobile/kp
 import { BROWSER_SDK_LANGUAGE } from '../../../../common/otel_data';
 import {
   DEFAULT_OVERVIEW_PERCENTILE,
+  type OverviewFilters,
   type OverviewPercentile,
 } from '../../../../common/overview_filters';
 import type { ApplicationOverviewKpisResponse } from '../../../../common/types/overview';
@@ -19,7 +20,14 @@ import { runEsql, timeFilter } from '../../../lib/esql';
 import { serviceDocuments } from '../../../lib/otel/queries';
 import type { ApplicationSearch } from '../../application_tab_route';
 import { overviewDiscoverQueries } from './discover_queries';
-import { overviewKpisQuery, type OverviewKpisRow } from './kpis_query';
+import {
+  overviewKpisQuery,
+  overviewTimingsQuery,
+  type OverviewKpisRow,
+  type OverviewTimingsRow,
+} from './kpis_query';
+import { getSessionsKpis } from './sessions_kpis';
+import { canReadSummaries } from './summary_filters';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
@@ -110,20 +118,24 @@ export const getOtelPeriodKpis = async ({
  * The KPI row of one EDOT Browser application's Overview: each KPI over the time range against
  * the period of equal length before, with the same filters.
  */
-export const getOtelOverviewKpis = async ({
+/** The KPIs of both periods from the events, with the KQL query applied. */
+const getEventsKpis = async ({
   esClient,
   start,
   end,
-  filters = {},
-  percentile = DEFAULT_OVERVIEW_PERCENTILE,
-  kueryText,
-  ...application
-}: ApplicationSearch & {
-  percentile?: OverviewPercentile;
-  /** The KQL query as typed, which Discover runs; `application.kuery` is its translation. */
-  kueryText?: string;
-}): Promise<ApplicationOverviewKpisResponse> => {
-  const previousPeriod = getPreviousPeriod(start, end);
+  filters,
+  percentile,
+  application,
+  previousPeriod,
+}: {
+  esClient: ApplicationSearch['esClient'];
+  start: number;
+  end: number;
+  filters: OverviewFilters;
+  percentile: OverviewPercentile;
+  application: Omit<ApplicationSearch, 'start' | 'end' | 'filters' | 'esClient'>;
+  previousPeriod: { start: number; end: number };
+}) => {
   const query = overviewKpisQuery(filters, percentile);
   const [[currentRow], [previousRow]] = await Promise.all([
     runEsql<OverviewKpisRow>(
@@ -139,9 +151,77 @@ export const getOtelOverviewKpis = async ({
       periodFilter(application, previousPeriod.start, previousPeriod.end)
     ),
   ]);
-  const current = toKpis(currentRow);
-  const previous = toKpis(previousRow);
+  return { current: toKpis(currentRow), previous: toKpis(previousRow) };
+};
 
+/**
+ * The counts and the sessions from the session summaries, which are cheap to read, and the load
+ * time and request latency from the events, which they can't hold. `undefined` where the summaries
+ * can't answer, or the request has a filter or a KQL query that reads single events.
+ */
+const getSummariesKpis = async ({
+  esClient,
+  start,
+  end,
+  filters,
+  percentile,
+  application,
+  previousPeriod,
+}: Parameters<typeof getEventsKpis>[0]) => {
+  if (!canReadSummaries(filters, application.kuery)) {
+    return undefined;
+  }
+  const sessions = await getSessionsKpis(
+    esClient,
+    {
+      serviceName: application.serviceName,
+      start,
+      end,
+      environment: application.environment,
+      filters,
+    },
+    previousPeriod
+  );
+  if (!sessions) {
+    return undefined;
+  }
+  const query = overviewTimingsQuery(filters, percentile);
+  const [[currentTimings], [previousTimings]] = await Promise.all([
+    runEsql<OverviewTimingsRow>(
+      esClient,
+      'get_overview_timings',
+      query,
+      periodFilter(application, start, end)
+    ),
+    runEsql<OverviewTimingsRow>(
+      esClient,
+      'get_overview_timings_previous',
+      query,
+      periodFilter(application, previousPeriod.start, previousPeriod.end)
+    ),
+  ]);
+  return {
+    current: toKpis({ ...sessions.current, ...currentTimings }),
+    previous: toKpis({ ...sessions.previous, ...previousTimings }),
+  };
+};
+
+export const getOtelOverviewKpis = async ({
+  esClient,
+  start,
+  end,
+  filters = {},
+  percentile = DEFAULT_OVERVIEW_PERCENTILE,
+  kueryText,
+  ...application
+}: ApplicationSearch & {
+  percentile?: OverviewPercentile;
+  /** The KQL query as typed, which Discover runs; `application.kuery` is its translation. */
+  kueryText?: string;
+}): Promise<ApplicationOverviewKpisResponse> => {
+  const previousPeriod = getPreviousPeriod(start, end);
+  const search = { esClient, start, end, filters, percentile, application, previousPeriod };
+  const { current, previous } = (await getSummariesKpis(search)) ?? (await getEventsKpis(search));
   return {
     percentile,
     discover: overviewDiscoverQueries({
