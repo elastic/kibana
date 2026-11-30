@@ -298,13 +298,16 @@ async function getTemporaryCredentials(
 const authSchema = lazySchema(() =>
   z
     .object({
+      // IAM access key IDs are 16 to 128 characters; secret access keys are 40.
       accessKeyId: z
         .string()
         .min(1, { message: i18n.AWS_ACCESS_KEY_ID_REQUIRED_MESSAGE })
+        .max(128)
         .meta({ sensitive: true, label: i18n.AWS_ACCESS_KEY_ID_LABEL }),
       secretAccessKey: z
         .string()
         .min(1, { message: i18n.AWS_SECRET_ACCESS_KEY_REQUIRED_MESSAGE })
+        .max(256)
         .meta({ sensitive: true, label: i18n.AWS_SECRET_ACCESS_KEY_LABEL }),
       roleArn: z
         .string()

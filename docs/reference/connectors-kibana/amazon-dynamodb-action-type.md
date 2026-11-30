@@ -12,7 +12,7 @@ applies_to:
 The Amazon DynamoDB connector lets AI agents list tables, inspect table schemas, and read items from Amazon DynamoDB by primary key, key condition, or full scan. The connector also includes actions that write and delete items, which agents can't run.
 
 ::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ are not exposed to agents, because an agent-driven write can silently overwrite or delete existing data. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+This connector is currently available in **Agent Builder** only. Actions marked _(API only)_ are not exposed to agents, because an agent-driven write can silently overwrite or delete existing data. You can run them only through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 ## Create connectors in {{kib}} [define-amazon-dynamodb-ui]
@@ -150,7 +150,7 @@ Describe table
     - **tableName** (required): The name of the table to describe.
 
 Get item
-:   Retrieve a single item by its exact primary key. Returns `null` if no item exists with the given key.
+:   Retrieve a single item by its exact primary key. Returns `{ "item": null, "found": false }` if no item exists with the given key.
     - **tableName** (required): The name of the table to read from.
     - **key** (required): The primary key as a map of attribute name to DynamoDB typed value (for example, `{"userId": {"S": "user-123"}}`).
     - **projectionExpression** (optional): Comma-separated list of attribute names to return.

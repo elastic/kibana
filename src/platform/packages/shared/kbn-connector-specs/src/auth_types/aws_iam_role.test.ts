@@ -260,6 +260,9 @@ describe('AwsIamRoleAuth', () => {
 
       await expect(startingOutcome).resolves.toEqual(new Error('starter disconnected'));
       await expect(joiningOutcome).resolves.toEqual(new Error('joiner disconnected'));
+      // The shared AssumeRole request must not carry either caller's signal.
+      const [, , requestConfig] = mockStsPost.mock.calls[0];
+      expect(requestConfig.signal.aborted).toBe(false);
       finishSts(stsSuccess());
       const signed = await patientCall;
       expect(signed.headers.get('X-Amz-Security-Token')).toBe('temporary-session-token');

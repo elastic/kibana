@@ -127,6 +127,7 @@ export const AmazonDynamoDB: ConnectorSpec = {
     z.object({
       region: z
         .string()
+        .max(63)
         .regex(/^[a-z][a-z0-9-]+-\d+$/, {
           message:
             'Must be a valid AWS region identifier (e.g. us-east-1, eu-west-2, us-gov-east-1)',
@@ -210,7 +211,7 @@ export const AmazonDynamoDB: ConnectorSpec = {
       description:
         'Retrieve a single item from a DynamoDB table by its exact primary key. ' +
         'Returns the full item (or specified attributes if projectionExpression is set). ' +
-        'Returns null if no item exists with the given key. ' +
+        'Returns { item: null, found: false } if no item exists with the given key. ' +
         'Use this when you know the exact key; use query or scan for key-range or filter operations.',
       input: GetItemInputSchema,
       handler: async (ctx, input: GetItemInput) => {
