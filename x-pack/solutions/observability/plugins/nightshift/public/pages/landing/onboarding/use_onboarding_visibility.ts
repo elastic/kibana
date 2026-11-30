@@ -54,19 +54,23 @@ export const useOnboardingVisibility = ({
     false
   );
   const automations = useFetchAutomations({ enabled: isEnabled && canUseAutomations });
-  const hasAutomation = (automations.data?.automations.length ?? 0) > 0;
+  // Cached results outlive `enabled`, so ignore them while automations are not usable.
+  const hasAutomation = canUseAutomations && (automations.data?.automations.length ?? 0) > 0;
+  const automationsFailed = canUseAutomations && automations.isError;
 
   const [sessionOpen, setSessionOpen] = useState(false);
 
   // Keep polling the trial investigation while onboarding is (or stays) on screen — including a
   // latched session after the first automation is saved, so the trial card can flip to ready.
-  const shouldPollTrial =
+  // Without a session, an existing investigation means onboarding will not open, so stop polling.
+  const shouldPollTrial = (latest?: InvestigationSummary): boolean =>
     forceOnboarding ||
     (sessionOpen && !isDismissed) ||
-    (!isDismissed && canUseAutomations && !hasAutomation && !automations.isError);
+    (!isDismissed && canUseAutomations && !hasAutomation && !automationsFailed && latest == null);
   const investigations = useFetchLatestInvestigation({
     enabled: isEnabled,
-    refetchInterval: isEnabled && shouldPollTrial ? TRIAL_INVESTIGATION_REFETCH_INTERVAL_MS : false,
+    refetchInterval: (latest) =>
+      isEnabled && shouldPollTrial(latest) ? TRIAL_INVESTIGATION_REFETCH_INTERVAL_MS : false,
   });
   const { latestInvestigation } = investigations;
   const hasInvestigation = latestInvestigation != null;
@@ -75,7 +79,7 @@ export const useOnboardingVisibility = ({
     isEnabled &&
     ((canUseAutomations && automations.isInitialLoading) || investigations.isInitialLoading);
 
-  // Latch once both lookups have settled on an empty space (no automation, no investigation), so
+  // Latch once both lookups have settled (not on a cached result being refetched) on an empty space (no automation, no investigation), so
   // creating the trial investigation or the first automation does not tear the page down before
   // Done. Do not latch on a failed automations lookup, and do not latch while the trial
   // investigation is still loading (avoids a first-investigation flash).
@@ -84,10 +88,11 @@ export const useOnboardingVisibility = ({
       forceOnboarding ||
       (!isDismissed &&
         !isLoading &&
+        !investigations.isFetching &&
         canUseAutomations &&
         !hasAutomation &&
         !hasInvestigation &&
-        !automations.isError)
+        !automationsFailed)
     ) {
       setSessionOpen(true);
     }
@@ -98,14 +103,15 @@ export const useOnboardingVisibility = ({
     canUseAutomations,
     hasAutomation,
     hasInvestigation,
-    automations.isError,
+    investigations.isFetching,
+    automationsFailed,
   ]);
   useEffect(() => {
     if (isDismissed) setSessionOpen(false);
   }, [isDismissed]);
 
   const isDone =
-    automations.isError ||
+    automationsFailed ||
     hasAutomation ||
     hasInvestigation ||
     (!canUseAutomations && investigations.error != null);

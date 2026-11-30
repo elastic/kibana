@@ -156,6 +156,61 @@ describe('useOnboardingVisibility', () => {
     expect(result.current.latestInvestigation).toBe(investigation);
   });
 
+  it('does not open a session from a cached empty result while it is refetched', () => {
+    mockUseFetchAutomations.mockReturnValue({
+      data: { automations: [] },
+      isInitialLoading: false,
+      isError: false,
+    });
+    mockUseFetchLatestInvestigation.mockReturnValue({
+      latestInvestigation: undefined,
+      isInitialLoading: false,
+      isFetching: true,
+      error: null,
+    });
+    const { result, rerender } = renderHook(() =>
+      useOnboardingVisibility({ isEnabled: true, canUseAutomations: true, forceOnboarding: false })
+    );
+
+    mockUseFetchLatestInvestigation.mockReturnValue({
+      latestInvestigation: investigation,
+      isInitialLoading: false,
+      isFetching: false,
+      error: null,
+    });
+    rerender();
+
+    expect(result.current.showOnboarding).toBe(false);
+  });
+
+  it('ignores cached automations once automations are not usable', () => {
+    expect(
+      setup({ canUseAutomations: false, automations: [{ id: 'a-1' }] }).result.current
+        .showOnboarding
+    ).toBe(true);
+  });
+
+  it('stops polling for the trial investigation when an existing one skips onboarding', () => {
+    setup({ investigations: [investigation] });
+    const [{ refetchInterval }] = mockUseFetchLatestInvestigation.mock.lastCall;
+
+    expect(refetchInterval(investigation)).toBe(false);
+    expect(refetchInterval(undefined)).toBe(5_000);
+  });
+
+  it('keeps polling for the trial investigation in an open session', () => {
+    const { rerender } = setup();
+    mockUseFetchLatestInvestigation.mockReturnValue({
+      latestInvestigation: investigation,
+      isInitialLoading: false,
+      error: null,
+    });
+    rerender();
+    const [{ refetchInterval }] = mockUseFetchLatestInvestigation.mock.lastCall;
+
+    expect(refetchInterval(investigation)).toBe(5_000);
+  });
+
   it('forces onboarding with an investigation', () => {
     const { result } = setup({ investigations: [investigation], forceOnboarding: true });
     expect(result.current.showOnboarding).toBe(true);
