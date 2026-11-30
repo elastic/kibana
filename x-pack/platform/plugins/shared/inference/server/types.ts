@@ -30,7 +30,6 @@ import type {
   FeatureChatCompleteAPI,
   InferenceClient,
   InferenceConnector,
-  InferenceTaskType,
 } from '@kbn/inference-common';
 import type { InferenceChatModel, InferenceChatModelBaseParams } from '@kbn/inference-langchain';
 import type { InferenceCallbacks } from '@kbn/inference-common/src/chat_complete';
@@ -306,14 +305,6 @@ export interface InferenceServerStart {
     actionsClient: PublicMethodsOf<ActionsClient>,
     esClient: ElasticsearchClient
   ) => Promise<InferenceConnector>;
-
-  /**
-   * Lists available Elasticsearch inference endpoints, optionally filtered by task type.
-   *
-   * @param taskType - Optional task type to filter by (e.g. 'chat_completion')
-   * @returns A promise that resolves to an array of inference endpoints
-   */
-  getInferenceEndpoints: (taskType?: InferenceTaskType) => Promise<InferenceEndpoint[]>;
 
   /**
    * Retrieves a specific Elasticsearch inference endpoint by its ID.

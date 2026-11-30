@@ -50,7 +50,7 @@ const createContext = ({
         },
       },
     }),
-  } as unknown as jest.Mocked<RequestHandlerContext>);
+  }) as unknown as jest.Mocked<RequestHandlerContext>;
 
 const makeFeatureRegistry = (ignoreGlobalDefault = false): InferenceFeatureRegistry =>
   ({
@@ -64,7 +64,7 @@ const makeFeatureRegistry = (ignoreGlobalDefault = false): InferenceFeatureRegis
           }
         : undefined
     ),
-  } as unknown as InferenceFeatureRegistry);
+  }) as unknown as InferenceFeatureRegistry;
 
 describe('GET /internal/search_inference_endpoints/connectors', () => {
   const mockLogger = loggingSystemMock.createLogger().get();
