@@ -11,6 +11,7 @@ import type { McpClient } from '@kbn/mcp-client';
 import type { MongoClient } from 'mongodb';
 import type { ConnectionPool as MssqlPool } from 'mssql';
 import type { Pool as Mysql2Pool } from 'mysql2/promise';
+import type { Redis } from 'ioredis';
 import type { Pool as PgPool } from 'pg';
 import type { ClientTypeSpec } from './client_type_spec';
 
@@ -20,6 +21,7 @@ export interface ClientRegistry {
   mssql: MssqlPool;
   mysql: Mysql2Pool;
   postgresql: PgPool;
+  redis: Redis;
 }
 
 export type ClientTypeId = keyof ClientRegistry;
