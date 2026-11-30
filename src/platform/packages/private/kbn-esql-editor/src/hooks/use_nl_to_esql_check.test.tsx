@@ -23,12 +23,11 @@ describe('useNlToEsqlCheck', () => {
       hasEnterpriseLicense: typeof hasEnterpriseLicenseMock;
       isInferenceAvailable?: boolean;
     }) =>
-    ({ children }: { children: React.ReactNode }) =>
-      (
-        <KibanaContextProvider services={{ core: coreStart, esql: esqlService }}>
-          <>{children}</>
-        </KibanaContextProvider>
-      );
+    ({ children }: { children: React.ReactNode }) => (
+      <KibanaContextProvider services={{ core: coreStart, esql: esqlService }}>
+        <>{children}</>
+      </KibanaContextProvider>
+    );
 
   beforeEach(() => {
     jest.clearAllMocks();

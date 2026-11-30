@@ -24,12 +24,11 @@ describe('useNlGeneration', () => {
 
   const createWrapper =
     () =>
-    ({ children }: { children: React.ReactNode }) =>
-      (
-        <KibanaContextProvider services={{ core: coreStart, esql: esqlService }}>
-          {children}
-        </KibanaContextProvider>
-      );
+    ({ children }: { children: React.ReactNode }) => (
+      <KibanaContextProvider services={{ core: coreStart, esql: esqlService }}>
+        {children}
+      </KibanaContextProvider>
+    );
 
   const defaultParams = {
     query: 'FROM test_index',
