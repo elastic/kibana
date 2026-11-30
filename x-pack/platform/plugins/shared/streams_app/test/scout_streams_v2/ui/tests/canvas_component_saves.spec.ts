@@ -143,17 +143,26 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     await expect(streams.canvasUndo).toBeDisabled();
   });
 
-  test('a delete from the destination flyout waits for Save', async ({
+  test('a destination flyout delete can be undone before saving', async ({
     page,
     pageObjects: { streams },
   }) => {
     const destination = streams.getCanvasDestinationNode(SECOND);
-    await streams.clickCanvasNode(destination);
-    await page.testSubj.locator('streamsDeleteDestinationButton').click();
-    await page.testSubj.locator('confirmModalConfirmButton').click();
-    await expect(destination).toBeHidden();
-    await expect(page.testSubj.locator('streamsUnitDestinationFlyout')).toBeHidden();
+    const removeDestination = async () => {
+      await streams.clickCanvasNode(destination);
+      await page.testSubj.locator('streamsDeleteDestinationButton').click();
+      await page.testSubj.locator('confirmModalConfirmButton').click();
+      await expect(destination).toBeHidden();
+      await expect(page.testSubj.locator('streamsUnitDestinationFlyout')).toBeHidden();
+      expect(writes).toHaveLength(0);
+    };
+
+    await removeDestination();
+    await streams.canvasUndo.click();
+    await expect(destination).toBeVisible();
     expect(writes).toHaveLength(0);
+
+    await removeDestination();
     await page.testSubj.locator('streamsCanvasSaveChanges').click();
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0].unit.destinations.map(({ id }) => id)).toStrictEqual([FIRST]);

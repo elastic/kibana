@@ -115,6 +115,7 @@ const getReservedUnitDefinition = ({
 
 export type SourcesStateEvent =
   | { type: 'unit.loaded'; unitDefinition: Unit; persistedUnitDefinition?: Unit }
+  | { type: 'unit.staged' }
   | { type: 'unit.save.started' }
   | { type: 'unit.save.finished' }
   | {
@@ -696,7 +697,8 @@ export const sourcesStateMachine = setup({
       ),
     targetsViewedSource: ({ context, event }) =>
       (event.type === 'apiKey.generate' || event.type === 'apiKey.delete') &&
-      event.sourceId === context.selectedSourceId,
+      event.sourceId === context.selectedSourceId &&
+      hasSource(context.persistedUnitDefinition, event.sourceId),
     deletesViewedSource: ({ context, event }) =>
       event.type === 'source.delete' && event.sourceId === context.selectedSourceId,
     hasSourcesToDelete: ({ event }) =>
@@ -800,6 +802,7 @@ export const sourcesStateMachine = setup({
         },
         persisting: {
           on: {
+            'unit.staged': { target: 'idle', actions: 'clearCreate' },
             'unit.persisted': [
               {
                 guard: 'isCreatedSourceWithEndpoint',

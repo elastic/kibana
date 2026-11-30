@@ -54,9 +54,14 @@ interface CreateSourceModalProps {
     | 'isCreateFailed'
   >;
   onClose: () => void;
+  stageOnMap?: boolean;
 }
 
-export const CreateSourceModal = ({ sources, onClose }: CreateSourceModalProps) => {
+export const CreateSourceModal = ({
+  sources,
+  onClose,
+  stageOnMap = false,
+}: CreateSourceModalProps) => {
   const {
     createSource,
     reservedUnitDefinition,
@@ -261,9 +266,13 @@ export const CreateSourceModal = ({ sources, onClose }: CreateSourceModalProps) 
               isLoading={isCreatingSource || isGeneratingApiKey}
               data-test-subj="streamsCreateSourceContinueButton"
             >
-              {i18n.translate('xpack.streams.sources.continueButtonLabel', {
-                defaultMessage: 'Continue',
-              })}
+              {stageOnMap
+                ? i18n.translate('xpack.streams.sources.addToMapButtonLabel', {
+                    defaultMessage: 'Add to map',
+                  })
+                : i18n.translate('xpack.streams.sources.continueButtonLabel', {
+                    defaultMessage: 'Continue',
+                  })}
             </EuiButton>
           </>
         )}

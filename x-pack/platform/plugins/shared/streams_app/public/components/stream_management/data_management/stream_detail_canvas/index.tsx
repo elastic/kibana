@@ -398,9 +398,7 @@ function StreamsCanvasInner() {
     setEdges,
     onRestore: restoreHistory,
   });
-  // The machine holds this canvas when a create save starts, then resets the
-  // stack on persist success so undo cannot restore a destination / source whose key was revoked.
-  useBindCanvasCreateHistory({ hold, reset, discard });
+  useBindCanvasCreateHistory({ record, hold, reset, discard });
 
   // The unit an edit on this canvas last staged, until the graph sync below sees
   // it. This is how the sync tells a node the user just placed from one that
@@ -1039,12 +1037,17 @@ function StreamsCanvasInner() {
                   source={selectedSource}
                   onClose={closeSourceFlyout}
                   onDelete={(id) => stageComponentDeletes([id], [])}
+                  isStaged={!savedUnit.unit.sources.some(({ id }) => id === selectedSource.id)}
                   isDeleteDisabled={isSaving}
                   readOnly={readOnly}
                 />
               )}
               {!readOnly && isCreateModalOpen && (
-                <CreateSourceModal sources={sourcesController} onClose={closeCreateModal} />
+                <CreateSourceModal
+                  sources={sourcesController}
+                  onClose={closeCreateModal}
+                  stageOnMap
+                />
               )}
               {!readOnly && isCreateDestinationModalOpen && (
                 <CreateDestinationModal

@@ -193,7 +193,6 @@ export const getProcessingSaveUpdate = ({
     savingUnit,
     savingStagedUnit: nextUnit,
     savingComponentIds: undefined,
-    savingComponentKind: undefined,
     savingComponentIntent: 'processing',
     savingSecrets: undefined,
     stagedRollbackUnit: context.nextUnit,

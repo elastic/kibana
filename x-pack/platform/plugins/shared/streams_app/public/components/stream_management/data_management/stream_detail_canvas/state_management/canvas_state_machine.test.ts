@@ -81,7 +81,7 @@ const processor = {
 const startCanvas = (
   persistUnitDefinition: (unit: Unit) => Promise<Unit>,
   unit: Unit = loadedUnit(),
-  history = { hold: jest.fn(), reset: jest.fn(), discard: jest.fn() }
+  history = { record: jest.fn(), hold: jest.fn(), reset: jest.fn(), discard: jest.fn() }
 ) => {
   const core = coreMock.createStart();
   // The destinations machine resolves each destination's indices when it loads.
@@ -707,7 +707,10 @@ describe('canvas id allocation', () => {
     });
     await waitForUnitReady(canvas);
 
-    expect(persist.mock.calls[0]?.[0].unit.sources.map(({ id }) => id)).toContain('us-store-2');
+    expect(persist).not.toHaveBeenCalled();
+    expect(canvas.getSnapshot().context.nextUnit.unit.sources.map(({ id }) => id)).toContain(
+      'us-store-2'
+    );
     canvas.stop();
   });
 
@@ -734,6 +737,50 @@ describe('canvas save', () => {
   };
   const withArchive = (unit: Unit): Unit =>
     withUnitDestinations(unit, [...getUnitDestinations(unit), archive]);
+
+  it('stages a new source with the existing wiring draft until Map Save', async () => {
+    const saved = withArchive(loadedUnit());
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const history = { record: jest.fn(), hold: jest.fn(), reset: jest.fn(), discard: jest.fn() };
+    const { canvas, http } = startCanvas(persist, saved, history);
+    await waitForUnitReady(canvas);
+    const { sourcesRef } = canvas.getSnapshot().context;
+    await waitFor(sourcesRef, (snapshot) => snapshot.matches({ environment: 'ready' }));
+
+    const staged = connectLine(
+      saved,
+      { kind: 'source', id: 'src' },
+      { kind: 'destination', id: 'archive' }
+    );
+    canvas.send({ type: 'unit.stage', unitDefinition: staged });
+    sourcesRef.send({ type: 'modal.openCreate' });
+    sourcesRef.send({
+      type: 'source.create',
+      formData: { sourceType: 'otlp', sourceName: 'New intake', signals: ['logs'] },
+    });
+    await waitForUnitReady(canvas);
+
+    expect(persist).not.toHaveBeenCalled();
+    expect(http.fetch).not.toHaveBeenCalledWith(
+      '/internal/streams/sources/api_key',
+      expect.objectContaining({ method: 'POST' })
+    );
+    const { unit, nextUnit } = canvas.getSnapshot().context;
+    expect(unit).toBe(saved);
+    expect(nextUnit.unit.sources.map(({ id }) => id)).toEqual(['src', 'new-intake']);
+    expect(nextUnit.unit.pipelines).toEqual(staged.unit.pipelines);
+    expect(sourcesRef.getSnapshot().matches({ configuring: 'idle' })).toBe(true);
+    expect(history.record).toHaveBeenCalledTimes(1);
+    expect(history.reset).not.toHaveBeenCalled();
+
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(persist).toHaveBeenCalledWith(withPublishedTelemetry(nextUnit), undefined);
+    expect(canvas.getSnapshot().context.unit).toEqual(withPublishedTelemetry(nextUnit));
+    canvas.stop();
+  });
 
   const processedUnit = (): Unit => {
     const processed = loadedUnit();
@@ -927,7 +974,7 @@ describe('canvas save', () => {
     );
     const withNewDestination = withArchive(unhooked);
     const persist = jest.fn(async (unit: Unit) => unit);
-    const history = { hold: jest.fn(), reset: jest.fn(), discard: jest.fn() };
+    const history = { record: jest.fn(), hold: jest.fn(), reset: jest.fn(), discard: jest.fn() };
     const { canvas } = startCanvas(persist, saved, history);
     await waitForUnitReady(canvas);
 
@@ -965,7 +1012,7 @@ describe('canvas save', () => {
       { kind: 'destination', id: 'es' }
     );
     const persist = jest.fn(async (unit: Unit) => unit).mockRejectedValueOnce(new Error('boom'));
-    const history = { hold: jest.fn(), reset: jest.fn(), discard: jest.fn() };
+    const history = { record: jest.fn(), hold: jest.fn(), reset: jest.fn(), discard: jest.fn() };
     const { canvas } = startCanvas(persist, saved, history);
     await waitForUnitReady(canvas);
     const { destinationsRef } = canvas.getSnapshot().context;
@@ -1090,7 +1137,9 @@ describe('canvasStateMachine', () => {
       timeState$: EMPTY,
       loadUnitDefinition: load,
       persistUnitDefinition: persist,
-      createHistoryRef: { current: { hold: jest.fn(), reset: jest.fn(), discard: jest.fn() } },
+      createHistoryRef: {
+        current: { record: jest.fn(), hold: jest.fn(), reset: jest.fn(), discard: jest.fn() },
+      },
     });
     const idle = createMachine({ initial: 'idle', states: { idle: {} } });
     actor = createActor(

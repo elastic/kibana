@@ -49,7 +49,7 @@ import {
   withPublishedTelemetry,
 } from '../../../../../services/unit_connections';
 import { usedComponentIds } from '../../../../../services/unit_pipeline';
-import { applyComponentCreate } from '../../../../../services/unit_component_save';
+import { applyDestinationCreate } from '../../../../../services/unit_component_save';
 import { getFormattedError } from '../../../../../util/errors';
 import {
   CANVAS_URL_STATE_KEY,
@@ -129,7 +129,11 @@ const SAVE_FAILURE_TRANSITIONS = [
 
 const COMPONENT_CHANGE_TRANSITIONS = [
   {
-    guard: 'isComponentCreate',
+    guard: 'isSourceCreate',
+    actions: ['recordHistory', 'storeNextUnit', 'notifySourceStaged', 'syncNextUnitToDestinations'],
+  },
+  {
+    guard: 'isDestinationCreate',
     target: 'validating',
     actions: ['prepareChangedUnitSave', 'holdCreateHistory'],
   },
@@ -173,28 +177,30 @@ export const canvasStateMachine = setup({
       event.type === 'nodes.positions.restore' ? { nodePositions: event.positions } : {}
     ),
     prepareChangedUnitSave: assign(({ context, event }): Partial<CanvasState> => {
-      if (event.type !== 'unit.changed' || event.intent !== 'create') {
+      if (
+        event.type !== 'unit.changed' ||
+        !('destinationIds' in event) ||
+        event.intent !== 'create'
+      ) {
         return {};
       }
-      const componentIds = 'sourceIds' in event ? event.sourceIds : event.destinationIds;
-      const componentKind = 'sourceIds' in event ? 'source' : 'destination';
       return {
         nextUnit: event.unitDefinition,
         savingStagedUnit: event.unitDefinition,
-        savingUnit: applyComponentCreate(context.unit, event.unitDefinition, {
-          kind: componentKind,
-          ids: componentIds,
-        }),
+        savingUnit: applyDestinationCreate(
+          context.unit,
+          event.unitDefinition,
+          event.destinationIds
+        ),
         stagedRollbackUnit: context.nextUnit,
-        savingComponentIds: componentIds,
-        savingComponentKind: componentKind,
+        savingComponentIds: event.destinationIds,
         savingComponentIntent: event.intent,
-        savingSecrets: 'destinationIds' in event ? event.secrets : undefined,
+        savingSecrets: event.secrets,
         error: undefined,
       };
     }),
     storeNextUnit: assign(({ event }) =>
-      event.type === 'unit.stage'
+      event.type === 'unit.stage' || event.type === 'unit.changed'
         ? {
             nextUnit: event.unitDefinition,
             error: undefined,
@@ -206,7 +212,6 @@ export const canvasStateMachine = setup({
       savingStagedUnit: undefined,
       stagedRollbackUnit: undefined,
       savingComponentIds: undefined,
-      savingComponentKind: undefined,
       savingComponentIntent: undefined,
       savingSecrets: undefined,
       error: undefined,
@@ -220,7 +225,6 @@ export const canvasStateMachine = setup({
             savingStagedUnit: undefined,
             stagedRollbackUnit: undefined,
             savingComponentIds: undefined,
-            savingComponentKind: undefined,
             savingComponentIntent: undefined,
             savingSecrets: undefined,
             routingDiagnostics: [],
@@ -237,7 +241,6 @@ export const canvasStateMachine = setup({
         nextUnit: event.output.stagedUnitDefinition,
         savingUnit: undefined,
         savingComponentIds: undefined,
-        savingComponentKind: undefined,
         savingComponentIntent: undefined,
         savingSecrets: undefined,
         savingStagedUnit: undefined,
@@ -268,6 +271,7 @@ export const canvasStateMachine = setup({
     }),
     notifyUnitFailure: getPlaceholderFor(createNotifyUnitFailureAction),
     notifyUnitSaved: getPlaceholderFor(createNotifyUnitSavedAction),
+    recordHistory: getPlaceholderFor(createRecordHistoryAction),
     holdCreateHistory: getPlaceholderFor(createHoldCreateHistoryAction),
     resetHistory: getPlaceholderFor(createResetHistoryAction),
     discardCreateHistory: getPlaceholderFor(createDiscardCreateHistoryAction),
@@ -339,11 +343,12 @@ export const canvasStateMachine = setup({
         };
       }
     ),
-    syncSavedUnitToOriginator: sendTo(
-      ({ context }) =>
-        context.savingComponentKind === 'destination'
-          ? context.destinationsRef
-          : context.sourcesRef,
+    notifySourceStaged: sendTo(
+      ({ context }) => context.sourcesRef,
+      () => ({ type: 'unit.staged' as const })
+    ),
+    syncSavedUnitToDestinations: sendTo(
+      ({ context }) => context.destinationsRef,
       ({ context, event }) => {
         if (event.type !== 'xstate.done.actor.persistUnitDefinition') {
           throw new Error('Expected a persisted unit definition');
@@ -353,20 +358,14 @@ export const canvasStateMachine = setup({
           persistedUnitDefinition: event.output.unitDefinition,
         };
         const componentIds = context.savingComponentIds;
-        if (context.savingComponentKind === 'source' && componentIds?.length) {
-          return { type: 'unit.persisted' as const, sourceIds: componentIds, ...units };
-        }
-        if (context.savingComponentKind === 'destination' && componentIds?.length) {
+        if (componentIds?.length) {
           return { type: 'unit.persisted' as const, destinationIds: componentIds, ...units };
         }
         return { type: 'unit.loaded' as const, ...units };
       }
     ),
-    syncSavedUnitToPeer: sendTo(
-      ({ context }) =>
-        context.savingComponentKind === 'destination'
-          ? context.sourcesRef
-          : context.destinationsRef,
+    syncSavedUnitToSources: sendTo(
+      ({ context }) => context.sourcesRef,
       ({ event }) => {
         if (event.type !== 'xstate.done.actor.persistUnitDefinition') {
           throw new Error('Expected a persisted unit definition');
@@ -379,15 +378,12 @@ export const canvasStateMachine = setup({
       }
     ),
     syncComponentSaveFailure: sendTo(
-      ({ context }) =>
-        context.savingComponentKind === 'destination'
-          ? context.destinationsRef
-          : context.sourcesRef,
+      ({ context }) => context.destinationsRef,
       ({ context, event }) => {
         const intent = context.savingComponentIntent;
         const componentIds = context.savingComponentIds ?? [];
-        if (!context.savingComponentKind || componentIds.length === 0 || intent !== 'create') {
-          throw new Error('Expected a unit component mutation to be saving');
+        if (componentIds.length === 0 || intent !== 'create') {
+          throw new Error('Expected a destination create to be saving');
         }
         const message =
           event.type === 'xstate.error.actor.validateUnitDefinition' ||
@@ -397,23 +393,14 @@ export const canvasStateMachine = setup({
                 defaultMessage: 'Unable to save the streams configuration.',
               });
         const unitDefinition = context.stagedRollbackUnit ?? context.nextUnit;
-        return context.savingComponentKind === 'source'
-          ? {
-              type: 'unit.persistenceFailed' as const,
-              sourceIds: componentIds,
-              unitDefinition,
-              persistedUnitDefinition: context.unit,
-              message,
-              intent,
-            }
-          : {
-              type: 'unit.persistenceFailed' as const,
-              destinationIds: componentIds,
-              unitDefinition,
-              persistedUnitDefinition: context.unit,
-              message,
-              intent,
-            };
+        return {
+          type: 'unit.persistenceFailed' as const,
+          destinationIds: componentIds,
+          unitDefinition,
+          persistedUnitDefinition: context.unit,
+          message,
+          intent,
+        };
       }
     ),
     stopProcessingFlyout: stopChild(PROCESSING_FLYOUT_ID),
@@ -490,7 +477,10 @@ export const canvasStateMachine = setup({
       not(stateIn({ ready: { unit: 'persisting' } })),
     ]),
     isSavingComponentChange: ({ context }) => (context.savingComponentIds?.length ?? 0) > 0,
-    isComponentCreate: ({ event }) => event.type === 'unit.changed' && event.intent === 'create',
+    isSourceCreate: ({ event }) =>
+      event.type === 'unit.changed' && event.intent === 'create' && 'sourceIds' in event,
+    isDestinationCreate: ({ event }) =>
+      event.type === 'unit.changed' && event.intent === 'create' && 'destinationIds' in event,
     isSavingProcessing,
     isProcessingDraftOnSavedSlot,
     isUnsavedProcessingSlot,
@@ -731,8 +721,8 @@ export const canvasStateMachine = setup({
                     // Notify while the processing intent is still set.
                     // storePersistedUnitDefinition clears it.
                     actions: [
-                      'syncSavedUnitToOriginator',
-                      'syncSavedUnitToPeer',
+                      'syncSavedUnitToDestinations',
+                      'syncSavedUnitToSources',
                       'notifyUnitSaved',
                       'notifyProcessingSaved',
                       ...CLOSE_PROCESSING_FLYOUT,
@@ -745,8 +735,8 @@ export const canvasStateMachine = setup({
                     target: 'ready',
                     // Notify the create flow before clearing the saving component.
                     actions: [
-                      'syncSavedUnitToOriginator',
-                      'syncSavedUnitToPeer',
+                      'syncSavedUnitToDestinations',
+                      'syncSavedUnitToSources',
                       'notifyUnitSaved',
                       // An undo from before a save could remove a newly created component.
                       'resetHistory',
@@ -791,7 +781,6 @@ export const canvasStateMachine = setup({
       nextUnit: unitDefinition,
       savingUnit: undefined,
       savingComponentIds: undefined,
-      savingComponentKind: undefined,
       savingComponentIntent: undefined,
       // Kept in the Canvas parent so API-backed coordinates can be loaded and
       // persisted alongside the unit without changing the graph components.
@@ -850,6 +839,7 @@ export function createCanvasMachineImplementations({
       syncUrlState: createUrlSyncAction({ urlStateStorageContainer }),
       notifyUnitFailure: createNotifyUnitFailureAction({ core }),
       notifyUnitSaved: createNotifyUnitSavedAction({ core }),
+      recordHistory: createRecordHistoryAction(createHistoryRef),
       holdCreateHistory: createHoldCreateHistoryAction(createHistoryRef),
       resetHistory: createResetHistoryAction(createHistoryRef),
       discardCreateHistory: createDiscardCreateHistoryAction(createHistoryRef),
@@ -997,6 +987,10 @@ function createPersistUnitDefinitionActor({
   );
 }
 
+function createRecordHistoryAction(createHistoryRef: CanvasCreateHistoryRef) {
+  return () => createHistoryRef.current.record();
+}
+
 function createHoldCreateHistoryAction(createHistoryRef: CanvasCreateHistoryRef) {
   return ({ context }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
     if (context.savingComponentIntent === 'create') {
@@ -1025,9 +1019,7 @@ function createNotifyUnitSavedAction({ core }: Pick<CanvasStateServiceDeps, 'cor
       core.notifications.toasts.addSuccess({ title: processingSavedToastTitle });
       return;
     }
-    // Source and destination creates already toast their own success. This confirms
-    // the canvas Save action, which is the only persist with no component attached.
-    if (context.savingComponentKind || context.savingComponentIntent) {
+    if (context.savingComponentIntent === 'create') {
       return;
     }
     core.notifications.toasts.addSuccess({
@@ -1045,7 +1037,6 @@ function createNotifyUnitFailureAction({ core }: Pick<CanvasStateServiceDeps, 'c
     if (
       (event.type === 'xstate.error.actor.validateUnitDefinition' ||
         event.type === 'xstate.error.actor.persistUnitDefinition') &&
-      context.savingComponentKind === 'destination' &&
       context.savingComponentIntent === 'create'
     ) {
       return;
@@ -1057,7 +1048,7 @@ function createNotifyUnitFailureAction({ core }: Pick<CanvasStateServiceDeps, 'c
     ) {
       core.notifications.toasts.addError(getFormattedError(event.error), {
         title:
-          context.savingComponentKind === 'destination'
+          context.savingComponentIntent === 'create'
             ? i18n.translate(
                 'xpack.streams.streamDetailCanvas.destinationsConfigurationErrorMessage',
                 {

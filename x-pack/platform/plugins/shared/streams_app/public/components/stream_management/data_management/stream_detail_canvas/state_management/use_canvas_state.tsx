@@ -25,6 +25,7 @@ const CanvasCreateHistoryContext =
   React.createContext<React.MutableRefObject<CanvasCreateHistoryHandlers> | null>(null);
 
 const noopCreateHistory: CanvasCreateHistoryHandlers = {
+  record: () => {},
   hold: () => {},
   reset: () => {},
   discard: () => {},

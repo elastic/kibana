@@ -7,11 +7,8 @@
 
 import type { UnitDestination } from '@kbn/streams-schema';
 import type { UnitSource } from '../components/streams_layout/sources/source_models';
-import {
-  applyComponentCreate,
-  transplantProcessingDraft,
-  isProcessingSlotSaved,
-} from './unit_component_save';
+import { transplantProcessingDraft, isProcessingSlotSaved } from './unit_component_save';
+import { disconnectLine } from './unit_connections';
 import type { Unit } from './unit_repository';
 
 const input: UnitSource = { id: 'in', type: 'otlp', supported_telemetry: ['logs'] };
@@ -20,7 +17,6 @@ const elasticsearch: UnitDestination = {
   type: 'elasticsearch',
   supported_telemetry: ['logs'],
 };
-const web: UnitSource = { id: 'web', type: 'otlp', supported_telemetry: ['logs'] };
 
 const saved: Unit = {
   unit: {
@@ -78,7 +74,65 @@ const routeSlot = { kind: 'route', pipelineId: pipeline.id, routeIndex: 0 } as c
 const line = { sourceId: 'in', destinationId: 'es' };
 const splitSlot = { ...slot, pipelineId: split.id };
 
+const child: Pipeline = {
+  ...other,
+  config: [
+    { name: 'processors', value: [processor.id] },
+    { name: 'destinations', value: ['es'] },
+  ],
+};
+const routed: Unit = {
+  ...saved,
+  unit: {
+    sources: [input, { ...input, id: 'second' }],
+    destinations: [elasticsearch, { ...elasticsearch, id: 'archive' }],
+    pipelines: [
+      {
+        ...pipeline,
+        config: [
+          { name: 'sources', value: ['in'] },
+          {
+            name: 'routes',
+            value: [
+              { when: 'true', action: 'copy', pipelines: [child.id] },
+              { destinations: ['archive'] },
+            ],
+          },
+        ],
+      },
+      child,
+      {
+        ...pipeline,
+        id: 'p-second',
+        config: [
+          { name: 'sources', value: ['second'] },
+          { name: 'processors', value: [processor.id] },
+          { name: 'destinations', value: ['es'] },
+        ],
+      },
+    ],
+    processors: [processor],
+  },
+};
+const upstreamDisconnected = disconnectLine(
+  routed,
+  { kind: 'rule', rule: { pipelineId: pipeline.id, ruleIndex: 0 } },
+  { kind: 'pipeline', id: child.id }
+);
+
 describe('isProcessingSlotSaved', () => {
+  it('requires the routing that feeds a processing slot to be saved', () => {
+    const target = { slot: { kind: 'pipeline', pipelineId: child.id } } as const;
+    const otherRuleDisconnected = disconnectLine(
+      routed,
+      { kind: 'rule', rule: { pipelineId: pipeline.id, ruleIndex: 1 } },
+      { kind: 'destination', id: 'archive' }
+    );
+
+    expect(isProcessingSlotSaved(routed, upstreamDisconnected, target)).toBe(false);
+    expect(isProcessingSlotSaved(routed, otherRuleDisconnected, target)).toBe(true);
+  });
+
   it.each([
     ['changed rule', graph([route('es')]), graph([route('archive')]), { slot: routeSlot }, false],
     ['saved line', saved, saved, { slot: splitSlot, line }, true],
@@ -102,6 +156,10 @@ describe('transplantProcessingDraft', () => {
   const unrelated = graph([pipeline, unsavedOther]);
   const applied = graph([withProcessor, other], [processor]);
   const dirty = { ...pipeline, config: [] };
+  const editedWhileDisconnected: Unit = {
+    ...upstreamDisconnected,
+    unit: { ...upstreamDisconnected.unit, processors: [edited] },
+  };
   it.each([
     [
       'same pipeline changed',
@@ -160,6 +218,13 @@ describe('transplantProcessingDraft', () => {
       'shared_processor',
     ],
     [
+      'shared owner with unsaved incoming routing',
+      routed,
+      upstreamDisconnected,
+      editedWhileDisconnected,
+      'shared_processor',
+    ],
+    [
       'unchanged shared owners',
       graph([withProcessor, shared], [processor]),
       graph([withProcessor, shared], [processor]),
@@ -203,14 +268,5 @@ describe('transplantProcessingDraft', () => {
       ok: true,
       unit: { ...saved, unit: { ...saved.unit, pipelines: [] } },
     });
-  });
-});
-
-it('appends the created source while preserving the rest of the saved unit', () => {
-  const created = { ...staged, unit: { ...staged.unit, sources: [web] } };
-
-  expect(applyComponentCreate(saved, created, { kind: 'source', ids: ['web'] })).toEqual({
-    ...saved,
-    unit: { ...saved.unit, sources: [input, web] },
   });
 });

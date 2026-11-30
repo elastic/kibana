@@ -10,7 +10,9 @@ import { findSourceLinePipelineId } from './unit_connections';
 import type { ProcessingNodeRef, UnitLine } from './unit_graph';
 import {
   PIPELINE_ENTRY,
+  delegatingRules,
   readEntryIds,
+  readRouteAt,
   readRoutes,
   removeOrphanedProcessors,
   replaceUnit,
@@ -18,39 +20,17 @@ import {
 import type { UnitPipeline } from './unit_pipeline';
 import type { Unit } from './unit_repository';
 
-export interface ComponentCreate {
-  kind: 'source' | 'destination';
-  ids: readonly string[];
-}
-
-const mergeCreatedComponents = <Component extends { id: string }>(
-  base: readonly Component[],
-  created: readonly Component[],
-  ids: readonly string[]
-): Component[] => {
+export const applyDestinationCreate = (base: Unit, staged: Unit, ids: readonly string[]): Unit => {
   const selected = new Set(ids);
-  const components = new Map(base.map((component) => [component.id, component]));
-  for (const component of created) {
-    if (selected.has(component.id)) {
-      components.set(component.id, component);
+  const destinations = new Map(
+    base.unit.destinations.map((destination) => [destination.id, destination])
+  );
+  for (const destination of staged.unit.destinations) {
+    if (selected.has(destination.id)) {
+      destinations.set(destination.id, destination);
     }
   }
-  return Array.from(components.values());
-};
-
-export const applyComponentCreate = (base: Unit, created: Unit, create: ComponentCreate): Unit => {
-  const { kind, ids } = create;
-  return kind === 'source'
-    ? replaceUnit(base, {
-        sources: mergeCreatedComponents(base.unit.sources, created.unit.sources, ids),
-      })
-    : replaceUnit(base, {
-        destinations: mergeCreatedComponents(
-          base.unit.destinations,
-          created.unit.destinations,
-          ids
-        ),
-      });
+  return replaceUnit(base, { destinations: [...destinations.values()] });
 };
 
 export const PROCESSING_TRANSPLANT_FAILURE = {
@@ -66,6 +46,31 @@ export type ProcessingTransplantResult =
 const findPipeline = (unit: Unit, id: string) =>
   unit.unit.pipelines.find((pipeline) => pipeline.id === id);
 
+const incomingRules = (unit: Unit, pipelineId: string) =>
+  delegatingRules(unit.unit.pipelines, pipelineId).map(({ pipeline, ruleIndex }) => ({
+    parentId: pipeline.id,
+    telemetry: pipeline.supported_telemetry,
+    sources: pipeline.config.filter(({ name }) => name === PIPELINE_ENTRY.sources),
+    rule: readRouteAt(pipeline.config, ruleIndex),
+  }));
+
+const hasSameIncomingRouting = (
+  saved: Unit,
+  staged: Unit,
+  pipelineId: string,
+  visited = new Set<string>()
+): boolean => {
+  if (saved.unit.pipelines === staged.unit.pipelines || visited.has(pipelineId)) {
+    return true;
+  }
+  visited.add(pipelineId);
+  const incoming = incomingRules(saved, pipelineId);
+  return (
+    isEqual(incoming, incomingRules(staged, pipelineId)) &&
+    incoming.every(({ parentId }) => hasSameIncomingRouting(saved, staged, parentId, visited))
+  );
+};
+
 export const isProcessingSlotSaved = (
   persisted: Unit,
   staged: Unit,
@@ -78,7 +83,11 @@ export const isProcessingSlotSaved = (
     ? findSourceLinePipelineId(staged, line.sourceId, line.destinationId)
     : slot.pipelineId;
   const owner = id === undefined ? undefined : findPipeline(staged, id);
-  return !!owner && isEqual(owner, findPipeline(persisted, owner.id));
+  return (
+    !!owner &&
+    isEqual(owner, findPipeline(persisted, owner.id)) &&
+    hasSameIncomingRouting(persisted, staged, owner.id)
+  );
 };
 
 const byId = <T extends { id: string }>(components: readonly T[]) =>
@@ -97,9 +106,14 @@ export const getProcessorIdsOnUnsavedPipelines = (
   const previous = byId(saved.unit.pipelines);
   const current = byId(staged.unit.pipelines);
   return new Set(
-    [...previous.values(), ...current.values()]
-      .filter(({ id }) => !isEqual(previous.get(id), current.get(id)))
-      .flatMap(processorIds)
+    [...previous.values(), ...current.values()].flatMap((pipeline) => {
+      const { id } = pipeline;
+      const ids = processorIds(pipeline);
+      return ids.length > 0 &&
+        (!isEqual(previous.get(id), current.get(id)) || !hasSameIncomingRouting(saved, staged, id))
+        ? ids
+        : [];
+    })
   );
 };
 

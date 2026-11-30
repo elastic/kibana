@@ -30,8 +30,8 @@ import type { SourcesActorRef } from '../../../../streams_layout/sources/state_m
 import type { SourceApiKeyGenerationDeps } from '../../../../streams_layout/sources/source_api_keys';
 import type { SourceEnvironmentLoader } from '../../../../streams_layout/sources/source_environment';
 
-/** Undo steps for a source or destination create, driven by the canvas save transitions. */
 export interface CanvasCreateHistoryHandlers {
+  record: () => void;
   hold: () => void;
   /** Clear the stack after a successful persist so undo cannot restore revoked keys. */
   reset: () => void;
@@ -96,7 +96,6 @@ export interface CanvasState {
   savingStagedUnit?: Unit;
   stagedRollbackUnit?: Unit;
   savingComponentIds?: string[];
-  savingComponentKind?: 'source' | 'destination';
   savingComponentIntent?: 'create' | 'processing';
   savingSecrets?: StreamsUnit.Secrets;
   routingFlyout?: CanvasRoutingFlyout;
