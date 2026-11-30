@@ -1,0 +1,119 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { isValidDuration, parseDuration } from '@kbn/workflows';
+import type { ActionDetails } from '../../../endpoint/types/actions';
+import type {
+  ResponseActionStepEndpointStatus,
+  ResponseActionStepStatus,
+  ResponseActionStepWaitTimeoutLimits,
+} from './constants';
+import {
+  RESPONSE_ACTION_STEP_MAX_HOST_NAME_LENGTH,
+  RESPONSE_ACTION_STEP_MAX_RESULT_ERROR_LENGTH,
+} from './constants';
+import type { ResponseActionStepEndpointResult } from './schemas';
+import { waitTimeoutErrorMessage } from './schemas';
+
+/**
+ * Builds one result per requested endpoint id, in the same order (duplicates kept). Ids the action
+ * wasn't created for are `dropped`. Keys without a value are left out.
+ */
+export const toEndpointResults = (
+  actionDetails: Pick<ActionDetails, 'agents' | 'agentState' | 'hosts' | 'agentType'>,
+  endpointIds: readonly string[]
+): ResponseActionStepEndpointResult[] =>
+  endpointIds.map((id): ResponseActionStepEndpointResult => {
+    const base = { endpoint_id: id, agent_type: actionDetails.agentType };
+
+    if (!actionDetails.agents.includes(id)) {
+      return { ...base, status: 'dropped' };
+    }
+
+    const hostName = actionDetails.hosts?.[id]?.name;
+    const hostFields =
+      typeof hostName === 'string' && hostName.length > 0
+        ? { host_name: hostName.slice(0, RESPONSE_ACTION_STEP_MAX_HOST_NAME_LENGTH) }
+        : {};
+    const agentState = actionDetails.agentState?.[id];
+
+    if (!agentState || !agentState.isCompleted) {
+      return { ...base, status: 'pending', ...hostFields };
+    }
+
+    const completedFields = agentState.completedAt ? { completed_at: agentState.completedAt } : {};
+
+    if (agentState.wasCanceled) {
+      return { ...base, status: 'canceled', ...hostFields, ...completedFields };
+    }
+
+    if (agentState.wasSuccessful) {
+      return { ...base, status: 'success', ...hostFields, ...completedFields };
+    }
+
+    const error = (agentState.errors ?? [])
+      .join('; ')
+      .slice(0, RESPONSE_ACTION_STEP_MAX_RESULT_ERROR_LENGTH);
+
+    return {
+      ...base,
+      status: 'failed',
+      ...hostFields,
+      ...completedFields,
+      ...(error.length > 0 ? { error } : {}),
+    };
+  });
+
+/**
+ * Applies the step status table in order. `undefined` means "keep polling". Empty results are `failed`.
+ */
+export const deriveStepStatus = (
+  results: ReadonlyArray<{ status: ResponseActionStepEndpointStatus }>,
+  deadlinePassed: boolean
+): ResponseActionStepStatus | undefined => {
+  const hasPending = results.some((result) => result.status === 'pending');
+
+  if (hasPending && !deadlinePassed) {
+    return undefined;
+  }
+  if (results.length > 0 && results.every((result) => result.status === 'success')) {
+    return 'success';
+  }
+  if (results.some((result) => result.status === 'success')) {
+    return 'partial';
+  }
+  if (hasPending) {
+    return 'timed_out';
+  }
+  return 'failed';
+};
+
+/** Thrown for an unusable `wait_timeout`; the step factory maps it to an `INVALID_INPUT` ValidationError. */
+export class InvalidWaitTimeoutError extends Error {
+  public readonly code = 'INVALID_INPUT' as const;
+}
+
+/**
+ * Runtime check behind the schema refine, since a rendered template can get past the schema.
+ * Throws instead of clamping so the step fails before anything is dispatched.
+ */
+export const parseWaitTimeoutMs = (
+  value: string | undefined,
+  { defaultMs, maxMs }: ResponseActionStepWaitTimeoutLimits
+): number => {
+  if (value === undefined) {
+    return defaultMs;
+  }
+  if (!isValidDuration(value)) {
+    throw new InvalidWaitTimeoutError(waitTimeoutErrorMessage(maxMs));
+  }
+  const ms = parseDuration(value);
+  if (ms <= 0 || ms > maxMs) {
+    throw new InvalidWaitTimeoutError(waitTimeoutErrorMessage(maxMs));
+  }
+  return ms;
+};
