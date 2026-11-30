@@ -149,12 +149,13 @@ export async function jsonRpcCall<T = unknown>(
   // HTTP-level errors (non-200)
   if (status === 429) {
     const retryAfter = headers?.['retry-after'] as string | undefined;
-    const err: Error & { statusCode?: number } = new Error(
+    const err: Error & { statusCode?: number; response?: unknown } = new Error(
       `GravityZone API rate limit exceeded (HTTP 429)${
         retryAfter ? `: retry after ${retryAfter}s` : ''
       }`
     );
     err.statusCode = 429;
+    err.response = { status, headers };
     throw err;
   }
   if (status === 401) {

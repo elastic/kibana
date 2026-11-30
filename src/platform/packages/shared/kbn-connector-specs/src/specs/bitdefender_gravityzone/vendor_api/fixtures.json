@@ -278,7 +278,8 @@
         "targetIds": [
           "5a6b7c8d9e0f1a2b3c4d5e6f"
         ],
-        "type": 1
+        "type": 1,
+        "returnAllTaskIds": true
       },
       "id": "1"
     },

@@ -85,6 +85,7 @@ export const BitdefenderGravityzone: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     supportedFeatureIds: ['agentBuilder'],
+    isTechnicalPreview: true,
   },
 
   auth: {

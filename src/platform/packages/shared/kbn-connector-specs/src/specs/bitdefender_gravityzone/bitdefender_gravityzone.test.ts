@@ -465,6 +465,7 @@ describe('Bitdefender GravityZone actions', () => {
     expect(call.data.method).toBe('createScanTask');
     expect(call.data.params.targetIds).toEqual([ENDPOINT_ID]);
     expect(call.data.params.type).toBe(1);
+    expect(call.data.params.returnAllTaskIds).toBe(true);
   });
 
   it('getTask sends getTaskStatus to v1.1 network path', async () => {
