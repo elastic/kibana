@@ -755,6 +755,16 @@ describe('ConversationsPage decisions', () => {
     expect(screen.getByText('1 action needs your approval')).toBeInTheDocument();
   });
 
+  it('does not ask for the approval of a user who can read but not decide proposals', () => {
+    mockProposals({ respond: [actionProposal] });
+    mockOpenCount(1);
+
+    renderPage('/', { proposalsCapabilities: { showProposals: true, decideProposals: false } });
+
+    expect(screen.getByText('1 action is awaiting approval')).toBeInTheDocument();
+    expect(screen.queryByText('1 action needs your approval')).not.toBeInTheDocument();
+  });
+
   it('keeps the last good count when a poll fails, rather than reporting it lost', () => {
     mockProposals({ respond: [actionProposal] });
     // React Query keeps `data` and sets `error` when a background refetch fails.
