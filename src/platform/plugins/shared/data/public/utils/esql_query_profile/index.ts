@@ -36,4 +36,3 @@ export const getEsqlQueryProfileViewDescription = (
 });
 
 export { clearQueryProfileHeat, useQueryProfileHeat } from './by_command/query_profile_heat_store';
-export type { QueryProfileHeat } from './by_command/query_profile_heat';
