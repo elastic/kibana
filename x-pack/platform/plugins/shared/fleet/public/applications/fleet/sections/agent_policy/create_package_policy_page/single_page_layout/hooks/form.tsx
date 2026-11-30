@@ -599,8 +599,7 @@ export function useOnSubmit({
   // Save waits until the shared setup reports an identity ready (created, or selected with a
   // template covering the enabled inputs) and that identity is on the policy.
   const isIdentityFederationSaveBlocked =
-    !!identityFederationProvider &&
-    (!identityFederationReady || !packagePolicy.cloud_connector_id);
+    !!identityFederationProvider && (!identityFederationReady || !packagePolicy.cloud_connector_id);
 
   const newInputs = useMemo(() => {
     const varGroupSelections = packagePolicy.var_group_selections ?? {};
