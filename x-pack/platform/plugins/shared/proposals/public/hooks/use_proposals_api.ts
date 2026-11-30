@@ -342,7 +342,12 @@ const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined
         const list = await http
           .get<ListProposalsResponse>(PROPOSALS_INTERNAL_URL, {
             version: PROPOSALS_API_VERSION,
-            query: { conversationId, size: MAX_PROPOSALS_PAGE_SIZE, order: 'newest' },
+            query: {
+              conversationId,
+              size: MAX_PROPOSALS_PAGE_SIZE,
+              order: 'newest',
+              includeActionMetadata: false,
+            },
             signal: controller.signal,
           })
           .catch(() => undefined);

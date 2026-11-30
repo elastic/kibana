@@ -1076,7 +1076,12 @@ describe('when a proposal of a polled conversation is decided elsewhere', () => 
     expect(http.get).toHaveBeenCalledWith(
       PROPOSALS_INTERNAL_URL,
       expect.objectContaining({
-        query: { conversationId: 'c-1', size: MAX_PROPOSALS_PAGE_SIZE, order: 'newest' },
+        query: {
+          conversationId: 'c-1',
+          size: MAX_PROPOSALS_PAGE_SIZE,
+          order: 'newest',
+          includeActionMetadata: false,
+        },
       })
     );
   });
