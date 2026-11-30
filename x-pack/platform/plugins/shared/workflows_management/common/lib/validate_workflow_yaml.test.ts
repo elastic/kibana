@@ -12,7 +12,12 @@ import Path from 'path';
 import { isWorkflowValidationRuleId } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
 import { validateWorkflowYaml } from './validate_workflow_yaml';
-import { getWorkflowZodSchema } from '../schema';
+import { getStepExposure, getWorkflowZodSchema } from '../schema';
+
+jest.mock('../schema', () => ({
+  ...jest.requireActual('../schema'),
+  getStepExposure: jest.fn(() => 'open'),
+}));
 
 const loadExample = (name: string) =>
   readFileSync(Path.join(__dirname, '..', 'examples', name), 'utf8');
@@ -693,6 +698,106 @@ steps:
     });
   });
 
+  describe('step exposure', () => {
+    // `wait` stands for an internal step, and `console` for a managed-only one used in two nested steps.
+    const yaml = `
+version: '1'
+name: exposure
+triggers:
+  - type: manual
+steps:
+  - name: pause
+    type: wait
+    with:
+      duration: 1s
+  - name: loop
+    type: foreach
+    foreach: "{{ inputs.items }}"
+    steps:
+      - name: first
+        type: console
+        with:
+          message: one
+      - name: second
+        type: console
+        with:
+          message: two
+`;
+
+    beforeEach(() => {
+      jest.mocked(getStepExposure).mockImplementation((stepType: string) => {
+        if (stepType === 'console') return 'managed_only';
+        if (stepType === 'wait') return 'internal';
+        return 'open';
+      });
+    });
+
+    afterEach(() => {
+      jest.mocked(getStepExposure).mockImplementation(() => 'open');
+    });
+
+    it('reports each managed-only step type once, nested steps included, in a workflow that is not managed', async () => {
+      const result = await validateWorkflowYaml(yaml, schema, { isManaged: false });
+
+      expect(result.valid).toBe(false);
+      expect(result.diagnostics).toEqual([
+        {
+          severity: 'error',
+          message:
+            'Step type "console" is an internal step and can\'t be used in custom workflows.',
+          source: 'step-exposure',
+          ruleId: 'managedOnlyStepType',
+        },
+      ]);
+    });
+
+    it('reports managed-only steps in the workflow-level failure fallback', async () => {
+      const fallbackYaml = `
+version: '1'
+name: exposure
+settings:
+  on-failure:
+    fallback:
+      - name: notify
+        type: console
+        with:
+          message: failed
+triggers:
+  - type: manual
+steps:
+  - name: pause
+    type: wait
+    with:
+      duration: 1s
+`;
+
+      const result = await validateWorkflowYaml(fallbackYaml, schema, { isManaged: false });
+
+      expect(result.valid).toBe(false);
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({
+          message:
+            'Step type "console" is an internal step and can\'t be used in custom workflows.',
+          ruleId: 'managedOnlyStepType',
+        }),
+      ]);
+    });
+
+    it('accepts managed-only steps in a managed workflow', async () => {
+      const result = await validateWorkflowYaml(yaml, schema, { isManaged: true });
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('does not check step exposure when the caller does not say whether the workflow is managed', async () => {
+      const result = await validateWorkflowYaml(yaml, schema);
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
+    });
+  });
+
   describe('esql rules', () => {
     const esqlYaml = (query: string) =>
       [
@@ -725,6 +830,106 @@ steps:
           path: ['steps', 0, 'with', 'query'],
         }),
       ]);
+    });
+  });
+
+  describe('kibana steps', () => {
+    const closeAlertsYaml = (reason: string, conflicts = 'proceed') => `
+version: '1'
+name: Test
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        reason:
+          type: string
+      required:
+        - reason
+steps:
+  - name: close_alerts
+    type: kibana.SetAlertsStatus
+    with:
+      status: closed
+      reason: ${reason}
+      conflicts: ${conflicts}
+      query:
+        bool:
+          filter:
+            - ids:
+                values: ["a"]
+`;
+
+    it('does not report a templated enum inside the SetAlertsStatus union', async () => {
+      const result = await validateWorkflowYaml(closeAlertsYaml('"{{ inputs.reason }}"'), schema);
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    // The union issue lands on `with` itself, so these pin that path and the union message.
+    const unionIssue = expect.objectContaining({
+      source: 'schema',
+      path: ['steps', 0, 'with'],
+      message: expect.stringContaining('with must be one of'),
+    });
+
+    it('still reports a concrete reason that SetAlertsStatus does not accept', async () => {
+      const result = await validateWorkflowYaml(closeAlertsYaml('not_a_reason'), schema);
+
+      expect(result.diagnostics).toEqual(expect.arrayContaining([unionIssue]));
+    });
+
+    it('still reports a wrong sibling when the reason is a template', async () => {
+      const result = await validateWorkflowYaml(
+        closeAlertsYaml('"{{ inputs.reason }}"', 'bogus'),
+        schema
+      );
+
+      expect(result.diagnostics).toEqual(expect.arrayContaining([unionIssue]));
+    });
+
+    it('reports a kibana.request whose request is nested under with.request', async () => {
+      const yaml = `
+version: '1'
+name: Test
+triggers:
+  - type: manual
+steps:
+  - name: read
+    type: kibana.request
+    with:
+      request:
+        method: GET
+        path: /api/status
+`;
+      const result = await validateWorkflowYaml(yaml, schema);
+
+      expect(result.diagnostics).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ source: 'schema', path: ['steps', 0, 'with', 'path'] }),
+        ])
+      );
+    });
+
+    it('accepts a kibana.request with method and path directly under with', async () => {
+      const yaml = `
+version: '1'
+name: Test
+triggers:
+  - type: manual
+steps:
+  - name: read
+    type: kibana.request
+    with:
+      method: GET
+      path: /api/status
+      headers:
+        elastic-api-version: "1"
+`;
+      const result = await validateWorkflowYaml(yaml, schema);
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
     });
   });
 });
