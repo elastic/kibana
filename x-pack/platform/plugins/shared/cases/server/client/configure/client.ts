@@ -333,7 +333,8 @@ function isConnectorSupported(
 /**
  * Validates the settings of a patch request against the observable types that the configuration has
  * after the request. Returns the stored settings without the ones of the custom types that the
- * request deletes, or `undefined` when the stored settings stay as they are.
+ * request deletes, or `undefined` when the stored settings stay as they are. Pruning that removes
+ * nothing returns `undefined`, so a request does not write a settings attribute that did not change.
  */
 const validateAndPruneObservableTypeSettings = ({
   request,
@@ -349,15 +350,17 @@ const validateAndPruneObservableTypeSettings = ({
     observableTypeSettings: request.observableTypeSettings,
   });
 
-  const settingsStay =
-    request.observableTypes === undefined || request.observableTypeSettings !== undefined;
+  if (request.observableTypes === undefined || request.observableTypeSettings !== undefined) {
+    return undefined;
+  }
 
-  return settingsStay
-    ? undefined
-    : pruneObservableTypeSettings({
-        observableTypes,
-        observableTypeSettings: stored.observableTypeSettings ?? [],
-      });
+  const storedSettings = stored.observableTypeSettings ?? [];
+  const prunedSettings = pruneObservableTypeSettings({
+    observableTypes,
+    observableTypeSettings: storedSettings,
+  });
+
+  return prunedSettings.length === storedSettings.length ? undefined : prunedSettings;
 };
 
 export async function update(

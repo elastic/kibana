@@ -1466,6 +1466,51 @@ describe('client', () => {
             );
           });
 
+          it('does not write the settings when pruning removes no entry', async () => {
+            await update(
+              'test-id',
+              {
+                version: 'test-version',
+                observableTypes: [{ key: 'employee-id', label: 'Employee ID' }],
+              },
+              clientArgs,
+              casesClientInternal
+            );
+
+            expect(
+              clientArgs.services.caseConfigureService.patch.mock.calls[0][0].updatedAttributes
+            ).not.toHaveProperty('observableTypeSettings');
+          });
+
+          it('does not write settings for a configuration that the service returns with empty settings', async () => {
+            // The service returns `[]` for a saved object that has no settings attribute.
+            clientArgs.services.caseConfigureService.get.mockResolvedValue({
+              attributes: {
+                connector: { id: 'none', name: 'none', type: ConnectorTypes.none, fields: null },
+                customFields: [],
+                templates: [],
+                closure_type: 'close-by-user',
+                owner: 'cases',
+                extractObservables: true,
+                observableTypes: [{ key: 'employee-id', label: 'Employee ID' }],
+                observableTypeSettings: [],
+              },
+              id: 'test-id',
+              version: 'test-version',
+            } as never);
+
+            await update(
+              'test-id',
+              { version: 'test-version', observableTypes: [] },
+              clientArgs,
+              casesClientInternal
+            );
+
+            expect(
+              clientArgs.services.caseConfigureService.patch.mock.calls[0][0].updatedAttributes
+            ).not.toHaveProperty('observableTypeSettings');
+          });
+
           it('does not change the settings when the request omits the observable types', async () => {
             await update(
               'test-id',
