@@ -36,7 +36,7 @@ import {
 import { MapList } from '../../components/map_list';
 import { findItems } from './find_items';
 import { getMapClient } from '../../content_management';
-import { mapsClient } from '../../maps_client';
+import { mapsLibraryClient } from '../../library';
 
 const PAGE_DATA_TEST_SUBJ = 'mapLandingPage';
 
@@ -56,7 +56,7 @@ const deleteMaps = async (items: ContentListItem[]) => {
 const onSave: ContentEditorConfig['onSave'] = async ({ id, title, description, tags }) => {
   const {
     data: { tags: existingTags, ...attributes },
-  } = await mapsClient.get(id);
+  } = await mapsLibraryClient.get(id);
   const tagging = getSavedObjectsTagging();
   const existingReferences = toStoredTags({ tags: existingTags }).references;
   const references = tagging

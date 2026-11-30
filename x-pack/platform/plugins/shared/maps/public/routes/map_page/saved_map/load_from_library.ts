@@ -7,7 +7,7 @@
 
 import type { SavedObjectsResolveResponse } from '@kbn/core-saved-objects-api-server';
 import type { MapAttributes } from '../../../../server';
-import { mapsClient } from '../../../maps_client';
+import { mapsLibraryClient } from '../../../library';
 
 export interface SharingSavedObjectProps {
   outcome?: SavedObjectsResolveResponse['outcome'];
@@ -26,7 +26,7 @@ export async function loadFromLibrary(savedObjectId: string): Promise<{
     data: { tags, ...attributes },
     meta,
     resolve: { outcome, aliasPurpose, aliasTargetId },
-  } = await mapsClient.get(savedObjectId);
+  } = await mapsLibraryClient.get(savedObjectId);
 
   return {
     attributes,

@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import { toStoredTags } from '@kbn/as-code-shared-transforms';
 import type { SavedObjectsResolveResponse } from '@kbn/core-saved-objects-api-server';
-import type { MapCrudTypes } from '../../common/content_management';
-import { MAP_API_VERSION, MAP_SAVED_OBJECT_TYPE, MAPS_API_PATH } from '../../common/constants';
+import { MAP_API_VERSION, MAPS_API_PATH } from '../../common/constants';
 import { getHttp } from '../kibana_services';
 import type { MapReadResponseBody } from '../../server/api/read';
 
@@ -20,7 +18,7 @@ export type ReadBodyWithResolve = MapReadResponseBody & {
   };
 };
 
-export const mapsClient = {
+export const mapsLibraryClient = {
   get: async (id: string): Promise<ReadBodyWithResolve> => {
     const { body, response } = await getHttp().get<MapReadResponseBody>(
       `${MAPS_API_PATH}/${encodeURIComponent(id)}`,
@@ -36,21 +34,3 @@ export const mapsClient = {
     } as ReadBodyWithResolve;
   },
 };
-
-/**
- * Converts the read response to the legacy content management get shape
- * expected by the visualizations plugin client contract.
- */
-export function toVisualizationGetOut({ id, data, meta, resolve }: ReadBodyWithResolve) {
-  const { tags, ...attributes } = data;
-  return {
-    item: {
-      id,
-      type: MAP_SAVED_OBJECT_TYPE,
-      attributes,
-      references: toStoredTags({ tags }).references,
-      managed: meta.managed,
-    },
-    meta: resolve,
-  } as MapCrudTypes['GetOut'];
-}
