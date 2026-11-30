@@ -6,6 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { NIGHTSHIFT_SUPPORTED_SPACE_ID } from '@kbn/nightshift-shared';
 
 export const getWikiNotEnabledMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.wikiNotEnabled', {
@@ -58,4 +59,38 @@ export const getBackingWorkflowMissingMessage = () =>
 export const getAlertLookupUnavailableMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.alertLookupUnavailable', {
     defaultMessage: 'Alert lookup is unavailable',
+  });
+
+export const getInvestigationsUnavailableMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.investigationsUnavailable', {
+    defaultMessage: 'Investigations are not available',
+  });
+
+export const getInvestigationQuotaCheckUnavailableMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.investigationQuotaCheckUnavailable', {
+    defaultMessage: 'The investigation quota check is unavailable',
+  });
+
+export const getServiceAccountRequiredMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.serviceAccountRequired', {
+    defaultMessage:
+      'Nightshift is not set up in this space. An admin with manage_security must enable the nightshift service account.',
+  });
+
+export const getNotRunAsInvestigatorMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.notRunAsInvestigator', {
+    defaultMessage:
+      'Investigations only run as the nightshift service account, through the entry point of the space.',
+  });
+
+export const getDependencyUnavailableMessage = (dependency: string) =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.dependencyUnavailable', {
+    defaultMessage: '{dependency} is not available',
+    values: { dependency },
+  });
+
+export const getUnsupportedSpaceMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.unsupportedSpace', {
+    defaultMessage: 'Nightshift is only available in the "{spaceId}" space.',
+    values: { spaceId: NIGHTSHIFT_SUPPORTED_SPACE_ID },
   });

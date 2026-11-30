@@ -13,6 +13,7 @@ import {
   hasMultipleSourceIndices,
 } from '@kbn/nightshift-shared';
 import { isEsqlUnknownIndexError, isEsqlVerificationError, toBoom } from './es_errors';
+import { getQueryNotExecutableMessage } from './error_messages';
 
 // ES|QL answers a wildcard that matches nothing with a single placeholder column of this name.
 const ESQL_EMPTY_RELATION_COLUMN = '<no-fields>';
@@ -89,7 +90,7 @@ const runLimitZero = async ({
   } catch (error) {
     if (isEsqlUnknownIndexError(error)) {
       if (hasMultipleSourceIndices(esql)) {
-        throw toBoom(error, 'ES|QL query cannot be executed');
+        throw toBoom(error, getQueryNotExecutableMessage());
       }
       return { indexExists: false, columns: [] };
     }
@@ -99,9 +100,9 @@ const runLimitZero = async ({
           return { indexExists: false, columns: [] };
         }
       } catch (probeError) {
-        throw toBoom(probeError, 'ES|QL query cannot be executed');
+        throw toBoom(probeError, getQueryNotExecutableMessage());
       }
     }
-    throw toBoom(error, 'ES|QL query cannot be executed');
+    throw toBoom(error, getQueryNotExecutableMessage());
   }
 };

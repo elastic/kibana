@@ -15,6 +15,7 @@ import { asSpaceId } from '@kbn/core-spaces-common';
 import type { NightshiftSourcesServerStart } from '@kbn/nightshift-sources-plugin/server';
 import type { SignificantEventsServerStart } from '@kbn/significant-events-plugin/server';
 import { EngineHttpError } from '../errors/engine_http_error';
+import { getTooManySourcesMessage } from '../error_messages';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { getErrorMessage } from '../errors/get_error_message';
 import { DetectionRulesClient } from '../rules/tokens';
@@ -131,10 +132,7 @@ export class AccountScope {
     });
 
     if (total > sources.length) {
-      throw new EngineHttpError(
-        `The space has ${total} sources, more than the ${MAX_LISTED_SOURCES} the engine reads.`,
-        400
-      );
+      throw new EngineHttpError(getTooManySourcesMessage({ total, max: MAX_LISTED_SOURCES }), 400);
     }
 
     return sources;

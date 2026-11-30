@@ -49,6 +49,12 @@ import { assertNever } from '@kbn/std';
 import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { UNKNOWN_ALERT_FIELD } from '../lib/alert_snapshot';
+import {
+  getDependencyUnavailableMessage,
+  getInvestigationsUnavailableMessage,
+  getNotRunAsInvestigatorMessage,
+  getServiceAccountRequiredMessage,
+} from '../routes/error_messages';
 import { assertNightshiftSpace } from '../lib/assert_nightshift_space';
 import { installAssistantAgent } from '../lib/install_assistant_agent';
 import { installInvestigationAgent } from '../lib/install_investigation_agent';
@@ -391,9 +397,6 @@ const toNotifiableInvestigation = (
     })),
 });
 
-const SERVICE_ACCOUNT_REQUIRED_MESSAGE =
-  'Nightshift is not set up in this space. An admin with manage_security must enable the nightshift service account.';
-
 /**
  * Whether a run executes as the space's Nightshift agent account: the account its entry point is
  * bound to. The investigation workflow is installed globally, so anyone allowed to run workflows can
@@ -407,8 +410,6 @@ const runsAsInvestigator = (
   effectiveIdentity?.type === 'service_account' &&
   effectiveIdentity.id === agentServiceAccountId;
 
-const NOT_RUN_AS_INVESTIGATOR_MESSAGE =
-  'Investigations only run as the nightshift service account, through the entry point of the space.';
 type StoredWorkflow = NonNullable<
   Awaited<ReturnType<WorkflowsServerPluginSetup['management']['getWorkflow']>>
 >;
@@ -590,12 +591,12 @@ export class NightshiftInvestigationsClient {
       );
     }
     if (!(await this.checkInfrastructureAvailability())) {
-      throw new InvestigationUnavailableError('Investigations are not available');
+      throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
     }
     const { agentBuilder, agenticInvestigations } = this.requireWriteDeps();
     await this.ensureFailureSweep?.();
     if (!this.inference || !this.savedObjects || !this.uiSettings) {
-      throw new InvestigationUnavailableError('Investigations are not available');
+      throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
     }
 
     const parsedNotificationDestinations = investigationNotificationDestinationsSchema
@@ -833,7 +834,7 @@ export class NightshiftInvestigationsClient {
   private async getInvestigationWorkflow(spaceId: string): Promise<InstalledWorkflow> {
     const { workflowsManagement } = this.requireWriteDeps();
     if (!this.isServiceAccountExecutionEnabled()) {
-      throw new InvestigationUnavailableError(SERVICE_ACCOUNT_REQUIRED_MESSAGE);
+      throw new InvestigationUnavailableError(getServiceAccountRequiredMessage());
     }
     const workflowId = getBoundInvestigationWorkflowId(spaceId);
     const workflow = await workflowsManagement.management.getWorkflow(
@@ -845,7 +846,7 @@ export class NightshiftInvestigationsClient {
       this.logger.warn(
         `Investigation workflow "${workflowId}" is not set up in space "${spaceId}"; an admin must enable the nightshift service account`
       );
-      throw new InvestigationUnavailableError(SERVICE_ACCOUNT_REQUIRED_MESSAGE);
+      throw new InvestigationUnavailableError(getServiceAccountRequiredMessage());
     }
     return { ...workflow, definition: workflow.definition };
   }
@@ -1343,7 +1344,7 @@ export class NightshiftInvestigationsClient {
       )
       .catch(() => null);
     if (!runsAsInvestigator(execution, getEntryPointServiceAccountId(entryPoint))) {
-      throw new InvestigationUnavailableError(NOT_RUN_AS_INVESTIGATOR_MESSAGE);
+      throw new InvestigationUnavailableError(getNotRunAsInvestigatorMessage());
     }
     return { execution, inputs };
   }
@@ -1603,7 +1604,7 @@ export class NightshiftInvestigationsClient {
       return undefined;
     }
     if (!(await this.isAvailable())) {
-      throw new InvestigationUnavailableError('Investigations are not available');
+      throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
     }
 
     const spaceId = this.getSpaceId();
@@ -1698,7 +1699,7 @@ export class NightshiftInvestigationsClient {
     alertInput: Omit<AlertRecoveredMessageInput, 'snapshot'>
   ): Promise<{ investigation_id: string; execution_id: string } | undefined> {
     if (!(await this.checkInfrastructureAvailability())) {
-      throw new InvestigationUnavailableError('Investigations are not available');
+      throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
     }
     const { agenticInvestigations } = this.requireWriteDeps();
     const { alertUuid } = alertInput;
@@ -1899,13 +1900,17 @@ export class NightshiftInvestigationsClient {
     agenticInvestigations: AgenticInvestigationsPluginStart;
   } {
     if (!this.workflowsManagement) {
-      throw new InvestigationUnavailableError('workflowsManagement is not available');
+      throw new InvestigationUnavailableError(
+        getDependencyUnavailableMessage('workflowsManagement')
+      );
     }
     if (!this.agentBuilder) {
-      throw new InvestigationUnavailableError('agentBuilder is not available');
+      throw new InvestigationUnavailableError(getDependencyUnavailableMessage('agentBuilder'));
     }
     if (!this.agenticInvestigations) {
-      throw new InvestigationUnavailableError('agenticInvestigations is not available');
+      throw new InvestigationUnavailableError(
+        getDependencyUnavailableMessage('agenticInvestigations')
+      );
     }
     return {
       workflowsManagement: this.workflowsManagement,
