@@ -175,7 +175,7 @@ export const buildPreviewAggregations = (
 });
 
 export const getTotal = (total: estypes.SearchTotalHits | number | undefined): number =>
-  typeof total === 'number' ? total : total?.value ?? 0;
+  typeof total === 'number' ? total : (total?.value ?? 0);
 
 export const toObservable = ({
   id,

@@ -44,4 +44,4 @@ export const errorResult = (id: string, statusCode: number, message: string) => 
 
 export const bulkResponse = (
   savedObjects: Array<ReturnType<typeof savedObject> | ReturnType<typeof errorResult>>
-) => ({ saved_objects: savedObjects } as SavedObjectsBulkResponse<ObservablePersistedAttributes>);
+) => ({ saved_objects: savedObjects }) as SavedObjectsBulkResponse<ObservablePersistedAttributes>;

@@ -97,7 +97,7 @@ describe('ObservableGetter', () => {
           type: CASE_OBSERVABLE_SAVED_OBJECT,
           attributes: raw._source[CASE_OBSERVABLE_SAVED_OBJECT],
           references: [],
-        } as SavedObject)
+        }) as SavedObject
     );
 
     getter = new ObservableGetter({
