@@ -2,6 +2,7 @@ type: array
 description: >
   The auto-extraction settings of the built-in and custom observable types.
   Each entry has the key of a built-in type or of a custom type in `observableTypes`, and a key can appear one time.
+  A request with a key that matches no built-in type and no custom type of the request returns a 400 error.
   A type without an entry uses its default settings.
   A POST request replaces the stored configuration, so the settings that the request omits are removed.
   A PATCH request replaces the whole array and does not merge entries by key.
@@ -67,6 +68,7 @@ items:
       description: >
         A regular expression in RE2 syntax. Auto-extraction keeps only the values that match it.
         It applies only to a custom type, and to values of at most 1024 characters.
+        A request that sends it for a built-in type returns a 400 error.
         RE2 matches in linear time. It does not support lookahead, lookbehind, or backreferences.
         A request with an expression that is not valid RE2 syntax returns a 400 error.
         An expression cannot be only whitespace.

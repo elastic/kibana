@@ -15,6 +15,7 @@ import type { ConfigurationPatchRequest } from '@kbn/cases-plugin/common/types/a
 import {
   CASE_CONFIGURE_SAVED_OBJECT,
   MAX_LENGTH_PER_WORKFLOW_TAG,
+  MAX_OBSERVABLE_TYPE_PATHS,
   OBSERVABLE_TYPE_AGENT_ID,
 } from '@kbn/cases-plugin/common/constants';
 import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
@@ -460,6 +461,24 @@ export default ({ getService }: FtrProviderContext): void => {
           'cannot have a value pattern',
         ],
         [
+          'a value pattern that RE2 does not support',
+          [{ ...customSettings, valuePattern: '(?=E)\\d+' }],
+          'is not valid RE2 syntax',
+        ],
+        [
+          `more than ${MAX_OBSERVABLE_TYPE_PATHS} fields in one entry`,
+          [
+            {
+              ...customSettings,
+              paths: Array.from({ length: MAX_OBSERVABLE_TYPE_PATHS + 1 }, (_, i) => ({
+                path: `user.field_${i}`,
+                enabled: true,
+              })),
+            },
+          ],
+          'The length of the field paths is too long',
+        ],
+        [
           'duplicated fields in one entry',
           [
             {
@@ -483,6 +502,7 @@ export default ({ getService }: FtrProviderContext): void => {
             configuration.id,
             {
               version: configuration.version,
+              observableTypes: [customType],
               observableTypeSettings:
                 settings as ConfigurationPatchRequest['observableTypeSettings'],
             },
