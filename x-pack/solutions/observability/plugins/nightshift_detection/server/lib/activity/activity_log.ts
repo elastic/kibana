@@ -72,7 +72,7 @@ export class DataStreamActivityLog implements ActivityLog {
       return;
     }
 
-    const deadline = Date.now() + FLUSH_TIMEOUT_MS;
+    const deadline = performance.now() + FLUSH_TIMEOUT_MS;
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<'timed_out'>((resolve) => {
       timer = setTimeout(() => resolve('timed_out'), FLUSH_TIMEOUT_MS);
@@ -92,18 +92,21 @@ export class DataStreamActivityLog implements ActivityLog {
 
   /**
    * Writes the entries; never rejects, so a write abandoned by `flush` fails quietly. A batch whose
-   * deadline passed while Core's setup retried is dropped, so a cluster that recovers is not flooded
-   * with the batches of every run that gave up.
+   * deadline passed while Core's setup retried is dropped as `timed_out`, so a cluster that recovers
+   * is not flooded with the batches of every run that gave up.
    */
-  private async write(documents: ActivityEntry[], deadline: number): Promise<'settled'> {
+  private async write(
+    documents: ActivityEntry[],
+    deadline: number
+  ): Promise<'settled' | 'timed_out'> {
     const { spaceId, runId, dataStreams, logger } = this.params;
 
     try {
       const client = await dataStreams.initializeClient<ActivityMappings, ActivityEntry>(
         ACTIVITY_DATA_STREAM
       );
-      if (Date.now() > deadline) {
-        return 'settled';
+      if (performance.now() >= deadline) {
+        return 'timed_out';
       }
       // Not refreshed: nothing reads the log within the run, and a refresh per tick costs the cluster.
       const { errors, items } = await client.create({ documents, refresh: false });

@@ -192,18 +192,21 @@ describe('EngineRunner', () => {
     ]);
   });
 
-  it('records a failure after the window was covered as a failed write', async () => {
+  it('records the stored signals, then a checkpoint failure, when the state cannot advance', async () => {
     const state = createStateClient();
     jest.spyOn(state, 'advanceGeneratorState').mockRejectedValue(new Error('version conflict'));
     const { runner, activity } = createRunner({ state });
 
     await runner.run({ now: NOW });
 
-    expect(activity.recorded.at(-1)).toMatchObject({
-      step: 'write',
-      action: 'failed',
-      message: expect.stringContaining('version conflict'),
-    });
+    expect(activity.recorded.slice(-2)).toMatchObject([
+      { step: 'write', action: 'stored', count: 2 },
+      {
+        step: 'write',
+        action: 'failed',
+        message: expect.stringContaining('could not save where the window ended: version conflict'),
+      },
+    ]);
   });
 
   it('keeps the generator state when the run ends while its signals are being stored', async () => {
