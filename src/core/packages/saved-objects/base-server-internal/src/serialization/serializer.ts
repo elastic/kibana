@@ -175,6 +175,9 @@ export class SavedObjectsSerializer implements ISavedObjectsSerializer {
       accessControl,
       acl,
     } = savedObj;
+    // Normalized first, so the stored shape and the `Acl` shape write the same values, and a value
+    // with no fields writes nothing.
+    const storedAcl = acl == null ? undefined : readAclFromRawSource({ acl });
     const source = {
       [type]: attributes,
       type,
@@ -192,7 +195,7 @@ export class SavedObjectsSerializer implements ISavedObjectsSerializer {
       ...(createdBy && { created_by: createdBy }),
       ...(accessControl && { accessControl }),
       // Written from the normalized ACL, so dotted `acl.*` root keys are not carried over.
-      ...(acl && { acl: toAclSource(acl) }),
+      ...(storedAcl && { acl: toAclSource(storedAcl) }),
     };
     return {
       _id: this.generateRawId(namespace, type, id),

@@ -8,6 +8,7 @@
  */
 
 import Boom from '@hapi/boom';
+import { cloneDeep } from 'lodash';
 import type { Logger } from '@kbn/logging';
 import type { SavedObjectsMigrationVersion } from '@kbn/core-saved-objects-common';
 import type {
@@ -195,8 +196,9 @@ export class DocumentMigrator implements IDocumentMigrator {
       throw new Error('Migrations are not ready. Make sure prepareMigrations is called first.');
     }
     const typeMigrations = this.migrations[doc.type];
-    // Read before the pipeline runs, because a pipeline that skips cloning can change `doc`.
-    const storedAcl = doc.acl;
+    // Copied before the pipeline runs, because a pipeline that skips cloning lets a transform change
+    // `doc.acl` in place.
+    const storedAcl = doc.acl == null ? doc.acl : cloneDeep(doc.acl);
 
     // When the document has no typeMigrationVersion (e.g. created via the deprecated SO HTTP API),
     // use the type's version guesser—if one was registered—to synthesize a starting version so

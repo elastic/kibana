@@ -1559,6 +1559,33 @@ describe('the stored ACL', () => {
     ).not.toHaveProperty('acl');
   });
 
+  it('writes an ACL in the `Acl` shape with the same values as the stored shape', () => {
+    const write = (acl: unknown) =>
+      namespaceAgnosticSerializer.savedObjectToRaw({
+        type: 'foo',
+        id: 'bar',
+        attributes: {},
+        references: [],
+        acl: acl as StoredAcl,
+      })._source;
+
+    expect(
+      write({
+        version: 1,
+        owner: { type: 'user', id: 'u_owner' },
+        general: { access: 'none' },
+        entries: [{ type: 'user', id: 'u_alice', access: 'edit', added_at: ADDED_AT }],
+      }).acl
+    ).toEqual({
+      version: 1,
+      owner: { type: 'user', id: 'u_owner' },
+      general: { access: 'none' },
+      entries: [{ type: 'user', id: 'u_alice', access: 'edit', added_at: ADDED_AT }],
+    });
+    expect(write({ version: 1 }).acl).toEqual({ version: 1 });
+    expect(write({})).not.toHaveProperty('acl');
+  });
+
   it('writes the ACL as one `acl` object that indexes to the same values', () => {
     const actual = namespaceAgnosticSerializer.savedObjectToRaw({
       type: 'foo',

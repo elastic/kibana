@@ -597,12 +597,21 @@ describe('validateAndConvertAggregations and the stored ACL', () => {
   it.each([
     ['docvalue_fields', { docvalue_fields: ['*'] }],
     ['docvalue_fields with an ACL pattern', { docvalue_fields: ['acl.*'] }],
-    ['stored_fields', { stored_fields: '*' }],
     ['highlight', { highlight: { fields: { '*': {} } } }],
     ['highlight with an ACL pattern', { highlight: { fields: { 'acl.*': {} } } }],
   ])('accepts %s in top_hits', (_, topHits) => {
     expect(validate({ top: { top_hits: topHits } })).toEqual({
       top: { top_hits: { ...topHits, _source: { excludes: ['acl', 'acl.*'] } } },
+    });
+  });
+
+  it('keeps the source default of a top_hits with stored_fields', () => {
+    // Elasticsearch fetches no `_source` when `stored_fields` is set without `_source`.
+    expect(validate({ top: { top_hits: { stored_fields: '*' } } })).toEqual({
+      top: { top_hits: { stored_fields: '*' } },
+    });
+    expect(validate({ top: { top_hits: { stored_fields: '*', _source: true } } })).toEqual({
+      top: { top_hits: { stored_fields: '*', _source: { excludes: ['acl', 'acl.*'] } } },
     });
   });
 

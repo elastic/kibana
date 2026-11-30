@@ -1883,6 +1883,43 @@ describe('DocumentMigrator', () => {
       expect(actual.acl).toEqual(storedAcl);
     });
 
+    it('puts the stored ACL back when a migration empties it in place without cloning', () => {
+      const migrator = createMigrator({
+        name: 'dog',
+        modelVersions: {
+          1: {
+            changes: [
+              {
+                type: 'unsafe_transform',
+                transformFn: (typeSafeGuard) =>
+                  typeSafeGuard((doc) => {
+                    const acl = doc.acl!;
+                    acl.version.length = 0;
+                    acl.owner.type.length = 0;
+                    acl.owner.id.length = 0;
+                    acl.general.access.length = 0;
+                    acl.entries.length = 0;
+                    return { document: doc };
+                  }),
+              },
+            ],
+          },
+        },
+      });
+      const actual = migrator.migrate(
+        {
+          id: 'smelly',
+          type: 'dog',
+          attributes: {},
+          references: [],
+          typeMigrationVersion: '10.0.0',
+          acl: _.cloneDeep(storedAcl),
+        },
+        { allowSkipClone: true }
+      );
+      expect(actual.acl).toEqual(storedAcl);
+    });
+
     it('puts the stored ACL back when a migration sets an ACL with no values', () => {
       const migrator = createMigrator({
         name: 'dog',
