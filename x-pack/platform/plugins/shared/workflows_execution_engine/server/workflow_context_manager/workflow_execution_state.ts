@@ -558,7 +558,7 @@ export class WorkflowExecutionState {
     });
   }
 
-  public updateStep(stepId: string, step: Partial<StepExecutionMetadata>) {
+  private updateStep(stepId: string, step: Partial<StepExecutionMetadata>) {
     const existingStep = this.stepExecutions.get(stepId);
     if (!existingStep) {
       throw new Error(`WorkflowExecutionState: updateStep called for ${stepId} but no step exists`);

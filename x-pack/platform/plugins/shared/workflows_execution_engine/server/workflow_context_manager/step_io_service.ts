@@ -450,7 +450,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     if (!this.state.getStepExecution(executionId)) {
       return;
     }
-    this.state.updateStep(executionId, { id: executionId, [field]: size });
+    this.state.upsertStep({ id: executionId, [field]: size });
   }
 
   private restorePending(
