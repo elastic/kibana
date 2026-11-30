@@ -1866,7 +1866,10 @@ describe('observables in either store', () => {
         .map(toObservable)
     );
     mockObservableService.bulkDelete.mockImplementation(async (deleted) => {
-      stored = stored.filter(({ id }) => !deleted.some((so) => so.id === id));
+      const remaining = stored.filter(({ id }) => !deleted.some((so) => so.id === id));
+      const deletedCount = stored.length - remaining.length;
+      stored = remaining;
+      return deletedCount;
     });
   };
 
@@ -2018,6 +2021,60 @@ describe('observables in either store', () => {
         observables: [mockObservable, expect.objectContaining({ value: '10.0.0.10' })],
         total_observables: 3,
       });
+    });
+
+    it('counts the type after reading the case, so a concurrent delete cannot leave a stale total', async () => {
+      // Failure scenario: another request deletes an object of the type and writes the case while
+      // our read of the case is in flight, so a count taken alongside the read misses the delete.
+      holdInType(typeObservable1, typeObservable2);
+      mockCaseService.getCase.mockImplementationOnce(async () => {
+        await Promise.resolve();
+        await mockObservableService.bulkDelete([typeObservable1]);
+        return caseSOWithObservables;
+      });
+
+      await applyObservablesToCase(caseSO.id, [ipv4Post('10.0.0.9')], mockClientArgs);
+
+      expect(patches()[0].updatedAttributes.total_observables).toBe(3);
+    });
+
+    it('searches the type only for the candidates that can change the outcome', async () => {
+      holdInType(typeObservable('held', { type_key: OBSERVABLE_TYPE_IPV4.key, value: '10.0.0.0' }));
+      const candidates = Array.from({ length: 1000 }, (_, i) =>
+        ipv4Post(`10.0.${Math.floor(i / 256)}.${i % 256}`)
+      );
+
+      await applyObservablesToCase(caseSO.id, candidates, mockClientArgs);
+
+      // The 48 that fit beside the field observable and the object, one the object can repeat, and one more.
+      expect(mockObservableGetter.findExisting.mock.calls[0][1]).toHaveLength(50);
+      expect(patches()[0].updatedAttributes).toEqual({
+        observables: [
+          mockObservable,
+          ...candidates.slice(1, 49).map(({ value }) => expect.objectContaining({ value })),
+        ],
+        total_observables: MAX_OBSERVABLES_PER_CASE,
+      });
+    });
+
+    it('reports the limit when the type fills the case and holds every candidate it searched', async () => {
+      mockCaseService.getCase.mockResolvedValue(withFieldObservables([]));
+      const candidates = Array.from({ length: 100 }, (_, i) => ipv4Post(`10.0.0.${i}`));
+      holdInType(
+        ...candidates
+          .slice(0, MAX_OBSERVABLES_PER_CASE)
+          .map(({ value }, i) =>
+            typeObservable(`type-${i}`, { type_key: OBSERVABLE_TYPE_IPV4.key, value })
+          )
+      );
+
+      const result = await applyObservablesToCase(caseSO.id, candidates, mockClientArgs);
+
+      expect(mockObservableGetter.findExisting.mock.calls[0][1]).toHaveLength(
+        MAX_OBSERVABLES_PER_CASE + 1
+      );
+      expect(result).toEqual({ status: 'skipped', reason: 'limit_reached' });
+      expect(mockCaseService.patchCase).not.toHaveBeenCalled();
     });
   });
 
@@ -2245,6 +2302,22 @@ describe('observables in either store', () => {
       expect(mockObservableService.bulkDelete).not.toHaveBeenCalled();
       expect(mockCaseService.patchCase).not.toHaveBeenCalled();
     });
+
+    it('fails with not found when another request deleted the object after it was found', async () => {
+      // Failure scenario: two requests delete the same object; only the one that deleted it records it.
+      holdInType(typeObservable1);
+      mockObservableGetter.getForCase.mockImplementationOnce(async () => {
+        await mockObservableService.bulkDelete([typeObservable1]);
+        return { found: [typeObservable1], missingIds: [] };
+      });
+
+      await expect(
+        deleteObservable(caseSO.id, typeObservable1.id, mockClientArgs, mockCasesClient)
+      ).rejects.toThrow(`observable id ${typeObservable1.id} not found`);
+
+      expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+      expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
+    });
   });
 
   describe('bulk deleting', () => {
@@ -2357,6 +2430,30 @@ describe('observables in either store', () => {
 
       expect(patches()[1].updatedAttributes).toEqual({ total_observables: 2 });
       expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
+    });
+
+    it('does not count an object that another request deleted after it was found', async () => {
+      // Failure scenario: two requests delete the same object; only the one that deleted it records it.
+      holdInType(typeObservable1);
+      mockObservableGetter.getForCase.mockImplementationOnce(async () => {
+        await mockObservableService.bulkDelete([typeObservable1]);
+        return { found: [typeObservable1], missingIds: [] };
+      });
+
+      await bulkDeleteObservables(
+        { caseId: caseSO.id, observableIds: [mockObservable3.id, typeObservable1.id] },
+        mockClientArgs
+      );
+
+      expect(patches()[0].updatedAttributes).toEqual({
+        observables: [mockObservable, mockObservable2],
+        total_observables: 2,
+      });
+      expect(mockUserActionService.creator.createUserAction).toHaveBeenCalledWith({
+        userAction: expect.objectContaining({
+          payload: { observables: { count: 1, actionType: 'delete' } },
+        }),
+      });
     });
 
     it('keeps the type objects deleted and records no user action when the case write keeps conflicting', async () => {

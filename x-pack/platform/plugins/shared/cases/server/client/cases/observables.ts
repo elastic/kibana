@@ -81,7 +81,7 @@ interface ObservablesWriteArgs<TResult, TComputed extends ObservablesWrite<TResu
   prefetchedCase?: CaseSavedObjectTransformed;
   caseService: CasesClientArgs['services']['caseService'];
   observableService: CasesClientArgs['services']['observableService'];
-  /** Receives the case and how many `cases-observables` objects it holds, both read in the same attempt. */
+  /** Receives the case and how many `cases-observables` objects it holds, counted after the case is read. */
   compute: (
     retrievedCase: CaseSavedObjectTransformed,
     typeCount: number
@@ -123,10 +123,11 @@ async function writeObservablesWithRetry<TResult>({
   let ownerAtFirstRead: string | undefined;
 
   for (let attempt = 1; attempt <= MAX_OBSERVABLES_WRITE_ATTEMPTS; attempt++) {
-    const [retrievedCase, typeCount] = await Promise.all([
-      attempt === 1 && prefetchedCase ? prefetchedCase : caseService.getCase({ id: caseId }),
-      observableService.getter.countForCase(caseId),
-    ]);
+    // Writers to the type change its objects before they write the case, so counting after the case
+    // is read lets the version check reject any count older than the case.
+    const retrievedCase =
+      attempt === 1 && prefetchedCase ? prefetchedCase : await caseService.getCase({ id: caseId });
+    const typeCount = await observableService.getter.countForCase(caseId);
 
     ownerAtFirstRead ??= retrievedCase.attributes.owner;
     if (retrievedCase.attributes.owner !== ownerAtFirstRead) {
@@ -250,22 +251,29 @@ export const applyObservablesToCase = async (
         processObservables(incomingMap, observable);
       });
 
-      // The type is searched only when it holds objects, which it doesn't until a later release
-      // writes to it.
-      const notInField = Array.from(incomingMap.values());
-      const heldInType =
-        typeCount > 0
-          ? await observableService.getter.findExisting(retrievedCase.id, notInField)
-          : [];
-      const heldInTypeKeys = new Set(heldInType.map(toObservableKey));
-      const newObservables = notInField.filter(
-        (observable) => !heldInTypeKeys.has(toObservableKey(observable))
-      );
-
       // Respect the per-case cap, which counts both stores: add as many new observables as fit.
       const remainingCapacity = Math.max(
         0,
         MAX_OBSERVABLES_PER_CASE - currentObservables.length - typeCount
+      );
+
+      // Each object of the type repeats at most one candidate, so candidates beyond the ones that fit,
+      // plus one per object and one more, cannot change what is added or why nothing is. This bounds
+      // the search however many values alert extraction supplies.
+      const candidates = Array.from(incomingMap.values()).slice(
+        0,
+        remainingCapacity + typeCount + 1
+      );
+
+      // The type is searched only when it holds objects, which it doesn't until a later release
+      // writes to it.
+      const heldInType =
+        typeCount > 0
+          ? await observableService.getter.findExisting(retrievedCase.id, candidates)
+          : [];
+      const heldInTypeKeys = new Set(heldInType.map(toObservableKey));
+      const newObservables = candidates.filter(
+        (observable) => !heldInTypeKeys.has(toObservableKey(observable))
       );
       const newlyAddedObservables = newObservables.slice(0, remainingCapacity);
 
@@ -629,13 +637,19 @@ const deleteObservableInType = async (
   clientArgs: CasesClientArgs
 ): Promise<ObservablesWriteOutcome<undefined>> => {
   const { observableService } = clientArgs.services;
+  const notFoundMessage = `Failed to delete observable: observable id ${observableId} not found`;
   const { found } = await observableService.getter.getForCase(retrievedCase.id, [observableId]);
 
   if (found.length === 0) {
-    throw Boom.notFound(`Failed to delete observable: observable id ${observableId} not found`);
+    throw Boom.notFound(notFoundMessage);
   }
 
-  await observableService.bulkDelete(found);
+  // Another request can delete the object after this one found it; only that request records it.
+  const deletedCount = await observableService.bulkDelete(found);
+  if (deletedCount === 0) {
+    throw Boom.notFound(notFoundMessage);
+  }
+
   return setObservablesTotal(retrievedCase, clientArgs);
 };
 
@@ -801,7 +815,8 @@ export const bulkDeleteObservables = async (
     );
   }
 
-  await observableService.bulkDelete(typeObservables);
+  // Another request can delete an object after this one found it; only that request counts it.
+  const deletedFromType = await observableService.bulkDelete(typeObservables);
 
   const {
     retrievedCase: latestCase,
@@ -823,7 +838,7 @@ export const bulkDeleteObservables = async (
     },
   });
 
-  const deletedCount = removedFromField + typeObservables.length;
+  const deletedCount = removedFromField + deletedFromType;
   if (deletedCount > 0) {
     await userActionService.creator.createUserAction({
       userAction: {
