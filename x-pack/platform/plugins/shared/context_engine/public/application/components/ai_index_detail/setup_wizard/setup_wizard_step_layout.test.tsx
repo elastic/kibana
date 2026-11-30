@@ -61,6 +61,25 @@ describe('SetupWizardStepLayout', () => {
     expect(screen.queryByTestId('contextSetupWizardOptionalBadge')).not.toBeInTheDocument();
   });
 
+  it('shows the title it is given instead of the step title', () => {
+    renderLayout({ title: 'Set up my-ai-index' });
+
+    expect(screen.getByRole('heading', { name: 'Set up my-ai-index' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Title a' })).not.toBeInTheDocument();
+  });
+
+  it('shows an enabled Continue and no Skip on an intro step, so nothing is skipped', () => {
+    const { onContinue } = renderLayout({
+      controls: { step: createTestStep({ id: 'intro', isIntro: true }) },
+    });
+
+    expect(screen.queryByTestId('contextSetupWizardSkip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('contextSetupWizardOptionalBadge')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+    expect(onContinue).toHaveBeenCalledWith(undefined);
+  });
+
   it('has no Back button on the first step', () => {
     renderLayout({ controls: { isFirstStep: true } });
 
