@@ -6,7 +6,7 @@
  */
 
 import { JUDGE_CASE_SETTINGS } from './constants';
-import type { CaseBudget, CaseEvidence, CaseSkippedEvidence } from './judge_case_types';
+import type { CaseBudget, CaseEvidence } from './judge_case_types';
 
 export interface TrimToBudgetParams {
   /** The evidence of one case, E1 first. */
@@ -27,14 +27,6 @@ const resolveMaxEvidenceChars = (maxEvidenceChars: number | undefined): number =
 
 /** The serialized size of one evidence item, the unit the budget counts in. */
 const sizeOf = (item: CaseEvidence): number => JSON.stringify(item).length;
-
-/** How many items were not read, by why. */
-export const countSkippedEvidence = (evidence: CaseEvidence[]): CaseSkippedEvidence => ({
-  query_cap: evidence.filter((item) => item.result === 'skipped' && item.reason === 'query_cap')
-    .length,
-  case_budget: evidence.filter((item) => item.result === 'skipped' && item.reason === 'case_budget')
-    .length,
-});
 
 /** Replaces the item with a skipped one that keeps only what says what it was. */
 const dropped = (item: CaseEvidence): CaseEvidence => ({

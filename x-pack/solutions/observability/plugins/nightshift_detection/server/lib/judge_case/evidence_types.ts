@@ -61,7 +61,8 @@ export interface FoundEvidence {
  * aggregate over no matches, which a single matched row with no value cannot be told apart from).
  * Not a refutation: the window may have passed, the data may not have arrived yet, or the query may
  * not match what the rule counted, so the judge reads it as no evidence. More rows with no value
- * are `found`, with empty rows.
+ * are `found`, with empty rows. On a `no_data` signal the same result is consistent with the
+ * silence the strategy saw, though still not a confirmation: data may arrive after the window.
  */
 export interface EmptyEvidence {
   result: 'empty';
@@ -82,17 +83,16 @@ export interface ErroredEvidence {
 export type EvidenceResult = FoundEvidence | EmptyEvidence | ErroredEvidence;
 
 /**
- * The query was not run, so there is nothing to read, and it is no evidence either way.
- * - `query_cap`: the run had already started its maximum number of evidence queries.
- * - `case_budget`: the item was dropped from the judge's case to fit its size budget.
+ * The query was not run because the run had already started its maximum number of evidence
+ * queries (`query_cap`), so there is nothing to read, and it is no evidence either way.
  */
 export interface SkippedEvidence {
   result: 'skipped';
-  reason: 'query_cap' | 'case_budget';
+  reason: 'query_cap';
 }
 
 /**
  * What reading one evidence query for a run gave: a result of {@link runEvidence}, or a skip. The
- * reader only skips for `query_cap`; `case_budget` is set when the case drops an item to fit.
+ * case's own `case_budget` skip is set when it drops an item to fit, and is not a read result.
  */
 export type ReadEvidenceResult = EvidenceResult | SkippedEvidence;

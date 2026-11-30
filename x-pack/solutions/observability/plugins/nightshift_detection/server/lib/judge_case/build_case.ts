@@ -19,9 +19,10 @@ import type {
   CaseMember,
   CaseOmitted,
   CaseSignal,
+  CaseSkippedEvidence,
   JudgeCase,
 } from './judge_case_types';
-import { countSkippedEvidence, trimToBudget } from './trim_to_budget';
+import { trimToBudget } from './trim_to_budget';
 
 const {
   max_candidates: MAX_CANDIDATES,
@@ -105,6 +106,14 @@ const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence
   title: item.title,
   query: item.query,
   ...(item.member ? limitMemberRows(result) : result),
+});
+
+/** How many items were not read, by why. */
+const countSkippedEvidence = (evidence: CaseEvidence[]): CaseSkippedEvidence => ({
+  query_cap: evidence.filter((item) => item.result === 'skipped' && item.reason === 'query_cap')
+    .length,
+  case_budget: evidence.filter((item) => item.result === 'skipped' && item.reason === 'case_budget')
+    .length,
 });
 
 const keepAlerts = (alerts: CaseAlert[]): CaseAlert[] =>

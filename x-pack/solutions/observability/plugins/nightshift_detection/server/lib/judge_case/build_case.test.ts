@@ -7,6 +7,7 @@
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { buildCase } from './build_case';
+import { JUDGE_CASE_SETTINGS } from './constants';
 import { createEvidenceReader } from './evidence_reader';
 import type { EvidenceReader } from './evidence_reader';
 import type { ReadEvidenceResult } from './evidence_types';
@@ -73,7 +74,11 @@ const fakeReader = (
       reads.push(query);
       return Promise.resolve(answers[query] ?? FOUND);
     },
-    stats: () => ({ max_queries: 40, started: reads.length, skipped: 0 }),
+    stats: () => ({
+      max_queries: JUDGE_CASE_SETTINGS.max_evidence_queries_per_run,
+      started: reads.length,
+      skipped: 0,
+    }),
   };
 };
 
@@ -102,7 +107,10 @@ describe('buildCase', () => {
       { id: 'E1', title: 'signal title', query: 'FROM signal', ...FOUND },
     ]);
     expect(result.skipped_evidence).toEqual({ query_cap: 0, case_budget: 0 });
-    expect(result.budget).toMatchObject({ max_evidence_chars: 60_000, over_budget: false });
+    expect(result.budget).toMatchObject({
+      max_evidence_chars: JUDGE_CASE_SETTINGS.max_evidence_chars,
+      over_budget: false,
+    });
   });
 
   it('join numbers up to 2 members per candidate E2 to En and skips the signal own member', async () => {
@@ -290,13 +298,9 @@ describe('buildCase', () => {
       reader: fakeReader(answers),
       candidates,
     });
-    // Exactly what E1, E2 and a dropped E3 take, so only E3 has to go.
-    const [first, second, third] = whole.evidence;
-    const droppedThird = { id: 'E3', title: third.title, result: 'skipped', reason: 'case_budget' };
-    const maxEvidenceChars = [first, second, droppedThird].reduce(
-      (total, item) => total + JSON.stringify(item).length,
-      0
-    );
+    // One character under the whole case: dropping E3 alone is enough to fit.
+    const maxEvidenceChars =
+      whole.evidence.reduce((total, item) => total + JSON.stringify(item).length, 0) - 1;
 
     const result = await buildCase({
       ...base,

@@ -6,6 +6,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { JUDGE_CASE_SETTINGS } from './constants';
 import { createEvidenceReader } from './evidence_reader';
 import type { EvidenceResult } from './evidence_types';
 import { runEvidence } from './run_evidence';
@@ -19,6 +20,7 @@ const FOUND: EvidenceResult = {
   rows_truncated: false,
   cells_truncated: false,
 };
+const DEFAULT_MAX_QUERIES = JUDGE_CASE_SETTINGS.max_evidence_queries_per_run;
 const SKIPPED = { result: 'skipped', reason: 'query_cap' };
 
 const esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -99,13 +101,18 @@ describe('createEvidenceReader', () => {
     expect(reader.stats()).toEqual({ max_queries: 0, started: 0, skipped: 1 });
   });
 
-  it.each([[-1], [1.5], [NaN], [Infinity]])('falls back to 40 for maxQueries %p', (maxQueries) => {
-    expect(createEvidenceReader({ esClient, maxQueries }).stats().max_queries).toBe(40);
-  });
+  it.each([[-1], [1.5], [NaN], [Infinity]])(
+    'falls back to the default for maxQueries %p',
+    (maxQueries) => {
+      expect(createEvidenceReader({ esClient, maxQueries }).stats().max_queries).toBe(
+        DEFAULT_MAX_QUERIES
+      );
+    }
+  );
 
-  it('defaults the cap to 40', () => {
+  it('defaults the cap to the setting', () => {
     expect(createEvidenceReader({ esClient }).stats()).toEqual({
-      max_queries: 40,
+      max_queries: DEFAULT_MAX_QUERIES,
       started: 0,
       skipped: 0,
     });
