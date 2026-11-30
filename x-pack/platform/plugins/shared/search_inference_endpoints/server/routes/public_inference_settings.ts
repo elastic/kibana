@@ -249,7 +249,14 @@ export const definePublicInferenceSettingsRoutes = ({
         validate: {
           request: {
             params: schema.object({
-              feature_id: schema.string({ minLength: 1, maxLength: 256 }),
+              feature_id: schema.string({
+                minLength: 1,
+                maxLength: 256,
+                meta: {
+                  description:
+                    'The AI feature to update, for example `agent_builder`. Must be a registered feature or one already in the saved settings.',
+                },
+              }),
             }),
             body: schema.object({
               endpoints: inferenceEndpointsSchemaV2,

@@ -69523,28 +69523,34 @@ paths:
                 type: object
                 properties:
                   features:
+                    description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, or the recommended endpoints.'
                     items:
                       additionalProperties: false
                       type: object
                       properties:
                         endpoints:
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
                           items:
                             additionalProperties: false
                             type: object
                             properties:
                               id:
+                                description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
                                 maxLength: 256
                                 minLength: 1
                                 type: string
                               parameters:
                                 additionalProperties: false
+                                description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
                                 type: object
                                 properties:
                                   reasoning:
                                     additionalProperties: false
+                                    description: Reasoning options for models that support reasoning.
                                     type: object
                                     properties:
                                       effort:
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.
                                         enum:
                                           - none
                                           - minimal
@@ -69559,6 +69565,7 @@ paths:
                           minItems: 0
                           type: array
                         feature_id:
+                          description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
                           maxLength: 256
                           minLength: 1
                           type: string
@@ -69623,28 +69630,34 @@ paths:
               type: object
               properties:
                 features:
+                  description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, or the recommended endpoints.'
                   items:
                     additionalProperties: false
                     type: object
                     properties:
                       endpoints:
+                        description: The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
                         items:
                           additionalProperties: false
                           type: object
                           properties:
                             id:
+                              description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
                               maxLength: 256
                               minLength: 1
                               type: string
                             parameters:
                               additionalProperties: false
+                              description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
                               type: object
                               properties:
                                 reasoning:
                                   additionalProperties: false
+                                  description: Reasoning options for models that support reasoning.
                                   type: object
                                   properties:
                                     effort:
+                                      description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.
                                       enum:
                                         - none
                                         - minimal
@@ -69659,6 +69672,7 @@ paths:
                         minItems: 0
                         type: array
                       feature_id:
+                        description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
                         maxLength: 256
                         minLength: 1
                         type: string
@@ -69689,28 +69703,34 @@ paths:
                 type: object
                 properties:
                   features:
+                    description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, or the recommended endpoints.'
                     items:
                       additionalProperties: false
                       type: object
                       properties:
                         endpoints:
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
                           items:
                             additionalProperties: false
                             type: object
                             properties:
                               id:
+                                description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
                                 maxLength: 256
                                 minLength: 1
                                 type: string
                               parameters:
                                 additionalProperties: false
+                                description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
                                 type: object
                                 properties:
                                   reasoning:
                                     additionalProperties: false
+                                    description: Reasoning options for models that support reasoning.
                                     type: object
                                     properties:
                                       effort:
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.
                                         enum:
                                           - none
                                           - minimal
@@ -69725,6 +69745,7 @@ paths:
                           minItems: 0
                           type: array
                         feature_id:
+                          description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
                           maxLength: 256
                           minLength: 1
                           type: string
@@ -69824,7 +69845,8 @@ paths:
           schema:
             example: 'true'
             type: string
-        - in: path
+        - description: The AI feature to update, for example `agent_builder`. Must be a registered feature or one already in the saved settings.
+          in: path
           name: feature_id
           required: true
           schema:
@@ -69848,23 +69870,28 @@ paths:
               type: object
               properties:
                 endpoints:
+                  description: The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
                   items:
                     additionalProperties: false
                     type: object
                     properties:
                       id:
+                        description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
                         maxLength: 256
                         minLength: 1
                         type: string
                       parameters:
                         additionalProperties: false
+                        description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
                         type: object
                         properties:
                           reasoning:
                             additionalProperties: false
+                            description: Reasoning options for models that support reasoning.
                             type: object
                             properties:
                               effort:
+                                description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.
                                 enum:
                                   - none
                                   - minimal
@@ -69903,28 +69930,34 @@ paths:
                 type: object
                 properties:
                   features:
+                    description: 'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, or the recommended endpoints.'
                     items:
                       additionalProperties: false
                       type: object
                       properties:
                         endpoints:
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
                           items:
                             additionalProperties: false
                             type: object
                             properties:
                               id:
+                                description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
                                 maxLength: 256
                                 minLength: 1
                                 type: string
                               parameters:
                                 additionalProperties: false
+                                description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
                                 type: object
                                 properties:
                                   reasoning:
                                     additionalProperties: false
+                                    description: Reasoning options for models that support reasoning.
                                     type: object
                                     properties:
                                       effort:
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.
                                         enum:
                                           - none
                                           - minimal
@@ -69939,6 +69972,7 @@ paths:
                           minItems: 0
                           type: array
                         feature_id:
+                          description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
                           maxLength: 256
                           minLength: 1
                           type: string

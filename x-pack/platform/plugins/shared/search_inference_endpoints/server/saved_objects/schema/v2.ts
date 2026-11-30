@@ -9,35 +9,85 @@ import { schema } from '@kbn/config-schema';
 
 export const inferenceEndpointsSchemaV2 = schema.arrayOf(
   schema.object({
-    id: schema.string({ minLength: 1, maxLength: 256 }),
+    id: schema.string({
+      minLength: 1,
+      maxLength: 256,
+      meta: {
+        description:
+          'The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.',
+      },
+    }),
     parameters: schema.maybe(
-      schema.object({
-        reasoning: schema.maybe(
-          schema.object({
-            effort: schema.maybe(
-              schema.oneOf([
-                schema.literal('none'),
-                schema.literal('minimal'),
-                schema.literal('low'),
-                schema.literal('medium'),
-                schema.literal('high'),
-                schema.literal('xhigh'),
-              ])
-            ),
-          })
-        ),
-      })
+      schema.object(
+        {
+          reasoning: schema.maybe(
+            schema.object(
+              {
+                effort: schema.maybe(
+                  schema.oneOf(
+                    [
+                      schema.literal('none'),
+                      schema.literal('minimal'),
+                      schema.literal('low'),
+                      schema.literal('medium'),
+                      schema.literal('high'),
+                      schema.literal('xhigh'),
+                    ],
+                    {
+                      meta: {
+                        description:
+                          'How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model; a level the model does not support is rejected with a 400 error. When omitted, no effort is saved and the model uses its own behavior.',
+                      },
+                    }
+                  )
+                ),
+              },
+              {
+                meta: {
+                  description: 'Reasoning options for models that support reasoning.',
+                },
+              }
+            )
+          ),
+        },
+        {
+          meta: {
+            description:
+              'Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.',
+          },
+        }
+      )
     ),
   }),
-  { minSize: 0, maxSize: 30 }
+  {
+    minSize: 0,
+    maxSize: 30,
+    meta: {
+      description:
+        'The inference endpoints the feature uses, in order of preference. The first endpoint is used by default. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.',
+    },
+  }
 );
 
 export const inferenceSettingsSchemaV2 = schema.object({
   features: schema.arrayOf(
     schema.object({
-      feature_id: schema.string({ minLength: 1, maxLength: 256 }),
+      feature_id: schema.string({
+        minLength: 1,
+        maxLength: 256,
+        meta: {
+          description:
+            'The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.',
+        },
+      }),
       endpoints: inferenceEndpointsSchemaV2,
     }),
-    { maxSize: 30 }
+    {
+      maxSize: 30,
+      meta: {
+        description:
+          'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and falls back to its defaults: a parent feature’s saved assignment, or the recommended endpoints.',
+      },
+    }
   ),
 });
