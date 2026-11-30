@@ -298,20 +298,33 @@ describe('validators', () => {
           observableTypeSettings: [{ key: 'custom_type', valuePattern: '[' }],
         })
       ).toThrowErrorMatchingInlineSnapshot(
-        `"Invalid observable type settings in request: observable type custom_type has an invalid value pattern"`
+        `"Invalid observable type settings in request: observable type custom_type has a value pattern that is not valid RE2 syntax (lookahead, lookbehind and backreferences are not supported)"`
       );
     });
 
-    it('throws for a value pattern that can backtrack catastrophically', () => {
-      expect(() =>
-        validateObservableTypeSettingsInRequest({
-          observableTypes,
-          observableTypeSettings: [{ key: 'custom_type', valuePattern: '^(a+)+$' }],
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"Invalid observable type settings in request: observable type custom_type has a value pattern that can backtrack catastrophically"`
-      );
-    });
+    it.each(['(?=a)a', '(a)\\1', '\\u0041'])(
+      'throws for the value pattern %s, which RE2 does not support',
+      (valuePattern) => {
+        expect(() =>
+          validateObservableTypeSettingsInRequest({
+            observableTypes,
+            observableTypeSettings: [{ key: 'custom_type', valuePattern }],
+          })
+        ).toThrow('has a value pattern that is not valid RE2 syntax');
+      }
+    );
+
+    it.each(['^(a+)+$', '(a|aa)+', '^\\d+(\\.\\d+)*$'])(
+      'accepts the value pattern %s, because RE2 matches in linear time',
+      (valuePattern) => {
+        expect(() =>
+          validateObservableTypeSettingsInRequest({
+            observableTypes,
+            observableTypeSettings: [{ key: 'custom_type', valuePattern }],
+          })
+        ).not.toThrow();
+      }
+    );
 
     it('throws for duplicated paths', () => {
       expect(() =>
