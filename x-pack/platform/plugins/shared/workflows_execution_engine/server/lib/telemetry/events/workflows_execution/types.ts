@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { WellKnownWorkflowTriggerSource } from '@kbn/workflows';
+import type { WellKnownWorkflowTriggerSource, WorkflowTemplateOrigin } from '@kbn/workflows';
 
 /** Whose credentials a workflow execution runs with. */
 export type WorkflowExecutionRunAs = 'service_account' | 'user';
@@ -55,6 +55,19 @@ export interface BaseWorkflowExecutionTelemetryParams {
    * Registered managed workflow definition version, when this execution came from one
    */
   managedVersion?: number;
+  /**
+   * Workflow Template library slug the workflow was created from, or `custom` for a template
+   * outside the catalog
+   */
+  templateSlug?: string;
+  /**
+   * Version of the template the workflow was created from
+   */
+  templateVersion?: string;
+  /**
+   * How the workflow was created from the template: catalog, import, or remix
+   */
+  templateOrigin?: WorkflowTemplateOrigin;
   /**
    * Whose credentials the execution runs with: 'service_account' when it is bound to a service
    * account, 'user' when it runs as the user or API key that triggered or scheduled it.
@@ -186,11 +199,10 @@ export enum WorkflowExecutionTelemetryEventTypes {
  * suppression is for event-driven executions, not sub-workflow composition. Includes optional `eventChainDepth` when
  * persisted on the execution.
  */
-export interface EventDrivenExecutionSuppressedParams
-  extends Omit<
-    BaseWorkflowExecutionTelemetryParams,
-    'compositionDepth' | 'parentWorkflowId' | 'parentWorkflowInvocation' | 'executionChain'
-  > {
+export interface EventDrivenExecutionSuppressedParams extends Omit<
+  BaseWorkflowExecutionTelemetryParams,
+  'compositionDepth' | 'parentWorkflowId' | 'parentWorkflowInvocation' | 'executionChain'
+> {
   eventName: string;
   logTriggerEventsEnabled: boolean;
 }
@@ -199,8 +211,7 @@ export interface EventDrivenExecutionSuppressedParams
  * Parameters for workflow execution completed event
  */
 export interface WorkflowExecutionCompletedParams
-  extends BaseWorkflowExecutionTelemetryParams,
-    OutputSizeTelemetryFields {
+  extends BaseWorkflowExecutionTelemetryParams, OutputSizeTelemetryFields {
   eventName: string;
   /**
    * Timestamp when the execution started (ISO string)
@@ -330,8 +341,7 @@ export interface WorkflowExecutionCompletedParams
  * Parameters for workflow execution failed event
  */
 export interface WorkflowExecutionFailedParams
-  extends BaseWorkflowExecutionTelemetryParams,
-    OutputSizeTelemetryFields {
+  extends BaseWorkflowExecutionTelemetryParams, OutputSizeTelemetryFields {
   eventName: string;
   /**
    * Timestamp when the execution started (ISO string)
@@ -473,8 +483,7 @@ export interface WorkflowExecutionFailedParams
  * Parameters for workflow execution cancelled event
  */
 export interface WorkflowExecutionCancelledParams
-  extends BaseWorkflowExecutionTelemetryParams,
-    OutputSizeTelemetryFields {
+  extends BaseWorkflowExecutionTelemetryParams, OutputSizeTelemetryFields {
   eventName: string;
   /**
    * Timestamp when the execution started (ISO string)
