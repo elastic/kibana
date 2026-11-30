@@ -33,6 +33,7 @@ import { AiAgentsGroups } from '../components/ai_security/components/ai_agents_g
 import { AiAgentTiles } from '../components/ai_security/components/ai_agent_tiles';
 import { HuntAiAgentsButton } from '../components/ai_security/components/hunt_ai_agents_button';
 import { UnsanctionedSetupCallout } from '../components/ai_security/components/unsanctioned_setup_callout';
+import { useUnsanctionedSourcesDescription } from '../components/ai_security/hooks/use_unsanctioned_watchlist_setup';
 import {
   filterBySearch,
   isUnsanctioned,
@@ -95,6 +96,11 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const [search, setSearch] = useState('');
   const [groupBy, setGroupBy] = useState<GroupBy>('none');
 
+  const unsanctionedDescription = useUnsanctionedSourcesDescription(unsanctionedWatchlistId);
+  const tileDescriptions = useMemo(
+    () => ({ unsanctioned: unsanctionedDescription }),
+    [unsanctionedDescription]
+  );
   const tileContext = useMemo(
     (): TileContext => ({ unsanctionedWatchlistId, now: dataUpdatedAt || Date.now() }),
     [unsanctionedWatchlistId, dataUpdatedAt]
@@ -159,6 +165,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
             context={tileContext}
             activeTile={activeTile}
             onToggleTile={onToggleTile}
+            descriptions={tileDescriptions}
           />
           <EuiSpacer size="l" />
           {!isLoading && (

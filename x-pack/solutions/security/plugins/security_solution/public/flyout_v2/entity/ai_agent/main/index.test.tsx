@@ -34,7 +34,14 @@ jest.mock('./components/alerts_section', () => ({
   AlertsSection: () => <div data-test-subj="mockAlerts" />,
 }));
 jest.mock('./components/agent_activity', () => ({
-  AgentActivity: () => <div data-test-subj="mockActivity" />,
+  AgentActivity: ({ focusSessionId }: { focusSessionId?: string }) => (
+    <div data-test-subj="mockActivity">{focusSessionId}</div>
+  ),
+}));
+jest.mock('./components/notable_session_card', () => ({
+  NotableSessionCard: ({ onOpenSession }: { onOpenSession: (id: string) => void }) => (
+    <button type="button" data-test-subj="mockNotableSession" onClick={() => onOpenSession('s1')} />
+  ),
 }));
 jest.mock('./components/graph_tab', () => ({
   GraphTab: () => <div data-test-subj="mockGraph" />,
@@ -98,9 +105,10 @@ describe('AiAgent', () => {
     );
   });
 
-  it('orders the overview: summary grid, attribution, risk, alerts, related agents, install details', () => {
+  it('orders the overview: session to review, summary grid, attribution, risk, alerts, related agents, install details', () => {
     renderFlyout();
     const sections = [
+      screen.getByTestId('mockNotableSession'),
       screen.getByTestId('entityIdCell'),
       screen.getByTestId(`${AI_AGENT_TEST_IDS.attribution}Panel`),
       screen.getByTestId('mockRiskSummary'),
@@ -124,6 +132,12 @@ describe('AiAgent', () => {
     expect(agentCriticality).toHaveTextContent('Unassigned');
     expect(hostCriticality).toHaveTextContent('High Impact');
     expect(screen.queryByTestId('asset-criticality-edit-chevron')).not.toBeInTheDocument();
+  });
+
+  it('opens the session to review on the Activity tab', () => {
+    renderFlyout();
+    fireEvent.click(screen.getByTestId('mockNotableSession'));
+    expect(screen.getByTestId('mockActivity')).toHaveTextContent('s1');
   });
 
   it('opens the Graph tab from the Attribution title', () => {

@@ -43,6 +43,7 @@ export const mockInventoryRow = (
   dependsOnIds: [],
   dataSources: [],
   alertCount: 0,
+  recentCriticalAlertCount: 0,
   accounts: [],
   ...overrides,
 });

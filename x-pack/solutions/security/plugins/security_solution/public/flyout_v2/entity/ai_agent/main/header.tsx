@@ -27,7 +27,8 @@ import { getAgentTitle } from '../../../../entity_analytics/components/ai_securi
 import { getAgentIconType } from '../../../../entity_analytics/components/ai_security/components/agent_logo';
 import { getUnsanctionedAiAgentsWatchlistSavedObjectId } from '../../../../../common/entity_analytics/watchlists/constants';
 import { AI_AGENT_TEST_IDS } from './test_ids';
-import { ENTITY_TYPE_BADGE, RUNNING_NOW, UNSANCTIONED_BADGE } from './translations';
+import { ENTITY_TYPE_BADGE, RUNNING_NOW } from './translations';
+import { UnsanctionedBadge } from '../../../../entity_analytics/components/ai_security/components/agent_status_badges';
 
 /** The agent is on the space's prebuilt "Unsanctioned AI agents" watchlist, matched by ID. */
 export const isUnsanctionedAgent = (agent: AgentRow | undefined, spaceId: string | undefined) =>
@@ -87,9 +88,7 @@ export const AiAgentHeader = memo(
           </EuiFlexItem>
           {isUnsanctioned && (
             <EuiFlexItem grow={false}>
-              <EuiBadge color="danger" data-test-subj={AI_AGENT_TEST_IDS.unsanctionedBadge}>
-                {UNSANCTIONED_BADGE}
-              </EuiBadge>
+              <UnsanctionedBadge data-test-subj={AI_AGENT_TEST_IDS.unsanctionedBadge} />
             </EuiFlexItem>
           )}
           {agent?.riskLevel && (

@@ -64,12 +64,18 @@ export const toRunAlert = (row: EsqlRecord): RunAlertRecord | undefined => {
   if (!id || !timestamp) return undefined;
   return {
     id,
+    index: firstString(row._index),
     timestamp,
     eventTime: firstString(row['kibana.alert.original_time']),
     processEntityId: firstString(row['process.entity_id']),
     parentEntityId: firstString(row['process.parent.entity_id']),
     ancestry: toStringArray(row['process.Ext.ancestry']),
     entryLeaderEntityId: firstString(row['process.entry_leader.entity_id']),
+    workflowStatus: firstString(row['kibana.alert.workflow_status']),
+    severity: firstString(row['kibana.alert.severity']),
+    riskScore: toNumber(row['kibana.alert.risk_score']),
+    ruleName: firstString(row['kibana.alert.rule.name']),
+    ruleUuid: firstString(row['kibana.alert.rule.uuid']),
   };
 };
 

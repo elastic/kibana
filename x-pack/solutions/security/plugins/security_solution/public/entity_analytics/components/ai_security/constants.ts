@@ -48,4 +48,5 @@ export const AI_AGENTS_QUERY_KEYS = {
   sessions: 'ai-agent-sessions',
   sessionDetail: 'ai-agent-session-detail',
   sessionCommands: 'ai-agent-session-commands',
+  rulePhrases: 'ai-agent-rule-phrases',
 } as const;

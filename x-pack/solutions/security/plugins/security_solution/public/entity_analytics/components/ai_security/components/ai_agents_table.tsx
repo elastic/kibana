@@ -29,7 +29,12 @@ import type { CriticalityLevelWithUnassigned } from '../../../../../common/entit
 import { useWatchlistLookup } from '../hooks/use_watchlist_lookup';
 import type { AgentActivityProfile, AgentInventoryRow, SignedInAccount } from '../types';
 import { getAccountEmails, getAccountLabel, getAgentDisplayName } from '../utils';
-import { getAgentRiskSortValue, getSessionsSortValue, isUnsanctioned } from './agent_filters';
+import {
+  getAgentRiskSortValue,
+  getSessionsSortValue,
+  hasSuspiciousActivity,
+  isUnsanctioned,
+} from './agent_filters';
 import { getAgentIconType } from './agent_logo';
 import {
   COLUMN_AGENT,
@@ -46,10 +51,12 @@ import {
   HOST_CRITICALITY_TOOLTIP,
   OPEN_FLYOUT,
   SESSIONS_ACTIVE_DAYS,
-  UNSANCTIONED_BADGE,
-  UNSANCTIONED_BADGE_TOOLTIP,
   WATCHLISTS_OVERFLOW_TITLE,
 } from '../translations';
+import { SuspiciousActivityBadge, UnsanctionedBadge } from './agent_status_badges';
+
+/** The Agent column for no status badges, one, or two. */
+const AGENT_COLUMN_WIDTHS = ['144px', '312px', '440px'] as const;
 
 export const AI_AGENTS_TABLE_TEST_ID = 'aiAgentsTable';
 
@@ -144,10 +151,18 @@ export const AiAgentsTable = memo(
     'data-test-subj': dataTestSubj = AI_AGENTS_TABLE_TEST_ID,
   }: AiAgentsTableProps) => {
     const watchlistLookup = useWatchlistLookup();
-    const hasUnsanctionedRows = useMemo(
-      () => rows.some((row) => isUnsanctioned(row, unsanctionedWatchlistId)),
-      [rows, unsanctionedWatchlistId]
-    );
+    // Wide enough for the name and the most status badges any row has.
+    const agentColumnWidth = useMemo(() => {
+      const mostBadges = Math.max(
+        0,
+        ...rows.map(
+          (row) =>
+            Number(isUnsanctioned(row, unsanctionedWatchlistId)) +
+            Number(hasSuspiciousActivity(row))
+        )
+      );
+      return AGENT_COLUMN_WIDTHS[Math.min(mostBadges, AGENT_COLUMN_WIDTHS.length - 1)];
+    }, [rows, unsanctionedWatchlistId]);
     const columns = useMemo<Array<EuiBasicTableColumn<AgentInventoryRow>>>(
       () => [
         {
@@ -171,7 +186,7 @@ export const AiAgentsTable = memo(
           field: 'agentName',
           name: COLUMN_AGENT,
           sortable: true,
-          width: hasUnsanctionedRows ? '256px' : '144px',
+          width: agentColumnWidth,
           render: (agentName: string, row: AgentInventoryRow) => (
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
               <EuiFlexItem grow={false}>
@@ -180,17 +195,17 @@ export const AiAgentsTable = memo(
               <EuiFlexItem grow={false} className="eui-textNoWrap">
                 <strong>{getAgentDisplayName(agentName)}</strong>
               </EuiFlexItem>
+              {hasSuspiciousActivity(row) && (
+                <EuiFlexItem grow={false}>
+                  <SuspiciousActivityBadge
+                    count={row.recentCriticalAlertCount}
+                    data-test-subj="aiAgentsTableSuspiciousActivityBadge"
+                  />
+                </EuiFlexItem>
+              )}
               {isUnsanctioned(row, unsanctionedWatchlistId) && (
                 <EuiFlexItem grow={false}>
-                  <EuiToolTip content={UNSANCTIONED_BADGE_TOOLTIP}>
-                    <EuiBadge
-                      color="danger"
-                      tabIndex={0}
-                      data-test-subj="aiAgentsTableUnsanctionedBadge"
-                    >
-                      {UNSANCTIONED_BADGE}
-                    </EuiBadge>
-                  </EuiToolTip>
+                  <UnsanctionedBadge data-test-subj="aiAgentsTableUnsanctionedBadge" />
                 </EuiFlexItem>
               )}
             </EuiFlexGroup>
@@ -230,7 +245,7 @@ export const AiAgentsTable = memo(
           name: COLUMN_RUNS_AS,
           sortable: true,
           truncateText: true,
-          width: '104px',
+          width: '120px',
           render: (userName: string) =>
             userName === 'root' ? <EuiBadge color="danger">{userName}</EuiBadge> : userName,
         },
@@ -276,7 +291,7 @@ export const AiAgentsTable = memo(
         {
           field: 'watchlistIds',
           name: COLUMN_WATCHLISTS,
-          width: '140px',
+          width: '16%',
           render: (watchlistIds: readonly string[]) => (
             <TruncatedBadgeList
               values={watchlistLookup(watchlistIds).map(({ name }) => name)}
@@ -296,13 +311,7 @@ export const AiAgentsTable = memo(
           render: (score: number | undefined) => <RiskScoreCell riskScore={score} />,
         },
       ],
-      [
-        alertsUnavailable,
-        hasUnsanctionedRows,
-        onOpenAgent,
-        unsanctionedWatchlistId,
-        watchlistLookup,
-      ]
+      [agentColumnWidth, alertsUnavailable, onOpenAgent, unsanctionedWatchlistId, watchlistLookup]
     );
 
     const items = useMemo(() => [...rows], [rows]);

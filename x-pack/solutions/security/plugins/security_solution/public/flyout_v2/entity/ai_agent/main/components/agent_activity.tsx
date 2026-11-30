@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  EuiAccordion,
   EuiBadge,
   EuiButtonEmpty,
   EuiButtonIcon,
+  EuiLink,
   EuiCode,
   EuiFlexGroup,
   EuiFlexItem,
@@ -57,15 +57,39 @@ import type {
   AgentIdentity,
   AgentRow,
 } from '../../../../../entity_analytics/components/ai_security/types';
-import { getToolShellCommand } from '../../../../../entity_analytics/components/ai_security/utils';
+import {
+  getToolShellCommand,
+  normaliseToolCommand,
+} from '../../../../../entity_analytics/components/ai_security/utils';
 import { buildActivityRows, getRootCommandLabel, type ActivityRow } from './activity_rows';
 import { AskAiAboutRun } from './ask_ai_about_run';
 import { formatSessionDuration, formatSessionStart, getLaunchLabel } from './session_labels';
 import type { SessionCommands } from '../../../../../entity_analytics/components/ai_security/activity/session_commands';
+import {
+  findNewCommands,
+  rankSessionAlerts,
+  type SessionAlertSummary,
+} from '../../../../../entity_analytics/components/ai_security/activity/notable_session';
 import { parseHeadlessPrompt } from '../../../../../../common/entity_analytics/ai_security/activity/session_rules';
 import { SessionsSummary } from './sessions_summary';
+import { findPhraseRanges } from '../../../../../entity_analytics/components/ai_security/activity/rule_phrases';
+import {
+  useRulePromptPhrases,
+  type RulePhrases,
+} from '../../../../../entity_analytics/components/ai_security/hooks/use_rule_phrases';
+import {
+  alertsByProcess,
+  SessionAlerts,
+  StepAlertsBadge,
+  StepAlertsContext,
+  useStepAlerts,
+} from './session_alerts';
 import { AI_AGENT_TEST_IDS } from '../test_ids';
 
+const RECORDED_BY_DEFEND = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.recordedByDefend',
+  { defaultMessage: 'Ran, recorded by Elastic Defend' }
+);
 const SESSION_VIEW_LINK = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.openProcessTree',
   { defaultMessage: 'Open in Session View' }
@@ -108,7 +132,20 @@ const getModelUsageLabel = ({ models, requests, inputTokens, outputTokens }: Mod
 
 type OpenProcessTree = (step: ProcessStep) => void;
 
-const CommandLabel = ({ label, fullText }: { label?: string; fullText?: string }) => {
+/**
+ * A command line in monospace at body size. `intent` is what the agent asked to run (a tool call)
+ * and sits on a shaded block; `process` is what Elastic Defend saw run, as plain text.
+ */
+const CommandLabel = ({
+  label,
+  fullText,
+  variant = 'process',
+}: {
+  label?: string;
+  fullText?: string;
+  variant?: 'intent' | 'process';
+}) => {
+  const { euiTheme } = useEuiTheme();
   if (!label) {
     return (
       <EuiText size="xs" color="subdued">
@@ -117,17 +154,33 @@ const CommandLabel = ({ label, fullText }: { label?: string; fullText?: string }
     );
   }
   const code = (
-    <EuiCode
-      transparentBackground
+    <code
       tabIndex={fullText ? 0 : undefined}
       css={css`
+        display: block;
+        font-family: ${euiTheme.font.familyCode};
+        font-size: inherit;
+        font-weight: ${euiTheme.font.weight.regular};
+        line-height: 1.5;
+        color: ${euiTheme.colors.textParagraph};
         word-break: break-all;
+        ${variant === 'intent'
+          ? `
+        background: ${euiTheme.colors.backgroundBaseSubdued};
+        padding: ${euiTheme.size.xs} ${euiTheme.size.s};
+        border-radius: ${euiTheme.border.radius.small};
+        `
+          : ''}
       `}
     >
       {label.length > MAX_LABEL_LENGTH ? `${label.slice(0, MAX_LABEL_LENGTH)}…` : label}
-    </EuiCode>
+    </code>
   );
-  return fullText ? <EuiToolTip content={fullText}>{code}</EuiToolTip> : code;
+  return (
+    <EuiText size="xs">
+      {fullText ? <EuiToolTip content={fullText}>{code}</EuiToolTip> : code}
+    </EuiText>
+  );
 };
 
 const StepBadges = ({
@@ -195,14 +248,18 @@ const ProcessStepRow = memo(
   ({
     step,
     label: labelOverride,
+    sameAsToolCall = false,
     onOpenProcessTree,
   }: {
     step: ProcessStep;
     /** Shown instead of the command line, which then moves to a tooltip. */
     label?: string;
+    /** The tool call above already shows this command, so only what Defend saw is shown. */
+    sameAsToolCall?: boolean;
     onOpenProcessTree: OpenProcessTree;
   }) => {
     const { process, sideEffects, ranAsOtherUser } = step;
+    const stepAlerts = useStepAlerts(process.entityId);
     const toolCommand = getToolShellCommand(process.commandLine);
     const label = labelOverride ?? toolCommand ?? process.commandLine ?? process.name;
     const canOpenTree = !!process.documentId && !!process.index && !!process.entryLeaderEntityId;
@@ -216,10 +273,21 @@ const ProcessStepRow = memo(
             min-width: 0;
           `}
         >
-          <CommandLabel
-            label={label}
-            fullText={label !== process.commandLine ? process.commandLine : undefined}
-          />
+          {stepAlerts.length > 0 && (
+            <div>
+              <StepAlertsBadge alerts={stepAlerts} />
+            </div>
+          )}
+          {sameAsToolCall ? (
+            <EuiText size="xs" color="subdued">
+              {RECORDED_BY_DEFEND}
+            </EuiText>
+          ) : (
+            <CommandLabel
+              label={label}
+              fullText={label !== process.commandLine ? process.commandLine : undefined}
+            />
+          )}
           <StepBadges
             isToolShell={toolCommand !== undefined}
             ranAsOtherUser={ranAsOtherUser}
@@ -245,17 +313,28 @@ const ProcessStepRow = memo(
 );
 ProcessStepRow.displayName = 'ProcessStepRow';
 
+/** The process ran exactly the command the tool call shows, so repeating it adds nothing. */
+const isSameCommand = ({ process }: ProcessStep, toolCommand: string | undefined): boolean => {
+  if (!toolCommand) return false;
+  const command = getToolShellCommand(process.commandLine) ?? process.commandLine;
+  return normaliseToolCommand(command) === normaliseToolCommand(toolCommand);
+};
+
 const ToolCallContent = memo(
   ({
     step,
     nested,
+    shell,
     onOpenProcessTree,
   }: {
     step: ToolCallStep;
     nested: readonly ProcessStep[];
+    /** The hidden tool shell, whose alerts belong to this call. */
+    shell?: ProcessStep;
     onOpenProcessTree: OpenProcessTree;
   }) => {
     const { euiTheme } = useEuiTheme();
+    const shellAlerts = useStepAlerts(shell?.process.entityId);
     return (
       <>
         <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
@@ -275,15 +354,26 @@ const ToolCallContent = memo(
                   values={{ tool: step.toolName ?? '?' }}
                 />
               </strong>{' '}
+              {shellAlerts.length > 0 && <StepAlertsBadge alerts={shellAlerts} />}{' '}
               {step.mcpServer && (
-                <FormattedMessage
-                  id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.mcpServer"
-                  defaultMessage="(MCP server {server})"
-                  values={{ server: step.mcpServer }}
-                />
+                <EuiTextColor color="subdued">
+                  <FormattedMessage
+                    id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.mcpServer"
+                    defaultMessage="(MCP server {server})"
+                    values={{ server: step.mcpServer }}
+                  />
+                </EuiTextColor>
               )}
             </EuiText>
-            {step.commandLine && <EuiCode transparentBackground>{step.commandLine}</EuiCode>}
+            {step.commandLine && (
+              <div
+                css={css`
+                  margin-top: ${euiTheme.size.xs};
+                `}
+              >
+                <CommandLabel label={step.commandLine} variant="intent" />
+              </div>
+            )}
           </EuiFlexItem>
           {step.decision === 'reject' && (
             <EuiFlexItem grow={false}>
@@ -310,7 +400,11 @@ const ToolCallContent = memo(
           >
             {nested.map((child) => (
               <EuiFlexItem key={child.process.entityId}>
-                <ProcessStepRow step={child} onOpenProcessTree={onOpenProcessTree} />
+                <ProcessStepRow
+                  step={child}
+                  sameAsToolCall={isSameCommand(child, step.commandLine)}
+                  onOpenProcessTree={onOpenProcessTree}
+                />
               </EuiFlexItem>
             ))}
           </EuiFlexGroup>
@@ -379,8 +473,8 @@ const RowView = memo(
         alignItems="flexStart"
         data-test-subj={`${AI_AGENT_TEST_IDS.step}-${row.step.kind}`}
         css={css`
-          padding: ${euiTheme.size.xs} 0;
-          border-bottom: ${euiTheme.border.thin};
+          padding: ${euiTheme.size.s} 0;
+          border-bottom: 1px solid ${euiTheme.colors.borderBaseSubdued};
         `}
       >
         <EuiFlexItem
@@ -389,7 +483,13 @@ const RowView = memo(
             min-width: 70px;
           `}
         >
-          <EuiText size="xs" color="subdued">
+          <EuiText
+            size="xs"
+            color="subdued"
+            css={css`
+              font-variant-numeric: tabular-nums;
+            `}
+          >
             <PreferenceFormattedDate value={new Date(row.step.timestamp)} dateFormat="HH:mm:ss" />
           </EuiText>
         </EuiFlexItem>
@@ -402,6 +502,7 @@ const RowView = memo(
             <ToolCallContent
               step={row.step}
               nested={row.children}
+              shell={row.shell}
               onOpenProcessTree={onOpenProcessTree}
             />
           ) : (
@@ -461,18 +562,28 @@ const SectionView = memo(
   }) => (
     <>
       {section.sessionId && (
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+        <EuiFlexGroup
+          gutterSize="s"
+          alignItems="baseline"
+          responsive={false}
+          wrap
+          css={({ euiTheme }) => css`
+            margin-top: ${euiTheme.size.m};
+            padding-bottom: ${euiTheme.size.xs};
+            border-bottom: ${euiTheme.border.thin};
+          `}
+        >
           <EuiFlexItem grow={false}>
             <EuiToolTip content={section.sessionId}>
-              <EuiText size="xs" tabIndex={0}>
-                <strong>
+              <EuiTitle size="xxxs">
+                <h5 tabIndex={0}>
                   <FormattedMessage
                     id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.conversation"
                     defaultMessage="Conversation {id}"
                     values={{ id: shortId(section.sessionId) }}
                   />
-                </strong>
-              </EuiText>
+                </h5>
+              </EuiTitle>
             </EuiToolTip>
           </EuiFlexItem>
           {isMatchedByAccount && (
@@ -645,6 +756,70 @@ const ReachLine = ({ run }: { run: AgentRun }) => {
   );
 };
 
+const NO_PROMPT_RULES: readonly RulePhrases[] = [];
+
+/**
+ * The prompt, with the phrases that alerting rules match marked, and which rules they were. Only
+ * rules that alerted in this session count, so a mark always has an alert behind it.
+ */
+const HighlightedPrompt = ({ text, rules }: { text: string; rules: readonly RulePhrases[] }) => {
+  const { euiTheme } = useEuiTheme();
+  const { ranges, matchedRules } = useMemo(() => {
+    const matched = rules.filter(({ phrases }) => findPhraseRanges(text, phrases).length > 0);
+    return {
+      ranges: findPhraseRanges(
+        text,
+        matched.flatMap(({ phrases }) => phrases)
+      ),
+      matchedRules: matched.map(({ ruleName }) => ruleName),
+    };
+  }, [text, rules]);
+
+  const parts: React.ReactNode[] = [];
+  let cursor = 0;
+  ranges.forEach(({ start, end }) => {
+    if (start > cursor) parts.push(text.slice(cursor, start));
+    parts.push(
+      <mark
+        key={start}
+        data-test-subj={AI_AGENT_TEST_IDS.promptMatch}
+        css={css`
+          background: ${euiTheme.colors.backgroundLightDanger};
+          color: ${euiTheme.colors.textDanger};
+          font-weight: ${euiTheme.font.weight.semiBold};
+          border-radius: ${euiTheme.border.radius.small};
+          padding: 0 2px;
+        `}
+      >
+        {text.slice(start, end)}
+      </mark>
+    );
+    cursor = end;
+  });
+  if (cursor < text.length) parts.push(text.slice(cursor));
+
+  return (
+    <>
+      <EuiText size="s">
+        <p>{parts}</p>
+      </EuiText>
+      {matchedRules.length > 0 && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="xs" color="subdued" data-test-subj={AI_AGENT_TEST_IDS.promptMatchRules}>
+            <EuiIcon type="warning" color="danger" size="s" aria-hidden={true} />{' '}
+            <FormattedMessage
+              id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.promptMatchedBy"
+              defaultMessage="Highlighted text matched {rules}"
+              values={{ rules: <strong>{matchedRules.join(', ')}</strong> }}
+            />
+          </EuiText>
+        </>
+      )}
+    </>
+  );
+};
+
 /** What a session did: Ask AI, the reach line, the headless prompt and the steps. */
 const RunBody = memo(
   ({
@@ -653,6 +828,7 @@ const RunBody = memo(
     agentRow,
     showSetup,
     isMatchedByAccount,
+    promptRules,
     onOpenProcessTree,
   }: {
     run: AgentRun;
@@ -660,6 +836,8 @@ const RunBody = memo(
     agentRow?: AgentRow;
     showSetup: boolean;
     isMatchedByAccount: boolean;
+    /** Phrase lists of the rules that alerted in the session, to highlight in the prompt. */
+    promptRules: readonly RulePhrases[];
     onOpenProcessTree: OpenProcessTree;
   }) => {
     const rootStep: ProcessStep = {
@@ -687,24 +865,33 @@ const RunBody = memo(
         {headlessPrompt && (
           <>
             <EuiSpacer size="xs" />
+            <EuiSpacer size="s" />
             <EuiPanel
               color="subdued"
-              paddingSize="s"
+              paddingSize="m"
               hasShadow={false}
               data-test-subj={AI_AGENT_TEST_IDS.headlessPrompt}
             >
-              <EuiText size="xs">
-                <strong>
+              <EuiTitle size="xxxs">
+                <h5>
                   <FormattedMessage
                     id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.headlessPromptLabel"
                     defaultMessage="Prompt"
                   />
-                </strong>
-                <p>{headlessPrompt}</p>
-              </EuiText>
+                </h5>
+              </EuiTitle>
+              <EuiSpacer size="xs" />
+              <HighlightedPrompt text={headlessPrompt} rules={promptRules} />
             </EuiPanel>
           </>
         )}
+        <EuiSpacer size="m" />
+        <EuiText size="xs" color="subdued">
+          <FormattedMessage
+            id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.startedWith"
+            defaultMessage="Started with"
+          />
+        </EuiText>
         <EuiSpacer size="xs" />
         <ProcessStepRow
           step={rootStep}
@@ -741,12 +928,38 @@ interface SessionProps {
 
 interface SessionRowProps extends SessionProps {
   readonly commands?: SessionCommands;
+  /** Commands no earlier session of this agent ran. */
+  readonly newCommands?: readonly string[];
+  /** Opened from the overview: starts expanded and scrolls into view. */
+  readonly isFocused?: boolean;
 }
 
 /** The second read: what one session did, loaded when its row is expanded. */
-const SessionDetail = ({ agent, sessions, session, onOpenProcessTree }: SessionProps) => {
+const SessionDetail = ({
+  agent,
+  sessions,
+  session,
+  onOpenProcessTree,
+  alertsOpen,
+  onAlertsOpenChange,
+}: SessionProps & {
+  alertsOpen: boolean;
+  onAlertsOpenChange: (isOpen: boolean) => void;
+}) => {
   const { data, isLoading, isError } = useAiAgentSessionDetail({ agent, sessions, session });
   const [showSetup, setShowSetup] = useState(false);
+  const sessionAlerts = useMemo(
+    () =>
+      rankSessionAlerts(
+        [...new Set([...session.alertIds, ...(data?.run?.alertIds ?? [])])],
+        sessions.alerts
+      ).alerts,
+    [session.alertIds, data?.run?.alertIds, sessions.alerts]
+  );
+  const stepAlerts = useMemo(() => alertsByProcess(sessionAlerts), [sessionAlerts]);
+  const { data: promptRules } = useRulePromptPhrases(
+    sessionAlerts.map(({ ruleUuid }) => ruleUuid).filter((id): id is string => !!id)
+  );
   const setupCount = useMemo(
     () =>
       data
@@ -774,72 +987,85 @@ const SessionDetail = ({ agent, sessions, session, onOpenProcessTree }: SessionP
 
   const agentRow = 'watchlistIds' in agent ? agent : undefined;
   return (
-    <div data-test-subj={AI_AGENT_TEST_IDS.sessionDetail}>
-      {data.truncated && (
-        <EuiText size="xs" color="warning">
-          <FormattedMessage
-            id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.detailTruncated"
-            defaultMessage="Only the newest steps are shown. This session has more activity than one read returns."
-          />
-        </EuiText>
-      )}
-      {setupCount > 0 && (
-        <>
-          <EuiSwitch
-            compressed
-            label={i18n.translate(
-              'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.showSetup',
-              {
-                defaultMessage: 'Show setup commands ({count})',
-                values: { count: setupCount },
-              }
-            )}
-            checked={showSetup}
-            onChange={(event) => setShowSetup(event.target.checked)}
-            data-test-subj={AI_AGENT_TEST_IDS.setupToggle}
-          />
-          <EuiSpacer size="s" />
-        </>
-      )}
-      {data.run && (
-        <RunBody
-          run={data.run}
-          identity={agent}
-          agentRow={agentRow}
-          showSetup={showSetup}
-          isMatchedByAccount={data.otelMatch === 'account'}
-          onOpenProcessTree={onOpenProcessTree}
-        />
-      )}
-      {data.unplacedSteps.length > 0 && (
-        <EuiPanel
-          color="subdued"
-          hasShadow={false}
-          paddingSize="s"
-          data-test-subj={AI_AGENT_TEST_IDS.unplacedSteps}
-        >
-          <EuiTitle size="xxs">
-            <h4>
-              <FormattedMessage
-                id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.unplacedTitle"
-                defaultMessage="Steps not tied to a session"
-              />
-            </h4>
-          </EuiTitle>
-          <EuiText size="xs" color="subdued">
+    <StepAlertsContext.Provider value={stepAlerts}>
+      <div data-test-subj={AI_AGENT_TEST_IDS.sessionDetail}>
+        {sessionAlerts.length > 0 && (
+          <>
+            <SessionAlerts
+              alerts={sessionAlerts}
+              isOpen={alertsOpen}
+              onToggle={onAlertsOpenChange}
+            />
+            <EuiSpacer size="m" />
+          </>
+        )}
+        {data.truncated && (
+          <EuiText size="xs" color="warning">
             <FormattedMessage
-              id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.unplacedBody"
-              defaultMessage="Descendants of this install in this session's time range whose parent process was not recorded."
+              id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.detailTruncated"
+              defaultMessage="Only the newest steps are shown. This session has more activity than one read returns."
             />
           </EuiText>
-          <Rows
-            steps={data.unplacedSteps}
+        )}
+        {data.run && (
+          <RunBody
+            run={data.run}
+            identity={agent}
+            agentRow={agentRow}
             showSetup={showSetup}
+            isMatchedByAccount={data.otelMatch === 'account'}
+            promptRules={promptRules ?? NO_PROMPT_RULES}
             onOpenProcessTree={onOpenProcessTree}
           />
-        </EuiPanel>
-      )}
-    </div>
+        )}
+        {data.unplacedSteps.length > 0 && (
+          <EuiPanel
+            color="subdued"
+            hasShadow={false}
+            paddingSize="s"
+            data-test-subj={AI_AGENT_TEST_IDS.unplacedSteps}
+          >
+            <EuiTitle size="xxs">
+              <h4>
+                <FormattedMessage
+                  id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.unplacedTitle"
+                  defaultMessage="Steps not tied to a session"
+                />
+              </h4>
+            </EuiTitle>
+            <EuiText size="xs" color="subdued">
+              <FormattedMessage
+                id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.unplacedBody"
+                defaultMessage="Descendants of this install in this session's time range whose parent process was not recorded."
+              />
+            </EuiText>
+            <Rows
+              steps={data.unplacedSteps}
+              showSetup={showSetup}
+              onOpenProcessTree={onOpenProcessTree}
+            />
+          </EuiPanel>
+        )}
+        {setupCount > 0 && (
+          <>
+            <EuiSpacer size="s" />
+            <EuiSwitch
+              compressed
+              label={i18n.translate(
+                'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.showSetup',
+                {
+                  defaultMessage: 'Show setup commands ({count})',
+                  values: { count: setupCount },
+                }
+              )}
+              checked={showSetup}
+              onChange={(event) => setShowSetup(event.target.checked)}
+              data-test-subj={AI_AGENT_TEST_IDS.setupToggle}
+            />
+          </>
+        )}
+      </div>
+    </StepAlertsContext.Provider>
   );
 };
 
@@ -892,11 +1118,41 @@ const SessionSubject = ({ session }: { session: AgentSession }) => {
   );
 };
 
-/** The commands the session ran, by name, once the commands read is back. */
-const SessionCommandsLine = ({ commands }: { commands?: SessionCommands }) => {
+const EXPAND_SESSION = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.expandSession',
+  { defaultMessage: 'Show what this session did' }
+);
+const COLLAPSE_SESSION = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.collapseSession',
+  { defaultMessage: 'Hide what this session did' }
+);
+const SHOW_SESSION_ALERTS = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.showSessionAlerts',
+  { defaultMessage: "Show this session's alerts" }
+);
+
+const NEW_COMMAND_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.newCommandTooltip',
+  { defaultMessage: 'New for this agent: no earlier session in the last 30 days ran it' }
+);
+
+/** The commands the session ran, by name, once the commands read is back. New ones first. */
+const SessionCommandsLine = ({
+  commands,
+  newCommands = [],
+}: {
+  commands?: SessionCommands;
+  newCommands?: readonly string[];
+}) => {
   if (!commands || commands.count === 0) return null;
-  const shown = commands.names.slice(0, MAX_COMMAND_NAMES);
-  const more = commands.names.length - shown.length;
+  const isNew = new Set(newCommands);
+  // New commands first, so the ones worth reading are never cut off.
+  const ordered = [
+    ...commands.names.filter((name) => isNew.has(name)),
+    ...commands.names.filter((name) => !isNew.has(name)),
+  ];
+  const shown = ordered.slice(0, MAX_COMMAND_NAMES);
+  const more = ordered.length - shown.length;
   return (
     <EuiText size="xs" color="subdued" data-test-subj={AI_AGENT_TEST_IDS.sessionCommands}>
       <FormattedMessage
@@ -907,7 +1163,20 @@ const SessionCommandsLine = ({ commands }: { commands?: SessionCommands }) => {
       {shown.map((name, index) => (
         <React.Fragment key={name}>
           {index > 0 && ' '}
-          <EuiCode transparentBackground>{name}</EuiCode>
+          {isNew.has(name) ? (
+            <EuiToolTip content={NEW_COMMAND_TOOLTIP}>
+              <EuiBadge
+                color="warning"
+                tabIndex={0}
+                aria-label={`${name}, ${NEW_COMMAND_TOOLTIP}`}
+                data-test-subj={AI_AGENT_TEST_IDS.sessionNewCommand}
+              >
+                {name}
+              </EuiBadge>
+            </EuiToolTip>
+          ) : (
+            <EuiCode transparentBackground>{name}</EuiCode>
+          )}
         </React.Fragment>
       ))}
       {more > 0 && (
@@ -924,6 +1193,38 @@ const SessionCommandsLine = ({ commands }: { commands?: SessionCommands }) => {
   );
 };
 
+/** The session's riskiest alert rule, so the row says why it alerted without opening it. */
+const SessionAlertRules = ({ summary }: { summary: SessionAlertSummary }) => {
+  const [top, ...others] = summary.ruleNames;
+  if (!top) return null;
+  const severity = summary.alerts[0]?.severity?.toLowerCase();
+  return (
+    <EuiText size="xs" data-test-subj={AI_AGENT_TEST_IDS.sessionTopRule}>
+      <EuiIcon type="warning" color="danger" size="s" aria-hidden={true} />{' '}
+      <FormattedMessage
+        id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.topRule"
+        defaultMessage="Highest risk: {rule}"
+        values={{ rule: <strong>{top}</strong> }}
+      />
+      {severity && <EuiTextColor color="subdued">{` · ${severity}`}</EuiTextColor>}
+      {others.length > 0 && (
+        <>
+          <EuiTextColor color="subdued">{' · '}</EuiTextColor>
+          <EuiToolTip content={others.join('\n')}>
+            <EuiTextColor color="subdued" tabIndex={0}>
+              <FormattedMessage
+                id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.otherRules"
+                defaultMessage="{count, plural, one {# more rule} other {# more rules}}"
+                values={{ count: others.length }}
+              />
+            </EuiTextColor>
+          </EuiToolTip>
+        </>
+      )}
+    </EuiText>
+  );
+};
+
 /**
  * The collapsed row. First line: when, how long, how it was launched, and the flags worth
  * stopping for. Then what it was asked or where it ran, and the commands it ran.
@@ -932,10 +1233,18 @@ const SessionRowHeader = ({
   session,
   now,
   commands,
+  newCommands,
+  alertSummary,
+  onToggle,
+  onShowAlerts,
 }: {
   session: AgentSession;
   now: number;
   commands?: SessionCommands;
+  newCommands?: readonly string[];
+  alertSummary?: SessionAlertSummary;
+  onToggle: () => void;
+  onShowAlerts: () => void;
 }) => {
   const hasPrompt = !!parseHeadlessPrompt(undefined, session.root.commandLine).prompt;
   return (
@@ -943,11 +1252,17 @@ const SessionRowHeader = ({
       <EuiFlexItem>
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
           <EuiFlexItem grow={false}>
-            <EuiToolTip content={<PreferenceFormattedDate value={new Date(session.start)} />}>
-              <EuiText size="s" tabIndex={0} data-test-subj={AI_AGENT_TEST_IDS.sessionStart}>
-                <strong>{formatSessionStart(session.start, now)}</strong>
-              </EuiText>
-            </EuiToolTip>
+            <EuiText size="s" data-test-subj={AI_AGENT_TEST_IDS.sessionStart}>
+              <EuiToolTip content={<PreferenceFormattedDate value={new Date(session.start)} />}>
+                <EuiLink
+                  color="text"
+                  onClick={onToggle}
+                  data-test-subj={AI_AGENT_TEST_IDS.sessionTitle}
+                >
+                  <strong>{formatSessionStart(session.start, now)}</strong>
+                </EuiLink>
+              </EuiToolTip>
+            </EuiText>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <SessionLength session={session} />
@@ -977,7 +1292,12 @@ const SessionRowHeader = ({
           )}
           {session.alertIds.length > 0 && (
             <EuiFlexItem grow={false}>
-              <EuiBadge color="danger" data-test-subj={AI_AGENT_TEST_IDS.sessionAlerts}>
+              <EuiBadge
+                color="danger"
+                onClick={onShowAlerts}
+                onClickAriaLabel={SHOW_SESSION_ALERTS}
+                data-test-subj={AI_AGENT_TEST_IDS.sessionAlerts}
+              >
                 <FormattedMessage
                   id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.sessionAlerts"
                   defaultMessage="{count, plural, one {# alert} other {# alerts}}"
@@ -988,11 +1308,16 @@ const SessionRowHeader = ({
           )}
         </EuiFlexGroup>
       </EuiFlexItem>
+      {alertSummary && (
+        <EuiFlexItem>
+          <SessionAlertRules summary={alertSummary} />
+        </EuiFlexItem>
+      )}
       <EuiFlexItem>
         <SessionSubject session={session} />
       </EuiFlexItem>
       <EuiFlexItem>
-        <SessionCommandsLine commands={commands} />
+        <SessionCommandsLine commands={commands} newCommands={newCommands} />
       </EuiFlexItem>
     </EuiFlexGroup>
   );
@@ -1000,34 +1325,93 @@ const SessionRowHeader = ({
 
 /** Sessions with alerts and sessions still running start expanded. */
 const SessionRow = memo(
-  ({ agent, sessions, session, commands, onOpenProcessTree }: SessionRowProps) => {
+  ({
+    agent,
+    sessions,
+    session,
+    commands,
+    newCommands,
+    isFocused = false,
+    onOpenProcessTree,
+  }: SessionRowProps) => {
     const [isOpen, setIsOpen] = useState(
-      () => session.alertIds.length > 0 || session.status?.kind === 'running'
+      () => isFocused || session.alertIds.length > 0 || session.status?.kind === 'running'
     );
     const accordionId = useGeneratedHtmlId({ prefix: 'aiAgentSession' });
+    const alertSummary = useMemo(
+      () =>
+        session.alertIds.length > 0
+          ? rankSessionAlerts(session.alertIds, sessions.alerts)
+          : undefined,
+      [session.alertIds, sessions.alerts]
+    );
+    const [alertsOpen, setAlertsOpen] = useState(false);
+    const toggle = useCallback(() => setIsOpen((open) => !open), []);
+    const showAlerts = useCallback(() => {
+      setIsOpen(true);
+      setAlertsOpen(true);
+    }, []);
+    const panelRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+      if (!isFocused) return;
+      setIsOpen(true);
+      requestAnimationFrame(() =>
+        panelRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+      );
+    }, [isFocused]);
     return (
-      <EuiPanel hasBorder paddingSize="s" data-test-subj={AI_AGENT_TEST_IDS.session}>
-        <EuiAccordion
-          id={accordionId}
-          buttonContent={
-            <SessionRowHeader session={session} now={sessions.now} commands={commands} />
-          }
-          forceState={isOpen ? 'open' : 'closed'}
-          onToggle={setIsOpen}
-          buttonProps={{ 'data-test-subj': AI_AGENT_TEST_IDS.sessionToggle }}
-        >
-          {isOpen && (
-            <>
-              <EuiSpacer size="s" />
-              <SessionDetail
-                agent={agent}
-                sessions={sessions}
-                session={session}
-                onOpenProcessTree={onOpenProcessTree}
+      <EuiPanel
+        hasBorder
+        paddingSize="s"
+        panelRef={panelRef}
+        data-test-subj={AI_AGENT_TEST_IDS.session}
+      >
+        <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiToolTip
+              content={isOpen ? COLLAPSE_SESSION : EXPAND_SESSION}
+              disableScreenReaderOutput
+            >
+              <EuiButtonIcon
+                iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
+                color="text"
+                aria-label={isOpen ? COLLAPSE_SESSION : EXPAND_SESSION}
+                aria-expanded={isOpen}
+                aria-controls={accordionId}
+                onClick={toggle}
+                data-test-subj={AI_AGENT_TEST_IDS.sessionToggle}
               />
-            </>
-          )}
-        </EuiAccordion>
+            </EuiToolTip>
+          </EuiFlexItem>
+          <EuiFlexItem
+            css={css`
+              min-width: 0;
+            `}
+          >
+            <SessionRowHeader
+              session={session}
+              now={sessions.now}
+              commands={commands}
+              newCommands={newCommands}
+              alertSummary={alertSummary}
+              onToggle={toggle}
+              onShowAlerts={showAlerts}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        {isOpen && (
+          <div id={accordionId}>
+            <EuiSpacer size="m" />
+            <SessionDetail
+              agent={agent}
+              sessions={sessions}
+              session={session}
+              onOpenProcessTree={onOpenProcessTree}
+              alertsOpen={alertsOpen}
+              onAlertsOpenChange={setAlertsOpen}
+            />
+          </div>
+        )}
       </EuiPanel>
     );
   }
@@ -1038,6 +1422,8 @@ export const SESSIONS_PAGE_SIZE = 20;
 
 export interface AgentActivityProps {
   readonly agent: AgentRow | AgentIdentity;
+  /** A session to expand and scroll to, such as the one the overview's card opens. */
+  readonly focusSessionId?: string;
 }
 
 /**
@@ -1045,11 +1431,20 @@ export interface AgentActivityProps {
  * histogram sit above one collapsed row per session, newest first. Expanding a row reads what that
  * session did. Process steps open Session View for their terminal session.
  */
-export const AgentActivity = memo(({ agent }: AgentActivityProps) => {
+export const AgentActivity = memo(({ agent, focusSessionId }: AgentActivityProps) => {
   const { data, isLoading, isError } = useAiAgentSessions(agent);
   const { data: commands } = useAiAgentSessionCommands(agent, data);
+  const newCommands = useMemo(
+    () => (data && commands ? findNewCommands(data, commands) : undefined),
+    [data, commands]
+  );
   const { openSessionView } = useFlyoutApi();
   const [visibleCount, setVisibleCount] = useState(SESSIONS_PAGE_SIZE);
+  const focusIndex = data?.sessions.findIndex(({ id }) => id === focusSessionId) ?? -1;
+  useEffect(() => {
+    // Page far enough to show the focused session.
+    if (focusIndex >= 0) setVisibleCount((count) => Math.max(count, focusIndex + 1));
+  }, [focusIndex]);
 
   const onOpenProcessTree = useCallback(
     ({ process }: ProcessStep) => {
@@ -1118,6 +1513,8 @@ export const AgentActivity = memo(({ agent }: AgentActivityProps) => {
             sessions={data}
             session={session}
             commands={commands?.get(session.id)}
+            newCommands={newCommands?.get(session.id)}
+            isFocused={session.id === focusSessionId}
             onOpenProcessTree={onOpenProcessTree}
           />
           <EuiSpacer size="s" />

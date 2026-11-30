@@ -35,6 +35,23 @@ const lookup: WatchlistLookup = (ids) =>
   ids.map((id) => ({ id, name: id === 'departing' ? 'Departing employees' : id }));
 
 describe('matchesTile', () => {
+  it('finds installs with open critical alerts from the last 7 days', () => {
+    expect(
+      matchesTile(
+        'suspiciousActivity',
+        row({ entityId: 'a', recentCriticalAlertCount: 1 }),
+        context
+      )
+    ).toBe(true);
+    expect(
+      matchesTile(
+        'suspiciousActivity',
+        row({ entityId: 'b', alertCount: 5, recentCriticalAlertCount: 0 }),
+        context
+      )
+    ).toBe(false);
+  });
+
   it('finds installs on the Unsanctioned watchlist by its ID', () => {
     expect(
       matchesTile(

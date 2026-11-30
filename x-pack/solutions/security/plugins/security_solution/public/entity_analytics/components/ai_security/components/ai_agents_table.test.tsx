@@ -41,6 +41,7 @@ const rows: AgentInventoryRow[] = [
   row({
     entityId: 'ai_agent:claude_code@host-1@ec2-user',
     alertCount: 3,
+    recentCriticalAlertCount: 2,
     riskLevel: 'High',
     riskScore: 72,
     watchlistIds: ['agents-for-departing-employees', UNSANCTIONED_ID],
@@ -223,6 +224,20 @@ describe('AiAgentsTable', () => {
     expect(
       within(screen.getByTestId('aiAgentsTableRow-ai_agent:cursor@host-2@jenkins')).queryByTestId(
         'aiAgentsTableUnsanctionedBadge'
+      )
+    ).not.toBeInTheDocument();
+  });
+
+  it('marks an install with open critical alerts from the last 7 days as suspicious activity', () => {
+    renderTable();
+    const claudeRow = screen.getByTestId('aiAgentsTableRow-ai_agent:claude_code@host-1@ec2-user');
+    expect(within(claudeRow).getByTestId('aiAgentsTableSuspiciousActivityBadge')).toHaveTextContent(
+      'Suspicious activity'
+    );
+    // Open alerts alone, with none critical and recent, don't mark it.
+    expect(
+      within(screen.getByTestId('aiAgentsTableRow-ai_agent:claude_code@host-3@root')).queryByTestId(
+        'aiAgentsTableSuspiciousActivityBadge'
       )
     ).not.toBeInTheDocument();
   });

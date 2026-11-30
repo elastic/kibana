@@ -38,6 +38,27 @@ export const TILES_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.title',
   { defaultMessage: 'Installs that need your attention' }
 );
+export const TILE_SUSPICIOUS_ACTIVITY_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.suspiciousActivity.title',
+  { defaultMessage: 'Suspicious activity' }
+);
+export const TILE_SUSPICIOUS_ACTIVITY_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.suspiciousActivity.description',
+  { defaultMessage: 'Open critical alerts in the last 7 days' }
+);
+export const SUSPICIOUS_ACTIVITY_BADGE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.suspiciousActivityBadge',
+  { defaultMessage: 'Suspicious activity' }
+);
+export const SUSPICIOUS_ACTIVITY_BADGE_TOOLTIP = (count: number) =>
+  i18n.translate(
+    'xpack.securitySolution.entityAnalytics.aiSecurity.suspiciousActivityBadgeTooltip',
+    {
+      defaultMessage:
+        '{count, plural, one {# open critical alert} other {# open critical alerts}} in the last 7 days',
+      values: { count },
+    }
+  );
 export const TILE_UNSANCTIONED_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.unsanctioned.title',
   { defaultMessage: 'Unsanctioned' }
@@ -46,6 +67,11 @@ export const TILE_UNSANCTIONED_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.unsanctioned.description',
   { defaultMessage: 'On the Unsanctioned AI agents watchlist' }
 );
+export const UNSANCTIONED_SOURCES_DESCRIPTION = (names: readonly string[]) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.tiles.unsanctioned.sources', {
+    defaultMessage: '{count, plural, one {Watchlist source} other {Watchlist sources}}: {names}',
+    values: { count: names.length, names: names.join(', ') },
+  });
 export const TILE_PERSON_WATCHLISTS_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.personWatchlists.title',
   { defaultMessage: 'Acting for people on watchlists' }

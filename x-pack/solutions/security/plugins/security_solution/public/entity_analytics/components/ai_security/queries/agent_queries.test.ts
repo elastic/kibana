@@ -22,6 +22,14 @@ describe('buildEntitiesByIdQuery', () => {
 });
 
 describe('agent alert queries', () => {
+  it('counts open critical alerts from the last 7 days alongside all open alerts', () => {
+    const query = buildAgentAlertCountsQuery('default');
+    expect(query).toContain(
+      'CASE(kibana.alert.severity == "critical" AND @timestamp >= NOW() - 7 days, 1, 0)'
+    );
+    expect(query).toContain('recent_critical_count = SUM(is_recent_critical)');
+  });
+
   it('reads only open alerts for the flyout, with the filter the AI security table counts with', () => {
     const flyoutQuery = buildAgentAlertsQuery('default', 'ai_agent:claude_code@host-1@ec2-user');
     expect(buildAgentAlertCountsQuery('default')).toContain(ALERT_OPEN_STATUS_FILTER);

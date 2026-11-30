@@ -10,7 +10,10 @@ import type {
   ProcessStep,
   ToolCallStep,
 } from '../../../../../entity_analytics/components/ai_security/activity/types';
-import { getToolShellCommand } from '../../../../../entity_analytics/components/ai_security/utils';
+import {
+  getToolShellCommand,
+  normaliseToolCommand,
+} from '../../../../../entity_analytics/components/ai_security/utils';
 
 export type ActivityRow =
   | { readonly kind: 'step'; readonly step: ActivityStep }
@@ -19,10 +22,12 @@ export type ActivityRow =
       readonly step: ToolCallStep;
       /** The processes the tool call ran, without the tool shell that wrapped them. */
       readonly children: readonly ProcessStep[];
+      /** The tool shell the call ran in, hidden from the steps. Its alerts show on the call. */
+      readonly shell?: ProcessStep;
     };
 
 const commandOf = ({ process }: ProcessStep): string | undefined =>
-  (getToolShellCommand(process.commandLine) ?? process.commandLine)?.trim();
+  normaliseToolCommand(getToolShellCommand(process.commandLine) ?? process.commandLine);
 
 const isInSubtree = ({ process }: ProcessStep, subtree: ReadonlySet<string>): boolean =>
   (!!process.parentEntityId && subtree.has(process.parentEntityId)) ||
@@ -40,7 +45,7 @@ const findToolProcess = (
   processes: readonly ProcessStep[],
   consumed: ReadonlySet<string>
 ): ProcessStep | undefined => {
-  const command = toolCall.commandLine?.trim();
+  const command = normaliseToolCommand(toolCall.commandLine);
   if (!command) return undefined;
   const allMatches = processes.filter(
     (step) => !consumed.has(step.process.entityId) && commandOf(step) === command
@@ -67,6 +72,7 @@ export const buildActivityRows = (
   const processes = visible.filter((step): step is ProcessStep => step.kind === 'process');
   const consumed = new Set<string>();
   const children = new Map<ToolCallStep, ProcessStep[]>();
+  const shells = new Map<ToolCallStep, ProcessStep>();
 
   const toolCalls = visible.filter((step): step is ToolCallStep => step.kind === 'tool_call');
   for (const toolCall of toolCalls) {
@@ -83,13 +89,16 @@ export const buildActivityRows = (
       }
       subtree.forEach((id) => consumed.add(id));
       children.set(toolCall, nested);
+      if (isToolShell(anchor)) shells.set(toolCall, anchor);
     }
   }
 
   return visible.flatMap((step): ActivityRow[] => {
     if (step.kind === 'process' && consumed.has(step.process.entityId)) return [];
     if (step.kind === 'tool_call') {
-      return [{ kind: 'tool_call', step, children: children.get(step) ?? [] }];
+      return [
+        { kind: 'tool_call', step, children: children.get(step) ?? [], shell: shells.get(step) },
+      ];
     }
     return [{ kind: 'step', step }];
   });

@@ -154,13 +154,17 @@ export const useAiAgentsInventory = () => {
       const alertCounts = new Map(
         alerts.records.map((row) => [
           firstString(row['kibana.alert.entity.id']) ?? '',
-          toNumber(row.alert_count) ?? 0,
+          {
+            open: toNumber(row.alert_count) ?? 0,
+            recentCritical: toNumber(row.recent_critical_count) ?? 0,
+          },
         ])
       );
       return {
         rows: agents.map((row) => ({
           ...row,
-          alertCount: alertCounts.get(row.entityId) ?? 0,
+          alertCount: alertCounts.get(row.entityId)?.open ?? 0,
+          recentCriticalAlertCount: alertCounts.get(row.entityId)?.recentCritical ?? 0,
           accounts: getSignedInAccounts(row, peopleById),
         })),
         alertsUnavailable: alerts.failed,

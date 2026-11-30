@@ -10,6 +10,7 @@ import type { AgentInventoryRow } from '../types';
 import { getAccountEmails, getAccountLabel } from '../utils';
 
 export const AI_AGENT_TILE_IDS = [
+  'suspiciousActivity',
   'unsanctioned',
   'personWatchlists',
   'highImpactHosts',
@@ -32,6 +33,11 @@ export const isUnsanctioned = (
   unsanctionedWatchlistId: string
 ): boolean => watchlistIds.includes(unsanctionedWatchlistId);
 
+/** An open critical alert from the last 7 days. */
+export const hasSuspiciousActivity = ({
+  recentCriticalAlertCount,
+}: Pick<AgentInventoryRow, 'recentCriticalAlertCount'>): boolean => recentCriticalAlertCount > 0;
+
 /** Whether an install is one of the tile's: the tile's count and its table filter. */
 export const matchesTile = (
   tileId: AiAgentTileId,
@@ -39,6 +45,8 @@ export const matchesTile = (
   { unsanctionedWatchlistId, now }: TileContext
 ): boolean => {
   switch (tileId) {
+    case 'suspiciousActivity':
+      return hasSuspiciousActivity(row);
     case 'unsanctioned':
       return isUnsanctioned(row, unsanctionedWatchlistId);
     case 'personWatchlists':

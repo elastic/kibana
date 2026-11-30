@@ -20,7 +20,12 @@ import {
 } from './activity_queries';
 import { toAgentAlert, toAgentRow, toRelatedEntity } from './parse_rows';
 import type { AgentRow, RelatedEntity } from '../types';
-import { getToolShellCommand, parseAgentId, parseAgentVersion } from '../utils';
+import {
+  getToolShellCommand,
+  normaliseToolCommand,
+  parseAgentId,
+  parseAgentVersion,
+} from '../utils';
 
 const identity = {
   entityId: 'ai_agent:claude_code@host-1@ec2-user',
@@ -210,6 +215,29 @@ describe('getToolShellCommand', () => {
     expect(getToolShellCommand(wrap("echo '\\''hi'\\''"))).toBe("echo 'hi'");
     expect(getToolShellCommand("bash -c eval 'git status'")).toBeUndefined();
     expect(getToolShellCommand(undefined)).toBeUndefined();
+  });
+
+  it('reads both escapes for single quotes and the wrapper with no stdin redirect', () => {
+    const shell = '/bin/bash -c source /home/u/.claude/shell-snapshots/snapshot-bash-1.sh';
+    expect(
+      getToolShellCommand(
+        `${shell} && eval 'find . -not -path '"'"'*/node_modules/*'"'"'' < /dev/null && pwd -P >| /tmp/c`
+      )
+    ).toBe("find . -not -path '*/node_modules/*'");
+    expect(
+      getToolShellCommand(
+        `${shell} && eval 'git commit -m "first line\n\nsecond line"' && pwd -P >| /tmp/c`
+      )
+    ).toBe('git commit -m "first line\n\nsecond line"');
+  });
+});
+
+describe('normaliseToolCommand', () => {
+  it('drops the leading cd that Claude Code leaves out when it runs the command', () => {
+    expect(normaliseToolCommand('cd /srv/app && python3 app.py')).toBe('python3 app.py');
+    expect(normaliseToolCommand('cd "/srv/my app" && make test')).toBe('make test');
+    expect(normaliseToolCommand('  python3 app.py ')).toBe('python3 app.py');
+    expect(normaliseToolCommand('cd /srv/app')).toBe('cd /srv/app');
   });
 });
 

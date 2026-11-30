@@ -83,6 +83,8 @@ export interface SignedInAccount {
 
 export interface AgentInventoryRow extends AgentRow {
   readonly alertCount: number;
+  /** Open critical alerts from the last 7 days: the "Suspicious activity" signal. */
+  readonly recentCriticalAlertCount: number;
   /** Resolved people first, then emails no person row claims. */
   readonly accounts: readonly SignedInAccount[];
 }

@@ -64,6 +64,24 @@ describe('buildActivityRows', () => {
     ).toEqual(['process:git', 'tool:npm test [npm,node]']);
   });
 
+  it('matches a tool call that starts with cd to the shell that ran it without the cd', () => {
+    expect(
+      summary([
+        processStep({ entityId: 'shell', commandLine: toolShell('python3 app.py') }),
+        processStep({ entityId: 'py', parentEntityId: 'shell', commandLine: 'python3 app.py' }),
+        toolCall('cd /srv/app && python3 app.py'),
+      ])
+    ).toEqual(['tool:cd /srv/app && python3 app.py [py]']);
+  });
+
+  it('keeps the hidden tool shell on the tool call row, so its alerts can show there', () => {
+    const [row] = buildActivityRows([
+      processStep({ entityId: 'shell', commandLine: toolShell('npm test') }),
+      toolCall('npm test'),
+    ]);
+    expect(row.kind === 'tool_call' && row.shell?.process.entityId).toBe('shell');
+  });
+
   it('nests a process whose own command matches when there is no tool shell', () => {
     expect(
       summary([

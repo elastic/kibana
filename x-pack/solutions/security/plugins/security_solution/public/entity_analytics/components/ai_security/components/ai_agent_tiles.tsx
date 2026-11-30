@@ -26,6 +26,8 @@ import {
   TILE_PERSON_WATCHLISTS_TITLE,
   TILE_RUNS_UNATTENDED_DESCRIPTION,
   TILE_RUNS_UNATTENDED_TITLE,
+  TILE_SUSPICIOUS_ACTIVITY_DESCRIPTION,
+  TILE_SUSPICIOUS_ACTIVITY_TITLE,
   TILE_UNSANCTIONED_DESCRIPTION,
   TILE_UNSANCTIONED_TITLE,
 } from '../translations';
@@ -33,6 +35,10 @@ import {
 export const AI_AGENT_TILES_TEST_ID = 'aiAgentTiles';
 
 const TILE_TEXT: Readonly<Record<AiAgentTileId, { title: string; description: string }>> = {
+  suspiciousActivity: {
+    title: TILE_SUSPICIOUS_ACTIVITY_TITLE,
+    description: TILE_SUSPICIOUS_ACTIVITY_DESCRIPTION,
+  },
   unsanctioned: { title: TILE_UNSANCTIONED_TITLE, description: TILE_UNSANCTIONED_DESCRIPTION },
   personWatchlists: {
     title: TILE_PERSON_WATCHLISTS_TITLE,
@@ -55,6 +61,8 @@ export interface AiAgentTilesProps {
   readonly context: TileContext;
   readonly activeTile: AiAgentTileId | null;
   readonly onToggleTile: (tileId: AiAgentTileId) => void;
+  /** Replaces a tile's default description, such as the watchlist sources behind Unsanctioned. */
+  readonly descriptions?: Partial<Record<AiAgentTileId, string>>;
 }
 
 /** The analyst's jobs as signal cards: each counts installs and toggles the table filter. */
@@ -64,13 +72,15 @@ export const AiAgentTiles = ({
   context,
   activeTile,
   onToggleTile,
+  descriptions,
 }: AiAgentTilesProps) => {
   const { euiTheme } = useEuiTheme();
   const cards = useMemo(
     () =>
       AI_AGENT_TILE_IDS.map(
         (tileId): { tileId: AiAgentTileId; card: SignalCardData<AiAgentTileId> } => {
-          const { title, description } = TILE_TEXT[tileId];
+          const { title } = TILE_TEXT[tileId];
+          const description = descriptions?.[tileId] ?? TILE_TEXT[tileId].description;
           return {
             tileId,
             card: {
@@ -85,7 +95,7 @@ export const AiAgentTiles = ({
           };
         }
       ),
-    [rows, isLoading, context]
+    [rows, isLoading, context, descriptions]
   );
 
   return (

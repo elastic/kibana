@@ -153,10 +153,22 @@ export const getAccountEmails = ({ person, emails }: SignedInAccount): readonly 
 
 /**
  * The command inside a Claude Code tool shell, which wraps each Bash tool call as
- * `bash -c source <shell snapshot> && ... && eval '<command>' < /dev/null && pwd -P >| <cwd file>`.
+ * `bash -c source <shell snapshot> && ... && eval '<command>' [< /dev/null] && pwd -P >| <cwd file>`.
+ * Single quotes in the command are escaped as `'\''` or `'"'"'`, both seen on real data.
  */
 export const getToolShellCommand = (commandLine: string | undefined): string | undefined => {
   if (!commandLine?.includes('shell-snapshots')) return undefined;
-  const match = commandLine.match(/&& eval '((?:[^']|'\\'')*)'/);
-  return match?.[1].replace(/'\\''/g, "'");
+  const match = commandLine.match(/&& eval '((?:[^']|'\\''|'"'"')*)'/);
+  return match?.[1].replace(/'\\''|'"'"'/g, "'");
 };
+
+/**
+ * A command in the form both sides of a tool call match on. Claude Code drops a leading
+ * `cd <working directory> &&` before it runs a command, so the tool call can carry one that the
+ * process doesn't.
+ */
+export const normaliseToolCommand = (command: string | undefined): string | undefined =>
+  command
+    ?.trim()
+    .replace(/^cd\s+(?:'[^']*'|"[^"]*"|\S+)\s*&&\s*/, '')
+    .trim();

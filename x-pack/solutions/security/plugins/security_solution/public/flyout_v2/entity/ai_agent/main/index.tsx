@@ -33,6 +33,7 @@ import { AlertsSection } from './components/alerts_section';
 import { RelatedAgentsSection } from './components/related_agents_section';
 import { InstallDetailsSection } from './components/install_details_section';
 import { AgentActivity } from './components/agent_activity';
+import { NotableSessionCard } from './components/notable_session_card';
 import { GraphTab } from './components/graph_tab';
 import { toSummaryRecord } from './summary_record';
 import { AI_AGENT_TEST_IDS } from './test_ids';
@@ -91,6 +92,12 @@ export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({ entityId, entit
 
   const onShowGraph = useCallback(() => setSelectedTab('graph'), []);
 
+  const [focusedSessionId, setFocusedSessionId] = useState<string | undefined>();
+  const onOpenSession = useCallback((sessionId: string) => {
+    setFocusedSessionId(sessionId);
+    setSelectedTab('activity');
+  }, []);
+
   if (!identity) {
     return (
       <EuiFlyoutBody>
@@ -139,6 +146,7 @@ export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({ entityId, entit
             <EuiSkeletonText lines={8} />
           ) : (
             <>
+              <NotableSessionCard agent={agent ?? identity} onOpenSession={onOpenSession} />
               <EntitySummaryGrid
                 entityRecord={toSummaryRecord(entityId, agent)}
                 criticalityLevel={agent?.criticality ?? 'unassigned'}
@@ -171,7 +179,9 @@ export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({ entityId, entit
               <InstallDetailsSection agent={agent} />
             </>
           ))}
-        {selectedTab === 'activity' && <AgentActivity agent={agent ?? identity} />}
+        {selectedTab === 'activity' && (
+          <AgentActivity agent={agent ?? identity} focusSessionId={focusedSessionId} />
+        )}
         {selectedTab === 'graph' && (
           <GraphTab
             entityId={entityId}

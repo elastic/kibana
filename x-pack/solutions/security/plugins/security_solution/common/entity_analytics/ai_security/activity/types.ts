@@ -59,6 +59,8 @@ export type RunStatus =
 /** An alert on the agent, with the process fields that tie it to a run. */
 export interface RunAlertRecord {
   readonly id: string;
+  /** The alerts index the alert is in, to open it in the alert flyout. */
+  readonly index?: string;
   readonly timestamp: string;
   /** When the source event happened (`kibana.alert.original_time`). */
   readonly eventTime?: string;
@@ -66,6 +68,15 @@ export interface RunAlertRecord {
   readonly parentEntityId?: string;
   readonly ancestry: readonly string[];
   readonly entryLeaderEntityId?: string;
+  /** `kibana.alert.workflow_status`: open, acknowledged or closed. */
+  readonly workflowStatus?: string;
+  /** `kibana.alert.severity`: low, medium, high or critical. */
+  readonly severity?: string;
+  /** `kibana.alert.risk_score`, 0 to 100. */
+  readonly riskScore?: number;
+  readonly ruleName?: string;
+  /** `kibana.alert.rule.uuid`: the rule's saved object ID, to read its definition. */
+  readonly ruleUuid?: string;
 }
 
 export interface TimeWindow {

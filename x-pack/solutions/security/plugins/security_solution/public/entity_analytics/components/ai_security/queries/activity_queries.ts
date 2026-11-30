@@ -144,12 +144,14 @@ export const buildProcessSideEffectsQuery = (
 export const buildRunAlertsQuery = (namespace: string, entityId: string, from: string): string =>
   [
     SET_UNMAPPED_NULLIFY,
-    `FROM ${getAlertsIndex(namespace)} METADATA _id`,
+    `FROM ${getAlertsIndex(namespace)} METADATA _id, _index`,
     `| WHERE MV_CONTAINS(kibana.alert.entity.id, ${escapeStringValue(entityId)}) AND ${inRange(
       from
     )}`,
-    '| KEEP @timestamp, _id, kibana.alert.original_time, process.entity_id,',
-    '    process.parent.entity_id, process.Ext.ancestry, process.entry_leader.entity_id',
+    '| KEEP @timestamp, _id, _index, kibana.alert.original_time, process.entity_id,',
+    '    process.parent.entity_id, process.Ext.ancestry, process.entry_leader.entity_id,',
+    '    kibana.alert.workflow_status, kibana.alert.severity, kibana.alert.risk_score,',
+    '    kibana.alert.rule.name, kibana.alert.rule.uuid',
     '| SORT @timestamp DESC',
     `| LIMIT ${ACTIVITY_MAX_RUN_ALERTS}`,
   ].join('\n');
