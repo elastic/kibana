@@ -6,8 +6,8 @@
  */
 
 import type { Logger } from '@kbn/logging';
+import type { EvaluationContext, EvaluationContextValue } from '@openfeature/server-sdk';
 import type { ConfigCatProvider } from '@openfeature/config-cat-provider';
-import { getFlattenedObject } from '@kbn/std';
 import type { ProviderAdapter } from '../provider_wrapper';
 
 export interface ConfigCatAdapterOptions {
@@ -27,8 +27,33 @@ export const toConfigCatFlagKey = (flagKey: string): string => flagKey.replaceAl
 export const fromConfigCatFlagKey = (configCatFlagKey: string): string =>
   configCatFlagKey.replaceAll('--', '.');
 
+const isNestedContext = (
+  value: EvaluationContextValue
+): value is Record<string, EvaluationContextValue> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date);
+
 /**
- * Adapter for ConfigCat. ConfigCat doesn't support nested context attributes, so the context is flattened.
+ * ConfigCat doesn't support nested attributes, so they are flattened into dot-separated keys.
+ * Dates become seconds since the epoch, which ConfigCat's date comparators accept.
+ */
+export const flattenContext = (
+  context: Record<string, EvaluationContextValue>,
+  prefix = ''
+): EvaluationContext => {
+  const flattened: EvaluationContext = {};
+  for (const [key, value] of Object.entries(context)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (isNestedContext(value)) {
+      Object.assign(flattened, flattenContext(value, path));
+    } else {
+      flattened[path] = value instanceof Date ? value.getTime() / 1000 : value;
+    }
+  }
+  return flattened;
+};
+
+/**
+ * Adapter for ConfigCat.
  */
 export const createConfigCatAdapter = ({
   sdkKey,
@@ -50,7 +75,7 @@ export const createConfigCatAdapter = ({
   },
   toProviderFlagKey: toConfigCatFlagKey,
   fromProviderFlagKey: fromConfigCatFlagKey,
-  transformContext: (context) => getFlattenedObject(context),
+  transformContext: (context) => flattenContext(context),
   getAllFlags: async (provider, context) => {
     const { configCatClient } = provider;
     if (!configCatClient) {

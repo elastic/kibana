@@ -17,7 +17,12 @@ import { ServerProviderEvents } from '@openfeature/server-sdk';
 import { loggerMock } from '@kbn/logging-mocks';
 import { ProviderWrapper } from '../provider_wrapper';
 import { ConfigCatLoggerWrapper } from './config_cat_logger_wrapper';
-import { createConfigCatAdapter, fromConfigCatFlagKey, toConfigCatFlagKey } from './config_cat';
+import {
+  createConfigCatAdapter,
+  flattenContext,
+  fromConfigCatFlagKey,
+  toConfigCatFlagKey,
+} from './config_cat';
 
 jest.mock('@configcat/sdk', () => ({
   ...jest.requireActual('@configcat/sdk'),
@@ -69,6 +74,23 @@ describe('ConfigCat adapter', () => {
   ])('maps %s <-> %s', (kibanaKey, configCatKey) => {
     expect(toConfigCatFlagKey(kibanaKey)).toBe(configCatKey);
     expect(fromConfigCatFlagKey(configCatKey)).toBe(kibanaKey);
+  });
+
+  test('flattens the context, keeping arrays and turning dates into seconds since the epoch', () => {
+    expect(
+      flattenContext({
+        kind: 'multi',
+        kibana: { key: 'deployment-id', has_data: true, tags: ['a', 'b'] },
+        organization: { trial_end_date: new Date('2024-01-01T00:00:00.000Z'), in_trial: false },
+      })
+    ).toStrictEqual({
+      kind: 'multi',
+      'kibana.key': 'deployment-id',
+      'kibana.has_data': true,
+      'kibana.tags': ['a', 'b'],
+      'organization.trial_end_date': 1704067200,
+      'organization.in_trial': false,
+    });
   });
 
   test('creates the ConfigCat client on initialization', async () => {

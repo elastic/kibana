@@ -76,4 +76,11 @@ describe('LaunchDarkly adapter', () => {
     });
     expect(allFlagsState).toHaveBeenCalledWith({ kind: 'multi' });
   });
+
+  test('getAllFlags returns undefined if the client is not initialized', async () => {
+    allFlagsState.mockResolvedValue({ valid: false, allValues: () => ({}) });
+    await provider.initialize();
+
+    await expect(provider.getAllFlags({ kind: 'multi' })).resolves.toBeUndefined();
+  });
 });

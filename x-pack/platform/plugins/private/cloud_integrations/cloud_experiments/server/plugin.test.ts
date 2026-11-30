@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { coreMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
+import { coreMock, loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { cloudMock } from '@kbn/cloud-plugin/server/mocks';
 import {
   createCollectorFetchContextMock,
@@ -16,6 +16,9 @@ import { config } from './config';
 import { CloudExperimentsPlugin } from './plugin';
 import { ProviderWrapper } from './provider_wrapper';
 import type { Usage } from './usage/register_usage_collector';
+
+const CONFIDENCE_ENCRYPTION_KEY =
+  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 const getUsageCollector = (
   usageCollection: ReturnType<typeof usageCollectionPluginMock.createSetupContract>
@@ -50,7 +53,10 @@ describe('Cloud Experiments server plugin', () => {
     test.each([
       ['launch_darkly', { launch_darkly: { sdk_key: 'sdk-1234' } }],
       ['config_cat', { config_cat: { sdk_key: 'sdk-1234' } }],
-      ['confidence', { confidence: { sdk_key: 'sdk-1234', encryption_key: 'key' } }],
+      [
+        'confidence',
+        { confidence: { sdk_key: 'sdk-1234', encryption_key: CONFIDENCE_ENCRYPTION_KEY } },
+      ],
     ])('succeeds in a non-dev environment when %s is provided', (_, providerConfig) => {
       const initializerContext = coreMock.createPluginInitializerContext(
         config.schema.validate(providerConfig, { dev: false })
@@ -90,7 +96,10 @@ describe('Cloud Experiments server plugin', () => {
     test.each([
       ['LaunchDarkly', { launch_darkly: { sdk_key: 'sdk-1234' } }],
       ['ConfigCat', { config_cat: { sdk_key: 'sdk-1234' } }],
-      ['Confidence', { confidence: { sdk_key: 'sdk-1234', encryption_key: 'key' } }],
+      [
+        'Confidence',
+        { confidence: { sdk_key: 'sdk-1234', encryption_key: CONFIDENCE_ENCRYPTION_KEY } },
+      ],
     ])('sets the %s provider and uses it to get all the flags', async (name, providerConfig) => {
       const getAllFlagsSpy = jest
         .spyOn(ProviderWrapper.prototype, 'getAllFlags')
@@ -123,6 +132,30 @@ describe('Cloud Experiments server plugin', () => {
       getAllFlagsSpy.mockRestore();
     });
 
+    test('falls back to no initial flags if the provider fails to get them', async () => {
+      const getAllFlagsSpy = jest
+        .spyOn(ProviderWrapper.prototype, 'getAllFlags')
+        .mockRejectedValue(new Error('Provider is not ready'));
+      const initializerContext = coreMock.createPluginInitializerContext(
+        config.schema.validate({ config_cat: { sdk_key: 'sdk-1234' } }, { dev: true })
+      );
+      plugin = new CloudExperimentsPlugin(initializerContext);
+      const coreSetupMock = coreMock.createSetup();
+      plugin.setup(coreSetupMock, {
+        cloud: cloudMock.createSetup(),
+        usageCollection: usageCollectionPluginMock.createSetupContract(),
+      });
+
+      const [initialFlagsGetter] =
+        coreSetupMock.featureFlags.setInitialFeatureFlagsGetter.mock.calls[0];
+      await expect(initialFlagsGetter()).resolves.toStrictEqual({});
+      expect(loggingSystemMock.collect(initializerContext.logger).warn).toEqual([
+        ['Failed to get the initial feature flags: Error: Provider is not ready'],
+      ]);
+
+      getAllFlagsSpy.mockRestore();
+    });
+
     test('reports the flags as not initialized until the provider is loaded', async () => {
       plugin = new CloudExperimentsPlugin(
         coreMock.createPluginInitializerContext(
@@ -151,7 +184,7 @@ describe('Cloud Experiments server plugin', () => {
             {
               launch_darkly: { sdk_key: 'sdk-1234' },
               config_cat: { sdk_key: 'sdk-1234' },
-              confidence: { sdk_key: 'sdk-1234', encryption_key: 'key' },
+              confidence: { sdk_key: 'sdk-1234', encryption_key: CONFIDENCE_ENCRYPTION_KEY },
             },
             { dev: true }
           )

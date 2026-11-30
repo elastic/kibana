@@ -7,7 +7,11 @@
 
 import { isEqual } from 'lodash';
 import type { Logger } from '@kbn/logging';
-import { ServerProviderEvents, type EvaluationContext } from '@openfeature/server-sdk';
+import {
+  FlagNotFoundError,
+  ServerProviderEvents,
+  type EvaluationContext,
+} from '@openfeature/server-sdk';
 import type {
   createConfidenceServerProvider,
   ProviderOptionsExt,
@@ -35,10 +39,22 @@ export const CONFIDENCE_VALUE_PROPERTY = 'value';
 const STATE_CDN_HOSTNAME = 'confidence-resolver-state-cdn.spotifycdn.com';
 
 /**
- * Confidence flag names only allow `[a-z0-9-]`, so dots are encoded as `---` and uppercase letters as `--` + lowercase.
+ * Kibana keys that can be encoded unambiguously. Allowing `-` would make keys like `myFlag` and `my--flag` collide.
  */
-export const toConfidenceFlagName = (flagKey: string): string =>
-  flagKey.replaceAll('.', '---').replace(/[A-Z]/g, (char) => `--${char.toLowerCase()}`);
+const ENCODABLE_FLAG_KEY = /^[A-Za-z0-9.]+$/;
+
+/**
+ * Confidence flag names only allow `[a-z0-9-]`, so dots are encoded as `---` and uppercase letters as `--` + lowercase.
+ * Throws `FLAG_NOT_FOUND` for keys that can't be encoded, so they evaluate to their default values.
+ */
+export const toConfidenceFlagName = (flagKey: string): string => {
+  if (!ENCODABLE_FLAG_KEY.test(flagKey)) {
+    throw new FlagNotFoundError(
+      `Flag key "${flagKey}" can't be represented in Confidence: only letters, digits and dots are supported`
+    );
+  }
+  return flagKey.replaceAll('.', '---').replace(/[A-Z]/g, (char) => `--${char.toLowerCase()}`);
+};
 
 /**
  * Reverts {@link toConfidenceFlagName}.
@@ -93,21 +109,40 @@ const emitConfigurationChangedOnStateUpdates = (
   { getContext, logger }: Pick<ConfidenceAdapterOptions, 'getContext' | 'logger'>,
   hasFetchedState: { current: boolean }
 ): void => {
-  let previousFlags: Record<string, unknown> | undefined;
+  let snapshot: { context: EvaluationContext; flags: Record<string, unknown> } | undefined;
+  // Set when a new state was installed but its flags couldn't be compared yet.
+  let isDetectionPending = false;
   const updateState = provider.updateState.bind(provider);
+
+  const resolveSnapshot = async (context: EvaluationContext) => {
+    try {
+      return { context, flags: await resolveAllFlags(provider, context) };
+    } catch (error) {
+      logger.warn(`Failed to resolve the flags before the state update: ${error}`);
+      return undefined;
+    }
+  };
+
+  // Errors are logged rather than rethrown: Confidence would consider the state update failed and retry it.
   provider.updateState = async (signal) => {
     hasFetchedState.current = false;
+    const context = getContext();
+    // Compare both states under the same context, so context changes aren't mistaken for state changes.
+    if (snapshot && !isDetectionPending && !isEqual(snapshot.context, context)) {
+      snapshot = await resolveSnapshot(context);
+    }
     await updateState(signal);
-    if (!hasFetchedState.current) return;
+    if (!hasFetchedState.current && !isDetectionPending) return;
     try {
-      const flags = await resolveAllFlags(provider, getContext());
-      const flagsChanged = previousFlags && getChangedFlags(previousFlags, flags);
-      previousFlags = flags;
+      const flags = await resolveAllFlags(provider, context);
+      const flagsChanged = snapshot && getChangedFlags(snapshot.flags, flags);
+      snapshot = { context, flags };
+      isDetectionPending = false;
       if (flagsChanged?.length) {
         provider.events.emit(ServerProviderEvents.ConfigurationChanged, { flagsChanged });
       }
     } catch (error) {
-      // Rethrowing would make Confidence consider the state update failed and retry it.
+      isDetectionPending = true;
       logger.warn(`Failed to detect the flags changed by the latest state update: ${error}`);
     }
   };

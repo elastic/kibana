@@ -38,7 +38,13 @@ const configSchema = schema.object({
   confidence: schema.maybe(
     schema.object({
       sdk_key: schema.string({ minLength: 1 }),
-      encryption_key: schema.string({ minLength: 1 }),
+      // Confidence requires a hex-encoded AES-256 key.
+      encryption_key: schema.string({
+        validate: (value) =>
+          /^[0-9a-fA-F]{64}$/.test(value)
+            ? undefined
+            : 'must contain exactly 64 hexadecimal characters',
+      }),
       poll_interval: schema.duration({ defaultValue: '10s' }),
     })
   ),

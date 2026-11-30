@@ -83,9 +83,15 @@ export class CloudExperimentsPlugin implements Plugin<void, void, CloudExperimen
     const provider = providerAdapter && new ProviderWrapper(providerAdapter);
     if (provider) {
       core.featureFlags.setProvider(provider);
-      core.featureFlags.setInitialFeatureFlagsGetter(
-        async () => (await provider.getAllFlags(OpenFeature.getContext())) ?? {}
-      );
+      // Called on every page render: failing here would break the UI, so fall back to the default values.
+      core.featureFlags.setInitialFeatureFlagsGetter(async () => {
+        try {
+          return (await provider.getAllFlags(OpenFeature.getContext())) ?? {};
+        } catch (error) {
+          this.logger.warn(`Failed to get the initial feature flags: ${error}`);
+          return {};
+        }
+      });
     }
 
     registerUsageCollector(deps.usageCollection, async () =>

@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { OpenFeatureEventEmitter, ServerProviderEvents } from '@openfeature/server-sdk';
+import {
+  FlagNotFoundError,
+  OpenFeatureEventEmitter,
+  ServerProviderEvents,
+  type EvaluationContext,
+} from '@openfeature/server-sdk';
 import { createConfidenceServerProvider } from '@spotify-confidence/openfeature-server-provider-local/node';
 import { loggerMock } from '@kbn/logging-mocks';
 import { ProviderWrapper } from '../provider_wrapper';
@@ -38,6 +43,7 @@ const resolveResponse = (values: Record<string, unknown>) => ({
 describe('Confidence adapter', () => {
   const providerOptions = { flagClientSecret: 'secret', encryptionKey: 'key' };
   const context = { kind: 'multi', kibana: { key: 'deployment-id' } };
+  let currentContext: EvaluationContext;
   const fetchMock = jest.fn();
   let logger: ReturnType<typeof loggerMock.create>;
   let confidenceProvider: ReturnType<typeof createConfidenceProviderMock>;
@@ -78,6 +84,7 @@ describe('Confidence adapter', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    currentContext = context;
     logger = loggerMock.create();
     mockFetchResponses(200);
     createConfidenceServerProviderMock.mockImplementation((options) => {
@@ -87,7 +94,7 @@ describe('Confidence adapter', () => {
     provider = new ProviderWrapper(
       createConfidenceAdapter({
         providerOptions: { ...providerOptions, fetch: fetchMock },
-        getContext: () => context,
+        getContext: () => currentContext,
         logger,
       })
     );
@@ -106,6 +113,21 @@ describe('Confidence adapter', () => {
     ])('maps %s <-> %s', (kibanaKey, confidenceName) => {
       expect(toConfidenceFlagName(kibanaKey)).toBe(confidenceName);
       expect(fromConfidenceFlagName(confidenceName)).toBe(kibanaKey);
+    });
+
+    test.each(['my-plugin.flag', 'my--flag', 'my_plugin.flag', 'queryRules:queryRulesEnabled'])(
+      'rejects %s, which cannot be encoded unambiguously',
+      (kibanaKey) => {
+        expect(() => toConfidenceFlagName(kibanaKey)).toThrow(FlagNotFoundError);
+      }
+    );
+
+    test('evaluating a key that cannot be encoded fails with FLAG_NOT_FOUND', async () => {
+      await provider.initialize();
+      await expect(
+        provider.resolveBooleanEvaluation('my--flag', false, context, logger)
+      ).rejects.toThrow(FlagNotFoundError);
+      expect(confidenceProvider.resolveBooleanEvaluation).not.toHaveBeenCalled();
     });
   });
 
@@ -246,6 +268,51 @@ describe('Confidence adapter', () => {
         'Failed to detect the flags changed by the latest state update: Error: Boom'
       );
       expect(configChangedHandler).not.toHaveBeenCalled();
+    });
+
+    test('retries the detection on the next poll after a failed resolution', async () => {
+      configureNextProvider((mock) =>
+        mock.resolve.mockResolvedValue(resolveResponse({ 'my--flag': true }))
+      );
+      await provider.initialize();
+      confidenceProvider.resolve.mockRejectedValueOnce(new Error('Boom'));
+
+      await confidenceProvider.updateState();
+      expect(configChangedHandler).not.toHaveBeenCalled();
+
+      mockFetchResponses(304);
+      confidenceProvider.resolve.mockResolvedValue(resolveResponse({ 'my--flag': false }));
+      await confidenceProvider.updateState();
+
+      expect(configChangedHandler).toHaveBeenCalledWith(
+        expect.objectContaining({ flagsChanged: ['myFlag'] })
+      );
+    });
+
+    test('compares the old and new states under the same context', async () => {
+      const otherContext = { ...context, kibana: { ...context.kibana, has_data: true } };
+      configureNextProvider((mock) =>
+        mock.resolve.mockImplementation(async (ctx: EvaluationContext) =>
+          resolveResponse({ 'my--flag': ctx === otherContext })
+        )
+      );
+      await provider.initialize();
+
+      // The context changes, flipping the flag, but the state doesn't.
+      currentContext = otherContext;
+      mockFetchResponses(304);
+      await confidenceProvider.updateState();
+      expect(confidenceProvider.resolve).toHaveBeenLastCalledWith(otherContext, [], false);
+      expect(configChangedHandler).not.toHaveBeenCalled();
+
+      // A new state flips the flag back for the new context.
+      mockFetchResponses(200);
+      confidenceProvider.resolve.mockResolvedValue(resolveResponse({ 'my--flag': false }));
+      await confidenceProvider.updateState();
+
+      expect(configChangedHandler).toHaveBeenCalledWith(
+        expect.objectContaining({ flagsChanged: ['myFlag'] })
+      );
     });
   });
 });

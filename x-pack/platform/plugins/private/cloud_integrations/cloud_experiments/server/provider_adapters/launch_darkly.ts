@@ -32,6 +32,6 @@ export const createLaunchDarklyAdapter = ({
   },
   getAllFlags: async (provider, context) => {
     const flagsState = await provider.getClient().allFlagsState(context as LDMultiKindContext);
-    return flagsState.allValues();
+    return flagsState.valid ? flagsState.allValues() : undefined;
   },
 });

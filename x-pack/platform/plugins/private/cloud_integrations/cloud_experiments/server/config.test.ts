@@ -8,6 +8,9 @@
 import moment from 'moment';
 import { config } from './config';
 
+const CONFIDENCE_ENCRYPTION_KEY =
+  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
 describe('cloudExperiments config', () => {
   describe.each([true, false])('when disabled (dev: %p)', (dev) => {
     const ctx = { dev };
@@ -113,12 +116,14 @@ describe('cloudExperiments config', () => {
   describe('confidence', () => {
     test('applies the default poll_interval', () => {
       expect(
-        config.schema.validate({ confidence: { sdk_key: 'sdk-1234', encryption_key: 'key' } })
+        config.schema.validate({
+          confidence: { sdk_key: 'sdk-1234', encryption_key: CONFIDENCE_ENCRYPTION_KEY },
+        })
       ).toStrictEqual({
         enabled: false,
         confidence: {
           sdk_key: 'sdk-1234',
-          encryption_key: 'key',
+          encryption_key: CONFIDENCE_ENCRYPTION_KEY,
           poll_interval: moment.duration(10, 's'),
         },
         metadata_refresh_interval: moment.duration(1, 'h'),
@@ -132,5 +137,16 @@ describe('cloudExperiments config', () => {
         `"[confidence.encryption_key]: expected value of type [string] but got [undefined]"`
       );
     });
+
+    test.each(['key', 'g'.repeat(64), 'a'.repeat(63)])(
+      'rejects the encryption_key %s',
+      (encryptionKey) => {
+        expect(() =>
+          config.schema.validate({
+            confidence: { sdk_key: 'sdk-1234', encryption_key: encryptionKey },
+          })
+        ).toThrow('[confidence.encryption_key]: must contain exactly 64 hexadecimal characters');
+      }
+    );
   });
 });
