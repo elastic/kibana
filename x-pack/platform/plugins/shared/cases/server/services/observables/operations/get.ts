@@ -43,7 +43,7 @@ import {
 /** Hits one search reads when it walks every match. */
 const SCAN_PAGE_SIZE = 5_000;
 
-/** Reads `cases-observables` objects. Searches run in the request's space. */
+/** Reads `cases-observables` objects in the client's space. */
 export class ObservableGetter {
   constructor(private readonly context: ObservableServiceContext) {}
 

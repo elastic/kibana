@@ -19,7 +19,7 @@ export interface ObservableServiceContext {
   log: Logger;
   unsecuredSavedObjectsClient: SavedObjectsClientContract;
   savedObjectsSerializer: ISavedObjectsSerializer;
-  /** The namespace of the request's space; every search runs in it. */
+  /** The namespace of the space the client works in; every search runs in it. */
   namespace: string;
   /** Schedules a background task that deletes the cases' objects; absent without Task Manager. */
   scheduleDeleteForCases?: (params: DeleteForCasesParams) => Promise<void>;

@@ -152,12 +152,20 @@ export class ObservablesTaskManager {
         incrementBy: 1,
       });
     } catch (error) {
+      const isLastAttempt = attempts >= MAX_ATTEMPTS;
+
       this.usageCounter?.incrementCounter({
         counterName: 'observablesDeleteTaskError',
         incrementBy: 1,
       });
+      if (isLastAttempt) {
+        this.usageCounter?.incrementCounter({
+          counterName: 'observablesDeleteTaskLastAttemptError',
+          incrementBy: 1,
+        });
+      }
       this.logger.error<ObservablesDeleteTaskLogMeta>(
-        attempts >= MAX_ATTEMPTS
+        isLastAttempt
           ? `[${namespace}] Failed to delete the observables of deleted cases ${casesLabel} on the last of ${MAX_ATTEMPTS} attempts, so they stay in the index: ${error}`
           : `[${namespace}] Failed to delete the observables of deleted cases ${casesLabel} on attempt ${attempts} of ${MAX_ATTEMPTS}, Task Manager will retry: ${error}`,
         { ...meta, durationMs: Date.now() - startedAt, error }
