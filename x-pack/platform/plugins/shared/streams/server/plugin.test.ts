@@ -342,12 +342,12 @@ describe('StreamsPlugin unit republish task', () => {
     await flushPromises();
 
     expect(taskManagerSetup.registerTaskDefinitions).toHaveBeenCalledWith({
-      'streams:cleanup-draft-api-keys': expect.any(Object),
+      'streams:republish-units': expect.objectContaining({ timeout: '2m' }),
     });
     expect(taskManagerStart.ensureScheduled).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: 'streams:cleanup-draft-api-keys',
-        schedule: { interval: '5m' },
+        id: 'streams:republish-units',
+        schedule: { interval: '30m' },
       })
     );
   });
@@ -445,12 +445,11 @@ describe('StreamsPlugin unit republish task', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['canvas is disabled', { distributor: { url: 'http://localhost:18081', ssl: {} } }],
-    ['the distributor URL is unset', { canvas: { enabled: true } }],
-  ])('registers the task but removes instead of scheduling it when %s', async (_, overrides) => {
+  it('registers the task but removes it when canvas is disabled', async () => {
     const { taskManagerSetup, taskManagerStart } = startPlugin(
-      getConfig(overrides as Partial<StreamsConfig>)
+      getConfig({
+        distributor: { url: 'http://localhost:18081', ssl: {} },
+      } as Partial<StreamsConfig>)
     );
     await flushPromises();
 

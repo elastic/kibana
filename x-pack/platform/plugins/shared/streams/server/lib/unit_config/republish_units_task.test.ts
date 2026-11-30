@@ -19,22 +19,24 @@ import {
   REPUBLISH_UNITS_TASK_TYPE,
   registerRepublishUnitsTask,
   removeRepublishUnitsTask,
-  runRepublishUnits,
+  runUnitMaintenance,
   scheduleRepublishUnitsTask,
-  type UnitRepublisher,
+  type UnitMaintenanceService,
 } from './republish_units_task';
 
-const createRepublisher = (ids: string[] = ['default']): jest.Mocked<UnitRepublisher> => ({
+const createUnitService = (ids: string[] = ['default']): jest.Mocked<UnitMaintenanceService> => ({
   listUnitIds: jest.fn().mockResolvedValue(ids),
+  revokeStaleApiKeys: jest.fn().mockResolvedValue(false),
   republishUnit: jest.fn().mockResolvedValue('republished'),
 });
 
-describe('runRepublishUnits', () => {
+describe('runUnitMaintenance', () => {
   it('republishes every stored unit', async () => {
-    const republisher = createRepublisher(['default', 'unit-2']);
+    const republisher = createUnitService(['default', 'unit-2']);
 
-    await runRepublishUnits({
-      republisher,
+    await runUnitMaintenance({
+      service: republisher,
+      republishEnabled: true,
       logger: loggerMock.create(),
       signal: new AbortController().signal,
     });
@@ -46,14 +48,19 @@ describe('runRepublishUnits', () => {
   });
 
   it('keeps going after a unit fails and logs a distributor failure as a warning', async () => {
-    const republisher = createRepublisher(['default', 'unit-2']);
+    const republisher = createUnitService(['default', 'unit-2']);
     republisher.republishUnit.mockRejectedValueOnce(
       new StatusError('Failed to reach streams-config-distributor', 502)
     );
     const logger = loggerMock.create();
 
     await expect(
-      runRepublishUnits({ republisher, logger, signal: new AbortController().signal })
+      runUnitMaintenance({
+        service: republisher,
+        republishEnabled: true,
+        logger,
+        signal: new AbortController().signal,
+      })
     ).rejects.toThrow('Failed to republish 1 of 2 Streams units');
 
     expect(republisher.republishUnit).toHaveBeenCalledTimes(2);
@@ -63,14 +70,19 @@ describe('runRepublishUnits', () => {
   });
 
   it('logs a missing key as an error, because retrying does not fix it', async () => {
-    const republisher = createRepublisher();
+    const republisher = createUnitService();
     republisher.republishUnit.mockRejectedValueOnce(
       new StatusError('Cannot seal Streams unit credentials: cannot read current-kid (ENOENT)', 503)
     );
     const logger = loggerMock.create();
 
     await expect(
-      runRepublishUnits({ republisher, logger, signal: new AbortController().signal })
+      runUnitMaintenance({
+        service: republisher,
+        republishEnabled: true,
+        logger,
+        signal: new AbortController().signal,
+      })
     ).rejects.toThrow('Failed to republish 1 of 1 Streams units');
 
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('cannot read current-kid'));
@@ -78,7 +90,7 @@ describe('runRepublishUnits', () => {
   });
 
   it('logs a document that fails to decrypt as an error, because it needs a reset', async () => {
-    const republisher = createRepublisher();
+    const republisher = createUnitService();
     republisher.republishUnit.mockRejectedValueOnce(
       new EncryptionError(
         'Unable to decrypt attribute "secrets"',
@@ -89,7 +101,12 @@ describe('runRepublishUnits', () => {
     const logger = loggerMock.create();
 
     await expect(
-      runRepublishUnits({ republisher, logger, signal: new AbortController().signal })
+      runUnitMaintenance({
+        service: republisher,
+        republishEnabled: true,
+        logger,
+        signal: new AbortController().signal,
+      })
     ).rejects.toThrow('Failed to republish 1 of 1 Streams units');
 
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('Unable to decrypt'));
@@ -97,7 +114,7 @@ describe('runRepublishUnits', () => {
   });
 
   it('logs a request aborted by the run signal at debug and stops', async () => {
-    const republisher = createRepublisher(['default', 'unit-2']);
+    const republisher = createUnitService(['default', 'unit-2']);
     const abortController = new AbortController();
     republisher.republishUnit.mockImplementationOnce(async () => {
       abortController.abort();
@@ -108,7 +125,12 @@ describe('runRepublishUnits', () => {
     });
     const logger = loggerMock.create();
 
-    await runRepublishUnits({ republisher, logger, signal: abortController.signal });
+    await runUnitMaintenance({
+      service: republisher,
+      republishEnabled: true,
+      logger,
+      signal: abortController.signal,
+    });
 
     expect(republisher.republishUnit).toHaveBeenCalledTimes(1);
     expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('[default] aborted'));
@@ -117,25 +139,31 @@ describe('runRepublishUnits', () => {
   });
 
   it('logs a re-seal at info', async () => {
-    const republisher = createRepublisher();
+    const republisher = createUnitService();
     republisher.republishUnit.mockResolvedValueOnce('resealed');
     const logger = loggerMock.create();
 
-    await runRepublishUnits({ republisher, logger, signal: new AbortController().signal });
+    await runUnitMaintenance({
+      service: republisher,
+      republishEnabled: true,
+      logger,
+      signal: new AbortController().signal,
+    });
 
     expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('[default]'));
   });
 
   it('stops before the next unit once the run is aborted', async () => {
-    const republisher = createRepublisher(['default', 'unit-2']);
+    const republisher = createUnitService(['default', 'unit-2']);
     const abortController = new AbortController();
     republisher.republishUnit.mockImplementationOnce(async () => {
       abortController.abort();
       return 'republished';
     });
 
-    await runRepublishUnits({
-      republisher,
+    await runUnitMaintenance({
+      service: republisher,
+      republishEnabled: true,
       logger: loggerMock.create(),
       signal: abortController.signal,
     });
@@ -144,12 +172,12 @@ describe('runRepublishUnits', () => {
   });
 
   it('passes the run signal to each unit and logs an aborted unit at debug', async () => {
-    const republisher = createRepublisher();
+    const republisher = createUnitService();
     republisher.republishUnit.mockResolvedValueOnce('aborted');
     const { signal } = new AbortController();
     const logger = loggerMock.create();
 
-    await runRepublishUnits({ republisher, logger, signal });
+    await runUnitMaintenance({ service: republisher, republishEnabled: true, logger, signal });
 
     expect(republisher.republishUnit).toHaveBeenCalledWith('default', signal);
     expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('aborted'));
@@ -158,7 +186,7 @@ describe('runRepublishUnits', () => {
 });
 
 describe('registerRepublishUnitsTask', () => {
-  const register = (republisher: UnitRepublisher, enabled = true) => {
+  const register = (service: UnitMaintenanceService, enabled = true, republishEnabled = true) => {
     const taskManager = taskManagerMock.createSetup();
     const logger = loggerMock.create();
     const stopController = new AbortController();
@@ -166,7 +194,8 @@ describe('registerRepublishUnitsTask', () => {
       taskManager,
       logger,
       enabled,
-      getRepublisher: async () => republisher,
+      republishEnabled,
+      getUnitService: async () => service,
       stopSignal: stopController.signal,
     });
     const definition =
@@ -177,21 +206,41 @@ describe('registerRepublishUnitsTask', () => {
   };
 
   it('registers the task with an explicit timeout and cost', () => {
-    const { definition } = register(createRepublisher());
+    const { definition } = register(createUnitService());
 
     expect(definition).toMatchObject({ timeout: '2m', cost: TaskCost.Normal });
   });
 
-  it('republishes stored units and returns empty state', async () => {
-    const republisher = createRepublisher();
+  it('cleans up stale API keys and republishes stored units', async () => {
+    const republisher = createUnitService();
     const { runTask } = register(republisher);
 
     await expect(runTask()).resolves.toEqual({ state: {} });
+    expect(republisher.revokeStaleApiKeys).toHaveBeenCalledWith('default', expect.any(AbortSignal));
     expect(republisher.republishUnit).toHaveBeenCalledWith('default', expect.any(AbortSignal));
   });
 
-  it('does nothing when republish is disabled', async () => {
-    const republisher = createRepublisher();
+  it('cleans up stale API keys without republishing when the distributor is disabled', async () => {
+    const republisher = createUnitService();
+    const { runTask } = register(republisher, true, false);
+
+    await runTask();
+
+    expect(republisher.revokeStaleApiKeys).toHaveBeenCalledWith('default', expect.any(AbortSignal));
+    expect(republisher.republishUnit).not.toHaveBeenCalled();
+  });
+
+  it('republishes a unit even if its stale API keys could not be revoked', async () => {
+    const republisher = createUnitService();
+    republisher.revokeStaleApiKeys.mockRejectedValue(new Error('cleanup failed'));
+    const { runTask } = register(republisher);
+
+    await expect(runTask()).rejects.toThrow('Failed to clean up stale API keys');
+    expect(republisher.republishUnit).toHaveBeenCalledWith('default', expect.any(AbortSignal));
+  });
+
+  it('does nothing when canvas is disabled', async () => {
+    const republisher = createUnitService();
     const { runTask } = register(republisher, false);
 
     await expect(runTask()).resolves.toEqual({ state: {} });
@@ -199,7 +248,7 @@ describe('registerRepublishUnitsTask', () => {
   });
 
   it.each(['task timeout', 'plugin stop'])('aborts the unit signal on %s', async (source) => {
-    const republisher = createRepublisher();
+    const republisher = createUnitService();
     const { runTask, stopController } = register(republisher);
     const runController = new AbortController();
     const states: boolean[] = [];
@@ -216,7 +265,7 @@ describe('registerRepublishUnitsTask', () => {
   });
 
   it('removes its listener from the plugin stop signal after a run', async () => {
-    const { runTask, stopController } = register(createRepublisher());
+    const { runTask, stopController } = register(createUnitService());
     const removeEventListener = jest.spyOn(stopController.signal, 'removeEventListener');
 
     await runTask();
@@ -225,7 +274,7 @@ describe('registerRepublishUnitsTask', () => {
   });
 
   it('rejects when listing fails, so Task Manager records a failed run', async () => {
-    const republisher = createRepublisher();
+    const republisher = createUnitService();
     republisher.listUnitIds.mockRejectedValue(new Error('es down'));
     const { runTask } = register(republisher);
 
@@ -233,7 +282,7 @@ describe('registerRepublishUnitsTask', () => {
   });
 
   it('rejects when a unit fails', async () => {
-    const republisher = createRepublisher();
+    const republisher = createUnitService();
     republisher.republishUnit.mockRejectedValue(new StatusError('distributor down', 502));
     const { runTask } = register(republisher);
 
@@ -241,7 +290,7 @@ describe('registerRepublishUnitsTask', () => {
   });
 
   it('returns empty state instead of throwing when the run is aborted', async () => {
-    const republisher = createRepublisher();
+    const republisher = createUnitService();
     const { runTask, stopController } = register(republisher);
     republisher.listUnitIds.mockImplementationOnce(async () => {
       stopController.abort();

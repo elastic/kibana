@@ -12,7 +12,7 @@ import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
-import { TaskCost } from '@kbn/task-manager-plugin/server';
+import { TaskCost, throwRetryableError } from '@kbn/task-manager-plugin/server';
 import { StatusError } from '../streams/errors/status_error';
 import { combineAbortSignals } from './combine_abort_signals';
 import type { RepublishUnitOutcome } from './types';
@@ -23,26 +23,29 @@ export const REPUBLISH_UNITS_TASK_ID = REPUBLISH_UNITS_TASK_TYPE;
 // The distributor expects a re-issue every 30-60 minutes. The wrap key renews days before expiry.
 const REPUBLISH_UNITS_INTERVAL = '30m';
 
-export interface UnitRepublisher {
-  listUnitIds: () => Promise<string[]>;
+export interface UnitMaintenanceService {
+  listUnitIds: (signal: AbortSignal) => Promise<string[]>;
+  revokeStaleApiKeys: (unitId: string, signal: AbortSignal) => Promise<boolean>;
   republishUnit: (unitId: string, signal: AbortSignal) => Promise<RepublishUnitOutcome>;
 }
 
 const isOperatorError = (error: unknown): boolean =>
   (error instanceof StatusError && error.statusCode === 503) || error instanceof EncryptionError;
 
-/** Republishes every stored unit once. Throws after the loop if any unit failed, so Task Manager records a failed run. */
-export const runRepublishUnits = async ({
-  republisher,
+export const runUnitMaintenance = async ({
+  service,
+  republishEnabled,
   logger,
   signal,
 }: {
-  republisher: UnitRepublisher;
+  service: UnitMaintenanceService;
+  republishEnabled: boolean;
   logger: Logger;
   signal: AbortSignal;
 }): Promise<void> => {
-  const unitIds = await republisher.listUnitIds();
-  let failedCount = 0;
+  const unitIds = await service.listUnitIds(signal);
+  let failedCleanupCount = 0;
+  let failedRepublishCount = 0;
 
   for (const unitId of unitIds) {
     if (signal.aborted) {
@@ -50,7 +53,26 @@ export const runRepublishUnits = async ({
     }
 
     try {
-      const outcome = await republisher.republishUnit(unitId, signal);
+      if (await service.revokeStaleApiKeys(unitId, signal)) {
+        failedCleanupCount++;
+      }
+    } catch (error) {
+      if (signal.aborted) {
+        return;
+      }
+      logger.error(`Failed to clean up stale API keys for Streams unit [${unitId}]: ${error}`);
+      failedCleanupCount++;
+    }
+
+    if (signal.aborted) {
+      return;
+    }
+    if (!republishEnabled) {
+      continue;
+    }
+
+    try {
+      const outcome = await service.republishUnit(unitId, signal);
       if (outcome === 'resealed') {
         logger.info(`Re-sealed credentials of Streams unit [${unitId}] and republished it`);
       } else {
@@ -69,35 +91,44 @@ export const runRepublishUnits = async ({
       } else {
         logger.warn(message);
       }
-      failedCount++;
+      failedRepublishCount++;
     }
   }
 
-  if (failedCount > 0) {
-    throw new Error(`Failed to republish ${failedCount} of ${unitIds.length} Streams units`);
+  if (failedCleanupCount > 0) {
+    throwRetryableError(
+      new Error(`Failed to clean up stale API keys for ${failedCleanupCount} Streams units`),
+      true
+    );
+  }
+  if (failedRepublishCount > 0) {
+    throw new Error(
+      `Failed to republish ${failedRepublishCount} of ${unitIds.length} Streams units`
+    );
   }
 };
 
-/** Registers the task type whether or not republish is enabled, so a leftover scheduled task stays recognized. */
+/** Registers Streams maintenance under the existing republish task type. */
 export const registerRepublishUnitsTask = ({
   taskManager,
   logger,
   enabled,
-  getRepublisher,
+  republishEnabled,
+  getUnitService,
   stopSignal,
 }: {
   taskManager: TaskManagerSetupContract;
   logger: Logger;
   enabled: boolean;
-  getRepublisher: () => Promise<UnitRepublisher>;
+  republishEnabled: boolean;
+  getUnitService: () => Promise<UnitMaintenanceService>;
   /** Aborted when the plugin stops. Task manager aborts the run signal only on timeout. */
   stopSignal: AbortSignal;
 }): void => {
   taskManager.registerTaskDefinitions({
     [REPUBLISH_UNITS_TASK_TYPE]: {
-      title: 'Streams unit republish',
-      description:
-        'Re-sends every stored Streams unit to config-distributor and re-seals its credentials after a wrap key rotation.',
+      title: 'Streams unit maintenance',
+      description: 'Revokes stale Streams API keys and republishes stored units.',
       // Assumes one unit per cluster, which is what exists today. No progress state across runs.
       timeout: '2m',
       cost: TaskCost.Normal,
@@ -109,8 +140,9 @@ export const registerRepublishUnitsTask = ({
           }
           const runSignal = combineAbortSignals([signal, stopSignal]);
           try {
-            await runRepublishUnits({
-              republisher: await getRepublisher(),
+            await runUnitMaintenance({
+              service: await getUnitService(),
+              republishEnabled,
               logger,
               signal: runSignal.signal,
             });

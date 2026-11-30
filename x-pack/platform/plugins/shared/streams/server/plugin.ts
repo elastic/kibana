@@ -72,10 +72,6 @@ import {
   scheduleRepublishUnitsTask,
 } from './lib/unit_config/republish_units_task';
 import { StreamsUnitService } from './lib/saved_objects/streams_unit_service';
-import {
-  registerDraftApiKeysCleanupTask,
-  scheduleDraftApiKeysCleanupTask,
-} from './lib/unit_config/draft_api_keys_task';
 
 const STREAMS_MANAGED_WORKFLOW_OWNER = 'streams';
 const STREAMS_ALLOWED_PROJECT_TYPES = ['observability', 'security'];
@@ -107,7 +103,6 @@ export class StreamsPlugin implements Plugin<
   private statsTelemetryService = new StatsTelemetryService();
   private processorSuggestionsService: ProcessorSuggestionsService;
   private patternExtractionService?: PatternExtractionService;
-  private republishUnitsEnabled = false;
   private readonly republishLogger: Logger;
   private readonly stopController = new AbortController();
   private attachmentService?: AttachmentService;
@@ -372,13 +367,13 @@ export class StreamsPlugin implements Plugin<
         'xpack.streams.distributor.url is not configured; unit publish and validation and the component catalogue are unavailable.'
       );
     }
-    this.republishUnitsEnabled = this.config.canvas.enabled && Boolean(this.config.distributor.url);
     registerRepublishUnitsTask({
       taskManager: plugins.taskManager,
       logger: this.republishLogger,
-      enabled: this.republishUnitsEnabled,
+      enabled: this.config.canvas.enabled,
+      republishEnabled: Boolean(this.config.distributor.url),
       stopSignal: this.stopController.signal,
-      getRepublisher: async () => {
+      getUnitService: async () => {
         const [coreStart, pluginsStart] = await core.getStartServices();
         return new StreamsUnitService({
           soClient: coreStart.savedObjects.getUnsafeInternalClient({
@@ -386,6 +381,8 @@ export class StreamsPlugin implements Plugin<
             excludedExtensions: [SPACES_EXTENSION_ID],
           }),
           logger: this.republishLogger,
+          invalidateApiKeys: (ids) =>
+            coreStart.security.authc.apiKeys.invalidateAsInternalUser({ ids }),
           validateUnit: unitConfigHooks.validate,
           publishUnit: unitConfigHooks.publish,
           prepareCredentials: unitConfigHooks.prepareCredentials,
@@ -393,26 +390,6 @@ export class StreamsPlugin implements Plugin<
             includedHiddenTypes: [STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE],
           }),
           canEncrypt: this.canEncrypt,
-        });
-      },
-    });
-
-    const draftApiKeysLogger = this.logger.get('draft-api-keys');
-    registerDraftApiKeysCleanupTask({
-      taskManager: plugins.taskManager,
-      logger: draftApiKeysLogger,
-      enabled: this.config.canvas.enabled,
-      stopSignal: this.stopController.signal,
-      getUnitService: async () => {
-        const [coreStart] = await core.getStartServices();
-        return new StreamsUnitService({
-          soClient: coreStart.savedObjects.getUnsafeInternalClient({
-            includedHiddenTypes: [STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE],
-            excludedExtensions: [SPACES_EXTENSION_ID],
-          }),
-          logger: draftApiKeysLogger,
-          invalidateApiKeys: (ids) =>
-            coreStart.security.authc.apiKeys.invalidateAsInternalUser({ ids }),
         });
       },
     });
@@ -610,17 +587,12 @@ export class StreamsPlugin implements Plugin<
     this.processorSuggestionsService.setConsoleStart(plugins.console);
 
     const republishTaskDeps = { taskManager: plugins.taskManager, logger: this.republishLogger };
-    if (this.republishUnitsEnabled) {
+    if (this.config.canvas.enabled) {
       void scheduleRepublishUnitsTask(republishTaskDeps);
     } else {
       // Assumes every node has the same config, so a disabled node never removes a task another node needs.
       void removeRepublishUnitsTask(republishTaskDeps);
     }
-    void scheduleDraftApiKeysCleanupTask({
-      taskManager: plugins.taskManager,
-      logger: this.logger.get('draft-api-keys'),
-      enabled: this.config.canvas.enabled,
-    });
 
     return {};
   }

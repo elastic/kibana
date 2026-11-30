@@ -286,7 +286,6 @@ export default function ({ getService }: FtrProviderContext) {
         'slo:resources-reconcile-task',
         'slo:stale-instances-cleanup-task',
         'slo:temp-summary-cleanup-task',
-        'streams:cleanup-draft-api-keys',
         'streams:republish-units',
         'task_manager:delete_inactive_background_task_nodes',
         'task_manager:invalidate_api_keys',
