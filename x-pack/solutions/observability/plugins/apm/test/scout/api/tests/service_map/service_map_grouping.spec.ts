@@ -13,10 +13,15 @@ import {
   apiTest,
   COMMON_HEADERS,
   getServiceMap,
+  getServiceMapGroupingNamespace,
   SERVICE_GROUPING_MIN_SERVICES,
   toSourceQuery,
+  SERVICE_MAP_GROUPING_ELSEWHERE,
+  SERVICE_MAP_GROUPING_ELSEWHERE_KUBERNETES_NAMESPACE,
+  SERVICE_MAP_GROUPING_ELSEWHERE_NAMESPACE,
   SERVICE_MAP_GROUPING_END_DATE,
   SERVICE_MAP_GROUPING_ENVIRONMENT,
+  SERVICE_MAP_GROUPING_ENVIRONMENTS,
   SERVICE_MAP_GROUPING_GATEWAY,
   SERVICE_MAP_GROUPING_GATEWAY_KUBERNETES_NAMESPACE,
   SERVICE_MAP_GROUPING_NOT_CONNECTED,
@@ -141,61 +146,98 @@ apiTest.describe(
       }
     );
 
-    apiTest(
-      'groups every service by its service.namespace, and those with none in a single group',
-      async ({ apiClient }) => {
-        const response = await getServiceMap(apiClient, { headers, query: GROUPING_QUERY });
+    // Each environment has its own namespaces, so a missing environment filter shows up in either
+    for (const environment of SERVICE_MAP_GROUPING_ENVIRONMENTS) {
+      const namespaceIn = (namespace: string) =>
+        getServiceMapGroupingNamespace(namespace, environment);
+      // the first environment's map draws the service that runs elsewhere because a service there
+      // calls it, but it has no transactions there, so no namespace either
+      const elsewhereHasNoNamespace = environment === SERVICE_MAP_GROUPING_ENVIRONMENT;
 
-        expect(response).toHaveStatusCode(200);
-        const membersByGroupId = getMembersByGroupId(
-          getServiceGrouping(response.body),
-          'service.namespace'
-        );
+      apiTest(
+        `groups every service by its service.namespace in ${environment}, and those with none in a single group`,
+        async ({ apiClient }) => {
+          const response = await getServiceMap(apiClient, {
+            headers,
+            query: { ...GROUPING_QUERY, environment },
+          });
 
-        // the team service with mostly blank namespaces still sits with its team
-        expect(membersByGroupId).toStrictEqual({
-          ...Object.fromEntries(
-            SERVICE_MAP_GROUPING_TEAMS.map((members, team) => [
-              `service.namespace:${SERVICE_MAP_GROUPING_TEAM_NAMESPACES[team]}`,
-              sorted(members),
-            ])
-          ),
-          // shared by calls, the platform services still sit with their namespace
-          [`service.namespace:${SERVICE_MAP_GROUPING_PLATFORM_NAMESPACE}`]: sorted(
-            SERVICE_MAP_GROUPING_PLATFORM
-          ),
-          noValue: sorted(SERVICE_MAP_GROUPING_WITHOUT_NAMESPACE),
-        });
-      }
-    );
+          expect(response).toHaveStatusCode(200);
+          const membersByGroupId = getMembersByGroupId(
+            getServiceGrouping(response.body),
+            'service.namespace'
+          );
 
-    apiTest(
-      'groups every service by its kubernetes.namespace, and those with none in a single group',
-      async ({ apiClient }) => {
-        const response = await getServiceMap(apiClient, { headers, query: GROUPING_QUERY });
+          // the team service with mostly blank namespaces still sits with its team
+          expect(membersByGroupId).toStrictEqual({
+            ...Object.fromEntries(
+              SERVICE_MAP_GROUPING_TEAMS.map((members, team) => [
+                `service.namespace:${namespaceIn(SERVICE_MAP_GROUPING_TEAM_NAMESPACES[team])}`,
+                sorted(members),
+              ])
+            ),
+            // shared by calls, the platform services still sit with their namespace
+            [`service.namespace:${namespaceIn(SERVICE_MAP_GROUPING_PLATFORM_NAMESPACE)}`]: sorted(
+              SERVICE_MAP_GROUPING_PLATFORM
+            ),
+            ...(elsewhereHasNoNamespace
+              ? {}
+              : {
+                  [`service.namespace:${namespaceIn(SERVICE_MAP_GROUPING_ELSEWHERE_NAMESPACE)}`]: [
+                    SERVICE_MAP_GROUPING_ELSEWHERE,
+                  ],
+                }),
+            noValue: sorted([
+              ...SERVICE_MAP_GROUPING_WITHOUT_NAMESPACE,
+              ...(elsewhereHasNoNamespace ? [SERVICE_MAP_GROUPING_ELSEWHERE] : []),
+            ]),
+          });
+        }
+      );
 
-        expect(response).toHaveStatusCode(200);
-        const membersByGroupId = getMembersByGroupId(
-          getServiceGrouping(response.body),
-          'kubernetes.namespace'
-        );
+      apiTest(
+        `groups every service by its kubernetes.namespace in ${environment}, and those with none in a single group`,
+        async ({ apiClient }) => {
+          const response = await getServiceMap(apiClient, {
+            headers,
+            query: { ...GROUPING_QUERY, environment },
+          });
 
-        // each Kubernetes namespace holds two teams
-        const teamsByNamespace: Record<string, string[]> = {};
-        SERVICE_MAP_GROUPING_TEAMS.forEach((members, team) => {
-          const id = `kubernetes.namespace:${SERVICE_MAP_GROUPING_TEAM_KUBERNETES_NAMESPACES[team]}`;
-          teamsByNamespace[id] = sorted([...(teamsByNamespace[id] ?? []), ...members]);
-        });
-        // the team service with mostly blank namespaces still sits with its team
-        expect(membersByGroupId).toStrictEqual({
-          ...teamsByNamespace,
-          [`kubernetes.namespace:${SERVICE_MAP_GROUPING_GATEWAY_KUBERNETES_NAMESPACE}`]: [
-            SERVICE_MAP_GROUPING_GATEWAY,
-          ],
-          noValue: sorted(SERVICE_MAP_GROUPING_WITHOUT_KUBERNETES_NAMESPACE),
-        });
-      }
-    );
+          expect(response).toHaveStatusCode(200);
+          const membersByGroupId = getMembersByGroupId(
+            getServiceGrouping(response.body),
+            'kubernetes.namespace'
+          );
+
+          // each Kubernetes namespace holds two teams
+          const teamsByNamespace: Record<string, string[]> = {};
+          SERVICE_MAP_GROUPING_TEAMS.forEach((members, team) => {
+            const id = `kubernetes.namespace:${namespaceIn(
+              SERVICE_MAP_GROUPING_TEAM_KUBERNETES_NAMESPACES[team]
+            )}`;
+            teamsByNamespace[id] = sorted([...(teamsByNamespace[id] ?? []), ...members]);
+          });
+          // the team service with mostly blank namespaces still sits with its team
+          expect(membersByGroupId).toStrictEqual({
+            ...teamsByNamespace,
+            [`kubernetes.namespace:${namespaceIn(
+              SERVICE_MAP_GROUPING_GATEWAY_KUBERNETES_NAMESPACE
+            )}`]: [SERVICE_MAP_GROUPING_GATEWAY],
+            ...(elsewhereHasNoNamespace
+              ? {}
+              : {
+                  [`kubernetes.namespace:${namespaceIn(
+                    SERVICE_MAP_GROUPING_ELSEWHERE_KUBERNETES_NAMESPACE
+                  )}`]: [SERVICE_MAP_GROUPING_ELSEWHERE],
+                }),
+            noValue: sorted([
+              ...SERVICE_MAP_GROUPING_WITHOUT_KUBERNETES_NAMESPACE,
+              ...(elsewhereHasNoNamespace ? [SERVICE_MAP_GROUPING_ELSEWHERE] : []),
+            ]),
+          });
+        }
+      );
+    }
 
     apiTest(
       `does not group a map with fewer than ${SERVICE_GROUPING_MIN_SERVICES} services`,

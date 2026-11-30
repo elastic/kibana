@@ -96,8 +96,10 @@ export async function getServiceGroupingAttributes(
  * in several of them gets the namespace of the one where it has the most transactions.
  *
  * The map's own time range is kept rather than the call graph's fixed 24-hour window: every drawn
- * service was seen in it, and a namespace does not change with the window. A service with no
- * transaction events in the range, for example under tail-based sampling, is not found.
+ * service was seen in it, and each gets the namespace it had over the period the map shows. Its
+ * most frequent value can change with the range, for example under all environments, or when a
+ * service moved to another namespace during it. A service with no transaction events in the
+ * range, for example under tail-based sampling, is not found.
  */
 async function getNamespaceAttributes({
   apmEventClient,

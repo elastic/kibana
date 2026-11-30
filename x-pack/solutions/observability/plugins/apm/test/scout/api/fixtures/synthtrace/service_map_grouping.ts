@@ -8,11 +8,17 @@
 import type { ApmFields, SynthtraceGenerator } from '@kbn/synthtrace-client';
 import { apm, httpExitSpan, timerange } from '@kbn/synthtrace-client';
 import {
+  getServiceMapGroupingNamespace,
+  SERVICE_MAP_GROUPING_ELSEWHERE,
+  SERVICE_MAP_GROUPING_ELSEWHERE_KUBERNETES_NAMESPACE,
+  SERVICE_MAP_GROUPING_ELSEWHERE_NAMESPACE,
   SERVICE_MAP_GROUPING_ENVIRONMENT,
+  SERVICE_MAP_GROUPING_ENVIRONMENTS,
   SERVICE_MAP_GROUPING_GATEWAY,
   SERVICE_MAP_GROUPING_GATEWAY_KUBERNETES_NAMESPACE,
   SERVICE_MAP_GROUPING_ISOLATED,
   SERVICE_MAP_GROUPING_MOSTLY_BLANK_NAMESPACE,
+  SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT,
   SERVICE_MAP_GROUPING_PLATFORM,
   SERVICE_MAP_GROUPING_PLATFORM_NAMESPACE,
   SERVICE_MAP_GROUPING_SERVICES,
@@ -56,11 +62,13 @@ const CALLS: ReadonlyMap<string, string[]> = (() => {
   );
   const [isolatedCaller, isolatedCallee] = SERVICE_MAP_GROUPING_ISOLATED;
   calls.set(isolatedCaller, [isolatedCallee]);
+  calls.set(isolatedCallee, [SERVICE_MAP_GROUPING_ELSEWHERE]);
   return calls;
 })();
 
 /**
- * Each service's `service.namespace`. Services not listed set none.
+ * Each service's `service.namespace`, before `getServiceMapGroupingNamespace` makes it the
+ * environment's own. Services not listed set none.
  */
 const NAMESPACES: ReadonlyMap<string, string> = new Map([
   ...SERVICE_MAP_GROUPING_TEAMS.flatMap((members, team) =>
@@ -73,9 +81,10 @@ const NAMESPACES: ReadonlyMap<string, string> = new Map([
     service,
     SERVICE_MAP_GROUPING_PLATFORM_NAMESPACE,
   ]),
+  [SERVICE_MAP_GROUPING_ELSEWHERE, SERVICE_MAP_GROUPING_ELSEWHERE_NAMESPACE],
 ]);
 
-/** Each service's `kubernetes.namespace`. Services not listed set none. */
+/** Each service's `kubernetes.namespace`, like `NAMESPACES`. Services not listed set none. */
 const KUBERNETES_NAMESPACES: ReadonlyMap<string, string> = new Map([
   ...SERVICE_MAP_GROUPING_TEAMS.flatMap((members, team) =>
     members.map((service): [string, string] => [
@@ -84,12 +93,20 @@ const KUBERNETES_NAMESPACES: ReadonlyMap<string, string> = new Map([
     ])
   ),
   [SERVICE_MAP_GROUPING_GATEWAY, SERVICE_MAP_GROUPING_GATEWAY_KUBERNETES_NAMESPACE],
+  [SERVICE_MAP_GROUPING_ELSEWHERE, SERVICE_MAP_GROUPING_ELSEWHERE_KUBERNETES_NAMESPACE],
 ]);
 
+/** The environments a service runs in: every one, but the service that runs elsewhere. */
+const environmentsOf = (service: string): readonly string[] =>
+  service === SERVICE_MAP_GROUPING_ELSEWHERE
+    ? [SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT]
+    : SERVICE_MAP_GROUPING_ENVIRONMENTS;
+
 /**
- * Every minute, each service runs one transaction with an HTTP exit span to each service it
- * calls, and each callee runs a transaction under that span: the exit spans give the service
- * destination metrics grouping reads, and the callee transactions connect the trace sample.
+ * Every minute, in each environment it runs in, each service runs one transaction with an HTTP exit
+ * span to each service it calls, and each callee runs a transaction under that span: the exit spans
+ * give the service destination metrics grouping reads, and the callee transactions connect the
+ * trace sample. A callee that does not run in the caller's environment answers from its own.
  */
 export function serviceMapGrouping({
   from,
@@ -98,18 +115,22 @@ export function serviceMapGrouping({
   from: number;
   to: number;
 }): SynthtraceGenerator<ApmFields> {
+  const runs = SERVICE_MAP_GROUPING_SERVICES.flatMap((name) =>
+    environmentsOf(name).map((environment) => ({ name, environment }))
+  );
   const instances = new Map(
-    SERVICE_MAP_GROUPING_SERVICES.map((name) => {
-      const created = apm
-        .service({ name, environment: SERVICE_MAP_GROUPING_ENVIRONMENT, agentName: 'java' })
-        .instance(`${name}-1`);
+    runs.map(({ name, environment }) => {
+      const created = apm.service({ name, environment, agentName: 'java' }).instance(`${name}-1`);
       const namespace = NAMESPACES.get(name);
       const kubernetesNamespace = KUBERNETES_NAMESPACES.get(name);
+      const inEnvironment = (value: string) => getServiceMapGroupingNamespace(value, environment);
       return [
-        name,
+        runKey(name, environment),
         created.defaults({
-          ...(namespace ? { 'service.namespace': namespace } : {}),
-          ...(kubernetesNamespace ? { 'kubernetes.namespace': kubernetesNamespace } : {}),
+          ...(namespace ? { 'service.namespace': inEnvironment(namespace) } : {}),
+          ...(kubernetesNamespace
+            ? { 'kubernetes.namespace': inEnvironment(kubernetesNamespace) }
+            : {}),
         }),
       ] as const;
     })
@@ -124,8 +145,11 @@ export function serviceMapGrouping({
       .instance(`${SERVICE_MAP_GROUPING_MOSTLY_BLANK_NAMESPACE}-blank-${index}`)
       .defaults({ 'service.namespace': blank, 'kubernetes.namespace': blank })
   );
-  const instance = (name: string) => {
-    const found = instances.get(name);
+  const instance = (name: string, environment: string) => {
+    const runsIn = environmentsOf(name);
+    const found = instances.get(
+      runKey(name, runsIn.includes(environment) ? environment : runsIn[0])
+    );
     if (!found) {
       throw new Error(`${name} is not a service of the grouping fixture`);
     }
@@ -136,15 +160,15 @@ export function serviceMapGrouping({
     .interval('1m')
     .rate(1)
     .generator((timestamp) => [
-      ...SERVICE_MAP_GROUPING_SERVICES.map((caller) =>
-        instance(caller)
+      ...runs.map(({ name: caller, environment }) =>
+        instance(caller, environment)
           .transaction({ transactionName: `GET /${caller}` })
           .timestamp(timestamp)
           .duration(500)
           .success()
           .children(
             ...(CALLS.get(caller) ?? []).map((callee) =>
-              instance(caller)
+              instance(caller, environment)
                 .span(
                   httpExitSpan({
                     spanName: `GET ${callee}`,
@@ -155,7 +179,7 @@ export function serviceMapGrouping({
                 .duration(100)
                 .success()
                 .children(
-                  instance(callee)
+                  instance(callee, environment)
                     .transaction({ transactionName: `GET /from-${caller}` })
                     .timestamp(timestamp + 20)
                     .duration(50)
@@ -164,6 +188,7 @@ export function serviceMapGrouping({
             )
           )
       ),
+      // in the first environment only
       ...blankInstances.flatMap((blankInstance) =>
         Array.from({ length: BLANK_NAMESPACE_TRANSACTIONS }, (_, offset) =>
           blankInstance
@@ -175,3 +200,5 @@ export function serviceMapGrouping({
       ),
     ]);
 }
+
+const runKey = (name: string, environment: string) => `${environment}/${name}`;
