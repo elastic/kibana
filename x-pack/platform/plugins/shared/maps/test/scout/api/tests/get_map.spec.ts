@@ -9,7 +9,7 @@ import { expect } from '@kbn/scout/api';
 import { tags } from '@kbn/scout';
 import { apiTest, testData } from '../fixtures';
 
-apiTest.describe('Maps - read route', { tag: [...tags.stateful.classic] }, () => {
+apiTest.describe('Maps - get map', { tag: [...tags.stateful.classic] }, () => {
   let editorCookieHeader: Record<string, string>;
   let viewerCookieHeader: Record<string, string>;
   let mapId: string;
