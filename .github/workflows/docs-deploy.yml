@@ -10,15 +10,28 @@ permissions:
   pull-requests: write
   actions: read
 jobs:
+  # Spec collection can fail without failing the docs build, so only ask for the artifact when the run uploaded it.
+  api-preview-specs:
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.check.outputs.artifact }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          count=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "api-preview-specs" and (.expired | not))] | length')
+          if [ "$count" -gt 0 ]; then echo "artifact=api-preview-specs" >> "$GITHUB_OUTPUT"; fi
   deploy:
+    needs: api-preview-specs
     uses: elastic/docs-actions/.github/workflows/docs-deploy.yml@v1
     with:
       enable-vale-linting: true
       path-pattern: |
         docs/**
         oas_docs/output/**
-      # Only pull request builds upload the specs.
-      pre-build-artifact: ${{ github.event.workflow_run.event == 'pull_request' && 'api-preview-specs' || '' }}
+      pre-build-artifact: ${{ needs.api-preview-specs.outputs.artifact }}
       pre-build-artifact-path: docs/api-preview
       preview-links: |
         api/kibana
