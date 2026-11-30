@@ -104,9 +104,22 @@ describe('crash fingerprint rules', () => {
     );
   });
 
-  it('groups the JavaScript errors EDOT React Native reports itself by message, not by stack', () => {
+  it('groups the JavaScript errors EDOT React Native reports itself by frames, lines and columns aside', () => {
     expect(fingerprintOf('javascriptSourceA')).toBe(fingerprintOf('javascriptSourceB'));
+    expect(fingerprintOf('javascriptSourceCoreA')).toBe(fingerprintOf('javascriptSourceCoreB'));
+    expect(fingerprintOf('javascriptSourceA')).not.toBe(
+      fingerprintOf('javascriptSourceOtherCaller')
+    );
     expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceA)).toBe(
+      '    at submitTransfer (index.android.bundle)\n    at onPress (index.android.bundle)'
+    );
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceCoreA)).toBe(
+      'submitTransfer@main.jsbundle\nonPress@main.jsbundle'
+    );
+  });
+
+  it('groups a JavaScript error EDOT React Native reports without frames by message', () => {
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.javascriptSourceNoFrames)).toBe(
       "undefined is not an object (evaluating 'payee.iban')"
     );
   });
@@ -188,7 +201,10 @@ describe('crashFingerprint', () => {
     expect(printed).toContain('COALESCE(`attributes.elastic.error.grouping_key`, SHA256(');
   });
 
-  it('reads JavaScript errors from their message and other crashes from their stack trace', () => {
+  it('reads JavaScript errors from their stack or message, other crashes from their stack trace', () => {
+    expect(printed).toContain(
+      '`attributes.elastic.exception.source` == "javascript" AND `attributes.exception.stacktrace` LIKE "*\\n*"'
+    );
     expect(printed).toContain(
       '`attributes.exception.type` LIKE "*JavascriptException" OR `attributes.elastic.exception.source` == "javascript"'
     );

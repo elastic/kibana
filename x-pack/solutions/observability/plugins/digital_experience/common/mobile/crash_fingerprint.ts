@@ -29,6 +29,12 @@ export const CRASH_FRAME_RULES = {
     { pattern: '\\n.*', replacement: '', dotAll: true },
     { pattern: '0x[0-9a-fA-F]+|\\d+', replacement: '#' },
   ],
+  // EDOT React Native's own crash record has the JavaScript stack: the first line is the message,
+  // which one bug can vary, and a rebuild moves every frame's line and column
+  javascriptStack: [
+    { pattern: '^[^\\n]*\\n?', replacement: '' },
+    { pattern: '(?::\\d+)+(\\)?)$', replacement: '$1', multiline: true },
+  ],
   // EDOT iOS sends an unsymbolicated PLCrashReporter excerpt, whose load addresses change per
   // launch. A report without a crashed thread has no frames, as its header changes with each crash
   ios: [
@@ -131,16 +137,26 @@ export const reportRelease = (): ESQLAstExpression => fromIosReport(IOS_REPORT_R
 /** The OS version in an EDOT iOS report's `OS Version:` line, as `reportRelease` reads its release. */
 export const reportOsVersion = (): ESQLAstExpression => fromIosReport(IOS_REPORT_OS_VERSION_RULE);
 
-/** The frames a crash is grouped on, as an ES|QL expression. */
-export const crashFrames = (): ESQLAstExpression =>
-  esql.exp`CASE(
+/**
+ * The frames a crash is grouped on, as an ES|QL expression. A JavaScript error EDOT React Native
+ * reports itself is grouped on its stack, or on its message without frames, as the ones React
+ * Native reports through the native SDKs are.
+ */
+export const crashFrames = (): ESQLAstExpression => {
+  const isJavascriptSource = esql.exp`${mobileColumn(
+    'exceptionSource'
+  )} == ${JAVASCRIPT_EXCEPTION_SOURCE}`;
+  return esql.exp`CASE(
+    ${isJavascriptSource} AND ${mobileColumn('exceptionStacktrace')} LIKE ${'*\n*'},
+    ${withRules(mobileColumn('exceptionStacktrace'), 'javascriptStack')},
     ${mobileColumn('exceptionType')} LIKE ${`*${JAVASCRIPT_EXCEPTION_SUFFIX}`}
-      OR ${mobileColumn('exceptionSource')} == ${JAVASCRIPT_EXCEPTION_SOURCE},
+      OR ${isJavascriptSource},
     ${withRules(mobileColumn('exceptionMessage'), 'javascript')},
     ${isIosReport()},
     ${withRules(mobileColumn('exceptionStacktrace'), 'ios')},
     ${withRules(mobileColumn('exceptionStacktrace'), 'jvm')}
   )`;
+};
 
 /**
  * A crash's group: the stored fingerprint, or the SHA-256 of its type and frames, so that a rebuild or

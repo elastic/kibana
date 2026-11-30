@@ -43,6 +43,9 @@ export const crashFramesOf = ({
   stacktrace,
   source,
 }: CrashFields): string | null => {
+  if (source === JAVASCRIPT_EXCEPTION_SOURCE && stacktrace?.includes('\n')) {
+    return applyRules(stacktrace, 'javascriptStack');
+  }
   if (type?.endsWith(JAVASCRIPT_EXCEPTION_SUFFIX) || source === JAVASCRIPT_EXCEPTION_SOURCE) {
     return message === undefined ? null : applyRules(message, 'javascript');
   }
@@ -154,17 +157,25 @@ const javascriptCrash = (message: string): CrashFields => ({
   ].join('\n'),
 });
 
+const JAVASCRIPT_SOURCE_MESSAGE = "undefined is not an object (evaluating 'payee.iban')";
+
 /** A JavaScript error as EDOT React Native reports it: its own type, and the JavaScript stack. */
-const javascriptSourceCrash = (line: number): CrashFields => ({
+const javascriptSourceCrash = (frames: readonly string[]): CrashFields => ({
   type: 'TypeError',
-  message: "undefined is not an object (evaluating 'payee.iban')",
-  stacktrace: [
-    "TypeError: undefined is not an object (evaluating 'payee.iban')",
-    `    at submitTransfer (index.android.bundle:1:${line})`,
-    '    at onPress (index.android.bundle:1:20117)',
-  ].join('\n'),
+  message: JAVASCRIPT_SOURCE_MESSAGE,
+  stacktrace: [`TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`, ...frames].join('\n'),
   source: JAVASCRIPT_EXCEPTION_SOURCE,
 });
+
+const hermesFrames = (caller: string, column: number): string[] => [
+  `    at ${caller} (index.android.bundle:1:${column})`,
+  '    at onPress (index.android.bundle:1:20117)',
+];
+
+const javascriptCoreFrames = (column: number): string[] => [
+  `submitTransfer@main.jsbundle:1:${column}`,
+  'onPress@main.jsbundle:1:20117',
+];
 
 /** Crashes that must share a fingerprint, or not, in ES|QL and at ingest alike. */
 export const CRASH_FINGERPRINT_CASES = {
@@ -245,8 +256,12 @@ export const CRASH_FINGERPRINT_CASES = {
   javascriptMap: javascriptCrash(
     "TypeError: Cannot read property 'map' of undefined, js engine: hermes"
   ),
-  javascriptSourceA: javascriptSourceCrash(48213),
-  javascriptSourceB: javascriptSourceCrash(51877),
+  javascriptSourceA: javascriptSourceCrash(hermesFrames('submitTransfer', 48213)),
+  javascriptSourceB: javascriptSourceCrash(hermesFrames('submitTransfer', 51877)),
+  javascriptSourceOtherCaller: javascriptSourceCrash(hermesFrames('loadPayees', 48213)),
+  javascriptSourceCoreA: javascriptSourceCrash(javascriptCoreFrames(48213)),
+  javascriptSourceCoreB: javascriptSourceCrash(javascriptCoreFrames(51877)),
+  javascriptSourceNoFrames: javascriptSourceCrash([]),
   // Errors that mention an iOS report's lines: still read as what they are, not as iOS reports.
   jvmMentioningCrashed: {
     type: 'java.lang.IllegalStateException',
@@ -285,8 +300,12 @@ export const EXPECTED_CRASH_FINGERPRINTS: Record<keyof typeof CRASH_FINGERPRINT_
   javascriptIndex7: '6fa897602de144d6484f9c78f7c7b442366dc466558d05a95c0c33b4d33190c2',
   javascriptIban: '9cd1dde79ac088d104d51199ed83de21adee4505e4618b2df6e9221aa9bea494',
   javascriptMap: '5637ee732bc0a49b4e67e4e8fc8ce33e76ffdf371129843438e41c46229f72fb',
-  javascriptSourceA: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
-  javascriptSourceB: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
+  javascriptSourceA: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
+  javascriptSourceB: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
+  javascriptSourceOtherCaller: '69e920a14886caaaeab8e912227a72de53fcfde019777a67c5f997c522edcef7',
+  javascriptSourceCoreA: '15025dd6ee96a64e0796923a882dd14c8739b6bde1172e2b78984517e37b64ee',
+  javascriptSourceCoreB: '15025dd6ee96a64e0796923a882dd14c8739b6bde1172e2b78984517e37b64ee',
+  javascriptSourceNoFrames: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
   jvmMentioningCrashed: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   jvmMentioningIncident: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   javascriptMentioningCrashed: '911c7fe74e02926a1dd689a73b2dd2635fad699bb11aa8c2af2fe929d4693390',
