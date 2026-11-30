@@ -339,8 +339,8 @@ Each classified change of a changed source:
 
 ```mermaid
 flowchart TD
-    change(["A change that oasdiff gave a kind"]) --> called{"Does an action call the operation of the change?"}
-    called -- "no" --> kindUncalled{"What is the kind of the change?"}
+    change(["A change that oasdiff gave a kind"]) --> called{"Is the change to an operation that an action calls,<br/>or to all of the spec?"}
+    called -- "to all of the spec, such as a security scheme, a server<br/>or a shared component, or to an operation that no action calls" --> kindUncalled{"What is the kind of the change?"}
     kindUncalled -- "non-breaking" --> noReview(["A review is not necessary"])
     kindUncalled -- "deprecation" --> review(["A review is necessary"])
     kindUncalled -- "breaking" --> runVerifies{"Is the verdict #quot;healthy#quot;, and is the change a request change<br/>that the recorded actions verify?"}
@@ -348,7 +348,7 @@ flowchart TD
     runVerifies -- "no" --> fieldVerifies{"Is the verdict #quot;healthy#quot;, does the check record the field use of all actions,<br/>and does a comparison of the fields that the actions read verify the change?"}
     fieldVerifies -- "yes" --> noReview
     fieldVerifies -- "no" --> review
-    called -- "yes" --> eachCaller["Do these steps for each action that calls the operation"]
+    called -- "to an operation that an action calls" --> eachCaller["Do these steps for each action that calls the operation"]
     eachCaller --> deprecatedProperty{"Does the change deprecate a property, and does the action<br/>pass the two runs with a record of its field use?"}
     deprecatedProperty -- "yes" --> usesIt{"Does the action send, read, copy or return the property?"}
     usesIt -- "yes" --> callerReviews["This action must have a review of the change"]
