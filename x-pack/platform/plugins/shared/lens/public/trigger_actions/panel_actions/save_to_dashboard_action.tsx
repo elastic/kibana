@@ -63,18 +63,36 @@ export const createSaveToDashboardAction = (
       // the save modal renders its own overlay, so it is mounted on its own container
       const container = document.createElement('div');
       document.body.appendChild(container);
-      const unmount = toMountPoint(
-        <SaveModal
-          initialInput={getChartInput(embeddable, title)}
-          isSaveable={isSaveable}
-          telemetrySource={telemetrySource}
-          onClose={() => {
-            unmount();
-            container.remove();
-          }}
-        />,
-        core
-      )(container);
+
+      // the modal is not part of the page of the chart, so it is closed when the user navigates away
+      const disposables: Array<() => void> = [];
+      const close = () => disposables.splice(0).forEach((dispose) => dispose());
+
+      let isFirstApp = true;
+      const appSubscription = core.application.currentAppId$.subscribe(() => {
+        if (isFirstApp) {
+          isFirstApp = false;
+          return;
+        }
+        close();
+      });
+      disposables.push(() => appSubscription.unsubscribe());
+
+      window.addEventListener('popstate', close);
+      disposables.push(() => window.removeEventListener('popstate', close));
+
+      disposables.push(
+        toMountPoint(
+          <SaveModal
+            initialInput={getChartInput(embeddable, { title })}
+            isSaveable={isSaveable}
+            telemetrySource={telemetrySource}
+            onClose={close}
+          />,
+          core
+        )(container)
+      );
+      disposables.push(() => container.remove());
     },
   });
 };

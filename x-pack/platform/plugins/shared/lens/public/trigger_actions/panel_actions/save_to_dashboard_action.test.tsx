@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { BehaviorSubject } from 'rxjs';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { ActionExecutionContext } from '@kbn/ui-actions-plugin/public';
 import type { EmbeddableApiContext } from '@kbn/presentation-publishing';
 import type { LensSerializedState } from '@kbn/lens-common';
@@ -45,8 +45,9 @@ const toContext = (embeddable: EmbeddableApiContext['embeddable']) =>
   ({ embeddable }) as ActionExecutionContext<EmbeddableApiContext>;
 
 describe('save to dashboard action', () => {
+  const currentAppId$ = new BehaviorSubject('dataQuality');
   const createAction = (options?: SaveToDashboardActionOptions) =>
-    createSaveToDashboardAction({} as never, {} as never, options);
+    createSaveToDashboardAction({ application: { currentAppId$ } } as never, {} as never, options);
 
   beforeEach(() => jest.clearAllMocks());
   afterEach(() => {
@@ -72,7 +73,7 @@ describe('save to dashboard action', () => {
     expect(await screen.findByTestId('saveModal')).toBeInTheDocument();
     expect(mockSaveModal).toHaveBeenCalledWith(
       expect.objectContaining({
-        initialInput: { attributes, time_range: timeRange },
+        initialInput: { attributes },
         isSaveable: false,
         telemetrySource: 'chat',
       })
@@ -97,12 +98,37 @@ describe('save to dashboard action', () => {
 
     expect(mockSaveModal).toHaveBeenCalledWith(
       expect.objectContaining({
-        initialInput: {
-          attributes: { ...attributes, title: 'Prefilled title' },
-          time_range: timeRange,
-        },
+        initialInput: { attributes: { ...attributes, title: 'Prefilled title' } },
         isSaveable: true,
       })
     );
+  });
+
+  it('closes the modal when the user navigates to another app', async () => {
+    await createAction().execute(toContext(getEmbeddable()));
+    await screen.findByTestId('saveModal');
+
+    act(() => currentAppId$.next('lens'));
+
+    expect(screen.queryByTestId('saveModal')).not.toBeInTheDocument();
+    currentAppId$.next('dataQuality');
+  });
+
+  it('closes the modal when the user navigates back', async () => {
+    await createAction().execute(toContext(getEmbeddable()));
+    await screen.findByTestId('saveModal');
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    expect(screen.queryByTestId('saveModal')).not.toBeInTheDocument();
+  });
+
+  it('does not hand over the time range of the chart', async () => {
+    await createAction().execute(toContext(getEmbeddable()));
+    await screen.findByTestId('saveModal');
+
+    expect(mockSaveModal.mock.calls[0][0]).not.toHaveProperty('initialInput.time_range');
   });
 });

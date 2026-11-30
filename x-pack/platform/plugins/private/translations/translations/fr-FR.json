@@ -39126,6 +39126,7 @@
     "xpack.kubernetesSecurity.treeView.logicalView": "Vue logique",
     "xpack.kubernetesSecurity.treeView.switherLegend": "Vous pouvez basculer entre la vue logique et la vue d'infrastructure",
     "xpack.lens.action.exploreInDiscover": "Explorer dans Discover",
+    "xpack.lens.action.openInLens": "Ouvrir dans Lens",
     "xpack.lens.AggBasedLabel": "visualisation basée sur l'agrégation",
     "xpack.lens.app.addToLibrary": "Enregistrer dans la bibliothèque",
     "xpack.lens.app.cancel": "Annuler",

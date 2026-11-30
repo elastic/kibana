@@ -39277,6 +39277,7 @@
     "xpack.kubernetesSecurity.treeView.logicalView": "逻辑视图",
     "xpack.kubernetesSecurity.treeView.switherLegend": "您可以在逻辑视图与基础架构视图之间切换",
     "xpack.lens.action.exploreInDiscover": "在 Discover 中浏览",
+    "xpack.lens.action.openInLens": "在 Lens 中打开",
     "xpack.lens.AggBasedLabel": "基于聚合的可视化",
     "xpack.lens.app.addToLibrary": "保存到库",
     "xpack.lens.app.cancel": "取消",

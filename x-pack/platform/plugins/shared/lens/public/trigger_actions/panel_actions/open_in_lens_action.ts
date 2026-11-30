@@ -45,6 +45,8 @@ export const createOpenInLensAction = (
       if (!isLensApi(embeddable)) throw new IncompatibleActionError();
 
       onExecute?.();
-      navigateToPrefilledEditor(getChartInput(embeddable, title), { openInNewTab });
+      navigateToPrefilledEditor(getChartInput(embeddable, { title, withTimeRange: true }), {
+        openInNewTab,
+      });
     },
   });

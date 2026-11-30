@@ -39290,6 +39290,7 @@
     "xpack.kubernetesSecurity.treeView.logicalView": "論理ビュー",
     "xpack.kubernetesSecurity.treeView.switherLegend": "論理ビューとインフラストラクチャービューを切り替えることができます",
     "xpack.lens.action.exploreInDiscover": "Discoverで探索",
+    "xpack.lens.action.openInLens": "Lensで開く",
     "xpack.lens.AggBasedLabel": "集約に基づく可視化",
     "xpack.lens.app.addToLibrary": "ライブラリに保存",
     "xpack.lens.app.cancel": "キャンセル",

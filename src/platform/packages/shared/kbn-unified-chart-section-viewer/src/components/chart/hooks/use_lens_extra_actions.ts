@@ -100,7 +100,8 @@ const getCopyToDashboardAction = (lensActions: LensActions): Action => ({
       defaultMessage: 'Copy to dashboard',
     }),
   }),
-  // the id and the order are relied on by the quick actions row and the tests
+  // the id, the order and the icon are relied on by the quick actions row and the tests
   id: ACTION_COPY_TO_DASHBOARD,
   order: 1,
+  getIconType: () => 'addToDashboard',
 });

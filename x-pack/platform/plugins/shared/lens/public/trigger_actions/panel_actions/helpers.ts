@@ -26,16 +26,20 @@ export const getContextEmbeddable = (context: object): unknown =>
   'embeddable' in context ? context.embeddable : undefined;
 
 /**
- * The state of the chart to hand over to another app: its current state and time range,
- * with `title` replacing the chart one when it is given (the embedded chart may hide it).
+ * The state of the chart to hand over to another app, with `title` replacing the chart one when it
+ * is given (the embedded chart may hide it). The time range is only handed over when asked for:
+ * a chart saved with one would get a custom time range on the dashboard.
  */
-export const getChartInput = (embeddable: LensApi, title?: string): LensSerializedState => {
+export const getChartInput = (
+  embeddable: LensApi,
+  { title, withTimeRange = false }: { title?: string; withTimeRange?: boolean } = {}
+): LensSerializedState => {
   const state = embeddable.getLegacySerializedState();
   return {
     ...state,
     ...(title !== undefined && 'attributes' in state && state.attributes
       ? { attributes: { ...state.attributes, title } }
       : {}),
-    time_range: getEffectiveTimeRange(embeddable),
+    ...(withTimeRange ? { time_range: getEffectiveTimeRange(embeddable) } : {}),
   };
 };

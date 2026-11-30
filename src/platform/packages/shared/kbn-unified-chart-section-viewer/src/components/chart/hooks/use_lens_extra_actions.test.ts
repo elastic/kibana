@@ -46,6 +46,7 @@ describe('useLensExtraActions', () => {
       expect(createSaveToDashboardAction).toHaveBeenCalledWith({
         displayName: 'Copy to dashboard',
       });
+      expect(result.current[0].getIconType({} as ActionExecutionContext)).toBe('addToDashboard');
     });
 
     it('should not return the action when it is not enabled', () => {
