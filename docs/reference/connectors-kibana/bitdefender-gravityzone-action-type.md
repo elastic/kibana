@@ -11,7 +11,7 @@ applies_to:
 
 The Bitdefender GravityZone connector communicates with GravityZone Cloud through its JSON-RPC 2.0 API. It supports endpoint search, endpoint isolation and restore, on-demand scanning, task monitoring, quarantine management, blocklist operations, and configuration discovery. On-premises GravityZone deployments aren't supported.
 
-You can use this connector in **Agent Builder** and **Workflows**. Actions that change data (isolate, scan, quarantine, blocklist writes) aren't exposed as agent tools; use them in Workflows or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API instead. In the request body, set `params.subAction` to the action name (for example `"isolateEndpoint"`) and `params.subActionParams` to the input fields listed under that action below.
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Create connectors in {{kib}} [define-bitdefender-gravityzone-ui]
 
