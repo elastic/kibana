@@ -59,11 +59,20 @@ describe('createEvidenceLookupEvaluator', () => {
 
   it('scores 0 for an ungrouped aggregate whose alias or string contains "by"', async () => {
     const aliasQuery = 'FROM logs-* | STATS `stand by` = COUNT(*)';
-    const stringQuery =
-      'FROM logs-* | EVAL note = "grouped by user | host" | STATS failures = COUNT(*)';
+    const filterQuery =
+      'FROM logs-* | STATS failures = COUNT(*) WHERE note == "ordered by user | host"';
+    const tripleQuoteQuery =
+      'FROM logs-* | EVAL note = """say " | STATS by""" | STATS failures = COUNT(*)';
 
     expect(await score([esqlStep([[0]], aliasQuery)])).toBe(0);
-    expect(await score([esqlStep([[0]], stringQuery)])).toBe(0);
+    expect(await score([esqlStep([[0]], filterQuery)])).toBe(0);
+    expect(await score([esqlStep([[0]], tripleQuoteQuery)])).toBe(0);
+  });
+
+  it('scores 1 for an ungrouped aggregate that returned a negative number', async () => {
+    const offsetQuery = 'FROM logs-* | STATS newest = MAX(age_seconds_from_now)';
+
+    expect(await score([esqlStep([[-864000]], offsetQuery)])).toBe(1);
   });
 
   it('scores 0 for an ungrouped aggregate that projects a false flag over zero matches', async () => {

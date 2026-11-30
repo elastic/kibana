@@ -13,6 +13,7 @@ import {
   ToolResultType,
 } from '@kbn/agent-builder-common';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { Parser } from '@elastic/esql';
 
 /**
  * CODE evaluator: scores whether the LLM called attachment_read the expected
@@ -126,25 +127,28 @@ const MAX_EVIDENCE_ESQL_CALLS = 3;
 // An ES|QL aggregate without BY returns one row even over zero matches (COUNT is 0, the others are
 // null). A grouped aggregate returns no rows over zero matches, and a projected event row is a match
 // whatever its values are, so `false` or `0` in an event field must still count.
-// Quoted strings and backticked names are removed first, so a `|` or the word "by" inside them does
-// not change how the commands are read.
-const QUOTED_TEXT = /"(?:\\.|[^"\\])*"|`[^`]*`/g;
+// The ES|QL parser reads the commands, so strings, comments and names that contain `|` or "by" do not
+// change the result. A query that does not parse counts as an ungrouped aggregate, the stricter case.
+const isUngroupedAggregate = (query: string | undefined): boolean => {
+  const { root, errors } = Parser.parse(query ?? '');
+  if (errors.length > 0) {
+    return true;
+  }
+  return root.commands.some(
+    ({ name, args }) =>
+      name === 'stats' &&
+      !args.some((arg) => 'name' in arg && arg.type === 'option' && arg.name === 'by')
+  );
+};
 
-const isUngroupedAggregate = (query: string | undefined): boolean =>
-  (query ?? '')
-    .replace(QUOTED_TEXT, '""')
-    .split('|')
-    .map((command) => command.trim())
-    .some((command) => /^STATS\b/i.test(command) && !/\bBY\b/i.test(command));
-
-// In an ungrouped aggregate, a flag such as `hits > 0` is false over zero matches, so only a count
-// above zero, a non-empty string or `true` shows that events matched.
+// Over zero matches an ungrouped aggregate returns 0 for COUNT, null for the others, and false for a
+// flag such as `hits > 0`. Any other number, a non-empty string or `true` shows that events matched.
 const isAggregateEvidence = (cell: unknown): boolean => {
   if (Array.isArray(cell)) {
     return cell.some(isAggregateEvidence);
   }
   if (typeof cell === 'number') {
-    return cell > 0;
+    return cell !== 0;
   }
   if (typeof cell === 'string') {
     return cell !== '';
