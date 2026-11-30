@@ -21,6 +21,7 @@ import { METRICS_ONBOARDING_TOOL_IDS } from '../../../../agent_builder/skills/me
 import { chatTokenCountFromModelUsage } from '../../features/chat_token_count';
 import type { MetricsProposal, RejectedProposal } from './proposals';
 import { createRunBudget, type MetricsOnboardingBudgetLimits } from './run_budget';
+import type { getSourceOverview } from './source_overview';
 
 export interface MetricsOnboardingTraceStep {
   order: number;
@@ -62,6 +63,8 @@ export interface MetricsOnboardingRunResult {
   trace: MetricsOnboardingTraceStep[];
   tokens: ChatCompletionTokenCount;
   token_composition: MetricsOnboardingTokenComposition;
+  /** What source_overview returned to the model, so a run shows what the agent saw. */
+  source_overview?: Awaited<ReturnType<typeof getSourceOverview>>;
   budget: ReturnType<ReturnType<typeof createRunBudget>['snapshot']>;
   duration_ms: number;
 }
@@ -225,6 +228,10 @@ export const runMetricsOnboardingAgent = async ({
     trace,
     tokens: chatTokenCountFromModelUsage(usage) ?? { ...EMPTY_TOKENS },
     token_composition: tokenComposition,
+    source_overview: [...results.values()]
+      .filter(({ data }) => sameTool(data.tool_id, METRICS_ONBOARDING_TOOL_IDS.sourceOverview))
+      .map(({ data }) => data.results.find(({ type }) => type !== 'error')?.data)
+      .find((data): data is Awaited<ReturnType<typeof getSourceOverview>> => Boolean(data)),
     budget: budget.snapshot(),
     duration_ms: Date.now() - startedAt,
   };

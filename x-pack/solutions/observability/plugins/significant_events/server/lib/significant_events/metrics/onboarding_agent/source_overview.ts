@@ -15,6 +15,8 @@ import {
 import { presentNotes, summarizeFamilies, type CatalogueContext } from './metric_catalogue';
 
 const MAX_DATASETS = 40;
+// Beyond this the catalogue still marks each steady field with its value.
+const MAX_STEADY_FIELDS = 80;
 
 /**
  * One compact answer: datasets and which known tables cover them, streams that share a metric
@@ -56,6 +58,10 @@ export const getSourceOverview = async (context: CatalogueContext) => {
     ),
     known_skipped: known.skipped.map(({ signal, reason }) => ({ signal, reason })),
     ...summarizeFamilies(inventory.fields),
+    steady_fields: inventory.steady_fields.slice(0, MAX_STEADY_FIELDS),
+    ...(inventory.steady_fields.length > MAX_STEADY_FIELDS
+      ? { steady_fields_total: inventory.steady_fields.length }
+      : {}),
     pruned: inventory.pruned,
     notes: presentNotes(inventory.fields),
   };

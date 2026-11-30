@@ -13,7 +13,6 @@ import {
   mergeStreamsBySchema,
   toDataStreamName,
   type FieldActivity,
-  type InactiveReason,
   type StreamFamily,
 } from './prune';
 import { MetricsOnboardingBudget } from './run_budget';
@@ -49,15 +48,26 @@ export interface InventoryField {
   numeric: boolean;
   /** Set when a twin field holds this metric's rate. */
   rate_field?: string;
+  /** Set when the metric held one value over the last hour. */
+  steady_value?: number;
+}
+
+export interface SteadyField {
+  field: string;
+  type: string;
+  value: number;
+  reason: string;
 }
 
 export interface FieldInventory {
-  /** Fields the agent sees: dimensions, keywords and metrics with signal in the last hour. */
+  /** Fields the agent sees: dimensions, keywords and metrics with data in the last hour. */
   fields: InventoryField[];
+  /** Metrics that stayed at one value (always zero or constant); kept, listed so none is hidden. */
+  steady_fields: SteadyField[];
   streams: number;
   stream_families: StreamFamily[];
   single_streams: string[];
-  pruned: Record<InactiveReason | 'rate_twin', { count: number; examples: string[] }>;
+  pruned: Record<'no_data' | 'rate_twin', { count: number; examples: string[] }>;
 }
 
 export interface InventoryContext {
@@ -125,12 +135,17 @@ const loadInventory = async (context: InventoryContext): Promise<FieldInventory>
   const empty = { count: 0, examples: [] as string[] };
   const pruned: FieldInventory['pruned'] = {
     no_data: { ...empty, examples: [] },
-    always_zero: { ...empty, examples: [] },
-    constant: { ...empty, examples: [] },
     rate_twin: { ...empty, examples: [] },
   };
   if (index.length === 0) {
-    return { fields: [], streams: 0, stream_families: [], single_streams: [], pruned };
+    return {
+      fields: [],
+      steady_fields: [],
+      streams: 0,
+      stream_families: [],
+      single_streams: [],
+      pruned,
+    };
   }
   const response = await context.esClient.fieldCaps(
     {
@@ -176,14 +191,18 @@ const loadInventory = async (context: InventoryContext): Promise<FieldInventory>
 
   const metrics = all.filter(({ numeric, dimension }) => numeric && !dimension);
   const activity = await measureActivity(context, metrics);
+  // Only fields with no data are dropped; a steady value can still matter (a zero error count, a constant denominator).
   const inactive = new Set<string>();
+  const steadyValues = new Map<string, number>();
   for (const field of metrics) {
     const measured = activity.get(field.name);
     const reason = measured ? inactiveReason(measured) : undefined;
-    if (reason) {
+    if (reason === 'no_data') {
       inactive.add(field.name);
-      pruned[reason].count++;
-      if (pruned[reason].examples.length < 8) pruned[reason].examples.push(field.name);
+      pruned.no_data.count++;
+      if (pruned.no_data.examples.length < 8) pruned.no_data.examples.push(field.name);
+    } else if (reason && typeof measured?.min === 'number') {
+      steadyValues.set(field.name, measured.min);
     }
   }
   const { collapsed } = collapseRatePairs(
@@ -196,9 +215,23 @@ const loadInventory = async (context: InventoryContext): Promise<FieldInventory>
 
   const fields = all
     .filter(({ name }) => !inactive.has(name) && !rateTwins.has(name))
-    .map((field) =>
-      rateOf.has(field.name) ? { ...field, rate_field: rateOf.get(field.name) } : field
-    );
+    .map((field) => ({
+      ...field,
+      ...(rateOf.has(field.name) ? { rate_field: rateOf.get(field.name) } : {}),
+      ...(steadyValues.has(field.name) ? { steady_value: steadyValues.get(field.name) } : {}),
+    }));
+  const steadyFields = fields.flatMap(({ name, mapping_types: types, steady_value: value }) =>
+    value === undefined
+      ? []
+      : [
+          {
+            field: name,
+            type: types.join('|'),
+            value,
+            reason: value === 0 ? 'always 0' : `constant ${value}`,
+          },
+        ]
+  );
 
   const live = fields
     .filter(({ numeric, dimension }) => numeric && !dimension)
@@ -212,6 +245,7 @@ const loadInventory = async (context: InventoryContext): Promise<FieldInventory>
   const { families, single } = mergeStreamsBySchema(streamFields);
   return {
     fields,
+    steady_fields: steadyFields,
     streams: streams.length,
     stream_families: families,
     single_streams: single.slice(0, 40),

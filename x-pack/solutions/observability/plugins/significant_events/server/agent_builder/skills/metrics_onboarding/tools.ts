@@ -160,7 +160,7 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.sourceOverview,
     description:
-      'One compact view of the source: datasets and the known tables that cover them, streams sharing one metric schema (with their entity values), entity types, known definitions (summary), live metric families, what pruning dropped (no data, constant, always zero, rate twins), and what aggregations mean per field type. Exact.',
+      'One compact view of the source: datasets and the known tables that cover them, streams sharing one metric schema (with their entity values), entity types, known definitions (summary), live metric families, metrics that held one value (always zero or constant, kept and usable), what pruning dropped (no data, rate twins), and what aggregations mean per field type. Exact.',
     schema: noParams,
     run: async (_params, context) => getSourceOverview(context),
   }),

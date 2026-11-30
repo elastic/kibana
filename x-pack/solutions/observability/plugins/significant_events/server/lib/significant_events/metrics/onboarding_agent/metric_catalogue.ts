@@ -66,6 +66,7 @@ const fieldLine = (field: InventoryField) => ({
   type: field.mapping_types.join('|'),
   kind: fieldKind(field),
   ...(field.rate_field ? { rate_field: field.rate_field } : {}),
+  ...(field.steady_value !== undefined ? { steady_value: field.steady_value } : {}),
 });
 
 /** Compact family summary: counts per kind and mapping types, metrics-heavy families first. */
