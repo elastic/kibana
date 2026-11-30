@@ -15,19 +15,26 @@ import { BehaviorSubject, distinctUntilChanged } from 'rxjs';
  */
 export function initializePauseFetchManager(initialPublishPending$: Observable<boolean>) {
   const isFetchPaused$ = new BehaviorSubject<boolean>(true);
-  const setFetchPaused = (paused: boolean) => isFetchPaused$.next(paused);
 
-  let pausedForInitialPublish = true;
+  // fetch starts paused, waiting on children; it is tracked so we only resume a pause we caused
+  let isAwaitingPublish = true;
+  const setAwaitingPublish = (paused: boolean) => {
+    isAwaitingPublish = paused;
+    isFetchPaused$.next(paused);
+  };
+
+  // a manual change takes ownership of the pause, so a publish completing never overrides it
+  const setFetchPaused = (paused: boolean) => {
+    isAwaitingPublish = false;
+    isFetchPaused$.next(paused);
+  };
+
   const initialPublishSubscription = initialPublishPending$
     .pipe(distinctUntilChanged())
-    .subscribe((pending) => {
-      if (pending && !isFetchPaused$.getValue()) {
-        pausedForInitialPublish = true;
-        setFetchPaused(true);
-      } else if (!pending && pausedForInitialPublish) {
-        pausedForInitialPublish = false;
-        setFetchPaused(false);
-      }
+    .subscribe((publishPending) => {
+      const canPause = !isFetchPaused$.getValue();
+      if (publishPending && canPause) setAwaitingPublish(true);
+      if (!publishPending && isAwaitingPublish) setAwaitingPublish(false);
     });
 
   return {

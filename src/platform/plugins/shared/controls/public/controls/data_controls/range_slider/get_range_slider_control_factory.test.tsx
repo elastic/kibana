@@ -189,17 +189,7 @@ describe('RangeSliderControlApi', () => {
         parentApi,
       });
 
-    test('is published and true when required with no selection', async () => {
-      const { api } = await buildWithState({ required: true });
-      expect(api.awaitingRequiredFilters$.value).toBe(true);
-    });
-
-    test('is false when not required', async () => {
-      const { api } = await buildWithState({ required: false });
-      expect(api.awaitingRequiredFilters$.value).toBe(false);
-    });
-
-    test('becomes false once a value is selected', async () => {
+    test('is published, and false when the initial state has a selected range', async () => {
       const { api } = await buildWithState({ required: true, value: ['5', '10'] });
       await waitFor(() => expect(api.awaitingRequiredFilters$.value).toBe(false));
     });

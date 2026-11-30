@@ -135,7 +135,7 @@ export const initializeFiltersManager = (
     apiAppliesFilters,
     false,
     anyTrue
-  );
+  ).pipe(distinctUntilChanged());
 
   /** `true` while any rendered child's API is pending or any child is still computing its filters */
   const childFiltersLoading$ = combineLatest([childApisPending$, anyChildFiltersLoading$]).pipe(

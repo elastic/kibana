@@ -904,8 +904,6 @@ describe('layout manager', () => {
     });
 
     describe('awaiting required filters', () => {
-      const panel2 = { id: 'panel2', config: {}, grid: { w: 1, h: 1, x: 0, y: 0 }, type: 'type' };
-
       test('does not wait for grid panels while the grid is replaced by the awaiting screen', () => {
         const awaitingRequiredFilters$ = new BehaviorSubject<boolean>(true);
         const loadingStates: boolean[] = [];
@@ -984,18 +982,6 @@ describe('layout manager', () => {
         awaitingRequiredFilters$.next(false);
         expect(visible.at(-1)).toEqual([pinnedControls[0].id, pinnedControls[1].id, PANEL_ONE_ID]);
       });
-
-      test('visibleChildren$ excludes panels in collapsed sections', () => {
-        const layoutManager = initializeLayoutManager(
-          viewModeManagerMock,
-          [panel2, { ...section1, collapsed: true }],
-          pinnedControls,
-          trackPanelMock
-        );
-        const visible: string[][] = [];
-        layoutManager.internalApi.visibleChildren$.subscribe((ids) => visible.push(ids));
-        expect(visible.at(-1)).toEqual([pinnedControls[0].id, pinnedControls[1].id, 'panel2']);
-      });
     });
 
     test('toggling a collapsible section does not trigger loading when children APIs are available', async () => {
@@ -1035,6 +1021,22 @@ describe('layout manager', () => {
       });
       expect(loadingStates.filter((loading) => !loading).length).toEqual(3);
       expect(loadingStates.at(-3)).toEqual(false);
+    });
+  });
+
+  describe('visibleChildren$', () => {
+    const panel2 = { id: 'panel2', config: {}, grid: { w: 1, h: 1, x: 0, y: 0 }, type: 'type' };
+
+    test('visibleChildren$ excludes panels in collapsed sections', () => {
+      const layoutManager = initializeLayoutManager(
+        viewModeManagerMock,
+        [panel2, { ...section1, collapsed: true }],
+        pinnedControls,
+        trackPanelMock
+      );
+      const visible: string[][] = [];
+      layoutManager.internalApi.visibleChildren$.subscribe((ids) => visible.push(ids));
+      expect(visible.at(-1)).toEqual([pinnedControls[0].id, pinnedControls[1].id, 'panel2']);
     });
   });
 });

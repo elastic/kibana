@@ -48,10 +48,40 @@ describe('initializePauseFetchManager', () => {
     expect(api.isFetchPaused$.value).toBe(true);
   });
 
-  test('does not unpause after cleanup', () => {
+  test('does not override a manual pause made while the initial publish is pending', () => {
+    const initialPublishPending$ = new BehaviorSubject<boolean>(true);
+    const { api } = initializePauseFetchManager(initialPublishPending$);
+    api.setFetchPaused(true);
+    initialPublishPending$.next(false);
+    expect(api.isFetchPaused$.value).toBe(true);
+  });
+
+  test('pauses again for a later initial publish after a manual unpause', () => {
+    const initialPublishPending$ = new BehaviorSubject<boolean>(true);
+    const { api } = initializePauseFetchManager(initialPublishPending$);
+    api.setFetchPaused(false);
+    initialPublishPending$.next(false);
+    initialPublishPending$.next(true);
+    expect(api.isFetchPaused$.value).toBe(true);
+  });
+
+  test('ignores repeated initial publish values', () => {
+    const initialPublishPending$ = new BehaviorSubject<boolean>(true);
+    const { api } = initializePauseFetchManager(initialPublishPending$);
+    const states: boolean[] = [];
+    api.isFetchPaused$.subscribe((paused) => states.push(paused));
+    initialPublishPending$.next(true);
+    initialPublishPending$.next(false);
+    initialPublishPending$.next(false);
+    expect(states).toEqual([true, false]);
+  });
+
+  test('keeps fetch state frozen and releases the subscription on cleanup', () => {
     const initialPublishPending$ = new BehaviorSubject<boolean>(true);
     const { api, cleanup } = initializePauseFetchManager(initialPublishPending$);
+    expect(initialPublishPending$.observed).toBe(true);
     cleanup();
+    expect(initialPublishPending$.observed).toBe(false);
     initialPublishPending$.next(false);
     expect(api.isFetchPaused$.value).toBe(true);
   });

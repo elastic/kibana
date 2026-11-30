@@ -118,7 +118,7 @@ describe('DashboardViewport', () => {
   });
 
   describe('required controls', () => {
-    test('shows the awaiting screen instead of the grid while awaiting required filters', async () => {
+    test('shows the awaiting screen instead of the grid while awaiting, and the grid again once required filters are provided', async () => {
       const { component, awaitingRequiredFilters$ } = await renderDashboardViewport();
       await waitFor(() => component.getByTestId('mockDashboardGrid'));
 
@@ -126,6 +126,12 @@ describe('DashboardViewport', () => {
       await waitFor(() => {
         component.getByTestId('mockAwaitingFiltersScreen');
         expect(component.queryByTestId('mockDashboardGrid')).toBeNull();
+      });
+
+      act(() => awaitingRequiredFilters$.next(false));
+      await waitFor(() => {
+        component.getByTestId('mockDashboardGrid');
+        expect(component.queryByTestId('mockAwaitingFiltersScreen')).toBeNull();
       });
     });
 
@@ -144,19 +150,7 @@ describe('DashboardViewport', () => {
       );
     });
 
-    test('shows the grid again once the required filters are provided', async () => {
-      const { component, awaitingRequiredFilters$ } = await renderDashboardViewport();
-      act(() => awaitingRequiredFilters$.next(true));
-      await waitFor(() => component.getByTestId('mockAwaitingFiltersScreen'));
-
-      act(() => awaitingRequiredFilters$.next(false));
-      await waitFor(() => {
-        component.getByTestId('mockDashboardGrid');
-        expect(component.queryByTestId('mockAwaitingFiltersScreen')).toBeNull();
-      });
-    });
-
-    test('shows the awaiting screen from the api value even before any pinned control has mounted', async () => {
+    test('follows the api value even before any pinned control has mounted', async () => {
       const { component, awaitingRequiredFilters$ } = await renderDashboardViewport({
         pinnedPanels: pinnedControls,
       });
