@@ -98,7 +98,8 @@ last hour of summaries, the strategies' generator states and the space's service
 (`computeHealth`, a pure function): per strategy its last run, lag (minutes behind now, less its settle
 delay), failures in a row, last error and signals in the last hour. The space reads `degraded` when a
 strategy lags more than three cadences or failed three runs in a row, `stalled` when no run ended in
-the last 5 minutes, and `not_set_up` without a service account; `reasons` says why in words.
+the last 5 minutes (busy ticks don't count, so a run that never ends and keeps the lock reads
+`stalled`), and `not_set_up` without a service account; `reasons` says why in words.
 
 ## Running it locally
 

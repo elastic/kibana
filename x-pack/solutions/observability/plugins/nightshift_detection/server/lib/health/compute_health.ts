@@ -91,6 +91,26 @@ const getDegradedReasons = ({
     : []),
 ];
 
+/**
+ * Why the space is stalled. Busy ticks after the last finished run show the workflow still fires
+ * while a run that never ends holds the space.
+ */
+const getStalledReason = ({
+  latest,
+  busyInARow,
+}: {
+  latest: RunSummary | undefined;
+  busyInARow: number;
+}): string => {
+  const lastRun =
+    latest === undefined
+      ? 'No run in the last hour.'
+      : `No run in the last ${STALLED_AFTER_MINUTES} minutes; the last one ended at ${latest['@timestamp']}.`;
+  return busyInARow === 0
+    ? lastRun
+    : `${lastRun} ${busyInARow} tick(s) since found the space held by a run that has not ended.`;
+};
+
 const getStatus = ({
   isPaused,
   isSetUp,
@@ -147,7 +167,9 @@ export const computeHealth = ({
       : []),
     ...evaluated.flatMap(getDegradedReasons),
   ];
-  const [latest] = summaries;
+  // A run that never ends keeps the lock renewed and turns every tick busy, so busy ticks do not
+  // count as runs here either.
+  const [latest] = ran;
   const isStalled =
     latest === undefined ||
     now - Date.parse(latest['@timestamp']) > STALLED_AFTER_MINUTES * ONE_MINUTE_MS;
@@ -157,10 +179,10 @@ export const computeHealth = ({
     isStalled,
     isDegraded: degradedReasons.length > 0,
   });
-  const stalledReason =
-    latest === undefined
-      ? 'No run in the last hour.'
-      : `No run in the last ${STALLED_AFTER_MINUTES} minutes; the last one ended at ${latest['@timestamp']}.`;
+  const stalledReason = getStalledReason({
+    latest,
+    busyInARow: countLeading(summaries, ({ status: runStatus }) => runStatus === 'busy'),
+  });
 
   return {
     status,
@@ -169,7 +191,7 @@ export const computeHealth = ({
       ...(status === 'stalled' ? [stalledReason] : []),
       ...(status === 'stalled' || status === 'degraded' ? degradedReasons : []),
     ],
-    last_run_at: ran[0]?.started_at ?? null,
+    last_run_at: latest?.started_at ?? null,
     events_opened_last_hour: summaries.reduce((sum, { events }) => sum + (events?.opened ?? 0), 0),
     judge_calls_today: judgeCallsToday,
     cost_today_usd: costTodayUsd,
