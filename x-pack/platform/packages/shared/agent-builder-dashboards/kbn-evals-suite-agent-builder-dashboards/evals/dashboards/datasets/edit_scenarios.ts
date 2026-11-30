@@ -165,4 +165,12 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
     },
     behaviour: 'settings_edit',
   }),
+  editScenario({
+    // Names neither the dashboard nor a panel, so only the attachment description leads to the skill.
+    question: 'turn fast mode off',
+    dashboard: { ...SECTIONED_LOGS_DASHBOARD, esql_approximation: true },
+    layoutEdit: { changes: [] },
+    settings: { esqlApproximation: false },
+    behaviour: 'settings_edit',
+  }),
 ];
