@@ -142,6 +142,13 @@ describe('detectDrift', () => {
           fieldChanges: [],
         },
       ],
+      coverage: {
+        trackedActions: 1,
+        totalActions: 1,
+        followingSources: ['main'],
+        capturedSources: [],
+        unmatchedRequests: 0,
+      },
       otherProblems: { snapshot: [], latest: [] },
       staleCorrections: [],
     });

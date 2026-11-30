@@ -16,6 +16,8 @@ import type { SpecLoaders } from '../spec/spec_loaders';
 import { createSpecLoadersOnce } from '../spec/spec_loaders';
 import { MANIFEST, OVERLAY, readOptional, snapshotFile } from '../spec/load_vendor_specs';
 import { compareFields } from './compare_fields';
+import type { DriftCoverage } from './drift_coverage';
+import { driftCoverageOf } from './drift_coverage';
 import { fieldTypesOf } from './refresh_issue/field_type';
 import type { SnapshotDocuments } from './refresh_issue/field_type';
 import { within } from './field_path';
@@ -242,6 +244,8 @@ export interface ConnectorDrift {
   readonly checkedAt?: string;
   /** Every action of the connector. */
   readonly actions?: readonly ActionDrift[];
+  /** How many of its actions and sources the check covers. */
+  readonly coverage?: DriftCoverage;
   /** Problems that concern no single action, e.g. a missing pagination declaration. */
   readonly otherProblems?: {
     readonly snapshot: readonly DriftProblem[];
@@ -850,6 +854,18 @@ export const detectDrift = async ({
     sourcesOf: Readonly<Record<string, SourceDrift>>
   ): ConnectorDrift => {
     const latestSpecs = comparison?.result?.specs;
+    const actions = Object.keys(connector.actions)
+      .sort()
+      .map((action) =>
+        describeAction({
+          action,
+          manifest,
+          snapshotResult,
+          latestResult: comparison?.result,
+          snapshotSpecs: snapshotResult?.specs,
+          latestSpecs,
+        })
+      );
     const drift = {
       connector: connector.metadata.id,
       sources: sourcesOf,
@@ -861,18 +877,8 @@ export const detectDrift = async ({
       displayName: connector.metadata.displayName,
       ...(folder === undefined ? {} : { folder }),
       checkedAt,
-      actions: Object.keys(connector.actions)
-        .sort()
-        .map((action) =>
-          describeAction({
-            action,
-            manifest,
-            snapshotResult,
-            latestResult: comparison?.result,
-            snapshotSpecs: snapshotResult?.specs,
-            latestSpecs,
-          })
-        ),
+      actions,
+      coverage: driftCoverageOf(manifest, actions),
       otherProblems: {
         snapshot: snapshotResult?.otherProblems ?? snapshotFailure ?? [],
         ...(comparison
