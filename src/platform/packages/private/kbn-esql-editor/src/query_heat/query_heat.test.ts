@@ -7,17 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { buildHeatDecorations, formatHeatShare, heatLevel, matchHeatToText } from './query_heat';
-import type { EditorCommandHeat } from './query_heat';
+import { buildHeatDecorations, formatHeatShare, matchHeatToText } from './query_heat';
+import type { EditorCommandHeat, EditorCommandHeatEntry } from './query_heat';
 
 const query = 'FROM logs\n| STATS c = COUNT(*)\n  BY a\n| SORT c DESC';
 
 const heat: EditorCommandHeat = {
   query,
   commands: [
-    { start: 0, end: 9, share: 0.6, operators: ['LuceneSource'] },
-    { start: 12, end: 37, share: 0.3, operators: ['HashAggregation'] },
-    { start: 40, end: 51, share: 0, operators: [] },
+    { start: 0, end: 9, share: 0.6, level: 'hot', operators: ['LuceneSource'] },
+    { start: 12, end: 37, share: 0.3, level: 'warm', operators: ['HashAggregation'] },
+    { start: 40, end: 51, share: 0, level: 'cool', operators: [] },
   ],
 };
 
@@ -29,14 +29,7 @@ const positionIn = (text: string) => (offset: number) => {
 const positionAt = positionIn(query);
 const getLineMaxColumn = (lineNumber: number) => query.split('\n')[lineNumber - 1].length + 1;
 
-describe('heatLevel and formatHeatShare', () => {
-  it('colors by share', () => {
-    expect(heatLevel(0.7)).toBe('hot');
-    expect(heatLevel(0.5)).toBe('hot');
-    expect(heatLevel(0.3)).toBe('warm');
-    expect(heatLevel(0.1)).toBe('cool');
-  });
-
+describe('formatHeatShare', () => {
   it('formats a share', () => {
     expect(formatHeatShare(0.794)).toBe('79%');
     expect(formatHeatShare(0.054)).toBe('5.4%');
@@ -115,7 +108,7 @@ describe('buildHeatDecorations', () => {
 
   it('does not trust the hover as markdown with links, nor let an operator name break out of it', () => {
     const [hover] = buildHeatDecorations({
-      entries: [{ start: 0, end: 9, share: 0.5, operators: ['Odd`Name'] }],
+      entries: [{ start: 0, end: 9, share: 0.5, level: 'hot', operators: ['Odd`Name'] }],
       text: query,
       positionAt,
       getLineMaxColumn,
@@ -129,11 +122,11 @@ describe('buildHeatDecorations', () => {
 describe('commands that share a line', () => {
   const line = 'FROM (FROM a | STATS c = COUNT(*)), (FROM b | STATS d = COUNT(*))';
   const positionOnOneLine = positionIn(line);
-  const entries = [
+  const entries: EditorCommandHeatEntry[] = [
     // The hottest command is not the first, so the stripe has to be picked, not just taken.
-    { start: 6, end: 12, share: 0.2, operators: ['LuceneSource'] },
-    { start: 15, end: 33, share: 0.7, operators: ['HashAggregation'] },
-    { start: 38, end: 46, share: 0.05, operators: [] },
+    { start: 6, end: 12, share: 0.2, level: 'cool', operators: ['LuceneSource'] },
+    { start: 15, end: 33, share: 0.7, level: 'hot', operators: ['HashAggregation'] },
+    { start: 38, end: 46, share: 0.05, level: 'cool', operators: [] },
   ];
   const decorations = buildHeatDecorations({
     entries,

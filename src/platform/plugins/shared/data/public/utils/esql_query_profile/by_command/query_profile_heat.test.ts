@@ -22,12 +22,13 @@ const heatOf = (shares: number[]): QueryHeat => ({
 });
 
 describe('buildQueryProfileHeat', () => {
-  it('gives the place and the share of each command that took time, and leaves out the others', () => {
-    expect(buildQueryProfileHeat(heatOf([0.6, 0, 0.3]), 'the query')).toEqual({
+  it('gives the place, the share and the level of each command that took time, and leaves out the others', () => {
+    expect(buildQueryProfileHeat(heatOf([0.6, 0, 0.3, 0.1]), 'the query')).toEqual({
       query: 'the query',
       commands: [
-        { start: 0, end: 9, share: 0.6, operators: ['Operator0'] },
-        { start: 20, end: 29, share: 0.3, operators: ['Operator2'] },
+        { start: 0, end: 9, share: 0.6, level: 'hot', operators: ['Operator0'] },
+        { start: 20, end: 29, share: 0.3, level: 'warm', operators: ['Operator2'] },
+        { start: 30, end: 39, share: 0.1, level: 'cool', operators: ['Operator3'] },
       ],
     });
   });

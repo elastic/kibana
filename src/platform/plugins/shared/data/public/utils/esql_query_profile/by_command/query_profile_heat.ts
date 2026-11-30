@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { HeatLevel } from '../shared/profile_heat';
+import { heatLevel } from '../shared/profile_heat';
 import type { QueryHeat } from './map_operators_to_commands';
 
 /** Where one command of a query spent its time, and where the command is in the query text. */
@@ -17,6 +19,8 @@ export interface QueryProfileHeatCommand {
   end: number;
   /** Share of the operator time, from 0 to 1. */
   share: number;
+  /** How much attention the share deserves, the same as the rows of the By command tab show. */
+  level: HeatLevel;
   /** Operators that took the time, slowest first. */
   operators: string[];
 }
@@ -41,6 +45,7 @@ export const buildQueryProfileHeat = (
           start: command.start,
           end: command.end,
           share,
+          level: heatLevel(share),
           operators,
         })),
       }

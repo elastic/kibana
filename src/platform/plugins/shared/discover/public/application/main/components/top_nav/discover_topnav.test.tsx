@@ -10,7 +10,7 @@
 import type { ComponentProps } from 'react';
 import React, { useContext, useEffect } from 'react';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { buildDataViewMock, dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import type { DiscoverTopNavProps } from './discover_topnav';
 import { DataSourceType } from '../../../../../common/data_sources';
@@ -41,6 +41,7 @@ const MockAggregateQueryTopNavMenu = (props: AggregateQueryTopNavMenuProps) => {
     onQuerySubmit,
     disableSubmitAction,
     showDatePicker,
+    esqlCommandHeat,
   } = props;
 
   return (
@@ -49,6 +50,7 @@ const MockAggregateQueryTopNavMenu = (props: AggregateQueryTopNavMenuProps) => {
       data-has-data-view-picker-component-props={String(Boolean(dataViewPickerComponentProps))}
       data-has-data-view-picker-override={String(Boolean(dataViewPickerOverride))}
       data-disable-submit-action={String(Boolean(disableSubmitAction))}
+      data-has-command-heat={String(Boolean(esqlCommandHeat))}
       data-date-picker-disabled={
         typeof showDatePicker === 'object' ? String(showDatePicker.disabled) : 'false'
       }
@@ -89,6 +91,15 @@ const mockSearchBarCustomizationWithHiddenDataViewPicker: SearchBarCustomization
   id: 'search_bar',
   hideDataViewPicker: true,
 };
+
+const mockQueryProfileHeat: { current?: { query: string; commands: [] } } = {};
+const mockClearQueryProfileHeat = jest.fn();
+
+jest.mock('@kbn/data-plugin/public', () => ({
+  ...jest.requireActual('@kbn/data-plugin/public'),
+  useQueryProfileHeat: () => mockQueryProfileHeat.current,
+  clearQueryProfileHeat: () => mockClearQueryProfileHeat(),
+}));
 
 let mockUseCustomizations = false;
 
@@ -242,6 +253,68 @@ describe('Discover topnav component', () => {
         'data-disable-submit-action',
         'true'
       );
+    });
+  });
+
+  describe('the shares of the commands of a query, shown on the editor', () => {
+    beforeEach(() => {
+      mockClearQueryProfileHeat.mockClear();
+      mockQueryProfileHeat.current = { query: 'FROM test', commands: [] };
+    });
+    afterEach(() => {
+      mockQueryProfileHeat.current = undefined;
+    });
+
+    test('are passed to the search bar of an ES|QL query', async () => {
+      const { toolkit, props } = await setup();
+      toolkit.internalState.dispatch(
+        internalStateActions.updateAppState({
+          tabId: toolkit.getCurrentTab().id,
+          appState: { query: { esql: 'FROM test' } },
+        })
+      );
+
+      renderTestComponent({ toolkit, props });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('aggregate-query-top-nav-menu')).toHaveAttribute(
+          'data-has-command-heat',
+          'true'
+        );
+      });
+    });
+
+    test('are left out for a query that is not ES|QL', async () => {
+      const { toolkit, props } = await setup();
+
+      renderTestComponent({ toolkit, props });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('aggregate-query-top-nav-menu')).toHaveAttribute(
+          'data-has-command-heat',
+          'false'
+        );
+      });
+    });
+
+    test('are taken off the editor when the query runs again', async () => {
+      const { toolkit, props } = await setup();
+      toolkit.internalState.dispatch(
+        internalStateActions.updateAppState({
+          tabId: toolkit.getCurrentTab().id,
+          appState: { query: { esql: 'FROM test' } },
+        })
+      );
+      renderTestComponent({ toolkit, props });
+      expect(mockClearQueryProfileHeat).not.toHaveBeenCalled();
+
+      await act(async () => {
+        toolkit.getCurrentTabDataStateContainer().data$.main$.next({
+          fetchStatus: FetchStatus.LOADING,
+        });
+      });
+
+      expect(mockClearQueryProfileHeat).toHaveBeenCalled();
     });
   });
 

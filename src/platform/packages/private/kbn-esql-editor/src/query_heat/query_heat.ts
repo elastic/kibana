@@ -9,6 +9,8 @@
 
 import { i18n } from '@kbn/i18n';
 
+export type HeatLevel = 'hot' | 'warm' | 'cool';
+
 /** Where one command of a query spent its time. */
 export interface EditorCommandHeatEntry {
   /** Offset of the first character of the command in `EditorCommandHeat.query`. */
@@ -17,6 +19,8 @@ export interface EditorCommandHeatEntry {
   end: number;
   /** Share of the operator time, from 0 to 1. */
   share: number;
+  /** How much attention the share deserves. The host decides, so the editor agrees with its own views. */
+  level: HeatLevel;
   /** Operators that took the time, slowest first. */
   operators: string[];
 }
@@ -26,14 +30,6 @@ export interface EditorCommandHeat {
   query: string;
   commands: EditorCommandHeatEntry[];
 }
-
-export type HeatLevel = 'hot' | 'warm' | 'cool';
-
-const HOT_SHARE = 0.5;
-const WARM_SHARE = 0.25;
-
-export const heatLevel = (share: number): HeatLevel =>
-  share >= HOT_SHARE ? 'hot' : share >= WARM_SHARE ? 'warm' : 'cool';
 
 export const formatHeatShare = (share: number): string => {
   const percent = share * 100;
@@ -152,9 +148,7 @@ export const buildHeatDecorations = ({
       },
       options: {
         isWholeLine: true,
-        linesDecorationsClassName: `${HEAT_STRIPE_CLASS} ${HEAT_STRIPE_CLASS}--${heatLevel(
-          entry.share
-        )}`,
+        linesDecorationsClassName: `${HEAT_STRIPE_CLASS} ${HEAT_STRIPE_CLASS}--${entry.level}`,
         // This part of the gutter cannot show the rich hover, so a plain tooltip says what it is.
         linesDecorationsTooltip: i18n.translate('esqlEditor.queryHeat.stripeTooltip', {
           defaultMessage: '{share} of the operator time',
@@ -222,7 +216,7 @@ export const buildHeatDecorations = ({
         options: {
           after: {
             content: ` ${label}`,
-            inlineClassName: `${HEAT_BADGE_CLASS} ${HEAT_BADGE_CLASS}--${heatLevel(entry.share)}`,
+            inlineClassName: `${HEAT_BADGE_CLASS} ${HEAT_BADGE_CLASS}--${entry.level}`,
           },
           // The range is empty, and Monaco does not draw a decoration on an empty range without this.
           showIfCollapsed: true,
