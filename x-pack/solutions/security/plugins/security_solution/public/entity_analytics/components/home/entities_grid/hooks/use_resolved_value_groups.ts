@@ -150,7 +150,7 @@ export const useResolvedValueGroups = ({
           entityExpression: viewEntityExpression,
         },
         selectedGroup,
-        createEsqlRunner(context.searchService, signal)
+        createEsqlRunner(context.searchService, 'entities_grid_resolved_value_groups', signal)
       );
     },
     {
@@ -164,7 +164,7 @@ export const useResolvedValueGroups = ({
   const isIndexUnavailable = isEnabled && context.entitiesIndexError != null;
   useErrorToast(
     RESOLVED_VALUE_GROUPS_ERROR_TITLE,
-    isEnabled ? context.entitiesIndexError ?? overrides.error ?? groups.error : undefined
+    isEnabled ? (context.entitiesIndexError ?? overrides.error ?? groups.error) : undefined
   );
 
   const isTruncated = isEnabled && groups.data?.isTruncated === true;
