@@ -219,12 +219,17 @@ describe('EngineRunner', () => {
       controller.abort('the run ended');
       return outcome;
     });
-    const { runner, state } = createRunner({ signals });
+    const { runner, state, activity } = createRunner({ signals });
 
     const result = await runner.run({ now: NOW, abortSignal: controller.signal });
 
     expect(result).toMatchObject({
       strategies: [{ id: TEST_STRATEGY_ID, error: expect.stringContaining('run ended') }],
+    });
+    // The signals went in, so the log must not call it a failed write.
+    expect(activity.recorded.at(-1)).toMatchObject({
+      action: 'failed',
+      message: expect.stringContaining('Stored 2 signal(s)'),
     });
     expect(
       await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })

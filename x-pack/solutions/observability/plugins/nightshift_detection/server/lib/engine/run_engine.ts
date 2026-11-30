@@ -47,6 +47,25 @@ function assertRunOpen(runSignal: AbortSignal): void {
 
 const toIso = (epochMs: number): string => new Date(epochMs).toISOString();
 
+/** What a strategy's entry says when its tick threw: signals already stored are not a failed write. */
+const describeFailure = ({
+  step,
+  span,
+  storedSignals,
+  error,
+}: {
+  step: 'generate' | 'write';
+  span: string;
+  storedSignals: number | undefined;
+  error: string;
+}): string => {
+  if (storedSignals !== undefined) {
+    return `Stored ${storedSignals} signal(s) of ${span}, but could not save where the window ended: ${error}. The window is read again next run.`;
+  }
+  const action = step === 'generate' ? 'cover' : 'store the result of';
+  return `Could not ${action} ${span}: ${error}. The window is read again next run.`;
+};
+
 function createAbortError(signal: AbortSignal): Error {
   return new Error(String(signal.reason ?? 'aborted'));
 }
@@ -349,8 +368,9 @@ export class EngineRunner {
         return result;
       }
 
-      assertRunOpen(runSignal);
+      // The write returned, so these signals are stored even if the run ended in the meantime.
       storedSignals = written;
+      assertRunOpen(runSignal);
       record({
         step: 'write',
         action: 'stored',
@@ -364,12 +384,7 @@ export class EngineRunner {
       record({
         step,
         action: step === 'generate' && controller.signal.aborted ? 'aborted' : 'failed',
-        message:
-          storedSignals !== undefined
-            ? `Stored ${storedSignals} signal(s) of ${span}, but could not save where the window ended: ${result.error}. The window is read again next run.`
-            : `Could not ${step === 'generate' ? 'cover' : 'store the result of'} ${span}: ${
-                result.error
-              }. The window is read again next run.`,
+        message: describeFailure({ step, span, storedSignals, error: result.error }),
         window: { from, to },
       });
     } finally {
