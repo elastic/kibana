@@ -17,7 +17,7 @@ import {
 
 apiTest.describe(
   'Upgrade Assistant cloud backup status API',
-  { tag: testData.UPGRADE_ASSISTANT_API_LOCAL_TAGS },
+  { tag: testData.UPGRADE_ENVIRONMENT_ONLY_API_LOCAL_TAGS },
   () => {
     let adminCookieHeader: CookieHeader;
     let mostRecentSnapshotStartTime: string | number | Date | undefined;

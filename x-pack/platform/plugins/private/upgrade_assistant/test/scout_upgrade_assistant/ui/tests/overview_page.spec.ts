@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../fixtures';
 
@@ -22,7 +21,7 @@ import { test, testData } from '../fixtures';
 // https://docs.elastic.dev/kibana-dev-docs/tutorials/testing-plugins#pick-the-right-test-type
 test.describe(
   'Upgrade Assistant overview page',
-  { tag: [...testData.UPGRADE_ASSISTANT_TAGS, tags.limit.only.upgradeAssistant] },
+  { tag: testData.UPGRADE_ENVIRONMENT_ONLY_TAGS },
   () => {
     test.beforeEach(async ({ browserAuth, pageObjects }) => {
       await browserAuth.loginAsSuperuser();

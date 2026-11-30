@@ -12,7 +12,7 @@ import { getAdminCookieHeader } from '../fixtures/helpers';
 
 apiTest.describe(
   'Upgrade Assistant node disk space API',
-  { tag: testData.UPGRADE_ASSISTANT_API_TAGS },
+  { tag: testData.UPGRADE_ENVIRONMENT_ONLY_API_TAGS },
   () => {
     let adminCookieHeader: CookieHeader;
 

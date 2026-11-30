@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../fixtures';
 
@@ -14,7 +13,7 @@ import { test, testData } from '../fixtures';
 // See https://github.com/elastic/kibana/issues/266002.
 test.describe(
   'Upgrade Assistant ES deprecation logs flyout',
-  { tag: [...testData.UPGRADE_ASSISTANT_TAGS, tags.limit.only.upgradeAssistant] },
+  { tag: testData.UPGRADE_ENVIRONMENT_ONLY_TAGS },
   () => {
     test.beforeAll(async ({ esClient }) => {
       // Accessing system indices generates deprecation log data for the flyout.

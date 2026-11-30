@@ -14,4 +14,4 @@ plugins and the legacy Elasticsearch data archive, when present, independently
 from the default API suite.
 
 The `ui` (except `pages_navigation.spec.ts`, which doesn't need any deprecation),
-`api`, and `scout_upgrade_assistant_integration/api` specs are tagged with `tags.limit.only.upgradeAssistant`, so they only run when the `upgradeAssistant` target attribute is declared. No CI environment declares it yet, so they don't run in CI. See https://github.com/elastic/kibana/issues/266002.
+`api`, and `scout_upgrade_assistant_integration/api` specs use the `UPGRADE_ENVIRONMENT_ONLY_*` tag constants, which add `tags.limit.only.upgradeAssistant`, so they only run when the `upgradeAssistant` target attribute is declared. No CI environment declares it yet, so they don't run in CI. See https://github.com/elastic/kibana/issues/266002.

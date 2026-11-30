@@ -13,7 +13,7 @@ import {
   getAdminCookieHeader,
 } from '../fixtures/helpers';
 
-apiTest.describe('Upgrade Assistant APIs', { tag: testData.UPGRADE_ASSISTANT_API_TAGS }, () => {
+apiTest.describe('Upgrade Assistant APIs', { tag: testData.UPGRADE_ENVIRONMENT_ONLY_API_TAGS }, () => {
   const dotKibanaIndex = '.kibana';
   const fakeSavedObjectId = 'fakeSavedObjectId';
   const indexSettings = {

@@ -7,11 +7,13 @@
 
 import { tags } from '@kbn/scout';
 
-// This suite needs a stack upgrade environment. No CI environment declares the
-// `upgradeAssistant` target attribute yet, so it doesn't run in CI.
+export const UPGRADE_ASSISTANT_INTEGRATION_TAGS = tags.stateful.classic;
+
+// Only for suites that need a stack upgrade environment. No CI environment declares the
+// `upgradeAssistant` target attribute yet, so they don't run in CI.
 // See https://github.com/elastic/kibana/issues/266002.
-export const UPGRADE_ASSISTANT_INTEGRATION_TAGS = [
-  ...tags.stateful.classic,
+export const UPGRADE_ENVIRONMENT_ONLY_INTEGRATION_TAGS = [
+  ...UPGRADE_ASSISTANT_INTEGRATION_TAGS,
   tags.limit.only.upgradeAssistant,
 ];
 
