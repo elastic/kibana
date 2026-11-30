@@ -15,6 +15,18 @@ export {
 
 export type { NormalizeLogSamplesResult } from './upload_samples_limits';
 
+export {
+  LOG_SAMPLE_SIGNATURE_BYTES,
+  validateLogSampleContent,
+  validateLogSampleFileName,
+  validateLogSampleFileSignature,
+} from './log_sample_validation';
+
+export type {
+  LogSampleContentValidationResult,
+  LogSampleValidationResult,
+} from './log_sample_validation';
+
 export type {
   ApproveIntegrationRequest,
   CreateAutoImportIntegrationResponse,
@@ -46,6 +58,13 @@ export {
   ApplyDataStreamEditsRequestParams,
 } from './model/api/data_streams/data_stream.gen';
 
+export {
+  isUnsafeProperty,
+  mergeObjectElements,
+  mergeSamples,
+  mergeValueTypes,
+} from './merge_samples';
+
 export type {
   ApplyDataStreamEditsResponse,
   ApprovedFieldType,
@@ -76,8 +95,6 @@ export {
   getFieldValue,
 } from './field_type_compatibility';
 export type { FieldTypeCompatibility, FieldTypeIssue } from './field_type_compatibility';
-
-export { isUnsafeProperty, mergeObjectElements, mergeSamples } from './merge_samples';
 
 export type {
   Integration,

@@ -6,7 +6,12 @@
  */
 
 import type { IFieldsMetadataClient } from '@kbn/fields-metadata-plugin/server/services/fields_metadata/types';
-import { isUnsafeProperty, mergeObjectElements, mergeSamples } from '../../../common';
+import {
+  isUnsafeProperty,
+  mergeObjectElements,
+  mergeSamples,
+  mergeValueTypes,
+} from '../../../common';
 import type { FieldMapping } from '../../agents/state';
 import type { FieldMappingEntry } from '../saved_objects/saved_objects_service';
 
@@ -29,11 +34,15 @@ const collectFields = (obj: unknown, parentPath: string): RawField[] => {
   }
 
   if (Array.isArray(obj)) {
-    const mergedElements = mergeObjectElements(obj);
+    const mergedElements = mergeObjectElements(obj, { distinct: true });
     if (mergedElements) {
       return collectFields(mergedElements, parentPath);
     }
-    return [{ name: parentPath, type: determineType(obj.find((element) => element != null)) }];
+    const elementTypes = obj
+      .flat(Infinity)
+      .filter((element) => element != null)
+      .map(determineType);
+    return [{ name: parentPath, type: mergeValueTypes(elementTypes, 'keyword') }];
   }
 
   const fields: RawField[] = [];
@@ -61,7 +70,7 @@ export const generateFieldMappings = async (
 ): Promise<FieldMappingEntry[]> => {
   if (pipelineDocs.length === 0) return [];
 
-  const merged = mergeSamples(pipelineDocs);
+  const merged = mergeSamples(pipelineDocs, { distinct: true });
   const rawFields: RawField[] = [];
 
   for (const [key, value] of Object.entries(merged)) {
@@ -92,7 +101,7 @@ export const generateFieldMappings = async (
     const agentType = agentTypeMap.get(f.name);
     return {
       ...f,
-      type: isEcs && ecsEntry.type ? ecsEntry.type : agentType ?? f.type,
+      type: isEcs && ecsEntry.type ? ecsEntry.type : (agentType ?? f.type),
       is_ecs: isEcs,
     };
   });

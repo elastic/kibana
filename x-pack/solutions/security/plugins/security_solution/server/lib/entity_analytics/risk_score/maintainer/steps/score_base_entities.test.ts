@@ -24,7 +24,7 @@ const buildLogger = (): ScopedLogger =>
     info: jest.fn(),
     warn: jest.fn(),
     error: jest.fn(),
-  } as unknown as ScopedLogger);
+  }) as unknown as ScopedLogger;
 
 const collectPages = async <T>(generator: AsyncGenerator<T>): Promise<T[]> => {
   const pages: T[] = [];
@@ -400,7 +400,6 @@ describe('score_base_entities', () => {
         writer: {
           bulk: jest.fn().mockResolvedValue({ errors: [], docs_written: 1, took: 1 }),
         } as unknown as RiskEngineDataWriter,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: false,
         ...(entityStoreRefresh === undefined ? {} : { entityStoreRefresh }),
         ...baseParams,
@@ -432,7 +431,7 @@ describe('score_base_entities', () => {
             const [scoresArr] = Object.values(params as Record<string, unknown[]>);
             return { errors: [], docs_written: scoresArr.length, took: 1 };
           }),
-      } as unknown as RiskEngineDataWriter);
+      }) as unknown as RiskEngineDataWriter;
 
     const makeStoreEntity = (entityId: string) => ({
       entity: {
@@ -465,7 +464,6 @@ describe('score_base_entities', () => {
           logger,
           writer,
           pageTimings,
-          idBasedRiskScoringEnabled: false,
           createMissingEntities: false,
         })
       ).rejects.toBe(failure);
@@ -502,7 +500,6 @@ describe('score_base_entities', () => {
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: false,
         createMissingEntities: false,
         ...baseParams,
       });
@@ -514,7 +511,7 @@ describe('score_base_entities', () => {
       expect(writtenScores[0].id_value).toBe('user:in-store@okta');
 
       expect(summary.scoresWrittenRiskIndex).toBe(1);
-      expect(summary.scoresWrittenEntityStore).toBe(0);
+      expect(summary.scoresWrittenEntityStore).toBe(1);
       expect(summary.scoresCalculated).toBe(2);
       expect(summary.scoresDroppedNotInStore).toBe(1);
       expect(summary.scoresMissingFromStore).toBe(1);
@@ -543,7 +540,6 @@ describe('score_base_entities', () => {
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: false,
         ...baseParams,
       });
@@ -581,7 +577,6 @@ describe('score_base_entities', () => {
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: false,
         createMissingEntities: false,
         ...baseParams,
       });
@@ -609,7 +604,7 @@ describe('score_base_entities', () => {
             const [scoresArr] = Object.values(params as Record<string, unknown[]>);
             return { errors: [], docs_written: scoresArr.length, took: 1 };
           }),
-      } as unknown as RiskEngineDataWriter);
+      }) as unknown as RiskEngineDataWriter;
 
     beforeEach(() => {
       crudClient = {
@@ -657,7 +652,6 @@ describe('score_base_entities', () => {
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: true,
         ...baseParams,
       });
@@ -711,7 +705,6 @@ describe('score_base_entities', () => {
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: true,
         ...baseParams,
       });
@@ -760,7 +753,6 @@ describe('score_base_entities', () => {
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: true,
         ...baseParams,
       });
@@ -807,7 +799,6 @@ describe('score_base_entities', () => {
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: true,
         ...baseParams,
       });
@@ -835,7 +826,6 @@ describe('score_base_entities', () => {
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: false,
         ...baseParams,
       });
@@ -862,7 +852,7 @@ describe('score_base_entities', () => {
           const [scoresArr] = Object.values(params as Record<string, unknown[]>);
           return { errors: [], docs_written: scoresArr.length, took: 1 };
         }),
-      } as unknown as RiskEngineDataWriter);
+      }) as unknown as RiskEngineDataWriter;
 
     const zeroScoreParams = {
       entityType: EntityType.user,
@@ -870,7 +860,6 @@ describe('score_base_entities', () => {
       now: baseParams.now,
       watchlistConfigs: baseParams.watchlistConfigs,
       calculationRunId: baseParams.calculationRunId,
-      idBasedRiskScoringEnabled: true,
     };
 
     it('writes a zero score carrying the criticality on the entity record', async () => {

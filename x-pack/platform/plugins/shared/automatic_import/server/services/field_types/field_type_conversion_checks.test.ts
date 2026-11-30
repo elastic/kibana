@@ -26,7 +26,7 @@ const finalPipeline = {
 };
 
 const respond = (docs: Array<Record<string, unknown> | undefined>) =>
-  ({ docs } as unknown as estypes.IngestSimulateResponse);
+  ({ docs }) as unknown as estypes.IngestSimulateResponse;
 
 /** The second sample failed on `bytes`, and `on_failure` recorded the error without the tag. */
 const taglessFailure = respond([
