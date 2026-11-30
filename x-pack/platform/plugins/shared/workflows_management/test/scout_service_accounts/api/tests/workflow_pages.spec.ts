@@ -530,9 +530,9 @@ steps:
         });
         const headers = { ...sessionHeaders, ...cookieHeader, 'elastic-api-version': '1' };
 
-        expect(
-          await apiClient.get(pageApi(id), { headers, responseType: 'json' })
-        ).toHaveStatusCode(200);
+        const page = await apiClient.get(pageApi(id), { headers, responseType: 'json' });
+        expect(page).toHaveStatusCode(200);
+        expect(page.body.url).toContain(`/pages/${id}/default/k/`);
         const changes = await Promise.all([
           apiClient.put(`${pageApi(id)}/enabled`, { headers, body: { enabled: false } }),
           apiClient.put(`${pageApi(id)}/access`, { headers, body: { access: null } }),
@@ -540,6 +540,7 @@ steps:
         ]);
         for (const change of changes) {
           expect(change).toHaveStatusCode(403);
+          expect(change.body.message).toContain('[managePage]');
         }
       }
     );

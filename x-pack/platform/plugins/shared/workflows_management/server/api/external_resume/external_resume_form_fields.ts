@@ -156,7 +156,7 @@ function buildFieldHtml(
 
 export function buildExternalResumeFormFieldsHtml(
   schema: JsonModelSchemaType | undefined,
-  /** Raw submitted values, as the browser sent them, to refill the form after a 400. Without them, fields show their schema defaults. */
+  /** Raw submitted values, as the browser sent them, to refill the form after a 400. Without them, a checkbox shows its schema default. */
   values?: Record<string, unknown>
 ): string {
   const properties = schema?.properties;
@@ -172,8 +172,13 @@ export function buildExternalResumeFormFieldsHtml(
         name,
         propertySchema as FlatFieldSchema,
         required,
-        // A browser omits an unchecked box, so a redisplay must not fall back to the default.
-        values ? values[name] : (propertySchema as FlatFieldSchema).default
+        // Only a checkbox needs its default shown: the browser omits an unchecked box, so the
+        // default never applies. A cleared text field parses as missing and keeps its default.
+        values
+          ? values[name]
+          : (propertySchema as FlatFieldSchema).type === 'boolean'
+            ? (propertySchema as FlatFieldSchema).default
+            : undefined
       )
     );
 

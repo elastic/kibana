@@ -64,6 +64,14 @@ describe('external_resume_form_fields', () => {
     it('keeps a box the visitor left unchecked when the form is shown again', () => {
       expect(buildExternalResumeFormFieldsHtml(schema, {})).not.toContain(' checked');
     });
+
+    it('leaves a text field empty, so a visitor who clears it still gets the default', () => {
+      const html = buildExternalResumeFormFieldsHtml({
+        type: 'object',
+        properties: { note: { type: 'string', default: 'pending' } },
+      });
+      expect(html).not.toContain('value="pending"');
+    });
   });
 
   describe('array-of-enum fields', () => {
