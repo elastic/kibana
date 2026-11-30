@@ -11,8 +11,7 @@ import type { Observable } from 'rxjs';
 import { BehaviorSubject, distinctUntilChanged } from 'rxjs';
 
 /**
- * Fetching is paused while the initial publish of the children's filters is pending: on load, and again each
- * time the grid opens. A pause set through `setFetchPaused` after the first unpause is left alone.
+ * Pauses fetching until children have published their filters, both on load and whenever the grid re-opens
  */
 export function initializePauseFetchManager(initialPublishPending$: Observable<boolean>) {
   const isFetchPaused$ = new BehaviorSubject<boolean>(true);

@@ -115,9 +115,8 @@ export interface EmbeddablePublicDefinition<
   }>;
 
   /**
-   * Whether an embeddable built from this serialized state will have to wait for filters it is required to
-   * provide (e.g. a required control without selections). Lets containers know this before anything is built,
-   * so that they can avoid rendering content that depends on those filters.
+   * Whether this serialized state will wait on filters it must provide (e.g. a required control without
+   * selections). Lets containers know before the children APIs are ready to prevent unnecessary fetching
    */
   isAwaitingFilters?: (serializedState: SerializedState) => MaybePromise<boolean>;
 

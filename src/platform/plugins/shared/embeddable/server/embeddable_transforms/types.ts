@@ -78,8 +78,8 @@ export type EmbeddableServerDefinition<
   getSchema?: (getDrilldownsSchema: GetDrilldownsSchemaFnType) => ZodObjectType | undefined;
 
   /**
-   * Optional schema used instead of `getSchema` when the embeddable is a pinned panel.
-   * Provide when pinned panels support state that non-pinned panels do not.
+   * Optional schema used instead of `getSchema` when the embeddable can be pinned.
+   * Only provide this when pinned panels support state that non-pinned panels do not
    */
   getPinnedSchema?: (getDrilldownsSchema: GetDrilldownsSchemaFnType) => ZodObjectType | undefined;
 

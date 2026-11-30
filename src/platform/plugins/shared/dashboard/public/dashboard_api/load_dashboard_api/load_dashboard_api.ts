@@ -104,7 +104,7 @@ export async function loadDashboardApi({
     }
   });
 
-  // Resolved here due to async definition loading, so the grid is not rendered before required filters are known
+  // resolved here due to async definition loading, so the grid is not rendered before required filters are known
   const initiallyAwaitingFilters = await getInitiallyAwaitingFilters(initialState.pinned_panels);
 
   const { api, cleanup, internalApi } = getDashboardApi({

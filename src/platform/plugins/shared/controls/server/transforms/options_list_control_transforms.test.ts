@@ -7,6 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import {
+  optionsListDSLControlSchema,
+  pinnedOptionsListDSLControlSchema,
+} from '@kbn/controls-schemas';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
 import { createEmbeddableSetupMock } from '@kbn/embeddable-plugin/server/mocks';
 import { registerOptionsListControlTransforms } from './options_list_control_transforms';
@@ -117,6 +121,14 @@ describe('options list control transforms', () => {
         transformOut({ ...esqlState, required: true }, [], undefined, undefined)
       ).toHaveProperty('required', true);
       expect(transformOut(esqlState, [], undefined, undefined)).toHaveProperty('required', false);
+    });
+
+    it('only keeps `required` for pinned controls once the schema is applied', () => {
+      const storedState = { ...baseState, required: true };
+      const transformed = transformOut(storedState, panelReferences, undefined, undefined);
+
+      expect(pinnedOptionsListDSLControlSchema.parse(transformed)).toHaveProperty('required', true);
+      expect(optionsListDSLControlSchema.parse(transformed)).not.toHaveProperty('required');
     });
 
     it('throws on empty required fields', () => {

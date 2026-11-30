@@ -20,7 +20,7 @@ import type { DefaultEmbeddableApi } from '@kbn/embeddable-plugin/public';
 
 export function initializeDataLoadingManager(
   children$: PublishingSubject<{ [key: string]: DefaultEmbeddableApi }>,
-  /** A child that unmounts mid-fetch never reports that it is done, so only rendered children count as loading */
+  /** only rendered children count as loading */
   renderedChildren$: Observable<{ [key: string]: DefaultEmbeddableApi }>
 ) {
   const dataLoading$ = new BehaviorSubject<boolean | undefined>(undefined);
