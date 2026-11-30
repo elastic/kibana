@@ -134,12 +134,24 @@ describe('Endpoint agent tamper protection upselling', () => {
     product_line: ProductLine.security,
     product_tier: ProductTier.essentials,
   } as const;
+  const securityComplete = {
+    product_line: ProductLine.security,
+    product_tier: ProductTier.complete,
+  } as const;
 
   it.each([
     [
       'Security Essentials with Endpoint Essentials',
       [
         securityEssentials,
+        { product_line: ProductLine.endpoint, product_tier: ProductTier.essentials },
+      ],
+      false,
+    ],
+    [
+      'Security Complete with Endpoint Essentials',
+      [
+        securityComplete,
         { product_line: ProductLine.endpoint, product_tier: ProductTier.essentials },
       ],
       false,
