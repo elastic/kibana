@@ -68,9 +68,10 @@ order within the run.
 
 A step that wants entries injects `ActivityLog` from the run's scope and calls `record`;
 `AccountScope.run` flushes it once the work ends, however it ends: after a tick's run lock is
-released, but inside a reconciliation's space lock. Writing is best effort: a flush that fails, or
-takes longer than 10 seconds, is logged and the entries are dropped, and the run, its signals and its
-generator state are not affected. Tests pass
+released, but inside a reconciliation's space lock. Writing is best effort: a flush that fails is
+logged and its entries are dropped. A flush that takes longer than 10 seconds is abandoned: its batch is
+dropped if the stream's setup was still running, and may still land if the bulk write had started. Either
+way the run, its signals and its generator state are not affected. Tests pass
 `InMemoryActivityLog` and assert on what it holds.
 
 There is no route that reads the log: query `.nightshift-detection_engine-activity` directly, filtering
@@ -83,9 +84,8 @@ The stream is created on the first write, and creating it needs the `kibana_syst
 elastic/elasticsearch#166272. Without the grant, runs still succeed but nothing is stored. A run with
 nothing to record, such as a reconciliation that changes no rule, writes nothing either. So
 `index_not_found_exception` only says that no entry was ever written; Kibana's log tells the two
-apart: a flush that failed logs a warning with the run id, and the run itself is unaffected. A flush
-that timed out can log a second warning for the same run, and the write it abandoned can still
-succeed, so a warning does not prove the entries are lost: count distinct run ids, and check the stream.
+apart: a flush that failed or timed out logs a warning with the run id. A warning does not prove the
+entries are lost, so check the stream for that run id.
 
 The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
 fields are mapped already.
