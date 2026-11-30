@@ -69,8 +69,8 @@ export const validateKafkaOAuth2 = (output: UpdateTypedOutput | NewOutput): void
 
 /**
  * Checks the settings the Kerberos authentication method of a Kafka output needs, as the Kafka
- * output of Beats does: the path of the Kerberos configuration and a realm, a keytab for the keytab
- * authentication, or a username and a password for the password authentication.
+ * output of Beats does: the path of the Kerberos configuration, a realm and a username (the
+ * principal), plus a keytab for the keytab authentication or a password for the password one.
  */
 export const validateKafkaKerberos = (output: UpdateTypedOutput | NewOutput): void => {
   if (output.type !== outputType.Kafka || output.auth_type !== kafkaAuthType.Kerberos) {
@@ -88,16 +88,16 @@ export const validateKafkaKerberos = (output: UpdateTypedOutput | NewOutput): vo
     throw new OutputInvalidError('kerberos.realm is required');
   }
 
+  // the schema rejects a missing or empty username, this also rejects a blank one
+  if (!kerberos.username?.trim()) {
+    throw new OutputInvalidError('kerberos.username is required');
+  }
+
   if (kerberos.auth_type === kafkaKerberosAuthType.Keytab) {
     if (!kerberos.keytab) {
       throw new OutputInvalidError('kerberos.keytab is required when kerberos.auth_type is keytab');
     }
   } else {
-    if (!kerberos.username) {
-      throw new OutputInvalidError(
-        'kerberos.username is required when kerberos.auth_type is password'
-      );
-    }
     if (!secrets?.kerberos?.password) {
       throw new OutputInvalidError(
         'secrets.kerberos.password is required when kerberos.auth_type is password'
@@ -137,6 +137,30 @@ export const ensureNoDuplicateSecrets = (output: UpdateTypedOutput | NewOutput):
   ) {
     throw new OutputInvalidError('Cannot specify both service_token and secrets.service_token');
   }
+};
+
+// the label of a PEM private key block: PRIVATE KEY, or a type of private key such as RSA PRIVATE KEY
+const PEM_PRIVATE_KEY_REGEX = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/;
+
+/**
+ * Rejects a private key in the certificate settings of the OTLP exporter, which are saved and
+ * returned in plain text: the client key is only accepted under `secrets.otlp_exporter.tls`.
+ */
+export const validateOtlpTlsCertificatesHaveNoPrivateKey = (
+  output: UpdateTypedOutput | NewOutput
+): void => {
+  if (output.type !== outputType.Otlp) {
+    return;
+  }
+  const tls = output.otlp_exporter?.tls;
+  (['ca_pem', 'cert_pem'] as const).forEach((field) => {
+    const value = tls?.[field];
+    if (typeof value === 'string' && PEM_PRIVATE_KEY_REGEX.test(value)) {
+      throw new OutputInvalidError(
+        `otlp_exporter.tls.${field} cannot contain a private key, which would be stored in plain text: set the client key in secrets.otlp_exporter.tls.key_pem`
+      );
+    }
+  });
 };
 
 export const validateOutputServerless = async (

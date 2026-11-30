@@ -30,6 +30,7 @@ import type {
   IContextProvider,
   IRouter,
   HttpSelfUnauthorizedErrorHandler,
+  HttpSelfCredentialRefresher,
 } from '@kbn/core-http-server';
 import type {
   InternalContextSetup,
@@ -75,9 +76,10 @@ export interface SetupDeps {
 }
 
 /** @internal */
-export class HttpService
-  implements CoreService<InternalHttpServiceSetup, InternalHttpServiceStart>
-{
+export class HttpService implements CoreService<
+  InternalHttpServiceSetup,
+  InternalHttpServiceStart
+> {
   private static readonly generateOasSemaphore = new Semaphore(1);
   private readonly prebootServer: HttpServer;
   private isPrebootServerStopped = false;
@@ -90,6 +92,7 @@ export class HttpService
   private selfClientUiamAttestationGetter?: SelfClientUiamAttestationGetter;
   private selfClientOwnClientAuthenticationCheck?: SelfClientOwnClientAuthenticationCheck;
   private selfClientUnauthorizedErrorHandler?: HttpSelfUnauthorizedErrorHandler;
+  private selfClientCredentialRefresher?: HttpSelfCredentialRefresher;
 
   private readonly log: Logger;
   private readonly env: Env;
@@ -165,7 +168,7 @@ export class HttpService
       registerRouteHandlerContext: (pluginOpaqueId, contextName, provider) =>
         prebootServerRequestHandlerContext.registerContext(pluginOpaqueId, contextName, provider),
       registerRoutes: <
-        DefaultRequestHandlerType extends RequestHandlerContextBase = RequestHandlerContextBase
+        DefaultRequestHandlerType extends RequestHandlerContextBase = RequestHandlerContextBase,
       >(
         path: string,
         registerCallback: (router: IRouter<DefaultRequestHandlerType>) => void
@@ -228,6 +231,12 @@ export class HttpService
         }
         this.selfClientUnauthorizedErrorHandler = handler;
       },
+      setSelfClientCredentialRefresher: (refresher) => {
+        if (this.selfClientCredentialRefresher) {
+          throw new Error('The self client credential refresher was already set');
+        }
+        this.selfClientCredentialRefresher = refresher;
+      },
       externalUrl: new ExternalUrlConfig(config.externalUrl),
       createRouter: <Context extends RequestHandlerContextBase = RequestHandlerContextBase>(
         path: string,
@@ -245,7 +254,7 @@ export class HttpService
 
       registerRouteHandlerContext: <
         Context extends RequestHandlerContextBase,
-        ContextName extends keyof Context
+        ContextName extends keyof Context,
       >(
         pluginOpaqueId: PluginOpaqueId,
         contextName: ContextName,
@@ -276,6 +285,7 @@ export class HttpService
         getUiamAttestationGetter: () => this.selfClientUiamAttestationGetter,
         getOwnClientAuthenticationCheck: () => this.selfClientOwnClientAuthenticationCheck,
         getUnauthorizedErrorHandler: () => this.selfClientUnauthorizedErrorHandler,
+        getCredentialRefresher: () => this.selfClientCredentialRefresher,
       })),
       setRedactedSessionIdGetter: (getter) => {
         this.httpServer.setRedactedSessionIdGetter(getter);

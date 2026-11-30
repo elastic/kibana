@@ -69,6 +69,7 @@ export const setTabs: InternalStateThunkActionCreator<
       getCascadedDocumentsStateManager,
       getContextAwarenessToolkit,
       services,
+      searchSessionManager,
     }
   ) {
     const previousState = getState();
@@ -100,6 +101,12 @@ export const setTabs: InternalStateThunkActionCreator<
       justRemovedTabs.push(newRecentlyClosedTab);
 
       dispatch(disconnectTab({ tabId: tab.id }));
+
+      // Only tabs closed by the user lose their cache. Opening or saving a Discover session
+      // swaps the tabs instead, and reopening that session brings the same tabs back.
+      if (!params.updatedDiscoverSession) {
+        searchSessionManager.forgetTab(tab.id);
+      }
     }
 
     // Wait to delete runtime state until after all removed tabs
@@ -150,7 +157,7 @@ export const updateTabs: InternalStateThunkActionCreator<
       selectedItem: TabState | TabItem | null;
       updatedDiscoverSession?: DiscoverSession;
     },
-    void
+    void,
   ],
   Promise<void>
 > = ({ items, selectedItem, updatedDiscoverSession }) =>
@@ -215,8 +222,8 @@ export const updateTabs: InternalStateThunkActionCreator<
         const refreshInterval =
           existingTabToDuplicateFrom.id === currentTab.id
             ? services.timefilter.getRefreshInterval()
-            : existingTabToDuplicateFrom.globalState.refreshInterval ??
-              services.timefilter.getRefreshInterval();
+            : (existingTabToDuplicateFrom.globalState.refreshInterval ??
+              services.timefilter.getRefreshInterval());
         tab.globalState = {
           ...tab.globalState,
           refreshInterval: cloneDeep(refreshInterval),
@@ -589,7 +596,7 @@ export const openInNewTab: InternalStateThunkActionCreator<
       searchSessionId?: string;
       dataViewSpec?: DataViewSpec;
       profileState?: ProfileStateMap;
-    }
+    },
   ],
   Promise<void>
 > = ({ tabLabel, appState, globalState, searchSessionId, dataViewSpec, profileState }) =>
@@ -651,7 +658,7 @@ export const openSearchSessionInNewTab: InternalStateThunkActionCreator<
   [
     {
       searchSession: UISession;
-    }
+    },
   ],
   Promise<void>
 > = ({ searchSession }) =>

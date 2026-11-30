@@ -15,7 +15,10 @@ export class SyntheticsAppPage {
   public readonly ruleMonitorCount: Locator;
   public readonly kibanaMonacoEditor: KibanaCodeEditorWrapper;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.ruleMonitorCount = page.testSubj.locator('syntheticsStatusRuleVizMonitorCount');
     this.kibanaMonacoEditor = new KibanaCodeEditorWrapper(page);
   }
@@ -262,22 +265,6 @@ export class SyntheticsAppPage {
         break;
       default:
         break;
-    }
-  }
-
-  async enableMonitorManagement(shouldEnable = true) {
-    const addMonitorBtn = this.page.getByRole('button', { name: 'Create monitor' });
-    const isDisabled = await addMonitorBtn.isDisabled();
-    const isEnabled = !isDisabled;
-    if (isEnabled === shouldEnable) {
-      return;
-    }
-    const toggle = this.page.testSubj.locator('syntheticsEnableSwitch');
-    const button = this.page.testSubj.locator('syntheticsEnableButton');
-    if (await toggle.isVisible({ timeout: 3000 })) {
-      await toggle.click();
-    } else if (await button.isVisible({ timeout: 3000 })) {
-      await button.click();
     }
   }
 

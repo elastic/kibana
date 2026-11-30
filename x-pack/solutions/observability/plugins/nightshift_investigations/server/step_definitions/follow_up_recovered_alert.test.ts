@@ -21,7 +21,7 @@ const createContext = (input: Record<string, unknown>) =>
       getFakeRequest: jest.fn().mockReturnValue(request),
       getContext: jest.fn().mockReturnValue({ workflow: { id: 'wf-1', spaceId: 'test-space' } }),
     },
-  } as never);
+  }) as never;
 
 const createDefinition = (followUpRecoveredAlert: jest.Mock) => {
   const getInvestigationsClient = jest
@@ -66,6 +66,30 @@ describe('followUpRecoveredAlertStepDefinition', () => {
       ruleTypeId: 'apm.transaction_duration',
       ruleTags: ['prod'],
     });
+  });
+
+  it('accepts null rule fields from a rule-less alert', async () => {
+    const followUpRecoveredAlert = jest.fn().mockResolvedValue(undefined);
+    const { definition } = createDefinition(followUpRecoveredAlert);
+
+    await definition.handler(
+      createContext({
+        ...INPUT,
+        rule_id: null,
+        rule_name: null,
+        rule_type_id: null,
+        rule_tags: null,
+      })
+    );
+
+    expect(followUpRecoveredAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ruleId: undefined,
+        ruleName: undefined,
+        ruleTypeId: undefined,
+        ruleTags: undefined,
+      })
+    );
   });
 
   it('reports a skip when no open investigation holds the alert', async () => {

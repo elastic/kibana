@@ -32,7 +32,7 @@ const ATTACKS_PAGE_TABLE_SECTION_TEST_ID = 'attacks-page-table-section';
 const SCHEDULE_BUTTON_TEST_ID = 'schedule';
 const SETTINGS_FLYOUT_TEST_ID = 'settingsFlyout';
 const SCHEDULES_TABLE_TEST_ID = 'schedulesTable';
-const ATTACK_DETAILS_FLYOUT_BODY_TEST_ID = 'attack-details-flyout-body';
+const ATTACK_DETAILS_FLYOUT_BODY_TEST_ID = 'attack-flyout-body';
 const FILTER_BY_ASSIGNEES_BUTTON_TEST_ID = 'filter-popover-button-assignees';
 const ASSIGNEES_FILTER_SELECTABLE_TEST_ID = 'securitySolutionAssigneesSelectable';
 const CONNECTOR_FILTER_BUTTON_TEST_ID = 'connectorFilterButton';
@@ -90,7 +90,10 @@ export class DetectionsAttackDiscoveryPage {
   public readonly attackRunByAvatar: Locator;
   public readonly manualAttackSubtitle: Locator;
 
-  constructor(private readonly page: ScoutPage, _config: ScoutTestConfig) {
+  constructor(
+    private readonly page: ScoutPage,
+    _config: ScoutTestConfig
+  ) {
     this.attacksPageContent = this.page.testSubj.locator(ATTACKS_PAGE_CONTENT_TEST_ID);
     this.attacksPageHeader = this.page.testSubj.locator(APP_HEADER_TEST_ID);
     this.attacksPageSearchBar = this.page.testSubj.locator(ATTACKS_PAGE_SEARCH_BAR_TEST_ID);

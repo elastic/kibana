@@ -7,6 +7,10 @@
 
 import type { Conversation } from '@kbn/agent-builder-common';
 import { getLatestVersion } from '@kbn/agent-builder-common/attachments';
+import {
+  CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
+  CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID,
+} from '@kbn/custom-content-common';
 import { DASHBOARD_ATTACHMENT_TYPE } from '@kbn/agent-builder-dashboards-common';
 import { VISUALIZATION_ATTACHMENT_TYPE } from '@kbn/agent-builder-visualizations-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
@@ -15,8 +19,10 @@ import { extractVisualizations, type ExtractedVisualization } from '../extract_v
 
 /** A custom content panel as stored in the visualization attachment. */
 export interface StoredCustomContent {
-  /** Absent for a static panel. */
+  /** The main query, the one the template reads as `rows`. Absent for a static panel. */
   esql?: string;
+  /** Every query of the panel, in the order the template reads them: `rows`, `queries[1]`, ... */
+  esqls?: string[];
   template?: string;
   height?: number;
 }
@@ -62,15 +68,29 @@ export interface CustomContentTaskOutput {
   prompts: unknown[];
 }
 
+/** Every query of a stored panel, the first one being the one the template reads as `rows`. */
+export const getQueries = (content: StoredCustomContent | undefined): string[] =>
+  content?.esqls ?? (content?.esql ? [content.esql] : []);
+
+const toQueries = (value: unknown): string[] => {
+  const queries = (Array.isArray(value) ? value : [value]).map((query) =>
+    typeof query === 'string' ? query : ''
+  );
+  return queries.some((query) => query.trim().length > 0) ? queries : [];
+};
+
 /** Reads the fields the evaluators score from one stored version of a visualization attachment. */
 export const toStoredCustomContent = (data: unknown): StoredCustomContent | undefined => {
   if (!isRecord(data) || data.renderer !== 'custom_content') {
     return undefined;
   }
-  const { esql, visualization } = data;
+  const { visualization } = data;
   const stored: StoredCustomContent = {};
-  if (typeof esql === 'string' && esql.trim().length > 0) {
-    stored.esql = esql;
+  // A list since a panel can have several queries, a string in attachments saved before that.
+  const esqls = toQueries(data.esql);
+  if (esqls.length > 0) {
+    [stored.esql] = esqls;
+    stored.esqls = esqls;
   }
   if (isRecord(visualization)) {
     if (typeof visualization.template === 'string') {
@@ -110,7 +130,6 @@ export const readStoredCustomContent = (
   };
 };
 
-const GENERATE_DASHBOARD_TOOL_ID = 'platform.dashboard.generate_dashboard';
 const CUSTOM_CONTENT_PANEL_TYPE = 'custom_content';
 
 /**
@@ -121,7 +140,7 @@ export const getLastWrittenDashboardId = (
   steps: Array<Record<string, unknown>> | undefined
 ): string | undefined => {
   for (const step of [...(steps ?? [])].reverse()) {
-    if (step.type !== 'tool_call' || step.tool_id !== GENERATE_DASHBOARD_TOOL_ID) {
+    if (step.type !== 'tool_call' || step.tool_id !== CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID) {
       continue;
     }
     for (const result of Array.isArray(step.results) ? step.results : []) {
@@ -163,9 +182,10 @@ const toStoredFromPanel = (panel: DashboardPanel | undefined): StoredCustomConte
   }
   const config = isRecord(panel.config) ? panel.config : {};
   const stored: StoredCustomContent = {};
-  const [esql] = Array.isArray(config.esql_query) ? config.esql_query : [];
-  if (typeof esql === 'string' && esql.trim().length > 0) {
-    stored.esql = esql;
+  const esqls = toQueries(config.esql_query);
+  if (esqls.length > 0) {
+    [stored.esql] = esqls;
+    stored.esqls = esqls;
   }
   if (typeof config.template === 'string') {
     stored.template = config.template;
@@ -254,22 +274,20 @@ export const findStoredPanel = (
 };
 
 const CREATE_VISUALIZATION_TOOL_ID = 'platform.core.create_visualization';
-const UPDATE_PANEL_TOOL_ID = 'custom_content_update_panel';
 const PROMPT_EXCERPT_LENGTH = 80;
 
 const flag = (value: unknown): string =>
   value === undefined || value === null ? 'unset' : String(value);
 
-const presence = (value: unknown): string =>
-  value === null ? 'null' : typeof value === 'string' && value.trim() !== '' ? 'yes' : 'no';
+const count = (value: unknown): string => (Array.isArray(value) ? String(value.length) : 'unset');
 
 const excerpt = (value: unknown): string =>
   typeof value === 'string' ? JSON.stringify(value.slice(0, PROMPT_EXCERPT_LENGTH)) : 'unset';
 
 /**
- * Summarizes what each tool call of these steps passed for a custom content panel: the data flags
- * and whether a query was supplied, never the query itself. It tells an agent that left out
- * `hasData` from one that passed it and still got no query.
+ * Summarizes what each tool call of these steps passed for a custom content panel: how many data
+ * queries and whether it removed them all, never the queries themselves. It tells an agent that
+ * left out `dataQueries` from one that passed them and still got no query.
  */
 export const getCustomContentToolArgs = (
   steps: Array<Record<string, unknown>> | undefined
@@ -281,15 +299,15 @@ export const getCustomContentToolArgs = (
     const { params } = step;
     const toolId = String(step.tool_id);
 
-    if (toolId === GENERATE_DASHBOARD_TOOL_ID && Array.isArray(params.panels)) {
+    if (toolId === CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID && Array.isArray(params.panels)) {
       return params.panels.flatMap((item: unknown) =>
-        isRecord(item) && isRecord(item.content) && item.content.renderer === 'custom_content'
+        isRecord(item) && isRecord(item.content) && item.content.type === 'custom_content'
           ? [
-              `${toolId} panel ${String(item.id)}: hasData=${flag(
-                item.content.hasData
-              )} regenerateESQL=${flag(item.content.regenerateESQL)} esql=${presence(
-                item.content.esql
-              )} index=${presence(item.content.index)} query=${excerpt(item.content.query)}`,
+              `${toolId} panel ${String(item.id)}: dataQueries=${count(
+                item.content.dataQueries
+              )} removeAllQueries=${flag(item.content.removeAllQueries)} query=${excerpt(
+                item.content.query
+              )}`,
             ]
           : []
       );
@@ -299,20 +317,18 @@ export const getCustomContentToolArgs = (
       const { target } = params;
       return target.type === 'custom_content' || target.type === 'attachment'
         ? [
-            `${toolId} ${String(target.type)}: has_data=${flag(
-              target.has_data
-            )} regenerate_esql=${flag(target.regenerate_esql)} esql=${presence(
-              target.esql
-            )} index=${presence(params.index)} query=${excerpt(params.query)}`,
+            `${toolId} ${String(target.type)}: dataQueries=${count(
+              target.dataQueries
+            )} removeAllQueries=${flag(target.removeAllQueries)} query=${excerpt(params.query)}`,
           ]
         : [];
     }
 
-    if (toolId.includes(UPDATE_PANEL_TOOL_ID)) {
+    if (toolId.includes(CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID)) {
       return [
-        `${toolId}: regenerateEsql=${flag(params.regenerateEsql)} esqlQuery=${presence(
-          params.esqlQuery
-        )} index=${presence(params.index)} prompt=${excerpt(params.prompt)}`,
+        `${toolId}: dataQueries=${count(params.dataQueries)} removeAllQueries=${flag(
+          params.removeAllQueries
+        )} prompt=${excerpt(params.prompt)}`,
       ];
     }
 
@@ -328,7 +344,7 @@ export const toLoggedVisualizations = (
   stored
     ? [
         {
-          esql: stored.esql ?? '',
+          esql: getQueries(stored).join('\n\n'),
           renderer: 'custom_content',
           attachmentId,
           visualization: {
