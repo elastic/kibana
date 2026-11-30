@@ -79,11 +79,20 @@ export const LENS_BASIC_TIME_RANGE = {
   to: 'Sep 23, 2015 @ 00:00:00.000',
 };
 
+export const LENS_REPORTING_KIBANA_ARCHIVE =
+  'x-pack/platform/test/functional/fixtures/kbn_archives/lens/reporting.json';
+export const LENS_REPORTING_DASHBOARD_TITLE = 'Lens reportz';
+export const LENS_REPORTING_XY_PANEL_TITLE = 'Barbar';
+// EuiDataGrid in the archive's Lens datatable panel violates aria-required-children (EUI-owned)
+export const LENS_REPORTING_A11Y_EXCLUDE = ['[data-test-subj="euiDataGridBody"]'];
+
 export const DASHBOARD_SAVED_SEARCH_ARCHIVE =
   'src/platform/test/functional/fixtures/kbn_archiver/dashboard/current/kibana';
 export const DASHBOARD_DEFAULT_INDEX_TITLE = 'logstash-*';
 export const FEW_PANELS_DASHBOARD_TITLE = 'few panels';
 export const FEW_PANELS_DASHBOARD_PANEL_COUNT = 3;
+export const CONTROLS_DASHBOARD_TITLE = 'control group settings test dashboard';
+export const ANIMALS_DATA_VIEW_TITLE = 'animals-*';
 
 export const MIGRATION_SMOKE_EXPORTS_DIR =
   'src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/migration_smoke_tests/exports';

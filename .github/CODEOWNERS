@@ -2156,9 +2156,6 @@ x-pack/solutions/observability/plugins/significant_events/test/scout/api/tests/s
 /src/platform/test/accessibility/apps/filter_panel.ts @elastic/kibana-dashboards
 /x-pack/platform/test/functional/apps/dashboard @elastic/kibana-dashboards
 /x-pack/platform/test/accessibility/apps/group3/maps.ts  @elastic/kibana-dashboards
-/x-pack/platform/test/accessibility/apps/group1/dashboard_panel_options.ts  @elastic/kibana-dashboards
-/x-pack/platform/test/accessibility/apps/group1/dashboard_links.ts  @elastic/kibana-dashboards
-/x-pack/platform/test/accessibility/apps/group1/dashboard_controls.ts  @elastic/kibana-dashboards
 /src/platform/test/functional/apps/dashboard/  @elastic/kibana-dashboards
 /src/platform/test/functional/apps/dashboard_elements/  @elastic/kibana-dashboards
 /src/platform/test/functional/services/dashboard/  @elastic/kibana-dashboards
@@ -2544,9 +2541,6 @@ packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-securi
 /src/platform/packages/shared/kbn-std/src/parse_next_url.ts @elastic/kibana-core @elastic/kibana-security
 /src/platform/test/plugin_functional/plugins/hardening @elastic/kibana-security
 /src/platform/test/plugin_functional/test_suites/hardening @elastic/kibana-security
-/x-pack/platform/test/accessibility/apps/group1/login_page.ts @elastic/kibana-security
-/x-pack/platform/test/accessibility/apps/group1/roles.ts @elastic/kibana-security
-/x-pack/platform/test/accessibility/apps/group1/users.ts @elastic/kibana-security
 /x-pack/platform/test/api_integration/apis/security/ @elastic/kibana-security
 /x-pack/platform/test/api_integration/apis/spaces/ @elastic/kibana-security
 /x-pack/platform/test/api_integration_basic/apis/security/ @elastic/kibana-security

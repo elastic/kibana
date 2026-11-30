@@ -9,7 +9,9 @@
 
 import type { Locator } from 'playwright-core';
 import type { ScoutPage } from '..';
+import { ControlEditor } from './control_editor';
 import { OptionsListControl } from './options_list_control';
+import { RangeSliderControl } from './range_slider_control';
 
 /**
  * Page object for the control-group surface shared by Discover (ES|QL controls, tab controls),
@@ -28,11 +30,17 @@ export class Controls {
   readonly frames: Locator;
   /** Interactions with the options-list control popover. */
   readonly optionsList: OptionsListControl;
+  /** Interactions with the range-slider control popover. */
+  readonly rangeSlider: RangeSliderControl;
+  /** Interactions with the data control editor flyout. */
+  readonly editor: ControlEditor;
 
   constructor(private readonly page: ScoutPage) {
     this.group = this.page.testSubj.locator('controls-group-wrapper');
     this.frames = this.page.testSubj.locator('control-frame');
     this.optionsList = new OptionsListControl(page);
+    this.rangeSlider = new RangeSliderControl(page);
+    this.editor = new ControlEditor(page);
   }
 
   /**

@@ -10,7 +10,7 @@ import { randomUUID } from 'crypto';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
-import { test } from '../fixtures';
+import { test, testData } from '../fixtures';
 
 test.describe('Security - Users management', { tag: tags.stateful.classic }, () => {
   const optionalUser = {
@@ -21,10 +21,7 @@ test.describe('Security - Users management', { tag: tags.stateful.classic }, () 
   };
 
   test.beforeEach(async ({ browserAuth, pageObjects }) => {
-    await browserAuth.loginWithCustomRole({
-      elasticsearch: { cluster: ['manage_security'], indices: [] },
-      kibana: [{ base: [], feature: { advancedSettings: ['read'] }, spaces: ['*'] }],
-    });
+    await browserAuth.loginWithCustomRole(testData.MANAGE_SECURITY_ROLE);
     await pageObjects.securityUsers.goto();
   });
 
@@ -268,79 +265,6 @@ test.describe('Security - Users management', { tag: tags.stateful.classic }, () 
       await pageObjects.securityUsers.expectUserAbsent(optionalUser.username);
     } finally {
       await esClient.security.deleteUser({ username: optionalUser.username }, { ignore: [404] });
-    }
-  });
-
-  test('users page has no accessibility violations', async ({ pageObjects, page }) => {
-    await pageObjects.securityUsers.goto();
-    const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
-    expect(violations).toStrictEqual([]);
-  });
-
-  test('search users has no accessibility violations', async ({ pageObjects, page }) => {
-    await pageObjects.securityUsers.goto();
-    await pageObjects.securityUsers.searchUsersInput.click();
-    const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
-    expect(violations).toStrictEqual([]);
-  });
-
-  test('show reserved users toggle has no accessibility violations', async ({
-    pageObjects,
-    page,
-  }) => {
-    await pageObjects.securityUsers.goto();
-    await pageObjects.securityUsers.showReservedUsersSwitch.waitFor({ state: 'visible' });
-    await pageObjects.securityUsers.showReservedUsersSwitch.click();
-    const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
-    expect(violations).toStrictEqual([]);
-  });
-
-  test('create user panel has no accessibility violations', async ({ pageObjects, page }) => {
-    await pageObjects.securityUsers.goto();
-    await pageObjects.securityUsers.clickCreateNewUser();
-    const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
-    expect(violations).toStrictEqual([]);
-  });
-
-  test('delete user panel has no accessibility violations', async ({
-    pageObjects,
-    page,
-    esClient,
-  }) => {
-    const username = `a11yDeleteUser-${randomUUID()}`;
-    try {
-      await esClient.security.putUser({ username, password: 'password', roles: ['editor'] });
-      await pageObjects.securityUsers.goto();
-      const row = await pageObjects.securityUsers.findUserRow(username);
-      await row.locator(`[data-test-subj="checkboxSelectRow-${username}"]`).click();
-      const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
-      expect(violations).toStrictEqual([]);
-
-      await pageObjects.securityUsers.deleteUserButton.click();
-      const { violations: deleteViolations } = await page.checkA11y({
-        include: ['.kbnAppWrapper'],
-      });
-      expect(deleteViolations).toStrictEqual([]);
-      await page.testSubj.locator('confirmModalCancelButton').click();
-    } finally {
-      await esClient.security.deleteUser({ username }, { ignore: [404] });
-    }
-  });
-
-  test('edit user panel has no accessibility violations', async ({
-    pageObjects,
-    page,
-    esClient,
-  }) => {
-    const username = `a11yEditUser-${randomUUID()}`;
-    try {
-      await esClient.security.putUser({ username, password: 'password', roles: ['editor'] });
-      await pageObjects.securityUsers.goto();
-      await pageObjects.securityUsers.clickUserByName(username);
-      const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
-      expect(violations).toStrictEqual([]);
-    } finally {
-      await esClient.security.deleteUser({ username }, { ignore: [404] });
     }
   });
 });

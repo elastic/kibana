@@ -24,6 +24,11 @@ export const ALL_API_KEYS_ROLE: KibanaRole = {
   kibana: KIBANA_ACCESS,
 };
 
+export const MANAGE_SECURITY_ROLE: KibanaRole = {
+  elasticsearch: { cluster: ['manage_security'], indices: [] },
+  kibana: KIBANA_ACCESS,
+};
+
 export const READ_SECURITY_ROLE: KibanaRole = {
   elasticsearch: { cluster: ['read_security'] },
   kibana: KIBANA_ACCESS,
