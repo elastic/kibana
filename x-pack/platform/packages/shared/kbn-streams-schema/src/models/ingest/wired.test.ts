@@ -34,61 +34,73 @@ describe('WiredStream', () => {
     });
 
     it.each([
-      {
-        name: 'wired-stream',
-        description: null,
-        updated_at: '2026-01-01T00:00:00.000Z',
-        ingest: {
-          lifecycle: { inherit: {} },
-          processing: { steps: [] },
-          settings: {},
-          wired: {
-            fields: {},
-            routing: [],
+      [
+        'missing type and null description',
+        {
+          name: 'wired-stream',
+          description: null,
+          updated_at: '2026-01-01T00:00:00.000Z',
+          ingest: {
+            lifecycle: { inherit: {} },
+            processing: { steps: [] },
+            settings: {},
+            wired: {
+              fields: {},
+              routing: [],
+            },
           },
         },
-      },
-      {
-        name: 'wired-stream',
-        description: '',
-        ingest: {
-          lifecycle: { inherit: {} },
-          processing: { steps: [] },
-          settings: {},
-          wired: {
-            fields: {},
-            routing: [],
+      ],
+      [
+        'missing updated_at',
+        {
+          name: 'wired-stream',
+          description: '',
+          ingest: {
+            lifecycle: { inherit: {} },
+            processing: { steps: [] },
+            settings: {},
+            wired: {
+              fields: {},
+              routing: [],
+            },
           },
         },
-      },
-      {
-        name: 'wired-stream',
-        description: '',
-        updated_at: '2026-01-01T00:00:00.000Z',
-        ingest: {
-          settings: {},
-          wired: {
-            fields: {},
-            routing: [],
+      ],
+      [
+        'missing lifecycle and processing',
+        {
+          name: 'wired-stream',
+          description: '',
+          updated_at: '2026-01-01T00:00:00.000Z',
+          ingest: {
+            settings: {},
+            wired: {
+              fields: {},
+              routing: [],
+            },
           },
         },
-      },
-      {
-        name: 'wired-stream',
-        description: '',
-        updated_at: '2026-01-01T00:00:00.000Z',
-        ingest: {
-          lifecycle: { inherit: {} },
-          settings: {},
-          processing: { steps: [] },
-          classic: {},
-          wired: {
-            fields: {},
-            routing: [],
+      ],
+      [
+        'classic ingest on a wired stream',
+        {
+          name: 'wired-stream',
+          description: '',
+          updated_at: '2026-01-01T00:00:00.000Z',
+          ingest: {
+            lifecycle: { inherit: {} },
+            settings: {},
+            processing: { steps: [] },
+            classic: {},
+            wired: {
+              fields: {},
+              routing: [],
+            },
           },
         },
-      },
-    ])('is not valid %s', (val) => {
+      ],
+    ] as const)('is not valid: %s', (_caseName, val) => {
       expect(() =>
         WiredStream.Definition.asserts(val as Parameters<typeof WiredStream.Definition.asserts>[0])
       ).toThrow();
@@ -210,60 +222,72 @@ describe('WiredStream', () => {
     });
 
     it.each([
-      {
-        dashboards: [],
-        stream: {
-          name: 'my-name',
-          description: '',
-          ingest: {
-            lifecycle: { inherit: {} },
-            processing: { steps: [] },
-            settings: {},
-            wired: {
-              fields: {},
-              routing: [],
+      [
+        'missing stream type',
+        {
+          dashboards: [],
+          stream: {
+            name: 'my-name',
+            description: '',
+            ingest: {
+              lifecycle: { inherit: {} },
+              processing: { steps: [] },
+              settings: {},
+              wired: {
+                fields: {},
+                routing: [],
+              },
             },
           },
         },
-      },
-      {
-        stream: {
-          description: 'updated_at should not be present',
-          updated_at: '2026-01-01T00:00:00.000Z',
-          ingest: {
-            lifecycle: { inherit: {} },
-            processing: { steps: [] },
-            settings: {},
-            wired: {
-              fields: {},
-              routing: [],
+      ],
+      [
+        'stream updated_at is present',
+        {
+          stream: {
+            description: 'updated_at should not be present',
+            updated_at: '2026-01-01T00:00:00.000Z',
+            ingest: {
+              lifecycle: { inherit: {} },
+              processing: { steps: [] },
+              settings: {},
+              wired: {
+                fields: {},
+                routing: [],
+              },
             },
           },
+          ...emptyAssets,
         },
-        ...emptyAssets,
-      },
-      {
-        stream: {
-          description: 'ingest.processing.updated_at should not be present',
-          ingest: {
-            lifecycle: { inherit: {} },
-            processing: { steps: [], updated_at: '2026-01-01T00:00:00.000Z' },
-            settings: {},
-            wired: {
-              fields: {},
-              routing: [],
+      ],
+      [
+        'processing updated_at is present',
+        {
+          stream: {
+            description: 'ingest.processing.updated_at should not be present',
+            ingest: {
+              lifecycle: { inherit: {} },
+              processing: { steps: [], updated_at: '2026-01-01T00:00:00.000Z' },
+              settings: {},
+              wired: {
+                fields: {},
+                routing: [],
+              },
             },
           },
+          ...emptyAssets,
         },
-        ...emptyAssets,
-      },
-      {
-        stream: {
-          description: 'missing ingest',
+      ],
+      [
+        'missing ingest',
+        {
+          stream: {
+            description: 'missing ingest',
+          },
+          ...emptyAssets,
         },
-        ...emptyAssets,
-      },
-    ])('is not valid', (val) => {
+      ],
+    ] as const)('is not valid: %s', (_caseName, val) => {
       expect(
         WiredStream.UpsertRequest.is(val as Parameters<typeof WiredStream.UpsertRequest.is>[0])
       ).toBe(false);
@@ -288,41 +312,49 @@ describe('WiredStream', () => {
     });
 
     it.each([
-      // Missing wired
-      {
-        lifecycle: { inherit: {} },
-        processing: { steps: [] },
-        settings: {},
-      },
-      // Missing processing
-      {
-        lifecycle: { inherit: {} },
-        settings: {},
-        wired: {
-          fields: {},
-          routing: [],
+      [
+        'missing wired',
+        {
+          lifecycle: { inherit: {} },
+          processing: { steps: [] },
+          settings: {},
         },
-      },
-      // Missing settings
-      {
-        lifecycle: { inherit: {} },
-        processing: { steps: [] },
-        wired: {
-          fields: {},
-          routing: [],
+      ],
+      [
+        'missing processing',
+        {
+          lifecycle: { inherit: {} },
+          settings: {},
+          wired: {
+            fields: {},
+            routing: [],
+          },
         },
-      },
-      // Processing includes updated_at
-      {
-        lifecycle: { inherit: {} },
-        processing: { steps: [], updated_at: '2026-01-01T00:00:00.000Z' },
-        settings: {},
-        wired: {
-          fields: {},
-          routing: [],
+      ],
+      [
+        'missing settings',
+        {
+          lifecycle: { inherit: {} },
+          processing: { steps: [] },
+          wired: {
+            fields: {},
+            routing: [],
+          },
         },
-      },
-    ])('is not valid', (val) => {
+      ],
+      [
+        'processing updated_at is present',
+        {
+          lifecycle: { inherit: {} },
+          processing: { steps: [], updated_at: '2026-01-01T00:00:00.000Z' },
+          settings: {},
+          wired: {
+            fields: {},
+            routing: [],
+          },
+        },
+      ],
+    ] as const)('is not valid: %s', (_caseName, val) => {
       expect(
         WiredIngestUpsertRequest.is(
           val as unknown as Parameters<typeof WiredIngestUpsertRequest.is>[0]
