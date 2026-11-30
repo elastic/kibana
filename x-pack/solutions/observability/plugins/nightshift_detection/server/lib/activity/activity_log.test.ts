@@ -60,6 +60,26 @@ describe('DataStreamActivityLog', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('is unauthorized'));
   });
 
+  it('drops a batch whose setup comes back after its deadline', async () => {
+    jest.useFakeTimers();
+    try {
+      const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
+      const initializeClient = jest.fn(
+        () => new Promise((resolve) => setTimeout(() => resolve({ create }), 15_000))
+      ) as unknown as DataStreamsStart['initializeClient'];
+      const { log, logger } = createLog(initializeClient);
+
+      const flushed = log.flush();
+      await jest.advanceTimersByTimeAsync(15_000);
+      await flushed;
+
+      expect(create).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   // Core retries its setup without end while the cluster is busy, and a reconciliation flushes
   // inside its space lock.
   it('gives up on a write that never settles, so the run ends anyway', async () => {
