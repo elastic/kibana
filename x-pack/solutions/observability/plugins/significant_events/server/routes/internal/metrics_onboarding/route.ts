@@ -17,6 +17,7 @@ import { installMetricsOnboardingAgent } from '../../../agent_builder/agents/met
 import { createSignificantEventsAvailability } from '../../../agent_builder/tools/significant_events_availability';
 import { runMetricsOnboardingAgent } from '../../../lib/significant_events/metrics/onboarding_agent/run_metrics_onboarding_agent';
 import { DEFAULT_METRICS_ONBOARDING_BUDGET } from '../../../lib/significant_events/metrics/onboarding_agent/run_budget';
+import { describeKnownDefinitions } from '../../../lib/significant_events/metrics/onboarding_agent/known_knowledge';
 
 // POC: dry run of the metrics onboarding agent. Returns proposals; writes nothing.
 const exploreMetricsRoute = createServerRoute({
@@ -86,7 +87,22 @@ const exploreMetricsRoute = createServerRoute({
       },
       signal: getRequestAbortSignal(request),
     });
-    return { source_id: source.id, connector_id: connectorId, ...result };
+    // Baseline for evaluation: what the deterministic definitions find, computed apart from the agent.
+    const { definitions } = await describeKnownDefinitions({
+      esClient: scopedClients.streamDataEsClient,
+      source: { id: source.id, esql: source.esql },
+      signal: getRequestAbortSignal(request),
+    });
+    return {
+      source_id: source.id,
+      connector_id: connectorId,
+      ...result,
+      known_definitions: definitions.map(({ signal, entity_type: entityType, fields }) => ({
+        signal,
+        entity_type: entityType,
+        fields: fields.map(({ field }) => field),
+      })),
+    };
   },
 });
 
