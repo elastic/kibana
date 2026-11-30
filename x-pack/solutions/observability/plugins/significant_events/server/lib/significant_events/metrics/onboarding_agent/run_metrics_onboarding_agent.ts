@@ -74,7 +74,7 @@ export const runMetricsOnboardingAgent = async ({
   signal?: AbortSignal;
 }): Promise<MetricsOnboardingRunResult> => {
   const startedAt = Date.now();
-  const budget = createRunBudget(request, limits);
+  const budget = createRunBudget(request, limits, source.id);
   // A model that ignores budget errors gets cut off well after the soft limit.
   const hardStop = new AbortController();
   const abortSignal = signal ? AbortSignal.any([signal, hardStop.signal]) : hardStop.signal;

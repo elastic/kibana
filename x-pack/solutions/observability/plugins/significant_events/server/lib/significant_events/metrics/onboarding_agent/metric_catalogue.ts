@@ -178,14 +178,23 @@ const quote = (field: string): string => {
   return `\`${field}\``;
 };
 
-const spreadAggregations = (field: string, suffix: string, condition?: string) => {
+const spreadAggregations = (
+  field: string,
+  suffix: string,
+  condition?: string,
+  percentiles = true
+) => {
   const where = condition ? ` WHERE ${condition}` : '';
   return [
     `samples_${suffix} = COUNT(${field})${where}`,
     `min_${suffix} = MIN(${field})${where}`,
-    `p50_${suffix} = PERCENTILE(${field}, 50)${where}`,
-    `p95_${suffix} = PERCENTILE(${field}, 95)${where}`,
-    `p99_${suffix} = PERCENTILE(${field}, 99)${where}`,
+    ...(percentiles
+      ? [
+          `p50_${suffix} = PERCENTILE(${field}, 50)${where}`,
+          `p95_${suffix} = PERCENTILE(${field}, 95)${where}`,
+          `p99_${suffix} = PERCENTILE(${field}, 99)${where}`,
+        ]
+      : [`avg_${suffix} = AVG(${field})${where}`]),
     `max_${suffix} = MAX(${field})${where}`,
   ].join(', ');
 };
@@ -224,16 +233,17 @@ export const describeMetric = async (
     });
 
   const results: Record<string, unknown> = { field, dimensions, filter, counter };
+  const spreadQuery = (percentiles: boolean) =>
+    run(
+      `WHERE @timestamp > NOW() - 7 days AND ${metric} IS NOT NULL${extra}
+| STATS ${spreadAggregations(metric, '24h', '@timestamp > NOW() - 24 hours', percentiles)}, ${spreadAggregations(metric, '7d', undefined, percentiles)}
+| LIMIT 1`
+    );
+  const spread = await settle('spread', spreadQuery(true));
+  // Some metric types (pre-aggregated or histogram fields) support MIN, MAX and AVG but no percentiles.
   Object.assign(
     results,
-    await settle(
-      'spread',
-      run(
-        `WHERE @timestamp > NOW() - 7 days AND ${metric} IS NOT NULL${extra}
-| STATS ${spreadAggregations(metric, '24h', '@timestamp > NOW() - 24 hours')}, ${spreadAggregations(metric, '7d')}
-| LIMIT 1`
-      )
-    )
+    'spread_error' in spread ? await settle('spread', spreadQuery(false)) : spread
   );
   Object.assign(
     results,

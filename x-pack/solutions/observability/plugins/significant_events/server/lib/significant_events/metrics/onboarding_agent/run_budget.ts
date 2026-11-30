@@ -6,6 +6,9 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+import { MetricsOnboardingBudgetError } from './budget_error';
+
+export { MetricsOnboardingBudgetError };
 
 export interface MetricsOnboardingBudgetLimits {
   maxToolCalls: number;
@@ -22,15 +25,30 @@ export const DEFAULT_METRICS_ONBOARDING_BUDGET: MetricsOnboardingBudgetLimits = 
 export const QUERY_TIMEOUT_MS = 30_000;
 export const QUERY_ROW_LIMIT = 200;
 
-export class MetricsOnboardingBudgetError extends Error {}
-
 /** Tracks tool calls and query time for one agent run. */
 export class MetricsOnboardingBudget {
   private toolCalls = 0;
   private queryMs = 0;
   readonly toolDurations = new Map<string, number>();
+  /** Results reused across tool calls in one run, such as the dry-run type KIs. */
+  readonly cache = new Map<string, Promise<unknown>>();
 
-  constructor(public readonly limits: MetricsOnboardingBudgetLimits) {}
+  constructor(
+    public readonly limits: MetricsOnboardingBudgetLimits,
+    public readonly sourceId?: string
+  ) {}
+
+  cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const existing = this.cache.get(key);
+    if (existing) {
+      return existing as Promise<T>;
+    }
+    const loading = load();
+    this.cache.set(key, loading);
+    // A failed load is retried on the next call.
+    loading.catch(() => this.cache.delete(key));
+    return loading;
+  }
 
   startToolCall(toolId: string): void {
     if (this.toolCalls >= this.limits.maxToolCalls) {
@@ -59,9 +77,10 @@ const budgets = new WeakMap<KibanaRequest, MetricsOnboardingBudget>();
 
 export const createRunBudget = (
   request: KibanaRequest,
-  limits: MetricsOnboardingBudgetLimits
+  limits: MetricsOnboardingBudgetLimits,
+  sourceId?: string
 ): MetricsOnboardingBudget => {
-  const budget = new MetricsOnboardingBudget(limits);
+  const budget = new MetricsOnboardingBudget(limits, sourceId);
   budgets.set(request, budget);
   return budget;
 };

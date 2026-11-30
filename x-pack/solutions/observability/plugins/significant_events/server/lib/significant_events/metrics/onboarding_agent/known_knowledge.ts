@@ -36,7 +36,12 @@ export interface ExploreContext {
   esClient: ElasticsearchClient;
   source: ExploreSource;
   signal?: AbortSignal;
+  /** Caches results across tool calls in one run. */
+  cached?: <T>(key: string, load: () => Promise<T>) => Promise<T>;
 }
+
+// Entity-key queries over large remote sources can take longer than the client's default.
+const ENTITY_QUERY_TIMEOUT_MS = 120_000;
 
 const rowsOf = (response: ESQLSearchResponse): EsqlRow[] =>
   response.values.map((values) =>
@@ -64,7 +69,14 @@ export const listDatasets = async ({ esClient, source, signal }: ExploreContext)
 };
 
 /** Runs the entity-key rows that match the source, without writing type KIs. */
-export const getEntityTypeKIs = async ({
+export const getEntityTypeKIs = (
+  context: ExploreContext
+): Promise<{ datasets: Array<string | null>; typeKIs: MetricsTypeKnowledgeIndicator[] }> =>
+  context.cached
+    ? context.cached(`type_kis:${context.source.id}`, () => loadEntityTypeKIs(context))
+    : loadEntityTypeKIs(context);
+
+const loadEntityTypeKIs = async ({
   esClient,
   source,
   signal,
@@ -81,7 +93,7 @@ export const getEntityTypeKIs = async ({
   for (const keyRow of keyRows) {
     const response = (await esClient.esql.query(
       { query: keyRow.buildQuery(sourceQuery) },
-      { signal }
+      { signal, requestTimeout: ENTITY_QUERY_TIMEOUT_MS }
     )) as ESQLSearchResponse;
     const folded = keyRow.foldRows(rowsOf(response), { sourceQuery, sourceId: source.id });
     features.push(

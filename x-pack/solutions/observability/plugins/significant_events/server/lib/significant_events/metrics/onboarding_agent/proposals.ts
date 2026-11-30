@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type { ExploreSource } from './known_knowledge';
 import { MetricsOnboardingBudget } from './run_budget';
 import { runBudgetedQuery, type QueryRow } from './run_query';
@@ -24,55 +24,57 @@ export const METRICS_PROPOSAL_ROLES = [
   'describe_normal',
 ] as const;
 
-export const metricsProposalSchema = z.object({
-  metric: text(300).describe('The metric field, or a short name for a derived value.'),
-  origin: z
-    .enum(['known_definition', 'extends_known', 'new'])
-    .describe(
-      'known_definition: a known definition as is. extends_known: a known formula applied to other fields or entities. new: neither.'
+export const metricsProposalSchema = lazySchema(() =>
+  z.object({
+    metric: text(300).describe('The metric field, or a short name for a derived value.'),
+    origin: z
+      .enum(['known_definition', 'extends_known', 'new'])
+      .describe(
+        'known_definition: a known definition as is. extends_known: a known formula applied to other fields or entities. new: neither.'
+      ),
+    roles: z.array(z.enum(METRICS_PROPOSAL_ROLES)).min(1).max(7),
+    why: text(1000).describe('Why this is worth watching, in one or two sentences.'),
+    entity_fields: z
+      .array(text(300))
+      .max(8)
+      .describe(
+        'Fields that identify one monitored thing (one series). Empty only when the data shows the source has a single one.'
+      ),
+    entity_type: text(100).nullable(),
+    metric_type: z.enum(['gauge', 'counter', 'state']),
+    unit: text(40),
+    direction: z.enum(['higher_is_worse', 'lower_is_worse']),
+    bounded: z.boolean(),
+    esql_pipeline: text(4000).describe(
+      'The check itself: ES|QL commands that follow the source, without FROM. Starts with WHERE @timestamp > NOW() - <N> minutes (60 at most, the check window), aggregates with STATS into a column named value BY the entity fields, so it returns one row per monitored entity.'
     ),
-  roles: z.array(z.enum(METRICS_PROPOSAL_ROLES)).min(1).max(7),
-  why: text(1000).describe('Why this is worth watching, in one or two sentences.'),
-  entity_fields: z
-    .array(text(300))
-    .max(8)
-    .describe(
-      'Fields that identify one monitored thing (one series). Empty only when the data shows the source has a single one.'
-    ),
-  entity_type: text(100).nullable(),
-  metric_type: z.enum(['gauge', 'counter', 'state']),
-  unit: text(40),
-  direction: z.enum(['higher_is_worse', 'lower_is_worse']),
-  bounded: z.boolean(),
-  esql_pipeline: text(4000).describe(
-    'The check itself: ES|QL commands that follow the source, without FROM. Starts with WHERE @timestamp > NOW() - <N> minutes (60 at most, the check window), aggregates with STATS into a column named value BY the entity fields, so it returns one row per monitored entity.'
-  ),
-  suggested_check: z.object({
-    kind: z.enum(['fixed_threshold', 'learned_normal', 'change_point', 'state']),
-    why: text(1000),
-    comparison: z.enum(['>', '>=', '<', '<=', '==']).optional(),
-    threshold: z.number().optional(),
-    threshold_source: z
-      .enum(['tool_result', 'known_definition', 'observed_spread'])
-      .optional()
-      .describe('Required with a threshold: where the number comes from.'),
-    window: text(40).optional(),
-  }),
-  links: z
-    .array(
-      z.object({
-        ki_id: text(300),
-        relation: z.enum(['same_entity', 'same_symptom', 'dependency']),
-      })
-    )
-    .max(10),
-  evidence: z.object({
-    tool: text(100),
-    query: text(4000).optional(),
-    observed: text(1000),
-  }),
-  confidence: z.enum(['low', 'medium', 'high']),
-});
+    suggested_check: z.object({
+      kind: z.enum(['fixed_threshold', 'learned_normal', 'change_point', 'state']),
+      why: text(1000),
+      comparison: z.enum(['>', '>=', '<', '<=', '==']).optional(),
+      threshold: z.number().optional(),
+      threshold_source: z
+        .enum(['tool_result', 'known_definition', 'observed_spread'])
+        .optional()
+        .describe('Required with a threshold: where the number comes from.'),
+      window: text(40).optional(),
+    }),
+    links: z
+      .array(
+        z.object({
+          ki_id: text(300),
+          relation: z.enum(['same_entity', 'same_symptom', 'dependency']),
+        })
+      )
+      .max(10),
+    evidence: z.object({
+      tool: text(100),
+      query: text(4000).optional(),
+      observed: text(1000),
+    }),
+    confidence: z.enum(['low', 'medium', 'high']),
+  })
+);
 
 export type MetricsProposalInput = z.infer<typeof metricsProposalSchema>;
 

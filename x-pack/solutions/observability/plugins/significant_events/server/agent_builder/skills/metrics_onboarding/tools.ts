@@ -11,7 +11,7 @@ import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools/handler';
 import type { Logger } from '@kbn/core/server';
 import { MAX_ID_LENGTH } from '@kbn/significant-events-schema';
-import { z, type ZodObject } from '@kbn/zod/v4';
+import { z, lazySchema, type ZodObject } from '@kbn/zod/v4';
 import type { GetScopedClients, RouteHandlerScopedClients } from '../../../routes/types';
 import type { SignificantEventsServer } from '../../../types';
 import { assertCanReadSignificantEvents } from '../../../routes/utils/assert_can_manage_significant_events';
@@ -55,13 +55,16 @@ export const METRICS_ONBOARDING_TOOL_IDS = {
   submitProposals: 'platform_sig_events_metrics_submit_proposals',
 } as const;
 
-const sourceIdField = z
-  .string()
-  .min(1)
-  .max(MAX_ID_LENGTH)
-  .describe('The source id from the task, copied as is.');
-
-const sourceOnly = z.object({ source_id: sourceIdField });
+const sourceOnly = lazySchema(() =>
+  z.object({
+    source_id: z
+      .string()
+      .min(1)
+      .max(MAX_ID_LENGTH)
+      .optional()
+      .describe("The source id from the task. Defaults to the run's source."),
+  })
+);
 
 interface ToolDeps {
   getScopedClients: GetScopedClients;
@@ -108,7 +111,10 @@ const defineTool = <Schema extends ZodObject<any>>(
       }
       await assertCanReadSignificantEvents({ request, server });
       const scopedClients = await getScopedClients({ request });
-      const sourceId = (params as { source_id: string }).source_id;
+      const sourceId = (params as { source_id?: string }).source_id ?? budget.sourceId;
+      if (!sourceId) {
+        throw new Error('source_id is required outside an explore run.');
+      }
       await scopedClients.sourcesClient.assertReadable(sourceId);
       const { source } = await scopedClients.sourcesClient.get(sourceId);
       const data = await run(
@@ -118,6 +124,7 @@ const defineTool = <Schema extends ZodObject<any>>(
           source: { id: source.id, esql: source.esql },
           scopedClients,
           budget,
+          cached: (key, load) => budget.cached(key, load),
         },
         toolContext
       );
