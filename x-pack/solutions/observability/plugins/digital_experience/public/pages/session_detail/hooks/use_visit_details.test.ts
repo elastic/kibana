@@ -10,7 +10,7 @@ import {
   SESSION_VISITS_MAX_PER_REQUEST,
   type SessionVisitDetail,
 } from '../../../../common/sessions';
-import { useVisitDetails } from './use_visit_details';
+import { MAX_CACHED_VISITS, useVisitDetails } from './use_visit_details';
 
 const mockFetch = jest.fn();
 jest.mock('../../../hooks/use_api_client', () => ({
@@ -109,6 +109,46 @@ describe('useVisitDetails', () => {
 
     expect(result.current.states.get('a')?.status).toBe('loaded');
     expect(result.current.states.get('gone')).toEqual({ status: 'error' });
+  });
+
+  it('asks again for a visit the response lacked when it is retried', async () => {
+    mockFetch.mockResolvedValueOnce({ visits: [] });
+    const { result } = render();
+
+    act(() => result.current.request('a'));
+    await flush();
+    expect(result.current.states.get('a')).toEqual({ status: 'error' });
+
+    act(() => result.current.retry('a'));
+    await flush();
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(result.current.states.get('a')?.status).toBe('loaded');
+  });
+
+  it('lets go of the visits loaded longest ago past what it keeps, and loads them again if asked', async () => {
+    const { result } = render();
+    const total = MAX_CACHED_VISITS + 10;
+
+    for (let index = 0; index < total; index += SESSION_VISITS_MAX_PER_REQUEST) {
+      act(() => {
+        for (let at = index; at < Math.min(total, index + SESSION_VISITS_MAX_PER_REQUEST); at++) {
+          result.current.request(`v${at}`);
+        }
+      });
+      await flush();
+    }
+
+    expect(result.current.states.size).toBe(MAX_CACHED_VISITS);
+    expect(result.current.states.has('v0')).toBe(false);
+    expect(result.current.states.has(`v${total - 1}`)).toBe(true);
+
+    const callsBefore = mockFetch.mock.calls.length;
+    act(() => result.current.request('v0'));
+    await flush();
+
+    expect(mockFetch).toHaveBeenCalledTimes(callsBefore + 1);
+    expect(result.current.states.get('v0')?.status).toBe('loaded');
   });
 
   it('marks the visits of a failed request, and loads them again on retry', async () => {

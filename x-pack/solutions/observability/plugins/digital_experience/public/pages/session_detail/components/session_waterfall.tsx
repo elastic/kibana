@@ -134,6 +134,7 @@ function Markers({
   labelOf,
   variant,
   isDimmed,
+  onSelect,
   'data-test-subj': dataTestSubj,
 }: {
   markers: WaterfallMarker[];
@@ -141,6 +142,8 @@ function Markers({
   variant: 'errorMarker' | 'frustrationMarker';
   /** Marks the ones a search leaves out, which are drawn faint. */
   isDimmed?: (marker: WaterfallMarker) => boolean;
+  /** Goes to the visit the marker is in, by its own position, not the pointer's. */
+  onSelect: (marker: WaterfallMarker) => void;
   'data-test-subj': string;
 }) {
   const styles = useMemoCss(componentStyles);
@@ -168,11 +171,22 @@ function Markers({
             <span
               data-test-subj={dataTestSubj}
               data-waterfall-marker="true"
-              // Focusable, so keyboard users get the details too.
+              // Focusable, so keyboard users get the details and can go to its visit too.
               tabIndex={0}
-              role="img"
+              role="button"
               aria-label={label}
               css={styles[variant]}
+              onClick={(clickEvent) => {
+                // The marker's hit area spans several visits on a dense bar: not the bar's click.
+                clickEvent.stopPropagation();
+                onSelect(marker);
+              }}
+              onKeyDown={(keyEvent) => {
+                if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
+                  keyEvent.preventDefault();
+                  onSelect(marker);
+                }
+              }}
             />
           </EuiToolTip>
         );
@@ -559,14 +573,18 @@ export function SessionWaterfall({
           return index !== null && !visibleVisits.has(index);
         };
 
-  const selectAt = (event: MouseEvent<HTMLDivElement>) => {
-    const percent = percentAt(event.currentTarget, event.clientX);
+  const selectAtPercent = (percent: number | null) => {
     const at = percent === null ? null : visitIndexAtPercent(layout.segments, percent);
     const index = at === null ? null : nearestVisibleVisit(at, visibleVisits);
     if (index !== null) {
       onSelectVisit(index);
     }
   };
+
+  const selectAt = (event: MouseEvent<HTMLDivElement>) =>
+    selectAtPercent(percentAt(event.currentTarget, event.clientX));
+
+  const selectMarker = ({ offsetPercent }: WaterfallMarker) => selectAtPercent(offsetPercent);
 
   return (
     <div data-test-subj="digitalExperienceSessionWaterfall">
@@ -641,6 +659,7 @@ export function SessionWaterfall({
               }
               variant="errorMarker"
               isDimmed={isDimmed}
+              onSelect={selectMarker}
               data-test-subj="digitalExperienceSessionWaterfallError"
             />
             <Markers
@@ -658,6 +677,7 @@ export function SessionWaterfall({
               }
               variant="frustrationMarker"
               isDimmed={isDimmed}
+              onSelect={selectMarker}
               data-test-subj="digitalExperienceSessionWaterfallFrustration"
             />
           </div>

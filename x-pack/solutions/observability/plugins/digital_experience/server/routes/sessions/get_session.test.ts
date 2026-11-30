@@ -764,6 +764,37 @@ describe('getSession and getSessionVisits', () => {
       expect(rollups?.aggs).not.toHaveProperty('visits');
     });
 
+    it('counts clicks, errors and frustration by event name or span name, as the journey lists them', async () => {
+      answer({ skeleton: eventsResponse(skeletonEvents), rollups: rollupResponse([{}, {}]) });
+
+      await getSession(client, params);
+
+      const rollups = client.search.mock.calls
+        .map(([request]) => request)
+        .find((request) => request?.aggs && 'counts' in request.aggs);
+      const clickFilters = JSON.stringify([
+        rollups?.aggs?.counts,
+        rollups?.aggs?.visits?.aggs?.clicks,
+      ]);
+      expect(clickFilters).toContain('"event_name"');
+      expect(clickFilters).toMatch(/"terms":\{"name":\[[^\]]*browser\.user_action\.click/);
+    });
+
+    it('starts a visit with the first activity when there are no page views or web vitals', async () => {
+      answer({
+        skeleton: eventsResponse([]),
+        markers: eventsResponse([events[3]]),
+        rollups: rollupResponse([{ clicks: 1 }]),
+      });
+
+      const detail = await getSession(client, params);
+
+      expect(detail?.pageVisits).toHaveLength(1);
+      expect(detail?.pageVisits[0]).toEqual(
+        expect.objectContaining({ page: '/', startTime: at(2_000), clickCount: 1 })
+      );
+    });
+
     it('puts a page load on the visit it started', async () => {
       answer({
         skeleton: eventsResponse(skeletonEvents),
@@ -1052,6 +1083,41 @@ describe('getSession and getSessionVisits', () => {
         expect(query).toContain('"exception"');
         expect(query).not.toContain('browser.user_action.click');
         expect(query).toContain(SOURCE_SESSION_ID_FIELD);
+      });
+
+      it('looks in what the journey shows of each kind, so a visit found has rows that match', async () => {
+        answer({ skeleton: eventsResponse(skeletonEvents), rollups: matchesResponse(1, 0) });
+
+        await getSessionVisitMatches(client, params, { search: 'cart', kinds: ['click'] });
+        const clickQuery = JSON.stringify(matchSearch()?.query);
+        // A click is searched by its name and selector, not by the page it was on.
+        expect(clickQuery).toContain('attributes.browser.css_selector');
+        expect(clickQuery).not.toContain('url.full');
+
+        client.search.mockClear();
+        await getSessionVisitMatches(client, params, { search: 'cart', kinds: ['request'] });
+        expect(JSON.stringify(matchSearch()?.query)).toContain('url.full');
+      });
+
+      it('finds a web vital on the visit of the page it measured, not the one open when it was reported', async () => {
+        // LCP of the first page, reported just after the navigation to the second.
+        const lateVital: OtelEventFields = {
+          '@timestamp': [at(5_500)],
+          event_name: ['browser.web_vital'],
+          'attributes.browser.web_vital.name': ['lcp'],
+          'attributes.browser.web_vital.value': [900],
+          'attributes.url.full': ['https://shop.example.com/'],
+        };
+        answer({ skeleton: eventsResponse(skeletonEvents), markers: eventsResponse([lateVital]) });
+
+        const response = await getSessionVisitMatches(client, params, {
+          search: 'lcp',
+          kinds: ['web_vital'],
+        });
+
+        expect(response).toEqual({ startTimes: [at(0)] });
+        // Not found by when it was reported: no counts over the time between visits.
+        expect(matchSearch()).toBeUndefined();
       });
 
       it('matches nothing without a kind, or without visits, and asks no search', async () => {

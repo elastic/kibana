@@ -294,6 +294,22 @@ export interface BuiltPageVisits {
 }
 
 /**
+ * The visit a web vital belongs to: the open one, unless the vital names a page of its own that
+ * one of the visits before it was on. EDOT Browser settles LCP and INP when the page is left, so
+ * they arrive after the next page view, with the URL they were measured on.
+ */
+const visitOwningVital = <T extends { page: string | null }>(
+  closed: readonly T[],
+  open: T | undefined,
+  page: string | null
+): T | undefined => {
+  if (!page || open?.page === page) {
+    return open;
+  }
+  return [...closed].reverse().find((visit) => visit.page === page) ?? open;
+};
+
+/**
  * Splits the session into consecutive page visits, attributing events to the page they ran on, and
  * returns the page views and web vitals each one holds.
  */
@@ -327,17 +343,8 @@ export const buildPageVisitsWithEvents = (
     }
   };
 
-  /**
-   * The visit a web vital belongs to: the open one, unless the vital names a page of its own that
-   * the visit before it was on. EDOT Browser settles LCP and INP when the page is left, so they
-   * arrive after the next page view, with the URL they were measured on.
-   */
-  const visitOf = (page: string | null): SessionPageVisit | undefined => {
-    if (!page || current?.page === page) {
-      return current;
-    }
-    return [...visits].reverse().find((visit) => visit.page === page) ?? current;
-  };
+  const visitOf = (page: string | null): SessionPageVisit | undefined =>
+    visitOwningVital(visits, current, page);
 
   const open = (page: string | null, url: string | null, startTime: string) => {
     close(startTime);
@@ -565,6 +572,31 @@ interface Skeleton extends BuiltPageVisits {
 }
 
 /**
+ * The events a session's visits are built from. A session with none of the page views, page load
+ * spans or web vitals the visits start from, only clicks or errors, would have no journey at all:
+ * its first activity starts one, as it does when it is the first event with a page.
+ */
+const withFallbackEvent = async (
+  client: ElasticsearchClient,
+  filter: QueryDslQueryContainer[],
+  events: OtelEventFields[]
+): Promise<OtelEventFields[]> => {
+  if (events.length > 0) {
+    return events;
+  }
+  const response = await client.search({
+    ...SOURCE_SEARCH,
+    ...eventsSearch({
+      filter,
+      query: [namedQuery(ACTIVITY_EVENT_NAMES)],
+      size: 1,
+      fields: TIMELINE_FIELDS,
+    }),
+  });
+  return fieldsOf(response);
+};
+
+/**
  * The page visits of a session, from its page views, page load spans and web vitals alone: one
  * event per visit and a few more, however much else the session did.
  */
@@ -590,8 +622,9 @@ const loadSkeleton = async (
       aggs: { latest: { max: { field: AT_TIMESTAMP } } },
     }),
   ]);
-  const events = fieldsOf(eventsResponse);
+  const skeletonEvents = fieldsOf(eventsResponse);
   const eventsCutOff = isCutOff(eventsResponse);
+  const events = await withFallbackEvent(client, filter, skeletonEvents);
   const sessionStartMs = sessionStartOf(startMs, events);
   const lastEventMs = events.length > 0 ? timestampMsOf(events[events.length - 1]) : null;
   const latestMs = asRecord(latestResponse.aggregations?.latest).value;
@@ -632,9 +665,9 @@ const requestCountOf = (requests: unknown): number => {
 
 /** What each visit did, counted over the time between its start and the next one's. */
 const VISIT_ROLLUP_AGGS = {
-  clicks: { filter: { terms: { [OTEL_EVENT_NAME]: [...CLICK_EVENTS] } } },
-  errors: { filter: { term: { [OTEL_EVENT_NAME]: EVENT_EXCEPTION } } },
-  frustration: { filter: { terms: { [OTEL_EVENT_NAME]: [...FRUSTRATION_EVENTS] } } },
+  clicks: { filter: namedQuery([...CLICK_EVENTS]) },
+  errors: { filter: namedQuery([EVENT_EXCEPTION]) },
+  frustration: { filter: namedQuery([...FRUSTRATION_EVENTS]) },
   requests: {
     filter: requestsQuery(),
     aggs: {
@@ -647,15 +680,18 @@ const VISIT_ROLLUP_AGGS = {
   },
 };
 
-/** What the whole session did, by the kinds of activity the journey filters on. */
+/**
+ * What the whole session did, by the kinds of activity the journey filters on. Events are matched
+ * by name or span name, as the journey lists them, so clicks that arrive as spans count too.
+ */
 const ACTIVITY_COUNT_FILTERS: Record<
   Exclude<keyof SessionActivityCounts, 'request'>,
   QueryDslQueryContainer
 > = {
-  click: { terms: { [OTEL_EVENT_NAME]: [...CLICK_EVENTS] } },
-  error: { term: { [OTEL_EVENT_NAME]: EVENT_EXCEPTION } },
-  frustration: { terms: { [OTEL_EVENT_NAME]: [...FRUSTRATION_EVENTS] } },
-  web_vital: { term: { [OTEL_EVENT_NAME]: EVENT_WEB_VITAL } },
+  click: namedQuery([...CLICK_EVENTS]),
+  error: namedQuery([EVENT_EXCEPTION]),
+  frustration: namedQuery([...FRUSTRATION_EVENTS]),
+  web_vital: namedQuery([EVENT_WEB_VITAL]),
 };
 
 /**
@@ -865,38 +901,71 @@ const KIND_QUERIES: Record<SessionActivityKind, QueryDslQueryContainer> = {
   ...ACTIVITY_COUNT_FILTERS,
 };
 
-/** Fields a search looks in, as keyword or wildcard fields: URLs, methods, selectors, error types and names. */
-const SEARCHED_FIELDS = [
-  URL_FULL,
-  HTTP_URL,
-  HTTP_REQUEST_METHOD,
-  RESOURCE_TIMING_INITIATOR_TYPE,
-  BROWSER_CSS_SELECTOR,
-  EXCEPTION_TYPE,
-  ERROR_TYPE,
-  WEB_VITAL_NAME,
-].flatMap((name) => [attributeField(name), resourceAttributeField(name)]);
+const bothSources = (names: string[]): string[] =>
+  names.flatMap((name) => [attributeField(name), resourceAttributeField(name)]);
 
-/** Error messages are text, which a search matches by the words it starts with. */
-const SEARCHED_TEXT_FIELDS = [EXCEPTION_MESSAGE].flatMap((name) => [
-  attributeField(name),
-  resourceAttributeField(name),
-]);
+/**
+ * What a search looks in for each kind, which is what the journey shows of its rows and filters
+ * them by, so that a visit it finds has the rows that match when it is opened. Keyword and
+ * wildcard fields match as substrings, whatever their case.
+ */
+const KIND_SEARCH_FIELDS: Record<SessionActivityKind, string[]> = {
+  request: bothSources([URL_FULL, HTTP_URL, HTTP_REQUEST_METHOD, RESOURCE_TIMING_INITIATOR_TYPE]),
+  click: [OTEL_EVENT_NAME, ...bothSources([BROWSER_CSS_SELECTOR, TARGET_XPATH])],
+  frustration: [
+    OTEL_EVENT_NAME,
+    ...bothSources([BROWSER_CSS_SELECTOR, TARGET_XPATH, EXCEPTION_TYPE]),
+  ],
+  error: bothSources([EXCEPTION_TYPE, ERROR_TYPE]),
+  web_vital: bothSources([WEB_VITAL_NAME]),
+};
+
+/** Error messages are text, which a search matches by the words they start with. */
+const KIND_SEARCH_TEXT_FIELDS: Record<SessionActivityKind, string[]> = {
+  request: [],
+  click: [],
+  frustration: bothSources([EXCEPTION_MESSAGE]),
+  error: bothSources([EXCEPTION_MESSAGE]),
+  web_vital: [],
+};
 
 const escapeWildcard = (text: string): string => text.replace(/[\\*?]/g, '\\$&');
 
-/** Anything that holds the text in what a search looks in, whatever its case. */
-const searchQuery = (search: string): QueryDslQueryContainer => ({
+/** The activity of a kind that holds the search in what the journey shows of it. */
+const kindSearchQuery = (kind: SessionActivityKind, search: string): QueryDslQueryContainer => ({
   bool: {
-    should: [
-      ...[...SEARCHED_FIELDS, OTEL_EVENT_NAME].map((field) => ({
-        wildcard: { [field]: { value: `*${escapeWildcard(search)}*`, case_insensitive: true } },
-      })),
-      ...SEARCHED_TEXT_FIELDS.map((field) => ({ match_phrase_prefix: { [field]: search } })),
+    filter: [
+      KIND_QUERIES[kind],
+      {
+        bool: {
+          should: [
+            ...KIND_SEARCH_FIELDS[kind].map((field) => ({
+              wildcard: {
+                [field]: { value: `*${escapeWildcard(search)}*`, case_insensitive: true },
+              },
+            })),
+            ...KIND_SEARCH_TEXT_FIELDS[kind].map((field) => ({
+              match_phrase_prefix: { [field]: search },
+            })),
+          ],
+          minimum_should_match: 1,
+        },
+      },
     ],
-    minimum_should_match: 1,
   },
 });
+
+/** The index of the visit open at a time: the last one that started by then, the first for earlier. */
+const openVisitIndexAt = (visits: SessionPageVisit[], timeMs: number): number => {
+  let index = 0;
+  for (const [position, visit] of visits.entries()) {
+    if (Date.parse(visit.startTime) > timeMs) {
+      break;
+    }
+    index = position;
+  }
+  return index;
+};
 
 /**
  * The page visits of a session with activity of the given kinds that matches a search, as the
@@ -911,29 +980,68 @@ export const getSessionVisitMatches = async (
   if (!summary) {
     return null;
   }
-  const { visits } = await loadSkeleton(client, summary);
+  const { visits, sessionStartMs } = await loadSkeleton(client, summary);
   if (visits.length === 0 || kinds.length === 0) {
     return { startTimes: [] };
   }
-  const response = await client.search({
-    ...SOURCE_SEARCH,
-    size: 0,
-    track_total_hits: false,
-    query: {
-      bool: {
-        filter: [
-          ...summary.filter,
-          { bool: { should: kinds.map((kind) => KIND_QUERIES[kind]), minimum_should_match: 1 } },
-          searchQuery(search),
-        ],
-      },
-    },
-    aggs: { visits: { date_range: visitRangesAgg(visits) } },
-  });
-  const buckets = asRecord(response.aggregations?.visits).buckets;
+  // A web vital belongs to the page it measured, which can be the one before the visit it was
+  // reported in: its visit is found as the journey finds it, not by when it was reported.
+  const searchesVitals = kinds.includes('web_vital');
+  const timedKinds = kinds.filter((kind) => kind !== 'web_vital');
+  const [timedResponse, vitalsResponse] = await Promise.all([
+    timedKinds.length > 0
+      ? client.search({
+          ...SOURCE_SEARCH,
+          size: 0,
+          track_total_hits: false,
+          query: {
+            bool: {
+              filter: [
+                ...summary.filter,
+                {
+                  bool: {
+                    should: timedKinds.map((kind) => kindSearchQuery(kind, search)),
+                    minimum_should_match: 1,
+                  },
+                },
+              ],
+            },
+          },
+          aggs: { visits: { date_range: visitRangesAgg(visits) } },
+        })
+      : undefined,
+    searchesVitals
+      ? client.search({
+          ...SOURCE_SEARCH,
+          ...eventsSearch({
+            filter: summary.filter,
+            query: [kindSearchQuery('web_vital', search)],
+            size: SESSION_PAGE_LOADS_SIZE,
+            fields: TIMELINE_FIELDS,
+          }),
+        })
+      : undefined,
+  ]);
+
+  const matched = new Set<number>();
+  const buckets = asRecord(timedResponse?.aggregations?.visits).buckets;
+  if (Array.isArray(buckets)) {
+    visits.forEach((_, index) => {
+      if (docCountOf(buckets[index]) > 0) {
+        matched.add(index);
+      }
+    });
+  }
+  for (const vital of vitalsResponse
+    ? buildTimeline(fieldsOf(vitalsResponse), sessionStartMs)
+    : []) {
+    const open = openVisitIndexAt(visits, Date.parse(vital.timestamp));
+    const owner = visitOwningVital(visits.slice(0, open), visits[open], vital.page);
+    if (owner) {
+      matched.add(visits.indexOf(owner));
+    }
+  }
   return {
-    startTimes: visits
-      .filter((_, index) => docCountOf(Array.isArray(buckets) ? buckets[index] : undefined) > 0)
-      .map(({ startTime }) => startTime),
+    startTimes: visits.filter((_, index) => matched.has(index)).map(({ startTime }) => startTime),
   };
 };

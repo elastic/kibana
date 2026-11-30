@@ -1458,6 +1458,22 @@ describe('SessionDetailPage', () => {
       );
     });
 
+    it('goes to the visit of an error marker by where the marker is, not where the pointer is', async () => {
+      await renderClosed();
+      const waterfall = await screen.findByTestId('digitalExperienceSessionWaterfall');
+
+      // The fourth error is in the tenth visit; the pointer of a click event is at the start of the bar.
+      fireEvent.click(
+        within(waterfall).getAllByTestId('digitalExperienceSessionWaterfallError')[3]
+      );
+
+      await waitFor(() => expect(activities()).toHaveLength(1));
+      expect(screen.getAllByTestId('digitalExperienceVisitToggle')[9]).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+    });
+
     it('says which visit a click would go to, as the pointer moves over the bar', async () => {
       renderPage();
       const bar = await sizedBar();

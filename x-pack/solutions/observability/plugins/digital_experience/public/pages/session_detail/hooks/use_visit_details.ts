@@ -21,6 +21,13 @@ export type VisitDetailsState =
 const BATCH_DELAY_MS = 40;
 
 /**
+ * The visits whose details are kept, the ones loaded last. A visit past it is asked for again if it
+ * is opened or comes into view. More than the visits a page keeps open without windowing, and than
+ * the windowed list draws, so that the ones on screen are never the ones let go.
+ */
+export const MAX_CACHED_VISITS = 120;
+
+/**
  * What happened in the page visits of a session, loaded as they are asked for: the ones asked for
  * together go in one request, and each is loaded once. A visit that is not in the returned states
  * is loading or not asked for.
@@ -36,14 +43,29 @@ export const useVisitDetails = ({
   const [states, setStates] = useState<ReadonlyMap<string, VisitDetailsState>>(() => new Map());
   // Visits asked for and not failed: loading or loaded.
   const asked = useRef(new Set<string>());
+  // The loaded visits, the oldest first.
+  const loadedOrder = useRef<string[]>([]);
   const queue = useRef(new Set<string>());
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const controller = useRef(new AbortController());
 
   const settle = useCallback((entries: Array<[string, VisitDetailsState]>) => {
+    const order = loadedOrder.current;
+    entries.forEach(([startTime, state]) => {
+      const at = order.indexOf(startTime);
+      if (at >= 0) {
+        order.splice(at, 1);
+      }
+      if (state.status === 'loaded') {
+        order.push(startTime);
+      }
+    });
+    const evicted = order.splice(0, Math.max(0, order.length - MAX_CACHED_VISITS));
+    evicted.forEach((startTime) => asked.current.delete(startTime));
     setStates((previous) => {
       const next = new Map(previous);
       entries.forEach(([startTime, state]) => next.set(startTime, state));
+      evicted.forEach((startTime) => next.delete(startTime));
       return next;
     });
   }, []);
@@ -60,7 +82,12 @@ export const useVisitDetails = ({
         settle(
           startTimes.map((startTime): [string, VisitDetailsState] => {
             const detail = byStart.get(startTime);
-            return [startTime, detail ? { status: 'loaded', detail } : { status: 'error' }];
+            if (detail) {
+              return [startTime, { status: 'loaded', detail }];
+            }
+            // Gone from the session: asked again when retried, as after a failed request.
+            asked.current.delete(startTime);
+            return [startTime, { status: 'error' }];
           })
         );
       } catch (error) {
@@ -117,6 +144,7 @@ export const useVisitDetails = ({
   useEffect(() => {
     const { current: queued } = queue;
     const { current: requested } = asked;
+    const { current: loaded } = loadedOrder;
     // Made here, so that a remount, which StrictMode does in development, loads again.
     const abortController = new AbortController();
     controller.current = abortController;
@@ -126,6 +154,7 @@ export const useVisitDetails = ({
       timer.current = undefined;
       queued.clear();
       requested.clear();
+      loaded.length = 0;
     };
   }, []);
 
