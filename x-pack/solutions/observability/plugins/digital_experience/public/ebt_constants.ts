@@ -118,6 +118,10 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   BROWSER_SESSIONS_LINK: 'overviewBrowserSessionsLink',
   OS_SESSIONS_LINK: 'overviewOsSessionsLink',
   FRUSTRATION_SESSIONS_LINK: 'overviewFrustrationSessionsLink',
+  ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
+  ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',
+  ENTRIES_RETRY: 'overviewEntryPagesRetry',
+  DISCOVER_LINK: 'overviewDiscoverLink',
   FRUSTRATION_DASHBOARD_LINK: 'overviewFrustrationDashboardLink',
   BROWSER_FILTER: 'overviewBrowserFilter',
   OS_FILTER: 'overviewOsFilter',
@@ -148,6 +152,10 @@ export const ERRORS_EBT_ELEMENTS = {
   ERROR: 'errorsError',
   VIEW_ALL: 'errorsViewAll',
   CLEAR_KUERY: 'errorsClearKuery',
+} as const;
+
+export const REPORTS_EBT_ELEMENTS = {
+  SCORECARD_RETRY: 'reportsScorecardRetry',
 } as const;
 
 export const NETWORK_EBT_ELEMENTS = {
