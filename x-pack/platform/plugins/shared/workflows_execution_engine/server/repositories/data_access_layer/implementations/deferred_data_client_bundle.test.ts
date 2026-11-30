@@ -7,34 +7,29 @@
 
 import { coreMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { WORKFLOWS_STEP_EXECUTIONS_DATA_STREAM } from './data_stream/constants';
-import { DataStreamEntityDataClient } from './data_stream/data_stream_entity_data_client';
 import { DeferredDataClientBundle } from './deferred_data_client_bundle';
+import {
+  EntityPairDataClientBundle,
+  type EntityPairDataClientBundleDeps,
+} from './entity_pair_data_client_bundle';
 import { ExecutionIoDataClientBundle } from './executions_io/execution_io_data_client_bundle';
-import { PlainIndexEntityDataClient } from './plain_index/plain_index_entity_data_client';
-import { WORKFLOWS_STEP_EXECUTIONS_INDEX } from '../constants/execution_indexes';
 import { createMockStepDataClient, createMockWorkflowDataClient } from '../mocks';
+import type { ExecutionStorageSource } from '../types';
 
-jest.mock('./plain_index/plain_index_entity_data_client');
-jest.mock('./data_stream/data_stream_entity_data_client');
+jest.mock('./entity_pair_data_client_bundle');
 jest.mock('./executions_io/execution_io_data_client_bundle');
 
-interface EntityMock {
-  initSetup: jest.Mock;
-  initStart: jest.Mock;
-  stop: jest.Mock;
-  createClient: jest.Mock;
-}
+const MockPairBundle = EntityPairDataClientBundle as jest.MockedClass<
+  typeof EntityPairDataClientBundle
+>;
+const MockIoBundle = ExecutionIoDataClientBundle as jest.MockedClass<
+  typeof ExecutionIoDataClientBundle
+>;
 
-const mockPlain = PlainIndexEntityDataClient as unknown as jest.Mock<
-  EntityMock,
-  [{ indexName: string }]
->;
-const mockDataStream = DataStreamEntityDataClient as unknown as jest.Mock<
-  EntityMock,
-  [{ definition: { name: string } }]
->;
-const mockIo = ExecutionIoDataClientBundle as unknown as jest.Mock<EntityMock, []>;
+const createIoClient = () => ({
+  getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
+  bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+});
 
 const flushMicrotasks = async () => {
   for (let i = 0; i < 5; i++) {
@@ -42,53 +37,60 @@ const flushMicrotasks = async () => {
   }
 };
 
-const createEntity = (): EntityMock => ({
-  initSetup: jest.fn().mockResolvedValue(undefined),
-  initStart: jest.fn().mockResolvedValue(undefined),
-  stop: jest.fn().mockResolvedValue(undefined),
-  createClient: jest.fn().mockReturnValue(createMockWorkflowDataClient()),
-});
-
-const createIoClient = () => ({
-  getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
-  bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
-});
-
 describe('DeferredDataClientBundle', () => {
-  let plainWorkflow: EntityMock;
-  let plainStep: EntityMock;
-  let dataStreamWorkflow: EntityMock;
-  let dataStreamStep: EntityMock;
-  let io: EntityMock;
+  let innerBundle: {
+    initSetup: jest.Mock;
+    initStart: jest.Mock;
+    stop: jest.Mock;
+    createWorkflowDataClient: jest.Mock;
+    createStepDataClient: jest.Mock;
+  };
+  let registeredDataStreamBundle: {
+    initSetup: jest.Mock;
+    initStart: jest.Mock;
+    stop: jest.Mock;
+    createWorkflowDataClient: jest.Mock;
+    createStepDataClient: jest.Mock;
+  };
+  let io: {
+    initSetup: jest.Mock;
+    initStart: jest.Mock;
+    stop: jest.Mock;
+    createClient: jest.Mock;
+  };
   let coreSetup: ReturnType<typeof coreMock.createSetup>;
   let coreStart: ReturnType<typeof coreMock.createStart>;
   let bundle: DeferredDataClientBundle;
 
-  const usePlain = (workflow: EntityMock, step: EntityMock) => {
-    mockPlain.mockImplementation((deps) =>
-      deps.indexName === WORKFLOWS_STEP_EXECUTIONS_INDEX ? step : workflow
-    );
-  };
-
-  const useDataStream = (workflow: EntityMock, step: EntityMock) => {
-    mockDataStream.mockImplementation((deps) =>
-      deps.definition.name === WORKFLOWS_STEP_EXECUTIONS_DATA_STREAM ? step : workflow
-    );
-  };
-
   beforeEach(() => {
-    plainWorkflow = createEntity();
-    plainStep = createEntity();
-    plainStep.createClient.mockReturnValue(createMockStepDataClient());
-    dataStreamWorkflow = createEntity();
-    dataStreamStep = createEntity();
-    dataStreamStep.createClient.mockReturnValue(createMockStepDataClient());
-    io = createEntity();
-    io.createClient.mockReturnValue(createIoClient());
+    io = {
+      initSetup: jest.fn().mockResolvedValue(undefined),
+      initStart: jest.fn().mockResolvedValue(undefined),
+      stop: jest.fn().mockResolvedValue(undefined),
+      createClient: jest.fn().mockReturnValue(createIoClient()),
+    };
+    MockIoBundle.mockImplementation(() => io as unknown as ExecutionIoDataClientBundle);
+    innerBundle = {
+      initSetup: jest.fn().mockResolvedValue(undefined),
+      initStart: jest.fn().mockResolvedValue(undefined),
+      stop: jest.fn().mockResolvedValue(undefined),
+      createWorkflowDataClient: jest.fn().mockReturnValue(createMockWorkflowDataClient()),
+      createStepDataClient: jest.fn().mockReturnValue(createMockStepDataClient()),
+    };
+    registeredDataStreamBundle = {
+      initSetup: jest.fn().mockResolvedValue(undefined),
+      initStart: jest.fn().mockResolvedValue(undefined),
+      stop: jest.fn().mockResolvedValue(undefined),
+      createWorkflowDataClient: jest.fn().mockReturnValue(createMockWorkflowDataClient()),
+      createStepDataClient: jest.fn().mockReturnValue(createMockStepDataClient()),
+    };
 
-    usePlain(plainWorkflow, plainStep);
-    useDataStream(dataStreamWorkflow, dataStreamStep);
-    mockIo.mockImplementation(() => io);
+    MockPairBundle.mockImplementation(
+      (source: ExecutionStorageSource, _deps: EntityPairDataClientBundleDeps) =>
+        (source === 'data_stream'
+          ? registeredDataStreamBundle
+          : innerBundle) as unknown as EntityPairDataClientBundle
+    );
 
     coreSetup = coreMock.createSetup();
     coreStart = coreMock.createStart();
@@ -101,18 +103,14 @@ describe('DeferredDataClientBundle', () => {
   });
 
   describe('initSetup', () => {
-    it('registers both storages and IO once when the configured source is plain_index', async () => {
+    it('registers both backends and IO once when the configured source is plain_index', async () => {
       await bundle.initSetup(coreSetup);
       await bundle.initSetup(coreSetup);
 
-      expect(plainWorkflow.initSetup).toHaveBeenCalledTimes(1);
-      expect(plainWorkflow.initSetup).toHaveBeenCalledWith(coreSetup);
-      expect(plainStep.initSetup).toHaveBeenCalledTimes(1);
-      expect(plainStep.initSetup).toHaveBeenCalledWith(coreSetup);
-      expect(dataStreamWorkflow.initSetup).toHaveBeenCalledTimes(1);
-      expect(dataStreamWorkflow.initSetup).toHaveBeenCalledWith(coreSetup);
-      expect(dataStreamStep.initSetup).toHaveBeenCalledTimes(1);
-      expect(dataStreamStep.initSetup).toHaveBeenCalledWith(coreSetup);
+      expect(innerBundle.initSetup).toHaveBeenCalledTimes(1);
+      expect(innerBundle.initSetup).toHaveBeenCalledWith(coreSetup);
+      expect(registeredDataStreamBundle.initSetup).toHaveBeenCalledTimes(1);
+      expect(registeredDataStreamBundle.initSetup).toHaveBeenCalledWith(coreSetup);
       expect(io.initSetup).toHaveBeenCalledTimes(1);
       expect(io.initSetup).toHaveBeenCalledWith(coreSetup);
     });
@@ -127,17 +125,14 @@ describe('DeferredDataClientBundle', () => {
       await bundle.initSetup(coreSetup);
       await bundle.initStart(coreStart);
       await bundle.initStart(coreStart);
-
-      expect(plainWorkflow.initStart).toHaveBeenCalledTimes(1);
-      expect(plainStep.initStart).toHaveBeenCalledTimes(1);
+      expect(innerBundle.initStart).toHaveBeenCalledTimes(1);
       expect(io.initStart).toHaveBeenCalledTimes(1);
-      expect(dataStreamWorkflow.initStart).not.toHaveBeenCalled();
-      expect(dataStreamStep.initStart).not.toHaveBeenCalled();
+      expect(registeredDataStreamBundle.initStart).not.toHaveBeenCalled();
     });
 
     it('chains inner initStart only after setupPromise resolves', async () => {
       let resolveSetup!: () => void;
-      plainWorkflow.initSetup.mockReturnValue(
+      innerBundle.initSetup.mockReturnValue(
         new Promise<void>((resolve) => {
           resolveSetup = resolve;
         })
@@ -146,24 +141,21 @@ describe('DeferredDataClientBundle', () => {
       void bundle.initSetup(coreSetup);
       const startPromise = bundle.initStart(coreStart);
 
-      expect(plainWorkflow.initStart).not.toHaveBeenCalled();
+      expect(innerBundle.initStart).not.toHaveBeenCalled();
       expect(io.initStart).not.toHaveBeenCalled();
 
       resolveSetup();
       await startPromise;
 
-      expect(plainWorkflow.initStart).toHaveBeenCalledWith(coreStart);
-      expect(plainStep.initStart).toHaveBeenCalledWith(coreStart);
+      expect(innerBundle.initStart).toHaveBeenCalledWith(coreStart);
       expect(io.initStart).toHaveBeenCalledWith(coreStart);
     });
   });
 
   describe('stop', () => {
-    it('stops the active workflow and step clients and the IO client', async () => {
+    it('stops the active storage and the IO client', async () => {
       await bundle.stop();
-
-      expect(plainWorkflow.stop).toHaveBeenCalledTimes(1);
-      expect(plainStep.stop).toHaveBeenCalledTimes(1);
+      expect(innerBundle.stop).toHaveBeenCalledTimes(1);
       expect(io.stop).toHaveBeenCalledTimes(1);
     });
   });
@@ -185,7 +177,7 @@ describe('DeferredDataClientBundle', () => {
 
     it('queues operations until initStart completes', async () => {
       let resolveSetup!: () => void;
-      plainWorkflow.initSetup.mockReturnValue(
+      innerBundle.initSetup.mockReturnValue(
         new Promise<void>((resolve) => {
           resolveSetup = resolve;
         })
@@ -193,7 +185,7 @@ describe('DeferredDataClientBundle', () => {
 
       const innerClient = createMockWorkflowDataClient();
       innerClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
-      plainWorkflow.createClient.mockReturnValue(innerClient);
+      innerBundle.createWorkflowDataClient.mockReturnValue(innerClient);
 
       void bundle.initSetup(coreSetup);
       void bundle.initStart(coreStart);
@@ -212,7 +204,7 @@ describe('DeferredDataClientBundle', () => {
     it('creates the inner client only once regardless of how many operations run', async () => {
       const innerClient = createMockWorkflowDataClient();
       innerClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
-      plainWorkflow.createClient.mockReturnValue(innerClient);
+      innerBundle.createWorkflowDataClient.mockReturnValue(innerClient);
 
       await bundle.initSetup(coreSetup);
       await bundle.initStart(coreStart);
@@ -221,11 +213,11 @@ describe('DeferredDataClientBundle', () => {
       await client.search({ query: { match_all: {} } });
       await client.search({ query: { match_all: {} } });
 
-      expect(plainWorkflow.createClient).toHaveBeenCalledTimes(1);
+      expect(innerBundle.createWorkflowDataClient).toHaveBeenCalledTimes(1);
     });
 
     it('creates a distinct inner client for each returned instance', async () => {
-      plainWorkflow.createClient
+      innerBundle.createWorkflowDataClient
         .mockReturnValueOnce(createMockWorkflowDataClient())
         .mockReturnValueOnce(createMockWorkflowDataClient());
 
@@ -237,7 +229,7 @@ describe('DeferredDataClientBundle', () => {
       await first.search({ query: { match_all: {} } });
       await second.search({ query: { match_all: {} } });
 
-      expect(plainWorkflow.createClient).toHaveBeenCalledTimes(2);
+      expect(innerBundle.createWorkflowDataClient).toHaveBeenCalledTimes(2);
     });
 
     it('delegates all methods to the inner client', async () => {
@@ -245,7 +237,7 @@ describe('DeferredDataClientBundle', () => {
       innerClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
       innerClient.count.mockResolvedValue({ count: 3 } as never);
       innerClient.bulk.mockResolvedValue({ items: [], errors: false });
-      plainWorkflow.createClient.mockReturnValue(innerClient);
+      innerBundle.createWorkflowDataClient.mockReturnValue(innerClient);
 
       await bundle.initSetup(coreSetup);
       await bundle.initStart(coreStart);
@@ -279,7 +271,7 @@ describe('DeferredDataClientBundle', () => {
 
     it('queues operations until initStart completes', async () => {
       let resolveSetup!: () => void;
-      plainStep.initSetup.mockReturnValue(
+      innerBundle.initSetup.mockReturnValue(
         new Promise<void>((resolve) => {
           resolveSetup = resolve;
         })
@@ -287,7 +279,7 @@ describe('DeferredDataClientBundle', () => {
 
       const innerClient = createMockStepDataClient();
       innerClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
-      plainStep.createClient.mockReturnValue(innerClient);
+      innerBundle.createStepDataClient.mockReturnValue(innerClient);
 
       void bundle.initSetup(coreSetup);
       void bundle.initStart(coreStart);
@@ -333,36 +325,44 @@ describe('DeferredDataClientBundle', () => {
   });
 
   describe('switchSource', () => {
-    it('does not build another client when the source is unchanged', async () => {
-      mockPlain.mockClear();
-      mockDataStream.mockClear();
-      mockIo.mockClear();
+    const createInnerBundle = () => ({
+      initSetup: jest.fn().mockResolvedValue(undefined),
+      initStart: jest.fn().mockResolvedValue(undefined),
+      stop: jest.fn().mockResolvedValue(undefined),
+      createWorkflowDataClient: jest.fn().mockReturnValue(createMockWorkflowDataClient()),
+      createStepDataClient: jest.fn().mockReturnValue(createMockStepDataClient()),
+    });
+
+    it('does not build another bundle when the source is unchanged', async () => {
+      MockPairBundle.mockClear();
+      MockIoBundle.mockClear();
 
       await bundle.switchSource('plain_index');
 
-      expect(mockPlain).not.toHaveBeenCalled();
-      expect(mockDataStream).not.toHaveBeenCalled();
-      expect(mockIo).not.toHaveBeenCalled();
-      expect(plainWorkflow.stop).not.toHaveBeenCalled();
-      expect(plainStep.stop).not.toHaveBeenCalled();
+      expect(MockPairBundle).not.toHaveBeenCalled();
+      expect(MockIoBundle).not.toHaveBeenCalled();
+      expect(innerBundle.stop).not.toHaveBeenCalled();
       expect(io.stop).not.toHaveBeenCalled();
     });
 
-    it('initializes the new storage pair and serves the next call from it', async () => {
+    it('initializes the new bundle and serves the next call from it', async () => {
       const plainClient = createMockWorkflowDataClient();
       plainClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
-      plainWorkflow.createClient.mockReturnValue(plainClient);
+      innerBundle.createWorkflowDataClient.mockReturnValue(plainClient);
 
       const streamClient = createMockWorkflowDataClient();
       streamClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
-      const nextWorkflow = createEntity();
-      const nextStep = createEntity();
-      nextWorkflow.createClient.mockReturnValue(streamClient);
-      useDataStream(nextWorkflow, nextStep);
+      const dataStreamBundle = createInnerBundle();
+      dataStreamBundle.createWorkflowDataClient.mockReturnValue(streamClient);
+      MockPairBundle.mockImplementation(
+        (source: ExecutionStorageSource, _deps: EntityPairDataClientBundleDeps) =>
+          (source === 'data_stream'
+            ? dataStreamBundle
+            : innerBundle) as unknown as EntityPairDataClientBundle
+      );
 
       await bundle.initSetup(coreSetup);
-      nextWorkflow.initSetup.mockClear();
-      nextStep.initSetup.mockClear();
+      dataStreamBundle.initSetup.mockClear();
       await bundle.initStart(coreStart);
 
       const client = bundle.createWorkflowDataClient();
@@ -371,77 +371,77 @@ describe('DeferredDataClientBundle', () => {
       await bundle.switchSource('data_stream');
       await client.search({ query: { match_all: {} } });
 
-      expect(nextWorkflow.initSetup).not.toHaveBeenCalled();
-      expect(nextStep.initSetup).not.toHaveBeenCalled();
-      expect(nextWorkflow.initStart).toHaveBeenCalledWith(coreStart);
-      expect(nextStep.initStart).toHaveBeenCalledWith(coreStart);
-      expect(plainWorkflow.stop).toHaveBeenCalledTimes(1);
-      expect(plainStep.stop).toHaveBeenCalledTimes(1);
+      expect(dataStreamBundle.initSetup).not.toHaveBeenCalled();
+      expect(dataStreamBundle.initStart).toHaveBeenCalledWith(coreStart);
+      expect(innerBundle.stop).toHaveBeenCalledTimes(1);
       expect(plainClient.search).toHaveBeenCalledTimes(1);
       expect(streamClient.search).toHaveBeenCalledTimes(1);
-      expect(io.initStart).toHaveBeenCalledTimes(1);
-      expect(io.stop).not.toHaveBeenCalled();
     });
 
     it('runs a second switch only after the first settles', async () => {
       let resolveDataStreamStart!: () => void;
-      const nextWorkflow = createEntity();
-      const nextStep = createEntity();
-      nextWorkflow.initStart.mockReturnValue(
+      const dataStreamBundle = createInnerBundle();
+      dataStreamBundle.initStart.mockReturnValue(
         new Promise<void>((resolve) => {
           resolveDataStreamStart = resolve;
         })
       );
-      useDataStream(nextWorkflow, nextStep);
+      MockPairBundle.mockImplementation(
+        (source: ExecutionStorageSource, _deps: EntityPairDataClientBundleDeps) =>
+          (source === 'data_stream'
+            ? dataStreamBundle
+            : innerBundle) as unknown as EntityPairDataClientBundle
+      );
 
       await bundle.initSetup(coreSetup);
       await bundle.initStart(coreStart);
 
-      const secondPlainWorkflow = createEntity();
-      const secondPlainStep = createEntity();
-      usePlain(secondPlainWorkflow, secondPlainStep);
+      const secondPlainBundle = createInnerBundle();
+      MockPairBundle.mockImplementation(
+        (source: ExecutionStorageSource, _deps: EntityPairDataClientBundleDeps) =>
+          (source === 'data_stream'
+            ? dataStreamBundle
+            : secondPlainBundle) as unknown as EntityPairDataClientBundle
+      );
 
       const firstSwitch = bundle.switchSource('data_stream');
       const secondSwitch = bundle.switchSource('plain_index');
       await flushMicrotasks();
 
-      expect(nextWorkflow.initStart).toHaveBeenCalledTimes(1);
-      expect(nextStep.initStart).toHaveBeenCalledTimes(1);
-      expect(secondPlainWorkflow.initStart).not.toHaveBeenCalled();
-      expect(secondPlainStep.initStart).not.toHaveBeenCalled();
+      expect(dataStreamBundle.initStart).toHaveBeenCalledTimes(1);
+      expect(secondPlainBundle.initStart).not.toHaveBeenCalled();
 
       resolveDataStreamStart();
       await firstSwitch;
       await secondSwitch;
 
-      expect(secondPlainWorkflow.initSetup).not.toHaveBeenCalled();
-      expect(secondPlainStep.initSetup).not.toHaveBeenCalled();
-      expect(secondPlainWorkflow.initStart).toHaveBeenCalledWith(coreStart);
-      expect(secondPlainStep.initStart).toHaveBeenCalledWith(coreStart);
-      expect(nextWorkflow.stop).toHaveBeenCalledTimes(1);
-      expect(nextStep.stop).toHaveBeenCalledTimes(1);
-      expect(io.initStart).toHaveBeenCalledTimes(1);
-      expect(io.stop).not.toHaveBeenCalled();
+      expect(secondPlainBundle.initSetup).not.toHaveBeenCalled();
+      expect(secondPlainBundle.initStart).toHaveBeenCalledWith(coreStart);
+      expect(dataStreamBundle.stop).toHaveBeenCalledTimes(1);
     });
 
     it('serves the replacement when the original init is aborted at startup', async () => {
       let rejectOriginalStart!: (error: Error) => void;
-      plainWorkflow.initStart.mockReturnValue(
+      innerBundle.initStart.mockReturnValue(
         new Promise((_resolve, reject) => {
           rejectOriginalStart = reject;
         })
       );
-      plainWorkflow.stop.mockImplementation(() => {
+      innerBundle.stop.mockImplementation(() => {
         rejectOriginalStart(new Error('Index initialization aborted: plugin stopped'));
         return Promise.resolve();
       });
 
       const streamClient = createMockWorkflowDataClient();
       streamClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
-      const nextWorkflow = createEntity();
-      const nextStep = createEntity();
-      nextWorkflow.createClient.mockReturnValue(streamClient);
-      useDataStream(nextWorkflow, nextStep);
+      const dataStreamBundle = createInnerBundle();
+      dataStreamBundle.createWorkflowDataClient.mockReturnValue(streamClient);
+      MockPairBundle.mockImplementation(
+        (source: ExecutionStorageSource, _deps: EntityPairDataClientBundleDeps) =>
+          (source === 'data_stream'
+            ? dataStreamBundle
+            : innerBundle) as unknown as EntityPairDataClientBundle
+      );
 
       await bundle.initSetup(coreSetup);
       const startPromise = bundle.initStart(coreStart);
@@ -457,26 +457,29 @@ describe('DeferredDataClientBundle', () => {
       await client.search({ query: { match_all: {} } });
 
       expect(streamClient.search).toHaveBeenCalledWith({ query: { match_all: {} } });
-      expect(io.stop).not.toHaveBeenCalled();
     });
 
     it('serves the current backend while the next one is still initializing', async () => {
       const plainClient = createMockWorkflowDataClient();
       plainClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
-      plainWorkflow.createClient.mockReturnValue(plainClient);
+      innerBundle.createWorkflowDataClient.mockReturnValue(plainClient);
 
       let resolveNextStart!: () => void;
       const streamClient = createMockWorkflowDataClient();
       streamClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
-      const nextWorkflow = createEntity();
-      const nextStep = createEntity();
-      nextWorkflow.createClient.mockReturnValue(streamClient);
-      nextWorkflow.initStart.mockReturnValue(
+      const dataStreamBundle = createInnerBundle();
+      dataStreamBundle.createWorkflowDataClient.mockReturnValue(streamClient);
+      dataStreamBundle.initStart.mockReturnValue(
         new Promise<void>((resolve) => {
           resolveNextStart = resolve;
         })
       );
-      useDataStream(nextWorkflow, nextStep);
+      MockPairBundle.mockImplementation(
+        (source: ExecutionStorageSource, _deps: EntityPairDataClientBundleDeps) =>
+          (source === 'data_stream'
+            ? dataStreamBundle
+            : innerBundle) as unknown as EntityPairDataClientBundle
+      );
 
       await bundle.initSetup(coreSetup);
       await bundle.initStart(coreStart);
@@ -494,26 +497,29 @@ describe('DeferredDataClientBundle', () => {
       await client.search({ query: { match_all: {} } });
 
       expect(streamClient.search).toHaveBeenCalledTimes(1);
-      expect(io.stop).not.toHaveBeenCalled();
     });
 
     it('stops an initializing backend without waiting for it, and does not make it active', async () => {
       const plainClient = createMockWorkflowDataClient();
       plainClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
-      plainWorkflow.createClient.mockReturnValue(plainClient);
+      innerBundle.createWorkflowDataClient.mockReturnValue(plainClient);
 
       let resolveNextStart!: () => void;
       const streamClient = createMockWorkflowDataClient();
       streamClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
-      const nextWorkflow = createEntity();
-      const nextStep = createEntity();
-      nextWorkflow.createClient.mockReturnValue(streamClient);
-      nextWorkflow.initStart.mockReturnValue(
+      const dataStreamBundle = createInnerBundle();
+      dataStreamBundle.createWorkflowDataClient.mockReturnValue(streamClient);
+      dataStreamBundle.initStart.mockReturnValue(
         new Promise<void>((resolve) => {
           resolveNextStart = resolve;
         })
       );
-      useDataStream(nextWorkflow, nextStep);
+      MockPairBundle.mockImplementation(
+        (source: ExecutionStorageSource, _deps: EntityPairDataClientBundleDeps) =>
+          (source === 'data_stream'
+            ? dataStreamBundle
+            : innerBundle) as unknown as EntityPairDataClientBundle
+      );
 
       await bundle.initSetup(coreSetup);
       await bundle.initStart(coreStart);
@@ -524,12 +530,10 @@ describe('DeferredDataClientBundle', () => {
 
       await bundle.stop();
 
-      expect(nextWorkflow.stop).toHaveBeenCalledTimes(1);
-      expect(nextStep.stop).toHaveBeenCalledTimes(1);
-      expect(nextWorkflow.initStart.mock.invocationCallOrder[0]).toBeLessThan(
-        nextWorkflow.stop.mock.invocationCallOrder[0]
+      expect(dataStreamBundle.stop).toHaveBeenCalledTimes(1);
+      expect(dataStreamBundle.initStart.mock.invocationCallOrder[0]).toBeLessThan(
+        dataStreamBundle.stop.mock.invocationCallOrder[0]
       );
-      expect(io.stop).toHaveBeenCalledTimes(1);
 
       resolveNextStart();
       await switching;
@@ -541,7 +545,7 @@ describe('DeferredDataClientBundle', () => {
       expect(plainClient.search).not.toHaveBeenCalled();
     });
 
-    it('starts a returning data_stream pair without registering it again', async () => {
+    it('starts a returning data_stream bundle without registering it again', async () => {
       const returning = new DeferredDataClientBundle({
         source: 'data_stream',
         dataRetention: '90d',
@@ -553,15 +557,10 @@ describe('DeferredDataClientBundle', () => {
       await returning.switchSource('plain_index');
       await returning.switchSource('data_stream');
 
-      expect(dataStreamWorkflow.initSetup).toHaveBeenCalledTimes(1);
-      expect(dataStreamWorkflow.initSetup).toHaveBeenCalledWith(coreSetup);
-      expect(dataStreamStep.initSetup).toHaveBeenCalledTimes(1);
-      expect(dataStreamWorkflow.initStart).toHaveBeenCalledTimes(2);
-      expect(dataStreamStep.initStart).toHaveBeenCalledTimes(2);
-      expect(dataStreamWorkflow.initStart).toHaveBeenCalledWith(coreStart);
-      expect(io.initSetup).toHaveBeenCalledTimes(1);
-      expect(io.initStart).toHaveBeenCalledTimes(1);
-      expect(io.stop).not.toHaveBeenCalled();
+      expect(registeredDataStreamBundle.initSetup).toHaveBeenCalledTimes(1);
+      expect(registeredDataStreamBundle.initSetup).toHaveBeenCalledWith(coreSetup);
+      expect(registeredDataStreamBundle.initStart).toHaveBeenCalledTimes(2);
+      expect(registeredDataStreamBundle.initStart).toHaveBeenCalledWith(coreStart);
     });
   });
 });

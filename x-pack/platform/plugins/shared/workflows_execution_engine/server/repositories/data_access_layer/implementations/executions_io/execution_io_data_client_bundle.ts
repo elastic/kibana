@@ -20,7 +20,7 @@ import { ExecutionsIoDataClient } from './executions_io_data_client';
 import type { ExecutionsIoClient } from './executions_io_data_client';
 import { registerExecutionsIoDataStream } from './executions_io_data_stream';
 import { createRetryingEsClient } from '../../../../lib/create_retrying_es_client';
-import type { CreateDataClientDeps, EntityDataClient } from '../../types';
+import type { CreateDataClientDeps, EntityLifecycle } from '../../types';
 import { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_manager';
 
 /**
@@ -28,7 +28,7 @@ import { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_m
  * back to the plain execution indexes inside {@link ExecutionsIoDataClient}.
  * This bundle is used to create a single instance of the {@link ExecutionsIoDataClient}
  */
-export class ExecutionIoDataClientBundle implements EntityDataClient<ExecutionsIoClient> {
+export class ExecutionIoDataClientBundle implements EntityLifecycle<ExecutionsIoClient> {
   private esClient!: ElasticsearchClient;
   private metadataManager: DataStreamMetadataManager | undefined;
 
