@@ -21,14 +21,14 @@ const createStrategyResult = (id: string, error?: string): StrategyRunResult => 
   ...(error !== undefined ? { error } : {}),
 });
 
-const summarize = (strategies: StrategyRunResult[]) =>
+const summarize = (strategies: StrategyRunResult[], isAborted = false) =>
   createRunSummary({
     runId: 'run-1',
     spaceId: 'default',
     startedAt: STARTED_AT,
     endedAt: STARTED_AT + 1_500,
     result: { run_id: 'run-1', status: 'completed', strategies },
-    isAborted: false,
+    isAborted,
   });
 
 describe('createRunSummary', () => {
@@ -48,5 +48,9 @@ describe('createRunSummary', () => {
 
   it('reads as ok when no strategy was due', () => {
     expect(summarize([]).status).toBe('ok');
+  });
+
+  it('reads as ok when the abort came after every strategy stored its signals', () => {
+    expect(summarize([createStrategyResult('a')], true).status).toBe('ok');
   });
 });

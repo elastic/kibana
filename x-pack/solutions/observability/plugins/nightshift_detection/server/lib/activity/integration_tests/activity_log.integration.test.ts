@@ -13,6 +13,7 @@ import {
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import type { RunSummary } from '../../../../common/run_summary';
 import { EngineRunner } from '../../engine/run_engine';
 import type { ManagedRuleReader } from '../../rules/managed_rule_reader';
 import { runSummariesDataStream } from '../../runs/run_summaries_data_stream';
@@ -113,6 +114,21 @@ describe('Activity log of a tick', () => {
       window: { from: expect.any(Number), to: NOW },
     });
     // The strict mapping accepts the summary.
+    const {
+      hits: { hits: summaries },
+    } = await esClient.search<RunSummary>({
+      index: runSummariesDataStream.name,
+      query: { term: { run_id: 'run-1' } },
+    });
+    expect(summaries.map(({ _source: source }) => source)).toEqual([
+      expect.objectContaining({
+        status: 'ok',
+        strategies: [
+          expect.objectContaining({ id: TEST_STRATEGY_ID, signals: 2, breached: 1, to: NOW }),
+        ],
+      }),
+    ]);
+    // Health reads the space's runs, and only the fields it computes from.
     const { lastHour } = await new RunSummaryStore(
       dataStreams,
       esClient,
@@ -121,10 +137,10 @@ describe('Activity log of a tick', () => {
       spaceId: SPACE_ID,
       now: Date.now(),
     });
-    expect(lastHour.find(({ run_id: runId }) => runId === 'run-1')).toMatchObject({
-      status: 'ok',
-      strategies: [{ id: TEST_STRATEGY_ID, signals: 2, breached: 1, to: NOW }],
-    });
+    expect(lastHour).toEqual([
+      expect.objectContaining({ status: 'ok', strategies: [{ id: TEST_STRATEGY_ID, signals: 2 }] }),
+      expect.objectContaining({ status: 'ok', strategies: [{ id: TEST_STRATEGY_ID, signals: 2 }] }),
+    ]);
   });
 
   it('pages through a run with the cursor it returns, and ends on a short page', async () => {
