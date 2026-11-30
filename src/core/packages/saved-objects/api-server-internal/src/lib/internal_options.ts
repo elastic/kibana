@@ -16,10 +16,11 @@ import type {
 import type { StoredAcl } from '@kbn/ols';
 
 /**
- * Whether a repository result includes the object's stored ACL for object-level security (OLS) as
- * `acl`. Only the internal `SavedObjectsRepository` class accepts it: the public
- * `ISavedObjectsRepository` and the Saved Objects client do not, so plugins, HTTP APIs, and exports
- * never get an ACL.
+ * Whether a `get` or `find` result includes the object's stored ACL for object-level security (OLS)
+ * as `acl`. Only the internal `SavedObjectsRepository` class accepts it. The public
+ * `ISavedObjectsRepository` and the Saved Objects client do not, so their `get` and `find` results
+ * never carry an ACL. Raw `search` and `esql` still return stored ACL values until repository
+ * enforcement rejects them for types with an access policy.
  *
  * @internal
  */
