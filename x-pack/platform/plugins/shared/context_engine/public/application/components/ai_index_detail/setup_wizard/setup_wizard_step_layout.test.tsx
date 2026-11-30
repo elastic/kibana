@@ -154,6 +154,18 @@ describe('SetupWizardStepLayout', () => {
     );
   });
 
+  it('shows Continue instead of Skip on a step that can never be done', () => {
+    const { onContinue } = renderLayout({
+      controls: { step: createTestStep({ id: 'never', isOptional: true }) },
+      canBeDone: false,
+    });
+
+    expect(screen.queryByTestId('contextSetupWizardSkip')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+    expect(onContinue).toHaveBeenCalledWith(undefined);
+  });
+
   it('lets the step decide when Continue works', () => {
     renderLayout({ controls: { isDone: true }, canContinue: false });
 

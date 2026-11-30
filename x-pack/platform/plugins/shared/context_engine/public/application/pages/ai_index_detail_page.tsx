@@ -10,6 +10,8 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
+  EuiPanel,
+  EuiSkeletonText,
   EuiSpacer,
 } from '@elastic/eui';
 import type { AppHeaderBadge, AppHeaderMenu, AppHeaderTab } from '@kbn/app-header';
@@ -384,7 +386,7 @@ export const AiIndexDetailPage = () => {
   const overviewTabContent = (
     <>
       {createdCallout}
-      {/* Sections render with skeletons right away, so nothing is pushed down while they load. */}
+      {/* The top sections render with skeletons right away, so nothing is pushed down while they load. */}
       <OverviewStatCards
         aiIndexId={resolvedAiIndexId}
         knowledgeDocumentsCount={kiSummaryError ? undefined : summary.total}
@@ -412,7 +414,11 @@ export const AiIndexDetailPage = () => {
       <EuiSpacer size="l" />
       {/* Below the sections that are always there, so it does not push them down when it shows.
           The rest waits for the memory count too: the panel then never pops in above it. */}
-      {agentConnection.status !== 'loading' && (
+      {agentConnection.status === 'loading' ? (
+        <EuiPanel hasBorder paddingSize="l" data-test-subj="contextAiIndexOverviewLowerLoading">
+          <EuiSkeletonText lines={3} />
+        </EuiPanel>
+      ) : (
         <>
           {showOnboardingPanel && (
             <>

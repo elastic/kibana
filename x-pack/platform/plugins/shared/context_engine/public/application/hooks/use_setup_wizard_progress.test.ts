@@ -31,7 +31,12 @@ const aiIndex: GetAiIndexResponse = {
 describe('useSetupWizardProgress', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseMemoryCount.mockReturnValue({ memoryCount: 2, isLoading: false, isError: false });
+    mockUseMemoryCount.mockReturnValue({
+      memoryCount: 2,
+      isLoading: false,
+      isError: false,
+      refetch: jest.fn(),
+    });
     mockUseAiIndexDreaming.mockReturnValue({
       dreaming: { enabled: true },
       workflowIds: [],
@@ -80,7 +85,12 @@ describe('useSetupWizardProgress', () => {
   });
 
   it('is loading or failed when either request is', () => {
-    mockUseMemoryCount.mockReturnValue({ memoryCount: 0, isLoading: true, isError: false });
+    mockUseMemoryCount.mockReturnValue({
+      memoryCount: 0,
+      isLoading: true,
+      isError: false,
+      refetch: jest.fn(),
+    });
     mockUseAiIndexDreaming.mockReturnValue({
       dreaming: undefined,
       workflowIds: [],

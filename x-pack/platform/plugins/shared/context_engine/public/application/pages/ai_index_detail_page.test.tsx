@@ -1948,6 +1948,23 @@ describe('AiIndexDetailPage', () => {
         );
       });
 
+      it('holds the lower Overview with a placeholder while the memory count loads', async () => {
+        mockUseListKi.mockImplementation(({ type }: { type?: string }) =>
+          type?.startsWith('memory.')
+            ? { ...defaultListKiMock, total: 0, isLoading: true }
+            : defaultListKiMock
+        );
+        const services = createServices();
+        services.http.get.mockResolvedValue(aiIndex);
+
+        renderWithProviders(services);
+
+        await waitForAiIndexDetailLoaded();
+
+        expect(screen.getByTestId('contextAiIndexOverviewLowerLoading')).toBeInTheDocument();
+        expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+      });
+
       it('shows no badge once an agent is connected', async () => {
         const services = createServices();
         services.http.get.mockResolvedValue(aiIndex);

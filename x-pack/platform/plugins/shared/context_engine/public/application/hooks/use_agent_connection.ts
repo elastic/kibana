@@ -46,8 +46,7 @@ export const useAgentConnection = ({
   poll: boolean;
 }): UseAgentConnectionResult => {
   const isOff = !isMemoryEnabled || aiIndex?.managed === true;
-  // The same requests as the setup wizard's progress, so they take its short retry. The first
-  // caller's options win, and the wizard waits for this count before it shows.
+  // Short retry: the setup wizard reads this count too and waits for it before it shows.
   const { memoryCount, isLoading, isError, refetch } = useMemoryCount(aiIndexId, {
     enabled: !isOff,
     retry: PROGRESS_RETRY,

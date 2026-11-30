@@ -29,12 +29,12 @@ const ConnectStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps) =>
     [aiIndex.id, aiIndex.dest.value, kibanaUrl, isMemoryEnabled]
   );
 
-  // The Overview page checks for the first memory while the wizard shows, so `isDone` follows it.
+  // Done once the agent's first memory arrives.
   const connectedState = layout.isDone ? 'connected' : 'not_connected';
 
   return (
-    // Without memory no agent can show it connected, so Continue replaces Skip right away.
-    <SetupWizardStepLayout {...layout} hasChanges={!isMemoryEnabled}>
+    // Without memory no agent can show it connected.
+    <SetupWizardStepLayout {...layout} canBeDone={isMemoryEnabled}>
       <ConnectAgentPanel
         aiIndexId={aiIndex.id}
         prompt={prompt}

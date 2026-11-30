@@ -59,6 +59,7 @@ describe('buildAiIndexOnboardingPrompt', () => {
     expect(withMemory).toContain('Do not save a made-up or test memory.');
     expect(withMemory).toContain('the Kibana page is waiting for them to test you out');
     expect(withMemory).toContain('run a short example conversation');
+    expect(withMemory).toContain('Wait for the user to run that conversation before you go on');
     expect(withMemory).toContain('If the remember call fails, tell the user why');
     expect(withoutMemory).not.toContain('hook up memory');
     expect(withoutMemory).not.toContain('run a short example conversation');
