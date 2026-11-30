@@ -20,20 +20,39 @@ export const scheduleWorkflowTriggers = async (params: {
   enabled: boolean;
   valid: boolean;
   spaceId: string;
+  scheduledRevision: string | undefined;
+  shouldUpdate?: () => Promise<boolean>;
   request: KibanaRequest;
   taskScheduler: WorkflowTaskScheduler | null;
   logger: Logger;
 }): Promise<void> => {
-  const { workflowId, definition, enabled, valid, spaceId, request, taskScheduler, logger } =
-    params;
-  if (!taskScheduler || !definition?.triggers || !enabled || !valid) {
+  const {
+    workflowId,
+    definition,
+    enabled,
+    valid,
+    spaceId,
+    scheduledRevision,
+    shouldUpdate,
+    request,
+    taskScheduler,
+    logger,
+  } = params;
+  if (!taskScheduler || !definition?.triggers || !enabled || !valid || !scheduledRevision) {
     return;
   }
 
   const scheduledTriggers = definition.triggers.filter((t) => t.type === 'scheduled');
   const results = await Promise.allSettled(
     scheduledTriggers.map((trigger) =>
-      taskScheduler.scheduleWorkflowTask(workflowId, spaceId, trigger, request)
+      taskScheduler.scheduleWorkflowTask(
+        workflowId,
+        spaceId,
+        trigger,
+        request,
+        scheduledRevision,
+        shouldUpdate
+      )
     )
   );
   results.forEach((result) => {

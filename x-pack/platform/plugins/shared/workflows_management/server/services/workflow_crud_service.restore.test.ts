@@ -8,6 +8,7 @@
 import type { ChangeHistoryDocument } from '@kbn/change-history';
 import { coreMock, httpServerMock, securityServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
+import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { UpdatedWorkflowResponseDto } from '@kbn/workflows';
 import { InvalidYamlSchemaError } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
@@ -25,6 +26,7 @@ import { getWorkflowZodSchema } from '../../common/schema';
 import { WorkflowChangeHistoryDisabledError } from '../lib/workflow_change_history_disabled_error';
 import { WorkflowHistoryEventNotFoundError } from '../lib/workflow_history_event_not_found_error';
 import type { WorkflowProperties } from '../storage/workflow_storage';
+import { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 
 const makeHistoryEvent = (overrides: Partial<ChangeHistoryDocument> = {}): ChangeHistoryDocument =>
   ({
@@ -293,7 +295,7 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
     bulk: jest.fn(),
   });
 
-  const makeIntegrationService = (snapshotYaml: string) => {
+  const makeIntegrationService = (snapshotYaml: string, taskScheduler?: WorkflowTaskScheduler) => {
     const client = makeStorageClient();
     const scopedChangeHistory = { logBulk: jest.fn().mockResolvedValue(undefined) };
     const changeHistoryService = makeChangeHistoryService({
@@ -331,7 +333,7 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
           },
         } as any),
       workflowsExtensions: { getAllTriggerDefinitions: () => [] } as any,
-      getTaskScheduler: () => null,
+      getTaskScheduler: () => taskScheduler ?? null,
       executionQueryService: {
         getWorkflowExecutions: jest.fn().mockResolvedValue({ total: 0, results: [] }),
       } as unknown as WorkflowExecutionQueryService,
@@ -411,6 +413,37 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
           yaml: expect.stringContaining('enabled: false'),
         }),
       })
+    );
+  });
+
+  it('keeps the restored definition on its own revision when schedule refresh fails', async () => {
+    const taskScheduler = new WorkflowTaskScheduler(
+      loggerMock.create(),
+      taskManagerMock.createStart()
+    );
+    const updateWorkflowTasks = jest
+      .spyOn(taskScheduler, 'updateWorkflowTasks')
+      .mockRejectedValueOnce(new Error('scheduler unavailable'));
+    const yaml = workflowYamlV1.replace('type: manual', 'type: scheduled\n    with: { every: 5m }');
+    const { service, client } = makeIntegrationService(yaml, taskScheduler);
+    const originalSearchResult = await client.search();
+    originalSearchResult.hits.hits[0]._source.scheduledRevision = 'previous-revision';
+    client.search.mockResolvedValueOnce(originalSearchResult).mockImplementation(() => ({
+      hits: { hits: [{ _id: 'wf-1', _source: client.index.mock.lastCall?.[0].document }] },
+    }));
+
+    await expect(
+      service.restoreWorkflowVersion('wf-1', 'event-v3', 'default', request)
+    ).rejects.toThrow('scheduler unavailable');
+
+    const { document } = client.index.mock.lastCall?.[0];
+    expect(document).toMatchObject({ yaml, scheduledRevision: expect.any(String) });
+    expect(document.scheduledRevision).not.toBe('previous-revision');
+    expect(updateWorkflowTasks).toHaveBeenCalledWith(
+      expect.objectContaining({ scheduledRevision: document.scheduledRevision }),
+      'default',
+      request,
+      expect.any(Function)
     );
   });
 

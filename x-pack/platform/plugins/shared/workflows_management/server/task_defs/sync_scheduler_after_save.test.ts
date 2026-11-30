@@ -20,6 +20,7 @@ const mockTaskScheduler = {
 
 const baseWorkflow: EsWorkflow = {
   id: 'wf-1',
+  scheduledRevision: 'saved-revision',
   name: 'Test',
   description: '',
   enabled: true,
@@ -41,6 +42,8 @@ const mockRequest = {} as any;
 const makeGetWorkflow = (workflow: EsWorkflow | null) => jest.fn().mockResolvedValue(workflow);
 
 describe('syncSchedulerAfterSave', () => {
+  const shouldUpdate = jest.fn().mockResolvedValue(true);
+
   beforeEach(() => jest.clearAllMocks());
 
   it('re-reads the workflow from storage via getWorkflow', async () => {
@@ -48,9 +51,11 @@ describe('syncSchedulerAfterSave', () => {
 
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       spaceId: 'default',
       request: mockRequest,
       getWorkflow,
+      shouldUpdate,
       taskScheduler: mockTaskScheduler,
       logger,
     });
@@ -63,9 +68,11 @@ describe('syncSchedulerAfterSave', () => {
 
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       spaceId: 'default',
       request: mockRequest,
       getWorkflow,
+      shouldUpdate,
       taskScheduler: mockTaskScheduler,
       logger,
     });
@@ -75,69 +82,94 @@ describe('syncSchedulerAfterSave', () => {
     expect(mockTaskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
   });
 
+  it('leaves the scheduler alone when a later save supersedes this request', async () => {
+    await syncSchedulerAfterSave({
+      workflowId: 'wf-1',
+      scheduledRevision: 'previous-revision',
+      spaceId: 'default',
+      request: mockRequest,
+      getWorkflow: makeGetWorkflow(baseWorkflow),
+      shouldUpdate,
+      taskScheduler: mockTaskScheduler,
+      logger,
+    });
+    expect(mockTaskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
+  });
+
   it('unschedules when workflow has no definition', async () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       spaceId: 'default',
       request: mockRequest,
       getWorkflow: makeGetWorkflow({ ...baseWorkflow, definition: undefined }),
+      shouldUpdate,
       taskScheduler: mockTaskScheduler,
       logger,
     });
 
-    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', shouldUpdate);
     expect(mockTaskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
   });
 
   it('unschedules when workflow is invalid', async () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       spaceId: 'default',
       request: mockRequest,
       getWorkflow: makeGetWorkflow({ ...baseWorkflow, valid: false }),
+      shouldUpdate,
       taskScheduler: mockTaskScheduler,
       logger,
     });
 
-    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', shouldUpdate);
   });
 
   it('unschedules when workflow is disabled', async () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       spaceId: 'default',
       request: mockRequest,
       getWorkflow: makeGetWorkflow({ ...baseWorkflow, enabled: false }),
+      shouldUpdate,
       taskScheduler: mockTaskScheduler,
       logger,
     });
 
-    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', shouldUpdate);
   });
 
   it('unschedules when workflow has no scheduled triggers', async () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       spaceId: 'default',
       request: mockRequest,
       getWorkflow: makeGetWorkflow({
         ...baseWorkflow,
         definition: { triggers: [{ type: 'manual' }] } as any,
       }),
+      shouldUpdate,
       taskScheduler: mockTaskScheduler,
       logger,
     });
 
-    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', shouldUpdate);
     expect(mockTaskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
   });
 
   it('updates tasks with the persisted workflow when schedulable', async () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       spaceId: 'default',
       request: mockRequest,
       getWorkflow: makeGetWorkflow(baseWorkflow),
+      shouldUpdate,
       taskScheduler: mockTaskScheduler,
       logger,
     });
@@ -146,16 +178,19 @@ describe('syncSchedulerAfterSave', () => {
     expect(mockTaskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
       baseWorkflow,
       'default',
-      mockRequest
+      mockRequest,
+      expect.any(Function)
     );
   });
 
   it('does not schedule an enabled global workflow with scheduled triggers', async () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       spaceId: '*',
       request: mockRequest,
       getWorkflow: makeGetWorkflow(baseWorkflow),
+      shouldUpdate,
       taskScheduler: mockTaskScheduler,
       logger,
     });
@@ -170,14 +205,16 @@ describe('syncSchedulerAfterSave', () => {
   it('still unschedules a disabled global workflow', async () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       spaceId: '*',
       request: mockRequest,
       getWorkflow: makeGetWorkflow({ ...baseWorkflow, enabled: false }),
+      shouldUpdate,
       taskScheduler: mockTaskScheduler,
       logger,
     });
 
-    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', shouldUpdate);
     expect(mockTaskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
   });
 });

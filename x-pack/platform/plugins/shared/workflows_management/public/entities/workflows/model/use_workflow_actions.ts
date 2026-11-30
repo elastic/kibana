@@ -65,10 +65,7 @@ export interface PreflightImportResult {
   conflictCheckFailed?: boolean;
 }
 
-export interface ImportWorkflowsResult {
-  created: WorkflowDetailDto[];
-  failed: Array<{ index: number; id: string; error: string }>;
-}
+export type ImportWorkflowsResult = BulkCreateWorkflowsResponse;
 
 export interface ImportWorkflowsParams {
   workflows: Array<{ id: string; originalId: string; yaml: string }>;

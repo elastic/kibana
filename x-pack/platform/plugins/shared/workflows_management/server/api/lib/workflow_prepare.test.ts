@@ -217,6 +217,42 @@ describe('applyFieldUpdates', () => {
 });
 
 describe('applyYamlUpdate', () => {
+  it.each([
+    [
+      '{ freq: WEEKLY, interval: 1, tzid: UTC }',
+      'WEEKLY frequency requires at least one byweekday value',
+    ],
+    ['{ freq: DAILY, interval: 1, tzid: UTC, bymonthday: [1] }', 'bymonthday'],
+  ])('retains an invalid schedule %s as an editable draft', async (rrule, error) => {
+    const workflowYaml = [
+      'version: "1"',
+      'name: Scheduled draft',
+      'enabled: true',
+      'triggers:',
+      '  - type: scheduled',
+      '    with:',
+      `      rrule: ${rrule}`,
+      'steps:',
+      '  - name: log',
+      '    type: console',
+      '    with: { message: hello }',
+    ].join('\n');
+
+    const result = await applyYamlUpdate({
+      workflowYaml,
+      zodSchema: getWorkflowZodSchema({}),
+      triggerDefinitions: [],
+      isManaged: false,
+    });
+
+    expect(result.validationErrors).toEqual([expect.stringContaining(error)]);
+    expect(result.updatedDataPatch).toMatchObject({
+      valid: false,
+      enabled: false,
+      definition: null,
+    });
+  });
+
   const failingSchema = {
     parse: () => {
       throw new Error('invalid');

@@ -43,3 +43,6 @@ export type {
   ManagedWorkflowStatus,
   ManagedWorkflowStatusReport,
 } from './types';
+
+export { scheduledWorkflowTaskParamsSchema } from './lib/scheduled_workflow_task_params';
+export type { ScheduledWorkflowTaskParams } from './lib/scheduled_workflow_task_params';

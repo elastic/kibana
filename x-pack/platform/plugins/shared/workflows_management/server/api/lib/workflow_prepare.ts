@@ -20,6 +20,10 @@ import { generateWorkflowId } from '../../../common/lib/import';
 import { validateWorkflowYaml } from '../../../common/lib/validate_workflow_yaml';
 import { getCalledWorkflowIds } from '../../../common/lib/workflow_dependents/find_call_sites';
 import { updateWorkflowYamlFields } from '../../../common/lib/yaml';
+import {
+  convertWorkflowScheduleToTaskSchedule,
+  getScheduledTriggers,
+} from '../../lib/schedule_utils';
 import { INITIAL_WORKFLOW_VERSION } from '../../lib/workflow_version';
 import type { WorkflowProperties } from '../../storage/workflow_storage';
 
@@ -95,6 +99,18 @@ const extractLooseMetadataFields = (
   };
 };
 
+const validateSchedules = (definition?: WorkflowYaml | null): string[] => {
+  const errors: string[] = [];
+  for (const trigger of getScheduledTriggers(definition?.triggers ?? [])) {
+    try {
+      convertWorkflowScheduleToTaskSchedule(trigger);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  return errors;
+};
+
 /**
  * Validates YAML and builds a WorkflowProperties document ready for indexing.
  * Shared by user-created and managed workflow creation paths.
@@ -146,7 +162,11 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     triggerDefinitions,
     isManaged,
   });
-  if (validation.valid && validation.parsedWorkflow) {
+  if (
+    validation.valid &&
+    validation.parsedWorkflow &&
+    !validateSchedules(validation.parsedWorkflow).length
+  ) {
     workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
   } else if (validation.parsedWorkflow) {
     workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
@@ -186,6 +206,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     deleted_at: null,
     workflowUid: workflowUid ?? randomUUID(),
     version: INITIAL_WORKFLOW_VERSION,
+    scheduledRevision: randomUUID(),
     created_at: now.toISOString(),
     updated_at: now.toISOString(),
   };
@@ -225,7 +246,8 @@ export const applyYamlUpdate = async (params: {
     workflowId,
   });
 
-  if (!validation.valid || !validation.parsedWorkflow) {
+  const scheduleErrors = validateSchedules(validation.parsedWorkflow);
+  if (!validation.valid || !validation.parsedWorkflow || scheduleErrors.length > 0) {
     const looseMetadata = extractLooseMetadataFields(workflowYaml);
     return {
       updatedDataPatch: {
@@ -241,7 +263,8 @@ export const applyYamlUpdate = async (params: {
       },
       validationErrors: validation.diagnostics
         .filter((d) => d.severity === 'error')
-        .map((d) => d.message),
+        .map((d) => d.message)
+        .concat(scheduleErrors),
       shouldUpdateScheduler: true,
     };
   }
@@ -302,8 +325,13 @@ export const applyFieldUpdates = (
   }
   if (workflow.enabled !== undefined) {
     if (workflow.enabled && existingSource?.definition) {
-      patch.enabled = true;
-      yamlUpdated = true;
+      const scheduleErrors = validateSchedules(existingSource.definition);
+      if (scheduleErrors.length > 0) {
+        validationErrors.push(...scheduleErrors);
+      } else {
+        patch.enabled = true;
+        yamlUpdated = true;
+      }
     } else if (!workflow.enabled) {
       patch.enabled = false;
       yamlUpdated = true;

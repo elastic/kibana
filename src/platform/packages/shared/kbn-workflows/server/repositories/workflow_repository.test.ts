@@ -400,7 +400,7 @@ describe('WorkflowRepository.getWorkflow', () => {
     }
   );
 
-  it('maps snake_case timestamps from the workflow index to EsWorkflow dates', async () => {
+  it('reads the scheduled revision and maps timestamps from the workflow index', async () => {
     const esClient = {
       search: jest.fn().mockResolvedValue({
         _shards: { total: 1, successful: 1, failed: 0 },
@@ -412,6 +412,7 @@ describe('WorkflowRepository.getWorkflow', () => {
                 ...baseSource,
                 created_at: '2024-01-02T03:04:05.000Z',
                 updated_at: '2024-06-07T08:09:10.000Z',
+                scheduledRevision: 'saved-revision',
               },
             },
           ],
@@ -427,6 +428,7 @@ describe('WorkflowRepository.getWorkflow', () => {
     expect(wf).not.toBeNull();
     expect(wf!.createdAt.toISOString()).toBe('2024-01-02T03:04:05.000Z');
     expect(wf!.lastUpdatedAt.toISOString()).toBe('2024-06-07T08:09:10.000Z');
+    expect(wf?.scheduledRevision).toBe('saved-revision');
   });
 
   it('maps managed workflow metadata when present', async () => {

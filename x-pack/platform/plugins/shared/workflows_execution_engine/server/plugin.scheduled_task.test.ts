@@ -125,7 +125,12 @@ describe('workflow:scheduled task runner', () => {
     ({
       id: `workflow:${workflowId}:scheduled`,
       taskType: WORKFLOW_SCHEDULED_TASK_TYPE,
-      params: { workflowId, spaceId, triggerType: 'scheduled' },
+      params: {
+        workflowId,
+        spaceId,
+        triggerType: 'scheduled',
+        scheduledRevision: 'saved-revision',
+      },
       state: taskState,
       attempts: 1,
       runAt: new Date('2024-01-01T10:00:00Z'),
@@ -209,7 +214,10 @@ describe('workflow:scheduled task runner', () => {
       state: taskState,
       shouldDeleteTask: true,
     });
-    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, { includeGlobal: true });
+    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, {
+      includeGlobal: true,
+      signal: expect.any(AbortSignal),
+    });
     expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
     expect(mockRunWorkflow).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledWith(
@@ -252,7 +260,10 @@ describe('workflow:scheduled task runner', () => {
     expect(result).toEqual({
       state: taskState,
     });
-    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, { includeGlobal: true });
+    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, {
+      includeGlobal: true,
+      signal: expect.any(AbortSignal),
+    });
     expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
     expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
     expect(mockRunWorkflow).not.toHaveBeenCalled();
@@ -271,6 +282,8 @@ describe('workflow:scheduled task runner', () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      valid: true,
+      scheduledRevision: 'saved-revision',
       yaml: 'name: test',
       definition: {
         name: 'test',
@@ -301,6 +314,8 @@ describe('workflow:scheduled task runner', () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      valid: true,
+      scheduledRevision: 'saved-revision',
       definition: { triggers: [{ type: 'scheduled' }] },
     });
     mockCheckAndSkipIfExistingScheduledExecution.mockResolvedValue({
@@ -329,11 +344,41 @@ describe('workflow:scheduled task runner', () => {
     });
   });
 
+  it.each(['previous-revision', undefined])(
+    'skips a scheduled task with revision %s when the workflow has a different revision',
+    async (scheduledRevision) => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        valid: true,
+        yaml: 'name: changed',
+        scheduledRevision: 'new-revision',
+        definition: { name: 'changed', triggers: [{ type: 'scheduled' }], steps: [] },
+      });
+      const taskInstance = createTaskInstance();
+      taskInstance.params.scheduledRevision = scheduledRevision;
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance,
+          fakeRequest: {} as KibanaRequest,
+        })
+      );
+
+      await runner.run();
+
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockRunWorkflow).not.toHaveBeenCalled();
+    }
+  );
+
   it('stamps skipped when concurrency drop marks execution skipped', async () => {
     setupPlugin();
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      valid: true,
+      scheduledRevision: 'saved-revision',
       yaml: 'name: test',
       definition: {
         name: 'test',
@@ -378,6 +423,8 @@ describe('workflow:scheduled task runner', () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      valid: true,
+      scheduledRevision: 'saved-revision',
       yaml: 'name: test',
       definition: {
         name: 'test',
@@ -420,6 +467,8 @@ describe('workflow:scheduled task runner', () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      valid: true,
+      scheduledRevision: 'saved-revision',
       yaml: 'name: test',
       definition: {
         name: 'test',
@@ -462,6 +511,8 @@ describe('workflow:scheduled task runner', () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      valid: true,
+      scheduledRevision: 'saved-revision',
       yaml: 'name: test',
       definition: {
         name: 'test',
@@ -500,6 +551,8 @@ describe('workflow:scheduled task runner', () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      valid: true,
+      scheduledRevision: 'saved-revision',
       yaml: 'name: test',
       definition: {
         name: 'test',
@@ -542,6 +595,8 @@ describe('workflow:scheduled task runner', () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      valid: true,
+      scheduledRevision: 'saved-revision',
       yaml: 'name: test',
       definition: {
         name: 'test',
@@ -629,6 +684,8 @@ describe('workflow:scheduled task runner', () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      valid: true,
+      scheduledRevision: 'saved-revision',
       yaml: 'name: test',
       definition: {
         name: 'test',

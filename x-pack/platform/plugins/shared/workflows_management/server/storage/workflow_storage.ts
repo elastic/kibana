@@ -57,6 +57,7 @@ const storageSettings = {
       billable: types.boolean({ index: false }),
       managedVersion: types.long({ index: false }),
       version: types.long({ index: false }),
+      scheduledRevision: types.keyword({ index: false }),
       definitionHash: types.keyword({ index: false }),
       managedTemplateValues: types.object({ enabled: false }),
       originManagedWorkflowId: types.keyword({}),
@@ -101,6 +102,7 @@ export interface WorkflowProperties extends WorkflowAccessSubject {
   billable?: boolean | null;
   managedVersion?: number | null;
   version?: number;
+  scheduledRevision?: string;
   definitionHash?: string | null;
   managedTemplateValues?: Record<string, unknown> | null;
   originManagedWorkflowId?: string | null;

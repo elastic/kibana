@@ -2045,6 +2045,41 @@ describe('TaskStore', () => {
       expect(savedObjectsClient.bulkUpdate).not.toHaveBeenCalled();
     });
 
+    test('keeps the stored task when a credential-bound update cannot grant a new key', async () => {
+      const mockScopedClient = {
+        bulkUpdate: jest.fn().mockResolvedValue({ saved_objects: [] }),
+      };
+      mockGetScopedClient.mockReturnValue(mockScopedClient);
+      jest.mocked(getApiKeyAndUserScope).mockResolvedValueOnce(new Map());
+
+      const result = await store.bulkUpdate(
+        [
+          {
+            ...bulkUpdateTask,
+            params: { scheduledRevision: 'new-revision' },
+            apiKey: mockApiKey,
+            userScope: mockUserScope,
+          },
+        ],
+        {
+          validate: false,
+          mergeAttributes: false,
+          options: { request: mockRequest, regenerateApiKey: true, requireNewApiKey: true },
+        }
+      );
+
+      expect(result).toEqual([
+        asErr(
+          expect.objectContaining({
+            id: bulkUpdateTask.id,
+            error: expect.objectContaining({ message: 'Could not refresh the task credentials' }),
+          })
+        ),
+      ]);
+      expect(mockScopedClient.bulkUpdate).toHaveBeenCalledWith([], { refresh: false });
+      expect(invalidationSoClientMock.bulkCreate).not.toHaveBeenCalled();
+    });
+
     test('ties the replaced API key to the current run when regenerating the key of a running task', async () => {
       const startedAt = mockedDate;
       const runningTask = {
@@ -3859,6 +3894,7 @@ describe('TaskStore', () => {
 
   describe('remove', () => {
     let store: TaskStore;
+    let esClient: ElasticsearchClientMock;
     const mockApiKey = Buffer.from('apiKeyId:apiKey').toString('base64');
     const logger = mockLogger();
     const mockTask = {
@@ -3901,12 +3937,13 @@ describe('TaskStore', () => {
       (coreStart.savedObjects.getUnsafeInternalClient as jest.Mock).mockReturnValue(
         invalidationSoClientMock
       );
+      esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
       store = new TaskStore({
         logger,
         index: 'tasky',
         taskManagerId: '',
         serializer,
-        esClient: elasticsearchServiceMock.createClusterClient().asInternalUser,
+        esClient,
         definitions: taskDefinitions,
         savedObjectsRepository: savedObjectsClient,
         adHocTaskCounter,
@@ -3958,6 +3995,45 @@ describe('TaskStore', () => {
         refresh: false,
       });
       expect(invalidationSoClientMock.bulkCreate).not.toHaveBeenCalled();
+    });
+
+    test('does not retry a conditional deletion after a newer workflow save', async () => {
+      const { id } = mockTask;
+      savedObjectsClient.get
+        .mockResolvedValueOnce({ ...mockTask, version: 'WzEwLDJd' })
+        .mockResolvedValueOnce({ ...mockTask, version: 'WzExLDJd' });
+      esClient.delete.mockRejectedValueOnce(createEsResponseError(409, 'version_conflict'));
+      serializer.generateRawId.mockReturnValueOnce(`task:${id}`);
+      const shouldRemove = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+      await store.remove(id, shouldRemove);
+
+      expect(esClient.delete).toHaveBeenCalledTimes(1);
+      expect(esClient.delete).toHaveBeenCalledWith({
+        index: 'tasky',
+        id: `task:${id}`,
+        if_seq_no: 10,
+        if_primary_term: 2,
+        refresh: false,
+      });
+      expect(shouldRemove).toHaveBeenCalledTimes(2);
+      expect(savedObjectsClient.get).toHaveBeenCalledTimes(2);
+      expect(invalidationSoClientMock.bulkCreate).not.toHaveBeenCalled();
+    });
+
+    test('marks the removed task credential for invalidation after conditional deletion', async () => {
+      savedObjectsClient.get.mockResolvedValueOnce({ ...mockTask, version: 'WzEwLDJd' });
+      serializer.generateRawId.mockReturnValueOnce(`task:${mockTask.id}`);
+
+      await store.remove(mockTask.id, async () => true);
+
+      expect(esClient.delete).toHaveBeenCalledTimes(1);
+      expect(invalidationSoClientMock.bulkCreate).toHaveBeenCalledWith([
+        {
+          attributes: { apiKeyId: 'apiKeyId', createdAt: expect.any(String) },
+          type: 'api_key_to_invalidate',
+        },
+      ]);
     });
 
     test('pushes error from saved objects client to errors$', async () => {
@@ -4738,7 +4814,10 @@ describe('TaskStore', () => {
 
       // Each call to the decrypting finder yields the next batch, so a test can describe a
       // first search that misses a key and a post-refresh search that finds it.
-      const mockDecryptedApiKeys = (batches: Array<Record<string, string>>) => {
+      const mockDecryptedApiKeys = (
+        batches: Array<Record<string, string>>,
+        apiKeyId = 'EJYCtpUBGuyFd3FroZmZ'
+      ) => {
         let callCount = 0;
         esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest
           .fn()
@@ -4750,7 +4829,10 @@ describe('TaskStore', () => {
                 yield {
                   saved_objects: Object.entries(batch).map(([id, apiKey]) => ({
                     id,
-                    attributes: { apiKey },
+                    attributes: {
+                      ...taskWithApiKey(id, apiKey).attributes,
+                      userScope: { ...taskWithApiKey(id, apiKey).attributes.userScope, apiKeyId },
+                    },
                   })),
                 };
               },
@@ -4801,6 +4883,85 @@ describe('TaskStore', () => {
         expect(esClient.indices.refresh).not.toHaveBeenCalled();
       });
 
+      test.each(['EJYCtpUBGuyFd3FroZmZ', ''])(
+        'does not attach a key from a different snapshot when the stored key ID is %p',
+        async (storedKeyId) => {
+          const storedTask = taskWithApiKey('task1', 'encryptedKey');
+          savedObjectsClient.bulkGet.mockResolvedValue({
+            saved_objects: [
+              {
+                ...storedTask,
+                attributes: {
+                  ...storedTask.attributes,
+                  userScope: { ...storedTask.attributes.userScope, apiKeyId: storedKeyId },
+                },
+              },
+            ],
+          });
+          const refreshedKeyId = storedKeyId ? 'different-key-id' : '';
+          mockDecryptedApiKeys([{ task1: 'refreshedKey' }], refreshedKeyId);
+          const refreshedTask = taskWithApiKey('task1', 'refreshedKey');
+          esoClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+            ...refreshedTask,
+            version: 'new-version',
+            attributes: {
+              ...refreshedTask.attributes,
+              userScope: { ...refreshedTask.attributes.userScope, apiKeyId: refreshedKeyId },
+            },
+          });
+
+          expect(await decryptingStore.bulkGet(['task1'])).toEqual([
+            asErr({
+              id: 'task1',
+              type: 'task',
+              error: expect.objectContaining({ statusCode: 500 }),
+            }),
+          ]);
+        }
+      );
+
+      test('reuses the decrypted Cloud credential after an unrelated task update', async () => {
+        const task = taskWithApiKey('task1', 'encrypted-key');
+        const userScope = {
+          ...task.attributes.userScope,
+          apiKeyId: '',
+          apiKeyCreatedByUser: true,
+          credentialBindingId: 'cloud-binding',
+        };
+        savedObjectsClient.bulkGet.mockResolvedValue({
+          saved_objects: [
+            { ...task, version: 'after-claim', attributes: { ...task.attributes, userScope } },
+          ],
+        });
+        esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+          close: jest.fn(),
+          find: function* finder() {
+            yield {
+              saved_objects: [
+                {
+                  ...task,
+                  version: 'before-claim',
+                  attributes: { ...task.attributes, apiKey: 'decrypted-key', userScope },
+                },
+              ],
+            };
+          },
+        });
+
+        expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['decrypted-key']);
+        expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+      });
+
+      test('fails the affected read when decryption returned metadata without the stored key', async () => {
+        mockDecryptedApiKeys([{ task1: 'decryptedKey1', task2: '' }]);
+        esoClient.getDecryptedAsInternalUser.mockRejectedValueOnce(new Error('decryption failed'));
+
+        const result = await decryptingStore.bulkGet(['task1', 'task2']);
+
+        expect(result[0]).toMatchObject(asOk({ id: 'task1', apiKey: 'decryptedKey1' }));
+        expect(result[1]).toMatchObject(asErr({ id: 'task2', error: { statusCode: 500 } }));
+      });
+
       test('returns all API keys when the first search misses a key, but finds it after refresh', async () => {
         jest.spyOn(esClient.indices, 'refresh').mockResolvedValue({} as never);
         mockDecryptedApiKeys([{ task1: 'decryptedKey1' }, { task2: 'decryptedKey2' }]);
@@ -4823,7 +4984,7 @@ describe('TaskStore', () => {
 
         expect(apiKeysOf(await decryptingStore.bulkGet(['task1', 'task2']))).toEqual([
           'decryptedKey1',
-          'encryptedKey2',
+          undefined,
         ]);
         expect(esClient.indices.refresh).toHaveBeenCalledWith({ index: 'tasky' });
         expect(logger.error).toHaveBeenCalledWith(
@@ -4837,7 +4998,7 @@ describe('TaskStore', () => {
 
         expect(apiKeysOf(await decryptingStore.bulkGet(['task1', 'task2']))).toEqual([
           'decryptedKey1',
-          'encryptedKey2',
+          undefined,
         ]);
         expect(logger.warn).toHaveBeenCalledWith(
           'Refreshing index to get recently created API keys for tasks'

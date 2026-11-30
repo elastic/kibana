@@ -49,6 +49,7 @@ import type { ExecutionContextStart } from '@kbn/core/server';
 
 import type { Result } from './lib/result_type';
 import { asOk, asErr } from './lib/result_type';
+import { MAX_RETRIES } from './lib/retryable_bulk_update';
 import type { ExecutionContextRunner } from './lib/execution_context';
 import { getExecutionContextRunner } from './lib/execution_context';
 
@@ -151,6 +152,33 @@ export interface BulkUpdateOpts {
 export type BulkUpdateResult = Result<ConcreteTaskInstance, ErrorOutput>;
 
 export type PartialBulkUpdateResult = Result<PartialConcreteTaskInstance, ErrorOutput>;
+
+type DecryptedTaskApiKeys = Pick<
+  SerializedConcreteTaskInstance,
+  'apiKey' | 'uiamApiKey' | 'userScope'
+> & { version?: string };
+
+const hasMatchingDecryptedKeys = (
+  task: ConcreteTaskInstance,
+  decrypted?: DecryptedTaskApiKeys
+): boolean => {
+  const expected = task.userScope;
+  const actual = decrypted?.userScope;
+  if (
+    !decrypted ||
+    Boolean(task.apiKey) !== Boolean(decrypted.apiKey) ||
+    Boolean(task.uiamApiKey) !== Boolean(decrypted.uiamApiKey)
+  ) {
+    return false;
+  }
+  if (expected?.credentialBindingId || actual?.credentialBindingId) {
+    return expected?.credentialBindingId === actual?.credentialBindingId;
+  }
+  if (expected && actual && (expected.apiKeyId || expected.uiamApiKeyId)) {
+    return expected.apiKeyId === actual.apiKeyId && expected.uiamApiKeyId === actual.uiamApiKeyId;
+  }
+  return task.version !== undefined && task.version === decrypted.version;
+};
 
 export type BulkGetResult = Array<
   Result<ConcreteTaskInstance, { type: string; id: string; error: SavedObjectError }>
@@ -360,13 +388,19 @@ export class TaskStore {
     let apiKeySOFieldsMap: Map<string, ApiKeySOFields> | null = null;
 
     // If a task with an API key is updated with a request
-    if (hasEncryptedFields && options?.request && options?.regenerateApiKey) {
+    if (
+      (hasEncryptedFields || options?.requireNewApiKey) &&
+      options?.request &&
+      options.regenerateApiKey
+    ) {
       const docsWithApiKeys: ConcreteTaskInstance[] = [];
 
       docs.forEach((taskInstance) => {
         if (
-          docHasEncryptedApiKey(taskInstance) &&
-          taskInstance.credential?.type !== SERVICE_ACCOUNT_CREDENTIAL_TYPE
+          (docHasEncryptedApiKey(taskInstance) || options.requireNewApiKey) &&
+          taskInstance.credential?.type !== SERVICE_ACCOUNT_CREDENTIAL_TYPE &&
+          (!options.requireNewApiKey ||
+            (!taskInstance.credential && !taskInstance.encryptedCredential))
         ) {
           docsWithApiKeys.push(taskInstance);
           const targets = this.apiKeyStrategy.getApiKeyIdsForInvalidation(taskInstance);
@@ -405,14 +439,15 @@ export class TaskStore {
       );
     }
 
-    if (options?.request && !hasEncryptedFields) {
+    const needsScopedClient = hasEncryptedFields || options?.requireNewApiKey;
+    if (options?.request && !needsScopedClient) {
       this.logger.debug(
         'Request is defined but none of the tasks have API key or user scope. Using regular saved objects repository to bulk update tasks.'
       );
     }
 
     // Return scoped client if request is defined AND at least one document has encrypted fields
-    if (options?.request && this.getIsSecurityEnabled() && hasEncryptedFields) {
+    if (options?.request && this.getIsSecurityEnabled() && needsScopedClient) {
       return this.savedObjectsService.getScopedClient(options.request, {
         includedHiddenTypes: [TASK_SO_NAME],
         excludedExtensions: [SECURITY_EXTENSION_ID, SPACES_EXTENSION_ID],
@@ -498,7 +533,7 @@ export class TaskStore {
 
   private async bulkGetDecryptedTaskApiKeys(
     taskIds: string[]
-  ): Promise<Map<string, { apiKey?: string; uiamApiKey?: string }>> {
+  ): Promise<Map<string, DecryptedTaskApiKeys>> {
     if (!this.canEncryptSo() || !taskIds.length) {
       return new Map();
     }
@@ -543,7 +578,7 @@ export class TaskStore {
       })
     );
 
-    const result = new Map<string, { apiKey?: string; uiamApiKey?: string }>();
+    const result = new Map<string, DecryptedTaskApiKeys>();
     const finder =
       await this.esoClient!.createPointInTimeFinderDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
         {
@@ -557,6 +592,8 @@ export class TaskStore {
         result.set(savedObject.id, {
           apiKey: savedObject.attributes.apiKey,
           uiamApiKey: savedObject.attributes.uiamApiKey,
+          userScope: savedObject.attributes.userScope,
+          version: savedObject.version,
         });
       });
     }
@@ -565,7 +602,10 @@ export class TaskStore {
     return result;
   }
 
-  private async bulkGetAndMergeTasksWithDecryptedApiKey(tasks: ConcreteTaskInstance[]) {
+  private async bulkGetAndMergeTasksWithDecryptedApiKey(
+    tasks: ConcreteTaskInstance[],
+    onError?: (taskId: string, error: Error) => void
+  ) {
     const ids: string[] = [];
 
     tasks.forEach((task) => {
@@ -580,19 +620,44 @@ export class TaskStore {
 
     const decryptedKeysMap = await this.bulkGetDecryptedTaskApiKeys(ids);
 
-    const tasksWithDecryptedApiKeys = tasks.map((task) => {
-      const decrypted = decryptedKeysMap.get(task.id);
-      if (!decrypted) {
-        return task;
-      }
-      return {
-        ...task,
-        ...(decrypted.apiKey ? { apiKey: decrypted.apiKey } : {}),
-        ...(decrypted.uiamApiKey ? { uiamApiKey: decrypted.uiamApiKey } : {}),
-      };
-    });
-
-    return tasksWithDecryptedApiKeys;
+    const hydratedTasks = await Promise.all(
+      tasks.map(async (task) => {
+        if (!task.apiKey && !task.uiamApiKey) {
+          return task;
+        }
+        let decrypted = decryptedKeysMap.get(task.id);
+        // The finder can see a different credential from the one on the task snapshot.
+        if (!hasMatchingDecryptedKeys(task, decrypted)) {
+          try {
+            const latest =
+              await this.esoClient?.getDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
+                TASK_SO_NAME,
+                task.id
+              );
+            decrypted = latest && { ...latest.attributes, version: latest.version };
+          } catch (error) {
+            this.errors$.next(error);
+            decrypted = undefined;
+          }
+          if (!hasMatchingDecryptedKeys(task, decrypted)) {
+            const error = new Error(
+              'Unable to decrypt the task API keys for the requested snapshot'
+            );
+            if (!onError) {
+              throw error;
+            }
+            onError(task.id, error);
+            return undefined;
+          }
+        }
+        return {
+          ...omit(task, 'apiKey', 'uiamApiKey'),
+          ...(decrypted?.apiKey ? { apiKey: decrypted.apiKey } : {}),
+          ...(decrypted?.uiamApiKey ? { uiamApiKey: decrypted.uiamApiKey } : {}),
+        };
+      })
+    );
+    return hydratedTasks.filter((task) => task !== undefined);
   }
 
   /**
@@ -1063,9 +1128,17 @@ export class TaskStore {
             validate,
           });
           const updatedFields = apiKeySOFieldsMap.get(taskInstance.id);
-          const apiKey = updatedFields?.apiKey || doc?.apiKey;
-          const uiamApiKey = updatedFields?.uiamApiKey || doc?.uiamApiKey;
-          const userScope = updatedFields?.userScope || doc?.userScope;
+          const requireNewApiKey = options?.requireNewApiKey === true;
+          if (requireNewApiKey && !updatedFields?.apiKey && !updatedFields?.uiamApiKey) {
+            throw new Error('Could not refresh the task credentials');
+          }
+          const apiKey = requireNewApiKey
+            ? updatedFields?.apiKey
+            : updatedFields?.apiKey || doc.apiKey;
+          const uiamApiKey = requireNewApiKey
+            ? updatedFields?.uiamApiKey
+            : updatedFields?.uiamApiKey || doc.uiamApiKey;
+          const userScope = updatedFields?.userScope || doc.userScope;
           const { credential, encryptedCredential, unrecognizedCost } = doc;
           // The encryption-aware client can't rewrite such a task: a merged update re-encrypts the
           // API key without credential in its AAD, and a full replace encrypts encryptedCredential
@@ -1311,10 +1384,46 @@ export class TaskStore {
    * @param {string} id
    * @returns {Promise<void>}
    */
-  public async remove(id: string): Promise<void> {
-    return this.executionContextRunner.run(() => this._remove(id), {
-      id: 'remove',
-    });
+  public async remove(id: string, shouldRemove?: () => Promise<boolean>): Promise<void> {
+    return this.executionContextRunner.run(
+      () => (shouldRemove ? this.removeWhileCurrent(id, shouldRemove) : this._remove(id)),
+      { id: 'remove' }
+    );
+  }
+
+  private async removeWhileCurrent(
+    id: string,
+    shouldRemove: () => Promise<boolean>
+  ): Promise<void> {
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      const task = await this._get(id);
+      if (!(await shouldRemove())) {
+        return;
+      }
+
+      const version = decodeRequestVersion(task.version);
+      // Saved Objects delete has no version precondition. Use the same raw index as task claims.
+      try {
+        await this.esClient.delete({
+          index: this.index,
+          id: this.serializer.generateRawId(undefined, TASK_SO_NAME, id),
+          refresh: false,
+          ...version,
+        });
+      } catch (error) {
+        if (error.statusCode === 404) {
+          return;
+        }
+        if (error.statusCode === 409 && attempt < MAX_RETRIES) {
+          continue;
+        }
+        this.errors$.next(error);
+        throw error;
+      }
+
+      await this.markApiKeysForInvalidation(this.apiKeyStrategy.getApiKeyIdsForInvalidation(task));
+      return;
+    }
   }
 
   private async _remove(id: string): Promise<void> {
@@ -1557,7 +1666,15 @@ export class TaskStore {
 
     let tasksWithDecryptedApiKeys = tasks;
     try {
-      tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(tasks);
+      tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(
+        tasks,
+        (id, error) =>
+          taskErrors.set(id, {
+            error: 'Internal Server Error',
+            message: error.message,
+            statusCode: 500,
+          })
+      );
     } catch (e) {
       this.errors$.next(e);
       const decryptionError: SavedObjectError = {

@@ -474,6 +474,8 @@ export type { IntervalSchedule, Rrule, RruleSchedule } from '@kbn/response-ops-s
 
 export interface TaskUserScope {
   apiKeyId: string;
+  /** Identifies a stored Cloud credential that has no provider-issued key ID. */
+  credentialBindingId?: string;
   uiamApiKeyId?: string;
   spaceId?: SpaceId;
   /**
@@ -844,6 +846,8 @@ export interface ApiKeyOptions {
    * concurrent updates prevented the replacement.
    */
   regenerateApiKey?: boolean;
+  /** Require fresh credential fields in the same task write as the other updates. */
+  requireNewApiKey?: boolean;
   /**
    * When true with a request that includes an API key, clone the caller's credentials into a
    * new managed key for the scheduled task(s) instead of reusing the caller's key directly.

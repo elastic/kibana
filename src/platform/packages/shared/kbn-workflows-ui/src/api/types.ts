@@ -27,6 +27,7 @@ export interface BulkCreateWorkflowsParams {
 export interface BulkCreateWorkflowsResponse {
   created: WorkflowDetailDto[];
   failed: Array<{ index: number; id: string; error: string }>;
+  scheduleFailures?: Array<{ index: number; id: string; error: string }>;
 }
 
 export interface BulkDeleteWorkflowsResponse {

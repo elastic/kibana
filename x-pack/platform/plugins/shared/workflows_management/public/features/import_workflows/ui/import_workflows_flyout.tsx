@@ -68,6 +68,8 @@ const CONFLICT_RESOLUTION_OPTIONS = [
   },
 ];
 
+type ImportStatus = 'success' | 'failed' | 'scheduleFailed';
+
 interface ImportWorkflowsFlyoutProps {
   onClose: () => void;
 }
@@ -288,13 +290,16 @@ export const ImportWorkflowsFlyout: React.FC<ImportWorkflowsFlyoutProps> = ({ on
   );
 
   const importStatusMap = useMemo(() => {
-    if (!importResult || !preflightResult) return new Map<string, 'success' | 'failed'>();
+    const map = new Map<string, ImportStatus>();
+    if (!importResult || !preflightResult) return map;
+
     const failedIndices = new Set(importResult.failed.map((f) => f.index));
     const failedIds = new Set(importResult.failed.map((f) => f.id));
-    const map = new Map<string, 'success' | 'failed'>();
+    const scheduleFailedIndices = new Set(importResult.scheduleFailures?.map(({ index }) => index));
     preflightResult.workflows.forEach((w, idx) => {
       const isFailed = failedIndices.has(idx) || failedIds.has(w.id);
-      map.set(w.id, isFailed ? 'failed' : 'success');
+      const savedStatus = scheduleFailedIndices.has(idx) ? 'scheduleFailed' : 'success';
+      map.set(w.id, isFailed ? 'failed' : savedStatus);
     });
     return map;
   }, [importResult, preflightResult]);
@@ -390,6 +395,23 @@ export const ImportWorkflowsFlyout: React.FC<ImportWorkflowsFlyoutProps> = ({ on
                   aria-label={i18n.translate('workflows.importFlyout.preview.successIcon', {
                     defaultMessage: 'Imported successfully',
                   })}
+                />
+              );
+            }
+            if (status === 'scheduleFailed') {
+              const warning = i18n.translate(
+                'workflows.importFlyout.preview.scheduleFailureTooltip',
+                {
+                  defaultMessage: 'Workflow saved. Its schedule could not be refreshed.',
+                }
+              );
+              return (
+                <EuiIconTip
+                  type="warning"
+                  color="warning"
+                  content={warning}
+                  aria-label={warning}
+                  iconProps={{ 'data-test-subj': `import-preview-schedule-failed-${id}` }}
                 />
               );
             }

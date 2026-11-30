@@ -9,7 +9,7 @@ import sinon from 'sinon';
 import moment from 'moment';
 
 import { TaskScheduling } from './task_scheduling';
-import { asOk } from './lib/result_type';
+import { asErr, asOk } from './lib/result_type';
 import type { ConcreteTaskInstance, TaskInstance, TaskRunAs } from './task';
 import { TaskPriority, TaskStatus } from './task';
 import { createInitialMiddleware } from './lib/middleware';
@@ -940,6 +940,37 @@ describe('TaskScheduling', () => {
       );
     });
 
+    test('can restart a failed task with refreshed parameters in the same write', async () => {
+      const schedule = { interval: '30s' };
+      const task = taskManagerMock.createTask({
+        id,
+        schedule,
+        enabled: false,
+        status: TaskStatus.Failed,
+        attempts: 3,
+      });
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
+
+      await new TaskScheduling(taskSchedulingOpts).bulkUpdateSchedules([id], schedule, {
+        request: httpServerMock.createKibanaRequest(),
+        regenerateApiKey: true,
+        restartFailedTasks: true,
+        taskParams: { scheduledRevision: 'saved-revision' },
+      });
+
+      expect(mockTaskStore.bulkUpdate).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            params: { scheduledRevision: 'saved-revision' },
+            status: TaskStatus.Idle,
+            enabled: true,
+            attempts: 0,
+          }),
+        ],
+        expect.objectContaining({ options: expect.objectContaining({ requireNewApiKey: true }) })
+      );
+    });
+
     test('should split search on chunks when input ids array too large', async () => {
       mockTaskStore.bulkGet.mockResolvedValue([]);
       const taskScheduling = new TaskScheduling(taskSchedulingOpts);
@@ -1394,6 +1425,44 @@ describe('TaskScheduling', () => {
       mockTaskStore.bulkUpdate.mockImplementation(() =>
         Promise.resolve([{ tag: 'ok', value: taskManagerMock.createTask() }])
       );
+    });
+
+    test('does not overwrite a newer revision when retrying a task version conflict', async () => {
+      const schedule = { interval: '30s' };
+      const task = taskManagerMock.createTask({ id, schedule, version: 'first-version' });
+      mockTaskStore.bulkGet
+        .mockResolvedValueOnce([asOk(task)])
+        .mockResolvedValue([asOk({ ...task, version: 'next-version' })]);
+      mockTaskStore.bulkUpdate.mockImplementation(async (tasks) =>
+        tasks.map(({ id: taskId }) =>
+          asErr({
+            id: taskId,
+            type: 'task',
+            error: { statusCode: 409, error: 'Conflict', message: 'Version changed' },
+          })
+        )
+      );
+      const shouldUpdate = jest.fn().mockResolvedValueOnce(true).mockResolvedValue(false);
+      const request = httpServerMock.createKibanaRequest();
+
+      await new TaskScheduling(taskSchedulingOpts).bulkUpdateSchedules([id], schedule, {
+        request,
+        regenerateApiKey: true,
+        shouldUpdate,
+        taskParams: { scheduledRevision: 'saved-revision' },
+      });
+
+      const writes = mockTaskStore.bulkUpdate.mock.calls.filter(([tasks]) => tasks.length > 0);
+      expect(writes).toEqual([
+        [
+          [{ ...task, params: { scheduledRevision: 'saved-revision' } }],
+          {
+            validate: false,
+            mergeAttributes: false,
+            options: { request, regenerateApiKey: true, requireNewApiKey: true },
+          },
+        ],
+      ]);
     });
 
     test('should split search on chunks when input ids array too large', async () => {

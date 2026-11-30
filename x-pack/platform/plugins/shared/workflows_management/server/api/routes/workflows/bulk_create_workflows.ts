@@ -50,7 +50,7 @@ export function registerBulkCreateWorkflowsRoute(deps: RouteDependencies) {
                     'Returns the subset of the supplied workflow IDs that already exist ' +
                     '(including soft-deleted tombstones and cross-space documents) without ' +
                     'writing anything. The response body is `{ existingIds: string[] }` ' +
-                    'instead of the normal `{ created, failed }` shape.',
+                    'instead of the normal `{ created, failed, scheduleFailures? }` shape.',
                 },
               }),
             }),

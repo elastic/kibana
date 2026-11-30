@@ -32,9 +32,12 @@ describe('scheduleWorkflowTriggers', () => {
 
   it('schedules only triggers with type "scheduled"', async () => {
     const scheduler = makeMockScheduler();
+    const shouldUpdate = jest.fn().mockResolvedValue(true);
 
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
+      shouldUpdate,
       definition: baseDefinition,
       enabled: true,
       valid: true,
@@ -49,7 +52,9 @@ describe('scheduleWorkflowTriggers', () => {
       'wf-1',
       'default',
       expect.objectContaining({ type: 'scheduled' }),
-      mockRequest
+      mockRequest,
+      'saved-revision',
+      shouldUpdate
     );
   });
 
@@ -58,6 +63,7 @@ describe('scheduleWorkflowTriggers', () => {
 
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       definition: baseDefinition,
       enabled: false,
       valid: true,
@@ -75,6 +81,7 @@ describe('scheduleWorkflowTriggers', () => {
 
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       definition: baseDefinition,
       enabled: true,
       valid: false,
@@ -90,6 +97,7 @@ describe('scheduleWorkflowTriggers', () => {
   it('does nothing when taskScheduler is null', async () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       definition: baseDefinition,
       enabled: true,
       valid: true,
@@ -107,6 +115,7 @@ describe('scheduleWorkflowTriggers', () => {
 
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       definition: undefined,
       enabled: true,
       valid: true,
@@ -124,6 +133,7 @@ describe('scheduleWorkflowTriggers', () => {
 
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       definition: { ...baseDefinition, triggers: undefined } as any,
       enabled: true,
       valid: true,
@@ -142,6 +152,7 @@ describe('scheduleWorkflowTriggers', () => {
 
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       definition: baseDefinition,
       enabled: true,
       valid: true,
@@ -168,6 +179,7 @@ describe('scheduleWorkflowTriggers', () => {
 
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       definition,
       enabled: true,
       valid: true,
@@ -195,6 +207,7 @@ describe('scheduleWorkflowTriggers', () => {
 
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
+      scheduledRevision: 'saved-revision',
       definition,
       enabled: true,
       valid: true,

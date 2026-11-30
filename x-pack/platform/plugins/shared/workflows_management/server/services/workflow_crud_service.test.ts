@@ -102,6 +102,11 @@ const makeStorageClient = () => ({
   delete: jest.fn().mockResolvedValue({ result: 'deleted' }),
 });
 
+const readLastIndexedWorkflow =
+  (client: ReturnType<typeof makeStorageClient>, id: string) => () => ({
+    hits: { hits: [{ _id: id, _source: client.index.mock.lastCall?.[0].document }] },
+  });
+
 const makeSecurityMock = (username: string = 'alice') =>
   ({
     authc: {
@@ -2220,25 +2225,7 @@ describe('WorkflowCrudService', () => {
             hits: [occSearchHit('wf-1', { version: 4 })],
           },
         })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: makeSource({
-                  enabled: true,
-                  valid: true,
-                  definition: {
-                    name: 'A',
-                    enabled: true,
-                    triggers: [{ type: 'manual' }],
-                    steps: [],
-                  } as any,
-                }),
-              },
-            ],
-          },
-        });
+        .mockImplementationOnce(readLastIndexedWorkflow(client, 'wf-1'));
 
       const service = new WorkflowCrudService(deps);
       await service.bulkCreateWorkflows(
@@ -2248,63 +2235,116 @@ describe('WorkflowCrudService', () => {
         { overwrite: true }
       );
 
-      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith(
+        'wf-1',
+        expect.any(Function)
+      );
       expect(taskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
     });
 
-    it('overwrite=true reschedules in place when the persisted workflow still has a scheduled trigger', async () => {
-      const taskScheduler = makeTaskScheduler();
-      const { deps, client } = makeDeps();
-      (deps as any).getTaskScheduler = () => taskScheduler;
-
-      client.index.mockResolvedValue({ result: 'updated', _seq_no: 8, _primary_term: 1 });
-      client.search
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [occSearchHit('wf-1', { version: 2 })],
-          },
-        })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [occSearchHit('wf-1', { version: 2 })],
-          },
-        })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: makeSource({
-                  enabled: true,
-                  valid: true,
-                  definition: {
-                    name: 'A',
-                    enabled: true,
-                    triggers: [{ type: 'scheduled', with: { every: '5m' } }],
-                    steps: [],
-                  } as any,
-                }),
-              },
-            ],
-          },
+    it.each(['success', 'scheduler failure', 'incomplete search'] as const)(
+      'overwrite=true reports the schedule refresh outcome for %s',
+      async (outcome) => {
+        const taskScheduler = new WorkflowTaskScheduler(
+          loggerMock.create(),
+          taskManagerMock.createStart()
+        );
+        const updateTasks = jest.spyOn(taskScheduler, 'updateWorkflowTasks').mockResolvedValue();
+        const unscheduleTasks = jest
+          .spyOn(taskScheduler, 'unscheduleWorkflowTasks')
+          .mockResolvedValue();
+        if (outcome === 'scheduler failure') {
+          updateTasks.mockRejectedValueOnce(new Error('scheduler unavailable'));
+        }
+        const core = coreMock.createStart();
+        const { deps, client } = makeDeps(undefined, {
+          getTaskScheduler: () => taskScheduler,
+          getCoreStart: () => core,
         });
 
-      const service = new WorkflowCrudService(deps);
-      await service.bulkCreateWorkflows(
-        [{ id: 'wf-1', yaml: validYaml('A') }],
-        'default',
-        request,
-        { overwrite: true }
-      );
+        client.index.mockResolvedValue({ result: 'updated', _seq_no: 8, _primary_term: 1 });
+        client.search
+          .mockResolvedValueOnce({
+            hits: {
+              hits: [occSearchHit('wf-1', { version: 2 })],
+            },
+          })
+          .mockResolvedValueOnce({
+            hits: {
+              hits: [occSearchHit('wf-1', { version: 2 })],
+            },
+          });
+        if (outcome === 'incomplete search') {
+          client.search.mockResolvedValueOnce({ timed_out: true, hits: { hits: [] } });
+        } else {
+          client.search.mockImplementationOnce(readLastIndexedWorkflow(client, 'wf-1'));
+        }
 
-      expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(1);
-      expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'wf-1' }),
-        'default',
-        request
-      );
-      expect(taskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
-    });
+        const service = new WorkflowCrudService(deps);
+        const result = await service.bulkCreateWorkflows(
+          [
+            {
+              id: 'wf-1',
+              yaml: validYaml('A').replace(
+                'type: manual',
+                'type: scheduled\n    with: { every: 5m }'
+              ),
+            },
+          ],
+          'default',
+          request,
+          { overwrite: true }
+        );
+
+        expect(result.created).toEqual([expect.objectContaining({ id: 'wf-1' })]);
+        expect(result.scheduleFailures).toEqual(
+          outcome !== 'success'
+            ? [
+                {
+                  id: 'wf-1',
+                  index: 0,
+                  error: 'Workflow saved, but its schedule could not be refreshed.',
+                },
+              ]
+            : undefined
+        );
+        const writtenRevision = client.index.mock.lastCall?.[0].document.scheduledRevision;
+        expect(writtenRevision).toEqual(expect.any(String));
+        if (outcome === 'incomplete search') {
+          expect(updateTasks).not.toHaveBeenCalled();
+          expect(unscheduleTasks).not.toHaveBeenCalled();
+          return;
+        }
+        expect(updateTasks).toHaveBeenCalledTimes(1);
+        expect(updateTasks).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'wf-1', scheduledRevision: writtenRevision }),
+          'default',
+          request,
+          expect.any(Function)
+        );
+        expect(unscheduleTasks).not.toHaveBeenCalled();
+
+        const shouldUpdate = updateTasks.mock.calls[0][3];
+        const get = jest.mocked(core.elasticsearch.client.asInternalUser.get);
+        const hit = { _id: 'wf-1', _index: workflowIndexName, found: true };
+        get.mockResolvedValueOnce({
+          ...hit,
+          _source: { spaceId: 'default', deleted_at: null, scheduledRevision: writtenRevision },
+        });
+        get.mockResolvedValueOnce({
+          ...hit,
+          _source: { spaceId: 'default', deleted_at: null, scheduledRevision: 'newer-revision' },
+        });
+        await expect(shouldUpdate?.()).resolves.toBe(true);
+        await expect(shouldUpdate?.()).resolves.toBe(false);
+        expect(get).toHaveBeenCalledWith({
+          index: workflowIndexName,
+          id: 'wf-1',
+          realtime: true,
+          _source_includes: ['scheduledRevision', 'spaceId', 'deleted_at'],
+        });
+      }
+    );
 
     it('overwrite=true unschedules when the persisted workflow has scheduled triggers but is disabled', async () => {
       const taskScheduler = makeTaskScheduler();
@@ -2323,35 +2363,27 @@ describe('WorkflowCrudService', () => {
             hits: [occSearchHit('wf-1', { version: 1 })],
           },
         })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: makeSource({
-                  enabled: false,
-                  valid: true,
-                  definition: {
-                    name: 'A',
-                    enabled: false,
-                    triggers: [{ type: 'scheduled', with: { every: '5m' } }],
-                    steps: [],
-                  } as any,
-                }),
-              },
-            ],
-          },
-        });
+        .mockImplementationOnce(readLastIndexedWorkflow(client, 'wf-1'));
 
       const service = new WorkflowCrudService(deps);
       await service.bulkCreateWorkflows(
-        [{ id: 'wf-1', yaml: validYaml('A') }],
+        [
+          {
+            id: 'wf-1',
+            yaml: validYaml('A')
+              .replace('type: manual', 'type: scheduled\n    with: { every: 5m }')
+              .replace('enabled: true', 'enabled: false'),
+          },
+        ],
         'default',
         request,
         { overwrite: true }
       );
 
-      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith(
+        'wf-1',
+        expect.any(Function)
+      );
       expect(taskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
     });
 
@@ -2750,63 +2782,78 @@ describe('WorkflowCrudService', () => {
       expect(client.index.mock.calls[0][0].document.lastUpdatedBy).toBe('alice');
     });
 
-    it('refreshes scheduled task credentials when editing an enabled scheduled workflow', async () => {
-      const taskScheduler = makeTaskScheduler();
-      const { deps, client } = makeDeps();
-      (deps as any).getTaskScheduler = () => taskScheduler;
-      const scheduledDefinition = {
-        name: 'Test Workflow',
-        enabled: true,
-        triggers: [{ type: 'scheduled', with: { every: '30s' } }],
-        steps: [],
-      } as any;
-      const existingSource = makeSource({
-        enabled: true,
-        valid: true,
-        triggerTypes: ['scheduled'],
-        definition: scheduledDefinition,
-      });
-
-      client.search
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: existingSource,
-                _seq_no: 2,
-                _primary_term: 1,
-              },
-            ],
-          },
-        })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: {
-                  ...existingSource,
-                  tags: ['new'],
-                  lastUpdatedBy: 'alice',
-                },
-              },
-            ],
-          },
+    it.each([false, true])(
+      'refreshes scheduled task credentials when editing an enabled scheduled workflow (sync fails: %s)',
+      async (syncFails) => {
+        const taskScheduler = makeTaskScheduler();
+        if (syncFails) {
+          taskScheduler.updateWorkflowTasks.mockRejectedValueOnce(
+            new Error('scheduler unavailable')
+          );
+        }
+        const { deps, client } = makeDeps();
+        (deps as any).getTaskScheduler = () => taskScheduler;
+        const scheduledDefinition = {
+          name: 'Test Workflow',
+          enabled: true,
+          triggers: [{ type: 'scheduled', with: { every: '30s' } }],
+          steps: [],
+        } as any;
+        const existingSource = makeSource({
+          enabled: true,
+          valid: true,
+          triggerTypes: ['scheduled'],
+          definition: scheduledDefinition,
+          scheduledRevision: 'previous-revision',
         });
 
-      const service = new WorkflowCrudService(deps);
-      await service.updateWorkflow('wf-1', { tags: ['new'] } as any, 'default', request, {
-        isManaged: false,
-      });
+        client.search
+          .mockResolvedValueOnce({
+            hits: {
+              hits: [
+                {
+                  _id: 'wf-1',
+                  _source: existingSource,
+                  _seq_no: 2,
+                  _primary_term: 1,
+                },
+              ],
+            },
+          })
+          .mockImplementationOnce(readLastIndexedWorkflow(client, 'wf-1'));
 
-      expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'wf-1', tags: ['new'] }),
-        'default',
-        request
-      );
-      expect(taskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
-    });
+        const service = new WorkflowCrudService(deps);
+        const update = service.updateWorkflow(
+          'wf-1',
+          { tags: ['new'] } as any,
+          'default',
+          request,
+          {
+            isManaged: false,
+          }
+        );
+
+        if (syncFails) {
+          await expect(update).rejects.toThrow('scheduler unavailable');
+        } else {
+          await expect(update).resolves.toMatchObject({ id: 'wf-1' });
+        }
+        const writtenRevision = client.index.mock.lastCall?.[0].document.scheduledRevision;
+        expect(writtenRevision).toEqual(expect.any(String));
+        expect(writtenRevision).not.toBe('previous-revision');
+        expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: 'wf-1',
+            tags: ['new'],
+            scheduledRevision: writtenRevision,
+          }),
+          'default',
+          request,
+          expect.any(Function)
+        );
+        expect(taskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
+      }
+    );
 
     it('warns with the persisted space when scheduler sync is unavailable', async () => {
       const { deps, client } = makeDeps();
@@ -3540,27 +3587,17 @@ describe('WorkflowCrudService', () => {
             ],
           },
         })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: makeSource({
-                  ...existingSource,
-                  enabled: false,
-                  definition: { ...scheduledDefinition, enabled: false },
-                }),
-              },
-            ],
-          },
-        });
+        .mockImplementationOnce(readLastIndexedWorkflow(client, 'wf-1'));
 
       const service = new WorkflowCrudService(deps);
       await service.updateWorkflow('wf-1', { enabled: false }, 'default', request, {
         isManaged: false,
       });
 
-      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith(
+        'wf-1',
+        expect.any(Function)
+      );
       expect(client.index).toHaveBeenCalled();
       expect(client.index.mock.invocationCallOrder[0]).toBeLessThan(
         taskScheduler.unscheduleWorkflowTasks.mock.invocationCallOrder[0]
@@ -3573,18 +3610,20 @@ describe('WorkflowCrudService', () => {
       const { deps, client } = makeDeps();
       (deps as any).getTaskScheduler = () => taskScheduler;
       mockedLogWorkflowChanges.mockClear();
-      client.search.mockResolvedValue({
-        hits: {
-          hits: [
-            {
-              _id: 'wf-1',
-              _source: makeSource({ enabled: true }),
-              _seq_no: 2,
-              _primary_term: 1,
-            },
-          ],
-        },
-      });
+      client.search
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'wf-1',
+                _source: makeSource({ enabled: true }),
+                _seq_no: 2,
+                _primary_term: 1,
+              },
+            ],
+          },
+        })
+        .mockImplementation(readLastIndexedWorkflow(client, 'wf-1'));
 
       const service = new WorkflowCrudService(deps);
       await expect(
@@ -3679,18 +3718,20 @@ describe('WorkflowCrudService', () => {
         triggerTypes: ['scheduled'],
         definition: scheduledDefinition,
       });
-      client.search.mockResolvedValue({
-        hits: {
-          hits: [
-            {
-              _id: 'wf-1',
-              _source: existingSource,
-              _seq_no: 2,
-              _primary_term: 1,
-            },
-          ],
-        },
-      });
+      client.search
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'wf-1',
+                _source: existingSource,
+                _seq_no: 2,
+                _primary_term: 1,
+              },
+            ],
+          },
+        })
+        .mockImplementation(readLastIndexedWorkflow(client, 'wf-1'));
 
       const service = new WorkflowCrudService(deps);
       await service.updateWorkflow('wf-1', { tags: ['new'] } as any, 'default', request, {
@@ -3736,27 +3777,17 @@ describe('WorkflowCrudService', () => {
             hits: [{ _id: 'wf-1', _source: existingSource, _seq_no: 2, _primary_term: 1 }],
           },
         })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: makeSource({
-                  ...existingSource,
-                  enabled: false,
-                  definition: { ...scheduledDefinition, enabled: false },
-                }),
-              },
-            ],
-          },
-        });
+        .mockImplementationOnce(readLastIndexedWorkflow(client, 'wf-1'));
 
       const service = new WorkflowCrudService(deps);
       await service.updateWorkflow('wf-1', { enabled: false }, 'default', request, {
         isManaged: false,
       });
 
-      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith(
+        'wf-1',
+        expect.any(Function)
+      );
       expect(taskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
     });
   });
@@ -3959,30 +3990,32 @@ describe('WorkflowCrudService administrator writes', () => {
         getCoreStart: () => core,
         getTaskScheduler: () => taskScheduler,
       });
-      client.search.mockResolvedValue({
-        hits: {
-          hits: [
-            occSearchHit('scheduled', {
-              enabled: true,
-              valid: true,
-              owner_id: 'owner',
-              access_control: {
-                access_mode: 'private',
-                entries: isEditor
-                  ? [{ type: 'user', id: 'admin', role: 'editor', added_at: '2026-09-30' }]
-                  : [],
-              },
-              definition: {
-                version: '1',
-                name: 'Scheduled',
+      client.search
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              occSearchHit('scheduled', {
                 enabled: true,
-                triggers: [{ type: 'scheduled', with: { every: '30s' } }],
-                steps: [],
-              },
-            }),
-          ],
-        },
-      });
+                valid: true,
+                owner_id: 'owner',
+                access_control: {
+                  access_mode: 'private',
+                  entries: isEditor
+                    ? [{ type: 'user', id: 'admin', role: 'editor', added_at: '2026-09-30' }]
+                    : [],
+                },
+                definition: {
+                  version: '1',
+                  name: 'Scheduled',
+                  enabled: true,
+                  triggers: [{ type: 'scheduled', with: { every: '30s' } }],
+                  steps: [],
+                },
+              }),
+            ],
+          },
+        })
+        .mockImplementation(readLastIndexedWorkflow(client, 'scheduled'));
       const update = new WorkflowCrudService(deps).updateWorkflow(
         'scheduled',
         { description: 'Fixed typo' },
@@ -3995,7 +4028,8 @@ describe('WorkflowCrudService administrator writes', () => {
         expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
           expect.objectContaining({ id: 'scheduled' }),
           'default',
-          request
+          request,
+          expect.any(Function)
         );
         expect(client.index).toHaveBeenCalledWith(
           expect.objectContaining({ document: expect.objectContaining({ owner_id: 'owner' }) })

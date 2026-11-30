@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'node:crypto';
 import type {
   AuthenticatedUser,
   Logger,
@@ -175,7 +176,7 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
           // schema (required across all model versions), and invalidation is skipped
           // entirely for user-created keys. `uiamApiKeyExternal` (from
           // `toUserScope`) carries UIAM's verdict for the run-time credential treatment.
-          userScope: toUserScope(''),
+          userScope: { ...toUserScope(''), credentialBindingId: randomUUID() },
         });
       });
 

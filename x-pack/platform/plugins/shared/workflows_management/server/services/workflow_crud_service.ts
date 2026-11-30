@@ -7,7 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { chunk } from 'lodash';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import pMap from 'p-map';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
@@ -184,6 +184,7 @@ interface ApplyWorkflowUpdateResult {
 export interface BulkCreateWorkflowsResult {
   created: WorkflowDetailDto[];
   failed: BulkFailureEntry[];
+  scheduleFailures?: BulkFailureEntry[];
 }
 
 export interface CreateWorkflowOptions {
@@ -956,7 +957,7 @@ export class WorkflowCrudService {
       );
     }
 
-    id = await this.indexNewWorkflowDocument({
+    const savedWorkflowId = await this.indexNewWorkflowDocument({
       initialId: id,
       baseId,
       isUserSupplied: Boolean(workflow.id),
@@ -965,15 +966,19 @@ export class WorkflowCrudService {
     });
 
     await this.logWorkflowChangesAfterWrite({
-      workflows: [{ id, document: workflowData }],
+      workflows: [{ id: savedWorkflowId, document: workflowData }],
       action: WorkflowChangeHistoryAction.workflowCreate,
       spaceId,
       timestamp: now,
       request,
     });
 
+    const { scheduledRevision } = workflowData;
     await scheduleWorkflowTriggers({
-      workflowId: id,
+      workflowId: savedWorkflowId,
+      scheduledRevision,
+      shouldUpdate: () =>
+        this.isCurrentScheduledRevision(savedWorkflowId, spaceId, scheduledRevision),
       definition,
       enabled: workflowData.enabled,
       valid: workflowData.valid,
@@ -984,12 +989,12 @@ export class WorkflowCrudService {
     });
 
     await this.syncWorkflowPages(
-      [{ id, definition: workflowData.definition }],
+      [{ id: savedWorkflowId, definition: workflowData.definition }],
       workflowData.spaceId,
       request
     );
 
-    return transformStorageDocumentToWorkflowDto(id, workflowData);
+    return transformStorageDocumentToWorkflowDto(savedWorkflowId, workflowData);
   }
 
   async bulkCreateWorkflows(
@@ -1156,20 +1161,41 @@ export class WorkflowCrudService {
 
     const taskScheduler = this.deps.getTaskScheduler();
 
+    const scheduleFailures: BulkFailureEntry[] = [];
     if (overwrite && taskScheduler) {
       // Overwrite may have removed the scheduled trigger or disabled the workflow — sync to drop orphaned tasks.
-      await Promise.allSettled(
+      const results = await Promise.allSettled(
         successfullyWritten.map((vw) =>
           syncSchedulerAfterSave({
             workflowId: vw.id,
+            scheduledRevision: vw.workflowData.scheduledRevision,
             spaceId: vw.workflowData.spaceId,
             request,
             getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
+            shouldUpdate: () =>
+              this.isCurrentScheduledRevision(
+                vw.id,
+                vw.workflowData.spaceId,
+                vw.workflowData.scheduledRevision
+              ),
             taskScheduler,
             logger: this.deps.logger,
           })
         )
       );
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          const { id, idx } = successfullyWritten[index];
+          this.deps.logger.warn(
+            `Failed to refresh the schedule for workflow ${id}: ${result.reason}`
+          );
+          scheduleFailures.push({
+            id,
+            index: idx,
+            error: 'Workflow saved, but its schedule could not be refreshed.',
+          });
+        }
+      });
     } else {
       const workflowsToSchedule = successfullyWritten.filter((vw) =>
         vw.definition?.triggers?.some((t) => t.type === 'scheduled')
@@ -1178,7 +1204,10 @@ export class WorkflowCrudService {
         workflowsToSchedule.map((vw) =>
           scheduleWorkflowTriggers({
             workflowId: vw.id,
+            scheduledRevision: vw.workflowData.scheduledRevision,
             definition: vw.definition,
+            shouldUpdate: () =>
+              this.isCurrentScheduledRevision(vw.id, spaceId, vw.workflowData.scheduledRevision),
             enabled: vw.workflowData.enabled,
             valid: vw.workflowData.valid,
             spaceId,
@@ -1199,7 +1228,7 @@ export class WorkflowCrudService {
       request
     );
 
-    return { created, failed };
+    return { created, failed, ...(scheduleFailures.length > 0 ? { scheduleFailures } : {}) };
   }
 
   private async applyWorkflowUpdate(
@@ -1215,6 +1244,7 @@ export class WorkflowCrudService {
     const profileId =
       (await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined;
     const now = new Date();
+    const scheduledRevision = randomUUID();
     const validationErrors: string[] = [];
     let shouldUpdateScheduler = false;
 
@@ -1240,6 +1270,7 @@ export class WorkflowCrudService {
         );
         let updatedData: Partial<WorkflowProperties> = {
           lastUpdatedBy: authenticatedUser,
+          scheduledRevision,
           updated_at: now.toISOString(),
         };
 
@@ -1956,6 +1987,36 @@ export class WorkflowCrudService {
     };
   }
 
+  private async isCurrentScheduledRevision(
+    id: string,
+    spaceId: string,
+    revision: string | undefined
+  ): Promise<boolean> {
+    if (!revision) {
+      return false;
+    }
+    try {
+      const { _source: source } = await this.deps
+        .getCoreStart()
+        .elasticsearch.client.asInternalUser.get<
+          Pick<WorkflowProperties, 'scheduledRevision' | 'spaceId' | 'deleted_at'>
+        >({
+          id,
+          index: workflowIndexName,
+          realtime: true,
+          _source_includes: ['scheduledRevision', 'spaceId', 'deleted_at'],
+        });
+      return (
+        source?.spaceId === spaceId && !source.deleted_at && source.scheduledRevision === revision
+      );
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   private async getEsWorkflowForScheduler(id: string, spaceId: string): Promise<EsWorkflow | null> {
     const { must } = buildWorkflowFilters({
       ids: [id],
@@ -1965,7 +2026,11 @@ export class WorkflowCrudService {
       query: { bool: { must } },
       size: 1,
       track_total_hits: false,
+      allow_partial_search_results: false,
     });
+    if (response.timed_out || response._shards?.failed > 0) {
+      throw new Error(`Could not read workflow ${id} from an incomplete search.`);
+    }
     const hit = response.hits.hits[0];
     if (!hit?._id || !hit._source) {
       return null;
@@ -1981,6 +2046,7 @@ export class WorkflowCrudService {
       definition: source.definition ?? undefined,
       createdBy: source.createdBy,
       lastUpdatedBy: source.lastUpdatedBy,
+      ...(source.scheduledRevision ? { scheduledRevision: source.scheduledRevision } : {}),
       valid: source.valid,
       deleted_at: source.deleted_at,
       createdAt: new Date(source.created_at),
@@ -2015,9 +2081,12 @@ export class WorkflowCrudService {
 
     await syncSchedulerAfterSave({
       workflowId: id,
+      scheduledRevision: finalData.scheduledRevision,
       spaceId: schedulerSpaceId,
       request,
       getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
+      shouldUpdate: () =>
+        this.isCurrentScheduledRevision(id, schedulerSpaceId, finalData.scheduledRevision),
       taskScheduler,
       logger: this.deps.logger,
     });

@@ -425,18 +425,20 @@ describe('ImportWorkflowsFlyout', () => {
       expect(screen.getByTestId('import-preview-success-test')).toBeInTheDocument();
     });
 
-    it('should show success and failure icons on partial success', async () => {
+    it('shows which workflows were saved, failed, or need a schedule refresh', async () => {
       const clientResult = createPreflightResult({
         format: 'zip',
         workflows: [
           createWorkflowPreview({ id: 'w-1', name: 'Workflow 1' }),
           createWorkflowPreview({ id: 'w-2', name: 'Workflow 2' }),
+          createWorkflowPreview({ id: 'w-3', name: 'Workflow 3' }),
         ],
       });
       mockParseImportFile.mockResolvedValue(clientResult);
       mockCheckWorkflowIdConflicts.mockResolvedValueOnce({ existingIds: [] });
       mockBulkCreateWorkflows.mockResolvedValueOnce({
-        created: [{ id: 'w-1' }],
+        created: [{ id: 'w-1' }, { id: 'w-3' }],
+        scheduleFailures: [{ id: 'w-3', index: 2, error: 'Schedule refresh failed' }],
         failed: [{ index: 1, error: 'invalid yaml' }],
         parseErrors: [],
       });
@@ -459,6 +461,10 @@ describe('ImportWorkflowsFlyout', () => {
       });
       expect(screen.getByTestId('import-preview-success-w-1')).toBeInTheDocument();
       expect(screen.getByTestId('import-preview-failed-w-2')).toBeInTheDocument();
+      fireEvent.mouseOver(screen.getByTestId('import-preview-schedule-failed-w-3'));
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'Workflow saved. Its schedule could not be refreshed.'
+      );
     });
 
     it('should show failure icon on full failure', async () => {

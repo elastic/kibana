@@ -427,6 +427,7 @@ export const EsWorkflowSchema = lazySchema(() =>
     createdBy: z.string(),
     lastUpdatedAt: z.date(),
     lastUpdatedBy: z.string(),
+    scheduledRevision: z.string().optional(),
     definition: WorkflowSchema.optional(),
     deleted_at: z.date().nullable().default(null),
     yaml: z.string(),

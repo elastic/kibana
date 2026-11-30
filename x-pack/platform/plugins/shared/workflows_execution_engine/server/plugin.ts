@@ -38,6 +38,7 @@ import type {
   WorkflowSettings,
 } from '@kbn/workflows';
 import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
+import { scheduledWorkflowTaskParamsSchema } from '@kbn/workflows/server';
 import {
   getConcurrencyGroupLock,
   setConcurrencyGroupLock,
@@ -1022,6 +1023,7 @@ export class WorkflowsExecutionEnginePlugin
     });
     plugins.taskManager.registerTaskDefinitions({
       [WORKFLOW_SCHEDULED_TASK_TYPE]: {
+        paramsSchema: scheduledWorkflowTaskParamsSchema,
         title: 'Scheduled Workflow Execution',
         description: 'Executes workflows on a scheduled basis',
         // Set high timeout for long-running workflows.
@@ -1030,11 +1032,8 @@ export class WorkflowsExecutionEnginePlugin
         timeout: '365d',
         maxAttempts: WORKFLOW_SCHEDULED_TASK_MAX_ATTEMPTS,
         createTaskRunner: ({ taskInstance, fakeRequest, signal, setCustomTaskRunEventFields }) => {
-          const { workflowId, spaceId } = taskInstance.params as {
-            workflowId: string;
-            spaceId: string;
-            triggerType: string;
-          };
+          const { workflowId, spaceId, scheduledRevision } =
+            scheduledWorkflowTaskParamsSchema.validate(taskInstance.params);
           if (!fakeRequest) {
             this.logger.warn(
               `Cannot execute scheduled workflow ${workflowId} in space ${spaceId}: ${MISSING_EXECUTION_IDENTITY_MESSAGE}`
@@ -1113,6 +1112,7 @@ export class WorkflowsExecutionEnginePlugin
               try {
                 const workflow = await workflowRepository.getWorkflow(workflowId, spaceId, {
                   includeGlobal: true,
+                  signal: taskAbortController.signal,
                 });
                 if (!workflow) {
                   // Keep this as error for a while to ensure that such message appears only once per workflow
@@ -1144,6 +1144,22 @@ export class WorkflowsExecutionEnginePlugin
                   return {
                     state: taskInstance.state,
                   };
+                }
+                if (
+                  !workflow.valid ||
+                  !workflow.definition?.triggers?.some(({ type }) => type === 'scheduled') ||
+                  !scheduledRevision ||
+                  scheduledRevision !== workflow.scheduledRevision
+                ) {
+                  logger.warn(
+                    `Skipping scheduled workflow ${workflowId}: the schedule needs to be refreshed.`
+                  );
+                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                    workflow_id: workflowId,
+                    space_id: spaceId,
+                    outcome: 'skipped',
+                  });
+                  return { state: taskInstance.state };
                 }
                 if (
                   !(await hasWorkflowAccess(workflow, fakeRequest, coreStart, {

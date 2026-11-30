@@ -11,7 +11,7 @@ requestBody:
                 yaml: "name: Second workflow\nenabled: false\ndescription: Another workflow\ntriggers:\n  - type: manual\nsteps:\n  - name: log_step\n    type: console\n    with:\n      message: \"Hello from second workflow\"\n"
 responses:
   200:
-    description: 'Indicates a successful response'
+    description: 'Returns created workflows and failed writes. An overwrite can also return scheduleFailures for workflows that were saved but whose schedules could not be refreshed.'
     content:
       application/json:
         examples:
@@ -23,8 +23,7 @@ responses:
                   name: Example definition
                 - id: workflow-b2c3d4e5-f6a7-8901-bcde-f12345678901
                   name: Second workflow
-              total: 2
-              failures: []
+              failed: []
 x-codeSamples:
   - lang: curl
     source: |

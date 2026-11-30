@@ -8,6 +8,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, complexity */
 
 import { Frequency } from '@kbn/rrule';
+import { scheduleRruleSchemaV3 } from '@kbn/task-manager-plugin/server';
 import { parseIntervalString, type WorkflowTrigger } from '../../common/lib/trigger_types';
 
 export type { WorkflowTrigger } from '../../common/lib/trigger_types';
@@ -37,7 +38,9 @@ export function convertWorkflowScheduleToTaskSchedule(trigger: WorkflowTrigger) 
 
   // Handle RRule-based scheduling (new)
   if (config.rrule) {
-    return convertRRuleToTaskSchedule(config.rrule as WorkflowRRuleConfig);
+    return scheduleRruleSchemaV3.validate(
+      convertRRuleToTaskSchedule(config.rrule as WorkflowRRuleConfig)
+    );
   }
 
   // Handle legacy interval-based scheduling (e.g., every 5 minutes)

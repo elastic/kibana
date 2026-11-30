@@ -113,6 +113,12 @@ export interface BulkUpdateTaskResult {
 export interface BulkUpdateSchedulesOptions extends ApiKeyOptions {
   /** When true, also update tasks that are currently running or claiming, not just idle ones. */
   includeRunningTasks?: boolean;
+  /** Replace task parameters atomically with the schedule and credentials. */
+  taskParams?: ConcreteTaskInstance['params'];
+  /** Check whether the update is still current after reading each batch of task versions. */
+  shouldUpdate?: () => Promise<boolean>;
+  /** Restart failed tasks as part of the schedule update. */
+  restartFailedTasks?: boolean;
 }
 
 export interface RunSoonOptions {
@@ -344,28 +350,45 @@ export class TaskScheduling {
     schedule: IntervalSchedule | RruleSchedule,
     options?: BulkUpdateSchedulesOptions
   ): Promise<BulkUpdateTaskResult> {
-    const { includeRunningTasks = false, ...apiKeyOptions } = options ?? {};
+    const {
+      includeRunningTasks = false,
+      restartFailedTasks = false,
+      taskParams,
+      shouldUpdate,
+      ...apiKeyOptions
+    } = options ?? {};
     const shouldRegenerateApiKey = apiKeyOptions.regenerateApiKey === true;
     const updatableStatuses = includeRunningTasks
       ? new Set([TaskStatus.Idle, TaskStatus.Running, TaskStatus.Claiming])
       : new Set([TaskStatus.Idle]);
+    if (restartFailedTasks) {
+      updatableStatuses.add(TaskStatus.Failed);
+    }
 
     return retryableBulkUpdate({
       taskIds,
       store: this.store,
-      getTasks: async (ids) => await this.bulkGetTasksHelper(ids),
+      getTasks: async (ids) => {
+        const tasks = await this.bulkGetTasksHelper(ids);
+        return !shouldUpdate || (await shouldUpdate()) ? tasks : [];
+      },
       filter: (task) =>
         updatableStatuses.has(task.status) &&
-        (shouldRegenerateApiKey || !isEqual(task.schedule, schedule)),
+        (task.status === TaskStatus.Failed ||
+          shouldRegenerateApiKey ||
+          taskParams !== undefined ||
+          !isEqual(task.schedule, schedule)),
       map: (task) => {
-        if (isEqual(task.schedule, schedule)) {
-          return task;
+        const updatedTask = taskParams === undefined ? task : { ...task, params: taskParams };
+        const restarting = task.status === TaskStatus.Failed;
+        if (!restarting && isEqual(task.schedule, schedule)) {
+          return updatedTask;
         }
 
         // For a running/claiming task `runAt` is the time the current execution was due; the task
         // runner computes the next `runAt` from it and the new schedule once the run completes.
-        if (task.status !== TaskStatus.Idle) {
-          return { ...task, schedule };
+        if (!restarting && task.status !== TaskStatus.Idle) {
+          return { ...updatedTask, schedule };
         }
 
         const newRunAtInMs = calculateNextRunAtFromSchedule({
@@ -373,7 +396,21 @@ export class TaskScheduling {
           startDate: task.scheduledAt,
         });
 
-        return { ...task, schedule, runAt: new Date(newRunAtInMs) };
+        return {
+          ...updatedTask,
+          schedule,
+          runAt: new Date(newRunAtInMs),
+          ...(restarting
+            ? {
+                status: TaskStatus.Idle,
+                enabled: true,
+                attempts: 0,
+                startedAt: null,
+                retryAt: null,
+                ownerId: null,
+              }
+            : {}),
+        };
       },
       validate: false,
       /**
@@ -381,7 +418,8 @@ export class TaskScheduling {
        * where both are defined by passing mergeAttributes: false here.
        */
       mergeAttributes: false,
-      options: apiKeyOptions,
+      options:
+        taskParams === undefined ? apiKeyOptions : { ...apiKeyOptions, requireNewApiKey: true },
     });
   }
 

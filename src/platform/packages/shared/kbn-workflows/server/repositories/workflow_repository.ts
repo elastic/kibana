@@ -57,7 +57,7 @@ export class WorkflowRepository {
   async getWorkflow(
     workflowId: string,
     spaceId: string,
-    options?: WorkflowLookupOptions & { includeDeleted?: boolean }
+    options?: WorkflowLookupOptions & { includeDeleted?: boolean; signal?: AbortSignal }
   ): Promise<EsWorkflow | null> {
     try {
       const { must, must_not } = buildWorkflowFilters({
@@ -70,7 +70,7 @@ export class WorkflowRepository {
         managed: options?.managedFilter,
       });
 
-      const response = await this.options.esClient.search({
+      const search = {
         index: this.options.indexName,
         allow_partial_search_results: false,
         query: {
@@ -81,7 +81,10 @@ export class WorkflowRepository {
         },
         size: 1,
         track_total_hits: false,
-      });
+      };
+      const response = options?.signal
+        ? await this.options.esClient.search(search, { signal: options.signal })
+        : await this.options.esClient.search(search);
 
       if (response.timed_out || response._shards.failed > 0) {
         throw new Error('Could not load workflow access from incomplete search results.');
@@ -121,6 +124,9 @@ export class WorkflowRepository {
         createdBy: source.createdBy as string,
         lastUpdatedAt: new Date(source.updated_at as string),
         lastUpdatedBy: source.lastUpdatedBy as string,
+        ...(typeof source.scheduledRevision === 'string'
+          ? { scheduledRevision: source.scheduledRevision }
+          : {}),
         definition: source.definition as EsWorkflow['definition'],
         deleted_at: source.deleted_at ? new Date(source.deleted_at as string) : null,
         yaml: source.yaml as string,
