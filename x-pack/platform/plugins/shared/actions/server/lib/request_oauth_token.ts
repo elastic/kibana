@@ -19,6 +19,16 @@ export interface OAuthTokenResponse {
   expiresIn: number;
 }
 
+// Token URLs can carry credentials in the userinfo or query string; keep only the origin and path.
+const getUrlWithoutCredentials = (url: string): string => {
+  try {
+    const { origin, pathname } = new URL(url);
+    return `${origin}${pathname}`;
+  } catch {
+    return '[unparsable URL]';
+  }
+};
+
 export async function requestOAuthToken<T>(
   tokenUrl: string,
   grantType: string,
@@ -41,8 +51,17 @@ export async function requestOAuthToken<T>(
       'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
     },
     configurationUtilities,
+    // Token requests carry client secrets, codes or refresh tokens in the body, which a 307/308
+    // redirect would resend to the new host, so token endpoints are never followed.
+    maxRedirects: 0,
     validateStatus: () => true,
   });
+
+  if (res.status >= 300 && res.status < 400) {
+    const message = `OAuth token endpoint returned a redirect (HTTP ${res.status}). Configure the token URL it redirects to.`;
+    logger.warn(`${message} Token URL: ${getUrlWithoutCredentials(tokenUrl)}`);
+    throw new Error(message);
+  }
 
   if (res.status === 200) {
     return {
