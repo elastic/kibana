@@ -5,9 +5,15 @@
  * 2.0.
  */
 
+import { promisify } from 'util';
+import { deflate } from 'zlib';
 import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
 import type { ArtifactSourceMap } from './source_maps';
-import { getCleanedBundleFilePath } from './source_maps';
+import {
+  getCleanedBundleFilePath,
+  getUnzippedArtifactBody,
+  MAX_UNZIPPED_ARTIFACT_SIZE_BYTES,
+} from './source_maps';
 
 const packagePolicy = {
   id: '123',
@@ -187,6 +193,23 @@ describe('Source maps', () => {
       expect(getCleanedBundleFilePath('/general-usecase/bundle.js.map')).toEqual(
         '/general-usecase/bundle.js.map'
       );
+    });
+  });
+  describe('getUnzippedArtifactBody', () => {
+    const doDeflate = promisify(deflate);
+
+    it('returns the parsed artifact body', async () => {
+      const body = { ...artifacts[0].body };
+      const encoded = (await doDeflate(JSON.stringify(body))).toString('base64');
+      expect(await getUnzippedArtifactBody(encoded)).toEqual(body);
+    });
+
+    it('rejects artifacts that inflate beyond the maximum size', async () => {
+      const oversized = Buffer.alloc(MAX_UNZIPPED_ARTIFACT_SIZE_BYTES + 1, 'a');
+      const encoded = (await doDeflate(oversized)).toString('base64');
+      await expect(getUnzippedArtifactBody(encoded)).rejects.toMatchObject({
+        code: 'ERR_BUFFER_TOO_LARGE',
+      });
     });
   });
 });
