@@ -305,7 +305,8 @@ export function getUiSettings(
           for better performance using a test query. If the test query would return too many buckets,
           the interval between buckets will be increased. This setting applies separately
           to each histogram aggregation, and does not apply to other types of aggregation.
-          Auto date intervals are not limited by this setting, they follow the target buckets setting.
+          Auto date intervals follow the target buckets setting instead, except in TSVB panels and series
+          that set a maximum and in Watcher charts, which still apply this setting.
           To find the maximum value of this setting, divide the Elasticsearch 'search.max_buckets'
           value by the maximum number of aggregations in each visualization.
         `,
