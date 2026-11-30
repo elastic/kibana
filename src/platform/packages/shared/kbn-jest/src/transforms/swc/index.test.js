@@ -705,24 +705,98 @@ export function update() {
     });
   });
 
+  describe('lazy named re-exports', () => {
+    it.each(['', `export { other } from './other';`])(
+      'loads leaves on access and lets spies replace re-export getters',
+      (otherExport) => {
+        const loadHelper = jest.fn(() => ({ helper: () => 'real' }));
+        const exports = evaluate(`export { helper } from './helper'; ${otherExport}`, {
+          modules: { './helper': loadHelper, './other': { other: 'other' } },
+        });
+
+        expect(loadHelper).not.toHaveBeenCalled();
+        expect(Object.getOwnPropertyDescriptor(exports, 'helper').configurable).toBe(true);
+        jest.spyOn(exports, 'helper').mockReturnValue('mocked');
+        expect(exports.helper()).toBe('mocked');
+        expect(loadHelper).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it.each(['', `export { other } from './other';`])(
+      'propagates ReferenceError from deferred dependency initialization',
+      (otherExport) => {
+        const failure = new ReferenceError('dependency failed');
+        const exports = evaluate(`export { helper } from './helper'; ${otherExport}`, {
+          modules: {
+            './helper': () => {
+              throw failure;
+            },
+            './other': { other: 'other' },
+          },
+        });
+
+        expect(() => exports.helper).toThrow(failure);
+      }
+    );
+
+    it.each([
+      [`() => ({ value: 'mocked' })`, 0],
+      [`() => ({ ...jest.requireActual('./barrel'), value: 'mocked' })`, 2],
+    ])('keeps barrel mock identity and partial-mock access semantics', (factory, loadedLeaves) => {
+      const load = jest.fn(() => ({ value: 'actual', other: 'other' }));
+      const actual = evaluate(
+        `
+        export { value } from './first';
+        export { other } from './second';
+      `,
+        { modules: { './first': load, './second': load } }
+      );
+      const factories = new Map();
+      const jestObject = {
+        mock: (name, createMock) => factories.set(name, createMock),
+        requireActual: (name) => {
+          expect(name).toBe('./barrel');
+          return actual;
+        },
+      };
+      const exports = evaluate(
+        `
+        import { value } from './barrel';
+        jest.mock('./barrel', ${factory});
+        export const result = value;
+      `,
+        {
+          jestObject,
+          modules: { './barrel': () => factories.get('./barrel')() },
+        }
+      );
+
+      expect(exports.result).toBe('mocked');
+      expect(load).toHaveBeenCalledTimes(loadedLeaves);
+    });
+  });
+
   describe('module formats and caching', () => {
     it('keeps processAsync output in the requested module format', async () => {
       const commonJsResult = await transformer.processAsync(
-        'export const value = 1;',
+        `export { value } from './value';`,
         '/repo/commonjs.ts',
         makeTransformOptions()
       );
       const esmResult = await transformer.processAsync(
         `const CFG = { ID: { X: 'x' } } as const;
-         export enum RuleType { Metric = CFG.ID.X }`,
+         export enum RuleType { Metric = CFG.ID.X }
+         export { value } from './value';`,
         '/repo/esm.ts',
         makeTransformOptions(process.cwd(), { supportsStaticESM: true })
       );
 
       expect(commonJsResult.code).toContain('Object.defineProperty(exports, "value"');
+      expect(commonJsResult.code).toContain('return _value().value;');
       expect(esmResult.code).toContain('export var RuleType');
       expect(esmResult.code).toContain('RuleType["Metric"] = "x"');
       expect(esmResult.code).not.toContain('Object.defineProperty(exports');
+      expect(esmResult.code).toContain(`export { value } from './value'`);
     });
 
     it('returns stable cache keys and varies them with relevant inputs', () => {
