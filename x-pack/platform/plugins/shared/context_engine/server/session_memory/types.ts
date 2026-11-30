@@ -71,6 +71,13 @@ export interface ReadSessionMemoriesInput {
   size: number;
 }
 
+export interface ReadSessionMemoriesByIdsInput {
+  space: string;
+  /** Only memories that list this AI index in `aiIndexIds`. */
+  aiIndexId: string;
+  ids: readonly string[];
+}
+
 export interface ReadSessionMemoriesResult {
   /** The latest revision of each memory that was revised in the window, skipping forgotten ones. */
   memories: SessionMemory[];
@@ -98,4 +105,9 @@ export interface SessionMemoryService {
    * A memory whose latest revision no longer lists the AI index, or is a tombstone, is left out.
    */
   readRevised(input: ReadSessionMemoriesInput): Promise<ReadSessionMemoriesResult>;
+  /**
+   * Reads the latest revision of each memory, across all users of a space, in the order given. A
+   * memory that is missing, forgotten, or no longer lists the AI index is left out.
+   */
+  readByIds(input: ReadSessionMemoriesByIdsInput): Promise<SessionMemory[]>;
 }

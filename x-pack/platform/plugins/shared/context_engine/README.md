@@ -524,7 +524,9 @@ writes to or from traces.
   It reads the memories that list the AI index in `ai_index_ids` and were remembered or revised
   since the last run, across all users of the space. A memory revised since is read once, as its
   latest revision. A forgotten memory, or one whose latest revision no longer lists the AI index,
-  is left out.
+  is left out. The read returns the ids of the memories in batches of 100, not the memories:
+  each batch workflow loads its own with `context-engine.loadSessionMemories`, and the batches
+  run in parallel.
 - The transcript dreaming workflow reads **transcripts** with `context-engine.readSessionTranscripts`.
   It finds the events that list the AI index and were saved since the last run, then rebuilds
   each turn they belong to from all its events. A turn that continues after a run is read again,

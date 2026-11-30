@@ -46,6 +46,7 @@ export const CLIENT_REGISTRATION_EXCEPTIONS: readonly string[] = [
   'context-engine.deleteKi',
   'context-engine.getDreamingStatus',
   'context-engine.getFeedbackContext',
+  'context-engine.loadSessionMemories',
   'context-engine.readSessionMemories',
   'context-engine.readSessionTranscripts',
   'context-engine.recordImprovements',
