@@ -70,7 +70,7 @@ const incomingRules = (unit: Unit, pipelineId: string, signal: UnitSignal) =>
           if (prior.action === 'copy' || routeTargets(prior).length === 0) return [];
           const entryTelemetry = readRouteAt(pipeline.config, index)?.entryTelemetry;
           return includesSignal(entryTelemetry, signal) && includesSignal(prior.telemetry, signal)
-            ? [prior.when]
+            ? [JSON.stringify([prior.context, prior.when])]
             : [];
         })
     );

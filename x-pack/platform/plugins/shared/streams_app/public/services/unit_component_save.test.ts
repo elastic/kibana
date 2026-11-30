@@ -193,8 +193,13 @@ describe('isProcessingSlotSaved', () => {
       telemetry: ['metrics'],
       destinations: ['archive'],
     };
-    const errors: RouteRule = { when: 'body["level"] == "error"', destinations: ['es'] };
-    const warnings: RouteRule = { ...errors, when: 'body["level"] == "warning"' };
+    const errors: RouteRule = {
+      when: 'attributes["level"] == "error"',
+      context: 'log',
+      destinations: ['es'],
+    };
+    const warnings: RouteRule = { ...errors, when: 'attributes["level"] == "warning"' };
+    const resourceErrors: RouteRule = { ...errors, context: 'resource' };
     const feed: RouteRule = { pipelines: ['router'] };
     const persisted: Unit = {
       ...routed,
@@ -211,7 +216,7 @@ describe('isProcessingSlotSaved', () => {
             supported_telemetry: signals,
             config: [
               { name: 'sources', value: [input.id] },
-              { name: 'routes', value: [metricsMove, errors, warnings, feed] },
+              { name: 'routes', value: [metricsMove, errors, warnings, resourceErrors, feed] },
             ],
           },
           {
@@ -239,15 +244,24 @@ describe('isProcessingSlotSaved', () => {
     it.each([
       [
         'keeps processing editable after a metrics-only edit',
-        [{ ...metricsMove, when: 'false' }, errors, warnings, feed],
+        [{ ...metricsMove, when: 'false' }, errors, warnings, resourceErrors, feed],
         true,
       ],
       [
         'keeps processing editable after reordering moves',
-        [metricsMove, warnings, errors, feed],
+        [metricsMove, warnings, errors, resourceErrors, feed],
         true,
       ],
-      ['blocks processing after changing which logs are moved', [metricsMove, errors, feed], false],
+      [
+        'blocks processing after changing which logs are moved',
+        [metricsMove, errors, resourceErrors, feed],
+        false,
+      ],
+      [
+        'blocks processing after removing a move with the same condition in another context',
+        [metricsMove, errors, warnings, feed],
+        false,
+      ],
     ] as const)('%s', (_name, rules, editable) => {
       const draft = writePipelineRoutes(persisted, pipeline.id, rules);
       const target = { slot: { kind: 'route', pipelineId: child.id, routeIndex: 0 } } as const;
