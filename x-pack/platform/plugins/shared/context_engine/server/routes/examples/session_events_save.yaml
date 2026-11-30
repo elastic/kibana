@@ -79,13 +79,6 @@ responses:
     content:
       application/json:
         examples:
-          aiIndexNotWritableExample:
-            summary: "An AI index the caller cannot write to"
-            description: "The caller lacks the Elasticsearch `write` privilege on an AI index's backing index"
-            value:
-              statusCode: 403
-              error: Forbidden
-              message: "AI index 'ops-memory' is not writable. Writing to it needs the Elasticsearch 'write' privilege on its backing index."
           noUserProfileExample:
             summary: "No user to attribute the events to"
             description: "`user_id` is missing and the caller has no user profile"
@@ -118,13 +111,6 @@ responses:
               statusCode: 404
               error: Not Found
               message: Context Engine memory is turned off.
-          aiIndexNotFoundExample:
-            summary: "Unknown AI index"
-            description: "An AI index in `ai_index_ids` does not exist in this space"
-            value:
-              statusCode: 404
-              error: Not Found
-              message: AI index 'ops-memory' not found
   429:
     content:
       application/json:

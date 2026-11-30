@@ -51,13 +51,6 @@ responses:
               statusCode: 403
               error: Forbidden
               message: "Acting on the memory of another user requires the [contextEngine:manage_memory] privilege."
-          aiIndexNotWritableExample:
-            summary: "AI index not writable"
-            description: "The caller lacks the Elasticsearch `write` privilege on an AI index's backing index"
-            value:
-              statusCode: 403
-              error: Forbidden
-              message: "AI index 'ops-memory' is not writable. Writing to it needs the Elasticsearch 'write' privilege on its backing index."
   404:
     content:
       application/json:
@@ -76,13 +69,6 @@ responses:
               statusCode: 404
               error: Not Found
               message: Context Engine memory is turned off.
-          aiIndexNotFoundExample:
-            summary: "AI index not found"
-            description: "An AI index in `ai_index_ids` does not exist in this space"
-            value:
-              statusCode: 404
-              error: Not Found
-              message: "AI index 'ops-memory' not found"
           memoryNotFoundExample:
             summary: "Session memory not found"
             description: "`id` does not match an active memory of the target user in this space"

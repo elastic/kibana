@@ -55,7 +55,8 @@ export interface ContextEnginePluginStart {
   ) => ImprovementsServiceApi;
   /**
    * Writes session events and memories on behalf of `request`: checks the Context Engine and memory
-   * settings, the caller's privileges and AI index write access, and audits every write.
+   * settings, checks the caller's privileges, keeps only writable AI indices with dreaming on in
+   * the space, and audits every write.
    */
   getSessionMemoryClient: (request: KibanaRequest) => SessionMemoryClient;
 }

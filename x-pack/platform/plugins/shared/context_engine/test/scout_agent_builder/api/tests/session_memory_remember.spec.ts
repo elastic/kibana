@@ -18,8 +18,10 @@ const {
   AI_INDEX_COLLECTION_PATH,
   API_HEADERS,
   CONTEXT_ENGINE_READ,
+  INTERNAL_API_HEADERS,
   SESSION_MEMORY_FORGET_PATH,
   SESSION_MEMORY_REMEMBER_PATH,
+  aiIndexDreamingPath,
 } = testData;
 
 const SESSION_MEMORY_DATA_STREAM = '.context-engine-session-memory';
@@ -36,6 +38,7 @@ const OTHER_SPACE_ID = `ce-remember-other-${RUN_ID}`;
 const WRITABLE_INDEX = `ai-index-idx-scout-remember-writable-${RUN_ID}`;
 const FORBIDDEN_INDEX = `ai-index-idx-scout-remember-forbidden-${RUN_ID}`;
 const WRITABLE_AI_INDEX_ID = `scout-remember-writable-${RUN_ID}`;
+const DREAMING_OFF_AI_INDEX_ID = `scout-remember-dreaming-off-${RUN_ID}`;
 const FORBIDDEN_AI_INDEX_ID = `scout-remember-forbidden-${RUN_ID}`;
 const DEFAULT_SPACE_AI_INDEX_ID = `scout-remember-default-space-${RUN_ID}`;
 const TARGET_USER_ID = `scout-remember-other-user-${RUN_ID}`;
@@ -49,16 +52,19 @@ const SEED_SESSION_ID = `session-seed-${RUN_ID}`;
 const DENIED_SESSION_ID = `session-denied-${RUN_ID}`;
 const OWN_SESSION_ID = `session-own-${RUN_ID}`;
 const MANAGED_SESSION_ID = `session-managed-${RUN_ID}`;
-const FORBIDDEN_INDEX_SESSION_ID = `session-forbidden-index-${RUN_ID}`;
-const MISSING_INDEX_SESSION_ID = `session-missing-index-${RUN_ID}`;
+const MIXED_INDEX_SESSION_ID = `session-mixed-index-${RUN_ID}`;
+const ALL_DROPPED_INDEX_SESSION_ID = `session-all-dropped-index-${RUN_ID}`;
 const TEST_SESSION_IDS = [
   SEED_SESSION_ID,
   DENIED_SESSION_ID,
   OWN_SESSION_ID,
   MANAGED_SESSION_ID,
-  FORBIDDEN_INDEX_SESSION_ID,
-  MISSING_INDEX_SESSION_ID,
+  MIXED_INDEX_SESSION_ID,
+  ALL_DROPPED_INDEX_SESSION_ID,
 ];
+
+const DREAMING_ON_BODY = { enabled: true, facts: [{ type: 'preference' }] };
+const BACKGROUND_WRITE_TIMEOUT_MS = 30_000;
 
 const spacePath = (spaceId: string, path: string) => `s/${spaceId}/${path}`;
 
@@ -209,6 +215,11 @@ apiTest.describe(
         [spacePath(OTHER_SPACE_ID, AI_INDEX_COLLECTION_PATH), WRITABLE_AI_INDEX_ID, WRITABLE_INDEX],
         [
           spacePath(OTHER_SPACE_ID, AI_INDEX_COLLECTION_PATH),
+          DREAMING_OFF_AI_INDEX_ID,
+          WRITABLE_INDEX,
+        ],
+        [
+          spacePath(OTHER_SPACE_ID, AI_INDEX_COLLECTION_PATH),
           FORBIDDEN_AI_INDEX_ID,
           FORBIDDEN_INDEX,
         ],
@@ -220,6 +231,20 @@ apiTest.describe(
           body: registerAiIndex(id, { type: 'index', value: index }),
         });
         expect(response).toHaveStatusCode(201);
+      }
+
+      const adminInternalHeaders = { ...adminCredentials.apiKeyHeader, ...INTERNAL_API_HEADERS };
+      for (const dreamingPath of [
+        spacePath(OTHER_SPACE_ID, aiIndexDreamingPath(WRITABLE_AI_INDEX_ID)),
+        spacePath(OTHER_SPACE_ID, aiIndexDreamingPath(FORBIDDEN_AI_INDEX_ID)),
+        aiIndexDreamingPath(DEFAULT_SPACE_AI_INDEX_ID),
+      ]) {
+        const dreamingResponse = await apiClient.put(dreamingPath, {
+          headers: adminInternalHeaders,
+          responseType: 'json',
+          body: DREAMING_ON_BODY,
+        });
+        expect(dreamingResponse).toHaveStatusCode(200);
       }
     });
 
@@ -262,7 +287,7 @@ apiTest.describe(
         if (adminCredentials) {
           const adminHeaders = { ...adminCredentials.apiKeyHeader, ...API_HEADERS };
           const aiIndexResults = await Promise.allSettled([
-            ...[WRITABLE_AI_INDEX_ID, FORBIDDEN_AI_INDEX_ID].map((id) =>
+            ...[WRITABLE_AI_INDEX_ID, DREAMING_OFF_AI_INDEX_ID, FORBIDDEN_AI_INDEX_ID].map((id) =>
               apiClient.delete(spacePath(OTHER_SPACE_ID, `${AI_INDEX_COLLECTION_PATH}/${id}`), {
                 headers: adminHeaders,
                 responseType: 'json',
@@ -501,50 +526,83 @@ apiTest.describe(
     );
 
     apiTest(
-      'checks AI index existence and Elasticsearch write privileges in the request space',
+      'filters ai_index_ids to writable AI indices with dreaming on in the request space',
       async ({ apiClient }) => {
         const headers = { ...otherSpaceWriteCredentials.apiKeyHeader, ...API_HEADERS };
         const path = spacePath(OTHER_SPACE_ID, SESSION_MEMORY_REMEMBER_PATH);
 
+        const expectStoredAiIndexIds = async (memoryId: string, expected: string[]) => {
+          await expect
+            .poll(
+              async () => {
+                await seedEsClient.indices.refresh({
+                  index: SESSION_MEMORY_DATA_STREAM,
+                  ignore_unavailable: true,
+                });
+                const search = await seedEsClient.search<{ ai_index_id?: string[] }>({
+                  index: SESSION_MEMORY_DATA_STREAM,
+                  query: {
+                    bool: {
+                      filter: [{ term: { space: OTHER_SPACE_ID } }, { term: { id: memoryId } }],
+                    },
+                  },
+                  sort: [{ '@timestamp': 'desc' }],
+                  size: 1,
+                });
+                return search.hits.hits[0]?._source?.ai_index_id;
+              },
+              { timeout: BACKGROUND_WRITE_TIMEOUT_MS }
+            )
+            .toStrictEqual(expected);
+        };
+
         await apiTest.step(
-          'returns 403 when the caller lacks write on the backing index',
+          'keeps only writable dreaming-enabled AI indices in the request space',
           async () => {
             const response = await apiClient.post(path, {
               headers,
               responseType: 'json',
               body: {
-                session_id: FORBIDDEN_INDEX_SESSION_ID,
-                ai_index_ids: [FORBIDDEN_AI_INDEX_ID],
-                content: 'targeting forbidden AI index',
+                session_id: MIXED_INDEX_SESSION_ID,
+                ai_index_ids: [
+                  WRITABLE_AI_INDEX_ID,
+                  DREAMING_OFF_AI_INDEX_ID,
+                  FORBIDDEN_AI_INDEX_ID,
+                  DEFAULT_SPACE_AI_INDEX_ID,
+                ],
+                content: 'targeting mixed AI indices',
               },
             });
 
-            expect(response).toHaveStatusCode(403);
-            expect(response.body).toMatchObject({
-              message: expect.stringContaining(FORBIDDEN_AI_INDEX_ID),
-            });
+            expect(response).toHaveStatusCode(202);
+            const body = response.body as { id?: unknown };
+            expect(Object.keys(body)).toStrictEqual(['id']);
+            expect(body.id).toMatch(UUID_PATTERN);
+            await expectStoredAiIndexIds(body.id as string, [WRITABLE_AI_INDEX_ID]);
           }
         );
 
-        await apiTest.step(
-          'returns 404 when the AI index is only registered in another space',
-          async () => {
-            const response = await apiClient.post(path, {
-              headers,
-              responseType: 'json',
-              body: {
-                session_id: MISSING_INDEX_SESSION_ID,
-                ai_index_ids: [DEFAULT_SPACE_AI_INDEX_ID],
-                content: 'targeting AI index in another space',
-              },
-            });
+        await apiTest.step('writes untagged when every requested AI index is dropped', async () => {
+          const response = await apiClient.post(path, {
+            headers,
+            responseType: 'json',
+            body: {
+              session_id: ALL_DROPPED_INDEX_SESSION_ID,
+              ai_index_ids: [
+                DREAMING_OFF_AI_INDEX_ID,
+                FORBIDDEN_AI_INDEX_ID,
+                DEFAULT_SPACE_AI_INDEX_ID,
+              ],
+              content: 'targeting only dropped AI indices',
+            },
+          });
 
-            expect(response).toHaveStatusCode(404);
-            expect(response.body).toMatchObject({
-              message: expect.stringContaining(DEFAULT_SPACE_AI_INDEX_ID),
-            });
-          }
-        );
+          expect(response).toHaveStatusCode(202);
+          const body = response.body as { id?: unknown };
+          expect(Object.keys(body)).toStrictEqual(['id']);
+          expect(body.id).toMatch(UUID_PATTERN);
+          await expectStoredAiIndexIds(body.id as string, []);
+        });
       }
     );
   }

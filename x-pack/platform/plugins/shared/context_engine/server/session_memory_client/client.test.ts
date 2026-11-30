@@ -14,8 +14,9 @@ import {
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { CheckPrivilegesPayload } from '@kbn/security-plugin/server';
+import type { AiIndexDreamingConfig } from '../../common/dreaming';
 import { apiPrivileges } from '../../common/features';
-import { AiIndexNotFoundError, AiIndexWriteForbiddenError } from '../ai_indices/errors';
+import { AiIndexNotFoundError } from '../ai_indices/errors';
 import { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
 import type { SessionEventsService } from '../session_events/types';
 import type { SessionMemoryService } from '../session_memory/types';
@@ -35,7 +36,19 @@ const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 
 const actionOf = (privilege: string) => `api:${privilege}`;
 
-const aiIndex = (id: string) => ({ id, dest: { type: 'data_stream', value: `ai-index-ds-${id}` } });
+const DREAMING_ON: AiIndexDreamingConfig = {
+  enabled: true,
+  facts: [{ type: 'preference' }],
+};
+
+const aiIndex = (
+  id: string,
+  overrides: { destValue?: string; dreaming?: AiIndexDreamingConfig } = {}
+) => ({
+  id,
+  dest: { type: 'data_stream', value: overrides.destValue ?? `ai-index-ds-${id}` },
+  dreaming: 'dreaming' in overrides ? overrides.dreaming : DREAMING_ON,
+});
 
 const userEvent = {
   id: 'evt-1',
@@ -50,6 +63,7 @@ describe('session memory client', () => {
   let callerUserId: string | null;
   let grantedPrivileges: Set<string>;
   let notWritableDests: Set<string>;
+  let elasticsearchPrivilegeError: Error | undefined;
   let getCurrentProfileId: jest.Mock<Promise<string | null>>;
   let checkPrivileges: jest.Mock;
   let aiIndexService: { get: jest.Mock };
@@ -104,26 +118,32 @@ describe('session memory client', () => {
     callerUserId = 'jdoe';
     grantedPrivileges = new Set([actionOf(apiPrivileges.writeContextEngine)]);
     notWritableDests = new Set();
+    elasticsearchPrivilegeError = undefined;
     getCurrentProfileId = jest.fn(async () => callerUserId);
-    checkPrivileges = jest.fn(async (payload: CheckPrivilegesPayload) => ({
-      hasAllRequested: false,
-      username: 'jdoe',
-      privileges: {
-        kibana: [payload.kibana ?? []].flat().map((privilege) => ({
-          privilege,
-          authorized: grantedPrivileges.has(privilege),
-        })),
-        elasticsearch: {
-          cluster: [],
-          index: Object.fromEntries(
-            Object.keys(payload.elasticsearch?.index ?? {}).map((name) => [
-              name,
-              [{ privilege: 'write', authorized: !notWritableDests.has(name) }],
-            ])
-          ),
+    checkPrivileges = jest.fn(async (payload: CheckPrivilegesPayload) => {
+      if (payload.elasticsearch && elasticsearchPrivilegeError) {
+        throw elasticsearchPrivilegeError;
+      }
+      return {
+        hasAllRequested: false,
+        username: 'jdoe',
+        privileges: {
+          kibana: [payload.kibana ?? []].flat().map((privilege) => ({
+            privilege,
+            authorized: grantedPrivileges.has(privilege),
+          })),
+          elasticsearch: {
+            cluster: [],
+            index: Object.fromEntries(
+              Object.keys(payload.elasticsearch?.index ?? {}).map((name) => [
+                name,
+                [{ privilege: 'write', authorized: !notWritableDests.has(name) }],
+              ])
+            ),
+          },
         },
-      },
-    }));
+      };
+    });
     aiIndexService = { get: jest.fn(async (id: string) => aiIndex(id)) };
     sessionEvents = {
       saveEvents: jest.fn(async (_scope, { events }) => ({
@@ -301,68 +321,221 @@ describe('session memory client', () => {
     });
 
     describe('AI indices', () => {
-      it('throws AiIndexNotFoundError and audits it when an AI index does not exist', async () => {
+      it('drops a missing AI index, skips the ES privilege check, saves untagged, logs at debug level, and audits success', async () => {
         aiIndexService.get.mockRejectedValueOnce(new AiIndexNotFoundError('missing'));
 
-        await expect(save({ aiIndexIds: ['missing'] })).rejects.toThrow(AiIndexNotFoundError);
-        expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
+        const response = await save({ aiIndexIds: ['missing'] });
+
+        expect(response).toEqual({ results: [{ id: 'evt-1', status: 'created' }] });
+        expect(checkPrivileges).toHaveBeenCalledTimes(1);
+        expect(savedInput()).toMatchObject({ aiIndexIds: [] });
+        expect(logger.debug).toHaveBeenCalledTimes(1);
+        expect(logger.debug).toHaveBeenCalledWith(
+          "Dropped AI indices from session memory tag in space 'marketing': missing (missing)"
+        );
         expect(auditedEvents()).toEqual([
           expect.objectContaining({
-            event: expect.objectContaining({ action: 'memory_save_event', outcome: 'failure' }),
-            error: expect.objectContaining({ code: 'AiIndexNotFoundError' }),
+            event: expect.objectContaining({ action: 'memory_save_event', outcome: 'success' }),
             user: { target: { id: 'jdoe' } },
           }),
         ]);
       });
 
-      it('throws AiIndexWriteForbiddenError when the caller cannot write one backing index', async () => {
+      it.each<[string, AiIndexDreamingConfig | undefined]>([
+        ['no dreaming config', undefined],
+        ['dreaming disabled', { enabled: false, facts: [{ type: 'preference' }] }],
+        ['dreaming enabled with no fact or entity types', { enabled: true }],
+      ])(
+        'drops an AI index with %s, skips the ES privilege check, saves untagged, and logs at debug level',
+        async (_label, dreaming) => {
+          aiIndexService.get.mockResolvedValueOnce(aiIndex('quiet', { dreaming }));
+
+          await save({ aiIndexIds: ['quiet'] });
+
+          expect(checkPrivileges).toHaveBeenCalledTimes(1);
+          expect(savedInput()).toMatchObject({ aiIndexIds: [] });
+          expect(logger.debug).toHaveBeenCalledTimes(1);
+          expect(logger.debug).toHaveBeenCalledWith(
+            "Dropped AI indices from session memory tag in space 'marketing': quiet (dreaming_off)"
+          );
+        }
+      );
+
+      it('drops an AI index whose backing index is not writable, saves untagged, and logs at debug level', async () => {
         notWritableDests.add('ai-index-ds-sales');
 
-        await expect(save({ aiIndexIds: ['ops', 'sales'] })).rejects.toThrow(
-          new AiIndexWriteForbiddenError('sales')
+        await save({ aiIndexIds: ['sales'] });
+
+        expect(checkPrivileges).toHaveBeenCalledTimes(2);
+        expect(savedInput()).toMatchObject({ aiIndexIds: [] });
+        expect(logger.debug).toHaveBeenCalledTimes(1);
+        expect(logger.debug).toHaveBeenCalledWith(
+          "Dropped AI indices from session memory tag in space 'marketing': sales (not_writable)"
         );
-        expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
       });
 
-      it('reports a missing AI index before an unwritable one', async () => {
-        notWritableDests.add('ai-index-ds-ops');
+      it('saves untagged when every AI index is dropped across all reasons', async () => {
+        notWritableDests.add('ai-index-ds-readonly');
         aiIndexService.get.mockImplementation(async (id: string) => {
           if (id === 'missing') {
             throw new AiIndexNotFoundError(id);
           }
+          if (id === 'quiet') {
+            return aiIndex(id, { dreaming: undefined });
+          }
           return aiIndex(id);
         });
 
-        await expect(save({ aiIndexIds: ['ops', 'missing'] })).rejects.toThrow(
-          AiIndexNotFoundError
+        await save({ aiIndexIds: ['missing', 'quiet', 'readonly'] });
+
+        expect(checkPrivileges).toHaveBeenCalledTimes(2);
+        expect(checkPrivileges.mock.calls[1][0]).toEqual({
+          elasticsearch: {
+            cluster: [],
+            index: { 'ai-index-ds-readonly': ['write'] },
+          },
+        });
+        expect(savedInput()).toMatchObject({ aiIndexIds: [] });
+        expect(logger.debug).toHaveBeenCalledWith(
+          "Dropped AI indices from session memory tag in space 'marketing': missing (missing), quiet (dreaming_off), readonly (not_writable)"
         );
       });
 
-      it('does not look up AI indices for a caller it rejects, since that can create one', async () => {
-        callerUserId = null;
+      it('keeps only writable dreaming-enabled AI indices in input order and checks ES privileges once for candidates only', async () => {
+        notWritableDests.add('ai-index-ds-readonly');
+        aiIndexService.get.mockImplementation(async (id: string) => {
+          if (id === 'missing') {
+            throw new AiIndexNotFoundError(id);
+          }
+          if (id === 'quiet') {
+            return aiIndex(id, { dreaming: { enabled: false, facts: [{ type: 'preference' }] } });
+          }
+          return aiIndex(id);
+        });
 
-        await expect(save({ aiIndexIds: ['ops'] })).rejects.toThrow(MemoryForbiddenError);
-        expect(aiIndexService.get).not.toHaveBeenCalled();
+        await save({ aiIndexIds: ['missing', 'ops', 'quiet', 'readonly', 'support'] });
+
+        expect(checkPrivileges).toHaveBeenCalledTimes(2);
+        expect(checkPrivileges.mock.calls[1][0]).toEqual({
+          elasticsearch: {
+            cluster: [],
+            index: {
+              'ai-index-ds-ops': ['write'],
+              'ai-index-ds-readonly': ['write'],
+              'ai-index-ds-support': ['write'],
+            },
+          },
+        });
+        expect(savedInput()).toMatchObject({ aiIndexIds: ['ops', 'support'] });
+        expect(logger.debug).toHaveBeenCalledTimes(1);
+        expect(logger.debug).toHaveBeenCalledWith(
+          "Dropped AI indices from session memory tag in space 'marketing': missing (missing), quiet (dreaming_off), readonly (not_writable)"
+        );
       });
 
-      it('audits and rethrows unexpected errors while checking privileges', async () => {
-        checkPrivileges.mockRejectedValueOnce(new Error('es unreachable'));
+      it('checks a shared backing index once across multiple dreaming-on AI indices and does not debug log when all are kept', async () => {
+        aiIndexService.get.mockImplementation(async (id: string) =>
+          aiIndex(id, { destValue: id === 'ops-c' ? 'ai-index-ds-other' : 'ai-index-ds-shared' })
+        );
+
+        await save({ aiIndexIds: ['ops-a', 'ops-b', 'ops-c'] });
+
+        expect(checkPrivileges).toHaveBeenCalledTimes(2);
+        expect(checkPrivileges.mock.calls[1][0]).toEqual({
+          elasticsearch: {
+            cluster: [],
+            index: { 'ai-index-ds-shared': ['write'], 'ai-index-ds-other': ['write'] },
+          },
+        });
+        expect(savedInput()).toMatchObject({ aiIndexIds: ['ops-a', 'ops-b', 'ops-c'] });
+        expect(logger.debug).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        [
+          'caller lacks write privilege',
+          () => {
+            grantedPrivileges.clear();
+          },
+          {},
+          MemoryForbiddenError,
+        ],
+        [
+          'caller has no profile',
+          () => {
+            callerUserId = null;
+          },
+          {},
+          MemoryForbiddenError,
+        ],
+        [
+          'naming another user without manage memory',
+          () => {},
+          { userId: 'u_other' },
+          MemoryForbiddenError,
+        ],
+        [
+          'Context Engine is turned off',
+          () => {
+            settings[CONTEXT_ENGINE_ENABLED_SETTING_ID] = false;
+          },
+          {},
+          ContextEngineDisabledError,
+        ],
+        [
+          'memory is turned off',
+          () => {
+            settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+          },
+          {},
+          MemoryDisabledError,
+        ],
+      ])(
+        'does not look up AI indices when %s, since that can create one',
+        async (_label, configure, overrides, expectedError) => {
+          configure();
+
+          await expect(save({ aiIndexIds: ['ops'], ...overrides })).rejects.toThrow(expectedError);
+          expect(aiIndexService.get).not.toHaveBeenCalled();
+          expect(logger.debug).not.toHaveBeenCalled();
+        }
+      );
+
+      it('audits and rethrows unexpected errors from looking up an AI index', async () => {
+        aiIndexService.get.mockRejectedValueOnce(new Error('registry unavailable'));
+
+        await expect(save({ aiIndexIds: ['ops'] })).rejects.toThrow('registry unavailable');
+        expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
+        expect(auditedEvents()).toEqual([
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'memory_save_event', outcome: 'failure' }),
+            error: { code: 'Error', message: 'registry unavailable' },
+            user: { target: { id: 'jdoe' } },
+          }),
+        ]);
+      });
+
+      it('audits and rethrows unexpected errors while checking Elasticsearch privileges', async () => {
+        elasticsearchPrivilegeError = new Error('es unreachable');
 
         await expect(save({ aiIndexIds: ['ops'] })).rejects.toThrow('es unreachable');
         expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
         expect(auditedEvents()).toEqual([
           expect.objectContaining({
+            event: expect.objectContaining({ action: 'memory_save_event', outcome: 'failure' }),
             error: { code: 'Error', message: 'es unreachable' },
+            user: { target: { id: 'jdoe' } },
           }),
         ]);
       });
 
-      it('checks no backing index when no AI index is named', async () => {
+      it('checks no backing index and logs nothing at debug level when no AI index is named', async () => {
         await save({});
 
         expect(aiIndexService.get).not.toHaveBeenCalled();
         expect(checkPrivileges).toHaveBeenCalledTimes(1);
         expect(savedInput()).toMatchObject({ aiIndexIds: [] });
+        expect(logger.debug).not.toHaveBeenCalled();
       });
     });
 
@@ -506,17 +679,92 @@ describe('session memory client', () => {
       expect(auditedEvents()[0]).not.toHaveProperty('user');
     });
 
-    it('audits a missing AI index without a memory id when none was given', async () => {
-      aiIndexService.get.mockRejectedValueOnce(new AiIndexNotFoundError('ops-memory'));
+    it('audits a failure without a memory id when none was given', async () => {
+      elasticsearchPrivilegeError = new Error('es unreachable');
 
-      await expect(remember({ aiIndexIds: ['ops-memory'] })).rejects.toThrow(AiIndexNotFoundError);
+      await expect(remember({ aiIndexIds: ['ops-memory'] })).rejects.toThrow('es unreachable');
+      expect(sessionMemory.remember).not.toHaveBeenCalled();
       expect(auditedEvents()).toEqual([
         expect.objectContaining({
           message: 'Failed attempt to remember session memory of session [id=s1]',
           user: { target: { id: 'jdoe' } },
+          error: { code: 'Error', message: 'es unreachable' },
         }),
       ]);
       expect(auditedEvents()[0]).not.toHaveProperty('kibana');
+    });
+
+    describe('AI indices', () => {
+      it('keeps only writable dreaming-enabled AI indices in input order and logs dropped ids', async () => {
+        notWritableDests.add('ai-index-ds-readonly');
+        aiIndexService.get.mockImplementation(async (id: string) => {
+          if (id === 'missing') {
+            throw new AiIndexNotFoundError(id);
+          }
+          if (id === 'quiet') {
+            return aiIndex(id, { dreaming: { enabled: false, facts: [{ type: 'preference' }] } });
+          }
+          return aiIndex(id);
+        });
+
+        await remember({ aiIndexIds: ['missing', 'ops', 'quiet', 'readonly', 'support'] });
+
+        expect(remembered()[1]).toMatchObject({ aiIndexIds: ['ops', 'support'] });
+        expect(checkPrivileges).toHaveBeenCalledTimes(2);
+        expect(checkPrivileges.mock.calls[1][0]).toEqual({
+          elasticsearch: {
+            cluster: [],
+            index: {
+              'ai-index-ds-ops': ['write'],
+              'ai-index-ds-readonly': ['write'],
+              'ai-index-ds-support': ['write'],
+            },
+          },
+        });
+        expect(logger.debug).toHaveBeenCalledWith(
+          "Dropped AI indices from session memory tag in space 'marketing': missing (missing), quiet (dreaming_off), readonly (not_writable)"
+        );
+      });
+
+      it('writes untagged when every AI index is dropped and logs dropped ids', async () => {
+        notWritableDests.add('ai-index-ds-readonly');
+        aiIndexService.get.mockImplementation(async (id: string) => {
+          if (id === 'missing') {
+            throw new AiIndexNotFoundError(id);
+          }
+          if (id === 'quiet') {
+            return aiIndex(id, { dreaming: undefined });
+          }
+          return aiIndex(id);
+        });
+
+        await remember({ aiIndexIds: ['missing', 'quiet', 'readonly'] });
+
+        expect(remembered()[1]).toMatchObject({ aiIndexIds: [] });
+        expect(logger.debug).toHaveBeenCalledWith(
+          "Dropped AI indices from session memory tag in space 'marketing': missing (missing), quiet (dreaming_off), readonly (not_writable)"
+        );
+      });
+
+      it('does not look up AI indices when revising a missing memory id', async () => {
+        sessionMemory.get.mockResolvedValueOnce(undefined);
+
+        await expect(remember({ id: 'missing-id', aiIndexIds: ['ops-memory'] })).rejects.toThrow(
+          SessionMemoryNotFoundError
+        );
+        expect(aiIndexService.get).not.toHaveBeenCalled();
+        expect(logger.debug).not.toHaveBeenCalled();
+      });
+
+      it('does not look up AI indices for a rejected caller', async () => {
+        callerUserId = null;
+
+        await expect(remember({ aiIndexIds: ['ops-memory'] })).rejects.toThrow(
+          MemoryForbiddenError
+        );
+        expect(aiIndexService.get).not.toHaveBeenCalled();
+        expect(logger.debug).not.toHaveBeenCalled();
+      });
     });
 
     describe('audit of the write', () => {

@@ -8,7 +8,6 @@
 import type { IKibanaResponse, KibanaResponseFactory } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { apiPrivileges } from '../../common/features';
-import { AiIndexNotFoundError, AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import {
   ContextEngineDisabledError,
   MemoryDisabledError,
@@ -38,14 +37,10 @@ export const toMemoryWriteErrorResponse = (
   if (error instanceof ContextEngineDisabledError) {
     return response.notFound({ body: { message: 'Not Found' } });
   }
-  if (
-    error instanceof MemoryDisabledError ||
-    error instanceof AiIndexNotFoundError ||
-    error instanceof SessionMemoryNotFoundError
-  ) {
+  if (error instanceof MemoryDisabledError || error instanceof SessionMemoryNotFoundError) {
     return response.notFound({ body: { message: error.message } });
   }
-  if (error instanceof MemoryForbiddenError || error instanceof AiIndexWriteForbiddenError) {
+  if (error instanceof MemoryForbiddenError) {
     return response.forbidden({ body: { message: error.message } });
   }
   if (error instanceof RememberCapacityError) {

@@ -194,7 +194,7 @@ const saveEventsBodySchema = schema.object({
         maxSize: MAX_MEMORY_AI_INDEX_IDS,
         meta: {
           description:
-            'The AI indices the agent could use in the session. Each must exist in this space, and the caller needs the Elasticsearch `write` privilege on its backing index.',
+            'Candidate AI indices the agent could use in the session. Only those in this space with dreaming turned on and a backing index the caller has the Elasticsearch `write` privilege on are stored on the saved events; any other id is dropped.',
         },
       }
     )
@@ -243,10 +243,10 @@ export const registerSessionEventsRoutes = ({
         'Saves the events of an agent session, one document per event, so the session can be searched later. User and assistant messages are indexed for semantic search.',
         `Takes 1 to ${MAX_SESSION_EVENTS_PER_REQUEST} events and a body of up to 10 MB. A request that fails validation is rejected as a whole. Any field an event carries beyond the documented ones, such as a tool event's \`result\` or a tool call's \`args\`, is stored as sent, whatever its JSON type.`,
         'Each event gets its own result, in request order. A `failed` event, for example when its content could not be embedded, does not fail the request; resend it to retry. A resent event is stored again, and readers drop duplicates by session and event id.',
-        "The route needs the `contextEngine:write` privilege. Without `user_id` the events belong to the caller's user profile, and a caller without one gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. Each AI index in `ai_index_ids` must exist in this space, and the caller needs the Elasticsearch `write` privilege on its backing index. Otherwise the request is rejected and nothing is saved.",
+        "The route needs the `contextEngine:write` privilege. Without `user_id` the events belong to the caller's user profile, and a caller without one gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. Only AI indices in `ai_index_ids` that exist in this space, have dreaming turned on, and have a backing index the caller holds the Elasticsearch `write` privilege on are kept; any other id is dropped and the events are still saved.",
         'After authorization, validation, and feature-flag checks pass, each request writes one `memory_save_event` audit event.',
         'Returns 429 when Elasticsearch rejects the request because it is overloaded. The whole request is rejected (unlike individual `failed` items in a 200 response); retry with backoff.',
-        'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), when memory is turned off (`contextEngine:memoryEnabled`), or when an AI index in `ai_index_ids` does not exist.',
+        'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`) or when memory is turned off (`contextEngine:memoryEnabled`).',
         CONTEXT_ENGINE_DOCS_NOTE,
       ].join('\n\n'),
       options: {
@@ -268,11 +268,11 @@ export const registerSessionEventsRoutes = ({
             403: {
               body: errorResponseSchema,
               description:
-                '`user_id` is missing and the caller has no user profile, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.',
+                '`user_id` is missing and the caller has no user profile, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.',
             },
             404: {
               body: errorResponseSchema,
-              description: 'Context Engine or memory is turned off, or an AI index does not exist.',
+              description: 'Context Engine or memory is turned off.',
             },
             429: {
               body: errorResponseSchema,
