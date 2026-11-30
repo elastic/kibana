@@ -26,7 +26,7 @@ import {
   ListGroupsInputSchema,
   ListPoliciesInputSchema,
 } from './types';
-import type { AuthTypeDef } from '../../connector_spec';
+import type { ActionContext, AuthTypeDef } from '../../connector_spec';
 
 // Constants
 
@@ -49,12 +49,13 @@ const makeClient = () => ({
 
 type MockClient = ReturnType<typeof makeClient>;
 
-const makeCtx = (client: MockClient, configOverride?: Record<string, unknown>) => ({
-  client,
-  config: configOverride ?? { accessUrl: ACCESS_URL },
-  secrets: { Authorization: 'test-api-key-123' },
-  log: { debug: jest.fn(), error: jest.fn(), warn: jest.fn(), info: jest.fn() },
-});
+const makeCtx = (client: MockClient, configOverride?: Record<string, unknown>): ActionContext =>
+  ({
+    client,
+    config: configOverride ?? { accessUrl: ACCESS_URL },
+    secrets: { Authorization: 'test-api-key-123' },
+    log: { debug: jest.fn(), error: jest.fn(), warn: jest.fn(), info: jest.fn() },
+  }) as unknown as ActionContext;
 
 const stubJsonRpc = (client: MockClient, result: unknown) => {
   client.request.mockResolvedValue({
@@ -108,8 +109,12 @@ describe('Bitdefender GravityZone metadata', () => {
 // Auth
 
 describe('Bitdefender GravityZone auth', () => {
+  // auth is defined — the connector spec requires it
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+  const auth = BitdefenderGravityzone.auth!;
+
   it('uses api_key_header auth type', () => {
-    const authTypes = BitdefenderGravityzone.auth!.types;
+    const authTypes = auth.types;
     expect(authTypes.length).toBe(1);
     const apiKeyDef = authTypes.find(
       (t): t is AuthTypeDef => isAuthTypeDef(t) && t.type === 'api_key_header'
@@ -118,12 +123,12 @@ describe('Bitdefender GravityZone auth', () => {
   });
 
   it('sets Authorization as the header field', () => {
-    const apiKeyDef = BitdefenderGravityzone.auth!.types[0] as AuthTypeDef;
+    const apiKeyDef = auth.types[0] as AuthTypeDef;
     expect(apiKeyDef.defaults?.headerField).toBe('Authorization');
   });
 
   it('overrides the API key label', () => {
-    const apiKeyDef = BitdefenderGravityzone.auth!.types[0] as AuthTypeDef;
+    const apiKeyDef = auth.types[0] as AuthTypeDef;
     expect(apiKeyDef.overrides?.meta?.Authorization?.label).toBeDefined();
   });
 });
@@ -131,40 +136,38 @@ describe('Bitdefender GravityZone auth', () => {
 // Schema
 
 describe('Bitdefender GravityZone schema', () => {
+  // schema is defined — the connector spec requires it
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+  const schema = BitdefenderGravityzone.schema!;
+
   it('validates a correct accessUrl', () => {
-    const schema = BitdefenderGravityzone.schema!;
     expect(
       schema.safeParse({ accessUrl: 'https://eu.gravityzone.bitdefender.com/api' }).success
     ).toBe(true);
   });
 
   it('rejects a non-URL accessUrl', () => {
-    const schema = BitdefenderGravityzone.schema!;
     expect(schema.safeParse({ accessUrl: 'not-a-url' }).success).toBe(false);
   });
 
   it('rejects HTTP accessUrl (non-loopback)', () => {
-    const schema = BitdefenderGravityzone.schema!;
     expect(
       schema.safeParse({ accessUrl: 'http://cloudap.gravityzone.bitdefender.com/api' }).success
     ).toBe(false);
   });
 
   it('rejects non-gravityzone.bitdefender.com hosts', () => {
-    const schema = BitdefenderGravityzone.schema!;
-    expect(
-      schema.safeParse({ accessUrl: 'https://my-server.example.com/api' }).success
-    ).toBe(false);
+    expect(schema.safeParse({ accessUrl: 'https://my-server.example.com/api' }).success).toBe(
+      false
+    );
   });
 
   it('marks accessUrl with allowedHosts validation for HTTPS enforcement', () => {
-    const schema = BitdefenderGravityzone.schema!;
     const accessUrlMeta = schema.shape.accessUrl.meta();
     expect(accessUrlMeta?.validate?.allowedHosts).toBe(true);
   });
 
   it('rejects accessUrl with a query string', () => {
-    const schema = BitdefenderGravityzone.schema!;
     expect(
       schema.safeParse({ accessUrl: 'https://cloudap.gravityzone.bitdefender.com/api?foo=bar' })
         .success
@@ -172,7 +175,6 @@ describe('Bitdefender GravityZone schema', () => {
   });
 
   it('rejects accessUrl with a fragment', () => {
-    const schema = BitdefenderGravityzone.schema!;
     expect(
       schema.safeParse({ accessUrl: 'https://cloudap.gravityzone.bitdefender.com/api#section' })
         .success
@@ -185,7 +187,7 @@ describe('Bitdefender GravityZone schema', () => {
     stubJsonRpc(client, { items: [], page: 1, pagesCount: 0, perPage: 1, total: 0 });
 
     const handler = BitdefenderGravityzone.actions.searchEndpoints.handler;
-    await handler(ctx as any, {});
+    await handler(ctx, {});
 
     const call = client.request.mock.calls[0][0];
     expect(call.url).toBe('https://cloudap.gravityzone.bitdefender.com/api/v1.0/jsonrpc/network');
@@ -362,7 +364,7 @@ describe('Bitdefender GravityZone test handler', () => {
     const ctx = makeCtx(client);
     stubJsonRpc(client, { items: [], page: 1, pagesCount: 0, perPage: 1, total: 0 });
 
-    const result = await BitdefenderGravityzone.test.handler(ctx as any);
+    const result = await BitdefenderGravityzone.test.handler(ctx);
     expect(result).toHaveProperty('result');
     expect(client.request).toHaveBeenCalledTimes(1);
     const call = client.request.mock.calls[0][0];
@@ -378,7 +380,7 @@ describe('Bitdefender GravityZone test handler', () => {
     const ctx = makeCtx(client);
     stubJsonRpc(client, { items: [], page: 1, pagesCount: 0, perPage: 1, total: 0 });
 
-    await BitdefenderGravityzone.test.handler(ctx as any);
+    await BitdefenderGravityzone.test.handler(ctx);
     const call = client.request.mock.calls[0][0];
     const expectedHeader = `Basic ${Buffer.from('test-api-key-123:').toString('base64')}`;
     expect(call.headers.Authorization).toBe(expectedHeader);
@@ -401,7 +403,7 @@ describe('Bitdefender GravityZone actions', () => {
     stubJsonRpc(client, mockResult);
 
     const handler = BitdefenderGravityzone.actions.searchEndpoints.handler;
-    const result = await handler(ctx as any, { page: 1, perPage: 30 });
+    const result = await handler(ctx, { page: 1, perPage: 30 });
 
     expect(result).toEqual(mockResult);
     const call = client.request.mock.calls[0][0];
@@ -416,7 +418,7 @@ describe('Bitdefender GravityZone actions', () => {
     stubJsonRpc(client, { id: ENDPOINT_ID, name: 'test-host', isIsolated: false });
 
     const handler = BitdefenderGravityzone.actions.getEndpoint.handler;
-    const result = await handler(ctx as any, { endpointId: ENDPOINT_ID });
+    const result = await handler(ctx, { endpointId: ENDPOINT_ID });
 
     expect(result).toHaveProperty('id', ENDPOINT_ID);
     const call = client.request.mock.calls[0][0];
@@ -430,7 +432,7 @@ describe('Bitdefender GravityZone actions', () => {
     stubJsonRpc(client, [TASK_ID]);
 
     const handler = BitdefenderGravityzone.actions.isolateEndpoint.handler;
-    const result = await handler(ctx as any, { endpointIds: [ENDPOINT_ID] });
+    const result = await handler(ctx, { endpointIds: [ENDPOINT_ID] });
 
     expect(result).toEqual([TASK_ID]);
     const call = client.request.mock.calls[0][0];
@@ -445,7 +447,7 @@ describe('Bitdefender GravityZone actions', () => {
     stubJsonRpc(client, [TASK_ID]);
 
     const handler = BitdefenderGravityzone.actions.restoreEndpointFromIsolation.handler;
-    const result = await handler(ctx as any, { endpointIds: [ENDPOINT_ID] });
+    const result = await handler(ctx, { endpointIds: [ENDPOINT_ID] });
 
     expect(result).toEqual([TASK_ID]);
     const call = client.request.mock.calls[0][0];
@@ -458,7 +460,7 @@ describe('Bitdefender GravityZone actions', () => {
     stubJsonRpc(client, TASK_ID);
 
     const handler = BitdefenderGravityzone.actions.scanEndpoint.handler;
-    const result = await handler(ctx as any, { targetIds: [ENDPOINT_ID], type: 1 });
+    const result = await handler(ctx, { targetIds: [ENDPOINT_ID], type: 1 });
 
     expect(result).toBe(TASK_ID);
     const call = client.request.mock.calls[0][0];
@@ -474,7 +476,7 @@ describe('Bitdefender GravityZone actions', () => {
     stubJsonRpc(client, TASK_IDS);
 
     const handler = BitdefenderGravityzone.actions.scanEndpoint.handler;
-    const result = await handler(ctx as any, {
+    const result = await handler(ctx, {
       targetIds: [ENDPOINT_ID, ENDPOINT_ID_2],
       type: 1,
     });
@@ -493,7 +495,7 @@ describe('Bitdefender GravityZone actions', () => {
     stubJsonRpc(client, { status: 3 });
 
     const handler = BitdefenderGravityzone.actions.getTask.handler;
-    const result = await handler(ctx as any, {
+    const result = await handler(ctx, {
       taskId: TASK_ID,
       returnSubtasks: true,
       subtaskStatus: 2,
@@ -512,7 +514,7 @@ describe('Bitdefender GravityZone actions', () => {
     const client = makeClient();
     const ctx = makeCtx(client);
     stubJsonRpc(client, { items: [], page: 1, pagesCount: 0, perPage: 30, total: 0 });
-    const result = await BitdefenderGravityzone.actions.listQuarantineItems.handler(ctx as any, {
+    const result = await BitdefenderGravityzone.actions.listQuarantineItems.handler(ctx, {
       page: 1,
       endpointId: ENDPOINT_ID,
     });
@@ -530,7 +532,7 @@ describe('Bitdefender GravityZone actions', () => {
       const client = makeClient();
       const ctx = makeCtx(client);
       stubJsonRpc(client, true);
-      const result = await BitdefenderGravityzone.actions[action].handler(ctx as any, input);
+      const result = await BitdefenderGravityzone.actions[action].handler(ctx, input);
       expect(result).toEqual({ requested: true, result: true });
     }
   );
@@ -544,9 +546,9 @@ describe('Bitdefender GravityZone actions', () => {
       const client = makeClient();
       const ctx = makeCtx(client);
       stubJsonRpc(client, false);
-      await expect(
-        BitdefenderGravityzone.actions[action].handler(ctx as any, input)
-      ).rejects.toThrow('Task creation was unsuccessful');
+      await expect(BitdefenderGravityzone.actions[action].handler(ctx, input)).rejects.toThrow(
+        'Task creation was unsuccessful'
+      );
     }
   );
 
@@ -554,7 +556,7 @@ describe('Bitdefender GravityZone actions', () => {
     const client = makeClient();
     const ctx = makeCtx(client);
     stubJsonRpc(client, [TASK_ID]);
-    const result = await BitdefenderGravityzone.actions.quarantineFile.handler(ctx as any, {
+    const result = await BitdefenderGravityzone.actions.quarantineFile.handler(ctx, {
       endpointIds: [ENDPOINT_ID],
       filePath: '/tmp/suspicious.exe',
     });
@@ -567,7 +569,7 @@ describe('Bitdefender GravityZone actions', () => {
     const client = makeClient();
     const ctx = makeCtx(client);
     stubJsonRpc(client, true);
-    const result = await BitdefenderGravityzone.actions.addToBlocklist.handler(ctx as any, {
+    const result = await BitdefenderGravityzone.actions.addToBlocklist.handler(ctx, {
       hashType: 1,
       hashList: ['abc123def456789012345678901234567890123456789012345678901234'],
       sourceInfo: 'Elastic SOAR',
@@ -592,7 +594,7 @@ describe('Bitdefender GravityZone actions', () => {
           ? { items: [], page: 1, pagesCount: 0, perPage: 30, total: 0 }
           : true;
       stubJsonRpc(client, action === 'listGroups' ? [{ id: 'g1', name: 'P' }] : mockData);
-      const result = await BitdefenderGravityzone.actions[action].handler(ctx as any, input);
+      const result = await BitdefenderGravityzone.actions[action].handler(ctx, input);
       if (expectProp) expect(result).toHaveProperty(expectProp);
       else expect(result).toBeDefined();
       expect(client.request.mock.calls[0][0].data.method).toBe(method);
@@ -609,7 +611,7 @@ describe('Bitdefender GravityZone error handling', () => {
     stubJsonRpcError(client, -32001, 'Unauthorized');
 
     const handler = BitdefenderGravityzone.actions.searchEndpoints.handler;
-    await expect(handler(ctx as any, {})).rejects.toThrow('Authorization error');
+    await expect(handler(ctx, {})).rejects.toThrow('Authorization error');
   });
 
   it('throws not found on JSON-RPC code -32002', async () => {
@@ -618,7 +620,7 @@ describe('Bitdefender GravityZone error handling', () => {
     stubJsonRpcError(client, -32002, 'Endpoint not found');
 
     const handler = BitdefenderGravityzone.actions.getEndpoint.handler;
-    await expect(handler(ctx as any, { endpointId: ENDPOINT_ID })).rejects.toThrow('Not found');
+    await expect(handler(ctx, { endpointId: ENDPOINT_ID })).rejects.toThrow('Not found');
   });
 
   it('throws invalid params on JSON-RPC code -32602', async () => {
@@ -627,9 +629,7 @@ describe('Bitdefender GravityZone error handling', () => {
     stubJsonRpcError(client, -32602, 'Invalid endpointId');
 
     const handler = BitdefenderGravityzone.actions.getEndpoint.handler;
-    await expect(handler(ctx as any, { endpointId: ENDPOINT_ID })).rejects.toThrow(
-      'Invalid parameters'
-    );
+    await expect(handler(ctx, { endpointId: ENDPOINT_ID })).rejects.toThrow('Invalid parameters');
   });
 
   it('throws on HTTP 401', async () => {
@@ -642,7 +642,7 @@ describe('Bitdefender GravityZone error handling', () => {
     });
 
     const handler = BitdefenderGravityzone.actions.searchEndpoints.handler;
-    await expect(handler(ctx as any, {})).rejects.toThrow('Invalid or expired API key');
+    await expect(handler(ctx, {})).rejects.toThrow('Invalid or expired API key');
   });
 
   it('throws on HTTP 403', async () => {
@@ -655,7 +655,7 @@ describe('Bitdefender GravityZone error handling', () => {
     });
 
     const handler = BitdefenderGravityzone.actions.searchEndpoints.handler;
-    await expect(handler(ctx as any, {})).rejects.toThrow('Insufficient permissions');
+    await expect(handler(ctx, {})).rejects.toThrow('Insufficient permissions');
   });
 
   it('detects HTML error pages', async () => {
@@ -668,7 +668,7 @@ describe('Bitdefender GravityZone error handling', () => {
     });
 
     const handler = BitdefenderGravityzone.actions.searchEndpoints.handler;
-    await expect(handler(ctx as any, {})).rejects.toThrow('HTML error page');
+    await expect(handler(ctx, {})).rejects.toThrow('HTML error page');
   });
 });
 

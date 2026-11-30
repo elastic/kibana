@@ -20,6 +20,7 @@
  * (getManagedEndpointDetails) does not scale to the 1000-ID limit.
  */
 
+import type { ActionContext } from '../../connector_spec';
 import { BitdefenderGravityzone } from './bitdefender_gravityzone';
 
 // ---------------------------------------------------------------------------
@@ -47,12 +48,13 @@ const makeClient = () => ({
 
 type MockClient = ReturnType<typeof makeClient>;
 
-const makeCtx = (client: MockClient) => ({
-  client,
-  config: { accessUrl: ACCESS_URL },
-  secrets: { Authorization: 'test-api-key-123' },
-  log: { debug: jest.fn(), error: jest.fn(), warn: jest.fn(), info: jest.fn() },
-});
+const makeCtx = (client: MockClient): ActionContext =>
+  ({
+    client,
+    config: { accessUrl: ACCESS_URL },
+    secrets: { Authorization: 'test-api-key-123' },
+    log: { debug: jest.fn(), error: jest.fn(), warn: jest.fn(), info: jest.fn() },
+  }) as unknown as ActionContext;
 
 const stubJsonRpc = (client: MockClient, result: unknown) => {
   client.request.mockResolvedValue({
@@ -94,7 +96,7 @@ describe('Bitdefender GravityZone behavior matrix', () => {
       const ctx = makeCtx(client);
       stubJsonRpcError(client, -32602, 'Invalid parameter: unknown ID');
       const handler = BitdefenderGravityzone.actions[actionName].handler;
-      await expect(handler(ctx as any, input)).rejects.toThrow();
+      await expect(handler(ctx, input)).rejects.toThrow();
     }
   );
 
@@ -115,10 +117,10 @@ describe('Bitdefender GravityZone behavior matrix', () => {
       const ctx = makeCtx(client);
       stubJsonRpc(client, mockResult);
       const handler = BitdefenderGravityzone.actions[actionName].handler;
-      await handler(ctx as any, input);
+      await handler(ctx, input);
       // second identical call also succeeds
       stubJsonRpc(client, mockResult);
-      const r2 = await handler(ctx as any, input);
+      const r2 = await handler(ctx, input);
       expect(r2).toBeDefined();
       // both calls reached the vendor
       expect(client.request).toHaveBeenCalledTimes(2);
@@ -137,7 +139,7 @@ describe('Bitdefender GravityZone behavior matrix', () => {
     stubJsonRpcError(client, -32602, 'Invalid hash format');
     const handler = BitdefenderGravityzone.actions.addToBlocklist.handler;
     await expect(
-      handler(ctx as any, { hashType: 1, hashList: ['bad'], sourceInfo: 'test' })
+      handler(ctx, { hashType: 1, hashList: ['bad'], sourceInfo: 'test' })
     ).rejects.toThrow('Invalid parameters');
   });
 
@@ -146,6 +148,6 @@ describe('Bitdefender GravityZone behavior matrix', () => {
     const ctx = makeCtx(client);
     stubJsonRpcError(client, -32002, 'Item not found');
     const handler = BitdefenderGravityzone.actions.removeFromBlocklist.handler;
-    await expect(handler(ctx as any, { hashItemId: 'nonexistent' })).rejects.toThrow('Not found');
+    await expect(handler(ctx, { hashItemId: 'nonexistent' })).rejects.toThrow('Not found');
   });
 });
