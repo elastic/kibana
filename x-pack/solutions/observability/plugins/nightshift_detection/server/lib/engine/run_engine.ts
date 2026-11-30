@@ -6,22 +6,27 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { Logger as CoreLogger } from '@kbn/core-di';
+import { Logger as CoreLogger, PluginSetup } from '@kbn/core-di';
+import type { CPSServerSetup } from '@kbn/cps/server';
+import type { KnowledgeIndicatorReader } from '@kbn/significant-events-plugin/server';
+import { memoize } from 'lodash';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
-import { inject, injectable } from 'inversify';
+import { inject, injectable, optional } from 'inversify';
+import type { ActivityRecord } from '../../../common/activity';
+import { ActivityLog } from '../activity/activity_log';
 import { getErrorMessage } from '../errors/get_error_message';
 import { AvailabilityService } from '../availability/availability_service';
+import { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { DetectionSignalStore } from '../signals/signal_store';
 import { wrapReading } from '../signals/wrap_reading';
 import { DetectionStateClient } from '../state/detection_state_client';
 import { StrategyCatalog } from '../strategies/strategy_catalog';
 import type { GenerateResult } from '../strategies/types';
-import { DetectionEngineDataClient } from './es_client_tokens';
 import { planWindows } from './plan_windows';
 import type { PlannedWindow } from './plan_windows';
 import { SpaceRunLock } from './space_run_lock';
-import type { StrategyRunResult, TickResult } from './tick_result';
-import { EnabledSources, RunContext } from './tokens';
+import type { StrategyRunResult, TickResult } from '../../../common/tick';
+import { DetectionEngineDataClient, KnowledgeIndicators, RunContext, Sources } from './tokens';
 
 /**
  * Deadline for the generators of one tick, counted from taking the space's run lock, so a slow
@@ -40,6 +45,27 @@ function assertRunOpen(runSignal: AbortSignal): void {
   }
 }
 
+const toIso = (epochMs: number): string => new Date(epochMs).toISOString();
+
+/** What a strategy's entry says when its tick threw: signals already stored are not a failed write. */
+const describeFailure = ({
+  step,
+  span,
+  storedSignals,
+  error,
+}: {
+  step: 'generate' | 'write';
+  span: string;
+  storedSignals: number | undefined;
+  error: string;
+}): string => {
+  if (storedSignals !== undefined) {
+    return `Stored ${storedSignals} signal(s) of ${span}, but could not save where the window ended: ${error}. The window is read again next run.`;
+  }
+  const action = step === 'generate' ? 'cover' : 'store the result of';
+  return `Could not ${action} ${span}: ${error}. The window is read again next run.`;
+};
+
 function createAbortError(signal: AbortSignal): Error {
   return new Error(String(signal.reason ?? 'aborted'));
 }
@@ -54,6 +80,18 @@ function rejectOnAbort(signal: AbortSignal): Promise<never> {
     }
     signal.addEventListener('abort', fail, { once: true });
   });
+}
+
+function memoizeKnowledgeIndicators(knowledge: KnowledgeIndicatorReader): KnowledgeIndicatorReader {
+  // Read once per tick and set of sources, at the first window that asks: every strategy asks for
+  // the tick's enabled sources, so they share one read, and a tick with nothing due reads none.
+  return {
+    listQueries: memoize(
+      (params) => knowledge.listQueries(params),
+      ({ sourceIds }) => JSON.stringify(sourceIds)
+    ),
+    listFeatures: (params) => knowledge.listFeatures(params),
+  };
 }
 
 /**
@@ -72,10 +110,20 @@ export class EngineRunner {
     @inject(DetectionStateClient) private readonly state: DetectionStateClient,
     @inject(SpaceRunLock) private readonly spaceRunLock: Pick<SpaceRunLock, 'run'>,
     @inject(DetectionSignalStore) private readonly signalStore: DetectionSignalStore,
-    @inject(EnabledSources) private readonly enabledSources: EnabledSources,
+    @inject(Sources) private readonly sources: Sources,
     @inject(DetectionEngineDataClient) private readonly dataClient: ElasticsearchClient,
-    @inject(CoreLogger) private readonly logger: Logger
-  ) {}
+    @inject(KnowledgeIndicators) knowledge: KnowledgeIndicatorReader,
+    @inject(ManagedRuleReader) private readonly rules: ManagedRuleReader,
+    @inject(ActivityLog) private readonly activity: ActivityLog,
+    @inject(CoreLogger) private readonly logger: Logger,
+    @inject(PluginSetup<CPSServerSetup>('cps'))
+    @optional()
+    private readonly cps: CPSServerSetup | undefined
+  ) {
+    this.knowledge = memoizeKnowledgeIndicators(knowledge);
+  }
+
+  private readonly knowledge: KnowledgeIndicatorReader;
 
   /**
    * Runs one tick:
@@ -145,7 +193,7 @@ export class EngineRunner {
       const windows = planWindows({ strategies, processedUntil, now, skipBacklog });
 
       // 4 and 5. Every due strategy runs on its own; one failing does not stop the others.
-      const sources = windows.length > 0 ? await this.enabledSources.list() : [];
+      const sources = windows.length > 0 ? await this.sources.list({ enabledOnly: true }) : [];
       const results = await Promise.all(
         windows.map((window) => this.runStrategy({ window, sources, runSignal: budget.signal }))
       );
@@ -180,6 +228,13 @@ export class EngineRunner {
     const { strategy, from, to, skipped_minutes: skippedMinutes } = window;
     const strategyId = strategy.descriptor.id;
     const notes: string[] = [];
+    const span = `${toIso(from)} to ${toIso(to)}`;
+    // Which step a thrown error belongs to in the activity log.
+    let step: 'generate' | 'write' = 'generate';
+    // Set once the signals are in, so a failure after it is reported as a checkpoint failure.
+    let storedSignals: number | undefined;
+    const record = (entry: Omit<ActivityRecord, 'strategy'>) =>
+      this.activity.record({ ...entry, strategy: strategyId });
     const result: StrategyRunResult = {
       id: strategyId,
       from,
@@ -195,6 +250,17 @@ export class EngineRunner {
     runSignal.addEventListener('abort', abortStrategy, { once: true });
     if (runSignal.aborted) {
       abortStrategy();
+    }
+
+    if (skippedMinutes > 0) {
+      record({
+        step: 'generate',
+        action: 'backlog_skipped',
+        message: `Skipped ${skippedMinutes} minute(s) before ${toIso(
+          from
+        )}: the strategy was too far behind, or the tick skipped the backlog.`,
+        count: skippedMinutes,
+      });
     }
 
     try {
@@ -225,6 +291,9 @@ export class EngineRunner {
                   : controller.signal,
               }),
           },
+          knowledge: this.knowledge,
+          rules: this.rules,
+          cpsEnabled: this.cps?.getCpsEnabled() ?? false,
           abortSignal: controller.signal,
           logger: this.logger,
         }),
@@ -235,6 +304,16 @@ export class EngineRunner {
         // The same cap would cut the same window again, so the generator state still moves.
         notes.push(`${strategyId}: reading stopped at a cap, so the window is partly covered`);
       }
+      record({
+        step: 'generate',
+        action: 'covered',
+        message: `Covered ${span}: ${generated.readings.length} reading(s).`,
+        window: { from, to },
+        count: generated.readings.length,
+        notes: [...notes],
+      });
+      step = 'write';
+      const coveredNotes = notes.length;
 
       const signals = generated.readings.flatMap((reading) => {
         const wrapped = wrapReading({
@@ -252,6 +331,16 @@ export class EngineRunner {
         }
         return [wrapped.signal];
       });
+      const dropped = generated.readings.length - signals.length;
+      if (dropped > 0) {
+        record({
+          step: 'write',
+          action: 'dropped',
+          message: `Dropped ${dropped} reading(s) that do not fit the signal format.`,
+          count: dropped,
+          notes: notes.slice(coveredNotes),
+        });
+      }
 
       // A generator that ignores its abort signal can come back after the run ended, when the lock
       // is free and another node may be running this space. Nothing is stored or advanced from here.
@@ -269,14 +358,35 @@ export class EngineRunner {
           )
         );
         result.error = `${failures.length} signal(s) could not be stored`;
+        record({
+          step: 'write',
+          action: 'failed',
+          message: `Stored ${written} signal(s) of ${span}, ${failures.length} could not be stored; the window is read again next run.`,
+          count: failures.length,
+          notes: failures.map(({ fingerprint, reason }) => `${fingerprint}: ${reason}`),
+        });
         return result;
       }
 
+      // The write returned, so these signals are stored even if the run ended in the meantime.
+      storedSignals = written;
       assertRunOpen(runSignal);
+      record({
+        step: 'write',
+        action: 'stored',
+        message: `Stored ${written} signal(s) of ${span}.`,
+        count: written,
+      });
       await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
     } catch (error) {
       result.error = getErrorMessage(error);
       this.logger.warn(`Strategy ${strategyId} failed in space ${spaceId}: ${result.error}`);
+      record({
+        step,
+        action: step === 'generate' && controller.signal.aborted ? 'aborted' : 'failed',
+        message: describeFailure({ step, span, storedSignals, error: result.error }),
+        window: { from, to },
+      });
     } finally {
       runSignal.removeEventListener('abort', abortStrategy);
     }
