@@ -53,7 +53,7 @@ export type TailSamplingPolicyState = TypeOf<typeof policyStateSchema>;
 
 export const tailSamplingCreateSchema = schema.object({
   ...tailSamplingAttributes,
-  // Strict on write: only known states can be stored.
+  // Strict on create and update: only known states can be stored.
   policyState: policyStateSchema,
 });
 
@@ -83,6 +83,7 @@ export const tailSampling: SavedObjectsType = {
       changes: [],
       schemas: {
         create: tailSamplingCreateSchema,
+        update: tailSamplingCreateSchema,
         forwardCompatibility: tailSamplingForwardCompatibilitySchema,
       },
     },

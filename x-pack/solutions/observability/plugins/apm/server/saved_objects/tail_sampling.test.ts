@@ -30,6 +30,14 @@ describe('tailSampling saved object type', () => {
     expect(tailSampling.mappings).toEqual({ dynamic: false, properties: {} });
   });
 
+  it('validates updates with the same schema as create', () => {
+    const modelVersions = tailSampling.modelVersions as Record<
+      string,
+      { schemas?: { update?: unknown } }
+    >;
+    expect(modelVersions['1'].schemas?.update).toBe(tailSamplingCreateSchema);
+  });
+
   describe('create schema', () => {
     it('accepts a valid document with and without updatedBy', () => {
       expect(() => tailSamplingCreateSchema.validate(validAttributes)).not.toThrow();
