@@ -1922,8 +1922,8 @@ describe('executeDashboardUpsert', () => {
               type === 'custom_content'
                 ? CUSTOM_CONTENT_EMBEDDABLE_TYPE
                 : type === 'vega'
-                ? VEGA_EMBEDDABLE_TYPE
-                : LENS_EMBEDDABLE_TYPE,
+                  ? VEGA_EMBEDDABLE_TYPE
+                  : LENS_EMBEDDABLE_TYPE,
             config: { updated: true },
           })
         );
