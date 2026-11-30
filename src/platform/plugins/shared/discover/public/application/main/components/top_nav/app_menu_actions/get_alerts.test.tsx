@@ -188,7 +188,7 @@ describe('getAlertsAppMenuItem', () => {
       expect(createAlertItem?.disableButton).toBe(false);
     });
 
-    it('should include the manage rules and connectors link', async () => {
+    it('should include the manage rules link', async () => {
       const alertsMenuItem = await getAlertsMenuItem();
       const manageAlertsItem = alertsMenuItem.items?.find(
         (item) => item.testId === 'discoverManageAlertsButton'
@@ -229,7 +229,7 @@ describe('getAlertsAppMenuItem', () => {
     });
 
     it('should include the manage rules link', async () => {
-      const alertsMenuItem = await getAlertsMenuItem();
+      const alertsMenuItem = await getAlertsMenuItem({ isEsqlMode: true });
       const manageAlertsItem = alertsMenuItem.items?.find(
         (item) => item.testId === 'discoverManageAlertsButton'
       );
