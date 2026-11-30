@@ -48,9 +48,12 @@ export const loadSessionMemoriesStepCommonDefinition: CommonStepDefinition<
   label: i18n.translate('xpack.contextEngine.workflows.steps.loadSessionMemories.label', {
     defaultMessage: 'Load session memories',
   }),
-  description: i18n.translate('xpack.contextEngine.workflows.steps.loadSessionMemories.description', {
-    defaultMessage: 'Load the memories of one batch that readSessionMemories made.',
-  }),
+  description: i18n.translate(
+    'xpack.contextEngine.workflows.steps.loadSessionMemories.description',
+    {
+      defaultMessage: 'Load the memories of one batch that readSessionMemories made.',
+    }
+  ),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
   inputSchema: loadSessionMemoriesInputSchema,

@@ -257,7 +257,9 @@ export const createSessionMemoryService = (
       collapse: { field: 'id' },
       sort: [{ '@timestamp': 'desc' }],
     });
-    const byId = new Map(latest.hits.hits.flatMap(({ _source }) => (_source ? [[_source.id, _source] as const] : [])));
+    const byId = new Map(
+      latest.hits.hits.flatMap(({ _source }) => (_source ? [[_source.id, _source] as const] : []))
+    );
     return uniqueIds.flatMap((id) => {
       const revision = byId.get(id);
       return revision && !isTombstone(revision) && revision.ai_index_id.includes(aiIndexId)

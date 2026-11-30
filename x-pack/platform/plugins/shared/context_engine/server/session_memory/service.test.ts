@@ -434,7 +434,12 @@ describe('createSessionMemoryService', () => {
       id: string,
       overrides: Partial<StoredSessionMemory> = {}
     ): StoredSessionMemory =>
-      ({ ...storedMemory, id, '@timestamp': '2026-11-09T02:00:00.000Z', ...overrides } as StoredSessionMemory);
+      ({
+        ...storedMemory,
+        id,
+        '@timestamp': '2026-11-09T02:00:00.000Z',
+        ...overrides,
+      }) as StoredSessionMemory;
 
     it('returns the latest revision of each memory in the order given, leaving out forgotten ones and other AI indices', async () => {
       esClient.search.mockResolvedValueOnce(

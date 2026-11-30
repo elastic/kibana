@@ -31,12 +31,12 @@ describe('loadSessionMemories step', () => {
 
   const run = (stepInput: Record<string, unknown> = input) =>
     getLoadSessionMemoriesStepDefinition({
-      getAiIndexService: () => ({ get } as unknown as AiIndexService),
+      getAiIndexService: () => ({ get }) as unknown as AiIndexService,
       isContextEngineEnabled: async () => true,
       isMemoryEnabled: async () => memoryEnabled,
       checkReadPrivilege: async () => canRead,
-      getSessionMemoryService: async () => ({ readByIds } as unknown as SessionMemoryService),
-      getSessionEventsService: async () => ({} as SessionEventsService),
+      getSessionMemoryService: async () => ({ readByIds }) as unknown as SessionMemoryService,
+      getSessionEventsService: async () => ({}) as SessionEventsService,
     }).handler(createMockStepContext({ input: stepInput, esClient: {}, spaceId: 'team-a' }));
 
   beforeEach(() => {
