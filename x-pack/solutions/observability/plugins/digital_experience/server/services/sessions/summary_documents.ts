@@ -19,6 +19,8 @@ import { numberOr, stringOrNull, stringsOf } from '../../lib/helpers/values';
 import type { SessionDocument, WebVitalSamples } from './sessions_index';
 import { attributeColumn } from './summary_queries';
 
+const NANOSECONDS_PER_MILLISECOND = 1_000_000;
+
 export type EsqlRow = Record<string, estypes.FieldValue | estypes.FieldValue[]>;
 
 /** The rows of an ES|QL response, keyed by column name. */
@@ -132,6 +134,10 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
         frustration_pages: toFrustrationPages(stringsOf(row.frustration_urls)),
         http_request_count: numberOr(row.http_request_count, 0),
         http_failed_request_count: numberOr(row.http_failed_request_count, 0),
+        http_request_duration: {
+          sum_ms: numberOr(row.http_request_duration_sum, 0) / NANOSECONDS_PER_MILLISECOND,
+          count: numberOr(row.http_timed_request_count, 0),
+        },
         // Bounced when the visit never left the page it landed on: the pages it saw, not the
         // page views, which a browser can report several of for one page. The journey is capped
         // at the first URLs, so the exit page, which is not, has the last word. A session with no

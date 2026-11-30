@@ -30,6 +30,9 @@ const summaryRow = (overrides: EsqlRow = {}): EsqlRow => ({
   frustration_count: 3,
   http_request_count: 5,
   http_failed_request_count: 1,
+  // Nanoseconds, as the spans store them.
+  http_request_duration_sum: 1_250_000_000,
+  http_timed_request_count: 5,
   attribute_environment: 'production',
   attribute_user: 'Ana@Example.com',
   attribute_browser: 'Chrome',
@@ -100,6 +103,7 @@ describe('toSessionDocuments', () => {
       frustration_pages: [],
       http_request_count: 5,
       http_failed_request_count: 1,
+      http_request_duration: { sum_ms: 1250, count: 5 },
       bounced: false,
       has_replay: false,
       // In first-view order, query strings dropped, repeats kept once.

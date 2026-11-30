@@ -76,6 +76,8 @@ export const sessionsKpisSearch = ({
     jsErrors: sumOf('js_error_count'),
     httpRequests: sumOf('http_request_count'),
     failedHttpRequests: sumOf('http_failed_request_count'),
+    requestDurationMs: sumOf('http_request_duration.sum_ms'),
+    timedHttpRequests: sumOf('http_request_duration.count'),
   },
 });
 
@@ -86,14 +88,22 @@ interface SessionsKpisAggregations {
   jsErrors: { value: number | null };
   httpRequests: { value: number | null };
   failedHttpRequests: { value: number | null };
+  requestDurationMs: { value: number | null };
+  timedHttpRequests: { value: number | null };
 }
 
-/** The columns of `OverviewKpisRow` that the summaries have. */
-export type SessionsKpisRow = Omit<OverviewKpisRow, 'load_time' | 'request_duration'>;
+/** The columns of `OverviewKpisRow` that the summaries have, and the request latency. */
+export type SessionsKpisRow = Omit<OverviewKpisRow, 'load_time' | 'request_duration'> & {
+  /** The HTTP requests that report a duration, which the latency averages over. */
+  timed_http_requests: number;
+  /** The average duration of those requests, `null` without any. */
+  request_latency_ms: number | null;
+};
 
 const toRow = (response: estypes.SearchResponse<unknown>): SessionsKpisRow => {
   const aggregations = response.aggregations as unknown as SessionsKpisAggregations | undefined;
   const { total } = response.hits;
+  const timedHttpRequests = aggregations?.timedHttpRequests.value ?? 0;
   return {
     sessions: typeof total === 'number' ? total : (total?.value ?? 0),
     sessions_with_errors: aggregations?.sessionsWithErrors.doc_count ?? 0,
@@ -102,6 +112,11 @@ const toRow = (response: estypes.SearchResponse<unknown>): SessionsKpisRow => {
     js_errors: aggregations?.jsErrors.value ?? 0,
     http_requests: aggregations?.httpRequests.value ?? 0,
     failed_http_requests: aggregations?.failedHttpRequests.value ?? 0,
+    timed_http_requests: timedHttpRequests,
+    request_latency_ms:
+      timedHttpRequests > 0
+        ? (aggregations?.requestDurationMs.value ?? 0) / timedHttpRequests
+        : null,
   };
 };
 

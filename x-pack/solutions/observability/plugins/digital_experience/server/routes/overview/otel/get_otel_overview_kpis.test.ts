@@ -48,6 +48,8 @@ const sessionsResponse = (sessions: number, aggregations: Record<string, unknown
       jsErrors: { value: 0 },
       httpRequests: { value: 0 },
       failedHttpRequests: { value: 0 },
+      requestDurationMs: { value: 0 },
+      timedHttpRequests: { value: 0 },
       ...aggregations,
     },
   }) as never;
@@ -222,6 +224,8 @@ describe('getOtelOverviewKpis', () => {
       jsErrors: { value: 6 },
       httpRequests: { value: 50 },
       failedHttpRequests: { value: 5 },
+      requestDurationMs: { value: 12_500 },
+      timedHttpRequests: { value: 50 },
     });
     const PREVIOUS_SESSIONS = sessionsResponse(32, {
       sessionsWithErrors: { doc_count: 2 },
@@ -230,16 +234,18 @@ describe('getOtelOverviewKpis', () => {
       jsErrors: { value: 3 },
       httpRequests: { value: 40 },
       failedHttpRequests: { value: 2 },
+      requestDurationMs: { value: 8_000 },
+      timedHttpRequests: { value: 40 },
     });
 
-    it('reads the counts from the summaries and only the timings from the events', async () => {
+    it('reads every KPI but the load time from the summaries, and the load time from the page loads', async () => {
       const { client, esClient } = setup();
       client.search
         .mockResolvedValueOnce(CURRENT_SESSIONS)
         .mockResolvedValueOnce(PREVIOUS_SESSIONS);
       client.esql.query
-        .mockResolvedValueOnce(esqlResponse([{ load_time: 1800, request_duration: 250_000_000 }]))
-        .mockResolvedValueOnce(esqlResponse([{ load_time: 2000, request_duration: 200_000_000 }]));
+        .mockResolvedValueOnce(esqlResponse([{ load_time: 1800 }]))
+        .mockResolvedValueOnce(esqlResponse([{ load_time: 2000 }]));
 
       const kpis = await getOtelOverviewKpis({
         esClient,
@@ -263,11 +269,39 @@ describe('getOtelOverviewKpis', () => {
         failedHttpRequests: 5,
       });
 
-      const [[currentQuery]] = client.esql.query.mock.calls;
-      expect(currentQuery.query).toContain('PERCENTILE(');
-      expect(currentQuery.query).toContain('AVG(');
-      expect(currentQuery.query).not.toContain('COUNT_DISTINCT');
-      expect(currentQuery.query).not.toContain('page_loads');
+      const [[{ query, filter }]] = client.esql.query.mock.calls;
+      expect(query).toContain('PERCENTILE(');
+      expect(query).not.toContain('AVG(');
+      expect(query).not.toContain('COUNT_DISTINCT');
+      expect(query).not.toContain('is_http_request');
+      // Elasticsearch reads only the page loads.
+      const filterText = JSON.stringify(filter);
+      expect(filterText).toContain('{"term":{"event_name":"browser.navigation_timing"}}');
+      expect(filterText).not.toContain('"kind"');
+    });
+
+    it('reads the latency of both periods from the request spans when a summary predates the request durations', async () => {
+      const { client, esClient } = setup();
+      client.search
+        .mockResolvedValueOnce(CURRENT_SESSIONS)
+        .mockResolvedValueOnce(
+          sessionsResponse(32, { httpRequests: { value: 40 }, timedHttpRequests: { value: 0 } })
+        );
+      client.esql.query
+        .mockResolvedValueOnce(esqlResponse([{ load_time: 1800, request_duration: 300_000_000 }]))
+        .mockResolvedValueOnce(esqlResponse([{ load_time: 2000, request_duration: 200_000_000 }]));
+
+      const kpis = await getOtelOverviewKpis({
+        esClient,
+        serviceName: 'storefront-web',
+        start: 2 * HOUR,
+        end: 3 * HOUR,
+      });
+
+      expect(kpis.requestLatency).toEqual({ value: 300, previous: 200, delta: 100 });
+      const [[{ query, filter }]] = client.esql.query.mock.calls;
+      expect(query).toContain('AVG(duration) WHERE is_http_request');
+      expect(JSON.stringify(filter)).toContain('{"term":{"kind":"Client"}}');
     });
 
     it('searches the sessions that overlap each period, with the environment and the filters', async () => {

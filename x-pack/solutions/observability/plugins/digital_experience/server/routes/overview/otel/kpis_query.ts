@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import { esql, type ComposerQuery } from '@elastic/esql';
-import { DURATION, OTEL_EVENT_NAME } from '@kbn/apm-types';
+import { DURATION, HTTP_REQUEST_METHOD, KIND, OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import type { OverviewFilters, OverviewPercentile } from '../../../../common/overview_filters';
 import {
@@ -14,6 +15,7 @@ import {
   EVENT_NAVIGATION_TIMING,
   OTEL_LOGS_INDEX,
   OTEL_TRACES_INDEX,
+  SPAN_KIND_CLIENT,
 } from '../../../../common/otel_data';
 import {
   SOURCE_LOAD_EVENT_END_FIELD,
@@ -62,13 +64,13 @@ const REQUEST_DURATION_STAT = `request_duration = AVG(${DURATION}) WHERE is_http
  * the URL text the page loads only, as on the rest of the Overview. Sessions count every event's
  * session, so a session with only clicks counts too.
  *
- * `withCounts` adds the columns of the counts and the sessions; a query of the timings only skips
- * the session id and the failed requests, which it has no use for.
+ * `withCounts` adds the counts, the sessions and the request latency; without it the query has
+ * the load time, and the request latency only `withLatency`.
  */
 const kpisQuery = (
   filters: OverviewFilters,
   percentile: OverviewPercentile,
-  { withCounts }: { withCounts: boolean }
+  { withCounts, withLatency }: { withCounts: boolean; withLatency: boolean }
 ): ComposerQuery => {
   const filterEvals = esqlFilterEvals(filters);
   const documentConditions = esqlDocumentConditions(filters);
@@ -80,7 +82,7 @@ const kpisQuery = (
   const eventEvals = [
     `event = ${OTEL_EVENT_NAME}`,
     ...(withCounts ? [`session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`] : []),
-    HTTP_REQUEST_EVALS,
+    ...(withCounts || withLatency ? [HTTP_REQUEST_EVALS] : []),
   ];
   const pageLoadEvals = [
     `is_page_load = ${isPageLoad}`,
@@ -100,7 +102,7 @@ const kpisQuery = (
         'sessions = COUNT_DISTINCT(session_id)',
         `sessions_with_errors = COUNT_DISTINCT(session_id) WHERE ${IS_JS_ERROR} OR is_failed_request`,
       ]
-    : [loadTimeStat(percentile), REQUEST_DURATION_STAT];
+    : [loadTimeStat(percentile), ...(withLatency ? [REQUEST_DURATION_STAT] : [])];
 
   const query = [
     `FROM ${OTEL_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
@@ -123,17 +125,47 @@ const kpisQuery = (
 export const overviewKpisQuery = (
   filters: OverviewFilters,
   percentile: OverviewPercentile
-): ComposerQuery => kpisQuery(filters, percentile, { withCounts: true });
+): ComposerQuery => kpisQuery(filters, percentile, { withCounts: true, withLatency: true });
 
 /** The row of `overviewTimingsQuery`. */
 export type OverviewTimingsRow = Pick<OverviewKpisRow, 'load_time' | 'request_duration'>;
 
 /**
- * Only the KPIs a session summary can't hold: the load time at any percentile, which a summary's
- * p75 can't give, and the request latency, which it keeps no duration of. The summaries have the
- * rest (`sessions_kpis.ts`).
+ * Only the KPIs the session summaries can't give: the load time at any percentile, which a
+ * summary's p75 can't, and the request latency `withLatency`, for summaries written before they
+ * kept the request durations. The summaries have the rest (`sessions_kpis.ts`).
  */
 export const overviewTimingsQuery = (
   filters: OverviewFilters,
-  percentile: OverviewPercentile
-): ComposerQuery => kpisQuery(filters, percentile, { withCounts: false });
+  percentile: OverviewPercentile,
+  { withLatency }: { withLatency: boolean }
+): ComposerQuery => kpisQuery(filters, percentile, { withCounts: false, withLatency });
+
+/**
+ * The documents `overviewTimingsQuery` reads, as a filter Elasticsearch applies before ES|QL: the
+ * page loads, and the HTTP request spans `withLatency`, instead of every browser log and span.
+ */
+export const timingsDocuments = ({
+  withLatency,
+}: {
+  withLatency: boolean;
+}): estypes.QueryDslQueryContainer => ({
+  bool: {
+    should: [
+      { term: { [OTEL_EVENT_NAME]: EVENT_NAVIGATION_TIMING } },
+      ...(withLatency
+        ? [
+            {
+              bool: {
+                filter: [
+                  { term: { [KIND]: SPAN_KIND_CLIENT } },
+                  { exists: { field: HTTP_REQUEST_METHOD } },
+                ],
+              },
+            },
+          ]
+        : []),
+    ],
+    minimum_should_match: 1,
+  },
+});

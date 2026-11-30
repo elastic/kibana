@@ -25,8 +25,9 @@ import {
   overviewTimingsQuery,
   type OverviewKpisRow,
   type OverviewTimingsRow,
+  timingsDocuments,
 } from './kpis_query';
-import { getSessionsKpis } from './sessions_kpis';
+import { getSessionsKpis, type SessionsKpisRow } from './sessions_kpis';
 import { canReadSummaries } from './summary_filters';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
@@ -42,13 +43,18 @@ const ratioOf = (count: number, total: number): number | null => (total > 0 ? co
 const errorFreeShareOf = (sessions: number, sessionsWithErrors: number): number =>
   1 - Math.min(sessionsWithErrors, sessions) / sessions;
 
-/** The KPIs of one period's row; a missing row or column has no data. */
-const toKpis = (row: OverviewKpisRow | undefined) => {
+/**
+ * The KPIs of one period's row; a missing row or column has no data. `request_latency_ms`, from
+ * the session summaries, replaces the events' `request_duration` when set.
+ */
+const toKpis = (row: (OverviewKpisRow & { request_latency_ms?: number | null }) | undefined) => {
   const sessions = row?.sessions ?? 0;
   const sessionsWithErrors = row?.sessions_with_errors ?? 0;
   const httpRequests = row?.http_requests ?? 0;
   const failedHttpRequests = row?.failed_http_requests ?? 0;
   const requestDuration = row?.request_duration ?? null;
+  const eventsLatency =
+    requestDuration === null ? null : requestDuration / NANOSECONDS_PER_MILLISECOND;
   return {
     sessions,
     sessionsWithErrors,
@@ -60,7 +66,7 @@ const toKpis = (row: OverviewKpisRow | undefined) => {
     httpRequests,
     failedHttpRequests,
     failedHttpRatio: ratioOf(failedHttpRequests, httpRequests),
-    requestLatency: requestDuration === null ? null : requestDuration / NANOSECONDS_PER_MILLISECOND,
+    requestLatency: row?.request_latency_ms !== undefined ? row.request_latency_ms : eventsLatency,
   };
 };
 
@@ -155,8 +161,17 @@ const getEventsKpis = async ({
 };
 
 /**
- * The counts and the sessions from the session summaries, which are cheap to read, and the load
- * time and request latency from the events, which they can't hold. `undefined` where the summaries
+ * A summary written before the summaries kept the request durations has requests but none timed;
+ * the events then give the latency.
+ */
+const lacksRequestDurations = ({
+  http_requests: requests,
+  timed_http_requests: timed,
+}: SessionsKpisRow) => (requests ?? 0) > 0 && timed === 0;
+
+/**
+ * Every KPI but the load time from the session summaries, which are cheap to read, and the load
+ * time from the page loads, as a summary keeps only its own p75. `undefined` where the summaries
  * can't answer, or the request has a filter or a KQL query that reads single events.
  */
 const getSummariesKpis = async ({
@@ -185,24 +200,38 @@ const getSummariesKpis = async ({
   if (!sessions) {
     return undefined;
   }
-  const query = overviewTimingsQuery(filters, percentile);
+  // Both periods take the latency from the same source, so that they compare.
+  const withLatency = [sessions.current, sessions.previous].some(lacksRequestDurations);
+  const query = overviewTimingsQuery(filters, percentile, { withLatency });
+  const timingsFilter = (periodStart: number, periodEnd: number) => ({
+    bool: {
+      filter: [
+        periodFilter(application, periodStart, periodEnd),
+        timingsDocuments({ withLatency }),
+      ],
+    },
+  });
   const [[currentTimings], [previousTimings]] = await Promise.all([
-    runEsql<OverviewTimingsRow>(
-      esClient,
-      'get_overview_timings',
-      query,
-      periodFilter(application, start, end)
-    ),
+    runEsql<OverviewTimingsRow>(esClient, 'get_overview_timings', query, timingsFilter(start, end)),
     runEsql<OverviewTimingsRow>(
       esClient,
       'get_overview_timings_previous',
       query,
-      periodFilter(application, previousPeriod.start, previousPeriod.end)
+      timingsFilter(previousPeriod.start, previousPeriod.end)
     ),
   ]);
+  const toPeriodKpis = (
+    { request_latency_ms: requestLatencyMs, ...counts }: SessionsKpisRow,
+    timings: OverviewTimingsRow | undefined
+  ) =>
+    toKpis({
+      ...counts,
+      ...timings,
+      ...(withLatency ? {} : { request_latency_ms: requestLatencyMs }),
+    });
   return {
-    current: toKpis({ ...sessions.current, ...currentTimings }),
-    previous: toKpis({ ...sessions.previous, ...previousTimings }),
+    current: toPeriodKpis(sessions.current, currentTimings),
+    previous: toPeriodKpis(sessions.previous, previousTimings),
   };
 };
 

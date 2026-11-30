@@ -220,6 +220,15 @@ describe('sessionSummaryQuery', () => {
     expect(query).toContain('frustration_count = MAX(frustration_count)');
   });
 
+  it('adds up the duration of the HTTP requests that report one, for the average latency', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain('http_request_duration_sum = SUM(duration) WHERE is_http_request');
+    expect(query).toContain('http_timed_request_count = COUNT(duration) WHERE is_http_request');
+    expect(query).toContain('http_request_duration_sum = MAX(http_request_duration_sum)');
+    expect(query).toContain('http_timed_request_count = MAX(http_timed_request_count)');
+  });
+
   it('counts the signals of each frustrated selector and URL in their own branches, and keeps the most signaled', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
 

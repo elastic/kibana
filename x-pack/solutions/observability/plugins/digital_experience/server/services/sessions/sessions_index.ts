@@ -56,6 +56,13 @@ export interface SessionDocument {
   /** HTTP requests the browser made with a known outcome, and the failed ones. */
   http_request_count: number;
   http_failed_request_count: number;
+  /**
+   * The total duration in milliseconds of the HTTP requests that report one, and how many did, so
+   * that the average latency adds up across sessions. Mapped without a `SESSIONS_VERSION` bump, like
+   * the frustration signals: a summary written before has none, and an index created before doesn't
+   * map it, so readers find no timed request there and read the latency from the events instead.
+   */
+  http_request_duration?: { sum_ms: number; count: number };
   bounced: boolean;
   /**
    * Whether the session has a recorded replay: at least one `elastic.replay.start` record, which
@@ -135,6 +142,7 @@ export const sessionsIndexMappings = {
     load_time: { properties: { p75: { type: 'double' }, count } },
     http_request_count: count,
     http_failed_request_count: count,
+    http_request_duration: { properties: { sum_ms: { type: 'double' }, count } },
     bounced: { type: 'boolean' },
     has_replay: { type: 'boolean' },
     ...frustrationMappings,

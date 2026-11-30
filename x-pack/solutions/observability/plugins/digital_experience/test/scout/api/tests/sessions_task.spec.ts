@@ -351,6 +351,8 @@ apiTest.describe(
             frustration_pages: ['/home'],
             http_request_count: 3,
             http_failed_request_count: 2,
+            // All three requests report 10 ms, one with no response.
+            http_request_duration: { sum_ms: 30, count: 3 },
             bounced: false,
             has_replay: true,
             // Pages in first-view order, once each, without their query string.

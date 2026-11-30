@@ -7,6 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import {
+  DURATION,
   HTTP_REQUEST_METHOD,
   HTTP_RESPONSE_STATUS_CODE,
   KIND,
@@ -313,6 +314,10 @@ const SESSION_STATS: Stat[] = [
   ['error_click_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_ERROR_CLICK)}`],
   ['frustration_count', 'COUNT(*) WHERE is_frustration'],
   ...HTTP_REQUEST_STATS,
+  // The duration of the HTTP requests that report one, in nanoseconds, as the spans store it: the
+  // Overview's average request latency adds these up over sessions.
+  ['http_request_duration_sum', `SUM(${DURATION}) WHERE is_http_request`],
+  ['http_timed_request_count', `COUNT(${DURATION}) WHERE is_http_request`],
   ...ATTRIBUTE_STATS,
 ];
 

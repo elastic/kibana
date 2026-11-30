@@ -58,6 +58,7 @@ const fullDocument: SessionDocument = {
   frustration_pages: ['/cart'],
   http_request_count: 5,
   http_failed_request_count: 1,
+  http_request_duration: { sum_ms: 1250, count: 5 },
   bounced: false,
   has_replay: false,
   entry_page: '/',
