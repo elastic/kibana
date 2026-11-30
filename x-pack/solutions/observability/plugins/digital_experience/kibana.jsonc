@@ -10,7 +10,16 @@
     "server": true,
     "configPath": ["xpack", "digital_experience"],
     "requiredPlugins": ["features", "observabilityShared", "data", "unifiedSearch", "share"],
-    "optionalPlugins": ["ux", "apmDataAccess", "taskManager", "encryptedSavedObjects", "security"],
+    "optionalPlugins": [
+      "ux",
+      "apmDataAccess",
+      "taskManager",
+      "encryptedSavedObjects",
+      "security",
+      "dashboard",
+      "lens",
+      "workflowsExtensions"
+    ],
     "requiredBundles": ["kibanaReact", "fieldFormats", "observability", "charts"]
   }
 }
