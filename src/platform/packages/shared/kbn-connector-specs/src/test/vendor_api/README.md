@@ -277,9 +277,9 @@ flowchart TD
     conn --> snap["Record the actions offline against the committed snapshots<br/>→ snapshot problems"]
     snap --> eachSource["Each source in manifest.json"]
     eachSource --> isCaptured{"captured?"}
-    isCaptured -- "yes" --> stCaptured["status: captured<br/>not fetched"]
+    isCaptured -- "yes" --> stCaptured["status: #quot;captured#quot;<br/>not fetched"]
     isCaptured -- "no" --> loads{"Does its latest spec load?"}
-    loads -- "no" --> stUnreachable["status: unreachable, with the error"]
+    loads -- "no" --> stUnreachable["status: #quot;unreachable#quot;, with the error"]
     loads -- "yes" --> loaded["Loaded"]
     stCaptured --> latestPage
     stUnreachable --> latestPage
@@ -291,40 +291,40 @@ flowchart TD
     newer --> anyUnreachable
     noNewer --> anyUnreachable
     newerError --> anyUnreachable{"Is any source unreachable?"}
-    anyUnreachable -- "yes" --> noCompare["No comparison: the loaded sources get status: not-compared,<br/>and there are no latest problems"]
+    anyUnreachable -- "yes" --> noCompare["No comparison: the loaded sources get status: #quot;not-compared#quot;,<br/>and there are no latest problems"]
     anyUnreachable -- "no" --> compare["In a temporary copy, refresh the artifacts: record the actions<br/>against the latest specs with the overlay applied<br/>→ latest problems, whether the actions call other operations,<br/>overlay actions that no longer apply<br/>(the copy stays for the newer check when a source has newerVersion)"]
     compare --> same{"Each loaded source:<br/>is the regenerated snapshot the committed one?"}
-    same -- "yes" --> stUnchanged["status: unchanged"]
-    same -- "no" --> stChanged["status: changed<br/>oasdiff classifies each change as breaking, deprecation or non-breaking;<br/>without oasdiff the changes are unclassified"]
+    same -- "yes" --> stUnchanged["status: #quot;unchanged#quot;"]
+    same -- "no" --> stChanged["status: #quot;changed#quot;<br/>oasdiff classifies each change as breaking, deprecation or non-breaking;<br/>without oasdiff the changes are unclassified"]
     noCompare --> pinMark
     stUnchanged --> pinMark
     stChanged --> pinMark["Each source marked pinned in manifest.json: pinned: true"]
     pinMark --> snapProblems{"Snapshot problems?"}
-    snapProblems -- "yes" --> vRegression["verdict: kibana-regression"]
+    snapProblems -- "yes" --> vRegression["verdict: #quot;kibana-regression#quot;"]
     snapProblems -- "no" --> compared{"Compared with the latest specs?"}
-    compared -- "no" --> vUnknown["verdict: unknown"]
+    compared -- "no" --> vUnknown["verdict: #quot;unknown#quot;"]
     compared -- "yes" --> latestProblems{"Latest problems?"}
-    latestProblems -- "yes" --> vDrift["verdict: vendor-drift"]
-    latestProblems -- "no" --> vHealthy["verdict: healthy"]
+    latestProblems -- "yes" --> vDrift["verdict: #quot;vendor-drift#quot;"]
+    latestProblems -- "no" --> vHealthy["verdict: #quot;healthy#quot;"]
     vRegression --> needsIssue
     vUnknown --> needsIssue
     vDrift --> needsIssue
-    vHealthy --> needsIssue{"Does any of these hold?<br/>the verdict isn't healthy<br/>an overlay action no longer applies<br/>a response field an action reads changed<br/>a source is unreachable<br/>a changed source is unclassified<br/>a change needs review (see Reviewing a change)"}
-    needsIssue -- "yes" --> outIssue["outcome: issue"]
+    vHealthy --> needsIssue{"Does any of these hold?<br/>the verdict isn't #quot;healthy#quot;<br/>an overlay action no longer applies<br/>a response field an action reads changed<br/>a source is unreachable<br/>a changed source is unclassified<br/>a change needs review (see Reviewing a change)"}
+    needsIssue -- "yes" --> outIssue["outcome: #quot;issue#quot;"]
     needsIssue -- "no" --> refreshNeeded{"Do the actions call other operations,<br/>or did a source change?"}
-    refreshNeeded -- "yes" --> outRefresh["outcome: refresh"]
-    refreshNeeded -- "no" --> outNone["outcome: none"]
+    refreshNeeded -- "yes" --> outRefresh["outcome: #quot;refresh#quot;"]
+    refreshNeeded -- "no" --> outNone["outcome: #quot;none#quot;"]
     outIssue --> hasNewer
     outRefresh --> hasNewer
     outNone --> hasNewer{"Did the latest specs compare,<br/>and does a source have newerVersion?"}
     hasNewer -- "no" --> noNewerCheck(["No newer field"])
-    hasNewer -- "yes" --> isIssueOutcome{"outcome: issue?"}
+    hasNewer -- "yes" --> isIssueOutcome{"outcome: #quot;issue#quot;?"}
     isIssueOutcome -- "yes" --> newerSkipped(["newer: not checked, only the newer URLs"])
     isIssueOutcome -- "no" --> newerLoads{"Does the newer version load?<br/>at the URL with the version replaced, or at latest.next"}
     newerLoads -- "no" --> newerBroken(["newer: doesn't validate, with the error"])
     newerLoads -- "yes" --> newerCompare["In another copy, record the actions against the newer versions,<br/>as if the sources had moved, and compare with the artifacts<br/>regenerated from the latest specs"]
     newerCompare -- "the check fails" --> newerBroken
-    newerCompare --> newerOutcome{"Would that outcome be issue?"}
+    newerCompare --> newerOutcome{"Would that outcome be #quot;issue#quot;?"}
     newerOutcome -- "yes" --> newerFails(["newer: doesn't validate, with what fails"])
     newerOutcome -- "no" --> newerPasses(["newer: validates"])
 ```
@@ -370,34 +370,34 @@ flowchart TD
 ```mermaid
 flowchart TD
     entry(["Report entry"]) --> hasError{"Reported with an error?"}
-    hasError -- "yes" --> aFailed(["action: failed"])
+    hasError -- "yes" --> aFailed(["action: #quot;failed#quot;"])
     hasError -- "no" --> findIssue["Its issue: labelled connector-validation, with the connector's marker;<br/>the open one, else the latest closed one"]
-    findIssue --> adopts{"outcome isn't issue, and the connector passes against<br/>a newer version it doesn't send itself?"}
+    findIssue --> adopts{"outcome isn't #quot;issue#quot;, and the connector passes against<br/>a newer version it doesn't send itself?"}
     adopts -- "yes" --> addAdopt["Listed for the refresh PR, moving those sources"]
-    adopts -- "no" --> isRefresh{"outcome: refresh?"}
+    adopts -- "no" --> isRefresh{"outcome: #quot;refresh#quot;?"}
     isRefresh -- "yes" --> addRefresh["Listed for the refresh PR"]
     isRefresh -- "no" --> needIssue
     addAdopt --> needIssue
-    addRefresh --> needIssue{"outcome: issue, or a newer version it fails against,<br/>couldn't be checked against, or sends itself?"}
+    addRefresh --> needIssue{"outcome: #quot;issue#quot;, or a newer version it fails against,<br/>couldn't be checked against, or sends itself?"}
     needIssue -- "no" --> isOpen{"Is its issue open?"}
-    isOpen -- "no" --> aOutcome(["action: its outcome,<br/>or refresh when it moves to a newer version"])
+    isOpen -- "no" --> aOutcome(["action: its outcome,<br/>or #quot;refresh#quot; when it moves to a newer version"])
     isOpen -- "yes" --> pageFailed{"Did the issue report a newer version of a source<br/>whose page couldn't be read this run?"}
-    pageFailed -- "yes" --> aInconclusive(["action: inconclusive<br/>the issue stays open"])
+    pageFailed -- "yes" --> aInconclusive(["action: #quot;inconclusive#quot;<br/>the issue stays open"])
     pageFailed -- "no" --> closeIssue["Comment and close it"]
-    closeIssue --> aClosed(["action: closed"])
-    needIssue -- "yes" --> isIssue{"outcome: issue?"}
+    closeIssue --> aClosed(["action: #quot;closed#quot;"])
+    needIssue -- "yes" --> isIssue{"outcome: #quot;issue#quot;?"}
     isIssue -- "yes" --> renderAll["Render every finding"]
     isIssue -- "no" --> renderNewer["Render the newer-version issue: what fails against it,<br/>or that the version the connector sends needs moving too"]
     renderAll --> existing
     renderNewer --> existing{"Its issue"}
     existing -- "none" --> create["Create it"]
-    create --> aCreated(["action: created"])
+    create --> aCreated(["action: #quot;created#quot;"])
     existing -- "closed" --> reopen["Reopen it with the new body, and comment"]
-    reopen --> aReopened(["action: reopened"])
+    reopen --> aReopened(["action: #quot;reopened#quot;"])
     existing -- "open, findings or title changed" --> update["Update it, and comment"]
-    update --> aUpdated(["action: updated"])
+    update --> aUpdated(["action: #quot;updated#quot;"])
     existing -- "open, same findings" --> touch["Update the body without a comment<br/>when only the last-checked date changed"]
-    touch --> aUnchanged(["action: unchanged"])
+    touch --> aUnchanged(["action: #quot;unchanged#quot;"])
     closeIssue -. "GitHub write fails" .-> aFailed
     create -. "GitHub write fails" .-> aFailed
     reopen -. "GitHub write fails" .-> aFailed
