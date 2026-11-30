@@ -139,6 +139,15 @@ it('rejects an invalid workflow before creating it and removes the automation', 
   expect(soClient.delete).toHaveBeenCalledWith('nightshift-automation', 'automation-1');
 });
 
+it('removes the automation and rethrows a failing validation lookup as is', async () => {
+  const lookupError = new Error('es down');
+  validateWorkflow.mockRejectedValue(lookupError);
+
+  await expect(call()).rejects.toBe(lookupError);
+  expect(createWorkflow).not.toHaveBeenCalled();
+  expect(soClient.delete).toHaveBeenCalledWith('nightshift-automation', 'automation-1');
+});
+
 it('keeps the validation 400 when removing the automation fails', async () => {
   validateWorkflow.mockResolvedValue({
     valid: false,

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { badRequest, isBoom, serverUnavailable } from '@hapi/boom';
+import { badRequest, serverUnavailable } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
@@ -121,28 +121,44 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
       attributes
     );
 
-    let workflow: Awaited<ReturnType<typeof workflowsManagement.management.createWorkflow>>;
+    const removeAutomation = () =>
+      soClient
+        .delete(NIGHTSHIFT_AUTOMATION_SO_TYPE, created.id)
+        .catch(() =>
+          logger.warn(`Could not remove automation ${created.id} after a failed create`)
+        );
+
+    let yaml: string;
     try {
-      const yaml = generateWorkflowYaml({
+      yaml = generateWorkflowYaml({
         automationId: created.id,
         automation: attributes,
         serviceAccountId,
         universalAlerts: isUniversalAlertingAvailable(),
       });
+    } catch (err) {
+      await removeAutomation();
+      throw badRequest(`Failed to create backing workflow: ${err.message}`);
+    }
+
+    try {
       await assertValidWorkflowYaml({
         management: workflowsManagement.management,
         yaml,
         spaceId,
         request,
       });
+    } catch (err) {
+      await removeAutomation();
+      throw err;
+    }
+
+    let workflow: Awaited<ReturnType<typeof workflowsManagement.management.createWorkflow>>;
+    try {
       workflow = await workflowsManagement.management.createWorkflow({ yaml }, spaceId, request);
     } catch (err) {
-      await soClient
-        .delete(NIGHTSHIFT_AUTOMATION_SO_TYPE, created.id)
-        .catch(() =>
-          logger.warn(`Could not remove automation ${created.id} after a failed create`)
-        );
-      throw isBoom(err) ? err : badRequest(`Failed to create backing workflow: ${err.message}`);
+      await removeAutomation();
+      throw badRequest(`Failed to create backing workflow: ${err.message}`);
     }
     const workflowId = workflow.id;
 
