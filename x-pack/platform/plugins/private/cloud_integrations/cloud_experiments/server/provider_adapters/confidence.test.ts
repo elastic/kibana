@@ -315,8 +315,12 @@ describe('Confidence adapter', () => {
       );
     });
 
-    describe('emits all the flags when the values cannot be compared under the same context', () => {
+    describe('is emitted without flagsChanged when the values cannot be compared under the same context', () => {
       const otherContext = { ...context, kibana: { ...context.kibana, has_data: true } };
+      const expectConfigurationChangedForAllFlags = () => {
+        expect(configChangedHandler).toHaveBeenCalledTimes(1);
+        expect(configChangedHandler.mock.calls[0][0]?.flagsChanged).toBeUndefined();
+      };
 
       beforeEach(async () => {
         configureNextProvider((mock) =>
@@ -335,9 +339,7 @@ describe('Confidence adapter', () => {
           'Failed to resolve the flags before the state update: Error: Boom'
         );
         expect(confidenceProvider.resolve).toHaveBeenLastCalledWith(otherContext, [], false);
-        expect(configChangedHandler).toHaveBeenCalledWith(
-          expect.objectContaining({ flagsChanged: ['myFlag', 'other'] })
-        );
+        expectConfigurationChangedForAllFlags();
       });
 
       test('if the context changes while fetching the state', async () => {
@@ -349,9 +351,7 @@ describe('Confidence adapter', () => {
         await confidenceProvider.updateState();
 
         expect(confidenceProvider.resolve).toHaveBeenLastCalledWith(otherContext, [], false);
-        expect(configChangedHandler).toHaveBeenCalledWith(
-          expect.objectContaining({ flagsChanged: ['myFlag', 'other'] })
-        );
+        expectConfigurationChangedForAllFlags();
       });
 
       test('if the context changes while a detection is pending', async () => {
@@ -364,9 +364,7 @@ describe('Confidence adapter', () => {
         // The baseline isn't refreshed: it must keep the values from before the pending state.
         expect(confidenceProvider.resolve).toHaveBeenCalledTimes(3);
         expect(confidenceProvider.resolve).toHaveBeenLastCalledWith(otherContext, [], false);
-        expect(configChangedHandler).toHaveBeenCalledWith(
-          expect.objectContaining({ flagsChanged: ['myFlag', 'other'] })
-        );
+        expectConfigurationChangedForAllFlags();
       });
     });
 

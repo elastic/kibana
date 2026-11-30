@@ -142,19 +142,23 @@ const emitConfigurationChangedOnStateUpdates = (
     // 2. Fetch the state. If it didn't change (the CDN responds 304), there's nothing to compare.
     await updateState(signal);
     if (!hasFetchedState.current && !isDetectionPending) return;
-    // 3. Compare the new values with the snapshot. The first state has no snapshot: PROVIDER_READY announces it.
+    // 3. Compare the new values with the snapshot.
     try {
       const context = getContext();
       const flags = await resolveAllFlags(provider, context);
-      // If the context changed since the snapshot was taken, emit all flags: we can't tell which ones effectively changed.
-      const flagsChanged =
-        snapshot &&
-        (isEqual(snapshot.context, context)
-          ? getChangedFlags(snapshot.flags, flags)
-          : Object.keys({ ...snapshot.flags, ...flags }));
+      const previousSnapshot = snapshot;
       snapshot = { context, flags };
       isDetectionPending = false;
-      if (flagsChanged?.length) {
+      // The first state has no snapshot: PROVIDER_READY announces it.
+      if (!previousSnapshot) return;
+      // If the context changed since the snapshot was taken, we can't tell which flags changed.
+      // Without `flagsChanged`, core reevaluates all of them.
+      if (!isEqual(previousSnapshot.context, context)) {
+        provider.events.emit(ServerProviderEvents.ConfigurationChanged);
+        return;
+      }
+      const flagsChanged = getChangedFlags(previousSnapshot.flags, flags);
+      if (flagsChanged.length) {
         provider.events.emit(ServerProviderEvents.ConfigurationChanged, { flagsChanged });
       }
     } catch (error) {
