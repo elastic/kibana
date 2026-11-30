@@ -264,6 +264,33 @@ describe('readSessionTranscripts', () => {
     });
   });
 
+  it('leaves a turn that continues past a full read, and the turns after it, for the next read', async () => {
+    given(
+      [
+        position('turn-1', 'turn-1-u', '2026-11-16T09:00:00.000Z'),
+        position('turn-2', 'turn-2-u', '2026-11-16T09:01:00.000Z'),
+        position('turn-3', 'turn-3-u', '2026-11-16T09:02:00.000Z'),
+      ],
+      [
+        { ...answered('turn-1', 'one'), events: answered('turn-1', 'one').events.slice(0, 1) },
+        { ...answered('turn-2', 'two'), events: answered('turn-2', 'two').events.slice(0, 1) },
+        answered('turn-3', 'three'),
+      ]
+    );
+
+    const result = await readSessionTranscripts({ ...params, size: 3 });
+
+    expect(result.memories.map(({ id }) => id)).toEqual([
+      'session:session-1/turn-1',
+      'session:session-1/turn-2',
+    ]);
+    expect(result.resume_from).toBe('2026-11-16T09:01:00.000Z');
+    expect(decodeAfter(result.resume_after ?? '')).toEqual({
+      sessionId: 'session-1',
+      eventId: 'turn-2-u',
+    });
+  });
+
   it('reads each listed turn whole, up to 1000 events', async () => {
     given([position('turn-1', 'turn-1-u')], [answered('turn-1', 'hello')]);
 

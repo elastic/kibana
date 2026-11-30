@@ -18,7 +18,6 @@ settings:
 consts:
   ai_index_id: __AI_INDEX_ID__
   memories_index: __MEMORIES_INDEX__
-  workflow_id: __WORKFLOW_ID__
   drain_budget_seconds: 1440
   connector_id: __CONNECTOR_ID__
   instructions: __INSTRUCTIONS__
@@ -99,6 +98,7 @@ steps:
       started_at: '${{ "now" | date: "%s" }}'
       elapsed_s: 0
       page_s: 0
+      slowest_page_s: 0
       projected_s: 0
       memories: []
       memories_total: 0
@@ -431,16 +431,21 @@ steps:
           elapsed_s: '${{ "now" | date: "%s" | minus: variables.started_at }}'
           page_s: '${{ "now" | date: "%s" | minus: variables.started_at | minus: variables.elapsed_s }}'
 
+      - name: slowest
+        type: data.set
+        with:
+          slowest_page_s: '${{ variables.slowest_page_s | at_least: variables.page_s }}'
+
       - name: budget
         type: data.set
         with:
-          projected_s: '${{ variables.elapsed_s | plus: variables.page_s }}'
+          projected_s: '${{ variables.elapsed_s | plus: variables.slowest_page_s }}'
 
   # A run that stopped at a cap leaves memories behind: queue the next run now rather than wait for
   # the interval. The concurrency queue starts it once this run ends.
   - name: more_memories
     type: if
-    condition: '${{ variables.resume_after_id != blank and inputs.dry_run != true }}'
+    condition: '${{ variables.resume_after_id != blank and inputs.dry_run != true and execution.isTestRun != true }}'
     steps:
       - name: queue_next_run
         type: kibana.request
@@ -448,7 +453,7 @@ steps:
           continue: true
         with:
           method: POST
-          path: '/s/{{ workflow.spaceId }}/api/workflows/workflow/{{ consts.workflow_id }}/run'
+          path: '/s/{{ workflow.spaceId }}/api/workflows/workflow/{{ workflow.id }}/run'
           body:
             inputs: {}
 

@@ -214,7 +214,7 @@ export const readSessionTranscripts = async ({
   const full = positions.length === size;
   const turns = await loadSettledTurns(sessionEvents, spaceId, aiIndexId, positions, until);
 
-  const memories: DreamingMemory[] = [];
+  const memories: Array<{ key: string; memory: DreamingMemory }> = [];
   const left = new Set<string>();
   let skipped = 0;
   let tokens = 0;
@@ -229,15 +229,30 @@ export const readSessionTranscripts = async ({
     if (memories.length > 0 && tokens + memoryTokens > maxTokens) {
       turns
         .slice(turns.indexOf(turn))
-        .forEach((rest) => left.add(`${rest.sessionId}\u0000${rest.turnId}`));
+        .forEach((rest) => left.add(turnKey(rest.sessionId, rest.turnId)));
       break;
     }
-    memories.push(memory);
+    memories.push({ key: turnKey(turn.sessionId, turn.turnId), memory });
     tokens += memoryTokens;
   }
 
+  // A full read ends in the middle of the last event's turn when that turn has events past the cap:
+  // the next read would load the whole turn again, so it is left, with the turns that follow it.
+  if (full) {
+    const { sessionId, turnId } = positions[positions.length - 1];
+    const lastKey = turnKey(sessionId, turnId);
+    const index = turns.findIndex((turn) => turnKey(turn.sessionId, turn.turnId) === lastKey);
+    const listed = positions.filter(
+      (candidate) => turnKey(candidate.sessionId, candidate.turnId) === lastKey
+    );
+    if (index > 0 && turns[index].events.length > listed.length) {
+      turns.slice(index).forEach((rest) => left.add(turnKey(rest.sessionId, rest.turnId)));
+    }
+  }
+  const kept = memories.filter(({ key }) => !left.has(key)).map(({ memory }) => memory);
+
   const firstLeft = positions.findIndex(({ sessionId, turnId }) =>
-    left.has(`${sessionId}\u0000${turnId}`)
+    left.has(turnKey(sessionId, turnId))
   );
   const stoppedAt =
     firstLeft !== -1
@@ -246,7 +261,7 @@ export const readSessionTranscripts = async ({
       ? positions[positions.length - 1]
       : undefined;
   return {
-    memories,
+    memories: kept,
     ...(stoppedAt
       ? { resume_from: stoppedAt.savedAt, resume_after: encodeAfter(stoppedAt) }
       : { resume_from: until }),

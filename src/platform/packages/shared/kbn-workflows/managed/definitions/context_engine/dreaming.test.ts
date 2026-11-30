@@ -66,7 +66,6 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     expect(render().consts).toEqual({
       ai_index_id: 'support-cases',
       memories_index: 'ai-index-idx-support-cases',
-      workflow_id: 'system-context-engine-dreaming-support-cases-0123456789abcdef',
       drain_budget_seconds: 1440,
       connector_id: 'my-connector',
       instructions: values.instructions,
@@ -178,9 +177,10 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       expect(run(capped, { dry_run: true })).toBe(false);
     });
 
-    it('projects the next page to take as long as the last one', () => {
+    it('projects the next page to take as long as the slowest page so far', () => {
       const steps = drain().steps ?? [];
       const clock = findStep(steps, 'clock').with as Record<string, string>;
+      const slowest = findStep(steps, 'slowest').with as Record<string, string>;
       const budget = findStep(steps, 'budget').with as Record<string, string>;
       const startedAt = Math.floor(Date.now() / 1000) - 300;
       const variables = { started_at: String(startedAt), elapsed_s: 100 };
@@ -191,9 +191,16 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
 
       expect(after.elapsed_s).toBeGreaterThanOrEqual(300);
       expect(after.page_s).toBeGreaterThanOrEqual(200);
-      expect(Number(evaluate(budget.projected_s, { variables: after }))).toBe(
-        after.elapsed_s + after.page_s
-      );
+      const slowestSoFar = (previous: number) =>
+        Number(
+          evaluate(slowest.slowest_page_s, { variables: { ...after, slowest_page_s: previous } })
+        );
+
+      expect(slowestSoFar(0)).toBe(after.page_s);
+      expect(slowestSoFar(900)).toBe(900);
+      expect(
+        Number(evaluate(budget.projected_s, { variables: { ...after, slowest_page_s: 900 } }))
+      ).toBe(after.elapsed_s + 900);
     });
 
     it('adds the pages up into one total', () => {
@@ -207,7 +214,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       );
     });
 
-    it('queues the next run of the same workflow when it stopped at a cap, not on a dry run', () => {
+    it('queues the next run of the same workflow when it stopped at a cap, not on a dry run or a test run', () => {
       const more = findStep(render().steps, 'more_memories');
       const [queue] = more.steps ?? [];
 
@@ -223,18 +230,22 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
           inputs: { dry_run: true },
         })
       ).toBe(false);
+      expect(
+        evaluate(more.condition, {
+          variables: { resume_after_id: 'm-9' },
+          inputs: {},
+          execution: { isTestRun: true },
+        })
+      ).toBe(false);
       expect(queue).toEqual(
         expect.objectContaining({
           type: 'kibana.request',
           'on-failure': { continue: true },
           with: expect.objectContaining({
             method: 'POST',
-            path: '/s/{{ workflow.spaceId }}/api/workflows/workflow/{{ consts.workflow_id }}/run',
+            path: '/s/{{ workflow.spaceId }}/api/workflows/workflow/{{ workflow.id }}/run',
           }),
         })
-      );
-      expect(render().consts.workflow_id).toBe(
-        'system-context-engine-dreaming-support-cases-0123456789abcdef'
       );
     });
   });

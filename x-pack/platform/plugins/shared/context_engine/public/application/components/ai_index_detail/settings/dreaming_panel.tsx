@@ -85,7 +85,10 @@ const notSetUpDescription = i18n.translate(
 );
 const scheduleDescription = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.dreaming.scheduleDescription',
-  { defaultMessage: 'How often dreaming runs.' }
+  {
+    defaultMessage:
+      'How often dreaming runs when it is caught up. While memories are waiting, the next run starts as soon as the previous one ends.',
+  }
 );
 const intervalPrependLabel = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.dreaming.intervalLabel',
