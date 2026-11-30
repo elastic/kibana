@@ -51,7 +51,6 @@ import {
   FieldDefinitionsService,
   ObservableService,
 } from '../services';
-import type { DeleteForCasesParams } from '../services/observables';
 
 import { AuthorizationAuditLogger } from '../authorization';
 import type { CasesClient } from '.';
@@ -122,8 +121,6 @@ interface CasesClientFactoryArgs {
    * unconditionally.
    */
   analyticsV2DataViewRefresher: CasesAnalyticsV2DataViewRefresher;
-  /** Schedules the background deletion of deleted cases' observables; absent without Task Manager. */
-  scheduleObservablesDeleteForCases?: (params: DeleteForCasesParams) => Promise<void>;
 }
 
 interface CreateCasesClientParams {
@@ -364,7 +361,6 @@ export class CasesClientFactory {
       unsecuredSavedObjectsClient,
       savedObjectsSerializer,
       namespace,
-      scheduleDeleteForCases: this.options.scheduleObservablesDeleteForCases,
     });
 
     const caseService = this.createCaseService(

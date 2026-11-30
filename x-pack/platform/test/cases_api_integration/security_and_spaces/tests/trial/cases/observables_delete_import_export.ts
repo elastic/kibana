@@ -16,7 +16,6 @@ import {
   OBSERVABLE_TYPE_IPV4,
 } from '@kbn/cases-plugin/common/constants';
 import type { Case } from '@kbn/cases-plugin/common/types/domain';
-import { CASES_OBSERVABLES_DELETE_TASK_TYPE } from '@kbn/cases-plugin/server/tasks/observables/constants';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import { superUser } from '../../../../common/lib/authentication/users';
 import { getPostCaseRequest } from '../../../../common/lib/mock';
@@ -33,7 +32,6 @@ import {
 const FIRST_CREATED_AT = Date.parse('2026-11-06T09:30:00.000Z');
 const DELETED_SPACE_ID = 'observables-deleted-space';
 const OTHER_SPACE_ID = 'space1';
-const TASK_MANAGER_INDEX = '.kibana_task_manager';
 const LEGACY_EXPORT = join(
   __dirname,
   '../../../../common/fixtures/saved_object_exports/single_case_with_field_observables_model_version_7.ndjson'
@@ -100,18 +98,6 @@ export default ({ getService }: FtrProviderContext): void => {
       }
     );
 
-  const getCaseIdsOfDeleteTasks = async (): Promise<string[]> => {
-    await es.indices.refresh({ index: TASK_MANAGER_INDEX });
-    const { hits } = await es.search<{ task: { params: string } }>({
-      index: TASK_MANAGER_INDEX,
-      size: 100,
-      query: { term: { 'task.taskType': CASES_OBSERVABLES_DELETE_TASK_TYPE } },
-    });
-    return hits.hits.flatMap(({ _source }) =>
-      _source == null ? [] : (JSON.parse(_source.task.params) as { caseIds: string[] }).caseIds
-    );
-  };
-
   /** A case with one observable in its field and two `cases-observables` objects. */
   const createCaseInBothStores = async (): Promise<Case> => {
     const theCase = await createCase(supertest, getPostCaseRequest());
@@ -154,7 +140,7 @@ export default ({ getService }: FtrProviderContext): void => {
     });
 
     describe('case delete', () => {
-      it("deletes thousands of observables of the deleted cases and keeps other cases' observables", async () => {
+      it("deletes thousands of observables of the deleted cases before it responds and keeps other cases' observables", async () => {
         const [manyObservablesCase, fewObservablesCase, keptCase] = await Promise.all([
           createCase(supertest, getPostCaseRequest()),
           createCase(supertest, getPostCaseRequest()),
@@ -177,8 +163,8 @@ export default ({ getService }: FtrProviderContext): void => {
           caseIDs: [manyObservablesCase.id, fewObservablesCase.id],
         });
 
-        await waitForNoObservablesOfCase(manyObservablesCase.id);
-        await waitForNoObservablesOfCase(fewObservablesCase.id);
+        expect(await countObservablesOfCase(manyObservablesCase.id)).to.be(0);
+        expect(await countObservablesOfCase(fewObservablesCase.id)).to.be(0);
         expect(await countObservablesOfCase(keptCase.id)).to.be(2);
       });
 
@@ -203,17 +189,16 @@ export default ({ getService }: FtrProviderContext): void => {
 
         await deleteCases({ supertest, caseIDs: [deletedCase.id], auth });
 
-        await waitForNoObservablesOfCase(deletedCase.id);
+        expect(await countObservablesOfCase(deletedCase.id)).to.be(0);
         expect(await countObservablesOfCase(keptCase.id)).to.be(1);
       });
 
-      it('deletes a case that has no observables without scheduling a task', async () => {
+      it('deletes a case that has no observables', async () => {
         const theCase = await createCase(supertest, getPostCaseRequest());
 
         await deleteCases({ supertest, caseIDs: [theCase.id] });
 
         await getCase({ supertest, caseId: theCase.id, expectedHttpCode: 404 });
-        expect(await getCaseIdsOfDeleteTasks()).not.to.contain(theCase.id);
       });
     });
 

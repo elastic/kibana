@@ -126,11 +126,10 @@ describe('ObservableGetter', () => {
     });
   });
 
-  it.each<[string, () => Promise<object | number>, object | number]>([
+  it.each<[string, () => Promise<object>, object]>([
     ['getForCase', () => getter.getForCase(CASE_ID, []), { found: [], missingIds: [] }],
     ['findExisting', () => getter.findExisting(CASE_ID, []), []],
     ['getPreviews', () => getter.getPreviews([]), new Map()],
-    ['countForCases', () => getter.countForCases([]), 0],
     ['findIdsForCases', () => getter.findIdsForCases([], 1_000), []],
   ])('%s does not call Elasticsearch with nothing to look up', async (_method, run, expected) => {
     await expect(run()).resolves.toEqual(expected);
@@ -199,35 +198,8 @@ describe('ObservableGetter', () => {
     });
   });
 
-  describe('countForCases', () => {
-    it("counts the objects of every case together in the request's space", async () => {
-      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({ total: 2_500 }));
-
-      await expect(getter.countForCases(['case-1', 'case-2'])).resolves.toBe(2_500);
-      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
-        type: CASE_OBSERVABLE_SAVED_OBJECT,
-        namespaces: [NAMESPACE],
-        size: 0,
-        track_total_hits: true,
-        query: { bool: { filter: [caseReferenceQuery(['case-1', 'case-2'])] } },
-      });
-      expect(log.debug).toHaveBeenCalledWith('Attempting to count the observables of 2 cases');
-    });
-
-    it('rejects and logs when the search fails', async () => {
-      const error = new Error('search failed');
-      unsecuredSavedObjectsClient.search.mockRejectedValueOnce(error);
-
-      await expect(getter.countForCases(['case-1'])).rejects.toBe(error);
-      expect(log.error).toHaveBeenCalledWith(
-        'Failed to count the observables of 1 cases: Error: search failed',
-        { error }
-      );
-    });
-  });
-
   describe('findIdsForCases', () => {
-    it("returns the ids of up to `size` objects of the cases in the client's space, without naming it", async () => {
+    it("returns the ids of up to `size` objects of the cases in the request's space", async () => {
       unsecuredSavedObjectsClient.find.mockResolvedValueOnce({
         saved_objects: [
           { ...savedObject('observable-1'), score: 1 },

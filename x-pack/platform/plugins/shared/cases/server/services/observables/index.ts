@@ -18,7 +18,6 @@ import { logged, throwOnErrors } from './utils';
 
 export type {
   CaseWithFieldObservables,
-  DeleteForCasesParams,
   FindObservablesPageArgs,
   GetObservablesPreviewsOptions,
   ObservableKey,
@@ -143,50 +142,14 @@ export class ObservableService {
   }
 
   /**
-   * Deletes every object of the cases now, a page at a time, and returns how many it deleted.
-   * An aborted `signal` stops it before the next page.
-   */
-  public async deleteForCases(
-    caseIds: string[],
-    { signal }: { signal?: AbortSignal } = {}
-  ): Promise<number> {
-    let deleted = 0;
-
-    for (;;) {
-      signal?.throwIfAborted();
-
-      const ids = await this.getter.findIdsForCases(caseIds, DELETE_PAGE_SIZE);
-      const pageDeleted = await this.deleteByIds(ids);
-      deleted += pageDeleted;
-
-      // A full page that deleted nothing would come back from the next find unchanged.
-      if (ids.length < DELETE_PAGE_SIZE || pageDeleted === 0) {
-        return deleted;
-      }
-    }
-  }
-
-  /**
-   * Deletes the objects of cases that were just deleted: in a background task when Task Manager
-   * runs, otherwise before it returns. It never rejects, because the cases are already gone; a
-   * failure is logged and their objects stay in the index.
+   * Deletes every object of cases that were just deleted, a page at a time. It never rejects,
+   * because the cases are already gone; a failure is logged and their objects stay in the index.
    */
   public async deleteForDeletedCases(caseIds: string[]): Promise<void> {
     const { log } = this.context;
     const casesLabel = `[${caseIds.join(', ')}]`;
 
     try {
-      const count = await this.getter.countForCases(caseIds);
-
-      if (count === 0) {
-        log.debug(`No observables to delete for deleted cases ${casesLabel}`);
-        return;
-      }
-
-      if (await this.scheduleDeleteForCases(caseIds, count)) {
-        return;
-      }
-
       const deleted = await this.deleteForCases(caseIds);
       log.debug(`Deleted ${deleted} observables of deleted cases ${casesLabel}`);
     } catch (error) {
@@ -197,28 +160,18 @@ export class ObservableService {
     }
   }
 
-  /** Returns whether the background deletion was scheduled. */
-  private async scheduleDeleteForCases(caseIds: string[], count: number): Promise<boolean> {
-    const { log, namespace, scheduleDeleteForCases } = this.context;
-    const casesLabel = `[${caseIds.join(', ')}]`;
+  private async deleteForCases(caseIds: string[]): Promise<number> {
+    let deleted = 0;
 
-    if (scheduleDeleteForCases == null) {
-      log.debug(
-        `Task Manager is not available, deleting ${count} observables of ${casesLabel} now`
-      );
-      return false;
-    }
+    for (;;) {
+      const ids = await this.getter.findIdsForCases(caseIds, DELETE_PAGE_SIZE);
+      const pageDeleted = await this.deleteByIds(ids);
+      deleted += pageDeleted;
 
-    try {
-      await scheduleDeleteForCases({ caseIds, namespace });
-      log.debug(`Scheduled the deletion of ${count} observables of deleted cases ${casesLabel}`);
-      return true;
-    } catch (error) {
-      log.warn(
-        `Failed to schedule the deletion of ${count} observables of deleted cases ${casesLabel}, deleting them now: ${error}`,
-        { error }
-      );
-      return false;
+      // A full page that deleted nothing would come back from the next find unchanged.
+      if (ids.length < DELETE_PAGE_SIZE || pageDeleted === 0) {
+        return deleted;
+      }
     }
   }
 

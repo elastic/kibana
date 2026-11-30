@@ -43,7 +43,7 @@ import {
 /** Hits one search reads when it walks every match. */
 const SCAN_PAGE_SIZE = 5_000;
 
-/** Reads `cases-observables` objects in the client's space. */
+/** Reads `cases-observables` objects. Searches run in the request's space. */
 export class ObservableGetter {
   constructor(private readonly context: ObservableServiceContext) {}
 
@@ -91,31 +91,7 @@ export class ObservableGetter {
     });
   }
 
-  /** Counts the objects of every one of the cases, together. */
-  public async countForCases(caseIds: string[]): Promise<number> {
-    if (caseIds.length === 0) {
-      return 0;
-    }
-
-    return logged(
-      this.context.log,
-      `count the observables of ${caseIds.length} cases`,
-      async () => {
-        const response = await this.search({
-          size: 0,
-          track_total_hits: true,
-          query: caseObservablesQuery(caseIds),
-        });
-
-        return getTotal(response.hits.total);
-      }
-    );
-  }
-
-  /**
-   * The ids of up to `size` objects of the cases in the client's space, in no particular order. It
-   * runs for an internal client scoped to a space too.
-   */
+  /** The ids of up to `size` objects of the cases in the request's space, in no particular order. */
   public async findIdsForCases(caseIds: string[], size: number): Promise<string[]> {
     if (caseIds.length === 0) {
       return [];
@@ -125,7 +101,6 @@ export class ObservableGetter {
       this.context.log,
       `find the ids of up to ${size} observables of ${caseIds.length} cases`,
       async () => {
-        // A search names its spaces, and an internal client cannot check that they exist.
         const { saved_objects: observables } =
           await this.context.unsecuredSavedObjectsClient.find<ObservablePersistedAttributes>({
             type: CASE_OBSERVABLE_SAVED_OBJECT,
