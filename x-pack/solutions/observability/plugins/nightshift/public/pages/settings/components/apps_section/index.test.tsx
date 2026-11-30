@@ -677,9 +677,14 @@ describe('SlackChannelsSection', () => {
     setup();
 
     const alerts = await screen.findByRole('checkbox', { name: 'Select row 1' });
-    // Channel IDs and names stay out of the checkbox attributes that click telemetry collects.
+    // Click telemetry collects the attributes of the clicked element and all its ancestors.
     for (const checkbox of screen.getAllByRole('checkbox')) {
-      expect(checkbox.outerHTML).not.toMatch(/C001|C002|G003|alerts|oncall/);
+      const attributes: string[] = [];
+      for (let node: Element | null = checkbox; node; node = node.parentElement) {
+        for (const { name, value } of Array.from(node.attributes))
+          attributes.push(`${name}=${value}`);
+      }
+      expect(attributes.join('\n')).not.toMatch(/C001|C002|G003|alerts|oncall/);
     }
     fireEvent.click(alerts);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select row 2' }));
