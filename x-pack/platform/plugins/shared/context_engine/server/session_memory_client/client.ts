@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { serviceAccountUserId } from '@kbn/agent-builder-common';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import {
@@ -169,6 +170,15 @@ export const createSessionMemoryClient = (
     }
   };
 
+  /** The caller's own memory key: a service account's id, else the user profile id. */
+  const resolveCallerId = async (): Promise<string | undefined> => {
+    const principal = core.security.authc.getPrincipal(request);
+    if (principal?.type === 'service_account') {
+      return serviceAccountUserId(principal.serviceAccountId);
+    }
+    return (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
+  };
+
   /** Returns the user to write for: `requestedUserId`, else the caller. */
   const resolveTargetUser = async (requestedUserId: string | undefined): Promise<string> => {
     const { privileges } = await checkPrivileges({ kibana: [writeAction, manageMemoryAction] });
@@ -180,7 +190,7 @@ export const createSessionMemoryClient = (
     if (requestedUserId !== undefined && hasPrivilege(manageMemoryAction)) {
       return requestedUserId;
     }
-    const callerUserId = (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
+    const callerUserId = await resolveCallerId();
     const userId = requestedUserId ?? callerUserId;
     if (userId === undefined) {
       throw new MemoryForbiddenError(NO_PROFILE_MESSAGE);
