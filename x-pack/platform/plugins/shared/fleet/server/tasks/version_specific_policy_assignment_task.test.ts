@@ -273,6 +273,9 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
       jest
         .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
         .mockReturnValue({} as any);
+      jest
+        .spyOn(appContextService, 'getInternalUserSOClientForSpaceId')
+        .mockImplementation((spaceId?: string) => ({ scopedToSpaceId: spaceId }) as any);
 
       // Default mocks for package policy compilation
       mockPackagePolicyService.findAllForAgentPolicy = jest.fn().mockResolvedValue([]);
@@ -760,6 +763,47 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
         expect.anything(),
         undefined,
         expect.objectContaining({ spaceId: '*' })
+      );
+    });
+
+    it('Should compile version-specific inputs with a client scoped to the package policy space', async () => {
+      const agentPolicies = [
+        { id: 'policy-1', revision: 5, has_agent_version_conditions: true },
+      ] as AgentPolicy[];
+      const agents = generateAgents(2, 'policy-1', '8.18.0');
+      const mockPackagePolicy = {
+        id: 'package-policy-1',
+        name: 'test-package-policy',
+        package: { name: 'test-package', version: '1.0.0' },
+        spaceIds: ['test-space'],
+      } as PackagePolicy;
+
+      mockAgentPolicyService.fetchAllAgentPolicies =
+        getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
+      mockAgentPolicyService.deployPolicies = jest.fn().mockResolvedValue(undefined);
+      mockPackagePolicyService.findAllForAgentPolicy = jest
+        .fn()
+        .mockResolvedValue([mockPackagePolicy]);
+      mockedHasAgentVersionConditionInInputTemplate.mockReturnValue(true);
+      mockedGetAgentsByKuery.mockResolvedValue({ total: 2, agents, page: 1, perPage: 2 });
+      mockedFetchAllAgentsByKuery.mockResolvedValue(getMockFetchAllAgentsByKuery(agents));
+
+      await runTask();
+
+      expect(mockPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+        expect.anything(),
+        'policy-1',
+        { spaceIds: ['*'] }
+      );
+      expect(appContextService.getInternalUserSOClientForSpaceId).toHaveBeenCalledWith(
+        'test-space'
+      );
+      expect(mockPackagePolicyService.compilePackagePolicyForVersions).toHaveBeenCalledWith(
+        { scopedToSpaceId: 'test-space' },
+        expect.anything(),
+        expect.anything(),
+        mockPackagePolicy,
+        ['8.18']
       );
     });
 

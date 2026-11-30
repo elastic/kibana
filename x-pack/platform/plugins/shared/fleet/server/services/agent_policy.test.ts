@@ -872,6 +872,113 @@ describe('Agent policy', () => {
         savedObjectType: AGENT_POLICY_SAVED_OBJECT_TYPE,
       });
     });
+
+    describe('withPackagePolicies', () => {
+      const mockBulkGet = (soClient: ReturnType<typeof createSavedObjectClientMock>) =>
+        soClient.bulkGet.mockResolvedValueOnce({
+          saved_objects: [
+            {
+              id: 'test-agent-policy-1',
+              attributes: { name: 'Test 1' },
+              references: [],
+              type: AGENT_POLICY_SAVED_OBJECT_TYPE,
+            },
+            {
+              id: 'test-agent-policy-2',
+              attributes: { name: 'Test 2' },
+              references: [],
+              type: AGENT_POLICY_SAVED_OBJECT_TYPE,
+            },
+          ],
+        });
+
+      it('should load package policies from the requested space', async () => {
+        const soClient = createSavedObjectClientMock();
+        mockBulkGet(soClient);
+
+        await agentPolicyService.getByIds(
+          soClient,
+          ['test-agent-policy-1', 'test-agent-policy-2'],
+          {
+            withPackagePolicies: true,
+            spaceId: '*',
+          }
+        );
+
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-1',
+          { spaceIds: ['*'] }
+        );
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-2',
+          { spaceIds: ['*'] }
+        );
+      });
+
+      it('should load package policies from the space of each agent policy', async () => {
+        const soClient = createSavedObjectClientMock();
+        mockBulkGet(soClient);
+
+        await agentPolicyService.getByIds(
+          soClient,
+          [{ id: 'test-agent-policy-1', spaceId: 'space-1' }, { id: 'test-agent-policy-2' }],
+          { withPackagePolicies: true, spaceId: 'space-2' }
+        );
+
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-1',
+          { spaceIds: ['space-1'] }
+        );
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-2',
+          { spaceIds: ['space-2'] }
+        );
+      });
+
+      it('should load package policies from the client space when no space is requested', async () => {
+        const soClient = createSavedObjectClientMock();
+        mockBulkGet(soClient);
+
+        await agentPolicyService.getByIds(
+          soClient,
+          ['test-agent-policy-1', 'test-agent-policy-2'],
+          {
+            withPackagePolicies: true,
+          }
+        );
+
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-1',
+          {}
+        );
+      });
+
+      it('should not pass a space when space awareness is disabled', async () => {
+        jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
+        const soClient = createSavedObjectClientMock();
+        mockBulkGet(soClient);
+
+        await agentPolicyService.getByIds(
+          soClient,
+          ['test-agent-policy-1', 'test-agent-policy-2'],
+          {
+            withPackagePolicies: true,
+            spaceId: '*',
+          }
+        );
+
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-1',
+          {}
+        );
+      });
+    });
   });
 
   describe('list', () => {
@@ -3606,10 +3713,12 @@ describe('Agent policy', () => {
         sentinelVersionFlag,
         options,
         policyAttributes,
+        fullAgentPolicy,
       }: {
         sentinelVersionFlag: boolean;
         options?: Parameters<typeof agentPolicyService.deployPolicies>[3];
         policyAttributes?: Record<string, unknown>;
+        fullAgentPolicy?: Error | Record<string, unknown>;
       }) => {
         const soClient = createSavedObjectClientMock();
         const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
@@ -3623,12 +3732,17 @@ describe('Agent policy', () => {
           getBooleanValue$: jest.fn().mockReturnValue(of(sentinelVersionFlag)),
         } as any);
         mockedOutputService.getDefaultDataOutputId.mockResolvedValue('default-output');
-        mockedGetFullAgentPolicy.mockResolvedValue({
-          id: 'policy-1',
-          revision: 2,
-          namespaces: ['default'],
-          inputs: [],
-        } as any);
+        if (fullAgentPolicy instanceof Error) {
+          mockedGetFullAgentPolicy.mockRejectedValue(fullAgentPolicy);
+        } else {
+          mockedGetFullAgentPolicy.mockResolvedValue({
+            id: 'policy-1',
+            revision: 2,
+            namespaces: ['default'],
+            inputs: [],
+            ...fullAgentPolicy,
+          } as any);
+        }
         soClient.bulkGet.mockResolvedValue({
           saved_objects: [
             {
@@ -3689,6 +3803,42 @@ describe('Agent policy', () => {
         const docs = await deploy({ sentinelVersionFlag: false });
 
         expect(docs.map((doc) => doc.policy_id)).toEqual(['policy-1']);
+      });
+
+      // https://github.com/elastic/kibana/issues/307864
+      it('deploys the base and #sentinel policies of a cross-space caller with the inputs of the policy space', async () => {
+        const inputs = [{ id: 'system-logs', type: 'logfile' }];
+        const docs = await deploy({
+          sentinelVersionFlag: true,
+          options: { spaceId: '*' },
+          fullAgentPolicy: { namespaces: ['test-space'], inputs },
+        });
+
+        expect(mockedGetFullAgentPolicy).toHaveBeenCalledWith(
+          expect.anything(),
+          'policy-1',
+          expect.objectContaining({ spaceId: '*' })
+        );
+        expect(docs.map((doc) => doc.policy_id)).toEqual(['policy-1', 'policy-1#sentinel']);
+        for (const doc of docs) {
+          expect(doc.namespaces).toEqual(['test-space']);
+          expect(doc.data.inputs).toEqual(inputs);
+        }
+      });
+
+      it('does not deploy the base or #sentinel policy when the full agent policy cannot be built', async () => {
+        const docs = await deploy({
+          sentinelVersionFlag: true,
+          options: { spaceId: '*' },
+          fullAgentPolicy: new Error(
+            'Agent policy [policy-1] has agent version conditions but no package policies were found in space [*]'
+          ),
+        });
+
+        expect(docs).toEqual([]);
+        expect(mockedLogger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('has agent version conditions but no package policies were found')
+        );
       });
 
       it('does not deploy the #sentinel policy when deploying specific agent versions', async () => {

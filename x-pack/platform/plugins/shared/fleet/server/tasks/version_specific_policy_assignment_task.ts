@@ -954,8 +954,10 @@ export class VersionSpecificPolicyAssignmentTask {
           this.logger.debug(
             `[VersionSpecificPolicyAssignmentTask] Compiling version-specific inputs for package policy ${packagePolicy.id}`
           );
+          // `soClient` is scoped to the default space: read and update the package policy with a
+          // client scoped to its own space. https://github.com/elastic/kibana/issues/307864
           await packagePolicyService.compilePackagePolicyForVersions(
-            soClient,
+            appContextService.getInternalUserSOClientForSpaceId(packagePolicy.spaceIds?.[0]),
             pkgInfo,
             assetsMap,
             packagePolicy,
