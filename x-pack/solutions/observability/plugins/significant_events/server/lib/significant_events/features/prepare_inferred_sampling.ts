@@ -76,7 +76,6 @@ export const prepareInferredSampling = async ({
     entityFilteredRatio,
     diverseRatio,
     maxEntityFilters,
-    // Every known entity counts, not only this run's: the first iteration has discovered none.
     entityFields: getEntityFields(inferredFeatures.filter(isFeatureWithFilter)),
     iteration,
     samplingTimeoutMs,

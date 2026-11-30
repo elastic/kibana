@@ -28,13 +28,11 @@ const MESSAGE_FIELD_CANDIDATES = ['message', 'body.text'];
 const MAX_DOCS_TO_SAMPLE = 100_000;
 // A representative value is not a unique key, so over-fetch per value and keep the first.
 const SOURCE_FETCH_PER_VALUE = 10;
-// Column types the entity key can be read from; anything else (a type conflict included) is skipped.
 const ENTITY_FIELD_TYPES = new Set(['keyword', 'text']);
 const ENTITY_COLUMN = '__entity';
-// Patterns of an entity that backfill never takes, so the window's turns do not meet them.
+// Backfill slices from the far half, never the first patterns reserved for the window.
 const WINDOW_TURNS_PER_ENTITY = 4;
 
-/** A pattern's representative value, within one entity when the sample is entity-balanced. */
 interface Representative {
   sample: string;
   group?: string | null;
@@ -50,12 +48,7 @@ interface GetDiverseSampleDocumentsOptions {
   end: number;
   iteration: number;
   size?: number;
-  /** Extra documents, returned after the `size` ones, for the caller to fill unused slots with. */
   backfillSize?: number;
-  /**
-   * Fields naming the entity a document comes from, by priority. When they tell several entities
-   * apart, the sample takes one pattern per entity before a second one from any.
-   */
   entityFields?: CategorizeGroupField[];
   logger: Logger;
   signal?: AbortSignal;
@@ -107,7 +100,6 @@ export async function getDiverseSampleDocuments({
     groupBy: mappedEntityFields,
   });
 
-  // A single entity leaves nothing to balance.
   const isBalanced = new Set(groupedRows.map((row) => row.group)).size > 1;
   const window: Representative[] = isBalanced
     ? selectEntityBalancedWindow(groupedRows, { iteration, size, backfillSize })
@@ -203,18 +195,7 @@ export const selectStratifiedWindow = (
   return window;
 };
 
-/**
- * Entity-balanced window for one iteration. Patterns are dealt round-robin, one per
- * entity per round, so every entity gets a turn before any gets a second one and the
- * entities with more kinds of lines keep getting turns once the others run out.
- * Iterations read consecutive slices of that deal, so none re-reads a pattern; past
- * its end the window comes back short and the caller's random arm fills in.
- *
- * Backfill is dealt the same way from the far half of each entity's patterns, leaving
- * at least its first {@link WINDOW_TURNS_PER_ENTITY} to the window: a caller that does
- * not always use it would otherwise skip entities, or re-read the unused ones next time.
- * Both orders are by {@link hashPattern}, never by count, to survive sampling jitter.
- */
+/** Round-robin deal across entities; iterations slice the deal without reusing patterns. */
 export const selectEntityBalancedWindow = (
   rows: CategorizeWithSampleRow[],
   { iteration, size, backfillSize = 0 }: { iteration: number; size: number; backfillSize?: number }
@@ -262,11 +243,10 @@ const dealRoundRobin = <T>(hands: T[][]): T[] => {
 };
 
 /**
- * Maps each representative to its full document. Join key is the field value (and
- * the entity, for a balanced sample), not `_id`, so views that drop `_source` work
- * via `parseEsqlSourceDocuments`. A value isn't unique, so one round's `LIMIT` can
- * starve some; re-query the still missing ones each round until none resolve
- * (`pending` shrinks, so it terminates).
+ * Maps each representative value to its full document. Join key is the field value,
+ * not `_id`, so views that drop `_source` work via `parseEsqlSourceDocuments`. A
+ * value isn't unique, so one round's `LIMIT` can starve some; re-query the still
+ * missing ones each round until none resolve (`pending` shrinks, so it terminates).
  */
 async function fetchRepresentativeDocuments({
   esClient,
@@ -303,7 +283,6 @@ async function fetchRepresentativeDocuments({
 
     const docs = parseEsqlSourceDocuments(fetchResponse);
     const joinValues = resolveFieldValues({ response: fetchResponse, docs, field });
-    // Mirrors `buildCategorizeGroupExpression`.
     const entityValues = entityFields.map(({ field: entityField, values: accepted }) =>
       resolveFieldValues({
         response: fetchResponse,
@@ -407,7 +386,6 @@ function buildSourceFetchQuery({
       .print('basic');
   }
 
-  // The same line can come from several entities; each representative must resolve within its own.
   const entity = esql.col(ENTITY_COLUMN);
   const pairs = representatives
     .map(({ sample, group }) =>
@@ -417,8 +395,7 @@ function buildSourceFetchQuery({
     )
     .reduce((acc, clause) => esql.exp`${acc} OR ${clause}`);
 
-  // Full-text search must come first; the entity is evaluated once, then dropped so a view's
-  // reconstructed document does not carry it.
+  // MATCH_PHRASE before EVAL: entity is dropped so views keep a clean `_source`.
   return source.where`${phrases}`.pipe`EVAL ${entity} = ${buildCategorizeGroupExpression(
     entityFields
   )}`.where`${pairs}`.pipe`DROP ${entity}`
@@ -426,7 +403,6 @@ function buildSourceFetchQuery({
     .print('basic');
 }
 
-/** One probe for the field to categorize and the entity fields the source can group on. */
 async function detectFields({
   esClient,
   index,

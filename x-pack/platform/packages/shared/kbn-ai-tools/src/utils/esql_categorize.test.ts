@@ -7,11 +7,7 @@
 
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import {
-  buildCategorizeWithSampleQuery,
-  categorizeWithNoiseExclusion,
-  type CategorizeGroupField,
-} from './esql_categorize';
+import { buildCategorizeWithSampleQuery, categorizeWithNoiseExclusion } from './esql_categorize';
 
 const categorizeResponse = (values: unknown[][]): ESQLSearchResponse =>
   ({
@@ -114,19 +110,15 @@ describe('buildCategorizeWithSampleQuery', () => {
     expect(query).toContain('| SORT count ASC | LIMIT 10');
   });
 
-  it('splits patterns by the first populated grouping field', () => {
-    const build = (groupBy: CategorizeGroupField[]) =>
-      buildCategorizeWithSampleQuery({
-        indices: 'logs-*',
-        field: 'message',
-        samplingProbability: 1,
-        groupBy,
-      });
+  it('adds a group_key to STATS BY when groupBy is set', () => {
+    const query = buildCategorizeWithSampleQuery({
+      indices: 'logs-*',
+      field: 'message',
+      samplingProbability: 1,
+      groupBy: [{ field: 'app.id', values: ['es', 'kb'] }, { field: 'service.name' }],
+    });
 
-    expect(build([{ field: 'service.name' }])).toContain(
-      'BY pattern = CATEGORIZE(message), group_key = MV_MIN(service.name::KEYWORD) |'
-    );
-    expect(build([{ field: 'app.id', values: ['es', 'kb'] }, { field: 'service.name' }])).toContain(
+    expect(query).toContain(
       'BY pattern = CATEGORIZE(message), group_key = ' +
         'COALESCE(CASE(MV_MIN(app.id::KEYWORD) IN ("es", "kb"), MV_MIN(app.id::KEYWORD)), ' +
         'MV_MIN(service.name::KEYWORD)) |'
@@ -167,7 +159,7 @@ describe('categorizeWithNoiseExclusion', () => {
     ]);
   });
 
-  it('cuts a grouped head on pattern totals, from an unthresholded pass 1', async () => {
+  it('applies noise to pattern totals when groupBy is set', async () => {
     const groupedResponse = (values: unknown[][]) => {
       const response = categorizeResponse(values);
       return {

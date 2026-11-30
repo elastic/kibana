@@ -20,7 +20,6 @@ export const MAX_ENTITY_FILTER_COMPARISONS = 100;
 
 export const MAX_ENTITY_FIELDS = 5;
 
-// Names a service by definition, whatever its value: tells them apart before any is known.
 const DEFAULT_ENTITY_FIELD = 'service.name';
 
 type EntityValue = string | number | boolean;
@@ -34,7 +33,6 @@ export type EntityFilter = EntityValuesFilter | Condition;
 
 export interface EntityField {
   field: string;
-  /** The values that name an entity; any value does when absent. */
   values?: string[];
 }
 
@@ -64,11 +62,7 @@ const countComparisons = (condition: Condition): number => {
   return 1;
 };
 
-/**
- * Fields that tell the entities of a source apart: the ones its features filter on, the field
- * naming the most entities first. Only the values those features name count as entities: the
- * same field can hold thousands of other values (a user id next to three service accounts).
- */
+/** Entity grouping fields from feature equality filters; known `eq` values only, then `service.name`. */
 export const getEntityFields = (features: FeatureWithFilter[]): EntityField[] => {
   const valuesByField = new Map<string, Set<string>>();
   for (const { filter } of features) {

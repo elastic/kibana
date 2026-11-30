@@ -16,11 +16,9 @@ export interface CategorizeWithSampleRow {
   count: number;
   pattern: string;
   sample: string;
-  /** Set only when categorizing with `groupBy`; `null` when no grouping field holds an accepted value. */
   group?: string | null;
 }
 
-/** A field `groupBy` reads the group from; `values` limits it to those, so a wide field cannot explode the groups. */
 export interface CategorizeGroupField {
   field: string;
   values?: string[];
@@ -45,11 +43,7 @@ export function columnPath(field: string): string | string[] {
   return field.includes('.') ? field.split('.') : field;
 }
 
-/**
- * First field of `fields` holding a value it accepts, as a keyword: the key `groupBy` splits
- * patterns on. A multivalued field counts as its smallest value: `STATS ... BY` would otherwise
- * put the document in one group per value, and no comparison accepts a multivalue.
- */
+/** Builds the STATS BY group key; `MV_MIN` so multivalued fields do not fan out into extra groups. */
 export function buildCategorizeGroupExpression(fields: CategorizeGroupField[]): ESQLAstExpression {
   const [first, ...rest] = fields.map(({ field, values }) => {
     const value = esql.exp`MV_MIN(${esql.col(columnPath(field))}::keyword)`;
@@ -90,7 +84,6 @@ export function buildCategorizeWithSampleQuery({
   excludeTokens?: string[];
   countThreshold?: number;
   order?: 'ASC' | 'DESC';
-  /** Counts each pattern once per group. */
   groupBy?: CategorizeGroupField[];
 }): string {
   const fieldCol = esql.col(columnPath(field));
@@ -180,9 +173,7 @@ export function parseCategorizeWithSampleRows(
  * random sample always sees. Pass 2 `NOT MATCH`-excludes the head and
  * recategorizes the small residual at near-full probability, so rare patterns are
  * counted exactly. Counts are normalized back to population estimates.
- *
- * With `groupBy`, rows are per (pattern, group). The noise threshold still applies
- * to a pattern's total, so pass 1 runs unthresholded and the head is cut here.
+ * With `groupBy`, pass 1 is unthresholded and noise is applied to pattern totals in memory.
  */
 export async function categorizeWithNoiseExclusion({
   esClient,
@@ -235,7 +226,6 @@ export async function categorizeWithNoiseExclusion({
 
   if (headRows.length === 0) {
     if (isGrouped) {
-      // Pass 1 already is the plain sampled categorize.
       return dedupeByPattern(normalizeCounts(sampledRows, p1));
     }
     // No head to strip; a plain sampled categorize is the cheapest safe option.

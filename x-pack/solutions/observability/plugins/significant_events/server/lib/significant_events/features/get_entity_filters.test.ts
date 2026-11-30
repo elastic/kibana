@@ -24,7 +24,7 @@ const createFeature = (filter: Condition, day: number): FeatureWithFilter =>
 const service = (name: string): Condition => ({ field: 'service.name', eq: name });
 
 describe('getEntityFields', () => {
-  it('ranks equality fields by the entities they name, caps them and ends on the default', () => {
+  it('ranks equality fields, caps them, and always appends service.name', () => {
     const features = [
       ...['a', 'b', 'c', 'd', 'e', 'f'].map((field, i) => createFeature({ field, eq: 1 }, i + 1)),
       createFeature({ field: 'controller', eq: 'a' }, 7),
@@ -42,9 +42,6 @@ describe('getEntityFields', () => {
       { field: 'controller', values: ['a'] },
       { field: 'service.name' },
     ]);
-  });
-
-  it('falls back to any value of the default field', () => {
     expect(getEntityFields([])).toEqual([{ field: 'service.name' }]);
   });
 });

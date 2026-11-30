@@ -95,7 +95,6 @@ export async function fetchSampleDocuments({
   diverseRatio: number;
   iteration: number;
   maxEntityFilters: number;
-  /** Fields the diverse arm spreads its documents across; none leaves it spread by pattern only. */
   entityFields?: EntityField[];
   samplingTimeoutMs: number;
 }) {
