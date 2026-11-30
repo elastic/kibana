@@ -281,9 +281,11 @@ flowchart TD
     isCaptured -- "no" --> loads{"Does the latest spec load?"}
     loads -- "no" --> stUnreachable["status: #quot;unreachable#quot;, with the error"]
     loads -- "yes" --> loaded["The spec is loaded"]
-    stCaptured --> latestPage
-    stUnreachable --> latestPage
-    loaded --> latestPage["For each source with latest: read the page of the vendor"]
+    stCaptured --> hasLatest
+    stUnreachable --> hasLatest
+    loaded --> hasLatest{"Does the source have latest?"}
+    hasLatest -- "no" --> noNewer
+    hasLatest -- "yes" --> latestPage["Read the page of the vendor"]
     latestPage --> pageResult{"Which version does the page show?"}
     pageResult -- "a version higher than the version in the URL" --> newer["Add newerVersion"]
     pageResult -- "the version in the URL, or a lower version" --> noNewer["Add nothing"]
