@@ -552,8 +552,8 @@ export const SophosCentral: ConnectorSpec = {
             const msg = detail
               ? `${detail}${statusText}`
               : err instanceof Error
-              ? err.message
-              : 'Unknown error';
+                ? err.message
+                : 'Unknown error';
             results.push({ alertId, status: 'failed', error: msg });
             failureCount++;
           }
