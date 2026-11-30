@@ -510,7 +510,7 @@ describe('getObservablesFromEcsDataArray', () => {
 
       expect(
         getObservablesFromEcs(
-          [[{ field: 'user.name', value: [`${'a'.repeat(32)}!`, 'aaa'] }]],
+          [[{ field: 'user.name', value: [`${'a'.repeat(32)}-`, 'aaa'] }]],
           observableTypes
         )
       ).toEqual([{ typeKey: 'nested', value: 'aaa', description: 'Auto extracted observable' }]);
