@@ -92,12 +92,6 @@
     "apiType": "not_an_api_client",
     "reason": "Signs Security Event Tokens (OpenID Shared Signals Framework) locally with a key Kibana manages, through ctx.signJwt. It sends no requests to a vendor API, so there is no spec to pin; the caller delivers the token to the receiver it configures."
   },
-  ".urlvoid": {
-    "category": "temporary",
-    "blockedBy": 306705,
-    "apiType": "no_public_spec",
-    "reason": "APIVoid/URLVoid's legacy api1000 endpoint (api.urlvoid.com/api1000/{apiKey}/host/{domain}) puts the API key in the path and returns XML. The vendor publishes no OpenAPI/Swagger for it."
-  },
   ".zabbix": {
     "category": "permanent",
     "apiType": "jsonrpc",

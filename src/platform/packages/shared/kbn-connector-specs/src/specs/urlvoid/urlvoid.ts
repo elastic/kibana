@@ -16,7 +16,7 @@
  * - Domain information retrieval
  * - API usage statistics
  *
- * MVP implementation focusing on core domain reputation actions.
+ * MVP implementation focusing on core domain reputation actions, on APIVoid's v2 API.
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
@@ -24,10 +24,30 @@ import { i18n } from '@kbn/i18n';
 
 import type { ConnectorSpec } from '../../connector_spec';
 
+const APIVOID_URL = 'https://api.apivoid.com/v2';
+
 // DNS limits fully qualified domain names to 253 characters.
 const DOMAIN_MAX_LENGTH = 253;
-// Only the hostname is sent to URLVoid, so the URL cap need only admit long legal URLs.
+// The cap need only admit long legal URLs.
 const URL_MAX_LENGTH = 8192;
+
+interface BlacklistReport {
+  engines?: Record<string, { name?: string; detected?: boolean }>;
+  detections?: number;
+  engines_count?: number;
+}
+
+interface RiskScore {
+  result?: number;
+}
+
+const summarizeBlacklists = (report: BlacklistReport | undefined) => ({
+  detections: report?.detections,
+  enginesCount: report?.engines_count,
+  flaggedBy: Object.values(report?.engines ?? {})
+    .filter(({ detected }) => detected)
+    .map(({ name }) => name),
+});
 
 export const URLVoidConnector: ConnectorSpec = {
   metadata: {
@@ -49,23 +69,22 @@ export const URLVoidConnector: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Scan a domain against URLVoid blocklist engines and return its reputation, detection count, and the engines that flagged it. Use this for a quick verdict on a bare domain; use getDomainInfo when you also need IP, country, registrar, and domain age.',
+        'Scan a domain against APIVoid blocklist engines and return its risk score (0-100), detection count, number of engines checked, and the engines that flagged it. Use this for a quick verdict on a bare domain; use getDomainInfo for registrar, owner, and domain age.',
       input: lazySchema(() =>
         z.object({
           domain: z.string().max(DOMAIN_MAX_LENGTH).describe('Domain name to scan'),
         })
       ),
       handler: async (ctx, input) => {
-        const typedInput = input as { domain: string };
-        const apiKey = ctx.secrets?.authType === 'api_key_header' ? ctx.secrets['X-Api-Key'] : '';
-        const response = await ctx.client.get(
-          `https://api.urlvoid.com/api1000/${apiKey}/host/${typedInput.domain}`
-        );
+        const { domain } = input as { domain: string };
+        const { data } = await ctx.client.post<{
+          blacklists?: BlacklistReport;
+          risk_score?: RiskScore;
+        }>(`${APIVOID_URL}/domain-reputation`, { host: domain });
         return {
-          domain: typedInput.domain,
-          reputation: response.data.reputation,
-          detections: response.data.detections,
-          engines: response.data.engines,
+          domain,
+          riskScore: data.risk_score?.result,
+          ...summarizeBlacklists(data.blacklists),
         };
       },
     },
@@ -74,25 +93,24 @@ export const URLVoidConnector: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Check the reputation of a full URL by extracting its hostname and scanning it with URLVoid. Returns the URL, extracted domain, reputation, detection count, and flagging engines. Use this when you have a URL rather than a bare domain.',
+        "Check the reputation of a full URL with APIVoid. Returns the URL's risk score (0-100), the detection count, number of engines checked and engines that flagged its domain, and where it redirects. Use this when you have a URL rather than a bare domain.",
       input: lazySchema(() =>
         z.object({
           url: z.url().max(URL_MAX_LENGTH).describe('URL to check'),
         })
       ),
       handler: async (ctx, input) => {
-        const typedInput = input as { url: string };
-        const domain = new URL(typedInput.url).hostname;
-        const apiKey = ctx.secrets?.authType === 'api_key_header' ? ctx.secrets['X-Api-Key'] : '';
-        const response = await ctx.client.get(
-          `https://api.urlvoid.com/api1000/${apiKey}/host/${domain}`
-        );
+        const { url } = input as { url: string };
+        const { data } = await ctx.client.post<{
+          domain_blacklist?: BlacklistReport;
+          risk_score?: RiskScore;
+          redirection?: { found?: boolean; external?: boolean; url?: string };
+        }>(`${APIVOID_URL}/url-reputation`, { url });
         return {
-          url: typedInput.url,
-          domain,
-          reputation: response.data.reputation,
-          detections: response.data.detections,
-          engines: response.data.engines,
+          url,
+          riskScore: data.risk_score?.result,
+          ...summarizeBlacklists(data.domain_blacklist),
+          redirection: data.redirection,
         };
       },
     },
@@ -101,26 +119,32 @@ export const URLVoidConnector: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Get reputation and registration details for a domain from URLVoid, including resolved IP, country, registrar, domain age, and detection count. Use this when investigating who owns or hosts a domain; use scanDomain for just the per-engine verdict.',
+        'Get registration details for a domain from APIVoid: whether it is registered, creation date, age in days, registrar, owner organization and country, and nameservers. Use this when investigating who owns a domain; use scanDomain for its reputation.',
       input: lazySchema(() =>
         z.object({
           domain: z.string().max(DOMAIN_MAX_LENGTH).describe('Domain name'),
         })
       ),
       handler: async (ctx, input) => {
-        const typedInput = input as { domain: string };
-        const apiKey = ctx.secrets?.authType === 'api_key_header' ? ctx.secrets['X-Api-Key'] : '';
-        const response = await ctx.client.get(
-          `https://api.urlvoid.com/api1000/${apiKey}/host/${typedInput.domain}`
-        );
+        const { domain } = input as { domain: string };
+        const { data } = await ctx.client.post<{
+          domain_registered?: string;
+          domain_creation_date?: string;
+          domain_age_in_days?: number;
+          registrar?: string;
+          owner_organization?: string;
+          owner_country?: string;
+          nameservers?: Array<{ name?: string }>;
+        }>(`${APIVOID_URL}/domain-info`, { host: domain });
         return {
-          domain: typedInput.domain,
-          reputation: response.data.reputation,
-          ip: response.data.ip,
-          country: response.data.country,
-          registrar: response.data.registrar,
-          created: response.data.domain_age,
-          detections: response.data.detections,
+          domain,
+          registered: data.domain_registered,
+          creationDate: data.domain_creation_date,
+          ageInDays: data.domain_age_in_days,
+          registrar: data.registrar,
+          ownerOrganization: data.owner_organization,
+          ownerCountry: data.owner_country,
+          nameservers: data.nameservers?.map(({ name }) => name),
         };
       },
     },
@@ -129,17 +153,15 @@ export const URLVoidConnector: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Get URLVoid API usage for the configured key: queries remaining, queries used, and plan. Use this to check quota before running many scans; it does not scan any domain.',
+        'Get APIVoid credit usage for the configured key: credits remaining and when they next reset. Use this to check quota before running many scans; it does not scan any domain.',
       input: lazySchema(() => z.object({})),
       handler: async (ctx) => {
-        const apiKey = ctx.secrets?.authType === 'api_key_header' ? ctx.secrets['X-Api-Key'] : '';
-        const response = await ctx.client.get(
-          `https://api.urlvoid.com/api1000/${apiKey}/stats/remained`
-        );
+        const { data } = await ctx.client.post<{
+          credits?: { remained?: number; next_reset_datetime?: string };
+        }>(`${APIVOID_URL}/account-info`);
         return {
-          queriesRemaining: response.data.queries_remaining,
-          queriesUsed: response.data.queries_used,
-          plan: response.data.plan,
+          creditsRemaining: data.credits?.remained,
+          nextReset: data.credits?.next_reset_datetime,
         };
       },
     },
@@ -147,8 +169,7 @@ export const URLVoidConnector: ConnectorSpec = {
 
   test: {
     handler: async (ctx) => {
-      const apiKey = ctx.secrets?.authType === 'api_key_header' ? ctx.secrets['X-Api-Key'] : '';
-      await ctx.client.get(`https://api.urlvoid.com/api1000/${apiKey}/stats/remained`);
+      await ctx.client.post(`${APIVOID_URL}/account-info`);
       return {};
     },
     description: i18n.translate('connectorSpecs.urlvoid.test.description', {

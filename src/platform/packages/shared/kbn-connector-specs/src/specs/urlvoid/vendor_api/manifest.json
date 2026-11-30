@@ -1,0 +1,40 @@
+{
+  "operations": {
+    "checkUrl": [
+      {
+        "method": "post",
+        "path": "/url-reputation",
+        "source": "v2"
+      }
+    ],
+    "getDomainInfo": [
+      {
+        "method": "post",
+        "path": "/domain-info",
+        "source": "v2"
+      }
+    ],
+    "scanDomain": [
+      {
+        "method": "post",
+        "path": "/domain-reputation",
+        "source": "v2"
+      }
+    ],
+    "scanDomainStats": [
+      {
+        "method": "post",
+        "path": "/account-info",
+        "source": "v2"
+      }
+    ]
+  },
+  "sources": {
+    "v2": {
+      "apiVersion": "2.0",
+      "fetchedAt": "2026-11-30T23:33:08.771Z",
+      "format": "openapi",
+      "url": "https://docs.apivoid.com/openapi.json"
+    }
+  }
+}
