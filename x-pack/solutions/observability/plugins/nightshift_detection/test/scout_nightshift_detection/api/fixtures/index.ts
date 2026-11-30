@@ -6,17 +6,21 @@
  */
 
 import type {
+  ApiClientFixture,
   ApiServicesFixture,
   EsClient,
+  KibanaRole,
   KibanaUrl,
   SamlAuth,
   ScoutLogger,
 } from '@kbn/scout-oblt';
+import { expect } from '@kbn/scout-oblt/api';
 import {
   createHttpServiceAccountsApi,
   ensureNightshiftServiceAccount,
   ensureNightshiftServiceAccountRoles,
   NIGHTSHIFT_ENABLED_FLAG,
+  NIGHTSHIFT_FEATURE_ID,
 } from '@kbn/nightshift-shared';
 import type {
   DetectionEngineEnableBody,
@@ -32,7 +36,84 @@ export const COMMON_HEADERS = {
 
 export const TICK_PATH = 'internal/nightshift/detection/_tick';
 export const RECONCILE_PATH = 'internal/nightshift/detection/_reconcile';
+export const ACTIVITY_PATH = 'internal/nightshift/detection/activity';
+export const HEALTH_PATH = 'internal/nightshift/detection/health';
+export const RULES_PATH = 'api/alerting/v2/rules';
 const ENABLE_PATH = '/internal/nightshift/detection/service_account/_enable';
+
+/** Holds `read_nightshift` and nothing that manages the engine. */
+export const NIGHTSHIFT_READ_ROLE: KibanaRole = {
+  elasticsearch: { cluster: [], indices: [] },
+  kibana: [{ base: [], feature: { [NIGHTSHIFT_FEATURE_ID]: ['read'] }, spaces: ['*'] }],
+};
+
+/** Opens Kibana without any Nightshift privilege; the role API needs some feature, so an unrelated one. */
+export const NIGHTSHIFT_NO_ACCESS_ROLE: KibanaRole = {
+  elasticsearch: { cluster: [], indices: [] },
+  kibana: [{ base: [], feature: { advancedSettings: ['read'] }, spaces: ['*'] }],
+};
+
+export interface TickResponse {
+  run_id: string;
+  status: 'completed' | 'busy' | 'unavailable';
+  strategies: Array<{ id: string; error?: string }>;
+}
+
+/** The workflow `_enable` installs ticks every minute and can hold the space for a moment. */
+const MAX_TICK_ATTEMPTS = 5;
+
+/** Ticks until no other run holds the space, so a tick of the engine's own workflow can't fail it. */
+export const tickUntilRun = async (
+  apiClient: ApiClientFixture,
+  cookieHeader: Record<string, string>
+) => {
+  for (let attempt = 1; ; attempt++) {
+    const response = await apiClient.post<TickResponse>(TICK_PATH, {
+      headers: { ...COMMON_HEADERS, ...cookieHeader },
+      body: {},
+      responseType: 'json',
+    });
+    if (response.body?.status !== 'busy' || attempt === MAX_TICK_ATTEMPTS) {
+      return response;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+};
+
+/**
+ * A managed rule of a strategy that no longer exists, which any reconciliation deletes. `strategy`
+ * names it, so a spec can tell its rules from the ones another spec left behind.
+ */
+export const createRetiredStrategyRule = async ({
+  apiClient,
+  headers,
+  strategy = 'retired',
+}: {
+  apiClient: ApiClientFixture;
+  headers: Record<string, string>;
+  strategy?: string;
+}): Promise<string> => {
+  const created = await apiClient.post(RULES_PATH, {
+    headers,
+    responseType: 'json',
+    body: {
+      kind: 'signal',
+      metadata: {
+        name: 'Retired strategy rule',
+        tags: [
+          'nightshift:detection_engine:managed',
+          `nightshift:detection_engine:strategy:${strategy}`,
+        ],
+      },
+      time_field: '@timestamp',
+      schedule: { every: '5m', lookback: '5m' },
+      query: { base: 'FROM logs-* | STATS count = COUNT(*)' },
+    },
+  });
+  expect(created).toHaveStatusCode(201);
+
+  return created.body.id;
+};
 
 /** Setup needs the workflows plugin ready, which a cold start can still be working on. */
 const ENABLE_TIMEOUT_MS = 120_000;

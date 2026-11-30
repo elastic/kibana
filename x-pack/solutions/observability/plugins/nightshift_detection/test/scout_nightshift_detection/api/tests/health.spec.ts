@@ -1,0 +1,120 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ApiClientFixture } from '@kbn/scout-oblt';
+import { tags } from '@kbn/scout-oblt';
+import { expect } from '@kbn/scout-oblt/api';
+import type { EngineHealth } from '../../../../common/health';
+import {
+  apiTest,
+  COMMON_HEADERS,
+  HEALTH_PATH,
+  NIGHTSHIFT_NO_ACCESS_ROLE,
+  NIGHTSHIFT_READ_ROLE,
+  setNightshiftEnabled,
+  tickUntilRun,
+} from '../fixtures';
+
+const OTHER_SPACE_ID = 'nightshift-health-scout';
+
+/** A run's summary is stored without a refresh, so it shows up a moment after the tick. */
+const SUMMARY_TIMEOUT_MS = 20_000;
+
+const readHealth = (
+  apiClient: ApiClientFixture,
+  cookieHeader: Record<string, string>,
+  spacePrefix = ''
+) =>
+  apiClient.get<EngineHealth>(`${spacePrefix}${HEALTH_PATH}`, {
+    headers: { ...COMMON_HEADERS, ...cookieHeader },
+    responseType: 'json',
+  });
+
+/** Reads the health until it shows a run that started at `since` or later, or time runs out. */
+const readHealthAfterRun = async ({
+  apiClient,
+  cookieHeader,
+  since,
+}: {
+  apiClient: ApiClientFixture;
+  cookieHeader: Record<string, string>;
+  since: number;
+}) => {
+  // The clocks of the runner and Kibana may differ by a moment.
+  const ranSince = ({ last_run_at: lastRunAt }: EngineHealth) =>
+    lastRunAt !== null && Date.parse(lastRunAt) >= since - 1_000;
+  const deadline = Date.now() + SUMMARY_TIMEOUT_MS;
+  let response = await readHealth(apiClient, cookieHeader);
+  while (!ranSince(response.body) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    response = await readHealth(apiClient, cookieHeader);
+  }
+
+  return { response, ranSince: ranSince(response.body) };
+};
+
+apiTest.describe(
+  'GET /internal/nightshift/detection/health',
+  { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
+  () => {
+    apiTest.beforeAll(async ({ apiServices, config }) => {
+      if (!config.isCloud) {
+        await setNightshiftEnabled(apiServices, true);
+      }
+      await apiServices.spaces.create({ id: OTHER_SPACE_ID, name: OTHER_SPACE_ID });
+    });
+
+    apiTest.afterAll(async ({ apiServices, config }) => {
+      await apiServices.spaces.delete(OTHER_SPACE_ID);
+      if (!config.isCloud) {
+        await setNightshiftEnabled(apiServices, null);
+      }
+    });
+
+    apiTest(
+      'a Nightshift reader sees a set-up space that just ran as healthy',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin');
+        const tickedAt = Date.now();
+        const tick = await tickUntilRun(apiClient, adminCookie);
+        expect(tick.body.status).toBe('completed');
+
+        const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_READ_ROLE);
+        const { response, ranSince } = await readHealthAfterRun({
+          apiClient,
+          cookieHeader,
+          since: tickedAt,
+        });
+
+        expect(response).toHaveStatusCode(200);
+        expect(ranSince).toBe(true);
+        expect(response.body).toMatchObject({ status: 'healthy', reasons: [] });
+        expect(response.body.strategies.map(({ id }) => id)).toContain('known_failures');
+      }
+    );
+
+    apiTest(
+      'a space without the detection account reads as not set up',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_READ_ROLE);
+
+        const response = await readHealth(apiClient, cookieHeader, `s/${OTHER_SPACE_ID}/`);
+
+        expect(response).toHaveStatusCode(200);
+        expect(response.body).toMatchObject({ status: 'not_set_up', last_run_at: null });
+      }
+    );
+
+    apiTest('refuses a user without Nightshift read', async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_NO_ACCESS_ROLE);
+
+      const response = await readHealth(apiClient, cookieHeader);
+
+      expect(response).toHaveStatusCode(403);
+    });
+  }
+);
