@@ -8,6 +8,7 @@
 import React from 'react';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { fetchConnector } from '@kbn/alerts-ui-shared/src/common/apis/fetch_connector';
+import { ApiKeyHelp } from './api_key_help';
 import { ConnectTypeCard } from './connect_type_card';
 import {
   actionType,
@@ -100,6 +101,41 @@ describe('ConnectTypeCard', () => {
     expect(props.initialConnector).toEqual({
       actionTypeId: '.github',
       config: { selectedActions: ['_test'] },
+    });
+  });
+
+  describe('flyout props', () => {
+    const openAddFlyoutProps = async (typeId: string) => {
+      const type = actionType(typeId, { source: 'spec' });
+      const { getAddConnectorFlyout } = mockKibanaServices({ types: [type], connectors: [] });
+      renderWithProviders(
+        <ConnectTypeCard
+          group={{ actionType: type, connectors: [], assignedCount: 0 }}
+          ebtElement="test"
+        />
+      );
+      await waitFor(() => expect(screen.getByTestId(`${typeId}-connect`)).toBeEnabled());
+      fireEvent.click(screen.getByTestId(`${typeId}-connect`));
+      await screen.findByTestId('addConnectorFlyoutStub');
+      return (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
+        hiddenSections?: string[];
+        secondaryFlyout?: { buttonLabel: string; content: React.ReactElement };
+      };
+    };
+
+    it('hides the actions and adds the API key help for External Elasticsearch', async () => {
+      const props = await openAddFlyoutProps('.elasticsearch');
+
+      expect(props.hiddenSections).toEqual(['actions']);
+      expect(props.secondaryFlyout?.buttonLabel).toBe('How to create an API key');
+      expect(props.secondaryFlyout?.content.type).toBe(ApiKeyHelp);
+    });
+
+    it('leaves the flyout of other spec connectors as is', async () => {
+      const props = await openAddFlyoutProps('.github');
+
+      expect(props.hiddenSections).toBeUndefined();
+      expect(props.secondaryFlyout).toBeUndefined();
     });
   });
 
