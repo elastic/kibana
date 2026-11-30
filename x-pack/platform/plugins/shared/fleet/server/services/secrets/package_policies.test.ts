@@ -2454,4 +2454,277 @@ describe('Package policy secrets', () => {
       expect(() => fromKueryExpression(kuery as string)).not.toThrow();
     });
   });
+
+  describe('YAML secret variables', () => {
+    const esClientMock = elasticsearchServiceMock.createInternalClient();
+    let seq = 0;
+
+    const yamlSecretPackage = {
+      name: 'synthetics',
+      title: 'Elastic Synthetics',
+      version: '1.14.0',
+      description: 'Synthetics',
+      type: 'integration',
+      status: 'installed',
+      data_streams: [
+        {
+          dataset: 'http',
+          streams: [
+            {
+              input: 'synthetics/http',
+              title: 'HTTP',
+              vars: [
+                { name: 'password', type: 'yaml', secret: true },
+                { name: 'ssl.key', type: 'yaml', secret: true },
+                { name: 'check.request.headers', type: 'yaml', secret: true },
+                { name: 'check.response.json', type: 'yaml', secret: true },
+                { name: 'synthetics_args', type: 'yaml', secret: true },
+              ],
+            },
+          ],
+        },
+      ],
+      policy_templates: [
+        {
+          name: 'synthetics',
+          title: 'Elastic Synthetics',
+          description: 'Synthetics',
+          inputs: [
+            {
+              type: 'synthetics/http',
+              title: 'HTTP',
+            },
+          ],
+        },
+      ],
+    } as unknown as PackageInfo;
+
+    beforeEach(() => {
+      seq = 0;
+      esClientMock.transport.request.mockReset();
+      esClientMock.transport.request.mockImplementation(async () => ({
+        id: `secret-${++seq}`,
+      }));
+    });
+
+    it('extracts scalar and structured YAML leaf strings into Fleet secrets on create', async () => {
+      const policy = {
+        inputs: [
+          {
+            type: 'synthetics/http',
+            policy_template: 'synthetics',
+            enabled: true,
+            streams: [
+              {
+                enabled: true,
+                data_stream: { dataset: 'http', type: 'synthetics' },
+                vars: {
+                  password: { type: 'yaml', value: '"super:secret#1"' },
+                  'ssl.key': {
+                    type: 'yaml',
+                    value: '"-----BEGIN PRIVATE KEY-----\\nABC\\n-----END PRIVATE KEY-----"',
+                  },
+                  'check.request.headers': {
+                    type: 'yaml',
+                    value: '{"Authorization":"Bearer tok-123","X-Empty":"","X-Count":42}',
+                  },
+                  'check.response.json': {
+                    type: 'yaml',
+                    value:
+                      '[{"description":"token check","expression":"body.ok == true","flag":true}]',
+                  },
+                  synthetics_args: {
+                    type: 'yaml',
+                    value: '["--flag","val"]',
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      } as unknown as NewPackagePolicy;
+
+      const result = await extractAndWriteSecrets({
+        packagePolicy: policy,
+        packageInfo: yamlSecretPackage,
+        esClient: esClientMock,
+      });
+
+      const storedValues = esClientMock.transport.request.mock.calls.map(
+        ([req]) => (req.body as { value: string }).value
+      );
+      expect(storedValues).toEqual([
+        'super:secret#1',
+        '-----BEGIN PRIVATE KEY-----\nABC\n-----END PRIVATE KEY-----',
+        'Bearer tok-123',
+        'token check',
+        'body.ok == true',
+        '--flag',
+        'val',
+      ]);
+
+      const streamVars = result.packagePolicy.inputs[0].streams[0].vars!;
+      expect(streamVars.password.value).toEqual({ id: 'secret-1', isSecretRef: true });
+      expect(streamVars['ssl.key'].value).toEqual({ id: 'secret-2', isSecretRef: true });
+      expect(streamVars['check.request.headers'].value).toEqual({
+        isSecretRef: true,
+        ids: ['secret-3'],
+        yaml: '{"Authorization":"$co.elastic.secret{secret-3}","X-Empty":"","X-Count":42}',
+      });
+      expect(streamVars['check.response.json'].value).toEqual({
+        isSecretRef: true,
+        ids: ['secret-4', 'secret-5'],
+        yaml: '[{"description":"$co.elastic.secret{secret-4}","expression":"$co.elastic.secret{secret-5}","flag":true}]',
+      });
+      expect(streamVars.synthetics_args.value).toEqual({
+        isSecretRef: true,
+        ids: ['secret-6', 'secret-7'],
+        yaml: '["$co.elastic.secret{secret-6}","$co.elastic.secret{secret-7}"]',
+      });
+      expect(result.secretReferences).toEqual([
+        { id: 'secret-1' },
+        { id: 'secret-2' },
+        { id: 'secret-3' },
+        { id: 'secret-4' },
+        { id: 'secret-5' },
+        { id: 'secret-6' },
+        { id: 'secret-7' },
+      ]);
+    });
+
+    it('creates no secrets for empty YAML values or objects with no non-empty strings', async () => {
+      const policy = {
+        inputs: [
+          {
+            type: 'synthetics/http',
+            policy_template: 'synthetics',
+            enabled: true,
+            streams: [
+              {
+                enabled: true,
+                data_stream: { dataset: 'http', type: 'synthetics' },
+                vars: {
+                  password: { type: 'yaml', value: '""' },
+                  'check.request.headers': { type: 'yaml', value: '{}' },
+                  synthetics_args: { type: 'yaml', value: '[]' },
+                },
+              },
+            ],
+          },
+        ],
+      } as unknown as NewPackagePolicy;
+
+      const result = await extractAndWriteSecrets({
+        packagePolicy: policy,
+        packageInfo: yamlSecretPackage,
+        esClient: esClientMock,
+      });
+
+      expect(esClientMock.transport.request).not.toHaveBeenCalled();
+      expect(result.secretReferences).toEqual([]);
+      expect(result.packagePolicy.inputs[0].streams[0].vars!['check.request.headers'].value).toBe(
+        '{}'
+      );
+    });
+
+    it('rotates, preserves, clears, and upgrades YAML secret vars on update', async () => {
+      const oldPolicy = {
+        inputs: [
+          {
+            type: 'synthetics/http',
+            policy_template: 'synthetics',
+            enabled: true,
+            streams: [
+              {
+                enabled: true,
+                data_stream: { dataset: 'http', type: 'synthetics' },
+                vars: {
+                  // Unchanged secret ref
+                  password: { type: 'yaml', value: { isSecretRef: true, id: 'old-pw' } },
+                  // Updated structured secret ref
+                  'check.request.headers': {
+                    type: 'yaml',
+                    value: {
+                      isSecretRef: true,
+                      ids: ['old-h1', 'old-h2'],
+                      yaml: '{"A":"$co.elastic.secret{old-h1}","B":"$co.elastic.secret{old-h2}"}',
+                    },
+                  },
+                  // Cleared to empty object
+                  synthetics_args: {
+                    type: 'yaml',
+                    value: {
+                      isSecretRef: true,
+                      ids: ['old-arg'],
+                      yaml: '["$co.elastic.secret{old-arg}"]',
+                    },
+                  },
+                  // Migrated from legacy plaintext on upgrade
+                  'ssl.key': { type: 'yaml', value: '"LEGACY_PEM_KEY"' },
+                },
+              },
+            ],
+          },
+        ],
+      } as unknown as PackagePolicy;
+
+      const updatePolicy = {
+        inputs: [
+          {
+            type: 'synthetics/http',
+            policy_template: 'synthetics',
+            enabled: true,
+            streams: [
+              {
+                enabled: true,
+                data_stream: { dataset: 'http', type: 'synthetics' },
+                vars: {
+                  password: { type: 'yaml', value: { isSecretRef: true, id: 'old-pw' } },
+                  'check.request.headers': {
+                    type: 'yaml',
+                    value: '{"Authorization":"Bearer rotated"}',
+                  },
+                  synthetics_args: { type: 'yaml', value: '{}' },
+                  'ssl.key': { type: 'yaml', value: '"LEGACY_PEM_KEY"' },
+                },
+              },
+            ],
+          },
+        ],
+      } as unknown as UpdatePackagePolicy;
+
+      const result = await extractAndUpdateSecrets({
+        oldPackagePolicy: oldPolicy,
+        packagePolicyUpdate: updatePolicy,
+        packageInfo: yamlSecretPackage,
+        esClient: esClientMock,
+      });
+
+      const storedValues = esClientMock.transport.request.mock.calls.map(
+        ([req]) => (req.body as { value: string }).value
+      );
+      expect(storedValues).toEqual(['Bearer rotated', 'LEGACY_PEM_KEY']);
+
+      const streamVars = result.packagePolicyUpdate.inputs[0].streams[0].vars!;
+      expect(streamVars.password.value).toEqual({ isSecretRef: true, id: 'old-pw' });
+      expect(streamVars['check.request.headers'].value).toEqual({
+        isSecretRef: true,
+        ids: ['secret-1'],
+        yaml: '{"Authorization":"$co.elastic.secret{secret-1}"}',
+      });
+      expect(streamVars.synthetics_args.value).toBe('{}');
+      expect(streamVars['ssl.key'].value).toEqual({ isSecretRef: true, id: 'secret-2' });
+
+      expect(result.secretReferences).toEqual([
+        { id: 'old-pw' },
+        { id: 'secret-1' },
+        { id: 'secret-2' },
+      ]);
+      expect(result.secretsToDelete).toEqual([
+        { id: 'old-h1' },
+        { id: 'old-h2' },
+        { id: 'old-arg' },
+      ]);
+    });
+  });
 });

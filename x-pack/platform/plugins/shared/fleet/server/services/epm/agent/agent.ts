@@ -233,11 +233,23 @@ function buildTemplateVariables(
       if (recordEntry.type && recordEntry.type === 'yaml') {
         const yamlKeyPlaceholder = `##${key}##`;
         varPart[lastKeyPart] = recordEntry.value ? `"${yamlKeyPlaceholder}"` : null;
-        // Coerce to string before parsing to match the behavior of js-yaml.load,
-        // which internally calls String(input). The yaml package requires a string.
-        yamlValues[yamlKeyPlaceholder] = recordEntry.value
-          ? parse(String(recordEntry.value))
-          : null;
+        if (recordEntry.value && recordEntry.value.isSecretRef) {
+          if (recordEntry.value.yaml !== undefined) {
+            yamlValues[yamlKeyPlaceholder] = parse(String(recordEntry.value.yaml));
+          } else if (recordEntry.value.ids) {
+            yamlValues[yamlKeyPlaceholder] = recordEntry.value.ids.map((id: string) =>
+              toCompiledSecretRef(id)
+            );
+          } else {
+            yamlValues[yamlKeyPlaceholder] = toCompiledSecretRef(recordEntry.value.id);
+          }
+        } else {
+          // Coerce to string before parsing to match the behavior of js-yaml.load,
+          // which internally calls String(input). The yaml package requires a string.
+          yamlValues[yamlKeyPlaceholder] = recordEntry.value
+            ? parse(String(recordEntry.value))
+            : null;
+        }
       } else if (recordEntry.value && recordEntry.value.isSecretRef) {
         if (recordEntry.value.ids) {
           varPart[lastKeyPart] = recordEntry.value.ids.map((id: string) => toCompiledSecretRef(id));

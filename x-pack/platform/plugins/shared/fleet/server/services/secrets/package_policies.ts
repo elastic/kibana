@@ -8,6 +8,7 @@
 import type { ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
 import { escapeQuotes } from '@kbn/es-query';
 import { keyBy } from 'lodash';
+import { parse } from 'yaml';
 
 import { packageHasNoPolicyTemplates } from '../../../common/services/policy_template';
 import type {
@@ -36,7 +37,7 @@ import { PackagePolicyRequestError } from '../../errors';
 import { appContextService } from '../app_context';
 import { packagePolicyService } from '../package_policy';
 
-import { createSecrets, deleteSecrets } from './common';
+import { createSecrets, deleteSecrets, toCompiledSecretRef } from './common';
 import { findFleetPoliciesUsingSecrets } from './fleet_policies';
 
 /**
@@ -51,7 +52,7 @@ export async function extractAndWriteSecrets(opts: {
   esClient: ElasticsearchClient;
 }): Promise<{ packagePolicy: NewPackagePolicy; secretReferences: SecretReference[] }> {
   const { packagePolicy, packageInfo, esClient } = opts;
-  const secretPaths = getPolicySecretPaths(packagePolicy, packageInfo);
+  const secretPaths = getPolicySecretPathsWithType(packagePolicy, packageInfo);
   const cloudConnectorsSecretReferences =
     packagePolicy.supports_cloud_connector && packagePolicy.cloud_connector_id
       ? getCloudConnectorSecretReferences(packagePolicy, secretPaths)
@@ -81,13 +82,16 @@ export async function extractAndWriteSecrets(opts: {
     return { packagePolicy, secretReferences: cloudConnectorsSecretReferences };
   }
 
+  const extractionPlans = prepareSecretExtractions(secretsToCreate);
   const secrets = await createSecrets({
     esClient,
-    values: secretsToCreate.map((secretPath) => secretPath.value.value),
+    values: extractionPlans.map((plan) =>
+      plan.kind === 'yaml-structured' ? plan.values : plan.value
+    ),
   });
 
   const policyWithSecretRefs = getPolicyWithSecretReferences(
-    secretsToCreate,
+    extractionPlans,
     secrets,
     packagePolicy
   );
@@ -149,8 +153,8 @@ export async function extractAndUpdateSecrets(opts: {
   secretsToDelete: SecretReference[];
 }> {
   const { oldPackagePolicy, packagePolicyUpdate, packageInfo, esClient } = opts;
-  const oldSecretPaths = getPolicySecretPaths(oldPackagePolicy, packageInfo);
-  const updatedSecretPaths = getPolicySecretPaths(packagePolicyUpdate, packageInfo);
+  const oldSecretPaths = getPolicySecretPathsWithType(oldPackagePolicy, packageInfo);
+  const updatedSecretPaths = getPolicySecretPathsWithType(packagePolicyUpdate, packageInfo);
 
   if (!oldSecretPaths.length && !updatedSecretPaths.length) {
     return { packagePolicyUpdate, secretReferences: [], secretsToDelete: [] };
@@ -167,13 +171,16 @@ export async function extractAndUpdateSecrets(opts: {
   );
   const existingSecretRefs = toCreate.filter((secretPath) => !!secretPath.value.value?.isSecretRef);
 
+  const extractionPlans = prepareSecretExtractions(secretsToCreate);
   const createdSecrets = await createSecrets({
     esClient,
-    values: secretsToCreate.map((secretPath) => secretPath.value.value),
+    values: extractionPlans.map((plan) =>
+      plan.kind === 'yaml-structured' ? plan.values : plan.value
+    ),
   });
 
   const policyWithSecretRefs = getPolicyWithSecretReferences(
-    secretsToCreate,
+    extractionPlans,
     createdSecrets,
     packagePolicyUpdate
   );
@@ -392,13 +399,17 @@ function sameSecretIds(a: unknown, b: unknown): boolean {
   return aIds.length === bIds.length && aIds.every((id) => bIds.includes(id));
 }
 
-export function diffSecretPaths(
-  oldPaths: SecretPath[],
-  newPaths: SecretPath[]
-): { toCreate: SecretPath[]; toDelete: SecretPath[]; noChange: SecretPath[] } {
-  const toCreate: SecretPath[] = [];
-  const toDelete: SecretPath[] = [];
-  const noChange: SecretPath[] = [];
+interface SecretPathWithType extends SecretPath {
+  varType?: string;
+}
+
+export function diffSecretPaths<
+  TOld extends SecretPath = SecretPath,
+  TNew extends SecretPath = SecretPath,
+>(oldPaths: TOld[], newPaths: TNew[]): { toCreate: TNew[]; toDelete: TOld[]; noChange: TNew[] } {
+  const toCreate: TNew[] = [];
+  const toDelete: TOld[] = [];
+  const noChange: TNew[] = [];
   const newPathsByPath = keyBy(newPaths, (x) => x.path.join('.'));
 
   for (const oldPath of oldPaths) {
@@ -442,6 +453,16 @@ export function getPolicySecretPaths(
   packagePolicy: PackagePolicy | NewPackagePolicy | UpdatePackagePolicy,
   packageInfo: PackageInfo
 ): SecretPath[] {
+  return getPolicySecretPathsWithType(packagePolicy, packageInfo).map(({ path, value }) => ({
+    path,
+    value,
+  }));
+}
+
+function getPolicySecretPathsWithType(
+  packagePolicy: PackagePolicy | NewPackagePolicy | UpdatePackagePolicy,
+  packageInfo: PackageInfo
+): SecretPathWithType[] {
   const packageLevelVarPaths = _getPackageLevelSecretPaths(packagePolicy, packageInfo);
 
   if (!packageInfo?.policy_templates?.length || packageHasNoPolicyTemplates(packageInfo)) {
@@ -473,26 +494,28 @@ function containsSecretVar(vars?: RegistryVarsEntry[]) {
 function _getPackageLevelSecretPaths(
   packagePolicy: NewPackagePolicy,
   packageInfo: PackageInfo
-): SecretPath[] {
+): SecretPathWithType[] {
   const packageSecretVars = packageInfo.vars?.filter(isSecretVar) || [];
   const packageSecretVarsByName = keyBy(packageSecretVars, 'name');
   const packageVars = Object.entries(packagePolicy.vars || {});
 
   return packageVars.reduce((vars, [name, configEntry]) => {
-    if (packageSecretVarsByName[name] || isSecretRefValue(configEntry)) {
+    const varDef = packageSecretVarsByName[name];
+    if (varDef || isSecretRefValue(configEntry)) {
       vars.push({
         value: configEntry,
         path: ['vars', name],
+        varType: varDef?.type ?? configEntry?.type,
       });
     }
     return vars;
-  }, [] as SecretPath[]);
+  }, [] as SecretPathWithType[]);
 }
 
 function _getInputSecretPaths(
   packagePolicy: NewPackagePolicy,
   packageInfo: PackageInfo
-): SecretPath[] {
+): SecretPathWithType[] {
   if (!packageInfo?.policy_templates?.length) return [];
 
   const inputSecretVarDefsByPolicyTemplateAndType =
@@ -505,20 +528,19 @@ function _getInputSecretPaths(
     if (!input.vars && !input.streams) {
       return [];
     }
-    const currentInputVarPaths: SecretPath[] = [];
+    const currentInputVarPaths: SecretPathWithType[] = [];
     const inputKey = doesPackageHaveIntegrations(packageInfo)
       ? `${input.policy_template}-${input.type}`
       : input.type;
     const inputVars = Object.entries(input.vars || {});
     if (inputVars.length) {
       inputVars.forEach(([name, configEntry]) => {
-        if (
-          inputSecretVarDefsByPolicyTemplateAndType[inputKey]?.[name] ||
-          isSecretRefValue(configEntry)
-        ) {
+        const varDef = inputSecretVarDefsByPolicyTemplateAndType[inputKey]?.[name];
+        if (varDef || isSecretRefValue(configEntry)) {
           currentInputVarPaths.push({
             path: ['inputs', inputIndex.toString(), 'vars', name],
             value: configEntry,
+            varType: varDef?.type ?? configEntry?.type,
           });
         }
       });
@@ -531,7 +553,8 @@ function _getInputSecretPaths(
             `${stream.data_stream.dataset}-${getInputEffectiveName(input)}`
           ] || {};
         Object.entries(stream.vars || {}).forEach(([name, configEntry]) => {
-          if (streamVarDefs[name] || isSecretRefValue(configEntry)) {
+          const varDef = streamVarDefs[name];
+          if (varDef || isSecretRefValue(configEntry)) {
             currentInputVarPaths.push({
               path: [
                 'inputs',
@@ -542,6 +565,7 @@ function _getInputSecretPaths(
                 name,
               ],
               value: configEntry,
+              varType: varDef?.type ?? configEntry?.type,
             });
           }
         });
@@ -597,19 +621,139 @@ function _getStreamSecretVarDefsByDatasetAndInput(packageInfo: PackageInfo) {
   }, {});
 }
 
+type SecretExtractionPlan =
+  | {
+      secretPath: SecretPathWithType;
+      kind: 'plain';
+      value: string | string[];
+    }
+  | {
+      secretPath: SecretPathWithType;
+      kind: 'yaml-scalar';
+      value: string;
+    }
+  | {
+      secretPath: SecretPathWithType;
+      kind: 'yaml-structured';
+      parsed: unknown;
+      values: string[];
+    };
+
+function collectYamlStringLeaves(node: unknown, values: string[]): void {
+  if (typeof node === 'string') {
+    if (node.length > 0) {
+      values.push(node);
+    }
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      collectYamlStringLeaves(item, values);
+    }
+    return;
+  }
+  if (node && typeof node === 'object') {
+    for (const val of Object.values(node)) {
+      collectYamlStringLeaves(val, values);
+    }
+  }
+}
+
+function replaceYamlStringLeaves(
+  node: unknown,
+  secrets: Secret[],
+  cursor: { index: number }
+): unknown {
+  if (typeof node === 'string') {
+    if (node.length > 0) {
+      return toCompiledSecretRef(secrets[cursor.index++].id);
+    }
+    return node;
+  }
+  if (Array.isArray(node)) {
+    return node.map((item) => replaceYamlStringLeaves(item, secrets, cursor));
+  }
+  if (node && typeof node === 'object') {
+    const result: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(node)) {
+      Object.defineProperty(result, key, {
+        value: replaceYamlStringLeaves(val, secrets, cursor),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return result;
+  }
+  return node;
+}
+
+// For `type: yaml` secret vars, extract leaf string values rather than storing the whole
+// YAML blob as a single string secret: Fleet Server substitutes `$co.elastic.secret{id}`
+// inline inside maps and slices, so preserving the YAML structure keeps map/array types intact.
+function prepareSecretExtractions(secretPaths: SecretPathWithType[]): SecretExtractionPlan[] {
+  const plans: SecretExtractionPlan[] = [];
+
+  for (const secretPath of secretPaths) {
+    const isYaml = (secretPath.varType ?? secretPath.value.type) === 'yaml';
+    if (!isYaml) {
+      plans.push({
+        secretPath,
+        kind: 'plain',
+        value: secretPath.value.value,
+      });
+      continue;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = parse(String(secretPath.value.value));
+    } catch {
+      continue;
+    }
+
+    if (typeof parsed === 'string') {
+      if (parsed.length > 0) {
+        plans.push({
+          secretPath,
+          kind: 'yaml-scalar',
+          value: parsed,
+        });
+      }
+      continue;
+    }
+
+    if (parsed && typeof parsed === 'object') {
+      const values: string[] = [];
+      collectYamlStringLeaves(parsed, values);
+      if (values.length > 0) {
+        plans.push({
+          secretPath,
+          kind: 'yaml-structured',
+          parsed,
+          values,
+        });
+      }
+    }
+  }
+
+  return plans;
+}
+
 /**
- * Given an array of secret paths, existing secrets, and a package policy, generates a
+ * Given an array of extraction plans, created secrets, and a package policy, generates a
  * new package policy object that includes resolved secret reference values at each
  * provided path.
  */
 function getPolicyWithSecretReferences(
-  secretPaths: SecretPath[],
+  extractionPlans: SecretExtractionPlan[],
   secrets: Array<Secret | Secret[]>,
   packagePolicy: NewPackagePolicy
 ) {
   const result = JSON.parse(JSON.stringify(packagePolicy));
 
-  secretPaths.forEach((secretPath, secretPathIndex) => {
+  extractionPlans.forEach((plan, planIndex) => {
+    const { secretPath } = plan;
     secretPath.path.reduce((acc, val, secretPathComponentIndex) => {
       if (!acc[val]) {
         acc[val] = {};
@@ -618,7 +762,18 @@ function getPolicyWithSecretReferences(
       const isLast = secretPathComponentIndex === secretPath.path.length - 1;
 
       if (isLast) {
-        acc[val].value = toVarSecretRef(secrets[secretPathIndex]);
+        const secret = secrets[planIndex];
+        if (plan.kind === 'yaml-structured') {
+          const secretList = secret as Secret[];
+          const redacted = replaceYamlStringLeaves(plan.parsed, secretList, { index: 0 });
+          acc[val].value = {
+            ids: secretList.map(({ id }) => id),
+            yaml: JSON.stringify(redacted),
+            isSecretRef: true,
+          };
+        } else {
+          acc[val].value = toVarSecretRef(secret);
+        }
       }
 
       return acc[val];

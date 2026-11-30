@@ -750,6 +750,45 @@ export const validatePackagePolicyConfig = (
       return errors;
     }
 
+    if (parsedValue.yaml !== undefined) {
+      if (typeof parsedValue.yaml !== 'string') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYaml', {
+            defaultMessage: 'Secret reference is invalid, yaml must be a string',
+          })
+        );
+        return errors;
+      }
+
+      try {
+        safeLoadYaml(parsedValue.yaml);
+      } catch (e) {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidYamlFormatErrorMessage', {
+            defaultMessage: 'Invalid YAML format',
+          })
+        );
+        return errors;
+      }
+
+      // Every inline secret placeholder in yaml must appear in id/ids so reference
+      // tracking and reuse checks cover every secret that compilation will emit.
+      const allowedIds = new Set<string>(
+        parsedValue.ids ?? (parsedValue.id ? [parsedValue.id] : [])
+      );
+      for (const [, refId] of parsedValue.yaml.matchAll(/\$co\.elastic\.secret\{([^}]+)\}/g)) {
+        if (!allowedIds.has(refId)) {
+          errors.push(
+            i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlId', {
+              defaultMessage:
+                'Secret reference is invalid, yaml references a secret id not listed in id or ids',
+            })
+          );
+          return errors;
+        }
+      }
+    }
+
     return null;
   }
 

@@ -43,6 +43,11 @@ export type SimplifiedVars = Record<
       isSecretRef: boolean;
       id: string;
     }
+  | {
+      isSecretRef: boolean;
+      ids: string[];
+      yaml?: string;
+    }
 >;
 
 export type SimplifiedPackagePolicyStreams = Record<

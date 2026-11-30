@@ -578,6 +578,15 @@ export const SimplifiedVarsSchema = schema.recordOf(
         id: schema.string({ maxLength: PACKAGE_POLICY_ID_MAX_LENGTH }),
         isSecretRef: schema.boolean(),
       }),
+      schema.object({
+        ids: schema.arrayOf(schema.string({ maxLength: PACKAGE_POLICY_ID_MAX_LENGTH }), {
+          maxSize: 500,
+        }),
+        yaml: schema.maybe(
+          schema.unboundedString({ reason: PACKAGE_POLICY_VARIABLE_VALUE_UNBOUNDED_REASON })
+        ),
+        isSecretRef: schema.boolean(),
+      }),
     ])
   ),
   {
