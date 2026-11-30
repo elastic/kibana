@@ -67,34 +67,27 @@ const TYPE_ONLY_KEYS = new Set([
 // SWC transform, so files that can't use it skip it.
 const EMOTION_USAGE = /@emotion|\bcss\b|styled|keyframes/;
 
-const createSwcTransformer = (config, withEmotion) => {
-  const { experimental } = config.jsc;
-  return createTransformer(
-    withEmotion
-      ? config
-      : { ...config, jsc: { ...config.jsc, experimental: { ...experimental, plugins: [] } } }
-  );
-};
-
 const createSwcTransformers = (withEmotion) =>
   new Map(
-    ['.js', '.mjs', '.ts', '.tsx'].map((extension) => [
-      extension,
-      createSwcTransformer(getJestSwcConfig(`/__kbn_jest_transformer__${extension}`), withEmotion),
-    ])
+    ['.js', '.mjs', '.ts', '.tsx'].map((extension) => {
+      const config = getJestSwcConfig(`/__kbn_jest_transformer__${extension}`);
+      const { experimental } = config.jsc;
+      return [
+        extension,
+        createTransformer(
+          withEmotion
+            ? config
+            : { ...config, jsc: { ...config.jsc, experimental: { ...experimental, plugins: [] } } }
+        ),
+      ];
+    })
   );
 
 const swcTransformers = createSwcTransformers(true);
 const swcTransformersWithoutEmotion = createSwcTransformers(false);
 
-function getSwcTransformer(sourcePath, sourceText, prepared) {
-  const withEmotion = EMOTION_USAGE.test(prepared.code);
-  const config = getJestSwcConfig(sourcePath, { source: sourceText, ast: prepared.ast });
-  if (config.module.lazy) {
-    return createSwcTransformer(config, withEmotion);
-  }
-
-  const transformers = withEmotion ? swcTransformers : swcTransformersWithoutEmotion;
+function getSwcTransformer(sourcePath, code) {
+  const transformers = EMOTION_USAGE.test(code) ? swcTransformers : swcTransformersWithoutEmotion;
   return transformers.get(Path.extname(sourcePath)) ?? transformers.get('.js');
 }
 
@@ -991,7 +984,7 @@ function prepareSource(sourceText, sourcePath) {
   const soleDefaultExport = checkDefaultExport && hasSoleDefaultExport(parsed.ast);
 
   if (!source.hasChanged()) {
-    return { code: sourceText, hoistedModuleNames, soleDefaultExport, ast: parsed.ast };
+    return { code: sourceText, hoistedModuleNames, soleDefaultExport };
   }
 
   return {
@@ -1001,7 +994,6 @@ function prepareSource(sourceText, sourcePath) {
     ),
     hoistedModuleNames,
     soleDefaultExport,
-    ast: parsed.ast,
   };
 }
 
@@ -1188,12 +1180,15 @@ const MATERIALIZING_SETTER =
   'Object.defineProperty(target, name, ' +
   '{ value, writable: true, enumerable: true, configurable: true }); ' +
   '})';
-const EXPORT_BINDING_EXPRESSION = String.raw`[A-Za-z_$][\w$]*(?:\(\))?(?:\.[A-Za-z_$][\w$]*)*`;
+const TDZ_SAFE_GETTER =
+  '((getter) => function() { try { return getter(); } ' +
+  'catch (error) { if (error instanceof ReferenceError) return undefined; throw error; } })';
+const BINDING_EXPRESSION = String.raw`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`;
 const SINGLE_EXPORT = new RegExp(
   String.raw`^Object\.defineProperty\(exports, ("(?:[^"\\\n]|\\.)+"), \{\n` +
     String.raw`    enumerable: true,\n` +
     String.raw`    get: function\(\) \{\n` +
-    String.raw`        return (${EXPORT_BINDING_EXPRESSION});\n` +
+    String.raw`        return (${BINDING_EXPRESSION});\n` +
     String.raw`    \}\n` +
     String.raw`\}\);$`,
   'gm'
@@ -1208,7 +1203,7 @@ const EXPORT_HELPER_CALL = new RegExp(
   'gm'
 );
 const EXPORT_HELPER_GETTER = new RegExp(
-  String.raw`^    get ([^\n]+) \(\) \{\n        return (${EXPORT_BINDING_EXPRESSION});`,
+  String.raw`^    get ([^\n]+) \(\) \{\n        return (${BINDING_EXPRESSION});`,
   'gm'
 );
 const EXPORT_STAR_HELPER_DESCRIPTOR =
@@ -1345,11 +1340,6 @@ function makeExportsReplaceable(code) {
       localExports.push({ name: getExportName(rawName), binding: bindingExpression });
     }
   };
-  const getterBody = (bindingExpression) =>
-    bindingExpression.includes('()')
-      ? `return ${bindingExpression};`
-      : `try { return ${bindingExpression}; } ` +
-        'catch (error) { if (error instanceof ReferenceError) return undefined; throw error; }';
 
   let rewritten = code.replace(SINGLE_EXPORT, (match, rawName, bindingExpression) => {
     collectLocalExport(rawName, bindingExpression);
@@ -1357,7 +1347,8 @@ function makeExportsReplaceable(code) {
       `Object.defineProperty(exports, ${rawName}, {\n` +
       `    enumerable: true, configurable: true, ${MATERIALIZING_SETTER}(exports, ${rawName}),\n` +
       `    get: function() {\n` +
-      `        ${getterBody(bindingExpression)}\n` +
+      `        try { return ${bindingExpression}; } ` +
+      `catch (error) { if (error instanceof ReferenceError) return undefined; throw error; }\n` +
       `    }\n` +
       `});`
     );
@@ -1368,16 +1359,15 @@ function makeExportsReplaceable(code) {
       EXPORT_HELPER_LOOP,
       '    for(var name in all)Object.defineProperty(target, name, {\n' +
         `        enumerable: true, configurable: true, ${MATERIALIZING_SETTER}(target, name),\n` +
-        '        get: Object.getOwnPropertyDescriptor(all, name).get\n' +
+        `        get: ${TDZ_SAFE_GETTER}(Object.getOwnPropertyDescriptor(all, name).get)\n` +
         '    });'
     );
 
-    rewritten = rewritten.replace(EXPORT_HELPER_CALL, (match) =>
-      match.replace(EXPORT_HELPER_GETTER, (getter, rawName, bindingExpression) => {
+    for (const [, getters] of rewritten.matchAll(EXPORT_HELPER_CALL)) {
+      for (const [, rawName, bindingExpression] of getters.matchAll(EXPORT_HELPER_GETTER)) {
         collectLocalExport(rawName, bindingExpression);
-        return getter.replace(`return ${bindingExpression};`, getterBody(bindingExpression));
-      })
-    );
+      }
+    }
   }
 
   if (rewritten.includes(EXPORT_STAR_HELPER_DESCRIPTOR)) {
@@ -1535,7 +1525,7 @@ const transformer = {
 
   process(sourceText, sourcePath, transformOptions) {
     const prepared = prepareSource(sourceText, sourcePath);
-    const result = getSwcTransformer(sourcePath, sourceText, prepared).process(
+    const result = getSwcTransformer(sourcePath, prepared.code).process(
       prepared.code,
       sourcePath,
       transformOptions
@@ -1546,7 +1536,7 @@ const transformer = {
 
   async processAsync(sourceText, sourcePath, transformOptions) {
     const prepared = prepareSource(sourceText, sourcePath);
-    const swcTransformer = getSwcTransformer(sourcePath, sourceText, prepared);
+    const swcTransformer = getSwcTransformer(sourcePath, prepared.code);
     // @swc/jest's async transform always emits ESM, so only use it when Jest asked for ESM.
     const result = transformOptions?.supportsStaticESM
       ? await swcTransformer.processAsync(prepared.code, sourcePath, transformOptions)
@@ -1563,7 +1553,7 @@ const transformer = {
     for (const part of [
       THIS_FILE,
       DEPENDENCY_VERSIONS,
-      JSON.stringify(getJestSwcConfig(sourcePath, { source: sourceText })),
+      JSON.stringify(getJestSwcConfig(sourcePath)),
       serializeJestTransformConfig(config),
       rootDir,
       Path.relative(rootDir, Path.resolve(sourcePath)),

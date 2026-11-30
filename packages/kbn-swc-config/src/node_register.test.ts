@@ -9,7 +9,6 @@
 
 import vm from 'node:vm';
 import { transformSync } from '@swc/core';
-import { getJestSwcConfig } from '../jest';
 import { getNodeSwcConfig } from './node';
 import { getNodeRegisterSwcConfig } from './node_register';
 
@@ -103,7 +102,6 @@ describe.each([
     'distribution',
     (source: string) => getNodeSwcConfig('/repo/barrel.ts', { production: true, source }),
   ],
-  ['Jest', (source: string) => getJestSwcConfig('/repo/barrel.ts', { source })],
 ] as const)('%s named re-exports', (_name, getConfig) => {
   it('loads only the selected leaf while retaining local declarations and live aliases', () => {
     const source = `

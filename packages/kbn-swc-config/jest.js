@@ -11,11 +11,10 @@ const { getNodeRegisterSwcConfig } = require('./node_register');
 
 /**
  * @param {string} path
- * @param {{ source?: string, ast?: import('@swc/core').Program }} [options]
  * @returns {import('@swc/core').Options}
  */
-function getJestSwcConfig(path, options = {}) {
-  const config = getNodeRegisterSwcConfig(path, options);
+function getJestSwcConfig(path) {
+  const config = getNodeRegisterSwcConfig(path);
 
   return {
     ...config,
