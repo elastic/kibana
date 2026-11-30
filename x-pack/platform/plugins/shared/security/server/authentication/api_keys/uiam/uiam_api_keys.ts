@@ -43,8 +43,9 @@ export interface UiamAPIKeysOptions {
 }
 
 /**
- * UIAM answers a clone with these when it refuses Kibana rather than the source key: the caller is
- * not accepted (401, 403) or there is no clone endpoint (404).
+ * UIAM answers a clone with these when it does not accept Kibana (401, 403), has no clone endpoint
+ * (404), or finds that the source key has no access to the project (403). They usually point at the
+ * project's UIAM configuration.
  */
 const CLONE_REFUSAL_STATUS_CODES = new Set([401, 403, 404]);
 
@@ -167,9 +168,9 @@ export class UiamAPIKeys implements UiamAPIKeysType {
    *
    * If UIAM answers the clone with a 401, 403 or 404 (a client certificate it does not accept, no
    * clone endpoint, or a source key without access to the project), it throws a server error (500):
-   * that points at the project's UIAM configuration, to fix and not to hide behind a grant that
-   * loses the creator. Any other clone failure, such as a revoked source key (UIAM's 400), is thrown
-   * as UIAM's own error.
+   * that usually points at the project's UIAM configuration, to fix and not to hide behind a grant
+   * that loses the creator. Any other clone failure, such as a revoked source key (UIAM's 400), is
+   * thrown as UIAM's own error.
    *
    * @param request The Kibana request carrying the credential to grant or clone from.
    * @param params The name of the new API key.

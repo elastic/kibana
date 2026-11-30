@@ -33,10 +33,11 @@ export interface UiamAPIKeysType {
    * that key instead, so the new key keeps the source key's creator and expiration, and actions it
    * performs can be traced back to the user who created the source key.
    *
-   * A clone that UIAM answers with a 401, 403 or 404, which points at the project's UIAM
-   * configuration, throws a server error (500). Any other failure, such as a revoked source key
-   * (UIAM's 400), is thrown as UIAM's own error, so callers can tell a bad credential from a problem
-   * with the project.
+   * A clone that UIAM answers with a 401, 403 or 404 throws a server error (500). That usually
+   * points at the project's UIAM configuration (a client certificate UIAM does not accept, or no
+   * clone endpoint), but a 403 can also mean that the source key has no access to the project: the
+   * error message carries UIAM's own code to tell them apart. Any other failure, such as a revoked
+   * source key (UIAM's 400), is thrown as UIAM's own error.
    *
    * @param request The Kibana request instance containing the credential to grant or clone from.
    * @param params The parameters for creating the API key (name).
