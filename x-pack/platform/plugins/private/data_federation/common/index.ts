@@ -19,7 +19,9 @@ export {
 } from './datasource_types';
 
 export {
+  getByteLength,
   isValidIndexName,
+  MAX_INDEX_NAME_BYTES,
   validateIndexNameRules,
   type DataSourceNameValidationError,
   type DataSourceNameValidationResult,

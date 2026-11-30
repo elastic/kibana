@@ -6,6 +6,7 @@
  */
 
 import type { SerializableRecord } from '@kbn/utility-types';
+import { getByteLength, MAX_INDEX_NAME_BYTES } from '../../common';
 import type {
   DataSetWithName,
   DatasetSettings,
@@ -166,8 +167,24 @@ export const dataSetToFormValues = (data: DataSetWithName): CreateDatasetFormVal
 
 export const CLONED_DATASET_NAME_SUFFIX = '-copy';
 
+const truncateToByteLength = (value: string, maxBytes: number): string => {
+  let truncated = '';
+  for (const character of value) {
+    if (getByteLength(truncated + character) > maxBytes) break;
+    truncated += character;
+  }
+  return truncated;
+};
+
+/** Appends the copy suffix, shortening the source name so the result stays within the name byte limit. */
+export const getClonedDatasetName = (name: string): string =>
+  `${truncateToByteLength(
+    name,
+    MAX_INDEX_NAME_BYTES - getByteLength(CLONED_DATASET_NAME_SUFFIX)
+  )}${CLONED_DATASET_NAME_SUFFIX}`;
+
 /** Maps a saved dataset to form initial state for creating a copy of it under a new name. */
 export const cloneDataSetToFormValues = (data: DataSetWithName): CreateDatasetFormValues => ({
   ...dataSetToFormValues(data),
-  name: `${data.name}${CLONED_DATASET_NAME_SUFFIX}`,
+  name: getClonedDatasetName(data.name),
 });

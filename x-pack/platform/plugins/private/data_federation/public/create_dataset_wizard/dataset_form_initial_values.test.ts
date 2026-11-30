@@ -5,12 +5,14 @@
  * 2.0.
  */
 
+import { getByteLength, isValidIndexName, MAX_INDEX_NAME_BYTES } from '../../common';
 import type { DataSetWithName } from '../../common/dataset_types';
 import {
   cloneDataSetToFormValues,
   dataSetFromListItem,
   dataSetToFormValues,
   emptyDatasetFormValues,
+  getClonedDatasetName,
 } from './dataset_form_initial_values';
 
 describe('dataset_form_initial_values', () => {
@@ -150,6 +152,32 @@ describe('dataset_form_initial_values', () => {
 
     expect(result.settings.file_exclusions).toEqual([]);
     expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(expected);
+  });
+
+  describe('getClonedDatasetName', () => {
+    it('appends "-copy" to a short name unchanged', () => {
+      expect(getClonedDatasetName('logs')).toBe('logs-copy');
+    });
+
+    it('shortens a 255-byte name so the copy name fits within the limit', () => {
+      const name = 'a'.repeat(MAX_INDEX_NAME_BYTES);
+      const cloned = getClonedDatasetName(name);
+
+      expect(cloned).toBe(`${'a'.repeat(MAX_INDEX_NAME_BYTES - 5)}-copy`);
+      expect(isValidIndexName(cloned)).toBe(true);
+    });
+
+    it('shortens a multibyte name on character boundaries', () => {
+      // '日' is 3 bytes and '😀' is 4 bytes (a surrogate pair) in UTF-8.
+      const name = `${'日'.repeat(83)}😀`;
+      expect(getByteLength(name)).toBe(253);
+
+      const cloned = getClonedDatasetName(name);
+
+      expect(cloned).toBe(`${'日'.repeat(83)}-copy`);
+      expect(getByteLength(cloned)).toBeLessThanOrEqual(MAX_INDEX_NAME_BYTES);
+      expect(isValidIndexName(cloned)).toBe(true);
+    });
   });
 
   it('keeps an explicit empty file_exclusions when copying a dataset', () => {
