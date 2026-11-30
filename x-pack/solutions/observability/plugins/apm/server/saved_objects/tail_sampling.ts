@@ -8,7 +8,7 @@
 import type { SavedObjectsType } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
 import type { TypeOf } from '@kbn/config-schema';
-import { TAIL_SAMPLING_SAVED_OBJECT_TYPE } from '../../common/apm_saved_object_constants';
+import { TAIL_SAMPLING_CONFIG_SAVED_OBJECT_TYPE } from '../../common/apm_saved_object_constants';
 
 // Long enough for processor names such as 'adaptive_tail_sampling'.
 const MAX_PROCESSOR_LENGTH = 64;
@@ -71,7 +71,7 @@ export const tailSamplingForwardCompatibilitySchema = schema.object(
  * once per project and traces have no space. Hence `agnostic`.
  */
 export const tailSampling: SavedObjectsType = {
-  name: TAIL_SAMPLING_SAVED_OBJECT_TYPE,
+  name: TAIL_SAMPLING_CONFIG_SAVED_OBJECT_TYPE,
   hidden: true,
   namespaceType: 'agnostic',
   mappings: {
