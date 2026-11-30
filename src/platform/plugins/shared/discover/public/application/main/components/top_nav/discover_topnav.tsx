@@ -18,13 +18,7 @@ import {
 } from '@kbn/discover-utils';
 import type { ESQLEditorRestorableState, QuickSearchVisorRestorableState } from '@kbn/esql-editor';
 import { useESQLQueryStats } from '@kbn/esql/public';
-import {
-  type Query,
-  type TimeRange,
-  type AggregateQuery,
-  isEmptyEsqlQuery,
-  isOfAggregateQueryType,
-} from '@kbn/es-query';
+import { type Query, type TimeRange, type AggregateQuery, isEmptyEsqlQuery } from '@kbn/es-query';
 import type { DataViewPickerProps, UnifiedSearchDraft } from '@kbn/unified-search-plugin/public';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -51,6 +45,7 @@ import {
 import { DiscoverTopNavMenu } from './discover_topnav_menu';
 import { DiscoverSessionSaveModalContainer } from './save_discover_session';
 import { useDiscoverTopNav } from './use_discover_topnav';
+import { getLiveQuery } from '../../utils/get_live_query';
 import { useClearQueryProfileHeatOnFetch } from '../../hooks/use_clear_query_profile_heat';
 import { useESQLVariables } from './use_esql_variables';
 import type { UpdateESQLQueryFn } from '../../../../context_awareness/types';
@@ -337,9 +332,7 @@ export const DiscoverTopNav = ({
   useClearQueryProfileHeatOnFetch(mainDataState.fetchStatus);
   const isUninitializedEsqlTab =
     isEsqlMode && mainDataState.fetchStatus === FetchStatus.UNINITIALIZED;
-  // Unsubmitted ES|QL lives in the search draft; app state stays empty until Search.
-  const draftQuery = searchDraftUiState?.query;
-  const liveEsqlQuery = isOfAggregateQueryType(draftQuery) ? draftQuery : query;
+  const liveEsqlQuery = getLiveQuery(searchDraftUiState, query);
   const [isLiveEsqlEmpty, setIsLiveEsqlEmpty] = useState(() => isEmptyEsqlQuery(liveEsqlQuery));
 
   useEffect(() => {

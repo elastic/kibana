@@ -26,6 +26,7 @@ import {
   selectTabRuntimeState,
 } from '../state_management/redux';
 import { createContextsAdapter } from '../../../context_awareness/hooks';
+import { getLiveQuery } from '../utils/get_live_query';
 
 /**
  * Builds an AggregateRequestAdapter from the data state container's inspector adapters
@@ -57,8 +58,7 @@ export function useInspector({ inspector }: { inspector: InspectorPublicPluginSt
   // that was not run yet and lives in the search draft until it is.
   const editorQueryRef = useRef<string | undefined>();
   editorQueryRef.current = useCurrentTabSelector((state) => {
-    const draftQuery = state.uiState.searchDraft?.query;
-    const query = isOfAggregateQueryType(draftQuery) ? draftQuery : state.appState.query;
+    const query = getLiveQuery(state.uiState.searchDraft, state.appState.query);
     return isOfAggregateQueryType(query) ? query.esql : undefined;
   });
   const runtimeStateManager = useRuntimeStateManager();

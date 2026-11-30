@@ -16,8 +16,8 @@ const query = 'FROM logs\n| STATS c = COUNT(*)';
 const heat: EditorCommandHeat = {
   query,
   commands: [
-    { start: 0, end: 9, share: 0.2, level: 'cool', operators: ['LuceneSource'] },
-    { start: 12, end: 30, share: 0.8, level: 'hot', operators: ['HashAggregation'] },
+    { start: 0, end: 9, share: 0.2, level: 'cool', label: '20%', operators: ['LuceneSource'] },
+    { start: 12, end: 30, share: 0.8, level: 'hot', label: '80%', operators: ['HashAggregation'] },
   ],
 };
 

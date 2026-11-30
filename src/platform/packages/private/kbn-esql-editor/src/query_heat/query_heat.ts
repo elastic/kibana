@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { monaco } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 
 export type HeatLevel = 'hot' | 'warm' | 'cool';
@@ -21,6 +22,8 @@ export interface EditorCommandHeatEntry {
   share: number;
   /** How much attention the share deserves. The host decides, so the editor agrees with its own views. */
   level: HeatLevel;
+  /** The share as text, such as 79%, written the way the host writes it elsewhere. */
+  label: string;
   /** Operators that took the time, slowest first. */
   operators: string[];
 }
@@ -30,12 +33,6 @@ export interface EditorCommandHeat {
   query: string;
   commands: EditorCommandHeatEntry[];
 }
-
-export const formatHeatShare = (share: number): string => {
-  const percent = share * 100;
-  const rounded = percent >= 10 || percent === 0 ? String(Math.round(percent)) : percent.toFixed(1);
-  return `${rounded}%`;
-};
 
 /**
  * Tells which commands of the heat apply to the text now in the editor. The heat is only true for
@@ -67,30 +64,6 @@ export const matchHeatToText = (
   }));
 };
 
-interface Position {
-  lineNumber: number;
-  column: number;
-}
-
-interface Range {
-  startLineNumber: number;
-  startColumn: number;
-  endLineNumber: number;
-  endColumn: number;
-}
-
-export interface HeatDecoration {
-  range: Range;
-  options: {
-    isWholeLine?: boolean;
-    linesDecorationsClassName?: string;
-    linesDecorationsTooltip?: string;
-    hoverMessage?: { value: string };
-    after?: { content: string; inlineClassName: string };
-    showIfCollapsed?: boolean;
-  };
-}
-
 export const HEAT_STRIPE_CLASS = 'esqlHeatStripe';
 export const HEAT_BADGE_CLASS = 'esqlHeatBadge';
 
@@ -118,9 +91,9 @@ export const buildHeatDecorations = ({
   entries: EditorCommandHeatEntry[];
   /** The text the offsets of the entries point into. */
   text: string;
-  positionAt: (offset: number) => Position;
+  positionAt: (offset: number) => monaco.IPosition;
   getLineMaxColumn: (lineNumber: number) => number;
-}): HeatDecoration[] => {
+}): monaco.editor.IModelDeltaDecoration[] => {
   const hottestByLine = new Map<number, EditorCommandHeatEntry>();
   const commandsByLine = new Map<number, number>();
   entries.forEach((entry) => {
@@ -137,7 +110,7 @@ export const buildHeatDecorations = ({
     }
   });
 
-  const stripes: HeatDecoration[] = [...hottestByLine.entries()]
+  const stripes: monaco.editor.IModelDeltaDecoration[] = [...hottestByLine.entries()]
     .sort((left, right) => left[0] - right[0])
     .map(([lineNumber, entry]) => ({
       range: {
@@ -152,19 +125,18 @@ export const buildHeatDecorations = ({
         // This part of the gutter cannot show the rich hover, so a plain tooltip says what it is.
         linesDecorationsTooltip: i18n.translate('esqlEditor.queryHeat.stripeTooltip', {
           defaultMessage: '{share} of the operator time',
-          values: { share: formatHeatShare(entry.share) },
+          values: { share: entry.label },
         }),
       },
     }));
 
-  const perCommand = entries.flatMap((entry): HeatDecoration[] => {
+  const perCommand = entries.flatMap((entry): monaco.editor.IModelDeltaDecoration[] => {
     if (entry.share <= 0) {
       return [];
     }
 
     const start = positionAt(entry.start);
     const end = positionAt(entry.end);
-    const label = formatHeatShare(entry.share);
     const endColumn = Math.min(end.column, getLineMaxColumn(end.lineNumber));
     // Another command on one of its lines would open its own hover as well, with nothing to tell
     // the two apart, so such a command only gets a hover over its own text.
@@ -179,7 +151,7 @@ export const buildHeatDecorations = ({
       }),
       i18n.translate('esqlEditor.queryHeat.hoverTitle', {
         defaultMessage: '**{share}** of the operator time',
-        values: { share: label },
+        values: { share: entry.label },
       }),
       ...(entry.operators.length > 0
         ? [
@@ -215,7 +187,7 @@ export const buildHeatDecorations = ({
         },
         options: {
           after: {
-            content: ` ${label}`,
+            content: ` ${entry.label}`,
             inlineClassName: `${HEAT_BADGE_CLASS} ${HEAT_BADGE_CLASS}--${entry.level}`,
           },
           // The range is empty, and Monaco does not draw a decoration on an empty range without this.

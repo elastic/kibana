@@ -139,7 +139,9 @@ describe('ByCommandTab', () => {
 
       expect(JSON.parse(screen.getByTestId('sharedHeat').textContent ?? '')).toEqual({
         query,
-        commands: [{ start: 0, end: 9, share: 0.6, level: 'hot', operators: ['LuceneSource'] }],
+        commands: [
+          { start: 0, end: 9, share: 0.6, level: 'hot', label: '60%', operators: ['LuceneSource'] },
+        ],
       });
       expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent('Hide on query');
 
@@ -169,7 +171,9 @@ describe('ByCommandTab', () => {
 
       expect(JSON.parse(screen.getByTestId('sharedHeat').textContent ?? '')).toEqual({
         query,
-        commands: [{ start: 0, end: 9, share: 0.9, level: 'hot', operators: ['Other'] }],
+        commands: [
+          { start: 0, end: 9, share: 0.9, level: 'hot', label: '90%', operators: ['Other'] },
+        ],
       });
     });
 

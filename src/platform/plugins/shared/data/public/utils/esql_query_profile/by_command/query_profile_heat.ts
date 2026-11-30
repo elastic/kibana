@@ -9,20 +9,17 @@
 
 import type { HeatLevel } from '../shared/profile_heat';
 import { heatLevel } from '../shared/profile_heat';
-import type { QueryHeat } from './map_operators_to_commands';
+import { formatShare } from '../shared/profile_format';
+import type { CommandHeat, QueryHeat } from './map_operators_to_commands';
+import type { QueryCommand } from './query_commands';
 
 /** Where one command of a query spent its time, and where the command is in the query text. */
-export interface QueryProfileHeatCommand {
-  /** Offset of the first character of the command in `QueryProfileHeat.query`. */
-  start: number;
-  /** Offset just after the last character of the command. */
-  end: number;
-  /** Share of the operator time, from 0 to 1. */
-  share: number;
+export interface QueryProfileHeatCommand
+  extends Pick<CommandHeat, 'share' | 'operators'>, Pick<QueryCommand, 'start' | 'end'> {
   /** How much attention the share deserves, the same as the rows of the By command tab show. */
   level: HeatLevel;
-  /** Operators that took the time, slowest first. */
-  operators: string[];
+  /** The share as the By command tab writes it, such as 79%. */
+  label: string;
 }
 
 /** What an editor needs to show where a query spent its time, next to its commands. */
@@ -46,6 +43,7 @@ export const buildQueryProfileHeat = (
           end: command.end,
           share,
           level: heatLevel(share),
+          label: formatShare(share),
           operators,
         })),
       }

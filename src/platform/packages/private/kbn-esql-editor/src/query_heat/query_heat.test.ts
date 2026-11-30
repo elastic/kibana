@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { buildHeatDecorations, formatHeatShare, matchHeatToText } from './query_heat';
+import type { monaco } from '@kbn/code-editor';
+import { buildHeatDecorations, matchHeatToText } from './query_heat';
 import type { EditorCommandHeat, EditorCommandHeatEntry } from './query_heat';
 
 const query = 'FROM logs\n| STATS c = COUNT(*)\n  BY a\n| SORT c DESC';
@@ -15,10 +16,16 @@ const query = 'FROM logs\n| STATS c = COUNT(*)\n  BY a\n| SORT c DESC';
 const heat: EditorCommandHeat = {
   query,
   commands: [
-    { start: 0, end: 9, share: 0.6, level: 'hot', operators: ['LuceneSource'] },
-    { start: 12, end: 37, share: 0.3, level: 'warm', operators: ['HashAggregation'] },
-    { start: 40, end: 51, share: 0, level: 'cool', operators: [] },
+    { start: 0, end: 9, share: 0.6, level: 'hot', label: '60%', operators: ['LuceneSource'] },
+    { start: 12, end: 37, share: 0.3, level: 'warm', label: '30%', operators: ['HashAggregation'] },
+    { start: 40, end: 51, share: 0, level: 'cool', label: '0%', operators: [] },
   ],
+};
+
+/** The text of the hover of a decoration, which Monaco allows to be more than one text. */
+const hoverOf = ({ options }: monaco.editor.IModelDeltaDecoration): string | undefined => {
+  const { hoverMessage } = options;
+  return hoverMessage && !Array.isArray(hoverMessage) ? hoverMessage.value : undefined;
 };
 
 /** A stand-in for the editor model, turning offsets into lines and columns. */
@@ -28,14 +35,6 @@ const positionIn = (text: string) => (offset: number) => {
 };
 const positionAt = positionIn(query);
 const getLineMaxColumn = (lineNumber: number) => query.split('\n')[lineNumber - 1].length + 1;
-
-describe('formatHeatShare', () => {
-  it('formats a share', () => {
-    expect(formatHeatShare(0.794)).toBe('79%');
-    expect(formatHeatShare(0.054)).toBe('5.4%');
-    expect(formatHeatShare(0)).toBe('0%');
-  });
-});
 
 describe('matchHeatToText', () => {
   it('applies to the text it was measured on', () => {
@@ -81,9 +80,9 @@ describe('buildHeatDecorations', () => {
     });
     // The hover covers whole lines, so it opens over the share and the space after the command.
     expect(hover.options.isWholeLine).toBe(true);
-    expect(hover.options.hoverMessage?.value).toContain('`FROM logs`');
-    expect(hover.options.hoverMessage?.value).toContain('**60%** of the operator time');
-    expect(hover.options.hoverMessage?.value).toContain('`LuceneSource`');
+    expect(hoverOf(hover)).toContain('`FROM logs`');
+    expect(hoverOf(hover)).toContain('**60%** of the operator time');
+    expect(hoverOf(hover)).toContain('`LuceneSource`');
     expect(badge.options.after).toEqual({
       content: ' 60%',
       inlineClassName: 'esqlHeatBadge esqlHeatBadge--hot',
@@ -106,16 +105,31 @@ describe('buildHeatDecorations', () => {
     expect(badge.options.after?.content).toBe(' 30%');
   });
 
+  it('writes the share as the host sent it, in the stripe, the hover and the badge', () => {
+    const [stripe, hover, badge] = buildHeatDecorations({
+      entries: [{ start: 0, end: 9, share: 0.5, level: 'hot', label: 'half', operators: [] }],
+      text: query,
+      positionAt,
+      getLineMaxColumn,
+    });
+
+    expect(stripe.options.linesDecorationsTooltip).toBe('half of the operator time');
+    expect(hoverOf(hover)).toContain('**half** of the operator time');
+    expect(badge.options.after?.content).toBe(' half');
+  });
+
   it('does not trust the hover as markdown with links, nor let an operator name break out of it', () => {
     const [hover] = buildHeatDecorations({
-      entries: [{ start: 0, end: 9, share: 0.5, level: 'hot', operators: ['Odd`Name'] }],
+      entries: [
+        { start: 0, end: 9, share: 0.5, level: 'hot', label: '50%', operators: ['Odd`Name'] },
+      ],
       text: query,
       positionAt,
       getLineMaxColumn,
     }).filter(({ options }) => options.hoverMessage);
 
     expect(hover.options.hoverMessage).not.toHaveProperty('isTrusted');
-    expect(hover.options.hoverMessage?.value).toContain("`Odd'Name`");
+    expect(hoverOf(hover)).toContain("`Odd'Name`");
   });
 });
 
@@ -124,9 +138,9 @@ describe('commands that share a line', () => {
   const positionOnOneLine = positionIn(line);
   const entries: EditorCommandHeatEntry[] = [
     // The hottest command is not the first, so the stripe has to be picked, not just taken.
-    { start: 6, end: 12, share: 0.2, level: 'cool', operators: ['LuceneSource'] },
-    { start: 15, end: 33, share: 0.7, level: 'hot', operators: ['HashAggregation'] },
-    { start: 38, end: 46, share: 0.05, level: 'cool', operators: [] },
+    { start: 6, end: 12, share: 0.2, level: 'cool', label: '20%', operators: ['LuceneSource'] },
+    { start: 15, end: 33, share: 0.7, level: 'hot', label: '70%', operators: ['HashAggregation'] },
+    { start: 38, end: 46, share: 0.05, level: 'cool', label: '5.0%', operators: [] },
   ];
   const decorations = buildHeatDecorations({
     entries,
@@ -148,7 +162,7 @@ describe('commands that share a line', () => {
     const hovers = decorations.filter(({ options }) => options.hoverMessage);
 
     expect(hovers.every(({ options }) => options.isWholeLine === false)).toBe(true);
-    expect(hovers[0].options.hoverMessage?.value).toContain('`FROM a`');
-    expect(hovers[1].options.hoverMessage?.value).toContain('`STATS c = COUNT(*)`');
+    expect(hoverOf(hovers[0])).toContain('`FROM a`');
+    expect(hoverOf(hovers[1])).toContain('`STATS c = COUNT(*)`');
   });
 });

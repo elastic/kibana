@@ -26,9 +26,9 @@ describe('buildQueryProfileHeat', () => {
     expect(buildQueryProfileHeat(heatOf([0.6, 0, 0.3, 0.1]), 'the query')).toEqual({
       query: 'the query',
       commands: [
-        { start: 0, end: 9, share: 0.6, level: 'hot', operators: ['Operator0'] },
-        { start: 20, end: 29, share: 0.3, level: 'warm', operators: ['Operator2'] },
-        { start: 30, end: 39, share: 0.1, level: 'cool', operators: ['Operator3'] },
+        { start: 0, end: 9, share: 0.6, level: 'hot', label: '60%', operators: ['Operator0'] },
+        { start: 20, end: 29, share: 0.3, level: 'warm', label: '30%', operators: ['Operator2'] },
+        { start: 30, end: 39, share: 0.1, level: 'cool', label: '10%', operators: ['Operator3'] },
       ],
     });
   });
