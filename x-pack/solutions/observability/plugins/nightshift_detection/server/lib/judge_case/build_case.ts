@@ -68,15 +68,13 @@ const planEvent = (
     ({ group_hash: groupHash }) => groupHash !== signal.group_hash
   );
   const kept = others.slice(0, MEMBERS_PER_EVENT);
-  const items = kept.map(
-    (member: CaseMember, index): PlannedItem => ({
-      id: `E${firstNumber + index}`,
-      title: cutFreeText(member.title),
-      query: member.evidence_esql,
-      earlierEpisode,
-      member: true,
-    })
-  );
+  const items = kept.map((member: CaseMember, index): PlannedItem => ({
+    id: `E${firstNumber + index}`,
+    title: cutFreeText(member.title),
+    query: member.evidence_esql,
+    earlierEpisode,
+    member: true,
+  }));
   const { members: _members, ...eventFields } = event;
   return {
     summary: {

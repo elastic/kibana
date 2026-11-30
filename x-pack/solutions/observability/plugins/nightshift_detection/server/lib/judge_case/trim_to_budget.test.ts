@@ -19,7 +19,7 @@ const found = (id: string, extra: Partial<CaseEvidence> = {}): CaseEvidence =>
     rows_truncated: false,
     cells_truncated: false,
     ...extra,
-  } as CaseEvidence);
+  }) as CaseEvidence;
 
 /** What an item becomes when it is dropped to fit the budget. */
 const dropped = (id: string, extra: Partial<CaseEvidence> = {}): CaseEvidence =>
@@ -29,7 +29,7 @@ const dropped = (id: string, extra: Partial<CaseEvidence> = {}): CaseEvidence =>
     result: 'skipped',
     reason: 'case_budget',
     ...extra,
-  } as CaseEvidence);
+  }) as CaseEvidence;
 
 const sizeOf = (item: CaseEvidence): number => JSON.stringify(item).length;
 const sum = (items: CaseEvidence[]): number =>
