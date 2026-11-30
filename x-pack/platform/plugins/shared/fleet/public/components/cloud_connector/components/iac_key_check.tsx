@@ -110,8 +110,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   onTemplateRecordedRef.current = onTemplateRecorded;
 
   // A render can finish after the host has unmounted this check (it keys the check by identity),
-  // for example when the user switched identity while the update was rendering. That launch no
-  // longer belongs to any check on screen, so nothing is recorded for it.
+  // for example when the user switched identity while the update was rendering.
   const isMountedRef = useRef(false);
   useEffect(() => {
     isMountedRef.current = true;
@@ -127,12 +126,17 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
       // user applying the update in AWS, so the launch itself is what lifts the block ("let them
       // finish"): the callout switches to its launched state and the host is told the identity is
       // ready.
-      if (!key || !cloudConnectorId || !isMountedRef.current) {
+      if (!key || !cloudConnectorId) {
         return;
       }
       setLaunchedFor({ connectorId: cloudConnectorId, integrationsKey });
 
       if (!writeOnRender) {
+        // The host stores these once its own flow succeeds; a launch from a check it has since
+        // unmounted (the user switched identity mid-render) no longer belongs to that flow.
+        if (!isMountedRef.current) {
+          return;
+        }
         // The host records the template details once its own flow succeeds (the onboarding writes it
         // after Deploy), so a launch the user never applies leaves the connector untouched.
         onTemplateRecordedRef.current?.(

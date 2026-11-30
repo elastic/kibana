@@ -607,6 +607,22 @@ describe('IacKeyCheck', () => {
       expect(screen.getByText('CloudFormation stack update opened')).toBeInTheDocument();
     });
 
+    it('still writes the key when the render finishes after the check has gone (default write)', async () => {
+      // The console has already opened on the update, so the identity should carry its key.
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+      const getOnTemplateRendered = captureOnTemplateRendered();
+
+      const { unmount } = renderWithIntl(<IacKeyCheck {...defaultProps} />);
+      const lateOnTemplateRendered = getOnTemplateRendered();
+      unmount();
+
+      await act(async () => {
+        lateOnTemplateRendered?.(rendered);
+      });
+
+      expect(mockUpdateCloudConnector).toHaveBeenCalledTimes(1);
+    });
+
     describe('writeOnRender={false}', () => {
       it('records nothing when the render finishes after the check has gone', async () => {
         // The user switched identity while the update was rendering, which unmounts this check

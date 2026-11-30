@@ -411,11 +411,10 @@ test.describe(
       await mockCallbackAvailable(page);
       await mockRenderedTemplate(page);
       await stubAwsConsole(page);
-      // The stack reports in three stages the page polls for: launched, reporting, identity
-      // created. The test moves to the next stage only after it has seen the current one.
-      const stages = ['pending', 'receiving', 'received'] as const;
-      let stage = 0;
-      const served: string[] = [];
+      // The record the page polls for. The test sets each answer and moves on only after the page
+      // shows it, including a report the server hands back (receiving to pending), which proves
+      // the page handles a pending answer rather than only the record's creation.
+      let status: 'pending' | 'receiving' | 'received' = 'pending';
       await page.route(callbacksRoute, async (route, request) => {
         const base = {
           id: 'callback-1',
@@ -431,8 +430,6 @@ test.describe(
           return;
         }
         if (request.method() === 'GET') {
-          const status = stages[stage];
-          served.push(status);
           if (status === 'received' && !store.identities.some((i) => i.id === 'connector-cb')) {
             store.identities.push(
               storedIdentity('connector-cb', 'Callback identity', { iac_deployment_id: stackArn })
@@ -481,24 +478,21 @@ test.describe(
       await expect(pending).toContainText('Creating stack', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
-      // "Creating stack" shows as soon as the record exists. A second pending poll means the page
-      // handled the first pending answer and kept waiting; it must still say "Creating stack".
-      await expect
-        .poll(() => served.filter((status) => status === 'pending').length, {
-          timeout: CALLBACK_STAGES_TIMEOUT_MS,
-        })
-        .toBeGreaterThanOrEqual(2);
-      await expect(pending).toContainText('Creating stack');
-      await expect(pending).not.toContainText('Creating identity');
-      stage = 1;
-      // Accept "Creating identity" only once the page has been told the stack is reporting.
-      await expect
-        .poll(() => served.includes('receiving'), { timeout: CALLBACK_STAGES_TIMEOUT_MS })
-        .toBe(true);
+      // A report arrives, the server hands it back, and the stack reports again.
+      status = 'receiving';
       await expect(pending).toContainText('Creating identity', {
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
-      stage = 2;
+      status = 'pending';
+      await expect(pending).toContainText('Creating stack', {
+        timeout: CALLBACK_STAGES_TIMEOUT_MS,
+      });
+      await expect(pending).not.toContainText('Creating identity');
+      status = 'receiving';
+      await expect(pending).toContainText('Creating identity', {
+        timeout: CALLBACK_STAGES_TIMEOUT_MS,
+      });
+      status = 'received';
       await expect(page.getByTestId(saveButton)).toBeEnabled({
         timeout: CALLBACK_STAGES_TIMEOUT_MS,
       });
