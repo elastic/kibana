@@ -87,6 +87,7 @@ beforeEach(() => {
     reportsHref: '/reports-href',
     frustrationHref: '/frustration-href',
     crashesHref: '/crashes-href',
+    scorecardReportHref: '/scorecard-href',
     sessionsHref: () => '/sessions-href',
     sessionHref: () => '/session-href',
   });
@@ -199,7 +200,7 @@ describe('MobileApplicationPage', () => {
     expect(screen.queryByTestId('digitalExperienceMobileCompareToggle')).toBeNull();
   });
 
-  it('renders the Crashes tab, with the KPIs for its filters, its breadcrumb and Share', () => {
+  it('renders the Crashes tab, with the page KPIs, its breadcrumb and Share', () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="crashes" />);
 
     expect(historyReplace).not.toHaveBeenCalled();
