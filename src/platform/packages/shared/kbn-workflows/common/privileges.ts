@@ -13,18 +13,18 @@ import { WORKFLOWS_MANAGEMENT_FEATURE_ID } from './constants';
 // Api actions are not scoped by feature ID, so we scope it by adding the feature ID ("workflowsManagement") as prefix.
 // example: security.authz.requiredPrivileges: ["workflowsManagement:create"]
 export enum WorkflowsManagementApiActions {
-  'create' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:create`,
-  'read' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:read`,
-  'readManaged' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:managed:read`,
-  'update' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:update`,
-  'updateManaged' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:managed:update`,
-  'delete' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:delete`,
-  'execute' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:execute`,
-  'readExecution' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:readExecution`,
-  'readManagedExecution' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:managed:readExecution`,
-  'cancelExecution' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:cancelExecution`,
-  'managePages' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:pages:manage`,
-  'manageSecrets' = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:secrets:manage`,
+  create = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:create`,
+  read = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:read`,
+  readManaged = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:managed:read`,
+  update = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:update`,
+  updateManaged = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:managed:update`,
+  delete = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:delete`,
+  execute = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:execute`,
+  readExecution = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:readExecution`,
+  readManagedExecution = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:managed:readExecution`,
+  cancelExecution = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:cancelExecution`,
+  managePages = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:pages:manage`,
+  manageSecrets = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:secrets:manage`,
 }
 
 /**
