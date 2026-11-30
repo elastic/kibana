@@ -356,16 +356,6 @@ export class WorkflowExecutionState {
     this.buildStepIdExecutionIdIndex();
   }
 
-  /** Writes pending workflow document changes and step metadata. Step payloads stay on the IO stream. */
-  public async flush(): Promise<void> {
-    const stepChanges = this.drainPendingStepChanges();
-    if (stepChanges.size > 0) {
-      await this.stepExecutionRepository.bulkUpsert(Array.from(stepChanges.values()));
-    }
-
-    await this.flushWorkflowDoc();
-  }
-
   public async flushWorkflowDoc(): Promise<void> {
     const changes = this.workflowDocumentChanges;
     this.workflowDocumentChanges = undefined;
