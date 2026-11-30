@@ -40,7 +40,7 @@ describe('buildLlmGatewayConnectorFromVault', () => {
 
     const connector = buildLlmGatewayConnectorFromVault();
 
-    expect(connector.config.providerConfig.model_id).toBe('claude-haiku-4-5');
+    expect(connector.config.providerConfig.model_id).toBe('google/gemini-3.7-flash');
     expect(connector.secrets.providerSecrets.api_key).toBe('sk-vault');
   });
 
