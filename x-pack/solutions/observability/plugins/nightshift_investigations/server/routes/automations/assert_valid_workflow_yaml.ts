@@ -6,13 +6,19 @@
  */
 
 import { badRequest } from '@hapi/boom';
+import { i18n } from '@kbn/i18n';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 
 export const invalidWorkflowMessage = (errors: string[] = []): string =>
   errors.length > 0
-    ? `The automation workflow is not valid: ${errors.join(', ')}.`
-    : 'The automation workflow is not valid.';
+    ? i18n.translate('xpack.nightshiftInvestigations.automations.invalidWorkflowWithErrors', {
+        defaultMessage: 'The automation workflow is not valid: {errors}.',
+        values: { errors: errors.join(', ') },
+      })
+    : i18n.translate('xpack.nightshiftInvestigations.automations.invalidWorkflow', {
+        defaultMessage: 'The automation workflow is not valid.',
+      });
 
 export const assertValidWorkflowYaml = async ({
   management,
