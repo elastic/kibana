@@ -45,11 +45,10 @@ import { useFlyoutA11y } from './use_flyout_a11y';
 import { useDocViewerFlyoutSession } from './use_doc_viewer_flyout_session';
 import { UnresolvedDocument, type RequestStateMeta } from './unresolved_document';
 
-export interface UnifiedDocViewerFlyoutProps
-  extends Pick<
-    DocViewerProps,
-    'initialTabId' | 'onUpdateSelectedTabId' | 'initialShareableState' | 'onShareableStateChange'
-  > {
+export interface UnifiedDocViewerFlyoutProps extends Pick<
+  DocViewerProps,
+  'initialTabId' | 'onUpdateSelectedTabId' | 'initialShareableState' | 'onShareableStateChange'
+> {
   docViewerRef?: DocViewerProps['ref'];
   'data-test-subj'?: string;
   flyoutTitle?: string;
@@ -177,8 +176,8 @@ export function UnifiedDocViewerFlyout({
 
   const onKeyDown = useCallback(
     (ev: React.KeyboardEvent) => {
-      if (ev.target instanceof HTMLElement && ev.target.closest('.euiDataGrid__content')) {
-        // ignore events triggered from the data grid
+      if (ev.target instanceof HTMLElement && ev.target.closest('[role="grid"]')) {
+        // ignore events triggered from a data grid, which uses the arrow keys to move between cells
         return;
       }
 
