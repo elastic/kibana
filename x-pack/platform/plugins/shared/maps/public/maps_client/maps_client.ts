@@ -20,20 +20,22 @@ export type ReadBodyWithResolve = MapReadResponseBody & {
   };
 };
 
-export async function getMap(id: string): Promise<ReadBodyWithResolve> {
-  const { body, response } = await getHttp().get<MapReadResponseBody>(
-    `${MAPS_API_PATH}/${encodeURIComponent(id)}`,
-    { version: MAP_API_VERSION, asResponse: true }
-  );
-  return {
-    ...body,
-    resolve: {
-      outcome: response?.headers.get('kbn-resolve-outcome') ?? undefined,
-      aliasTargetId: response?.headers.get('kbn-resolve-alias-target-id') ?? undefined,
-      aliasPurpose: response?.headers.get('kbn-resolve-purpose') ?? undefined,
-    },
-  } as ReadBodyWithResolve;
-}
+export const mapsClient = {
+  get: async (id: string): Promise<ReadBodyWithResolve> => {
+    const { body, response } = await getHttp().get<MapReadResponseBody>(
+      `${MAPS_API_PATH}/${encodeURIComponent(id)}`,
+      { version: MAP_API_VERSION, asResponse: true }
+    );
+    return {
+      ...body,
+      resolve: {
+        outcome: response?.headers.get('kbn-resolve-outcome') ?? undefined,
+        aliasTargetId: response?.headers.get('kbn-resolve-alias-target-id') ?? undefined,
+        aliasPurpose: response?.headers.get('kbn-resolve-purpose') ?? undefined,
+      },
+    } as ReadBodyWithResolve;
+  },
+};
 
 /**
  * Converts the read response to the legacy content management get shape

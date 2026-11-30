@@ -19,7 +19,7 @@ import {
   MAP_SAVED_OBJECT_TYPE,
 } from '../common/constants';
 import { getMapClient } from './content_management';
-import { getMap, toVisualizationGetOut } from './maps_client';
+import { mapsClient, toVisualizationGetOut } from './maps_client';
 
 export const mapsVisTypeAlias = {
   alias: {
@@ -41,7 +41,7 @@ export const mapsVisTypeAlias = {
       client: (contentManagement) => {
         return {
           ...getMapClient(contentManagement),
-          get: async (id: string) => toVisualizationGetOut(await getMap(id)),
+          get: async (id: string) => toVisualizationGetOut(await mapsClient.get(id)),
         } as BasicVisualizationClient;
       },
       toListItem(mapItem: MapItem) {

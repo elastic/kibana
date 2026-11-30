@@ -5,5 +5,5 @@
  * 2.0.
  */
 
-export { getMap, toVisualizationGetOut } from './maps_client';
+export { mapsClient, toVisualizationGetOut } from './maps_client';
 export type { ReadBodyWithResolve } from './maps_client';
