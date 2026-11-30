@@ -79,6 +79,76 @@ describe('buildServiceGrouping', () => {
     });
   });
 
+  describe('by saved service groups', () => {
+    const estate = syntheticEstate({ teams: 30, servicesPerTeam: 20, sharedServices: 2, seed: 5 });
+    const services = [...estate.services].sort(compareNames);
+    const teamServices = (team: string) =>
+      services.filter((service) => estate.teamOf.get(service) === team);
+    const teamZeroCore = teamServices('team-0').slice(0, 3);
+    const teamZeroRest = teamServices('team-0').slice(3);
+    const teamsZeroAndOne = [...teamServices('team-0'), ...teamServices('team-1')];
+    const savedGroupsOf = (service: string) => [
+      ...(teamsZeroAndOne.includes(service) ? [{ id: 'teams-0-1', name: 'Teams 0 and 1' }] : []),
+      ...(teamZeroCore.includes(service) ? [{ id: 'team-0-core', name: 'Team 0 core' }] : []),
+      ...(service === 'shared-0' ? [{ id: 'platform', name: 'Platform' }] : []),
+    ];
+    const build = (attributes: ServiceGroupingAttributes) =>
+      buildServiceGrouping({ callGraph: callGraphOf(estate), spans: [], services, attributes });
+    const grouping = build(
+      Object.fromEntries(
+        services.map((service) => [
+          service,
+          { savedGroups: savedGroupsOf(service), serviceNamespace: estate.teamOf.get(service) },
+        ])
+      )
+    );
+
+    it('lists the grouping by saved groups after the grouping by calls and before the namespaces', () => {
+      expect(grouping.strategies.map(({ source }) => source)).toEqual([
+        'calls',
+        'savedGroups',
+        'service.namespace',
+      ]);
+    });
+
+    it('puts each service in the smallest saved group it matches', () => {
+      expect(teamZeroCore).toHaveLength(3);
+      expect(teamZeroRest.length).toBeGreaterThan(0);
+      for (const service of teamZeroCore) {
+        expect(groupOf(grouping, services, 'savedGroups', service)?.id).toBe(
+          'savedGroups:team-0-core'
+        );
+      }
+      for (const service of [...teamZeroRest, ...teamServices('team-1')]) {
+        expect(groupOf(grouping, services, 'savedGroups', service)?.id).toBe(
+          'savedGroups:teams-0-1'
+        );
+      }
+    });
+
+    it('puts every service no saved group matches in one group', () => {
+      expect(teamServices('team-9').length).toBeGreaterThan(0);
+      for (const service of [...teamServices('team-9'), 'shared-1']) {
+        expect(groupOf(grouping, services, 'savedGroups', service)?.kind).toBe('noSavedGroup');
+      }
+    });
+
+    it('keeps a service shared by calls in its saved group', () => {
+      expect(groupOf(grouping, services, 'calls', 'shared-0')?.kind).toBe('shared');
+      expect(groupOf(grouping, services, 'savedGroups', 'shared-0')?.id).toBe(
+        'savedGroups:platform'
+      );
+    });
+
+    it('leaves the strategy out when no service matches a saved group', () => {
+      const withoutMatches = build(
+        Object.fromEntries(services.map((service) => [service, { savedGroups: [] }]))
+      );
+
+      expect(withoutMatches.strategies.map(({ source }) => source)).toEqual(['calls']);
+    });
+  });
+
   describe('by service.namespace', () => {
     const estate = syntheticEstate({
       teams: 30,
