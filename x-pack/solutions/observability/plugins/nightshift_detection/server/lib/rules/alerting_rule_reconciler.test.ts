@@ -345,6 +345,7 @@ describe('AlertingRuleReconciler', () => {
     rulesClient.rules.set('customer-rule', {
       id: 'customer-rule',
       enabled: true,
+      name: 'A customer rule',
       tags: ['nightshift:source:source-1'],
       query: 'FROM logs',
       every: '5m',

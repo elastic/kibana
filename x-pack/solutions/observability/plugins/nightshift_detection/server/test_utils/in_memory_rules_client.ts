@@ -16,8 +16,7 @@ import {
 interface StoredRule {
   id: string;
   enabled: boolean;
-  /** What a user renamed the rule to in Alerting; the id stands in until then. */
-  name?: string;
+  name: string;
   tags: string[];
   query: string;
   every: string;
@@ -61,7 +60,7 @@ export class InMemoryRulesClient {
       id: rule.id,
       enabled: rule.enabled,
       created_at: '2026-11-20T00:00:00.000Z',
-      metadata: { name: rule.name ?? rule.id, tags: rule.tags },
+      metadata: { name: rule.name, tags: rule.tags },
     }));
 
     return { items, total: matching.length, page, per_page: perPage } as unknown as Awaited<
@@ -104,6 +103,7 @@ export class InMemoryRulesClient {
       this.rules.set(id, {
         id,
         enabled: item.enabled !== false,
+        name: item.metadata.name,
         tags: item.metadata.tags ?? [],
         query: item.query.base,
         every: item.schedule.every,
