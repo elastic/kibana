@@ -181,6 +181,8 @@ export const RuleCreateSearch = ({
         value,
         onChange: handleSearchChange,
         onKeyDown: handleSearchKeyDown,
+        onFocus: () => setIsDismissed(false),
+        onClick: () => setIsDismissed(false),
         isClearable: true,
         fullWidth: true,
         'aria-label': SEARCH_LABEL,

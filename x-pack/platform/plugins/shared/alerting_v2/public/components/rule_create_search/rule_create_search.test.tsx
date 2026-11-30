@@ -114,6 +114,31 @@ describe('RuleCreateSearch', () => {
     await waitFor(() => expect(screen.queryByText('Monitor a threshold')).not.toBeInTheDocument());
   });
 
+  it('reopens the dropdown when the input is clicked after closing it', async () => {
+    renderSearch();
+    await typeQuery('query');
+    await screen.findByText('Monitor a threshold');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByText('Monitor a threshold')).not.toBeInTheDocument());
+
+    await userEvent.click(screen.getByTestId('ruleCreateSearchInput'));
+
+    expect(await screen.findByText('Monitor a threshold')).toBeInTheDocument();
+  });
+
+  it('reopens the dropdown when the input is focused again after clicking away', async () => {
+    renderSearch();
+    await typeQuery('query');
+    await screen.findByText('Monitor a threshold');
+
+    await userEvent.click(document.body);
+    await waitFor(() => expect(screen.queryByText('Monitor a threshold')).not.toBeInTheDocument());
+
+    await userEvent.tab();
+
+    expect(await screen.findByText('Monitor a threshold')).toBeInTheDocument();
+  });
+
   it('highlights the first item while typing and selects it on Enter', async () => {
     renderSearch();
 
