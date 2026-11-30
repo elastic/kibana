@@ -19,7 +19,7 @@ responses:
                   periodDays: 365
                   source: default
           configOverrideGlobalSettingsResponse:
-            summary: Saved global SLO settings overridden in kibana.yml
+            summary: Saved settings overridden in kibana.yml
             value:
               sliRetention:
                 enabled: false

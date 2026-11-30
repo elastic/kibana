@@ -13,7 +13,7 @@ const putSLOGlobalSettingsParamsSchema = lazySchema(() =>
   z.object({
     body: z.object({
       sliRetention: sliRetentionSchema.describe(
-        'The SLI retention settings. Both fields are required: the whole block is replaced.'
+        'The SLI retention settings. The request replaces the whole block.'
       ),
     }),
   })
@@ -27,7 +27,7 @@ const effectiveSliRetentionSchema = lazySchema(() =>
       source: z
         .enum(['default', 'settings', 'config'])
         .describe(
-          'Where the resolved value comes from: the default, the saved settings, or the `xpack.slo.sliRetention` setting in kibana.yml'
+          'Where the resolved value comes from: `default` is the built-in value, `settings` is the saved value, and `config` is the `xpack.slo.sliRetention` setting in `kibana.yml`'
         ),
     })
     .meta({ id: 'SLOEffectiveSliRetention', additionalProperties: true })
@@ -51,7 +51,11 @@ const sloGlobalSettingsResponseSchema = lazySchema(() =>
             'The SLI retention policy resolved from the saved value and kibana.yml, which can differ from the saved value'
           ),
         })
-        .meta({ additionalProperties: true }),
+        .meta({
+          description:
+            '`enabled` and `periodDays` hold the saved values, or the defaults when nothing was saved.',
+          additionalProperties: true,
+        }),
     })
     .meta({
       id: 'SLOGlobalSettingsResponse',

@@ -26,7 +26,7 @@ export const getSLOGlobalSettingsRoute = createSloServerRoute({
   options: {
     access: 'public',
     summary: 'Get the global SLO settings',
-    description: `${GLOBAL_ADMIN_DESCRIPTION} The response holds the saved settings and the resolved settings, which a kibana.yml setting can override.`,
+    description: `${GLOBAL_ADMIN_DESCRIPTION} The response holds the saved settings and the resolved settings, which the \`xpack.slo.sliRetention\` setting in \`kibana.yml\` can override.`,
     operationId: 'getSloGlobalSettingsOp',
     availability: AVAILABILITY,
     oasOperationObject: () => path.join(__dirname, 'examples/get_global_settings.yaml'),
@@ -56,7 +56,7 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
   options: {
     access: 'public',
     summary: 'Update the global SLO settings',
-    description: `${GLOBAL_ADMIN_DESCRIPTION} Each settings block is replaced as a whole. When the setting is set in kibana.yml, the request still saves it, and the kibana.yml value stays effective until it is removed.`,
+    description: `${GLOBAL_ADMIN_DESCRIPTION} Each settings block is replaced as a whole. When \`xpack.slo.sliRetention\` is set in \`kibana.yml\`, the request still saves the value, and the \`kibana.yml\` value stays effective until it is removed.`,
     operationId: 'updateSloGlobalSettingsOp',
     availability: AVAILABILITY,
     oasOperationObject: () => path.join(__dirname, 'examples/put_global_settings.yaml'),
