@@ -17,7 +17,8 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 import type { SchedulingConfiguraton } from '@kbn/search-connectors';
-import { ConnectorStatus, ConnectorSchedulingComponent } from '@kbn/search-connectors';
+import { ConnectorStatus } from '@kbn/search-connectors';
+import { ConnectorSchedulingComponent } from '@kbn/search-connectors/components';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useHistory } from 'react-router-dom';
@@ -99,7 +100,7 @@ export const ConnectorScheduling: React.FC = () => {
               <p>
                 <FormattedMessage
                   id="xpack.contentConnectors.content.indices.connectorScheduling.page.description"
-                  defaultMessage="Your connector is now deployed. Schedule recurring content and access control syncs here. If you want to run a quick test, launch a one-time sync using the {sync} button."
+                  defaultMessage="Your content crawler is now deployed. Schedule recurring content and access control syncs here. If you want to run a quick test, launch a one-time sync using the {sync} button."
                   values={{
                     sync: (
                       <b>

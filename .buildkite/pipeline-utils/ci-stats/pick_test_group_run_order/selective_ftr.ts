@@ -48,7 +48,6 @@ export const FTR_EXCLUDED_MODULES: ReadonlySet<string> = new Set([
   '@kbn/dependency-ownership',
 
   // Lint
-  '@kbn/eslint-config',
   '@kbn/eslint-plugin-alerting-v2',
   '@kbn/eslint-plugin-disable',
   '@kbn/eslint-plugin-eslint',
@@ -56,6 +55,7 @@ export const FTR_EXCLUDED_MODULES: ReadonlySet<string> = new Set([
   '@kbn/eslint-plugin-imports',
   '@kbn/eslint-plugin-telemetry',
   '@kbn/eslint-plugin-kbn-ui',
+  '@kbn/eslint-plugin-kbn-monaco',
   '@kbn/check-kibana-settings-cli',
 ]);
 
@@ -93,8 +93,7 @@ export const FTR_IRRELEVANT_PATHS: readonly string[] = [
   '**/CODEOWNERS',
   'OWNERS',
   '**/OWNERS',
-  '**/.eslintrc*',
-  '**/.prettierrc*',
+  '**/.oxfmtrc*',
   '.mise.toml',
   '.river/**',
   '**/.i18nrc.json',
@@ -113,6 +112,8 @@ export const FTR_IRRELEVANT_PATHS: readonly string[] = [
   '**/*.webp',
   // Scout (Playwright) test trees never affect FTR, whichever module owns them.
   '**/test/scout{_*,}/**',
+  // Enforced in Build Kibana Distribution; cannot affect FTR runtime.
+  'packages/kbn-rspack-optimizer/limits.yml',
 ];
 
 /**
@@ -161,4 +162,14 @@ export function shouldSkipFtrTests(
   }
 
   return false;
+}
+
+/** Directly affected modules when the diff cannot affect FTR; null when FTR must run. */
+export async function getFtrSkipModules(changedFiles: string[]): Promise<string[] | null> {
+  const directlyAffected = await getFtrRelevantModules(changedFiles);
+
+  if (directlyAffected === null || !shouldSkipFtrTests(directlyAffected, changedFiles)) {
+    return null;
+  }
+  return [...directlyAffected];
 }

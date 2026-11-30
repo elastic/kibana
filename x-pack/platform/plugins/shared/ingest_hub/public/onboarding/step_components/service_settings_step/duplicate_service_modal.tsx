@@ -27,7 +27,12 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import { makeDsView } from '../../aws_service_matrix';
 import type { ServiceVars, ServiceDataStreamVars } from './use_service_settings';
-import { getRequiredTextFields, resolveFieldMeta, toTyped } from './field_config';
+import {
+  getRequiredTextFields,
+  resolveFieldMeta,
+  resolveVarGroupSelections,
+  toTyped,
+} from './field_config';
 import { ServiceFieldsForm } from './service_fields_form';
 import { isDuplicateNameTaken } from './duplicate_name';
 import { MAX_POLICY_NAME_LENGTH } from './integration_settings';
@@ -53,7 +58,8 @@ interface DuplicateServiceModalProps {
     name: string,
     varsByDataStream: Record<string, ServiceDataStreamVars>,
     enabledDataStreams: string[],
-    namespace: string
+    namespace: string,
+    createDatasetTemplates: boolean
   ) => void;
   onCancel: () => void;
 }
@@ -78,6 +84,10 @@ export function DuplicateServiceModal({
     ...sourceConfig.varsByDataStream,
   }));
   const [namespace, setNamespace] = useState(globalNamespace);
+  // The duplicate deploys in a policy of its own, so it takes its own template choice.
+  const [createDatasetTemplates, setCreateDatasetTemplates] = useState(
+    sourceConfig.createDatasetTemplates ?? true
+  );
   const showNamespace = supportsNamespace(service);
   const isNamespaceInvalid = showNamespace && !!getNamespaceError(namespace);
 
@@ -104,20 +114,26 @@ export function DuplicateServiceModal({
     const activeInputs = dsVars.enabledInputs.length
       ? dsVars.enabledInputs
       : singleDs
-      ? dsInfo?.inputs ?? []
-      : dsInfo?.defaultEnabledInputs?.length
-      ? dsInfo.defaultEnabledInputs
-      : dsInfo?.inputs?.slice(0, 1) ?? [];
+        ? (dsInfo?.inputs ?? [])
+        : dsInfo?.defaultEnabledInputs?.length
+          ? dsInfo.defaultEnabledInputs
+          : (dsInfo?.inputs?.slice(0, 1) ?? []);
     const dsView = makeDsView(service, dsId);
-    return activeInputs.some((inp) =>
-      getRequiredTextFields(dsView, inp).some((f) => {
+    return activeInputs.some((inp) => {
+      // The copied (or changed) var_group selection decides which fields are required.
+      const selections = resolveVarGroupSelections(
+        dsView,
+        inp,
+        dsVars.varGroupSelectionsByInput?.[inp]
+      );
+      return getRequiredTextFields(dsView, inp, selections).some((f) => {
         const meta = resolveFieldMeta(dsView, inp, f);
         const raw = dsVars.varsByInput[inp]?.[f];
-        const effective = meta ? toTyped(raw, meta) : raw ?? '';
+        const effective = meta ? toTyped(raw, meta) : (raw ?? '');
         if (Array.isArray(effective)) return effective.length === 0;
         return typeof effective === 'string' && !effective.trim();
-      })
-    );
+      });
+    });
   });
 
   const canAdd = !nameInvalid && !anyRequiredEmpty && !isNamespaceInvalid;
@@ -127,15 +143,15 @@ export function DuplicateServiceModal({
         defaultMessage: 'A service name is required.',
       })
     : nameTaken
-    ? i18n.translate('xpack.ingestHub.serviceSettingsStep.duplicateModal.name.errorTaken', {
-        defaultMessage: 'This name is already in use. Choose a different name.',
-      })
-    : nameTooLong
-    ? i18n.translate('xpack.ingestHub.serviceSettingsStep.duplicateModal.name.errorTooLong', {
-        defaultMessage: 'The name must be {max} characters or less.',
-        values: { max: MAX_POLICY_NAME_LENGTH },
-      })
-    : undefined;
+      ? i18n.translate('xpack.ingestHub.serviceSettingsStep.duplicateModal.name.errorTaken', {
+          defaultMessage: 'This name is already in use. Choose a different name.',
+        })
+      : nameTooLong
+        ? i18n.translate('xpack.ingestHub.serviceSettingsStep.duplicateModal.name.errorTooLong', {
+            defaultMessage: 'The name must be {max} characters or less.',
+            values: { max: MAX_POLICY_NAME_LENGTH },
+          })
+        : undefined;
 
   const handleAdd = () => {
     if (!canAdd) {
@@ -148,7 +164,7 @@ export function DuplicateServiceModal({
       if (singleDs) return true;
       return (service.varDefsByDataStream?.[dsId]?.defaultEnabledInputs?.length ?? 0) > 0;
     });
-    onAdd(trimmedName, draftByDs, enabledDataStreams, namespace);
+    onAdd(trimmedName, draftByDs, enabledDataStreams, namespace, createDatasetTemplates);
   };
 
   return (
@@ -224,8 +240,8 @@ export function DuplicateServiceModal({
             setDraftByDs((prev) => {
               const dsInfo = service.varDefsByDataStream?.[dsId];
               const defaultInputs = singleDs
-                ? dsInfo?.inputs ?? []
-                : dsInfo?.defaultEnabledInputs ?? [];
+                ? (dsInfo?.inputs ?? [])
+                : (dsInfo?.defaultEnabledInputs ?? []);
               const existing = prev[dsId] ?? { enabledInputs: defaultInputs, varsByInput: {} };
               return {
                 ...prev,
@@ -239,12 +255,36 @@ export function DuplicateServiceModal({
               };
             })
           }
+          onVarGroupSelectionChange={(dsId, input, groupName, optionName) =>
+            setDraftByDs((prev) => {
+              const dsInfo = service.varDefsByDataStream?.[dsId];
+              const defaultInputs = singleDs
+                ? (dsInfo?.inputs ?? [])
+                : (dsInfo?.defaultEnabledInputs ?? []);
+              const existing = prev[dsId] ?? { enabledInputs: defaultInputs, varsByInput: {} };
+              return {
+                ...prev,
+                [dsId]: {
+                  ...existing,
+                  varGroupSelectionsByInput: {
+                    ...(existing.varGroupSelectionsByInput ?? {}),
+                    [input]: {
+                      ...(existing.varGroupSelectionsByInput?.[input] ?? {}),
+                      [groupName]: optionName,
+                    },
+                  },
+                },
+              };
+            })
+          }
+          createDatasetTemplates={createDatasetTemplates}
+          onCreateDatasetTemplatesChange={setCreateDatasetTemplates}
           onInputToggle={(dsId, input, enabled) =>
             setDraftByDs((prev) => {
               const dsInfo = service.varDefsByDataStream?.[dsId];
               const defaultInputs = singleDs
-                ? dsInfo?.inputs ?? []
-                : dsInfo?.defaultEnabledInputs ?? [];
+                ? (dsInfo?.inputs ?? [])
+                : (dsInfo?.defaultEnabledInputs ?? []);
               const existing = prev[dsId] ?? { enabledInputs: defaultInputs, varsByInput: {} };
               return {
                 ...prev,

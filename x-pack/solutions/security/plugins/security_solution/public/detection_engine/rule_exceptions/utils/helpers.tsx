@@ -303,7 +303,7 @@ export const getEntityCodeSignature = <
   T extends {
     Ext?: { code_signature?: Flattened<CodeSignature[] | CodeSignature> };
     code_signature?: CodeSignature;
-  }
+  },
 >(
   entity: Flattened<FileEcs | ProcessEcs | DllEcs> | T | undefined,
   fieldPrefix: string
@@ -662,7 +662,6 @@ export const getPrepopulatedMemoryShellcodeException = ({
   };
 };
 
-/* eslint complexity: ["error", 21]*/
 export const getPrepopulatedBehaviorException = ({
   listId,
   name,

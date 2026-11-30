@@ -135,6 +135,65 @@ describe('ReferenceLines', () => {
       };
     });
 
+    const invalidResults: Array<{ description: string; rows: Datatable['rows'] }> = [
+      { description: 'empty results', rows: [] },
+      { description: 'missing values', rows: [{}] },
+      { description: 'null values', rows: [{ yAccessorLeftFirstId: null }] },
+      { description: 'string values', rows: [{ yAccessorLeftFirstId: '10' }] },
+      { description: 'NaN values', rows: [{ yAccessorLeftFirstId: NaN }] },
+      { description: 'infinite values', rows: [{ yAccessorLeftFirstId: Infinity }] },
+    ];
+
+    it.each(invalidResults)('omits annotations for $description', ({ rows }) => {
+      const [layer] = createLayers(
+        [
+          {
+            forAccessor: 'yAccessorLeftFirstId',
+            position: 'left',
+            lineStyle: 'solid',
+            fill: 'above',
+            type: 'referenceLineDecorationConfig',
+          },
+        ],
+        { ...data, rows }
+      );
+      const wrapper = shallow(<ReferenceLineLayer {...defaultProps} layer={layer} />);
+      expect(wrapper.find(ReferenceLineAnnotations)).toHaveLength(0);
+    });
+
+    it('retains valid annotations and uses only the first result row', () => {
+      const [layer] = createLayers(
+        [
+          {
+            forAccessor: 'yAccessorLeftFirstId',
+            position: 'left',
+            lineStyle: 'solid',
+            fill: 'above',
+            type: 'referenceLineDecorationConfig',
+          },
+          {
+            forAccessor: 'yAccessorLeftSecondId',
+            position: 'left',
+            lineStyle: 'solid',
+            fill: 'above',
+            type: 'referenceLineDecorationConfig',
+          },
+        ],
+        {
+          ...data,
+          rows: [
+            { yAccessorLeftFirstId: 0, yAccessorLeftSecondId: null },
+            { yAccessorLeftFirstId: 100, yAccessorLeftSecondId: 200 },
+          ],
+        }
+      );
+      const wrapper = shallow(<ReferenceLineLayer {...defaultProps} layer={layer} />);
+      const annotations = wrapper.find(ReferenceLineAnnotations);
+      expect(annotations).toHaveLength(1);
+      expect(annotations.prop('config')).toMatchObject({ value: 0, nextValue: undefined });
+      expect(layer.decorations).toHaveLength(2);
+    });
+
     it('should not throw on null data', () => {
       const position = getAxisFromId('yAccessorLeft');
       const [layer] = createLayers([
@@ -317,7 +376,9 @@ describe('ReferenceLines', () => {
       ['yAccessorLeft', 'below', { y0: undefined, y1: 5 }, { y0: 5, y1: 10 }],
       ['yAccessorRight', 'above', { y0: 5, y1: 10 }, { y0: 10, y1: undefined }],
       ['yAccessorRight', 'below', { y0: undefined, y1: 5 }, { y0: 5, y1: 10 }],
-    ] as Array<[string, Exclude<ExtendedReferenceLineDecorationConfig['fill'], undefined>, YCoords, YCoords]>)(
+    ] as Array<
+      [string, Exclude<ExtendedReferenceLineDecorationConfig['fill'], undefined>, YCoords, YCoords]
+    >)(
       'should avoid overlap between two reference lines with fill in the same direction: 2 x %s %s',
       (layerPrefix, fill, coordsA, coordsB) => {
         const position = getAxisFromId(layerPrefix);
@@ -373,7 +434,9 @@ describe('ReferenceLines', () => {
     it.each([
       ['xAccessor', 'above', { x0: 1, x1: 2 }, { x0: 2, x1: undefined }],
       ['xAccessor', 'below', { x0: undefined, x1: 1 }, { x0: 1, x1: 2 }],
-    ] as Array<[string, Exclude<ExtendedReferenceLineDecorationConfig['fill'], undefined>, XCoords, XCoords]>)(
+    ] as Array<
+      [string, Exclude<ExtendedReferenceLineDecorationConfig['fill'], undefined>, XCoords, XCoords]
+    >)(
       'should avoid overlap between two reference lines with fill in the same direction: 2 x %s %s',
       (layerPrefix, fill, coordsA, coordsB) => {
         const wrapper = shallow(
@@ -482,7 +545,9 @@ describe('ReferenceLines', () => {
     it.each([
       ['above', { y0: 5, y1: 10 }, { y0: 10, y1: undefined }],
       ['below', { y0: undefined, y1: 5 }, { y0: 5, y1: 10 }],
-    ] as Array<[Exclude<ExtendedReferenceLineDecorationConfig['fill'], undefined>, YCoords, YCoords]>)(
+    ] as Array<
+      [Exclude<ExtendedReferenceLineDecorationConfig['fill'], undefined>, YCoords, YCoords]
+    >)(
       'should allow overlap for different axes when on same direction on different axes: 1x Left + 1x Right both %s',
       (fill, coordsA, coordsB) => {
         const wrapper = shallow(
@@ -728,7 +793,9 @@ describe('ReferenceLines', () => {
     it.each([
       ['yAccessorLeft', 'above', { y0: 10, y1: undefined }, { y0: 10, y1: undefined }],
       ['yAccessorLeft', 'below', { y0: undefined, y1: 5 }, { y0: undefined, y1: 5 }],
-    ] as Array<[string, Exclude<ExtendedReferenceLineDecorationConfig['fill'], undefined>, YCoords, YCoords]>)(
+    ] as Array<
+      [string, Exclude<ExtendedReferenceLineDecorationConfig['fill'], undefined>, YCoords, YCoords]
+    >)(
       'should avoid overlap between two reference lines with fill in the same direction: 2 x %s %s',
       (layerPrefix, fill, coordsA, coordsB) => {
         const position = getAxisFromId(layerPrefix);
@@ -781,7 +848,9 @@ describe('ReferenceLines', () => {
     it.each([
       ['xAccessor', 'above', { x0: 1, x1: undefined }, { x0: 1, x1: undefined }],
       ['xAccessor', 'below', { x0: undefined, x1: 1 }, { x0: undefined, x1: 1 }],
-    ] as Array<[string, Exclude<ExtendedReferenceLineDecorationConfig['fill'], undefined>, XCoords, XCoords]>)(
+    ] as Array<
+      [string, Exclude<ExtendedReferenceLineDecorationConfig['fill'], undefined>, XCoords, XCoords]
+    >)(
       'should avoid overlap between two reference lines with fill in the same direction: 2 x %s %s',
       (layerPrefix, fill, coordsA, coordsB) => {
         const value = coordsA.x0 ?? coordsA.x1!;

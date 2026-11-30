@@ -20,7 +20,7 @@ const getHandler = (stepId: string) => {
   const step = createEvalsServerSteps({
     logger: loggingSystemMock.createLogger(),
     taskProviderRegistry: {} as unknown as TaskProviderRegistry,
-    getInferenceStart: async () => ({} as unknown as InferenceServerStart),
+    getInferenceStart: async () => ({}) as unknown as InferenceServerStart,
   }).find(({ id }) => id === stepId);
 
   if (!step || !isOneShotStepDefinition(step)) {
@@ -39,7 +39,7 @@ const buildContext = (input: unknown, callKibanaApi: jest.Mock) =>
       getContext: () => ({ workflow: { spaceId: 'marketing' } }),
       getFakeRequest: jest.fn(),
     },
-  } as unknown as StepHandlerContext);
+  }) as unknown as StepHandlerContext;
 
 const okResult = {
   status: 'ok',
@@ -116,6 +116,29 @@ describe('ai.evals.evaluateTrace step', () => {
       output: {
         results: [],
         errors: ['Evaluator "groundedness" failed: Evaluator evidence requirements not met'],
+      },
+    });
+  });
+
+  it('does not throw when an evaluator reports it does not apply, since a retry cannot help', async () => {
+    const notApplicableResult = {
+      ...errorResult,
+      error: { code: 'not_applicable', message: 'Evaluator not applicable: no confirmed cause' },
+    };
+    const callKibanaApi = jest.fn().mockResolvedValue({
+      status: 200,
+      headers: {},
+      body: { results: [notApplicableResult] },
+    });
+
+    const result = await getHandler(EvaluateTraceStepId)(
+      buildContext(evaluateInput, callKibanaApi)
+    );
+
+    expect(result).toEqual({
+      output: {
+        results: [],
+        errors: ['Evaluator "groundedness" failed: Evaluator not applicable: no confirmed cause'],
       },
     });
   });
