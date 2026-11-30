@@ -41,6 +41,11 @@ const exploreMetricsRoute = createServerRoute({
           maxToolCalls: z.number().int().min(1).max(100).optional(),
           maxQuerySeconds: z.number().int().min(10).max(600).optional(),
           maxProposals: z.number().int().min(1).max(40).optional(),
+          log_source_ids: z
+            .array(z.string().max(MAX_ID_LENGTH))
+            .max(20)
+            .optional()
+            .describe('The only sources whose log KIs the agent may read. None when unset.'),
         })
         .optional(),
     })
@@ -79,6 +84,7 @@ const exploreMetricsRoute = createServerRoute({
       request,
       connectorId,
       source: { id: source.id, title: source.title },
+      logSourceIds: body.log_source_ids ?? [],
       limits: {
         maxToolCalls: body.maxToolCalls ?? DEFAULT_METRICS_ONBOARDING_BUDGET.maxToolCalls,
         maxQueryMs:

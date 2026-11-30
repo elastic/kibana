@@ -64,6 +64,7 @@ export const runMetricsOnboardingAgent = async ({
   connectorId,
   source,
   limits,
+  logSourceIds = [],
   signal,
 }: {
   agentBuilder: AgentBuilderPluginStart;
@@ -71,10 +72,11 @@ export const runMetricsOnboardingAgent = async ({
   connectorId: string;
   source: { id: string; title: string };
   limits: MetricsOnboardingBudgetLimits;
+  logSourceIds?: readonly string[];
   signal?: AbortSignal;
 }): Promise<MetricsOnboardingRunResult> => {
   const startedAt = Date.now();
-  const budget = createRunBudget(request, limits, source.id);
+  const budget = createRunBudget(request, limits, source.id, logSourceIds);
   // A model that ignores budget errors gets cut off well after the soft limit.
   const hardStop = new AbortController();
   const abortSignal = signal ? AbortSignal.any([signal, hardStop.signal]) : hardStop.signal;

@@ -35,7 +35,9 @@ export class MetricsOnboardingBudget {
 
   constructor(
     public readonly limits: MetricsOnboardingBudgetLimits,
-    public readonly sourceId?: string
+    public readonly sourceId?: string,
+    /** The only sources whose log KIs this run may read. */
+    public readonly logSourceIds: readonly string[] = []
   ) {}
 
   cached<T>(key: string, load: () => Promise<T>): Promise<T> {
@@ -78,9 +80,10 @@ const budgets = new WeakMap<KibanaRequest, MetricsOnboardingBudget>();
 export const createRunBudget = (
   request: KibanaRequest,
   limits: MetricsOnboardingBudgetLimits,
-  sourceId?: string
+  sourceId?: string,
+  logSourceIds: readonly string[] = []
 ): MetricsOnboardingBudget => {
-  const budget = new MetricsOnboardingBudget(limits, sourceId);
+  const budget = new MetricsOnboardingBudget(limits, sourceId, logSourceIds);
   budgets.set(request, budget);
   return budget;
 };

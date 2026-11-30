@@ -15,7 +15,6 @@ import { z, lazySchema, type ZodObject } from '@kbn/zod/v4';
 import type { GetScopedClients, RouteHandlerScopedClients } from '../../../routes/types';
 import type { SignificantEventsServer } from '../../../types';
 import { assertCanReadSignificantEvents } from '../../../routes/utils/assert_can_manage_significant_events';
-import { loadSourceCatalog, restrictCatalogToReadable } from '../../utils/resolve_source_slugs';
 import { createKnowledgeIndicatorReader } from '../../../lib/knowledge_indicators/contract/knowledge_indicator_reader';
 import {
   describeKnownDefinitions,
@@ -262,7 +261,7 @@ export const createMetricsExplorationTools = (deps: ToolDeps): BuiltinSkillBound
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.getLogKnowledge,
     description:
-      'Returns what the other sources in this space already know: entity, dependency and infrastructure KIs, and their detection queries. Use it to link metrics to log signals. Exact and cheap.',
+      'Returns what the log sources given for this run already know: entity, dependency and infrastructure KIs, and their detection queries. Reads no other source; returns nothing when the run has no log sources. Use it to link metrics to log signals. Exact and cheap.',
     schema: sourceOnly.extend({
       types: z
         .array(z.string().max(50))
@@ -270,12 +269,21 @@ export const createMetricsExplorationTools = (deps: ToolDeps): BuiltinSkillBound
         .optional()
         .describe('KI feature types. Default: entity, dependency, infrastructure.'),
     }),
-    run: async ({ types }, { scopedClients, source }) => {
-      const catalog = await restrictCatalogToReadable(
-        await loadSourceCatalog(scopedClients.sourcesClient),
-        scopedClients.sourcesClient
+    run: async ({ types }, { scopedClients, source, budget }) => {
+      const logSourceIds = budget.logSourceIds.filter((id) => id !== source.id);
+      if (logSourceIds.length === 0) {
+        return {
+          log_source_ids: [],
+          note: 'No log sources were given for this run, so no log knowledge was read.',
+        };
+      }
+      // Only the run's log sources: never list the space's other sources.
+      const others = await Promise.all(
+        logSourceIds.map(async (id) => {
+          await scopedClients.sourcesClient.assertReadable(id);
+          return (await scopedClients.sourcesClient.get(id)).source;
+        })
       );
-      const others = [...catalog.byId.values()].filter(({ id }) => id !== source.id);
       const kiClient = await scopedClients.getKnowledgeIndicatorClient();
       return getLogKnowledge({
         reader: createKnowledgeIndicatorReader({ indicatorReader: kiClient }),
