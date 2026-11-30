@@ -7,7 +7,6 @@
 
 import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { queryKeys as platformQueryKeys } from '@kbn/proposals-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
 import { useState } from 'react';
 import useDebounce from 'react-use/lib/useDebounce';
@@ -48,13 +47,13 @@ const invalidateEscalations = (queryClient: ReturnType<typeof useQueryClient>) =
 
 /**
  * Creating or linking an escalation can assign the caller to the investigation, which queue cards
- * read through the proposals queries. The status signal reaches queue pages whose QueryClient is
- * not this one, e.g. when the modal runs in the flyout's isolated QueryClient.
+ * read through the proposals queries. Queue pages refresh those from the status signal in their own
+ * QueryClient, which also covers the flyout's isolated one, so invalidating them here as well would
+ * refetch the queue twice.
  */
 const invalidateEscalationsAndInvestigations = (queryClient: ReturnType<typeof useQueryClient>) => {
   invalidateEscalations(queryClient);
   void queryClient.invalidateQueries({ queryKey: investigationQueryKeys.all });
-  void queryClient.invalidateQueries({ queryKey: platformQueryKeys.proposals.all });
   statusSignal.bump();
 };
 

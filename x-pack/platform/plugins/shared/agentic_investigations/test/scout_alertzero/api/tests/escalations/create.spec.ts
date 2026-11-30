@@ -56,9 +56,8 @@ apiTest.describe(
     apiTest.beforeAll(async ({ samlAuth, apiClient }) => {
       ({ cookieHeader } = await samlAuth.asInteractiveUser('admin'));
       ({ cookieHeader: viewerCookieHeader } = await samlAuth.asInteractiveUser('viewer'));
-      ({ cookieHeader: escalationsOnlyCookieHeader } = await samlAuth.asInteractiveUser(
-        ESCALATIONS_ONLY_ROLE
-      ));
+      ({ cookieHeader: escalationsOnlyCookieHeader } =
+        await samlAuth.asInteractiveUser(ESCALATIONS_ONLY_ROLE));
 
       // The viewer's profile uid comes from a probe conversation they own.
       const viewerProbe = await apiClient.post(AB_CONVERSATIONS_PATH, {
@@ -105,9 +104,17 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ apiClient }) => {
-      await deleteConversations(apiClient, [investigationId, ...createdIds], cookieHeader);
-      await deleteConversations(apiClient, [viewerProbeId], viewerCookieHeader);
-      await deleteConversations(apiClient, escalationsOnlyCreatedIds, escalationsOnlyCookieHeader);
+      const cleanups = await Promise.allSettled([
+        deleteConversations(apiClient, [investigationId, ...createdIds], cookieHeader),
+        deleteConversations(apiClient, [viewerProbeId], viewerCookieHeader),
+        deleteConversations(apiClient, escalationsOnlyCreatedIds, escalationsOnlyCookieHeader),
+      ]);
+      const failures = cleanups.flatMap((cleanup) =>
+        cleanup.status === 'rejected' ? [cleanup.reason] : []
+      );
+      if (failures.length > 0) {
+        throw new AggregateError(failures, 'Failed to delete escalation test conversations');
+      }
     });
 
     apiTest('creates a public escalation and returns 200', async ({ apiClient }) => {
