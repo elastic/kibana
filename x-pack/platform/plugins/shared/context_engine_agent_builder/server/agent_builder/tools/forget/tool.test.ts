@@ -16,7 +16,7 @@ import {
 } from '@kbn/context-engine-plugin/server';
 import { NO_PROFILE_MESSAGE } from '@kbn/context-engine-plugin/server/session_memory_client/errors';
 import { coreMock } from '@kbn/core/server/mocks';
-import { NO_PROFILE_TOOL_MESSAGE } from '../memory_tool_error';
+import { NO_PROFILE_TOOL_MESSAGE, UNEXPECTED_ERROR_TOOL_MESSAGE } from '../memory_tool_error';
 import { createForgetTool } from './tool';
 
 describe('forget tool', () => {
@@ -107,5 +107,27 @@ describe('forget tool', () => {
         },
       ],
     });
+  });
+
+  it('hides an unexpected store error from the agent and logs it in full', async () => {
+    const storeError = new Error(
+      'security_exception: action [indices:data/read/search] is unauthorized for user [kibana_system] on [.ds-.context-engine-session-memory-2026.11.30-000001]'
+    );
+    forget.mockRejectedValue(storeError);
+
+    const { result, context } = await run({ ids: ['memory-1'] });
+
+    expect(result).toEqual({
+      results: [
+        {
+          type: ToolResultType.error,
+          data: { message: `Failed to forget memory: ${UNEXPECTED_ERROR_TOOL_MESSAGE}` },
+        },
+      ],
+    });
+    expect(context.logger.error).toHaveBeenCalledWith(
+      `Error running ${contextEngineMemoryTools.forget}: ${storeError.message}`,
+      { error: storeError }
+    );
   });
 });

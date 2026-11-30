@@ -65,7 +65,8 @@ export const createForgetTool = ({
       return { results: [{ type: ToolResultType.other, data: { results } }] };
     } catch (error) {
       const message = getMemoryToolErrorMessage(error);
-      logger.error(`Error running ${contextEngineMemoryTools.forget}: ${message}`, { error });
+      const logMessage = error instanceof Error ? error.message : String(error);
+      logger.error(`Error running ${contextEngineMemoryTools.forget}: ${logMessage}`, { error });
       return {
         results: [
           {

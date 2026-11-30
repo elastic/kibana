@@ -12,7 +12,7 @@ import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { MemoryForbiddenError, type SessionMemoryClient } from '@kbn/context-engine-plugin/server';
 import { NO_PROFILE_MESSAGE } from '@kbn/context-engine-plugin/server/session_memory_client/errors';
 import { coreMock } from '@kbn/core/server/mocks';
-import { NO_PROFILE_TOOL_MESSAGE } from '../memory_tool_error';
+import { NO_PROFILE_TOOL_MESSAGE, UNEXPECTED_ERROR_TOOL_MESSAGE } from '../memory_tool_error';
 import { createRememberTool } from './tool';
 
 describe('remember tool', () => {
@@ -209,5 +209,27 @@ describe('remember tool', () => {
         },
       ],
     });
+  });
+
+  it('hides an unexpected store error from the agent and logs it in full', async () => {
+    const storeError = new Error(
+      'security_exception: action [indices:data/read/search] is unauthorized for user [kibana_system] on [.ds-.context-engine-session-memory-2026.11.30-000001]'
+    );
+    remember.mockRejectedValue(storeError);
+
+    const { result, context } = await run();
+
+    expect(result).toEqual({
+      results: [
+        {
+          type: ToolResultType.error,
+          data: { message: `Failed to store memory: ${UNEXPECTED_ERROR_TOOL_MESSAGE}` },
+        },
+      ],
+    });
+    expect(context.logger.error).toHaveBeenCalledWith(
+      `Error running ${contextEngineMemoryTools.remember}: ${storeError.message}`,
+      { error: storeError }
+    );
   });
 });

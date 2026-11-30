@@ -129,7 +129,8 @@ export const createRememberTool = ({
       };
     } catch (error) {
       const message = getMemoryToolErrorMessage(error);
-      logger.error(`Error running ${contextEngineMemoryTools.remember}: ${message}`, { error });
+      const logMessage = error instanceof Error ? error.message : String(error);
+      logger.error(`Error running ${contextEngineMemoryTools.remember}: ${logMessage}`, { error });
       return {
         results: [
           {
