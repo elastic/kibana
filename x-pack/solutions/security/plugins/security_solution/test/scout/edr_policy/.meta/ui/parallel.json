@@ -1,5 +1,5 @@
 {
-  "sha1": "ea9e39b1dc398a6fd1d1bde096947580b2d32f04",
+  "sha1": "b5ad701d55f120f0582de8ded9f9c320f1c06a76",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -27,6 +27,22 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/agent_policy_tamper_protection_complete.spec.ts",
         "line": 15,
         "column": 15
+      }
+    },
+    {
+      "id": "e37bb1f0da89caf-982241f4054dffc",
+      "title": "Policy details - policy settings unsaved changes guard",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_settings_unsaved_changes.spec.ts",
+        "line": 16,
+        "column": 25
       }
     },
     {
