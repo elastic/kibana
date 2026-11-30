@@ -76,9 +76,7 @@ export class DeferredDataClientBundle implements DataClientBundle {
     const bundle = this.dataClientBundle;
     const setupPromise = this.setupPromise;
     const run = setupPromise.then(() =>
-      Promise.all([bundle.initStart(coreStart), this.io.initStart(coreStart)]).then(
-        () => undefined
-      )
+      Promise.all([bundle.initStart(coreStart), this.io.initStart(coreStart)]).then(() => undefined)
     );
     this.initialStart = run;
     void run.then(
