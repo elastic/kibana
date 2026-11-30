@@ -54,25 +54,41 @@ interface PlannedEvent {
 /** Cuts a free-text string the caller gave to the case's text limit. */
 const cutFreeText = (text: string): string => cutText(text, TEXT_MAX_LENGTH).text;
 
+interface PlanEventParams {
+  event: CaseEvent;
+  signal: CaseSignal;
+  firstNumber: number;
+  earlierEpisode: boolean;
+  /** The queries already planned in the case, E1's included; shared across events and updated here. */
+  plannedQueries: Set<string>;
+}
+
 /**
  * Plans the evidence of up to {@link MEMBERS_PER_EVENT} members of the event, numbering from
  * `firstNumber`. In a join the signal's own series is skipped: its evidence is E1. In a new episode
- * a member of that series is an earlier reading, so it is skipped only when its query is E1's. A
- * member of another series is always kept, even with E1's query: the reader runs a shared query once.
+ * a member of that series is an earlier reading, so it stays. A member whose query is already
+ * planned is skipped and counted as omitted: its rows would repeat under a second id.
  */
-const planEvent = (
-  event: CaseEvent,
-  signal: CaseSignal,
-  firstNumber: number,
-  earlierEpisode: boolean
-): PlannedEvent => {
-  const others = event.members.filter((member) =>
-    earlierEpisode
-      ? member.group_hash !== signal.group_hash ||
-        member.evidence_esql !== signal.data.evidence_esql
-      : member.group_hash !== signal.group_hash
+const planEvent = ({
+  event,
+  signal,
+  firstNumber,
+  earlierEpisode,
+  plannedQueries,
+}: PlanEventParams): PlannedEvent => {
+  const others = event.members.filter(
+    (member) => earlierEpisode || member.group_hash !== signal.group_hash
   );
-  const kept = others.slice(0, MEMBERS_PER_EVENT);
+  const kept: CaseMember[] = [];
+  for (const member of others) {
+    if (kept.length >= MEMBERS_PER_EVENT) {
+      break;
+    }
+    if (!plannedQueries.has(member.evidence_esql)) {
+      plannedQueries.add(member.evidence_esql);
+      kept.push(member);
+    }
+  }
   const items = kept.map((member: CaseMember, index): PlannedItem => ({
     id: `E${firstNumber + index}`,
     title: cutFreeText(member.title),
@@ -111,6 +127,17 @@ const dropEmptyColumns = (rows: EvidenceRow[]): EvidenceRow[] => {
   );
 };
 
+const hasValue = (row: EvidenceRow): boolean => Object.values(row).some((cell) => cell !== null);
+
+/**
+ * The first rows of a member that have a value in some column, so an empty head does not hide the
+ * rows that do. When no row has a value, the first rows stay: the query matched, with empty cells.
+ */
+const pickMemberRows = (rows: EvidenceRow[]): EvidenceRow[] => {
+  const withValue = rows.filter(hasValue).slice(0, MEMBER_ROWS);
+  return withValue.length > 0 ? withValue : rows.slice(0, MEMBER_ROWS);
+};
+
 /**
  * A member's evidence is context for a join, so it keeps fewer rows than the signal's own, and only
  * the columns that have a value in the kept rows. `cells_truncated` keeps describing the sample the
@@ -120,7 +147,7 @@ const limitMemberRows = (result: ReadEvidenceResult): ReadEvidenceResult =>
   result.result === 'found'
     ? {
         ...result,
-        rows: dropEmptyColumns(result.rows.slice(0, MEMBER_ROWS)),
+        rows: dropEmptyColumns(pickMemberRows(result.rows)),
         rows_truncated: result.rows_truncated || result.rows.length > MEMBER_ROWS,
       }
     : result;
@@ -164,6 +191,7 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
       member: false,
     },
   ];
+  const plannedQueries = new Set([signal.data.evidence_esql]);
   const omitted: CaseOmitted = {
     candidates: 0,
     members: 0,
@@ -178,7 +206,13 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
     const kept: CaseCandidate[] = params.candidates.slice(0, MAX_CANDIDATES);
     omitted.candidates = params.candidates.length - kept.length;
     candidates = kept.map((candidate) => {
-      const plan = planEvent(candidate.event, signal, planned.length + 1, false);
+      const plan = planEvent({
+        event: candidate.event,
+        signal,
+        firstNumber: planned.length + 1,
+        earlierEpisode: false,
+        plannedQueries,
+      });
       planned.push(...plan.items);
       omitted.members += plan.omittedMembers;
       omitted.reasons += Math.max(0, candidate.reasons.length - MAX_REASONS);
@@ -191,7 +225,13 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
     });
   }
   if (params.kind === 'new_episode') {
-    const plan = planEvent(params.event, signal, planned.length + 1, true);
+    const plan = planEvent({
+      event: params.event,
+      signal,
+      firstNumber: planned.length + 1,
+      earlierEpisode: true,
+      plannedQueries,
+    });
     planned.push(...plan.items);
     omitted.members += plan.omittedMembers;
     closedEvent = plan.summary;

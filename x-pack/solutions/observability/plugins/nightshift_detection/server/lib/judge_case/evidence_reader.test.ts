@@ -6,7 +6,6 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import { JUDGE_CASE_SETTINGS } from './constants';
 import { createEvidenceReader } from './evidence_reader';
 import type { EvidenceResult } from './evidence_types';
 import { runEvidence } from './run_evidence';
@@ -20,7 +19,7 @@ const FOUND: EvidenceResult = {
   rows_truncated: false,
   cells_truncated: false,
 };
-const DEFAULT_MAX_QUERIES = JUDGE_CASE_SETTINGS.max_evidence_queries_per_run;
+const DEFAULT_MAX_QUERIES = 40;
 const SKIPPED = { result: 'skipped', reason: 'query_cap' };
 
 const esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -127,5 +126,23 @@ describe('createEvidenceReader', () => {
 
     expect(await reader.read('FROM a')).toBe(aborted);
     expect(runEvidenceMock.mock.calls[0][0].abortSignal?.aborted).toBe(true);
+  });
+
+  it('takes no slot for a read after the run was aborted, so the cap never hides the reason', async () => {
+    const controller = new AbortController();
+    const aborted: EvidenceResult = { result: 'error', reason: 'aborted', message: 'x' };
+    runEvidenceMock.mockResolvedValue(aborted);
+    const reader = createEvidenceReader({
+      esClient,
+      maxQueries: 1,
+      abortSignal: controller.signal,
+    });
+    controller.abort();
+
+    expect(await reader.read('FROM a')).toBe(aborted);
+    expect(await reader.read('FROM b')).toBe(aborted);
+
+    expect(runEvidenceMock).toHaveBeenCalledTimes(2);
+    expect(reader.stats()).toEqual({ max_queries: 1, started: 0, skipped: 0 });
   });
 });

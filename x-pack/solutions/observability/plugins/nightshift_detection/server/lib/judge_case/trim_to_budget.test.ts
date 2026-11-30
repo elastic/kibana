@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { JUDGE_CASE_SETTINGS } from './constants';
 import type { CaseEvidence } from './judge_case_types';
 import { trimToBudget } from './trim_to_budget';
 
@@ -88,7 +87,7 @@ describe('trimToBudget', () => {
     });
   });
 
-  it('drops a member skipped for the cap too, because its query is the larger part', () => {
+  it('drops a member skipped for the cap too, and keeps the cap as its reason', () => {
     const capSkipped = {
       id: 'E2',
       title: 'title E2',
@@ -102,7 +101,12 @@ describe('trimToBudget', () => {
       maxEvidenceChars: sum([found('E1')]),
     });
 
-    expect(evidence[1]).toEqual(dropped('E2'));
+    expect(evidence[1]).toEqual({
+      id: 'E2',
+      title: 'title E2',
+      result: 'skipped',
+      reason: 'query_cap',
+    });
   });
 
   it('leaves a member that is already as small as its stub, so it is not counted twice', () => {
@@ -121,7 +125,7 @@ describe('trimToBudget', () => {
     (maxEvidenceChars) => {
       const { budget } = trimToBudget({ evidence: [found('E1')], maxEvidenceChars });
 
-      expect(budget.max_evidence_chars).toBe(JUDGE_CASE_SETTINGS.max_evidence_chars);
+      expect(budget.max_evidence_chars).toBe(60_000);
     }
   );
 });

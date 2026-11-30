@@ -28,13 +28,16 @@ const resolveMaxEvidenceChars = (maxEvidenceChars: number | undefined): number =
 /** The serialized size of one evidence item, the unit the budget counts in. */
 const sizeOf = (item: CaseEvidence): number => JSON.stringify(item).length;
 
-/** Replaces the item with a skipped one that keeps only what says what it was. */
+/**
+ * Replaces the item with a skipped one that keeps only what says what it was. An item the query cap
+ * already skipped keeps that reason, so the case still reports the cap it hit.
+ */
 const dropped = (item: CaseEvidence): CaseEvidence => ({
   id: item.id,
   ...(item.earlier_episode ? { earlier_episode: item.earlier_episode } : {}),
   title: item.title,
   result: 'skipped',
-  reason: 'case_budget',
+  reason: item.result === 'skipped' ? item.reason : 'case_budget',
 });
 
 /**

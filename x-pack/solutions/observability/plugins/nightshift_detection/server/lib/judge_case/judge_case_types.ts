@@ -90,12 +90,13 @@ interface CaseEvidenceBase {
  * - `empty`: the query ran and returned nothing to read. No evidence, never a refutation.
  * - `error`: the query failed, timed out or was aborted. No evidence.
  * - `skipped`: the query was not read, for the run's query cap, or dropped for the case's size
- *   budget (and then it has no `query`). Not evidence either way.
+ *   budget (and then it has no `query`; a cap skip dropped for size keeps its reason and loses its
+ *   `query` too). Not evidence either way.
  */
 export type CaseEvidence = CaseEvidenceBase &
   (
     | ({ query: string } & (FoundEvidence | EmptyEvidence | ErroredEvidence))
-    | { query: string; result: 'skipped'; reason: 'query_cap' }
+    | { query?: string; result: 'skipped'; reason: 'query_cap' }
     | { result: 'skipped'; reason: 'case_budget' }
   );
 

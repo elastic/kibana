@@ -63,6 +63,12 @@ export const createEvidenceReader = ({
     if (known) {
       return known;
     }
+    // An aborted run sends nothing, so the read takes no slot and the cap does not hide the reason.
+    if (abortSignal?.aborted) {
+      const aborted = runEvidence({ esClient, query, abortSignal });
+      results.set(query, aborted);
+      return aborted;
+    }
     // The slot is taken before any await, so reads of one tick are numbered in call order.
     if (started >= maxStarted) {
       skipped += 1;

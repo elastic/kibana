@@ -108,7 +108,7 @@ describe('buildCase', () => {
     ]);
     expect(result.skipped_evidence).toEqual({ query_cap: 0, case_budget: 0 });
     expect(result.budget).toMatchObject({
-      max_evidence_chars: JUDGE_CASE_SETTINGS.max_evidence_chars,
+      max_evidence_chars: 60_000,
       over_budget: false,
     });
   });
@@ -181,7 +181,7 @@ describe('buildCase', () => {
     ]);
   });
 
-  it('new_episode keeps a member of another series that has the query of E1', async () => {
+  it('new_episode skips a member of another series that has the query of E1 and counts it omitted', async () => {
     const reader = fakeReader();
     const otherSeries = { ...member('other'), evidence_esql: 'FROM signal' };
 
@@ -189,11 +189,98 @@ describe('buildCase', () => {
       ...base,
       kind: 'new_episode',
       reader,
-      event: event('old', [otherSeries]),
+      event: event('old', [otherSeries, member('b')]),
     });
 
-    expect(result.closed_event?.members.map((m) => m.group_hash)).toEqual(['other']);
+    expect(result.closed_event?.members.map((m) => m.group_hash)).toEqual(['b']);
     expect(result.evidence.map(({ id }) => id)).toEqual(['E1', 'E2']);
+    expect(result.omitted.members).toBe(1);
+  });
+
+  it('join plans a query once across candidates, so a repeat does not take a member slot', async () => {
+    const reader = fakeReader();
+    const shared = { ...member('x'), evidence_esql: 'FROM shared' };
+    const repeat = { ...member('y'), evidence_esql: 'FROM shared' };
+    const first = event('ev1', [shared]);
+    const second = event('ev2', [repeat, member('c'), member('d')]);
+
+    const result = await buildCase({
+      ...base,
+      kind: 'join',
+      reader,
+      candidates: [candidate(first), candidate(second)],
+    });
+
+    expect(reader.reads).toEqual(['FROM signal', 'FROM shared', 'FROM c', 'FROM d']);
+    expect(result.evidence.map(({ id }) => id)).toEqual(['E1', 'E2', 'E3', 'E4']);
+    expect(result.omitted.members).toBe(1);
+  });
+
+  it('keeps the first member rows that have a value, not an empty head', async () => {
+    const answers: Record<string, ReadEvidenceResult> = {
+      'FROM a': {
+        result: 'found',
+        rows: [
+          { text: null },
+          { text: null },
+          { text: 'three' },
+          { text: 'four' },
+          { text: 'five' },
+        ],
+        rows_truncated: false,
+        cells_truncated: false,
+      },
+    };
+
+    const { evidence } = await buildCase({
+      ...base,
+      kind: 'join',
+      reader: fakeReader(answers),
+      candidates: [candidate(event('ev', [member('a')]))],
+    });
+
+    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([
+      { text: 'three' },
+      { text: 'four' },
+    ]);
+  });
+
+  it('keeps a found member with empty rows when no row has a value', async () => {
+    const answers: Record<string, ReadEvidenceResult> = {
+      'FROM a': {
+        result: 'found',
+        rows: [{ text: null }, { text: null }, { text: null }],
+        rows_truncated: false,
+        cells_truncated: false,
+      },
+    };
+
+    const { evidence } = await buildCase({
+      ...base,
+      kind: 'join',
+      reader: fakeReader(answers),
+      candidates: [candidate(event('ev', [member('a')]))],
+    });
+
+    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([{}, {}]);
+  });
+
+  it('still reports the query cap when the budget then drops the skipped item', async () => {
+    const reader = createEvidenceReader({
+      esClient: elasticsearchServiceMock.createElasticsearchClient(),
+      maxQueries: 2,
+    });
+
+    const result = await buildCase({
+      ...base,
+      kind: 'join',
+      reader,
+      candidates: [candidate(event('ev', [member('a'), member('b')]))],
+      maxEvidenceChars: 1,
+    });
+
+    expect(result.skipped_evidence.query_cap).toBe(1);
+    expect(result.evidence[2]).toMatchObject({ result: 'skipped', reason: 'query_cap' });
   });
 
   it('keeps a column that is empty in the first kept row and set in the second', async () => {
@@ -477,9 +564,9 @@ describe('buildCase', () => {
       reader: fakeReader(answers),
       candidates,
     });
-    // One character under the whole case: dropping E3 alone is enough to fit.
-    const maxEvidenceChars =
-      whole.evidence.reduce((total, item) => total + JSON.stringify(item).length, 0) - 1;
+    // One character under the whole case (719 + 355 + 355): dropping E3 alone is enough to fit.
+    expect(whole.budget.evidence_chars).toBe(1_429);
+    const maxEvidenceChars = 1_428;
 
     const result = await buildCase({
       ...base,
@@ -499,8 +586,7 @@ describe('buildCase', () => {
       max_evidence_chars: maxEvidenceChars,
       over_budget: false,
     });
-    expect(result.budget.evidence_chars).toBe(
-      result.evidence.reduce((total, item) => total + JSON.stringify(item).length, 0)
-    );
+    // E1 719 characters, E2 355, and the stub of E3 72.
+    expect(result.budget.evidence_chars).toBe(1_146);
   });
 });
