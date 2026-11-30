@@ -75,11 +75,13 @@ export const buildResponseActionStepCommonInputSchema = (kind: ResponseActionSte
       .describe('Comment stored with the action in the response actions history.'),
     alert_ids: z
       .array(idSchema())
+      .min(1)
       .max(RESPONSE_ACTION_ALERT_IDS_MAX_SIZE)
       .optional()
       .describe('Alert IDs to link the action to. Up to 50.'),
     case_ids: z
       .array(idSchema())
+      .min(1)
       .max(RESPONSE_ACTION_CASE_IDS_MAX_SIZE)
       .optional()
       .describe('Case IDs to attach the action to. Up to 50.'),
