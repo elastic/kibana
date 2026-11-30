@@ -128,3 +128,38 @@ describe('Endpoint policy upselling', () => {
     expect(screen.getByTestId('endpointPolicy-protectionsLockedCard')).toBeInTheDocument();
   });
 });
+
+describe('Endpoint agent tamper protection upselling', () => {
+  const securityEssentials = {
+    product_line: ProductLine.security,
+    product_tier: ProductTier.essentials,
+  } as const;
+
+  it.each([
+    [
+      'Security Essentials with Endpoint Essentials',
+      [
+        securityEssentials,
+        { product_line: ProductLine.endpoint, product_tier: ProductTier.essentials },
+      ],
+      false,
+    ],
+    [
+      'Security Essentials with Endpoint Complete',
+      [
+        securityEssentials,
+        { product_line: ProductLine.endpoint, product_tier: ProductTier.complete },
+      ],
+      true,
+    ],
+  ] as const)('gates agent tamper protection for %s', (_name, productTypes, enabled) => {
+    const upsell = upsellingSections.find(({ id }) => id === 'endpoint_agent_tamper_protection');
+
+    expect(upsell?.pli).toBe(ProductFeatureKey.endpointAgentTamperProtection);
+    expect(
+      getEnabledProductFeatures([...productTypes]).includes(
+        ProductFeatureKey.endpointAgentTamperProtection
+      )
+    ).toBe(enabled);
+  });
+});
