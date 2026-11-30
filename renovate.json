@@ -74,13 +74,7 @@
     },
     {
       "groupName": "@rstest",
-      "matchDepNames": [
-        "@rstest/adapter-rspack",
-        "@rstest/browser",
-        "@rstest/core",
-        "@rstest/coverage-istanbul",
-        "happy-dom"
-      ],
+      "matchDepNames": ["@rstest/adapter-rspack", "@rstest/core", "happy-dom"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "labels": ["Team:Operations", "backport:skip", "release_note:skip"],

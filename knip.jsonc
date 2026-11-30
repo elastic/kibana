@@ -147,6 +147,10 @@
     "src/platform/packages/private/kbn-scout-reporting": {
       "entry": ["**/*.{js,ts}"]
     },
+    "src/dev": {
+      // The Rstest benchmark: its config and setup files are loaded by the Rstest CLI, not imported.
+      "entry": ["rstest_bench/**/*.{js,cjs,ts}"]
+    },
     // The cypress plugin for knip is disabled because it cannot parse the JSX syntax that our config files transitively include.
     // These entries allow knip to follow the cypress config files without parsing the JSX.
     "x-pack/platform/plugins/shared/fleet-cypress": {

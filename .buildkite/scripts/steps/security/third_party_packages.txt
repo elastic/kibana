@@ -86,7 +86,5 @@ tabbable
 @opentelemetry/otlp-grpc-exporter-base
 @rspack/cli
 @rstest/adapter-rspack
-@rstest/browser
 @rstest/core
-@rstest/coverage-istanbul
 happy-dom
