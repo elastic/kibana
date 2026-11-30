@@ -11,7 +11,7 @@ import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../sessions';
 // EDOT iOS sends a crash on the next launch with only its observed time set to the crash, so these
 // are the only reads of `observed_timestamp`. Once its `@timestamp` is the crash time, as EDOT
 // Android's is (https://github.com/elastic/rum-dev/issues/107), `CRASH_TIME` is `@timestamp`,
-// `SENT_LATE` is `false` and Discover's time field is `@timestamp`.
+// `SENT_LATE` is `false` and Discover lists every crash of its range.
 
 /** An observed time older than this is unset, e.g. the zero an exporter can leave. */
 const MAX_OBSERVED_CRASH_AGE_DAYS = 30;
@@ -34,12 +34,9 @@ export const SENT_LATE = `${OBSERVED} < @timestamp - ${MOBILE_MAX_CRASH_DELAY_HO
   AND ${OBSERVED} + ${MAX_OBSERVED_CRASH_AGE_DAYS} days >= @timestamp`;
 
 /**
- * The crashes in Discover's range, whose time field is the column first compared with `?_tstart`:
- * the observed time, while `@timestamp` can be the next launch's. A crash whose `crashTime` is
- * `@timestamp` matches by it, and `@timestamp` reaches as far past the range as a crash is sent.
+ * The crashes in Discover's range. Its time field is the column first compared with `?_tstart`,
+ * which it filters on its range before the query runs, so `@timestamp`: the only time every crash
+ * has. A crash sent after the range, as EDOT iOS sends one on the next launch, is left out.
  */
 export const inDiscoverRange = (crashTime: string): string =>
-  `(${OTEL_OBSERVED_TIMESTAMP} >= ?_tstart AND ${OTEL_OBSERVED_TIMESTAMP} < ?_tend OR ${crashTime} == @timestamp)
-  AND @timestamp >= ?_tstart
-  AND @timestamp < TO_DATETIME(?_tend) + ${MOBILE_MAX_CRASH_DELAY_HOURS} hours
-  AND ${crashTime} >= ?_tstart AND ${crashTime} < ?_tend`;
+  `@timestamp >= ?_tstart AND @timestamp < ?_tend AND ${crashTime} >= ?_tstart`;
