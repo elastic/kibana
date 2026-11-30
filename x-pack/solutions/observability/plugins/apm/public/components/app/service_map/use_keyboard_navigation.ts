@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useCallback, useState } from 'react';
+import type { RefObject } from 'react';
 import { i18n } from '@kbn/i18n';
 import {
   isServiceGroupBoxNode,
@@ -30,6 +31,11 @@ interface UseKeyboardNavigationOptions {
   onPopoverClose: () => void;
   /** When false, disables keyboard selection to match mouse click + drag being disabled. */
   isInteractive?: boolean;
+  /**
+   * The element of this map. Keys only act on the map when the focus is inside it, so that several
+   * maps in the same page (the panels of a dashboard) each react to their own keyboard only.
+   */
+  containerRef: RefObject<HTMLElement | null>;
 }
 
 interface UseKeyboardNavigationResult {
@@ -56,6 +62,8 @@ const getOpenGroupBox = (
  * - Enter/Space: Open popover for focused node; open a group, or close an open one
  * - Escape: Close popover; close the open group the focus is in
  *
+ * Only acts when the focus is inside `containerRef`, so each map of a page reacts on its own.
+ *
  * Also manages screen reader announcements for navigation events. Opening and closing a group is
  * announced by the graph once it has happened, however it was done.
  */
@@ -69,6 +77,7 @@ export function useKeyboardNavigation({
   onEdgeSelect,
   onPopoverClose,
   isInteractive = true,
+  containerRef,
 }: UseKeyboardNavigationOptions): UseKeyboardNavigationResult {
   const [screenReaderAnnouncement, setScreenReaderAnnouncement] = useState<string>('');
 
@@ -120,6 +129,11 @@ export function useKeyboardNavigation({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!isInteractive) {
+        return;
+      }
+      // Another map of the page, or anything else outside this one, has the focus.
+      const container = containerRef.current;
+      if (!container || !container.contains(document.activeElement)) {
         return;
       }
       // The flyouts close themselves on Escape (EUI), also when a child flyout is focused.
@@ -207,7 +221,7 @@ export function useKeyboardNavigation({
 
           event.preventDefault();
 
-          const nextElement = findElementByDataId(document, nextNode.id);
+          const nextElement = findElementByDataId(container, nextNode.id);
           if (nextElement) {
             nextElement.focus();
             const nextNodeLabel = nextNode.data.label || nextNode.id;
@@ -247,6 +261,7 @@ export function useKeyboardNavigation({
     onPopoverClose,
     findNodeInDirection,
     isInteractive,
+    containerRef,
   ]);
 
   return {

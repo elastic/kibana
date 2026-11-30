@@ -58,7 +58,12 @@ function createEdge(source: string, target: string): ServiceMapEdge {
   };
 }
 
+// The element of the map: keys only act on it while the focus is inside.
+const container = document.createElement('div');
+container.tabIndex = 0;
+
 const defaultProps = {
+  containerRef: { current: container },
   nodes: [] as ServiceMapNode[],
   edges: [] as ServiceMapEdge[],
   selectedNodeId: null,
@@ -72,6 +77,13 @@ const defaultProps = {
 describe('useKeyboardNavigation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    document.body.appendChild(container);
+    container.focus();
+  });
+
+  afterEach(() => {
+    container.replaceChildren();
+    container.remove();
   });
 
   describe('findNodeInDirection', () => {
@@ -385,7 +397,7 @@ describe('useKeyboardNavigation', () => {
       const nodeElement = document.createElement('div');
       nodeElement.setAttribute('data-id', 'test-node');
       nodeElement.tabIndex = 0;
-      document.body.appendChild(nodeElement);
+      container.appendChild(nodeElement);
 
       const { result } = renderHook(() =>
         useKeyboardNavigation({
@@ -406,7 +418,7 @@ describe('useKeyboardNavigation', () => {
         'Selected Test Service. Press Escape to close.'
       );
 
-      document.body.removeChild(nodeElement);
+      container.removeChild(nodeElement);
     });
 
     it('announces when a node is selected via Space', () => {
@@ -414,7 +426,7 @@ describe('useKeyboardNavigation', () => {
       const nodeElement = document.createElement('div');
       nodeElement.setAttribute('data-id', 'test-node');
       nodeElement.tabIndex = 0;
-      document.body.appendChild(nodeElement);
+      container.appendChild(nodeElement);
 
       const { result } = renderHook(() =>
         useKeyboardNavigation({
@@ -435,7 +447,7 @@ describe('useKeyboardNavigation', () => {
         'Selected Test Service. Press Escape to close.'
       );
 
-      document.body.removeChild(nodeElement);
+      container.removeChild(nodeElement);
     });
 
     it('announces when navigating to a node via Arrow keys', () => {
@@ -447,12 +459,12 @@ describe('useKeyboardNavigation', () => {
       const nodeElementA = document.createElement('div');
       nodeElementA.setAttribute('data-id', 'node-a');
       nodeElementA.tabIndex = 0;
-      document.body.appendChild(nodeElementA);
+      container.appendChild(nodeElementA);
 
       const nodeElementB = document.createElement('div');
       nodeElementB.setAttribute('data-id', 'node-b');
       nodeElementB.tabIndex = 0;
-      document.body.appendChild(nodeElementB);
+      container.appendChild(nodeElementB);
 
       const { result } = renderHook(() =>
         useKeyboardNavigation({
@@ -470,8 +482,8 @@ describe('useKeyboardNavigation', () => {
 
       expect(result.current.screenReaderAnnouncement).toBe('Focused on Service B');
 
-      document.body.removeChild(nodeElementA);
-      document.body.removeChild(nodeElementB);
+      container.removeChild(nodeElementA);
+      container.removeChild(nodeElementB);
     });
   });
 
@@ -554,7 +566,7 @@ describe('useKeyboardNavigation', () => {
       focusedElement = document.createElement('div');
       focusedElement.setAttribute('data-id', id);
       focusedElement.tabIndex = 0;
-      document.body.appendChild(focusedElement);
+      container.appendChild(focusedElement);
       focusedElement.focus();
     };
 
@@ -762,7 +774,7 @@ describe('useKeyboardNavigation', () => {
         const element = document.createElement('div');
         element.setAttribute('data-id', id);
         element.tabIndex = 0;
-        document.body.appendChild(element);
+        container.appendChild(element);
         elements.push(element);
         return element;
       };
@@ -823,11 +835,11 @@ describe('useKeyboardNavigation', () => {
       nodeElement = document.createElement('div');
       nodeElement.setAttribute('data-id', 'test-node');
       nodeElement.tabIndex = 0;
-      document.body.appendChild(nodeElement);
+      container.appendChild(nodeElement);
     });
 
     afterEach(() => {
-      document.body.removeChild(nodeElement);
+      container.removeChild(nodeElement);
     });
 
     it('calls onNodeSelect when Enter is pressed on a focused node', () => {
@@ -928,11 +940,11 @@ describe('useKeyboardNavigation', () => {
       edgeElement.classList.add('react-flow__edge');
       edgeElement.setAttribute('data-id', 'a->b');
       edgeElement.tabIndex = 0;
-      document.body.appendChild(edgeElement);
+      container.appendChild(edgeElement);
     });
 
     afterEach(() => {
-      document.body.removeChild(edgeElement);
+      container.removeChild(edgeElement);
     });
 
     const pressKeyOnEdge = (key: string) => {
@@ -1039,17 +1051,17 @@ describe('useKeyboardNavigation', () => {
       nodeElementA = document.createElement('div');
       nodeElementA.setAttribute('data-id', 'a');
       nodeElementA.tabIndex = 0;
-      document.body.appendChild(nodeElementA);
+      container.appendChild(nodeElementA);
 
       nodeElementB = document.createElement('div');
       nodeElementB.setAttribute('data-id', 'b');
       nodeElementB.tabIndex = 0;
-      document.body.appendChild(nodeElementB);
+      container.appendChild(nodeElementB);
     });
 
     afterEach(() => {
-      document.body.removeChild(nodeElementA);
-      document.body.removeChild(nodeElementB);
+      container.removeChild(nodeElementA);
+      container.removeChild(nodeElementB);
     });
 
     it('focuses next node when ArrowRight is pressed on a node', () => {
@@ -1155,6 +1167,178 @@ describe('useKeyboardNavigation', () => {
       });
 
       expect(document.activeElement).toBe(nodeElementA);
+    });
+  });
+
+  // Two panels of a dashboard show the same map: same node ids, and the same keys.
+  describe('with several maps in the page', () => {
+    const nodes = [createNode('a', 0, 100), createNode('b', 200, 100)];
+    const group = {
+      ...createNode('shop', 0, 0, 'shop'),
+      type: 'serviceGroupBox',
+      data: { id: 'shop', label: 'shop', isService: false, isServiceGroupBox: true },
+    } as ServiceMapNode;
+
+    let otherContainer: HTMLDivElement;
+    let otherElements: Record<string, HTMLDivElement>;
+    let elements: Record<string, HTMLDivElement>;
+
+    const addNodeElements = (parent: HTMLElement, ids: string[]) =>
+      Object.fromEntries(
+        ids.map((id) => {
+          const element = document.createElement('div');
+          element.setAttribute('data-id', id);
+          element.tabIndex = 0;
+          parent.appendChild(element);
+          return [id, element];
+        })
+      );
+
+    const press = (key: string) =>
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      });
+
+    beforeEach(() => {
+      // The other map comes first in the page, so a search of the whole page finds its nodes first.
+      otherContainer = document.createElement('div');
+      otherContainer.tabIndex = 0;
+      document.body.insertBefore(otherContainer, container);
+      otherElements = addNodeElements(otherContainer, ['a', 'b', 'shop']);
+      elements = addNodeElements(container, ['a', 'b', 'shop']);
+    });
+
+    afterEach(() => {
+      otherContainer.remove();
+    });
+
+    it('selects the node in the map that has the focus only', () => {
+      const onNodeSelect = jest.fn();
+      const onNodeSelectOther = jest.fn();
+      renderHook(() => useKeyboardNavigation({ ...defaultProps, nodes, onNodeSelect }));
+      renderHook(() =>
+        useKeyboardNavigation({
+          ...defaultProps,
+          containerRef: { current: otherContainer },
+          nodes,
+          onNodeSelect: onNodeSelectOther,
+        })
+      );
+
+      elements.a.focus();
+      press('Enter');
+
+      expect(onNodeSelect).toHaveBeenCalledTimes(1);
+      expect(onNodeSelectOther).not.toHaveBeenCalled();
+    });
+
+    it('announces the selection in the map that has the focus only', () => {
+      const { result } = renderHook(() => useKeyboardNavigation({ ...defaultProps, nodes }));
+      const { result: otherResult } = renderHook(() =>
+        useKeyboardNavigation({
+          ...defaultProps,
+          containerRef: { current: otherContainer },
+          nodes,
+        })
+      );
+
+      elements.a.focus();
+      press('Enter');
+
+      expect(result.current.screenReaderAnnouncement).toBe('Selected a. Press Escape to close.');
+      expect(otherResult.current.screenReaderAnnouncement).toBe('');
+    });
+
+    it('moves the focus inside the map that has it, and announces it there only', () => {
+      const { result } = renderHook(() => useKeyboardNavigation({ ...defaultProps, nodes }));
+      const { result: otherResult } = renderHook(() =>
+        useKeyboardNavigation({
+          ...defaultProps,
+          containerRef: { current: otherContainer },
+          nodes,
+        })
+      );
+
+      elements.a.focus();
+      press('ArrowRight');
+
+      expect(document.activeElement).toBe(elements.b);
+      expect(result.current.screenReaderAnnouncement).toBe('Focused on b');
+      expect(otherResult.current.screenReaderAnnouncement).toBe('');
+    });
+
+    it('closes the popover of the map that has the focus only on Escape', () => {
+      const onPopoverClose = jest.fn();
+      const onPopoverCloseOther = jest.fn();
+      renderHook(() =>
+        useKeyboardNavigation({
+          ...defaultProps,
+          nodes,
+          selectedNodeForPopover: nodes[0],
+          onPopoverClose,
+        })
+      );
+      renderHook(() =>
+        useKeyboardNavigation({
+          ...defaultProps,
+          containerRef: { current: otherContainer },
+          nodes,
+          selectedNodeForPopover: nodes[0],
+          onPopoverClose: onPopoverCloseOther,
+        })
+      );
+
+      elements.a.focus();
+      press('Escape');
+
+      expect(onPopoverClose).toHaveBeenCalledTimes(1);
+      expect(onPopoverCloseOther).not.toHaveBeenCalled();
+    });
+
+    it('closes the open group of the map that has the focus only on Escape', () => {
+      const onNodeSelect = jest.fn();
+      const onNodeSelectOther = jest.fn();
+      renderHook(() => useKeyboardNavigation({ ...defaultProps, nodes: [group], onNodeSelect }));
+      renderHook(() =>
+        useKeyboardNavigation({
+          ...defaultProps,
+          containerRef: { current: otherContainer },
+          nodes: [group],
+          onNodeSelect: onNodeSelectOther,
+        })
+      );
+
+      otherElements.shop.focus();
+      press('Escape');
+
+      expect(onNodeSelectOther).toHaveBeenCalledWith(group);
+      expect(onNodeSelect).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the focus is outside every map', () => {
+      const onNodeSelect = jest.fn();
+      const onPopoverClose = jest.fn();
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      renderHook(() =>
+        useKeyboardNavigation({
+          ...defaultProps,
+          nodes,
+          selectedNodeForPopover: nodes[0],
+          onNodeSelect,
+          onPopoverClose,
+        })
+      );
+
+      outside.focus();
+      press('Escape');
+      press('Enter');
+      press('ArrowRight');
+
+      expect(onNodeSelect).not.toHaveBeenCalled();
+      expect(onPopoverClose).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(outside);
+      outside.remove();
     });
   });
 
