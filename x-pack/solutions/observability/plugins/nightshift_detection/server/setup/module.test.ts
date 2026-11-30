@@ -138,7 +138,8 @@ describe('module', () => {
 
   // The runner is bound in a scope forked per tick, which no route test reaches, so this is where a
   // missing token between the runner and the module shows up.
-  it('runs a tick through a forked scope', async () => {
+  /** A container that runs ticks through the real scope, with the given lock and a stored-entries spy. */
+  const createTickContainer = async (lock: Pick<SpaceRunLock, 'run'>) => {
     const { container, core } = createContainer();
     const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
     core.dataStreams.initializeClient.mockResolvedValue({ create } as never);
@@ -151,19 +152,27 @@ describe('module', () => {
       .toConstantValue(
         new DetectionStateClient(new InMemorySavedObjectsRepository().asRepository())
       );
-    // The real lock writes to Elasticsearch; this test is about the scope, not the lock.
+    // The real lock writes to Elasticsearch; these tests are about the scope, not the lock.
     await container.unbind(SpaceRunLock);
-    const lock: Pick<SpaceRunLock, 'run'> = {
-      run: async ({ callback }) => ({ ran: true, result: await callback() }),
-    };
     container.bind(SpaceRunLock).toConstantValue(lock as unknown as SpaceRunLock);
 
-    const result = await container.get(ScopedTickRunner).run({
-      accountRequest: httpServerMock.createKibanaRequest(),
-      spaceId: 'default',
-      skipBacklog: false,
-      abortSignal: new AbortController().signal,
+    const runTick = () =>
+      container.get(ScopedTickRunner).run({
+        accountRequest: httpServerMock.createKibanaRequest(),
+        spaceId: 'default',
+        skipBacklog: false,
+        abortSignal: new AbortController().signal,
+      });
+
+    return { runTick, create };
+  };
+
+  it('runs a tick through a forked scope', async () => {
+    const { runTick, create } = await createTickContainer({
+      run: async ({ callback }) => ({ ran: true, result: await callback() }),
     });
+
+    const result = await runTick();
 
     // Known failures is due on a first tick and finds nothing: no managed rule, no knowledge.
     expect(result).toMatchObject({
@@ -178,6 +187,26 @@ describe('module', () => {
         documents: [
           expect.objectContaining({ step: 'generate', run_id: result.run_id }),
           expect.objectContaining({ step: 'write', run_id: result.run_id }),
+        ],
+      })
+    );
+  });
+
+  it('stores what a tick recorded when the tick throws', async () => {
+    const { runTick, create } = await createTickContainer({
+      run: async ({ callback }) => {
+        await callback();
+        throw new Error('the lock was lost');
+      },
+    });
+
+    await expect(runTick()).rejects.toThrow('the lock was lost');
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documents: [
+          expect.objectContaining({ step: 'generate' }),
+          expect.objectContaining({ step: 'write' }),
         ],
       })
     );

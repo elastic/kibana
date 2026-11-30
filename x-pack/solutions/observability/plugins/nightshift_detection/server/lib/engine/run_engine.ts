@@ -187,9 +187,6 @@ export class EngineRunner {
       abortSignal?.removeEventListener('abort', abortRun);
       // Ends the run for a generator that ignores its signal and comes back after the lock is free.
       budget.abort('the run ended');
-      // Inside the lock, so the run's entries are stored before the next run of the space starts.
-      // Never throws: a lost entry must not fail a run whose signals are stored.
-      await this.activity.flush();
     }
   }
 

@@ -104,7 +104,7 @@ describe('EngineRunner', () => {
 
     const result = await runner.run({ now: NOW });
 
-    expect(activity.flushed).toEqual([
+    expect(activity.recorded).toEqual([
       expect.objectContaining({ step: 'generate', action: 'covered', count: 2 }),
       expect.objectContaining({ step: 'write', action: 'stored', count: 2 }),
     ]);
@@ -150,7 +150,7 @@ describe('EngineRunner', () => {
 
     const result = await runner.run({ now: NOW });
 
-    expect(activity.flushed.at(-1)).toMatchObject({ step: 'write', action: 'failed', count: 1 });
+    expect(activity.recorded.at(-1)).toMatchObject({ step: 'write', action: 'failed', count: 1 });
 
     expect(result).toMatchObject({
       strategies: [{ id: TEST_STRATEGY_ID, signals: 1, error: expect.any(String) }],
@@ -184,7 +184,7 @@ describe('EngineRunner', () => {
 
     await runner.run({ now: NOW, skipBacklog: true });
 
-    expect(activity.flushed).toEqual([
+    expect(activity.recorded).toEqual([
       expect.objectContaining({ step: 'generate', action: 'backlog_skipped', count: 29 }),
       expect.objectContaining({ step: 'generate', action: 'covered', count: 2 }),
       expect.objectContaining({ step: 'write', action: 'dropped', count: 1 }),
@@ -199,7 +199,7 @@ describe('EngineRunner', () => {
 
     await runner.run({ now: NOW });
 
-    expect(activity.flushed.at(-1)).toMatchObject({
+    expect(activity.recorded.at(-1)).toMatchObject({
       step: 'write',
       action: 'failed',
       message: expect.stringContaining('version conflict'),
@@ -268,22 +268,8 @@ describe('EngineRunner', () => {
       strategies: [{ id: 'waits_for_abort', error: 'aborted' }],
     });
     expect(held.has(SPACE_ID)).toBe(false);
-    expect(activity.flushed).toEqual([
+    expect(activity.recorded).toEqual([
       expect.objectContaining({ step: 'generate', action: 'aborted', strategy: 'waits_for_abort' }),
-    ]);
-  });
-
-  it('flushes what the run recorded when the run throws', async () => {
-    const state = createStateClient();
-    jest.spyOn(state, 'readGeneratorStates').mockRejectedValue(new Error('state unreadable'));
-    const activity = new InMemoryActivityLog();
-    activity.record({ step: 'rules', action: 'created', message: 'recorded before the failure' });
-    const { runner } = createRunner({ state, activity });
-
-    await expect(runner.run({ now: NOW })).rejects.toThrow('state unreadable');
-
-    expect(activity.flushed).toEqual([
-      expect.objectContaining({ message: 'recorded before the failure' }),
     ]);
   });
 

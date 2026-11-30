@@ -11,7 +11,6 @@ import { inject, injectable, optional } from 'inversify';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { Logger as CoreLogger, PluginSetup } from '@kbn/core-di';
 import type { CPSServerSetup } from '@kbn/cps/server';
-import { ActivityLog } from '../activity/activity_log';
 import { AccountScope } from '../engine/account_scope';
 import { DetectionEngineDataClient, KnowledgeIndicators, Sources } from '../engine/tokens';
 import { getErrorMessage } from '../errors/get_error_message';
@@ -109,38 +108,30 @@ export class ScopedReconcileRunner {
       spaceId,
       runId,
       fn: async (scope) => {
-        // Inside the lock, so the entries are stored before the next reconciliation of the space.
-        // Never throws: the rules are changed already, and a lost entry must not fail the call.
-        try {
-          // Reads the rules client bound in the fork, so it lives and dies with it.
-          scope.bind(AlertingRuleReconciler).toSelf();
+        // Reads the rules client bound in the fork, so it lives and dies with it.
+        scope.bind(AlertingRuleReconciler).toSelf();
 
-          const context: ResourceContext = {
-            spaceId,
-            // Disabled sources too: their rules are disabled, while a rule whose source is missing is
-            // deleted.
-            sources: await scope.get(Sources).list({ enabledOnly: false }),
-            esClient: scope.get(DetectionEngineDataClient),
-            abortSignal,
-            knowledge: scope.get(KnowledgeIndicators),
-            cpsEnabled: this.cps?.getCpsEnabled() ?? false,
-          };
-          const { desired, strategyErrors, skippedSources } =
-            await this.collectDesiredRules(context);
+        const context: ResourceContext = {
+          spaceId,
+          // Disabled sources too: their rules are disabled, while a rule whose source is missing is
+          // deleted.
+          sources: await scope.get(Sources).list({ enabledOnly: false }),
+          esClient: scope.get(DetectionEngineDataClient),
+          abortSignal,
+          knowledge: scope.get(KnowledgeIndicators),
+          cpsEnabled: this.cps?.getCpsEnabled() ?? false,
+        };
+        const { desired, strategyErrors, skippedSources } = await this.collectDesiredRules(context);
 
-          // Never paused yet: nothing sets the space's maintenance state so far.
-          // Awaited, so the flush below runs once the reconciler has recorded every change.
-          return await scope.get(AlertingRuleReconciler).reconcile({
-            spaceId,
-            desired,
-            paused: false,
-            strategyErrors,
-            skippedSources,
-            abortSignal,
-          });
-        } finally {
-          await scope.get(ActivityLog).flush();
-        }
+        // Never paused yet: nothing sets the space's maintenance state so far.
+        return scope.get(AlertingRuleReconciler).reconcile({
+          spaceId,
+          desired,
+          paused: false,
+          strategyErrors,
+          skippedSources,
+          abortSignal,
+        });
       },
     });
   }
