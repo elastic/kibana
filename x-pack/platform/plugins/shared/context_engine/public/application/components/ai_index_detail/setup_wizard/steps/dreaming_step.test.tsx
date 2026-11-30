@@ -226,20 +226,35 @@ describe('dreamingStep', () => {
     expect(await save?.()).toBe(false);
   });
 
-  it('shows an error when the templates fail to load, and still offers Custom', () => {
+  it('shows an error when the templates fail to load, and still saves a Custom setup', async () => {
     useDreamingTemplates.mockReturnValue({
       templates: [],
       isLoading: false,
       error: new Error('Boom'),
     });
-    renderStep();
+    const { onContinue } = renderStep();
 
     expect(screen.getByTestId('contextDreamingTemplatesError')).toHaveTextContent('Boom');
     expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
 
     pickTemplate('custom');
+    fireEvent.click(screen.getByTestId('contextDreamingConfigFacts-add'));
+    fireEvent.change(screen.getByTestId('contextDreamingTypeModalName'), {
+      target: { value: 'Incident Cause' },
+    });
+    fireEvent.click(screen.getByTestId('contextDreamingTypeModalSave'));
+    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
 
-    expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).toBeInTheDocument();
+    const [save] = jest.mocked(onContinue).mock.calls[0];
+    expect(await save?.()).toBe(true);
+    expect(mockApplyTemplate).toHaveBeenCalledWith({
+      aiIndexId: testAiIndex.id,
+      config: {
+        facts: [{ type: 'incident_cause' }],
+        entities: null,
+        relationships: [],
+      },
+    });
   });
 
   it('on a done step, links to Settings and Continue saves nothing', () => {
