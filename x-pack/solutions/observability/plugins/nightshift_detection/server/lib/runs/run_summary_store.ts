@@ -73,13 +73,14 @@ export class RunSummaryStore {
   public async write(summary: RunSummary): Promise<void> {
     const { run_id: runId, space_id: spaceId } = summary;
 
+    const deadline = performance.now() + WRITE_TIMEOUT_MS;
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<'timed_out'>((resolve) => {
       timer = setTimeout(() => resolve('timed_out'), WRITE_TIMEOUT_MS);
     });
     try {
       // Core's setup takes no abort signal, so a write that loses the race still runs to its end.
-      const outcome = await Promise.race([this.store(summary), timeout]);
+      const outcome = await Promise.race([this.store(summary, deadline), timeout]);
       if (outcome === 'timed_out') {
         this.logger.warn(
           `Gave up storing the summary of run [${runId}] in space [${spaceId}] after ${WRITE_TIMEOUT_MS}ms`
@@ -90,13 +91,20 @@ export class RunSummaryStore {
     }
   }
 
-  /** Writes the summary; never rejects, so a write abandoned by `write` fails quietly. */
-  private async store(summary: RunSummary): Promise<'settled'> {
+  /**
+   * Writes the summary; never rejects, so a write abandoned by `write` fails quietly. A summary
+   * whose deadline passed while Core's setup retried is dropped as `timed_out`, so a cluster that
+   * recovers is not flooded with the summaries of every tick that gave up.
+   */
+  private async store(summary: RunSummary, deadline: number): Promise<'settled' | 'timed_out'> {
     const { run_id: runId, space_id: spaceId } = summary;
     try {
       const client = await this.dataStreams.initializeClient<RunSummaryMappings, RunSummary>(
         RUN_SUMMARIES_DATA_STREAM
       );
+      if (performance.now() >= deadline) {
+        return 'timed_out';
+      }
       // Not refreshed: health tolerates a summary that shows up a second late.
       const { errors, items } = await client.create({ documents: [summary], refresh: false });
       if (errors) {

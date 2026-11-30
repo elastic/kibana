@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { createRunSummary } from './create_run_summary';
 import { RunSummaryStore } from './run_summary_store';
@@ -58,6 +59,30 @@ describe('RunSummaryStore', () => {
         expect(logger.warn).toHaveBeenCalledWith(
           'Gave up storing the summary of run [run-1] in space [default] after 10000ms'
         );
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('drops a summary whose setup comes back after its deadline', async () => {
+      jest.useFakeTimers();
+      try {
+        const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
+        const store = new RunSummaryStore(
+          {
+            initializeClient: jest.fn(
+              () => new Promise((resolve) => setTimeout(() => resolve({ create }), 15_000))
+            ) as unknown as DataStreamsStart['initializeClient'],
+          },
+          elasticsearchServiceMock.createElasticsearchClient(),
+          loggingSystemMock.createLogger()
+        );
+
+        const written = store.write(SUMMARY);
+        await jest.advanceTimersByTimeAsync(15_000);
+        await written;
+
+        expect(create).not.toHaveBeenCalled();
       } finally {
         jest.useRealTimers();
       }
