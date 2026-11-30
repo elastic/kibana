@@ -50,6 +50,25 @@ describe('SeverityPicker', () => {
     expect(onChange).toHaveBeenCalledWith('critical');
   });
 
+  it('shows a spinner and a busy badge while loading, and keeps the popover closed', async () => {
+    const onChange = jest.fn();
+    renderWithKibanaRenderContext(<SeverityPicker severity="high" onChange={onChange} isLoading />);
+
+    expect(screen.getByTestId('severityPickerLoading')).toBeInTheDocument();
+    expect(screen.getByTestId('severityPicker')).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(screen.getByTestId('severityPicker'));
+
+    expect(screen.queryByTestId('severityPickerOption-low')).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('shows no spinner when not loading', () => {
+    renderWithKibanaRenderContext(<SeverityPicker severity="high" onChange={jest.fn()} />);
+
+    expect(screen.queryByTestId('severityPickerLoading')).not.toBeInTheDocument();
+    expect(screen.getByTestId('severityPicker')).toHaveAttribute('aria-busy', 'false');
+  });
+
   it('renders a plain badge when disabled', () => {
     renderWithKibanaRenderContext(
       <SeverityPicker severity="critical" onChange={jest.fn()} isDisabled />
@@ -57,5 +76,6 @@ describe('SeverityPicker', () => {
 
     expect(screen.getByTestId('severityPicker')).toHaveTextContent('Critical');
     expect(screen.queryByRole('button', { name: 'Change severity' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('severityPickerLoading')).not.toBeInTheDocument();
   });
 });

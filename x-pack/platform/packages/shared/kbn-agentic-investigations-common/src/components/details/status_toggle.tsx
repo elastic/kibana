@@ -8,6 +8,7 @@
 import React, { useCallback, useState } from 'react';
 import { EuiBadge, EuiListGroup, EuiListGroupItem, EuiPopover } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { BadgeLoadingSpinner } from './badge_loading_spinner';
 
 const CHANGE_STATUS_LABEL = i18n.translate(
   'xpack.agenticInvestigations.statusToggle.changeStatus',
@@ -87,15 +88,17 @@ export const StatusToggle: React.FC<StatusToggleProps> = ({
 
   const badge = (
     <EuiBadge
-      iconType="chevronSingleDown"
+      iconType={isLoading ? undefined : 'chevronSingleDown'}
       iconSide="right"
       onClick={isLoading ? () => {} : togglePopover}
       onClickAriaLabel={CHANGE_STATUS_LABEL}
       color={config.color}
       data-test-subj={dataTestSubj}
+      aria-busy={isLoading}
       style={isLoading ? { cursor: 'default', pointerEvents: 'none' } : undefined}
     >
       {config.label}
+      {isLoading && <BadgeLoadingSpinner data-test-subj={`${dataTestSubj}Loading`} />}
     </EuiBadge>
   );
 

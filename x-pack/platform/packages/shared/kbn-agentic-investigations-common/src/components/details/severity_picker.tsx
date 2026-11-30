@@ -14,6 +14,7 @@ import {
   EuiPopover,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { BadgeLoadingSpinner } from './badge_loading_spinner';
 import { getEmptyValue } from '../helpers';
 import { SEVERITY_COLORS, SEVERITY_LABELS, type InvestigationSeverityLevel } from './severity';
 
@@ -93,15 +94,17 @@ export const SeverityPicker: React.FC<SeverityPickerProps> = ({
 
   const badge = (
     <EuiBadge
-      iconType="chevronSingleDown"
+      iconType={isLoading ? undefined : 'chevronSingleDown'}
       iconSide="right"
       onClick={isLoading ? () => {} : togglePopover}
       onClickAriaLabel={CHANGE_SEVERITY_LABEL}
       color={color}
       data-test-subj={dataTestSubj}
+      aria-busy={isLoading}
       style={isLoading ? { cursor: 'default', pointerEvents: 'none' } : undefined}
     >
       {label}
+      {isLoading && <BadgeLoadingSpinner data-test-subj={`${dataTestSubj}Loading`} />}
     </EuiBadge>
   );
 
