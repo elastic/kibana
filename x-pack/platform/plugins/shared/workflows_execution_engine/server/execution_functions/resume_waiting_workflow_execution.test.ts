@@ -99,6 +99,26 @@ describe('resumeWaitingWorkflowExecution', () => {
       expect(deps.workflowExecutionRepository.tryRevertResumeContext).not.toHaveBeenCalled();
     });
 
+    it('marks a managed execution for a fast resume and requests an immediate claim', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({ managed: true })
+      );
+
+      await resume();
+
+      expect(deps.workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith({
+        id: executionId,
+        context: expect.objectContaining({ pendingInteractiveResume: true, fastResume: true }),
+      });
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        request,
+        { isUserInteractive: true, requestImmediateClaim: true }
+      );
+    });
+
     it('records the given responder instead of resolving one', async () => {
       await expect(resume({ resumedBy: 'external_resume:step-1' })).resolves.toEqual({
         resumedBy: 'external_resume:step-1',
@@ -276,6 +296,18 @@ describe('resumeWaitingWorkflowExecution', () => {
       });
       expect(deps.internalResumeWorkflowExecution.mock.calls[0]).toHaveLength(3);
       expect(deps.workflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('does not mark a managed execution for a fast resume', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({ managed: true })
+      );
+
+      await resumeExternally();
+
+      expect(deps.internalResumeWorkflowExecution.mock.calls[0][2]).not.toHaveProperty(
+        'fastResume'
+      );
     });
 
     it('neither retries nor reverts a failed handoff', async () => {

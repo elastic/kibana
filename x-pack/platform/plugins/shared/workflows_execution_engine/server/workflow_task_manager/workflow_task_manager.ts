@@ -49,8 +49,31 @@ const cloneApiKeyOptions = (
     ? { request: getWorkflowOriginalRequest(request), cloneApiKey: true, ...options }
     : undefined;
 
+/**
+ * Set when a person answers a managed workflow's wait from the UI, and inherited by its sync
+ * children, so every task hop down and back up the chain requests an immediate claim.
+ */
+export const isFastResume = (context?: Record<string, unknown> | null): boolean =>
+  context?.fastResume === true;
+
 export const getTaskPriority = (context?: Record<string, unknown> | null): TaskPriority =>
-  context?.isUserInteractive === true ? TaskPriority.UserInteractive : TaskPriority.Standard;
+  context?.isUserInteractive === true || isFastResume(context)
+    ? TaskPriority.UserInteractive
+    : TaskPriority.Standard;
+
+const toRunSoonOptions = ({
+  isUserInteractive,
+  requestImmediateClaim,
+}: {
+  isUserInteractive?: boolean;
+  requestImmediateClaim?: boolean;
+}): RunSoonOptions | undefined =>
+  isUserInteractive || requestImmediateClaim
+    ? {
+        ...(isUserInteractive ? { priority: TaskPriority.UserInteractive } : {}),
+        ...(requestImmediateClaim ? { requestImmediateClaim: true } : {}),
+      }
+    : undefined;
 
 /** Stable task id so idle-timeout (workflow + enclosing step) resumes dedupe per execution. */
 export const getWorkflowGlobalTimeoutResumeTaskId = (workflowExecutionId: string): string =>
@@ -408,18 +431,26 @@ export class WorkflowTaskManager {
   }
 
   /** Returns false when a wake-up must be retried after the current runner releases its claim. */
-  async tryRunImmediateResume(params: {
+  async tryRunImmediateResume({
+    requestImmediateClaim,
+    ...params
+  }: {
     executionId: string;
     spaceId: string;
     fakeRequest?: KibanaRequest;
     isUserInteractive?: boolean;
     regenerateApiKey?: boolean;
     runAs?: WorkflowTaskRunAs;
+    requestImmediateClaim?: boolean;
   }): Promise<boolean> {
     const { taskId } = await this.scheduleImmediateResume(params);
+    const options = toRunSoonOptions({
+      isUserInteractive: params.isUserInteractive,
+      requestImmediateClaim,
+    });
     try {
-      const result = params.isUserInteractive
-        ? await this.taskManager.runSoon(taskId, { priority: TaskPriority.UserInteractive })
+      const result = options
+        ? await this.taskManager.runSoon(taskId, options)
         : await this.taskManager.runSoon(taskId);
       return !result?.conflict;
     } catch (error) {
@@ -442,6 +473,7 @@ export class WorkflowTaskManager {
     fakeRequest?: KibanaRequest;
     isUserInteractive?: boolean;
     regenerateApiKey?: boolean;
+    requestImmediateClaim?: boolean;
   }): Promise<void> {
     const runAs = await this.getHandoffRunAs(params.executionId, params.fakeRequest);
     if (await this.tryRunImmediateResume({ ...params, runAs })) return;
@@ -455,12 +487,13 @@ export class WorkflowTaskManager {
     fakeRequest?: KibanaRequest;
     isUserInteractive?: boolean;
     runAs?: WorkflowTaskRunAs;
+    requestImmediateClaim?: boolean;
   }): Promise<void> {
     await this.ensureWakeTask(params);
     try {
       await this.runSoonWithConflictRetry(
         getWorkflowWakeTaskId(params.executionId),
-        params.isUserInteractive ? { priority: TaskPriority.UserInteractive } : undefined
+        toRunSoonOptions(params)
       );
     } catch (error) {
       // A claimed wake task is retained and polls again; it cannot delete this request on success.
@@ -530,9 +563,13 @@ export class WorkflowTaskManager {
   }
 
   /** Wakes an existing authenticated timer without creating a task lacking execution credentials. */
-  async runExistingResumeTask(executionId: string): Promise<void> {
+  async runExistingResumeTask(
+    executionId: string,
+    { requestImmediateClaim }: { requestImmediateClaim?: boolean } = {}
+  ): Promise<void> {
+    const options = toRunSoonOptions({ requestImmediateClaim });
     try {
-      await this.runSoonWithConflictRetry(getWorkflowWakeTaskId(executionId));
+      await this.runSoonWithConflictRetry(getWorkflowWakeTaskId(executionId), options);
       return;
     } catch (error) {
       if (error instanceof TaskAlreadyRunningError) return;
@@ -540,7 +577,10 @@ export class WorkflowTaskManager {
     }
     // Older executions may only have the original authenticated timeout task.
     try {
-      await this.runSoonWithConflictRetry(getWorkflowGlobalTimeoutResumeTaskId(executionId));
+      await this.runSoonWithConflictRetry(
+        getWorkflowGlobalTimeoutResumeTaskId(executionId),
+        options
+      );
     } catch (error) {
       // Every claimed resume task installs the retained wake before it dispatches or exits.
       if (error instanceof TaskAlreadyRunningError) return;
@@ -561,11 +601,19 @@ export class WorkflowTaskManager {
       });
       if (!docs.length) throw error;
       try {
-        await this.runSoonWithConflictRetry(docs[0].id);
+        await this.runSoonWithConflictRetry(docs[0].id, options);
       } catch (wakeError) {
         if (!(wakeError instanceof TaskAlreadyRunningError)) throw wakeError;
       }
     }
+  }
+
+  /**
+   * Requests a best-effort extra claim cycle for a task that was just scheduled. A failure only
+   * leaves the task to regular polling, including a poll that claimed it first.
+   */
+  async requestImmediateClaim(taskId: string): Promise<void> {
+    await this.taskManager.runSoon(taskId, { requestImmediateClaim: true });
   }
 
   private async runSoonWithConflictRetry(taskId: string, options?: RunSoonOptions): Promise<void> {

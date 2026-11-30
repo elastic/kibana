@@ -157,6 +157,7 @@ import {
   getTaskPriority,
   getWorkflowImmediateResumeTaskId,
   getWorkflowWakeTaskId,
+  isFastResume,
   WORKFLOW_PARKED_RUNNER_DELAY_MS,
   WORKFLOW_WAKE_POLL_INTERVAL_MS,
   WorkflowTaskManager,
@@ -804,6 +805,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               if (taskInstance.id !== getWorkflowImmediateResumeTaskId(workflowRunId)) {
                 const retainedWake = taskInstance.id === getWorkflowWakeTaskId(workflowRunId);
                 let isUserInteractive = false;
+                let requestImmediateClaim = false;
                 if (retainedWake) {
                   const execution = await workflowExecutionRepository.getWorkflowExecutionById(
                     workflowRunId,
@@ -819,6 +821,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   isUserInteractive =
                     execution.context?.pendingInteractiveResume === true &&
                     execution.context?.resumeInput != null;
+                  requestImmediateClaim = isFastResume(execution.context);
                 }
                 const workflowTaskManager = new WorkflowTaskManager(pluginsStart.taskManager);
                 const accepted = await workflowTaskManager.tryRunImmediateResume({
@@ -826,6 +829,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   spaceId,
                   fakeRequest,
                   isUserInteractive,
+                  requestImmediateClaim,
                   // This task's identity is the one the execution's other tasks have.
                   runAs: getWorkflowTaskRunAs(fakeRequest),
                 });
@@ -1728,6 +1732,22 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       };
     };
 
+    /** Not awaited: regular polling still claims the child's task when the request fails. */
+    const requestFastResumeChildClaim = (
+      workflowExecution: Partial<EsWorkflowExecution>,
+      taskId: string
+    ): void => {
+      if (
+        !isWorkflowStepTriggered(workflowExecution.triggeredBy) ||
+        !isFastResume(workflowExecution.context)
+      ) {
+        return;
+      }
+      workflowTaskManager.requestImmediateClaim(taskId).catch((error) => {
+        this.logger.debug(`Could not request an immediate claim for task ${taskId}: ${error.message}`);
+      });
+    };
+
     const scheduleDeps = {
       taskManager: plugins.taskManager,
       workflowExecutionRepository,
@@ -1845,6 +1865,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         // Schedule a task: either we're not in a task, or this is a child execution (must not run inline)
         const taskInstance = { ...createTaskInstance(workflowExecution, ['workflows']), runAs };
         await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, request as KibanaRequest);
+        requestFastResumeChildClaim(workflowExecution, taskInstance.id);
         this.logger.debug(
           `Scheduling workflow task for workflow ${workflow.id}, execution ${workflowExecution.id}${
             isChildExecution ? ' (child execution)' : ''
@@ -2391,7 +2412,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         // External resume: wake the idle-timeout task created when entering WAITING_FOR_INPUT.
         // That task retains the workflow runner API key; ad-hoc tasks scheduled without a
         // request cannot be executed by workflow:resume (no fakeRequest at run time).
-        await workflowTaskManager.runExistingResumeTask(executionId);
+        if (options?.requestImmediateClaim) {
+          await workflowTaskManager.runExistingResumeTask(executionId, {
+            requestImmediateClaim: true,
+          });
+        } else {
+          await workflowTaskManager.runExistingResumeTask(executionId);
+        }
         return;
       }
 
@@ -2402,6 +2429,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         spaceId,
         fakeRequest: request,
         isUserInteractive: options?.isUserInteractive,
+        requestImmediateClaim: options?.requestImmediateClaim,
         // Only a person's approval replaces the parked key. Wake and timer polls
         // resume this task without the flag and keep the stored key.
         regenerateApiKey: options?.isUserInteractive === true,

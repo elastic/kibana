@@ -228,6 +228,20 @@ describe('WorkflowExecuteSyncStrategy', () => {
       );
     });
 
+    it('passes on a fast resume to the child', async () => {
+      (mockStepRuntime.workflowExecution as any).context = { fastResume: true };
+
+      await strategy.execute(createMockWorkflow(), {}, 'default', mockRequest, 0, false, 's1');
+
+      expect(mockEngine.executeWorkflow.mock.calls[0][1]).toHaveProperty('fastResume', true);
+    });
+
+    it('does not mark the child for a fast resume when the parent is not', async () => {
+      await strategy.execute(createMockWorkflow(), {}, 'default', mockRequest, 0, false, 's1');
+
+      expect(mockEngine.executeWorkflow.mock.calls[0][1]).not.toHaveProperty('fastResume');
+    });
+
     it('fails the step instead of waiting when the child is already terminal after start', async () => {
       mockExecRepo.getWorkflowExecutionById.mockResolvedValue({
         id: 'child-exec-1',

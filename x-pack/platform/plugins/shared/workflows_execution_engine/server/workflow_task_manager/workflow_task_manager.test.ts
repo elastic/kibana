@@ -48,6 +48,11 @@ describe('getTaskPriority', () => {
     expect(getTaskPriority(undefined)).toBe(TaskPriority.Standard);
     expect(getTaskPriority(null)).toBe(TaskPriority.Standard);
   });
+
+  it('returns UserInteractive for a fast-resume chain', () => {
+    expect(getTaskPriority({ fastResume: true })).toBe(TaskPriority.UserInteractive);
+    expect(getTaskPriority({ fastResume: 'true' })).toBe(TaskPriority.Standard);
+  });
 });
 
 describe('WorkflowTaskManager', () => {
@@ -961,6 +966,25 @@ describe('WorkflowTaskManager', () => {
       });
     });
 
+    it('requests an immediate claim when waking the immediate resume task of a fast resume', async () => {
+      const executionId = 'exec-and-run-fast';
+      const stableId = getWorkflowImmediateResumeTaskId(executionId);
+      mockTaskManager.ensureScheduled.mockResolvedValue({ id: stableId } as any);
+
+      await workflowTaskManager.scheduleAndRunImmediateResume({
+        executionId,
+        spaceId: 'default',
+        fakeRequest,
+        isUserInteractive: true,
+        requestImmediateClaim: true,
+      });
+
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith(stableId, {
+        priority: TaskPriority.UserInteractive,
+        requestImmediateClaim: true,
+      });
+    });
+
     it('asks ensureScheduled to replace the parked runner key on approval', async () => {
       const executionId = 'exec-and-run-rekey';
       const stableId = getWorkflowImmediateResumeTaskId(executionId);
@@ -1074,6 +1098,22 @@ describe('WorkflowTaskManager', () => {
       expect(mockTaskManager.ensureScheduled).toHaveBeenCalledWith(
         expect.objectContaining({ id: getWorkflowWakeTaskId(params.executionId) }),
         undefined
+      );
+    });
+
+    it('requests an immediate claim for the fallback wake of a fast resume', async () => {
+      mockTaskManager.runSoon.mockRejectedValueOnce(new TaskAlreadyRunningError('runner'));
+
+      await workflowTaskManager.scheduleAndRunImmediateResume({
+        ...params,
+        fakeRequest,
+        isUserInteractive: true,
+        requestImmediateClaim: true,
+      });
+
+      expect(mockTaskManager.runSoon).toHaveBeenLastCalledWith(
+        getWorkflowWakeTaskId(params.executionId),
+        { priority: TaskPriority.UserInteractive, requestImmediateClaim: true }
       );
     });
 
@@ -1206,11 +1246,39 @@ describe('WorkflowTaskManager', () => {
       expect(mockTaskManager.schedule).not.toHaveBeenCalled();
     });
 
+    it('requests an immediate claim on every fallback when asked to', async () => {
+      mockTaskManager.runSoon.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'wake')
+      );
+      mockTaskManager.runSoon.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'global')
+      );
+      mockTaskManager.fetch.mockResolvedValue({ docs: [{ id: 'next-deadline' }] } as never);
+
+      await workflowTaskManager.runExistingResumeTask('exec', { requestImmediateClaim: true });
+
+      const nudge = { requestImmediateClaim: true };
+      expect(mockTaskManager.runSoon.mock.calls).toEqual([
+        [getWorkflowWakeTaskId('exec'), nudge],
+        [getWorkflowGlobalTimeoutResumeTaskId('exec'), nudge],
+        ['next-deadline', nudge],
+      ]);
+    });
+
     it('does not report a successful wake-up when no authenticated task remains', async () => {
       const error = SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'global');
       mockTaskManager.runSoon.mockRejectedValueOnce(error).mockRejectedValueOnce(error);
       mockTaskManager.fetch.mockResolvedValue({ docs: [] } as never);
       await expect(workflowTaskManager.runExistingResumeTask('exec')).rejects.toThrow(error);
+    });
+  });
+
+  describe('requestImmediateClaim', () => {
+    it('asks Task Manager for an extra claim cycle without changing the priority', async () => {
+      await workflowTaskManager.requestImmediateClaim('workflow:child:workflow-step');
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith('workflow:child:workflow-step', {
+        requestImmediateClaim: true,
+      });
     });
   });
 

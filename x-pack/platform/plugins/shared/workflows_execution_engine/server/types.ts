@@ -156,7 +156,7 @@ export type InternalResumeWorkflowExecution = (
   spaceId: string,
   context: Record<string, unknown> | undefined,
   request?: KibanaRequest,
-  options?: { isUserInteractive?: boolean }
+  options?: { isUserInteractive?: boolean; requestImmediateClaim?: boolean }
 ) => Promise<void>;
 
 export type ScheduleWorkflow = (

@@ -18,6 +18,7 @@ import type { WorkflowExecutionRepository } from '../../../repositories/workflow
 import type { WorkflowsExecutionEnginePluginStart } from '../../../types';
 import type { StepExecutionRuntime } from '../../../workflow_context_manager/step_execution_runtime';
 import type { IWorkflowEventLogger } from '../../../workflow_event_logger';
+import { isFastResume } from '../../../workflow_task_manager/workflow_task_manager';
 import { buildChildEventChainContext } from '../build_child_event_chain_context';
 import { buildChildLineageContext } from '../build_child_lineage_context';
 import { buildChildFailureError, readChildExecutionOutput } from '../child_execution_result';
@@ -127,6 +128,7 @@ export class WorkflowExecuteSyncStrategy {
           ...buildChildLineageContext({ invocation: 'sync', parent: workflowExecution }),
           ...buildChildEventChainContext(workflowExecution),
           ...(inheritParentIdentity ? { inheritParentIdentity: true, parentStepName } : {}),
+          ...(isFastResume(workflowExecution.context) ? { fastResume: true } : {}),
         },
         request
       );

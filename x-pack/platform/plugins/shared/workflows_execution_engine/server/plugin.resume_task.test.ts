@@ -348,6 +348,31 @@ describe('workflow:resume task runner event fields', () => {
     );
   });
 
+  it('requests an immediate claim when a fast-resume parent is woken after its child', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      status: 'waiting_for_child',
+      context: { fastResume: true },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('fast-parent'),
+          params: { workflowRunId: 'fast-parent', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await runner.run();
+
+    expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
+      getWorkflowImmediateResumeTaskId('fast-parent'),
+      { requestImmediateClaim: true }
+    );
+  });
+
   it('dispatches a timeout task through the same immediate runner', async () => {
     setupPlugin();
     const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(

@@ -17,7 +17,10 @@ import {
 import type { RevertResumeContextResult } from '../repositories/resume_context_revert';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { InternalResumeWorkflowExecution, ResumeWorkflowExecutionResponse } from '../types';
-import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
+import {
+  isFastResume,
+  type WorkflowTaskManager,
+} from '../workflow_task_manager/workflow_task_manager';
 
 /** Three handoff attempts, 100-200ms and then 400-800ms apart. */
 const HANDOFF_RETRY_OPTIONS = {
@@ -111,6 +114,7 @@ const prepareResume = async (
       resumedBy: resolvedResumedBy,
       resumedAt,
       pendingInteractiveResume: request !== undefined,
+      ...(request !== undefined && execution.managed === true ? { fastResume: true } : {}),
     },
   };
 };
@@ -135,12 +139,14 @@ const prepareInteractiveResume = async (
 
 const handOffWithRetry = (
   deps: ResumeWaitingWorkflowExecutionDeps,
-  { executionId, spaceId, request }: ResumeWaitingWorkflowExecutionParams
+  { executionId, spaceId, request }: ResumeWaitingWorkflowExecutionParams,
+  { resumeContext }: PreparedResume
 ): Promise<void> =>
   pRetry(
     () =>
       deps.internalResumeWorkflowExecution(executionId, spaceId, undefined, request, {
         isUserInteractive: true,
+        ...(isFastResume(resumeContext) ? { requestImmediateClaim: true } : {}),
       }),
     {
       ...HANDOFF_RETRY_OPTIONS,
@@ -261,7 +267,7 @@ export const resumeWaitingWorkflowExecution = async (
   }
 
   try {
-    await handOffWithRetry(deps, params);
+    await handOffWithRetry(deps, params, prepared);
   } catch (error) {
     return settleFailedHandOff(deps, params, prepared, error, { checkProgress: true });
   }
