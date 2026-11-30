@@ -21,6 +21,9 @@ describe('hasBacktrackingRisk', () => {
     '(foo|foobar)+',
     '(|a)+',
     '(?:(a)|(a))+',
+    '^(a+){2,100}$',
+    '^(\\w+\\s?){1,20}$',
+    '[^](a+)+$',
   ])('flags the pattern %s', (pattern) => {
     expect(hasBacktrackingRisk(pattern)).toBe(true);
   });
@@ -40,6 +43,9 @@ describe('hasBacktrackingRisk', () => {
     '^(?<name>abc)+$',
     '^[\\]a+]+(x)+$',
     '(?:(a)|(b))+',
+    '^(a){2,100}$',
+    '^[^](a)+$',
+    '^(a+){1}$',
     '^\\d{1,9}(\\.\\d{1,9}){0,8}$',
   ])('does not flag the pattern %s', (pattern) => {
     expect(hasBacktrackingRisk(pattern)).toBe(false);
@@ -49,7 +55,10 @@ describe('hasBacktrackingRisk', () => {
     expect(hasBacktrackingRisk('^\\d+(\\.\\d+)*$')).toBe(true);
   });
 
-  it('does not detect every shape of backtracking, as a known limit of the heuristic', () => {
-    expect(hasBacktrackingRisk('^(.*a){20}$')).toBe(false);
-  });
+  it.each(['^(.*a){20}$', '^(\\w|\\d)+$'])(
+    'does not detect the shape of %s, as a known limit of the heuristic',
+    (pattern) => {
+      expect(hasBacktrackingRisk(pattern)).toBe(false);
+    }
+  );
 });
