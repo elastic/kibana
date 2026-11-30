@@ -8,9 +8,11 @@
 import { applicationsRouteRepository } from './applications/route';
 import { applicationsIngestRouteRepository } from './applications/ingest/route';
 import { errorsRouteRepository } from './errors/route';
+import { mobileCrashesRouteRepository } from './mobile/crashes/route';
 import { mobileRouteRepository } from './mobile/route';
 import { networkRouteRepository } from './network/route';
 import { overviewRouteRepository } from './overview/route';
+import { reportRouteRepository } from './report/route';
 import { sessionsRouteRepository } from './sessions/route';
 import { usageRouteRepository } from './usage/route';
 import { savedViewsRouteRepository } from './views/route';
@@ -19,9 +21,11 @@ export const getGlobalDigitalExperienceServerRouteRepository = () => ({
   ...applicationsRouteRepository,
   ...applicationsIngestRouteRepository,
   ...mobileRouteRepository,
+  ...mobileCrashesRouteRepository,
   ...overviewRouteRepository,
   ...usageRouteRepository,
   ...errorsRouteRepository,
+  ...reportRouteRepository,
   ...networkRouteRepository,
   ...sessionsRouteRepository,
   ...savedViewsRouteRepository,
