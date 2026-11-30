@@ -123,12 +123,18 @@ export const registerDashboardAppIntegration = ({
       isStagedFromSavedDashboard: stagedDashboards.isStagedFromSavedDashboard,
     });
     const isNewConversation = !conversationId;
-    // another dashboard staged under the draft id keeps it, e.g. for a panel pointer to it
-    const draftId =
-      isNewConversation && !dashboardAttachment
-        ? stagedDashboards.getDraftId(draftAttachmentId, api)
-        : draftAttachmentId.current;
     const { current } = draftAttachmentId;
+    // another dashboard staged under the draft id keeps it, e.g. for a panel pointer to it, and
+    // this dashboard keeps the draft its own panel pointer points at
+    const getDraftId = (): string => {
+      if (dashboardAttachment) {
+        return current;
+      }
+      return isNewConversation
+        ? stagedDashboards.getDraftId(draftAttachmentId, api)
+        : (stagedDashboards.getPointedDraftId(api) ?? current);
+    };
+    const draftId = getDraftId();
     // this dashboard returns to its own draft, which replaces the one staged under the current
     // draft by a dashboard opened in between, unless a panel pointer points at that one
     if (
@@ -248,6 +254,8 @@ export const registerDashboardAppIntegration = ({
     tap((change) => {
       attachments = change?.attachments;
       conversationId = change?.conversationId;
+      // a sent draft is no longer staged, so its pointers no longer keep its id for the dashboard
+      stagedDashboards.removePointerTargets((attachments ?? []).map(({ id }) => id));
     }),
     // a new conversation is published again while its first message is sent, before it gets its
     // id, so it needs the dashboard only once

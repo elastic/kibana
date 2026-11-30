@@ -26,6 +26,10 @@ export interface StagedDashboards {
   /** Records that a panel pointer staged in the chat input points at the attachment. */
   addPointerTarget: (attachmentId: string) => void;
   isPointerTarget: (attachmentId: string) => boolean;
+  /** Forgets that panel pointers point at the attachments, e.g. once a conversation has them. */
+  removePointerTargets: (attachmentIds: readonly string[]) => void;
+  /** The draft id of this dashboard that a panel pointer staged in the chat input points at. */
+  getPointedDraftId: (api: DashboardApi) => string | undefined;
   /**
    * The draft id to stage the dashboard under. A dashboard a panel pointer points at keeps its
    * draft id, also when another dashboard was opened in between. Another dashboard staged under
@@ -66,6 +70,12 @@ export const createStagedDashboards = (): StagedDashboards => {
     );
   };
 
+  const getPointedDraftId = (api: DashboardApi): string | undefined =>
+    [...pointerTargets].find(
+      (attachmentId) =>
+        dashboardKeyByAttachmentId.has(attachmentId) && isStagedFromSameDashboard(attachmentId, api)
+    );
+
   return {
     add: (attachmentId, api) => {
       dashboardKeyByAttachmentId.set(attachmentId, getKey(api));
@@ -91,14 +101,14 @@ export const createStagedDashboards = (): StagedDashboards => {
       pointerTargets.add(attachmentId);
     },
     isPointerTarget: (attachmentId) => pointerTargets.has(attachmentId),
+    removePointerTargets: (attachmentIds) => {
+      attachmentIds.forEach((attachmentId) => pointerTargets.delete(attachmentId));
+    },
+    getPointedDraftId: (api) => getPointedDraftId(api),
     getDraftId: (draftAttachmentId, api) => {
-      const ownPointerTarget = [...pointerTargets].find(
-        (attachmentId) =>
-          dashboardKeyByAttachmentId.has(attachmentId) &&
-          isStagedFromSameDashboard(attachmentId, api)
-      );
-      if (ownPointerTarget) {
-        return ownPointerTarget;
+      const pointedDraftId = getPointedDraftId(api);
+      if (pointedDraftId) {
+        return pointedDraftId;
       }
       const { current } = draftAttachmentId;
       return pointerTargets.has(current) && dashboardKeyByAttachmentId.has(current)
