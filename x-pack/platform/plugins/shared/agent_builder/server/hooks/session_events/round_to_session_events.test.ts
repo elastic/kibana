@@ -23,6 +23,7 @@ import {
   createRelevantSkillsStep,
   internalTools,
 } from '@kbn/agent-builder-common';
+import { MAX_TOOL_RESULT_CHARS } from '@kbn/context-engine-plugin/server';
 import { roundToSessionEvents } from './round_to_session_events';
 
 const ROUND_ID = 'round-1';
@@ -52,6 +53,17 @@ const errorResult: ToolResult = {
   tool_result_id: 'result-2',
   type: ToolResultType.error,
   data: { message: 'index not found' },
+};
+
+// A result whose JSON, once wrapped in the results array, is exactly `chars` long.
+const resultOfSize = (chars: number): ToolResult => {
+  const empty: ToolResult = {
+    tool_result_id: 'big',
+    type: ToolResultType.other,
+    data: { text: '' },
+  };
+  const padding = chars - JSON.stringify([empty]).length;
+  return { ...empty, data: { text: 'x'.repeat(padding) } };
 };
 
 const toolCall = (
@@ -189,6 +201,29 @@ describe('roundToSessionEvents', () => {
       result: [okResult],
       status: 'successful',
     });
+  });
+
+  it('keeps a tool result at the size limit as it is', () => {
+    const results = [resultOfSize(MAX_TOOL_RESULT_CHARS)];
+    const [, , result] = roundToSessionEvents(
+      createRound({ steps: [toolCall('call-1', { results })] })
+    );
+
+    expect(result).toHaveProperty('result', results);
+  });
+
+  it('clips a tool result over the size limit to a string', () => {
+    const results = [resultOfSize(MAX_TOOL_RESULT_CHARS + 1)];
+    const [, call, result] = roundToSessionEvents(
+      createRound({ steps: [toolCall('call-1', { results })] })
+    );
+
+    expect(result).toHaveProperty(
+      'result',
+      `${JSON.stringify(results).slice(0, MAX_TOOL_RESULT_CHARS)} […]`
+    );
+    expect(result).toHaveProperty('status', 'successful');
+    expect(call).toHaveProperty('tool_calls.0.args', { query: 'logs' });
   });
 
   it('maps an answered question to a tool call and the reply of the user', () => {

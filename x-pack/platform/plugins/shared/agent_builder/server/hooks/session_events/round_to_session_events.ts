@@ -14,12 +14,21 @@ import {
   isReasoningStep,
   isToolCallStep,
 } from '@kbn/agent-builder-common';
+import { MAX_TOOL_RESULT_CHARS } from '@kbn/context-engine-plugin/server';
 import type { SessionEventInput } from '@kbn/context-engine-plugin/server';
 import { materializeAskUserQuestionToolCall } from '../../services/execution/run_agent/utils/ask_user_question_tool_call';
 
 type ToolSessionEvent = Extract<SessionEventInput, { type: 'tool' }>;
 
 const toJson = (value: unknown): ToolSessionEvent['result'] => JSON.parse(JSON.stringify(value));
+
+// Dreaming reads no more than this of a tool result, so the rest is not stored.
+const clipResult = (value: unknown): ToolSessionEvent['result'] => {
+  const json = JSON.stringify(value) ?? '';
+  return json.length > MAX_TOOL_RESULT_CHARS
+    ? `${json.slice(0, MAX_TOOL_RESULT_CHARS)} […]`
+    : JSON.parse(json);
+};
 
 const toolStatus = ({ interrupted, results }: ToolCallStep): ToolSessionEvent['status'] => {
   if (interrupted) {
@@ -61,7 +70,7 @@ export const roundToSessionEvents = (round: ConversationRound): SessionEventInpu
       type: 'tool',
       tool_call_id: toolCallId,
       tool_name: toolName,
-      result: toJson(result),
+      result: clipResult(result),
       status,
     });
   };

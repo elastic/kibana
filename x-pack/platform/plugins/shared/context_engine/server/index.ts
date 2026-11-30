@@ -15,6 +15,7 @@ import type {
 
 export type { ContextEnginePluginSetup, ContextEnginePluginStart } from './types';
 export type { SessionEventInput } from './session_events/types';
+export { MAX_TOOL_RESULT_CHARS } from './dreaming/transcript_text';
 export type {
   ForgetSessionMemoriesInput,
   RememberSessionMemoryInput,
