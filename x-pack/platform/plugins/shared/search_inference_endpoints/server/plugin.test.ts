@@ -478,7 +478,7 @@ describe('SearchInferenceEndpointsPlugin', () => {
 });
 
 describe('getConnectorByIdAndTaskType', () => {
-  const connector = (connectorId: string) => ({ connectorId } as InferenceConnector);
+  const connector = (connectorId: string) => ({ connectorId }) as InferenceConnector;
   const request = httpServerMock.createKibanaRequest();
   const inference = {
     getConnectorList: jest.fn(),
