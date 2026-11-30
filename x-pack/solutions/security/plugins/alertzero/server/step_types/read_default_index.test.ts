@@ -28,6 +28,7 @@ const setup = ({
   const settingsClient = {
     get: jest.fn().mockResolvedValue(clientValue),
     isOverridden: jest.fn().mockReturnValue(overridden),
+    getRegistered: jest.fn().mockReturnValue({ [KEY]: { value: DEFAULT } }),
   };
   coreStart.savedObjects.getScopedClient.mockReturnValue(
     scopedClient as unknown as ReturnType<CoreStart['savedObjects']['getScopedClient']>
@@ -71,7 +72,7 @@ describe('makeReadDefaultIndex', () => {
     expect(scopedClient.get).toHaveBeenCalledWith('config', '9.7.0');
   });
 
-  it('is unreadable when the client ignored a saved value that failed the schema', async () => {
+  it('drops the value, and is unreadable, when the client ignored a saved value that failed the schema', async () => {
     // With validation on, a 51-entry list is ignored by core, which answers the default.
     const tooLong = Array.from({ length: 51 }, (_, i) => `logs-${i}-*`);
     const { coreStart } = setup({
@@ -79,13 +80,41 @@ describe('makeReadDefaultIndex', () => {
       savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: tooLong } }),
     });
 
-    await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: false });
+    await expect(read(coreStart)).resolves.toEqual({ value: undefined, readable: false });
   });
 
-  it('is unreadable when the client answered the default after a failed read but the saved object holds a value', async () => {
-    const { coreStart } = setup({ clientValue: DEFAULT });
+  it('drops a stale cached value that a fresh read contradicts', async () => {
+    // Another Kibana node saved a new exclusion; this node's shared cache still holds the old list.
+    const stale = ['logs-*', 'remote_a:logs-*'];
+    const fresh = ['logs-*', 'remote_a:logs-*', '-remote_private:*'];
+    const { coreStart } = setup({
+      clientValue: stale,
+      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: fresh } }),
+    });
 
-    await expect(read(coreStart)).resolves.toEqual({ value: DEFAULT, readable: false });
+    await expect(read(coreStart)).resolves.toEqual({ value: undefined, readable: false });
+  });
+
+  it('drops a stale cached list after the setting was reset to the default', async () => {
+    const { coreStart } = setup({
+      clientValue: SAVED,
+      savedObjectGet: jest.fn().mockResolvedValue({ attributes: { [KEY]: null } }),
+    });
+
+    await expect(read(coreStart)).resolves.toEqual({ value: undefined, readable: false });
+  });
+
+  it('keeps the remote patterns core read from the previous version while the new object is still missing', async () => {
+    // After an upgrade a read-only identity gets the previous version's settings from core's client
+    // but cannot create the new object, so the follow-up read still finds nothing.
+    const { coreStart } = setup({
+      clientValue: SAVED,
+      savedObjectGet: jest
+        .fn()
+        .mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError('config', '9.7.0')),
+    });
+
+    await expect(read(coreStart)).resolves.toEqual({ value: SAVED, readable: true });
   });
 
   it('is readable when the saved settings do not hold the key', async () => {

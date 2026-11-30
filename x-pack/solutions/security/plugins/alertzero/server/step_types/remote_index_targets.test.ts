@@ -76,6 +76,15 @@ describe('resolveRemoteIndexTargets', () => {
     });
   });
 
+  it('searches the local patterns only, and says so, when the value could not be verified', async () => {
+    // The helper drops a cached value that a fresh read contradicts, so no stale remote is searched.
+    const { readDefaultIndex } = settingsWith(undefined, false);
+
+    await expect(
+      resolveRemoteIndexTargets(readDefaultIndex, request, [ENDPOINT_EVENTS])
+    ).resolves.toEqual({ index: ENDPOINT_EVENTS, clusters: [], incomplete: true });
+  });
+
   it('is complete for a readable data view that names no cluster', async () => {
     const { readDefaultIndex } = settingsWith(['logs-*'], true);
 
