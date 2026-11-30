@@ -84,7 +84,7 @@ Set up this MCP server, filling in the real value of $KIBANA_API_KEY from your s
      }
    }
 
-Verify it works: call \`platform_context_engine_list_ai_indices\`, confirm "${aiIndexId}" is in the result, then call \`platform_context_engine_describe_ai_index\` on it and confirm a real field list comes back. If the MCP server isn't reachable, fall back to the HTTP routes above, authenticating each call with \`Authorization: ApiKey $KIBANA_API_KEY\` read from the environment at call time, never pasted as a literal.
+Verify it works: call \`platform_context_engine_list_ai_indices\`, confirm "${aiIndexId}" is in the result, then call \`platform_context_engine_describe_ai_index\` on it and confirm it returns without an error. A new AI index has no fields yet, and that is fine. If the MCP server isn't reachable, fall back to the HTTP routes above, authenticating each call with \`Authorization: ApiKey $KIBANA_API_KEY\` read from the environment at call time, never pasted as a literal.
 ${isMemoryEnabled ? buildMemorySetupStep(aiIndexId) : ''}
 Then give the user a short rundown of what this AI index can do for THIS project, using the table above.
 
