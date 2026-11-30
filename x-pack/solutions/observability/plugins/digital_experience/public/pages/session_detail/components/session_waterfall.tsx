@@ -7,6 +7,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode, RefObject } from 'react';
+import moment from 'moment-timezone';
 import { createPortal } from 'react-dom';
 import { css } from '@emotion/react';
 import {
@@ -38,7 +39,7 @@ import type { SessionWaterfallLayout, WaterfallMarker } from '../utils/session_t
 import { nearestVisibleVisit } from '../utils/journey_navigation';
 import { formatOffset, visitIndexAtPercent } from '../utils/session_timeline';
 
-const BAR_HEIGHT = 28;
+const BAR_HEIGHT = 40;
 const MARKER_HIT_WIDTH = 8;
 
 /** Places a tooltip anchor on the bar, from its runtime offset and width. */
@@ -478,25 +479,24 @@ function BarHover({
           </VisitCard>
         </EuiPortal>
       )}
-      <EuiFlexItem css={css({ minWidth: 0 })}>
-        <EuiText
-          size="xs"
-          color="subdued"
-          textAlign="center"
-          className="eui-textTruncate"
-          data-test-subj="digitalExperienceWaterfallHover"
-        >
-          {i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.hover', {
-            defaultMessage: '{offset} · click to open visit {position}: {page}',
-            values: {
-              offset: formatOffset((hover.percent / 100) * totalMs),
-              position: hover.index + 1,
-              page: pageOf(pageVisits[hover.index]),
-            },
-          })}
-        </EuiText>
-      </EuiFlexItem>
     </>
+  );
+}
+
+/** A time on either side of the bar: the time of day, and the day under it, as a session can cross midnight. */
+function TimeLabel({ value, align }: { value: string; align: 'start' | 'end' }) {
+  const { timeZone } = useFormatters();
+  const time = moment(value).tz(timeZone);
+  return (
+    <EuiText
+      size="xs"
+      textAlign={align === 'start' ? 'right' : 'left'}
+      data-test-subj={`digitalExperienceTimeline${align === 'start' ? 'Start' : 'End'}`}
+      css={css({ whiteSpace: 'nowrap', lineHeight: 1.3 })}
+    >
+      <div>{time.format('HH:mm:ss')}</div>
+      <div css={css({ opacity: 0.7 })}>{time.format('MMM D')}</div>
+    </EuiText>
   );
 }
 
@@ -533,11 +533,14 @@ export function SessionWaterfall({
   colors,
   visibleVisits,
   rangeStore,
+  startTime,
   onSelectVisit,
 }: {
   layout: SessionWaterfallLayout;
   pageVisits: SessionPageVisit[];
   colors: Map<string, string>;
+  /** When the session started: the bar runs from it, for the length of the layout. */
+  startTime: string;
   /** Where the page is scrolled to in the journey, which the bar highlights. */
   rangeStore: VisibleRangeStore;
   /** The visits a search leaves, which the others are dimmed to show; null when every visit shows. */
@@ -567,105 +570,112 @@ export function SessionWaterfall({
 
   return (
     <div data-test-subj="digitalExperienceSessionWaterfall">
-      {/* The segments are buttons for the keyboard; the pointer goes by where it is on the bar. */}
-      <div
-        ref={barRef}
-        role="presentation"
-        css={[styles.bar, styles.clickableBar]}
-        onClick={selectAt}
-        data-test-subj="digitalExperienceSessionWaterfallBar"
-        {...getEbtProps({
-          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_PAGE_VISIT,
-          element: SESSIONS_EBT_ELEMENTS.WATERFALL_PAGE,
-        })}
-      >
-        {layout.segments.map(({ index, page, offsetPercent, widthPercent }) => {
-          const visit = pageVisits[index];
-          const label = i18n.translate(
-            'xpack.digitalExperience.sessionDetail.waterfall.visitLabel',
-            {
-              defaultMessage:
-                '{page}: {duration}, {clicks, plural, one {# click} other {# clicks}}, {errors, plural, one {# error} other {# errors}}',
-              values: {
-                page,
-                duration: formatSessionDuration(visit.durationMs),
-                clicks: visit.clickCount,
-                errors: visit.errorCount,
-              },
-            }
-          );
-          return (
-            <span
-              key={index}
-              style={anchorStyle({ left: `${offsetPercent}%`, width: `${widthPercent}%` })}
-            >
-              <button
-                type="button"
-                data-test-subj="digitalExperienceSessionWaterfallSegment"
-                {...getEbtProps({
-                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_PAGE_VISIT,
-                  element: SESSIONS_EBT_ELEMENTS.WATERFALL_PAGE,
-                })}
-                aria-label={label}
-                css={styles.segment}
-                style={{
-                  background: colors.get(page),
-                  ...(visibleVisits === null || visibleVisits.has(index) ? {} : { opacity: 0.2 }),
-                }}
-                onClick={(event) => {
-                  // A key press: a pointer click is the bar's, which goes by where it was.
-                  if (event.detail === 0) {
-                    event.stopPropagation();
-                    onSelectVisit(index);
-                  }
-                }}
-              />
-            </span>
-          );
-        })}
-        <ScrollHighlight store={rangeStore} layout={layout} />
-        <Markers
-          markers={layout.errorMarkers}
-          labelOf={({ offsetMs, name, detail }) =>
-            `${formatOffset(offsetMs)} ${name}${detail ? `: ${detail}` : ''}`
-          }
-          variant="errorMarker"
-          isDimmed={isDimmed}
-          data-test-subj="digitalExperienceSessionWaterfallError"
-        />
-        <Markers
-          markers={layout.frustrationMarkers}
-          labelOf={(event) =>
-            event.detail
-              ? i18n.translate('xpack.digitalExperience.sessionDetail.waterfall.frustrationLabel', {
-                  defaultMessage: '{label} on {selector}',
-                  values: { label: frustrationLabelOf(event), selector: event.detail },
-                })
-              : frustrationLabelOf(event)
-          }
-          variant="frustrationMarker"
-          isDimmed={isDimmed}
-          data-test-subj="digitalExperienceSessionWaterfallFrustration"
-        />
-      </div>
-      <EuiFlexGroup justifyContent="spaceBetween" gutterSize="s" responsive={false}>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
         <EuiFlexItem grow={false}>
-          <EuiText size="xs" color="subdued">
-            {formatOffset(0)}
-          </EuiText>
+          <TimeLabel value={startTime} align="start" />
         </EuiFlexItem>
-        <BarHover
-          bar={barRef}
-          layout={layout}
-          pageVisits={pageVisits}
-          visibleVisits={visibleVisits}
-        />
+        {/* Positioned, for the highlight that frames the bar: it reaches past what the bar clips. */}
+        <EuiFlexItem css={css({ minWidth: 0, position: 'relative' })}>
+          {/* The segments are buttons for the keyboard; the pointer goes by where it is on the bar. */}
+          <div
+            ref={barRef}
+            role="presentation"
+            css={[styles.bar, styles.clickableBar]}
+            onClick={selectAt}
+            data-test-subj="digitalExperienceSessionWaterfallBar"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_PAGE_VISIT,
+              element: SESSIONS_EBT_ELEMENTS.WATERFALL_PAGE,
+            })}
+          >
+            {layout.segments.map(({ index, page, offsetPercent, widthPercent }) => {
+              const visit = pageVisits[index];
+              const label = i18n.translate(
+                'xpack.digitalExperience.sessionDetail.waterfall.visitLabel',
+                {
+                  defaultMessage:
+                    '{page}: {duration}, {clicks, plural, one {# click} other {# clicks}}, {errors, plural, one {# error} other {# errors}}',
+                  values: {
+                    page,
+                    duration: formatSessionDuration(visit.durationMs),
+                    clicks: visit.clickCount,
+                    errors: visit.errorCount,
+                  },
+                }
+              );
+              return (
+                <span
+                  key={index}
+                  style={anchorStyle({ left: `${offsetPercent}%`, width: `${widthPercent}%` })}
+                >
+                  <button
+                    type="button"
+                    data-test-subj="digitalExperienceSessionWaterfallSegment"
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_PAGE_VISIT,
+                      element: SESSIONS_EBT_ELEMENTS.WATERFALL_PAGE,
+                    })}
+                    aria-label={label}
+                    css={styles.segment}
+                    style={{
+                      background: colors.get(page),
+                      ...(visibleVisits === null || visibleVisits.has(index)
+                        ? {}
+                        : { opacity: 0.2 }),
+                    }}
+                    onClick={(event) => {
+                      // A key press: a pointer click is the bar's, which goes by where it was.
+                      if (event.detail === 0) {
+                        event.stopPropagation();
+                        onSelectVisit(index);
+                      }
+                    }}
+                  />
+                </span>
+              );
+            })}
+            <Markers
+              markers={layout.errorMarkers}
+              labelOf={({ offsetMs, name, detail }) =>
+                `${formatOffset(offsetMs)} ${name}${detail ? `: ${detail}` : ''}`
+              }
+              variant="errorMarker"
+              isDimmed={isDimmed}
+              data-test-subj="digitalExperienceSessionWaterfallError"
+            />
+            <Markers
+              markers={layout.frustrationMarkers}
+              labelOf={(event) =>
+                event.detail
+                  ? i18n.translate(
+                      'xpack.digitalExperience.sessionDetail.waterfall.frustrationLabel',
+                      {
+                        defaultMessage: '{label} on {selector}',
+                        values: { label: frustrationLabelOf(event), selector: event.detail },
+                      }
+                    )
+                  : frustrationLabelOf(event)
+              }
+              variant="frustrationMarker"
+              isDimmed={isDimmed}
+              data-test-subj="digitalExperienceSessionWaterfallFrustration"
+            />
+          </div>
+          <ScrollHighlight store={rangeStore} layout={layout} />
+        </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiText size="xs" color="subdued">
-            {formatOffset(layout.totalMs)}
-          </EuiText>
+          <TimeLabel
+            value={new Date(Date.parse(startTime) + layout.totalMs).toISOString()}
+            align="end"
+          />
         </EuiFlexItem>
       </EuiFlexGroup>
+      <BarHover
+        bar={barRef}
+        layout={layout}
+        pageVisits={pageVisits}
+        visibleVisits={visibleVisits}
+      />
     </div>
   );
 }

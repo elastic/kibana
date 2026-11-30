@@ -403,6 +403,7 @@ function SessionDetail({
                 colors={colors}
                 visibleVisits={visibleVisits}
                 rangeStore={rangeStore}
+                startTime={session.startTime}
                 onSelectVisit={selectVisit}
               />
             </EuiPanel>

@@ -14,10 +14,14 @@ import type { VisibleRangeStore } from '../utils/visible_range';
 /** As wide as this at least, where the visits on the screen are a pixel or two of a long session. */
 const MIN_WIDTH_PX = 8;
 
+/** How far it reaches above and below the bar, so that it frames the bar and does not sit in it. */
+export const HIGHLIGHT_REACH_PX = 6;
+
 /**
  * Highlights the part of the timeline the page is scrolled to: from the start of the first visit
- * on the screen to the end of the last. It is drawn in the bar, over the visits and under the
- * markers, and takes no pointer events, so that a click or a hover still goes to the bar.
+ * on the screen to the end of the last. It is drawn over the bar and reaches past its top and
+ * bottom, like a frame, so it is a child of what holds the bar, not of the bar, which clips. It
+ * takes no pointer events, so that a click or a hover still goes to the bar.
  */
 export function ScrollHighlight({
   store,
@@ -41,8 +45,8 @@ export function ScrollHighlight({
       data-test-subj="digitalExperienceTimelineScrollPosition"
       css={css({
         position: 'absolute',
-        top: 0,
-        bottom: 0,
+        top: -HIGHLIGHT_REACH_PX,
+        bottom: -HIGHLIGHT_REACH_PX,
         minWidth: MIN_WIDTH_PX,
         pointerEvents: 'none',
         // The bar is stripes of every colour, which no one colour reads over: a dark edge with a

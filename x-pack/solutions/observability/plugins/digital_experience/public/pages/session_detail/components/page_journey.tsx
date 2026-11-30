@@ -45,6 +45,9 @@ import {
   scrollContainerOf,
 } from '../utils/journey_navigation';
 import { visibleRangeOf, type VisibleRangeStore } from '../utils/visible_range';
+
+/** How often the timeline's highlight follows the scroll: often enough to look continuous, and rarely enough to cost nothing. */
+const RANGE_TRACKING_INTERVAL_MS = 100;
 import { JOURNEY_TOOLBAR_HEIGHT_PX, STICKY_TOP, TOOLBAR_HEIGHT_VAR } from './journey_toolbar';
 import { VirtualList } from './virtual_list';
 import { VisitActivity } from './visit_activity';
@@ -442,9 +445,13 @@ export function PageJourney({
     }
     const scroller = scrollContainerOf(element);
     const scrolled: HTMLElement | Window = scroller ?? window;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastRun = 0;
+    // Run between frames, as a task of its own: the layout is clean then, where in a frame callback
+    // it would be dirtied by what the page has just drawn, and reading it would force it again.
+    const trackVisibleRange = () => {
+      timer = undefined;
+      lastRun = performance.now();
       const viewTop =
         topEdge.current?.getBoundingClientRect().bottom ??
         (scroller ? scroller.getBoundingClientRect().top : 0);
@@ -455,9 +462,13 @@ export function PageJourney({
       });
       rangeStore.set(visibleRangeOf(cards, viewTop, viewBottom));
     };
+    // At most every so often, however the page scrolls: the highlight only needs to be about right.
     const schedule = () => {
-      if (frame === 0) {
-        frame = requestAnimationFrame(update);
+      if (timer === undefined) {
+        timer = setTimeout(
+          trackVisibleRange,
+          Math.max(0, RANGE_TRACKING_INTERVAL_MS - (performance.now() - lastRun))
+        );
       }
     };
     trackRange.current = schedule;
@@ -465,7 +476,7 @@ export function PageJourney({
     window.addEventListener('resize', schedule);
     schedule();
     return () => {
-      cancelAnimationFrame(frame);
+      clearTimeout(timer);
       scrolled.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       trackRange.current = undefined;

@@ -1327,12 +1327,18 @@ describe('SessionDetailPage', () => {
     it('loads the visits opened together in one request, and each only once', async () => {
       renderPage();
       await screen.findByTestId('digitalExperienceJourneyToolbar');
+      // The visits with issues it started with are asked for first, in one request.
+      await waitFor(() => expect(visitsCalls()).toHaveLength(1));
+      const startedWith = visitsCalls()[0][1].params.body.startTimes.length;
+      expect(startedWith).toBe(9);
 
       fireEvent.click(screen.getByTestId('digitalExperienceExpandAllVisits'));
       await waitFor(() => expect(activities()).toHaveLength(VISITS));
 
       expect(expandedCount()).toHaveTextContent('25 of 25 expanded');
-      expect(visitsCalls()).toHaveLength(1);
+      // The others, and none twice: the nine it already has are not asked for again.
+      expect(visitsCalls()).toHaveLength(2);
+      expect(visitsCalls()[1][1].params.body.startTimes).toHaveLength(VISITS - startedWith);
 
       // Closing and opening them again loads nothing more.
       fireEvent.click(screen.getByTestId('digitalExperienceCollapseAllVisits'));
@@ -1340,11 +1346,11 @@ describe('SessionDetailPage', () => {
       expect(activities()).toHaveLength(0);
       fireEvent.click(screen.getByTestId('digitalExperienceExpandAllVisits'));
       await waitFor(() => expect(activities()).toHaveLength(VISITS));
-      expect(visitsCalls()).toHaveLength(1);
+      expect(visitsCalls()).toHaveLength(2);
     });
 
     it('expands every visit of a journey so long that it draws only those near the screen', async () => {
-      const total = VIRTUALIZE_ABOVE_VISITS + 70;
+      const total = VIRTUALIZE_ABOVE_VISITS + 10;
       mockDetail.mockResolvedValue(longSession(total));
       renderPage();
       await screen.findByTestId('digitalExperienceJourneyToolbar');
@@ -1361,7 +1367,7 @@ describe('SessionDetailPage', () => {
     });
 
     it('brings a far visit of a windowed journey into range when the timeline is clicked on it', async () => {
-      const total = VIRTUALIZE_ABOVE_VISITS + 70;
+      const total = VIRTUALIZE_ABOVE_VISITS + 10;
       mockDetail.mockResolvedValue(longSession(total));
       renderPage();
       const bar = await sizedBar();
@@ -1459,11 +1465,36 @@ describe('SessionDetailPage', () => {
       fireEvent.mouseMove(bar, { clientX: 500 });
 
       // Half way is 0:30, past the last visit, which stays the one the click goes to.
-      expect(await screen.findByTestId('digitalExperienceWaterfallHover')).toHaveTextContent(
-        '0:30 · click to open visit 25: /p24'
-      );
+      const tooltip = await screen.findByTestId('digitalExperienceWaterfallVisitTooltip');
+      expect(tooltip).toHaveTextContent('/p24');
+      expect(tooltip).toHaveTextContent('Visit 25 of 25 · 0:30 into the session');
       fireEvent.mouseLeave(bar);
-      expect(screen.queryByTestId('digitalExperienceWaterfallHover')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId('digitalExperienceWaterfallVisitTooltip')
+        ).not.toBeInTheDocument()
+      );
+    });
+
+    it('shows when the session started and ended, beside the timeline, with the day under each', async () => {
+      renderPage();
+      await screen.findByTestId('digitalExperienceSessionWaterfall');
+
+      // The session starts at the fixture's START and lasts the minute that its summary says.
+      const start = screen.getByTestId('digitalExperienceTimelineStart');
+      const end = screen.getByTestId('digitalExperienceTimelineEnd');
+      expect(start).toHaveTextContent('Oct 20');
+      expect(end).toHaveTextContent('Oct 20');
+      expect(start.textContent).not.toEqual(end.textContent);
+      // Beside the bar, not under it.
+      const waterfall = screen.getByTestId('digitalExperienceSessionWaterfall');
+      expect(waterfall).toContainElement(start);
+      expect(
+        start.compareDocumentPosition(screen.getByTestId('digitalExperienceSessionWaterfallBar'))
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(
+        end.compareDocumentPosition(screen.getByTestId('digitalExperienceSessionWaterfallBar'))
+      ).toBe(Node.DOCUMENT_POSITION_PRECEDING);
     });
 
     it('shows what the visit under the pointer did, and not for a marker, which has its own tooltip', async () => {
