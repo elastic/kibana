@@ -6,31 +6,29 @@
  */
 
 import type { RegisteredEvaluatorDefinition } from '@kbn/evals-plugin/server';
-import { alertOutcomeBenignClassificationJudge } from './alert_outcome_benign_classification';
-import { alertOutcomeRcaAccuracyJudge } from './alert_outcome_rca_accuracy';
-import { createAlertOutcomeRcaReportingGapJudge } from './alert_outcome_rca_reporting_gap';
-import { conclusionQualityJudge } from './conclusion_quality';
-import { missingDataJudge } from './missing_data';
-import { createWikiPageInfluenceJudge } from './wiki_page_influence';
-import { createWikiPagesReadJudge } from './wiki_pages_read';
-import { investigationProcessJudge } from './investigation_process';
-import { memoryReadJudge } from './memory_read';
-import { memoryWriteJudge } from './memory_write';
-import { rcaRewardJudge } from './rca_reward';
-import { recoveryJudges } from './recovery_due_diligence';
-import { toolCallHealthJudge } from './tool_call_health';
-import type { InvestigationEvidenceReaders } from './evidence_readers';
-import type { RecoveryJudgeContext } from './recovery_due_diligence/types';
-import type { DatasetJudge, InvokeDatasetJudge } from './dataset/judge';
-import {
-  createGoalPassEvaluator,
-  createCauseCompletenessEvaluator,
-  createAntiLeakageEvaluator,
-  createTruthfulnessEvaluator,
-  createDecisionTreeHelpfulnessEvaluator,
-  createToolCallHealthEvaluators,
-  createRecallUsageEvaluators,
-} from './dataset';
+import { createDecisionTreeHelpfulnessEvaluator } from './offline/decision_tree_helpfulness';
+import { createGoalPassEvaluator } from './offline/goal_pass';
+import { createAntiLeakageEvaluator } from './offline/rca_anti_leakage';
+import { createCauseCompletenessEvaluator } from './offline/rca_cause_completeness';
+import { createRecallUsageEvaluators } from './offline/recall_usage';
+import { createTruthfulnessEvaluator } from './offline/truthfulness';
+import { alertOutcomeBenignClassificationJudge } from './online/alert_outcome/benign_classification';
+import { alertOutcomeRcaAccuracyJudge } from './online/alert_outcome/rca_accuracy';
+import { createAlertOutcomeRcaReportingGapJudge } from './online/alert_outcome/rca_reporting_gap';
+import { conclusionQualityJudge } from './online/conclusion_quality';
+import { investigationProcessJudge } from './online/investigation_process';
+import { memoryReadJudge } from './online/memory/read';
+import { memoryWriteJudge } from './online/memory/write';
+import { missingDataJudge } from './online/missing_data';
+import { rcaRewardJudge } from './online/rca_reward';
+import { createWikiPageInfluenceJudge } from './online/wiki/page_influence';
+import { createWikiPagesReadJudge } from './online/wiki/pages_read';
+import { recoveryJudges } from './shared/recovery_due_diligence';
+import { toolCallHealthJudge } from './shared/tool_call_health';
+import { createToolCallHealthEvaluators } from './shared/tool_call_health/offline';
+import type { DatasetJudge, InvokeDatasetJudge } from './utils/dataset_judge';
+import type { InvestigationEvidenceReaders } from './utils/evidence_readers';
+import type { RecoveryJudgeContext } from './utils/recovery_judge_context';
 
 type RoundDefinition =
   | RegisteredEvaluatorDefinition
