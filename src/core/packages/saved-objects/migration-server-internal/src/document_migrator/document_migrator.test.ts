@@ -44,7 +44,7 @@ const createRegistry = (...types: Array<Partial<SavedObjectsType>>) => {
     hidden: false,
     mappings: { properties: {} },
     migrations: {
-      '0.1.2': () => ({} as SavedObjectUnsanitizedDoc), // the migration version is non-existent and the result doesn't matter, this migration function is never applied, we just want to assert that aliases are marked as "up-to-date"
+      '0.1.2': () => ({}) as SavedObjectUnsanitizedDoc, // the migration version is non-existent and the result doesn't matter, this migration function is never applied, we just want to assert that aliases are marked as "up-to-date"
     },
   });
   return registry;
@@ -192,6 +192,68 @@ describe('DocumentMigrator', () => {
       const migratedDoc = migrator.migrate(originalDoc);
       expect(_.get(originalDoc, 'attributes.name')).toBeUndefined();
       expect(_.get(migratedDoc, 'attributes.name')).toBe('Mike');
+    });
+
+    describe('allowSkipClone', () => {
+      const createMigrator = () => {
+        const migrator = new DocumentMigrator({
+          ...testOpts(),
+          typeRegistry: createRegistry({
+            name: 'user',
+            migrations: {
+              '1.2.3': (doc) => {
+                set(doc, 'attributes.name', 'Mike');
+                return doc;
+              },
+            },
+          }),
+        });
+        migrator.prepareMigrations();
+        return migrator;
+      };
+      const upToDateDoc = () => ({
+        id: 'me',
+        type: 'user',
+        attributes: { name: 'Chris', nested: { value: 1 } },
+        coreMigrationVersion: '8.8.0',
+        typeMigrationVersion: '1.2.3',
+      });
+
+      it('deep clones an up to date document by default', () => {
+        const migrator = createMigrator();
+        const originalDoc = upToDateDoc();
+
+        const migratedDoc = migrator.migrate(originalDoc);
+
+        expect(migratedDoc).toEqual(originalDoc);
+        expect(migratedDoc.attributes).not.toBe(originalDoc.attributes);
+        expect(_.get(migratedDoc, 'attributes.nested')).not.toBe(originalDoc.attributes.nested);
+      });
+
+      it('does not clone an up to date document when allowSkipClone is true', () => {
+        const migrator = createMigrator();
+        const originalDoc = upToDateDoc();
+
+        const migratedDoc = migrator.migrate(originalDoc, { allowSkipClone: true });
+
+        expect(migratedDoc).toEqual(upToDateDoc());
+        expect(migratedDoc.attributes).toBe(originalDoc.attributes);
+        // the top level object is never the provided one
+        expect(migratedDoc).not.toBe(originalDoc);
+        expect(originalDoc).toEqual(upToDateDoc());
+      });
+
+      it('does not clone a document when a migration runs with allowSkipClone', () => {
+        const migrator = createMigrator();
+        const originalDoc = { ...upToDateDoc(), attributes: {}, typeMigrationVersion: '' };
+
+        const migratedDoc = migrator.migrate(originalDoc, { allowSkipClone: true });
+
+        expect(_.get(originalDoc, 'attributes.name')).toBe('Mike');
+        expect(_.get(migratedDoc, 'attributes.name')).toBe('Mike');
+        expect(migratedDoc.attributes).toBe(originalDoc.attributes);
+        expect(migratedDoc.typeMigrationVersion).toBe('1.2.3');
+      });
     });
 
     it('does not apply migrations to unrelated docs', () => {
@@ -1410,6 +1472,46 @@ describe('DocumentMigrator', () => {
   });
 
   describe('down migration', () => {
+    it.each([undefined, false, true])(
+      'only lets forward compatibility schemas mutate the input when allowSkipClone=%s is true',
+      (allowSkipClone) => {
+        const migrator = new DocumentMigrator({
+          ...testOpts(),
+          typeRegistry: createRegistry({
+            name: 'foo',
+            modelVersions: {
+              1: {
+                changes: [],
+                schemas: {
+                  forwardCompatibility: (attributes) => {
+                    if (typeof attributes !== 'object' || attributes === null) {
+                      throw new Error('Expected document attributes to be an object');
+                    }
+                    set(attributes, 'nested.value', 'migrated');
+                    return attributes;
+                  },
+                },
+              },
+            },
+          }),
+        });
+        migrator.prepareMigrations();
+        const document = {
+          id: 'foo-1',
+          type: 'foo',
+          attributes: { nested: { value: 'original' } },
+          typeMigrationVersion: '10.2.0',
+        };
+
+        const migratedDoc = migrator.migrate(document, { allowDowngrade: true, allowSkipClone });
+
+        expect(migratedDoc.typeMigrationVersion).toBe('10.1.0');
+        expect(migratedDoc.attributes).toEqual({ nested: { value: 'migrated' } });
+        expect(document.attributes.nested.value).toBe(allowSkipClone ? 'migrated' : 'original');
+        expect(migratedDoc.attributes === document.attributes).toBe(allowSkipClone === true);
+      }
+    );
+
     it('accepts to downgrade the document if `allowDowngrade` is true', () => {
       const registry = createRegistry({});
 

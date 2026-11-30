@@ -32,7 +32,7 @@ export const ResearchConfiguration: React.FC<ResearchConfigurationProps> = ({
       text={
         <FormattedMessage
           id="xpack.contentConnectors.researchConfiguration.p.referToTheDocumentationLabel"
-          defaultMessage="Refer to the documentation for this connector to learn about prerequisites for connecting to {serviceType} and configuration requirements."
+          defaultMessage="Refer to the documentation for this content crawler to learn about prerequisites for connecting to {serviceType} and configuration requirements."
           values={{
             serviceType: name,
           }}
@@ -44,7 +44,7 @@ export const ResearchConfiguration: React.FC<ResearchConfigurationProps> = ({
           target: '_blank',
           'data-test-subj': 'enterpriseSearchResearchConfigurationDocumentationLink',
           children: i18n.translate(
-            'xpack.contentConnectorscontent.indices.configurationConnector.researchConfiguration.connectorDocumentationLinkLabel',
+            'xpack.contentConnectors.content.indices.configurationConnector.researchConfiguration.connectorDocumentationLinkLabel',
             { defaultMessage: 'Documentation' }
           ),
         },
@@ -54,7 +54,7 @@ export const ResearchConfiguration: React.FC<ResearchConfigurationProps> = ({
               target: '_blank',
               'data-test-subj': 'enterpriseSearchResearchConfigurationNameDocumentationLink',
               children: i18n.translate(
-                'xpack.contentConnectorscontent.indices.configurationConnector.researchConfiguration.serviceDocumentationLinkLabel',
+                'xpack.contentConnectors.content.indices.configurationConnector.researchConfiguration.serviceDocumentationLinkLabel',
                 { defaultMessage: '{name} documentation', values: { name } }
               ),
             }

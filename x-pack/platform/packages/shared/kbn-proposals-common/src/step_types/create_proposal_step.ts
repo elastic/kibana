@@ -6,8 +6,8 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { BaseStepDefinition } from '@kbn/workflows';
 import { StepCategory } from '@kbn/workflows';
+import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z } from '@kbn/zod/v4';
 import {
   MAX_TITLE_LENGTH,
@@ -51,6 +51,9 @@ export const createProposalStepInputSchema = z.object({
   expiresIn: optionalStepInput(z.string()).describe(
     'How long the analyst has to decide, as a duration like `24h`. Resolved to an absolute deadline at creation.'
   ),
+  proposalId: optionalStepInput(z.uuid()).describe(
+    'The id to create the proposal under, instead of a random one, for a caller that derives it from what it is proposing. An id that already exists fails the step with a conflict and creates nothing. Omit for a proposal that is always new.'
+  ),
 });
 
 export const createProposalStepOutputSchema = z.object({
@@ -79,7 +82,7 @@ export const createProposalStepOutputSchema = z.object({
   expiresAt: z.string().optional(),
 });
 
-export const createProposalStepCommonDefinition: BaseStepDefinition<
+export const createProposalStepCommonDefinition: CommonStepDefinition<
   typeof createProposalStepInputSchema,
   typeof createProposalStepOutputSchema
 > = {
@@ -93,6 +96,7 @@ export const createProposalStepCommonDefinition: BaseStepDefinition<
   }),
   category: StepCategory.Kibana,
   stability: 'beta',
+  exposure: 'internal',
   inputSchema: createProposalStepInputSchema,
   outputSchema: createProposalStepOutputSchema,
   documentation: {

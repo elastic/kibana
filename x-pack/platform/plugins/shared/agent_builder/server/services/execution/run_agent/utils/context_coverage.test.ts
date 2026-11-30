@@ -9,6 +9,7 @@ import type {
   CompactionSummary,
   ConversationRoundStep,
   ReasoningStep,
+  TimelineEvent,
   ToolCallStep,
 } from '@kbn/agent-builder-common';
 import {
@@ -19,6 +20,7 @@ import {
 } from '@kbn/agent-builder-common';
 import {
   eventsNativeConversation,
+  pauseState,
   pausedRoundTimeline,
   processedCustomEventFixture,
   timelineFromRounds,
@@ -66,7 +68,7 @@ const standaloneMessage = (id: string): ProcessedTimelineEvent =>
     created_at: new Date(0).toISOString(),
     actor: { type: EventActorType.user, id: 'u1', username: 'user1' },
     data: { message: 'standalone', attachments: [] },
-  } as unknown as ProcessedTimelineEvent);
+  }) as unknown as ProcessedTimelineEvent;
 
 const conversationOf = (timeline: ProcessedTimelineEvent[]): ProcessedConversation =>
   ({
@@ -74,7 +76,7 @@ const conversationOf = (timeline: ProcessedTimelineEvent[]): ProcessedConversati
     nextInput: { message: 'next', attachments: [] },
     attachments: [],
     attachmentTypes: [],
-  } as unknown as ProcessedConversation);
+  }) as unknown as ProcessedConversation;
 
 const input = (message: string) => ({ message, attachments: [] });
 
@@ -116,7 +118,12 @@ describe('groupStepCycles', () => {
       call('c2', 'g1'),
       reasoning('second', 'g2'),
       call('c3', 'g2'),
-      { type: ConversationRoundStepType.updateTodos, todos: [] },
+      {
+        type: ConversationRoundStepType.compaction,
+        summarized_cycle_count: 1,
+        token_count_before: 10,
+        token_count_after: 5,
+      },
     ];
     expect(groupStepCycles(steps)).toEqual([
       { start: 0, end: 2 },
@@ -130,25 +137,58 @@ describe('historyView', () => {
     const timeline = timelineFromRounds([{ id: 'a', input: input('first') }]);
     const view = historyView(conversationOf(timeline), '2026-01-01T00:00:00.000Z');
     expect(view.entries).toHaveLength(1);
+    expect(view.events).toEqual(timeline);
     expect(view.input).toEqual(input('next'));
     expect(view.inputTimestamp).toBe('2026-01-01T00:00:00.000Z');
   });
 
-  it('leaves out the round paused on a prompt and uses its user message as the input', () => {
-    const timeline = [
-      ...timelineFromRounds([{ id: 'a', input: input('first') }]),
-      ...(eventsForContext(eventsNativeConversation(pausedRoundTimeline('p', ['c1']))).map(
-        (event) =>
-          event.type === TimelineEventType.userMessage
-            ? { ...event, data: { ...event.data, attachments: [] } }
-            : event
-      ) as ProcessedTimelineEvent[]),
-    ];
-    const view = historyView(conversationOf(timeline));
+  const historyBeforePause = () => timelineFromRounds([{ id: 'a', input: input('first') }]);
+
+  const pausedTimeline = (paused: TimelineEvent[] = pausedRoundTimeline('p', ['c1'])) => [
+    ...historyBeforePause(),
+    ...(eventsForContext(eventsNativeConversation(paused)).map((event) =>
+      event.type === TimelineEventType.userMessage
+        ? { ...event, data: { ...event.data, attachments: [] } }
+        : event
+    ) as ProcessedTimelineEvent[]),
+  ];
+
+  it('leaves out the round this run resumes and uses its user message as the input', () => {
+    const view = historyView({ ...conversationOf(pausedTimeline()), resumedRoundId: 'p' });
     expect(view.entries.map((entry) => (isTimelineRound(entry) ? entry.id : 'message'))).toEqual([
       'a',
     ]);
+    expect(view.events).toEqual(historyBeforePause());
     expect(view.input).toEqual(expect.objectContaining({ message: 'hello p' }));
+  });
+
+  it('keeps a paused round the run does not resume, with its unreturned calls interrupted', () => {
+    const timeline = pausedTimeline();
+    const view = historyView(conversationOf(timeline), '2026-01-01T00:00:00.000Z');
+    expect(view.events).toEqual(timeline);
+    const rounds = view.entries.filter(isTimelineRound);
+    expect(rounds.map((round) => round.id)).toEqual(['a', 'p']);
+    expect(rounds[1].steps).toEqual([
+      expect.objectContaining({ tool_call_id: 'c1', interrupted: true }),
+    ]);
+    expect(view.input).toEqual(input('next'));
+    expect(view.inputTimestamp).toBe('2026-01-01T00:00:00.000Z');
+  });
+
+  it('only marks the paused calls interrupted, not calls that returned nothing', () => {
+    const paused = pausedRoundTimeline('p', ['c0', 'c1']).map((event): TimelineEvent =>
+      event.type === TimelineEventType.executionTerminated
+        ? { ...event, data: { ...event.data, state: pauseState(['c1']) } }
+        : event
+    );
+    const [, round] = historyView(conversationOf(pausedTimeline(paused))).entries.filter(
+      isTimelineRound
+    );
+    expect(round.steps).toEqual([
+      expect.objectContaining({ tool_call_id: 'c0' }),
+      expect.objectContaining({ tool_call_id: 'c1', interrupted: true }),
+    ]);
+    expect(round.steps[0]).not.toHaveProperty('interrupted');
   });
 });
 
@@ -240,13 +280,13 @@ describe('listVisibleUnits', () => {
   const describeUnit = (unit: ContextUnit) =>
     unit.kind === 'message'
       ? 'message'
-      : unit.kind === 'custom_event'
-      ? `event:${unit.entry.event.id}`
-      : unit.kind === 'round_cycle'
-      ? `${unit.round.id}:${unit.range?.start ?? '-'}:${unit.first ? 'first' : ''}${
-          unit.last ? 'last' : ''
-        }`
-      : `current:${unit.range.start}`;
+      : unit.kind === 'standalone_event'
+        ? `event:${unit.entry.event.id}`
+        : unit.kind === 'round_cycle'
+          ? `${unit.round.id}:${unit.range?.start ?? '-'}:${unit.first ? 'first' : ''}${
+              unit.last ? 'last' : ''
+            }`
+          : `current:${unit.range.start}`;
 
   it('lists history cycles, standalone messages and current cycles in render order', () => {
     const { entries } = fixture();

@@ -6,13 +6,35 @@
  */
 
 import { badRequest, serverUnavailable } from '@hapi/boom';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
+import {
+  automationCompletionSchema,
+  savedAutomationCompletionSchema,
+  promptTemplateSchema,
+} from '../../lib/automations/schemas';
 import { generateWorkflowYaml } from '../../lib/automations/generate_workflow_yaml';
+import { validateScheduledAutomation } from '../../lib/automations/validate_scheduled_automation';
+import { isElasticAppSlackChannelCompletion } from '../../lib/automations/slack_completion';
+import { validateSlackChannelsBound } from '../../lib/automations/validate_slack_channels_bound';
+import { validateThreadCompletion } from '../../lib/automations/validate_thread_completion';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
+import { assertValidWorkflowYaml } from './assert_valid_workflow_yaml';
 import { triggerRowSchema } from './trigger_row_schema';
+
+const applyChanges = <T extends object>(
+  current: T,
+  changes: { [K in keyof T]?: T[K] | null }
+): T => {
+  const updated = { ...current };
+  Object.entries(changes).forEach(([key, value]) => {
+    if (value !== undefined) Object.assign(updated, { [key]: value ?? undefined });
+  });
+  return updated;
+};
 
 export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'PUT /internal/nightshift/automations/{id}',
@@ -24,40 +46,45 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
   security: {
     authz: { requiredPrivileges: ['manage_nightshift'] },
   },
-  params: z.object({
-    path: z.object({ id: z.string().min(1).max(512) }),
-    body: z.object({
-      name: z.string().min(1).max(500).optional(),
-      description: z.string().max(5000).optional(),
-      tags: z.array(z.string().max(32)).max(50).optional(),
-      isEnabled: z.boolean().optional(),
-      trigger: z.object({ rows: z.array(triggerRowSchema).min(1) }).optional(),
-      execution: z
-        .object({
-          promptTemplate: z.string().max(50000).optional(),
-          reasoningMode: z.enum(['investigate', 'observe']).optional(),
-          agentId: z.string().max(512).optional(),
-          connectorId: z.string().max(512).optional(),
-        })
-        .optional(),
-      completion: z
-        .object({
-          action: z.enum(['create_investigation', 'post_to_slack', 'silent']).optional(),
-          targetMode: z.enum(['thread', 'channel', 'self']).optional(),
-          destination: z.string().max(500).optional(),
-        })
-        .optional(),
-      runtime: z
-        .object({
-          dailyDispatchLimit: z.number().int().min(0).optional(),
-          timeoutSeconds: z.number().int().min(1).optional(),
-          dedupeWindowSeconds: z.number().int().min(0).optional(),
-          overlapPolicy: z.enum(['drop', 'cancel_in_progress', 'queue']).optional(),
-        })
-        .optional(),
-    }),
-  }),
-  handler: async ({ request, params, getAutomationsSoClient, getWorkflowsManagement, context }) => {
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ id: z.string().min(1).max(512) }),
+      body: z.object({
+        name: z.string().min(1).max(500).optional(),
+        description: z.string().max(5000).nullable().optional(),
+        tags: z.array(z.string().max(32)).max(50).optional(),
+        isEnabled: z.boolean().optional(),
+        trigger: z.object({ rows: z.array(triggerRowSchema).min(1).max(100) }).optional(),
+        execution: z
+          .object({
+            promptTemplate: promptTemplateSchema.nullable().optional(),
+            reasoningMode: z.enum(['investigate', 'observe']).optional(),
+            agentId: z.string().max(512).optional(),
+            connectorId: z.string().max(512).optional(),
+          })
+          .optional(),
+        completions: z.array(savedAutomationCompletionSchema).max(10).optional(),
+        runtime: z
+          .object({
+            dailyDispatchLimit: z.number().int().min(1).nullable().optional(),
+            timeoutSeconds: z.number().int().min(1).optional(),
+            dedupeWindowSeconds: z.number().int().min(0).optional(),
+            overlapPolicy: z.enum(['drop', 'cancel_in_progress', 'queue']).optional(),
+          })
+          .optional(),
+      }),
+    })
+  ),
+  handler: async ({
+    request,
+    params,
+    getAutomationsSoClient,
+    getWorkflowsManagement,
+    isUniversalAlertingAvailable,
+    getSlackChannelBindingChecker,
+    getInvestigatorServiceAccountService,
+    context,
+  }) => {
     const workflowsManagement = getWorkflowsManagement();
     if (!workflowsManagement) {
       throw serverUnavailable('Workflows management is not available');
@@ -66,53 +93,102 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
     const spaceId =
       (await context.core).savedObjects.client.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
     const soClient = getAutomationsSoClient(request, spaceId);
+    // Before any write: refuses callers who could not write the bound workflow.
+    const serviceAccountId = await getInvestigatorServiceAccountService().resolveAutomationRunAs(
+      request,
+      spaceId
+    );
 
     const existing = await soClient.get<NightshiftAutomationAttributes>(
       NIGHTSHIFT_AUTOMATION_SO_TYPE,
       params.path.id
     );
-
-    // Merge nested objects field-by-field so a partial execution/completion/runtime patch
-    // does not erase fields that were omitted from the request body.
+    const { body } = params;
+    const pauseOnly = body.isEnabled === false && Object.keys(body).length === 1;
     const merged: NightshiftAutomationAttributes = {
-      ...existing.attributes,
-      ...(params.body.name !== undefined && { name: params.body.name }),
-      ...(params.body.description !== undefined && { description: params.body.description }),
-      ...(params.body.tags !== undefined && { tags: params.body.tags }),
-      ...(params.body.isEnabled !== undefined && { isEnabled: params.body.isEnabled }),
-      ...(params.body.trigger !== undefined && { trigger: params.body.trigger }),
-      ...(params.body.execution !== undefined && {
-        execution: { ...existing.attributes.execution, ...params.body.execution },
+      ...applyChanges(existing.attributes, {
+        name: body.name,
+        description: body.description,
+        tags: body.tags,
+        isEnabled: body.isEnabled,
+        trigger: body.trigger,
+        completions: body.completions,
       }),
-      ...(params.body.completion !== undefined && {
-        completion: { ...existing.attributes.completion, ...params.body.completion },
-      }),
-      ...(params.body.runtime !== undefined && {
-        runtime: { ...existing.attributes.runtime, ...params.body.runtime },
-      }),
+      execution: applyChanges(existing.attributes.execution, body.execution ?? {}),
+      runtime: applyChanges(existing.attributes.runtime, body.runtime ?? {}),
       updatedAt: new Date().toISOString(),
     };
 
-    // Update the workflow first — if it fails, the SO is left unchanged so reads stay consistent.
-    if (existing.attributes.workflowId) {
-      try {
-        const yaml = generateWorkflowYaml(params.path.id, merged);
-        await workflowsManagement.management.updateWorkflow(
-          existing.attributes.workflowId,
-          { yaml },
-          spaceId,
-          request
-        );
-      } catch (err) {
-        throw badRequest(`Failed to update backing workflow: ${err.message}`);
+    if (!pauseOnly) {
+      const isBeingEnabled = body.isEnabled === true && !existing.attributes.isEnabled;
+      const completions = z
+        .array(isBeingEnabled ? savedAutomationCompletionSchema : automationCompletionSchema)
+        .max(10)
+        .safeParse(merged.completions);
+      if (!completions.success) throw badRequest(completions.error.message);
+      merged.completions = completions.data;
+      validateScheduledAutomation(merged);
+      if (body.completions !== undefined || body.trigger !== undefined || isBeingEnabled) {
+        validateThreadCompletion(merged);
+        await validateSlackChannelsBound({
+          automation: merged,
+          request,
+          checker: getSlackChannelBindingChecker(),
+          storedDestinations: new Set(
+            existing.attributes.completions
+              .filter(isElasticAppSlackChannelCompletion)
+              .flatMap(({ destination }) => (destination ? [destination.trim()] : []))
+          ),
+        });
       }
     }
 
-    const { workflowId: _workflowId, ...soUpdates } = merged;
+    // Update the workflow first — if it fails, the SO is left unchanged so reads stay consistent.
+    if (existing.attributes.workflowId) {
+      const { workflowId } = existing.attributes;
+      const { management } = workflowsManagement;
+      let yaml: string | undefined;
+      try {
+        yaml = pauseOnly
+          ? undefined
+          : generateWorkflowYaml({
+              automationId: params.path.id,
+              automation: merged,
+              serviceAccountId,
+              universalAlerts: isUniversalAlertingAvailable(),
+            });
+      } catch (err) {
+        throw badRequest(`Failed to update backing workflow: ${err.message}`);
+      }
+      if (yaml) await assertValidWorkflowYaml({ management, yaml, spaceId, request });
+      try {
+        const result = await management.updateWorkflow(
+          workflowId,
+          yaml ? { yaml } : { enabled: false },
+          spaceId,
+          request
+        );
+        if (yaml && !result.valid) throw new Error(result.validationErrors.join(', '));
+      } catch (err) {
+        if (err instanceof WorkflowNotFoundError) {
+          if (!pauseOnly) {
+            throw badRequest(
+              'The backing workflow was deleted. Open the automation and use Repair.'
+            );
+          }
+        } else {
+          throw badRequest(`Failed to update backing workflow: ${err.message}`);
+        }
+      }
+    } else if (!pauseOnly) {
+      throw badRequest('The backing workflow is missing. Open the automation and use Repair.');
+    }
+
     await soClient.update<NightshiftAutomationAttributes>(
       NIGHTSHIFT_AUTOMATION_SO_TYPE,
       params.path.id,
-      soUpdates
+      merged,
+      { mergeAttributes: false, ...(existing.version ? { version: existing.version } : {}) }
     );
 
     return { id: params.path.id, ...merged };

@@ -88,11 +88,13 @@ const mergeInputs = (subjects: InvestigationSubjectInput[]): InvestigationSubjec
 const definedFields = ({
   summary,
   triggerType,
+  via,
   snapshot,
   slack,
 }: InvestigationSubjectInput): Partial<SubjectDocument> => ({
   ...(summary !== undefined && { summary }),
   ...(triggerType !== undefined && { triggerType }),
+  ...(via !== undefined && { via }),
   ...(snapshot !== undefined && { snapshot }),
   ...(slack !== undefined && { slack }),
 });
@@ -219,6 +221,54 @@ export class SubjectsService {
     assertBoundedId(params.conversationId, 'conversationId');
     const subjects = parseOrThrow(subjectKeysSchema.min(1), params.subjects);
     return this.deps.claims.claim({ ...params, subjects });
+  }
+
+  /**
+   * The investigation holding the subject's claim in the space, open or closed, and unchecked for
+   * access: whoever continues it checks the conversation. A key no claim can hold has no holder.
+   */
+  async findClaimHolder(
+    subject: InvestigationSubjectKey,
+    spaceId: string
+  ): Promise<string | undefined> {
+    assertBoundedId(spaceId, 'spaceId');
+    const key = investigationSubjectKeySchema.safeParse(subject);
+    if (!key.success) {
+      return undefined;
+    }
+    return this.deps.claims.findHolder(spaceId, key.data);
+  }
+
+  /** Maintenance: removes every subject and subject claim in the space. */
+  async deleteAllInSpace(spaceId: string): Promise<{ subjects: number; claims: number }> {
+    assertBoundedId(spaceId, 'spaceId');
+    const subjects = await this.deps.documents.deleteAllInSpace(spaceId);
+    const claims = await this.deps.claims.deleteAllInSpace(spaceId);
+    return { subjects, claims };
+  }
+
+  /** Releases the claims of a new investigation whose start failed before it ran. */
+  async releaseClaims({
+    spaceId,
+    conversationId,
+  }: {
+    spaceId: string;
+    conversationId: string;
+  }): Promise<void> {
+    assertBoundedId(spaceId, 'spaceId');
+    assertBoundedId(conversationId, 'conversationId');
+    await this.deps.claims.release({ spaceId, conversationId });
+  }
+
+  /** Maintenance: removes the subject claims the given investigations hold in the space. */
+  async deleteClaimsByConversationIds(conversationIds: string[], spaceId: string): Promise<number> {
+    assertBoundedId(spaceId, 'spaceId');
+    return this.deps.claims.deleteByConversationIds(conversationIds, spaceId);
+  }
+
+  /** Maintenance: removes every subject claim in every space. Callers authorize this themselves. */
+  async deleteAllClaimsAcrossSpaces(): Promise<number> {
+    return this.deps.claims.deleteAllAcrossSpaces();
   }
 
   private async assertSubjectCeiling(

@@ -5,21 +5,25 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod';
+import { SERVICE_ACCOUNT_ID_MAX_LENGTH } from '@kbn/core-security-common';
+import { lazySchema, z } from '@kbn/zod';
 
 import {
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
-  SERVICE_ACCOUNT_MAX_STRING_FIELD_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_REGEX,
 } from './constants';
 import type { ServiceAccountRoleLimits } from './constants';
 
-export const serviceAccountIdSchema = z.string().max(SERVICE_ACCOUNT_MAX_STRING_FIELD_LENGTH);
+// The same bound Core holds a binding's account to, so an ID the API accepts can always be bound.
+export const serviceAccountIdSchema = lazySchema(() =>
+  z.string().max(SERVICE_ACCOUNT_ID_MAX_LENGTH)
+);
 
 /**
- * Also used to validate the name a backend reports back, so `UiamServiceAccounts` refuses a name
- * Kibana cannot round-trip instead of handing it to callers.
+ * Validates the name a caller asks for. Beyond the create parameters it is also what a refused
+ * create checks before naming the account in its audit event, so a rejected name never reaches the
+ * log as received.
  */
 export const serviceAccountNameSchema = z
   .string()
@@ -37,7 +41,11 @@ export const serviceAccountNameSchema = z
  */
 export const serviceAccountDescriptionSchema = z
   .string()
-  .max(SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH)
+  .max(SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH, { abort: true })
+  // `.max()` counts code points; the route body cap and the UI `maxLength` assume UTF-16 code units.
+  .refine((description) => description.length <= SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH, {
+    message: `Too big: expected string to have <=${SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH} characters`,
+  })
   .trim()
   .transform((description) => (description === '' ? undefined : description));
 

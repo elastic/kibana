@@ -27,13 +27,14 @@ import {
 } from './attachment_doc_service';
 import { attachFromTool, type AttachedFromTool } from './attach_from_tool';
 import { attachWithPublicClient } from './attach_with_public_client';
+import type { AssertCanReadConversation } from './assert_can_read_conversation';
 import { createInvestigationAttachmentType } from './create_attachment_type';
 import { hashInvestigationAttachmentId } from './doc_id';
 
 export interface InvestigationAttachmentConfig<
   TType extends string,
   TSettings extends IndexStorageSettings,
-  TStored extends StoredInvestigationAttachment
+  TStored extends StoredInvestigationAttachment,
 > {
   /** Agent Builder attachment type id. Must be on Agent Builder's builtin attachment allow-list. */
   type: TType;
@@ -76,6 +77,8 @@ export interface InvestigationAttachmentTypeDeps<TStored extends StoredInvestiga
   getService: () => InvestigationAttachmentDocService<TStored>;
   /** Checked before `resolve` and `isStale` read the index by a caller-supplied origin. */
   assertCanRead: (request: KibanaRequest) => Promise<void>;
+  /** Checked against the document's conversation before `resolve` or `isStale` use it. */
+  assertCanReadConversation: AssertCanReadConversation;
   logger: Logger;
 }
 
@@ -93,7 +96,7 @@ export interface InvestigationAttachmentWrite<TStored extends StoredInvestigatio
  */
 export interface InvestigationAttachmentDefinition<
   TType extends string,
-  TStored extends StoredInvestigationAttachment
+  TStored extends StoredInvestigationAttachment,
 > {
   type: TType;
   /** Whether the write paths hide the conversation attachment from the chat. */
@@ -145,7 +148,7 @@ export interface InvestigationAttachmentDefinition<
 export const defineInvestigationAttachment = <
   TType extends string,
   TSettings extends IndexStorageSettings,
-  TStored extends StoredInvestigationAttachment & Partial<StorageDocumentOf<TSettings>>
+  TStored extends StoredInvestigationAttachment & Partial<StorageDocumentOf<TSettings>>,
 >(
   config: InvestigationAttachmentConfig<TType, TSettings, TStored>
 ): InvestigationAttachmentDefinition<TType, TStored> => {
@@ -158,13 +161,19 @@ export const defineInvestigationAttachment = <
 
   const buildAttachmentType = <TId extends string>(
     type: TId,
-    { getService, assertCanRead, logger }: InvestigationAttachmentTypeDeps<TStored>
+    {
+      getService,
+      assertCanRead,
+      assertCanReadConversation,
+      logger,
+    }: InvestigationAttachmentTypeDeps<TStored>
   ) =>
     createInvestigationAttachmentType<TId, TStored>({
       type,
       schema: config.schema,
       getService,
       assertCanRead,
+      assertCanReadConversation,
       logger,
       format: config.format,
       agentDescription: config.agentDescription,

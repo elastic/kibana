@@ -16,7 +16,7 @@ describe('createKIQueryGenerationSkill', () => {
     ({
       getScopedClients: jest.fn(),
       logger: loggerMock.create(),
-    } as unknown as KIQueryGenerationSkillOptions);
+    }) as unknown as KIQueryGenerationSkillOptions;
 
   it('returns query-generation tools as inline tools', () => {
     const skill = createKIQueryGenerationSkill(createOptions());
@@ -26,5 +26,12 @@ describe('createKIQueryGenerationSkill', () => {
       expect.objectContaining({ id: SIGNIFICANT_EVENTS_VALIDATE_QUERIES_TOOL_ID }),
     ]);
     expect(skill.getRegistryTools?.()).toEqual([platformSignificantEventsTools.searchEvent]);
+  });
+
+  it('is hidden from the skill library and not gated by the experimental features setting', () => {
+    const skill = createKIQueryGenerationSkill(createOptions());
+
+    expect(skill.hidden).toBe(true);
+    expect(skill.experimental).toBeUndefined();
   });
 });

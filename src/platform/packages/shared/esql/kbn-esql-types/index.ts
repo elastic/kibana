@@ -59,6 +59,9 @@ export {
   ESQL_VIEWS_CAPABILITIES,
   NL_TO_ESQL_ROUTE,
   SUGGEST_FIX_ROUTE,
+  OPTIMIZE_QUERY_ROUTE,
+  EXPLAIN_ERROR_ROUTE,
+  NO_AI_CONNECTOR_ERROR_CODE,
   SOURCE_INFO_ROUTE,
   FIX_WITH_AI_COMMAND_ID,
   SOURCES_TYPES,
@@ -78,11 +81,14 @@ export {
   type TelemetryLatencyProps,
 } from './src/esql_telemetry_types';
 
+export type { OptimizeQueryResponse } from './src/optimize_query_types';
+
 export { type ESQLQueryStats, type ESQLControlsContext } from './src/editor_types';
 export {
   type ESQLCallbacks,
   type PartialFieldsMetadataClient,
   type ESQLFieldWithMetadata,
+  type ESQLFullTextMatch,
   type EsqlFieldType,
   esqlFieldTypes,
   KQL_TYPE_TO_KIND_MAP,

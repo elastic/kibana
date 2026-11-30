@@ -19,6 +19,7 @@ project:
 dependsOn:
   - '@kbn/repo-info'
   - '@kbn/handlebars'
+  - '@kbn/oxfmt'
 tags:
   - shared-common
   - package
@@ -30,6 +31,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

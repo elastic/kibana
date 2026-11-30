@@ -55,8 +55,8 @@ describe('refreshAlertTool', () => {
       attachmentId: 'attach-1',
       alertId: 'ep-1',
       logger: loggerService,
-      getEpisodesClient: () => ({ get } as unknown as EpisodesClient),
-      getRulesClient: () => ({ getRule } as unknown as RulesClient),
+      getEpisodesClient: () => ({ get }) as unknown as EpisodesClient,
+      getRulesClient: () => ({ getRule }) as unknown as RulesClient,
       getPrivilegeChecker: () => createPrivilegeCheckerMock(canReadResult),
     });
 
@@ -245,7 +245,7 @@ describe('refreshAlertTool', () => {
         'Failed to refresh episode',
         expect.objectContaining({
           labels: {
-            episode_id: 'ep-1',
+            alert_id: 'ep-1',
             space_id: 'default',
             code: ALERTING_LOG_CODES.AGENT_BUILDER_EPISODE_REFRESH_FAILED,
           },

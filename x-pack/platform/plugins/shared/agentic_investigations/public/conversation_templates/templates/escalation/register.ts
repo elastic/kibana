@@ -13,6 +13,7 @@ import {
   type RenderLinkedInvestigations,
 } from '@kbn/agentic-investigations-common';
 import { ESCALATION_TEMPLATE_ID } from '../../../../common';
+import { copyLink } from '../../shared/copy_link';
 import { EscalationModalBoundary } from '../../shared/escalation_modal/escalation_modal_boundary';
 import type { TemplateDefinition } from '../../registry/types';
 
@@ -26,10 +27,19 @@ const LINKED_INVESTIGATIONS_LOADING_LABEL = i18n.translate(
   { defaultMessage: 'Loading linked investigations…' }
 );
 
-/** The `escalation` template: status and the linked investigations. */
+/** The `escalation` template: status, summary, attachments and the linked investigations. */
 export const escalationTemplate: TemplateDefinition = {
   templateId: ESCALATION_TEMPLATE_ID,
-  register: ({ templateId, startDeps, makeLazyWithProviders, renderAssignees, renderStatus }) => {
+  register: ({
+    core,
+    startDeps,
+    templateId,
+    makeLazyWithProviders,
+    loadFlyoutProvider,
+    groupedAttachments,
+    renderAssignees,
+    renderStatus,
+  }) => {
     const { agentBuilder } = startDeps;
 
     // Registered unconditionally: whether the user may see escalations is decided at render time,
@@ -59,12 +69,22 @@ export const escalationTemplate: TemplateDefinition = {
     registerEscalationTemplateUI({
       conversationTemplates: agentBuilder.conversationTemplates,
       templateId,
+      groupedAttachments,
       name: ESCALATION_TEMPLATE_NAME,
       icon: 'warning',
       renderAssignees,
       // The toggle itself disables when the user may not change the status.
       renderStatus,
       renderLinkedInvestigations,
+      loadDetailsFlyoutContext: async () => {
+        const [Provider, { useEscalationSync }] = await Promise.all([
+          loadFlyoutProvider(),
+          import('./flyout/use_escalation_sync'),
+        ]);
+        return { Provider, useEscalationSync };
+      },
+      // The flyout's Copy link button confirms success itself; only a failure needs a toast.
+      onCopyLink: (url) => copyLink(core.notifications.toasts, url),
     });
   },
 };

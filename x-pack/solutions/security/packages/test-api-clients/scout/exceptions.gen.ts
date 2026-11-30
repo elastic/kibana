@@ -23,6 +23,10 @@ import { encodePathParams, replaceParams } from '@kbn/openapi-common/shared';
 import queryString from 'query-string';
 
 import type {
+  BulkDeleteExceptionListsRequestBodyInput,
+  BulkDeleteExceptionListsResponse,
+} from '@kbn/securitysolution-exceptions-common/api/bulk_delete_exception_list/bulk_delete_exception_list.gen';
+import type {
   CreateExceptionListRequestBodyInput,
   CreateExceptionListResponse,
 } from '@kbn/securitysolution-exceptions-common/api/create_exception_list/create_exception_list.gen';
@@ -93,11 +97,11 @@ export type ScoutResponseType = NonNullable<ApiClientOptions['responseType']>;
  */
 export type ScoutResponseBody<
   TResponseType extends ScoutResponseType,
-  TJsonBody = ApiClientResponse['body']
+  TJsonBody = ApiClientResponse['body'],
 > = TResponseType extends 'text' ? string : TResponseType extends 'buffer' ? Buffer : TJsonBody;
 
 export interface ScoutApiRequestOptions<
-  TResponseType extends ScoutResponseType = ScoutResponseType
+  TResponseType extends ScoutResponseType = ScoutResponseType,
 > {
   /** Extra headers merged on top of the defaults, e.g. an API key or a SAML cookie for auth */
   headers?: Record<string, string>;
@@ -117,6 +121,46 @@ export interface ScoutApiRequestOptions<
 }
 
 const securitySolutionScoutApiServiceFactory = (apiClient: ApiClientFixture) => ({
+  /**
+      * Perform a bulk action on exception lists. Currently supports the `delete` action,
+which deletes multiple exception lists by their saved object `id`. Lists that are
+referenced by one or more detection rules cannot be deleted; unlink the list from
+all rules before retrying.
+
+The caller must have detection rule read access. A caller who holds the `exceptions`
+Kibana privilege but lacks detection rule read access will receive a per-list error for
+every list in the request, even when no rules reference those lists. The list is not
+deleted in that case.
+
+The reference check searches only within the caller's current Kibana space. A rule
+in another space that references a space-agnostic list is not detected and does not
+block the deletion. Cross-space reference checking is deferred to a future release.
+
+      */
+  async bulkDeleteExceptionLists<TResponseType extends ScoutResponseType = 'json'>(
+    props: BulkDeleteExceptionListsProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, BulkDeleteExceptionListsResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/api/exception_lists/_bulk_action`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, BulkDeleteExceptionListsResponse>>(
+      path,
+      {
+        headers: {
+          'kbn-xsrf': 'true',
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+          ...options.headers,
+        },
+        body: props.body,
+        responseType: options.responseType ?? 'json',
+      }
+    );
+  },
   /**
       * An exception list groups exception items and can be associated with detection rules. You can assign exception lists to multiple detection rules.
 > info
@@ -178,10 +222,7 @@ const securitySolutionScoutApiServiceFactory = (apiClient: ApiClientFixture) => 
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/detection_engine/rules/{id}/exceptions',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/detection_engine/rules/{id}/exceptions', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, CreateRuleExceptionListItemsResponse>>(
       path,
@@ -534,6 +575,9 @@ export function SecuritySolutionScoutApiServiceProvider(apiClient: ApiClientFixt
   return securitySolutionScoutApiServiceFactory(apiClient);
 }
 
+export interface BulkDeleteExceptionListsProps {
+  body: BulkDeleteExceptionListsRequestBodyInput;
+}
 export interface CreateExceptionListProps {
   body: CreateExceptionListRequestBodyInput;
 }

@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { VisIconType } from '@kbn/chart-icons';
+
 export const XY_VIS = 'xyVis';
 export const LAYERED_XY_VIS = 'layeredXyVis';
 export const DATA_DECORATION_CONFIG = 'dataDecorationConfig';
@@ -23,6 +25,8 @@ export const EXTENDED_ANNOTATION_LAYER = 'extendedAnnotationLayer';
 export const AXIS_EXTENT_CONFIG = 'axisExtentConfig';
 export const REFERENCE_LINE = 'referenceLine';
 export const REFERENCE_LINE_LAYER = 'referenceLineLayer';
+/** Expression variable carrying an `Observable<XYOverlay[]>` pushed to the chart after it renders. */
+export const XY_OVERLAYS_VARIABLE = 'xyOverlays$';
 
 export const LayerTypes = {
   DATA: 'data',
@@ -127,7 +131,7 @@ export const AvailableReferenceLineIcons = {
   STAR_FILLED: 'starFilled',
   TAG: 'tag',
   TRIANGLE: 'triangle',
-} as const;
+} as const satisfies Record<string, VisIconType>;
 
 export const AxisModes = {
   NORMAL: 'normal',

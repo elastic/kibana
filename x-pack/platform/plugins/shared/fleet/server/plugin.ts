@@ -152,6 +152,8 @@ import { registerDeployAgentPoliciesTask } from './services/agent_policies/deplo
 import { DeleteUnenrolledAgentsTask } from './tasks/delete_unenrolled_agents_task';
 import { registerBumpMigratedAgentPoliciesTask } from './services/agent_policies/bump_migrated_agent_policies_task';
 import { registerBumpAgentPoliciesByIdTask } from './services/agent_policies/bump_agent_policies_by_id_task';
+import type { AgentlessRumClient } from './services/agents/agentless_agent';
+import { agentlessAgentService } from './services/agents/agentless_agent';
 import { UpgradeAgentlessDeploymentsTask } from './tasks/agentless/upgrade_agentless_deployment';
 import { SyncIntegrationsTask } from './tasks/sync_integrations/sync_integrations_task';
 import { AutomaticAgentUpgradeTask } from './tasks/automatic_agent_upgrade_task';
@@ -216,6 +218,7 @@ export interface FleetAppContext {
   data: DataPluginStart;
   encryptedSavedObjectsStart?: EncryptedSavedObjectsPluginStart;
   encryptedSavedObjectsSetup?: EncryptedSavedObjectsPluginSetup;
+  isFipsEnabled: boolean;
   securityCoreStart: SecurityServiceStart;
   securitySetup: SecurityPluginSetup;
   securityStart: SecurityPluginStart;
@@ -282,6 +285,7 @@ export interface FleetStartContract {
   fleetSetupCompleted: () => Promise<void>;
   agentless: {
     enabled: boolean;
+    createRumClient: () => AgentlessRumClient;
   };
   authz: {
     fromRequest(request: KibanaRequest): Promise<FleetAuthz>;
@@ -331,9 +335,12 @@ export interface FleetStartContract {
   createOutputClient: (request: KibanaRequest) => Promise<OutputClientInterface>;
 }
 
-export class FleetPlugin
-  implements Plugin<FleetSetupContract, FleetStartContract, FleetSetupDeps, FleetStartDeps>
-{
+export class FleetPlugin implements Plugin<
+  FleetSetupContract,
+  FleetStartContract,
+  FleetSetupDeps,
+  FleetStartDeps
+> {
   private config$: Observable<FleetConfigType>;
   private configInitialValue: FleetConfigType;
   private cloud?: CloudSetup;
@@ -363,6 +370,7 @@ export class FleetPlugin
   private fleetPolicyRevisionsCleanupTask?: FleetPolicyRevisionsCleanupTask;
   private versionSpecificPolicyAssignmentTask?: VersionSpecificPolicyAssignmentTask;
 
+  private isFipsEnabled: boolean = false;
   private agentService?: AgentService;
   private packageService?: PackageService;
   private packagePolicyService?: PackagePolicyService;
@@ -391,6 +399,7 @@ export class FleetPlugin
     this.encryptedSavedObjectsSetup = deps.encryptedSavedObjects;
     this.cloud = deps.cloud;
     this.securitySetup = deps.security;
+    this.isFipsEnabled = core.security.fips.isEnabled();
     const config = this.configInitialValue;
 
     core.status.set(this.fleetStatus$.asObservable());
@@ -705,7 +714,7 @@ export class FleetPlugin
     );
 
     const isServerless = this.initializerContext.env.packageInfo.buildFlavor === 'serverless';
-    registerRoutes(fleetAuthzRouter, config, isServerless);
+    registerRoutes(fleetAuthzRouter, config, isServerless, router);
 
     this.telemetryEventsSender.setup(deps.telemetry);
     // Register tasks
@@ -798,6 +807,7 @@ export class FleetPlugin
       logFactory: this.initializerContext.logger,
       config: {
         taskInterval: config.versionSpecificPolicyAssignment?.taskInterval,
+        orphanSweepIntervalMs: config.versionSpecificPolicyAssignment?.orphanSweepIntervalMs,
       },
     });
     this.lockManagerService = new LockManagerService(core, this.initializerContext.logger.get());
@@ -827,6 +837,7 @@ export class FleetPlugin
       data: plugins.data,
       encryptedSavedObjectsStart: plugins.encryptedSavedObjects,
       encryptedSavedObjectsSetup: this.encryptedSavedObjectsSetup,
+      isFipsEnabled: this.isFipsEnabled,
       securityCoreStart: core.security,
       securitySetup: this.securitySetup,
       securityStart: plugins.security,
@@ -1004,6 +1015,7 @@ export class FleetPlugin
       },
       agentless: {
         enabled: this.configInitialValue.agentless?.enabled ?? false,
+        createRumClient: () => agentlessAgentService.createRumClient(),
       },
       fleetSetupCompleted: () => fleetSetupPromise,
       packageService: this.setupPackageService(

@@ -1172,7 +1172,22 @@ describe('LayerPanel', () => {
     const makeTextBasedAttributes = (layers: Record<string, unknown>) =>
       ({
         state: { datasourceStates: { textBased: { layers } } },
-      } as unknown as LayerPanelProps['attributes']);
+      }) as unknown as LayerPanelProps['attributes'];
+
+    it('renders the shared reference-line query editor in the default layer view', () => {
+      mockVisualization.getLayerType.mockReturnValue('referenceLine');
+      mockVisualization.getLayerIds.mockReturnValue(['data', 'annotation']);
+      renderLayerPanel({
+        propsOverrides: {
+          layerId: 'data',
+          isOnlyLayer: false,
+          framePublicAPI: makeMixedDatasourceFrameAPI(),
+          attributes: makeTextBasedAttributes({ data: { query: esqlQuery } }),
+        },
+        preloadedState: mixedDatasourceState,
+      });
+      expect(screen.getByTestId('mockESQLEditor')).toBeInTheDocument();
+    });
 
     it('renders the editor for the selected text-based layer', () => {
       mockVisualization.getLayerIds.mockReturnValue(['data', 'annotation']);
@@ -1563,6 +1578,50 @@ describe('LayerPanel', () => {
     });
   });
 
+  describe('layer settings visibility', () => {
+    it.each([
+      { chartIsEsql: true, referenceIsTextBased: false, settingsVisible: false },
+      { chartIsEsql: true, referenceIsTextBased: true, settingsVisible: true },
+      { chartIsEsql: false, referenceIsTextBased: false, settingsVisible: true },
+    ])(
+      'shows settings=$settingsVisible for reference lines with ES|QL chart=$chartIsEsql and text-based source=$referenceIsTextBased',
+      ({ chartIsEsql, referenceIsTextBased, settingsVisible }) => {
+        mockVisualization.getLayerType.mockReturnValue('referenceLine');
+        const referenceDatasource = referenceIsTextBased ? mockTextBasedDatasource : mockDatasource;
+        referenceDatasource.LayerSettingsComponent = jest.fn(() => <div />);
+        renderLayerPanel({
+          propsOverrides: {
+            layerId: 'referenceLine',
+            isOnlyLayer: false,
+            framePublicAPI: {
+              ...createMockFramePublicAPI(),
+              datasourceLayers: {
+                data: chartIsEsql
+                  ? mockTextBasedDatasource.publicAPIMock
+                  : mockDatasource.publicAPIMock,
+                referenceLine: referenceDatasource.publicAPIMock,
+              },
+            } as FramePublicAPI,
+          },
+          preloadedState: {
+            datasourceStates: {
+              [referenceIsTextBased ? 'textBased' : 'formBased']: {
+                isLoading: false,
+                state: { layers: { referenceLine: { columns: [] } } },
+              },
+            },
+          },
+        });
+
+        if (settingsVisible) {
+          expect(screen.getByTestId('lnsLayerSettings')).toBeInTheDocument();
+        } else {
+          expect(screen.queryByTestId('lnsLayerSettings')).not.toBeInTheDocument();
+        }
+      }
+    );
+  });
+
   describe('layer data view picker visibility', () => {
     // On ES|QL charts, form-based reference line layers must not expose the
     // data view switcher (rendered via the datasource LayerPanelComponent).
@@ -1623,12 +1682,12 @@ describe('LayerPanel', () => {
         columns: [],
         rows,
         meta: { type: 'esql' },
-      } as unknown as Datatable);
+      }) as unknown as Datatable;
 
     const makeLensAdapters = (tables: Record<string, Datatable>) =>
       ({
         tables: { tables },
-      } as unknown as ReturnType<LensInspector['getInspectorAdapters']>);
+      }) as unknown as ReturnType<LensInspector['getInspectorAdapters']>;
 
     const makeMultiLayerFrameAPI = (): FramePublicAPI => {
       const secondDatasource = createMockDatasource('formBased');

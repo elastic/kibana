@@ -23,7 +23,11 @@ export type ServiceDetailsPageTabName =
 export abstract class ServiceDetailsTab extends Tab {
   public abstract readonly tabName: ServiceDetailsPageTabName;
 
-  constructor(page: ScoutPage, kbnUrl: KibanaUrl, protected readonly defaultServiceName: string) {
+  constructor(
+    page: ScoutPage,
+    kbnUrl: KibanaUrl,
+    protected readonly defaultServiceName: string
+  ) {
     super(page, kbnUrl);
   }
 
@@ -40,7 +44,8 @@ export abstract class ServiceDetailsTab extends Tab {
       `${this.kbnUrl.app('apm')}/services/${urlServiceName}/${this.tabName}?${new URLSearchParams({
         rangeFrom: overrides.rangeFrom ?? testData.START_DATE,
         rangeTo: overrides.rangeTo ?? testData.END_DATE,
-      })}`
+      })}`,
+      { waitUntil: 'commit' }
     );
     await this.waitForTabLoad();
   }

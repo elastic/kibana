@@ -56,7 +56,7 @@ describe('Options list popover', () => {
     overwriteState?: Partial<OptionsListDSLControlState>;
   }): Promise<{
     componentApi: DSLOptionsListComponentApi;
-    displaySettings: OptionsListDisplaySettings;
+    displaySettings: OptionsListDisplaySettings & { isInteractive?: boolean };
   }> => {
     contextSpy.mockClear(); // ensures that we get the up-to-date context
 
@@ -88,7 +88,7 @@ describe('Options list popover', () => {
     displaySettings,
   }: {
     componentApi: OptionsListComponentApi;
-    displaySettings: OptionsListDisplaySettings;
+    displaySettings: OptionsListDisplaySettings & { isInteractive?: boolean };
   }) => {
     return render(
       <OptionsListControlContext.Provider
@@ -203,6 +203,26 @@ describe('Options list popover', () => {
 
     await userEvent.click(option);
     expect(option).not.toBeChecked();
+  });
+
+  describe('document count', () => {
+    const mountWithDocumentCount = () => {
+      const contextMock = getOptionsListContextMock();
+      contextMock.componentApi.setAvailableOptions([{ value: 'woof', docCount: 1234 }]);
+      const popover = mountComponent(contextMock);
+      const option = popover.getByTestId('optionsList-control-selection-woof');
+      const badge = within(option).getByTestId('optionsList-document-count-badge');
+      return { popover, option, badge };
+    };
+
+    test('keeps the hidden badge out of the tab order and announces the count to screen readers', () => {
+      const { option, badge } = mountWithDocumentCount();
+
+      expect(badge).toHaveTextContent('1,234');
+      expect(badge).toHaveAttribute('aria-hidden', 'true');
+      expect(badge.tabIndex).toBe(-1);
+      expect(option).toHaveTextContent('Appears in 1,234 documents');
+    });
   });
 
   describe('show only selected', () => {
@@ -345,6 +365,16 @@ describe('Options list popover', () => {
       const excludeButton = popover.getByTestId('optionsList__excludeResults');
       expect(includeButton).toHaveAttribute('aria-pressed', 'false');
       expect(excludeButton).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('should disable include/exclude toggle when isInteractive is false', () => {
+      const contextMock = getOptionsListContextMock();
+      const popover = mountComponent({
+        componentApi: contextMock.componentApi,
+        displaySettings: { ...contextMock.displaySettings, isInteractive: false },
+      });
+      const includeButton = popover.getByTestId('optionsList__includeResults');
+      expect(includeButton).toBeDisabled();
     });
   });
 
@@ -508,7 +538,7 @@ describe('Options list popover', () => {
       testSubject: string;
     }) => {
       const contextMock = getOptionsListContextMock();
-      contextMock.displaySettings = displaySettings;
+      contextMock.displaySettings = { isInteractive: true, ...displaySettings };
       const popover = mountComponent(contextMock);
       const test = popover.queryByTestId(testSubject);
       expect(test).toBeNull();

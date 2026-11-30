@@ -5,9 +5,17 @@
  * 2.0.
  */
 
-import type { CreateRuleData, UpdateRuleData } from '@kbn/alerting-v2-schemas';
+import type {
+  CreateRuleData,
+  RuleChangeHistorySnapshot,
+  UpdateRuleData,
+} from '@kbn/alerting-v2-schemas';
 import { TaskStatus } from '@kbn/task-manager-plugin/server';
-import { ROUTING_TAGS_SIGNAL_RULE_MESSAGE, ruleResponseSchema } from '@kbn/alerting-v2-schemas';
+import {
+  putRuleDataSchema,
+  ROUTING_TAGS_SIGNAL_RULE_MESSAGE,
+  ruleResponseSchema,
+} from '@kbn/alerting-v2-schemas';
 import { createRuleSoAttributes } from '../test_utils';
 import type { RotationCandidate } from './types';
 import {
@@ -24,6 +32,8 @@ import {
   ruleDisabledError,
   ruleRunningError,
   rotationFailedError,
+  ruleSnapshotFieldsSchema,
+  toRestoreRuleData,
 } from './utils';
 
 const serverFields = {
@@ -72,10 +82,10 @@ describe('utils', () => {
       expect(result.metadata.description).toBeUndefined();
     });
 
-    it('passes metadata.builder_type through to SO attributes', () => {
+    it('maps metadata.builder.type to metadata.builder_type in SO attributes', () => {
       const data: CreateRuleData = {
         ...baseCreateData,
-        metadata: { name: 'test-rule', builder_type: 'threshold' },
+        metadata: { name: 'test-rule', builder: { type: 'threshold' } },
       };
 
       const result = transformCreateRuleBodyToRuleSoAttributes(data, serverFields);
@@ -92,6 +102,40 @@ describe('utils', () => {
       const result = transformCreateRuleBodyToRuleSoAttributes(data, serverFields);
 
       expect(result.metadata.routing_tags).toEqual(['sre']);
+    });
+
+    it('stores the reason template at the top level', () => {
+      const result = transformCreateRuleBodyToRuleSoAttributes(
+        {
+          ...baseCreateData,
+          reason: { template: 'CPU on {{data.host.name}} is {{data.cpu_pct}}%' },
+        },
+        serverFields
+      );
+
+      expect(result.reason).toEqual({ template: 'CPU on {{data.host.name}} is {{data.cpu_pct}}%' });
+    });
+
+    it('leaves reason unset when not provided', () => {
+      const result = transformCreateRuleBodyToRuleSoAttributes(baseCreateData, serverFields);
+
+      expect(result.reason).toBeUndefined();
+    });
+
+    it('stores the server-provided template in metadata', () => {
+      const result = transformCreateRuleBodyToRuleSoAttributes(baseCreateData, {
+        ...serverFields,
+        template: { id: 'template-1' },
+      });
+
+      expect(result.metadata.template).toEqual({ id: 'template-1' });
+      expect(result).not.toHaveProperty('template');
+    });
+
+    it('stores no template when the server does not provide one', () => {
+      const result = transformCreateRuleBodyToRuleSoAttributes(baseCreateData, serverFields);
+
+      expect(result.metadata.template).toBeUndefined();
     });
 
     it('sets metadata.builder_type to undefined when not provided', () => {
@@ -157,8 +201,8 @@ describe('utils', () => {
       expect(result).not.toHaveProperty('no_data');
     });
 
-    it('normalises a null state_transition to an absent one', () => {
-      const data: CreateRuleData = { ...baseCreateData, state_transition: null };
+    it('stores an omitted state_transition as absent', () => {
+      const data: CreateRuleData = { ...baseCreateData, state_transition: undefined };
 
       const result = transformCreateRuleBodyToRuleSoAttributes(data, serverFields);
 
@@ -214,6 +258,35 @@ describe('utils', () => {
       expect(result.metadata.description).toBe('Existing desc');
     });
 
+    it('clears the description when update sends null', () => {
+      const existing = createRuleSoAttributes({
+        metadata: { name: 'original', description: 'Existing desc' },
+      });
+      const updateData: UpdateRuleData = { metadata: { description: null } };
+
+      const result = buildUpdateRuleAttributes(existing, updateData, {
+        updatedBy: { profile_uid: 'user-2' },
+        updatedAt: '2025-01-02T00:00:00.000Z',
+        version: 2,
+      });
+
+      expect(result.metadata.description).toBeUndefined();
+    });
+
+    it('patches a rule whose description is a legacy empty string on disk', () => {
+      const existing = createRuleSoAttributes({ metadata: { name: 'original', description: '' } });
+      const updateData: UpdateRuleData = { metadata: { name: 'renamed' } };
+
+      const result = buildUpdateRuleAttributes(existing, updateData, {
+        updatedBy: { profile_uid: 'user-2' },
+        updatedAt: '2025-01-02T00:00:00.000Z',
+        version: 2,
+      });
+
+      expect(result.metadata.name).toBe('renamed');
+      expect(result.metadata.description).toBeUndefined();
+    });
+
     it('clears tags when update sends null', () => {
       const existing = createRuleSoAttributes({
         metadata: { name: 'original', tags: ['prod', 'infra'] },
@@ -265,6 +338,56 @@ describe('utils', () => {
       expect(result.metadata.tags).toEqual(['prod', 'infra']);
     });
 
+    it('preserves the reason when update omits it', () => {
+      const existing = createRuleSoAttributes({
+        reason: { template: 'High CPU on {{data.host.name}}' },
+      });
+
+      const result = buildUpdateRuleAttributes(
+        existing,
+        { metadata: { name: 'renamed' } },
+        { updatedBy: { profile_uid: 'user-2' }, updatedAt: '2025-01-02T00:00:00.000Z', version: 2 }
+      );
+
+      expect(result.reason).toEqual({ template: 'High CPU on {{data.host.name}}' });
+    });
+
+    it('replaces the reason when update sends a new value', () => {
+      const existing = createRuleSoAttributes({ reason: { template: 'old' } });
+
+      const result = buildUpdateRuleAttributes(
+        existing,
+        { reason: { template: 'new' } },
+        { updatedBy: { profile_uid: 'user-2' }, updatedAt: '2025-01-02T00:00:00.000Z', version: 2 }
+      );
+
+      expect(result.reason).toEqual({ template: 'new' });
+    });
+
+    it('clears the reason when update sends null', () => {
+      const existing = createRuleSoAttributes({ reason: { template: 'old' } });
+
+      const result = buildUpdateRuleAttributes(
+        existing,
+        { reason: null },
+        { updatedBy: { profile_uid: 'user-2' }, updatedAt: '2025-01-02T00:00:00.000Z', version: 2 }
+      );
+
+      expect(result.reason).toBeUndefined();
+    });
+
+    it('carries a reason through an update of a rule that has none', () => {
+      const existing = createRuleSoAttributes();
+
+      const result = buildUpdateRuleAttributes(
+        existing,
+        { reason: { template: 'new' } },
+        { updatedBy: { profile_uid: 'user-2' }, updatedAt: '2025-01-02T00:00:00.000Z', version: 2 }
+      );
+
+      expect(result.reason).toEqual({ template: 'new' });
+    });
+
     it('clears routing tags when update sends null', () => {
       const existing = createRuleSoAttributes({
         metadata: { name: 'original', routing_tags: ['sre'] },
@@ -306,6 +429,20 @@ describe('utils', () => {
 
       expect(result.metadata.routing_tags).toEqual(['sre', 'payments']);
       expect(result.metadata.tags).toEqual(['prod']);
+    });
+
+    it('keeps the existing template when metadata is updated', () => {
+      const existing = createRuleSoAttributes({
+        metadata: { name: 'original', template: { id: 'template-1' } },
+      });
+
+      const result = buildUpdateRuleAttributes(
+        existing,
+        { metadata: { name: 'renamed' } },
+        { updatedBy: { profile_uid: 'user-2' }, updatedAt: '2025-01-02T00:00:00.000Z', version: 2 }
+      );
+
+      expect(result.metadata.template).toEqual({ id: 'template-1' });
     });
 
     it('clears state_transition when update sends null (immediate mode)', () => {
@@ -389,13 +526,13 @@ describe('utils', () => {
       ).toThrow(/Cannot update the query on a builder rule/);
     });
 
-    it('clears builder_type when query changes and explicit builder_type: null is sent', () => {
+    it('clears builder_type when query changes and explicit builder: null is sent', () => {
       const existing = createRuleSoAttributes({
         metadata: { name: 'test-rule', builder_type: 'threshold' },
       });
       const updateData: UpdateRuleData = {
         query: { base: 'FROM new-index | LIMIT 1' },
-        metadata: { builder_type: null },
+        metadata: { builder: null },
       };
 
       const result = buildUpdateRuleAttributes(existing, updateData, {
@@ -508,13 +645,13 @@ describe('utils', () => {
       expect(result.metadata.builder_type).toBe('threshold');
     });
 
-    it('keeps metadata.builder_type when query is changed with explicit builder_type', () => {
+    it('keeps metadata.builder_type when query is changed with explicit builder metadata', () => {
       const existing = createRuleSoAttributes({
         metadata: { name: 'test-rule', builder_type: 'threshold' },
       });
       const updateData: UpdateRuleData = {
         query: { base: 'FROM new-index | LIMIT 1' },
-        metadata: { builder_type: 'threshold' },
+        metadata: { builder: { type: 'threshold' } },
       };
 
       const result = buildUpdateRuleAttributes(existing, updateData, {
@@ -526,12 +663,12 @@ describe('utils', () => {
       expect(result.metadata.builder_type).toBe('threshold');
     });
 
-    it('clears metadata.builder_type when explicitly set to null', () => {
+    it('clears metadata.builder_type when builder metadata is explicitly set to null', () => {
       const existing = createRuleSoAttributes({
         metadata: { name: 'test-rule', builder_type: 'threshold' },
       });
       const updateData: UpdateRuleData = {
-        metadata: { builder_type: null },
+        metadata: { builder: null },
       };
 
       const result = buildUpdateRuleAttributes(existing, updateData, {
@@ -580,12 +717,12 @@ describe('utils', () => {
       expect(result.query).toEqual({ base: 'FROM metrics-*' });
     });
 
-    it('replaces the query wholesale, dropping a breach block the update omits', () => {
+    it('keeps a breach block the update omits, merging query leaf by leaf', () => {
       const existing = createRuleSoAttributes({
         query: { base: 'FROM logs-*', breach: { segment: 'WHERE error' } },
       });
       const updateData: UpdateRuleData = {
-        query: { base: 'FROM logs-*' },
+        query: { base: 'FROM metrics-*' },
       };
 
       const result = buildUpdateRuleAttributes(existing, updateData, {
@@ -593,6 +730,23 @@ describe('utils', () => {
         updatedAt: '2025-01-02T00:00:00.000Z',
         version: 2,
       });
+
+      expect(result.query).toEqual({
+        base: 'FROM metrics-*',
+        breach: { segment: 'WHERE error' },
+      });
+    });
+
+    it('drops a breach block only when the update clears it explicitly', () => {
+      const existing = createRuleSoAttributes({
+        query: { base: 'FROM logs-*', breach: { segment: 'WHERE error' } },
+      });
+
+      const result = buildUpdateRuleAttributes(
+        existing,
+        { query: { breach: null } },
+        { updatedBy: { profile_uid: 'user-2' }, updatedAt: '2025-01-02T00:00:00.000Z', version: 2 }
+      );
 
       expect(result.query).toEqual({ base: 'FROM logs-*' });
     });
@@ -675,6 +829,38 @@ describe('utils', () => {
         { id: 'dashboard-1', type: 'dashboard', data: { dashboard_id: 'dash-1' } },
       ]);
     });
+
+    it('clears artifacts by removing the key, never by storing an empty list', () => {
+      const existing = createRuleSoAttributesWithArtifacts();
+
+      const result = buildUpdateRuleAttributes(
+        existing,
+        { artifacts: null },
+        {
+          updatedBy: { profile_uid: 'user-2' },
+          updatedAt: '2025-01-02T00:00:00.000Z',
+          version: 2,
+        }
+      );
+
+      expect(result.artifacts).toBeUndefined();
+    });
+
+    it('drops a legacy empty artifacts list rather than writing it back', () => {
+      const existing = createRuleSoAttributes({ artifacts: [] });
+
+      const result = buildUpdateRuleAttributes(
+        existing,
+        { metadata: { name: 'renamed' } },
+        {
+          updatedBy: { profile_uid: 'user-2' },
+          updatedAt: '2025-01-02T00:00:00.000Z',
+          version: 2,
+        }
+      );
+
+      expect(result.artifacts).toBeUndefined();
+    });
   });
 
   describe('transformRuleSoAttributesToRuleApiResponse', () => {
@@ -689,6 +875,37 @@ describe('utils', () => {
       expect(() => ruleResponseSchema.parse(result)).not.toThrow();
     });
 
+    it('returns the reason in a response that satisfies the schema', () => {
+      const attrs = createRuleSoAttributes({
+        reason: { template: 'High CPU on {{data.host.name}}' },
+      });
+
+      const result = transformRuleSoAttributesToRuleApiResponse('rule-id-1', attrs);
+
+      expect(result.reason).toEqual({ template: 'High CPU on {{data.host.name}}' });
+      expect(() => ruleResponseSchema.parse(result)).not.toThrow();
+    });
+
+    it('returns no reason for a rule stored without one', () => {
+      const result = transformRuleSoAttributesToRuleApiResponse(
+        'rule-id-1',
+        createRuleSoAttributes()
+      );
+
+      expect(result.reason).toBeUndefined();
+    });
+
+    it('omits metadata.template from the response even when it is stored', () => {
+      const attrs = createRuleSoAttributes({
+        metadata: { name: 'test-rule', template: { id: 'template-1' } },
+      });
+
+      const result = transformRuleSoAttributesToRuleApiResponse('rule-id-1', attrs);
+
+      expect(result.metadata).not.toHaveProperty('template');
+      expect(() => ruleResponseSchema.parse(result)).not.toThrow();
+    });
+
     it('returns artifacts that satisfy the strict response schema', () => {
       const attrs = createRuleSoAttributesWithArtifacts();
 
@@ -698,6 +915,24 @@ describe('utils', () => {
         { id: 'runbook-1', type: 'runbook', data: { content: 'steps' } },
         { id: 'dashboard-1', type: 'dashboard', data: { dashboard_id: 'dash-1' } },
       ]);
+      expect(() => ruleResponseSchema.parse(result)).not.toThrow();
+    });
+
+    it('projects a legacy empty artifacts list as an absent key', () => {
+      const attrs = createRuleSoAttributes({ artifacts: [] });
+
+      const result = transformRuleSoAttributesToRuleApiResponse('rule-id-1', attrs);
+
+      expect(result.artifacts).toBeUndefined();
+      expect(() => ruleResponseSchema.parse(result)).not.toThrow();
+    });
+
+    it('projects a legacy empty description as an absent key', () => {
+      const attrs = createRuleSoAttributes({ metadata: { name: 'test-rule', description: '' } });
+
+      const result = transformRuleSoAttributesToRuleApiResponse('rule-id-1', attrs);
+
+      expect(result.metadata.description).toBeUndefined();
       expect(() => ruleResponseSchema.parse(result)).not.toThrow();
     });
 
@@ -814,22 +1049,34 @@ describe('utils', () => {
       expect(response.query).toEqual(createData.query);
     });
 
-    it('includes metadata.builder_type in API response', () => {
+    it('maps metadata.builder_type to metadata.builder in the API response', () => {
       const attrs = createRuleSoAttributes({
         metadata: { name: 'test-rule', builder_type: 'threshold' },
       });
 
       const result = transformRuleSoAttributesToRuleApiResponse('rule-id-1', attrs);
 
-      expect(result.metadata.builder_type).toBe('threshold');
+      expect(result.metadata).toEqual({
+        name: 'test-rule',
+        description: undefined,
+        tags: undefined,
+        routing_tags: undefined,
+        builder: { type: 'threshold' },
+      });
     });
 
-    it('sets metadata.builder_type to undefined when absent from SO attributes', () => {
+    it('sets metadata.builder to undefined when builder_type is absent from SO attributes', () => {
       const attrs = createRuleSoAttributes({});
 
       const result = transformRuleSoAttributesToRuleApiResponse('rule-id-1', attrs);
 
-      expect(result.metadata.builder_type).toBeUndefined();
+      expect(result.metadata).toEqual({
+        name: 'test-rule',
+        description: undefined,
+        tags: undefined,
+        routing_tags: undefined,
+        builder: undefined,
+      });
     });
 
     it('exposes the persisted version counter on the rule', () => {
@@ -902,6 +1149,26 @@ describe('utils', () => {
       const attrs = createRuleSoAttributes({ kind: 'alert' });
 
       expect(() => validateMergedRuleAttributes('rule-1', attrs)).not.toThrow();
+    });
+
+    it('does not throw for an alert rule with a reason', () => {
+      const attrs = createRuleSoAttributes({ kind: 'alert', reason: { template: 'High CPU' } });
+
+      expect(() => validateMergedRuleAttributes('rule-1', attrs)).not.toThrow();
+    });
+
+    it('throws when a signal rule has a reason', () => {
+      const attrs = createRuleSoAttributes({
+        kind: 'signal',
+        recovery: undefined,
+        no_data: undefined,
+        query: { base: 'FROM logs-* | LIMIT 1' },
+        reason: { template: 'High CPU' },
+      });
+
+      expect(() => validateMergedRuleAttributes('rule-1', attrs)).toThrow(
+        'reason is only allowed when kind is "alert".'
+      );
     });
 
     it('does not throw for a valid signal rule, which carries no lifecycle objects', () => {
@@ -1262,5 +1529,79 @@ describe('isTaskMidRun', () => {
     expect(isTaskMidRun(TaskStatus.DeadLetter)).toBe(false);
     expect(isTaskMidRun(TaskStatus.Idle)).toBe(false);
     expect(isTaskMidRun(undefined)).toBe(false);
+  });
+});
+
+describe('toRestoreRuleData', () => {
+  const ruleConfiguration = {
+    ...baseCreateData,
+    enabled: false,
+    metadata: { name: 'restored-rule', description: 'from a snapshot' },
+    grouping: { fields: ['host.name'] },
+    artifacts: [{ id: 'runbook-1', type: 'runbook', data: { content: 'steps' } }],
+  } satisfies CreateRuleData;
+
+  const snapshot: RuleChangeHistorySnapshot = {
+    ...ruleConfiguration,
+    id: 'rule-1',
+    version: 3,
+    created_by: { profile_uid: 'user-1' },
+    created_at: '2025-01-01T00:00:00.000Z',
+    updated_by: { profile_uid: 'user-2' },
+    updated_at: '2025-02-01T00:00:00.000Z',
+  };
+
+  it('returns the configuration fields of the snapshot', () => {
+    expect(toRestoreRuleData(snapshot)).toStrictEqual(ruleConfiguration);
+  });
+
+  it('drops server-managed fields such as created_at', () => {
+    const result = toRestoreRuleData(snapshot);
+
+    expect(result).not.toHaveProperty('created_at');
+    expect(result).not.toHaveProperty('updated_by');
+    expect(result).not.toHaveProperty('version');
+  });
+
+  it('returns data that the PUT rule schema accepts', () => {
+    expect(putRuleDataSchema.safeParse(toRestoreRuleData(snapshot)).success).toBe(true);
+  });
+
+  it('omits optional configuration fields that the snapshot does not have', () => {
+    const { grouping: _grouping, artifacts: _artifacts, ...minimalSnapshot } = snapshot;
+
+    const result = toRestoreRuleData(minimalSnapshot);
+
+    expect(result).not.toHaveProperty('grouping');
+    expect(result).not.toHaveProperty('artifacts');
+  });
+});
+
+describe('ruleSnapshotFieldsSchema', () => {
+  it('accepts a snapshot with only rule response fields, whatever their values', () => {
+    const result = ruleSnapshotFieldsSchema.safeParse({
+      id: 'rule-1',
+      kind: 'alert',
+      enabled: true,
+      created_by: 'legacy-profile-uid',
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects a snapshot with top-level fields the rule response schema does not know', () => {
+    const result = ruleSnapshotFieldsSchema.safeParse({
+      id: 'rule-1',
+      future_field: true,
+      other_field: 'x',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        code: 'unrecognized_keys',
+        keys: ['future_field', 'other_field'],
+      }),
+    ]);
   });
 });
