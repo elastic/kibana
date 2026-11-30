@@ -63,20 +63,8 @@ vendor occurrence a workflow, case, or alert will actually use (created, updated
 comment), and leave the rest of the vendor catalog out. Say which occurrences you are not modeling.
 A connector that only calls the vendor gets no `events`; say that explicitly in the report.
 
-Do not declare `events` on the first PR that introduces the connector type. Record the agreed event
-keys in that PR's description as the required follow-up. Add `events` only in the follow-up that also
-adds `'workflows'`, once the type is registered in every Production-NonCanary version (Step 2).
-
-`getConnectorEventTriggerDefinitions()` publishes a trigger for every definition without reading
-`supportedFeatureIds`, and `getAvailableConnectors()` includes event connector types even when
-`'workflows'` is absent. Keeping `['agentBuilder']` and writing the docs as "not available yet" does
-not hide the triggers. A workflow saved against the new event id breaks on a rollout or rollback node
-that does not have the type.
-
-An inbound-only connector uses the same split. The first PR registers the type with no `events`. The
-follow-up adds `events` and `supportedFeatureIds: ['workflows']` (see `.inboundWebhook`). An existing
-connector that is already on every Production-NonCanary version can take `events` in the PR that adds
-them.
+Declare `events` in the same PR as the actions. An inbound-only connector uses
+`supportedFeatureIds: ['workflows']` (see `.inboundWebhook`).
 
 ### Research the vendor API before writing schemas or handlers
 
@@ -124,22 +112,11 @@ Follow the patterns in [reference/connector-patterns.md](reference/connector-pat
 
 Register in `src/platform/packages/shared/kbn-connector-specs/src/all_specs.ts` and `connector_icons_map.ts`.
 
-### `supportedFeatureIds` on a brand-new connector: two-step release
+### `supportedFeatureIds` on a new connector
 
-A new connector type must reach Production-NonCanary before it can declare user-facing features.
-Serverless rollouts and rollbacks leave nodes on different Kibana versions for a while, and a user action
-referencing a connector type that a node does not have breaks on that node. So the first PR ships
-`supportedFeatureIds: ['agentBuilder']`.
-
-Do not put `'workflows'` or any other user-facing feature ID in the first PR. Do not declare `events`
-either. Workflow triggers come from `events.definitions` with no `supportedFeatureIds` check, and the
-workflows connector list adds event connector types back in when `'workflows'` is missing, so the
-feature id does not gate them. Both land in the follow-up PR once the connector is registered in every
-Production-NonCanary version.
-
-Mention the required follow-up PR, including the agreed event keys, in the first PR's description so
-it is not forgotten. When this invocation is that follow-up, or the connector type is already on every
-Production-NonCanary version, add `'workflows'` and `events` together.
+Ship `supportedFeatureIds: ['agentBuilder', 'workflows']` and any `events` in the same PR. Some
+existing specs ship `['agentBuilder']` only, with a comment about Production-NonCanary and a
+follow-up PR. That rule no longer applies; do not copy it.
 
 **MCP connectors**: Use [reference/mcp-connector-setup.md](reference/mcp-connector-setup.md) as the direct starting template for the spec — it has concrete, copy-ready examples with the correct `lazySchema`, `callToolJson`/`callToolContent`, and test-mock patterns already in place. Do not reverse-engineer from existing connectors.
 
@@ -160,15 +137,11 @@ import time.
 `test: { enabled: true, handler: ... }` — don't drop `enabled` when you flesh out the handler body.
 An inbound-only spec (`actions: {}`) keeps `enabled: false`. Test is an outbound call.
 
-**Add inbound `events` when the vendor pushes them, on the rollout-safe PR.** Bi-directional
+**Add inbound `events` when the vendor pushes them.** Bi-directional
 connectors — cases, alerting, and workflows that start from the vendor — use this same spec:
 outbound `actions` and inbound `events`. Follow [Inbound events](../../../README.md#inbound-events)
 in the package README and [Inbound events](reference/connector-patterns.md#inbound-events) here.
 Omit `events` when the connector never receives a webhook, subscription, or callback.
-
-On the first PR for a new connector type, do not add `events`, the allowlist entry, or the ingest
-section of the docs page. The event keys from [Choose the inbound events](#choose-the-inbound-events)
-go in the PR description as the follow-up. Build them when this invocation is that follow-up.
 
 1. Add `metadata.id` to `SPECS_ALLOWED_EVENTS` in `src/specs_allowed_events.ts` in the same change.
    The contract test rejects `events` on an id that is not in the set.
@@ -268,7 +241,7 @@ Add tests following the existing examples:
    without emitting. Prefer the vendor id as `correlationKey` in the recognized case.
 
 You do not need to execute the tests — just create the files. You should, however, run
-`node scripts/eslint <path>` on every file you create or edit (including test files) before moving on.
+`node scripts/lint <path>` on every file you create or edit (including test files) before moving on.
 This is fast, requires no running Kibana/Elasticsearch, and catches mechanical rule violations — e.g. a
 forbidden non-null assertion (`@typescript-eslint/no-non-null-assertion`) in a test file's
 `Connector.action!.handler` — that a code-reading self-review or an AI PR reviewer can miss, and that
@@ -460,10 +433,9 @@ Then, before treating the connector as done, re-read the whole diff once, end to
   `input`, that is not wrapped in `lazySchema(() => ...)`
 - `test.enabled` missing or set to `false` on a connector that has outbound actions. An inbound-only
   spec keeps `test.enabled: false`
-- `events` on the first PR for a new connector type. They belong in the follow-up that adds
-  `'workflows'`, once the type is on every Production-NonCanary version
-- `events` missing on that follow-up when the first PR recorded event keys, or `events` present
-  while `metadata.id` is absent from `SPECS_ALLOWED_EVENTS`
+- A new connector without `'workflows'` in `supportedFeatureIds`, or without the agreed event keys
+  in `events`
+- `events` present while `metadata.id` is absent from `SPECS_ALLOWED_EVENTS`
 - an event defined only on the spec, or an `eventId` that is not the `@kbn/connector-topics` `name`
   (that name still equals `buildEventId(metadata.id, definitionKey)`), a payload with secrets, or
   `events.headers` containing `authorization`, `cookie`, or a mixed-case name
@@ -518,18 +490,9 @@ This step requires documentation skills from https://github.com/elastic/elastic-
    Three things a template page will not teach you:
 
    - **State what the connector can be used with**, right after the intro paragraph, matching
-     `supportedFeatureIds`. A first-PR connector ships `supportedFeatureIds: ['agentBuilder']` (see
-     Step 2) — follow `gitlab-action-type.md`:
-
-     ```
-     ::::{note}
-     This connector is currently available in **Agent Builder** only. Workflow support is planned for a
-     future release.
-     ::::
-     ```
-
-     A connector that supports both says `You can use this connector in **Agent Builder** and
-     **Workflows**.`, and a Workflows-only one says it is available in **Workflows** only.
+     `supportedFeatureIds`. A connector that supports both says `You can use this connector in
+     **Agent Builder** and **Workflows**.` An Agent Builder-only one uses the note in
+     `gitlab-action-type.md`, and a Workflows-only one says it is available in **Workflows** only.
 
      On an Agent Builder-only page, nothing else may suggest workflow use: not the opening sentence
      ("a workflow or agent can..."), and not the actions. An `isTool: false` action on such a connector
@@ -544,8 +507,7 @@ This step requires documentation skills from https://github.com/elastic/elastic-
      about an action, put it below the final row — then count the rendered rows against the number of
      actions to confirm the table is still contiguous.
 
-   The first PR for a new connector type has no `events`, so its page does not document an ingest URL.
-   The follow-up that adds `events` and `'workflows'` documents, in that same page:
+   A connector with `events` documents, in that same page:
 
    - the ingest URL for this type id
      (`POST {publicBaseUrl}/s/{spaceId}/api/actions/events/{connector_type_id}/{connector_id}`,
@@ -555,7 +517,7 @@ This step requires documentation skills from https://github.com/elastic/elastic-
    - that Receive events is turned on per connector instance, and the token comes from rotate
 
    An inbound-only connector documents them as available in Workflows, matching
-   `supportedFeatureIds: ['workflows']`, on that same follow-up.
+   `supportedFeatureIds: ['workflows']`.
 
 3. Run these skills on the new file and fix any issues:
    - `frontmatter-description` — generate the `description` frontmatter field

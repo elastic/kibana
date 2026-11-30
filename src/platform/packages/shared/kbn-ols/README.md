@@ -246,8 +246,15 @@ the policy.
 principal gets. A caller uses it to skip resolving the principal and checking recovery when the answer can't change.
 An invalid ACL never takes this shortcut, and an operation that the policy doesn't define is never permitted.
 
+`getOperationsAtAccess` lists the operations that an access permits under a policy, and access management at
+`manage`. It answers for any access, also one that the type doesn't let general access or entries take, so a caller
+can find the feature privileges that an access needs without building an ACL. The order of the access values stays
+inside the package.
+
 `toObjectDecision` turns a decision into the outcome of one operation: `allowed`, `forbidden` when the caller can view
-the object, and `not_found` when the caller can't, so that a denial never reveals that the object exists.
+the object, and `not_found` when the caller can't, so that a denial never reveals that the object exists. A service
+that refuses the operation throws an `ObjectAccessError` with the same code, and each storage or HTTP layer turns it
+into its own 404 or 403, as with `AclChangeError`.
 
 ## Changing an ACL
 
