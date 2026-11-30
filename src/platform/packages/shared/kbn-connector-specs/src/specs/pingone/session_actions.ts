@@ -9,7 +9,7 @@
 
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import type { PingOneError } from './client';
-import { embedded, errorStatus, pingRequest, userPath, withoutLinks } from './client';
+import { embeddedList, errorStatus, pingRequest, userPath, withoutLinks } from './client';
 import { SESSION_ID_PATTERN, VENDOR } from './constants';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type { UserIdInput } from './types';
@@ -28,7 +28,13 @@ const readSessions = async (
     mutating: false,
     notFound: `user ${userId}`,
   });
-  return embedded(data, 'sessions');
+  return embeddedList(
+    data,
+    'sessions',
+    `${VENDOR} answered ${action} with something that is not a list of sessions${
+      action === 'revokeUserSessions' ? '; no session was ended' : ''
+    }`
+  );
 };
 
 export const sessionActions: ConnectorSpec['actions'] = {

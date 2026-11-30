@@ -330,8 +330,9 @@ const NEXT_LINK_QUERY_KEYS = new Set(['cursor', 'limit', 'expand']);
 
 /**
  * Checks a caller-supplied nextLink: it must be on the configured API host and on the action's own
- * path, so the access token is never sent anywhere else, and its query may hold only PingOne's
- * paging parameters, so a caller cannot change the search. Returns the absolute URL to request.
+ * path, so the access token is never sent anywhere else, its query may hold only PingOne's
+ * paging parameters, so a caller cannot change the search, and it must carry a nonempty cursor to
+ * continue from. It does not prove that PingOne issued the link. Returns the absolute URL to request.
  */
 export const checkNextLink = (ctx: ActionContext, nextLink: string, path: string): string => {
   const origin = getApiOrigin(ctx);
@@ -359,6 +360,11 @@ export const checkNextLink = (ctx: ActionContext, nextLink: string, path: string
       `nextLink may carry only the cursor, limit and expand parameters, not ${unknownKeys
         .map((key) => (key === '' ? 'an empty name' : truncate(key, 50)))
         .join(', ')}; pass the next value returned by this action unchanged`
+    );
+  }
+  if (!parsed.searchParams.get('cursor')?.trim()) {
+    throw new Error(
+      'nextLink must carry a cursor; pass the next value returned by this action unchanged'
     );
   }
   parsed.hash = '';
@@ -415,6 +421,33 @@ export const embedded = (data: unknown, name: string): Array<Record<string, unkn
   return Array.isArray(list)
     ? list.filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
     : [];
+};
+
+/**
+ * The list at `_embedded[name]` of an answer that must hold one. A list with only objects is returned
+ * (it may be empty). A missing list is an empty one only when the answer says its count or size is 0;
+ * anything else (no list, a list of something else, an entry that is not an object) throws `message`,
+ * so a malformed 2xx answer is never read as "nothing found".
+ */
+export const embeddedList = (
+  data: unknown,
+  name: string,
+  message: string
+): Array<Record<string, unknown>> => {
+  const body = (data && typeof data === 'object' ? data : {}) as {
+    _embedded?: Record<string, unknown>;
+    count?: unknown;
+    size?: unknown;
+  };
+  const list = body._embedded?.[name];
+  if (Array.isArray(list)) {
+    if (list.every((item) => !!item && typeof item === 'object' && !Array.isArray(item))) {
+      return list as Array<Record<string, unknown>>;
+    }
+  } else if (list === undefined && (body.count === 0 || body.size === 0)) {
+    return [];
+  }
+  throw new Error(message);
 };
 
 /** A PingOne object without its HAL `_links` (and `_embedded`, unless kept). */

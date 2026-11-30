@@ -12,7 +12,7 @@ applies_to:
 Use the PingOne connector to look up a user and review the user's sessions, group memberships, and multi-factor authentication (MFA) devices, and to search the audit log of a PingOne environment. Actions that change data can disable or enable a user, end sessions, and force a password change. They can also unlock a user, change group membership, and delete an MFA device. The connector uses the PingOne Platform API (v1) of your environment's region.
 
 ::::{note}
-This connector is currently available in **Agent Builder** only. Agents can only read data. Actions that change data in PingOne are marked _(API only)_. Agents can't use them yet, but you can run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+This connector is currently available in **Agent Builder** only. Agents can only read data. Actions that change data in PingOne are marked _(API only)_. Agents can't use them yet, but you can run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. This limit applies to agents only: a {{kib}} user with the **Actions and Connectors: Read** privilege can run any action of the connector, including the API-only ones, if the worker application has write permissions. For a connector that only agents should use, give its worker application read-only roles.
 ::::
 
 ## Create connectors in {{kib}} [define-pingone-ui]
@@ -113,7 +113,7 @@ The PingOne connector exposes the following actions:
 :   Deletes one MFA device of a user, for example a rogue device, and returns `userId`, `deviceId`, and `deleted`. A deleted device can't be restored: the user must enroll it again. Deleting the user's only device can leave the user without that factor. Get the device ID from `listMfaDevices`.
 
 `searchAuditActivities`
-:   Searches the audit log of the environment between `startTime` (inclusive) and `endTime` (exclusive), both ISO 8601 date-times that the connector converts to UTC. Only data in PingOne's activity store is searched. A 400 error that asks to narrow the time range means the range is too large.
+:   Searches the audit log of the environment between `startTime` (inclusive) and `endTime` (exclusive), both ISO 8601 date-times with a time zone and at most three fractional digits (milliseconds), which the connector converts to UTC. Only data in PingOne's activity store is searched. A 400 error that asks to narrow the time range means the range is too large.
 
     * Narrow the search with at most one of `actorUserId` (the user who acted), `resourceId` (the user or object acted on), or `actionType` (for example `USER.ACCESS_ALLOWED`). PingOne accepts one of these filters per search, so to see both what a user did and what was done to the user, run two searches.
     * `limit` requests a page size and must be a positive integer. PingOne may not apply it, and a page holds up to 100 activities by default.
@@ -123,15 +123,16 @@ The PingOne connector exposes the following actions:
 
 * **Pagination.** `getUserGroups`, `listMfaDevices`, and `searchAuditActivities` read one page per call and return PingOne's next link in `next`, or `null` on the last page.
   * Pass the link back as `nextLink` to read the following page. Give `nextLink` without `limit` (it already carries the page size), and for `searchAuditActivities` give `nextLink` alone (it already carries the search).
-  * The connector accepts only a `nextLink` that PingOne returned for the same action.
+  * The connector accepts a `nextLink` only when it points to the configured PingOne API address and the path of the same action, carries a cursor, and holds no parameter other than `cursor`, `limit`, and `expand`. It does not check who issued the link.
   * When PingOne answers with the same link that was just read, `next` is `null`.
   * `listUserSessions` isn't paged: PingOne documents at most 10 sessions per user.
 * **Identifiers.** `userId`, `groupId`, `deviceId`, `actorUserId`, and `resourceId` must be UUIDs. `actionType` must contain only uppercase letters, digits, `_`, and `.`. Values are trimmed first, and a blank value is rejected. All actions reject unknown input fields.
 * **Repeated changes.** Disabling a disabled user and enabling an enabled user succeed. For unlocking a user who isn't locked, adding an existing member, removing a non-member, and deleting a device that is already gone, PingOne documents no specific answer: the connector returns PingOne's answer unchanged.
-* **Errors.** A failed request is thrown once and keeps its HTTP status, PingOne's error code and message, and the response headers, including `Retry-After` on a 429 rate-limit answer, so the caller decides when to try again.
+* **Errors.** A failed request is thrown once with PingOne's error code and message. The response of [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) gives the HTTP status in `error_meta.statusCode` and, when PingOne sends a `Retry-After` header on a 429 rate-limit answer, the time to retry in `retry`. The response headers themselves are not returned. The caller decides when to try again.
   * The connector does not retry.
   * A write that fails with a 5xx error or a timeout may already have been applied, so check before repeating it.
-  * The connector does not follow redirects: an HTTP 3xx answer fails the action with its status, and nothing is sent to the redirect location.
+  * A success answer that does not have the expected shape fails the action instead of being read as a result: a session list that isn't a list, or an answer to `disableUser` or `enableUser` (other than 204) that doesn't confirm the new value.
+  * The connector does not follow redirects on calls to the PingOne Platform API: an HTTP 3xx answer fails the action with its status, and nothing is sent to the redirect location. The access token request is made by {{kib}}'s shared connector authentication and follows the {{kib}} host and redirect policy instead.
   * A 401 `ACCESS_FAILED` answer on a group membership change means PingOne doesn't allow the change for the acting identity, not that the token expired.
 * **Limits.** Every request times out on its own after 60 seconds, or sooner when the {{kib}} response timeout (`xpack.actions.responseTimeout`) is lower.
   * Actions that send several requests (`getUser` with a lookup and the password state read, `revokeUserSessions`, and `unlockUser` with `both`) give each request its own timeout, so such an action can take longer than one request.
@@ -161,6 +162,6 @@ Each action needs the permissions in the following table in a role of the worker
 ## Usage notes [pingone-usage-notes]
 
 * PingOne limits requests per license and per rate-limit group, shared by all environments of the license. The Audit API allows 10 requests per second, and PingOne advises against it for high-throughput use.
-* A disabled user can't be unlocked or forced to change the password. For containment, run `forcePasswordChange` or `unlockUser` first, then `disableUser` and `revokeUserSessions`.
+* A disabled user can't be unlocked or forced to change the password, so run `forcePasswordChange` or `unlockUser` before `disableUser` when you need both. Unlocking is a recovery step, not containment: unlocking an enabled account restores sign-in. For containment, run `disableUser` and `revokeUserSessions`.
 * An administrator can't change its own membership of a group that carries administrator roles.
 * Changing a user's population removes the user from the groups of the old population.

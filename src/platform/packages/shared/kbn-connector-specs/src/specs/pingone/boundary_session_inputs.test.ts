@@ -298,7 +298,12 @@ const CASES: Array<[string, string, Record<string, unknown>, boolean]> = [
     false,
   ],
   // B-getUserGroups-27
-  ['getUserGroups', 'limit is not a number', { userId: 'x', limit: 'not-a-number' }, false],
+  [
+    'getUserGroups',
+    'limit is not a number',
+    { userId: '4f1c3a2e-8d7b-4c6a-9e5f-0a1b2c3d4e5f', limit: 'not-a-number' },
+    false,
+  ],
   // B-getUserGroups-28
   [
     'getUserGroups',

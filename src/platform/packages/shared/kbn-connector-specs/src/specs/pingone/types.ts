@@ -54,7 +54,7 @@ const nextLinkField = (scope: string) =>
     );
 
 const ISO_DATE_TIME =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})$/;
 
 /** True for an ISO 8601 date-time with a time zone whose date and time exist (no 31 February, no hour 24). */
 export const isRealDateTime = (value: string): boolean => {
@@ -81,10 +81,12 @@ const dateTimeField = (what: string) =>
     .max(DATE_TIME_MAX)
     .refine(
       isRealDateTime,
-      'Use an ISO 8601 date-time with a time zone, for example 2026-11-01T00:00:00Z'
+      'Use an ISO 8601 date-time with a time zone and at most three fractional digits (milliseconds), for example 2026-11-01T00:00:00Z'
     )
     .optional()
-    .describe(`${what}, ISO 8601 with a time zone, for example 2026-11-01T00:00:00Z.`);
+    .describe(
+      `${what}, ISO 8601 with a time zone and at most millisecond precision, for example 2026-11-01T00:00:00Z.`
+    );
 
 export const GetUserInputSchema = lazySchema(() =>
   z

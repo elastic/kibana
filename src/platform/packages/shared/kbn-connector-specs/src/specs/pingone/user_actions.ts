@@ -95,7 +95,7 @@ const readCredentialState = async (ctx: ActionContext, userId: string) => {
 };
 
 const setEnabled = async (ctx: ActionContext, action: string, userId: string, enabled: boolean) => {
-  const { data } = await pingRequest<JsonObject>(ctx, {
+  const { data, status } = await pingRequest<JsonObject>(ctx, {
     action,
     method: 'PUT',
     path: `${userPath(ctx, userId)}/enabled`,
@@ -103,9 +103,16 @@ const setEnabled = async (ctx: ActionContext, action: string, userId: string, en
     mutating: true,
     notFound: `user ${userId}`,
   });
+  // PingOne documents 204 with no body: the value sent is then the result.
+  if (status === 204) return { userId, enabled };
   const returned = objectOrEmpty(data).enabled;
-  // PingOne also documents 204 with no body: the value sent is then the result.
-  return { userId, enabled: typeof returned === 'boolean' ? returned : enabled };
+  if (typeof returned !== 'boolean') {
+    // Any other 2xx without the value does not confirm the change: never report it as done.
+    throw new Error(
+      `${VENDOR} answered ${action} with HTTP ${status} and no enabled value, so the change is not confirmed; read the user to check`
+    );
+  }
+  return { userId, enabled: returned };
 };
 
 export const userActions: ConnectorSpec['actions'] = {

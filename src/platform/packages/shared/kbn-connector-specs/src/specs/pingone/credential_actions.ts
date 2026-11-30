@@ -40,6 +40,11 @@ const UNLOCK = {
   account: { suffix: '', contentType: MEDIA_TYPES.accountUnlock, permission: 'unlockUserAccount' },
 } as const;
 
+const hasRetryAfter = (error: PingOneError): boolean =>
+  Object.entries(error.headers ?? error.response?.headers ?? {}).some(
+    ([name, value]) => name.toLowerCase() === 'retry-after' && String(value ?? '').trim() !== ''
+  );
+
 /** Runs one unlock operation and reports its outcome instead of throwing. */
 const runUnlock = async (
   ctx: ActionContext,
@@ -109,12 +114,14 @@ export const credentialActions: ConnectorSpec['actions'] = {
         outcomes.push(await runUnlock(ctx, input.userId, operation));
       }
       const results = outcomes.map(({ result }) => result);
-      const failed = outcomes.find(({ error }) => error !== undefined);
+      // Keep the status and headers of the failure that says when to retry (a 429 Retry-After), else the first failure.
+      const failed =
+        outcomes.find(({ error }) => error !== undefined && hasRetryAfter(error)) ??
+        outcomes.find(({ error }) => error !== undefined);
       if (failed?.error) {
         const summary = results
           .map((r) => `${r.operation}: ${r.ok ? `done (${r.status})` : `failed (${r.message})`}`)
           .join('; ');
-        // Keep the first failure's status and headers (Retry-After) on the thrown error.
         throw Object.assign(new Error(`${VENDOR} unlockUser did not complete. ${summary}`), {
           status: failed.error.status,
           statusCode: failed.error.statusCode,

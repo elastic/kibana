@@ -394,10 +394,19 @@ describe('checkNextLink', () => {
 
   it.each([
     ['cursor, limit and expand', `${USER_API}/memberOfGroups?expand=group&limit=2&cursor=abc`],
-    ['no query', `${USER_API}/memberOfGroups`],
-    ['an empty query', `${USER_API}/memberOfGroups?`],
   ])("accepts PingOne's own paging query: %s", (_name, link) => {
     expect(checkNextLink(ctx, link, path)).toBe(link);
+  });
+
+  it.each([
+    ['no query', `${USER_API}/memberOfGroups`],
+    ['an empty query', `${USER_API}/memberOfGroups?`],
+    ['a limit without a cursor', `${USER_API}/memberOfGroups?limit=2`],
+    ['an expand without a cursor', `${USER_API}/memberOfGroups?expand=group`],
+    ['an empty cursor', `${USER_API}/memberOfGroups?limit=2&cursor=`],
+    ['a blank cursor', `${USER_API}/memberOfGroups?cursor=%20%20`],
+  ])('refuses a link without a usable cursor: %s', (_name, link) => {
+    expect(() => checkNextLink(ctx, link, path)).toThrow('nextLink must carry a cursor');
   });
 
   it.each([

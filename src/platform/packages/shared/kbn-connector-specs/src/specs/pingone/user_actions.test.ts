@@ -186,6 +186,23 @@ describe.each([
     await expect(run(action, { userId: USER_ID })).resolves.toEqual({ userId: USER_ID, enabled });
   });
 
+  it.each([
+    ['an empty object', {}],
+    ['an HTML page', '<html>maintenance</html>'],
+    ['an enabled value that is not a boolean', { enabled: 'yes' }],
+    ['no body', ''],
+  ])('does not confirm the change when a 200 answer holds %s', async (_name, body) => {
+    request.mockResolvedValueOnce(ok(body, 200));
+    await expect(run(action, { userId: USER_ID })).rejects.toThrow(
+      `PingOne answered ${action} with HTTP 200 and no enabled value, so the change is not confirmed`
+    );
+  });
+
+  it('does not confirm the change for another 2xx answer without the value', async () => {
+    request.mockResolvedValueOnce(ok({}, 202));
+    await expect(run(action, { userId: USER_ID })).rejects.toThrow('HTTP 202');
+  });
+
   it('reports what PingOne returned, not what was sent', async () => {
     request.mockResolvedValueOnce(ok({ enabled: !enabled }));
     await expect(run(action, { userId: USER_ID })).resolves.toEqual({

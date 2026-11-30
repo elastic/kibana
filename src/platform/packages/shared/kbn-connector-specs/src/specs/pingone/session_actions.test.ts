@@ -35,6 +35,16 @@ const session = (id: string) => ({
 });
 const sessionsPage = (...ids: string[]) => ok({ _embedded: { sessions: ids.map(session) } });
 
+const MALFORMED_LISTS: Array<[string, unknown]> = [
+  ['an HTML page', '<html>maintenance</html>'],
+  ['an empty object', {}],
+  ['a body with a count but no list', { count: 2 }],
+  ['a body with _embedded but no sessions', { _embedded: {} }],
+  ['a session list that is not an array', { _embedded: { sessions: 'none' } }],
+  ['a session list holding a non-object entry', { _embedded: { sessions: [session(S1), 'x'] } }],
+  ['a session list holding null', { _embedded: { sessions: [null] } }],
+];
+
 describe('listUserSessions', () => {
   it('returns the sessions without their links', async () => {
     request.mockResolvedValueOnce(sessionsPage(S1, S2));
@@ -55,9 +65,39 @@ describe('listUserSessions', () => {
       sessions: [],
     });
   });
+
+  it.each([
+    ['count 0', { count: 0 }],
+    ['size 0', { size: 0 }],
+  ])('reads an answer without a session list as empty when it says %s', async (_name, body) => {
+    request.mockResolvedValueOnce(ok(body));
+    await expect(run('listUserSessions', { userId: USER_ID })).resolves.toEqual({
+      userId: USER_ID,
+      count: 0,
+      sessions: [],
+    });
+  });
+
+  it.each(MALFORMED_LISTS)('fails when the answer is %s', async (_name, body) => {
+    request.mockResolvedValueOnce(ok(body));
+    await expect(run('listUserSessions', { userId: USER_ID })).rejects.toThrow(
+      'PingOne answered listUserSessions with something that is not a list of sessions'
+    );
+  });
 });
 
 describe('revokeUserSessions', () => {
+  it.each(MALFORMED_LISTS)(
+    'fails and deletes nothing when the session list is %s',
+    async (_name, body) => {
+      request.mockResolvedValueOnce(ok(body));
+      await expect(run('revokeUserSessions', { userId: USER_ID })).rejects.toThrow(
+        'PingOne answered revokeUserSessions with something that is not a list of sessions; no session was ended'
+      );
+      expect(request).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it('lists the sessions and deletes each one in list order', async () => {
     request
       .mockResolvedValueOnce(sessionsPage(S1, S2))

@@ -138,6 +138,38 @@ describe('unlockUser', () => {
     expect(error.response.status).toBe(403);
   });
 
+  it('keeps the Retry-After of the second unlock when the first one failed without it', async () => {
+    request
+      .mockRejectedValueOnce(httpError(403, vendorError('ACCESS_FAILED', 'No access.')))
+      .mockRejectedValueOnce(
+        httpError(429, vendorError('REQUEST_LIMITED', 'Slow down.'), { 'retry-after': '7' })
+      );
+    const error = await run('unlockUser', { userId: USER_ID }).catch((e) => e);
+    expect(error.response).toEqual({ status: 429, headers: { 'retry-after': '7' } });
+    expect(error.status).toBe(429);
+    expect(error.headers).toEqual({ 'retry-after': '7' });
+    expect(error.message).toContain('password: failed (');
+    expect(error.message).toContain('account: failed (');
+  });
+
+  it('keeps the first failure when only the first one has a Retry-After', async () => {
+    request
+      .mockRejectedValueOnce(
+        httpError(429, vendorError('REQUEST_LIMITED', 'Slow down.'), { 'retry-after': '3' })
+      )
+      .mockRejectedValueOnce(httpError(403, vendorError('ACCESS_FAILED', 'No access.')));
+    const error = await run('unlockUser', { userId: USER_ID }).catch((e) => e);
+    expect(error.response).toEqual({ status: 429, headers: { 'retry-after': '3' } });
+  });
+
+  it('keeps the first failure when neither has a Retry-After', async () => {
+    request
+      .mockRejectedValueOnce(httpError(403, vendorError('ACCESS_FAILED', 'No access.')))
+      .mockRejectedValueOnce(httpError(500, vendorError('UNEXPECTED_ERROR', 'Boom.')));
+    const error = await run('unlockUser', { userId: USER_ID }).catch((e) => e);
+    expect(error.response.status).toBe(403);
+  });
+
   it('names the account-unlock permission when only that operation is refused', async () => {
     request
       .mockResolvedValueOnce(ok({ status: 'OK' }))
