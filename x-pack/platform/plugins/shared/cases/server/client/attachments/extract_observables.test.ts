@@ -25,7 +25,7 @@ const caseSO = mockCases[0];
 type AlertMgetDoc = NonNullable<Awaited<ReturnType<AlertService['getAlerts']>>>['docs'][number];
 
 const makeEcsDoc = (source: Record<string, unknown>): AlertMgetDoc =>
-  ({ _source: source, _id: 'doc-1', _index: 'index-1' } as unknown as AlertMgetDoc);
+  ({ _source: source, _id: 'doc-1', _index: 'index-1' }) as unknown as AlertMgetDoc;
 
 const makeCase = (extractObservables: boolean): Case =>
   ({
@@ -34,7 +34,7 @@ const makeCase = (extractObservables: boolean): Case =>
     settings: { syncAlerts: true, extractObservables },
     observables: [],
     total_observables: 0,
-  } as unknown as Case);
+  }) as unknown as Case;
 
 const alertAttachment: UnifiedAttachmentPayload = {
   type: SECURITY_ALERT_ATTACHMENT_TYPE,
@@ -280,6 +280,34 @@ describe('extractAndAddObservables', () => {
       expect(payload).not.toHaveProperty('observables');
     });
 
+    it('returns the patched case with the new observables and version', async () => {
+      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      alertsService.getAlerts.mockResolvedValue({
+        docs: [makeEcsDoc({ 'source.ip': '1.2.3.4' })],
+      });
+      caseService.getCase.mockResolvedValue(caseSO);
+      caseService.patchCase.mockImplementation(async ({ updatedAttributes }) => ({
+        id: caseSO.id,
+        type: caseSO.type,
+        version: 'patched-version',
+        attributes: updatedAttributes,
+        references: [],
+      }));
+
+      const res = await extractAndAddObservables(
+        'case-1',
+        [alertAttachment],
+        makeCase(true),
+        clientArgs
+      );
+
+      expect(res?.version).toBe('patched-version');
+      expect(res?.attributes.observables).toEqual([
+        expect.objectContaining({ typeKey: OBSERVABLE_TYPE_IPV4.key, value: '1.2.3.4' }),
+      ]);
+      expect(res?.attributes.total_observables).toBe(1);
+    });
+
     it('skips patchCase when extracted observables array is empty (no matching ECS fields)', async () => {
       licensingService.isAtLeastPlatinum.mockResolvedValue(true);
       alertsService.getAlerts.mockResolvedValue({
@@ -330,7 +358,9 @@ describe('extractAndAddObservables', () => {
       });
       const theCase = makeCase(true);
 
-      await extractAndAddObservables('case-1', [alertAttachment], theCase, clientArgs);
+      await expect(
+        extractAndAddObservables('case-1', [alertAttachment], theCase, clientArgs)
+      ).resolves.toBeUndefined();
 
       expect(caseService.patchCase).not.toHaveBeenCalled();
       expect(clientArgs.casesEventBus.emitObservablesAdded).not.toHaveBeenCalled();

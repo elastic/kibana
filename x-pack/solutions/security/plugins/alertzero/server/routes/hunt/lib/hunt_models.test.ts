@@ -34,7 +34,7 @@ const uiSettingsClient = { get: jest.fn() } as never;
 const inference = {} as never;
 
 const modelFor = (featureId: string) =>
-  ({ connector: { id: featureId } } as unknown as ScopedModel);
+  ({ connector: { id: featureId } }) as unknown as ScopedModel;
 
 const resolve = (tiers?: Array<'efficient' | 'balanced' | 'frontier'>) =>
   resolveHuntModels({
@@ -107,6 +107,21 @@ describe('resolveHuntModels', () => {
         },
       });
     }
+  });
+
+  it('attributes the cyber-domain model to the same telemetry as the tiers', async () => {
+    await resolve();
+
+    expect(resolveConfiguredScopedModelMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chatModelOptions: {
+          telemetryMetadata: {
+            pluginId: 'alertzero_hunt_sweep',
+            aggregateBy: ALERTZERO_INFERENCE_PARENT_FEATURE_ID,
+          },
+        },
+      })
+    );
   });
 
   it('leaves the other tiers intact when one has no usable connector', async () => {
