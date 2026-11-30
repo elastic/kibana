@@ -2175,7 +2175,7 @@ describe('attachment events with bound tool definitions', () => {
     ({
       ...event,
       representation: { type: 'text', value: 'ignored' },
-    } as unknown as ProcessedStandaloneEvent);
+    }) as unknown as ProcessedStandaloneEvent;
 
   it('renders a standalone event with its definitions, then its type instructions', () => {
     const event = attachmentEventFixture({ id: 'att', source: 'http_api' });

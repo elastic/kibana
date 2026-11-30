@@ -366,4 +366,4 @@ const toTypeDefinition = (type: ScenarioAttachmentType): AttachmentTypeDefinitio
     }),
     getAgentDescription: () => type.description ?? `A ${type.id} attachment.`,
     getTools: () => type.tools ?? [],
-  } as unknown as AttachmentTypeDefinition);
+  }) as unknown as AttachmentTypeDefinition;

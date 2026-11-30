@@ -41,7 +41,7 @@ const loadSkillCall = (id: string, toolIds: string[], { withDefinitions = true }
       },
     ],
     progression: [],
-  } as unknown as ToolCallStep);
+  }) as unknown as ToolCallStep;
 
 const conversationOf = (rounds: Array<{ id: string; steps: ConversationRoundStep[] }>) =>
   ({
@@ -56,10 +56,10 @@ const conversationOf = (rounds: Array<{ id: string; steps: ConversationRoundStep
     nextInput: { message: 'next', attachments: [] },
     attachmentTypes: [],
     attachmentStateManager: {} as ProcessedConversation['attachmentStateManager'],
-  } as ProcessedConversation);
+  }) as ProcessedConversation;
 
 const summary = (overrides: Partial<CompactionSummary>): CompactionSummary =>
-  ({ ...overrides } as CompactionSummary);
+  ({ ...overrides }) as CompactionSummary;
 
 describe('describedDynamicToolIds', () => {
   it('collects the tools whose definitions a visible tool result carries', () => {

@@ -24,7 +24,7 @@ const createExecutableTool = (id: string, description = `tool-${id}`): Executabl
     configuration: {},
     getSchema: () => z.object({ name: z.string() }),
     execute: jest.fn(),
-  } as unknown as ExecutableTool);
+  }) as unknown as ExecutableTool;
 
 const createAttachment = () =>
   ({
@@ -36,7 +36,7 @@ const createAttachment = () =>
       { version: 1, data: 'first', created_at: 'then', content_hash: 'h1' },
       { version: 2, data: 'second', created_at: 'now', content_hash: 'h2' },
     ],
-  } as any);
+  }) as any;
 
 /** A type whose bound tool describes the data of the version it was formatted from. */
 const createAttachmentsService = () => {
@@ -141,7 +141,7 @@ const createEvent = (
     created_at: '2026-01-01T00:00:00.000Z',
     actor: { type: 'agent', id: 'agent' },
     data: { attachment_id: 'a-1', attachment_type: 'text', source: 'execution', ...data },
-  } as unknown as AttachmentTimelineEvent);
+  }) as unknown as AttachmentTimelineEvent;
 
 const addedEvent = (version = 1) =>
   createEvent(TimelineEventType.attachmentAdded, { current_version: version, render_inline: true });
