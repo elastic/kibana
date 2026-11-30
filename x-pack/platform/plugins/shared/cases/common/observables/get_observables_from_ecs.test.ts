@@ -260,6 +260,18 @@ describe('getObservablesFromEcsDataArray', () => {
     expect(getObservablesFromEcs([[{ field: 'user.name', value: ['alice'] }]])).toEqual([]);
   });
 
+  it('should not read a value that is not an IP address as an IP observable', () => {
+    expect(
+      getObservablesFromEcs([[{ field: 'source.ip', value: ['host.example.com', '10.0.0.1'] }]])
+    ).toEqual([
+      {
+        typeKey: 'observable-type-ipv4',
+        value: '10.0.0.1',
+        description: 'Auto extracted observable',
+      },
+    ]);
+  });
+
   describe('with a given map of observable types', () => {
     const description = 'Auto extracted observable';
 

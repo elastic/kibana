@@ -36,14 +36,28 @@ describe('DEFAULT_OBSERVABLE_TYPES', () => {
     expect(paths.map(({ path }) => path)).toEqual(getHashFields());
   });
 
-  it.each(['192.168.1.1', '2001:0db8:85a3:0000:0000:8a2e:0370:7334', '::1', '', 'not-an-ip'])(
-    'IP value patterns agree with getIPType for "%s"',
+  it.each(['192.168.1.1', '0.0.0.0', '255.255.255.255', '10.4.0.1'])(
+    'the IPv4 pattern matches only the IPv4 value "%s"',
     (value) => {
-      const matchesIPv4 = new RegExp(IPV4_VALUE_PATTERN).test(value);
-      const matchesIPv6 = new RegExp(IPV6_VALUE_PATTERN).test(value);
+      expect(new RegExp(IPV4_VALUE_PATTERN).test(value)).toBe(true);
+      expect(new RegExp(IPV6_VALUE_PATTERN).test(value)).toBe(false);
+      expect(getIPType(value)).toBe('IPV4');
+    }
+  );
 
-      expect(matchesIPv4).not.toBe(matchesIPv6);
-      expect(matchesIPv6 ? 'IPV6' : 'IPV4').toBe(getIPType(value));
+  it.each(['2001:0db8:85a3:0000:0000:8a2e:0370:7334', '::1', '2001:db8::1'])(
+    'the IPv6 pattern matches only the IPv6 value "%s"',
+    (value) => {
+      expect(new RegExp(IPV4_VALUE_PATTERN).test(value)).toBe(false);
+      expect(new RegExp(IPV6_VALUE_PATTERN).test(value)).toBe(true);
+      expect(getIPType(value)).toBe('IPV6');
+    }
+  );
+
+  it.each(['', 'not-an-ip', 'host.example.com', '256.1.1.1', '1.2.3', '1.2.3.4.5', '01.2.3.4'])(
+    'the IPv4 pattern rejects the value "%s", which is not an IPv4 address',
+    (value) => {
+      expect(new RegExp(IPV4_VALUE_PATTERN).test(value)).toBe(false);
     }
   );
 });
