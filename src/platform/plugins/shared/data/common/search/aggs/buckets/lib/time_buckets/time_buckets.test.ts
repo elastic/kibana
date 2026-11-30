@@ -248,7 +248,8 @@ describe('TimeBuckets', () => {
   test('auto uses the configured dateFormat:tz, not the bound Moment zone', () => {
     const bounds = {
       min: moment.utc('2024-01-01T00:00:00.000Z'),
-      max: moment.utc('2024-04-10T00:00:00.000Z'),
+      // The end of the last day, as in a Kibana time range. The range end is inclusive.
+      max: moment.utc('2024-04-09T23:59:59.999Z'),
     };
     const config = {
       ...timeBucketConfig,
@@ -310,6 +311,26 @@ describe('TimeBuckets', () => {
     // Nothing fits one bucket, so the picker falls back to 1y, which would make 20 buckets from 9.
     expect(interval.expression).toEqual('1000d');
     expect(interval.scaled).toBeFalsy();
+  });
+
+  test('manual interval is scaled to an equal width interval that fits', () => {
+    const timeBuckets = new TimeBuckets({
+      ...timeBucketConfig,
+      'histogram:maxBars': 1,
+      'dateFormat:tz': 'UTC',
+    });
+    timeBuckets.setBounds({
+      min: moment.utc('2024-01-01T00:00:00.000Z'),
+      max: moment.utc('2024-01-07T00:00:00.000Z'),
+    });
+    timeBuckets.setInterval('7d');
+
+    const interval = timeBuckets.getInterval();
+
+    // A fixed 7d is aligned to Thursdays and spans two buckets here. A calendar 1w starts on Monday
+    // and spans one, so it fits the cap even though both are 7 days wide.
+    expect(interval.expression).toEqual('1w');
+    expect(interval.scaled).toBe(true);
   });
 
   test('auto keeps a calendar pick as a calendar duration', () => {

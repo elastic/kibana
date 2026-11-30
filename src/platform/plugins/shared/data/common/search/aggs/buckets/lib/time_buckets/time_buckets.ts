@@ -354,8 +354,9 @@ export class TimeBuckets {
         const scaled = decoratePicked(pickDateRounding(maxBars, range));
         const preScaled = decorateInterval(this._i);
         // The picker falls back to 1y when nothing fits, which is finer than a manual interval of more
-        // than a year. Only scale to a coarser interval, so the cap never makes the histogram denser.
-        if (Number(scaled) > Number(preScaled)) {
+        // than a year. Only scale to an interval that is not finer, so the cap never makes the histogram
+        // denser. An equal width is fine: a calendar 1w aligns differently from a fixed 7d.
+        if (Number(scaled) >= Number(preScaled)) {
           return Object.assign(scaled, {
             preScaled,
             scale: Number(preScaled) / Number(scaled),
