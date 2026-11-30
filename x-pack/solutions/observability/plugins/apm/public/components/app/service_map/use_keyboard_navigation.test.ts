@@ -62,6 +62,10 @@ function createEdge(source: string, target: string): ServiceMapEdge {
 const container = document.createElement('div');
 container.tabIndex = 0;
 
+// A key is pressed on the element that has the focus, and bubbles up to the document.
+const dispatchKey = (event: KeyboardEvent) =>
+  (document.activeElement ?? document).dispatchEvent(event);
+
 const defaultProps = {
   containerRef: { current: container },
   nodes: [] as ServiceMapNode[],
@@ -411,7 +415,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(result.current.screenReaderAnnouncement).toBe(
@@ -440,7 +444,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(result.current.screenReaderAnnouncement).toBe(
@@ -477,7 +481,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(result.current.screenReaderAnnouncement).toBe('Focused on Service B');
@@ -501,8 +505,8 @@ describe('useKeyboardNavigation', () => {
       );
 
       act(() => {
-        const event = new KeyboardEvent('keydown', { key: 'Escape' });
-        document.dispatchEvent(event);
+        const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+        dispatchKey(event);
       });
 
       expect(onPopoverClose).toHaveBeenCalledTimes(1);
@@ -521,8 +525,8 @@ describe('useKeyboardNavigation', () => {
       );
 
       act(() => {
-        const event = new KeyboardEvent('keydown', { key: 'Escape' });
-        document.dispatchEvent(event);
+        const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+        dispatchKey(event);
       });
 
       expect(onPopoverClose).not.toHaveBeenCalled();
@@ -539,8 +543,8 @@ describe('useKeyboardNavigation', () => {
       );
 
       act(() => {
-        const event = new KeyboardEvent('keydown', { key: 'Escape' });
-        document.dispatchEvent(event);
+        const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+        dispatchKey(event);
       });
 
       expect(onPopoverClose).not.toHaveBeenCalled();
@@ -577,7 +581,7 @@ describe('useKeyboardNavigation', () => {
           bubbles: true,
           cancelable: true,
         });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
     afterEach(() => {
@@ -651,7 +655,7 @@ describe('useKeyboardNavigation', () => {
       });
 
       act(() => {
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(event.defaultPrevented).toBe(true);
@@ -785,7 +789,7 @@ describe('useKeyboardNavigation', () => {
 
       const pressArrowRight = () =>
         act(() => {
-          document.dispatchEvent(
+          dispatchKey(
             new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
           );
         });
@@ -858,7 +862,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(onNodeSelect).toHaveBeenCalledWith(nodes[0]);
@@ -880,7 +884,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(onNodeSelect).toHaveBeenCalledWith(nodes[0]);
@@ -903,7 +907,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(onPopoverClose).toHaveBeenCalled();
@@ -925,7 +929,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(onNodeSelect).not.toHaveBeenCalled();
@@ -951,7 +955,7 @@ describe('useKeyboardNavigation', () => {
       edgeElement.focus();
       act(() => {
         const event = new KeyboardEvent('keydown', { key, bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
     };
 
@@ -1078,7 +1082,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(document.activeElement).toBe(nodeElementB);
@@ -1098,7 +1102,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(document.activeElement).toBe(nodeElementB);
@@ -1118,7 +1122,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(document.activeElement).toBe(nodeElementA);
@@ -1142,7 +1146,7 @@ describe('useKeyboardNavigation', () => {
           shiftKey: true,
           bubbles: true,
         });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(document.activeElement).toBe(nodeElementA);
@@ -1163,7 +1167,7 @@ describe('useKeyboardNavigation', () => {
 
       act(() => {
         const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
-        document.dispatchEvent(event);
+        dispatchKey(event);
       });
 
       expect(document.activeElement).toBe(nodeElementA);
@@ -1196,7 +1200,7 @@ describe('useKeyboardNavigation', () => {
 
     const press = (key: string) =>
       act(() => {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        dispatchKey(new KeyboardEvent('keydown', { key, bubbles: true }));
       });
 
     beforeEach(() => {
@@ -1313,6 +1317,30 @@ describe('useKeyboardNavigation', () => {
 
       expect(onNodeSelectOther).toHaveBeenCalledWith(group);
       expect(onNodeSelect).not.toHaveBeenCalled();
+    });
+
+    it('acts in the map the key was pressed in, even if something moves the focus meanwhile', () => {
+      const onNodeSelect = jest.fn();
+      const onNodeSelectOther = jest.fn();
+      // Registered first, so it runs before the handlers of the maps.
+      const moveFocus = () => otherElements.a.focus();
+      document.addEventListener('keydown', moveFocus);
+      renderHook(() => useKeyboardNavigation({ ...defaultProps, nodes, onNodeSelect }));
+      renderHook(() =>
+        useKeyboardNavigation({
+          ...defaultProps,
+          containerRef: { current: otherContainer },
+          nodes,
+          onNodeSelect: onNodeSelectOther,
+        })
+      );
+
+      elements.a.focus();
+      press('Enter');
+      document.removeEventListener('keydown', moveFocus);
+
+      expect(onNodeSelect).toHaveBeenCalledTimes(1);
+      expect(onNodeSelectOther).not.toHaveBeenCalled();
     });
 
     it('does nothing when the focus is outside every map', () => {
