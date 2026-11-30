@@ -209,7 +209,9 @@ describe('crash group detail', () => {
     expect(printed).toContain(
       'reported_at = @timestamp | EVAL computed_fingerprint = SHA256(CONCAT(COALESCE(`attributes.exception.type`, ""), "|"'
     );
-    expect(printed).toMatch(/KEEP .*, stored_fingerprint, computed_fingerprint$/);
+    // The frames too, as a `|` in them can make another type's crash hash the same.
+    expect(printed).toContain(', computed_frames = CASE(');
+    expect(printed).toMatch(/KEEP .*, stored_fingerprint, computed_fingerprint, computed_frames$/);
   });
 
   it('counts the crashes per release, OS version and device model, with the total for "Other"', () => {

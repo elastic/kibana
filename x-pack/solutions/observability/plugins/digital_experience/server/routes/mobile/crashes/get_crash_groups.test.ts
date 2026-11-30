@@ -145,6 +145,19 @@ describe('getCrashGroups', () => {
     expect(historyRequest.query).toContain(
       'TO_DATETIME(observed_timestamp) + 30 days >= @timestamp'
     );
+    // As late as a crash sent late is still dated when it happened.
+    expect(historyRequest.filter).toEqual({
+      bool: {
+        filter: [
+          {
+            range: {
+              '@timestamp': { gte: END - 30 * DAY, lt: END + 30 * DAY, format: 'epoch_millis' },
+            },
+          },
+          expect.anything(),
+        ],
+      },
+    });
     expect(latestRequest.params).toEqual([
       { service_name: 'trailmap-android' },
       { release_end: new Date(END).toISOString() },

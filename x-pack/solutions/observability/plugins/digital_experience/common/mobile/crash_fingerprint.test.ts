@@ -136,6 +136,13 @@ describe('crash fingerprint rules', () => {
     );
   });
 
+  it('leaves out every line of a message that spans lines, whatever they say', () => {
+    expect(fingerprintOf('javascriptSourceMultilineA')).toBe(
+      fingerprintOf('javascriptSourceMultilineB')
+    );
+    expect(fingerprintOf('javascriptSourceMultilineA')).toBe(fingerprintOf('javascriptSourceA'));
+  });
+
   it("doesn't take a message ending in a time for a frame", () => {
     expect(fingerprintOf('javascriptSourceTimedA')).toBe(fingerprintOf('javascriptSourceTimedB'));
     expect(fingerprintOf('javascriptSourceTimedA')).toBe(fingerprintOf('javascriptSourceA'));

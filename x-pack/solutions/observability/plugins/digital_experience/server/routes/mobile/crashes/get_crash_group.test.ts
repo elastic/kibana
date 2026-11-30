@@ -481,43 +481,56 @@ describe('getCrashGroup', () => {
     );
   });
 
-  it("doesn't trust a type with a pipe, which another type and frames can hash the same as", async () => {
-    const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockImplementation(async ({ query }) =>
-      esqlResponse(
-        query.includes('LIMIT 1 |')
-          ? [
-              {
-                ...LATEST,
-                exception_type: 'SIG|TRAP',
-                session_id: null,
-                stored_fingerprint: FINGERPRINT,
-                computed_fingerprint: FINGERPRINT,
-              },
-            ]
-          : []
-      )
-    );
+  it.each([
+    ['its type', { exception_type: 'SIG|TRAP', computed_frames: null }],
+    [
+      'its frames',
+      {
+        exception_type: 'SIGTRAP',
+        computed_frames: '0 RideIos + 14587904|1 libsystem_kernel.dylib',
+      },
+    ],
+  ])(
+    "doesn't trust the type of a crash with a pipe in %s, which another type and frames can hash the same as",
+    async (_, pipe) => {
+      const { client, esClient } = createTracedEsClientMock();
+      client.esql.query.mockImplementation(async ({ query }) =>
+        esqlResponse(
+          query.includes('LIMIT 1 |')
+            ? [
+                {
+                  ...LATEST,
+                  session_id: null,
+                  stored_fingerprint: FINGERPRINT,
+                  computed_fingerprint: FINGERPRINT,
+                  ...pipe,
+                },
+              ]
+            : []
+        )
+      );
 
-    await getCrashGroup({
-      esClient,
-      filters: { serviceName: 'ride-ios' },
-      fingerprint: FINGERPRINT,
-      crashType: 'SIG|TRAP',
-      start: START,
-      end: END,
-    });
+      await getCrashGroup({
+        esClient,
+        filters: { serviceName: 'ride-ios' },
+        fingerprint: FINGERPRINT,
+        crashType: pipe.exception_type,
+        start: START,
+        end: END,
+      });
 
-    const requests = client.esql.query.mock.calls.map(([request]) => request);
-    const latestRequests = requests.filter(({ query }) => query.includes('LIMIT 1 |'));
-    expect(latestRequests).toHaveLength(2);
-    expect(latestRequests[1].query).not.toContain('`attributes.exception.type` IN');
-    const breakdownRequests = requests.filter(({ query }) => query.includes('BY value ='));
-    expect(breakdownRequests).toHaveLength(3);
-    breakdownRequests.forEach(({ query }) =>
-      expect(query).not.toContain('`attributes.exception.type` IN')
-    );
-  });
+      const requests = client.esql.query.mock.calls.map(([request]) => request);
+      const latestRequests = requests.filter(({ query }) => query.includes('LIMIT 1 |'));
+      expect(latestRequests).toHaveLength(2);
+      expect(latestRequests[0].query).toContain('computed_frames = CASE(');
+      expect(latestRequests[1].query).not.toContain('`attributes.exception.type` IN');
+      const breakdownRequests = requests.filter(({ query }) => query.includes('BY value ='));
+      expect(breakdownRequests).toHaveLength(3);
+      breakdownRequests.forEach(({ query }) =>
+        expect(query).not.toContain('`attributes.exception.type` IN')
+      );
+    }
+  );
 
   it("trusts the app's type when it finds a computed crash, whose fingerprint hashes the type", async () => {
     const { client, esClient } = createTracedEsClientMock();

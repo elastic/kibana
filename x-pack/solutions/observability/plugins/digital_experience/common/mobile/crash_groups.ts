@@ -13,11 +13,18 @@ import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../top_rows';
 import {
   computedCrashFingerprint,
   crashFingerprint,
+  crashFrames,
   isIosReport,
   reportOsVersion,
   reportRelease,
 } from './crash_fingerprint';
-import { CRASH_TIME, CRASH_TIME_WITH_SENT_LATE, SENT_LATE, inDiscoverRange } from './crash_time';
+import {
+  CRASH_TIME,
+  CRASH_TIME_WITH_SENT_LATE,
+  MAX_OBSERVED_CRASH_AGE_DAYS,
+  SENT_LATE,
+  inDiscoverRange,
+} from './crash_time';
 import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
 import { inValues, mobileColumn, resultColumn } from './fields';
@@ -28,6 +35,12 @@ import { mobilePanelQuery, type MobilePanelFilters } from './filters';
  * on the next launch, which is its `@timestamp`.
  */
 export const CRASH_DELAY_MS = MOBILE_MAX_CRASH_DELAY_HOURS * 60 * 60 * 1000;
+
+/**
+ * How far past the range the `@timestamp` filter of a query with the crashes sent late reaches: as
+ * late as `CRASH_TIME_WITH_SENT_LATE` still dates a crash when it happened.
+ */
+export const SENT_LATE_DELAY_MS = MAX_OBSERVED_CRASH_AGE_DAYS * 24 * 60 * 60 * 1000;
 
 /**
  * How far back from the end of the range, at least, a group's first crash is looked for, and the
@@ -283,7 +296,7 @@ export const withStoredCrashGroup = (query: ComposerQuery, fingerprint: string):
 
 /**
  * A group's latest crash, with its stack trace and session, and with `computedFingerprint` the
- * fingerprint its type and frames compute, which only the one row it keeps is hashed for.
+ * fingerprint its type and frames compute and those frames, for the one row it keeps only.
  */
 export const withLatestCrash = (
   query: ComposerQuery,
@@ -300,7 +313,8 @@ export const withLatestCrash = (
       ${resultColumn('storedFingerprint')} = ${mobileColumn('exceptionFingerprint')},
       ${resultColumn('reportedAt')} = @timestamp`;
   const withComputed = computedFingerprint
-    ? latest.pipe`EVAL ${resultColumn('computedFingerprint')} = ${computedCrashFingerprint()}`
+    ? latest.pipe`EVAL ${resultColumn('computedFingerprint')} = ${computedCrashFingerprint()},
+        ${resultColumn('computedFrames')} = ${crashFrames()}`
     : latest;
   return withComputed.pipe`KEEP ${[
     resultColumn('crashTime'),
@@ -313,7 +327,9 @@ export const withLatestCrash = (
     resultColumn('deviceModel'),
     resultColumn('sessionId'),
     resultColumn('storedFingerprint'),
-    ...(computedFingerprint ? [resultColumn('computedFingerprint')] : []),
+    ...(computedFingerprint
+      ? [resultColumn('computedFingerprint'), resultColumn('computedFrames')]
+      : []),
   ]}`;
 };
 
@@ -368,6 +384,8 @@ export interface LatestCrashRow {
   [RESULT_COLUMNS.storedFingerprint]?: string | null;
   /** The fingerprint the crash's type and frames compute, when asked for. */
   [RESULT_COLUMNS.computedFingerprint]?: string | null;
+  /** The frames that fingerprint hashes, when asked for. */
+  [RESULT_COLUMNS.computedFrames]?: string | null;
 }
 
 /** The row of `withCrashBreakdown`. */

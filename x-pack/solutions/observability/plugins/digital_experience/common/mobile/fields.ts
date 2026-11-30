@@ -137,6 +137,7 @@ export const RESULT_COLUMNS = {
   storedFingerprints: 'stored_fingerprints',
   storedFingerprint: 'stored_fingerprint',
   computedFingerprint: 'computed_fingerprint',
+  computedFrames: 'computed_frames',
   value: 'value',
   count: 'count',
   total: 'total',

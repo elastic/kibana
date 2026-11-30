@@ -186,6 +186,13 @@ const timedHermesStack = (time: string): string =>
     `TypeError: Request timed out at ${time}`
   );
 
+/** A Hermes stack whose message spans lines, as React's component stack makes it. */
+const multilineHermesStack = (component: string): string =>
+  hermesStack('submitTransfer', 48213).replace(
+    `TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}`,
+    `TypeError: ${JAVASCRIPT_SOURCE_MESSAGE}\n\nThis error is located at:\n    in ${component}\n    in App`
+  );
+
 /** A JavaScriptCore stack: the frames alone, the crash site first. */
 const javascriptCoreStack = (caller: string, column: number): string =>
   [`${caller}@main.jsbundle:1:${column}`, 'onPress@main.jsbundle:1:20117'].join('\n');
@@ -281,6 +288,8 @@ export const CRASH_FINGERPRINT_CASES = {
   javascriptSourceTimedA: javascriptSourceCrash(timedHermesStack('12:34:56')),
   javascriptSourceTimedB: javascriptSourceCrash(timedHermesStack('13:34:56')),
   javascriptSourceTimedNoFrames: javascriptSourceCrash('TypeError: Request timed out at 12:34:56'),
+  javascriptSourceMultilineA: javascriptSourceCrash(multilineHermesStack('TransferScreen')),
+  javascriptSourceMultilineB: javascriptSourceCrash(multilineHermesStack('PayeeScreen')),
   // Errors that mention an iOS report's lines: still read as what they are, not as iOS reports.
   jvmMentioningCrashed: {
     type: 'java.lang.IllegalStateException',
@@ -332,6 +341,8 @@ export const EXPECTED_CRASH_FINGERPRINTS: Record<keyof typeof CRASH_FINGERPRINT_
   javascriptSourceTimedA: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
   javascriptSourceTimedB: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
   javascriptSourceTimedNoFrames: 'a951ccc103d9057c229221a8b6626fa7d83219df85a6ca38aec81ef5df76ec45',
+  javascriptSourceMultilineA: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
+  javascriptSourceMultilineB: '27dbbae84360ff758ce3e863ad5eed71f1625549a3868a3d9a70484c0b3cc803',
   jvmMentioningCrashed: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   jvmMentioningIncident: '7a04469118d128cdbc214032c282877dad105bba1ed21e165fdaf7dbb4d6884c',
   javascriptMentioningCrashed: '911c7fe74e02926a1dd689a73b2dd2635fad699bb11aa8c2af2fe929d4693390',

@@ -15,7 +15,7 @@ import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../sessions';
 // crash of its range.
 
 /** An observed time older than this is unset, e.g. the zero an exporter can leave. */
-const MAX_OBSERVED_CRASH_AGE_DAYS = 30;
+export const MAX_OBSERVED_CRASH_AGE_DAYS = 30;
 
 const OBSERVED = `TO_DATETIME(${OTEL_OBSERVED_TIMESTAMP})`;
 

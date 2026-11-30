@@ -10,6 +10,7 @@ import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
   CRASH_DELAY_MS,
   CRASH_NEW_LOOKBACK_DAYS,
+  SENT_LATE_DELAY_MS,
   crashEvents,
   withCrashFingerprint,
   withCrashGroupHistory,
@@ -118,7 +119,7 @@ export const getCrashGroups = async ({
       ),
       rows.map((row) => row[RESULT_COLUMNS.fingerprint])
     ),
-    timeFilter(lookbackStart, end + CRASH_DELAY_MS, environment)
+    timeFilter(lookbackStart, end + SENT_LATE_DELAY_MS, environment)
   );
   const historyByFingerprint = new Map(
     historyRows.map((row) => [row[RESULT_COLUMNS.fingerprint], row])

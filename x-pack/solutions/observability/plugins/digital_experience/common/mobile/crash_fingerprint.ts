@@ -30,11 +30,14 @@ export const CRASH_FRAME_RULES = {
     { pattern: '0x[0-9a-fA-F]+|\\d+', replacement: '#' },
   ],
   // EDOT React Native's own crash record has the JavaScript stack. Hermes starts it with
-  // `Name: message`, which one bug can vary, even where it ends in digits like a frame does;
-  // JavaScriptCore with the first frame, which has no `: ` and ends in its line and column. A
-  // rebuild moves every frame's line and column
+  // `Name: message`, which one bug can vary and can span lines, even ending in digits like a frame
+  // does: every line before the first frame goes. A Hermes frame starts with `at`, a JavaScriptCore
+  // one has no `: ` and ends in its line and column. A rebuild moves every frame's line and column
   javascriptStack: [
-    { pattern: '^(?!(?:[^:\\n]|:(?! ))*:\\d+:\\d+\\)?(?:\\n|$))[^\\n]*\\n?', replacement: '' },
+    {
+      pattern: '^(?:(?![ \\t]+at |(?:[^:\\n]|:(?! ))*:\\d+:\\d+\\)?(?:\\n|$))[^\\n]*(?:\\n|$))*',
+      replacement: '',
+    },
     { pattern: '(?::\\d+)+(\\)?)$', replacement: '$1', multiline: true },
   ],
   // EDOT iOS sends an unsymbolicated PLCrashReporter excerpt, whose load addresses change per
