@@ -146875,7 +146875,7 @@ paths:
           schema:
             default: false
             type: boolean
-        - description: 'When true, performs a preflight conflict check only. Returns the subset of the supplied workflow IDs that already exist (including soft-deleted tombstones and cross-space documents) without writing anything. The response body is `{ existingIds: string[] }` instead of the normal `{ created, failed }` shape.'
+        - description: 'When true, performs a preflight conflict check only. Returns the subset of the supplied workflow IDs that already exist (including soft-deleted tombstones and cross-space documents) without writing anything. The response body is `{ existingIds: string[] }` instead of the normal `{ created, failed, scheduleFailures? }` shape.'
           in: query
           name: dryRun
           required: false
@@ -146952,9 +146952,8 @@ paths:
                         name: Example definition
                       - id: workflow-b2c3d4e5-f6a7-8901-bcde-f12345678901
                         name: Second workflow
-                    failures: []
-                    total: 2
-          description: Indicates a successful response
+                    failed: []
+          description: Returns created workflows and failed writes. An overwrite can also return scheduleFailures for workflows that were saved but whose schedules could not be refreshed.
       summary: Bulk create workflows
       tags:
         - workflows
