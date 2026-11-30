@@ -195,18 +195,30 @@
       "apiVersion": "2021-09-01",
       "fetchedAt": "2026-10-07T20:19:42.493Z",
       "format": "swagger",
+      "latest": {
+        "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})/actionGroups_API\\.json",
+        "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
+      },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2021-09-01/actionGroups_API.json"
     },
     "activity_log_alerts": {
       "apiVersion": "2020-10-01",
       "fetchedAt": "2026-10-07T20:19:42.491Z",
       "format": "swagger",
+      "latest": {
+        "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})/activityLogAlerts_API\\.json",
+        "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
+      },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2020-10-01/activityLogAlerts_API.json"
     },
     "activity_logs": {
       "apiVersion": "2015-04-01",
       "fetchedAt": "2026-10-07T20:19:42.491Z",
       "format": "swagger",
+      "latest": {
+        "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})/activityLogs_API\\.json",
+        "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
+      },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2015-04-01/activityLogs_API.json"
     },
     "alert_processing_rules": {
@@ -233,24 +245,40 @@
       "apiVersion": "v1",
       "fetchedAt": "2026-10-07T20:19:42.493Z",
       "format": "swagger",
+      "latest": {
+        "pattern": "stable/(v\\d+)/OperationalInsights\\.json",
+        "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/data-plane/OperationalInsights?recursive=1"
+      },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/data-plane/OperationalInsights/stable/v1/OperationalInsights.json"
     },
     "metric_alerts": {
       "apiVersion": "2024-03-01-preview",
       "fetchedAt": "2026-10-07T20:19:42.492Z",
       "format": "swagger",
+      "latest": {
+        "pattern": "(?:stable|preview)/(\\d{4}-\\d{2}-\\d{2})(?:-preview)?/metricAlert\\.json",
+        "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
+      },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/preview/2024-03-01-preview/metricAlert.json"
     },
     "metrics": {
       "apiVersion": "2023-10-01",
       "fetchedAt": "2026-10-07T21:03:31.649Z",
       "format": "swagger",
+      "latest": {
+        "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})/metrics_API\\.json",
+        "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
+      },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2023-10-01/metrics_API.json"
     },
     "scheduled_query_rules": {
       "apiVersion": "2021-08-01",
       "fetchedAt": "2026-10-07T20:19:42.493Z",
       "format": "swagger",
+      "latest": {
+        "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})/scheduledQueryRule_API\\.json",
+        "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/git/trees/main:specification/monitor/resource-manager/Microsoft.Insights/Insights?recursive=1"
+      },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2021-08-01/scheduledQueryRule_API.json"
     }
   },

@@ -121,6 +121,10 @@
       "apiVersion": "2024-11-01",
       "fetchedAt": "2026-10-07T20:19:20.106Z",
       "format": "swagger",
+      "latest": {
+        "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})",
+        "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/contents/specification/web/resource-manager/Microsoft.Web/AppService/stable"
+      },
       "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/web/resource-manager/Microsoft.Web/AppService/stable/2024-11-01/WebApps.json"
     }
   },
