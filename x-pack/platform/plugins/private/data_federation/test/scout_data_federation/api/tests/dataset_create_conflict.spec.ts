@@ -45,15 +45,6 @@ apiTest.describe(
           },
         },
       });
-      await kbnClient.request({
-        method: 'PUT',
-        path: getDataSetByIdApiPath(dataSetName),
-        body: {
-          data_source: dataSourceName,
-          resource: originalResource,
-          settings: { format: 'csv' },
-        },
-      });
     });
 
     apiTest.afterAll(async ({ kbnClient }) => {
@@ -70,23 +61,32 @@ apiTest.describe(
     });
 
     apiTest(
-      'rejects create=true with 409 and keeps the existing dataset',
+      'creates a new name with create=true, then rejects it with 409 and keeps the dataset',
       async ({ apiClient }) => {
         const headers = { ...COMMON_HEADERS, ...credentials.cookieHeader };
+        const createPath = `${getDataSetByIdApiPath(dataSetName)}?create=true`;
 
-        const createResponse = await apiClient.put(
-          `${getDataSetByIdApiPath(dataSetName)}?create=true`,
-          {
-            headers,
-            body: {
-              data_source: dataSourceName,
-              resource: 's3://scout-bucket/replacement/*.csv',
-              settings: { format: 'csv' },
-            },
-            responseType: 'json',
-          }
-        );
-        expect(createResponse).toHaveStatusCode(409);
+        const createResponse = await apiClient.put(createPath, {
+          headers,
+          body: {
+            data_source: dataSourceName,
+            resource: originalResource,
+            settings: { format: 'csv' },
+          },
+          responseType: 'json',
+        });
+        expect(createResponse).toHaveStatusCode(200);
+
+        const conflictResponse = await apiClient.put(createPath, {
+          headers,
+          body: {
+            data_source: dataSourceName,
+            resource: 's3://scout-bucket/replacement/*.csv',
+            settings: { format: 'csv' },
+          },
+          responseType: 'json',
+        });
+        expect(conflictResponse).toHaveStatusCode(409);
 
         const getResponse = await apiClient.get(getDataSetByIdApiPath(dataSetName), {
           headers,
