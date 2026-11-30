@@ -271,7 +271,10 @@ describe('readSessionTranscripts', () => {
       { ...turn.events[0], id: `${turn.turnId}-later`, '@timestamp': at } as StoredSessionEvent,
     ],
   });
-  const oneEvent = (turn: SessionTurn): SessionTurn => ({ ...turn, events: turn.events.slice(0, 1) });
+  const oneEvent = (turn: SessionTurn): SessionTurn => ({
+    ...turn,
+    events: turn.events.slice(0, 1),
+  });
 
   it('leaves a turn with events past a full read for the read that lists them, and reads on past it', async () => {
     given(
