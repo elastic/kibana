@@ -67,7 +67,7 @@ export const getAxiosInstanceWithAuth = ({
         maxContentLength,
         // should we allow a way for a connector type to specify a timeout override?
         timeout: settingsTimeout,
-        beforeRedirect: getBeforeRedirectFn(configurationUtilities),
+        beforeRedirect: getBeforeRedirectFn(configurationUtilities, logger),
         signal,
       });
 
