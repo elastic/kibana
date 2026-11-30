@@ -83,7 +83,8 @@ The stream is created on the first write, and creating it needs the `kibana_syst
 elastic/elasticsearch#166272. Without the grant, runs still succeed but nothing is stored. A run with
 nothing to record, such as a reconciliation that changes no rule, writes nothing either. So
 `index_not_found_exception` only says that no entry was ever written; Kibana's log tells the two
-apart, with one warning for each flush that failed.
+apart: a flush that failed logs a warning. A flush that timed out can log a second one if the write it
+abandoned later fails, so count failed runs, not warnings.
 
 The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
 fields are mapped already.
