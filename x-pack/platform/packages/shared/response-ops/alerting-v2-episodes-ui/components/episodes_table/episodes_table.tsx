@@ -475,7 +475,7 @@ export const EpisodesTable = ({
   );
 
   const gridColumns = useMemo(
-    () => [EPISODES_TABLE_TIME_COLUMN_ID, ...visibleColumns],
+    () => (visibleColumns.length > 0 ? [EPISODES_TABLE_TIME_COLUMN_ID, ...visibleColumns] : []),
     [visibleColumns]
   );
 

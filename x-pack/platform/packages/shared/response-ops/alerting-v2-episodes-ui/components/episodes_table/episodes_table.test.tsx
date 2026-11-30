@@ -399,10 +399,23 @@ describe('EpisodesTable', () => {
       expect(onVisibleColumnsChange).toHaveBeenLastCalledWith([]);
     });
 
-    it('passes only the time column to the grid for an empty selection', () => {
+    it('passes no columns to the grid for an empty selection so it falls back to Summary', () => {
       renderTable({ visibleColumns: [], onVisibleColumnsChange: jest.fn() });
 
-      expect(lastGridProps().columns).toEqual(['@timestamp']);
+      expect(lastGridProps().columns).toEqual([]);
+      expect(lastGridProps().showTimeCol).toBe(true);
+    });
+
+    it('passes no columns to the grid for an empty selection when the data view has no time field', () => {
+      (useFetchAlertingEpisodesQuery as unknown as jest.Mock).mockReturnValue({
+        data: [],
+        dataView: {},
+        isLoading: false,
+      });
+      renderTable({ visibleColumns: [], onVisibleColumnsChange: jest.fn() });
+
+      expect(lastGridProps().columns).toEqual([]);
+      expect(lastGridProps().showTimeCol).toBe(false);
     });
 
     it('keeps the time column out of the selection reported back from the grid', () => {
