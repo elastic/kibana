@@ -154,6 +154,7 @@ function ChannelsTable({ bindings, isLoading, canEdit }: ChannelsTableProps) {
   // EUI writes the row id into the checkbox's id and data-test-subj, and Kibana's click
   // telemetry collects every attribute, so rows get an opaque key instead of the channel ID.
   // EUI also keys rows by it, so a channel keeps its key across refreshes.
+  // https://github.com/elastic/eui/blob/v123.6.0/packages/eui/src/components/basic_table/basic_table.tsx#L1186-L1200
   const rowKeys = useRef(new Map<string | undefined, string>());
   const rowKey = (channel?: string): string => {
     const key = rowKeys.current.get(channel) ?? `row-${rowKeys.current.size}`;
@@ -265,18 +266,9 @@ function ChannelsTable({ bindings, isLoading, canEdit }: ChannelsTableProps) {
   );
 
   const tableSelection: EuiTableSelectionType<SlackChannelBinding> = {
+    // No selectableMessage: EUI puts it in the checkbox aria-label, which click telemetry
+    // collects, so channel names would leak. EUI's default "Select row N" is used instead.
     selectable: () => canEdit,
-    selectableMessage: (selectable, binding) => {
-      if (!selectable) return '';
-      return binding.displayName != null
-        ? i18n.translate('xpack.nightshift.settings.apps.slackSelectChannel', {
-            defaultMessage: 'Select {channel}',
-            values: { channel: formatChannelLabel(binding) },
-          })
-        : i18n.translate('xpack.nightshift.settings.apps.slackSelectUnnamedChannel', {
-            defaultMessage: 'Select channel',
-          });
-    },
     onSelectionChange: setSelected,
     selected: selection,
   };

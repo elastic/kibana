@@ -654,7 +654,7 @@ describe('SlackChannelsSection', () => {
     expect(screen.getByText('3 of 12')).toBeInTheDocument();
 
     // Selecting a filtered row keeps the active search visible next to the bulk bar.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select #chan-10' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select row 1' }));
     expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('1 selected');
     expect(screen.getByTestId('streamsSlackAppChannelsSearch')).toHaveValue('#chan-1');
   });
@@ -676,14 +676,13 @@ describe('SlackChannelsSection', () => {
     ]);
     setup();
 
-    const alerts = await screen.findByRole('checkbox', { name: 'Select #alerts' });
-    // Channel IDs stay out of the checkbox attributes that click telemetry collects.
-    expect(screen.getByRole('checkbox', { name: 'Select channel' })).toBeInTheDocument();
+    const alerts = await screen.findByRole('checkbox', { name: 'Select row 1' });
+    // Channel IDs and names stay out of the checkbox attributes that click telemetry collects.
     for (const checkbox of screen.getAllByRole('checkbox')) {
-      expect(checkbox.outerHTML).not.toMatch(/C001|C002|G003/);
+      expect(checkbox.outerHTML).not.toMatch(/C001|C002|G003|alerts|oncall/);
     }
     fireEvent.click(alerts);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select #oncall' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select row 2' }));
     expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('2 selected');
 
     fireEvent.click(screen.getByTestId('streamsSlackAppBulkDisconnectButton'));
@@ -699,8 +698,8 @@ describe('SlackChannelsSection', () => {
       expect(screen.queryByTestId('streamsSlackAppBulkDisconnectModal')).not.toBeInTheDocument()
     );
     expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('1 selected');
-    expect(screen.getByRole('checkbox', { name: 'Select #oncall' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Select #alerts' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select row 2' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select row 1' })).not.toBeChecked();
   });
 
   it('keeps an open disconnect confirmation on its channel when an earlier channel appears', async () => {
@@ -721,5 +720,19 @@ describe('SlackChannelsSection', () => {
     const modal = screen.getByTestId('streamsSlackAppUnbindConfirmModal');
     expect(modal).toHaveTextContent('#oncall');
     expect(modal).not.toHaveTextContent('#alerts');
+  });
+
+  it('keeps Connect channels closed when Slack reconnects after a disconnect', async () => {
+    const { rerenderSection } = setup();
+    await openConnectChannel();
+    expect(screen.getByTestId('streamsSlackAppConnectChannelModal')).toBeInTheDocument();
+
+    mockUseRelayAppConnection.mockReturnValue({ ...connected(), status: 'not_connected' });
+    rerenderSection();
+    expect(screen.queryByTestId('streamsSlackAppConnectChannelModal')).not.toBeInTheDocument();
+
+    mockUseRelayAppConnection.mockReturnValue(connected());
+    rerenderSection();
+    expect(screen.queryByTestId('streamsSlackAppConnectChannelModal')).not.toBeInTheDocument();
   });
 });
