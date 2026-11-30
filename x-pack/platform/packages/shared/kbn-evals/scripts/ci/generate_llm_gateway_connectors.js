@@ -7,22 +7,23 @@
  */
 
 /**
- * Generate `KIBANA_TESTING_INFERENCE_ENDPOINTS` payload for @kbn/evals from OpenRouter.
+ * Generate `KIBANA_TESTING_INFERENCE_ENDPOINTS` payload for @kbn/evals from the LLM Gateway
+ * (Agent Router).
  *
  * This script:
- * - fetches models available to this API key via GET {baseUrl}/models/user
- *   (respects OpenRouter guardrails; not the public catalog at GET /models)
+ * - fetches models available to this API key via GET {baseUrl}/models
+ *   (OpenAI-compatible)
  * - emits a `chat_completion` inference endpoint definition per requested model
  *   (`--models` / `EVAL_MODEL_GROUPS`).
  * - when none are requested, emits every key-available model that advertises tool calling
  * - skips EIS (`eis/*`) entries (handled separately)
  *
- * Auth: OpenRouter API key via Authorization Bearer.
+ * Auth: LLM Gateway API key via Authorization Bearer.
  */
 
 const { slugifyId } = require('./slugify_id');
 
-const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
+const DEFAULT_BASE_URL = 'https://llm.idea.elastichosting.ai/v1';
 
 function parseArgs(argv, { defaults = {} } = {}) {
   const out = { ...defaults };
@@ -103,18 +104,18 @@ async function httpJson(url, apiKey) {
 
   const text = await res.text();
   if (!res.ok) {
-    die(`OpenRouter request failed: ${res.status} ${res.statusText}\n${text}`);
+    die(`LLM Gateway request failed: ${res.status} ${res.statusText}\n${text}`);
   }
 
   try {
     return JSON.parse(text);
   } catch {
-    die(`Failed to parse OpenRouter JSON response from ${url}\n${text}`);
+    die(`Failed to parse LLM Gateway JSON response from ${url}\n${text}`);
   }
 }
 
 async function fetchAvailableModels(baseUrl, apiKey, httpJsonFn = httpJson) {
-  const response = await httpJsonFn(`${baseUrl}/models/user`, apiKey);
+  const response = await httpJsonFn(`${baseUrl}/models`, apiKey);
   const entries = response && Array.isArray(response.data) ? response.data : [];
   const byId = new Map();
   const byConnectorId = new Map();
@@ -123,7 +124,7 @@ async function fetchAvailableModels(baseUrl, apiKey, httpJsonFn = httpJson) {
     const id = entry && typeof entry === 'object' ? entry.id : undefined;
     if (typeof id !== 'string' || !id.trim()) continue;
     const modelId = id.trim();
-    const connectorId = `openrouter-${slugifyId(modelId)}`;
+    const connectorId = `llm-gateway-${slugifyId(modelId)}`;
     byId.set(modelId, entry);
     byConnectorId.set(connectorId, modelId);
   }
@@ -138,16 +139,17 @@ function resolveModelId(requested, { byId, byConnectorId }) {
   if (byConnectorId.has(requested)) {
     return byConnectorId.get(requested);
   }
-  if (requested.startsWith('openrouter/')) {
-    return byConnectorId.get(`openrouter-${slugifyId(requested.slice('openrouter/'.length))}`);
+  if (requested.startsWith('llm-gateway/')) {
+    return byConnectorId.get(`llm-gateway-${slugifyId(requested.slice('llm-gateway/'.length))}`);
   }
   return undefined;
 }
 
+// GET /models is the plain OpenAI listing and usually does not say what a model supports. Only
+// exclude a model when the gateway explicitly lists supported parameters without `tools`.
 function supportsToolCalling(entry) {
-  const params =
-    entry && Array.isArray(entry.supported_parameters) ? entry.supported_parameters : [];
-  return params.includes('tools');
+  if (!entry || !Array.isArray(entry.supported_parameters)) return true;
+  return entry.supported_parameters.includes('tools');
 }
 
 /**
@@ -160,7 +162,7 @@ function supportsToolCalling(entry) {
  * }} options
  * @returns {Promise<Record<string, object>>}
  */
-async function generateOpenrouterConnectors({
+async function generateLlmGatewayConnectors({
   baseUrl,
   apiKey,
   modelsRaw = '',
@@ -169,7 +171,7 @@ async function generateOpenrouterConnectors({
 }) {
   const rawList = parseModelList(modelsRaw);
   const evalConnectorId = String(evaluationConnectorId).trim();
-  if (rawList.length > 0 && evalConnectorId.startsWith('openrouter-')) {
+  if (rawList.length > 0 && evalConnectorId.startsWith('llm-gateway-')) {
     rawList.push(evalConnectorId);
   }
 
@@ -190,7 +192,7 @@ async function generateOpenrouterConnectors({
       }
     }
 
-    if (evalConnectorId.startsWith('openrouter-')) {
+    if (evalConnectorId.startsWith('llm-gateway-')) {
       const judgeModelId = resolveModelId(evalConnectorId, available);
       if (!judgeModelId) {
         missing.push(evalConnectorId);
@@ -220,7 +222,7 @@ async function generateOpenrouterConnectors({
 
   if (missing.length > 0) {
     throw new Error(
-      `OpenRouter model(s) not found via GET ${baseUrl}/models/user:\n` +
+      `LLM Gateway model(s) not found via GET ${baseUrl}/models:\n` +
         missing.map((m) => `  - ${m}`).join('\n')
     );
   }
@@ -228,9 +230,9 @@ async function generateOpenrouterConnectors({
   const chatUrl = `${baseUrl}/chat/completions`;
   const connectors = {};
   for (const modelId of resolved) {
-    const connectorId = `openrouter-${slugifyId(modelId)}`;
+    const connectorId = `llm-gateway-${slugifyId(modelId)}`;
     connectors[connectorId] = {
-      name: `OpenRouter ${modelId}`,
+      name: `LLM Gateway ${modelId}`,
       inferenceId: connectorId,
       provider: 'openai',
       taskType: 'chat_completion',
@@ -257,18 +259,18 @@ async function main() {
   });
 
   const baseUrl = String(
-    getArg(argv, 'base-url', 'OPENROUTER_BASE_URL') || DEFAULT_BASE_URL
+    getArg(argv, 'base-url', 'LLM_GATEWAY_BASE_URL') || DEFAULT_BASE_URL
   ).replace(/\/+$/, '');
-  const apiKey = getArg(argv, 'api-key', 'OPENROUTER_API_KEY');
+  const apiKey = getArg(argv, 'api-key', 'LLM_GATEWAY_API_KEY');
   if (!apiKey) {
-    die('Missing --api-key (or set OPENROUTER_API_KEY).');
+    die('Missing --api-key (or set LLM_GATEWAY_API_KEY).');
   }
 
   const modelsRaw = getArg(argv, 'models') || process.env.EVAL_MODEL_GROUPS || '';
 
   let connectors;
   try {
-    connectors = await generateOpenrouterConnectors({
+    connectors = await generateLlmGatewayConnectors({
       baseUrl,
       apiKey,
       modelsRaw,
@@ -301,5 +303,5 @@ if (require.main === module) {
 module.exports = {
   parseModelList,
   filterRequestedModels,
-  generateOpenrouterConnectors,
+  generateLlmGatewayConnectors,
 };

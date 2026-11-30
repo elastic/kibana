@@ -164,17 +164,17 @@ function normalizeEvaluationConnectorId(raw: string): string {
     return `eis-${normalizeBuildkiteKey(raw.slice('eis/'.length))}`;
   }
 
-  // `models:judge:openrouter/<provider>-<model>` (e.g. `openrouter/openai-gpt-5.4`).
-  if (raw.startsWith('openrouter/')) {
-    return `openrouter-${normalizeBuildkiteKey(raw.slice('openrouter/'.length))}`;
+  // `models:judge:llm-gateway/<provider>-<model>` (e.g. `llm-gateway/openai-gpt-5.4`).
+  if (raw.startsWith('llm-gateway/')) {
+    return `llm-gateway-${normalizeBuildkiteKey(raw.slice('llm-gateway/'.length))}`;
   }
 
-  // Native OpenRouter id (`openai/gpt-5.4`)
+  // Native model id (`openai/gpt-5.4`)
   if (raw.includes('/')) {
-    return `openrouter-${normalizeBuildkiteKey(raw)}`;
+    return `llm-gateway-${normalizeBuildkiteKey(raw)}`;
   }
 
-  // Already a connector id (e.g. `openrouter-*` / `eis-*`).
+  // Already a connector id (e.g. `llm-gateway-*` / `eis-*`).
   return raw;
 }
 
