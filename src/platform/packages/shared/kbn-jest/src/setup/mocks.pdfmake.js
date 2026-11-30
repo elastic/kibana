@@ -40,5 +40,5 @@ const createPdfmakeStub = () =>
   );
 
 jest.mock('pdfmake', () =>
-  typeof document === 'undefined' ? jest.requireActual('pdfmake') : createPdfmakeStub()
+  typeof globalThis.document === 'undefined' ? jest.requireActual('pdfmake') : createPdfmakeStub()
 );
