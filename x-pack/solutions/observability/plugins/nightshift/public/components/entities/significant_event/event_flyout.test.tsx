@@ -147,7 +147,7 @@ jest.mock('../../../data/maintenance/use_significant_events_maintenance', () => 
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
-      http: { basePath: { prepend: (path: string) => path } },
+      http: { basePath: { get: () => '', prepend: (path: string) => path } },
       analytics: { reportEvent: mockReportEvent },
       agentBuilder: {
         openChat: mockOpenChat,

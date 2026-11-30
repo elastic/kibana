@@ -12,6 +12,8 @@ import { useKibana } from '../../hooks/use_kibana';
 import { isRecentInvestigationStart } from './recent_investigation_start';
 import { useTriggerEventInvestigation } from './use_trigger_event_investigation';
 
+import { getRequestedInvestigationsStorageKey } from '../investigations/requested_investigations_store';
+
 jest.mock('../../hooks/use_kibana');
 
 const mockUseKibana = useKibana as jest.Mock;
@@ -35,9 +37,11 @@ const renderTrigger = (onTriggered?: jest.Mock) => {
 describe('useTriggerEventInvestigation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    window.localStorage.clear();
     investigationsFetch.mockResolvedValue({ investigation_id: 'investigation-1' });
     mockUseKibana.mockReturnValue({
       services: {
+        http: { basePath: { get: () => '/s/space-a' } },
         notifications: { toasts: { addError, addSuccess } },
         nightshiftInvestigations: { investigationsClient: { fetch: investigationsFetch } },
       },
@@ -68,6 +72,12 @@ describe('useTriggerEventInvestigation', () => {
       expect.objectContaining({ title: 'Investigation started' })
     );
     expect(addError).not.toHaveBeenCalled();
+    // Its result is marked new on the homepage until the user opens it.
+    expect(
+      JSON.parse(
+        window.localStorage.getItem(getRequestedInvestigationsStorageKey('/s/space-a')) ?? '[]'
+      )
+    ).toEqual([{ id: 'investigation-1', requestedAt: expect.any(Number) }]);
   });
 
   it('starts nothing and shows an error when the event has no episode id', async () => {

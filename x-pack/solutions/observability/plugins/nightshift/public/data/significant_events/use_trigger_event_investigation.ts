@@ -11,6 +11,7 @@ import type { SignificantEventResponse } from '@kbn/significant-events-schema';
 import { getFormattedError } from '../../common/errors';
 import { useKibana } from '../../hooks/use_kibana';
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from '../investigations/use_fetch_investigations';
+import { markInvestigationRequested } from '../investigations/requested_investigations_store';
 import { invalidateSignificantEventQueries } from './invalidate_significant_event_queries';
 import { markInvestigationStarted } from './recent_investigation_start';
 
@@ -55,6 +56,7 @@ export const useTriggerEventInvestigation = ({
   onTriggered?: (investigationId: string, event: InvestigatedEvent) => void;
 } = {}) => {
   const {
+    http,
     notifications: { toasts },
     nightshiftInvestigations,
   } = useKibana().services;
@@ -78,6 +80,7 @@ export const useTriggerEventInvestigation = ({
     onSuccess: ({ investigation_id: investigationId }, event) => {
       // The events list polls for a minute after a start, until the new investigation is listed.
       markInvestigationStarted(queryClient);
+      markInvestigationRequested(http.basePath.get(), investigationId);
       toasts.addSuccess({
         title: TRIGGER_SUCCESS_TOAST_TITLE,
         text: TRIGGER_SUCCESS_TOAST_TEXT,

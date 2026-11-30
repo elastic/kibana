@@ -38,3 +38,11 @@ export const updatedAgoLabel = (age: React.ReactNode): React.ReactNode =>
     defaultMessage: 'Updated {age}',
     values: { age },
   });
+
+/** The age of an investigation the viewer has not seen since it finished: "Updated 2 minutes ago (new)". */
+export const newAgeLabel = (age: React.ReactNode): React.ReactNode =>
+  React.createElement(FormattedMessage, {
+    id: 'xpack.agenticInvestigations.investigations.newAge',
+    defaultMessage: '{age} (new)',
+    values: { age },
+  });

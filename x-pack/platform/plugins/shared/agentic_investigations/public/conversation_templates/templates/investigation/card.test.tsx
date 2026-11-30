@@ -83,6 +83,28 @@ describe('InvestigationCard', () => {
       expect(screen.getByText(/Updated/)).toHaveTextContent('Updated 2 hours ago');
       expect(screen.queryByText('2 days ago')).not.toBeInTheDocument();
     });
+
+    it('marks the age "(new)" when the host says the viewer has not seen the result', () => {
+      const { rerender } = renderCard({
+        investigation: investigation(aged),
+        timestamp: 'updated',
+        isNew: true,
+      });
+
+      expect(screen.getByTestId('investigationCardNew')).toHaveTextContent(
+        'Updated 2 hours ago (new)'
+      );
+
+      rerender(
+        <EuiProvider>
+          <I18nProvider>
+            <InvestigationCard investigation={investigation(aged)} timestamp="updated" />
+          </I18nProvider>
+        </EuiProvider>
+      );
+      expect(screen.queryByTestId('investigationCardNew')).not.toBeInTheDocument();
+      expect(screen.queryByText(/\(new\)/)).not.toBeInTheDocument();
+    });
   });
 
   it('shows the title, summary, and impacted entities, but not subjects or proposals', () => {

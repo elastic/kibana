@@ -22,7 +22,7 @@ import type { InvestigationSummary } from '../../../../common';
 import { GradientLabel } from './gradient_label';
 import { InvestigatingTypingDots } from './investigating_typing_dots';
 import { getInvestigationDisplayTitle } from './to_view_model';
-import { IN_PROGRESS_LABEL, moreEntitiesLabel, updatedAgoLabel } from './translations';
+import { IN_PROGRESS_LABEL, moreEntitiesLabel, newAgeLabel, updatedAgoLabel } from './translations';
 
 const MAX_VISIBLE_ENTITIES = 3;
 
@@ -46,6 +46,11 @@ export interface InvestigationCardProps {
    * is when it last changed, shown as "Updated 2 hours ago", for hosts that rank by recency.
    */
   timestamp?: 'created' | 'updated';
+  /**
+   * The viewer has not seen this investigation since it finished. Marks the age with a dot and
+   * "(new)", like an unread conversation; the host decides what counts as seen.
+   */
+  isNew?: boolean;
 }
 
 const EntityChips = ({ investigation }: { investigation: InvestigationSummary }) => {
@@ -91,6 +96,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
   actions,
   borderless = false,
   timestamp = 'created',
+  isNew = false,
 }) => {
   const { euiTheme } = useEuiTheme();
   const {
@@ -129,6 +135,24 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
       <InvestigatingTypingDots />
     </span>
   ) : undefined;
+
+  const renderBaseAge = timestamp === 'updated' ? updatedAgoLabel : undefined;
+  const renderAge = isNew
+    ? (age: React.ReactNode) => (
+        <span
+          data-test-subj="investigationCardNew"
+          css={css`
+            display: inline-flex;
+            align-items: center;
+            gap: ${euiTheme.size.xs};
+            color: ${euiTheme.colors.textPrimary};
+          `}
+        >
+          <EuiIcon type="dot" size="s" aria-hidden />
+          {newAgeLabel(renderBaseAge ? renderBaseAge(age) : age)}
+        </span>
+      )
+    : renderBaseAge;
 
   const hasActions = actions != null;
   const [actionsElement, setActionsElement] = useState<HTMLDivElement | null>(null);
@@ -205,7 +229,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
               <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
                 <ConversationMetaInfo
                   timestamp={timestamp === 'updated' ? updatedAt : createdAt}
-                  renderAge={timestamp === 'updated' ? updatedAgoLabel : undefined}
+                  renderAge={renderAge}
                   inFlightStatus={inProgressStatus}
                 />
               </EuiFlexItem>
