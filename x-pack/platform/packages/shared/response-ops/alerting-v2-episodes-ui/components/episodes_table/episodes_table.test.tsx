@@ -79,13 +79,12 @@ jest.mock('@kbn/unified-data-table', () => ({
   ),
   getRenderCustomToolbarWithElements: jest.fn(
     ({ leftSide }: { leftSide: React.ReactNode }) =>
-      ({ toolbarProps }: { toolbarProps: { columnControl?: React.ReactNode } }) =>
-        (
-          <>
-            {leftSide}
-            {toolbarProps.columnControl}
-          </>
-        )
+      ({ toolbarProps }: { toolbarProps: { columnControl?: React.ReactNode } }) => (
+        <>
+          {leftSide}
+          {toolbarProps.columnControl}
+        </>
+      )
   ),
   getRowHeight: jest.fn(() => 1),
 }));
