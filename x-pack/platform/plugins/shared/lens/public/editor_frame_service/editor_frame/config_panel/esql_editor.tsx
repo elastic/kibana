@@ -77,6 +77,28 @@ export type ESQLEditorProps = Simplify<
 >;
 
 /**
+ * Whether the data view of the layer, once loaded, has a source (it has none for e.g. ROW)
+ * but no time field. The data view is not loaded yet when its time field is not resolved.
+ */
+const isLayerSourceWithoutTimeField = ({
+  attributes,
+  layerId,
+  indexPatterns,
+}: {
+  attributes: ESQLEditorProps['attributes'] | undefined;
+  layerId: string;
+  indexPatterns: ESQLEditorProps['framePublicAPI']['dataViews']['indexPatterns'];
+}): boolean => {
+  const textBasedState = attributes?.state.datasourceStates?.textBased as
+    | TextBasedPersistedState
+    | undefined;
+  const dataViewId = textBasedState?.layers?.[layerId]?.index;
+  const dataView = dataViewId ? indexPatterns[dataViewId] : undefined;
+
+  return Boolean(dataView?.title) && !dataView?.timeFieldName;
+};
+
+/**
  * This is a wrapper around the Monaco ESQL editor for Lens
  * It handles its internal state and update both attributes & activeData on changes
  * in the Redux store.
@@ -172,6 +194,15 @@ export function ESQLEditor({
     }
     return Object.values(framePublicAPI.dataViews.indexPatterns).map((index) => index.spec);
   }, [attributes, framePublicAPI.dataViews.indexPatterns]);
+
+  // The data view of the layer is the one of the last run query, so it says nothing about a query being edited
+  const hasNoTimeField =
+    isEqual(query, submittedQuery) &&
+    isLayerSourceWithoutTimeField({
+      attributes: currentAttributes,
+      layerId,
+      indexPatterns: framePublicAPI.dataViews.indexPatterns,
+    });
 
   const lensAdaptersRef = useRef(lensAdapters);
   lensAdaptersRef.current = lensAdapters;
@@ -444,6 +475,7 @@ export function ESQLEditor({
         setQuery={setQuery}
         runQuery={runQuery}
         adHocDataViews={adHocDataViews}
+        hasNoTimeField={hasNoTimeField}
         errors={errors}
         setErrors={setErrors}
         suggestsLimitedColumns={suggestsLimitedColumns}
@@ -501,6 +533,7 @@ type InnerEditorProps = Simplify<
     setIsVisualizationLoading: (status: boolean) => void;
     suggestsLimitedColumns: boolean;
     adHocDataViews: DataViewSpec[];
+    hasNoTimeField: boolean;
     esqlVariables: ESQLControlVariable[] | undefined;
     queryStats?: ESQLQueryStats;
     showTopBorder: boolean;
@@ -510,6 +543,7 @@ type InnerEditorProps = Simplify<
 function InnerESQLEditor({
   query,
   adHocDataViews,
+  hasNoTimeField,
   errors,
   setErrors,
   suggestsLimitedColumns,
@@ -563,6 +597,7 @@ function InnerESQLEditor({
           }
           editorIsInline
           enableCreateView
+          showNoTimeFieldWarning={hasNoTimeField}
           onTextLangQuerySubmit={async (q, a) => {
             // do not run the suggestions if the query is the same as the previous one
             if (q && !isEqual(q, prevQuery.current)) {

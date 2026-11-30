@@ -14,6 +14,16 @@ jest.mock('@kbn/esql/public/kibana_services', () => ({
   untilPluginStartServicesReady: jest.fn(() => new Promise(() => {})),
 }));
 
+// The ES|QL editor never finishes loading here: it is replaced to read the props it receives.
+let mockEsqlEditorProps: { showNoTimeFieldWarning?: boolean } | undefined;
+jest.mock('@kbn/esql/public', () => ({
+  ...jest.requireActual('@kbn/esql/public'),
+  ESQLLangEditor: (props: { showNoTimeFieldWarning?: boolean }) => {
+    mockEsqlEditorProps = props;
+    return null;
+  },
+}));
+
 jest.mock('@kbn/date-range-picker-presets', () => ({
   useDateRangePickerPresets: jest.fn(() => ({
     presets: [],
@@ -1123,6 +1133,69 @@ describe('QueryBarTopRowTopRow', () => {
         expect(
           container.querySelector('input[placeholder*="search"], textarea')
         ).not.toBeInTheDocument();
+      });
+    });
+
+    describe('no time field warning in the ES|QL editor', () => {
+      const renderEsql = (
+        dataViewProps: { title?: string; timeFieldName?: string },
+        props: Record<string, unknown> = {}
+      ) => {
+        mockEsqlEditorProps = undefined;
+        const dataView = {
+          ...stubIndexPattern,
+          title: 'test',
+          timeFieldName: undefined,
+          isPersisted: () => false,
+          ...dataViewProps,
+        };
+        render(
+          wrapWithPicker({
+            query: esqlQuery,
+            isDirty: false,
+            screenTitle: 'ES|QL Screen',
+            timeHistory: mockTimeHistory,
+            indexPatterns: [dataView],
+            showDatePicker: true,
+            dateRangeFrom: 'now-7d',
+            dateRangeTo: 'now',
+            ...props,
+          })
+        );
+      };
+
+      it('is requested when the data view of the query has a source and no time field', async () => {
+        renderEsql({});
+
+        await waitFor(() => expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(true));
+      });
+
+      it('is not requested when the data view has a time field', async () => {
+        renderEsql({ timeFieldName: '@timestamp' });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+
+      it('is not requested when the query has no source, e.g. ROW', async () => {
+        renderEsql({ title: '' });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+
+      it('is not requested while the query is dirty', async () => {
+        renderEsql({}, { isDirty: true });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
+      });
+
+      it('is not requested when there is no date picker', async () => {
+        renderEsql({}, { showDatePicker: false });
+
+        await waitFor(() => expect(mockEsqlEditorProps).toBeDefined());
+        expect(mockEsqlEditorProps?.showNoTimeFieldWarning).toBe(false);
       });
     });
 
