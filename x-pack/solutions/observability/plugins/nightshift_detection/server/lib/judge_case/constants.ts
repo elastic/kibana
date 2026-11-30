@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+/** The evidence id of the signal's own evidence, always the first item of a case. */
+export const SIGNAL_EVIDENCE_ID = 'E1';
+
 /**
  * Every bound of the judge's case, in one place until a settings store exists. The numbers are
  * starting points, not measured values.

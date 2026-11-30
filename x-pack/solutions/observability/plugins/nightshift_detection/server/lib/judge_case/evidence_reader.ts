@@ -21,7 +21,7 @@ export interface EvidenceReaderParams {
 
 export interface EvidenceReaderStats {
   max_queries: number;
-  /** Distinct queries sent to Elasticsearch. */
+  /** Distinct queries that took a slot under the cap, not a count of requests to Elasticsearch. */
   started: number;
   /** Distinct queries answered `skipped` for the cap. */
   skipped: number;
@@ -33,7 +33,10 @@ export interface EvidenceReader {
   stats: () => EvidenceReaderStats;
 }
 
-const QUERY_CAP_SKIP: SkippedEvidence = { result: 'skipped', reason: 'query_cap' };
+const QUERY_CAP_SKIP: SkippedEvidence = {
+  result: 'skipped',
+  reason: 'query_cap',
+};
 
 /** The cap to use: 0 is valid and skips every query. */
 const resolveMaxQueries = (maxQueries: number | undefined): number =>

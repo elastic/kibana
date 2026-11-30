@@ -6,8 +6,8 @@
  */
 
 import { cutText } from '../../utils/string_utils';
-import { JUDGE_CASE_SETTINGS } from './constants';
-import type { ReadEvidenceResult } from './evidence_types';
+import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from './constants';
+import type { EvidenceRow, ReadEvidenceResult } from './evidence_types';
 import type {
   BuildCaseParams,
   CaseAlert,
@@ -56,7 +56,8 @@ const cutFreeText = (text: string): string => cutText(text, TEXT_MAX_LENGTH).tex
 
 /**
  * Plans the evidence of up to {@link MEMBERS_PER_EVENT} members of the event, numbering from
- * `firstNumber`. The signal's own series is skipped: its evidence is E1.
+ * `firstNumber`. In a join the signal's own series is skipped: its evidence is E1. In a new episode
+ * a member of that series is an earlier reading, so it is skipped only when its query is E1's.
  */
 const planEvent = (
   event: CaseEvent,
@@ -64,8 +65,10 @@ const planEvent = (
   firstNumber: number,
   earlierEpisode: boolean
 ): PlannedEvent => {
-  const others = event.members.filter(
-    ({ group_hash: groupHash }) => groupHash !== signal.group_hash
+  const others = event.members.filter((member) =>
+    earlierEpisode
+      ? member.evidence_esql !== signal.data.evidence_esql
+      : member.group_hash !== signal.group_hash
   );
   const kept = others.slice(0, MEMBERS_PER_EVENT);
   const items = kept.map((member: CaseMember, index): PlannedItem => ({
@@ -92,10 +95,32 @@ const planEvent = (
   };
 };
 
-/** A member's evidence is context for a join, so it keeps fewer rows than the signal's own. */
+/** Drops the columns that have no value in any of the rows, so they do not count against the budget. */
+const dropEmptyColumns = (rows: EvidenceRow[]): EvidenceRow[] => {
+  const withValue = new Set(
+    rows.flatMap((row) =>
+      Object.entries(row)
+        .filter(([, cell]) => cell !== null)
+        .map(([column]) => column)
+    )
+  );
+  return rows.map((row) =>
+    Object.fromEntries(Object.entries(row).filter(([column]) => withValue.has(column)))
+  );
+};
+
+/**
+ * A member's evidence is context for a join, so it keeps fewer rows than the signal's own, and only
+ * the columns that have a value in the kept rows. `cells_truncated` keeps describing the sample the
+ * query returned, before this cut.
+ */
 const limitMemberRows = (result: ReadEvidenceResult): ReadEvidenceResult =>
-  result.result === 'found' && result.rows.length > MEMBER_ROWS
-    ? { ...result, rows: result.rows.slice(0, MEMBER_ROWS), rows_truncated: true }
+  result.result === 'found'
+    ? {
+        ...result,
+        rows: dropEmptyColumns(result.rows.slice(0, MEMBER_ROWS)),
+        rows_truncated: result.rows_truncated || result.rows.length > MEMBER_ROWS,
+      }
     : result;
 
 const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence => ({
@@ -130,14 +155,20 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
 
   const planned: PlannedItem[] = [
     {
-      id: 'E1',
-      title: signal.data.title,
+      id: SIGNAL_EVIDENCE_ID,
+      title: cutFreeText(signal.data.title),
       query: signal.data.evidence_esql,
       earlierEpisode: false,
       member: false,
     },
   ];
-  const omitted: CaseOmitted = { candidates: 0, members: 0, reasons: 0, alerts: 0, notes: 0 };
+  const omitted: CaseOmitted = {
+    candidates: 0,
+    members: 0,
+    reasons: 0,
+    alerts: 0,
+    notes: 0,
+  };
   let candidates: CaseCandidateSummary[] = [];
   let closedEvent: CaseEventSummary | undefined;
 
@@ -169,7 +200,10 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
   const results = await Promise.all(planned.map(({ query }) => reader.read(query)));
   const evidence = planned.map((item, index) => toEvidence(item, results[index]));
 
-  const { evidence: fitted, budget } = trimToBudget({ evidence, maxEvidenceChars });
+  const { evidence: fitted, budget } = trimToBudget({
+    evidence,
+    maxEvidenceChars,
+  });
 
   return {
     kind,

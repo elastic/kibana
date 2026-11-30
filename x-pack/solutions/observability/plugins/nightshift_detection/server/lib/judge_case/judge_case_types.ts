@@ -14,7 +14,11 @@ export type CaseSignal = DetectionSignal;
 
 /** One member (a signal) of an event, as the caller gives it. */
 export interface CaseMember {
-  /** The member's series; a member with the signal's own `group_hash` is not read again. */
+  /**
+   * The member's series. In a join a member with the signal's own `group_hash` is not read again;
+   * in a new episode only a member with the signal's own query is skipped, since another one of
+   * that series is an earlier reading.
+   */
   group_hash: DetectionSignal['group_hash'];
   title: string;
   /** The query that reproduces the member's reading; it becomes an evidence item's query. */
@@ -37,10 +41,14 @@ export interface CaseEvent {
 }
 
 /** A member as the case shows it: its query is in the evidence item `evidence_id` names. */
-export type CaseMemberSummary = Omit<CaseMember, 'evidence_esql'> & { evidence_id: string };
+export type CaseMemberSummary = Omit<CaseMember, 'evidence_esql'> & {
+  evidence_id: string;
+};
 
 /** An event as the case shows it: only the members whose evidence is read. */
-export type CaseEventSummary = Omit<CaseEvent, 'members'> & { members: CaseMemberSummary[] };
+export type CaseEventSummary = Omit<CaseEvent, 'members'> & {
+  members: CaseMemberSummary[];
+};
 
 /** An existing event the signal could join, with the reasons for it. */
 export interface CaseCandidate {
@@ -114,7 +122,7 @@ export interface CaseBudget {
   max_evidence_chars: number;
   /** Characters of the serialized evidence items, E1 included. */
   evidence_chars: number;
-  /** The evidence is still over `max_evidence_chars` after every member was dropped: E1 alone is over it. */
+  /** The evidence is still over `max_evidence_chars` after every member was dropped: E1 plus the stubs that remain are over it. */
   over_budget: boolean;
 }
 

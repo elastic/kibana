@@ -146,7 +146,12 @@ describe('buildCase', () => {
     const reader = fakeReader();
     const closed = event('old', [member('a'), member('b'), member('c')]);
 
-    const result = await buildCase({ ...base, kind: 'new_episode', reader, event: closed });
+    const result = await buildCase({
+      ...base,
+      kind: 'new_episode',
+      reader,
+      event: closed,
+    });
 
     expect(result.evidence.map(({ id, earlier_episode: earlier }) => [id, earlier])).toEqual([
       ['E1', undefined],
@@ -156,11 +161,81 @@ describe('buildCase', () => {
     expect(result.closed_event?.members.map((m) => m.group_hash)).toEqual(['a', 'b']);
   });
 
+  it('new_episode keeps an earlier reading of the signal series and skips one with its query', async () => {
+    const reader = fakeReader();
+    const earlier = { ...member('own'), evidence_esql: 'FROM own earlier' };
+    const sameReading = { ...member('own'), evidence_esql: 'FROM signal' };
+    const closed = event('old', [earlier, sameReading]);
+
+    const result = await buildCase({
+      ...base,
+      kind: 'new_episode',
+      reader,
+      event: closed,
+    });
+
+    expect(reader.reads).toEqual(['FROM signal', 'FROM own earlier']);
+    expect(result.evidence.map(({ id, earlier_episode: isEarlier }) => [id, isEarlier])).toEqual([
+      ['E1', undefined],
+      ['E2', true],
+    ]);
+  });
+
+  it('drops the columns of a member that have no value in the rows it keeps', async () => {
+    const answers: Record<string, ReadEvidenceResult> = {
+      'FROM a': {
+        result: 'found',
+        rows: [
+          { text: 'one', extra: null },
+          { text: 'two', extra: null },
+          { text: 'three', extra: 'late' },
+        ],
+        rows_truncated: false,
+        cells_truncated: false,
+      },
+    };
+    const candidates = [candidate(event('ev', [member('a')]))];
+
+    const { evidence } = await buildCase({
+      ...base,
+      kind: 'join',
+      reader: fakeReader(answers),
+      candidates,
+    });
+
+    expect(evidence[1].result).toBe('found');
+    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([
+      { text: 'one' },
+      { text: 'two' },
+    ]);
+  });
+
+  it('cuts the title of E1 and leaves the signal’s own title whole', async () => {
+    const long = 'x'.repeat(1_500);
+    const longSignal = {
+      ...signal,
+      data: { ...signal.data, title: long },
+    } as unknown as CaseSignal;
+
+    const result = await buildCase({
+      ...base,
+      signal: longSignal,
+      kind: 'new_event',
+      reader: fakeReader(),
+    });
+
+    expect(result.evidence[0].title).toHaveLength(1_000);
+    expect(result.signal.data.title).toBe(long);
+  });
+
   it('leaves extras out with omitted counts and cuts long strings at 1,000', async () => {
     const long = 'x'.repeat(1_500);
     const candidates = [1, 2, 3, 4, 5].map((n) =>
       candidate(
-        event(`ev${n}`, [member(`m${n}`, long)], { summary: long, title: long }),
+        event(`ev${n}`, [member(`m${n}`, long)], {
+          summary: long,
+          title: long,
+        }),
         Array.from({ length: 7 }, () => long)
       )
     );
@@ -184,7 +259,13 @@ describe('buildCase', () => {
     expect(result.alerts).toHaveLength(10);
     expect(result.notes).toHaveLength(10);
     expect(result.candidates[0].reasons).toHaveLength(5);
-    expect(result.omitted).toEqual({ candidates: 2, members: 0, reasons: 6, alerts: 2, notes: 3 });
+    expect(result.omitted).toEqual({
+      candidates: 2,
+      members: 0,
+      reasons: 6,
+      alerts: 2,
+      notes: 3,
+    });
     expect(result.notes[0]).toHaveLength(1_000);
     expect(result.alerts[0].title).toHaveLength(1_000);
     expect(result.candidates[0].reasons[0]).toHaveLength(1_000);
@@ -205,7 +286,12 @@ describe('buildCase', () => {
       candidate(event('ev2', [member('c')])),
     ];
 
-    const result = await buildCase({ ...base, kind: 'join', reader, candidates });
+    const result = await buildCase({
+      ...base,
+      kind: 'join',
+      reader,
+      candidates,
+    });
 
     expect(result.evidence.map((item) => item.result)).toEqual([
       'found',
@@ -223,7 +309,12 @@ describe('buildCase', () => {
     });
     const candidates = [candidate(event('ev', [member('a'), member('b')]))];
 
-    const result = await buildCase({ ...base, kind: 'join', reader, candidates });
+    const result = await buildCase({
+      ...base,
+      kind: 'join',
+      reader,
+      candidates,
+    });
 
     expect(result.evidence.map((item) => item.result)).toEqual(['found', 'found', 'skipped']);
     expect(result.skipped_evidence.query_cap).toBe(1);
@@ -271,9 +362,16 @@ describe('buildCase', () => {
     const reader = fakeReader({ 'FROM signal': fiveRows, 'FROM a': fiveRows });
     const candidates = [candidate(event('ev', [member('a')]))];
 
-    const { evidence } = await buildCase({ ...base, kind: 'join', reader, candidates });
+    const { evidence } = await buildCase({
+      ...base,
+      kind: 'join',
+      reader,
+      candidates,
+    });
 
     const [own, memberEvidence] = evidence;
+    expect(own.result).toBe('found');
+    expect(memberEvidence.result).toBe('found');
     expect(own.result === 'found' && own.rows).toHaveLength(5);
     expect(own.result === 'found' && own.rows_truncated).toBe(false);
     expect(memberEvidence.result === 'found' && memberEvidence.rows).toHaveLength(2);
@@ -284,13 +382,52 @@ describe('buildCase', () => {
     const reader = fakeReader();
     const candidates = [candidate(event('ev', [member('a')]))];
 
-    const { evidence } = await buildCase({ ...base, kind: 'join', reader, candidates });
+    const { evidence } = await buildCase({
+      ...base,
+      kind: 'join',
+      reader,
+      candidates,
+    });
 
+    expect(evidence[1].result).toBe('found');
+    expect(evidence[1].result === 'found' && evidence[1].rows_truncated).toBe(false);
+  });
+
+  it('prunes the empty columns of a member that fits in 2 rows, as of one that was cut', async () => {
+    const answers: Record<string, ReadEvidenceResult> = {
+      'FROM a': {
+        result: 'found',
+        rows: [
+          { text: 'one', extra: null },
+          { text: 'two', extra: null },
+        ],
+        rows_truncated: false,
+        cells_truncated: false,
+      },
+    };
+    const candidates = [candidate(event('ev', [member('a')]))];
+
+    const { evidence } = await buildCase({
+      ...base,
+      kind: 'join',
+      reader: fakeReader(answers),
+      candidates,
+    });
+
+    expect(evidence[1].result).toBe('found');
+    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([
+      { text: 'one' },
+      { text: 'two' },
+    ]);
     expect(evidence[1].result === 'found' && evidence[1].rows_truncated).toBe(false);
   });
 
   it('drops members from the last to fit the evidence budget and reports it', async () => {
-    const answers = { 'FROM signal': fiveRows, 'FROM a': fiveRows, 'FROM b': fiveRows };
+    const answers = {
+      'FROM signal': fiveRows,
+      'FROM a': fiveRows,
+      'FROM b': fiveRows,
+    };
     const candidates = [candidate(event('ev', [member('a'), member('b')]))];
     const whole = await buildCase({
       ...base,

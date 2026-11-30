@@ -40,7 +40,8 @@ const dropped = (item: CaseEvidence): CaseEvidence => ({
 /**
  * Keeps the evidence within `maxEvidenceChars` by dropping members from the last, stopping as soon
  * as it fits. Candidates arrive best first, so the last members are the weakest evidence. E1 is
- * never dropped, so the budget is `over_budget` when E1 alone is over the limit.
+ * never dropped, so the budget is `over_budget` when E1 plus the stubs of the dropped members are
+ * over the limit.
  *
  * Each item is serialized once and the total is kept as a running sum, so the cost is one pass over
  * the evidence however many members are dropped, and none when it already fits.
@@ -55,7 +56,11 @@ export const trimToBudget = ({
   if (used <= limit) {
     return {
       evidence,
-      budget: { max_evidence_chars: limit, evidence_chars: used, over_budget: false },
+      budget: {
+        max_evidence_chars: limit,
+        evidence_chars: used,
+        over_budget: false,
+      },
     };
   }
 
@@ -72,6 +77,10 @@ export const trimToBudget = ({
   }
   return {
     evidence: kept,
-    budget: { max_evidence_chars: limit, evidence_chars: used, over_budget: used > limit },
+    budget: {
+      max_evidence_chars: limit,
+      evidence_chars: used,
+      over_budget: used > limit,
+    },
   };
 };
