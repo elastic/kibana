@@ -21,6 +21,7 @@ import type {
 import type { ConversationSearchSort } from '@kbn/agent-builder-common';
 import pMap from 'p-map';
 import type { AssignmentsService } from '../../assignments/assignments_service';
+import { toStringArray } from '../../assignments/assignments_service';
 import type { EscalationLinkActor } from '../../../common/escalations/can_link_escalation';
 import { canLinkEscalation } from '../../../common/escalations/can_link_escalation';
 import type {
@@ -345,11 +346,14 @@ export class EscalationsService {
       }))
     );
 
-    // Linking only claims investigations nobody is assigned to yet.
+    // Linking only claims investigations nobody is assigned to yet. The bulk read rules out the
+    // ones already assigned; `onlyIfUnassigned` re-checks the rest against a fresh read.
     await this.assignToInvestigations(
       request,
       actor.profileUid,
-      newlyLinked.map(({ id }) => id),
+      newlyLinked
+        .filter(({ metadata }) => toStringArray(metadata?.assignees).length === 0)
+        .map(({ id }) => id),
       { onlyIfUnassigned: true }
     );
 

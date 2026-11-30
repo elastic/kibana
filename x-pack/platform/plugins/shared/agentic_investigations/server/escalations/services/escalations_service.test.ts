@@ -781,6 +781,32 @@ describe('EscalationsService.link — investigation assignees', () => {
     ]);
   });
 
+  it('skips investigations the bulk read already shows as assigned', async () => {
+    const { service, client, assignmentsService } = makeLinkService();
+    client.bulkGet.mockImplementation(
+      async (ids: string[]) =>
+        new Map(
+          ids.map((id) => [
+            id,
+            {
+              ...MOCK_INVESTIGATION,
+              id,
+              metadata: {
+                ...INVESTIGATION_METADATA,
+                assignees: id === 'inv-2' ? ['someone-else'] : [],
+              },
+            },
+          ])
+        )
+    );
+
+    await service.link(request, 'escalation-1', { linked_investigations: ['inv-2', 'inv-3'] });
+
+    expect(
+      assignmentsService.addAssignee.mock.calls.map(([{ conversationId }]) => conversationId)
+    ).toEqual(['inv-3']);
+  });
+
   it('does nothing when nothing new was linked', async () => {
     const { service, assignmentsService, investigationsPrivileges } = makeLinkService(['inv-1']);
 
