@@ -133,6 +133,7 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     pageObjects: { streams },
   }) => {
     await stageLine(page, streams);
+    await expect(streams.canvasUndo).toBeEnabled();
     await createDestination(page, streams);
     expect(writes).toHaveLength(1);
     expect(writes[0].unit.destinations).toContainEqual(expect.objectContaining({ name: CREATED }));
@@ -148,9 +149,17 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     pageObjects: { streams },
   }) => {
     const name = 'new-intake';
-    await streams.addOtlpSourceToCanvas(name);
     const source = streams.getCanvasSourceNode(name);
     const saveChanges = page.testSubj.locator('streamsCanvasSaveChanges');
+
+    await streams.addOtlpSourceToCanvas(name);
+    await expect(source).toBeVisible();
+    await streams.canvasUndo.click();
+    await expect(source).toBeHidden();
+    await expect(saveChanges).toBeHidden();
+    expect(writes).toHaveLength(0);
+
+    await streams.addOtlpSourceToCanvas(name);
     const flyout = page.testSubj.locator('streamsSourceDetailsFlyout');
     const setupNotice = flyout.getByText('Save changes on the map to set up this source.');
     const endpoint = flyout.getByTestId('streamsSourceEndpointValue-logs');
