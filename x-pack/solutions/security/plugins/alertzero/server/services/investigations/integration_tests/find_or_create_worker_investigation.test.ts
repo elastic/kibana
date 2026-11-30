@@ -30,7 +30,11 @@ import { buildWorkerInvestigationConversationId } from '../worker_investigation_
 const SPACE = 'default';
 
 /** The identity a Worker's review runs as, and an analyst who is not that identity. */
-const WORKER_USER = { id: 'worker-profile-uid', username: 'detection-watch-worker', isAdmin: false };
+const WORKER_USER = {
+  id: 'worker-profile-uid',
+  username: 'detection-watch-worker',
+  isAdmin: false,
+};
 const OTHER_USER = { id: 'analyst-profile-uid', username: 'analyst', isAdmin: false };
 
 /**
@@ -134,7 +138,12 @@ describe('runFindOrCreateWorkerInvestigation against Elasticsearch', () => {
     const onReopened = jest.fn();
 
     const first = await runFindOrCreateWorkerInvestigation(
-      { ...subject, title: 'Tuning review', description: 'First review', workflowExecutionId: 'exec-1' },
+      {
+        ...subject,
+        title: 'Tuning review',
+        description: 'First review',
+        workflowExecutionId: 'exec-1',
+      },
       { conversationClient: workerClient }
     );
     expect(first.created).toBe(true);
@@ -207,7 +216,11 @@ describe('runFindOrCreateWorkerInvestigation against Elasticsearch', () => {
 
   it('keeps one Investigation per Worker for the same subject', async () => {
     const { subjectId } = newSubject();
-    const tuning = { spaceId: SPACE, workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID, subjectId };
+    const tuning = {
+      spaceId: SPACE,
+      workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
+      subjectId,
+    };
     const coverage = {
       spaceId: SPACE,
       workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,

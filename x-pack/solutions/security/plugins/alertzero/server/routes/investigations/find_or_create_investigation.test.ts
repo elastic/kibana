@@ -50,9 +50,9 @@ const makeDeps = ({
     logger,
     getSpaceId: () => spaceId,
     getAgentBuilderConversations: () =>
-      ({ getScopedClient } as unknown as ReturnType<
+      ({ getScopedClient }) as unknown as ReturnType<
         RouteDependencies['getAgentBuilderConversations']
-      >),
+      >,
     getWorkflowsManagement: () =>
       workflowsManagement
         ? ({ getWorkflowExecution } as unknown as ReturnType<
