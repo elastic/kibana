@@ -42,6 +42,7 @@ import {
   resolveTimeShift,
 } from '@kbn/lens-common';
 import { getLensFeatureFlags } from '../../get_feature_flags';
+import { getDateHistogramTimeZone } from './get_date_histogram_time_zone';
 import { operationDefinitionMap } from './operations';
 import { dedupeAggs } from './dedupe_aggs';
 import { getSamplingValue } from './utils';
@@ -158,6 +159,11 @@ function getExpressionForLayer(
     let aggs: ExpressionAstExpressionBuilder[] = [];
     const expressions: ExpressionAstFunction[] = [];
     const histogramBarsTarget = uiSettings.get(UI_SETTINGS.HISTOGRAM_BAR_TARGET);
+    const dateHistogramColumn = firstDateHistogramColumn?.[1];
+    const dateHistogramField =
+      (dateHistogramColumn && 'sourceField' in dateHistogramColumn
+        ? dateHistogramColumn.sourceField
+        : undefined) || indexPattern.timeFieldName;
 
     sortedReferences(referenceEntries).forEach((colId) => {
       const col = columns[colId];
@@ -168,7 +174,11 @@ function getExpressionForLayer(
             dateRange,
             now: nowInstant,
             targetBars: histogramBarsTarget,
-            timeZone: uiSettings.get('dateFormat:tz'),
+            timeZone: getDateHistogramTimeZone(
+              indexPattern,
+              dateHistogramField,
+              uiSettings.get('dateFormat:tz')
+            ),
           })
         );
       }
