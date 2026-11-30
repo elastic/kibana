@@ -15,11 +15,12 @@ import {
   MAX_AI_INDEX_QUERY_PARAM_VALUE_LENGTH,
   MAX_AI_INDEX_QUERY_PARAMS,
   MAX_AI_INDEX_QUERY_RESPONSE_BYTES,
+  MAX_AI_INDEX_USER_ID_LENGTH,
 } from '../../common/constants';
 import type { QueryAiIndicesRequest } from '../../common/http_api/ai_indices';
-import { buildAiIndexSpaceFilter } from '../../common/space_filter';
+import { buildAiIndexReadFilter, buildAiIndexSpaceFilter } from '../../common/space_filter';
 import { AiIndexQueryResponseTooLargeError, InvalidAiIndexQueryError } from './errors';
-import { queryAiIndices } from './query';
+import { executeAiIndexQuery, queryAiIndices } from './query';
 
 describe('queryAiIndices', () => {
   const esqlQuery = jest.fn();
@@ -50,6 +51,19 @@ describe('queryAiIndices', () => {
         allow_partial_results: true,
       },
       { maxResponseSize: MAX_AI_INDEX_QUERY_RESPONSE_BYTES }
+    );
+  });
+
+  it('adds the user filter when user_id is given', async () => {
+    await queryAiIndices({
+      esClient,
+      spaceId: 'marketing',
+      query: 'FROM ai-index-idx-a',
+      user_id: 'alice',
+    });
+
+    expect(lastRequest().filter).toEqual(
+      buildAiIndexReadFilter({ spaceId: 'marketing', userId: 'alice' })
     );
   });
 
@@ -137,6 +151,14 @@ describe('queryAiIndices', () => {
       expect(esqlQuery).not.toHaveBeenCalled();
     });
 
+    it('rejects an empty or oversized user_id', async () => {
+      await expect(run({ user_id: '' })).rejects.toBeInstanceOf(InvalidAiIndexQueryError);
+      await expect(
+        run({ user_id: 'u'.repeat(MAX_AI_INDEX_USER_ID_LENGTH + 1) })
+      ).rejects.toBeInstanceOf(InvalidAiIndexQueryError);
+      expect(esqlQuery).not.toHaveBeenCalled();
+    });
+
     it('rejects oversized param records', async () => {
       const tooMany = Object.fromEntries(
         Array.from({ length: MAX_AI_INDEX_QUERY_PARAMS + 1 }, (_, i) => [`p${i}`, i])
@@ -200,5 +222,25 @@ describe('queryAiIndices', () => {
     await expect(
       queryAiIndices({ esClient, spaceId: 'default', query: 'FROM ai-index-idx-a' })
     ).rejects.toThrow('boom');
+  });
+
+  it('executeAiIndexQuery skips public _query length bounds and forwards allowPartialResults', async () => {
+    const longQuery = `FROM "${'a'.repeat(MAX_AI_INDEX_QUERY_LENGTH)}"`;
+    const longUserId = 'u'.repeat(MAX_AI_INDEX_USER_ID_LENGTH + 1);
+
+    await executeAiIndexQuery({
+      esClient,
+      spaceId: 'default',
+      query: longQuery,
+      user_id: longUserId,
+      limit: 5,
+      allowPartialResults: false,
+    });
+
+    expect(lastRequest().query.replace(/\s+/g, ' ')).toBe(`${longQuery} | LIMIT 5`);
+    expect(lastRequest().filter).toEqual(
+      buildAiIndexReadFilter({ spaceId: 'default', userId: longUserId })
+    );
+    expect(lastRequest().allow_partial_results).toBe(false);
   });
 });
