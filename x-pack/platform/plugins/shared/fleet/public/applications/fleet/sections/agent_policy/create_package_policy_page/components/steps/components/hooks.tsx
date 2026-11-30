@@ -342,6 +342,11 @@ export function usePackagePolicyVarGroups({
       effectiveHideInVarGroupOptions,
       disabledIdentityFederationProviders,
     }),
-    [selections, handleSelectionChange, effectiveHideInVarGroupOptions, disabledIdentityFederationProviders]
+    [
+      selections,
+      handleSelectionChange,
+      effectiveHideInVarGroupOptions,
+      disabledIdentityFederationProviders,
+    ]
   );
 }

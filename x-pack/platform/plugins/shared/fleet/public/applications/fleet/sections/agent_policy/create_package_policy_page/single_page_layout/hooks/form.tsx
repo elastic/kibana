@@ -590,8 +590,7 @@ export function useOnSubmit({
   // Save waits until the shared setup reports an identity ready (created, or selected with a
   // template covering the enabled inputs) and that identity is on the policy.
   const isIdentityFederationSaveBlocked =
-    !!identityFederationProvider &&
-    (!identityFederationReady || !packagePolicy.cloud_connector_id);
+    !!identityFederationProvider && (!identityFederationReady || !packagePolicy.cloud_connector_id);
 
   const newInputs = useMemo(() => {
     const varGroupSelections = packagePolicy.var_group_selections ?? {};
@@ -845,7 +844,8 @@ export function useOnSubmit({
             getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
           );
           await persistRecordedIacTemplate({
-            recorded: recordedIacTemplates[`${packagePolicy.cloud_connector_id}|${integrationsKey}`],
+            recorded:
+              recordedIacTemplates[`${packagePolicy.cloud_connector_id}|${integrationsKey}`],
             cloudConnectorId: packagePolicy.cloud_connector_id,
             integrationsKey,
             // The policy is saved either way; only the identity's template details are missing.
