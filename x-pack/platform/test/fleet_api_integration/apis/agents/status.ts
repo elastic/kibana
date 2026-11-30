@@ -275,11 +275,13 @@ export default function ({ getService }: FtrProviderContext) {
       expect(apiResponse.items[0].last_checkin_status).to.eql('disconnected');
     });
 
-    it('should still mark agents as inactive with more agent policies with inactivity timeout than the previous limit', async function () {
-      // Policy ids used to be written in the status script source, which Elasticsearch limits to 64KB
-      // (about 1,600 policies with UUID ids). They are now script params so there is no limit on the
-      // number of policies. The ids are UUIDs: 1,700 of them are past that limit when inlined in the
-      // source (about 68KB), shorter ids would not be.
+    it('should still mark agents as inactive with more agent policies with inactivity timeout than the previous limits', async function () {
+      // Two limits used to apply to the agent policies with an inactivity timeout: a maximum of 750
+      // policies, and the 64KB Elasticsearch limit on the size of the status script source, where the
+      // policy ids were written. The ids are now script params so none of them applies anymore.
+      // The test creates more policies than the maximum, with ids as long as Fleet allows (255
+      // characters) so that they are also past the script size limit when inlined in the source (about
+      // 190KB, it would take about 1,700 UUIDs).
       this.timeout(15 * 60 * 1000);
 
       // agent4 and agent5 are on a policy with a 1 minute inactivity timeout and are already inactive,
@@ -309,7 +311,16 @@ export default function ({ getService }: FtrProviderContext) {
       expect(inactiveBefore).to.contain('agent4');
       expect(inactiveBefore).to.contain('agent5');
 
-      const policyIds = new Array(1700).fill(0).map(() => uuidv4());
+      const PREVIOUS_MAX_POLICIES = 750;
+      const ES_MAX_SCRIPT_SIZE_IN_BYTES = 65535;
+      const MAX_POLICY_ID_LENGTH = 255;
+      const policyIds = new Array(PREVIOUS_MAX_POLICIES + 5)
+        .fill(0)
+        .map(() => uuidv4().padEnd(MAX_POLICY_ID_LENGTH, 'x'));
+      // the policies would have been past both previous limits
+      expect(policyIds.length).to.be.greaterThan(PREVIOUS_MAX_POLICIES);
+      const inlinedPolicyIdsSize = policyIds.map((id) => `'${id}'`).join(',').length;
+      expect(inlinedPolicyIdsSize).to.be.greaterThan(ES_MAX_SCRIPT_SIZE_IN_BYTES);
       // every policy that a create request was sent for, including the ones whose request failed or
       // did not finish before an error: the policy may still have been created
       const attemptedPolicyIds: string[] = [];
@@ -378,7 +389,7 @@ export default function ({ getService }: FtrProviderContext) {
         testError = error;
       }
 
-      // do not leave 1,700 policies behind for the tests that run after this one
+      // do not leave the policies behind for the tests that run after this one
       const notDeleted = await deletePolicies();
       if (testError) {
         if (notDeleted.length > 0) {
