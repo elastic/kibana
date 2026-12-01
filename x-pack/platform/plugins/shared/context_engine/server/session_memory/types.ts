@@ -82,8 +82,13 @@ export interface SearchSessionMemoriesInput {
   readonly query: string;
   /** When omitted or empty, searches across all sessions in scope. */
   readonly sessionIds?: readonly string[];
-  readonly size: number;
 }
+
+/** A memory as recall returns it. */
+export type RecalledSessionMemory = Pick<
+  SessionMemory,
+  'id' | 'sessionId' | 'content' | 'attributes' | 'revisedAt'
+>;
 
 /**
  * Nothing refreshes the stream, so a write is visible only after the next refresh. A revise or a
@@ -101,10 +106,13 @@ export interface SessionMemoryService {
    */
   forget(scope: SessionMemoryScope, ids: readonly string[]): Promise<ForgetResult[]>;
   /**
-   * Returns the live memories in scope that best match the query, in hybrid rank order, at most
-   * `input.size`. Throws for more than `MAX_RECALL_SESSION_IDS` unique session ids.
+   * Returns the live memories in scope that best match the query, in hybrid rank order. Throws for
+   * more than `MAX_RECALL_SESSION_IDS` unique session ids.
    */
-  search(scope: SessionMemoryScope, input: SearchSessionMemoriesInput): Promise<SessionMemory[]>;
+  search(
+    scope: SessionMemoryScope,
+    input: SearchSessionMemoriesInput
+  ): Promise<RecalledSessionMemory[]>;
   /**
    * Whether any revision in scope lists the AI index. A forgotten memory still counts, and so does
    * a memory whose latest revision no longer lists the AI index.

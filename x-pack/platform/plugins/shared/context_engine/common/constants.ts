@@ -58,7 +58,6 @@ export const MAX_SESSION_EVENT_TEXT_LENGTH = 1024 * 1024;
 
 /** The most unique memory ids one forget call takes, which keeps its search under the result window. */
 export const MAX_SESSION_MEMORY_FORGET_IDS = 100;
-export const MAX_SESSION_MEMORY_SEARCH_SIZE = 1000;
 export const MAX_SESSION_MEMORY_ATTRIBUTES = 50;
 export const MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH = 256;
 export const MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH = 1024;

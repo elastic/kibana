@@ -17,7 +17,7 @@ import type {
   AiIndexSearchResult,
   SearchAiIndicesRequest,
 } from '../ai_indices/data_read_service';
-import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
+import type { RecalledSessionMemory, SessionMemoryService } from '../session_memory/types';
 import { parseRecallInclude, type RecallAiIndexSelector } from './include';
 
 export interface RecallContext {
@@ -84,7 +84,7 @@ const toSessionMemoryRecallResult = ({
   revisedAt,
   content,
   attributes,
-}: SessionMemory): SessionMemoryRecallResult => ({
+}: RecalledSessionMemory): SessionMemoryRecallResult => ({
   id,
   session_id: sessionId,
   source: 'session_memory',
@@ -122,7 +122,6 @@ export const createRecallService = ({
             {
               query,
               ...(request.session_ids !== undefined ? { sessionIds: request.session_ids } : {}),
-              size: DEFAULT_RECALL_CANDIDATE_LIMIT,
             }
           )
         : [],

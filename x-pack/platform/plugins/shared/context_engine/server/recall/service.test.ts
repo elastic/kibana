@@ -110,7 +110,7 @@ describe('createRecallService', () => {
 
         expect(searchSessionMemories).toHaveBeenCalledWith(
           { space: SPACE_ID, userId: USER_ID },
-          { query: QUERY, size: 100 }
+          { query: QUERY }
         );
         expect(search).not.toHaveBeenCalled();
       }
@@ -121,7 +121,7 @@ describe('createRecallService', () => {
 
       expect(searchSessionMemories).toHaveBeenCalledWith(
         { space: SPACE_ID, userId: USER_ID },
-        { query: QUERY, sessionIds: ['s1', 's2'], size: 100 }
+        { query: QUERY, sessionIds: ['s1', 's2'] }
       );
       expect(search).toHaveBeenCalledWith({ query: QUERY, userId: USER_ID, size: 100 });
     });
