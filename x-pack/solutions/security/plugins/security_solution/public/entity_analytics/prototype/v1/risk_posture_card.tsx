@@ -230,7 +230,7 @@ const RiskLevelTrendChart: React.FC<{
             markerPosition={Position.Top}
             hideTooltips
             style={{
-              line: { strokeWidth: 1, stroke: euiTheme.colors.danger, opacity: 1 },
+              line: { strokeWidth: 1, stroke: euiTheme.colors.danger, dash: [3, 3], opacity: 1 },
             }}
           />
         ))}
