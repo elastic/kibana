@@ -174,14 +174,27 @@ const DiffContent = ({ diff }: { diff: DecisionTreeDiff }) => {
   );
 };
 
-const ReinforcedEdges = ({ edges }: { edges: DecisionTreeEdgeRef[] }) => (
+const REINFORCED_TITLE = i18n.translate(
+  'xpack.nightshift.knowledge.decisionTrees.changes.reinforcedTitle',
+  { defaultMessage: 'Confirmed causal edges' }
+);
+
+// A causal path on a tree the turn created is counted, but the version does not reinforce the tree.
+const RECORDED_TITLE = i18n.translate(
+  'xpack.nightshift.knowledge.decisionTrees.changes.recordedTitle',
+  { defaultMessage: 'Causal path recorded (not reinforced)' }
+);
+
+const ReinforcedEdges = ({
+  edges,
+  reinforced,
+}: {
+  edges: DecisionTreeEdgeRef[];
+  reinforced: boolean;
+}) => (
   <div data-test-subj="nightshiftDecisionTreeChangesReinforced">
     <EuiText size="s">
-      <strong>
-        {i18n.translate('xpack.nightshift.knowledge.decisionTrees.changes.reinforcedTitle', {
-          defaultMessage: 'Confirmed causal edges',
-        })}
-      </strong>
+      <strong>{reinforced ? REINFORCED_TITLE : RECORDED_TITLE}</strong>
     </EuiText>
     <EuiSpacer size="xs" />
     <EuiFlexGroup direction="column" gutterSize="xs">
@@ -227,7 +240,7 @@ export function ChangesPanel({ symptom, version }: ChangesPanelProps) {
     );
   }
 
-  const { diff, edges_reinforced: edgesReinforced } = data.version;
+  const { diff, edges_reinforced: edgesReinforced, reinforced } = data.version;
 
   return (
     <>
@@ -243,7 +256,7 @@ export function ChangesPanel({ symptom, version }: ChangesPanelProps) {
       {edgesReinforced.length > 0 && (
         <>
           <EuiSpacer size="m" />
-          <ReinforcedEdges edges={edgesReinforced} />
+          <ReinforcedEdges edges={edgesReinforced} reinforced={reinforced} />
         </>
       )}
     </>

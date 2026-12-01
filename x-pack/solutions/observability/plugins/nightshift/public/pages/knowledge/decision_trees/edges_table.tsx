@@ -61,6 +61,9 @@ export function EdgesTable({ edges, counts }: EdgesTableProps) {
       name: i18n.translate('xpack.nightshift.knowledge.decisionTrees.edges.condition', {
         defaultMessage: 'Condition',
       }),
+      // Keeps words whole at narrow widths; the table scrolls instead.
+      minWidth: '240px',
+      render: (condition: string) => <span css={{ wordBreak: 'normal' }}>{condition}</span>,
     },
     {
       field: 'visit_count',
@@ -90,6 +93,7 @@ export function EdgesTable({ edges, counts }: EdgesTableProps) {
       items={rows}
       columns={columns}
       tableLayout="auto"
+      scrollableInline
       tableCaption={i18n.translate('xpack.nightshift.knowledge.decisionTrees.edges.tableCaption', {
         defaultMessage: 'Decision tree edges',
       })}

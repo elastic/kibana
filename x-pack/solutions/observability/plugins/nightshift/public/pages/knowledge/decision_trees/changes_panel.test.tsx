@@ -51,9 +51,27 @@ describe('ChangesPanel', () => {
     );
 
     expect(screen.getByTestId('nightshiftDecisionTreeChangesInitial')).toBeInTheDocument();
+    const reinforcedEdges = within(screen.getByTestId('nightshiftDecisionTreeChangesReinforced'));
+    expect(reinforcedEdges.getByText('Confirmed causal edges')).toBeInTheDocument();
+    expect(reinforcedEdges.getByText('S → E1 (pool exhausted)')).toBeInTheDocument();
+  });
+
+  it('labels the causal path of a version that did not reinforce the tree as recorded', () => {
+    mockUseDecisionTreeVersion.mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: { version: { ...version, reinforced: false } },
+    } as unknown as ReturnType<typeof useDecisionTreeVersion>);
+
+    render(
+      <I18nProvider>
+        <ChangesPanel symptom="checkout-high-latency" version={1} />
+      </I18nProvider>
+    );
+
     expect(
       within(screen.getByTestId('nightshiftDecisionTreeChangesReinforced')).getByText(
-        'S → E1 (pool exhausted)'
+        'Causal path recorded (not reinforced)'
       )
     ).toBeInTheDocument();
   });
