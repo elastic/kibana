@@ -5,8 +5,7 @@
   "environment": "local",
   "refresh_interval": "168h",
   "llmGateway": {
-    "baseUrl": "https://llm.idea.elastichosting.ai/v1",
-    "apiKey": "REPLACE_ME"
+    "baseUrl": "https://llm.idea.elastichosting.ai/v1"
   },
   "evaluationConnectorId": "eis-zai-glm-5-2",
   "evaluationsEs": {

@@ -20,7 +20,6 @@ fi
 KBN_EVALS_CONFIG_JSON="$(printf '%s' "$KBN_EVALS_CONFIG_B64" | base64 -d)"
 
 LLM_GATEWAY_BASE_URL="$(jq -r '.llmGateway.baseUrl // empty' <<<"$KBN_EVALS_CONFIG_JSON")"
-LLM_GATEWAY_API_KEY="$(jq -r '.llmGateway.apiKey // empty' <<<"$KBN_EVALS_CONFIG_JSON")"
 
 NEED_LLM_GATEWAY_CONNECTORS="true"
 
@@ -54,15 +53,19 @@ fi
 if [[ "$NEED_LLM_GATEWAY_CONNECTORS" == "true" ]]; then
   echo "--- Generating LLM Gateway connectors"
 
-  if [[ -z "$LLM_GATEWAY_BASE_URL" || -z "$LLM_GATEWAY_API_KEY" ]]; then
-    echo "ERROR: Missing llmGateway.baseUrl or llmGateway.apiKey in KBN_EVALS_CONFIG_JSON"
+  if [[ -z "$LLM_GATEWAY_BASE_URL" ]]; then
+    echo "ERROR: Missing llmGateway.baseUrl in KBN_EVALS_CONFIG_JSON"
+    exit 1
+  fi
+
+  if [[ -z "${LLM_GATEWAY_TOKEN:-}" ]]; then
+    echo "ERROR: Missing LLM_GATEWAY_TOKEN: the gateway needs a token to list models."
     exit 1
   fi
 
   KIBANA_TESTING_INFERENCE_ENDPOINTS="$(
     node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_llm_gateway_connectors.js \
-      --base-url "$LLM_GATEWAY_BASE_URL" \
-      --api-key "$LLM_GATEWAY_API_KEY"
+      --base-url "$LLM_GATEWAY_BASE_URL"
   )"
   export KIBANA_TESTING_INFERENCE_ENDPOINTS
 

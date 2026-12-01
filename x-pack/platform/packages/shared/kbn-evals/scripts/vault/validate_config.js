@@ -192,7 +192,6 @@ function validateConfigShape(config) {
 
   // Required
   assertNonEmptyString(config, 'llmGateway.baseUrl');
-  assertNonEmptyString(config, 'llmGateway.apiKey');
   assertNonEmptyString(config, 'evaluationConnectorId');
   assertNonEmptyString(config, 'evaluationsEs.url');
   assertNonEmptyString(config, 'evaluationsEs.apiKey');

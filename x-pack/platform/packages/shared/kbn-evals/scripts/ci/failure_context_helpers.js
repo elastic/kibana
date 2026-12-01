@@ -7,7 +7,7 @@
  */
 
 const { slugifyId } = require('./slugify_id');
-const { TRIAGE_LLM_GATEWAY_MODEL, buildLlmGatewayConnectorFromVault } = require('./ai_connectors');
+const { TRIAGE_LLM_GATEWAY_MODEL, buildLlmGatewayConnector } = require('./ai_connectors');
 
 const MAX_LOG_EXCERPT_CHARS = 4000;
 const MAX_CONTEXT_JSON_BYTES = 30 * 1024;
@@ -380,7 +380,7 @@ async function postLlmGatewayChatRequest(request) {
  */
 function resolveTriageConnector() {
   return {
-    connector: buildLlmGatewayConnectorFromVault(),
+    connector: buildLlmGatewayConnector(),
     modelId: TRIAGE_LLM_GATEWAY_CONNECTOR_ID,
   };
 }

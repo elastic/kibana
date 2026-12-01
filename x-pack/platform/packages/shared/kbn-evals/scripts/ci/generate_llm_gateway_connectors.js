@@ -18,7 +18,7 @@
  * - when none are requested, emits every key-available model that advertises tool calling
  * - skips EIS (`eis/*`) entries (handled separately)
  *
- * Auth: LLM Gateway API key via Authorization Bearer.
+ * Auth: LLM Gateway token via Authorization Bearer.
  */
 
 const { slugifyId } = require('./slugify_id');
@@ -30,26 +30,26 @@ function parseArgs(argv, { defaults = {} } = {}) {
   const rest = [];
 
   for (let i = 0; i < argv.length; i++) {
-    const token = argv[i];
-    if (token === '--') {
+    const arg = argv[i];
+    if (arg === '--') {
       rest.push(...argv.slice(i + 1));
       break;
     }
 
-    if (!token.startsWith('--')) {
-      rest.push(token);
+    if (!arg.startsWith('--')) {
+      rest.push(arg);
       continue;
     }
 
-    const eqIdx = token.indexOf('=');
+    const eqIdx = arg.indexOf('=');
     if (eqIdx !== -1) {
-      const key = token.slice(2, eqIdx);
-      const value = token.slice(eqIdx + 1);
+      const key = arg.slice(2, eqIdx);
+      const value = arg.slice(eqIdx + 1);
       out[key] = value;
       continue;
     }
 
-    const key = token.slice(2);
+    const key = arg.slice(2);
     const next = argv[i + 1];
     if (next == null || next.startsWith('--')) {
       out[key] = 'true';
@@ -89,7 +89,7 @@ function filterRequestedModels(models) {
   });
 }
 
-async function httpJson(url, apiKey) {
+async function httpJson(url, token) {
   if (typeof fetch !== 'function') {
     die('Global fetch is not available in this Node runtime.');
   }
@@ -97,7 +97,7 @@ async function httpJson(url, apiKey) {
   const res = await fetch(url, {
     method: 'GET',
     headers: {
-      Authorization: `Bearer ${apiKey}`,
+      Authorization: `Bearer ${token}`,
       Accept: 'application/json',
     },
   });
@@ -114,8 +114,8 @@ async function httpJson(url, apiKey) {
   }
 }
 
-async function fetchAvailableModels(baseUrl, apiKey, httpJsonFn = httpJson) {
-  const response = await httpJsonFn(`${baseUrl}/models`, apiKey);
+async function fetchAvailableModels(baseUrl, token, httpJsonFn = httpJson) {
+  const response = await httpJsonFn(`${baseUrl}/models`, token);
   const entries = response && Array.isArray(response.data) ? response.data : [];
   const byId = new Map();
   const byConnectorId = new Map();
@@ -155,16 +155,16 @@ function supportsToolCalling(entry) {
 /**
  * @param {{
  *   baseUrl: string,
- *   apiKey: string,
+ *   token: string,
  *   modelsRaw?: string,
  *   evaluationConnectorId?: string,
- *   httpJsonFn?: (url: string, apiKey: string) => Promise<object>,
+ *   httpJsonFn?: (url: string, token: string) => Promise<object>,
  * }} options
  * @returns {Promise<Record<string, object>>}
  */
 async function generateLlmGatewayConnectors({
   baseUrl,
-  apiKey,
+  token,
   modelsRaw = '',
   evaluationConnectorId = '',
   httpJsonFn = httpJson,
@@ -176,7 +176,7 @@ async function generateLlmGatewayConnectors({
   }
 
   const requested = filterRequestedModels(rawList);
-  const available = await fetchAvailableModels(baseUrl, apiKey, httpJsonFn);
+  const available = await fetchAvailableModels(baseUrl, token, httpJsonFn);
 
   if (requested.length === 0 && rawList.length > 0) {
     return {};
@@ -202,19 +202,19 @@ async function generateLlmGatewayConnectors({
       }
     }
   } else {
-    for (const token of requested) {
-      const modelId = resolveModelId(token, available);
+    for (const requestedModel of requested) {
+      const modelId = resolveModelId(requestedModel, available);
       if (!modelId) {
-        missing.push(token);
+        missing.push(requestedModel);
         continue;
       }
       if (!supportsToolCalling(available.byId.get(modelId))) {
-        if (token === evalConnectorId) {
+        if (requestedModel === evalConnectorId) {
           // Judges only need chat completions, not tool calling.
           resolved.push(modelId);
           continue;
         }
-        throw new Error(`Requested model does not advertise tool calling: ${token}`);
+        throw new Error(`Requested model does not advertise tool calling: ${requestedModel}`);
       }
       resolved.push(modelId);
     }
@@ -242,7 +242,7 @@ async function generateLlmGatewayConnectors({
       },
       secrets: {
         providerSecrets: {
-          api_key: apiKey,
+          api_key: token,
         },
       },
     };
@@ -253,7 +253,6 @@ async function generateLlmGatewayConnectors({
 async function main() {
   const argv = parseArgs(process.argv.slice(2), {
     defaults: {
-      'base-url': DEFAULT_BASE_URL,
       format: 'base64',
     },
   });
@@ -261,9 +260,9 @@ async function main() {
   const baseUrl = String(
     getArg(argv, 'base-url', 'LLM_GATEWAY_BASE_URL') || DEFAULT_BASE_URL
   ).replace(/\/+$/, '');
-  const apiKey = getArg(argv, 'api-key', 'LLM_GATEWAY_API_KEY');
-  if (!apiKey) {
-    die('Missing --api-key (or set LLM_GATEWAY_API_KEY).');
+  const token = getArg(argv, 'token', 'LLM_GATEWAY_TOKEN');
+  if (!token) {
+    die('Missing --token (or set LLM_GATEWAY_TOKEN).');
   }
 
   const modelsRaw = getArg(argv, 'models') || process.env.EVAL_MODEL_GROUPS || '';
@@ -272,7 +271,7 @@ async function main() {
   try {
     connectors = await generateLlmGatewayConnectors({
       baseUrl,
-      apiKey,
+      token,
       modelsRaw,
       evaluationConnectorId: process.env.EVAL_CONNECTOR_ID,
     });

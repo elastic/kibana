@@ -252,34 +252,32 @@ generate_llm_gateway_connectors_json_from_vault_config() {
     exit 1
   fi
 
-  # Read required fields from the config using Node (no jq dependency).
-  # Print them as tab-separated values to avoid re-parsing JSON multiple times in bash.
-  local llm_gateway_tsv
-  llm_gateway_tsv="$(
+  # Read the base URL from the config using Node (no jq dependency).
+  local base_url
+  base_url="$(
     node - <<'NODE' "${cfg_path}"
 const { readFileSync } = require('fs');
 const { resolve } = require('path');
 const cfgPath = process.argv[2];
 const cfg = JSON.parse(readFileSync(resolve(cfgPath), 'utf8'));
 const llmGateway = cfg && cfg.llmGateway ? cfg.llmGateway : {};
-const baseUrl = llmGateway.baseUrl || '';
-const apiKey = llmGateway.apiKey || '';
-process.stdout.write([baseUrl, apiKey].join('\t'));
+process.stdout.write(llmGateway.baseUrl || '');
 NODE
   )"
 
-  local base_url api_key
-  IFS=$'\t' read -r base_url api_key <<<"${llm_gateway_tsv}"
-
-  if [[ -z "${base_url}" || -z "${api_key}" ]]; then
-    echo "Error: missing llmGateway.baseUrl or llmGateway.apiKey in ${cfg_path}" >&2
+  if [[ -z "${base_url}" ]]; then
+    echo "Error: missing llmGateway.baseUrl in ${cfg_path}" >&2
     exit 1
   fi
 
-  # Do not echo the key. Pass it directly to the generator script.
+  if [[ -z "${LLM_GATEWAY_TOKEN:-}" ]]; then
+    echo "Error: set LLM_GATEWAY_TOKEN: the gateway needs a token to list models." >&2
+    exit 1
+  fi
+
+    # Do not echo the key. The generator reads the token from LLM_GATEWAY_TOKEN.
   EVAL_MODEL_GROUPS= node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_llm_gateway_connectors.js \
     --base-url "${base_url}" \
-    --api-key "${api_key}" \
     --format json
 }
 

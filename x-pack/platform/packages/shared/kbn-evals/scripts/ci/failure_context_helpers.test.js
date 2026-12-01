@@ -209,7 +209,7 @@ describe('runTriageModelStructured / runTriageModel (mocked fetch)', () => {
 
   beforeEach(() => {
     process.env.LLM_GATEWAY_BASE_URL = 'https://llm-gateway.test/v1';
-    process.env.LLM_GATEWAY_API_KEY = 'sk-test';
+    process.env.LLM_GATEWAY_TOKEN = 'sk-test';
     consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -290,14 +290,14 @@ describe('resolveTriageConnector', () => {
   afterEach(() => {
     process.env = { ...originalEnv };
     delete process.env.LLM_GATEWAY_BASE_URL;
-    delete process.env.LLM_GATEWAY_API_KEY;
+    delete process.env.LLM_GATEWAY_TOKEN;
     delete process.env.KBN_EVALS_CONFIG_B64;
     delete process.env.KIBANA_TESTING_AI_CONNECTORS;
   });
 
   it('builds from vault credentials with the pinned native id, ignoring generated connectors', () => {
     process.env.LLM_GATEWAY_BASE_URL = 'https://llm-gateway.example/v1';
-    process.env.LLM_GATEWAY_API_KEY = 'sk-test';
+    process.env.LLM_GATEWAY_TOKEN = 'sk-test';
     process.env.KIBANA_TESTING_AI_CONNECTORS = Buffer.from(
       JSON.stringify({
         [TRIAGE_LLM_GATEWAY_CONNECTOR_ID]: {

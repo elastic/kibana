@@ -16,6 +16,7 @@ import {
   resolveVaultTarget,
   retrieveConfigFromVault,
   uploadConfigToVault,
+  validateKbnEvalsConfig,
 } from './manage_secrets';
 
 jest.mock('execa');
@@ -45,10 +46,22 @@ const SUITE = {
 const SUITE_CONFIG = { sandbox: { apiKey: 'sandbox-key', url: 'https://sandbox.example' } };
 
 const CONFIG = {
-  llmGateway: { baseUrl: 'https://llm-gateway.example', apiKey: 'gw-secret-key' },
+  llmGateway: { baseUrl: 'https://llm-gateway.example' },
   evaluationConnectorId: 'judge',
   evaluationsEs: { url: 'https://es.example', apiKey: 'es-secret-key' },
 };
+
+describe('validateKbnEvalsConfig', () => {
+  const withGateway = (llmGateway: unknown) => ({ ...CONFIG, llmGateway });
+
+  it('accepts a gateway config with only a base URL', () => {
+    expect(() => validateKbnEvalsConfig(CONFIG)).not.toThrow();
+  });
+
+  it('requires the gateway base URL', () => {
+    expect(() => validateKbnEvalsConfig(withGateway({}))).toThrow();
+  });
+});
 
 describe('uploadConfigToVault', () => {
   const originalEnv = process.env;

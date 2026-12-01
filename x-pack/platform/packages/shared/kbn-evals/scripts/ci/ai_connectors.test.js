@@ -5,23 +5,23 @@
  * 2.0.
  */
 
-const { TRIAGE_LLM_GATEWAY_MODEL, buildLlmGatewayConnectorFromVault } = require('./ai_connectors');
+const { TRIAGE_LLM_GATEWAY_MODEL, buildLlmGatewayConnector } = require('./ai_connectors');
 
-describe('buildLlmGatewayConnectorFromVault', () => {
+describe('buildLlmGatewayConnector', () => {
   const originalEnv = { ...process.env };
 
   afterEach(() => {
     process.env = { ...originalEnv };
     delete process.env.LLM_GATEWAY_BASE_URL;
-    delete process.env.LLM_GATEWAY_API_KEY;
+    delete process.env.LLM_GATEWAY_TOKEN;
     delete process.env.KBN_EVALS_CONFIG_B64;
   });
 
   it('always uses the gateway model name (does not reverse a slugified connector id)', () => {
     process.env.LLM_GATEWAY_BASE_URL = 'https://llm-gateway.example/v1';
-    process.env.LLM_GATEWAY_API_KEY = 'sk-test';
+    process.env.LLM_GATEWAY_TOKEN = 'sk-test';
 
-    const connector = buildLlmGatewayConnectorFromVault();
+    const connector = buildLlmGatewayConnector();
 
     expect(connector.config.providerConfig.model_id).toBe(TRIAGE_LLM_GATEWAY_MODEL);
     expect(connector.config.providerConfig.url).toBe(
@@ -30,23 +30,30 @@ describe('buildLlmGatewayConnectorFromVault', () => {
     expect(connector.secrets.providerSecrets.api_key).toBe('sk-test');
   });
 
-  it('reads LLM Gateway credentials from KBN_EVALS_CONFIG_B64', () => {
+  it('reads the base URL from KBN_EVALS_CONFIG_B64 and the token from the environment', () => {
     process.env.KBN_EVALS_CONFIG_B64 = Buffer.from(
-      JSON.stringify({
-        llmGateway: { baseUrl: 'https://llm-gateway.example/v1', apiKey: 'sk-vault' },
-      }),
+      JSON.stringify({ llmGateway: { baseUrl: 'https://llm-gateway.example/v1' } }),
       'utf8'
     ).toString('base64');
+    process.env.LLM_GATEWAY_TOKEN = 'sk-env';
 
-    const connector = buildLlmGatewayConnectorFromVault();
+    const connector = buildLlmGatewayConnector();
 
-    expect(connector.config.providerConfig.model_id).toBe('google/gemini-3.7-flash');
-    expect(connector.secrets.providerSecrets.api_key).toBe('sk-vault');
+    expect(connector.config.providerConfig.url).toBe(
+      'https://llm-gateway.example/v1/chat/completions'
+    );
+    expect(connector.secrets.providerSecrets.api_key).toBe('sk-env');
   });
 
-  it('throws when LLM Gateway credentials are missing', () => {
-    expect(() => buildLlmGatewayConnectorFromVault()).toThrow(
-      /LLM Gateway credentials are missing/
-    );
+  it('throws when the token is missing', () => {
+    process.env.LLM_GATEWAY_BASE_URL = 'https://llm-gateway.example/v1';
+
+    expect(() => buildLlmGatewayConnector()).toThrow(/LLM Gateway token is missing/);
+  });
+
+  it('throws when the base URL is missing', () => {
+    process.env.LLM_GATEWAY_TOKEN = 'sk-env';
+
+    expect(() => buildLlmGatewayConnector()).toThrow(/LLM Gateway base URL is missing/);
   });
 });

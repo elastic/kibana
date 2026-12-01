@@ -39,6 +39,7 @@ import {
 import { runScoutHook } from './scout_hook';
 import { resolveScoutTarget, type ScoutTarget } from './scout_target';
 import { readCachedEisConnectors } from './eis_connectors_cache';
+import { ensureLlmGatewayConnectors, isLlmGatewayConnectorId } from './llm_gateway';
 import { validateSuiteVaultConfig } from '../../scripts/vault/manage_secrets';
 import { parseSpaceIds } from '../utils/space_ids';
 import { getConcurrencyFromEnv, parseConcurrency } from '../utils/concurrency';
@@ -417,6 +418,14 @@ export const resolveEvalRunContext = async ({
         'base64'
       );
       log.info('EIS connectors loaded from cache (~/.elastic/eis-connectors-cache.json)');
+    }
+  }
+
+  const requestedGatewayIds = [evaluationConnectorId, ...projects].filter(isLlmGatewayConnectorId);
+  if (requestedGatewayIds.length > 0) {
+    const availableIds = new Set(getAllAvailableConnectors(repoRoot).map((c) => c.id));
+    if (requestedGatewayIds.some((id) => !availableIds.has(id))) {
+      await ensureLlmGatewayConnectors(repoRoot, log);
     }
   }
 

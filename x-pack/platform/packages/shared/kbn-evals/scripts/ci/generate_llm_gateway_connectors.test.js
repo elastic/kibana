@@ -12,7 +12,7 @@ const {
 } = require('./generate_llm_gateway_connectors');
 
 const BASE_URL = 'https://llm-gateway.example/v1';
-const API_KEY = 'sk-test';
+const TOKEN = 'sk-test';
 
 function httpJsonFor(models) {
   return async (url) => {
@@ -29,7 +29,7 @@ describe('generateLlmGatewayConnectors', () => {
   it('generates every tool-calling model available to this API key when no --models are given', async () => {
     const connectors = await generateLlmGatewayConnectors({
       baseUrl: BASE_URL,
-      apiKey: API_KEY,
+      token: TOKEN,
       modelsRaw: '',
       httpJsonFn: httpJsonFor([
         { id: 'openai/gpt-5.4', supported_parameters: TOOLS },
@@ -53,7 +53,7 @@ describe('generateLlmGatewayConnectors', () => {
   it('emits flat InferenceEndpointDefinition entries (not stack-connector shapes)', async () => {
     const connectors = await generateLlmGatewayConnectors({
       baseUrl: BASE_URL,
-      apiKey: API_KEY,
+      token: TOKEN,
       modelsRaw: 'openai/gpt-5.4',
       httpJsonFn: httpJsonFor([{ id: 'openai/gpt-5.4', supported_parameters: TOOLS }]),
     });
@@ -69,7 +69,7 @@ describe('generateLlmGatewayConnectors', () => {
       },
       secrets: {
         providerSecrets: {
-          api_key: API_KEY,
+          api_key: TOKEN,
         },
       },
     });
@@ -78,7 +78,7 @@ describe('generateLlmGatewayConnectors', () => {
   it('includes the evaluation connector when a model filter is set', async () => {
     const connectors = await generateLlmGatewayConnectors({
       baseUrl: BASE_URL,
-      apiKey: API_KEY,
+      token: TOKEN,
       modelsRaw: 'eis/openai-gpt-5.4',
       evaluationConnectorId: 'llm-gateway-anthropic-claude-sonnet-4-6',
       httpJsonFn: httpJsonFor([
@@ -97,7 +97,7 @@ describe('generateLlmGatewayConnectors', () => {
     await expect(
       generateLlmGatewayConnectors({
         baseUrl: BASE_URL,
-        apiKey: API_KEY,
+        token: TOKEN,
         modelsRaw: 'openai/gpt-5.4,openai/does-not-exist',
         httpJsonFn: httpJsonFor([{ id: 'openai/gpt-5.4', supported_parameters: TOOLS }]),
       })
@@ -107,7 +107,7 @@ describe('generateLlmGatewayConnectors', () => {
   it('resolves `llm-gateway/<provider>-<model>` groups against GET /models', async () => {
     const connectors = await generateLlmGatewayConnectors({
       baseUrl: BASE_URL,
-      apiKey: API_KEY,
+      token: TOKEN,
       modelsRaw: 'llm-gateway/openai-gpt-5.4,llm-gateway/anthropic-claude-sonnet-4.6',
       httpJsonFn: httpJsonFor([
         { id: 'openai/gpt-5.4', supported_parameters: TOOLS },
@@ -125,7 +125,7 @@ describe('generateLlmGatewayConnectors', () => {
   it('generates only the explicitly requested models', async () => {
     const connectors = await generateLlmGatewayConnectors({
       baseUrl: BASE_URL,
-      apiKey: API_KEY,
+      token: TOKEN,
       modelsRaw: 'openai/gpt-5.4',
       httpJsonFn: httpJsonFor([
         { id: 'openai/gpt-5.4', supported_parameters: TOOLS },
@@ -139,7 +139,7 @@ describe('generateLlmGatewayConnectors', () => {
   it('emits no LLM Gateway connectors when the request is EIS-only', async () => {
     const connectors = await generateLlmGatewayConnectors({
       baseUrl: BASE_URL,
-      apiKey: API_KEY,
+      token: TOKEN,
       modelsRaw: 'eis/openai-gpt-5.4',
       httpJsonFn: httpJsonFor([{ id: 'openai/gpt-5.4', supported_parameters: TOOLS }]),
     });

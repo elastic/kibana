@@ -19,6 +19,7 @@ if [[ -z "${BASH_VERSION:-}" ]]; then
 fi
 
 CONFIG_PATH="${1:-x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [[ ! -f "$CONFIG_PATH" ]]; then
   die "Missing config file: $CONFIG_PATH
@@ -32,7 +33,6 @@ CONFIG_JSON="$(cat "$CONFIG_PATH")"
 node x-pack/platform/packages/shared/kbn-evals/scripts/vault/validate_config.js --config "$CONFIG_PATH" >/dev/null
 
 LLM_GATEWAY_BASE_URL="$(jq -r '.llmGateway.baseUrl // empty' <<<"$CONFIG_JSON")"
-LLM_GATEWAY_API_KEY="$(jq -r '.llmGateway.apiKey // empty' <<<"$CONFIG_JSON")"
 
 EVAL_CONNECTOR_ID="$(jq -r '.evaluationConnectorId // empty' <<<"$CONFIG_JSON")"
 
@@ -44,8 +44,12 @@ GCS_CREDENTIALS="$(jq -c '.gcsDatasetAccessCredentials // empty' <<<"$CONFIG_JSO
 EVAL_KBN_URL="$(jq -r '.evaluationsKbn.url // empty' <<<"$CONFIG_JSON")"
 EVAL_KBN_API_KEY="$(jq -r '.evaluationsKbn.apiKey // empty' <<<"$CONFIG_JSON")"
 
-if [[ -z "$LLM_GATEWAY_BASE_URL" || -z "$LLM_GATEWAY_API_KEY" ]]; then
-  die "Missing llmGateway.baseUrl or llmGateway.apiKey in $CONFIG_PATH"
+if [[ -z "$LLM_GATEWAY_BASE_URL" ]]; then
+  die "Missing llmGateway.baseUrl in $CONFIG_PATH"
+fi
+
+if [[ -z "${LLM_GATEWAY_TOKEN:-}" ]]; then
+  LLM_GATEWAY_TOKEN="$("$SCRIPT_DIR/../llm_gateway/els_token.sh")" || die "Could not get an LLM Gateway token."
 fi
 
 if [[ -z "$EVAL_CONNECTOR_ID" ]]; then
@@ -53,7 +57,7 @@ if [[ -z "$EVAL_CONNECTOR_ID" ]]; then
 fi
 
 export LLM_GATEWAY_BASE_URL
-export LLM_GATEWAY_API_KEY
+export LLM_GATEWAY_TOKEN
 export EVAL_CONNECTOR_ID
 export TRACING_ES_URL
 export TRACING_ES_API_KEY
@@ -72,8 +76,7 @@ fi
 # Generate into a variable, then explicitly validate it, so we never feed empty/invalid data into JSON.parse below.
 KIBANA_TESTING_INFERENCE_ENDPOINTS="$(
   EVAL_MODEL_GROUPS= node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_llm_gateway_connectors.js \
-    --base-url "$LLM_GATEWAY_BASE_URL" \
-    --api-key "$LLM_GATEWAY_API_KEY"
+    --base-url "$LLM_GATEWAY_BASE_URL"
 )"
 export KIBANA_TESTING_INFERENCE_ENDPOINTS
 
@@ -101,7 +104,7 @@ fi
 
 echo "Loaded kbn-evals CI env from: $CONFIG_PATH"
 echo "  LLM_GATEWAY_BASE_URL=$LLM_GATEWAY_BASE_URL"
-echo "  LLM_GATEWAY_API_KEY=${LLM_GATEWAY_API_KEY:+<redacted>}"
+echo "  LLM_GATEWAY_TOKEN=${LLM_GATEWAY_TOKEN:+<redacted>}"
 echo "  EVAL_CONNECTOR_ID=$EVAL_CONNECTOR_ID"
 echo "  EVAL_KBN_URL=${EVAL_KBN_URL:-<empty>}"
 echo "  EVAL_KBN_API_KEY=${EVAL_KBN_API_KEY:+<redacted>}"

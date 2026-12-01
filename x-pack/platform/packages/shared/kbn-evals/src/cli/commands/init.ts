@@ -17,6 +17,7 @@ import { resolveCcmApiKey } from '@kbn/es';
 import { isTTY, parseConnectorsFromEnv, parseConnectorsFromKibanaDevYml } from '../prompts';
 import { safeExec, getVaultAddr } from '../utils';
 import { readCachedEisConnectors, writeCachedEisConnectors } from '../eis_connectors_cache';
+import { ensureLlmGatewayConnectors } from '../llm_gateway';
 import { VAULT_CONFIG_DIR, resolveVaultConfigPath, readVaultConfigFromDevVault } from '../profiles';
 
 const CONFIG_EXAMPLE_FILENAME = 'config.example.json';
@@ -232,19 +233,6 @@ export const runConfigInit = async (
     set(example, field.jsonPath, value.trim() || '');
   }
 
-  const llmGatewayApiKey = getNestedValue(example, 'llmGateway.apiKey');
-  if (typeof llmGatewayApiKey === 'string' && llmGatewayApiKey.includes('REPLACE_ME')) {
-    const { value } = await inquirer.prompt<{ value: string }>({
-      type: 'password',
-      name: 'value',
-      message: 'LLM Gateway API key:',
-      mask: '*',
-    });
-    if (value.trim()) {
-      set(example, 'llmGateway.apiKey', value.trim());
-    }
-  }
-
   const { wantGcs } = await inquirer.prompt<{ wantGcs: boolean }>({
     type: 'confirm',
     name: 'wantGcs',
@@ -383,7 +371,10 @@ export const runConnectorSetup = async (repoRoot: string, log: ToolingLog): Prom
   const kibanaDevYmlConnectors = parseConnectorsFromKibanaDevYml(repoRoot);
   const hasKibanaDevYmlConnectors = kibanaDevYmlConnectors.length > 0;
 
-  const choices = [{ name: 'EIS (Cloud Connected Mode) -- recommended', value: 'eis' }];
+  const choices = [
+    { name: 'EIS (Cloud Connected Mode) -- recommended', value: 'eis' },
+    { name: 'Agent Router (els CLI)', value: 'llm-gateway' },
+  ];
   if (hasKibanaDevYmlConnectors) {
     choices.push({
       name: `kibana.dev.yml (${kibanaDevYmlConnectors.length} preconfigured connector(s) found)`,
@@ -412,6 +403,18 @@ export const runConnectorSetup = async (repoRoot: string, log: ToolingLog): Prom
     log.info('You are all set! Run an eval with:');
     log.info('  node scripts/evals start --suite <suite-id>');
     log.info('  node scripts/evals run --suite <suite-id> --evaluation-connector-id <id>');
+    return;
+  }
+
+  if (connectorSource === 'llm-gateway') {
+    log.info('');
+    const connectorIds = await ensureLlmGatewayConnectors(repoRoot, log);
+    log.info('');
+    log.info('Available connector IDs:');
+    connectorIds.forEach((id) => log.info(`  - ${id}`));
+    log.info('');
+    log.info('Then start an eval:');
+    log.info('  node scripts/evals start --suite <suite-id> --model <id> --judge <id>');
     return;
   }
 

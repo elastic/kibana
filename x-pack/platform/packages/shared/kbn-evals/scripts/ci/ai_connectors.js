@@ -56,9 +56,10 @@ function parseVaultConfig() {
 const TRIAGE_LLM_GATEWAY_MODEL = 'google/gemini-3.7-flash';
 
 /**
- * Build the CI-notification triage connector from vault/env LLM Gateway credentials.
+ * Build the CI-notification triage connector. The base URL comes from LLM_GATEWAY_BASE_URL or the
+ * vault config, and the token from LLM_GATEWAY_TOKEN.
  */
-function buildLlmGatewayConnectorFromVault() {
+function buildLlmGatewayConnector() {
   const config = parseVaultConfig();
   const llmGateway = config?.llmGateway;
   const baseUrl = (
@@ -67,15 +68,14 @@ function buildLlmGatewayConnectorFromVault() {
       ? llmGateway.baseUrl
       : '')
   ).replace(/\/+$/, '');
-  const apiKey =
-    process.env.LLM_GATEWAY_API_KEY ||
-    (llmGateway && typeof llmGateway === 'object' && typeof llmGateway.apiKey === 'string'
-      ? llmGateway.apiKey
-      : '');
-  if (!baseUrl || !apiKey) {
+  const token = process.env.LLM_GATEWAY_TOKEN || '';
+  if (!baseUrl) {
     throw new Error(
-      'LLM Gateway credentials are missing (set LLM_GATEWAY_BASE_URL/LLM_GATEWAY_API_KEY or KBN_EVALS_CONFIG_B64)'
+      'LLM Gateway base URL is missing (set LLM_GATEWAY_BASE_URL or llmGateway.baseUrl in KBN_EVALS_CONFIG_B64)'
     );
+  }
+  if (!token) {
+    throw new Error('LLM Gateway token is missing (set LLM_GATEWAY_TOKEN)');
   }
 
   return {
@@ -87,7 +87,7 @@ function buildLlmGatewayConnectorFromVault() {
         url: `${baseUrl}/chat/completions`,
       },
     },
-    secrets: { providerSecrets: { api_key: apiKey } },
+    secrets: { providerSecrets: { api_key: token } },
   };
 }
 
@@ -95,5 +95,5 @@ module.exports = {
   parseMaybeBase64Json,
   parseVaultConfig,
   TRIAGE_LLM_GATEWAY_MODEL,
-  buildLlmGatewayConnectorFromVault,
+  buildLlmGatewayConnector,
 };
