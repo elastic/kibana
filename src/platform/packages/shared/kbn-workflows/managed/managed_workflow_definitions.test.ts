@@ -50,11 +50,17 @@ import CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_YAML from './definitions/context
 import CONTEXT_ENGINE_MAINTENANCE_YAML from './definitions/context_engine/maintenance.yaml';
 import CONTEXT_ENGINE_RELATIONSHIPS_YAML from './definitions/context_engine/relationships.yaml';
 import type { ManagedWorkflowDefinition, ManagedWorkflowTemplateValues } from './types';
-import { isDynamicValue, isLiquidTagValue, isVariableValue } from '../common/utils';
+import { isIssueOnTemplateValue } from '../common/utils';
 import { visitNestedSteps } from '../definition/definition_utils';
 import type { VisitNestedStepEntry, WorkflowStep } from '../definition/definition_utils';
 import { getElasticsearchConnectors } from '../spec/elasticsearch';
-import { ElasticsearchRequestStepInputSchema, WorkflowSchemaBase } from '../spec/schema';
+import { getKibanaConnectors } from '../spec/kibana';
+import { resolveKibanaStepTypeAlias } from '../spec/kibana/aliases';
+import {
+  ElasticsearchRequestStepInputSchema,
+  KibanaRequestStepInputSchema,
+  WorkflowSchemaBase,
+} from '../spec/schema';
 
 const ManagedWorkflowSchema = WorkflowSchemaBase.extend({
   triggers: z.array(z.object({ type: z.string().min(1) }).passthrough()).min(1),
@@ -258,12 +264,34 @@ function hasYaml(
   return typeof definition.yaml === 'string';
 }
 
-const elasticsearchConnectorsByType = new Map(
-  getElasticsearchConnectors().map((connector) => [connector.type, connector])
+const connectorsByType = new Map(
+  [...getElasticsearchConnectors(), ...getKibanaConnectors()].map((connector) => [
+    connector.type,
+    connector,
+  ])
 );
+
+// The generic request steps have no package connector: the editor checks them against these.
+const requestStepParamsSchemas = new Map<string, z.ZodType>([
+  ['elasticsearch.request', ElasticsearchRequestStepInputSchema],
+  ['kibana.request', KibanaRequestStepInputSchema],
+]);
 
 const SCHEMA_GAP_HINT =
   'Hint: if Elasticsearch accepts this body, the generated schema is missing a case from the spec. Fix it in the OAS preprocessors (`kbn-workflows/scripts/shared/oas_*.ts`) and run `node scripts/generate_workflow_es_contracts.js`.';
+
+const KIBANA_REQUEST_HINT =
+  'Hint: a `kibana.request` step takes `method`, `path`, `headers` and `query` directly under `with`, not nested under `request`.';
+
+const KIBANA_SCHEMA_HINT =
+  'Hint: the editor validates `with` against the generated connector schema for this step type. If the API accepts this body, fix the connector contract (`kbn-workflows/spec/kibana`).';
+
+const getFailureHint = (stepType: string): string => {
+  if (stepType === 'kibana.request') {
+    return KIBANA_REQUEST_HINT;
+  }
+  return stepType.startsWith('kibana.') ? KIBANA_SCHEMA_HINT : SCHEMA_GAP_HINT;
+};
 
 function renderWorkflowYaml(definition: ManagedWorkflowDefinition): string {
   const { id } = definition;
@@ -298,13 +326,13 @@ function createContentFingerprint(content: string): string {
 }
 
 it.each([
-  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '8:0f093d1e'],
+  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '10:227bd2fd'],
   [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_YAML, '4:8a38fbe6'],
   [CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID, CONTEXT_ENGINE_MAINTENANCE_YAML, '1:0ba262e3'],
   [
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_YAML,
-    '7:342b0877',
+    '8:f45ded8c',
   ],
   [
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
@@ -481,13 +509,14 @@ describe('managedWorkflowDefinitions', () => {
     }
   );
 
-  // Mirrors the editor's Run validation (POST /api/workflows/test): every elasticsearch.* step's
-  // `with` must satisfy the connector paramsSchema from spec/elasticsearch; a stored `valid: true`
-  // does not cover it. Values that are whole-string {{ }} / ${{ }} templates or contain {% %} tags
-  // are skipped, as parseWorkflowYamlToJSON does. elasticsearch.request has no package connector,
-  // so it is checked against the input schema its editor contract uses.
+  // Mirrors the editor's Run validation (POST /api/workflows/test): every elasticsearch.* and kibana.*
+  // step's `with` must satisfy the connector paramsSchema from spec/elasticsearch or spec/kibana; a
+  // stored `valid: true` does not cover it. Issues that only come from whole-string {{ }} / ${{ }}
+  // values or {% %} tags are skipped, as parseWorkflowYamlToJSON does, including a union that one
+  // branch satisfies once those are set aside. The generic request steps have no package connector,
+  // so they are checked against the input schema their editor contract uses.
   it.each(managedDefinitionsById)(
-    '%s elasticsearch steps satisfy the connector params schema',
+    '%s elasticsearch and kibana steps satisfy the connector params schema',
     (_id, definition) => {
       // The raw parse is walked (not ManagedWorkflowSchema.parse) so zod stripping cannot hide a
       // `with` key, and because the schema types settings.on-failure.fallback as BaseStep[], which
@@ -499,52 +528,41 @@ describe('managedWorkflowDefinitions', () => {
       const failures: Array<{ path: string; issuePaths: string[]; error: string }> = [];
 
       const visitor = ({ step, path }: VisitNestedStepEntry) => {
-        if (!step.type.startsWith('elasticsearch.')) {
+        if (!step.type.startsWith('elasticsearch.') && !step.type.startsWith('kibana.')) {
           return;
         }
+        // The editor accepts the legacy Kibana type names, such as `kibana.getCaseDefaultSpace`.
+        const stepType = resolveKibanaStepTypeAlias(step.type);
         const paramsSchema =
-          step.type === 'elasticsearch.request'
-            ? ElasticsearchRequestStepInputSchema
-            : elasticsearchConnectorsByType.get(step.type)?.paramsSchema;
+          requestStepParamsSchemas.get(stepType) ?? connectorsByType.get(stepType)?.paramsSchema;
         if (!paramsSchema) {
           failures.push({
             path,
             issuePaths: [],
-            error: `Unknown elasticsearch step type '${step.type}': add a package connector`,
+            error: `Unknown step type '${step.type}': add a package connector, or an entry to requestStepParamsSchemas for a generic request step`,
           });
           return;
         }
 
         const params = (step as { with?: unknown }).with;
-        const result = paramsSchema.safeParse(params ?? {});
+        // An absent `with` is `{}`, but an explicit `with: null` is kept: the editor rejects it for
+        // schemas that accept `{}`.
+        const result = paramsSchema.safeParse(params === undefined ? {} : params);
         if (result.success) {
           return;
         }
 
-        const survivingIssues = result.error.issues.filter((issue) => {
-          // An empty path is `with` itself, which Run also skips when it is a whole-value template.
-          let current: unknown = params;
-          for (const segment of issue.path) {
-            if (current === null || typeof current !== 'object') {
-              return true;
-            }
-            current = (current as Record<string, unknown>)[String(segment)];
-          }
-          if (current === undefined) {
-            return true;
-          }
-          return !(
-            isDynamicValue(current) ||
-            isVariableValue(current) ||
-            isLiquidTagValue(current)
-          );
-        });
+        // An empty issue path is `with` itself, so a template that supplies the whole `with`
+        // (`with: "${{ inputs.request }}"`) is skipped, as in the editor.
+        const survivingIssues = result.error.issues.filter(
+          (issue) => !isIssueOnTemplateValue(issue, params)
+        );
 
         if (survivingIssues.length > 0) {
           failures.push({
             path,
             issuePaths: survivingIssues.map((issue) => issue.path.map(String).join('.')),
-            error: `${z.prettifyError(new z.ZodError(survivingIssues))}\n${SCHEMA_GAP_HINT}`,
+            error: `${z.prettifyError(new z.ZodError(survivingIssues))}\n${getFailureHint(stepType)}`,
           });
         }
       };

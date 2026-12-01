@@ -51,6 +51,15 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconBigQuery" */ './specs/bigquery/icon')),
   ],
   [
+    '.bitdefender_gravityzone',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconBitdefenderGravityzone" */ './specs/bitdefender_gravityzone/icon'
+        )
+    ),
+  ],
+  [
     '.censys',
     lazy(() => import(/* webpackChunkName: "connectorIconCensys" */ './specs/censys/icon')),
   ],
@@ -462,6 +471,15 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   [
+    '.microsoft_defender_xdr',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconMicrosoftDefenderXdr" */ './specs/microsoft_defender_xdr/icon'
+        )
+    ),
+  ],
+  [
     '.microsoft_defender_endpoint2',
     lazy(
       () =>
@@ -471,6 +489,13 @@ export const ConnectorIconsMap: Map<
     ),
   ],
 
+  [
+    '.sophos_central',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconsophoscentral" */ './specs/sophos_central/icon')
+    ),
+  ],
   [
     '.microsoft_sql_server',
     lazy(
@@ -498,5 +523,17 @@ export const ConnectorIconsMap: Map<
           /* webpackChunkName: "connectorIconTrendVisionOne" */ './specs/trend_vision_one/icon'
         )
     ),
+  ],
+
+  [
+    '.crowdstrike2',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconcrowdstrike2" */ './specs/crowdstrike2/icon')
+    ),
+  ],
+
+  [
+    '.pingone',
+    lazy(() => import(/* webpackChunkName: "connectorIconpingone" */ './specs/pingone/icon')),
   ],
 ]);

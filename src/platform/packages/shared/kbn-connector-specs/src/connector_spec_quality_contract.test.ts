@@ -30,12 +30,9 @@ const AVAILABILITY_STATEMENTS = {
   workflowsOnly: /\*\*Workflows\*\* only/i,
 };
 type Availability = keyof typeof AVAILABILITY_STATEMENTS;
-// How a docs page marks an action that agents can't run. Pages use one of these.
-const UNAVAILABLE_MARKERS = ['_(not yet available)_', '_(API only)_'];
-const withoutMarkers = (line: string): string =>
-  UNAVAILABLE_MARKERS.reduce((text, marker) => text.split(marker).join(''), line);
-const findTrailingMarker = (line: string): string | undefined =>
-  UNAVAILABLE_MARKERS.find((marker) => line.endsWith(marker));
+const NOT_YET_AVAILABLE_MARKERS = ['_(not yet available)_', '_(API only)_'];
+const stripMarkers = (line: string): string =>
+  NOT_YET_AVAILABLE_MARKERS.reduce((text, marker) => text.split(marker).join(''), line);
 const WORKFLOW_USE_CLAIM =
   /\b(workflow[- ]only|workflow steps?|reserved for workflows|available to workflows|(?:from|in|for|by) (?:a |your )?workflows?|workflows? or agents?|workflows and agents|workflow authors?)\b/gi;
 const INTERNAL_VOCABULARY =
@@ -257,8 +254,8 @@ describe('connector spec quality contracts', () => {
           .readFileSync(docsPagePath, 'utf8')
           .split('\n')
           .map((line) => ({
-            name: toHeadingKey(withoutMarkers(line)),
-            marked: UNAVAILABLE_MARKERS.some((marker) => line.includes(marker)),
+            name: toHeadingKey(stripMarkers(line)),
+            marked: NOT_YET_AVAILABLE_MARKERS.some((marker) => line.includes(marker)),
           }));
         const unmarked = Object.entries(spec.actions)
           .filter(([, action]) => !action.isTool)
@@ -288,8 +285,8 @@ describe('connector spec quality contracts', () => {
           .readFileSync(docsPagePath, 'utf8')
           .split('\n')
           .map((line) => line.trim())
-          .filter((line) => findTrailingMarker(line) !== undefined)
-          .map((line) => line.slice(0, -(findTrailingMarker(line)?.length ?? 0)).trim())
+          .filter((line) => NOT_YET_AVAILABLE_MARKERS.some((marker) => line.endsWith(marker)))
+          .map((line) => stripMarkers(line).trim())
           .filter((heading) => !unavailableActionKeys.has(toHeadingKey(heading)));
 
         expect(wronglyMarked).toEqual([]);
