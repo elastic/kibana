@@ -125,7 +125,7 @@ describe('cutIndexForThread', () => {
     const events = [...completedRoundTimeline('r1'), ...pausedRoundTimeline('r2')];
 
     expect(() => cutIndexForThread(events, terminalOf(events, 'r2').id)).toThrow(
-      /paused on a prompt/
+      /is not supported/
     );
   });
 
@@ -137,14 +137,14 @@ describe('cutIndexForThread', () => {
     } as TimelineEvent;
     const events = [...twoRounds, steer];
 
-    expect(() => cutIndexForThread(events, steer.id)).toThrow(/sent during a run/);
+    expect(() => cutIndexForThread(events, steer.id)).toThrow(/is not supported/);
   });
 
   it('refuses a cut at any other event or an unknown id', () => {
     const started = twoRounds.find((event) => event.type === TimelineEventType.executionStarted);
 
-    expect(() => cutIndexForThread(twoRounds, started?.id)).toThrow(/not a user message/);
-    expect(() => cutIndexForThread(twoRounds, 'missing')).toThrow(/not a user message/);
+    expect(() => cutIndexForThread(twoRounds, started?.id)).toThrow(/is not supported/);
+    expect(() => cutIndexForThread(twoRounds, 'missing')).toThrow(/is not supported/);
   });
 });
 

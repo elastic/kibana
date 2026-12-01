@@ -27,6 +27,7 @@ import {
   isTimelineEvent,
   parseExecutionId,
   pendingPromptRequest,
+  threadCutAt,
 } from '@kbn/agent-builder-common';
 import {
   coveredRoundIds,
@@ -81,10 +82,8 @@ const pausedRoundStart = (events: ConversationEvent[], pause: ExecutionTerminate
 
 /**
  * The number of parent events a thread copies. Without an id: everything up to the last terminal
- * event or trailing standalone message, leaving out a round paused on a prompt. A `user_message`
- * id cuts just before it, unless it is a steer sent during a run; the end of a run (terminated,
- * failed or aborted) just after it, unless that round is paused on a prompt. Any other id is a bad
- * request.
+ * event or trailing message outside runs, leaving out a round paused on a prompt. With an id: see
+ * `threadCutAt`; an id a thread cannot start at is a bad request.
  */
 export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: string): number => {
   if (cutEventId === undefined) {
@@ -94,30 +93,13 @@ export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: stri
     return pause ? pausedRoundStart(events, pause) : cut;
   }
 
-  const index = events.findIndex((event) => event.id === cutEventId);
-  const event = events[index];
+  const cut = threadCutAt(events, cutEventId);
 
-  if (event && isSteerMessageEvent(event)) {
-    throw createBadRequestError(
-      `Event ${cutEventId} was sent during a run, so a thread cannot start before it`
-    );
+  if (cut === undefined) {
+    throw createBadRequestError(`Starting a thread at event ${cutEventId} is not supported`);
   }
 
-  if (event?.type === TimelineEventType.userMessage) {
-    return index;
-  }
-
-  if (event && isExecutionTerminalEvent(event)) {
-    if (pendingPromptRequest(events.slice(0, index + 1))) {
-      throw createBadRequestError('Cannot start a thread at a round paused on a prompt');
-    }
-
-    return index + 1;
-  }
-
-  throw createBadRequestError(
-    `Event ${cutEventId} is not a user message or the end of a run of this conversation`
-  );
+  return cut;
 };
 
 const summaryFitsCopy = ({

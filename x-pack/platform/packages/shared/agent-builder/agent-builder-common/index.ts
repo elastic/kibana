@@ -363,6 +363,8 @@ export {
   ConversationOriginType,
   ConversationParentRelation,
   isThread,
+  canStartThreadAt,
+  threadCutAt,
   type ConversationParentLink,
   type ChatEventBase,
   type ChatEvent,
