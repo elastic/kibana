@@ -6,7 +6,14 @@
  */
 
 import { deflateSync } from 'zlib';
-import { groupByEvent, isComplete, toEvent, toRecord, type ReplayRecord } from './replay_events';
+import {
+  MAX_EVENT_BYTES,
+  groupByEvent,
+  isComplete,
+  toEvent,
+  toRecord,
+  type ReplayRecord,
+} from './replay_events';
 
 const record = (overrides: Partial<ReplayRecord> = {}): ReplayRecord => ({
   segmentId: 'segment-a',
@@ -58,6 +65,18 @@ describe('replay events', () => {
       ]);
       expect(groups.map((group) => group.length)).toEqual([2, 1, 1]);
     });
+
+    it('keeps a chunk once when its record was delivered twice', () => {
+      const groups = groupByEvent([
+        record({ sequence: 0, chunkIndex: 0, chunkCount: 2 }),
+        record({ sequence: 0, chunkIndex: 0, chunkCount: 2 }),
+        record({ sequence: 0, chunkIndex: 1, chunkCount: 2 }),
+        record({ sequence: 0, chunkIndex: 1, chunkCount: 2 }),
+      ]);
+
+      expect(groups).toHaveLength(1);
+      expect(isComplete(groups[0])).toBe(true);
+    });
   });
 
   describe('isComplete', () => {
@@ -77,14 +96,14 @@ describe('replay events', () => {
         record({ chunkIndex: 0, chunkCount: 2, body: body.slice(0, 10) }),
         record({ chunkIndex: 1, chunkCount: 2, body: body.slice(10) }),
       ]);
-      expect(event).toEqual({ type: 2, timestamp: 5, data: { node: 1 } });
+      expect(event?.event).toEqual({ type: 2, timestamp: 5, data: { node: 1 } });
     });
 
     it('inflates a packed event and strips the packer mark', () => {
       const packed = deflateSync(
         JSON.stringify({ type: 3, timestamp: 9, data: {}, v: 'v1' })
       ).toString('latin1');
-      expect(toEvent([record({ packed: true, body: packed })])).toEqual({
+      expect(toEvent([record({ packed: true, body: packed })])?.event).toEqual({
         type: 3,
         timestamp: 9,
         data: {},
@@ -101,6 +120,30 @@ describe('replay events', () => {
 
     it('returns null for a packed body that does not inflate', () => {
       expect(toEvent([record({ packed: true, body: 'not deflated' })])).toBeNull();
+    });
+
+    it('returns null for a packed body that inflates past the size limit', () => {
+      const bomb = deflateSync(
+        Buffer.from(`{"type":3,"timestamp":1,"pad":"${'a'.repeat(MAX_EVENT_BYTES)}"}`)
+      ).toString('latin1');
+
+      expect(bomb.length).toBeLessThan(MAX_EVENT_BYTES / 100);
+      expect(toEvent([record({ packed: true, body: bomb })])).toBeNull();
+    });
+
+    it('returns null for a body stored larger than the size limit', () => {
+      const chunks = [
+        record({ chunkIndex: 0, chunkCount: 2, body: 'x'.repeat(MAX_EVENT_BYTES) }),
+        record({ chunkIndex: 1, chunkCount: 2, body: 'x' }),
+      ];
+
+      expect(toEvent(chunks)).toBeNull();
+    });
+
+    it('reports the size of the JSON it read', () => {
+      const body = JSON.stringify({ type: 3, timestamp: 1, data: {} });
+
+      expect(toEvent([record({ body })])?.bytes).toBe(body.length);
     });
   });
 });

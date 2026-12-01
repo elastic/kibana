@@ -500,6 +500,7 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
       return await getSessionReplayEvents(elasticsearch.client.asCurrentUser, {
         ...params.path,
         cursor: params.query?.cursor,
+        logger,
       });
     } catch (error) {
       if (error instanceof InvalidReplayCursorError) {

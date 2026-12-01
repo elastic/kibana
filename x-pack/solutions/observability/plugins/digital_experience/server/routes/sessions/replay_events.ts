@@ -53,13 +53,18 @@ export const toRecord = (hit: SearchHit<unknown>): ReplayRecord | null => {
   };
 };
 
-/** The records of each event, in order: an event's records are next to each other. */
+/**
+ * The records of each event, in order: an event's records are next to each other. A chunk that
+ * appears twice, as it can when the same batch is delivered again, is kept once.
+ */
 export const groupByEvent = (records: ReplayRecord[]): ReplayRecord[][] => {
   const groups: ReplayRecord[][] = [];
   for (const record of records) {
     const group = groups[groups.length - 1];
     if (group && group[0].segmentId === record.segmentId && group[0].sequence === record.sequence) {
-      group.push(record);
+      if (!group.some(({ chunkIndex }) => chunkIndex === record.chunkIndex)) {
+        group.push(record);
+      }
     } else {
       groups.push([record]);
     }
@@ -82,23 +87,43 @@ const isRecordedEvent = (value: unknown): value is JsonObject =>
   typeof value.timestamp === 'number';
 
 /**
- * The event a group of records carries, or null when it cannot be read. A packed body is what
- * `@rrweb/packer` makes of the event: its JSON plus the packer's version mark `v`, deflated, one
- * byte per character.
+ * Largest size of one event: of its body as stored and, for a packed event, of its JSON once
+ * inflated. Replay records come from browsers that nobody authenticates, so a record can claim to
+ * be packed and inflate to far more than it weighs.
  */
-export const toEvent = (group: ReplayRecord[]): JsonObject | null => {
+export const MAX_EVENT_BYTES = 16 * 1024 * 1024;
+
+/** An event read from its records, with the size its JSON had. */
+export interface ReadEvent {
+  event: JsonObject;
+  bytes: number;
+}
+
+/**
+ * The event a group of records carries, or null when it cannot be read or is larger than
+ * `MAX_EVENT_BYTES`. A packed body is what `@rrweb/packer` makes of the event: its JSON plus the
+ * packer's version mark `v`, deflated, one byte per character.
+ */
+export const toEvent = (group: ReplayRecord[]): ReadEvent | null => {
+  const storedBytes = group.reduce((total, record) => total + record.body.length, 0);
+  if (storedBytes > MAX_EVENT_BYTES) {
+    return null;
+  }
   const body = group.map((record) => record.body).join('');
   try {
     if (!group[0].packed) {
       const parsed: unknown = JSON.parse(body);
-      return isRecordedEvent(parsed) ? parsed : null;
+      return isRecordedEvent(parsed) ? { event: parsed, bytes: storedBytes } : null;
     }
-    const parsed: unknown = JSON.parse(inflateSync(Buffer.from(body, 'latin1')).toString('utf8'));
+    const json = inflateSync(Buffer.from(body, 'latin1'), {
+      maxOutputLength: MAX_EVENT_BYTES,
+    }).toString('utf8');
+    const parsed: unknown = JSON.parse(json);
     if (!isRecordedEvent(parsed)) {
       return null;
     }
     const { v: packerMark, ...event } = parsed;
-    return event;
+    return { event, bytes: json.length };
   } catch {
     return null;
   }

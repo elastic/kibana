@@ -9,6 +9,7 @@ import { deflateSync } from 'zlib';
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import {
+  SESSION_REPLAY_PAGE_MAX_BYTES,
   SESSION_REPLAY_PAGE_RECORDS,
   InvalidReplayCursorError,
   getSessionReplayEvents,
@@ -53,11 +54,15 @@ const record = ({
   },
 });
 
+const SHARDS = { total: 1, successful: 1, skipped: 0, failed: 0 };
+
 const response = (hits: Array<ReturnType<typeof record>>): SearchResponse =>
-  ({ hits: { hits } }) as unknown as SearchResponse;
+  ({ _shards: SHARDS, timed_out: false, hits: { hits } }) as unknown as SearchResponse;
 
 const tabResponse = (tabId: string | undefined): SearchResponse =>
   ({
+    _shards: SHARDS,
+    timed_out: false,
     hits: {
       hits: tabId
         ? [{ _index: 'x', _id: '1', fields: { 'attributes.browser.tab.id': [tabId] } }]
@@ -316,6 +321,115 @@ describe('getSessionReplayEvents', () => {
       events: [],
       nextCursor: undefined,
     });
+  });
+
+  it('chooses the tab of the first replay event and ignores records that cannot be placed', async () => {
+    const { client, read } = setup();
+    read([tabResponse(TAB), response([])]);
+
+    await getSessionReplayEvents(client, params);
+
+    const [tabRequest, eventsRequest] = client.search.mock.calls.map(([request]) => request);
+    for (const request of [tabRequest, eventsRequest]) {
+      const filter = JSON.stringify(request?.query);
+      expect(filter).toContain('"event_name":"elastic.replay.event"');
+      expect(filter).not.toContain('elastic.replay.start');
+      expect(filter).toContain('{"exists":{"field":"attributes.elastic.replay.segment.id"}}');
+      expect(filter).toContain('{"exists":{"field":"attributes.elastic.replay.sequence"}}');
+    }
+  });
+
+  it('fails the page when a shard failed, so the player retries it', async () => {
+    const { client, read } = setup();
+    read([
+      tabResponse(TAB),
+      {
+        ...response([record({ sequence: 0, event: meta })]),
+        _shards: { ...SHARDS, failed: 1 },
+      },
+    ]);
+
+    await expect(getSessionReplayEvents(client, params)).rejects.toThrow(
+      'The replay search was incomplete'
+    );
+  });
+
+  it('fails the page when the search timed out', async () => {
+    const { client, read } = setup();
+    read([tabResponse(TAB), { ...response([]), timed_out: true }]);
+
+    await expect(getSessionReplayEvents(client, params)).rejects.toThrow(
+      'The replay search was incomplete'
+    );
+  });
+
+  it('ends a page that has read its share of bytes and carries on from the next event', async () => {
+    const { client, read } = setup();
+    const largeEvent = (sequence: number) => ({
+      type: 3,
+      timestamp: 2_000 + sequence,
+      data: { padding: 'x'.repeat(12 * 1024 * 1024) },
+    });
+    read([
+      tabResponse(TAB),
+      response([0, 1, 2, 3].map((sequence) => record({ sequence, event: largeEvent(sequence) }))),
+    ]);
+
+    const page = await getSessionReplayEvents(client, params);
+
+    // Three events of 12 MiB pass the 32 MiB share; the fourth is left to the next page.
+    expect(SESSION_REPLAY_PAGE_MAX_BYTES).toBe(32 * 1024 * 1024);
+    expect(page.events).toHaveLength(3);
+    expect(page.nextCursor).toBeDefined();
+
+    read([response([record({ sequence: 3, event: largeEvent(3) })])]);
+    await getSessionReplayEvents(client, { ...params, cursor: page.nextCursor });
+
+    expect(client.search.mock.calls[2]?.[0]?.search_after).toEqual([1_002, SEGMENT, 2, 0]);
+  });
+
+  it('reads an event whose chunk arrived twice', async () => {
+    const { client, read } = setup();
+    const json = JSON.stringify(snapshot);
+    const first = record({
+      sequence: 1,
+      event: snapshot,
+      body: json.slice(0, 10),
+      chunk: { index: 0, count: 2 },
+    });
+    read([
+      tabResponse(TAB),
+      response([
+        first,
+        first,
+        record({
+          sequence: 1,
+          event: snapshot,
+          body: json.slice(10),
+          chunk: { index: 1, count: 2 },
+        }),
+      ]),
+    ]);
+
+    const { events } = await getSessionReplayEvents(client, params);
+
+    expect(events).toEqual([snapshot]);
+  });
+
+  it.each([
+    ['a position that is not the sort of a record', { after: ['x'] }],
+    ['a position of the wrong types', { after: ['x', 1, 'y', 'z'] }],
+    ['a position that is too long', { after: [1, 'segment', 1, 0, 9] }],
+    ['an oversized segment id', { after: [1, 'x'.repeat(300), 1, 0] }],
+    ['an oversized tab id', { tabId: 'x'.repeat(300), after: [1, 'segment', 1, 0] }],
+  ])('rejects a cursor with %s before it reaches Elasticsearch', async (_name, cursor) => {
+    const { client } = setup();
+    const encoded = Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
+
+    await expect(getSessionReplayEvents(client, { ...params, cursor: encoded })).rejects.toThrow(
+      InvalidReplayCursorError
+    );
+    expect(client.search).not.toHaveBeenCalled();
   });
 
   it('rejects a cursor it did not make', async () => {
