@@ -3835,10 +3835,12 @@ describe('Agent policy', () => {
       });
 
       it('should log the warning again if the limit is reached again after being below it', async () => {
-        const limitReachedClient = createMockSoClientWithTotal([createPolicySO('policy1', 1000)], 10001);
+        const limitReachedClient = createMockSoClientWithTotal(
+          [createPolicySO('policy1', 1000)],
+          10001
+        );
         const belowLimitClient = createMockSoClientWithTotal([createPolicySO('policy1', 1000)], 1);
-        const getClient =
-          mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension;
+        const getClient = mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension;
 
         getClient.mockReturnValue(limitReachedClient);
         await agentPolicyService.getInactivityTimeouts();
