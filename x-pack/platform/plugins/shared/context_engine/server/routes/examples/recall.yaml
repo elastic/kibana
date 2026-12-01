@@ -10,15 +10,14 @@ requestBody:
             user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
             include:
               - ai_index:ops-memory
-        recallBudgetedRequestExample:
-          summary: "Recall from every AI index with a token budget"
-          description: "Example request that searches all AI indices the caller can read and limits the size of the returned context"
+        recallAllAiIndicesRequestExample:
+          summary: "Recall from every AI index"
+          description: "Example request that searches all AI indices the caller can read"
           value:
             query: What caused the checkout-service latency alert?
             user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
             include:
               - ai_index:*
-            token_budget: 2000
 responses:
   200:
     content:
