@@ -6,10 +6,15 @@
  */
 import { i18n } from '@kbn/i18n';
 import { castArray } from 'lodash';
+import type { RE2JS } from 're2js';
 import type { ObservablePost } from '../types/api';
 import { AUTO_EXTRACT_OBSERVABLE_DESCRIPTION } from '../constants/observables';
 import type { DefaultObservableType } from './default_observable_types';
 import { DEFAULT_OBSERVABLE_TYPES } from './default_observable_types';
+import { getObservableDedupeKey } from './get_observable_dedupe_key';
+import { getValidatorForObservableType } from './validators';
+import type { SharedValidationFunction } from './validators';
+import { compileValuePattern } from './value_pattern';
 
 export const getIPType = (ip: string): 'IPV4' | 'IPV6' => {
   if (ip.includes(':')) {
@@ -26,8 +31,14 @@ export interface FlattedEcsData {
 
 interface ExtractionRule {
   typeKey: string;
-  valuePattern?: RegExp;
+  valuePattern?: RE2JS;
+  /** Set for a custom type: the manual validator of the type, so a value that cannot be edited is not extracted. */
+  validateValue?: SharedValidationFunction;
+  excludedValues: ReadonlySet<string>;
 }
+
+// A value pattern is a regular expression of a user. It never runs on a longer value.
+export const MAX_VALUE_LENGTH_FOR_PATTERN = 1024;
 
 export const processObservable = (
   observablesMap: Map<string, ObservablePost>,
@@ -35,7 +46,7 @@ export const processObservable = (
   typeKey: string,
   description: string
 ) => {
-  const key = `${typeKey}-${value}`;
+  const key = getObservableDedupeKey(typeKey, value);
   if (observablesMap.has(key)) {
     return;
   }
@@ -46,28 +57,30 @@ export const processObservable = (
   });
 };
 
-const compileValuePattern = (valuePattern: string): RegExp | null => {
-  try {
-    return new RegExp(valuePattern);
-  } catch {
-    return null;
-  }
-};
-
 const getRulesByPath = (
   observableTypes: Readonly<Record<string, DefaultObservableType>>
 ): Map<string, ExtractionRule[]> => {
   const rulesByPath = new Map<string, ExtractionRule[]>();
 
   for (const { key, paths, valuePattern } of Object.values(observableTypes)) {
+    const enabledPaths = paths.filter(({ enabled }) => enabled);
+    const isCustomType = !Object.hasOwn(DEFAULT_OBSERVABLE_TYPES, key);
+
+    // A type without an enabled path reads no field, so its pattern is not compiled.
     const compiledPattern =
-      valuePattern === undefined ? undefined : compileValuePattern(valuePattern);
+      enabledPaths.length === 0 || valuePattern === undefined
+        ? undefined
+        : compileValuePattern(valuePattern);
 
-    // A pattern that does not compile skips its type.
+    // A pattern that RE2 does not compile skips its type.
     if (compiledPattern !== null) {
-      const rule: ExtractionRule = { typeKey: key, valuePattern: compiledPattern };
-
-      for (const { path } of paths.filter(({ enabled }) => enabled)) {
+      for (const { path, excludedValues = [] } of enabledPaths) {
+        const rule: ExtractionRule = {
+          typeKey: key,
+          validateValue: isCustomType ? getValidatorForObservableType(key) : undefined,
+          valuePattern: compiledPattern,
+          excludedValues: new Set(excludedValues),
+        };
         rulesByPath.set(path, [...(rulesByPath.get(path) ?? []), rule]);
       }
     }
@@ -75,6 +88,10 @@ const getRulesByPath = (
 
   return rulesByPath;
 };
+
+const matchesPattern = (valuePattern: RE2JS | undefined, value: string): boolean =>
+  !valuePattern ||
+  (value.length <= MAX_VALUE_LENGTH_FOR_PATTERN && valuePattern.matcher(value).find());
 
 // helper function to get observables from array of flattened ECS data
 export const getObservablesFromEcs = (
@@ -97,8 +114,13 @@ export const getObservablesFromEcs = (
       const items = value ? castArray(value).filter(Boolean) : [];
 
       for (const item of items) {
-        for (const { typeKey, valuePattern } of rules) {
-          if (!valuePattern || valuePattern.test(item)) {
+        for (const { typeKey, valuePattern, excludedValues, validateValue } of rules) {
+          // The length check of a pattern runs before the validator, so that a huge value is not scanned.
+          if (
+            !excludedValues.has(item) &&
+            matchesPattern(valuePattern, item) &&
+            (!validateValue || validateValue(item) === undefined)
+          ) {
             processObservable(observablesMap, item, typeKey, description);
           }
         }

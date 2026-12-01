@@ -996,6 +996,32 @@ describe('applyObservablesToCase', () => {
     });
   });
 
+  it('keeps a stored observable and adds one whose type key and value join to the same text', async () => {
+    // The types `foo` and `foo-bar` with the values `bar-1` and `1` both join to `foo-bar-1`.
+    // The new one must be added, because it is a different observable.
+    const stored = { ...mockObservable, id: 'stored', typeKey: 'foo', value: 'bar-1' };
+
+    mockCaseService.getCase.mockResolvedValue({
+      ...caseSO,
+      attributes: { ...caseSO.attributes, observables: [stored] },
+    });
+
+    const incoming: ObservablePost = { typeKey: 'foo-bar', value: '1', description: null };
+
+    const result = await applyObservablesToCase(caseSO.id, [incoming], mockClientArgs);
+
+    const writtenObservables = mockCaseService.patchCase.mock.calls[0][0].updatedAttributes
+      .observables as Observable[];
+    expect(writtenObservables.map(({ typeKey, value }) => `${typeKey}|${value}`).sort()).toEqual([
+      'foo-bar|1',
+      'foo|bar-1',
+    ]);
+    expect(result).toMatchObject({
+      status: 'added',
+      newlyAddedObservables: [{ typeKey: 'foo-bar', value: '1' }],
+    });
+  });
+
   it('reports nothing new when all observables are duplicates', async () => {
     mockCaseService.getCase.mockResolvedValue({
       ...caseSO,
