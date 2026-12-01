@@ -95,7 +95,7 @@ describe('buildEntityGraph', () => {
       ips: ['203.0.113.7', '198.51.100.20', '192.0.2.1'],
       hosts: ['win-fin-07', 'fs01.corp.local', 'dc01.corp.local'],
     });
-    expect(graph.left.map(({ value, y, cx }) => [value, y, cx])).toEqual([['FIN\\jdoe', 100, 32]]);
+    expect(graph.left.map(({ value, y, cx }) => [value, y, cx])).toEqual([['FIN\\jdoe', 100, 50]]);
     expect(graph.right.map(({ value, kind, label, y, cx }) => [value, kind, label, y, cx])).toEqual(
       [
         ['203.0.113.7', 'IP', '203.0.113.7', 24, 284],

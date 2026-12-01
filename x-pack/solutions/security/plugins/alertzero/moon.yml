@@ -99,6 +99,7 @@ dependsOn:
   - '@kbn/workflows-execution-engine'
   - '@kbn/custom-content-common'
   - '@kbn/custom-content-renderer'
+  - '@kbn/eval-kql'
 tags:
   - plugin
   - prod

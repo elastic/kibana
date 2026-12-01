@@ -113,10 +113,11 @@ export const runForensicsSummary = async ({
   }
 
   const conversationClient = await deps.getConversationClient(request);
-  const [conversation, { proposals, total: proposalTotal }] = await Promise.all([
-    conversationClient.get(conversationId),
-    deps.listProposals(conversationId, spaceId, request),
-  ]);
+  const [conversation, { proposals, total: proposalTotal, awaitingTotal, runningTotal }] =
+    await Promise.all([
+      conversationClient.get(conversationId),
+      deps.listProposals(conversationId, spaceId, request),
+    ]);
   const attachments = conversation.attachments ?? [];
   const { timeline, iocs, attack } = readForensicsAttachments(attachments, indicator.kiId);
   const alerts = await readAttackAlerts({
@@ -142,6 +143,8 @@ export const runForensicsSummary = async ({
     iocs,
     proposals,
     proposalTotal,
+    awaitingTotal,
+    runningTotal,
     alerts,
   });
   const { html, height } = renderForensicsSummaryHtml(viewModel);

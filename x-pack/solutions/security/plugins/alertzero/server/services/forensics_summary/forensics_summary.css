@@ -6,6 +6,8 @@
  * `light-dark()` is kept for the colors EUI has no token for: the high, medium and low severities,
  * the warning text, and the success and danger badge pairs.
  */
+/* The renderer fixes the body to the frame's height; a card taller than its frame keeps its bottom padding only if the body grows with it. */
+body{height:auto;min-height:100%}
 .fs{
   --subdued:color-mix(in srgb,var(--cc-color-text) 62%,transparent);
   --tint:color-mix(in srgb,var(--cc-color-text) 8%,transparent);
@@ -127,6 +129,8 @@
 .fs .chain li.on .node{background:var(--cc-color-danger);box-shadow:0 0 0 3px color-mix(in srgb,var(--cc-color-danger) 28%,transparent)}
 .fs .chain .chain-label{max-width:100%;font-size:9px;font-weight:450;line-height:1.2;letter-spacing:-0.2px;color:var(--subdued);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fs .chain li.on .chain-label{color:var(--cc-color-danger);font-weight:600}
+/* The column labels clip on a narrow card, so the detected tactics are also named in full. */
+.fs .chain-detected{margin-top:8px}
 
 /* Proposals, grouped under a small title. Each card is a panel with an EuiToken for the action. */
 .fs .group{margin:8px 0 4px;font-size:12px;font-weight:600;line-height:1.5;letter-spacing:-0.2px;color:var(--subdued)}

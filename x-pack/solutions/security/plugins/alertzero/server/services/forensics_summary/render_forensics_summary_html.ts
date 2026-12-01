@@ -225,7 +225,7 @@ const buildKpis = (viewModel: ForensicsSummaryViewModel) => {
           scope.network > 0 ? `${scope.network} network` : undefined,
         ]
           .filter((part) => part !== undefined)
-          .join(' · ') || 'no indicators',
+          .join(' · ') || 'no hosts, identities or IPs',
     },
   };
 };

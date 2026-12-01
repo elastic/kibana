@@ -39,6 +39,10 @@ export interface ForensicsProposals {
   proposals: readonly ForensicsProposal[];
   /** How many the Investigation has, superseded revisions left out; more than are listed when truncated. */
   total: number;
+  /** How many await a decision, listed or not. */
+  awaitingTotal: number;
+  /** How many are running, listed or not. */
+  runningTotal: number;
 }
 
 export interface ForensicsAlert {
@@ -71,5 +75,9 @@ export interface ForensicsSummaryInputs {
   proposals: readonly ForensicsProposal[];
   /** How many proposals the Investigation has, when more than `proposals` lists. */
   proposalTotal?: number;
+  /** How many proposals await a decision, when more than `proposals` lists. */
+  awaitingTotal?: number;
+  /** How many proposals are running, when more than `proposals` lists. */
+  runningTotal?: number;
   alerts: readonly ForensicsAlert[];
 }

@@ -218,6 +218,17 @@ describe('buildForensicsSummaryViewModel', () => {
     ).toBe(60);
     expect(buildForensicsSummaryViewModel(fixtureInputs).proposalTotal).toBe(proposals.length);
   });
+
+  it('counts open proposals the capped list leaves out', () => {
+    const { decisions, proposalTotal } = buildForensicsSummaryViewModel({
+      ...fixtureInputs,
+      proposalTotal: 60,
+      awaitingTotal: 51,
+      runningTotal: 2,
+    });
+    expect(decisions).toMatchObject({ awaiting: 51, running: 2 });
+    expect(proposalTotal).toBe(60);
+  });
 });
 
 describe('toPlainAttackTitle', () => {

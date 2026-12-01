@@ -169,7 +169,8 @@ const HOST_X = 96;
 const HOST_Y = 82;
 const HOST_W = 100;
 const HOST_H = 36;
-const LEFT_CX = 32;
+/** Far enough in that a 14-character identity label, centered under its node, starts inside the box. */
+const LEFT_CX = 50;
 const RIGHT_CX = 284;
 const MAX_LEFT_NODES = 2;
 const MAX_RIGHT_NODES = 3;

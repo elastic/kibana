@@ -24,10 +24,10 @@ import type { ForensicsAlert, ForensicsProposals, ForensicsSummaryInputs } from 
 import { toPlainAttackTitle } from './view_model';
 
 /**
- * The Investigation's proposals the card shows, superseded revisions left out, and how many it has in all.
- * The open ones are read on their own: by newest alone, an older one still awaiting a decision could fall
- * past the limit behind newer settled ones. Checks the caller may read proposals first, because the service
- * reads as the internal user.
+ * The Investigation's proposals the card shows, superseded revisions left out, and how many it has in all
+ * and in each open state. The open ones are read on their own: by newest alone, an older one still awaiting
+ * a decision could fall past the limit behind newer settled ones. Checks the caller may read proposals
+ * first, because the service reads as the internal user.
  */
 export const listForensicsProposals = async ({
   proposalsService,
@@ -54,16 +54,23 @@ export const listForensicsProposals = async ({
     size: MAX_PROPOSALS,
     from: 0,
   } as const;
-  const [open, newest] = await Promise.all([
-    proposalsService.list({ ...query, statuses: ['pending', 'executing'] }, spaceId, request),
+  const [pending, executing, newest] = await Promise.all([
+    proposalsService.list({ ...query, statuses: ['pending'] }, spaceId, request),
+    proposalsService.list({ ...query, statuses: ['executing'] }, spaceId, request),
     proposalsService.list(query, spaceId, request),
   ]);
-  const openIds = new Set(open.proposals.map(({ id }) => id));
-  const proposals = [
-    ...open.proposals,
-    ...newest.proposals.filter(({ id }) => !openIds.has(id)),
-  ].slice(0, MAX_PROPOSALS);
-  return { proposals, total: Math.max(newest.total, proposals.length) };
+  const open = [...pending.proposals, ...executing.proposals];
+  const openIds = new Set(open.map(({ id }) => id));
+  const proposals = [...open, ...newest.proposals.filter(({ id }) => !openIds.has(id))].slice(
+    0,
+    MAX_PROPOSALS
+  );
+  return {
+    proposals,
+    total: Math.max(newest.total, proposals.length),
+    awaitingTotal: pending.total,
+    runningTotal: executing.total,
+  };
 };
 
 /** The finished Endpoint Analysis of an Investigation, from its indicator. */

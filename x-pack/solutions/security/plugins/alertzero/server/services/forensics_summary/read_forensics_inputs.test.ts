@@ -18,15 +18,26 @@ const setup = ({
   open,
   newest,
   total,
+  openTotals = {},
 }: {
   open: Array<ReturnType<typeof proposal>>;
   newest: Array<ReturnType<typeof proposal>>;
   total: number;
+  /** A status's total when the service lists fewer than it has. */
+  openTotals?: Record<string, number>;
 }) => {
   const proposalsService = {
-    list: jest.fn(async (query: { statuses?: string[] }) =>
-      query.statuses ? { proposals: open, total: open.length } : { proposals: newest, total }
-    ),
+    list: jest.fn(async ({ statuses }: { statuses?: string[] }) => {
+      if (!statuses) {
+        return { proposals: newest, total };
+      }
+      const matching = open.filter(({ status }) => statuses.includes(status));
+      return {
+        proposals: matching,
+        total:
+          statuses.reduce((sum, status) => sum + (openTotals[status] ?? 0), 0) || matching.length,
+      };
+    }),
   };
   const proposalPrivileges = { assertCanRead: jest.fn(async () => {}) };
   const list = () =>
@@ -70,11 +81,30 @@ describe('listForensicsProposals', () => {
       expect.objectContaining({
         conversationId: 'investigation-1',
         excludeSuperseded: true,
-        statuses: ['pending', 'executing'],
+        statuses: ['pending'],
       }),
       'default',
       request
     );
+  });
+
+  it('counts every open proposal, including those past the limit', async () => {
+    const pending = Array.from({ length: MAX_PROPOSALS }, (_, index) =>
+      proposal(`pending-${index}`, 'pending')
+    );
+    const { list } = setup({
+      open: [...pending, proposal('running-1', 'executing')],
+      newest: pending,
+      total: MAX_PROPOSALS + 3,
+      openTotals: { pending: MAX_PROPOSALS + 1 },
+    });
+    const { proposals, total, awaitingTotal, runningTotal } = await list();
+    expect(proposals).toHaveLength(MAX_PROPOSALS);
+    expect({ total, awaitingTotal, runningTotal }).toEqual({
+      total: MAX_PROPOSALS + 3,
+      awaitingTotal: MAX_PROPOSALS + 1,
+      runningTotal: 1,
+    });
   });
 
   it('lists an open proposal once when it is also among the newest', async () => {
