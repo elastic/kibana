@@ -82,14 +82,14 @@ spaceTest.describe(
 
       await spaceTest.step('request tab', async () => {
         await inspector.requests.requestTab.click();
-        await inspector.requests.codeViewer.waitFor({ state: 'visible' });
+        await inspector.waitForCodeViewerReady();
         const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
         expect(violations).toStrictEqual([]);
       });
 
       await spaceTest.step('response tab', async () => {
         await inspector.requests.responseTab.click();
-        await inspector.requests.codeViewer.waitFor({ state: 'visible' });
+        await inspector.waitForCodeViewerReady();
         const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
         expect(violations).toStrictEqual([]);
       });

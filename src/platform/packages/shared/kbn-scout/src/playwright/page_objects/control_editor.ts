@@ -9,6 +9,9 @@
 
 import type { Locator } from 'playwright-core';
 import type { ScoutPage } from '..';
+import { expect } from '..';
+
+const DISCARD_MODAL_POLL_TIMEOUT_MS = 1_000;
 
 /**
  * Interactions with the data control editor flyout (create / edit a data control).
@@ -50,6 +53,13 @@ export class ControlEditor {
     await this.page.testSubj.locator(`typeFilter-${type}`).waitFor({ state: 'visible' });
   }
 
+  /** Selects a control type (e.g. `range_slider_control`) in the control type menu. */
+  async selectControlType(type: string): Promise<void> {
+    const typeButton = this.flyout.locator(`[data-test-subj="create__${type}"]`);
+    await typeButton.click();
+    await expect(typeButton).toHaveAttribute('aria-pressed', 'true');
+  }
+
   /** Searches for a field in the field picker and selects it. */
   async selectField(fieldName: string): Promise<void> {
     await this.flyout.locator('[data-test-subj="field-search-input"]').fill(fieldName);
@@ -63,10 +73,13 @@ export class ControlEditor {
   async cancel(): Promise<void> {
     await this.cancelButton.click();
     const discardButton = this.page.testSubj.locator('confirmModalConfirmButton');
-    if (await discardButton.isVisible()) {
-      await discardButton.click();
-    }
-    await this.flyout.waitFor({ state: 'hidden' });
+    // The discard modal renders asynchronously, so keep checking for it until the flyout closes
+    await expect(async () => {
+      if (await discardButton.isVisible()) {
+        await discardButton.click();
+      }
+      await expect(this.flyout).toBeHidden({ timeout: DISCARD_MODAL_POLL_TIMEOUT_MS });
+    }).toPass();
   }
 
   /** Saves the control and waits for the flyout to close. */

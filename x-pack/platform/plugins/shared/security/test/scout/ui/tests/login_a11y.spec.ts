@@ -5,14 +5,16 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
+
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
 import { test } from '../fixtures';
 
 test.describe('Security - Login page accessibility', { tag: tags.stateful.classic }, () => {
-  const username = 'scout-login-a11y-user';
-  const password = 'scout-login-a11y-password';
+  const username = `scout-login-a11y-${randomUUID()}`;
+  const password = randomUUID();
 
   test.beforeAll(async ({ esClient }) => {
     await esClient.security.putUser({ username, password, roles: ['superuser'] });

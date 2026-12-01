@@ -72,6 +72,10 @@ spaceTest.describe('Dashboard controls - accessibility', { tag: tags.deploymentA
 
       await spaceTest.step('range slider control settings', async () => {
         await controls.editor.selectField('weightLbs');
+        await controls.editor.selectControlType('range_slider_control');
+        await page.testSubj
+          .locator('rangeSliderControl__stepAdditionalSetting')
+          .waitFor({ state: 'visible' });
         const { violations } = await page.checkA11y({ exclude: [SIDE_NAV_A11Y_EXCLUDE] });
         expect(violations).toStrictEqual([]);
       });
