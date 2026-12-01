@@ -196,7 +196,7 @@ export function buildRankingCaseEsql(
     const parts = composedField
       .map((attr) =>
         isEuidField(attr)
-          ? presentOrNullAliases.get(attr.field) ?? esqlIdentityValue(attr.field)
+          ? (presentOrNullAliases.get(attr.field) ?? esqlIdentityValue(attr.field))
           : `"${escapeEsqlString(attr.sep)}"`
       )
       .join(', ');
