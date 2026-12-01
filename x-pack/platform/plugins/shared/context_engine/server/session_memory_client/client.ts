@@ -90,8 +90,9 @@ export interface SessionMemoryClient {
   /** Forgets each memory and returns one result per unique id, in input order. Works while memory is off. */
   forget(input: ForgetSessionMemoriesInput): Promise<ForgetSessionMemoryResult[]>;
   /**
-   * Whether the caller ever saved a memory for the AI index in this space, forgotten ones
-   * included. Reads only the caller's own memories, so it needs no `write` and audits nothing.
+   * Whether the caller saved a memory for the AI index in this space that retention has not
+   * removed yet, forgotten ones included. Reads only the caller's own memories, so it needs no
+   * `write` and audits nothing.
    */
   hasMemories(input: HasSessionMemoriesInput): Promise<boolean>;
 }

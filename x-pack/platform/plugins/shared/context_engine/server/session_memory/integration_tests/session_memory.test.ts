@@ -140,8 +140,11 @@ describe('session memory', () => {
     await expect(service.hasAny(jdoe, 'connect-check')).resolves.toBe(true);
     await expect(service.hasAny(jdoe, 'other-index')).resolves.toBe(false);
 
-    await service.forget(jdoe, ['mine']);
+    await expect(service.forget(jdoe, ['mine'])).resolves.toEqual([
+      { id: 'mine', outcome: 'forgotten' },
+    ]);
     await refresh();
+    await expect(service.get(jdoe, 'mine')).resolves.toBeUndefined();
     await expect(service.hasAny(jdoe, 'connect-check')).resolves.toBe(true);
   });
 });

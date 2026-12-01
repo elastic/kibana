@@ -29,7 +29,7 @@ import type { SessionMemoryExistsResponse } from '../../common/http_api/session_
 import { validateAiIndexId, validateNonBlank } from '../../common/validation';
 import type { SessionMemoryClient } from '../session_memory_client/client';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
-import { MEMORY_WRITE_SECURITY, toMemoryWriteErrorResponse } from './memory_write';
+import { MEMORY_WRITE_SECURITY, toMemoryErrorResponse } from './memory_write';
 import { aiIndexIdParamsSchema, errorResponseSchema } from './schemas/ai_indices_schema';
 
 const EXISTS_SECURITY: RouteSecurity = {
@@ -272,7 +272,7 @@ export const registerSessionMemoryRoutes = ({
           });
           return response.accepted({ body });
         } catch (error) {
-          return toMemoryWriteErrorResponse(error, response);
+          return toMemoryErrorResponse(error, response);
         }
       }
     );
@@ -328,7 +328,7 @@ export const registerSessionMemoryRoutes = ({
           const results = await client.forget({ userId, ids });
           return response.ok({ body: { results } });
         } catch (error) {
-          return toMemoryWriteErrorResponse(error, response);
+          return toMemoryErrorResponse(error, response);
         }
       }
     );
@@ -342,7 +342,7 @@ export const registerSessionMemoryRoutes = ({
       description: [
         "Returns `exists: true` when the caller's user profile saved a session memory for this AI index in this space. A memory forgotten later still counts, because it shows that an agent wrote for this AI index.",
         "Reads only the caller's own memories, so it requires only the `contextEngine:read` privilege. It does not look up the AI index, so an unknown AI index returns `exists: false`.",
-        'A memory shows up after the background write completes and Elasticsearch refreshes, usually within a second.',
+        'A memory shows up after the background write completes and Elasticsearch refreshes, usually within a second. It stops counting once data stream retention removes all of its revisions.',
         'Returns 403 when the caller has no user profile. Returns 404 when Context Engine is turned off in this space (`contextEngine:enabled`) or memory is turned off (`contextEngine:memoryEnabled`).',
       ].join('\n\n'),
     })
@@ -376,7 +376,7 @@ export const registerSessionMemoryRoutes = ({
           };
           return response.ok({ body });
         } catch (error) {
-          return toMemoryWriteErrorResponse(error, response);
+          return toMemoryErrorResponse(error, response);
         }
       }
     );
