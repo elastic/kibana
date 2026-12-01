@@ -23,6 +23,7 @@ import { ScopedTickRunner } from '../lib/engine/scoped_tick_runner';
 import { ScopedReconcileRunner } from '../lib/reconcile/scoped_reconcile_runner';
 import { SpaceReconcileLock } from '../lib/reconcile/space_reconcile_lock';
 import { getStrategyTag, MANAGED_RULE_TAG } from '../lib/rules/rule_identity';
+import { EngineHealthService } from '../lib/health/engine_health_service';
 import { DetectionAccountService } from '../lib/service_account/detection_account';
 import { DetectionSetupService } from '../lib/service_account/setup_service';
 import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
@@ -119,6 +120,7 @@ describe('module', () => {
     container.get(SpaceSetupLock);
     container.get(ScopedReconcileRunner);
     container.get(SpaceReconcileLock);
+    container.get(EngineHealthService);
     container.getAll(OnStart);
     container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
 
