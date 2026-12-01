@@ -19,8 +19,13 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
   });
 
   const createdMapIds: string[] = [];
+  const createdSpaceIds: string[] = [];
 
-  apiTest.afterEach(async ({ kbnClient }) => {
+  apiTest.afterEach(async ({ apiServices, kbnClient }) => {
+    // Deleting a space also removes the maps it contains.
+    const spaceIds = createdSpaceIds.splice(0);
+    await Promise.all(spaceIds.map((spaceId) => apiServices.spaces.delete(spaceId)));
+
     const ids = createdMapIds.splice(0);
     await Promise.all(
       ids.map(async (id) => {
@@ -78,33 +83,30 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
     'should return 404 and keep the map when deleting through the wrong space',
     async ({ apiClient, apiServices, kbnClient }) => {
       const spaceId = `maps-delete-${randomUUID()}`;
-      try {
-        await apiServices.spaces.create({ id: spaceId, name: spaceId });
-        const { id: mapId } = await kbnClient.savedObjects.create({
-          type: 'map',
-          space: spaceId,
-          attributes: {
-            title: 'Map for cross-space delete test',
-            layerListJSON: '[]',
-            mapStateJSON: '{}',
-            uiStateJSON: '{}',
-          },
-        });
+      // Register before creating so afterEach cleans up even if setup only partially succeeds.
+      createdSpaceIds.push(spaceId);
+      await apiServices.spaces.create({ id: spaceId, name: spaceId });
+      const { id: mapId } = await kbnClient.savedObjects.create({
+        type: 'map',
+        space: spaceId,
+        attributes: {
+          title: 'Map for cross-space delete test',
+          layerListJSON: '[]',
+          mapStateJSON: '{}',
+          uiStateJSON: '{}',
+        },
+      });
 
-        // The map lives in `spaceId`; this request targets the default space.
-        const response = await apiClient.delete(`${testData.MAPS_API_PATH}/${mapId}`, {
-          headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader },
-        });
-        expect(response).toHaveStatusCode(404);
+      // The map lives in `spaceId`; this request targets the default space.
+      const response = await apiClient.delete(`${testData.MAPS_API_PATH}/${mapId}`, {
+        headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader },
+      });
+      expect(response).toHaveStatusCode(404);
 
-        const getResponse = await apiClient.get(`s/${spaceId}/${testData.MAPS_API_PATH}/${mapId}`, {
-          headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader },
-        });
-        expect(getResponse).toHaveStatusCode(200);
-      } finally {
-        // Deleting the space also removes the map it contains.
-        await apiServices.spaces.delete(spaceId);
-      }
+      const getResponse = await apiClient.get(`s/${spaceId}/${testData.MAPS_API_PATH}/${mapId}`, {
+        headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader },
+      });
+      expect(getResponse).toHaveStatusCode(200);
     }
   );
 
