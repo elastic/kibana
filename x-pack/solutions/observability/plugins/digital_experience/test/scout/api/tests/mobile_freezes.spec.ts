@@ -40,6 +40,15 @@ apiTest.describe('Digital Experience mobile freezes API', { tag: DIGITAL_EXPERIE
     await apiServices.core.settings(FLAG_RESET_OVERRIDE);
   });
 
+  const getTotals = async (apiClient: ApiClientFixture, query: Record<string, string>) => {
+    const response = await apiClient.get(mobileFreezesPath(MOBILE_APPS.freezesMobile, query), {
+      headers,
+      responseType: 'json',
+    });
+    expect(response).toHaveStatusCode(200);
+    return (response.body as MobileFreezesResponse).totals;
+  };
+
   apiTest(
     'answers the ANRs and hangs per bucket, zero where there were none, and their totals',
     async ({ apiClient }) => {
@@ -88,44 +97,40 @@ apiTest.describe('Digital Experience mobile freezes API', { tag: DIGITAL_EXPERIE
   );
 
   apiTest('respects the OS, release and environment filters', async ({ apiClient }) => {
-    const getTotals = async (query: Record<string, string>) => {
-      const response = await apiClient.get(mobileFreezesPath(MOBILE_APPS.freezesMobile, query), {
-        headers,
-        responseType: 'json',
-      });
-      expect(response).toHaveStatusCode(200);
-      return (response.body as MobileFreezesResponse).totals;
-    };
-
     // ANRs come from Android, hangs from iOS
-    expect(await getTotals({ osName: 'Android' })).toStrictEqual({
+    expect(await getTotals(apiClient, { osName: 'Android' })).toStrictEqual({
       anr: FREEZE_TOTALS.anr,
       hang: 0,
     });
-    expect(await getTotals({ osName: 'iOS' })).toStrictEqual({ anr: 0, hang: FREEZE_TOTALS.hang });
-    expect(await getTotals({ release: FREEZE_LATER_RELEASE })).toStrictEqual(
+    expect(await getTotals(apiClient, { osName: 'iOS' })).toStrictEqual({
+      anr: 0,
+      hang: FREEZE_TOTALS.hang,
+    });
+    expect(await getTotals(apiClient, { release: FREEZE_LATER_RELEASE })).toStrictEqual(
       FREEZES_AT_LATER_TIMESTAMP
     );
-    expect(await getTotals({ environment: FREEZE_ENVIRONMENT })).toStrictEqual(
+    expect(await getTotals(apiClient, { environment: FREEZE_ENVIRONMENT })).toStrictEqual(
       FREEZES_AT_LATER_TIMESTAMP
     );
-    expect(await getTotals({ release: '9.9.9' })).toStrictEqual(NO_FREEZES);
+    expect(await getTotals(apiClient, { release: '9.9.9' })).toStrictEqual(NO_FREEZES);
   });
 
   apiTest(
     'counts only the freezes of the time range, with its start and without its end',
     async ({ apiClient }) => {
-      const response = await apiClient.get(
-        mobileFreezesPath(MOBILE_APPS.freezesMobile, {
-          start: SECOND_ANR_TIMESTAMP,
-          end: LATER_TIMESTAMP,
-        }),
-        { headers, responseType: 'json' }
-      );
+      const getTotals = async (query: Record<string, string>) => {
+        const response = await apiClient.get(mobileFreezesPath(MOBILE_APPS.freezesMobile, query), {
+          headers,
+          responseType: 'json',
+        });
+        expect(response).toHaveStatusCode(200);
+        return (response.body as MobileFreezesResponse).totals;
+      };
 
-      expect(response).toHaveStatusCode(200);
-      // The second ANR is on the range's start, the ANR at `LATER_TIMESTAMP` on its end
-      expect((response.body as MobileFreezesResponse).totals).toStrictEqual({ anr: 1, hang: 0 });
+      // The second ANR on the start counts, the ANR and hang before it don't
+      expect(await getTotals({ start: SECOND_ANR_TIMESTAMP })).toStrictEqual({ anr: 2, hang: 0 });
+      // The ANR on the end doesn't count
+      expect(await getTotals({ end: LATER_TIMESTAMP })).toStrictEqual(FREEZES_AT_TIMESTAMP);
     }
   );
 
