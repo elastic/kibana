@@ -3939,6 +3939,7 @@ docs/release-notes                            @elastic/ski-docs
 docs/docset.yml                               @elastic/ski-docs
 docs/redirects.yml                            @elastic/ski-docs
 docs/api-preview                              @elastic/ski-docs @elastic/docs-engineering
+docs/api                                      @elastic/ski-docs @elastic/docs-engineering
 
 # Internal developer docs, published to codex.elastic.dev only. Only the shared scaffolding is
 # owned here; teams adding a subject own its directory and add that entry below, rather than in
