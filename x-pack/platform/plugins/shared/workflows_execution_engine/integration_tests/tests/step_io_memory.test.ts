@@ -7,8 +7,8 @@
 
 /**
  * Step IO retention gauges (LRU cache size, not process heap):
- *   1. tiny/empty outputs → all admitted; cache ≤ io_retention_budget
- *   2. output > minPayloadSize → never admitted (cache stays empty)
+ *   1. tiny/empty payloads → inputs and outputs admitted; cache ≤ io_retention_budget
+ *   2. output > minPayloadSize → outputs never admitted; fitting inputs stay
  *   3. output ≤ minPayloadSize → cache ≤ io_retention_budget;
  *      early consumers rehydrate after LRU eviction
  *
@@ -21,6 +21,7 @@
 
 import { ByteSizeValue } from '@kbn/config-schema';
 import { ExecutionStatus } from '@kbn/workflows';
+import { executionIoId } from '@kbn/workflows/server';
 import { StepIoService } from '../../server/workflow_context_manager/step_io_service';
 import { FakeConnectors } from '../mocks/actions_plugin_mock';
 import { WorkflowRunFixture } from '../workflow_run_fixture';
@@ -123,8 +124,11 @@ ${consumers}
 `;
 };
 
+const isOutputFetch = (call: unknown[]): boolean =>
+  Array.isArray(call[0]) && call[0].some((id: string) => id.startsWith('output:'));
+
 const countOutputFetches = (spy: jest.SpyInstance): number =>
-  spy.mock.calls.filter((call) => Array.isArray(call[1]) && call[1].includes('output')).length;
+  spy.mock.calls.filter(isOutputFetch).length;
 
 const leafStepsNamed = (
   fixture: WorkflowRunFixture,
@@ -199,8 +203,8 @@ describe('StepIoService (LRU): cache retention', () => {
     expect(leafSteps.every((step) => step.status === ExecutionStatus.COMPLETED)).toBe(true);
     expect(outputsRetainedInMock).toBe(0);
     expect(liveOutputs).toBe(0);
-    // Tiny outputs fit under minPayloadSize and under the budget, so all stay cached.
-    expect(cacheEntries).toBe(STEP_COUNT);
+    // Tiny inputs and outputs fit under minPayloadSize and under the budget, so all stay cached.
+    expect(cacheEntries).toBe(STEP_COUNT * 2);
     expect(cacheBytes).toBeGreaterThan(0);
     expect(cacheBytes).toBeLessThanOrEqual(IO_RETENTION_BUDGET_BYTES);
   });
@@ -244,8 +248,10 @@ describe('StepIoService (LRU): cache retention', () => {
     expect(outputsRetainedInMock).toBe(0);
     expect(outputFetchCalls).toBe(0);
     expect(liveOutputs).toBe(0);
-    expect(cacheEntries).toBe(0);
-    expect(cacheBytes).toBe(0);
+    // Oversized outputs stay out. The fitting inputs remain.
+    expect(cacheEntries).toBe(STEP_COUNT);
+    expect(cacheBytes).toBeGreaterThan(0);
+    expect(cacheBytes).toBeLessThanOrEqual(IO_RETENTION_BUDGET_BYTES);
     // Guard: if every over-admit payload were retained, it would dwarf the budget.
     expect(unboundedIoBytes).toBeGreaterThan(IO_RETENTION_BUDGET_BYTES);
   });
@@ -262,7 +268,7 @@ describe('StepIoService (LRU): cache retention', () => {
     applyBudget(fixture);
     const stepIoCapture = captureStepIoService();
 
-    const getByIdsSpy = jest.spyOn(fixture.stepExecutionRepositoryMock, 'getStepExecutionsByIds');
+    const getByIdsSpy = jest.spyOn(fixture.executionsIoClient, 'getByIds');
 
     await fixture.runWorkflow({
       workflowYaml: buildUnderAdmitEvictionYaml(
@@ -289,7 +295,7 @@ describe('StepIoService (LRU): cache retention', () => {
     }));
     const outputFetchCalls = countOutputFetches(getByIdsSpy);
     const fetchedIds = getByIdsSpy.mock.calls
-      .filter((call) => Array.isArray(call[1]) && call[1].includes('output'))
+      .filter(isOutputFetch)
       .flatMap((call) => call[0] as string[]);
     const { liveOutputs, cacheEntries, cacheBytes } = stepIoCapture.getResident();
     stepIoCapture.restore();
@@ -309,7 +315,9 @@ describe('StepIoService (LRU): cache retention', () => {
     // producer, this read would also hit ES and the id would appear below.
     expect(readRecent?.status).toBe(ExecutionStatus.COMPLETED);
     expect(String(readRecent?.output)).toBe(`recent-size=${UNDER_ADMIT_OUTPUT_BYTES}`);
-    expect(fetchedIds).not.toContain(recentProducer?.id);
+    expect(fetchedIds).not.toContain(
+      recentProducer ? executionIoId('output', recentProducer.id) : undefined
+    );
     expect(outputFetchCalls).toBeGreaterThanOrEqual(LRU_EARLY_CONSUMER_COUNT);
     expect(earlyReadSnapshots).toHaveLength(LRU_EARLY_CONSUMER_COUNT);
     for (const read of earlyReadSnapshots) {
@@ -319,8 +327,8 @@ describe('StepIoService (LRU): cache retention', () => {
     expect(liveOutputs).toBe(0);
     expect(cacheBytes).toBeGreaterThan(0);
     expect(cacheBytes).toBeLessThanOrEqual(IO_RETENTION_BUDGET_BYTES);
-    // Producers overflow the budget, so the LRU cannot hold every admitted entry.
+    // Inputs stay, and producer outputs overflow the budget, so the LRU cannot hold every admitted entry.
     expect(cacheEntries).toBeGreaterThan(0);
-    expect(cacheEntries).toBeLessThan(LRU_PRODUCER_COUNT);
+    expect(cacheEntries).toBeLessThan(LRU_PRODUCER_COUNT * 2);
   });
 });
