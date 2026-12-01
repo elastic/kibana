@@ -132,6 +132,7 @@ export const INTERNAL_CASE_OBSERVABLES_DELETE_URL =
   `${INTERNAL_CASE_OBSERVABLES_URL}/{observable_id}` as const;
 export const INTERNAL_CASE_OBSERVABLES_BULK_DELETE_URL =
   `${INTERNAL_CASE_OBSERVABLES_URL}/_bulk_delete` as const;
+export const INTERNAL_CASE_OBSERVABLES_FIND_URL = `${INTERNAL_CASE_OBSERVABLES_URL}/_find` as const;
 export const INTERNAL_CASE_WORKFLOW_RUN_URL =
   `${CASES_INTERNAL_URL}/workflows/{workflow_id}/run` as const;
 export const INTERNAL_CASE_FIND_USER_ACTIONS_URL =
@@ -534,6 +535,20 @@ export const MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH = 256;
 export const MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES = 50;
 
 export const MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH = 256;
+
+export const DEFAULT_OBSERVABLES_FIND_PER_PAGE = 20;
+
+export const MAX_OBSERVABLES_FIND_PER_PAGE = 100;
+
+/** Far above the built-in types plus `MAX_CUSTOM_OBSERVABLE_TYPES`. */
+export const MAX_OBSERVABLES_FIND_TYPE_KEYS = 100;
+
+/**
+ * A cursor holds the sort values of an observable, including its value. Values stored in the case
+ * field before they were bounded can reach Lucene's 32,766-byte term limit, and JSON escapes a
+ * control character to six characters, so the base64 cursor needs room for six times that.
+ */
+export const MAX_OBSERVABLES_CURSOR_LENGTH = 4 * Math.ceil((6 * 32_766 + 1_024) / 3);
 
 /**
  * EBT events
