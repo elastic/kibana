@@ -66,7 +66,6 @@ import {
   MapOfType,
   MaybeType,
   NeverType,
-  NullableType,
   NumberType,
   ObjectType,
   RecordOfType,
@@ -168,7 +167,7 @@ function maybe<V>(type: Type<V>): Type<V | undefined> {
 }
 
 function nullable<V>(type: Type<V>): Type<V | null> {
-  return new NullableType(type);
+  return schema.oneOf([type, schema.literal(null)], { defaultValue: null });
 }
 
 function object<P extends Props>(props: P, options?: ObjectTypeOptions<P>): ObjectType<P> {

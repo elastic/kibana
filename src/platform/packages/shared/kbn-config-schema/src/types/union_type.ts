@@ -10,6 +10,7 @@
 import typeDetect from 'type-detect';
 import { SchemaTypeError, SchemaTypesError } from '../errors';
 import { internals } from '../internals';
+import { LiteralType } from './literal_type';
 import type { ExtendsDeepOptions } from './type';
 import { Type, type TypeOptions } from './type';
 
@@ -24,6 +25,10 @@ export class UnionType<RTS extends Array<Type<any>>, T> extends Type<T> {
     options = { ...options };
     super(() => {
       let schema = internals.alternatives(types.map((type) => type.getSchema())).match('any');
+      if (types.some((type) => type instanceof LiteralType && type.expectedValue === null)) {
+        // Accepts `null` before trying the alternatives, so it skips the failing validation of the other types.
+        schema.$_setFlag('_acceptNull', true, { clone: false });
+      }
 
       if (options?.meta?.id) {
         schema = schema.id(options.meta.id);
@@ -42,38 +47,27 @@ export class UnionType<RTS extends Array<Type<any>>, T> extends Type<T> {
     );
   }
 
-  protected handleError(type: string, context: Record<string, any>, path: string[]) {
-    return handleUnionError(type, context, path);
+  protected handleError(type: string, { value, details }: Record<string, any>, path: string[]) {
+    switch (type) {
+      case 'any.required':
+        return `expected at least one defined value but got [${typeDetect(value)}]`;
+      case 'alternatives.match':
+        return new SchemaTypesError(
+          'types that failed validation:',
+          path,
+          details.map((detail: AlternativeErrorDetail, index: number) => {
+            const e = detail.context.error;
+            const childPathWithIndex = e.path.slice();
+            childPathWithIndex.splice(path.length, 0, index.toString());
+
+            return e instanceof SchemaTypesError
+              ? new SchemaTypesError(e.message, childPathWithIndex, e.errors)
+              : new SchemaTypeError(e.message, childPathWithIndex);
+          })
+        );
+    }
   }
 }
-
-/**
- * Converts the errors of an alternatives schema built from `Type` instances into a `SchemaTypesError`.
- */
-export const handleUnionError = (
-  type: string,
-  { value, details }: Record<string, any>,
-  path: string[]
-): string | SchemaTypesError | undefined => {
-  switch (type) {
-    case 'any.required':
-      return `expected at least one defined value but got [${typeDetect(value)}]`;
-    case 'alternatives.match':
-      return new SchemaTypesError(
-        'types that failed validation:',
-        path,
-        details.map((detail: AlternativeErrorDetail, index: number) => {
-          const e = detail.context.error;
-          const childPathWithIndex = e.path.slice();
-          childPathWithIndex.splice(path.length, 0, index.toString());
-
-          return e instanceof SchemaTypesError
-            ? new SchemaTypesError(e.message, childPathWithIndex, e.errors)
-            : new SchemaTypeError(e.message, childPathWithIndex);
-        })
-      );
-  }
-};
 
 interface AlternativeErrorDetail {
   context: {

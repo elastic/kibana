@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Type } from '../..';
 import { schema } from '../..';
 
 test('returns string value when passed string', () => {
@@ -67,38 +66,47 @@ test('accepts null without validating the contained type', () => {
   expect(validate).toHaveBeenCalledWith('foo');
 });
 
-test('describes the same schema as a union of the contained type and null', () => {
-  const serialize = (type: Type<unknown>) =>
-    JSON.stringify(type.getSchema().describe(), (key, value) =>
-      typeof value === 'function' ? value.toString() : value
-    );
-
-  expect(serialize(schema.nullable(schema.object({ foo: schema.nullable(schema.string()) })))).toBe(
-    serialize(
-      schema.oneOf(
-        [
-          schema.object({
-            foo: schema.oneOf([schema.string(), schema.literal(null)], { defaultValue: null }),
-          }),
-          schema.literal(null),
-        ],
-        { defaultValue: null }
-      )
-    )
-  );
-});
-
-test('extendsDeep applies to the contained type', () => {
-  const type = schema.nullable(schema.object({ foo: schema.string() }));
-  const extended = type.extendsDeep({ unknowns: 'allow' });
-
-  expect(() => type.validate({ foo: 'a', bar: 'b' })).toThrowErrorMatchingInlineSnapshot(`
-"types that failed validation:
-- [0.bar]: Additional properties are not allowed ('bar' was unexpected)
-- [1]: expected value to equal [null]"
-`);
-  expect(extended.validate({ foo: 'a', bar: 'b' })).toEqual({ foo: 'a', bar: 'b' });
-  expect(extended.validate(null)).toBe(null);
+test('does not expose the null shortcut in describe()', () => {
+  expect(schema.nullable(schema.string()).getSchema().describe()).toMatchInlineSnapshot(`
+    Object {
+      "flags": Object {
+        "default": null,
+        "error": [Function],
+        "presence": "optional",
+      },
+      "matches": Array [
+        Object {
+          "schema": Object {
+            "flags": Object {
+              "error": [Function],
+            },
+            "rules": Array [
+              Object {
+                "args": Object {
+                  "method": [Function],
+                },
+                "name": "custom",
+              },
+            ],
+            "type": "string",
+          },
+        },
+        Object {
+          "schema": Object {
+            "allow": Array [
+              null,
+            ],
+            "flags": Object {
+              "error": [Function],
+              "only": true,
+            },
+            "type": "any",
+          },
+        },
+      ],
+      "type": "alternatives",
+    }
+  `);
 });
 
 test('returns null if undefined for string', () => {

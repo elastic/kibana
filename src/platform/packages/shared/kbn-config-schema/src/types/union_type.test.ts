@@ -16,6 +16,21 @@ test('handles string', () => {
   expect(schema.oneOf([schema.string()]).validate('test')).toBe('test');
 });
 
+test('accepts null without validating the other types when null is one of the literals', () => {
+  const validate = jest.fn();
+  const type = schema.oneOf([schema.any({ validate }), schema.number(), schema.literal(null)]);
+
+  expect(type.validate(null)).toBe(null);
+  expect(validate).not.toHaveBeenCalled();
+
+  expect(() => schema.oneOf([schema.string(), schema.literal('a')]).validate(null))
+    .toThrowErrorMatchingInlineSnapshot(`
+    "types that failed validation:
+    - [0]: expected value of type [string] but got [null]
+    - [1]: expected value to equal [a]"
+  `);
+});
+
 test('handles string with default', () => {
   const type = schema.oneOf([schema.string()], {
     defaultValue: 'test',
