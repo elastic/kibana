@@ -218,6 +218,23 @@ ${TREE}
     expect(stripCheckmarks(TREE.replace(/✅ ?/g, ''))).toBe(TREE.replace(/✅ ?/g, ''));
   });
 
+  it.each([
+    // The condition is `''`, so the label stays.
+    [`D1 -->|"✅ ''"| E2`, `D1 -->|"''"| E2`],
+    // Stripping the first run would expose the second to the parser.
+    ['D1 -->|✅"✅"| E2', 'D1 -->|✅"✅"| E2'],
+    // Without the dash label, the parser would read the pipe label.
+    ['D1 -- ✅ -->|yes| E2', 'D1 -- ✅ -->|yes| E2'],
+    // Without the dash label, the line would split on another arrow and become an edge.
+    ['D1 -- ✅---✅next --> E2', 'D1 -- ✅---✅next --> E2'],
+  ])('strips %j to %j without changing the parsed tree', (line, expected) => {
+    const legacy = `flowchart TD\n  ${line}`;
+    const stripped = stripCheckmarks(legacy);
+
+    expect(stripped).toBe(`flowchart TD\n  ${expected}`);
+    expect(parseMermaidDecisionTree(stripped)).toEqual(parseMermaidDecisionTree(legacy));
+  });
+
   it('handles labels opening with a long whitespace run', () => {
     const blank = ' '.repeat(100_000) + '\u00a0'.repeat(100_000);
     const flowchart = (labels: string[]) =>

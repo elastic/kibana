@@ -77,7 +77,7 @@ describe('ChangesPanel', () => {
   });
 
   it("shows the server's error and retries the version query", () => {
-    const refetch = jest.fn();
+    const refetch = jest.fn(() => new Promise(() => {}));
     mockUseDecisionTreeVersion.mockReturnValue({
       isLoading: false,
       isError: true,
@@ -92,8 +92,48 @@ describe('ChangesPanel', () => {
       </I18nProvider>
     );
 
-    expect(screen.getByText('Version 3 of checkout-high-latency not found')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftDecisionTreeChangesErrorDetails')).toHaveTextContent(
+      'Version 3 of checkout-high-latency not found'
+    );
     fireEvent.click(screen.getByTestId('nightshiftDecisionTreeChangesRetryButton'));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the error and its Retry button while a retry is loading', () => {
+    const failed = {
+      isLoading: false,
+      isError: true,
+      error: { body: { message: 'Version 3 of checkout-high-latency not found' } },
+      data: undefined,
+      refetch: jest.fn(() => new Promise(() => {})),
+    };
+    mockUseDecisionTreeVersion.mockReturnValue(
+      failed as unknown as ReturnType<typeof useDecisionTreeVersion>
+    );
+    const { rerender } = render(
+      <I18nProvider>
+        <ChangesPanel symptom="checkout-high-latency" version={3} />
+      </I18nProvider>
+    );
+
+    fireEvent.click(screen.getByTestId('nightshiftDecisionTreeChangesRetryButton'));
+    // React Query clears the error while a query with no data refetches.
+    mockUseDecisionTreeVersion.mockReturnValue({
+      ...failed,
+      isLoading: true,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useDecisionTreeVersion>);
+    rerender(
+      <I18nProvider>
+        <ChangesPanel symptom="checkout-high-latency" version={3} />
+      </I18nProvider>
+    );
+
+    expect(screen.queryByTestId('nightshiftDecisionTreeChangesLoading')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftDecisionTreeChangesRetryButton')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftDecisionTreeChangesErrorDetails')).toHaveTextContent(
+      'Version 3 of checkout-high-latency not found'
+    );
   });
 });

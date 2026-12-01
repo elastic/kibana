@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   EuiBadge,
   EuiFlexGroup,
@@ -209,12 +209,23 @@ const ReinforcedEdges = ({
 
 export function ChangesPanel({ symptom, version }: ChangesPanelProps) {
   const { data, isLoading, isError, error, refetch } = useDecisionTreeVersion(symptom, version);
+  // A refetch with no data clears the error, so the callout and its Retry button (and the
+  // keyboard focus on it) stay up until the retry settles.
+  const [isRetrying, setIsRetrying] = useState(false);
+  const lastError = useRef<unknown>(null);
+  if (error) {
+    lastError.current = error;
+  }
+  const retry = () => {
+    setIsRetrying(true);
+    void refetch().finally(() => setIsRetrying(false));
+  };
 
-  if (isLoading) {
+  if (isLoading && !isRetrying) {
     return <EuiLoadingSpinner size="m" data-test-subj="nightshiftDecisionTreeChangesLoading" />;
   }
 
-  if (isError || !data) {
+  if (isError || isRetrying || !data) {
     return (
       <KbnDangerCallout
         announceOnMount
@@ -223,12 +234,15 @@ export function ChangesPanel({ symptom, version }: ChangesPanelProps) {
         title={i18n.translate('xpack.nightshift.knowledge.decisionTrees.changes.error', {
           defaultMessage: 'Could not load changes for this version.',
         })}
-        text={getFormattedError(error).message}
+        text={i18n.translate('xpack.nightshift.knowledge.decisionTrees.changes.errorText', {
+          defaultMessage: 'Try again. If it keeps failing, the server details below may help.',
+        })}
         actionProps={{
           primary: {
             children: RETRY_BUTTON_LABEL,
             iconType: 'refresh',
-            onClick: () => void refetch(),
+            isLoading: isRetrying,
+            onClick: retry,
             'data-test-subj': 'nightshiftDecisionTreeChangesRetryButton',
             ...getEbtProps({
               action: NIGHTSHIFT_EBT_ACTIONS.RETRY_DECISION_TREE_CHANGES,
@@ -236,7 +250,15 @@ export function ChangesPanel({ symptom, version }: ChangesPanelProps) {
             }),
           },
         }}
-      />
+      >
+        <EuiText
+          size="xs"
+          color="subdued"
+          data-test-subj="nightshiftDecisionTreeChangesErrorDetails"
+        >
+          {getFormattedError(lastError.current).message}
+        </EuiText>
+      </KbnDangerCallout>
     );
   }
 

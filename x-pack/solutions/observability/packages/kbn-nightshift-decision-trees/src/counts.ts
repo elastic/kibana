@@ -7,7 +7,11 @@
 
 import { decisionEdgeKey, nodePairKey } from './edge_key';
 import { DecisionTreeValidationError } from './guardrails';
-import { conditionWithoutCheckmarks, parseEdgeCondition } from './mermaid';
+import {
+  conditionWithoutCheckmarks,
+  parseEdgeCondition,
+  UNLABELED_EDGE_CONDITION,
+} from './mermaid';
 import type { DecisionEdgeView, DecisionTreeView } from './types';
 
 /** Visit and reinforcement counters for one node or edge; `reinforced_count` is a float, never below 0. */
@@ -134,24 +138,21 @@ const counterFields = ({
 });
 
 /** Drops a quote that opens or closes `condition` without a partner at the other end. */
-const withoutUnpairedQuote = (condition: string): string => {
-  const opens = /^["']/.test(condition);
-  const closes = /["']$/.test(condition);
-  if (opens === closes) {
-    return condition;
-  }
-  return (opens ? condition.slice(1) : condition.slice(0, -1)).trim();
-};
+/**
+ * For a label opening with ✅, older parsers removed only its closing quote, so `✅ "yes"` was
+ * stored as `"yes`: the condition the parser now reads, with the opening quote left on.
+ */
+const withoutOpeningQuote = (condition: string): string =>
+  condition.replace(/^["']/, '').trim() || UNLABELED_EDGE_CONDITION;
 
 /**
  * Older parsers left ✅ or its U+FE0F in stored conditions; the parser's own rule removes them.
- * They also stored `✅ "yes"` as `"yes`, so an unpaired quote is dropped when that names an edge
- * of the tree and the condition as stored does not.
+ * A key that still names no edge of the tree is tried without the opening quote they kept.
  */
 const storedEdgeKey = (entry: DecisionEdgeCounts, treeEdgeKeys: ReadonlySet<string>): string => {
   const condition = conditionWithoutCheckmarks(entry.condition);
   const key = decisionEdgeKey({ ...entry, condition });
-  const legacyKey = decisionEdgeKey({ ...entry, condition: withoutUnpairedQuote(condition) });
+  const legacyKey = decisionEdgeKey({ ...entry, condition: withoutOpeningQuote(condition) });
   return !treeEdgeKeys.has(key) && treeEdgeKeys.has(legacyKey) ? legacyKey : key;
 };
 

@@ -48,8 +48,6 @@ const CHECKMARK_PREFIX_RE = new RegExp(`^${CHECKMARK_RUN}`);
  */
 const LABEL_CHECKMARKS_RE = new RegExp(String.raw`^(\s*(?:["']\s*)?)${CHECKMARK_RUN}`);
 
-const QUOTES_AND_SPACE_RE = /["'\s]/g;
-
 const BARE_ID_RE = /^([A-Za-z]\w*)$/;
 
 const SURROUNDING_QUOTES_RE = /^["']|["']$/g;
@@ -98,16 +96,32 @@ export const parseEdgeCondition = (rawCondition: string): { condition: string } 
   return { condition: condition || UNLABELED_EDGE_CONDITION };
 };
 
-/** Rebuilds a label without its leading ✅ run; a label that held only ✅ becomes `whenEmpty`. */
+/** Rebuilds a label without its leading ✅ run; a label without a condition becomes `whenEmpty`. */
 const relabel = (open: string, label: string, close: string, whenEmpty: string): string => {
   const stripped = label.replace(LABEL_CHECKMARKS_RE, '$1');
   if (stripped === label) {
     return open + label + close;
   }
-  return stripped.replace(QUOTES_AND_SPACE_RE, '') === '' ? whenEmpty : open + stripped + close;
+  return parseEdgeCondition(label).condition === UNLABELED_EDGE_CONDITION
+    ? whenEmpty
+    : open + stripped + close;
 };
 
-/** Strips the ✅ run opening the edge label of one Mermaid line, leaving any other line as is. */
+/** What the parser reads from an edge line: its two ends and its condition. */
+const edgeParts = (body: string): string => {
+  const groups = ARROW_RE.exec(body)?.groups;
+  if (!groups) {
+    return '';
+  }
+  const { left, dashCondition, pipeCondition, right } = groups;
+  const { condition } = parseEdgeCondition((dashCondition ?? pipeCondition ?? '').trim());
+  return JSON.stringify([left.trim(), right.trim(), condition]);
+};
+
+/**
+ * Strips the ✅ run opening the edge label of one Mermaid line, leaving any other line as is. A line
+ * that would then parse differently, such as `A -->|✅"✅"| B` or `A -- ✅ -->|yes| B`, keeps its ✅.
+ */
 const stripEdgeLineCheckmarks = (line: string): string => {
   const body = line.trim();
   if (!body.includes('\u2705') || SKIPPED_LINE_PREFIXES.some((prefix) => body.startsWith(prefix))) {
@@ -130,10 +144,7 @@ const stripEdgeLineCheckmarks = (line: string): string => {
     pipeClose = '',
     right,
   } = groups;
-  const lead = line.slice(0, line.length - line.trimStart().length);
-  const trail = line.slice(lead.length + body.length);
-  return [
-    lead,
+  const strippedBody = [
     left,
     leftGap,
     relabel(dashOpen, dashCondition, dashClose, ''),
@@ -142,8 +153,12 @@ const stripEdgeLineCheckmarks = (line: string): string => {
     // A dropped pipe label keeps the space after it, so `A -->|✅| B` becomes `A --> B`.
     relabel(pipeOpen, pipeCondition, pipeClose, pipeClose.slice(1)),
     right,
-    trail,
   ].join('');
+  if (edgeParts(strippedBody) !== edgeParts(body)) {
+    return line;
+  }
+  const lead = line.slice(0, line.length - line.trimStart().length);
+  return lead + strippedBody + line.slice(lead.length + body.length);
 };
 
 const FENCE_OPENER_RE = /^[ \t]*(`{3,}|~{3,})[ \t]*mermaid[ \t]*$/i;
@@ -161,8 +176,8 @@ const isClosingFence = (line: string, openingFence: string): boolean => {
 };
 
 /**
- * Removes the leading ✅ from every edge label of the Mermaid flowchart, and a label that held
- * only ✅, leaving every other byte of the markdown untouched.
+ * Removes the leading ✅ from every edge label of the Mermaid flowchart, and a label left without a
+ * condition, leaving every other byte of the markdown and every parsed edge untouched.
  */
 export const stripCheckmarks = (markdown: string): string => {
   const lines = splitLinesKeepEnds(markdown);

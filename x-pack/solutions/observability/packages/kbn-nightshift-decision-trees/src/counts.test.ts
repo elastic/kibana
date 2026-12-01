@@ -102,15 +102,21 @@ describe('countsForTree', () => {
     expect(edgeCount(counts, 'D1', 'E2', 'yes')).toEqual(legacyEntry('yes', 5, T2));
 
     // `✅ "yes"` was stored as `"yes`, whether the tree keeps its ✅ or has had it stripped.
-    const legacyMermaid = `flowchart TD
-      D1{{Pool exhausted?}} -->|✅ "yes"| E2[Check deploys]
-      D1 -->|no| E2`;
-    for (const mermaid of [legacyMermaid, stripCheckmarks(legacyMermaid)]) {
-      const quoted = countsForTree(parseMermaidDecisionTree(mermaid), {
-        nodes: [],
-        edges: [legacyEntry('"yes', 4, T1)],
-      });
-      expect(edgeCount(quoted, 'D1', 'E2', 'yes')).toEqual(legacyEntry('yes', 4, T1));
+    const quotedLabels = [
+      ['✅ "yes"', '"yes', 'yes'],
+      [`✅ "error contains 'NotReady'"`, `"error contains 'NotReady'`, `error contains 'NotReady'`],
+    ];
+    for (const [label, storedCondition, condition] of quotedLabels) {
+      const legacyMermaid = `flowchart TD
+        D1{{Pool exhausted?}} -->|${label}| E2[Check deploys]
+        D1 -->|no| E2`;
+      for (const mermaid of [legacyMermaid, stripCheckmarks(legacyMermaid)]) {
+        const quoted = countsForTree(parseMermaidDecisionTree(mermaid), {
+          nodes: [],
+          edges: [legacyEntry(storedCondition, 4, T1)],
+        });
+        expect(edgeCount(quoted, 'D1', 'E2', condition)).toEqual(legacyEntry(condition, 4, T1));
+      }
     }
   });
 
