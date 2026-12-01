@@ -27,9 +27,12 @@ interface DataFederationSetupDeps {
   agentBuilder?: AgentBuilderPluginSetup;
 }
 
-export class DataFederationServerPlugin
-  implements Plugin<void, void, DataFederationSetupDeps, { licensing: LicensingPluginStart }>
-{
+export class DataFederationServerPlugin implements Plugin<
+  void,
+  void,
+  DataFederationSetupDeps,
+  { licensing: LicensingPluginStart }
+> {
   private readonly config: DataFederationConfigType;
   private readonly logger: Logger;
   private readonly license = new License();

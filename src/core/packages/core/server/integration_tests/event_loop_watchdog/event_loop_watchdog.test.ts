@@ -12,16 +12,9 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import Os from 'node:os';
 import Path from 'node:path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { REPORT_BURST } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/constants';
 import type { CpuProfile } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/profile_capture';
 
 const HARNESS = Path.resolve(__dirname, 'fixtures', 'watchdog_harness.ts');
-
-interface PhaseStats {
-  thresholdMs: number;
-  blocks: number;
-  suppressed: number;
-}
 
 /** The parts of a worker log line these tests read. */
 interface WorkerLogLine {
@@ -34,18 +27,6 @@ interface WorkerLogLine {
       phase?: string;
       blockedMs?: number;
       ongoing?: boolean;
-      stats?: {
-        starting: PhaseStats;
-        running: PhaseStats;
-        heapUsed: number;
-        profiling?: {
-          pastStartAfter: number;
-          profiled: number;
-          captureFailed: number;
-          skippedCooldown: number;
-          files: { written: number; sameFrame: number; writeFailed: number };
-        };
-      };
       profile?: {
         blockedMs: number;
         profiledAfterMs: number;
@@ -129,7 +110,7 @@ const runHarness = (
     const readStdout = (chunk: string, flush = false) => {
       pendingStdout += chunk;
       const lines = pendingStdout.split('\n');
-      pendingStdout = flush ? '' : lines.pop() ?? '';
+      pendingStdout = flush ? '' : (lines.pop() ?? '');
       for (const line of lines.filter(Boolean)) {
         try {
           workerLogLines.push(JSON.parse(line));
@@ -181,10 +162,8 @@ const expectCleanExit = ({ exitCode, stderr }: HarnessResult) =>
 
 const warnings = ({ workerLogLines }: HarnessResult) =>
   workerLogLines.filter(({ log }) => log.level === 'WARN');
-const statsOf = ({ workerLogLines }: HarnessResult) =>
-  workerLogLines.flatMap(({ kibana }) => kibana?.event_loop_watchdog?.stats ?? []);
-const statsLogLines = ({ workerLogLines }: HarnessResult) =>
-  workerLogLines.filter(({ kibana }) => kibana?.event_loop_watchdog?.stats);
+const endedBlockWarnings = (result: HarnessResult) =>
+  warnings(result).filter(({ kibana }) => kibana?.event_loop_watchdog?.ongoing === false);
 const blockOf = ({ kibana }: WorkerLogLine) => kibana?.event_loop_watchdog;
 const profileLogLines = ({ workerLogLines }: HarnessResult) =>
   workerLogLines.filter(({ kibana }) => kibana?.event_loop_watchdog?.profile);
@@ -260,50 +239,37 @@ describe('event loop watchdog in a child process', () => {
   });
 
   it('logs a warning on the worker stdout when the main thread is blocked', () => {
-    const [first] = warnings(blocks);
+    const [first] = endedBlockWarnings(blocks);
     expect(first).toMatchObject({
       message: expect.stringMatching(/^Event loop blocked for ~\d+ms$/),
       log: { level: 'WARN', logger: 'metrics.event_loop_watchdog' },
       tags: ['event-loop-watchdog'],
       service: { node: { roles: ['background_tasks'] }, version: 'harness', type: 'kibana' },
       kibana: {
-        event_loop_watchdog: { phase: 'starting', suppressedBlocks: 0 },
+        event_loop_watchdog: { phase: 'starting', ongoing: false },
         worker: { name: 'event-loop-watchdog', thread_id: expect.any(Number) },
       },
       process: { pid: expect.any(Number) },
     });
     const blockedMs = first.kibana?.event_loop_watchdog?.blockedMs ?? 0;
-    expect(blockedMs).toBeGreaterThanOrEqual(450);
-    expect(blockedMs).toBeLessThan(1000);
+    expect(blockedMs).toBeGreaterThanOrEqual(5_450);
+    expect(blockedMs).toBeLessThan(6_000);
   });
 
   it('tags blocks after markRunning as running', () => {
     expect(
-      warnings(blocks)
+      endedBlockWarnings(blocks)
         .slice(1)
         .map(({ kibana }) => kibana?.event_loop_watchdog?.phase)
-    ).toEqual(['running', 'running', 'running', 'running']);
+    ).toEqual(['running', 'running']);
   });
 
-  it('rate limits warnings and counts every block in the stats log lines', () => {
-    expect(warnings(blocks)).toHaveLength(5);
-
-    const sum = (phase: 'starting' | 'running', field: 'blocks' | 'suppressed') =>
-      statsOf(blocks).reduce((total, stats) => total + stats[phase][field], 0);
-    expect(sum('starting', 'blocks')).toBe(1);
-    expect(sum('running', 'blocks')).toBe(7);
-    expect(sum('running', 'suppressed')).toBe(3);
-  });
-
-  it('writes stats log lines with the worker heap and the thresholds', () => {
-    const [stats] = statsLogLines(blocks);
-    expect(stats.log.level).toBe('INFO');
-    expect(stats.kibana?.event_loop_watchdog?.stats).toMatchObject({
-      heapUsed: expect.any(Number),
-      droppedLogLines: 0,
-      starting: { thresholdMs: 200 },
-      running: { thresholdMs: 200 },
-    });
+  it("doesn't log a warning for a block under 5 s", () => {
+    const ended = endedBlockWarnings(blocks);
+    expect(ended).toHaveLength(3);
+    for (const line of ended) {
+      expect(blockOf(line)?.blockedMs).toBeGreaterThanOrEqual(5_000);
+    }
   });
 
   it('keeps restarting a failing worker past three failures in a row', async () => {
@@ -352,7 +318,7 @@ describe('event loop watchdog in a child process', () => {
     expect(readyLines).toHaveLength(1);
   }, 120_000);
 
-  it('detects ongoing event loop blocks once short-block notifications exceed the rate limit', async () => {
+  it('detects an ongoing event loop block', async () => {
     const blockWarnings = (lines: WorkerLogLine[], ongoing: boolean) =>
       lines.filter((line) => blockOf(line)?.ongoing === ongoing);
     // The main thread logs "blocking" right before it blocks for good. The child is killed as soon
@@ -363,7 +329,7 @@ describe('event loop watchdog in a child process', () => {
     });
     // Killed while still blocked: the block never ended, so the warning came while it lasted.
     expect(result.signal).toBe('SIGKILL');
-    expect(blockWarnings(result.workerLogLines, false)).toHaveLength(REPORT_BURST);
+    expect(blockWarnings(result.workerLogLines, false)).toEqual([]);
     const [warning] = blockWarnings(result.workerLogLines, true);
     expect(warning).toMatchObject({
       message: expect.stringMatching(/^Event loop blocked for ~\d+ms so far$/),
@@ -403,6 +369,16 @@ describe('event loop watchdog in a child process', () => {
       expect(profile?.topKibanaFrame?.location).toMatch(
         /^src\/core\/packages\/core\/server\/integration_tests\/event_loop_watchdog\/fixtures\/watchdog_harness\.ts:\d+$/
       );
+      const framesLines = result.workerLogLines.filter(({ message }) =>
+        message.startsWith('Event loop block frames #1: ')
+      );
+      expect(framesLines).toHaveLength(1);
+      expect(framesLines[0].log.level).toBe('WARN');
+      const frames = JSON.parse(
+        framesLines[0].message.slice('Event loop block frames #1: '.length)
+      );
+      expect(frames).toMatchObject({ blockedMs: profile?.blockedMs, truncated: false });
+      expect(frames.kibanaCode[0].location).toBe(profile?.topKibanaFrame?.location);
       expect(restarts(result)).toEqual([]);
     }, 120_000);
 
@@ -412,14 +388,10 @@ describe('event loop watchdog in a child process', () => {
       const lines = profileLogLines(result);
       expect(lines).toHaveLength(1);
       expect(lines[0].log.level).toBe('WARN');
-      expect(lines[0].message).toContain(`. Writing ${Path.basename(file)}. Top: `);
+      expect(lines[0].message.endsWith(`. Writing ${Path.basename(file)}.`)).toBe(true);
       expect(lines[0].message).not.toContain(Path.dirname(file));
       expect(lines[0].kibana?.event_loop_watchdog?.profile?.file).toBe('admitted');
-      // The stats count the write only after it completes, so this confirms it finished before
-      // shutdown.
-      const files = statsOf(result).map(({ profiling }) => profiling?.files);
-      expect(files.reduce((sum, counts) => sum + (counts?.written ?? 0), 0)).toBe(1);
-      expect(files.reduce((sum, counts) => sum + (counts?.writeFailed ?? 0), 0)).toBe(0);
+      // A file cut mid-write fails to parse, so this confirms it finished before shutdown.
       expectViewableProfile(profile);
       expect(profile.nodes.map(({ callFrame }) => callFrame.url)).toContain(
         'src/core/packages/core/server/integration_tests/event_loop_watchdog/fixtures/watchdog_harness.ts'
@@ -488,10 +460,6 @@ describe('event loop watchdog in a child process', () => {
         'same_frame',
         'same_frame',
       ]);
-      const files = statsOf(result).map(({ profiling }) => profiling?.files);
-      expect(files.reduce((sum, counts) => sum + (counts?.written ?? 0), 0)).toBe(1);
-      expect(files.reduce((sum, counts) => sum + (counts?.sameFrame ?? 0), 0)).toBe(2);
-      expect(files.reduce((sum, counts) => sum + (counts?.writeFailed ?? 0), 0)).toBe(0);
       expectViewableProfile(written);
       expect(restarts(result)).toEqual([]);
     }, 210_000);
@@ -516,9 +484,6 @@ describe('event loop watchdog in a child process', () => {
         for (const profile of profiles) {
           expect(profile?.nodes).toBeGreaterThanOrEqual(11_900);
         }
-        const counts = statsOf(result).map(({ profiling }) => profiling?.files);
-        expect(counts.reduce((sum, files) => sum + (files?.written ?? 0), 0)).toBe(3);
-        expect(counts.reduce((sum, files) => sum + (files?.writeFailed ?? 0), 0)).toBe(0);
         // A file cut mid-write fails to parse.
         const files = readdirSync(profileDir);
         expect(files).toHaveLength(3);
@@ -557,12 +522,7 @@ describe('event loop watchdog in a child process', () => {
       expect(lines).toHaveLength(1);
       const second = result.mainLogLines.find(({ message }) => message === 'second block');
       expect(Date.parse(lines[0]['@timestamp'])).toBeLessThan(second?.at ?? NaN);
-      // Both blocks are past the start threshold, profiled or not.
-      const pastStartAfter = statsOf(result).reduce(
-        (total, { profiling }) => total + (profiling?.pastStartAfter ?? 0),
-        0
-      );
-      expect(pastStartAfter).toBe(2);
+      expect(endedBlockWarnings(result)).toHaveLength(2);
       expect(restarts(result)).toEqual([]);
     }, 120_000);
   });
