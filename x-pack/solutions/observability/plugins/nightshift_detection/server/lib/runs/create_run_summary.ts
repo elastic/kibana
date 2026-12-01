@@ -12,6 +12,20 @@ import { getErrorMessage } from '../errors/get_error_message';
 /** The tick results a summary is written for: an unavailable engine writes nothing. */
 export type SummarizedTickResult = Extract<TickResult, { status: 'completed' | 'busy' }>;
 
+/**
+ * The notes a summary keeps per strategy. Known failures writes one per unwatched knowledge
+ * indicator, and health reads and returns them, so the rest are counted instead of stored.
+ */
+const MAX_SUMMARY_NOTES = 20;
+
+const capNotes = (notes: string[]): string[] =>
+  notes.length <= MAX_SUMMARY_NOTES
+    ? notes
+    : [
+        ...notes.slice(0, MAX_SUMMARY_NOTES),
+        `and ${notes.length - MAX_SUMMARY_NOTES} more not stored`,
+      ];
+
 const getRunStatus = ({
   result,
   isAborted,
@@ -85,7 +99,7 @@ export const createRunSummary = ({
       signals,
       breached,
       skipped_minutes: skippedMinutes,
-      notes,
+      notes: capNotes(notes),
       ...(failure !== undefined ? { error: failure } : {}),
     })
   ),
