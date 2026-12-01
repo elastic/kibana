@@ -1072,7 +1072,6 @@ class ConversationClientImpl implements ConversationClient {
     conversation: ConversationCreateRequest,
     { source, activity }: ConversationWriteOptions & { activity?: ActivityContext }
   ): Promise<ConversationWithPermissions> {
-    const now = new Date();
     const id = conversation.id ?? uuidv4();
 
     const {
@@ -1130,7 +1129,6 @@ class ConversationClientImpl implements ConversationClient {
       : undefined;
 
     const { createdAt, events, leadingEvents } = this.creationTimeline(conversation, {
-      now,
       accessControl: normalizedAccessControl,
       templateId: resolvedTemplateId,
       activity,
@@ -2274,12 +2272,10 @@ class ConversationClientImpl implements ConversationClient {
   private creationTimeline(
     conversation: ConversationCreateRequest,
     {
-      now,
       accessControl,
       templateId,
       activity,
     }: {
-      now: Date;
       accessControl: ConversationAccessControl | undefined;
       templateId: string | undefined;
       activity: ActivityContext | undefined;
@@ -2289,15 +2285,16 @@ class ConversationClientImpl implements ConversationClient {
     events: ConversationEvent[] | undefined;
     leadingEvents: ConversationEvent[];
   } {
+    const now = new Date().toISOString();
+
     if (isThread(conversation)) {
-      const createdAt = now.toISOString();
       const threadStarted = threadStartedEvent({
-        created_at: createdAt,
+        created_at: now,
         actor: currentUserActor(this.getUser()),
       });
 
       return {
-        createdAt,
+        createdAt: now,
         events: [...(conversation.events ?? []), threadStarted],
         leadingEvents: [],
       };
@@ -2307,7 +2304,7 @@ class ConversationClientImpl implements ConversationClient {
     // its creation event take the earliest caller timestamp: the event stays first in any
     // `created_at`-ordered view and never predates the conversation itself.
     const eventTimestamps = (conversation.events ?? []).map((event) => event.created_at);
-    const createdAt = [now.toISOString(), ...eventTimestamps].sort()[0];
+    const createdAt = [now, ...eventTimestamps].sort()[0];
 
     const conversationCreated = conversationCreatedEvent(
       {
