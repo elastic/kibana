@@ -1804,31 +1804,26 @@ describe('withoutUnconnectedWiring', () => {
       expect(getUnreachableScopes(reconnected)).toEqual([]);
     });
 
-    it('follows the new source when another one replaces the unlinked source', () => {
+    it('follows the new source when it replaces the unlinked one, and refuses one sharing no signal', () => {
       const router = splitRouter();
-
       router.unit.sources = [
         ...router.unit.sources,
+        { id: 'mixed-in', type: 'otlp', supported_telemetry: ['metrics', 'traces'] },
         { id: 'traces-in', type: 'otlp', supported_telemetry: ['traces'] },
       ];
-
-      const swapped = connectLine(
-        disconnectLine(
-          disconnectLine(router, source('metrics-in'), pipelineTarget('main')),
-          source('logs-in'),
-          pipelineTarget('main')
-        ),
-        source('traces-in'),
+      const unhooked = disconnectLine(
+        disconnectLine(router, source('metrics-in'), pipelineTarget('main')),
+        source('logs-in'),
         pipelineTarget('main')
       );
 
-      expect(router.unit.pipelines[0]?.supported_telemetry).not.toEqual(
-        swapped.unit.pipelines[0]?.supported_telemetry
-      );
-      expect(swapped.unit.pipelines[0]?.supported_telemetry).toEqual(['traces']);
+      expect(canConnectLine(unhooked, source('traces-in'), pipelineTarget('main'))).toBe(false);
+      const swapped = connectLine(unhooked, source('mixed-in'), pipelineTarget('main'));
+
+      expect(swapped.unit.pipelines[0]?.supported_telemetry).toEqual(['metrics', 'traces']);
       expect(getPipelineRoutingSignals(swapped, 'main')).toEqual({
-        current: ['traces'],
-        available: ['traces'],
+        current: ['metrics', 'traces'],
+        available: ['metrics', 'traces'],
       });
     });
 
