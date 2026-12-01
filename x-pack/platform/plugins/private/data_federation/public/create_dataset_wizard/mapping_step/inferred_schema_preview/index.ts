@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-export { InferredSchemaPreviewTable, INFERRED_FIELD_DRAG_TYPE } from './inferred_schema_preview_table';
-export type { InferredSchemaPreviewTableProps } from './inferred_schema_preview_table';
+export { InferredSchemaPreviewTable, INFERRED_FIELDS_DROPPABLE_ID } from './inferred_schema_preview_table';
+export type { InferredSchemaPreviewTableProps, InferredSchemaPreviewRow } from './inferred_schema_preview_table';
 export { getMockInferredFields } from './mock_inferred_fields';
 export type { InferredField } from './mock_inferred_fields';
+export {
+  getEffectiveFieldType,
+  applyFieldTypeOverride,
+  isFieldTypeOverridden,
+} from './inferred_field_type_options';

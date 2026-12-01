@@ -7,9 +7,12 @@
 
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { FC, SetStateAction } from 'react';
+import { css } from '@emotion/react';
 import {
   EuiBadge,
   EuiButton,
+  EuiDragDropContext,
+  EuiDroppable,
   EuiFlexGroup,
   EuiFlexItem,
   EuiPanel,
@@ -19,6 +22,7 @@ import {
   useEuiTheme,
   htmlIdGenerator,
 } from '@elastic/eui';
+import type { DropResult } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 import type { DatasetMappingFieldType, DatasetMappings } from '../../../../common';
@@ -29,7 +33,14 @@ import { emptyMappingEditorValue, TYPE_LABEL_BY_VALUE } from './constants';
 import { DeleteConfirmModal } from './delete_confirm_modal';
 import { MappingValidationCallout } from './mapping_validation_callout';
 import { validateMappingEditorValue } from './validate_mapping_editor_value';
-import { InferredSchemaPreviewTable, getMockInferredFields, INFERRED_FIELD_DRAG_TYPE } from '../inferred_schema_preview';
+import {
+  InferredSchemaPreviewTable,
+  INFERRED_FIELDS_DROPPABLE_ID,
+  getMockInferredFields,
+  getEffectiveFieldType,
+  applyFieldTypeOverride,
+} from '../inferred_schema_preview';
+import type { InferredSchemaPreviewRow } from '../inferred_schema_preview';
 
 export { validateMappingEditorValue };
 export { emptyMappingEditorValue };
@@ -100,8 +111,14 @@ export const buildDatasetMappings = (value: MappingEditorValue): DatasetMappings
 const generateFieldId = htmlIdGenerator('mapping-field');
 
 const INFER_LOADING_MS = 600;
+const MAPPED_FIELDS_DROPPABLE_ID = 'mapped-fields';
 
-export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reservedFieldNames, datasetFormat }) => {
+export const MappingEditor: FC<MappingEditorProps> = ({
+  value,
+  onChange,
+  reservedFieldNames,
+  datasetFormat,
+}) => {
   const { euiTheme } = useEuiTheme();
   const isDefineSchemaSelected = !value.dynamic;
   const isInferSchemaSelected = value.dynamic;
@@ -111,7 +128,9 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
   );
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
   const [validatedFieldIds, setValidatedFieldIds] = useState<readonly string[]>([]);
-  const [fieldErrorsById, setFieldErrorsById] = useState<Record<string, FieldValidationErrors>>({});
+  const [fieldErrorsById, setFieldErrorsById] = useState<
+    Record<string, FieldValidationErrors>
+  >({});
   const [draftErrors, setDraftErrors] = useState<FieldValidationErrors>({});
   const [draftFormKey, setDraftFormKey] = useState(0);
   const [isAddFieldFormOpen, setIsAddFieldFormOpen] = useState(false);
@@ -123,6 +142,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const previewLoadingTimeoutRef = useRef<number | undefined>();
+  const [isDragging, setIsDragging] = useState(false);
 
   const inferredFields = useMemo(
     () => getMockInferredFields(datasetFormat ?? ''),
@@ -132,6 +152,35 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
   const mappedFieldNames = useMemo(
     () => new Set(value.fields.map((f) => f.name.trim().toLowerCase())),
     [value.fields]
+  );
+
+  // Lifted from InferredSchemaPreviewTable so onDragEnd can resolve effective types
+  const [overrides, setOverrides] = useState<Record<string, string>>({});
+
+  const handleTypeChange = useCallback(
+    (fieldName: string, inferredType: string, nextType: string) => {
+      setOverrides((prev) =>
+        applyFieldTypeOverride({ overrides: prev, fieldName, inferredType, nextType })
+      );
+    },
+    []
+  );
+
+  const previewItems = useMemo<InferredSchemaPreviewRow[]>(
+    () =>
+      inferredFields
+        .filter((field) => !mappedFieldNames.has(field.name.trim().toLowerCase()))
+        .map((field) => ({
+          id: field.name,
+          name: field.name,
+          inferredType: field.inferredType,
+          type: getEffectiveFieldType({
+            fieldName: field.name,
+            inferredType: field.inferredType,
+            overrides,
+          }),
+        })),
+    [inferredFields, mappedFieldNames, overrides]
   );
 
   const openPreview = useCallback(() => {
@@ -155,12 +204,12 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
     }
   }, []);
 
-  const [isDragOver, setIsDragOver] = useState(false);
-
   const handleMapField = useCallback(
     (name: string, type: DatasetMappingFieldType) => {
       onChange((prev) => {
-        const existingNames = new Set(prev.fields.map((f) => f.name.trim().toLowerCase()));
+        const existingNames = new Set(
+          prev.fields.map((f) => f.name.trim().toLowerCase())
+        );
         if (existingNames.has(name.trim().toLowerCase())) {
           return prev;
         }
@@ -177,33 +226,25 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
     [onChange]
   );
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    if (e.dataTransfer.types.includes(INFERRED_FIELD_DRAG_TYPE)) {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'copy';
-      setIsDragOver(true);
-    }
-  }, []);
+  const handleDragEnd = useCallback(
+    ({ source, destination }: DropResult) => {
+      setIsDragging(false);
+      if (!destination) return;
 
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
-    setIsDragOver(false);
-  }, []);
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setIsDragOver(false);
-      const raw = e.dataTransfer.getData(INFERRED_FIELD_DRAG_TYPE);
-      if (!raw) return;
-      try {
-        const { name, type } = JSON.parse(raw) as { name: string; type: string };
-        handleMapField(name, type as DatasetMappingFieldType);
-      } catch {
-        // ignore malformed data
+      if (
+        source.droppableId === INFERRED_FIELDS_DROPPABLE_ID &&
+        destination.droppableId === MAPPED_FIELDS_DROPPABLE_ID
+      ) {
+        const sortedItems = [...previewItems].sort((a, b) =>
+          a.name.localeCompare(b.name)
+        );
+        const item = sortedItems[source.index];
+        if (item) {
+          handleMapField(item.name, item.type as DatasetMappingFieldType);
+        }
       }
     },
-    [handleMapField]
+    [previewItems, handleMapField]
   );
 
   const emptyDraftInitialValue = useMemo(
@@ -215,9 +256,6 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
     return validatedFieldIds.some((id) => fieldErrorsById[id] !== undefined);
   }, [fieldErrorsById, validatedFieldIds]);
 
-  // Only show the top-level validation callout after the user has attempted
-  // to submit (Add/Update) an invalid field. Creating/editing a field should
-  // not immediately show "Fix mapping errors".
   const shouldShowValidationCallout = hasValidatedFieldErrors;
 
   const openAddFieldForm = useCallback(() => {
@@ -267,7 +305,6 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
         ],
       }));
 
-      // Keep the form open so additional fields can be added.
       setDraftErrors({});
       setDraftFormKey((k) => k + 1);
     },
@@ -313,12 +350,17 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
   }, []);
 
   const validateFieldCandidate = useCallback(
-    (id: string, candidate: MappingEditorField): FieldValidationErrors | undefined => {
+    (
+      id: string,
+      candidate: MappingEditorField
+    ): FieldValidationErrors | undefined => {
       const nextValue: MappingEditorValue = {
         ...value,
         fields: value.fields.map((f) => (f.id === id ? candidate : f)),
       };
-      const nextValidation = validateMappingEditorValue(nextValue, { reservedFieldNames });
+      const nextValidation = validateMappingEditorValue(nextValue, {
+        reservedFieldNames,
+      });
       return nextValidation.fieldErrorsById[id];
     },
     [reservedFieldNames, value]
@@ -338,111 +380,164 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
     setPendingRemoveField(null);
   }, [pendingRemoveField, removeField]);
 
-  const mappedFieldsList = (
-    <>
-      {value.fields.length > 0 ? (
-        <>
-          <EuiFlexGroup direction="column" gutterSize="s">
-            {value.fields.map((f) => {
-              const typeLabel = f.type ? TYPE_LABEL_BY_VALUE[f.type] : undefined;
-              const isEditing = editingFieldId === f.id;
-              const rowErrors = validatedFieldIds.includes(f.id)
-                ? fieldErrorsById[f.id]
-                : undefined;
-              return (
-                <EuiFlexItem key={f.id}>
-                  <div
-                    data-test-subj="dataFederationMappingEditorField"
-                    style={{
-                      backgroundColor: isEditing
-                        ? euiTheme.colors.backgroundBaseSubdued
-                        : euiTheme.colors.backgroundBasePlain,
-                      padding: euiTheme.size.s,
-                      borderTop: '0',
-                      borderLeft: '0',
-                      borderRight: '0',
-                      borderBottom: euiTheme.border.thin,
-                      borderRadius: 0,
-                    }}
-                  >
-                    <EuiFlexGroup
-                      gutterSize="m"
-                      alignItems={isEditing ? 'flexStart' : 'center'}
-                      responsive={false}
-                      wrap
-                    >
-                      {isEditing ? (
-                        <FieldMappingForm
-                          value={f}
-                          errors={rowErrors}
-                          mode="edit"
-                          onCancel={() => cancelEditingField(f.id)}
-                          onDraftChange={(draftValue) => {
-                            if (!validatedFieldIds.includes(f.id)) return;
-                            const candidate = { ...f, ...draftValue } as MappingEditorField;
-                            const errors = validateFieldCandidate(f.id, candidate);
-                            setFieldErrorsById((prev) => {
-                              if (!errors) return prev;
-                              return { ...prev, [f.id]: errors };
-                            });
-                          }}
-                          onSubmit={(draftValue) => {
-                            setValidatedFieldIds((prev) =>
-                              prev.includes(f.id) ? prev : [...prev, f.id]
-                            );
-                            const candidate = { ...f, ...draftValue } as MappingEditorField;
-                            const errors = validateFieldCandidate(f.id, candidate);
-                            if (errors) {
-                              setFieldErrorsById((prev) => ({ ...prev, [f.id]: errors }));
-                              return;
-                            }
+  const hasFields = value.fields.length > 0;
 
-                            replaceField(f.id, {
-                              ...candidate,
-                              name: candidate.name.trim(),
-                              path: candidate.path.trim(),
-                              format: candidate.format.trim(),
-                            });
-                            setEditingFieldId(null);
-                            setFieldErrorsById((prev) => {
-                              const { [f.id]: _removed, ...rest } = prev;
-                              return rest;
-                            });
-                          }}
-                        />
-                      ) : (
-                        <FieldMappingDisplayMode
-                          field={f}
-                          typeLabel={typeLabel}
-                          onEdit={() => startEditingField(f.id)}
-                          onRemove={() => requestRemoveField(f)}
-                          areActionsDisabled={editingFieldId !== null}
-                        />
-                      )}
-                    </EuiFlexGroup>
-                  </div>
-                </EuiFlexItem>
-              );
-            })}
-          </EuiFlexGroup>
-          <EuiSpacer size="m" />
-        </>
-      ) : null}
-      {isDragOver ? (
-        <>
-          <EuiSpacer size="s" />
-          <EuiText size="s" color="primary" textAlign="center">
-            <p>
-              {i18n.translate('xpack.dataFederation.mappingEditor.dropFieldHint', {
-                defaultMessage: 'Drop here to map this field',
-              })}
-            </p>
-          </EuiText>
-          <EuiSpacer size="s" />
-        </>
-      ) : null}
+  const emptyDroppableStyles = useMemo(
+    () => ({
+      position: 'relative' as const,
+      minBlockSize: euiTheme.size.xxxl,
+      border: `${euiTheme.border.width.thin} dashed ${euiTheme.border.color}`,
+      borderRadius: euiTheme.border.radius.medium,
+      ...(isDragging ? {} : { backgroundColor: euiTheme.colors.backgroundBaseSubdued }),
+    }),
+    [euiTheme, isDragging]
+  );
+
+  const emptyPlaceholderStyles = useMemo(
+    () => css`
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      padding: ${euiTheme.size.m};
+    `,
+    [euiTheme]
+  );
+
+  const mappedFieldRows = (
+    <>
+      {value.fields.map((f) => {
+        const typeLabel = f.type ? TYPE_LABEL_BY_VALUE[f.type] : undefined;
+        const isEditing = editingFieldId === f.id;
+        const rowErrors = validatedFieldIds.includes(f.id)
+          ? fieldErrorsById[f.id]
+          : undefined;
+        return (
+          <div
+            key={f.id}
+            data-test-subj="dataFederationMappingEditorField"
+            style={{
+              backgroundColor: isEditing
+                ? euiTheme.colors.backgroundBaseSubdued
+                : euiTheme.colors.backgroundBasePlain,
+              padding: euiTheme.size.s,
+              borderTop: '0',
+              borderLeft: '0',
+              borderRight: '0',
+              borderBottom: euiTheme.border.thin,
+              borderRadius: 0,
+            }}
+          >
+            <EuiFlexGroup
+              gutterSize="m"
+              alignItems={isEditing ? 'flexStart' : 'center'}
+              responsive={false}
+              wrap
+            >
+              {isEditing ? (
+                <FieldMappingForm
+                  value={f}
+                  errors={rowErrors}
+                  mode="edit"
+                  onCancel={() => cancelEditingField(f.id)}
+                  onDraftChange={(draftValue) => {
+                    if (!validatedFieldIds.includes(f.id)) return;
+                    const candidate = {
+                      ...f,
+                      ...draftValue,
+                    } as MappingEditorField;
+                    const errors = validateFieldCandidate(f.id, candidate);
+                    setFieldErrorsById((prev) => {
+                      if (!errors) return prev;
+                      return { ...prev, [f.id]: errors };
+                    });
+                  }}
+                  onSubmit={(draftValue) => {
+                    setValidatedFieldIds((prev) =>
+                      prev.includes(f.id) ? prev : [...prev, f.id]
+                    );
+                    const candidate = {
+                      ...f,
+                      ...draftValue,
+                    } as MappingEditorField;
+                    const errors = validateFieldCandidate(f.id, candidate);
+                    if (errors) {
+                      setFieldErrorsById((prev) => ({
+                        ...prev,
+                        [f.id]: errors,
+                      }));
+                      return;
+                    }
+
+                    replaceField(f.id, {
+                      ...candidate,
+                      name: candidate.name.trim(),
+                      path: candidate.path.trim(),
+                      format: candidate.format.trim(),
+                    });
+                    setEditingFieldId(null);
+                    setFieldErrorsById((prev) => {
+                      const { [f.id]: _removed, ...rest } = prev;
+                      return rest;
+                    });
+                  }}
+                />
+              ) : (
+                <FieldMappingDisplayMode
+                  field={f}
+                  typeLabel={typeLabel}
+                  onEdit={() => startEditingField(f.id)}
+                  onRemove={() => requestRemoveField(f)}
+                  areActionsDisabled={editingFieldId !== null}
+                />
+              )}
+            </EuiFlexGroup>
+          </div>
+        );
+      })}
+    </>
+  );
+
+  const mappedFieldsDropZone = (
+    <EuiDroppable
+      droppableId={MAPPED_FIELDS_DROPPABLE_ID}
+      spacing="none"
+      style={!hasFields ? emptyDroppableStyles : undefined}
+    >
+      {hasFields ? (
+        mappedFieldRows
+      ) : (
+        <EuiFlexGroup
+          alignItems="center"
+          justifyContent="center"
+          gutterSize="none"
+          responsive={false}
+          css={emptyPlaceholderStyles}
+          data-test-subj="dataFederationMappedFieldsEmptyPlaceholder"
+        >
+          <EuiFlexItem grow={false}>
+            <EuiText size="s" color="subdued" textAlign="center">
+              {i18n.translate(
+                'xpack.dataFederation.mappingEditor.emptyDropPlaceholder',
+                {
+                  defaultMessage:
+                    'Drag fields here or click "Add field" to define mappings.',
+                }
+              )}
+            </EuiText>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      )}
+    </EuiDroppable>
+  );
+
+  const mappedFieldsActions = (
+    <>
       {editingFieldId === null ? (
-        <EuiFlexGroup justifyContent="flexStart" responsive={false} gutterSize="s">
+        <EuiFlexGroup
+          justifyContent="flexStart"
+          responsive={false}
+          gutterSize="s"
+        >
           <EuiFlexItem grow={false}>
             {!isAddFieldFormOpen ? (
               <EuiButton
@@ -452,9 +547,10 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
                 onClick={openAddFieldForm}
                 data-test-subj="dataFederationMappingEditorAddField"
               >
-                {i18n.translate('xpack.dataFederation.mappingEditor.addFieldButton', {
-                  defaultMessage: 'Add field',
-                })}
+                {i18n.translate(
+                  'xpack.dataFederation.mappingEditor.addFieldButton',
+                  { defaultMessage: 'Add field' }
+                )}
               </EuiButton>
             ) : null}
           </EuiFlexItem>
@@ -507,28 +603,31 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
     </>
   );
 
-  return (
-    <EuiPanel paddingSize="none" hasBorder={false} hasShadow={false} color="transparent" data-test-subj="dataFederationMappingEditor">
+  const titleAndDescription = (
+    <>
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
         <EuiFlexItem grow={false}>
           <EuiTitle size="xxs">
             <h3>
               {isInferSchemaSelected
-                ? i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsTitleOptional', {
-                    defaultMessage: 'Field definitions (optional)',
-                  })
-                : i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsTitle', {
-                    defaultMessage: 'Field definitions',
-                  })}
+                ? i18n.translate(
+                    'xpack.dataFederation.mappingEditor.fieldMappingsTitleOptional',
+                    { defaultMessage: 'Field definitions (optional)' }
+                  )
+                : i18n.translate(
+                    'xpack.dataFederation.mappingEditor.fieldMappingsTitle',
+                    { defaultMessage: 'Field definitions' }
+                  )}
             </h3>
           </EuiTitle>
         </EuiFlexItem>
         {isDefineSchemaSelected ? (
           <EuiFlexItem grow={false}>
             <EuiBadge color="danger">
-              {i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsRequiredBadge', {
-                defaultMessage: 'Required',
-              })}
+              {i18n.translate(
+                'xpack.dataFederation.mappingEditor.fieldMappingsRequiredBadge',
+                { defaultMessage: 'Required' }
+              )}
             </EuiBadge>
           </EuiFlexItem>
         ) : null}
@@ -536,48 +635,167 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
       <EuiSpacer size="xs" />
       <EuiText size="s" color="subdued">
         {isInferSchemaSelected
-          ? i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsSubheadingInfer', {
-              defaultMessage: "Fields you don't define are inferred at query time.",
-            })
-          : i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsSubheading', {
-              defaultMessage:
-                "Define at least one field to continue. Fields you don't define aren't available to query.",
-            })}
+          ? i18n.translate(
+              'xpack.dataFederation.mappingEditor.fieldMappingsSubheadingInfer',
+              {
+                defaultMessage:
+                  "Fields you don't define are inferred at query time.",
+              }
+            )
+          : i18n.translate(
+              'xpack.dataFederation.mappingEditor.fieldMappingsSubheading',
+              {
+                defaultMessage:
+                  "Define at least one field to continue. Fields you don't define aren't available to query.",
+              }
+            )}
       </EuiText>
-      <EuiSpacer size="m" />
+    </>
+  );
 
+  return (
+    <EuiPanel
+      paddingSize="none"
+      hasBorder={false}
+      hasShadow={false}
+      color="transparent"
+      data-test-subj="dataFederationMappingEditor"
+    >
       {isPreviewOpen ? (
-        <EuiFlexGroup gutterSize="m" alignItems="flexStart" wrap>
-          <EuiFlexItem>
-            <div
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              data-test-subj="dataFederationMappedFieldsDropZone"
-              style={{
-                borderRadius: euiTheme.border.radius,
-                border: isDragOver
-                  ? `2px dashed ${euiTheme.colors.primary}`
-                  : '2px dashed transparent',
-                padding: isDragOver ? euiTheme.size.s : euiTheme.size.s,
-                transition: 'border-color 150ms ease-in-out',
-              }}
-            >
-              {mappedFieldsList}
-            </div>
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <InferredSchemaPreviewTable
-              inferredFields={inferredFields}
-              mappedFieldNames={mappedFieldNames}
-              isLoading={isPreviewLoading}
-              onMapField={handleMapField}
-              onClose={closePreview}
-            />
-          </EuiFlexItem>
-        </EuiFlexGroup>
+        <EuiDragDropContext
+          onDragStart={() => setIsDragging(true)}
+          onDragEnd={handleDragEnd}
+        >
+          <EuiFlexGroup gutterSize="m" alignItems="flexStart" wrap>
+            <EuiFlexItem style={{ paddingTop: euiTheme.size.m }}>
+              {titleAndDescription}
+              <EuiSpacer size="m" />
+              {mappedFieldsDropZone}
+              <EuiSpacer size="m" />
+              {mappedFieldsActions}
+            </EuiFlexItem>
+            <EuiFlexItem>
+              <InferredSchemaPreviewTable
+                items={previewItems}
+                overrides={overrides}
+                isLoading={isPreviewLoading}
+                onTypeChange={handleTypeChange}
+                onMapField={handleMapField}
+                onClose={closePreview}
+              />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiDragDropContext>
       ) : (
-        mappedFieldsList
+        <>
+          {titleAndDescription}
+          <EuiSpacer size="m" />
+          {hasFields ? (
+            <>
+              <EuiFlexGroup direction="column" gutterSize="s">
+                {value.fields.map((f) => {
+                  const typeLabel = f.type
+                    ? TYPE_LABEL_BY_VALUE[f.type]
+                    : undefined;
+                  const isEditing = editingFieldId === f.id;
+                  const rowErrors = validatedFieldIds.includes(f.id)
+                    ? fieldErrorsById[f.id]
+                    : undefined;
+                  return (
+                    <EuiFlexItem key={f.id}>
+                      <div
+                        data-test-subj="dataFederationMappingEditorField"
+                        style={{
+                          backgroundColor: isEditing
+                            ? euiTheme.colors.backgroundBaseSubdued
+                            : euiTheme.colors.backgroundBasePlain,
+                          padding: euiTheme.size.s,
+                          borderBottom: euiTheme.border.thin,
+                          borderRadius: 0,
+                        }}
+                      >
+                        <EuiFlexGroup
+                          gutterSize="m"
+                          alignItems={isEditing ? 'flexStart' : 'center'}
+                          responsive={false}
+                          wrap
+                        >
+                          {isEditing ? (
+                            <FieldMappingForm
+                              value={f}
+                              errors={rowErrors}
+                              mode="edit"
+                              onCancel={() => cancelEditingField(f.id)}
+                              onDraftChange={(draftValue) => {
+                                if (!validatedFieldIds.includes(f.id)) return;
+                                const candidate = {
+                                  ...f,
+                                  ...draftValue,
+                                } as MappingEditorField;
+                                const errors = validateFieldCandidate(
+                                  f.id,
+                                  candidate
+                                );
+                                setFieldErrorsById((prev) => {
+                                  if (!errors) return prev;
+                                  return { ...prev, [f.id]: errors };
+                                });
+                              }}
+                              onSubmit={(draftValue) => {
+                                setValidatedFieldIds((prev) =>
+                                  prev.includes(f.id)
+                                    ? prev
+                                    : [...prev, f.id]
+                                );
+                                const candidate = {
+                                  ...f,
+                                  ...draftValue,
+                                } as MappingEditorField;
+                                const errors = validateFieldCandidate(
+                                  f.id,
+                                  candidate
+                                );
+                                if (errors) {
+                                  setFieldErrorsById((prev) => ({
+                                    ...prev,
+                                    [f.id]: errors,
+                                  }));
+                                  return;
+                                }
+
+                                replaceField(f.id, {
+                                  ...candidate,
+                                  name: candidate.name.trim(),
+                                  path: candidate.path.trim(),
+                                  format: candidate.format.trim(),
+                                });
+                                setEditingFieldId(null);
+                                setFieldErrorsById((prev) => {
+                                  const { [f.id]: _removed, ...rest } = prev;
+                                  return rest;
+                                });
+                              }}
+                            />
+                          ) : (
+                            <FieldMappingDisplayMode
+                              field={f}
+                              typeLabel={typeLabel}
+                              onEdit={() => startEditingField(f.id)}
+                              onRemove={() => requestRemoveField(f)}
+                              areActionsDisabled={editingFieldId !== null}
+                            />
+                          )}
+                        </EuiFlexGroup>
+                      </div>
+                    </EuiFlexItem>
+                  );
+                })}
+              </EuiFlexGroup>
+              <EuiSpacer size="m" />
+            </>
+          ) : null}
+          {mappedFieldsActions}
+        </>
       )}
 
       {pendingRemoveField ? (
