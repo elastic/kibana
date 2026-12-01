@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { taskSchemaV14, taskSchemaV15, validateDuration } from './task';
+import { validateDuration } from './task';
 import { taskModelVersions } from '../model_versions/task_model_versions';
 import type {
   SavedObjectsFullModelVersion,
@@ -56,17 +56,6 @@ describe('credential fields', () => {
     spaceId: 'default',
     expectedServiceAccountId: 'sa-1',
   };
-
-  test('preserves the Cloud credential binding and lets the previous schema read the task', () => {
-    const userScope = { apiKeyId: '', apiKeyCreatedByUser: true, spaceId: 'default' };
-    const task = getTask({ userScope: { ...userScope, credentialBindingId: 'cloud-binding' } });
-
-    expect(taskSchemaV15.validate(task)).toEqual(task);
-    expect(taskSchemaV14.extends({}, { unknowns: 'ignore' }).validate(task)).toEqual({
-      ...task,
-      userScope,
-    });
-  });
 
   test('allows a task without credential fields', () => {
     const taskSchema = getLatestModelVersion()?.schemas?.create;

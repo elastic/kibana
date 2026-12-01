@@ -5022,14 +5022,11 @@ describe('TaskStore', () => {
         }
       );
 
-      test('reuses the decrypted Cloud credential after an unrelated task update', async () => {
+      test('reads the credential again for a key with no ID when the search is behind the claim', async () => {
+        // A user-created Cloud key has no key ID, so it can only be matched by version. The claim
+        // moves the task to a newer version than the search sees, so the credential is read again.
         const task = taskWithApiKey('task1', 'encrypted-key');
-        const userScope = {
-          ...task.attributes.userScope,
-          apiKeyId: '',
-          apiKeyCreatedByUser: true,
-          credentialBindingId: 'cloud-binding',
-        };
+        const userScope = { ...task.attributes.userScope, apiKeyId: '', apiKeyCreatedByUser: true };
         savedObjectsClient.bulkGet.mockResolvedValue({
           saved_objects: [
             { ...task, version: 'after-claim', attributes: { ...task.attributes, userScope } },
@@ -5043,15 +5040,20 @@ describe('TaskStore', () => {
                 {
                   ...task,
                   version: 'before-claim',
-                  attributes: { ...task.attributes, apiKey: 'decrypted-key', userScope },
+                  attributes: { ...task.attributes, apiKey: 'stale-key', userScope },
                 },
               ],
             };
           },
         });
+        esoClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+          ...task,
+          version: 'after-claim',
+          attributes: { ...task.attributes, apiKey: 'decrypted-key', userScope },
+        });
 
         expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['decrypted-key']);
-        expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+        expect(esoClient.getDecryptedAsInternalUser).toHaveBeenCalledTimes(1);
       });
 
       test('returns the stored task when decryption returned metadata without a key for it', async () => {

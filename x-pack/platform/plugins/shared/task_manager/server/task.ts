@@ -474,8 +474,6 @@ export type { IntervalSchedule, Rrule, RruleSchedule } from '@kbn/response-ops-s
 
 export interface TaskUserScope {
   apiKeyId: string;
-  /** Identifies a stored Cloud credential that has no provider-issued key ID. */
-  credentialBindingId?: string;
   uiamApiKeyId?: string;
   spaceId?: SpaceId;
   /**

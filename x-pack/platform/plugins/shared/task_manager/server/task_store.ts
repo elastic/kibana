@@ -179,9 +179,6 @@ const hasMatchingDecryptedKeys = (
   ) {
     return false;
   }
-  if (expected?.credentialBindingId || actual?.credentialBindingId) {
-    return expected?.credentialBindingId === actual?.credentialBindingId;
-  }
   if (expected && actual && (expected.apiKeyId || expected.uiamApiKeyId)) {
     return expected.apiKeyId === actual.apiKeyId && expected.uiamApiKeyId === actual.uiamApiKeyId;
   }
