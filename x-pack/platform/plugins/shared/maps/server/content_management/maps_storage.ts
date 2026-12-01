@@ -12,10 +12,7 @@ import type {
   SavedObjectsFindOptions,
 } from '@kbn/core-saved-objects-api-server';
 import Boom from '@hapi/boom';
-import type {
-  CreateResult,
-  SearchQuery,
-} from '@kbn/content-management-plugin/common';
+import type { CreateResult, SearchQuery } from '@kbn/content-management-plugin/common';
 import type { MapItem, MapsSearchOut } from '../../common/content_management';
 import { MAP_SAVED_OBJECT_TYPE } from '../../common';
 import { MAPS_API_PATH } from '../../common/constants';
