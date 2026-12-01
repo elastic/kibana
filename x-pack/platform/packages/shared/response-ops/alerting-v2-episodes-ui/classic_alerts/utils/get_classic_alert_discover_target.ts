@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import moment, { type unitOfTime } from 'moment';
 import { buildPhraseFilter, type Filter, type TimeRange } from '@kbn/es-query';
 import type { IndexThresholdRuleParams } from '@kbn/response-ops-rule-params/index_threshold';
 import {
@@ -30,22 +29,20 @@ export const INDEX_THRESHOLD_ADHOC_DATA_VIEW_ID = 'index_threshold_rule_adhoc_da
 type IndexThresholdAlertParams = Partial<
   Pick<
     IndexThresholdRuleParams,
-    | 'index'
-    | 'timeField'
-    | 'groupBy'
-    | 'termField'
-    | 'filterKuery'
-    | 'timeWindowSize'
-    | 'timeWindowUnit'
+    'index' | 'timeField' | 'termField' | 'filterKuery' | 'timeWindowSize' | 'timeWindowUnit'
   >
 >;
 
-const LOOKBACK_UNITS: Readonly<Record<string, unitOfTime.DurationConstructor>> = {
-  s: 'seconds',
-  m: 'minutes',
-  h: 'hours',
-  d: 'days',
+/** Lookback units in elapsed milliseconds, as the executor measures them (`1d` is 24 hours). */
+const LOOKBACK_UNIT_MS: Readonly<Record<string, number>> = {
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
 };
+
+/** Upper bound of the space query delay that shifts the evaluated window (alerting `MAX_QUERY_DELAY`). */
+const MAX_QUERY_DELAY_MS = 60 * 1000;
 
 const toList = (value: string | string[] | undefined): string[] =>
   (Array.isArray(value) ? value : [value]).filter(
@@ -55,14 +52,17 @@ const toList = (value: string | string[] | undefined): string[] =>
 const resolveEsQueryTarget: AlertDiscoverLinkResolver = ({ [ALERT_URL]: url }) =>
   typeof url === 'string' && url ? { url } : undefined;
 
-/** Filters to the alert group; multi-term instance ids join the values, so only one term is mapped. */
+/**
+ * Filters to the alert group. The executor groups whenever a term field is set; multi-term
+ * instance ids join the values, so only a single term is mapped.
+ */
 const getIndexThresholdGroupFilters = (
-  { groupBy, termField }: IndexThresholdAlertParams,
+  { termField }: IndexThresholdAlertParams,
   instanceId: unknown,
   dataView: { id: string; title: string }
 ): Filter[] => {
   const termFields = toList(termField);
-  if (groupBy !== 'top' || termFields.length !== 1 || typeof instanceId !== 'string') {
+  if (termFields.length !== 1 || typeof instanceId !== 'string') {
     return [];
   }
 
@@ -70,8 +70,9 @@ const getIndexThresholdGroupFilters = (
 };
 
 /**
- * Covers the rule lookback before the alert start, so the documents that triggered the alert are
- * in range. `undefined` when the lookback fits the default window around the start.
+ * Covers the rule lookback, shifted by up to the maximum query delay, before the alert start, so
+ * the documents that triggered the alert are in range. `undefined` when that fits the default
+ * window around the start.
  */
 const getLookbackTimeRange = (
   { timeWindowSize, timeWindowUnit }: IndexThresholdAlertParams,
@@ -79,18 +80,18 @@ const getLookbackTimeRange = (
 ): TimeRange | undefined => {
   if (typeof start !== 'string' || Number.isNaN(Date.parse(start))) return undefined;
   if (typeof timeWindowSize !== 'number' || timeWindowSize <= 0) return undefined;
-  if (typeof timeWindowUnit !== 'string' || !Object.hasOwn(LOOKBACK_UNITS, timeWindowUnit)) {
+  if (typeof timeWindowUnit !== 'string' || !Object.hasOwn(LOOKBACK_UNIT_MS, timeWindowUnit)) {
     return undefined;
   }
 
-  const lookback = moment.duration(timeWindowSize, LOOKBACK_UNITS[timeWindowUnit]);
-  const padding = moment.duration(DISCOVER_CONTEXT_HALF_WINDOW_MINUTES, 'minutes');
-  if (lookback.asMilliseconds() <= padding.asMilliseconds()) return undefined;
+  const coverageMs = timeWindowSize * LOOKBACK_UNIT_MS[timeWindowUnit] + MAX_QUERY_DELAY_MS;
+  const paddingMs = DISCOVER_CONTEXT_HALF_WINDOW_MINUTES * 60 * 1000;
+  if (coverageMs <= paddingMs) return undefined;
 
-  const startMoment = moment(start);
+  const startMs = Date.parse(start);
   return {
-    from: startMoment.clone().subtract(lookback).toISOString(),
-    to: startMoment.clone().add(padding).toISOString(),
+    from: new Date(startMs - coverageMs).toISOString(),
+    to: new Date(startMs + paddingMs).toISOString(),
   };
 };
 

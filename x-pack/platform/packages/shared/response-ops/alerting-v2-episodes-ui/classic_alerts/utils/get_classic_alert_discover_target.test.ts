@@ -92,12 +92,24 @@ describe('getClassicAlertDiscoverTarget', () => {
       });
     });
 
+    it('keeps the group filter when a term field is set with groupBy all, as the executor groups', () => {
+      expect(
+        resolve({
+          [ALERT_RULE_TYPE_ID]: INDEX_THRESHOLD_ID,
+          [ALERT_INSTANCE_ID]: 'web-1',
+          [ALERT_RULE_PARAMETERS]: { ...baseParams, groupBy: 'all' },
+        })
+      ).toMatchObject({
+        locatorParams: { filters: [{ query: { match_phrase: { 'host.name': 'web-1' } } }] },
+      });
+    });
+
     it('skips the group filter when the rule aggregates all documents', () => {
       expect(
         resolve({
           [ALERT_RULE_TYPE_ID]: INDEX_THRESHOLD_ID,
           [ALERT_INSTANCE_ID]: 'all documents',
-          [ALERT_RULE_PARAMETERS]: { ...baseParams, groupBy: 'all' },
+          [ALERT_RULE_PARAMETERS]: { ...baseParams, groupBy: 'all', termField: undefined },
         })
       ).toEqual({
         locatorParams: {
@@ -109,7 +121,7 @@ describe('getClassicAlertDiscoverTarget', () => {
 
     const ALERT_STARTED = '2026-11-20T12:00:00.000Z';
 
-    it('covers the rule lookback before the alert start, anchored at the start once recovered', () => {
+    it('covers the rule lookback and maximum query delay before the alert start, anchored at the start once recovered', () => {
       const target = resolve({
         [ALERT_RULE_TYPE_ID]: INDEX_THRESHOLD_ID,
         [ALERT_START]: ALERT_STARTED,
@@ -120,13 +132,27 @@ describe('getClassicAlertDiscoverTarget', () => {
 
       expect(target).toMatchObject({
         locatorParams: {
-          timeRange: { from: '2026-11-20T11:00:00.000Z', to: '2026-11-20T12:15:00.000Z' },
+          timeRange: { from: '2026-11-20T10:59:00.000Z', to: '2026-11-20T12:15:00.000Z' },
+        },
+      });
+    });
+
+    it('measures day lookbacks as elapsed 24 hour periods', () => {
+      const target = resolve({
+        [ALERT_RULE_TYPE_ID]: INDEX_THRESHOLD_ID,
+        [ALERT_START]: '2026-03-09T12:00:00.000Z',
+        [ALERT_RULE_PARAMETERS]: { ...baseParams, timeWindowSize: 1, timeWindowUnit: 'd' },
+      });
+
+      expect(target).toMatchObject({
+        locatorParams: {
+          timeRange: { from: '2026-03-08T11:59:00.000Z', to: '2026-03-09T12:15:00.000Z' },
         },
       });
     });
 
     it.each([
-      ['fits the default window', { timeWindowSize: 15, timeWindowUnit: 'm' }, ALERT_STARTED],
+      ['fits the default window', { timeWindowSize: 14, timeWindowUnit: 'm' }, ALERT_STARTED],
       ['has an unknown unit', { timeWindowSize: 1, timeWindowUnit: 'w' }, ALERT_STARTED],
       ['has no size', { timeWindowUnit: 'h' }, ALERT_STARTED],
       [
