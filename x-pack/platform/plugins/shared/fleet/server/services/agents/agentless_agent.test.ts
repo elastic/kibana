@@ -2661,6 +2661,8 @@ describe('getDefaultSettings', () => {
 });
 
 describe('createRumClient', () => {
+  // The versioned public route. Change the version here when it moves.
+  const RUM_API_PATH = '/api/extensions/v1alpha1/rum-config';
   const token = 'rum_client.SECRET_TOKEN';
   const minted = {
     id: 'rum_client',
@@ -2734,11 +2736,11 @@ describe('createRumClient', () => {
     configure({ url: 'https://agentless.example/api/v1/ess', rumUrl: 'https://rum.example', tls });
     jest.mocked(axios).mockResolvedValue({ status: 204 });
     await agentlessAgentService.createRumClient().publish(policy);
-    expect(lastRequest().url).toBe('https://rum.example/api/extensions/v1alpha1/rum-config');
+    expect(lastRequest().url).toBe(`https://rum.example${RUM_API_PATH}`);
 
     configure({ url: 'https://agentless.example/api/v1/ess', tls });
     await agentlessAgentService.createRumClient().publish(policy);
-    expect(lastRequest().url).toBe('https://agentless.example/api/extensions/v1alpha1/rum-config');
+    expect(lastRequest().url).toBe(`https://agentless.example${RUM_API_PATH}`);
   });
 
   it('uses the current config on every request', async () => {
@@ -2750,7 +2752,7 @@ describe('createRumClient', () => {
     configure({ rumUrl: 'https://rum.example', tls: { ...tls, key: '/path/to/new-key' } });
     expect(client.isConfigured()).toBe(true);
     await client.publish(policy);
-    expect(lastRequest().url).toBe('https://rum.example/api/extensions/v1alpha1/rum-config');
+    expect(lastRequest().url).toBe(`https://rum.example${RUM_API_PATH}`);
     expect(lastRequest().httpsAgent.options.key).toBe('/path/to/new-key');
 
     configure({ tls });
@@ -2817,7 +2819,7 @@ describe('createRumClient', () => {
     await expect(agentlessAgentService.createRumClient().mintToken()).resolves.toEqual(minted);
     expect(lastRequest()).toMatchObject({
       method: 'POST',
-      url: 'https://agentless.example/api/extensions/v1alpha1/rum-config/client-tokens',
+      url: `https://agentless.example${RUM_API_PATH}/client-tokens`,
       headers: { 'X-Request-ID': traceId },
     });
   });
@@ -2877,7 +2879,7 @@ describe('createRumClient', () => {
     await expect(client.validate(policy)).resolves.toBe(true);
     expect(lastRequest()).toMatchObject({
       method: 'POST',
-      url: 'https://agentless.example/api/extensions/v1alpha1/rum-config/_validate',
+      url: `https://agentless.example${RUM_API_PATH}/_validate`,
       data: policy,
       headers: { 'X-Request-ID': traceId },
     });
