@@ -817,6 +817,24 @@ describe('commit keeping the head content', () => {
     ).toContain('X3');
   });
 
+  it('drops legacy ✅ from the kept content, leaving its counts', async () => {
+    const esClient = createEsClient();
+    const counts = recordVisit({ tree: TREE, path: VISIT, now: NOW });
+    esClient.get.mockResolvedValue(
+      storedHead({ content: MARKDOWN.replace('|yes|', '|✅ yes|'), counts })
+    );
+
+    const detail = await createStore(esClient).commit(
+      keepHeadInput(jest.fn(({ counts: stored }) => stored))
+    );
+
+    const [headCall, versionCall] = esClient.index.mock.calls;
+    expect(headCall[0].document.content).toBe(MARKDOWN);
+    expect(versionCall[0].document.content).toBe(MARKDOWN);
+    expect(detail.mermaid).not.toContain('✅');
+    expect(detail.counts).toEqual(counts);
+  });
+
   it('refuses to keep the content of a head that does not exist', async () => {
     const esClient = createEsClient();
 

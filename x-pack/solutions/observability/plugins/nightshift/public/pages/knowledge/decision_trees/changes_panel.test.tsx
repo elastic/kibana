@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ChangesPanel } from './changes_panel';
 import type { DecisionTreeVersionDetail } from './types';
@@ -56,5 +56,26 @@ describe('ChangesPanel', () => {
         'S → E1 (pool exhausted)'
       )
     ).toBeInTheDocument();
+  });
+
+  it("shows the server's error and retries the version query", () => {
+    const refetch = jest.fn();
+    mockUseDecisionTreeVersion.mockReturnValue({
+      isLoading: false,
+      isError: true,
+      error: { body: { message: 'Version 3 of checkout-high-latency not found' } },
+      data: undefined,
+      refetch,
+    } as unknown as ReturnType<typeof useDecisionTreeVersion>);
+
+    render(
+      <I18nProvider>
+        <ChangesPanel symptom="checkout-high-latency" version={3} />
+      </I18nProvider>
+    );
+
+    expect(screen.getByText('Version 3 of checkout-high-latency not found')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftDecisionTreeChangesRetryButton'));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

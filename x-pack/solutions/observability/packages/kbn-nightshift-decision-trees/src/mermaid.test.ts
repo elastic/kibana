@@ -162,6 +162,8 @@ describe('parseMermaidDecisionTree', () => {
 describe('parseEdgeCondition', () => {
   it.each([
     ['"✅ error rate high"', { condition: 'error rate high' }],
+    ['✅ "yes"', { condition: 'yes' }],
+    [`"✅ status is 'failed'"`, { condition: "status is 'failed'" }],
     ['  yes ', { condition: 'yes' }],
     ['✅', { condition: 'next' }],
     ['', { condition: 'next' }],
@@ -183,6 +185,8 @@ ${TREE}
     E2 -->|"✅ retries"| X5((Retry storm))
     E2 -->|✅✅ errors| X6((Error storm))
     E2 -->|\u00a0✅ timeouts| X7((Timeout))
+    E2 -->|"✅ 'OOMKilled' seen"| X8((Out of memory))
+    E2 -->|✅ "no"| X9((Healthy))
     E7[Check -- ✅ pods]
 \`\`\`
 `;
@@ -198,6 +202,8 @@ ${TREE}
         .replace('E2 -- ✅ --> X4', 'E2 --> X4')
         .replace('|"✅ retries"|', '|"retries"|')
         .replace('|✅✅ errors|', '|errors|')
+        .replace(`|"✅ 'OOMKilled' seen"|`, `|"'OOMKilled' seen"|`)
+        .replace('|✅ "no"|', '|"no"|')
         .replace('|\u00a0✅ timeouts|', '|\u00a0timeouts|')
     );
     expect(parseMermaidDecisionTree(extractMermaid(stripped))).toEqual(
@@ -210,6 +216,18 @@ ${TREE}
 
     expect(stripCheckmarks(stripped)).toBe(stripped);
     expect(stripCheckmarks(TREE.replace(/✅ ?/g, ''))).toBe(TREE.replace(/✅ ?/g, ''));
+  });
+
+  it('handles labels opening with a long whitespace run', () => {
+    const blank = ' '.repeat(100_000) + '\u00a0'.repeat(100_000);
+    const flowchart = (labels: string[]) =>
+      ['flowchart TD', ...labels.map((label, index) => `  S1 -->|${label}| X${index}`)].join('\n');
+
+    expect(
+      stripCheckmarks(
+        flowchart([`${blank}✅ yes`, `${blank}no ✅`, `"${blank}✅ retry"`, `"${blank}stop ✅"`])
+      )
+    ).toBe(flowchart([`${blank}yes`, `${blank}no ✅`, `"${blank}retry"`, `"${blank}stop ✅"`]));
   });
 });
 

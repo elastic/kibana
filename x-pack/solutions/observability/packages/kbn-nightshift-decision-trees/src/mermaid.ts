@@ -41,8 +41,12 @@ const CHECKMARK_RUN = String.raw`(?:[\u2705\uFE0F]\s*)+`;
 
 const CHECKMARK_PREFIX_RE = new RegExp(`^${CHECKMARK_RUN}`);
 
-/** The ✅ run opening a raw label, after any opening quote, which it keeps. Applied per line. */
-const LABEL_CHECKMARKS_RE = new RegExp(String.raw`^(\s*["']?\s*)${CHECKMARK_RUN}`);
+/**
+ * The ✅ run opening a raw label, after any opening quote, which it keeps. Applied per line.
+ * Whitespace after the quote is only tried once a quote matched, so no two quantifiers share a
+ * character and a long blank label cannot backtrack quadratically.
+ */
+const LABEL_CHECKMARKS_RE = new RegExp(String.raw`^(\s*(?:["']\s*)?)${CHECKMARK_RUN}`);
 
 const QUOTES_AND_SPACE_RE = /["'\s]/g;
 
@@ -84,8 +88,14 @@ export const conditionWithoutCheckmarks = (condition: string): string =>
 
 /** Cleans a raw edge label into its condition, dropping quotes and any legacy leading ✅. */
 export const parseEdgeCondition = (rawCondition: string): { condition: string } => {
-  const unquoted = rawCondition.trim().replace(SURROUNDING_QUOTES_RE, '').trim();
-  return { condition: conditionWithoutCheckmarks(unquoted) };
+  // Drops the ✅ run as stripCheckmarks does before unquoting, so a legacy label parses the same
+  // before and after stripping: `✅ "yes"` and `"✅ yes"` both give `yes`.
+  const condition = rawCondition
+    .replace(LABEL_CHECKMARKS_RE, '$1')
+    .trim()
+    .replace(SURROUNDING_QUOTES_RE, '')
+    .trim();
+  return { condition: condition || UNLABELED_EDGE_CONDITION };
 };
 
 /** Rebuilds a label without its leading ✅ run; a label that held only ✅ becomes `whenEmpty`. */

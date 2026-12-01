@@ -11,6 +11,7 @@ import {
   countsForTree,
   extractMermaid,
   parseStoredDecisionTree,
+  stripCheckmarks,
   symptomSlugFromTreeId,
   symptomTreeId,
   type DecisionTreeCounts,
@@ -348,7 +349,8 @@ const writePrecondition = (
 
 /**
  * The content a commit writes: its explicit edit, or what this attempt's head read holds, so a
- * retry after a lost race keeps the newer head's content rather than an older snapshot.
+ * retry after a lost race keeps the newer head's content rather than an older snapshot. Kept
+ * content drops legacy ✅ like an edit does; edges ignore ✅, so the tree and its counts stay.
  */
 const commitContent = (
   content: DecisionTreeCommitContent,
@@ -363,7 +365,7 @@ const commitContent = (
     throw new Error(`Cannot keep the content of ${fullTreeId}: it does not exist`);
   }
   return {
-    markdown: existing.source.content,
+    markdown: stripCheckmarks(existing.source.content),
     tree: storedTreeCounts(existing.source).tree,
     evidenceGathererMetadata: existing.source.evidence_gatherer_metadata ?? [],
   };

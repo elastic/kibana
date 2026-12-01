@@ -14,8 +14,13 @@ import {
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { DecisionTreeDiff } from '@kbn/nightshift-decision-trees';
+import { KbnDangerCallout } from '@kbn/ui-callout';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
+import { getFormattedError } from '../../../common/errors';
+import { RETRY_BUTTON_LABEL } from '../../../common/messages';
 import type { DecisionTreeEdgeRef } from './types';
 import { useDecisionTreeVersion } from './use_decision_trees';
 
@@ -190,7 +195,7 @@ const ReinforcedEdges = ({ edges }: { edges: DecisionTreeEdgeRef[] }) => (
 );
 
 export function ChangesPanel({ symptom, version }: ChangesPanelProps) {
-  const { data, isLoading, isError } = useDecisionTreeVersion(symptom, version);
+  const { data, isLoading, isError, error, refetch } = useDecisionTreeVersion(symptom, version);
 
   if (isLoading) {
     return <EuiLoadingSpinner size="m" data-test-subj="nightshiftDecisionTreeChangesLoading" />;
@@ -198,11 +203,27 @@ export function ChangesPanel({ symptom, version }: ChangesPanelProps) {
 
   if (isError || !data) {
     return (
-      <EuiText color="subdued" size="s">
-        {i18n.translate('xpack.nightshift.knowledge.decisionTrees.changes.error', {
+      <KbnDangerCallout
+        announceOnMount
+        size="s"
+        data-test-subj="nightshiftDecisionTreeChangesError"
+        title={i18n.translate('xpack.nightshift.knowledge.decisionTrees.changes.error', {
           defaultMessage: 'Could not load changes for this version.',
         })}
-      </EuiText>
+        text={getFormattedError(error).message}
+        actionProps={{
+          primary: {
+            children: RETRY_BUTTON_LABEL,
+            iconType: 'refresh',
+            onClick: () => void refetch(),
+            'data-test-subj': 'nightshiftDecisionTreeChangesRetryButton',
+            ...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.RETRY_DECISION_TREE_CHANGES,
+              element: NIGHTSHIFT_EBT_ELEMENTS.DECISION_TREE_CHANGES,
+            }),
+          },
+        }}
+      />
     );
   }
 
