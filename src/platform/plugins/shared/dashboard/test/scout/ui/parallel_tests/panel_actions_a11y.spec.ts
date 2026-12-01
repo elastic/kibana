@@ -10,7 +10,6 @@
 import { findImportedSavedObjectId, spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import {
-  CUSTOMIZE_PANEL_A11Y_INCLUDE,
   DASHBOARD_A11Y_EXCLUDE,
   LENS_BASIC_DATA_VIEW,
   LENS_BASIC_TIME_RANGE,
@@ -124,7 +123,7 @@ spaceTest.describe(
           await showTitleSwitch
             .and(page.locator('[aria-checked="false"]'))
             .waitFor({ state: 'visible' });
-          const { violations } = await page.checkA11y({ include: CUSTOMIZE_PANEL_A11Y_INCLUDE });
+          const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
           expect(violations).toStrictEqual([]);
         });
 

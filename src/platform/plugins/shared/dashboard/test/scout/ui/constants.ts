@@ -87,14 +87,6 @@ export const LENS_REPORTING_XY_PANEL_TITLE = 'Barbar';
 export const SIDE_NAV_A11Y_EXCLUDE = '[data-test-subj="kbnChromeNav-primaryNavigation"]';
 // EuiDataGrid in datatable and saved search panels violates aria-required-children (EUI-owned)
 export const DASHBOARD_A11Y_EXCLUDE = [SIDE_NAV_A11Y_EXCLUDE, '[data-test-subj="euiDataGridBody"]'];
-// Scans that target the customize panel flyout scope to it rather than the whole page.
-// The flyout is a 500px "push" flyout, so it shrinks the dashboard area behind it. That can make an
-// Elastic Charts legend (.echLegendListContainer, overflow-y: auto) overflow and trip axe's
-// scrollable-region-focusable - a charts-owned violation unrelated to the flyout, and one that only
-// fires at certain panel sizes. FTR never reported it because it applies @kbn/axe-config's
-// AXE_CONFIG, which restricts that rule to [data-skip-axe] nodes; Scout's checkA11y applies only
-// AXE_OPTIONS. Scoping also satisfies the require_include_in_check_a11y lint rule.
-export const CUSTOMIZE_PANEL_A11Y_INCLUDE = ['[data-test-subj="customizePanel"]'];
 
 export const DASHBOARD_SAVED_SEARCH_ARCHIVE =
   'src/platform/test/functional/fixtures/kbn_archiver/dashboard/current/kibana';
