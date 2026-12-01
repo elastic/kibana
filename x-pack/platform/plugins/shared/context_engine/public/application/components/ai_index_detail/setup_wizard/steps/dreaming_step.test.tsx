@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import React, { useState } from 'react';
+import type { AiIndexDreamingConfig } from '../../../../../../common/dreaming';
 import type { LoadedDreamingTemplate } from '../../../../../../common/dreaming_templates';
 import type { SetupWizardProgress } from '../../../../utils/setup_wizard_view';
 import { createTestLayoutControls, renderWithServices, testAiIndex } from '../test_utils';
@@ -14,11 +15,15 @@ import { dreamingStep } from './dreaming_step';
 
 jest.mock('../../../../hooks/use_apply_dreaming_template');
 jest.mock('../../../../hooks/use_dreaming_templates');
+jest.mock('../../../../hooks/use_ai_index_dreaming');
+jest.mock('../../../../hooks/use_save_dreaming_config');
 
 const { useApplyDreamingTemplate } = jest.requireMock(
   '../../../../hooks/use_apply_dreaming_template'
 );
 const { useDreamingTemplates } = jest.requireMock('../../../../hooks/use_dreaming_templates');
+const { useAiIndexDreaming } = jest.requireMock('../../../../hooks/use_ai_index_dreaming');
+const { useSaveDreamingConfig } = jest.requireMock('../../../../hooks/use_save_dreaming_config');
 
 const SUPPORT: LoadedDreamingTemplate = {
   id: 'customer_support',
@@ -42,10 +47,18 @@ const LEGAL: LoadedDreamingTemplate = {
   dreaming: { facts: [{ type: 'obligation' }] },
 };
 
-const mockApplyTemplate = jest.fn();
+const SAVED_DREAMING: AiIndexDreamingConfig = {
+  enabled: true,
+  schedule: { interval: '6h' },
+  instructions: 'Record confirmed fixes.',
+  facts: [{ type: 'solution', description: 'A confirmed fix.' }],
+};
 
-const renderStep = ({ isDone = false, isBusy = false } = {}) => {
-  const layout = createTestLayoutControls(dreamingStep, { isDone, isBusy });
+const mockApplyTemplate = jest.fn();
+const mockSaveConfig = jest.fn();
+
+const renderStep = ({ isDone = false, isBusy = false, isLastStep = false } = {}) => {
+  const layout = createTestLayoutControls(dreamingStep, { isDone, isBusy, isLastStep });
   const { Content } = dreamingStep;
   renderWithServices(
     <Content aiIndex={testAiIndex} onSaved={jest.fn()} onBusyChange={jest.fn()} layout={layout} />
@@ -90,6 +103,14 @@ describe('dreamingStep', () => {
       templates: [SUPPORT, LEGAL],
       isLoading: false,
       error: undefined,
+    });
+    mockSaveConfig.mockResolvedValue(true);
+    useSaveDreamingConfig.mockReturnValue({ saveConfig: mockSaveConfig, isSaving: false });
+    useAiIndexDreaming.mockReturnValue({
+      dreaming: SAVED_DREAMING,
+      workflowIds: [],
+      isLoading: false,
+      isError: false,
     });
   });
 
@@ -257,15 +278,97 @@ describe('dreamingStep', () => {
     });
   });
 
-  it('on a done step, links to Settings and Continue saves nothing', () => {
-    const { onContinue } = renderStep({ isDone: true });
+  describe('on a done step', () => {
+    it('shows the saved instructions and fact types, and Continue saves nothing', () => {
+      const { onContinue } = renderStep({ isDone: true });
 
-    expect(screen.getByTestId('contextSetupWizardDreamingSetUp')).toBeInTheDocument();
-    expect(screen.getByTestId('contextSetupWizardDreamingSettingsLink')).toBeInTheDocument();
-    expect(screen.queryByTestId('contextDreamingTemplateOption-customer_support')).toBeNull();
+      expect(screen.getByTestId('contextAiIndexDreamingInstructions')).toHaveValue(
+        'Record confirmed fixes.'
+      );
+      expect(screen.getByTestId('contextDreamingConfigFact-solution')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextDreamingTemplateOption-customer_support')).toBeNull();
+      expect(
+        screen.getByText(/Dreaming is set up\. You can change what it learns here\./)
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('contextSetupWizardDreamingSettingsLink')).toHaveTextContent(
+        'Settings'
+      );
+      expect(screen.queryByText(/Pick the template closest/)).toBeNull();
+      expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent('Continue');
 
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
 
-    expect(onContinue).toHaveBeenCalledWith(undefined);
+      expect(onContinue).toHaveBeenCalledWith(undefined);
+    });
+
+    it('offers Save and continue after an edit, and saves the whole config', async () => {
+      const { onContinue } = renderStep({ isDone: true });
+
+      fireEvent.change(screen.getByTestId('contextAiIndexDreamingInstructions'), {
+        target: { value: 'Record every fix.' },
+      });
+      const continueButton = screen.getByTestId('contextSetupWizardContinue');
+      expect(continueButton).toHaveTextContent('Save and continue');
+      fireEvent.click(continueButton);
+
+      const [save] = jest.mocked(onContinue).mock.calls[0];
+      expect(await save?.()).toBe(true);
+      expect(mockSaveConfig).toHaveBeenCalledWith({
+        aiIndexId: testAiIndex.id,
+        config: {
+          enabled: true,
+          schedule: { interval: '6h' },
+          instructions: 'Record every fix.',
+          facts: SAVED_DREAMING.facts,
+          entities: null,
+          relationships: [],
+        },
+      });
+    });
+
+    it('keeps the Save and continue label after the save, while the wizard moves on', async () => {
+      const { onContinue } = renderStep({ isDone: true });
+
+      fireEvent.change(screen.getByTestId('contextAiIndexDreamingInstructions'), {
+        target: { value: 'Record every fix.' },
+      });
+      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+      const [save] = jest.mocked(onContinue).mock.calls[0];
+      await act(async () => {
+        await save?.();
+      });
+
+      expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent(
+        'Save and continue'
+      );
+    });
+
+    it('says Save and finish setup on the last step', () => {
+      renderStep({ isDone: true, isLastStep: true });
+
+      fireEvent.change(screen.getByTestId('contextAiIndexDreamingInstructions'), {
+        target: { value: 'Record every fix.' },
+      });
+
+      expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent(
+        'Save and finish setup'
+      );
+    });
+
+    it('blocks saving an edit that learns nothing, with a hint', () => {
+      renderStep({ isDone: true });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete solution' }));
+
+      expect(screen.getByTestId('contextSetupWizardContinue')).toBeDisabled();
+      expect(screen.getByTestId('contextSetupWizardDreamingLearnsNothing')).toBeInTheDocument();
+    });
+
+    it('locks the rows while the wizard saves', () => {
+      renderStep({ isDone: true, isBusy: true });
+
+      expect(screen.getByTestId('contextAiIndexDreamingInstructions')).toBeDisabled();
+      expect(screen.getByTestId('contextDreamingConfigFact-solution-delete')).toBeDisabled();
+    });
   });
 });

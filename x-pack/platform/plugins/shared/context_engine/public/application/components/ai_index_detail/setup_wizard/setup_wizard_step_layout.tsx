@@ -72,6 +72,10 @@ interface SetupWizardStepLayoutProps extends SetupWizardStepLayoutControls {
   hasChanges?: boolean;
   /** Saves the step's changes on Continue. Resolves false when saving failed. */
   onSave?: () => Promise<boolean>;
+  /** Replaces the Continue or Finish setup label, for example to say that it saves. */
+  continueLabel?: string;
+  /** Replaces the step's description, for example once the step is done. */
+  description?: ReactNode;
   children: ReactNode;
 }
 
@@ -90,6 +94,8 @@ export const SetupWizardStepLayout = ({
   canContinue = isDone || step.isOptional === true,
   hasChanges = false,
   onSave,
+  continueLabel: continueLabelOverride,
+  description,
   children,
 }: SetupWizardStepLayoutProps) => {
   const {
@@ -121,7 +127,7 @@ export const SetupWizardStepLayout = ({
         <EuiSpacer size="s" />
         <EuiText size="s" color="subdued">
           <p>
-            {texts.description}{' '}
+            {description ?? texts.description}{' '}
             <EuiLink
               href={step.getDocsLink(docLinks.links.contextEngine)}
               target="_blank"
@@ -193,7 +199,7 @@ export const SetupWizardStepLayout = ({
                   detail: id,
                 })}
               >
-                {isLastStep ? finishLabel : continueLabel}
+                {continueLabelOverride ?? (isLastStep ? finishLabel : continueLabel)}
               </EuiButton>
             )}
           </EuiFlexItem>

@@ -5,14 +5,24 @@
  * 2.0.
  */
 
-import { EuiFormRow, EuiLink, EuiSpacer, EuiText, EuiTextArea } from '@elastic/eui';
+import {
+  EuiFormRow,
+  EuiHorizontalRule,
+  EuiLink,
+  EuiSkeletonText,
+  EuiSpacer,
+  EuiText,
+  EuiTextArea,
+} from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { getRouterLinkProps } from '@kbn/router-utils';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import React, { useState } from 'react';
+import type { AiIndexDreamingConfig } from '../../../../../../common/dreaming';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../../common/telemetry';
+import { useAiIndexDreaming } from '../../../../hooks/use_ai_index_dreaming';
 import { useApplyDreamingTemplate } from '../../../../hooks/use_apply_dreaming_template';
 import { useNavigation } from '../../../../hooks/use_navigation';
 import { getAiIndexSettingsPath } from '../../../../paths';
@@ -30,16 +40,43 @@ import {
   summaryLabel,
 } from '../../../dreaming_setup/translations';
 import { useDreamingSetupDraft } from '../../../dreaming_setup/use_dreaming_setup_draft';
+import { DreamingInstructionsRow } from '../../settings/dreaming_instructions_row';
+import { DreamingLearnsRows } from '../../settings/dreaming_learns_rows';
+import { useDreamingEditor } from '../../settings/use_dreaming_editor';
 import { SetupWizardStepLayout } from '../setup_wizard_step_layout';
-import type { SetupWizardStep, SetupWizardStepContentProps } from '../types';
+import type {
+  SetupWizardStep,
+  SetupWizardStepContentProps,
+  SetupWizardStepLayoutControls,
+} from '../types';
 
 const dreamingStepId = 'dreaming';
+
+const saveAndContinueLabel = i18n.translate(
+  'xpack.contextEngine.setupWizard.dreaming.saveAndContinue',
+  { defaultMessage: 'Save and continue' }
+);
+
+const saveAndFinishLabel = i18n.translate(
+  'xpack.contextEngine.setupWizard.dreaming.saveAndFinish',
+  { defaultMessage: 'Save and finish setup' }
+);
+
+const LearnsNothingHint = () => (
+  <>
+    <EuiSpacer size="m" />
+    <EuiText size="s" color="subdued" data-test-subj="contextSetupWizardDreamingLearnsNothing">
+      <p>{applyDisabledTitle}</p>
+    </EuiText>
+  </>
+);
 
 const settingsLinkLabel = i18n.translate('xpack.contextEngine.setupWizard.dreaming.settingsLink', {
   defaultMessage: 'Settings',
 });
 
-const DreamingSetUpNote = ({ aiIndexId }: { aiIndexId: string }) => {
+/** The step description once dreaming is set up: the rest of its options are in Settings. */
+const DreamingSetUpDescription = ({ aiIndexId }: { aiIndexId: string }) => {
   const { createContextEngineUrl, navigateToContextEngine } = useNavigation();
   const settingsPath = getAiIndexSettingsPath(aiIndexId);
   const { href, onClick } = getRouterLinkProps({
@@ -48,30 +85,84 @@ const DreamingSetUpNote = ({ aiIndexId }: { aiIndexId: string }) => {
   });
 
   return (
-    <EuiText size="s" data-test-subj="contextSetupWizardDreamingSetUp">
-      <p>
-        <FormattedMessage
-          id="xpack.contextEngine.setupWizard.dreaming.setUpNote"
-          defaultMessage="Dreaming is set up. To change it, open {settingsLink}."
-          values={{
-            settingsLink: (
-              <EuiLink
-                href={href}
-                onClick={onClick}
-                data-test-subj="contextSetupWizardDreamingSettingsLink"
-                {...getEbtProps({
-                  element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageSetupWizard,
-                  action: CONTEXT_ENGINE_UI_EBT.action.setupWizard.OPEN_SETTINGS,
-                  detail: dreamingStepId,
-                })}
-              >
-                {settingsLinkLabel}
-              </EuiLink>
-            ),
-          }}
-        />
-      </p>
-    </EuiText>
+    <FormattedMessage
+      id="xpack.contextEngine.setupWizard.dreaming.setUpDescription"
+      defaultMessage="Dreaming is set up. You can change what it learns here. Its schedule and other options are in {settingsLink}."
+      values={{
+        settingsLink: (
+          <EuiLink
+            href={href}
+            onClick={onClick}
+            data-test-subj="contextSetupWizardDreamingSettingsLink"
+            {...getEbtProps({
+              element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageSetupWizard,
+              action: CONTEXT_ENGINE_UI_EBT.action.setupWizard.OPEN_SETTINGS,
+              detail: dreamingStepId,
+            })}
+          >
+            {settingsLinkLabel}
+          </EuiLink>
+        ),
+      }}
+    />
+  );
+};
+
+interface DreamingSavedFormProps {
+  aiIndexId: string;
+  dreaming: AiIndexDreamingConfig;
+  layout: SetupWizardStepLayoutControls;
+}
+
+/** A done step: the Settings rows for what dreaming is told and learns, saved on Continue. */
+const DreamingSavedForm = ({ aiIndexId, dreaming, layout }: DreamingSavedFormProps) => {
+  const {
+    draft,
+    setDraft,
+    suggestedEntities,
+    instructions,
+    setInstructions,
+    isDirty,
+    canSave,
+    save,
+  } = useDreamingEditor(aiIndexId, dreaming);
+  // A save clears the edits, so this keeps the save label while the wizard reloads and moves on.
+  const [isSaveStarted, setIsSaveStarted] = useState(false);
+  const saveLabel = layout.isLastStep ? saveAndFinishLabel : saveAndContinueLabel;
+
+  const saveEdits = async (): Promise<boolean> => {
+    setIsSaveStarted(true);
+    const isSaved = await save();
+    if (!isSaved) {
+      setIsSaveStarted(false);
+    }
+    return isSaved;
+  };
+
+  return (
+    <SetupWizardStepLayout
+      {...layout}
+      hasChanges={isDirty}
+      canContinue={!isDirty || canSave}
+      onSave={saveEdits}
+      description={<DreamingSetUpDescription aiIndexId={aiIndexId} />}
+      {...((isDirty || isSaveStarted) && { continueLabel: saveLabel })}
+    >
+      {/* Changes made during the save would not be saved. */}
+      <DreamingInstructionsRow
+        value={instructions}
+        onChange={setInstructions}
+        isDisabled={layout.isBusy}
+      />
+      <EuiHorizontalRule margin="m" />
+      <DreamingLearnsRows
+        draft={draft}
+        onChange={setDraft}
+        isDisabled={layout.isBusy}
+        {...(suggestedEntities && { suggestedEntities })}
+      />
+      {!canSave && <LearnsNothingHint />}
+    </SetupWizardStepLayout>
   );
 };
 
@@ -148,18 +239,7 @@ const DreamingSetupStepForm = ({ aiIndex, layout }: SetupWizardStepContentProps)
           </EuiFormRow>
           <EuiSpacer size="l" />
           <DreamingConfigEditor draft={draft} onChange={setDraft} isDisabled={layout.isBusy} />
-          {!canApply && (
-            <>
-              <EuiSpacer size="m" />
-              <EuiText
-                size="s"
-                color="subdued"
-                data-test-subj="contextSetupWizardDreamingLearnsNothing"
-              >
-                <p>{applyDisabledTitle}</p>
-              </EuiText>
-            </>
-          )}
+          {!canApply && <LearnsNothingHint />}
         </>
       )}
     </SetupWizardStepLayout>
@@ -171,14 +251,20 @@ const DreamingStepContent = (props: SetupWizardStepContentProps) => {
   // Read once: after Continue saves, the step stays on its form until the wizard moves on.
   const [wasDoneOnOpen] = useState(layout.isDone);
 
+  // The wizard loaded this config to know the step is done, so it comes from the cache.
+  const { dreaming } = useAiIndexDreaming(aiIndex.id, { enabled: wasDoneOnOpen });
+
   if (!wasDoneOnOpen) {
     return <DreamingSetupStepForm {...props} />;
   }
-  return (
-    <SetupWizardStepLayout {...layout}>
-      <DreamingSetUpNote aiIndexId={aiIndex.id} />
-    </SetupWizardStepLayout>
-  );
+  if (!dreaming) {
+    return (
+      <SetupWizardStepLayout {...layout}>
+        <EuiSkeletonText lines={6} data-test-subj="contextSetupWizardDreamingLoading" />
+      </SetupWizardStepLayout>
+    );
+  }
+  return <DreamingSavedForm aiIndexId={aiIndex.id} dreaming={dreaming} layout={layout} />;
 };
 
 export const dreamingStep: SetupWizardStep = {
@@ -192,7 +278,7 @@ export const dreamingStep: SetupWizardStep = {
     }),
     description: i18n.translate('xpack.contextEngine.setupWizard.dreaming.description', {
       defaultMessage:
-        'Dreaming reads what your agent saves and turns it into facts. Pick the template closest to your agent. You can change it later in Settings.',
+        'Dreaming reads what your agent saves and turns it into facts. Pick the template closest to your agent.',
     }),
     docsLinkLabel: i18n.translate('xpack.contextEngine.setupWizard.dreaming.docsLink', {
       defaultMessage: 'How dreaming works',
