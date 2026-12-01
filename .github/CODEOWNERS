@@ -3157,9 +3157,6 @@ x-pack/platform/plugins/shared/entity_store/common/domain/definitions/dynamic @e
 /x-pack/solutions/security/plugins/security_solution/public/detections/hooks @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/detections/pages @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/detections/utils @elastic/security-investigations
-/x-pack/solutions/security/plugins/security_solution/public/flyout/document_details @elastic/security-investigations
-/x-pack/solutions/security/plugins/security_solution/public/flyout/shared @elastic/security-investigations
-/x-pack/solutions/security/plugins/security_solution/public/flyout/rule_details @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/flyout_v2 @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/flyout_v2/attack @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/flyout_v2/document @elastic/security-investigations
