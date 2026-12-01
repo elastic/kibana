@@ -212,7 +212,7 @@ export const PeopleTable = memo(
           name: COLUMN_PERSON,
           sortable: true,
           render: (name: string, row: PersonRow) => (
-            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
               <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
                 {row.entityId ? (
                   <EuiToolTip content={row.emails.join(', ') || PERSON_OPEN_USER}>
