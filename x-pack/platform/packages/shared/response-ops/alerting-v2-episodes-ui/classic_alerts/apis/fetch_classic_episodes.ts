@@ -9,6 +9,7 @@ import type { HttpStart } from '@kbn/core-http-browser';
 import type { TimeRange } from '@kbn/es-query';
 import { ALERT_EPISODE_ACTION_TYPE } from '@kbn/alerting-v2-schemas';
 import { getAlertSnoozeStateByRule } from '@kbn/response-ops-alerts-apis/apis/get_muted_alerts_instances_by_rule';
+import type { SnoozedInstance } from '@kbn/response-ops-alerts-apis/types';
 import type {
   AlertEpisode,
   EpisodesFilterState,
@@ -71,10 +72,11 @@ export const fetchClassicAlertsAsEpisodes = async ({
 
   if (episodes.length === 0) return episodes;
 
-  return enrichWithSnoozeState(episodes, http, abortSignal);
+  return enrichClassicEpisodesWithSnoozeState(episodes, http, abortSignal);
 };
 
-const enrichWithSnoozeState = async (
+/** Stamps classic snooze fields from the rules API, rethrowing abort and ignoring other lookup failures. */
+export const enrichClassicEpisodesWithSnoozeState = async (
   episodes: AlertEpisode[],
   http: HttpStart,
   abortSignal?: AbortSignal
@@ -86,19 +88,23 @@ const enrichWithSnoozeState = async (
   try {
     const result = await getAlertSnoozeStateByRule({ http, ruleIds, signal: abortSignal });
     snoozeData = result.data;
-  } catch {
+  } catch (error) {
+    // A cancelled query must not cache episodes that are missing snooze state.
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error;
+    }
     return episodes;
   }
 
   const mutedByRule = new Map<string, Set<string>>();
-  const snoozedByRule = new Map<string, Map<string, string | undefined>>();
+  const snoozedByRule = new Map<string, Map<string, SnoozedInstance>>();
 
   for (const rule of snoozeData) {
     mutedByRule.set(rule.id, new Set(rule.mutedAlertIds));
 
-    const instanceMap = new Map<string, string | undefined>();
+    const instanceMap = new Map<string, SnoozedInstance>();
     for (const instance of rule.snoozedInstances) {
-      instanceMap.set(instance.instanceId, instance.expiresAt);
+      instanceMap.set(instance.instanceId, instance);
     }
     snoozedByRule.set(rule.id, instanceMap);
   }
@@ -112,13 +118,19 @@ const enrichWithSnoozeState = async (
 
     const isMuted = mutedByRule.get(ruleId)?.has(instanceId) ?? false;
     const snoozedInstances = snoozedByRule.get(ruleId);
-    const isSnoozed = snoozedInstances?.has(instanceId) ?? false;
+    const snoozedInstance = snoozedInstances?.get(instanceId);
 
-    if (isSnoozed) {
+    if (snoozedInstance) {
       return {
         ...ep,
         last_snooze_action: ALERT_EPISODE_ACTION_TYPE.SNOOZE,
-        snoozed_until: snoozedInstances!.get(instanceId) ?? null,
+        snoozed_until: snoozedInstance.expiresAt ?? null,
+        ...(snoozedInstance.conditions?.length
+          ? {
+              snooze_conditions: snoozedInstance.conditions,
+              snooze_condition_operator: snoozedInstance.conditionOperator,
+            }
+          : {}),
         ...(isMuted ? { is_muted: true } : {}),
       };
     }

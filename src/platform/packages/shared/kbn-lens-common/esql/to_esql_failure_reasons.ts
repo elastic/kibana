@@ -8,6 +8,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import type { AnnotationConversionFailureReason } from './convert_annotations_to_esql';
 
 /**
  * Specific reasons why ES|QL conversion failed.
@@ -26,11 +27,16 @@ export type EsqlConversionFailureReason =
   | 'terms_accuracy_mode_not_supported'
   | 'terms_include_exclude_not_supported'
   | 'terms_other_bucket_not_supported'
+  | 'terms_other_bucket_same_field_not_supported'
   | 'terms_order_by_not_supported'
   | 'terms_custom_order_by_not_supported'
   | 'terms_rank_metric_not_supported'
   | 'saved_to_library_not_supported'
-  | 'query_annotations_not_supported'
+  | 'annotation_library_not_supported'
+  | 'query_annotation_data_view_not_found'
+  | 'query_annotation_time_field_not_found'
+  | 'query_annotation_filter_not_convertible'
+  | 'query_annotation_data_view_only_field_not_supported'
   | 'reference_line_not_supported'
   | 'trendline_not_supported'
   | 'unsupported_settings'
@@ -77,10 +83,10 @@ export const esqlConversionFailureReasonMessages: Record<EsqlConversionFailureRe
     }
   ),
   terms_date_histogram_not_supported: i18n.translate(
-    'xpack.lens.config.cannotConvertToEsqlTermsDateHistogramTooltip',
+    'xpack.lens.config.cannotConvertToEsqlTermsDateHistogramNestingTooltip',
     {
       defaultMessage:
-        'Top values combined with a date histogram will be supported in an upcoming update.',
+        'This arrangement of Top values and date histogram dimensions is not supported yet.',
     }
   ),
   terms_multi_level_not_supported: i18n.translate(
@@ -112,7 +118,14 @@ export const esqlConversionFailureReasonMessages: Record<EsqlConversionFailureRe
     'xpack.lens.config.cannotConvertToEsqlTermsOtherBucketTooltip',
     {
       defaultMessage:
-        'Grouping remaining values as "Other" will be supported in an upcoming update.',
+        'Grouping remaining values as "Other" is only supported on the first Top values dimension, directly above at most one other bucket.',
+    }
+  ),
+  terms_other_bucket_same_field_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsOtherBucketSameFieldTooltip',
+    {
+      defaultMessage:
+        'Grouping remaining values as "Other" is not supported when both Top values dimensions use the same field.',
     }
   ),
   terms_order_by_not_supported: i18n.translate(
@@ -140,10 +153,35 @@ export const esqlConversionFailureReasonMessages: Record<EsqlConversionFailureRe
       defaultMessage: 'Charts saved to library will be supported in an upcoming update.',
     }
   ),
-  query_annotations_not_supported: i18n.translate(
-    'xpack.lens.config.cannotConvertToEsqlQueryAnnotationsTooltip',
+  annotation_library_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlAnnotationLibraryReason',
     {
-      defaultMessage: 'Query-based annotations will be supported in an upcoming update.',
+      defaultMessage: 'Annotation groups from the library cannot be converted.',
+    }
+  ),
+  query_annotation_data_view_not_found: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlQueryAnnotationDataViewNotFoundReason',
+    {
+      defaultMessage: 'The data view of a query-based annotation layer could not be found.',
+    }
+  ),
+  query_annotation_time_field_not_found: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlQueryAnnotationTimeFieldReason',
+    {
+      defaultMessage: 'A query-based annotation has no time field to convert.',
+    }
+  ),
+  query_annotation_filter_not_convertible: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlQueryAnnotationFilterReason',
+    {
+      defaultMessage: 'The filter of a query-based annotation cannot be expressed in ES|QL.',
+    }
+  ),
+  query_annotation_data_view_only_field_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlQueryAnnotationDataViewOnlyFieldReason',
+    {
+      defaultMessage:
+        'A query-based annotation uses a runtime or scripted data view field, which ES|QL cannot query.',
     }
   ),
   reference_line_not_supported: i18n.translate(
@@ -165,6 +203,17 @@ export const esqlConversionFailureReasonMessages: Record<EsqlConversionFailureRe
   unknown: i18n.translate('xpack.lens.config.cannotConvertToEsqlUnknownReason', {
     defaultMessage: 'This visualization will be supported in an upcoming update.',
   }),
+};
+
+/** Maps each annotation conversion failure to its tooltip reason; exhaustive by construction. */
+export const annotationConversionFailureToReason: Record<
+  AnnotationConversionFailureReason,
+  EsqlConversionFailureReason
+> = {
+  data_view_not_found: 'query_annotation_data_view_not_found',
+  time_field_not_found: 'query_annotation_time_field_not_found',
+  filter_not_convertible: 'query_annotation_filter_not_convertible',
+  data_view_only_field_not_supported: 'query_annotation_data_view_only_field_not_supported',
 };
 
 /** Builds tooltip content for a conversion failure */

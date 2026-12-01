@@ -25,7 +25,10 @@ import { DataSourceCategory } from '../../../profiles';
 import { extractIndexPatternFrom } from '../../extract_index_pattern_from';
 import { ChartWithCustomButtons, CustomDocViewerFooter, CustomDocViewerHeader } from './components';
 import { CustomDocView } from './components/custom_doc_view';
-import { RestorableStateDocView } from './components/restorable_state_doc_view';
+import {
+  RestorableStateDocView,
+  restorableStateDocViewShareableStateSchema,
+} from './components/restorable_state_doc_view';
 import {
   EXAMPLE_PROFILE_STATE_DEFAULTS,
   EXAMPLE_PROFILE_STATE_DEF,
@@ -182,6 +185,7 @@ export const createExampleDataSourceProfileProvider = (): DataSourceProfileProvi
               id: 'doc_view_restorable_state_example',
               title: 'Restorable State Example',
               order: 1,
+              shareableStateSchema: restorableStateDocViewShareableStateSchema,
               render: (props) => <RestorableStateDocView {...props} />,
             });
 
@@ -418,14 +422,12 @@ export const createExampleDataSourceProfileProvider = (): DataSourceProfileProvi
 
         return [
           ...additionalControls,
-          ...['chartBarVerticalStack', 'heart', 'inspect'].map(
-            (iconType): RowControlColumn => ({
-              id: `exampleControl_${iconType}`,
-              render: (Control, rowProps) => (
-                <ExampleRowControl Control={Control} iconType={iconType} rowProps={rowProps} />
-              ),
-            })
-          ),
+          ...['chartBarVerticalStack', 'heart', 'inspect'].map((iconType): RowControlColumn => ({
+            id: `exampleControl_${iconType}`,
+            render: (Control, rowProps) => (
+              <ExampleRowControl Control={Control} iconType={iconType} rowProps={rowProps} />
+            ),
+          })),
         ];
       },
     getDefaultAppState: () => () => ({
@@ -445,27 +447,26 @@ export const createExampleDataSourceProfileProvider = (): DataSourceProfileProvi
       ],
       rowHeight: 5,
     }),
-    getAdditionalCellActions: (prev) => () =>
-      [
-        ...prev(),
-        {
-          id: 'example-data-source-action',
-          getDisplayName: () => 'Example data source action',
-          getIconType: () => 'plus',
-          execute: () => {
-            alert('Example data source action executed');
-          },
+    getAdditionalCellActions: (prev) => () => [
+      ...prev(),
+      {
+        id: 'example-data-source-action',
+        getDisplayName: () => 'Example data source action',
+        getIconType: () => 'plus',
+        execute: () => {
+          alert('Example data source action executed');
         },
-        {
-          id: 'another-example-data-source-action',
-          getDisplayName: () => 'Another example data source action',
-          getIconType: () => 'minus',
-          execute: () => {
-            alert('Another example data source action executed');
-          },
-          isCompatible: ({ field }) => field.name !== 'message',
+      },
+      {
+        id: 'another-example-data-source-action',
+        getDisplayName: () => 'Another example data source action',
+        getIconType: () => 'minus',
+        execute: () => {
+          alert('Another example data source action executed');
         },
-      ],
+        isCompatible: ({ field }) => field.name !== 'message',
+      },
+    ],
     getPaginationConfig: (prev) => () => ({
       ...prev(),
       paginationMode: 'singlePage',

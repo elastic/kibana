@@ -7,6 +7,7 @@
 
 jest.mock('uuid', () => ({ v4: () => 'mock-report-id' }));
 
+import { ScheduleType } from '@kbn/reporting-server';
 import rison from '@kbn/rison';
 
 import type {
@@ -34,13 +35,13 @@ import { BehaviorSubject } from 'rxjs';
 const getMockContext = () =>
   ({
     core: coreMock.createRequestHandlerContext(),
-  } as unknown as ReportingRequestHandlerContext);
+  }) as unknown as ReportingRequestHandlerContext;
 
 const getMockRequest = () =>
   ({
     url: { port: '5601', search: '', pathname: '/foo' },
     route: { path: '/foo', options: {} },
-  } as KibanaRequest<unknown, unknown, unknown>);
+  }) as KibanaRequest<unknown, unknown, unknown>;
 
 const getMockResponseFactory = () =>
   ({
@@ -48,7 +49,7 @@ const getMockResponseFactory = () =>
     forbidden: (obj: unknown) => obj,
     unauthorized: (obj: unknown) => obj,
     customError: (err: unknown) => err,
-  } as unknown as KibanaResponseFactory);
+  }) as unknown as KibanaResponseFactory;
 
 const mockLogger = loggingSystemMock.createLogger();
 const mockJobParams: JobParamsPDFV2 = {
@@ -928,6 +929,20 @@ describe('Handle request to schedule', () => {
                 "body": "seeing this means the license isn't supported",
               }
           `);
+    });
+
+    test('disallows an export type that a serverless feature flag has disabled', async () => {
+      const isExportTypeEnabled = jest
+        .spyOn(reportingCore, 'isExportTypeEnabled')
+        .mockResolvedValue(false);
+
+      expect(
+        await requestHandler.handleRequest({
+          exportTypeId: 'csv_searchsource',
+          jobParams: mockJobParams,
+        })
+      ).toEqual({ body: 'Invalid export-type of csv_searchsource' });
+      expect(isExportTypeEnabled).toHaveBeenCalledWith('csv_searchsource', ScheduleType.SCHEDULED);
     });
 
     test('disallows invalid browser timezone', async () => {

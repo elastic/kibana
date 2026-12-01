@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import type { AppMountParameters, CoreSetup, CoreStart, DocLinksStart } from '@kbn/core/public';
+import type {
+  AppMountParameters,
+  CoreSetup,
+  CoreStart,
+  DocLinksStart,
+  PluginInitializerContext,
+} from '@kbn/core/public';
 import type { FieldFormatsSetup, FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type {
   UsageCollectionSetup,
@@ -47,10 +53,12 @@ import {
   type DatasourceMap,
   type VisualizationMap,
   type LensTopNavMenuEntryGenerator,
+  type LensXYOverlayProvider,
   type VisualizeEditorContext,
   type EditorFrameSetup,
   type LensDocument,
   type LensByRefSerializedState,
+  type DefaultVisualizationOverrides,
   LENS_EMBEDDABLE_TYPE,
 } from '@kbn/lens-common';
 import type { Start as InspectorStartContract } from '@kbn/inspector-plugin/public';
@@ -140,6 +148,10 @@ import type { Visualization, LensSerializedState, TypedLensByValueInput, Suggest
 import type { LensEmbeddableStartServices } from './react_embeddable/types';
 import type { EditorFrameServiceValue } from './editor_frame_service/editor_frame_service_context';
 import { setLensBuilder } from './lazy_builder';
+import {
+  createXYOverlayProviderRegistry,
+  type XYOverlayProviderRegistry,
+} from './xy_overlay_providers';
 
 export type { SaveProps } from './app_plugin';
 
@@ -212,6 +224,15 @@ export interface LensPublicSetup {
   registerTopNavMenuEntryGenerator: (
     navigationPromptGenerator: LensTopNavMenuEntryGenerator
   ) => void;
+  /**
+   * Register a provider of overlays, such as points, that Lens draws at render time on top of the
+   * XY charts matching its rules. Nothing is persisted in the chart.
+   *
+   * This API might undergo breaking changes even in minor versions.
+   *
+   * @experimental
+   */
+  registerXYOverlayProvider: (provider: LensXYOverlayProvider) => void;
 }
 
 export interface LensPublicStart {
@@ -284,10 +305,13 @@ export type LensSuggestionsApi = (
   dataViews: DataView,
   excludedVisualizations?: string[],
   preferredChartType?: ChartType,
-  preferredVisAttributes?: TypedLensByValueInput['attributes']
+  preferredVisAttributes?: TypedLensByValueInput['attributes'],
+  defaultVisualizationOverrides?: DefaultVisualizationOverrides
 ) => Suggestion[] | undefined;
 
 export class LensPlugin {
+  constructor(private readonly initializerContext: PluginInitializerContext) {}
+
   private datatableVisualization: DatatableVisualizationType | undefined;
   private editorFrameService: EditorFrameServiceType | undefined;
   private editorFrameSetup: EditorFrameSetup | undefined;
@@ -302,6 +326,7 @@ export class LensPlugin {
   private gaugeVisualization: GaugeVisualizationType | undefined;
   private tagcloudVisualization: TagcloudVisualizationType | undefined;
   private topNavMenuEntries: LensTopNavMenuEntryGenerator[] = [];
+  private xyOverlayProviderRegistry: XYOverlayProviderRegistry = createXYOverlayProviderRegistry();
   private hasDiscoverAccess: boolean = false;
   private dataViewsService: DataViewsPublicPluginStart | undefined;
   private locator?: LensAppLocator;
@@ -378,6 +403,7 @@ export class LensPlugin {
         eventAnnotationService,
         theme: core.theme,
         uiSettings: core.uiSettings,
+        xyOverlayProviderRegistry: this.xyOverlayProviderRegistry,
       };
     };
 
@@ -394,7 +420,10 @@ export class LensPlugin {
       this.setupPendingTasks.push(
         core.getStartServices().then(async ([{ featureFlags }]) => {
           // This loads the feature flags async to allow synchronous access to flags via getLensFeatureFlags
-          const flags = await setLensFeatureFlags(featureFlags);
+          const flags = await setLensFeatureFlags(
+            featureFlags,
+            this.initializerContext.env.mode.dev
+          );
 
           // This loads the builder async to allow synchronous access to builder via getLensBuilder
           await setLensBuilder(flags.apiFormat);
@@ -571,6 +600,9 @@ export class LensPlugin {
       },
       registerTopNavMenuEntryGenerator: (menuEntryGenerator: LensTopNavMenuEntryGenerator) => {
         this.topNavMenuEntries.push(menuEntryGenerator);
+      },
+      registerXYOverlayProvider: (provider: LensXYOverlayProvider) => {
+        this.xyOverlayProviderRegistry.register(provider);
       },
     };
   }
@@ -797,7 +829,8 @@ export class LensPlugin {
             dataView,
             excludedVisualizations,
             preferredChartType,
-            preferredVisAttributes
+            preferredVisAttributes,
+            defaultVisualizationOverrides
           ) => {
             return suggestionsApi({
               datasourceMap,
@@ -807,6 +840,7 @@ export class LensPlugin {
               excludedVisualizations,
               preferredChartType,
               preferredVisAttributes,
+              defaultVisualizationOverrides,
             });
           },
         };

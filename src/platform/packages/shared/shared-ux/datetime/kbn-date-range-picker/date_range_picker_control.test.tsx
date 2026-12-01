@@ -871,15 +871,15 @@ describe('DateRangePickerControl', () => {
       jest.useRealTimers();
     });
 
-    const autoRefreshSettings = {
-      roundRelativeTime: true,
-      autoRefresh: { isEnabled: true, isPaused: false, intervalMs: 4000, intervalDisplayUnit: 's' },
+    const autoRefresh = {
+      isEnabled: true,
+      isPaused: false,
+      intervalMs: 4000,
+      intervalDisplayUnit: 's',
     } as const;
 
-    it('does not render the auto-refresh append control when `settings.autoRefresh` is absent', () => {
-      renderWithEuiTheme(
-        <DateRangePicker {...defaultProps} settings={{ roundRelativeTime: true }} />
-      );
+    it('does not render the auto-refresh append control when `autoRefresh` is absent', () => {
+      renderWithEuiTheme(<DateRangePicker {...defaultProps} onRefresh={onRefresh} />);
 
       expect(screen.queryByTestId('dateRangePickerAutoRefreshButton')).not.toBeInTheDocument();
       const button = screen.getByTestId('dateRangePickerControlButton');
@@ -888,43 +888,49 @@ describe('DateRangePickerControl', () => {
       expect(button).not.toHaveAttribute('data-refresh-paused');
     });
 
-    it('exposes `settings.autoRefresh` as concrete DOM attributes on the control button', () => {
+    it('exposes `autoRefresh` as concrete DOM attributes on the control button', () => {
       renderWithEuiTheme(
-        <DateRangePicker
-          {...defaultProps}
-          onRefresh={onRefresh}
-          settings={{ ...autoRefreshSettings }}
-        />
+        <DateRangePicker {...defaultProps} onRefresh={onRefresh} autoRefresh={autoRefresh} />
       );
 
-      const { intervalMs, intervalDisplayUnit, isPaused } = autoRefreshSettings.autoRefresh;
+      const { intervalMs, intervalDisplayUnit, isPaused } = autoRefresh;
       const button = screen.getByTestId('dateRangePickerControlButton');
       expect(button).toHaveAttribute('data-refresh-interval', String(intervalMs));
       expect(button).toHaveAttribute('data-refresh-interval-unit', intervalDisplayUnit);
       expect(button).toHaveAttribute('data-refresh-paused', String(isPaused));
     });
 
-    it('does not render the auto-refresh append control when `onRefresh` is absent', () => {
-      renderWithEuiTheme(
-        <DateRangePicker {...defaultProps} settings={{ ...autoRefreshSettings }} />
-      );
-
-      expect(screen.queryByTestId('dateRangePickerAutoRefreshButton')).not.toBeInTheDocument();
-    });
-
-    it('does not render the auto-refresh append control when `settings.autoRefresh.isEnabled` is false', () => {
+    it('exposes the auto-determined unit when `autoRefresh.intervalDisplayUnit` is absent', () => {
       renderWithEuiTheme(
         <DateRangePicker
           {...defaultProps}
           onRefresh={onRefresh}
-          settings={{
-            roundRelativeTime: true,
-            autoRefresh: {
-              isEnabled: false,
-              isPaused: false,
-              intervalMs: 4000,
-              intervalDisplayUnit: 's',
-            },
+          autoRefresh={{ isEnabled: true, isPaused: true, intervalMs: 120_000 }}
+        />
+      );
+
+      expect(screen.getByTestId('dateRangePickerControlButton')).toHaveAttribute(
+        'data-refresh-interval-unit',
+        'm'
+      );
+    });
+
+    it('does not render the auto-refresh append control when `onRefresh` is absent', () => {
+      renderWithEuiTheme(<DateRangePicker {...defaultProps} autoRefresh={autoRefresh} />);
+
+      expect(screen.queryByTestId('dateRangePickerAutoRefreshButton')).not.toBeInTheDocument();
+    });
+
+    it('does not render the auto-refresh append control when `autoRefresh.isEnabled` is false', () => {
+      renderWithEuiTheme(
+        <DateRangePicker
+          {...defaultProps}
+          onRefresh={onRefresh}
+          autoRefresh={{
+            isEnabled: false,
+            isPaused: false,
+            intervalMs: 4000,
+            intervalDisplayUnit: 's',
           }}
         />
       );
@@ -932,19 +938,16 @@ describe('DateRangePickerControl', () => {
       expect(screen.queryByTestId('dateRangePickerAutoRefreshButton')).not.toBeInTheDocument();
     });
 
-    it('shows the auto-refresh append control when `settings.autoRefresh.isPaused` is true (play to resume)', () => {
+    it('shows the auto-refresh append control when `autoRefresh.isPaused` is true (play to resume)', () => {
       renderWithEuiTheme(
         <DateRangePicker
           {...defaultProps}
           onRefresh={onRefresh}
-          settings={{
-            roundRelativeTime: true,
-            autoRefresh: {
-              isEnabled: true,
-              isPaused: true,
-              intervalMs: 4000,
-              intervalDisplayUnit: 's',
-            },
+          autoRefresh={{
+            isEnabled: true,
+            isPaused: true,
+            intervalMs: 4000,
+            intervalDisplayUnit: 's',
           }}
         />
       );
@@ -952,13 +955,9 @@ describe('DateRangePickerControl', () => {
       expect(screen.getByTestId('dateRangePickerAutoRefreshButton')).toBeInTheDocument();
     });
 
-    it('shows mm:ss countdown on the auto-refresh append control while idle when `settings.autoRefresh` is set', () => {
+    it('shows mm:ss countdown on the auto-refresh append control while idle when `autoRefresh` is set', () => {
       renderWithEuiTheme(
-        <DateRangePicker
-          {...defaultProps}
-          onRefresh={onRefresh}
-          settings={{ ...autoRefreshSettings }}
-        />
+        <DateRangePicker {...defaultProps} onRefresh={onRefresh} autoRefresh={autoRefresh} />
       );
 
       const refreshBtn = screen.getByTestId('dateRangePickerAutoRefreshButton');
@@ -967,13 +966,9 @@ describe('DateRangePickerControl', () => {
       expect(refreshBtn).toHaveTextContent('00:04');
     });
 
-    it('shows the auto-refresh append control while editing when `settings.autoRefresh` is set', async () => {
+    it('shows the auto-refresh append control while editing when `autoRefresh` is set', async () => {
       renderWithEuiTheme(
-        <DateRangePicker
-          {...defaultProps}
-          onRefresh={onRefresh}
-          settings={{ ...autoRefreshSettings }}
-        />
+        <DateRangePicker {...defaultProps} onRefresh={onRefresh} autoRefresh={autoRefresh} />
       );
 
       openEditing();
@@ -985,15 +980,15 @@ describe('DateRangePickerControl', () => {
       await waitForPopoverClose();
     });
 
-    it('calls `onSettingsChange` when the auto-refresh append control is clicked', async () => {
-      const onSettingsChange = jest.fn();
+    it('calls `onAutoRefreshChange` when the auto-refresh append control is clicked', async () => {
+      const onAutoRefreshChange = jest.fn();
 
       renderWithEuiTheme(
         <DateRangePicker
           {...defaultProps}
           onRefresh={onRefresh}
-          settings={{ ...autoRefreshSettings }}
-          onSettingsChange={onSettingsChange}
+          autoRefresh={autoRefresh}
+          onAutoRefreshChange={onAutoRefreshChange}
         />
       );
 
@@ -1001,26 +996,30 @@ describe('DateRangePickerControl', () => {
 
       fireEvent.click(screen.getByTestId('dateRangePickerAutoRefreshButton'));
 
-      expect(onSettingsChange).toHaveBeenCalledWith(
-        expect.objectContaining({
-          autoRefresh: expect.objectContaining({ isPaused: true }),
-        })
-      );
+      expect(onAutoRefreshChange).toHaveBeenCalledWith(expect.objectContaining({ isPaused: true }));
 
       fireEvent.keyDown(screen.getByTestId('dateRangePickerInput'), { key: 'Escape' });
 
       await waitForPopoverClose();
     });
 
+    it('disables the auto-refresh append control without `onAutoRefreshChange`', () => {
+      renderWithEuiTheme(
+        <DateRangePicker {...defaultProps} onRefresh={onRefresh} autoRefresh={autoRefresh} />
+      );
+
+      expect(screen.getByTestId('dateRangePickerAutoRefreshButton')).toBeDisabled();
+    });
+
     it('remains interactive when readOnly is true, unlike the control button', () => {
-      const onSettingsChange = jest.fn();
+      const onAutoRefreshChange = jest.fn();
 
       renderWithEuiTheme(
         <DateRangePicker
           {...defaultProps}
           onRefresh={onRefresh}
-          settings={{ ...autoRefreshSettings }}
-          onSettingsChange={onSettingsChange}
+          autoRefresh={autoRefresh}
+          onAutoRefreshChange={onAutoRefreshChange}
           readOnly
         />
       );
@@ -1029,22 +1028,14 @@ describe('DateRangePickerControl', () => {
 
       fireEvent.click(screen.getByTestId('dateRangePickerAutoRefreshButton'));
 
-      expect(onSettingsChange).toHaveBeenCalledWith(
-        expect.objectContaining({
-          autoRefresh: expect.objectContaining({ isPaused: true }),
-        })
-      );
+      expect(onAutoRefreshChange).toHaveBeenCalledWith(expect.objectContaining({ isPaused: true }));
     });
 
-    it('calls `onRefresh` on each interval while `settings.autoRefresh` is active', () => {
+    it('calls `onRefresh` on each interval while `autoRefresh` is active', () => {
       const tickOnRefresh = jest.fn();
 
       renderWithEuiTheme(
-        <DateRangePicker
-          {...defaultProps}
-          settings={{ ...autoRefreshSettings }}
-          onRefresh={tickOnRefresh}
-        />
+        <DateRangePicker {...defaultProps} autoRefresh={autoRefresh} onRefresh={tickOnRefresh} />
       );
 
       act(() => {
@@ -1062,20 +1053,17 @@ describe('DateRangePickerControl', () => {
       expect(tickOnRefresh).toHaveBeenLastCalledWith();
     });
 
-    it('does not call `onRefresh` while `settings.autoRefresh.isPaused` is true', () => {
+    it('does not call `onRefresh` while `autoRefresh.isPaused` is true', () => {
       const pausedOnRefresh = jest.fn();
 
       renderWithEuiTheme(
         <DateRangePicker
           {...defaultProps}
-          settings={{
-            roundRelativeTime: true,
-            autoRefresh: {
-              isEnabled: true,
-              isPaused: true,
-              intervalMs: 1000,
-              intervalDisplayUnit: 's',
-            },
+          autoRefresh={{
+            isEnabled: true,
+            isPaused: true,
+            intervalMs: 1000,
+            intervalDisplayUnit: 's',
           }}
           onRefresh={pausedOnRefresh}
         />
@@ -1088,20 +1076,17 @@ describe('DateRangePickerControl', () => {
       expect(pausedOnRefresh).not.toHaveBeenCalled();
     });
 
-    it('does not call `onRefresh` while `settings.autoRefresh.isEnabled` is false', () => {
+    it('does not call `onRefresh` while `autoRefresh.isEnabled` is false', () => {
       const disabledOnRefresh = jest.fn();
 
       renderWithEuiTheme(
         <DateRangePicker
           {...defaultProps}
-          settings={{
-            roundRelativeTime: true,
-            autoRefresh: {
-              isEnabled: false,
-              isPaused: false,
-              intervalMs: 1000,
-              intervalDisplayUnit: 's',
-            },
+          autoRefresh={{
+            isEnabled: false,
+            isPaused: false,
+            intervalMs: 1000,
+            intervalDisplayUnit: 's',
           }}
           onRefresh={disabledOnRefresh}
         />
@@ -1112,6 +1097,186 @@ describe('DateRangePickerControl', () => {
       });
 
       expect(disabledOnRefresh).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('re-resolving relative bounds', () => {
+    const initialNow = new Date('2026-06-04T12:00:00.000Z');
+    // `defaultProps` renders "last 20 minutes": these are its bounds at `initialNow` and after the
+    // clock has moved forward by the given amount.
+    const INITIAL_BOUNDS = 'Jun 4, 2026, 11:40:00.000 → Jun 4, 2026, 12:00:00.000';
+    const BOUNDS_AFTER_1M = 'Jun 4, 2026, 11:41:00.000 → Jun 4, 2026, 12:01:00.000';
+    const BOUNDS_AFTER_5M = 'Jun 4, 2026, 11:45:00.000 → Jun 4, 2026, 12:05:00.000';
+
+    const autoRefresh: DateRangePickerProps['autoRefresh'] = {
+      isEnabled: true,
+      isPaused: false,
+      intervalMs: 60_000,
+      intervalDisplayUnit: 'm',
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(initialNow);
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    /** Hovers the control, reads the tooltip and leaves again so every read opens a fresh tooltip. */
+    const hoverTooltipText = () => {
+      const button = screen.getByTestId('dateRangePickerControlButton');
+      fireEvent.mouseOver(button);
+      const text = screen.getByRole('tooltip').textContent;
+      fireEvent.mouseOut(button);
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      return text;
+    };
+
+    const advanceClockBy = (minutes: number) => {
+      jest.setSystemTime(new Date(initialNow.getTime() + minutes * 60_000));
+    };
+
+    const renderPicker = (props: Partial<DateRangePickerProps> = {}) => {
+      const { rerender } = renderWithEuiTheme(<DateRangePicker {...defaultProps} {...props} />);
+      const rerenderPicker = (nextProps: Partial<DateRangePickerProps> = {}) =>
+        rerender(
+          <EuiThemeProvider>
+            <DateRangePicker {...defaultProps} {...nextProps} />
+          </EuiThemeProvider>
+        );
+      return { rerenderPicker };
+    };
+
+    const autoRefreshCountdown = () => screen.getByTestId('dateRangePickerAutoRefreshButton');
+
+    it('keeps the resolved bounds while nothing signals a refresh', () => {
+      const { rerenderPicker } = renderPicker();
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+
+      advanceClockBy(5);
+      rerenderPicker();
+
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+    });
+
+    it('keeps the resolved bounds when re-rendered with the same epochs', () => {
+      const { rerenderPicker } = renderPicker({ refreshEpoch: 1, resolveEpoch: 1 });
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+
+      advanceClockBy(5);
+      rerenderPicker({ refreshEpoch: 1, resolveEpoch: 1 });
+
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+    });
+
+    it('re-resolves the bounds when `resolveEpoch` increments', () => {
+      const { rerenderPicker } = renderPicker({ resolveEpoch: 0 });
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+
+      advanceClockBy(5);
+      rerenderPicker({ resolveEpoch: 1 });
+
+      expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
+    });
+
+    it('re-resolves the bounds when `refreshEpoch` increments', () => {
+      const { rerenderPicker } = renderPicker({ refreshEpoch: 0 });
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+
+      advanceClockBy(5);
+      rerenderPicker({ refreshEpoch: 1 });
+
+      expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
+    });
+
+    it('re-resolves the bounds on the first `refreshEpoch` after mounting without one', () => {
+      // Hosts such as the unified search bar leave `refreshEpoch` undefined until the first
+      // timefilter refresh, so `undefined → 1` must count as a change.
+      const { rerenderPicker } = renderPicker({ refreshEpoch: undefined });
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+
+      advanceClockBy(5);
+      rerenderPicker({ refreshEpoch: 1 });
+
+      expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
+    });
+
+    it('keeps the typed text when `resolveEpoch` increments while editing', async () => {
+      const { rerenderPicker } = renderPicker({ resolveEpoch: 0 });
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+
+      const input = openEditing();
+      fireEvent.change(input, { target: { value: 'last 15 min' } });
+
+      advanceClockBy(5);
+      rerenderPicker({ resolveEpoch: 1 });
+
+      expect(screen.getByTestId('dateRangePickerInput')).toHaveValue('last 15 min');
+
+      fireEvent.keyDown(screen.getByTestId('dateRangePickerInput'), { key: 'Escape' });
+      await waitForPopoverClose();
+
+      const button = screen.getByTestId('dateRangePickerControlButton');
+      expect(button).toHaveTextContent('Last 20 minutes');
+      // Escape returns focus to the control, and a focused anchor keeps its tooltip open.
+      button.blur();
+      expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
+    });
+
+    it('re-resolves the bounds when the auto-refresh timer fires', () => {
+      const onRefresh = jest.fn();
+      renderPicker({ onRefresh, autoRefresh });
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(hoverTooltipText()).toContain(BOUNDS_AFTER_1M);
+    });
+
+    it('does not reset the auto-refresh countdown when `resolveEpoch` increments', () => {
+      const onRefresh = jest.fn();
+      const { rerenderPicker } = renderPicker({
+        onRefresh,
+        resolveEpoch: 0,
+        autoRefresh,
+      });
+
+      expect(autoRefreshCountdown()).toHaveTextContent('01:00');
+
+      act(() => {
+        jest.advanceTimersByTime(15_000);
+      });
+      expect(autoRefreshCountdown()).toHaveTextContent('00:45');
+
+      advanceClockBy(5);
+      rerenderPicker({ onRefresh, resolveEpoch: 1, autoRefresh });
+
+      expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
+      expect(autoRefreshCountdown()).toHaveTextContent('00:45');
+    });
+
+    it('resets the auto-refresh countdown when `refreshEpoch` increments', () => {
+      const onRefresh = jest.fn();
+      const { rerenderPicker } = renderPicker({
+        onRefresh,
+        refreshEpoch: 0,
+        autoRefresh,
+      });
+
+      act(() => {
+        jest.advanceTimersByTime(15_000);
+      });
+      expect(autoRefreshCountdown()).toHaveTextContent('00:45');
+
+      advanceClockBy(5);
+      rerenderPicker({ onRefresh, refreshEpoch: 1, autoRefresh });
+
+      expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
+      expect(autoRefreshCountdown()).toHaveTextContent('01:00');
     });
   });
 });

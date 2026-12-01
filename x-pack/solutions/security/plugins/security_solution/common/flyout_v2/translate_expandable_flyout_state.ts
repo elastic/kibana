@@ -314,9 +314,9 @@ const attackLeftToToolDescriptor = (
   switch (tab) {
     case ATTACK_TAB_INSIGHTS:
       if (subTab === ATTACK_SUBTAB_CORRELATION)
-        return { kind: 'attackCorrelations', attackId, indexName, alertIds: [] };
+        return { kind: 'attackCorrelations', attackId, indexName };
       // 'entity' or no subTab → entities
-      return { kind: 'attackEntities', attackId, indexName, alertIds: [] };
+      return { kind: 'attackEntities', attackId, indexName };
 
     case ATTACK_TAB_NOTES:
       // Notes for attack: best-effort — use documentId=attackId
@@ -495,7 +495,7 @@ export const translateLegacyStateToDescriptors = (
   // Preview wins over right as the child (it is the deepest thing the user viewed).
   const lastPreview = preview?.at(-1);
   const childDescriptor: TranslatedFlyoutDescriptor = lastPreview
-    ? rightPanelToMainDescriptor(lastPreview) ?? mainDescriptor
+    ? (rightPanelToMainDescriptor(lastPreview) ?? mainDescriptor)
     : mainDescriptor;
 
   return [toolDescriptor, childDescriptor];

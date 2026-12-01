@@ -33,6 +33,7 @@ export const subjectStorageSettings = {
       subjectId: types.keyword({}),
       summary: types.text({}),
       triggerType: types.keyword({}),
+      via: types.object({ enabled: false }),
       snapshot: types.object({ enabled: false }),
       slack: types.object({
         properties: {
@@ -40,7 +41,12 @@ export const subjectStorageSettings = {
           thread_ts: types.keyword({}),
           status_message_ts: types.keyword({}),
           permalink: types.keyword({ index: false }),
-          seen_event_ids: types.keyword({ index: false }),
+          seen_events: types.object({
+            properties: {
+              event_id: types.keyword({ index: false }),
+              execution_id: types.keyword({ index: false }),
+            },
+          }),
         },
       }),
       createdAt: types.date({}),

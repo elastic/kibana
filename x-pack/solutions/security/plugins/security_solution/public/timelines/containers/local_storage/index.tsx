@@ -13,7 +13,7 @@ import type {
   TableIdLiteral,
 } from '@kbn/securitysolution-data-table';
 import { tableEntity, TableEntityType, TableId } from '@kbn/securitysolution-data-table';
-import type { ColumnHeaderOptions } from '@kbn/timelines-plugin/common';
+import type { ColumnHeaderOptions } from '@kbn/securitysolution-timeline-common';
 import { assigneesColumn } from '../../../detections/configurations/security_solution_detections/columns';
 import { ALERTS_TABLE_REGISTRY_CONFIG_IDS, VIEW_SELECTION } from '../../../../common/constants';
 import type { DataTablesStorage } from './types';
@@ -35,45 +35,48 @@ export const migrateLegacyTimelinesToSecurityDataTable = (legacyTimelineTables: 
     return EMPTY_TABLE;
   }
 
-  return Object.keys(legacyTimelineTables).reduce((acc, timelineTableId) => {
-    const timelineModel = legacyTimelineTables[timelineTableId];
-    return {
-      ...acc,
-      [timelineTableId]: {
-        defaultColumns: timelineModel.defaultColumns,
-        dataViewId: timelineModel.dataViewId,
-        excludedRowRendererIds: timelineModel.excludedRowRendererIds,
-        filters: timelineModel.filters,
-        indexNames: timelineModel.indexNames,
-        loadingEventIds: timelineModel.loadingEventIds,
-        isSelectAllChecked: timelineModel.isSelectAllChecked,
-        itemsPerPage: timelineModel.itemsPerPage,
-        itemsPerPageOptions: timelineModel.itemsPerPageOptions,
-        showCheckboxes: timelineModel.showCheckboxes,
-        selectAll: timelineModel.selectAll,
-        id: timelineModel.id,
-        title: timelineModel.title,
-        initialized: timelineModel.initialized,
-        updated: timelineModel.updated,
-        sort: timelineModel.sort,
-        selectedEventIds: timelineModel.selectedEventIds,
-        deletedEventIds: timelineModel.deletedEventIds,
-        totalCount: timelineModel.totalCount || 0,
-        viewMode: VIEW_SELECTION.gridView,
-        additionalFilters: {
-          showBuildingBlockAlerts: false,
-          showOnlyThreatIndicatorAlerts: false,
+  return Object.keys(legacyTimelineTables).reduce(
+    (acc, timelineTableId) => {
+      const timelineModel = legacyTimelineTables[timelineTableId];
+      return {
+        ...acc,
+        [timelineTableId]: {
+          defaultColumns: timelineModel.defaultColumns,
+          dataViewId: timelineModel.dataViewId,
+          excludedRowRendererIds: timelineModel.excludedRowRendererIds,
+          filters: timelineModel.filters,
+          indexNames: timelineModel.indexNames,
+          loadingEventIds: timelineModel.loadingEventIds,
+          isSelectAllChecked: timelineModel.isSelectAllChecked,
+          itemsPerPage: timelineModel.itemsPerPage,
+          itemsPerPageOptions: timelineModel.itemsPerPageOptions,
+          showCheckboxes: timelineModel.showCheckboxes,
+          selectAll: timelineModel.selectAll,
+          id: timelineModel.id,
+          title: timelineModel.title,
+          initialized: timelineModel.initialized,
+          updated: timelineModel.updated,
+          sort: timelineModel.sort,
+          selectedEventIds: timelineModel.selectedEventIds,
+          deletedEventIds: timelineModel.deletedEventIds,
+          totalCount: timelineModel.totalCount || 0,
+          viewMode: VIEW_SELECTION.gridView,
+          additionalFilters: {
+            showBuildingBlockAlerts: false,
+            showOnlyThreatIndicatorAlerts: false,
+          },
+          ...(Array.isArray(timelineModel.columns)
+            ? {
+                columns: timelineModel.columns
+                  .map(migrateColumnWidthToInitialWidth)
+                  .map(migrateColumnLabelToDisplayAsText),
+              }
+            : {}),
         },
-        ...(Array.isArray(timelineModel.columns)
-          ? {
-              columns: timelineModel.columns
-                .map(migrateColumnWidthToInitialWidth)
-                .map(migrateColumnLabelToDisplayAsText),
-            }
-          : {}),
-      },
-    };
-  }, {} as { [K in TableIdLiteral]: DataTableModel });
+      };
+    },
+    {} as { [K in TableIdLiteral]: DataTableModel }
+  );
 };
 
 /*
@@ -175,8 +178,8 @@ export const migrateColumnWidthToInitialWidth = (
   ...(Number.isInteger(column.width) && !Number.isInteger(column.initialWidth)
     ? { initialWidth: column.width }
     : column.initialWidth
-    ? { initialWidth: column.initialWidth }
-    : {}),
+      ? { initialWidth: column.initialWidth }
+      : {}),
 });
 
 /**
@@ -190,8 +193,8 @@ export const migrateColumnLabelToDisplayAsText = (
   ...(!isEmpty(column.label) && column.displayAsText == null
     ? { displayAsText: column.label }
     : column.displayAsText
-    ? { displayAsText: column.displayAsText }
-    : {}),
+      ? { displayAsText: column.displayAsText }
+      : {}),
 });
 
 /**
@@ -278,6 +281,36 @@ export const addAssigneesSpecsToSecurityDataTableIfNeeded = (
   }
 };
 
+const ALERTS_TABLE_PAGE_SIZE_MIGRATION_KEY = 'securityAlertsTablePageSizeMigrated_v1';
+
+const migrateAlertsTablePageSize = (
+  storage: Storage,
+  dataTableState: DataTableState['dataTable']['tableById']
+) => {
+  if (storage.get(ALERTS_TABLE_PAGE_SIZE_MIGRATION_KEY)) return;
+
+  const alertTableIds = [
+    TableId.alertsOnAlertsPage,
+    TableId.alertsOnAttacksPage,
+    TableId.alertsOnRuleDetailsPage,
+  ];
+
+  let updated = false;
+  for (const tableId of alertTableIds) {
+    const table = dataTableState[tableId];
+    if (table?.itemsPerPage === 25) {
+      dataTableState[tableId] = { ...table, itemsPerPage: 50 };
+      updated = true;
+    }
+  }
+
+  if (updated) {
+    storage.set(LOCAL_STORAGE_TABLE_KEY, dataTableState);
+  }
+
+  storage.set(ALERTS_TABLE_PAGE_SIZE_MIGRATION_KEY, true);
+};
+
 export const getDataTablesInStorageByIds = (storage: Storage, tableIds: TableIdLiteral[]) => {
   let allDataTables = storage.get(LOCAL_STORAGE_TABLE_KEY);
   const legacyTimelineTables = storage.get(LOCAL_STORAGE_TIMELINE_KEY_LEGACY);
@@ -294,25 +327,29 @@ export const getDataTablesInStorageByIds = (storage: Storage, tableIds: TableIdL
   migrateTriggerActionsVisibleColumnsAlertTable88xTo89(storage);
   addAssigneesSpecsToSecurityDataTableIfNeeded(storage, allDataTables);
   migrateEntityRiskLevelColumnTitle(storage, allDataTables);
+  migrateAlertsTablePageSize(storage, allDataTables);
 
-  return tableIds.reduce((acc, tableId) => {
-    const tableModel = allDataTables[tableId];
-    if (!tableModel) {
+  return tableIds.reduce(
+    (acc, tableId) => {
+      const tableModel = allDataTables[tableId];
+      if (!tableModel) {
+        return {
+          ...acc,
+        };
+      }
+
       return {
         ...acc,
+        [tableId]: {
+          ...tableModel,
+          ...(tableModel.sort != null && !Array.isArray(tableModel.sort)
+            ? { sort: [tableModel.sort] }
+            : {}),
+        },
       };
-    }
-
-    return {
-      ...acc,
-      [tableId]: {
-        ...tableModel,
-        ...(tableModel.sort != null && !Array.isArray(tableModel.sort)
-          ? { sort: [tableModel.sort] }
-          : {}),
-      },
-    };
-  }, {} as { [K in TableIdLiteral]: DataTableModel });
+    },
+    {} as { [K in TableIdLiteral]: DataTableModel }
+  );
 };
 
 export const getAllDataTablesInStorage = (storage: Storage) => {

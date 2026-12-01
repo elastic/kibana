@@ -13,7 +13,7 @@ import type { SiemMigrationsDataMigrationClient } from './siem_migrations_data_m
 
 export abstract class SiemMigrationsDataClient<
   M extends MigrationDocument = MigrationDocument,
-  I extends ItemDocument = ItemDocument
+  I extends ItemDocument = ItemDocument,
 > {
   // Data clients use the ES client `asInternalUser` by default.
   // We may want to use `asCurrentUser` instead in the future if the APIs are made public.
@@ -21,7 +21,7 @@ export abstract class SiemMigrationsDataClient<
 
   public abstract readonly migrations: SiemMigrationsDataMigrationClient<M>;
   public abstract readonly items: SiemMigrationsDataItemClient<I>;
-  public abstract readonly resources: SiemMigrationsDataResourcesClient;
+  public abstract readonly resources?: SiemMigrationsDataResourcesClient;
 
   constructor(
     public readonly esScopedClient: IScopedClusterClient,
@@ -39,7 +39,7 @@ export abstract class SiemMigrationsDataClient<
     ] = await Promise.all([
       this.migrations.prepareDelete(migrationId),
       this.items.prepareDelete(migrationId),
-      this.resources.prepareDelete(migrationId),
+      this.resources?.prepareDelete(migrationId),
     ]);
 
     return this.esClient
@@ -48,10 +48,14 @@ export abstract class SiemMigrationsDataClient<
         operations: [
           ...migrationDeleteOperations,
           ...migrationItemsDeleteOperations,
-          ...migrationResourcesDeleteOperations,
+          ...(migrationResourcesDeleteOperations ?? []),
         ],
       })
-      .then(() => {
+      .then((response) => {
+        if (response.errors) {
+          const reason = response.items.find((item) => item.delete?.error)?.delete?.error?.reason;
+          throw new Error(reason ?? 'Unknown error');
+        }
         this.logger.info(`Deleted migration ${migrationId}`);
       })
       .catch((error) => {

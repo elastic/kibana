@@ -63,7 +63,7 @@ export const useFetchConnectorsByType = ({
     onError: (error: Error) => {
       toasts.addError(error, {
         title: i18n.translate(
-          'xpack.responseOps.alertingV2RuleForm.actionForm.connectors.fetchError',
+          'xpack.alertingV2.alertingV2RuleForm.actionForm.connectors.fetchError',
           {
             defaultMessage: 'Failed to load connectors',
           }
@@ -76,7 +76,7 @@ export const useFetchConnectorsByType = ({
     () =>
       connectorTypeId
         ? (query.data ?? []).filter((c) => c.connectorTypeId === connectorTypeId)
-        : query.data ?? [],
+        : (query.data ?? []),
     [query.data, connectorTypeId]
   );
 

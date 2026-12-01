@@ -7,6 +7,7 @@
 
 import type { KibanaUrl, Locator, ScoutPage } from '@kbn/scout-oblt';
 import { APP_MENU_TEST_SUBJECTS, getAppMenuItemTestSubj } from '@kbn/app-header';
+import type { ProfilingSchema } from '@kbn/profiling-utils';
 import { EXTENDED_TIMEOUT } from '..';
 
 export class FunctionsPage {
@@ -14,17 +15,20 @@ export class FunctionsPage {
   public datacenterPUEField: Locator;
   public perCPUWattX86Field: Locator;
   public saveChangesButton: Locator;
-  constructor(public readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
-    this.co2PerKWHField = this.page.testSubj.locator(
+  constructor(
+    public readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
+    this.co2PerKWHField = this.page.getByTestId(
       'management-settings-editField-profiling.co2PerKWH'
     );
-    this.datacenterPUEField = this.page.testSubj.locator(
+    this.datacenterPUEField = this.page.getByTestId(
       'management-settings-editField-profiling.datacenterPUE'
     );
-    this.perCPUWattX86Field = this.page.testSubj.locator(
+    this.perCPUWattX86Field = this.page.getByTestId(
       'management-settings-editField-profiling.perCPUWattX86'
     );
-    this.saveChangesButton = this.page.testSubj.locator('management-settings-saveChangesButton');
+    this.saveChangesButton = this.page.getByTestId('management-settings-saveChangesButton');
   }
 
   async goto() {
@@ -33,10 +37,13 @@ export class FunctionsPage {
     await this.waitForDifferentialTopNFunctionsTab();
   }
 
-  async gotoWithTimeRange(rangeFrom: string, rangeTo: string) {
-    await this.page.goto(
-      `${this.kbnUrl.app('profiling')}/functions?rangeFrom=${rangeFrom}&rangeTo=${rangeTo}`
-    );
+  async gotoWithTimeRange(
+    rangeFrom: string,
+    rangeTo: string,
+    { schema }: { schema?: ProfilingSchema } = {}
+  ) {
+    const searchParams = new URLSearchParams({ rangeFrom, rangeTo, ...(schema && { schema }) });
+    await this.page.goto(`${this.kbnUrl.app('profiling')}/functions?${searchParams}`);
     await this.waitForDifferentialTopNFunctionsTab();
   }
 
@@ -50,10 +57,6 @@ export class FunctionsPage {
   }
 
   // TopN Functions methods
-  async getTopNFunctionsTable() {
-    return this.page.locator('[data-grid-row-index="0"] [data-test-subj="dataGridRowCell"]');
-  }
-
   async getTopNFunctionsRow(rowIndex: number) {
     return this.page.locator(`[data-grid-row-index="${rowIndex}"]`);
   }
@@ -65,31 +68,41 @@ export class FunctionsPage {
   }
 
   async clickTopNFunctionsActionButton(rowIndex: number) {
-    const firstRowSelector = `[data-grid-row-index="${rowIndex}"] [data-test-subj="dataGridRowCell"] .euiButtonIcon`;
-    await this.page.locator(firstRowSelector).click();
+    const firstRowSelector = `[data-grid-row-index="${rowIndex}"] [data-test-subj="dataGridRowCell"]`;
+    await this.page
+      .locator(firstRowSelector)
+      .getByTestId('profilingTopNFunctionsGridButton')
+      .click();
+  }
+
+  async getNoDataPrompt() {
+    return this.page.getByTestId('profilingNoDataPrompt');
   }
 
   // Frame Information Window methods
   async getFrameInformationWindow() {
-    return this.page.testSubj.locator('frameInformationWindow');
+    return this.page.getByTestId('frameInformationWindow');
   }
 
   async getFrameInformationRow(key: string) {
-    return this.page.testSubj.locator(`informationRows_${key}`);
+    return this.page.getByTestId(`informationRows_${key}`);
   }
 
   async getImpactEstimateRow(key: string) {
-    return this.page.testSubj.locator(`impactEstimates_${key}`);
+    return this.page.getByTestId(`impactEstimates_${key}`);
   }
 
   async clickFirstRowActionButton(firstRowSelector: string) {
-    await this.page.locator(`${firstRowSelector} .euiButtonIcon`).click();
+    await this.page
+      .locator(firstRowSelector)
+      .getByTestId('profilingTopNFunctionsGridButton')
+      .click();
     await this.page.getByText('Frame information').waitFor({ state: 'visible' });
     await this.page.getByText('Impact estimates').waitFor({ state: 'visible' });
   }
 
   async getFrameInformationLocator(parentKey: string, key: string) {
-    return this.page.testSubj.locator(`${parentKey}_${key}`);
+    return this.page.getByTestId(`${parentKey}_${key}`);
   }
 
   // KQL Filter methods
@@ -107,11 +120,11 @@ export class FunctionsPage {
 
   // Differential TopN Functions methods
   async getDifferentialTopNFunctionsTable() {
-    return this.page.testSubj.locator('differentialTopnFunctionsTable');
+    return this.page.getByTestId('differentialTopnFunctionsTable');
   }
 
   async getDifferentialTopNFunctionsRow(rowIndex: number) {
-    return this.page.testSubj.locator(`differentialDataGridRow-${rowIndex}`);
+    return this.page.getByTestId(`differentialDataGridRow-${rowIndex}`);
   }
 
   // Settings methods
@@ -121,7 +134,7 @@ export class FunctionsPage {
   }
 
   async getSettingsModal() {
-    return this.page.testSubj.locator('profilingSettingsModal');
+    return this.page.getByTestId('profilingSettingsModal');
   }
 
   async updateCo2Settings(co2PerKWH: number, datacenterPUE: number, perCPUWatt: number) {

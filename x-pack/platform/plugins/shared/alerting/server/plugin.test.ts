@@ -29,6 +29,8 @@ import { maintenanceWindowsMock } from '@kbn/maintenance-windows-plugin/server/m
 import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import { schema } from '@kbn/config-schema';
 import { serverlessPluginMock } from '@kbn/serverless/server/mocks';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
+import { AlertStatusChangedTriggerId } from '../common/workflows/triggers';
 import { AlertsService } from './alerts_service/alerts_service';
 import { alertsServiceMock } from './alerts_service/alerts_service.mock';
 
@@ -87,9 +89,8 @@ describe('Alerting Plugin', () => {
         beforeEach(() => jest.clearAllMocks());
 
         it('should log warning when Encrypted Saved Objects plugin is missing encryption key', async () => {
-          const context = coreMock.createPluginInitializerContext<AlertingConfig>(
-            generateAlertingConfig()
-          );
+          const context =
+            coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig());
           plugin = new AlertingPlugin(context);
 
           plugin.setup(setupMocks, mockPlugins);
@@ -103,9 +104,8 @@ describe('Alerting Plugin', () => {
         });
 
         it('should create usage counter if usageCollection plugin is defined', async () => {
-          const context = coreMock.createPluginInitializerContext<AlertingConfig>(
-            generateAlertingConfig()
-          );
+          const context =
+            coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig());
           plugin = new AlertingPlugin(context);
 
           const usageCollectionSetup = createUsageCollectionSetupMock();
@@ -116,6 +116,30 @@ describe('Alerting Plugin', () => {
 
           expect(usageCollectionSetup.createUsageCounter).toHaveBeenCalled();
           expect(usageCollectionSetup.registerCollector).toHaveBeenCalled();
+        });
+
+        it('registers the alert status changed trigger definition when workflowsExtensions is present, whether or not anyone has opted in', async () => {
+          const workflowsExtensions = workflowsExtensionsMock.createSetup();
+          plugin = new AlertingPlugin(
+            coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig())
+          );
+          plugin.setup(setupMocks, { ...mockPlugins, workflowsExtensions });
+          await waitForSetupComplete(setupMocks);
+          expect(workflowsExtensions.registerTriggerDefinition).toHaveBeenCalledWith(
+            expect.objectContaining({ id: AlertStatusChangedTriggerId })
+          );
+        });
+
+        it('lets another plugin opt in to the alert status changed trigger', async () => {
+          plugin = new AlertingPlugin(
+            coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig())
+          );
+          const setupContract = plugin.setup(setupMocks, mockPlugins);
+          await waitForSetupComplete(setupMocks);
+
+          expect(() =>
+            setupContract.enableAlertStatusChanged({ isEnabled: async () => true })
+          ).not.toThrow();
         });
 
         it('should initialize AlertsService if enableFrameworkAlerts config is true', async () => {
@@ -152,9 +176,8 @@ describe('Alerting Plugin', () => {
         });
 
         it(`exposes configured minimumScheduleInterval()`, async () => {
-          const context = coreMock.createPluginInitializerContext<AlertingConfig>(
-            generateAlertingConfig()
-          );
+          const context =
+            coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig());
           plugin = new AlertingPlugin(context);
 
           const setupContract = plugin.setup(setupMocks, mockPlugins);
@@ -174,9 +197,8 @@ describe('Alerting Plugin', () => {
         describe('registerType()', () => {
           let setup: AlertingServerSetup;
           beforeEach(async () => {
-            const context = coreMock.createPluginInitializerContext<AlertingConfig>(
-              generateAlertingConfig()
-            );
+            const context =
+              coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig());
             plugin = new AlertingPlugin(context);
             setup = plugin.setup(setupMocks, mockPlugins);
             await waitForSetupComplete(setupMocks);
@@ -368,9 +390,8 @@ describe('Alerting Plugin', () => {
           });
 
           it('should register type if enabled config is not set', async () => {
-            const context = coreMock.createPluginInitializerContext<AlertingConfig>(
-              generateAlertingConfig()
-            );
+            const context =
+              coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig());
             plugin = new AlertingPlugin(context);
             const setup = plugin.setup(setupMocks, {
               ...mockPlugins,
@@ -392,9 +413,8 @@ describe('Alerting Plugin', () => {
           let setup: AlertingServerSetup;
 
           beforeEach(async () => {
-            const context = coreMock.createPluginInitializerContext<AlertingConfig>(
-              generateAlertingConfig()
-            );
+            const context =
+              coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig());
 
             plugin = new AlertingPlugin(context);
             setup = await plugin.setup(setupMocks, mockPlugins);
@@ -418,9 +438,8 @@ describe('Alerting Plugin', () => {
       describe('start()', () => {
         describe('getRulesClientWithRequest()', () => {
           it('throws error when encryptedSavedObjects plugin is missing encryption key', async () => {
-            const context = coreMock.createPluginInitializerContext<AlertingConfig>(
-              generateAlertingConfig()
-            );
+            const context =
+              coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig());
             const plugin = new AlertingPlugin(context);
 
             const encryptedSavedObjectsSetup = encryptedSavedObjectsMock.createSetup();
@@ -468,9 +487,8 @@ describe('Alerting Plugin', () => {
           });
 
           it(`doesn't throw error when encryptedSavedObjects plugin has encryption key`, async () => {
-            const context = coreMock.createPluginInitializerContext<AlertingConfig>(
-              generateAlertingConfig()
-            );
+            const context =
+              coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig());
             const plugin = new AlertingPlugin(context);
 
             const encryptedSavedObjectsSetup = {
@@ -533,9 +551,8 @@ describe('Alerting Plugin', () => {
         });
 
         test(`exposes getAlertingAuthorizationWithRequest()`, async () => {
-          const context = coreMock.createPluginInitializerContext<AlertingConfig>(
-            generateAlertingConfig()
-          );
+          const context =
+            coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig());
           const plugin = new AlertingPlugin(context);
 
           const encryptedSavedObjectsSetup = {

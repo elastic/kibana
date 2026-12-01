@@ -6,7 +6,7 @@
  */
 
 import type { DataTableRecord } from '@kbn/discover-utils';
-import type { TimelineEventsDetailsItem } from '@kbn/timelines-plugin/common';
+import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 import { render } from '@testing-library/react';
 import React from 'react';
 import { AISummarySection } from './ai_summary_section';
@@ -64,7 +64,7 @@ const createMockHit = (overrides: Record<string, unknown> = {}): DataTableRecord
       ...overrides,
     },
     isAnchor: false,
-  } as unknown as DataTableRecord);
+  }) as unknown as DataTableRecord;
 
 describe('AISummarySection', () => {
   const mockUseEventDetails = jest.mocked(useEventDetails);

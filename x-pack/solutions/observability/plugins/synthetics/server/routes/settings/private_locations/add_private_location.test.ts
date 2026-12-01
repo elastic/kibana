@@ -18,7 +18,7 @@ import { PrivateLocationRepository } from '../../../repositories/private_locatio
 
 jest.mock('./migrate_legacy_private_locations');
 
-const agentPolicy = (space_ids?: string[]) => ({ space_ids } as AgentPolicy);
+const agentPolicy = (space_ids?: string[]) => ({ space_ids }) as AgentPolicy;
 
 describe('getAgentPolicySpaceIds', () => {
   it('maps an empty space_ids to all spaces when Fleet space awareness is off', () => {
@@ -136,20 +136,6 @@ describe('addPrivateLocationRoute handler - space containment', () => {
     expect(create).toHaveBeenCalled();
   });
 
-  it('does not persist the deprecated isAgentSharding field', async () => {
-    const { routeContext } = makeRouteContext({
-      policySpaceIds: [ALL_SPACES_ID],
-      requestSpaces: ['naims'],
-    });
-    routeContext.request.body = { ...routeContext.request.body, isAgentSharding: true };
-    const create = stubDownstream();
-
-    await addPrivateLocationRoute().handler(routeContext);
-
-    expect(create).toHaveBeenCalled();
-    expect(create.mock.calls[0][0]).not.toHaveProperty('isAgentSharding');
-  });
-
   it('bypasses the containment check when the agent policy is all-spaces', async () => {
     const { routeContext, response } = makeRouteContext({
       policySpaceIds: [ALL_SPACES_ID],
@@ -189,11 +175,7 @@ describe('PrivateLocationRepository.getLocationSpaces', () => {
 describe('PrivateLocationSchema', () => {
   const base = { label: 'loc', agentPolicyId: 'ap' };
 
-  it('still accepts the deprecated isAgentSharding field', () => {
-    expect(() => PrivateLocationSchema.parse({ ...base, isAgentSharding: true })).not.toThrow();
-  });
-
   it('rejects unknown keys', () => {
-    expect(() => PrivateLocationSchema.parse({ ...base, isAgentShardng: true })).toThrow();
+    expect(() => PrivateLocationSchema.parse({ ...base, unexpectedField: true })).toThrow();
   });
 });
