@@ -65,7 +65,8 @@ const AUTH = `Basic ${Buffer.from(
 const MEMORY_SOURCE = 'alertzero.alert_triage.decision';
 
 // The alert fields the memory reports. The first three are the decision's own conditions for a
-// process pattern; the rest are what the triage model saw and named in its contributing factors.
+// process pattern; the rest are what the triage model saw and named in its contributing factors,
+// and the host and user the alerts happened on.
 const EVIDENCE_FIELDS = [
   'process.executable',
   'process.code_signature.subject_name',
@@ -74,6 +75,7 @@ const EVIDENCE_FIELDS = [
   'process.code_signature.trusted',
   'process.name',
   'process.parent.name',
+  'host.name',
   'user.name',
   'kibana.alert.severity',
 ];
@@ -173,7 +175,7 @@ const readDecisionAlerts = async ({ investigationId, keyHash }) => {
     method: 'POST',
     body: {
       size: 1000,
-      _source: ['kibana.alert.uuid', 'host.name', ...EVIDENCE_FIELDS],
+      _source: ['kibana.alert.uuid', ...EVIDENCE_FIELDS],
       query: {
         bool: {
           filter: [
@@ -250,7 +252,6 @@ const citedGates = (texts) =>
 const buildMemory = ({ decision, investigation, alerts, verdicts }) => {
   const { attributes: decisionAttributes } = decision;
   const ruleLabel = `"${decisionAttributes.rule_name}" (rule id ${decisionAttributes.rule_id}, revision ${decisionAttributes.rule_revision})`;
-  const hosts = new Set(alerts.map(({ source }) => fieldValue(source, 'host.name'))).size;
   const fieldLines = summarizeFields(alerts).map(
     ({ field, values }) =>
       `- ${field}: ${values
@@ -276,7 +277,7 @@ const buildMemory = ({ decision, investigation, alerts, verdicts }) => {
     ...decisionAttributes.condition.map((condition) => `- ${condition.replace('=', ' = ')}`),
     'The decision covers no other rule, rule revision, executable, signer or parent process.',
     '',
-    `What the ${alerts.length} approved alerts showed, on ${hosts} host${hosts === 1 ? '' : 's'}:`,
+    `What the ${alerts.length} approved alerts showed:`,
     ...fieldLines,
     '',
     `Investigation ${decisionAttributes.investigation_id} (Alert Triage, one model call over the alerts; ${investigation.rounds} conversation rounds; status ${investigation.status}${investigation.closeReason ? `, closed as ${investigation.closeReason}` : ''}):`,
@@ -286,7 +287,7 @@ const buildMemory = ({ decision, investigation, alerts, verdicts }) => {
         `${gate}, as Alert Triage's classification prompt defines it: ${GATE_DEFINITIONS[gate]}`
     ),
     '',
-    `The alerts are in index ${ALERTS_INDEX}. Fields: kibana.alert.rule.uuid, process.executable, process.code_signature.subject_name, process.code_signature.trusted, process.parent.executable, process.command_line, kibana.alert.severity, kibana.alert.workflow_status.`,
+    `The alerts are in index ${ALERTS_INDEX}. Fields: kibana.alert.rule.uuid, process.executable, process.code_signature.subject_name, process.code_signature.trusted, process.parent.executable, process.command_line, host.name, user.name, kibana.alert.severity, kibana.alert.workflow_status.`,
   ].join('\n');
 
   const attributes = {
