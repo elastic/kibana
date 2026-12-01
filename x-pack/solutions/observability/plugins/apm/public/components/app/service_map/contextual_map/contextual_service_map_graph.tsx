@@ -43,7 +43,7 @@ import { ServiceMapEdge as ServiceMapEdgeComponent } from '../service_map_edge';
 import { MapPopover } from '../popover';
 import { useEdgeHighlighting } from '../use_edge_highlighting';
 import { useReducedMotion } from '../use_reduced_motion';
-import { FIT_VIEW_PADDING, FIT_VIEW_DURATION, FIT_VIEW_DEFER_MS } from '../constants';
+import { FIT_VIEW_PADDING_PERCENT, FIT_VIEW_DURATION, FIT_VIEW_DEFER_MS } from '../constants';
 import type { Environment } from '../../../../../common/environment_rt';
 import { filterServiceMapWithExpansions } from './contextual_map_visibility';
 import {
@@ -190,7 +190,7 @@ function ContextualGraphInner({
 
   const getFitViewOptions = useCallback(
     (): FitViewOptions => ({
-      padding: FIT_VIEW_PADDING,
+      padding: FIT_VIEW_PADDING_PERCENT,
       duration: getAnimationDuration(FIT_VIEW_DURATION),
     }),
     [getAnimationDuration]
@@ -333,6 +333,7 @@ function ContextualGraphInner({
             style={{ height, width: '100%', position: 'relative' }}
           >
             <ReactFlow
+              forceColorMode="light"
               nodes={nodes}
               edges={edges}
               nodeTypes={contextualNodeTypes}

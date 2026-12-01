@@ -102,7 +102,7 @@ const RecoveryCanvasContent: React.FC<RecoveryCanvasContentProps> = ({
         nodesConnectable={false}
         onNodeClick={onNodeClick}
         proOptions={{ hideAttribution: true }}
-        colorMode={colorMode}
+        forceColorMode={colorMode}
       >
         <Controls showInteractive={false} />
         <Background />

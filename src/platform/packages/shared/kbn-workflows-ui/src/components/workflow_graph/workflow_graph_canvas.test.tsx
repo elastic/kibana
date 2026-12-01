@@ -66,7 +66,7 @@ jest.mock('@xyflow/react', () => ({
   Panel: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   Handle: () => null,
   useReactFlow: () => ({ zoomIn: jest.fn(), zoomOut: jest.fn() }),
-  useStore: (selector: (s: { width: number; height: number }) => unknown) =>
+  useViewportStore: (selector: (s: { width: number; height: number }) => unknown) =>
     selector({ width: mockStoreWidth, height: mockStoreHeight }),
 }));
 
@@ -461,7 +461,7 @@ describe('WorkflowGraphCanvas Fit to view button', () => {
     expect(instance.fitBounds).toHaveBeenCalledTimes(1);
     expect(instance.fitBounds).toHaveBeenCalledWith(
       { x: 0, y: 0, width: 200, height: 214 },
-      { duration: 200, padding: 0.08 }
+      { duration: 200, padding: '3.7%' }
     );
   });
 });

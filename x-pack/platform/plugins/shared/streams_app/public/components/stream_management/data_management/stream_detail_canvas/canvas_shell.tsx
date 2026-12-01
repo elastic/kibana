@@ -12,6 +12,7 @@ import type { UseEuiTheme } from '@elastic/eui';
 import {
   Background,
   ConnectionLineType,
+  NodeChangeset,
   ReactFlow,
   ReactFlowProvider,
   SelectionMode,
@@ -23,7 +24,7 @@ import {
   type IsValidConnection,
   type Node,
   type NodeMouseHandler,
-  type NodeSelectionChange,
+  type SelectionChange,
   type NodeTypes,
   type OnConnect,
   type OnConnectEnd,
@@ -295,14 +296,14 @@ export function CanvasShell<NodeType extends Node = Node, EdgeType extends Edge 
 
       const nodeChanges = nodes
         .filter((node) => node.selected !== (node.id === focusedNodeId))
-        .map<NodeSelectionChange>((node) => ({
+        .map<SelectionChange>((node) => ({
           id: node.id,
           type: 'select',
           selected: node.id === focusedNodeId,
         }));
 
       if (nodeChanges.length > 0) {
-        onNodesChange(nodeChanges);
+        onNodesChange(new NodeChangeset<NodeType>(nodeChanges));
       }
     },
     [nodes, onNodesChange]
@@ -322,6 +323,7 @@ export function CanvasShell<NodeType extends Node = Node, EdgeType extends Edge 
         onFocus={handleFocus}
       >
         <ReactFlow<NodeType, EdgeType>
+          forceColorMode="light"
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}

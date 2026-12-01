@@ -12,13 +12,14 @@ import {
   Background,
   type ColorMode,
   type EdgeTypes,
+  type FitViewOptions,
   MiniMap,
   type NodeTypes,
   Panel,
   ReactFlow,
   type ReactFlowInstance,
   useReactFlow,
-  useStore,
+  useViewportStore,
   type Viewport,
 } from '@xyflow/react';
 import React, {
@@ -255,7 +256,7 @@ export interface WorkflowGraphCanvasProps {
   readonly fitView?: boolean;
   /** Options forwarded to ReactFlow's fitView when `fitView` is true. */
   readonly fitViewOptions?: {
-    readonly padding?: number;
+    readonly padding?: FitViewOptions['padding'];
     readonly minZoom?: number;
     readonly maxZoom?: number;
   };
@@ -427,8 +428,8 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
   // `width`/`height`, which are 0 until its ResizeObserver measures the canvas
   // (usually *after* `onInit` fires). Subscribe to those measured dimensions so
   // the initial centering can wait until they are known.
-  const measuredWidth = useStore((s) => s.width);
-  const measuredHeight = useStore((s) => s.height);
+  const measuredWidth = useViewportStore((s) => s.width);
+  const measuredHeight = useViewportStore((s) => s.height);
   const hasCenteredInitialViewRef = useRef(false);
   const [instanceReady, setInstanceReady] = useState(false);
   // Starts true when the initial viewport is already known (saved pan/zoom or
@@ -475,7 +476,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
         width: graphBounds.maxX - graphBounds.minX,
         height: graphBounds.maxY - graphBounds.minY,
       },
-      { duration: 200, padding: 0.08 }
+      { duration: 200, padding: '3.7%' }
     );
   }, [nodes.length, graphBounds]);
 
@@ -559,7 +560,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
       raf2 = requestAnimationFrame(() => {
         if (fitViewProp) {
           void instance.fitView({
-            padding: fitViewOptionsProp?.padding ?? 0.08,
+            padding: fitViewOptionsProp?.padding ?? '3.7%',
             minZoom: fitViewOptionsProp?.minZoom ?? 0.2,
             maxZoom: fitViewOptionsProp?.maxZoom ?? 2,
             duration: 200,
@@ -699,7 +700,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
               nodeTypes={NODE_TYPES}
               edgeTypes={EDGE_TYPES}
               defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
-              colorMode={colorMode}
+              forceColorMode={colorMode ?? 'light'}
               onInit={handleInit}
               fitView={fitViewProp}
               fitViewOptions={fitViewProp ? fitViewOptionsProp : undefined}

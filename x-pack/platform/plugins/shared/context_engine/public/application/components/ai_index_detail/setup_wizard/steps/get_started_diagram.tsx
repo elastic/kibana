@@ -548,7 +548,7 @@ export const GetStartedDiagram = ({ isMemoryEnabled }: { isMemoryEnabled: boolea
           edges={flowEdges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
-          colorMode={colorMode === 'DARK' ? 'dark' : 'light'}
+          forceColorMode={colorMode === 'DARK' ? 'dark' : 'light'}
           style={flowStyle}
           onInit={setFlow}
           fitView

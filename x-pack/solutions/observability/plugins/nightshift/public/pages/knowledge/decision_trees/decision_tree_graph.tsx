@@ -188,6 +188,7 @@ export function DecisionTreeGraph({ nodes, edges }: DecisionTreeGraphProps) {
       data-test-subj="nightshiftDecisionTreeGraph"
     >
       <ReactFlow
+        forceColorMode="light"
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={nodeTypes}

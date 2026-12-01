@@ -32,13 +32,13 @@ export const MAX_ZOOM = 2;
 
 /**
  * Padding applied when fitting the graph into the viewport. Bottom padding is
- * an absolute clearance so nodes stay above the floating toolbar; a fractional
+ * an absolute clearance so nodes stay above the floating toolbar; a percentage
  * value is not enough once the toolbar is overlaid on the pane.
  */
 export const FIT_VIEW_PADDING = {
-  top: 0.12,
-  left: 0.15,
-  right: 0.15,
+  top: '5.4%',
+  left: '6.5%',
+  right: '6.5%',
   bottom: '128px',
 } as const;
 

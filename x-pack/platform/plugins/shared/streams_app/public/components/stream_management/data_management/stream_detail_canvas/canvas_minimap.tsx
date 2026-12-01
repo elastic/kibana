@@ -10,7 +10,7 @@ import { css } from '@emotion/react';
 import { EuiButtonIcon, EuiFlexGroup, EuiPanel, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { MiniMap, useReactFlow, useStore } from '@xyflow/react';
+import { MiniMap, useReactFlow, useViewportStore } from '@xyflow/react';
 import {
   FIT_VIEW_DURATION,
   MINIMAP_HEIGHT,
@@ -48,7 +48,7 @@ export function CanvasMinimap() {
   const { euiTheme } = useEuiTheme();
   const { setCenter } = useReactFlow();
   // Live zoom level, so clicking the minimap recenters without changing zoom
-  const zoom = useStore((state) => state.transform[2]);
+  const zoom = useViewportStore((state) => state.transform[2]);
   const [collapsed, setCollapsed] = useState(false);
   const highlightedFlow = useHighlightedFlow();
 

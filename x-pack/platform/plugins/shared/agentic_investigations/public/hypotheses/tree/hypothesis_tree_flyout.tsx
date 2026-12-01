@@ -36,12 +36,12 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
-  useStore,
+  useViewportStore,
   type EdgeTypes,
-  type NodeChange,
+  type NodeChangeset,
   type NodeMouseHandler,
   type NodeTypes,
-  type ReactFlowState,
+  type ViewportStore,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
@@ -79,15 +79,15 @@ import {
 const nodeTypes: NodeTypes = { hypothesisTree: HypothesisTreeNode };
 const edgeTypes: EdgeTypes = { hypothesisTree: HypothesisTreeEdge };
 
-const FIT_VIEW_OPTIONS = { padding: 0.08, maxZoom: 1, duration: 300 } as const;
+const FIT_VIEW_OPTIONS = { padding: '3.7%', maxZoom: 1, duration: 300 } as const;
 const DETAIL_PANEL_WIDTH = 380;
 /** Gap React Flow's `Panel` leaves between the detail panel and the canvas edge. */
 const DETAIL_PANEL_MARGIN = 15;
 const CENTRE_DURATION_MS = 300;
 const DIMMED_OPACITY = 0.45;
 
-const selectCanvasWidth = ({ width }: ReactFlowState): number => width;
-const selectCanvasHeight = ({ height }: ReactFlowState): number => height;
+const selectCanvasWidth = ({ width }: ViewportStore): number => width;
+const selectCanvasHeight = ({ height }: ViewportStore): number => height;
 
 export interface HypothesisTreeFlyoutProps {
   input: HypothesisTreeInput;
@@ -170,8 +170,8 @@ const NodeDetail = ({
 const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.ReactElement => {
   const { euiTheme, colorMode } = useEuiTheme();
   const { fitView, getZoom, setCenter } = useReactFlow();
-  const canvasWidth = useStore(selectCanvasWidth);
-  const canvasHeight = useStore(selectCanvasHeight);
+  const canvasWidth = useViewportStore(selectCanvasWidth);
+  const canvasHeight = useViewportStore(selectCanvasHeight);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedActionIndex, setSelectedActionIndex] = useState<number | null>(null);
   const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({});
@@ -243,10 +243,10 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   );
 
   const handleNodesChange = useCallback(
-    (changes: Array<NodeChange<HypothesisTreeFlowNode>>) => {
+    (changes: NodeChangeset<HypothesisTreeFlowNode>) => {
       onNodesChange(changes);
       const measured: Record<string, number> = {};
-      changes.forEach((change) => {
+      changes.toArray().forEach((change) => {
         if (change.type === 'dimensions' && change.dimensions) {
           measured[change.id] = change.dimensions.height;
         }
@@ -366,7 +366,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         elementsSelectable={false}
         minZoom={0.2}
         maxZoom={1}
-        colorMode={colorMode === 'DARK' ? 'dark' : 'light'}
+        forceColorMode={colorMode === 'DARK' ? 'dark' : 'light'}
         proOptions={{ hideAttribution: true }}
         data-test-subj="investigationHypothesisTreeCanvas"
       >

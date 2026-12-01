@@ -39,7 +39,7 @@ export const GraphFlowCanvas: React.FC<GraphFlowCanvasProps> = ({ nodes, edges, 
         nodesConnectable={false}
         elementsSelectable
         proOptions={{ hideAttribution: true }}
-        colorMode={colorMode.toLowerCase() as ColorMode}
+        forceColorMode={colorMode.toLowerCase() as ColorMode}
       >
         <Background />
         <Controls showInteractive={false} />

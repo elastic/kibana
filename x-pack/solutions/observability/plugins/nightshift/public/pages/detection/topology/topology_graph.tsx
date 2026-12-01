@@ -293,6 +293,7 @@ export function TopologyGraph({
         `}
       >
         <ReactFlow
+          forceColorMode="light"
           nodes={flowNodes}
           edges={flowEdges}
           nodeTypes={nodeTypes}

@@ -96,7 +96,7 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
         updateNodeInternals(node.id);
       });
       innerFrameId = window.requestAnimationFrame(() => {
-        fitView({ padding: 0.15, duration: 200 });
+        fitView({ padding: '6.5%', duration: 200 });
       });
     });
     return () => {
@@ -137,6 +137,7 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
   return (
     <div data-test-subj="mlPageDataFrameAnalyticsMapGraph" css={canvasCss}>
       <ReactFlow
+        forceColorMode="light"
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}

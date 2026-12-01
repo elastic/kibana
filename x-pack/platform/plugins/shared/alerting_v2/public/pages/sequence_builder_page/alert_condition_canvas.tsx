@@ -95,7 +95,7 @@ const AlertCanvasContent: React.FC<CanvasContentProps> = ({
         onNodeClick={closeAllHopPopovers}
         onMoveStart={closeAllHopPopovers}
         proOptions={{ hideAttribution: true }}
-        colorMode={colorMode}
+        forceColorMode={colorMode}
       >
         <Controls showInteractive={false} />
         <Background />

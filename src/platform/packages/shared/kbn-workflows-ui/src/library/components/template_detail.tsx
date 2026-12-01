@@ -691,7 +691,7 @@ export const TemplateDetail = React.memo<TemplateDetailProps>(function TemplateD
                   canRunSteps={false}
                   renderStepIcon={renderStepIcon}
                   fitView={true}
-                  fitViewOptions={{ padding: 0.35, minZoom: 0.2, maxZoom: 1.2 }}
+                  fitViewOptions={{ padding: '13%', minZoom: 0.2, maxZoom: 1.2 }}
                   showZoomControls={true}
                 />
               </ReactFlowProvider>

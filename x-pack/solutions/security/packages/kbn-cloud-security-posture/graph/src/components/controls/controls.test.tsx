@@ -8,7 +8,7 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useStore, useReactFlow } from '@xyflow/react';
+import { useOptionsStore, useReactFlow, useViewportStore } from '@xyflow/react';
 import { EuiThemeProvider } from '@elastic/eui';
 import { Controls, type ControlsProps } from './controls';
 
@@ -18,12 +18,24 @@ const defaultProps: ControlsProps = {
 };
 
 jest.mock('@xyflow/react', () => ({
-  useStore: jest.fn(),
+  useOptionsStore: jest.fn(),
   useReactFlow: jest.fn(),
+  useViewportStore: jest.fn(),
 }));
 
 const useReactFlowMock = useReactFlow as jest.Mock;
-const useStoreMock = useStore as jest.Mock;
+
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 2;
+
+const mockZoom = (zoom: number) => {
+  (useViewportStore as jest.Mock).mockImplementation((selector) =>
+    selector({ transform: [0, 0, zoom] })
+  );
+  (useOptionsStore as jest.Mock).mockImplementation((selector) =>
+    selector({ minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM })
+  );
+};
 
 const renderWithProviders = (props: ControlsProps = defaultProps) => {
   return render(
@@ -41,7 +53,7 @@ describe('Controls', () => {
       fitView: jest.fn(),
     });
 
-    useStoreMock.mockReturnValue({ minZoomReached: false, maxZoomReached: false });
+    mockZoom(1);
   });
 
   afterEach(() => {
@@ -94,7 +106,7 @@ describe('Controls', () => {
     });
 
     it('disables zoom in button when max zoom is reached', () => {
-      useStoreMock.mockReturnValue({ minZoomReached: false, maxZoomReached: true });
+      mockZoom(MAX_ZOOM);
 
       const { getByLabelText } = renderWithProviders();
 
@@ -103,7 +115,7 @@ describe('Controls', () => {
     });
 
     it('disables zoom out button when min zoom is reached', () => {
-      useStoreMock.mockReturnValue({ minZoomReached: true, maxZoomReached: false });
+      mockZoom(MIN_ZOOM);
 
       const { getByLabelText } = renderWithProviders();
 
