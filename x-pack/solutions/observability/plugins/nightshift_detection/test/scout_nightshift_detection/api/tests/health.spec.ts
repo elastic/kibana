@@ -111,7 +111,8 @@ apiTest.describe(
         // The default space needs a visible run, or a missing space filter would also read as null.
         // Any run counts, so a tick is only started when there is none yet.
         const defaultSpace = await readHealth(apiClient, cookieHeader);
-        if (defaultSpace.body.last_run_at === null) {
+        expect(defaultSpace).toHaveStatusCode(200);
+        if (!defaultSpace.body.last_run_at) {
           const { cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin');
           await tickUntilRun(apiClient, adminCookie);
           const { ranSince } = await readHealthAfterRun({ apiClient, cookieHeader, since: 0 });
