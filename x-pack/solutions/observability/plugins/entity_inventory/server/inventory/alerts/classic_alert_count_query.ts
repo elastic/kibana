@@ -34,7 +34,9 @@ const ENTITY_ID = quoteIdentifier(ENTITY_ID_COLUMN);
  * Builds the query that counts the active classic alerts of every entity of a type. It reads the
  * values a rule grouped by from `kibana.alert.grouping.*`, computes the entity id from them with
  * the definition's own identity logic and counts distinct alerts per id. One query serves the
- * whole list, so a row's count needs no query of its own.
+ * whole list, so a row's count needs no query of its own. Counts come from `COUNT_DISTINCT`, which is
+ * effectively exact up to its default precision threshold of 3000 distinct values per entity id and
+ * approximate above it.
  *
  * An alert counts for an entity only when its grouping fields reproduce the entity's identity.
  * Throws `InventoryDefinitionError` when the identity cannot be read from an alert.
