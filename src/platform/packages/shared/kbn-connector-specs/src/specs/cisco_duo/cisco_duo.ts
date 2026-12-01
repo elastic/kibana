@@ -622,11 +622,13 @@ export const CiscoDuo: ConnectorSpec = {
             params,
             useAuthCredentials: true,
           });
-          // Strip enroll_portal_url — it authorizes enrollment and must not appear
-          // in model-visible results or workflow step history.
           const r = body.response as Record<string, unknown> | undefined;
           if (r && typeof r === 'object') {
-            const { enroll_portal_url: _, ...safeResponse } = r;
+            // Strip enroll_portal_url — it authorizes enrollment and must not appear
+            // in model-visible results or workflow step history.
+            const safeResponse = Object.fromEntries(
+              Object.entries(r).filter(([k]) => k !== 'enroll_portal_url')
+            );
             return { response: safeResponse };
           }
           return { response: r };

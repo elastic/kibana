@@ -486,8 +486,8 @@ describe('Cisco Duo connector', () => {
       // Serialize the way Axios will (indexes: null = repeat encoding, no brackets)
       const params = callConfig.params as Record<string, string | string[]>;
       const searchParams = new URLSearchParams(
-        Object.entries(params).flatMap(([k, v]) =>
-          Array.isArray(v) ? v.map((vi) => [k, vi] as const) : [[k, String(v)] as const]
+        Object.entries(params).flatMap(([k, v]): [string, string][] =>
+          Array.isArray(v) ? v.map((vi) => [k, vi]) : [[k, String(v)]]
         )
       );
       const qs = searchParams.toString();
