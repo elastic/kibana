@@ -51,7 +51,7 @@ describe('setupRum', () => {
     const agentless = {
       isConfigured: jest.fn(() => configured),
       mintToken: jest.fn(),
-      validate: jest.fn(),
+      validate: jest.fn().mockResolvedValue(true),
       publish: jest.fn(),
     };
     const savedObjects = savedObjectsClientMock.create();
