@@ -56,7 +56,7 @@ const rule = {
 } as const;
 const initialInput = { endpoint_ids: ['a', 'b'], max_items: 10 };
 const state: ResponseActionStepState = {
-  action_id: 'act/1',
+  action_id: 'action-1',
   started_at: '2026-12-01T00:00:00.000Z',
   deadline_at: '2026-12-01T00:15:00.000Z',
   endpoint_ids: ['a', 'b'],
@@ -256,6 +256,7 @@ describe('response action step factory', () => {
       expect(callKibanaApi).toHaveBeenCalledWith({
         method: 'POST',
         path: GET_PROCESSES_ROUTE,
+        headers: { 'elastic-api-version': '2023-10-31' },
         body: {
           endpoint_ids: ['a', 'b'],
           agent_type: 'endpoint',
@@ -364,7 +365,8 @@ describe('response action step factory', () => {
       });
       expect(callKibanaApi).toHaveBeenCalledWith({
         method: 'GET',
-        path: '/api/endpoint/action/act%2F1',
+        path: '/api/endpoint/action/action-1',
+        headers: { 'elastic-api-version': '2023-10-31' },
       });
     });
     it('should protect all shared keys including absent optional fields from hook fields', async () => {
@@ -406,7 +408,7 @@ describe('response action step factory', () => {
       expect(context.logger.warn).toHaveBeenCalledTimes(1);
       expect(context.logger.warn).toHaveBeenCalledWith(
         expect.stringContaining(
-          'security.testFactoryStep: action act/1, result fields: hook failed'
+          'security.testFactoryStep: action action-1, result fields: hook failed'
         )
       );
     });
