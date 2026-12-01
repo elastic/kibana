@@ -8,7 +8,7 @@
  */
 
 import type { BranchSlot, Step, TransformResult, WorkflowYaml } from '@kbn/workflows';
-import { visitStepChildSlots } from '@kbn/workflows';
+import { isStep, visitStepChildSlots } from '@kbn/workflows';
 import { stepSupportsErrorHandling } from './step_supports_error_handling';
 
 /** Ports mounted on one graph node (edit mode only). */
@@ -106,7 +106,8 @@ export function computeInsertionPoints(
   const byNodeId = new Map<string, NodePortTargets>();
   const topLevelStepNodeIds: string[] = [];
 
-  const steps = Array.isArray(workflow?.steps) ? workflow.steps : [];
+  // Same filter as the graph transform, so an unfinished `-` item (parsed as `null`) is skipped.
+  const steps = Array.isArray(workflow?.steps) ? workflow.steps.filter(isStep) : [];
 
   // Collect top-level node ids in declaration order.
   for (const step of steps) {

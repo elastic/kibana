@@ -316,6 +316,23 @@ describe('wire control placement — R1/R2/R3 invariants', () => {
       const { r3 } = checkPlacements(controls, rfNodes, rfEdges);
       expect(r3).toHaveLength(0);
     });
+
+    it('destination: each fork-head + inserts at the start of its own branch', () => {
+      // The edges here carry no source handle, so this holds without the canvas's handle wiring.
+      const { controls } = runLayout(wf);
+      const branchStarts = controls.flatMap(({ insertContext }) =>
+        insertContext?.mode === 'branch' && insertContext.position === 'start'
+          ? [{ stepName: insertContext.stepName, kind: insertContext.branch.kind }]
+          : []
+      );
+      expect(branchStarts).toHaveLength(2);
+      expect(branchStarts).toEqual(
+        expect.arrayContaining([
+          { stepName: 'gate', kind: 'steps' },
+          { stepName: 'gate', kind: 'else' },
+        ])
+      );
+    });
   });
 
   describe('parallel with 2 branches', () => {
