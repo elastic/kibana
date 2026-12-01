@@ -64,7 +64,7 @@ describe('useDeleteFileAttachment', () => {
       })
     );
 
-    await waitFor(() => expect(useRefreshCaseViewPage()).toBeCalled());
+    await waitFor(() => expect(useRefreshCaseViewPage()).toHaveBeenCalled());
   });
 
   it('shows a success toaster correctly', async () => {
@@ -104,7 +104,7 @@ describe('useDeleteFileAttachment', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
 
-    expect(spyOnDeleteFileAttachments).toBeCalledWith({
+    expect(spyOnDeleteFileAttachments).toHaveBeenCalledWith({
       caseId: basicCaseId,
       fileIds: [basicFileMock.id],
     });
@@ -119,8 +119,7 @@ describe('useDeleteFileAttachment', () => {
     const getWrapper =
       (qc: QueryClient): React.FC<{ children: React.ReactNode }> =>
       // eslint-disable-next-line react/display-name
-      ({ children }) =>
-        <TestProviders queryClient={qc}>{children}</TestProviders>;
+      ({ children }) => <TestProviders queryClient={qc}>{children}</TestProviders>;
 
     it('decrements the file stats count optimistically on mutate', async () => {
       queryClient.setQueryData(statsKey, { total: 3 });

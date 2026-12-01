@@ -14,7 +14,6 @@ import {
   EuiFlexItem,
   EuiSkeletonText,
   EuiSpacer,
-  EuiText,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -23,7 +22,8 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { fullWidthFormContentCss } from '../../../components/layouts';
-import { useKibana, useRouterNavigate } from '../../../common/lib/kibana';
+import { useOsquerySubpageTitle } from '../../../components/osquery_page_header_context';
+import { useKibana } from '../../../common/lib/kibana';
 import { PackForm } from '../../../packs/form';
 import { usePack } from '../../../packs/use_pack';
 import { useDeletePack } from '../../../packs/use_delete_pack';
@@ -38,10 +38,9 @@ const EditPackPageComponent = () => {
   const canWritePacks = !!permissions.writePacks;
 
   const { packId } = useParams<{ packId: string }>();
-  const packsListLinkProps = useRouterNavigate('packs');
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
 
-  const { isLoading, data, error } = usePack({ packId });
+  const { isLoading, data, error } = usePack({ packId, withEffectivePolicyIds: true });
   const deletePackMutation = useDeletePack({ packId, withRedirect: true });
   const copyPackMutation = useCopyPack({ packId });
   // Full lockdown: a readPacks-only user can view but not edit anything.
@@ -59,6 +58,7 @@ const EditPackPageComponent = () => {
   useBreadcrumbs('pack_edit', {
     packId: data?.id ?? '',
     packName: data?.name ?? '',
+    isReadOnly,
   });
 
   const handleCloseDeleteConfirmationModal = useCallback(() => {
@@ -75,17 +75,33 @@ const EditPackPageComponent = () => {
     });
   }, [deletePackMutation, handleCloseDeleteConfirmationModal]);
 
-  const backLink = useMemo(
-    () => (
-      <EuiButtonEmpty iconType="chevronSingleLeft" {...packsListLinkProps} flush="left" size="xs">
-        <FormattedMessage
-          id="xpack.osquery.editPack.viewPackListTitle"
-          defaultMessage="View all packs"
-        />
-      </EuiButtonEmpty>
-    ),
-    [packsListLinkProps]
-  );
+  const pageTitle = useMemo(() => {
+    if (error) {
+      return isReadOnly
+        ? i18n.translate('xpack.osquery.viewPack.loadError.pageTitle', {
+            defaultMessage: 'View pack',
+          })
+        : i18n.translate('xpack.osquery.editPack.loadError.pageTitle', {
+            defaultMessage: 'Edit pack',
+          });
+    }
+
+    if (!data?.name) {
+      return undefined;
+    }
+
+    return isReadOnly
+      ? i18n.translate('xpack.osquery.viewPack.pageTitle', {
+          defaultMessage: 'View {queryName}',
+          values: { queryName: data.name },
+        })
+      : i18n.translate('xpack.osquery.editPack.pageTitle', {
+          defaultMessage: 'Edit {queryName}',
+          values: { queryName: data.name },
+        });
+  }, [data?.name, error, isReadOnly]);
+
+  useOsquerySubpageTitle(pageTitle);
 
   // Write actions (duplicate, delete) are only available to users with
   // writePacks. readPacks-only users see a fully read-only view.
@@ -95,6 +111,7 @@ const EditPackPageComponent = () => {
         <EuiFlexGroup gutterSize="s">
           <EuiFlexItem grow={false}>
             <EuiButton
+              color="text"
               onClick={handleDuplicateClick}
               iconType="copy"
               isLoading={copyPackMutation.isLoading}
@@ -105,12 +122,12 @@ const EditPackPageComponent = () => {
             </EuiButton>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButton color="danger" onClick={handleDeleteClick} iconType="trash">
+            <EuiButtonEmpty color="danger" onClick={handleDeleteClick} iconType="trash">
               <FormattedMessage
                 id="xpack.osquery.editPack.deletePackButtonLabel"
                 defaultMessage="Delete pack"
               />
-            </EuiButton>
+            </EuiButtonEmpty>
           </EuiFlexItem>
         </EuiFlexGroup>
       ) : null,
@@ -203,9 +220,6 @@ const EditPackPageComponent = () => {
   if (error) {
     return (
       <div css={fullWidthFormContentCss}>
-        <EuiSpacer size="l" />
-        {backLink}
-        <EuiSpacer size="m" />
         <EuiCallOut
           announceOnMount
           title={i18n.translate('xpack.osquery.editPack.loadError.title', {
@@ -225,26 +239,11 @@ const EditPackPageComponent = () => {
 
   return (
     <div css={fullWidthFormContentCss}>
-      <EuiSpacer size="l" />
-      {backLink}
-      <EuiSpacer size="m" />
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween">
-        <EuiFlexItem grow={false}>
-          <EuiText>
-            <h1>
-              <FormattedMessage
-                id="xpack.osquery.editPack.pageTitle"
-                defaultMessage="Edit {queryName}"
-                // eslint-disable-next-line react-perf/jsx-no-new-object-as-prop
-                values={{
-                  queryName: data?.name,
-                }}
-              />
-            </h1>
-          </EuiText>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>{RightColumn}</EuiFlexItem>
-      </EuiFlexGroup>
+      {RightColumn && (
+        <EuiFlexGroup justifyContent="flexEnd">
+          <EuiFlexItem grow={false}>{RightColumn}</EuiFlexItem>
+        </EuiFlexGroup>
+      )}
       {HeaderContent}
       <EuiSpacer size="l" />
       {formContent}

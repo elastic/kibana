@@ -9,9 +9,12 @@
 
 import _ from 'lodash';
 import React from 'react';
-import { EuiFlexItem, EuiFlexGrid, EuiFlexGroup } from '@elastic/eui';
+import { EuiFlexItem, EuiFlexGrid } from '@elastic/eui';
+import { AppHeader, type AppHeaderTab } from '@kbn/app-header';
+import type { Subscription } from 'rxjs';
+import { i18n } from '@kbn/i18n';
 import type { InjectedIntl } from '@kbn/i18n-react';
-import { injectI18n, FormattedMessage } from '@kbn/i18n-react';
+import { injectI18n } from '@kbn/i18n-react';
 import { SampleDataTab } from '@kbn/home-sample-data-tab';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { TutorialsCategory } from '../../../common/constants';
@@ -20,10 +23,21 @@ import type { HomeKibanaServices } from '../kibana_services';
 import { getServices } from '../kibana_services';
 import { getTutorials } from '../load_tutorials';
 import type { TutorialType } from '../../services/tutorials/types';
-import { getTutorialDirectoryFirstCrumb } from './tutorial_directory_return_crumb';
-import { TutorialDirectoryBackLink } from './tutorial_directory_back_link';
+import {
+  getTutorialDirectoryAppHeaderBack,
+  getTutorialDirectoryFirstCrumb,
+  getHashQuery,
+} from './tutorial_directory_return_crumb';
 
 const SAMPLE_DATA_TAB_ID = 'sampleData';
+
+const addDataTitle = i18n.translate('home.tutorial.addDataToKibanaTitle', {
+  defaultMessage: 'Add data',
+});
+
+const addDataDescription = i18n.translate('home.tutorial.addDataToKibanaDescription', {
+  defaultMessage: 'Try our sample data or upload your own data.',
+});
 
 interface TutorialDirectoryUiProps {
   addBasePath: HomeKibanaServices['addBasePath'];
@@ -42,6 +56,7 @@ interface TutorialCard extends Pick<TutorialType, 'id' | 'category' | 'name'> {
 interface TutorialDirectoryUiState {
   selectedTabId: TutorialDirectoryUiProps['openTab'];
   tutorialCards: TutorialCard[];
+  appTitles: ReadonlyMap<string, string>;
 }
 
 class TutorialDirectoryUi extends React.Component<
@@ -49,6 +64,7 @@ class TutorialDirectoryUi extends React.Component<
   TutorialDirectoryUiState
 > {
   private _isMounted: boolean;
+  private appsSubscription?: Subscription;
   tabs: Array<{ id: string; name: string; content: JSX.Element }>;
 
   constructor(props: TutorialDirectoryUiProps) {
@@ -83,16 +99,24 @@ class TutorialDirectoryUi extends React.Component<
     this.state = {
       selectedTabId: openTab,
       tutorialCards: [],
+      appTitles: new Map(),
     };
   }
 
   componentWillUnmount() {
     this._isMounted = false;
+    this.appsSubscription?.unsubscribe();
   }
 
   async componentDidMount() {
     this._isMounted = true;
     this.setBreadcrumbs();
+    // Registered app titles name the page the back link returns to.
+    this.appsSubscription = getServices().application.applications$.subscribe((apps) => {
+      const appTitles = new Map<string, string>();
+      apps.forEach(({ id, title }) => appTitles.set(id, title));
+      this.setState({ appTitles });
+    });
     const tutorialConfigs: TutorialType[] = await getTutorials();
     if (!this._isMounted) {
       return;
@@ -159,7 +183,7 @@ class TutorialDirectoryUi extends React.Component<
       const tabExists = this.tabs.some((tab) => tab.id === newTab);
       if (!tabExists) {
         // If the tab does not exist, redirect to the default tab
-        getServices().history.push(`#/tutorial_directory/${SAMPLE_DATA_TAB_ID}`);
+        this.pushTab(SAMPLE_DATA_TAB_ID);
       } else if (newTab !== this.state.selectedTabId) {
         this.setState({
           selectedTabId: newTab,
@@ -167,20 +191,26 @@ class TutorialDirectoryUi extends React.Component<
       }
     }
 
-    if (prevState.selectedTabId !== this.state.selectedTabId) {
+    if (
+      prevState.selectedTabId !== this.state.selectedTabId ||
+      prevState.appTitles !== this.state.appTitles
+    ) {
       this.setBreadcrumbs();
     }
   }
 
+  getAppTitle = (appId: string) => this.state.appTitles.get(appId);
+
   setBreadcrumbs = () => {
     const tab = this.getSelectedTab();
-    const { application, history } = getServices();
+    const { application, history, chrome } = getServices();
     const hash =
       history.location.hash || (typeof window !== 'undefined' ? window.location.hash : '');
     const firstCrumb = getTutorialDirectoryFirstCrumb({
       hash,
       addBasePath: this.props.addBasePath,
       getUrlForApp: application.getUrlForApp,
+      getAppTitle: this.getAppTitle,
     });
     const breadcrumbs = [firstCrumb];
 
@@ -191,23 +221,30 @@ class TutorialDirectoryUi extends React.Component<
       });
     }
 
-    getServices().chrome.setBreadcrumbs(breadcrumbs, {
+    chrome.setBreadcrumbs(breadcrumbs, {
       project: {
         value: breadcrumbs,
       },
     });
+    chrome.docTitle.change(tab?.name ? [tab.name, addDataTitle] : [addDataTitle]);
   };
 
   onSelectedTabChanged = (id: string) => {
     this.setState({
       selectedTabId: id,
     });
-    // Update URL to reflect the selected tab
-    getServices().history.push(`#/tutorial_directory/${id}`);
+    this.pushTab(id);
   };
 
-  getTabs = () => {
+  // Updates the URL to reflect the tab, keeping the query so the return params survive tab changes.
+  pushTab = (id: string) => {
+    const { history } = getServices();
+    history.push(`#/tutorial_directory/${id}${getHashQuery(history.location.hash)}`);
+  };
+
+  getTabs = (): AppHeaderTab[] => {
     return this.tabs.map((tab) => ({
+      id: tab.id,
       label: tab.name,
       onClick: () => this.onSelectedTabChanged(tab.id),
       isSelected: tab.id === this.state.selectedTabId,
@@ -256,15 +293,10 @@ class TutorialDirectoryUi extends React.Component<
 
   renderHeaderLinks = () => {
     const headerLinks = getServices().tutorialService.getDirectoryHeaderLinks();
-    return headerLinks.length ? (
-      <EuiFlexGroup gutterSize="m" alignItems="center">
-        {headerLinks.map((HeaderLink, index) => (
-          <EuiFlexItem key={index}>
-            <HeaderLink />
-          </EuiFlexItem>
-        ))}
-      </EuiFlexGroup>
-    ) : null;
+    if (!headerLinks.length) {
+      return null;
+    }
+    return headerLinks.map((HeaderLink, index) => <HeaderLink key={index} />);
   };
 
   render() {
@@ -274,29 +306,20 @@ class TutorialDirectoryUi extends React.Component<
     const hash =
       history.location.hash || (typeof window !== 'undefined' ? window.location.hash : '');
 
+    const back = getTutorialDirectoryAppHeaderBack({
+      hash,
+      addBasePath: this.props.addBasePath,
+      getUrlForApp: application.getUrlForApp,
+      getAppTitle: this.getAppTitle,
+    });
+
     return (
-      <KibanaPageTemplate restrictWidth={1200}>
-        <KibanaPageTemplate.Header
-          pageTitle={
-            <>
-              <TutorialDirectoryBackLink
-                hash={hash}
-                addBasePath={this.props.addBasePath}
-                getUrlForApp={application.getUrlForApp}
-              />
-              <FormattedMessage id="home.tutorial.addDataToKibanaTitle" defaultMessage="Add data" />
-            </>
-          }
-          description={
-            <FormattedMessage
-              id="home.tutorial.addDataToKibanaDescription"
-              defaultMessage="Try our sample data or upload your own data."
-            />
-          }
-          tabs={tabs}
-          rightSideItems={headerLinks ? [headerLinks] : []}
-        />
-        <KibanaPageTemplate.Section>{this.renderTabContent()}</KibanaPageTemplate.Section>
+      <KibanaPageTemplate>
+        <AppHeader title={addDataTitle} description={addDataDescription} back={back} tabs={tabs} />
+        {headerLinks}
+        <KibanaPageTemplate.Section restrictWidth={1200}>
+          {this.renderTabContent()}
+        </KibanaPageTemplate.Section>
       </KibanaPageTemplate>
     );
   }

@@ -6,8 +6,8 @@
  */
 
 import { memoize } from 'lodash';
+import type { ApiTarget } from '@kbn/agent-builder-common';
 import { isRecord } from './types';
-import type { ApiTarget } from './types';
 
 const jsonDirByTarget: Record<ApiTarget, string> = {
   elasticsearch: 'es',
@@ -89,12 +89,11 @@ const buildSchemaClosure = async (
 };
 
 const getClosureLoader = (target: ApiTarget) => {
-  const load = memoize(
-    (schema: Record<string, unknown>): Promise<SchemaClosure> =>
-      buildSchemaClosure(target, schema).catch((error) => {
-        load.cache.delete(schema);
-        throw error;
-      })
+  const load = memoize((schema: Record<string, unknown>): Promise<SchemaClosure> =>
+    buildSchemaClosure(target, schema).catch((error) => {
+      load.cache.delete(schema);
+      throw error;
+    })
   );
   return load;
 };

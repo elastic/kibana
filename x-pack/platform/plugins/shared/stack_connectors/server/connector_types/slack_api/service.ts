@@ -111,8 +111,8 @@ const buildSlackExecutorSuccessResponse = <T extends SlackAPiResponse>({
       typeof rawError === 'string'
         ? rawError
         : rawError != null
-        ? safeJsonStringify(rawError)
-        : undefined;
+          ? safeJsonStringify(rawError)
+          : undefined;
     return serviceErrorResult(CONNECTOR_ID, serviceMessage);
   }
   return successResult<T>(CONNECTOR_ID, slackApiResponseData);
@@ -197,7 +197,7 @@ export const createExternalService = (
 
     if (hasDisallowedChannel) {
       throw new Error(
-        `One or more provided channel names are not included in the allowed channels list`
+        `One or more provided channels are not included in the allowed channels list`
       );
     }
   };

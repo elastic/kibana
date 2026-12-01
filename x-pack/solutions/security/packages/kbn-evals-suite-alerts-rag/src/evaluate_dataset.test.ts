@@ -35,7 +35,7 @@ const buildDefaultEvaluatorsStub = (): DefaultEvaluators =>
       toolCalls: stubTraceEvaluator('Tool Calls'),
       latency: stubTraceEvaluator('Latency'),
     },
-  } as unknown as DefaultEvaluators);
+  }) as unknown as DefaultEvaluators;
 
 const buildBuildArgs = () => ({
   evaluators: buildDefaultEvaluatorsStub(),
@@ -128,6 +128,23 @@ describe('toDatasetExample', () => {
     });
   });
 
+  it('forwards spaceId into metadata when the example is space-scoped', () => {
+    const spaceScoped: AlertsRagExample = {
+      ...fixture,
+      metadata: {
+        ...fixture.metadata,
+        category: 'space_isolation',
+        spaceId: 'alerts-rag-empty',
+      },
+    };
+    const wrapped = toDatasetExample(spaceScoped);
+    expect(wrapped.metadata).toEqual({
+      category: 'space_isolation',
+      dataset_split: ['regression'],
+      spaceId: 'alerts-rag-empty',
+    });
+  });
+
   it('forwards tool_sequence into output when annotated', () => {
     const annotated: AlertsRagExample = {
       ...fixture,
@@ -157,9 +174,9 @@ describe('createAlertsRagTrajectoryEvaluator', () => {
       expected,
       output: { steps } as unknown,
       metadata: { category: 'field_specific_lookup', dataset_split: ['regression'] },
-    } as unknown as Parameters<
+    }) as unknown as Parameters<
       ReturnType<typeof createAlertsRagTrajectoryEvaluator>['evaluate']
-    >[0]);
+    >[0];
 
   it('returns N/A when the example has no tool_sequence annotation', async () => {
     const evaluator = createAlertsRagTrajectoryEvaluator();

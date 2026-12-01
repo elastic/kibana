@@ -56,7 +56,7 @@ export function isValidSidebarAppId(appId: string): appId is SidebarAppId {
  */
 export type SidebarComponentProps<
   TState = undefined,
-  TActions = undefined
+  TActions = undefined,
 > = TState extends undefined
   ? { onClose: () => void }
   : { state: TState; actions: TActions; onClose: () => void };
@@ -126,6 +126,10 @@ export interface SidebarApp<TState = undefined, TActions = undefined> {
   open: () => void;
   /** Close sidebar */
   close: () => void;
+  /** Whether this app is currently active in the sidebar */
+  isOpen: () => boolean;
+  /** Observable of whether this app is currently active in the sidebar */
+  isOpen$: () => Observable<boolean>;
   /** Bound actions to modify state. Undefined for stateless apps. */
   actions: TActions;
   /** Get current state. Returns undefined for stateless apps. */

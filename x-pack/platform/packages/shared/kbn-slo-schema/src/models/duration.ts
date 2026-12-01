@@ -9,21 +9,34 @@ import { assertNever } from '@kbn/std';
 import * as moment from 'moment';
 
 enum DurationUnit {
-  'Minute' = 'm',
-  'Hour' = 'h',
-  'Day' = 'd',
-  'Week' = 'w',
-  'Month' = 'M',
+  Minute = 'm',
+  Hour = 'h',
+  Day = 'd',
+  Week = 'w',
+  Month = 'M',
 }
 
 class Duration {
-  constructor(public readonly value: number, public readonly unit: DurationUnit) {
+  constructor(
+    public readonly value: number,
+    public readonly unit: DurationUnit
+  ) {
     if (isNaN(value) || value <= 0) {
       throw new Error('invalid duration value');
     }
     if (!Object.values(DurationUnit).includes(unit as unknown as DurationUnit)) {
       throw new Error('invalid duration unit');
     }
+  }
+
+  /**
+   * Parses a wire-form duration string such as `30d`. The value part goes
+   * through `parseInt`, so a fractional input such as `1.5h` parses to
+   * `Duration(1, 'h')` — a long-standing quirk that both the io-ts and zod
+   * codecs rely on for wire-format compatibility. Throws on invalid input.
+   */
+  static fromString(value: string): Duration {
+    return new Duration(parseInt(value.slice(0, -1), 10), value.slice(-1) as DurationUnit);
   }
 
   add(other: Duration): Duration {

@@ -16,6 +16,7 @@ import {
   RECURRING_SCHEDULE_FORM_WEEKLY_SUMMARY,
   RECURRING_SCHEDULE_FORM_WEEKDAY_SHORT,
   RECURRING_SCHEDULE_FORM_MONTHLY_BY_DAY_SUMMARY,
+  RECURRING_SCHEDULE_FORM_MONTHLY_BY_LAST_DAY_SUMMARY,
   RECURRING_SCHEDULE_FORM_YEARLY_BY_MONTH_SUMMARY,
   RECURRING_SCHEDULE_FORM_UNTIL_DATE_SUMMARY,
   RECURRING_SCHEDULE_FORM_OCURRENCES_SUMMARY,
@@ -80,6 +81,8 @@ export const recurringSummary = ({
       if (monthDay) {
         monthlySummary = RECURRING_SCHEDULE_FORM_MONTHLY_BY_DAY_SUMMARY(monthDay);
       }
+    } else if (bymonth === 'lastday') {
+      monthlySummary = RECURRING_SCHEDULE_FORM_MONTHLY_BY_LAST_DAY_SUMMARY;
     }
   }
 
@@ -93,18 +96,18 @@ export const recurringSummary = ({
   const onSummary = dailyWithWeekdays
     ? dailyWeekdaySummary
     : frequency === Frequency.WEEKLY
-    ? weeklySummary
-    : frequency === Frequency.MONTHLY
-    ? monthlySummary
-    : frequency === Frequency.YEARLY
-    ? yearlyByMonthSummary
-    : null;
+      ? weeklySummary
+      : frequency === Frequency.MONTHLY
+        ? monthlySummary
+        : frequency === Frequency.YEARLY
+          ? yearlyByMonthSummary
+          : null;
 
   const untilSummary = schedule.until
     ? RECURRING_SCHEDULE_FORM_UNTIL_DATE_SUMMARY(moment(schedule.until).format('LL'))
     : schedule.count
-    ? RECURRING_SCHEDULE_FORM_OCURRENCES_SUMMARY(schedule.count)
-    : null;
+      ? RECURRING_SCHEDULE_FORM_OCURRENCES_SUMMARY(schedule.count)
+      : null;
 
   let time: string | null = null;
   if (showTime) {

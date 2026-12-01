@@ -15,7 +15,9 @@ export interface StartIncrementalSyncArgs {
 }
 
 export const startIncrementalSync = async ({ connectorId }: StartIncrementalSyncArgs) => {
-  const route = `/internal/enterprise_search/connectors/${connectorId}/start_incremental_sync`;
+  const route = `/internal/enterprise_search/connectors/${encodeURIComponent(
+    connectorId
+  )}/start_incremental_sync`;
   return await HttpLogic.values.http.post(route);
 };
 
@@ -26,7 +28,7 @@ export const StartIncrementalSyncApiLogic = createApiLogic(
     showSuccessFlashFn: () =>
       i18n.translate('xpack.enterpriseSearch.content.searchIndex.index.incSyncSuccess.message', {
         defaultMessage:
-          'Successfully scheduled an incremental sync, waiting for a connector to pick it up',
+          'Successfully scheduled an incremental sync, waiting for a content crawler to pick it up',
       }),
   }
 );

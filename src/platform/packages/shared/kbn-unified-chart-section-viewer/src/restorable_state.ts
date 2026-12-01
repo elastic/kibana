@@ -8,7 +8,6 @@
  */
 
 import { createRestorableStateProvider } from '@kbn/restorable-state';
-import type { Dimension } from './types';
 
 export type FlyoutTabId = 'overview' | 'esql-query';
 
@@ -27,21 +26,20 @@ export interface MetricsExperienceRestorableState {
   // Pagination page index
   currentPage: number;
 
-  // User search query
-  searchTerm: string;
-
   // Fullscreen mode state
   isFullscreen: boolean;
-
-  // Selected dimensions
-  selectedDimensions: Dimension[];
 
   // Open metric details flyout state, persisted across navigation.
   flyoutState?: FlyoutState;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
-export interface TracesRestorableState {}
+/** What the traces chart section shows: the RED charts or the latency map. */
+export type TracesChartView = 'metrics' | 'latencyMap';
+
+export interface TracesRestorableState {
+  // Selected view, kept per tab. The default depends on the query, so it is optional.
+  chartView?: TracesChartView;
+}
 export type UnifiedMetricsGridRestorableState =
   | MetricsExperienceRestorableState
   | TracesRestorableState;
@@ -51,3 +49,8 @@ export type UnifiedMetricsGridRestorableState =
 // and move this createRestorableStateProvider into the new folder
 export const { withRestorableState, useRestorableState } =
   createRestorableStateProvider<MetricsExperienceRestorableState>();
+
+export const {
+  withRestorableState: withTracesRestorableState,
+  useRestorableState: useTracesRestorableState,
+} = createRestorableStateProvider<TracesRestorableState>();

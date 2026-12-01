@@ -282,7 +282,10 @@ export const generateId = (
   docId: string,
   version: string,
   ruleId: string
-): string => createHash('sha256').update(docIndex.concat(docId, version, ruleId)).digest('hex');
+): string =>
+  createHash('sha256')
+    .update(docIndex.concat(docId, version, ruleId))
+    .digest('hex');
 
 export const parseInterval = (intervalString: string): moment.Duration | null => {
   try {
@@ -563,6 +566,41 @@ export const createErrorsFromShard = ({ errors }: { errors: ShardError[] }): str
 };
 
 /**
+ * Given the `_clusters` section of a cross-cluster or cross-project search response this will return
+ * an array of warning strings for conditions that are only reported per cluster, e.g. a remote cluster
+ * with `skip_unavailable: true` being unreachable or a linked project rejecting the search. These are
+ * warnings rather than errors because Elasticsearch still returns the data of the reachable clusters.
+ * Failures already present in `_shards.failures` are omitted.
+ */
+export const createWarningsFromClusters = ({
+  clusters,
+  shardErrors,
+}: {
+  clusters: estypes.ClusterStatistics | undefined;
+  shardErrors: string[];
+}): string[] => {
+  const details = clusters?.details ?? {};
+  const knownShardErrors = new Set(shardErrors);
+
+  return Object.entries(details).flatMap(([alias, detail]) => {
+    const failures = createErrorsFromShard({ errors: detail.failures ?? [] })
+      .filter((failure) => !knownShardErrors.has(failure))
+      .map(
+        (failure) =>
+          `Cluster "${alias}" is "${detail.status}" and its data may be missing from this rule run: ${failure}`
+      );
+
+    if (failures.length === 0 && (detail.status === 'skipped' || detail.status === 'failed')) {
+      return [
+        `Cluster "${alias}" is "${detail.status}" and its data is missing from this rule run (indices: "${detail.indices}").`,
+      ];
+    }
+
+    return failures;
+  });
+};
+
+/**
  * Given a search hit this will return a valid last date if it can find one, otherwise it
  * will return undefined. This tries the "fields" first to get a formatted date time if it can, but if
  * it cannot it will resort to using the "_source" fields second which can be problematic if the date time
@@ -581,8 +619,8 @@ export const getValidDateFromDoc = ({
     doc.fields != null && doc.fields[primaryTimestamp] != null
       ? doc.fields[primaryTimestamp][0]
       : doc._source != null
-      ? (doc._source as { [key: string]: unknown })[primaryTimestamp]
-      : undefined;
+        ? (doc._source as { [key: string]: unknown })[primaryTimestamp]
+        : undefined;
   const lastTimestamp =
     typeof timestampValue === 'string' || typeof timestampValue === 'number'
       ? timestampValue
@@ -607,7 +645,7 @@ export const getValidDateFromDoc = ({
 };
 
 export const createSearchAfterReturnTypeFromResponse = <
-  TAggregations = Record<estypes.AggregateName, estypes.AggregationsAggregate>
+  TAggregations = Record<estypes.AggregateName, estypes.AggregationsAggregate>,
 >({
   searchResult,
   primaryTimestamp,
@@ -751,8 +789,8 @@ export const getTotalHitsValue = (totalHits: number | { value: number } | undefi
   typeof totalHits === 'undefined'
     ? -1
     : typeof totalHits === 'number'
-    ? totalHits
-    : totalHits.value;
+      ? totalHits
+      : totalHits.value;
 
 export const calculateTotal = (
   prevTotal: number | { value: number } | undefined,
@@ -929,6 +967,11 @@ export const getMissingIdFieldWarning = (): string => {
 
 export const getMetadataIdInjectionFailedWarning = (reason: string): string => {
   return `Failed to automatically inject METADATA _id into ES|QL query: ${reason}. This may result in duplicate alerts. Try manually adding "METADATA _id" to the FROM command and ensure _id is returned in the query results.`;
+};
+
+export const getReservedMetadataColumnsWarning = (columns: string[]): string => {
+  const columnNames = columns.join(', ');
+  return `ES|QL query returns the metadata column(s) ${columnNames}, which cannot be stored in alerts. Alerts were created without it. Remove it from the "METADATA" clause or the query to stop this warning.`;
 };
 
 export const getDisabledActionsWarningText = ({

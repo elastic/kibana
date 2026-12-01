@@ -70,9 +70,13 @@ export const CreateJob: FC<Props> = ({ dataView, field, query, timeRange }) => {
 
   const toggleStopOnWarn = useCallback(() => setStopOnWarn(!stopOnWarn), [stopOnWarn]);
 
+  const projectRouting = useMemo(() => {
+    return cps?.cpsManager?.getProjectRouting();
+  }, [cps]);
+
   useMemo(() => {
     const newJobCapsService = new NewJobCapsService(mlApi);
-    newJobCapsService.initializeFromDataVIew(dataView).then(() => {
+    newJobCapsService.initializeFromDataVIew(dataView, true, true, projectRouting).then(() => {
       const options: EuiComboBoxOptionOption[] = [
         ...createFieldOptions(newJobCapsService.categoryFields, []),
       ].map((o) => ({
@@ -80,7 +84,7 @@ export const CreateJob: FC<Props> = ({ dataView, field, query, timeRange }) => {
       }));
       setCategoryFieldsOptions(options);
     });
-  }, [dataView, mlApi]);
+  }, [dataView, mlApi, projectRouting]);
 
   const quickJobCreator = useMemo(
     () =>
@@ -98,7 +102,7 @@ export const CreateJob: FC<Props> = ({ dataView, field, query, timeRange }) => {
 
   function createADJobInWizard() {
     const partitionField = selectedPartitionFieldOptions.length
-      ? dataView.getFieldByName(selectedPartitionFieldOptions[0].label) ?? null
+      ? (dataView.getFieldByName(selectedPartitionFieldOptions[0].label) ?? null)
       : null;
     redirectToADJobWizards(
       categorizationType,
@@ -125,7 +129,7 @@ export const CreateJob: FC<Props> = ({ dataView, field, query, timeRange }) => {
 
   async function createADJob({ jobId, bucketSpan, startJob, runInRealTime }: CreateADJobParams) {
     const partitionField = selectedPartitionFieldOptions.length
-      ? dataView.getFieldByName(selectedPartitionFieldOptions[0].label) ?? null
+      ? (dataView.getFieldByName(selectedPartitionFieldOptions[0].label) ?? null)
       : null;
     const result = await quickJobCreator.createAndSaveJob(
       categorizationType,

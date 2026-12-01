@@ -71,7 +71,7 @@ const createMockWiredStream = (name: string) =>
         routing: [],
       },
     },
-  } as unknown as Streams.ingest.all.Definition);
+  }) as unknown as Streams.ingest.all.Definition;
 
 const createMockClassicStream = (name: string) =>
   ({
@@ -87,7 +87,7 @@ const createMockClassicStream = (name: string) =>
         field_overrides: {},
       },
     },
-  } as unknown as Streams.ingest.all.Definition);
+  }) as unknown as Streams.ingest.all.Definition;
 
 const renderFlyout = ({
   field,
@@ -164,6 +164,37 @@ describe('SchemaEditorFlyout (description-only restrictions)', () => {
       expect(onStage).toHaveBeenCalledTimes(1);
       expect(onStage).toHaveBeenCalledWith({
         ...inheritedField,
+        description: 'updated description',
+      });
+    });
+
+    it('keeps mapped status when staging a description-only edit of a built-in root field', async () => {
+      const builtInField: SchemaField = {
+        name: '@timestamp',
+        parent: 'logs.otel',
+        status: 'mapped',
+        type: 'date',
+        description: 'original description',
+      };
+
+      const { onStage } = renderFlyout({
+        field: builtInField,
+        streamName: 'logs.otel',
+        isDescriptionOnlyMode: true,
+      });
+
+      expect(screen.queryByTestId('streamsAppFieldFormTypeSelect')).not.toBeInTheDocument();
+
+      const descriptionTextArea = screen.getByTestId('streamsAppFieldSummaryDescriptionTextArea');
+      await user.clear(descriptionTextArea);
+      await user.type(descriptionTextArea, 'updated description');
+
+      const stageButton = screen.getByTestId('streamsAppSchemaEditorFieldStageButton');
+      expect(stageButton).toBeEnabled();
+      await user.click(stageButton);
+
+      expect(onStage).toHaveBeenCalledWith({
+        ...builtInField,
         description: 'updated description',
       });
     });

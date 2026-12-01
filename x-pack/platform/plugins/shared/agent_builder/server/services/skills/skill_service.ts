@@ -20,6 +20,8 @@ import type { ToolRegistry } from '@kbn/agent-builder-server';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import { getSkillEntryPath } from '../execution/runner/store/volumes/skills/utils';
+import { AvailabilityCache } from '../common/availability_cache';
+import type { PrincipalKeyResolver } from '../common/principal_key';
 import { createSkillRegistry } from './skill_registry';
 import type { SkillRegistry } from './skill_registry';
 import { createBuiltinSkillProvider } from './builtin';
@@ -62,6 +64,8 @@ export interface SkillServiceStartDeps {
   getToolRegistry: (opts: { request: KibanaRequest }) => Promise<ToolRegistry>;
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
+  /** Identifies the caller for availability results cached per principal. */
+  getPrincipalKey: PrincipalKeyResolver;
 }
 
 export const createSkillService = (): SkillService => {
@@ -110,7 +114,9 @@ class SkillServiceImpl implements SkillService {
     getToolRegistry,
     uiSettings,
     savedObjects,
+    getPrincipalKey,
   }: SkillServiceStartDeps): SkillServiceStart {
+    const availabilityCache = new AvailabilityCache({ getPrincipalKey });
     const validated = Promise.all(
       [...this.skills.values()].map((skill) => validateSkillDefinition(skill))
     );
@@ -120,7 +126,10 @@ class SkillServiceImpl implements SkillService {
         await this.mutationQueue;
         await validated;
         const space = getCurrentSpaceId({ request, spaces });
-        const builtinProvider = createBuiltinSkillProvider([...this.skills.values()]);
+        const builtinProvider = createBuiltinSkillProvider(
+          [...this.skills.values()],
+          availabilityCache
+        );
         const persistedProvider = createPersistedSkillProvider({
           space,
           esClient: elasticsearch.client.asInternalUser,
@@ -165,6 +174,11 @@ class SkillServiceImpl implements SkillService {
           toolRegistry,
           experimentalFeaturesEnabled,
           uiSettingValues,
+          availabilityContext: {
+            request,
+            spaceId: space,
+            uiSettings: uiSettingsClient,
+          },
         });
       },
       registerSkill: (skill) => {

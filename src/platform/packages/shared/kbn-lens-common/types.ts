@@ -36,6 +36,7 @@ import type {
   BrushTriggerEvent,
   ChartsPluginSetup,
   ClickTriggerEvent,
+  AnnotationClickTriggerEvent,
 } from '@kbn/charts-plugin/public';
 import type { ChartSizeEvent } from '@kbn/chart-expressions-common';
 import type { MutableRefObject, ReactElement } from 'react';
@@ -231,7 +232,8 @@ export type SortingHint = string;
 export type ValueLabelConfig = 'hide' | 'show';
 
 export interface IndexPattern {
-  getFormatterForField( // used extensively in lens
+  getFormatterForField(
+    // used extensively in lens
     sourceField: string
   ): unknown;
   id: string;
@@ -256,6 +258,7 @@ export interface PublicAPIProps<T> {
   state: T;
   layerId: string;
   indexPatterns: IndexPatternMap;
+  activeDataTable?: Datatable;
 }
 
 export type FieldOnlyDataType =
@@ -266,7 +269,8 @@ export type FieldOnlyDataType =
   | 'geo_shape'
   | 'counter'
   | 'gauge'
-  | 'murmur3';
+  | 'murmur3'
+  | 'number_range';
 export type DataType = 'string' | 'number' | 'date' | 'boolean' | FieldOnlyDataType;
 
 // An operation represents a column in a table, not any information
@@ -309,6 +313,8 @@ export interface OperationDescriptor extends Operation {
   hasTimeShift: boolean;
   hasReducedTimeRange: boolean;
   inMetricDimension?: boolean;
+  /** True when the user set a custom name on this column, as opposed to the default operation label. */
+  customLabel?: boolean;
 }
 
 export interface DataSourceInfo {
@@ -504,12 +510,6 @@ export interface IndexPatternServiceAPI {
   ) => void;
 }
 
-export interface PublicAPIProps<T> {
-  state: T;
-  layerId: string;
-  indexPatterns: IndexPatternMap;
-}
-
 export interface EditorFrameProps {
   showNoDataPopover: () => void;
   lensInspector: LensInspector;
@@ -547,16 +547,6 @@ export interface EditorFrameStart {
 export interface TableSuggestionColumn {
   columnId: string;
   operation: Operation;
-}
-
-export interface DataSourceInfo {
-  layerId: string;
-  dataView?: DataView;
-  columns: Array<{
-    id: string;
-    role: 'split' | 'metric';
-    operation: OperationDescriptor & { type: string; fields?: string[]; filter?: Query };
-  }>;
 }
 
 export interface VisualizationInfo {
@@ -664,6 +654,9 @@ export interface GetDropPropsArgs<T = unknown> {
   source?: DraggingIdentifier;
   target: DragDropOperation;
   indexPatterns: IndexPatternMap;
+  // Layer inspector tables. Lets datasources resolve column types against the
+  // Query Result Type overlay for drop decisions; datasources that don't need it can ignore it.
+  activeData?: TableInspectorAdapter;
 }
 
 export interface UserMessage {
@@ -1043,6 +1036,8 @@ export type DatasourceDimensionEditorProps<T = unknown> = DatasourceDimensionPro
   isMetricDimension?: boolean;
   layerType: LensLayerType | undefined;
   supportStaticValue: boolean;
+  /** When set, the dimension editor only offers the static value option (no quick functions or formula) */
+  staticValueOnly?: boolean;
   paramEditorCustomProps?: ParamEditorCustomProps;
   enableFormatSelector: boolean;
   dataSectionExtra?: React.ReactNode;
@@ -1118,6 +1113,10 @@ export type VisualizationDimensionEditorProps<T = unknown> = VisualizationConfig
   removeLayer: (layerId: string) => void;
   panelRef: MutableRefObject<HTMLDivElement | null>;
   isInlineEditing?: boolean;
+  /** Dashboard ES|QL control variables, for dimension editors that run ES|QL queries. */
+  esqlVariables?: ESQLControlVariable[];
+  /** Whether the panel's ES|QL queries run in approximation mode. */
+  isApproximate?: boolean;
 };
 
 export type VisualizationDimensionGroupConfig = SharedDimensionProps & {
@@ -1152,6 +1151,8 @@ export type VisualizationDimensionGroupConfig = SharedDimensionProps & {
   // need a special flag to know when to pass the previous column on duplicating
   requiresPreviousColumnOnDuplicate?: boolean;
   supportStaticValue?: boolean;
+  // restricts the dimension editor to the static value option only (used for ES|QL charts where field-based operations are unavailable)
+  staticValueOnly?: boolean;
   // used by text based datasource to restrict the field selection only to number fields for the metric dimensions
   isMetricDimension?: boolean;
   isBreakdownDimension?: boolean;
@@ -1225,6 +1226,10 @@ export interface SuggestionRequest<T = unknown> {
    * Visualizations can use it to tailor suggestions (e.g. prefer line for time series).
    */
   query?: AggregateQuery;
+  /**
+   * Caller-provided defaults (from `defaultVisualizationOverrides`), used only when there is no current `state`.
+   */
+  defaultOverrides?: Partial<T>;
 }
 
 /**
@@ -1339,6 +1344,7 @@ export interface ILensInterpreterRenderHandlers extends IInterpreterRenderHandle
     event:
       | ClickTriggerEvent
       | BrushTriggerEvent
+      | AnnotationClickTriggerEvent
       | LensEditEvent<LensEditSupportedActions>
       | LensTableRowContextMenuEvent
       | ChartSizeEvent

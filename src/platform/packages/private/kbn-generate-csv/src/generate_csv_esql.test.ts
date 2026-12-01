@@ -58,12 +58,13 @@ describe('CsvESQLGenerator', () => {
     }
   ): ESQLSearchResponse => esqlResponse;
 
-  const mockDataClientSearchDefault = jest.fn().mockImplementation(
-    (): Rx.Observable<IKibanaSearchResponse<ESQLSearchResponse>> =>
+  const mockDataClientSearchDefault = jest
+    .fn()
+    .mockImplementation((): Rx.Observable<IKibanaSearchResponse<ESQLSearchResponse>> =>
       Rx.of({
         rawResponse: getMockRawResponse(),
       })
-  );
+    );
 
   const mockSearchResponse = (response: ESQLSearchResponse) => {
     mockDataClient.search = jest.fn().mockImplementation(() =>
@@ -317,7 +318,7 @@ describe('CsvESQLGenerator', () => {
         })
       );
 
-      expect(mockDataClientSearchFn).toBeCalledWith(
+      expect(mockDataClientSearchFn).toHaveBeenCalledWith(
         { params: { filter: undefined, locale: 'en', query: '', time_zone: 'America/New_York' } },
         {
           strategy: 'esql',
@@ -396,7 +397,7 @@ describe('CsvESQLGenerator', () => {
         })
       );
 
-      expect(mockDataClientSearchFn).toBeCalledWith(
+      expect(mockDataClientSearchFn).toHaveBeenCalledWith(
         { params: { filter: undefined, locale: 'en', query: '', time_zone: 'America/New_York' } },
         {
           strategy: 'esql',
@@ -580,6 +581,67 @@ describe('CsvESQLGenerator', () => {
           },
           abortSignal: expect.any(AbortSignal),
         }
+      );
+    });
+
+    it('passes params to the query when only the job names the time field', async () => {
+      const query = {
+        esql: 'FROM kibana_sample_data_logs | STATS count = COUNT() BY bucket = TBUCKET(100, ?_tstart, ?_tend)',
+      };
+      // The event.ingested range must be ignored, proving the job's time field picks the range
+      const filters = [
+        {
+          meta: {},
+          query: {
+            range: {
+              'event.ingested': {
+                format: 'strict_date_optional_time',
+                gte: '2025-06-01T00:00:00.000Z',
+                lte: '2025-06-02T00:00:00.000Z',
+              },
+            },
+          },
+        },
+        {
+          meta: {},
+          query: {
+            range: {
+              '@timestamp': {
+                format: 'strict_date_optional_time',
+                gte: '2026-01-01T00:00:00.000Z',
+                lte: '2026-01-02T00:00:00.000Z',
+              },
+            },
+          },
+        },
+      ];
+
+      const generateCsv = new CsvESQLGenerator(
+        createMockJob({ query, filters, timeFieldName: '@timestamp' }),
+        mockConfig,
+        mockTaskInstanceFields,
+        {
+          es: mockEsClient,
+          data: mockDataClient,
+          uiSettings: uiSettingsClient,
+        },
+        new CancellationToken(),
+        mockLogger,
+        stream,
+        jobId
+      );
+      await generateCsv.generateData();
+
+      expect(mockDataClient.search).toHaveBeenCalledWith(
+        {
+          params: expect.objectContaining({
+            params: [
+              { _tstart: '2026-01-01T00:00:00.000Z' },
+              { _tend: '2026-01-02T00:00:00.000Z' },
+            ],
+          }),
+        },
+        expect.anything()
       );
     });
 
@@ -882,6 +944,40 @@ describe('CsvESQLGenerator', () => {
         ],
       }
     `);
+  });
+
+  it('tells the user to export less data when the Elasticsearch response is too large', async () => {
+    mockDataClient.search = jest.fn().mockImplementation(() => {
+      // what the search strategy rethrows for the `RequestAbortedError` of the Elasticsearch client
+      throw new Error(
+        'The content length (104867454) is bigger than the maximum allowed string (104857600)'
+      );
+    });
+    const generateCsv = new CsvESQLGenerator(
+      createMockJob({ query: { esql: '' } }),
+      mockConfig,
+      mockTaskInstanceFields,
+      {
+        es: mockEsClient,
+        data: mockDataClient,
+        uiSettings: uiSettingsClient,
+      },
+      new CancellationToken(),
+      mockLogger,
+      stream,
+      jobId
+    );
+
+    const { warnings } = await generateCsv.generateData();
+
+    expect(warnings).toEqual([
+      'The data returned by Elasticsearch is too large to export. Try narrowing your search with filters or use a smaller time range.',
+    ]);
+    expect(mockLogger.error).not.toHaveBeenCalled();
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'The content length (104867454) is bigger than the maximum allowed string (104857600)',
+      { tags: [jobId] }
+    );
   });
 
   describe('error codes', () => {

@@ -22,6 +22,50 @@ export const DEFAULT_VAGRANTFILE = path.join(__dirname, 'vagrant', 'Vagrantfile'
 
 const MAX_BUFFER = 1024 * 1024 * 5; // 5MB
 
+// Two attempts of `vagrant destroy` (up to ~95s) plus `vagrant up` fit inside the 30 minute Cypress
+// `createEndpointHost` task. It also matches the Vagrantfile's `config.vm.boot_timeout`.
+export const VAGRANT_UP_TIMEOUT_MS = 600_000;
+const MIN_VAGRANT_UP_TIMEOUT_MS = 30_000;
+/** A retry needs a `vagrant destroy` (up to ~95s) and a real `vagrant up` attempt. */
+const MIN_RETRY_BUDGET_MS = 180_000;
+
+// Defaults suit the creation path, where this clears a stale or absent VM before `vagrant up` --
+// a fast no-op kept under the 10 minute enrolledEndpoint fixture. Destroying a live VM is much
+// slower, so that caller raises the budget. Creation cleanup is best effort; teardown sets `rethrow`
+// so a VM that could not be destroyed is reported to its caller.
+const destroyVagrantMachine = async (
+  vagrantCwd: string,
+  log: ToolingLog,
+  { attemptTimeoutMs = 30_000, maxAttempts = 3, rethrow = false } = {}
+): Promise<void> => {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await execa.command('vagrant destroy -f', {
+        env: { VAGRANT_CWD: vagrantCwd },
+        stdio: ['inherit', 'pipe', 'pipe'],
+        timeout: attemptTimeoutMs,
+      });
+      return;
+    } catch (error) {
+      const execError = error as execa.ExecaError;
+      log.warning(
+        `vagrant destroy failed (attempt ${attempt}/${maxAttempts}): ${
+          execError.stderr || execError.message
+        }`
+      );
+
+      if (attempt === maxAttempts) {
+        if (rethrow) {
+          throw error;
+        }
+        return;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+  }
+};
+
 export interface BaseVmCreateOptions {
   name: string;
   /** Number of CPUs */
@@ -85,10 +129,13 @@ export const createMultipassHostVmClient = (
 ): HostVm => {
   const exec = async (
     command: string,
-    options?: { silent?: boolean }
+    options?: { silent?: boolean; timeoutMs?: number }
   ): Promise<HostVmExecResponse> => {
     const execResponse = await execa
-      .command(`multipass exec ${name} -- ${command}`, { maxBuffer: MAX_BUFFER })
+      .command(`multipass exec ${name} -- ${command}`, {
+        maxBuffer: MAX_BUFFER,
+        ...(options?.timeoutMs ? { timeout: options.timeoutMs } : {}),
+      })
       .catch((e) => {
         if (!options?.silent) {
           log.error(dump(e));
@@ -334,6 +381,11 @@ interface CreateVagrantVmOptions extends BaseVmCreateOptions {
    */
   vagrantFile?: string;
   log?: ToolingLog;
+  /**
+   * Total time in ms for `vagrant destroy`, `vagrant up` and its retry. Set it when the caller has a
+   * setup timeout shorter than two full attempts. Unset, each attempt gets `VAGRANT_UP_TIMEOUT_MS`.
+   */
+  createBudgetMs?: number;
 }
 
 /**
@@ -347,6 +399,7 @@ const createVagrantVm = async ({
   memory,
   cpus,
   disk,
+  createBudgetMs,
 }: CreateVagrantVmOptions): Promise<HostVm> => {
   log.debug(`Using Vagrantfile: ${vagrantFile}`);
 
@@ -393,20 +446,25 @@ const createVagrantVm = async ({
   }
 
   const MAX_ATTEMPTS = 2;
+  const deadline = createBudgetMs === undefined ? undefined : Date.now() + createBudgetMs;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      await execa
-        .command('vagrant destroy -f', {
-          env: { VAGRANT_CWD },
-          stdio: ['inherit', 'pipe', 'pipe'],
-        })
-        .catch(() => {});
+      await destroyVagrantMachine(VAGRANT_CWD, log);
 
+      // Kill a hung `vagrant up` rather than let it hold the job-wide Vagrant machine lock. With a
+      // creation budget, the timeout never runs past it, so a hang is cleaned up inside the caller's setup time.
       const vagrantUpResponse = (
         await execa.command('vagrant up', {
           env: vagrantEnv,
           stdio: ['inherit', 'pipe', 'pipe'],
+          timeout:
+            deadline === undefined
+              ? VAGRANT_UP_TIMEOUT_MS
+              : Math.max(
+                  MIN_VAGRANT_UP_TIMEOUT_MS,
+                  Math.min(VAGRANT_UP_TIMEOUT_MS, deadline - Date.now())
+                ),
         })
       ).stdout;
 
@@ -419,6 +477,12 @@ const createVagrantVm = async ({
       );
 
       if (attempt === MAX_ATTEMPTS) {
+        throw e;
+      }
+
+      // A second attempt that cannot finish in the remaining budget would only outlast the caller's timeout.
+      if (deadline !== undefined && deadline - Date.now() < MIN_RETRY_BUDGET_MS) {
+        log.warning('Not retrying vagrant up: the remaining creation budget is too short');
         throw e;
       }
 
@@ -453,18 +517,42 @@ export const createVagrantHostVmClient = (
 
   const exec = async (
     command: string,
-    options?: { silent?: boolean }
+    options?: { silent?: boolean; timeoutMs?: number }
   ): Promise<HostVmExecResponse> => {
-    const execResponse = await execa
-      .command(`vagrant ssh -- ${command}`, execaOptions)
-      .catch((e) => {
-        if (!options?.silent) {
-          log.error(dump(e));
-        }
-        throw e;
-      });
+    const subprocess = execa.command(`vagrant ssh -- ${command}`, {
+      ...execaOptions,
+      ...(options?.timeoutMs ? { timeout: options.timeoutMs } : {}),
+    });
 
-    log.verbose(execResponse);
+    // Stream only bounded commands. Other ssh calls (for example `unzip -p`) stay quiet
+    // until they return. A streamed failure logs the error message; other failures log `dump(e)`.
+    const streamOutput = options?.timeoutMs !== undefined && !options.silent;
+    if (streamOutput) {
+      subprocess.stdout?.on('data', (chunk: Buffer) => {
+        const text = chunk.toString().trimEnd();
+        if (text) {
+          log.info(text);
+        }
+      });
+      subprocess.stderr?.on('data', (chunk: Buffer) => {
+        const text = chunk.toString().trimEnd();
+        if (text) {
+          log.warning(text);
+        }
+      });
+    }
+
+    const execResponse = await subprocess.catch((e) => {
+      if (!options?.silent) {
+        // Streamed commands already printed stdout/stderr; log the failure reason only.
+        log.error(streamOutput ? (e instanceof Error ? e.message : String(e)) : dump(e));
+      }
+      throw e;
+    });
+
+    if (!streamOutput && !options?.silent) {
+      log.verbose(execResponse);
+    }
 
     return {
       stdout: execResponse.stdout,
@@ -474,9 +562,15 @@ export const createVagrantHostVmClient = (
   };
 
   const destroy = async (): Promise<void> => {
-    const destroyResponse = await execa.command(`vagrant destroy -f`, execaOptions);
+    // A live VM teardown has been observed to outlast 60s, so give each attempt double that. When every
+    // attempt fails the rejection is kept: callers use it to know the VM may still exist.
+    await destroyVagrantMachine(VAGRANT_CWD, log, {
+      attemptTimeoutMs: 120_000,
+      maxAttempts: 2,
+      rethrow: true,
+    });
 
-    log.debug(`VM [${name}] was destroyed successfully`, destroyResponse);
+    log.debug(`VM [${name}] was destroyed`);
   };
 
   const info = () => {

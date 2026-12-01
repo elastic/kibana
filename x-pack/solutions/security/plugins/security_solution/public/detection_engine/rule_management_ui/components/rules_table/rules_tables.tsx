@@ -30,13 +30,12 @@ import { useBulkEditFormFlyout } from './bulk_actions/use_bulk_edit_form_flyout'
 import { useRulesTableContext } from './rules_table/rules_table_context';
 import { useAsyncConfirmation } from './rules_table/use_async_confirmation';
 import { RulesTableFilters } from './rules_table_filters/rules_table_filters';
-import { AllRulesTabs } from './rules_table_toolbar';
+import { AllRulesTabs, RULES_TABLE_PAGE_SIZE_OPTIONS } from './constants';
 import { RulesTableUtilityBar } from '../rules_table_utility_bar/rules_table_utility_bar';
 import { useMonitoringColumns, useRulesColumns } from './use_columns';
 import { useBulkDuplicateExceptionsConfirmation } from './bulk_actions/use_bulk_duplicate_confirmation';
 import { BulkActionDuplicateExceptionsConfirmation } from './bulk_actions/bulk_duplicate_exceptions_confirmation';
 import { useStartMlJobs } from '../../../rule_management/logic/use_start_ml_jobs';
-import { RULES_TABLE_PAGE_SIZE_OPTIONS } from './constants';
 import { useRuleManagementFilters } from '../../../rule_management/logic/use_rule_management_filters';
 import type { FindRulesSortField } from '../../../../../common/api/detection_engine/rule_management';
 import { useIsInitializingPrebuiltRulesPackage } from '../../../rule_management/logic/prebuilt_rules/use_is_initializing_prebuilt_rules_package';
@@ -237,7 +236,7 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
         setSelectedRuleIds(selected.map(({ id }) => id));
         setIsAllSelected(false);
       },
-      selected: selectedRuleIds.map((id) => ({ id } as Rule)), // EuiBasicTable only needs the itemId
+      selected: selectedRuleIds.map((id) => ({ id }) as Rule), // EuiBasicTable only needs the itemId
     }),
     [loadingRuleIds, setIsAllSelected, setSelectedRuleIds, selectedRuleIds]
   );
@@ -284,7 +283,7 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
   const shouldShowLinearProgress =
     (isFetched && isRefetching) || isInitializingPrebuiltRulesPackage;
   const shouldShowLoadingOverlay = (!isFetched && isRefetching) || isPreflightInProgress;
-  const rulesCount = Math.max(isAllSelected ? pagination.total : selectedRuleIds?.length ?? 0, 1);
+  const rulesCount = Math.max(isAllSelected ? pagination.total : (selectedRuleIds?.length ?? 0), 1);
 
   return (
     <>

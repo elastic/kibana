@@ -50,10 +50,10 @@ export const ProgressIndicator: FunctionComponent<ProgressIndicatorProps> = ({ o
     return isAvailable === true && isPastPreboot
       ? 'complete'
       : isAvailable === false
-      ? 'unavailable'
-      : isAvailable === true && !isPastPreboot
-      ? 'preboot'
-      : 'unknown';
+        ? 'unavailable'
+        : isAvailable === true && !isPastPreboot
+          ? 'preboot'
+          : 'unknown';
   });
 
   const [, cancelPolling, resetPolling] = useTimeoutFn(checkStatus, 1000);
@@ -68,7 +68,7 @@ export const ProgressIndicator: FunctionComponent<ProgressIndicatorProps> = ({ o
   }, [status.loading, status.value]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <EuiPanel color="transparent">
+    <EuiPanel color="transparent" data-test-subj="interactiveSetupProgressIndicator">
       <LoadingSteps
         currentStepId={status.value}
         steps={[

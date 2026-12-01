@@ -65,8 +65,8 @@ export const SizeDocCountDetails: FunctionComponent<{
       docCount.approximateReason === 'closed_index'
         ? docCountClosedIndexTooltip
         : docCount.approximateReason === 'requires_read'
-        ? docCountApproximateTooltip
-        : undefined;
+          ? docCountApproximateTooltip
+          : undefined;
 
     const docCountContent = (
       <EuiFlexGroup gutterSize="xs">
@@ -105,6 +105,10 @@ export const SizeDocCountDetails: FunctionComponent<{
   };
 
   const renderVectorCountFooter = () => {
+    if (!config.enableVectorCount) {
+      return null;
+    }
+
     if (vectorCount.isError) {
       return (
         <EuiToolTip content={vectorCountErrorTooltip}>

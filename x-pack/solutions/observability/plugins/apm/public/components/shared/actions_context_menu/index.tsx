@@ -87,7 +87,6 @@ export function ActionsContextMenu({
           css: {
             fontWeight: 700,
             color: euiTheme.colors.text,
-            borderBottom: euiTheme.border.thin,
             marginTop: groupIndex > 0 ? euiTheme.size.m : 0,
           },
           'data-test-subj': `${dataTestSubjPrefix}Group-${group.id}`,
@@ -140,13 +139,13 @@ export function ActionsContextMenu({
                   },
                 }
               : action.href
-              ? { href: action.href, target: '_self' as const }
-              : {
-                  onClick: () => {
-                    action.onClick!();
-                    closePopover();
-                  },
-                }),
+                ? { href: action.href, target: '_self' as const }
+                : {
+                    onClick: () => {
+                      action.onClick!();
+                      closePopover();
+                    },
+                  }),
             ...(action.ebt ? getEbtProps(action.ebt) : {}),
             'data-test-subj': `${dataTestSubjPrefix}Item-${action.id}`,
           });

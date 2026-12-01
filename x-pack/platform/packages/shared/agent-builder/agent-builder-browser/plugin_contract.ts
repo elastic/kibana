@@ -6,6 +6,8 @@
  */
 
 import type { ComponentType, RefAttributes } from 'react';
+import type { EuiFlyoutMenuAction } from '@elastic/eui';
+import type { ConversationStarter } from '@kbn/agent-builder-common';
 import type {
   AttachmentInput,
   ConversationAttachment,
@@ -15,6 +17,8 @@ import type { BrowserApiToolDefinition } from './tools/browser_api_tool';
 import type {
   AgentsServiceStartContract,
   AttachmentServiceStartContract,
+  ConversationsServiceStartContract,
+  ConversationEventsServiceStartContract,
   RendererServiceStartContract,
   EventsServiceStartContract,
   ToolServiceStartContract,
@@ -26,6 +30,11 @@ import type { ConversationTemplateServiceStartContract } from './templates';
  * Configures conversation behavior when embedded in the sidebar or other host.
  */
 export interface EmbeddableConversationProps {
+  /**
+   * Called when the user submits a prompt, immediately before the conversation starts streaming.
+   */
+  onSubmit?: () => void;
+
   /**
    * Force starting a new conversation, ignoring any stored conversation IDs.
    * When true, a fresh conversation is always created.
@@ -91,6 +100,23 @@ export interface EmbeddableConversationProps {
   greetingMessage?: string;
 
   /**
+   * Optional conversation starters shown as cards under the input on the empty "new conversation"
+   * screen. They show only while the default Elastic AI agent is selected, so pass its `agentId` to
+   * `openChat` if the sidebar should open with them. They replace the starters of the solution and
+   * the default list; when omitted or empty, those are shown.
+   *
+   * At most 3 are shown, with labels of up to 30 characters. The label is rendered as plain text on
+   * the card. A click sends the optional `prompt` of the starter as the message, or its label when
+   * it has none. Pass already-translated strings.
+   *
+   * Like the rest of this config, they are kept until `clearChatConfig` is called, and `openChat`
+   * options replace them.
+   *
+   * Example: `[{ label: 'Top errors', prompt: 'What are the top errors in the last hour?' }]`
+   */
+  conversationStarters?: readonly ConversationStarter[];
+
+  /**
    * Browser API tools that the agent can use to interact with the page.
    * Tools are executed browser-side when the LLM requests them.
    *
@@ -136,6 +162,14 @@ export interface PublicEmbeddableConversationInputProps {
    * Agent the input is bound to. Defaults to `agentBuilderDefaultAgentId` when omitted.
    */
   agentId?: string;
+  /**
+   * Optional override for the submit action. When provided, submitting the
+   * input calls this handler with the message and its attachments (e.g. pasted
+   * images) instead of navigating to the Agent Builder app. Use this when
+   * embedding the input in a host UI that handles the message locally (e.g.
+   * via `openChat`).
+   */
+  onSubmit?: (message: string, attachments: ConversationAttachment[]) => void;
 }
 
 /**
@@ -143,6 +177,22 @@ export interface PublicEmbeddableConversationInputProps {
  */
 export interface OpenConversationSidebarOptions extends EmbeddableConversationProps {
   onClose?: () => void;
+  /**
+   * Conversation id to restore when the sidebar opens.
+   */
+  conversationId?: string;
+}
+
+/**
+ * Options passed when opening conversation details.
+ */
+export interface OpenConversationDetailsOptions {
+  conversationId: string;
+  onClose?: () => void;
+  /** Called each time a change made from the flyout, such as a severity or status update, succeeds. */
+  onConversationUpdated?: () => void;
+  /** Icon buttons rendered in the flyout menu bar, before the close button (e.g. copy link). */
+  trailingActions?: EuiFlyoutMenuAction[];
 }
 
 /**
@@ -200,6 +250,12 @@ export interface AgentBuilderPluginStart {
    * Events service contract, can be used to listen to chat events.
    */
   events: EventsServiceStartContract;
+  /** Browser-side UI registry for custom conversation events. */
+  conversationEvents: ConversationEventsServiceStartContract;
+  /**
+   * Conversations service contract, can be used to append events to conversations.
+   */
+  conversations: ConversationsServiceStartContract;
   /**
    * Resolves Agent Builder access (enterprise license, LLM connector). Callers must
    * also require `application.capabilities.agentBuilder.show === true` before
@@ -297,4 +353,9 @@ export interface AgentBuilderPluginStart {
   EmbeddableConversationInput: ComponentType<
     PublicEmbeddableConversationInputProps & RefAttributes<EmbeddableConversationInputRef>
   >;
+  /**
+   * Opens the conversation details flyout. Flyouts opened from its content stack on top of it with
+   * a Back button when opened with `session: 'start'` and `CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY`.
+   */
+  openConversationDetails: (options: OpenConversationDetailsOptions) => Promise<() => void>;
 }
