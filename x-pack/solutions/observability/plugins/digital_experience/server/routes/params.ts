@@ -5,10 +5,11 @@
  * 2.0.
  */
 
+import moment from 'moment-timezone';
 import { isoDateTime, z } from '@kbn/zod/v4';
 import {
   OVERVIEW_KUERY_MAX_LENGTH,
-  PAGE_FILTER_NAMES,
+  URL_FILTER_NAMES,
   type OverviewFilterName,
 } from '../../common/overview_filters';
 import {
@@ -16,14 +17,19 @@ import {
   overviewFiltersParamIssue,
   readOverviewFilters,
 } from '../../common/overview_filters_param';
-import { MAX_ENVIRONMENT_LENGTH } from '../lib/constants';
+import { environmentParam, serviceNameParam } from '../../common/param_schemas';
+import { toElasticsearchTimeZone } from '../../common/time_zone';
+
+const MAX_TIME_ZONE_LENGTH = 64;
+
+export { serviceNameParam };
 
 /** The params of a route over a time range and an optional environment. */
 export const timeRangeShape = () => ({
   start: isoDateTime(),
   end: isoDateTime(),
   // All environments when left out.
-  environment: z.string().min(1).max(MAX_ENVIRONMENT_LENGTH).optional(),
+  environment: environmentParam().optional(),
 });
 
 /** Whether the `start` of a query of `timeRangeShape` (and more) precedes its `end`. */
@@ -35,6 +41,21 @@ export const START_AFTER_END_ISSUE = {
   message: '`start` must be before `end`',
   path: ['end'],
 };
+
+// The offset `getUserTimeZone` falls back to when the browser can't name its time zone.
+const UTC_OFFSET = /^[+-](0\d|1[0-4]):[0-5]\d$/;
+
+/** The time zone the histogram buckets of a route line up with: a moment-timezone name or a UTC offset. */
+export const timeZoneShape = () => ({
+  timeZone: z
+    .string()
+    .max(MAX_TIME_ZONE_LENGTH)
+    .refine((value) => UTC_OFFSET.test(value) || moment.tz.zone(value) !== null, {
+      message: 'Unknown time zone',
+    })
+    .default('UTC')
+    .transform(toElasticsearchTimeZone),
+});
 
 /** The query of a route over a time range and an optional environment; `start` precedes `end`. */
 export const timeRangeQuery = () =>
@@ -80,10 +101,10 @@ export const filteredTimeRangeQuery = () =>
   z.object(filteredTimeRangeShape()).refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
 
 /**
- * The query of a route whose documents carry no page URL (e.g. the errors): the filters of
- * `filteredTimeRangeQuery` but the page, which is rejected, not applied.
+ * The query of a route whose documents carry no URL (e.g. the errors): the filters of
+ * `filteredTimeRangeQuery` but the URL text, which is rejected, not applied.
  */
 export const documentFilteredTimeRangeQuery = () =>
   z
-    .object(filteredTimeRangeShape(PAGE_FILTER_NAMES))
+    .object(filteredTimeRangeShape(URL_FILTER_NAMES))
     .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);

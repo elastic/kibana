@@ -65,6 +65,7 @@ import { createComponentCatalogueService } from './lib/component_catalogue/compo
 import { createEncryptionKeyStore } from './lib/unit_config/encryption_key_store';
 import { createCredentialPreparer } from './lib/unit_config/seal_credentials';
 import type { UnitConfigHooks } from './lib/unit_config/types';
+import { createRemoteDestinationProbe } from './lib/unit_config/remote_destination_probe';
 import {
   registerRepublishUnitsTask,
   removeRepublishUnitsTask,
@@ -88,15 +89,12 @@ export interface StreamsPluginSetup {
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface StreamsPluginStart {}
 
-export class StreamsPlugin
-  implements
-    Plugin<
-      StreamsPluginSetup,
-      StreamsPluginStart,
-      StreamsPluginSetupDependencies,
-      StreamsPluginStartDependencies
-    >
-{
+export class StreamsPlugin implements Plugin<
+  StreamsPluginSetup,
+  StreamsPluginStart,
+  StreamsPluginSetupDependencies,
+  StreamsPluginStartDependencies
+> {
   public config: StreamsConfig;
   public logger: Logger;
   public server?: StreamsServer;
@@ -357,6 +355,7 @@ export class StreamsPlugin
             logger: this.logger.get('credential-sealer'),
           })
         : undefined,
+      probeRemoteDestination: createRemoteDestinationProbe(),
     };
     const componentCatalogue = createComponentCatalogueService({
       fetchComponentCatalogue: distributorClient.fetchComponentCatalogue,
@@ -417,7 +416,7 @@ export class StreamsPlugin
 
     if (plugins.globalSearch) {
       plugins.globalSearch.registerResultProvider(
-        createStreamsGlobalSearchResultProvider(core, this.logger, async () => {
+        createStreamsGlobalSearchResultProvider(this.logger, async () => {
           const [, pluginsStart] = await core.getStartServices();
           const license = await pluginsStart.licensing.getLicense();
           return license.getFeature('security').isEnabled;
