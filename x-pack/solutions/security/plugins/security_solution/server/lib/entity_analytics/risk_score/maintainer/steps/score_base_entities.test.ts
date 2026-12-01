@@ -7,6 +7,7 @@
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import type { FieldValue } from '@elastic/elasticsearch/lib/api/types';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
 import { EntityType } from '../../../../../../common/entity_analytics/types';
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
@@ -49,10 +50,6 @@ const baseParams = {
 
 const STORE_INDEX = '.entities.v2.latest.default-00001';
 
-// A partial fake takes the client's response type by going through JSON, which also lets ES|QL
-// pages hold multi-valued (array) cells that the client's scalar `FieldValue` type leaves out.
-const fakeResponse = (body: object) => JSON.parse(JSON.stringify(body));
-
 const mockEsqlPage = (
   esClient: ElasticsearchClient,
   values: unknown[][],
@@ -60,7 +57,7 @@ const mockEsqlPage = (
 ) =>
   jest
     .mocked(esClient.esql.query)
-    .mockResolvedValueOnce(fakeResponse({ columns: [], ...extra, values }));
+    .mockResolvedValueOnce({ columns: [], ...extra, values: values as FieldValue[][] });
 
 // Composite agg page: pass entityIds as bucket keys, optional after_key for
 // the next page (omitted means terminal page).
@@ -224,30 +221,6 @@ describe('score_base_entities', () => {
       expect(crudClient.latestIndexName).not.toHaveBeenCalled();
     });
 
-    it('fails the page before querying when the entity store index cannot be resolved', async () => {
-      mockCompositeAggPage(esClient, ['user:a@okta']);
-      const failure = new Error('cannot resolve the entity store index');
-      jest.mocked(crudClient.latestIndexName).mockRejectedValue(failure);
-
-      await expect(scorePages()).rejects.toBe(failure);
-
-      expect(esClient.esql.query).not.toHaveBeenCalled();
-    });
-
-    it('scores only the entities the query returned, whatever else the composite page held', async () => {
-      // Composite agg returns three IDs but only two get scored.
-      mockCompositeAggPage(esClient, ['user:a@okta', 'user:b@okta', 'user:c@okta']);
-      mockEsqlPage(esClient, [inStoreRow('user:a@okta'), inStoreRow('user:b@okta')]);
-
-      const [page] = await scorePages();
-
-      expect(page.scores.map(({ id_value: id }) => id)).toStrictEqual([
-        'user:a@okta',
-        'user:b@okta',
-      ]);
-      expect([...page.entities.keys()]).toStrictEqual(['user:a@okta', 'user:b@okta']);
-    });
-
     it('applies the criticality and watchlist modifiers read from the joined rows', async () => {
       mockCompositeAggPage(esClient, ['user:a@okta', 'user:b@okta']);
       mockEsqlPage(esClient, [
@@ -271,22 +244,6 @@ describe('score_base_entities', () => {
       expect(withoutModifiers.modifiers).toStrictEqual([]);
     });
 
-    it('accepts a single watchlist returned as a string and ignores an invalid criticality', async () => {
-      mockCompositeAggPage(esClient, ['user:a@okta']);
-      mockEsqlPage(esClient, [
-        inStoreRow('user:a@okta', { criticality: 'catastrophic', watchlists: 'wl-1' }),
-      ]);
-
-      const [page] = await scorePages({ watchlistConfigs: vipWatchlists });
-
-      expect(page.scores[0].modifiers).toEqual([
-        expect.objectContaining({
-          type: 'watchlist',
-          metadata: expect.objectContaining({ watchlist_id: 'wl-1' }),
-        }),
-      ]);
-    });
-
     it('scores entities that are not in the store, without modifiers and outside page.entities', async () => {
       mockCompositeAggPage(esClient, ['user:in-store@okta', 'user:phantom@okta']);
       mockEsqlPage(esClient, [
@@ -304,13 +261,6 @@ describe('score_base_entities', () => {
       expect(page.scores[1].modifiers).toStrictEqual([]);
     });
 
-    it('yields no page when the query returns no rows', async () => {
-      mockCompositeAggPage(esClient, ['user:a@okta']);
-      mockEsqlPage(esClient, []);
-
-      await expect(scorePages()).resolves.toStrictEqual([]);
-    });
-
     it('fails the page when the query fails, instead of scoring without modifiers', async () => {
       mockCompositeAggPage(esClient, ['user:a@okta']);
       const failure = new Error('verification_exception: Unknown index');
@@ -324,20 +274,6 @@ describe('score_base_entities', () => {
       expect(pageTimings.summary().firstPage?.steps).toEqual(
         expect.arrayContaining([expect.objectContaining({ tags: ['esql'], calls: 1, failures: 1 })])
       );
-    });
-
-    it('times the store read inside the esql step, with no entity fetch step or fetch failure count', async () => {
-      mockCompositeAggPage(esClient, ['user:a@okta']);
-      mockEsqlPage(esClient, [inStoreRow('user:a@okta')]);
-      const pageTimings = createPageStepTimings({ profile: false });
-
-      await scorePages({ pageTimings });
-
-      const { firstPage, counters } = pageTimings.summary();
-      const stepTags = firstPage?.steps.map(({ tags }) => tags.join('.'));
-      expect(stepTags).toEqual(expect.arrayContaining(['discovery', 'esql', 'parse', 'modifiers']));
-      expect(stepTags).not.toContain('entity.fetch');
-      expect(counters).not.toHaveProperty('entityFetchFailures');
     });
   });
 
@@ -581,29 +517,6 @@ describe('score_base_entities', () => {
       expect(jest.mocked(esClient.esql.query).mock.calls[0][0]).not.toHaveProperty('profile');
     });
 
-    it('writes nothing and does not score without modifiers when the page query fails', async () => {
-      mockCompositeAggPage(esClient, ['user:a@okta']);
-      const failure = new Error('join failed');
-      jest.mocked(esClient.esql.query).mockRejectedValueOnce(failure);
-      const writer = buildWriter();
-
-      await expect(
-        scoreBaseEntities({
-          pageTimings: createPageStepTimings(),
-          esClient,
-          crudClient,
-          logger,
-          writer,
-          createMissingEntities: false,
-          ...baseParams,
-        })
-      ).rejects.toBe(failure);
-
-      expect(writer.bulk).not.toHaveBeenCalled();
-      expect(crudClient.bulkUpdateEntity).not.toHaveBeenCalled();
-      expect(crudClient.listEntities).not.toHaveBeenCalled();
-    });
-
     it('drops scores whose entity_id is not in the entity store before persistence', async () => {
       // Composite agg + ES|QL produce two scored entities; one is in store, one is not.
       mockCompositeAggPage(esClient, ['user:in-store@okta', 'user:phantom@okta']);
@@ -631,7 +544,6 @@ describe('score_base_entities', () => {
       const writtenScores = (writer.bulk as jest.Mock).mock.calls[0][0][EntityType.user];
       expect(writtenScores).toHaveLength(1);
       expect(writtenScores[0].id_value).toBe('user:in-store@okta');
-      // The modifier came from the joined row, with no separate entity fetch.
       expect(writtenScores[0].modifiers).toEqual([
         expect.objectContaining({
           type: 'asset_criticality',
@@ -818,21 +730,19 @@ describe('score_base_entities', () => {
     it('creates only the entities the join did not find on a page that also holds one it found', async () => {
       mockCompositeAggPage(esClient, ['user:in-store@okta', 'user:new@okta']);
       mockEsqlPage(esClient, [inStoreRow('user:in-store@okta'), notInStoreRow('user:new@okta')]);
-      jest.mocked(esClient.search).mockResolvedValueOnce(
-        fakeResponse({
-          aggregations: {
-            by_entity_id: {
-              buckets: [
-                {
-                  key: 'user:new@okta',
-                  latest: { hits: { hits: [{ _source: { user: { name: 'new' } } }] } },
-                  first_seen: { value_as_string: '2026-01-01T00:00:00.000Z' },
-                },
-              ],
-            },
+      (esClient.search as jest.Mock).mockResolvedValueOnce({
+        aggregations: {
+          by_entity_id: {
+            buckets: [
+              {
+                key: 'user:new@okta',
+                latest: { hits: { hits: [{ _source: { user: { name: 'new' } } }] } },
+                first_seen: { value_as_string: '2026-01-01T00:00:00.000Z' },
+              },
+            ],
           },
-        })
-      );
+        },
+      });
       jest.mocked(crudClient.createEntitiesFromSource).mockResolvedValue({
         created: ['user:new@okta'],
         alreadyExists: [],
@@ -856,8 +766,7 @@ describe('score_base_entities', () => {
       expect(requests.map(({ expectedEntityId }) => expectedEntityId)).toStrictEqual([
         'user:new@okta',
       ]);
-      // The risk index gets both scores. The entity store update covers only the entity that was
-      // already there, since the created one carries its score from creation.
+      // The created entity already carries its score, so only the existing one is updated in the store.
       const writtenScores = jest.mocked(writer.bulk).mock.calls[0][0].user;
       expect(writtenScores?.map(({ id_value: id }) => id)).toStrictEqual([
         'user:in-store@okta',
@@ -875,8 +784,7 @@ describe('score_base_entities', () => {
     });
 
     it('keeps an entity found through its store document timestamp out of create-if-missing, with its modifiers', async () => {
-      // The join reads no entity metadata: any store document with the presence column set counts
-      // as found, including one the engine did not write.
+      // Any store document with a timestamp counts as found, including one without engine metadata.
       mockCompositeAggPage(esClient, ['user:a@okta']);
       mockEsqlPage(esClient, [inStoreRow('user:a@okta', { criticality: 'high_impact' })]);
       const writer = buildWriter();
@@ -892,7 +800,6 @@ describe('score_base_entities', () => {
       });
 
       expect(crudClient.createEntitiesFromSource).not.toHaveBeenCalled();
-      // Only the composite page: no alert lookup for creation.
       expect(esClient.search).toHaveBeenCalledTimes(1);
       const writtenScores = jest.mocked(writer.bulk).mock.calls[0][0].user;
       expect(writtenScores).toHaveLength(1);

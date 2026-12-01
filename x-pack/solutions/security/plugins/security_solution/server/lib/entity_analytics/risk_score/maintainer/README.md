@@ -27,8 +27,8 @@ emits a timing record for every completed page and reports page 1 separately fro
 pages in its aggregate summary. Steps cover discovery, member reads,
 ES|QL requests, row parsing, entity reads, modifiers, entity creation and both write paths.
 Base scoring reads the entity store inside its ES|QL request, by joining the lookup-mode store
-index to each page's scores, so that cost belongs to the `esql` step and base pages have no entity read step. Resolution scoring still
-reads entities in a separate step.
+index to each page's scores. That cost belongs to the `esql` step, and base pages have no entity
+read step. Resolution scoring still reads entities in a separate step.
 Request wall time includes client scheduling, serialization, transport and response decoding.
 `esTookMs` is the accumulated duration reported by Elasticsearch for responses that expose it.
 The difference includes all of that client-side and transport work.
@@ -56,9 +56,9 @@ operation fails. These observations preserve existing scoring and fallback behav
 
 ## Base scoring failures
 
-A base scoring query that fails, entity store join included, fails the page and surfaces as an
-error of the base stage, whether or not create-if-missing is enabled. The entities of a failed
-page are never treated as missing from the store.
+A failed base scoring query fails the page and the base stage, whether or not create-if-missing is
+enabled. This includes a failed entity store join. The scores of a failed page are never treated as
+scores of entities missing from the store.
 
 ## Process health
 

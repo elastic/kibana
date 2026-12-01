@@ -29,9 +29,7 @@ export interface ParsedResolutionScore {
 /**
  * Parses one base-score ES|QL row for maintainer scoring.
  *
- * Reads the first four columns of the row, which `BASE_SCORE_ROW_COLUMNS` keeps in place when the
- * entity store is joined. Parsing is kept local to this path to avoid coupling with legacy flow
- * helpers.
+ * Parsing is kept local to this path to avoid coupling with legacy flow helpers.
  */
 export const parseEsqlBaseScoreRow =
   (index: string, sampleSize: number) =>

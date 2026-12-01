@@ -55,7 +55,6 @@ interface ScoreBaseEntitiesParams {
 
 interface ScoreAndPersistBaseEntitiesParams extends ScoreBaseEntitiesParams {
   writer: RiskEngineDataWriter;
-  /** Creates entities missing from the store from a representative alert; otherwise their scores are dropped. */
   createMissingEntities: boolean;
   refresh?: Parameters<typeof persistScoresToRiskIndex>[0]['refresh'];
   /** Entity store `refresh` for the per-page writes. Omit to wait, as single-entity runs do. */
@@ -68,10 +67,10 @@ export interface Phase1BaseScoringSummary extends StepResult {
   pagesProcessed: number;
   scoresWrittenRiskIndex: number;
   scoresCalculated: number;
-  /** Scores of entities the store join did not find, not recovered by creation; equals `scoresMissingFromStore` when creation is disabled. */
+  /** Missing-at-lookup scores not recovered by creation; equals `scoresMissingFromStore` when disabled. */
   scoresDroppedNotInStore: number;
   scores: Record<string, number>;
-  /** Scores of entities the store join did not find, including those later created or found through a create race. */
+  /** Scores absent at lookup time, including entities later created or found through a create race. */
   scoresMissingFromStore: number;
   /** EUID-valid scores whose entity was created via the create-if-missing path. */
   entitiesCreated: number;
@@ -96,11 +95,10 @@ interface EuidPageResult {
  *
  * Each page: a composite aggregation over the alerts index (paginating by EUID)
  * discovers the next page's upper-bound EUID, then a single ES|QL query scores
- * every alert in the half-open EUID range `(previousUpper, currentUpper]` and joins the
- * resulting entities to the entity store, which supplies their modifiers and whether they exist
- * in the store. A failed query, join included, fails the page, so a failed store read is never
- * mistaken for entities missing from the store.
- * The Phase-0 lookup index is unused here: Phase 2 (resolution scoring) is its only reader.
+ * every alert in the half-open EUID range `(previousUpper, currentUpper]` and joins the entity
+ * store. A failed query, join included, fails the page, so a failed store read is never mistaken
+ * for entities missing from the store. The Phase-0 lookup index is unused here: Phase 2
+ * (resolution scoring) is its only reader.
  *
  * When every in-scope alert carries a stamped EUID for this type, pages come from the stamped field
  * and each scoring query reads only its page's alerts. Otherwise a Painless runtime mapping derives
