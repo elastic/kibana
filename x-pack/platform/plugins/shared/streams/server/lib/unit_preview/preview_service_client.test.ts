@@ -278,15 +278,35 @@ describe('createPreviewServiceClient', () => {
         callAnswered(400, JSON.stringify({ valid: false, diagnostics }))
       ).rejects.toMatchObject({
         statusCode: 400,
-        message: 'OTTL parse error',
+        // The diagnostics quote the draft, so they stay out of the message that analytics gets.
+        message: `${prefix}: the draft does not compile.`,
         data: { valid: false, diagnostics },
       });
     });
 
-    it('keeps a 400 without diagnostics, with the text of the service', async () => {
+    it('keeps a 400 without diagnostics, with the text of the service as data', async () => {
       await expect(callAnswered(400, 'node.pipeline is required\n')).rejects.toMatchObject({
         statusCode: 400,
-        message: `${prefix}: 400 node.pipeline is required`,
+        message: `${prefix}: the service answered 400.`,
+        data: { detail: 'node.pipeline is required' },
+      });
+    });
+
+    it('keeps what the service said out of the message and the stack, which analytics gets', async () => {
+      const error = await callAnswered(500, 'record body: card=4111111111111111').catch(
+        (caught: Error) => caught
+      );
+
+      expect(error).toMatchObject({
+        message: `${prefix}: the service answered 500.`,
+        data: { detail: 'record body: card=4111111111111111' },
+      });
+      expect((error as Error).stack).not.toContain('4111111111111111');
+    });
+
+    it('has no data when the service said nothing', async () => {
+      await expect(callAnswered(500, ' \n')).rejects.toMatchObject({
+        statusCode: 502,
         data: undefined,
       });
     });
@@ -294,7 +314,8 @@ describe('createPreviewServiceClient', () => {
     it('keeps a 429', async () => {
       await expect(callAnswered(429, 'too many preview requests')).rejects.toMatchObject({
         statusCode: 429,
-        message: `${prefix}: 429 too many preview requests`,
+        message: `${prefix}: the service answered 429.`,
+        data: { detail: 'too many preview requests' },
       });
     });
 
@@ -312,7 +333,8 @@ describe('createPreviewServiceClient', () => {
           callAnswered(status, 'verified client certificate required')
         ).rejects.toMatchObject({
           statusCode: 502,
-          message: `${prefix}: ${status} verified client certificate required`,
+          message: `${prefix}: the service answered ${status}.`,
+          data: { detail: 'verified client certificate required' },
         });
       }
     );
@@ -320,7 +342,8 @@ describe('createPreviewServiceClient', () => {
     it.each([500, 502, 503, 504])('answers 502 for a %s of the service', async (status) => {
       await expect(callAnswered(status, 'boom')).rejects.toMatchObject({
         statusCode: 502,
-        message: `${prefix}: ${status} boom`,
+        message: `${prefix}: the service answered ${status}.`,
+        data: { detail: 'boom' },
       });
     });
 
@@ -332,7 +355,8 @@ describe('createPreviewServiceClient', () => {
     it.each([405, 408, 409, 415, 422])('answers 502 for a %s of the service', async (status) => {
       await expect(callAnswered(status, 'nope')).rejects.toMatchObject({
         statusCode: 502,
-        message: `${prefix}: ${status} nope`,
+        message: `${prefix}: the service answered ${status}.`,
+        data: { detail: 'nope' },
       });
     });
 

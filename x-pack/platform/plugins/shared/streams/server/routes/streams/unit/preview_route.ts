@@ -19,7 +19,9 @@ import { getRequestAbortSignal } from '../../utils/get_request_abort_signal';
 import { assertStreamsCanvasEnabled } from './assert_streams_canvas_enabled';
 
 // The request sizes the preview service accepts, both above Kibana's default of 1 MiB.
-// `simulate` carries the sampled records back.
+// `simulate` carries the sampled records back. Kibana measures the body it receives and the
+// service the one Kibana sends, where the draft is YAML inside a JSON string. That can be a
+// little larger, so a body just under the limit can still get a 413 from the service.
 const SAMPLE_MAX_BYTES = 4 * 1024 * 1024;
 const SIMULATE_MAX_BYTES = 8 * 1024 * 1024;
 

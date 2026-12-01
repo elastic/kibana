@@ -6,6 +6,7 @@
  */
 
 import {
+  UNIT_PREVIEW_MAX_DEPTH,
   UNIT_PREVIEW_SAMPLE_MAX_LIMIT,
   UNIT_PREVIEW_SIMULATE_MAX_RECORDS,
   unitPreviewSampleRequestSchema,
@@ -46,6 +47,19 @@ const record = (id: string) => ({
 });
 
 const simulateRequest = { ...sampleRequest, records: [record('0-18342-3')] };
+
+/** A value with `depth` nested objects and arrays, built from JSON as a request body is. */
+const nested = (depth: number): unknown => {
+  const isObject = (level: number) => level % 2 === 0;
+  const levels = Array.from({ length: depth }, (_, level) => level);
+  const open = levels.map((level) => (isObject(level) ? '{"a":' : '[')).join('');
+  const close = levels
+    .reverse()
+    .map((level) => (isObject(level) ? '}' : ']'))
+    .join('');
+
+  return JSON.parse(`${open}1${close}`);
+};
 
 const acceptsSample = (request: unknown) =>
   unitPreviewSampleRequestSchema.safeParse(request).success;
@@ -108,6 +122,14 @@ describe('unitPreviewSampleRequestSchema', () => {
     expect(acceptsSample({ node: sampleRequest.node, signal: 'logs' })).toBe(false);
   });
 
+  it(`accepts a draft nested up to ${UNIT_PREVIEW_MAX_DEPTH} levels`, () => {
+    expect(UNIT_PREVIEW_MAX_DEPTH).toBe(128);
+    expect(acceptsSample({ ...sampleRequest, unit: nested(128) })).toBe(true);
+    expect(acceptsSample({ ...sampleRequest, unit: nested(129) })).toBe(false);
+    // Deep enough to overflow the stack of a recursive walk.
+    expect(acceptsSample({ ...sampleRequest, unit: nested(100000) })).toBe(false);
+  });
+
   it('rejects keys it does not know, including those of the other call and credentials', () => {
     expect(acceptsSample({ ...sampleRequest, unit_yaml: 'sources: []' })).toBe(false);
     expect(acceptsSample({ ...sampleRequest, credentials: [] })).toBe(false);
@@ -157,6 +179,16 @@ describe('unitPreviewSimulateRequestSchema', () => {
     expect(unitPreviewSimulateRequestSchema.parse({ ...sampleRequest, records }).records).toEqual(
       records
     );
+  });
+
+  it(`accepts records nested up to ${UNIT_PREVIEW_MAX_DEPTH} levels, the record included`, () => {
+    const withRecord = (value: unknown) => acceptsSimulate({ ...sampleRequest, records: [value] });
+
+    expect(withRecord({ id: '0-1-0', otlp: nested(127) })).toBe(true);
+    expect(withRecord({ id: '0-1-0', otlp: nested(128) })).toBe(false);
+    expect(withRecord({ id: '0-1-0', otlp: {}, extra: nested(128) })).toBe(false);
+    expect(withRecord({ id: '0-1-0', otlp: nested(100000) })).toBe(false);
+    expect(acceptsSimulate({ ...simulateRequest, unit: nested(129) })).toBe(false);
   });
 
   it('addresses output_at by a step position', () => {

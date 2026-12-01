@@ -556,14 +556,15 @@ Both need `observability:streamsEnableCanvas` and Streams V2 `all`, like saving 
 - **`_sample`** adds `limit` (1 to 500; the service returns 100 without it) and `cursor`. Its body can be up to 4 MiB.
 - **`_simulate`** adds `records` (at most 1,000, as `_sample` returned them) and `output_at: { step }`. Its body can be up to 8 MiB.
 - **What Kibana sends.** The draft as `unit_yaml`, serialised like a publish, and never credentials. The service reads the target from Kibana's client certificate.
+- **Size and depth.** Kibana checks the size of the body it receives. The service checks the one Kibana sends, where the draft is YAML inside a JSON string, so a body just under the limit can still get the service's `413`. `unit` and each record can nest at most 128 levels of objects and arrays; deeper is a `400`.
 - **Types.** The request schemas and the response types are in `common/unit_preview.ts`. The response is not checked: it is whatever the service answers.
 
 The service is configured with `xpack.streams.preview.url`. The client presents the certificate of `xpack.streams.distributor.ssl.*`, so there are no TLS settings of its own. In a cluster the service is at `https://streams-pipeline-preview-service.streams-pipeline-preview.svc.cluster.local`. It is not part of the local Tilt setup, and its endpoints answer `501` for now, so the routes are covered by unit tests against a mocked service only.
 
 | Kibana answers | When |
 | --- | --- |
-| `400` with `attributes.data.diagnostics` | The draft does not compile. Same shape as a rejected unit `PUT`. |
-| `400` without diagnostics | Kibana's request checks or the service rejected the request. The message says why. |
+| `400` with `attributes.data.diagnostics` | The draft does not compile. Same shape as a rejected unit `PUT`, except that the message does not repeat the diagnostics. |
+| `400` without diagnostics | Kibana's request checks rejected the request (the message says why), or the service did (`attributes.data.detail` says why). |
 | `404` | `observability:streamsEnableCanvas` is off, or the service answered `404`. |
 | `429` | The service has no free preview slot for the project. |
 | `501` | "The pipeline preview is not available yet." The service is deployed but the call is not implemented. |
@@ -571,6 +572,8 @@ The service is configured with `xpack.streams.preview.url`. The client presents 
 | `503` | `xpack.streams.preview.url` is not set. A `503` of the service itself is answered as `502`. |
 
 A `413` of the service keeps its status. Any other `4xx` of the service (for example `405` or `422`) is answered as `502`.
+
+What the service says in an error can quote the draft or a record, and every error message of a Streams route is reported to analytics. So the message of these errors only names the call and the service's status, and the service's own text is in `attributes.data.detail`, which is not reported.
 
 The service has no API spec yet, so the mapping assumes the distributor's conventions (plain text errors, `{ valid, diagnostics }` on the `400` of an invalid draft). The mapping of the service's answers is in `server/lib/unit_preview/preview_service_errors.ts`. A status only reaches the browser if `createServerRoute` (`server/routes/create_server_route.ts`) also has a case for it; without one Kibana answers `500`. So a new status needs a change in both files.
 

@@ -26,13 +26,42 @@ export const UNIT_PREVIEW_SIMULATE_MAX_RECORDS = 1000;
 const CURSOR_MAX_LENGTH = 8192;
 const RECORD_ID_MAX_LENGTH = 256;
 
+/**
+ * How deep the draft and a record can nest, counting objects and arrays. A draft is about ten
+ * levels deep, and an OTLP record with a map nested twenty times about a hundred.
+ */
+export const UNIT_PREVIEW_MAX_DEPTH = 128;
+
 const isPlainObject = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isContainer = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null;
+
+// The body size does not bound the depth: a few KB can nest thousands of levels, which overflows
+// the stack of the recursive walks that follow (the route's excess key check, the YAML
+// serialiser). So this goes level by level, without recursion, and runs before them.
+const isWithinMaxDepth = (value: unknown): boolean => {
+  let level = [value].filter(isContainer);
+
+  for (let depth = 1; level.length > 0; depth++) {
+    if (depth > UNIT_PREVIEW_MAX_DEPTH) {
+      return false;
+    }
+    level = level.flatMap((container) => Object.values(container).filter(isContainer));
+  }
+
+  return true;
+};
+
+const MAX_DEPTH_MESSAGE = `must not nest deeper than ${UNIT_PREVIEW_MAX_DEPTH} levels`;
 
 const requestFields = () => ({
   // The draft, saved or not. Like the unit PUT, it is not schema-checked here: the preview
   // service compiles it and answers 400 with diagnostics when it is invalid.
-  unit: z.custom<StreamsUnit.Configuration>(isPlainObject, { message: 'unit must be an object' }),
+  unit: z
+    .custom<StreamsUnit.Configuration>(isPlainObject, { message: 'unit must be an object' })
+    .refine(isWithinMaxDepth, { message: `unit ${MAX_DEPTH_MESSAGE}` }),
   node: z.strictObject({
     pipeline: streamsUnitIdentifierSchema,
     // The position of the route in the pipeline. Omitted for the pipeline's own processors.
@@ -57,10 +86,13 @@ export const unitPreviewSimulateRequestSchema = lazySchema(() =>
     // Keys Kibana does not know are kept, so a field the service adds to a record still round-trips.
     records: z
       .array(
-        z.looseObject({
-          id: z.string().min(1).max(RECORD_ID_MAX_LENGTH),
-          otlp: z.record(z.string(), z.unknown()),
-        })
+        z
+          .looseObject({
+            id: z.string().min(1).max(RECORD_ID_MAX_LENGTH),
+            otlp: z.record(z.string(), z.unknown()),
+          })
+          // On the whole record, since the keys Kibana does not know can nest too.
+          .refine(isWithinMaxDepth, { message: `a record ${MAX_DEPTH_MESSAGE}` })
       )
       .max(UNIT_PREVIEW_SIMULATE_MAX_RECORDS),
     // Shows the output after this step instead of after the last one. Every step still runs.

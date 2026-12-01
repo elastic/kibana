@@ -210,7 +210,7 @@ describe.each(['sample', 'simulate'] as const)('POST /internal/streams/unit/{id}
     await expect(callHandler(name, { unitPreview: clientOf(fetchImpl) })).rejects.toMatchObject({
       isBoom: true,
       output: { statusCode: 400 },
-      message: 'OTTL parse error',
+      message: expect.stringContaining('the draft does not compile'),
       // The route answers `data` as `attributes.data`, where the UI reads a rejected unit save.
       data: { valid: false, diagnostics },
     });
@@ -285,5 +285,21 @@ describe('preview request limits', () => {
 
     expect(simulateValidation.body.safeParse(withRecords(1000)).success).toBe(true);
     expect(simulateValidation.body.safeParse(withRecords(1001)).success).toBe(false);
+  });
+
+  it('rejects a body nested deep enough to overflow the stack, without throwing', () => {
+    const deep = JSON.parse(`${'{"a":'.repeat(100000)}1${'}'.repeat(100000)}`);
+    const sampleResult = sampleValidation.body.safeParse({ ...sampleBody, unit: deep });
+    const simulateResult = simulateValidation.body.safeParse({
+      ...simulateBody,
+      records: [{ id: '0-1-0', otlp: deep }],
+    });
+
+    expect(sampleResult.success).toBe(false);
+    expect(sampleResult.error?.issues[0].message).toBe('unit must not nest deeper than 128 levels');
+    expect(simulateResult.success).toBe(false);
+    expect(simulateResult.error?.issues[0].message).toBe(
+      'a record must not nest deeper than 128 levels'
+    );
   });
 });
