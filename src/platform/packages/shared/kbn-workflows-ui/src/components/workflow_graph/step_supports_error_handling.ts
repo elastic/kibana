@@ -8,24 +8,33 @@
  */
 
 /**
- * Whether a step type may expose step-level `on-failure` (error port + panel
- * Error handling section). Keep in sync with canvas port mounting — one predicate.
+ * Whether a step type may expose step-level `on-failure` as a fallback error port on the canvas.
+ * Keep in sync with canvas port mounting — one predicate. The panel's Error handling section
+ * uses {@link stepSupportsErrorHandlingSettings}, which also takes loops.
  *
- * TODO(engine): step-level on-failure on `if` (and other flow-control types
+ * TODO: step-level on-failure on `if` (and other flow-control types
  * listed below) once the engine permits it.
  */
 export function stepSupportsErrorHandling(stepType: string | undefined): boolean {
   if (!stepType) return false;
-  // Flow-control / composite — deferred with the canvas error-port TODO(engine).
+  // Flow-control / composite: not offered yet (see the TODO above).
   if (
     stepType === 'if' ||
     stepType === 'foreach' ||
     stepType === 'parallel' ||
     stepType === 'while' ||
-    stepType === 'merge' ||
     stepType === 'atomic'
   ) {
     return false;
   }
   return true;
+}
+
+/**
+ * Whether the step panel offers the Error handling section (step-level retry / continue). Loops
+ * take it: the engine runs `on-failure` around the whole loop. Their canvas node has no fallback
+ * port yet, so the canvas keeps using {@link stepSupportsErrorHandling}.
+ */
+export function stepSupportsErrorHandlingSettings(stepType: string | undefined): boolean {
+  return stepType === 'foreach' || stepType === 'while' || stepSupportsErrorHandling(stepType);
 }
