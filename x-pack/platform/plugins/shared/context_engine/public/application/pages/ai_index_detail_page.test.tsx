@@ -341,13 +341,17 @@ describe('AiIndexDetailPage', () => {
 
       renderWithProviders(services);
       await screen.findByTestId('contextOverviewStatCards');
-      expect(mockUseAiIndexSpend).toHaveBeenLastCalledWith(aiIndex.id, { enabled: true });
+      await waitFor(() =>
+        expect(mockUseAiIndexSpend).toHaveBeenCalledWith(aiIndex.id, { enabled: true })
+      );
       cleanup();
       mockUseAiIndexSpend.mockClear();
 
       renderWithProviders(services, undefined, getAiIndexSourcesPath(aiIndex.id));
-      await waitFor(() => expect(mockUseAiIndexSpend).toHaveBeenCalled());
-      expect(mockUseAiIndexSpend).toHaveBeenLastCalledWith(aiIndex.id, { enabled: false });
+      await waitFor(() =>
+        expect(mockUseAiIndexSpend).toHaveBeenCalledWith(aiIndex.id, { enabled: false })
+      );
+      expect(mockUseAiIndexSpend).not.toHaveBeenCalledWith(aiIndex.id, { enabled: true });
     });
   });
 

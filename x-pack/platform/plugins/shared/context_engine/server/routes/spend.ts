@@ -8,6 +8,7 @@
 import type { IRouter, KibanaRequest, KibanaResponseFactory, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
+import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import type { AiIndexSpendResponse, SpaceSpendResponse } from '../../common/spend';
 import {
   AI_INDEX_INTERNAL_API_VERSION,
@@ -29,6 +30,22 @@ const READ_SECURITY: RouteSecurity = {
   authz: { requiredPrivileges: [apiPrivileges.readContextEngine] },
 };
 
+/**
+ * Reading managed workflows is declared as an extended privilege: it is evaluated with the
+ * request's other privileges, never denies the route, and is read from `request.authzResult`.
+ */
+const AI_INDEX_SPEND_SECURITY: RouteSecurity = {
+  authz: {
+    requiredPrivileges: [apiPrivileges.readContextEngine],
+    extendedPrivileges: [...WorkflowsManagementOperationPrivileges.readManaged],
+  },
+};
+
+const canReadManagedWorkflows = (request: KibanaRequest): boolean =>
+  WorkflowsManagementOperationPrivileges.readManaged.every(
+    (privilege) => request.authzResult?.[privilege] === true
+  );
+
 const handleSpendError = (error: unknown, response: KibanaResponseFactory, logger: Logger) => {
   if (error instanceof AiIndexNotFoundError) {
     return response.notFound({ body: { message: error.message } });
@@ -44,7 +61,6 @@ export const registerSpendRoutes = ({
   getSpaces,
   getWorkflowsManagement,
   canReadWorkflows,
-  canReadManagedWorkflows,
 }: {
   router: IRouter;
   logger: Logger;
@@ -54,8 +70,6 @@ export const registerSpendRoutes = ({
   getWorkflowsManagement: () => Promise<ReadWorkflowsApi | undefined>;
   /** Whether the request holds the Workflows read privilege in the space. */
   canReadWorkflows: (request: KibanaRequest, spaceId: string) => Promise<boolean>;
-  /** Whether the request also holds the privilege to read managed workflows in the space. */
-  canReadManagedWorkflows: (request: KibanaRequest, spaceId: string) => Promise<boolean>;
 }) => {
   router.versioned
     .get({
@@ -82,7 +96,7 @@ export const registerSpendRoutes = ({
   router.versioned
     .get({
       path: AI_INDEX_SPEND_PATH,
-      security: READ_SECURITY,
+      security: AI_INDEX_SPEND_SECURITY,
       access: 'internal',
       summary: 'Get the AI spend of an AI Index',
       description:
@@ -120,8 +134,7 @@ export const registerSpendRoutes = ({
             );
             // Managed (for example dreaming) workflows need their own privilege on top.
             const canReadManaged =
-              !readable.some(({ managed }) => managed) ||
-              (await canReadManagedWorkflows(request, spaceId));
+              !readable.some(({ managed }) => managed) || canReadManagedWorkflows(request);
             return new Map(
               readable
                 .filter(({ managed }) => !managed || canReadManaged)

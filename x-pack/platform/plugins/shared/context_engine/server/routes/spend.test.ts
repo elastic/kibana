@@ -9,6 +9,7 @@ import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { registerSpendRoutes } from './spend';
 import { AI_INDEX_SPEND_PATH, SPACE_SPEND_PATH } from '../../common/constants';
+import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { SpendServiceApi } from '../spend';
@@ -18,7 +19,7 @@ interface RegisteredRoute {
   config: {
     path: string;
     access: string;
-    security: { authz: { requiredPrivileges: string[] } };
+    security: { authz: { requiredPrivileges: string[]; extendedPrivileges?: string[] } };
   };
   handler: RequestHandler;
 }
@@ -36,7 +37,6 @@ describe('spend routes', () => {
   let spendService: jest.Mocked<SpendServiceApi>;
   let getWorkflowsSourceByIds: jest.Mock;
   let canReadWorkflows: jest.Mock;
-  let canReadManagedWorkflows: jest.Mock;
 
   let savedObjectsClient: ReturnType<typeof savedObjectsClientMock.create>;
 
@@ -56,8 +56,28 @@ describe('spend routes', () => {
     return route;
   };
 
-  const callRoute = async (path: string, request: Record<string, unknown>) =>
-    getRoute(path).handler(createContext(), httpServerMock.createKibanaRequest(request), response);
+  const managedReadAuthz = (granted: boolean) =>
+    Object.fromEntries(
+      WorkflowsManagementOperationPrivileges.readManaged.map((privilege) => [privilege, granted])
+    );
+
+  const callRoute = async (
+    path: string,
+    { authzResult, ...request }: Record<string, unknown> & { authzResult?: Record<string, boolean> }
+  ) =>
+    getRoute(path).handler(
+      createContext(),
+      httpServerMock.createKibanaRequest({
+        ...request,
+        kibanaRequestState: {
+          requestId: '123',
+          requestUuid: '123e4567-e89b-12d3-a456-426614174000',
+          startTime: new Date('2025-01-01T00:00:00.000Z').getTime(),
+          authzResult,
+        },
+      }),
+      response
+    );
 
   beforeEach(() => {
     routes = {};
@@ -65,7 +85,6 @@ describe('spend routes', () => {
     savedObjectsClient = savedObjectsClientMock.create();
     getWorkflowsSourceByIds = jest.fn().mockResolvedValue([]);
     canReadWorkflows = jest.fn().mockResolvedValue(true);
-    canReadManagedWorkflows = jest.fn().mockResolvedValue(true);
     response = httpServerMock.createResponseFactory();
     spendService = {
       getSpaceSpend: jest.fn(),
@@ -90,7 +109,6 @@ describe('spend routes', () => {
       getSpaces: async () => undefined,
       getWorkflowsManagement: async () => ({ getWorkflowsSourceByIds }),
       canReadWorkflows,
-      canReadManagedWorkflows,
     });
   });
 
@@ -250,9 +268,10 @@ describe('spend routes', () => {
 
     it('folds managed workflows, deleted ones included, without the managed read privilege', async () => {
       mockSpendOfManagedAndPlain();
-      canReadManagedWorkflows.mockResolvedValue(false);
-
-      await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+      await callRoute(AI_INDEX_SPEND_PATH, {
+        params: { aiIndexId: 'tickets' },
+        authzResult: managedReadAuthz(false),
+      });
 
       const [{ body }] = response.ok.mock.calls[0] as unknown as [
         { body: { workflows: Array<{ workflow_id: string }>; other_workflows: unknown } },
@@ -266,7 +285,10 @@ describe('spend routes', () => {
     it('keeps managed workflows with the managed read privilege', async () => {
       mockSpendOfManagedAndPlain();
 
-      await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+      await callRoute(AI_INDEX_SPEND_PATH, {
+        params: { aiIndexId: 'tickets' },
+        authzResult: managedReadAuthz(true),
+      });
 
       const [{ body }] = response.ok.mock.calls[0] as unknown as [
         { body: { workflows: unknown[]; other_workflows?: unknown } },
@@ -275,19 +297,25 @@ describe('spend routes', () => {
       expect(body.other_workflows).toBeUndefined();
     });
 
-    it('does not check the managed privilege when no managed workflow spent tokens', async () => {
-      getWorkflowsSourceByIds.mockResolvedValue([{ id: 'wf-ok', managed: false }]);
-      spendService.getAiIndexSpend.mockResolvedValue({
-        ai_index_id: 'tickets',
-        period: { start: '2026-10-01T00:00:00.000Z', end: '2026-11-01T00:00:00.000Z' },
-        pricing: { source: 'unavailable' },
-        ai_index: workflowSpend(1),
-        workflows: [{ workflow_id: 'wf-ok', removed: false, spend: workflowSpend(1) }],
-      });
+    it('fails closed for managed rows only when the privilege result is missing', async () => {
+      mockSpendOfManagedAndPlain();
 
       await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
 
-      expect(canReadManagedWorkflows).not.toHaveBeenCalled();
+      const [{ body }] = response.ok.mock.calls[0] as unknown as [
+        { body: { workflows: Array<{ workflow_id: string }>; other_workflows: { count: number } } },
+      ];
+      expect(body.workflows.map(({ workflow_id: id }) => id)).toEqual(['wf-plain']);
+      expect(body.other_workflows.count).toBe(2);
+    });
+
+    it('declares reading managed workflows as an extended privilege of the route', () => {
+      expect(getRoute(AI_INDEX_SPEND_PATH).config.security).toEqual({
+        authz: {
+          requiredPrivileges: [apiPrivileges.readContextEngine],
+          extendedPrivileges: [...WorkflowsManagementOperationPrivileges.readManaged],
+        },
+      });
     });
   });
 
