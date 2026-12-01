@@ -306,8 +306,8 @@ __Output type:__ `Record<TKey, TValue>`
 __Options:__
   * `defaultValue: Record<TKey, TValue> | Reference<Record<TKey, TValue>> | (() => Record<TKey, TValue>)` - defines a default value, see [Default values](#default-values) section for more details.
   * `validate: (value: Record<TKey, TValue>) => string | void` - defines a custom validator function, see [Custom validation](#custom-validation) section for more details.
-  * `minSize: number` - defines a minimum number of entries the record should have.
-  * `maxSize: number` - defines a maximum number of entries the record should have. It is checked before validating any entry, so set it on records that accept user input.
+  * `minSize: number` - defines a minimum number of entries the input record should have.
+  * `maxSize: number` - defines a maximum number of entries the input record should have. It is checked before validating any entry, so set it on records that accept user input.
   * `unknowns: 'ignore' | 'forbid'` - indicates whether unknown properties in nested objects should be ignored or forbidden. It is `forbid` by default unless the global validation option `stripUnknownKeys` is set to `true` when calling `validate()`.
 
 __Usage:__
@@ -328,8 +328,8 @@ __Output type:__ `Map<TKey, TValue>`
 __Options:__
   * `defaultValue: Map<TKey, TValue> | Reference<Map<TKey, TValue>> | (() => Map<TKey, TValue>)` - defines a default value, see [Default values](#default-values) section for more details.
   * `validate: (value: Map<TKey, TValue>) => string | void` - defines a custom validator function, see [Custom validation](#custom-validation) section for more details.
-  * `minSize: number` - defines a minimum number of entries the map should have.
-  * `maxSize: number` - defines a maximum number of entries the map should have. It is checked before validating any entry, so set it on maps that accept user input.
+  * `minSize: number` - defines a minimum number of entries the input should have.
+  * `maxSize: number` - defines a maximum number of entries the input should have. It is checked before validating any entry, so set it on maps that accept user input.
   * `unknowns: 'ignore' | 'forbid'` - indicates whether unknown properties in nested objects should be ignored or forbidden. It is `forbid` by default unless the global validation option `stripUnknownKeys` is set to `true` when calling `validate()`.
 
 __Usage:__
@@ -340,6 +340,7 @@ const valueSchema = schema.mapOf(schema.string(), schema.number());
 __Notes:__
 * You can use a union of literal types as a record's key schema to restrict record to a specific set of keys, e.g. `schema.oneOf([schema.literal('isEnabled'), schema.literal('name')])`.
 * `schema.mapOf()` also supports a json string as input if it can be safely parsed using `JSON.parse` and if the resulting value is a plain object.
+* `minSize` and `maxSize` count the entries in the input. If the key schema coerces distinct input keys to the same value (e.g. `"1"` and `"01"` with `schema.number()`), the resulting map can have fewer entries than `minSize`.
 
 ### `schema.intersection()` / `schema.allOf()`
 

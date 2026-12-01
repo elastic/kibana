@@ -20,9 +20,9 @@ import {
 
 export type RecordOfOptions<K extends string, V> = TypeOptions<Record<K, V>> &
   UnknownOptions & {
-    /** Minimum number of entries the record must have. */
+    /** Minimum number of entries the input must have. */
     minSize?: number;
-    /** Maximum number of entries the record can have. Checked before validating any entry. */
+    /** Maximum number of entries the input can have. Checked before validating any entry. */
     maxSize?: number;
   };
 

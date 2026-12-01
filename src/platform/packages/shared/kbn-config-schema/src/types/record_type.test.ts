@@ -404,6 +404,23 @@ describe('#maxSize', () => {
     expect(validateValue).not.toHaveBeenCalled();
   });
 
+  test('rejects an oversized record before validating any entry, even with abortEarly: false', () => {
+    const validateValue = jest.fn();
+    const joiSchema = schema
+      .recordOf(schema.string(), schema.string({ validate: validateValue }), { maxSize: 1 })
+      .getSchema();
+
+    const { error } = joiSchema.validate({ a: 'foo', b: 'bar' }, { abortEarly: false });
+    expect(error?.message).toBe('record size is [2], but cannot be greater than [1]');
+    expect(validateValue).not.toHaveBeenCalled();
+  });
+
+  test('rejects an invalid limit', () => {
+    expect(() =>
+      schema.recordOf(schema.string(), schema.string(), { maxSize: -1 }).validate({})
+    ).toThrow();
+  });
+
   test('applies to records parsed from a JSON string', () => {
     expect(() =>
       schema

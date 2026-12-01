@@ -20,9 +20,9 @@ import { Type } from './type';
 
 export type MapOfOptions<K, V> = TypeOptions<Map<K, V>> &
   UnknownOptions & {
-    /** Minimum number of entries the map must have. */
+    /** Minimum number of entries the input must have. */
     minSize?: number;
-    /** Maximum number of entries the map can have. Checked before validating any entry. */
+    /** Maximum number of entries the input can have. Checked before validating any entry. */
     maxSize?: number;
   };
 
@@ -32,6 +32,7 @@ export class MapOfType<K, V> extends Type<Map<K, V>> {
   private readonly mapOptions: MapOfOptions<K, V>;
 
   constructor(keyType: Type<K>, valueType: Type<V>, options: MapOfOptions<K, V> = {}) {
+    options = { ...options };
     const defaultValue = options.defaultValue;
     super(
       () => {

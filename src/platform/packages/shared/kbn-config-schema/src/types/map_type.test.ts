@@ -397,6 +397,16 @@ describe('#maxSize', () => {
     ).toThrowErrorMatchingInlineSnapshot(`"map size is [2], but cannot be greater than [1]"`);
   });
 
+  test('uses the options as they were when the schema was created', () => {
+    const options = { maxSize: 1 };
+    const type = schema.mapOf(schema.string(), schema.string(), options);
+    options.maxSize = 10;
+
+    expect(() => type.validate({ a: 'foo', b: 'bar' })).toThrowErrorMatchingInlineSnapshot(
+      `"map size is [2], but cannot be greater than [1]"`
+    );
+  });
+
   test('rejects an oversized map before validating any entry', () => {
     const validateValue = jest.fn();
     const type = schema.mapOf(schema.string(), schema.string({ validate: validateValue }), {

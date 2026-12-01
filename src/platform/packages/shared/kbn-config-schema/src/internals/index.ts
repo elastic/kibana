@@ -23,34 +23,44 @@ function isMap<K, V>(o: any): o is Map<K, V> {
   return o instanceof Map;
 }
 
+const sizeLimitSchema = Joi.number().integer().min(0).required();
+
 /**
- * Builds the `min` / `max` entry-count rules for a collection type. The `[type].min` / `[type].max`
- * errors expose the actual `size` and the `limit`.
+ * `min` / `max` store the entry-count bounds as flags, checked by `checkSize` in the type's base
+ * `validate`: Joi always stops after a base error, so entries are never validated past the limit.
  */
-const sizeRules = (type: 'record' | 'map', getSize: (value: any) => number) => {
-  const limitArg = { name: 'limit', assert: Joi.number().integer().min(0).required() };
-  return {
-    min: {
-      args: [limitArg],
-      method(this: AnySchema, limit: number) {
-        return this.$_addRule({ name: 'min', args: { limit } });
-      },
-      validate(value: unknown, { error }: CustomHelpers, { limit }: { limit: number }) {
-        const size = getSize(value);
-        return size < limit ? error(`${type}.min`, { limit, size }) : value;
-      },
+const sizeRules = {
+  min: {
+    method(this: AnySchema, limit: number) {
+      Joi.assert(limit, sizeLimitSchema, 'minSize');
+      return this.$_setFlag('minSize', limit);
     },
-    max: {
-      args: [limitArg],
-      method(this: AnySchema, limit: number) {
-        return this.$_addRule({ name: 'max', args: { limit } });
-      },
-      validate(value: unknown, { error }: CustomHelpers, { limit }: { limit: number }) {
-        const size = getSize(value);
-        return size > limit ? error(`${type}.max`, { limit, size }) : value;
-      },
+  },
+  max: {
+    method(this: AnySchema, limit: number) {
+      Joi.assert(limit, sizeLimitSchema, 'maxSize');
+      return this.$_setFlag('maxSize', limit);
     },
-  };
+  },
+};
+
+/**
+ * Returns the `[type].min` / `[type].max` error (exposing the actual `size` and the `limit`) when
+ * the input entry count is out of bounds.
+ */
+const checkSize = (
+  type: 'record' | 'map',
+  size: number,
+  { error, schema }: Pick<CustomHelpers, 'error' | 'schema'>
+) => {
+  const maxSize: number | undefined = schema.$_getFlag('maxSize');
+  if (maxSize !== undefined && size > maxSize) {
+    return error(`${type}.max`, { limit: maxSize, size });
+  }
+  const minSize: number | undefined = schema.$_getFlag('minSize');
+  if (minSize !== undefined && size < minSize) {
+    return error(`${type}.min`, { limit: minSize, size });
+  }
 };
 
 export const internals: JoiRoot = Joi.extend(
@@ -342,14 +352,15 @@ export const internals: JoiRoot = Joi.extend(
       }
       return { value };
     },
-    validate(value, { error }) {
+    validate(value, helpers) {
       if (!isMap(value)) {
         return {
-          errors: [error('map.base')],
+          errors: [helpers.error('map.base')],
         };
       }
 
-      return { value };
+      const sizeError = checkSize('map', value.size, helpers);
+      return sizeError ? { value, errors: [sizeError] } : { value };
     },
     rules: {
       entries: {
@@ -396,7 +407,7 @@ export const internals: JoiRoot = Joi.extend(
           return result;
         },
       },
-      ...sizeRules('map', (value: Map<unknown, unknown>) => value.size),
+      ...sizeRules,
     },
   },
   {
@@ -420,14 +431,15 @@ export const internals: JoiRoot = Joi.extend(
         errors: [error('record.base')],
       };
     },
-    validate(value, { error }) {
+    validate(value, helpers) {
       if (!isPlainObject(value)) {
         return {
-          errors: [error('record.base')],
+          errors: [helpers.error('record.base')],
         };
       }
 
-      return { value };
+      const sizeError = checkSize('record', Object.keys(value).length, helpers);
+      return sizeError ? { value, errors: [sizeError] } : { value };
     },
     rules: {
       entries: {
@@ -474,7 +486,7 @@ export const internals: JoiRoot = Joi.extend(
           return result;
         },
       },
-      ...sizeRules('record', (value: Record<string, unknown>) => Object.keys(value).length),
+      ...sizeRules,
     },
   }
 );
