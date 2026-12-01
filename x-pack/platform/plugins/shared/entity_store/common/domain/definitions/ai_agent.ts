@@ -79,6 +79,18 @@ const cursorAuditGate = {
 };
 const cursorGate = { or: [cursorTelemetryGate, cursorAuditGate] };
 
+/**
+ * The tool's name and the account's email and nothing else, no host and no OS user. Elastic Defend
+ * documents always have a host, so the first branch takes them. The AI agent account maintainer
+ * hands this shape to the store's create-from-source path to make the row of one tool and one account.
+ */
+const accountSourceGate = {
+  and: [
+    isNotEmptyCondition('process.ai_agent.name'),
+    isNotEmptyCondition('process.ai_agent.email'),
+  ],
+};
+
 export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
   managedBy: EntityDefinitionManagedBy;
 } = {
@@ -88,7 +100,9 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
   description:
     'A local install of an AI agent product for one OS user on one host. Identified by process.ai_agent.name, host.id and user.name.',
   identityField: {
-    documentsFilter: { or: [hostAgentGate, claudeCodeTelemetryGate, cursorGate] },
+    documentsFilter: {
+      or: [hostAgentGate, claudeCodeTelemetryGate, cursorGate, accountSourceGate],
+    },
     euidRanking: {
       branches: [
         {
@@ -116,6 +130,13 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
           ],
         },
         {
+          // The ID reads <email>@<tool>, the same ID the telemetry branches make.
+          when: accountSourceGate,
+          ranking: [
+            [{ field: 'process.ai_agent.email' }, { sep: '@' }, { field: 'process.ai_agent.name' }],
+          ],
+        },
+        {
           when: cursorGate,
           ranking: [
             [{ field: 'cursor.user.email' }, { sep: '@cursor' }],
@@ -127,6 +148,8 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
     },
   },
   extraction: {
+    // Only the account maintainer creates rows this way, from a document it builds.
+    creatableFromSingleDocument: {},
     entityTypeFallback: 'AI Agent',
     fieldEvaluations: [ENTITY_SOURCE_FIELD_EVALUATION],
     whenConditionTrueSetFieldsPreAgg: [

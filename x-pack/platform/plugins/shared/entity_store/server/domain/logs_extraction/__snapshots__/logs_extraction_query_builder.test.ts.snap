@@ -6,7 +6,7 @@ FROM test-index-*
   | WHERE
       @timestamp >= TO_DATETIME(\\"2022-01-01T00:00:00.000Z\\")
       AND @timestamp <= TO_DATETIME(\\"2022-01-01T23:59:59.999Z\\")
-      AND (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" AND TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\" AND (TO_STRING(process.ai_agent.is_descendant) IS NULL OR TO_STRING(process.ai_agent.is_descendant) == \\"false\\") OR TO_STRING(claude_code.events.session.id) IS NOT NULL AND TO_STRING(claude_code.events.session.id) != \\"\\" AND (TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\" OR TO_STRING(user.id) IS NOT NULL AND TO_STRING(user.id) != \\"\\") OR TO_STRING(cursor.conversation.id) IS NOT NULL AND TO_STRING(cursor.conversation.id) != \\"\\" AND TO_STRING(cursor.user.email) IS NOT NULL AND TO_STRING(cursor.user.email) != \\"\\" OR TO_STRING(event.dataset) == \\"cursor.audit\\" AND (TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\" OR TO_STRING(cursor.audit.service_account_id) IS NOT NULL AND TO_STRING(cursor.audit.service_account_id) != \\"\\"))
+      AND (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" AND TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\" AND (TO_STRING(process.ai_agent.is_descendant) IS NULL OR TO_STRING(process.ai_agent.is_descendant) == \\"false\\") OR TO_STRING(claude_code.events.session.id) IS NOT NULL AND TO_STRING(claude_code.events.session.id) != \\"\\" AND (TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\" OR TO_STRING(user.id) IS NOT NULL AND TO_STRING(user.id) != \\"\\") OR TO_STRING(cursor.conversation.id) IS NOT NULL AND TO_STRING(cursor.conversation.id) != \\"\\" AND TO_STRING(cursor.user.email) IS NOT NULL AND TO_STRING(cursor.user.email) != \\"\\" OR TO_STRING(event.dataset) == \\"cursor.audit\\" AND (TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\" OR TO_STRING(cursor.audit.service_account_id) IS NOT NULL AND TO_STRING(cursor.audit.service_account_id) != \\"\\") OR TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" AND TO_STRING(process.ai_agent.email) IS NOT NULL AND TO_STRING(process.ai_agent.email) != \\"\\")
 | EVAL _src_entity_source0 = MV_FIRST(TO_STRING(event.module)),
  _src_entity_source1 = MV_FIRST(TO_STRING(event.dataset)),
  _src_entity_source2 = MV_FIRST(TO_STRING(data_stream.dataset)),
@@ -17,6 +17,7 @@ FROM test-index-*
  user_name_present = TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\",
  user_email_present = TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\",
  user_id_present = TO_STRING(user.id) IS NOT NULL AND TO_STRING(user.id) != \\"\\",
+ process_ai_agent_email_present = TO_STRING(process.ai_agent.email) IS NOT NULL AND TO_STRING(process.ai_agent.email) != \\"\\",
  cursor_user_email_present = TO_STRING(cursor.user.email) IS NOT NULL AND TO_STRING(cursor.user.email) != \\"\\",
  cursor_audit_service_account_id_present = TO_STRING(cursor.audit.service_account_id) IS NOT NULL AND TO_STRING(cursor.audit.service_account_id) != \\"\\",
  process_ai_agent_name_present_or_null = CASE(process_ai_agent_name_present, TO_STRING(process.ai_agent.name)),
@@ -24,17 +25,21 @@ FROM test-index-*
  user_name_present_or_null = CASE(user_name_present, TO_STRING(user.name)),
  user_email_present_or_null = CASE(user_email_present, TO_STRING(user.email)),
  user_id_present_or_null = CASE(user_id_present, TO_STRING(user.id)),
+ process_ai_agent_email_present_or_null = CASE(process_ai_agent_email_present, TO_STRING(process.ai_agent.email)),
  cursor_user_email_present_or_null = CASE(cursor_user_email_present, TO_STRING(cursor.user.email)),
  cursor_audit_service_account_id_present_or_null = CASE(cursor_audit_service_account_id_present, TO_STRING(cursor.audit.service_account_id)),
  _euid_branch_0_formula = CONCAT(process_ai_agent_name_present_or_null, \\"@\\", host_id_present_or_null, \\"@\\", user_name_present_or_null),
  _euid_branch_0_cond = (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" AND TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\" AND (TO_STRING(process.ai_agent.is_descendant) IS NULL OR TO_STRING(process.ai_agent.is_descendant) == \\"false\\")),
  _euid_branch_1_formula = COALESCE(CONCAT(user_email_present_or_null, \\"@claude_code\\"), CONCAT(user_id_present_or_null, \\"@claude_code\\")),
  _euid_branch_1_cond = (TO_STRING(claude_code.events.session.id) IS NOT NULL AND TO_STRING(claude_code.events.session.id) != \\"\\" AND (TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\" OR TO_STRING(user.id) IS NOT NULL AND TO_STRING(user.id) != \\"\\")),
- _euid_branch_2_formula = COALESCE(CONCAT(cursor_user_email_present_or_null, \\"@cursor\\"), CONCAT(user_email_present_or_null, \\"@cursor\\"), CONCAT(cursor_audit_service_account_id_present_or_null, \\"@cursor\\")),
- _euid_branch_2_cond = (TO_STRING(cursor.conversation.id) IS NOT NULL AND TO_STRING(cursor.conversation.id) != \\"\\" AND TO_STRING(cursor.user.email) IS NOT NULL AND TO_STRING(cursor.user.email) != \\"\\" OR TO_STRING(event.dataset) == \\"cursor.audit\\" AND (TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\" OR TO_STRING(cursor.audit.service_account_id) IS NOT NULL AND TO_STRING(cursor.audit.service_account_id) != \\"\\")),
+ _euid_branch_2_formula = CONCAT(process_ai_agent_email_present_or_null, \\"@\\", process_ai_agent_name_present_or_null),
+ _euid_branch_2_cond = (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" AND TO_STRING(process.ai_agent.email) IS NOT NULL AND TO_STRING(process.ai_agent.email) != \\"\\"),
+ _euid_branch_3_formula = COALESCE(CONCAT(cursor_user_email_present_or_null, \\"@cursor\\"), CONCAT(user_email_present_or_null, \\"@cursor\\"), CONCAT(cursor_audit_service_account_id_present_or_null, \\"@cursor\\")),
+ _euid_branch_3_cond = (TO_STRING(cursor.conversation.id) IS NOT NULL AND TO_STRING(cursor.conversation.id) != \\"\\" AND TO_STRING(cursor.user.email) IS NOT NULL AND TO_STRING(cursor.user.email) != \\"\\" OR TO_STRING(event.dataset) == \\"cursor.audit\\" AND (TO_STRING(user.email) IS NOT NULL AND TO_STRING(user.email) != \\"\\" OR TO_STRING(cursor.audit.service_account_id) IS NOT NULL AND TO_STRING(cursor.audit.service_account_id) != \\"\\")),
  recent.entity.EngineMetadata.UntypedId = CASE(_euid_branch_0_cond, _euid_branch_0_formula,
 _euid_branch_1_cond, _euid_branch_1_formula,
-_euid_branch_2_cond, _euid_branch_2_formula, NULL)
+_euid_branch_2_cond, _euid_branch_2_formula,
+_euid_branch_3_cond, _euid_branch_3_formula, NULL)
 | EVAL entity.relationships.depends_on.entity.id = CASE((TRUE), CONCAT(\\"host:\\", TO_STRING(host.id)), TO_STRING(entity.relationships.depends_on.entity.id)),
     entity.relationships.acts_on_behalf_of.user.email = CASE((TRUE), TO_STRING(process.ai_agent.email), TO_STRING(entity.relationships.acts_on_behalf_of.user.email))
 | EVAL entity.namespace = CASE((TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" AND TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\" AND (TO_STRING(process.ai_agent.is_descendant) IS NULL OR TO_STRING(process.ai_agent.is_descendant) == \\"false\\")), \\"local\\", TO_STRING(entity.namespace))

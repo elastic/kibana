@@ -98,3 +98,17 @@ describe('ai_agent Cursor branch', () => {
     ).toBe(undefined);
   });
 });
+
+describe('ai_agent account source branch', () => {
+  it('gives the document the maintainer builds the ID telemetry makes, and Defend keeps its own', () => {
+    const source = { process: { ai_agent: { name: 'claude_code', email: 'a@example.com' } } };
+    expect(getEuidFromObject(definition, source)).toBe('ai_agent:a@example.com@claude_code');
+    expect(
+      getEuidFromObject(definition, {
+        ...source,
+        host: { id: 'host-1' },
+        user: { name: 'ec2-user' },
+      })
+    ).toBe('ai_agent:claude_code@host-1@ec2-user');
+  });
+});

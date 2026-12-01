@@ -60,6 +60,7 @@ export const ENTITY_CREATED_BY_FIELD = 'entity.created_by';
 export const ENTITY_CREATED_BY = {
   LogsExtraction: 'logs_extraction',
   RiskScoreMaintainer: 'risk_score_maintainer',
+  AiAgentAccountMaintainer: 'ai_agent_account_maintainer',
 } as const;
 
 export type EntityCreatedBy = (typeof ENTITY_CREATED_BY)[keyof typeof ENTITY_CREATED_BY];
