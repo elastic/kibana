@@ -302,8 +302,11 @@ describe('Dashboard search sessions', () => {
     expect(session.start).not.toHaveBeenCalled();
   });
 
-  test('continues the session returned from an editor without changing the replay registration', () => {
+  test('replaces an older registration with the session returned from an editor', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
+    jest.mocked(session.continue).mockImplementationOnce(() => {
+      setNow(freshTimeRange.to);
+    });
     const { api } = setup({
       incomingEmbeddables: [
         { type: 'lens', serializedState: {}, searchSessionId: 'editor-session' },
@@ -313,8 +316,40 @@ describe('Dashboard search sessions', () => {
     expect(session.continue).toHaveBeenCalledWith('editor-session');
     expect(api.searchSessionId$.value).toBe('editor-session');
     expect(session.start).not.toHaveBeenCalled();
+    expect(replayCache.set).toHaveBeenCalledTimes(1);
+    expect(replayCache.set).toHaveBeenCalledWith('dashboard:dashboard-id', {
+      sessionId: 'editor-session',
+      timeRange: { ...freshTimeRange, mode: 'absolute' },
+      contextKey: getReplayCacheContextKey({ timeRange, pinnedFilters: [] }),
+    });
+  });
+
+  // this isn't very important, but it documents the current behavior.
+  test('keeps the registration when an editor returns the registered session', () => {
+    jest.mocked(replayCache.get).mockReturnValue(replay);
+    setup({
+      incomingEmbeddables: [
+        { type: 'lens', serializedState: {}, searchSessionId: replay.sessionId },
+      ],
+    });
+
     expect(replayCache.set).not.toHaveBeenCalled();
     expect(replayCache.delete).not.toHaveBeenCalled();
+  });
+
+  test('registers the session returned from an editor when nothing was cached', () => {
+    const { api } = setup({
+      incomingEmbeddables: [
+        { type: 'lens', serializedState: {}, searchSessionId: 'editor-session' },
+      ],
+    });
+
+    expect(api.searchSessionId$.value).toBe('editor-session');
+    expect(replayCache.set).toHaveBeenCalledTimes(1);
+    expect(replayCache.set).toHaveBeenCalledWith(
+      'dashboard:dashboard-id',
+      expect.objectContaining({ sessionId: 'editor-session' })
+    );
   });
 
   test('does not continue an editor session that is already current', () => {

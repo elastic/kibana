@@ -69,11 +69,8 @@ export function initializeSearchSessionManager(
   const publishCurrentTimeRange = () =>
     setResolvedTimeRange(resolveTimeRange(getCurrentTimeRange()));
 
-  // Starts a new session and registers it, so the next visit can replay it.
-  const startSearchSession = () => {
-    const sessionId = session.start();
-    replayCacheLastFetched$.next(undefined);
-
+  // Registers a session with the range it loads with, so the next visit can replay it.
+  const registerSearchSession = (sessionId: string) => {
     const timeRange = { ...resolveTimeRange(getCurrentTimeRange()), mode: 'absolute' as const };
 
     replayCache.set(getAssetId(), {
@@ -83,6 +80,13 @@ export function initializeSearchSessionManager(
     });
 
     setResolvedTimeRange(timeRange);
+  };
+
+  // Starts a new session and registers it, so the next visit can replay it.
+  const startSearchSession = () => {
+    const sessionId = session.start();
+    replayCacheLastFetched$.next(undefined);
+    registerSearchSession(sessionId);
 
     return sessionId;
   };
@@ -128,10 +132,16 @@ export function initializeSearchSessionManager(
     let initialSearchSessionId: string;
 
     if (incomingSessionId) {
-      // sometimes we get a session ID when navigating back from a full-page
+      // here we have received a session ID when navigating back from a full-page
       // editor app for a panel
       if (!session.isCurrentSession(incomingSessionId)) {
         session.continue(incomingSessionId);
+      }
+      // The editor may have started a new session. Panels will now fetch under this session on return, 
+      // so the replay cache entry needs to be updated to match this new session.
+      const isRegistered = replay.hit && replay.sessionId === incomingSessionId;
+      if (!isRegistered) {
+        registerSearchSession(incomingSessionId);
       }
       initialSearchSessionId = incomingSessionId;
     } else if (searchSessionSettings.sessionIdToRestore) {
@@ -142,7 +152,7 @@ export function initializeSearchSessionManager(
       // Here we are returning to a previously loaded dashboard and the replay cache
       // remembers the search session that was used to load this dashboard previously.
       // Continuing it and using the cached time range makes it so panels will hit the
-      // client-side response cache.
+      // client-side response cache. This is the main replay case.
       session.continue(replay.sessionId);
       setResolvedTimeRange(replay.timeRange);
       replayCacheLastFetched$.next(replay.lastFetched);
