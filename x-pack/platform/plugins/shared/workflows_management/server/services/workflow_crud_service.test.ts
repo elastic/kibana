@@ -4733,6 +4733,58 @@ describe('bound workflow deletion errors', () => {
     expect(deleteDocuments).toHaveBeenCalledTimes(1);
   });
 
+  describe('removing the scheduled task of a deleted workflow', () => {
+    // A hard delete frees the id, so a workflow created again under it can own a new task before
+    // the old one is cleaned up. A soft delete keeps the id occupied, so it needs no condition.
+    it('conditions the removal on a hard delete only', async () => {
+      const { service, request, deleteDocuments } = setup();
+      deleteDocuments.mockReset().mockResolvedValue({
+        total: 1,
+        deleted: 1,
+        failures: [],
+        successfulIds: ['ordinary'],
+      });
+
+      await service.deleteWorkflows(['ordinary'], 'default', { force: true }, request);
+      await service.deleteWorkflows(['ordinary'], 'default', { force: false }, request);
+
+      const [hard, soft] = deleteDocuments.mock.calls.map(([params]) => params);
+      expect(hard.shouldRemoveTask).toEqual(expect.any(Function));
+      expect(soft.shouldRemoveTask).toBeUndefined();
+    });
+
+    it('keeps the task of a workflow that exists again and removes the rest', async () => {
+      const { service, request, core, deleteDocuments } = setup();
+      deleteDocuments.mockReset().mockResolvedValue({
+        total: 1,
+        deleted: 1,
+        failures: [],
+        successfulIds: ['ordinary'],
+      });
+      await service.deleteWorkflows(['ordinary'], 'default', { force: true }, request);
+      const { shouldRemoveTask } = deleteDocuments.mock.calls[0][0];
+      const get = core.elasticsearch.client.asInternalUser.get as unknown as jest.Mock;
+
+      // Created again under the same id.
+      get.mockResolvedValueOnce({ _source: { spaceId: 'default', deleted_at: null } });
+      await expect(shouldRemoveTask!('ordinary')).resolves.toBe(false);
+
+      get.mockResolvedValueOnce({ _source: { spaceId: 'default', deleted_at: '2026-01-01' } });
+      await expect(shouldRemoveTask!('ordinary')).resolves.toBe(true);
+
+      get.mockRejectedValueOnce(
+        new errors.ResponseError({
+          statusCode: 404,
+          body: { found: false },
+          headers: {},
+          warnings: [],
+          meta: {} as any,
+        })
+      );
+      await expect(shouldRemoveTask!('ordinary')).resolves.toBe(true);
+    });
+  });
+
   it('rejects active-execution deletion before touching the binding', async () => {
     const { service, request, deps, bindings, deleteDocuments } = setup();
     jest

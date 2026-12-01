@@ -12,7 +12,7 @@ import type {
   WorkflowExecutionsDataClient,
 } from '@kbn/workflows-execution-engine/server';
 
-import { deleteWorkflows } from './workflow_deletion';
+import { cleanupDeletedWorkflows, deleteWorkflows } from './workflow_deletion';
 import type { WorkflowProperties } from '../../storage/workflow_storage';
 
 const logger = loggerMock.create();
@@ -314,6 +314,69 @@ describe('deleteWorkflows', () => {
   });
 
   describe('hard delete', () => {
+    describe('removing the scheduled task', () => {
+      // A hard delete frees the id, so a workflow created again under it can own a new task
+      // before this cleanup runs. The condition lets Task Manager leave that task alone.
+      const hardDelete = async (shouldRemoveTask?: (id: string) => Promise<boolean>) => {
+        const { storage } = makeStorageClient([
+          { _id: 'wf-1', _source: makeWorkflowSource({ enabled: false }) },
+        ]);
+        const taskScheduler = {
+          bulkUnscheduleWorkflowTasks: jest.fn().mockResolvedValue(undefined),
+        };
+
+        await deleteWorkflows({
+          ids: ['wf-1'],
+          spaceId: 'default',
+          force: true,
+          storage,
+          ...makeExecutionsDataAccess(),
+          taskScheduler: taskScheduler as any,
+          ...(shouldRemoveTask ? { shouldRemoveTask } : {}),
+          logger,
+          getWorkflowExecutions: noopExecutions,
+        });
+
+        return taskScheduler;
+      };
+
+      it('removes the task only while the condition holds when one is given', async () => {
+        const shouldRemoveTask = jest.fn().mockResolvedValue(true);
+
+        const taskScheduler = await hardDelete(shouldRemoveTask);
+
+        expect(taskScheduler.bulkUnscheduleWorkflowTasks).toHaveBeenCalledWith(
+          ['wf-1'],
+          shouldRemoveTask
+        );
+      });
+
+      it('removes the task unconditionally without a condition', async () => {
+        const taskScheduler = await hardDelete();
+
+        expect(taskScheduler.bulkUnscheduleWorkflowTasks).toHaveBeenCalledWith(['wf-1']);
+      });
+    });
+
+    it('hands the same condition to the cleanup that runs after a batch', async () => {
+      const taskScheduler = { bulkUnscheduleWorkflowTasks: jest.fn().mockResolvedValue(undefined) };
+      const shouldRemoveTask = jest.fn().mockResolvedValue(true);
+
+      await cleanupDeletedWorkflows(['wf-1', 'wf-2'], {
+        force: false,
+        spaceId: 'default',
+        taskScheduler: taskScheduler as any,
+        shouldRemoveTask,
+        ...makeExecutionsDataAccess(),
+        logger,
+      });
+
+      expect(taskScheduler.bulkUnscheduleWorkflowTasks).toHaveBeenCalledWith(
+        ['wf-1', 'wf-2'],
+        shouldRemoveTask
+      );
+    });
+
     it.each([undefined, { access_mode: 'public', entries: [] }])(
       'does not rewrite an already disabled public or legacy workflow (%j)',
       async (accessControl) => {

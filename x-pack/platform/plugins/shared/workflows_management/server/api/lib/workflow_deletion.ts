@@ -295,6 +295,7 @@ const hardDeleteWorkflows = async (
     workflowExecutionsDataClient: WorkflowExecutionsDataClient;
     stepExecutionsDataClient: StepExecutionsDataClient;
     taskScheduler: WorkflowTaskScheduler | null;
+    shouldRemoveTask?: (id: string) => Promise<boolean>;
     logger: Logger;
     getWorkflowExecutions: (
       params: SearchWorkflowExecutionsParams,
@@ -302,7 +303,13 @@ const hardDeleteWorkflows = async (
     ) => Promise<WorkflowExecutionListDto>;
   }
 ): Promise<DeleteWorkflowsResponse> => {
-  const { workflowExecutionsDataClient, stepExecutionsDataClient, taskScheduler, logger } = deps;
+  const {
+    workflowExecutionsDataClient,
+    stepExecutionsDataClient,
+    taskScheduler,
+    shouldRemoveTask,
+    logger,
+  } = deps;
   const foundIds = hits.map((hit) => hit._id).filter(Boolean) as string[];
 
   const privateIds = hits
@@ -395,7 +402,7 @@ const hardDeleteWorkflows = async (
     }
   }
 
-  await unscheduleWorkflowTasks(successfulIds, taskScheduler);
+  await unscheduleWorkflowTasks(successfulIds, taskScheduler, shouldRemoveTask);
   await purgeWorkflowRelatedData(
     successfulIds.filter((id) => !privateIds.includes(id)),
     spaceId,
@@ -480,13 +487,14 @@ export const cleanupDeletedWorkflows = async (
     | 'force'
     | 'spaceId'
     | 'taskScheduler'
+    | 'shouldRemoveTask'
     | 'workflowExecutionsDataClient'
     | 'stepExecutionsDataClient'
     | 'logger'
     | 'purgeExecutions'
   >
 ): Promise<void> => {
-  await unscheduleWorkflowTasks(ids, params.taskScheduler);
+  await unscheduleWorkflowTasks(ids, params.taskScheduler, params.shouldRemoveTask);
   if (params.force && params.purgeExecutions !== false) {
     await purgeWorkflowRelatedData(
       ids,
@@ -612,6 +620,11 @@ export const deleteWorkflows = async (params: {
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
   stepExecutionsDataClient: StepExecutionsDataClient;
   taskScheduler: WorkflowTaskScheduler | null;
+  /**
+   * Hard deletes only. Removes a workflow's task while this holds when Task Manager is about to
+   * delete it, so a task of a workflow created again under the freed id survives.
+   */
+  shouldRemoveTask?: (id: string) => Promise<boolean>;
   logger: Logger;
   getWorkflowExecutions: (
     p: SearchWorkflowExecutionsParams,
@@ -678,6 +691,7 @@ export const deleteWorkflows = async (params: {
       workflowExecutionsDataClient,
       stepExecutionsDataClient,
       taskScheduler,
+      shouldRemoveTask: params.shouldRemoveTask,
       logger,
       getWorkflowExecutions,
     });

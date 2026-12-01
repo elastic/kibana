@@ -1655,6 +1655,7 @@ export class WorkflowCrudService {
         force: force ?? false,
         spaceId,
         taskScheduler: this.deps.getTaskScheduler(),
+        ...(force ? { shouldRemoveTask: (id: string) => this.isGoneOrDeleted(id) } : {}),
         workflowExecutionsDataClient: this.deps.workflowExecutionsDataClient,
         stepExecutionsDataClient: this.deps.stepExecutionsDataClient,
         logger: this.deps.logger,
@@ -1864,6 +1865,7 @@ export class WorkflowCrudService {
       workflowExecutionsDataClient: this.deps.workflowExecutionsDataClient,
       stepExecutionsDataClient: this.deps.stepExecutionsDataClient,
       taskScheduler: this.deps.getTaskScheduler(),
+      ...(options?.force ? { shouldRemoveTask: (id: string) => this.isGoneOrDeleted(id) } : {}),
       logger: this.deps.logger,
       getWorkflowExecutions: (params, sp) =>
         this.deps.executionQueryService.getWorkflowExecutions(params, sp),
@@ -2070,6 +2072,30 @@ export class WorkflowCrudService {
       return (
         source?.spaceId === spaceId && !source.enabled && source.scheduledRevision === revision
       );
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return true;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Whether no live workflow exists under this id. A hard delete frees the id, so a workflow
+   * created again under it owns the task, and a cleanup that was about to remove the old one must
+   * leave it alone. Ids are unique across spaces, so the space does not matter.
+   */
+  private async isGoneOrDeleted(id: string): Promise<boolean> {
+    try {
+      const { _source: source } = await this.deps
+        .getCoreStart()
+        .elasticsearch.client.asInternalUser.get<Pick<WorkflowProperties, 'deleted_at'>>({
+          id,
+          index: workflowIndexName,
+          realtime: true,
+          _source_includes: ['deleted_at'],
+        });
+      return Boolean(source?.deleted_at);
     } catch (error) {
       if (isNotFoundError(error)) {
         return true;

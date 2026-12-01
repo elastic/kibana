@@ -5091,6 +5091,247 @@ describe('TaskStore', () => {
         });
       });
 
+      describe('removal of a task whose UIAM key must be revoked', () => {
+        // Revoking a UIAM key authenticates as that key, so what a removal queues has to be the
+        // decrypted secret. A stored value is ciphertext and revokes nothing.
+        const markForInvalidation = jest.fn();
+        const createUiamTargetStrategy = () => {
+          const strategy = new EsApiKeyStrategy();
+          jest
+            .spyOn(strategy, 'getApiKeyIdsForInvalidation')
+            .mockImplementation(({ userScope, uiamApiKey }) =>
+              userScope && !userScope.apiKeyCreatedByUser && userScope.uiamApiKeyId && uiamApiKey
+                ? [{ apiKeyId: userScope.uiamApiKeyId, uiamApiKey }]
+                : []
+            );
+          jest
+            .spyOn(strategy, 'markForInvalidation')
+            .mockImplementation(async (...args) => markForInvalidation(...args));
+          return strategy;
+        };
+
+        let removingStore: TaskStore;
+
+        const uiamTask = (id: string, uiamApiKey: string, uiamApiKeyId = 'uiam-key-id') => {
+          const task = taskWithApiKey(id, 'unused');
+          return {
+            ...task,
+            // A version `removeWhileCurrent` can decode into a conditional delete.
+            version: 'WzQsMV0=',
+            attributes: {
+              ..._.omit(task.attributes, 'apiKey'),
+              uiamApiKey,
+              userScope: { ...task.attributes.userScope, apiKeyId: uiamApiKeyId, uiamApiKeyId },
+            },
+          };
+        };
+
+        const finderReturning = (task: ReturnType<typeof uiamTask>) => ({
+          close: jest.fn(),
+          find: function* finder() {
+            yield { saved_objects: [task] };
+          },
+        });
+
+        // A decrypted key that belongs to a different snapshot of the task.
+        const otherSnapshot = () => uiamTask('task1', 'otherDecryptedUiamKey', 'other-key-id');
+        const sameSnapshot = () => uiamTask('task1', 'decryptedUiamKey');
+
+        beforeEach(() => {
+          markForInvalidation.mockReset().mockResolvedValue(undefined);
+          removingStore = new TaskStore({
+            logger,
+            index: 'tasky',
+            taskManagerId: '',
+            serializer,
+            esClient,
+            definitions: taskDefinitions,
+            savedObjectsRepository: savedObjectsClient,
+            adHocTaskCounter,
+            allowReadingInvalidState: false,
+            savedObjectsService: coreStart.savedObjects,
+            security: coreStart.security,
+            canEncryptSavedObjects: true,
+            getIsSecurityEnabled: () => true,
+            executionContext: mockExecutionContextStart,
+            apiKeyStrategy: createUiamTargetStrategy(),
+          });
+          removingStore.registerEncryptedSavedObjectsClient(esoClient);
+          savedObjectsClient.get.mockResolvedValue(uiamTask('task1', 'encryptedUiamKey'));
+          savedObjectsClient.delete.mockResolvedValue({});
+          esoClient.getDecryptedAsInternalUser.mockResolvedValue({
+            ...otherSnapshot(),
+            version: 'newer-version',
+          });
+        });
+
+        test('does not delete the task or queue ciphertext when the key keeps mismatching', async () => {
+          esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest
+            .fn()
+            .mockResolvedValue(finderReturning(otherSnapshot()));
+
+          await expect(removingStore.remove('task1')).rejects.toThrow(
+            'Unable to decrypt the task API keys'
+          );
+
+          expect(savedObjectsClient.delete).not.toHaveBeenCalled();
+          expect(markForInvalidation).not.toHaveBeenCalled();
+          // It reads the task again before giving up.
+          expect(savedObjectsClient.get.mock.calls.length).toBeGreaterThan(1);
+        });
+
+        test('queues the decrypted secret when a second read matches', async () => {
+          esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest
+            .fn()
+            .mockResolvedValueOnce(finderReturning(otherSnapshot()))
+            .mockResolvedValue(finderReturning(sameSnapshot()));
+
+          await removingStore.remove('task1');
+
+          expect(markForInvalidation).toHaveBeenCalledTimes(1);
+          expect(markForInvalidation.mock.calls[0][0]).toEqual([
+            { apiKeyId: 'uiam-key-id', uiamApiKey: 'decryptedUiamKey' },
+          ]);
+          expect(savedObjectsClient.delete).toHaveBeenCalledWith('task', 'task1', {
+            refresh: false,
+          });
+        });
+
+        test('does not delete a task that is removed while it is current when the key keeps mismatching', async () => {
+          esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest
+            .fn()
+            .mockResolvedValue(finderReturning(otherSnapshot()));
+
+          await expect(removingStore.remove('task1', async () => true)).rejects.toThrow(
+            'Unable to decrypt the task API keys'
+          );
+
+          expect(esClient.delete).not.toHaveBeenCalled();
+          expect(markForInvalidation).not.toHaveBeenCalled();
+        });
+
+        test('does not delete tasks in bulk when a UIAM key keeps mismatching', async () => {
+          savedObjectsClient.bulkGet.mockResolvedValue({
+            saved_objects: [uiamTask('task1', 'encryptedUiamKey')],
+          });
+          esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest
+            .fn()
+            .mockResolvedValue(finderReturning(otherSnapshot()));
+
+          await expect(removingStore.bulkRemove(['task1'])).rejects.toThrow(
+            'Unable to decrypt the task API keys'
+          );
+
+          expect(savedObjectsClient.bulkDelete).not.toHaveBeenCalled();
+          expect(markForInvalidation).not.toHaveBeenCalled();
+        });
+
+        test('still removes a task whose key needs no secret to be revoked', async () => {
+          // An Elasticsearch key is revoked by its id alone.
+          const esKeyTask = taskWithApiKey('task1', 'encryptedKey');
+          savedObjectsClient.get.mockResolvedValue(esKeyTask);
+          esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+            close: jest.fn(),
+            find: function* finder() {
+              yield {
+                saved_objects: [
+                  {
+                    ...taskWithApiKey('task1', 'decryptedKey'),
+                    attributes: {
+                      ...taskWithApiKey('task1', 'decryptedKey').attributes,
+                      userScope: {
+                        ...taskWithApiKey('task1', 'decryptedKey').attributes.userScope,
+                        apiKeyId: 'other-key-id',
+                      },
+                    },
+                  },
+                ],
+              };
+            },
+          });
+
+          await expect(removingStore.remove('task1')).resolves.toBeUndefined();
+
+          expect(savedObjectsClient.delete).toHaveBeenCalled();
+        });
+      });
+
+      describe('fetch of a legacy task that has no key id to match on', () => {
+        // A user-created Cloud key stored before bindings existed has an empty key id, so its
+        // decrypted key can only be matched to the task by saved-object version. A search hit
+        // only carries one when Elasticsearch is asked for it.
+        const legacyAttributes = () => ({
+          ...taskWithApiKey('task1', 'encryptedKey').attributes,
+          userScope: {
+            ...taskWithApiKey('task1', 'encryptedKey').attributes.userScope,
+            apiKeyId: '',
+            apiKeyCreatedByUser: true,
+          },
+        });
+
+        const mockSearchThatOnlyAnswersWithVersionsWhenAsked = () => {
+          esClient.search.mockImplementation((async (params: {
+            seq_no_primary_term?: boolean;
+          }) => ({
+            hits: {
+              total: 1,
+              hits: [
+                {
+                  _id: 'task:task1',
+                  _source: { type: 'task', task: legacyAttributes() },
+                  ...(params.seq_no_primary_term ? { _seq_no: 5, _primary_term: 1 } : {}),
+                },
+              ],
+            },
+          })) as never);
+          serializer.isRawSavedObject.mockReturnValueOnce(true);
+          serializer.rawToSavedObject.mockImplementationOnce(
+            (doc: { _seq_no?: number }) =>
+              ({
+                id: 'task1',
+                type: 'task',
+                references: [],
+                attributes: legacyAttributes(),
+                ...(doc._seq_no !== undefined ? { version: 'v5' } : {}),
+              }) as never
+          );
+          esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+            close: jest.fn(),
+            find: function* finder() {
+              yield {
+                saved_objects: [
+                  {
+                    id: 'task1',
+                    version: 'v5',
+                    attributes: { ...legacyAttributes(), apiKey: 'decryptedKey' },
+                  },
+                ],
+              };
+            },
+          });
+        };
+
+        test('asks Elasticsearch for the version of every task', async () => {
+          mockSearchThatOnlyAnswersWithVersionsWhenAsked();
+
+          await decryptingStore.fetch();
+
+          expect(esClient.search).toHaveBeenCalledWith(
+            expect.objectContaining({ seq_no_primary_term: true }),
+            expect.anything()
+          );
+        });
+
+        test('matches the decrypted key by that version without another read', async () => {
+          mockSearchThatOnlyAnswersWithVersionsWhenAsked();
+
+          const { docs } = await decryptingStore.fetch();
+
+          expect(docs).toEqual([expect.objectContaining({ id: 'task1', apiKey: 'decryptedKey' })]);
+          expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+        });
+      });
+
       test('returns all API keys when the first search misses a key, but finds it after refresh', async () => {
         jest.spyOn(esClient.indices, 'refresh').mockResolvedValue({} as never);
         mockDecryptedApiKeys([{ task1: 'decryptedKey1' }, { task2: 'decryptedKey2' }]);

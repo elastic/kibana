@@ -79,7 +79,12 @@ import { TaskValidator } from './task_validator';
 import { claimSort } from './queries/mark_available_tasks_as_claimed';
 import { MAX_PARTITIONS } from './lib/task_partitioner';
 import type { ErrorOutput } from './lib/bulk_operation_buffer';
-import { BulkUpdateError, MsearchError, getUnreadableTaskError } from './lib/errors';
+import {
+  BulkUpdateError,
+  MsearchError,
+  TaskCredentialMismatchError,
+  getUnreadableTaskError,
+} from './lib/errors';
 import { TASK_SO_NAME, INVALIDATE_API_KEY_SO_NAME } from './saved_objects';
 import type { ApiKeyStrategy, ApiKeySOFields, InvalidationTarget } from './api_key_strategy';
 import { getFirstRunAt } from './lib/get_first_run_at';
@@ -605,9 +610,30 @@ export class TaskStore {
     return result;
   }
 
+  /** Whether revoking this task's keys needs a decrypted secret, not only the key ids. */
+  private revocationNeedsSecret(task: ConcreteTaskInstance): boolean {
+    return this.apiKeyStrategy
+      .getApiKeyIdsForInvalidation(task)
+      .some(({ uiamApiKey }) => Boolean(uiamApiKey));
+  }
+
+  /** Runs a read that can fail on a credential mismatch again, as the task may have changed. */
+  private async retryOnCredentialMismatch<T>(read: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await read();
+      } catch (error) {
+        if (!(error instanceof TaskCredentialMismatchError) || attempt >= MAX_RETRIES) {
+          throw error;
+        }
+      }
+    }
+  }
+
   private async bulkGetAndMergeTasksWithDecryptedApiKey(
     tasks: ConcreteTaskInstance[],
-    onError?: (taskId: string, error: Error, changedSinceRead: boolean) => void
+    onError?: (taskId: string, error: Error, changedSinceRead: boolean) => void,
+    { forRevocation = false }: { forRevocation?: boolean } = {}
   ) {
     const ids: string[] = [];
 
@@ -655,6 +681,11 @@ export class TaskStore {
             // schedule update) passes `onError`. Any other read gets the task as stored, so a
             // credential that cannot be matched does not fail a whole search, get or removal.
             if (!onError) {
+              // A removal that has to revoke a key the provider authenticates with the key itself
+              // cannot queue the stored ciphertext. The mismatch is transient, so it is retried.
+              if (forRevocation && this.revocationNeedsSecret(task)) {
+                throw new TaskCredentialMismatchError(task.id);
+              }
               return task;
             }
             // A credential that still does not match means the task changed after it was read.
@@ -1414,7 +1445,7 @@ export class TaskStore {
     shouldRemove: () => Promise<boolean>
   ): Promise<void> {
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      const task = await this._get(id);
+      const task = await this.getForRemoval(id);
       if (!(await shouldRemove())) {
         return;
       }
@@ -1445,7 +1476,7 @@ export class TaskStore {
   }
 
   private async _remove(id: string): Promise<void> {
-    const taskInstance = await this._get(id);
+    const taskInstance = await this.getForRemoval(id);
 
     if ((taskInstance.apiKey || taskInstance.uiamApiKey) && taskInstance.userScope) {
       const targets = this.apiKeyStrategy.getApiKeyIdsForInvalidation(taskInstance);
@@ -1479,17 +1510,21 @@ export class TaskStore {
   }
 
   private async _bulkRemove(taskIds: string[]): Promise<SavedObjectsBulkDeleteResponse> {
-    const result = await this.bulkGetTaskSavedObjects(taskIds);
-
     // Unlike bulkGet, a task that can't be read fails the whole removal: deleting it would leave
-    // its API keys referenced by nothing, and never invalidated.
-    const tasks: ConcreteTaskInstance[] = [];
-    result.saved_objects.forEach((task) => {
-      if (!isSavedObjectErrorResult(task)) {
-        tasks.push(savedObjectToConcreteTaskInstance(task));
-      }
+    // its API keys referenced by nothing, and never invalidated. A read that fails on a
+    // credential mismatch starts over from the saved objects, as the tasks may have changed.
+    const taskInstances = await this.retryOnCredentialMismatch(async () => {
+      const result = await this.bulkGetTaskSavedObjects(taskIds);
+      const tasks: ConcreteTaskInstance[] = [];
+      result.saved_objects.forEach((task) => {
+        if (!isSavedObjectErrorResult(task)) {
+          tasks.push(savedObjectToConcreteTaskInstance(task));
+        }
+      });
+      return this.bulkGetAndMergeTasksWithDecryptedApiKey(tasks, undefined, {
+        forRevocation: true,
+      });
     });
-    const taskInstances = await this.bulkGetAndMergeTasksWithDecryptedApiKey(tasks);
     const allInvalidationTargets: InvalidationTarget[] = [];
 
     taskInstances.forEach((taskInstance) => {
@@ -1528,7 +1563,10 @@ export class TaskStore {
     });
   }
 
-  private async _get(id: string): Promise<ConcreteTaskInstance> {
+  private async _get(
+    id: string,
+    options?: { forRevocation?: boolean }
+  ): Promise<ConcreteTaskInstance> {
     let result;
     try {
       result = await this.savedObjectsRepository.get<SerializedConcreteTaskInstance>('task', id);
@@ -1537,10 +1575,17 @@ export class TaskStore {
       throw e;
     }
     const taskInstance = savedObjectToConcreteTaskInstance(result);
-    const tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey([
-      taskInstance,
-    ]);
+    const tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(
+      [taskInstance],
+      undefined,
+      options
+    );
     return tasksWithDecryptedApiKeys[0];
+  }
+
+  /** Reads a task to remove it, with the secret its provider needs to revoke its keys. */
+  private async getForRemoval(id: string): Promise<ConcreteTaskInstance> {
+    return this.retryOnCredentialMismatch(() => this._get(id, { forRevocation: true }));
   }
 
   /**
@@ -1864,6 +1909,9 @@ export class TaskStore {
         {
           index: this.index,
           ignore_unavailable: true,
+          // Without it a hit has no version, and a decrypted key can only be matched to a task
+          // with no key id by version. A caller can still turn it off.
+          seq_no_primary_term: true,
           ...opts,
           query,
           ...(limitResponse ? { _source_excludes: ['task.state', 'task.params'] } : {}),

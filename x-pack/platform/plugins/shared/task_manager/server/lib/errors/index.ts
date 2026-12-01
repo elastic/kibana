@@ -12,4 +12,5 @@ export {
 } from './bulk_update_error';
 export { MsearchError, getMsearchStatusCode } from './msearch_error';
 export { TaskAlreadyRunningError } from './task_already_running_error';
+export { TaskCredentialMismatchError } from './task_credential_mismatch_error';
 export { getUnreadableTaskError, isUnreadableTaskError } from './unreadable_task_error';
