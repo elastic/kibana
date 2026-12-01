@@ -25,10 +25,15 @@ const STATUS_NO_RETRY = [
   409, // Conflict
 ];
 
+interface ErrorWithCode {
+  code?: string;
+  body?: { code?: string };
+}
+
 // A render-limit rejection is deterministic, so retrying only repeats the work and fails again. The
 // code is read off the error or, for the non-streaming client, off the serialized HTTP body.
-const isRenderLimitError = (err: Error): boolean => {
-  const { code, body } = err as { code?: string; body?: { code?: string } };
+const isRenderLimitError = (err: Error | null | undefined): boolean => {
+  const { code, body } = (err ?? {}) as ErrorWithCode;
   return (code ?? body?.code) === RENDER_LIMIT_ERROR_CODE;
 };
 

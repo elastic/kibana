@@ -92,5 +92,10 @@ describe('retry filter', () => {
       });
       expect(retryAll(httpError)).toBe(false);
     });
+
+    it('returns true for a null or undefined rejection instead of throwing', () => {
+      expect(retryAll(null as unknown as Error)).toBe(true);
+      expect(retryAll(undefined as unknown as Error)).toBe(true);
+    });
   });
 });
