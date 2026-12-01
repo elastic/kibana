@@ -156,11 +156,18 @@ describe('OnboardingFirstInvestigationStep', () => {
     fireEvent.click(examples[0]);
 
     const textArea = screen.getByTestId('nightshiftOnboardingCustomPrompt');
-    expect(textArea).toHaveValue('Why is checkout latency up?');
+    expect(textArea).toHaveAttribute(
+      'placeholder',
+      'Any additional information about your system is helpful'
+    );
+    expect(textArea).toHaveValue("What's the overall health of my services?");
     expect(textArea).toHaveFocus();
 
     fireEvent.click(screen.getByTestId('nightshiftOnboardingInvestigateButton'));
-    expect(mockStartInvestigation).toHaveBeenCalledWith('Why is checkout latency up?', undefined);
+    expect(mockStartInvestigation).toHaveBeenCalledWith(
+      "What's the overall health of my services?",
+      undefined
+    );
   });
 
   it('lists the suggestions with an Investigate each, five at a time', () => {

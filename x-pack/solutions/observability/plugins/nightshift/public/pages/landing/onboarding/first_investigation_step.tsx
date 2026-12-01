@@ -72,14 +72,14 @@ const SUGGESTIONS_PAGE_SIZE = 5;
 const SKELETON_ROW_COUNT = 3;
 
 const EXAMPLE_QUESTIONS = [
-  i18n.translate('xpack.nightshift.onboarding.investigate.example.checkoutLatency', {
-    defaultMessage: 'Why is checkout latency up?',
+  i18n.translate('xpack.nightshift.onboarding.investigate.example.serviceHealth', {
+    defaultMessage: "What's the overall health of my services?",
   }),
-  i18n.translate('xpack.nightshift.onboarding.investigate.example.errorSpike', {
-    defaultMessage: "What caused last night's error spike?",
+  i18n.translate('xpack.nightshift.onboarding.investigate.example.unusualPatterns', {
+    defaultMessage: 'Are there any unusual patterns in my logs?',
   }),
-  i18n.translate('xpack.nightshift.onboarding.investigate.example.topErrors', {
-    defaultMessage: 'Which services have the most errors right now?',
+  i18n.translate('xpack.nightshift.onboarding.investigate.example.slowestServices', {
+    defaultMessage: 'Which services are the slowest?',
   }),
 ];
 
@@ -550,8 +550,7 @@ function ComposeCard({
             }
           }}
           placeholder={i18n.translate('xpack.nightshift.onboarding.investigate.customPlaceholder', {
-            defaultMessage:
-              "For example, why is checkout latency up? Or what caused last night's error spike? Any additional information about your system is helpful.",
+            defaultMessage: 'Any additional information about your system is helpful',
           })}
         />
         <div role="status" id={hintId}>
@@ -603,6 +602,7 @@ function ComposeCard({
         </EuiFlexGroup>
         <EuiButton
           size="s"
+          fill
           iconType="inspect"
           isDisabled={isStarting}
           isLoading={isLoading}
