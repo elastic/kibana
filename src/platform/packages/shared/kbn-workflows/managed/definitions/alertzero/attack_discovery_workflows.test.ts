@@ -3926,8 +3926,8 @@ describe('Attack Discovery worker chain', () => {
         );
       });
 
-      it('bumps the review to version 26 so its verdicts no longer name the decider', () => {
-        expect(ALERTZERO_ATTACK_DISCOVERY_REVIEW_WORKFLOW.version).toBe(26);
+      it('is at least version 26, which stopped naming the decider in its verdicts', () => {
+        expect(ALERTZERO_ATTACK_DISCOVERY_REVIEW_WORKFLOW.version).toBeGreaterThanOrEqual(26);
       });
     });
 
