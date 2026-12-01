@@ -14,6 +14,7 @@ import {
   EuiFlexItem,
   EuiSpacer,
   EuiText,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import type {
@@ -30,7 +31,8 @@ const STATUS_COLOR = {
 
 const STATUSES = ['found', 'empty', 'error', 'skipped'] as const;
 
-function CaseEntryView({ entry, index }: { entry: JudgeCaseReplayEntry; index: number }) {
+function CaseEntryView({ entry }: { entry: JudgeCaseReplayEntry }) {
+  const accordionId = useGeneratedHtmlId({ prefix: 'nightshiftDetectionInspectorCase' });
   const heading = (
     <EuiText size="s">
       <strong>{entry.title}</strong> ·{' '}
@@ -56,7 +58,7 @@ function CaseEntryView({ entry, index }: { entry: JudgeCaseReplayEntry; index: n
   return (
     <div data-test-subj="nightshiftDetectionInspectorCase">
       <EuiAccordion
-        id={`nightshiftDetectionInspectorCase-${index}`}
+        id={accordionId}
         buttonContent={heading}
         extraAction={
           <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
@@ -119,7 +121,7 @@ export function CasesView({ result }: { result: JudgeCaseReplayResponse }) {
       ) : (
         cases.map((entry, index) => (
           <React.Fragment key={`${entry.group_hash}:${entry.bucket_start}:${index}`}>
-            <CaseEntryView entry={entry} index={index} />
+            <CaseEntryView entry={entry} />
             <EuiSpacer size="s" />
           </React.Fragment>
         ))

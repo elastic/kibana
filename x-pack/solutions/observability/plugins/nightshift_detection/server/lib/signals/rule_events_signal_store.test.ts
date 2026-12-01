@@ -264,6 +264,7 @@ describe('RuleEventsSignalStore', () => {
       expect(signals.map(({ data }) => data.bucket_start)).toEqual([120_000, 60_000]);
       expect(esClient.search.mock.calls[0][0]).toMatchObject({
         size: 3,
+        allow_partial_search_results: false,
         query: {
           bool: {
             filter: [

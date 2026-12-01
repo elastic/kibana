@@ -269,6 +269,7 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
       {
         index: ALERT_EVENTS_DATA_STREAM,
         size: limit,
+        allow_partial_search_results: false,
         query: {
           bool: {
             filter: [

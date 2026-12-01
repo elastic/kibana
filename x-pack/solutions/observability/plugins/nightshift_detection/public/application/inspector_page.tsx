@@ -23,10 +23,7 @@ import {
   ensureNightshiftServiceAccount,
 } from '@kbn/nightshift-shared';
 import { DETECTION_ENGINE_API_PATH } from '../../common/constants';
-import {
-  JUDGE_CASE_REPLAY_MAX_LIMIT,
-  JUDGE_CASE_REPLAY_PATH,
-} from '../../common/judge_case_replay';
+import { JUDGE_CASE_REPLAY_PATH } from '../../common/judge_case_replay';
 import type { JudgeCaseReplayResponse } from '../../common/judge_case_replay';
 import type { ReconcileRulesResponse } from '../../common/reconcile';
 import type { DetectionEngineEnableBody } from '../../common/service_account';
@@ -84,9 +81,7 @@ function getEngineActions({ isServerless }: { isServerless: boolean }): EngineAc
       label: 'Cases',
       run: async (http) => ({
         view: 'cases',
-        response: await http.post<JudgeCaseReplayResponse>(JUDGE_CASE_REPLAY_PATH, {
-          body: JSON.stringify({ limit: JUDGE_CASE_REPLAY_MAX_LIMIT }),
-        }),
+        response: await http.post<JudgeCaseReplayResponse>(JUDGE_CASE_REPLAY_PATH),
       }),
     },
   ];
