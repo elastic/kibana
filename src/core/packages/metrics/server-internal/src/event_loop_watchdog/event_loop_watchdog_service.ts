@@ -20,10 +20,11 @@ import {
   merge,
   of,
   skipWhile,
+  startWith,
+  Subscription,
   take,
   timer,
   type Observable,
-  type Subscription,
 } from 'rxjs';
 import type { Logger } from '@kbn/logging';
 import type { CoreContext } from '@kbn/core-base-server-internal';
@@ -221,14 +222,20 @@ export class EventLoopWatchdogService {
   }
 
   /**
-   * Each phase's `startAfter` comes from its flag, else from the config. Until both flags have a
-   * first value the config value applies, which is what the worker starts with. Changing a flag
-   * updates the worker without restarting it.
+   * Each phase's `startAfter` comes from its flag, else from the config. A phase uses the config
+   * value, which is what the worker starts with, until its own flag has a value. Changing a flag
+   * updates the worker without restarting it. Only nodes with a profiling role read the flags.
    */
   private followStartAfterFlags(
     featureFlags: EventLoopWatchdogStartDeps['featureFlags'],
     watchdog: EventLoopWatchdog
   ): Subscription {
+    const canProfile = Object.keys(EVENT_LOOP_WATCHDOG_PROFILING_FEATURE_FLAGS).some((role) =>
+      this.nodeRoles.includes(role)
+    );
+    if (!canProfile) {
+      return Subscription.EMPTY;
+    }
     const phase$ = (phase: Phase): Observable<ResolvedStartAfter> => {
       const flag = EVENT_LOOP_WATCHDOG_START_AFTER_FEATURE_FLAGS[phase];
       return featureFlags.getNumberValue$(flag, START_AFTER_UNSET).pipe(
@@ -236,15 +243,22 @@ export class EventLoopWatchdogService {
           this.logFailure('error', `startAfter flag ${flag} failed, using the config value`, error);
           return of(START_AFTER_UNSET);
         }),
-        // Flags are evaluated again on unrelated changes; warn once per value.
-        distinctUntilChanged(),
+        // A flag without an override waits for the provider; the other phase doesn't wait for it.
+        startWith(START_AFTER_UNSET),
+        // Flags are evaluated again on unrelated changes; warn once per value. `Object.is` treats
+        // `NaN`, which a YAML override can set, as the same value.
+        distinctUntilChanged(Object.is),
         map((value) => {
           const resolved = resolveStartAfter(value, this.configStartAfterMs);
           if ('invalidFlagValue' in resolved) {
+            const { invalidFlagValue } = resolved;
+            // `JSON.stringify` shows `NaN` as `null`; strings keep their quotes.
+            const shown =
+              typeof invalidFlagValue === 'number'
+                ? String(invalidFlagValue)
+                : JSON.stringify(invalidFlagValue);
             this.logger.warn(
-              `Ignoring invalid value ${JSON.stringify(
-                resolved.invalidFlagValue
-              )} of feature flag ${flag}, using the config value ${resolved.ms}ms`
+              `Ignoring invalid value ${shown} of feature flag ${flag}, using the config value ${resolved.ms}ms`
             );
           }
           return resolved;

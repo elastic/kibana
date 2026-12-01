@@ -453,10 +453,13 @@ describe('EventLoopWatchdogService', () => {
       expect(params().profiling.startAfterMs).toEqual({ starting: 10_000, running: 10_000 });
     });
 
-    it('uses the config value until both flags have a value (flag not loaded yet)', async () => {
+    it("applies one phase's flag before the other flag has a value (flag not loaded yet)", async () => {
       await start({ profiling: { startAfter: '10s' } });
       numberFlags[STARTING_START_AFTER_FLAG].next(5_000);
-      expect(watchdog().setStartAfter).not.toHaveBeenCalled();
+      expect(watchdog().setStartAfter).toHaveBeenCalledWith({ starting: 5_000, running: 10_000 });
+      expect(infoLines()).toContain(
+        'Event loop watchdog profiling startAfter: starting 5000ms (flag), running 10000ms (config)'
+      );
     });
 
     it('uses each flag value for its phase', async () => {
@@ -524,13 +527,14 @@ describe('EventLoopWatchdogService', () => {
       numberFlags[RUNNING_START_AFTER_FLAG].next(2_000);
       numberFlags[STARTING_START_AFTER_FLAG].next(-1);
       expect(watchdog().setStartAfter.mock.calls).toEqual([
+        [{ starting: 5_000, running: 10_000 }],
         [{ starting: 5_000, running: 3_000 }],
         [{ starting: 5_000, running: 2_000 }],
         [{ starting: 10_000, running: 2_000 }],
       ]);
       expect(
         infoLines().filter((line) => line.startsWith('Event loop watchdog profiling startAfter'))
-      ).toHaveLength(3);
+      ).toHaveLength(4);
     });
 
     it('warns once for an invalid value evaluated again', async () => {
@@ -538,6 +542,25 @@ describe('EventLoopWatchdogService', () => {
       setFlags(1, 1_000);
       numberFlags[STARTING_START_AFTER_FLAG].next(1);
       expect(logger.get().warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('warns once for NaN evaluated again, and names it NaN', async () => {
+      await start({ profiling: { startAfter: '10s' } });
+      setFlags(NaN, 1_000);
+      numberFlags[STARTING_START_AFTER_FLAG].next(NaN);
+      expect(messages('warn')).toEqual([
+        `Ignoring invalid value NaN of feature flag ${STARTING_START_AFTER_FLAG}, using the config value 10000ms`,
+      ]);
+    });
+
+    it.each([['ui'], ['background_tasks']])('reads the flags on a %s node', async (role) => {
+      await start({}, [role]);
+      expect(getNumberValue$).toHaveBeenCalledTimes(2);
+    });
+
+    it("doesn't read the flags on a node without a profiling role", async () => {
+      await start({}, ['migrator']);
+      expect(getNumberValue$).not.toHaveBeenCalled();
     });
 
     it('stops following the flags on stop', async () => {

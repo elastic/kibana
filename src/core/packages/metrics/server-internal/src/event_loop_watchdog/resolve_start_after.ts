@@ -28,8 +28,13 @@ export const resolveStartAfter = (flagValue: unknown, configMs: number): Resolve
     return { ms: configMs, source: 'config' };
   }
   const { min, max } = START_AFTER_BOUNDS_MS;
-  if (Number.isInteger(flagValue) && Number(flagValue) >= min && Number(flagValue) <= max) {
-    return { ms: Number(flagValue), source: 'flag' };
+  if (
+    typeof flagValue === 'number' &&
+    Number.isInteger(flagValue) &&
+    flagValue >= min &&
+    flagValue <= max
+  ) {
+    return { ms: flagValue, source: 'flag' };
   }
   // Overrides reach the watchdog unchecked: a `"10s"` override arrives as a string.
   return { ms: configMs, source: 'config', invalidFlagValue: flagValue };

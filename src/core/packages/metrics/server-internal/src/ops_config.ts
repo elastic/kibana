@@ -59,7 +59,6 @@ const blockThresholdBounds = { min: '200ms', max: '60s' } as const;
  * @internal
  */
 export const START_AFTER_BOUNDS_MS = { min: 500, max: 240_000 } as const;
-const startAfterBounds = START_AFTER_BOUNDS_MS;
 // A longer capture makes a larger profile, which the worker holds in memory. A shorter one can
 // end before the profiler's ~1.5s cold start on Serverless, leaving it empty.
 const maxDurationBounds = { min: '2s', max: '10s' } as const;
@@ -83,7 +82,7 @@ const configSchema = schema.object({
       // Start a profile when a block reaches this duration, or the block threshold if that's
       // longer: a block is only detected once it reaches the block threshold. Applies to both
       // phases; the per-phase `startAfter` feature flags override it.
-      startAfter: schema.duration({ defaultValue: '30s', ...startAfterBounds }),
+      startAfter: schema.duration({ defaultValue: '30s', ...START_AFTER_BOUNDS_MS }),
       // Maximum duration of one profile capture.
       maxDuration: schema.duration({ defaultValue: '10s', ...maxDurationBounds }),
       // Minimum wait after a capture before another can start.
