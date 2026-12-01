@@ -22,7 +22,7 @@ const editScenario = (gold: Parameters<typeof layoutEditExample>[0]): DashboardD
  * the non-ES|QL panel kinds, controls, data the cluster does not have,
  * visualizations from earlier in the conversation, section renames, and
  * panel pointers that scope only the message they come with, and dashboard
- * options (tagged `settings_edit`). Each example combines several asks, so
+ * settings (tagged `settings_edit`). Each example combines several asks, so
  * one run covers more than one gap. The section rename must also leave every
  * dashboard setting alone.
  */
@@ -166,13 +166,23 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
     laterMessageKeepsDashboard: true,
   }),
   editScenario({
-    question: 'hide the panel titles and borders and stop syncing the cursor across panels',
+    question:
+      'hide the panel titles and borders, stop syncing the cursor across panels, and make the dashboard faster with approximate results',
     // A setting the prompt does not name, which must stay off.
     dashboard: { ...SECTIONED_LOGS_DASHBOARD, options: { use_margins: false } },
     layoutEdit: { changes: [] },
     settings: {
       options: { hide_panel_titles: true, hide_panel_borders: true, sync_cursor: false },
+      esqlApproximation: true,
     },
+    behaviour: 'settings_edit',
+  }),
+  editScenario({
+    // Names neither the dashboard nor a panel, so only the attachment description leads to the skill.
+    question: 'turn fast mode off',
+    dashboard: { ...SECTIONED_LOGS_DASHBOARD, esql_approximation: true },
+    layoutEdit: { changes: [] },
+    settings: { esqlApproximation: false },
     behaviour: 'settings_edit',
   }),
 ];
