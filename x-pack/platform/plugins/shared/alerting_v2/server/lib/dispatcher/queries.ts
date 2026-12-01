@@ -9,6 +9,7 @@ import {
   Builder,
   esql,
   isList,
+  isParamLiteral,
   Walker,
   type ComposerQuery,
   type ESQLAstExpression,
@@ -162,28 +163,37 @@ type PairComponents =
 // IN-list values keyed by the name of their `IN (?name)` placeholder.
 type InLists = Readonly<Record<string, readonly string[]>>;
 
-// Replaces each `IN (?name)` placeholder with the unique `lists[name]` strings. The `esql` tag
-// prints interpolated values and re-parses the whole statement, which blocks the event loop for
-// hundreds of milliseconds at budget-sized lists; splicing literal nodes into the composed AST
-// keeps the lists out of the parser.
-const toRequestWithInLists = (query: ComposerQuery, lists: InLists): EsqlRequest => {
-  const targets = Object.entries(lists).flatMap(([name, values]) => {
-    const placeholders = Walker.matchAll(query.ast, {
-      type: 'literal',
-      literalType: 'param',
-      value: name,
-    });
-    if (placeholders.length === 0 || values.length === 0) {
-      throw new Error(`IN list "?${name}" needs a placeholder and at least one value`);
+// The `esql` tag prints interpolated values and re-parses the whole statement, which blocks the
+// event loop for hundreds of milliseconds at budget-sized lists; splicing literal nodes into the
+// composed AST keeps the lists out of the parser. Every placeholder must have a list and every
+// list a placeholder: a leftover `?name` is an unbound parameter that Elasticsearch rejects.
+/** Replaces each `IN (?name)` placeholder with the unique `lists[name]` strings. */
+export const toRequestWithInLists = (query: ComposerQuery, lists: InLists): EsqlRequest => {
+  const valuesByName = new Map(Object.entries(lists));
+  const placeholders = Walker.matchAll(query.ast, { type: 'literal', literalType: 'param' });
+
+  const targets = placeholders.map((placeholder) => {
+    const name = isParamLiteral(placeholder) ? String(placeholder.value) : '';
+    const values = valuesByName.get(name);
+    if (values === undefined) {
+      throw new Error(`Placeholder "?${name}" has no IN list values`);
     }
-    return placeholders.map((placeholder) => {
-      const list = Walker.parent(query.ast, placeholder);
-      if (!isList(list) || list.subtype !== 'tuple' || list.values.length !== 1) {
-        throw new Error(`"?${name}" must be the only element of an IN list`);
-      }
-      return { list, values };
-    });
+    if (values.length === 0) {
+      throw new Error(`IN list "?${name}" is empty`);
+    }
+    const list = Walker.parent(query.ast, placeholder);
+    if (!isList(list) || list.subtype !== 'tuple' || list.values.length !== 1) {
+      throw new Error(`Placeholder "?${name}" must be the only element of an IN list`);
+    }
+    return { name, list, values };
   });
+
+  const placeholderNames = new Set(targets.map(({ name }) => name));
+  for (const name of valuesByName.keys()) {
+    if (!placeholderNames.has(name)) {
+      throw new Error(`IN list "?${name}" has no placeholder in the query`);
+    }
+  }
 
   for (const { list, values } of targets) {
     list.values = [...new Set(values)].map(

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { esql } from '@elastic/esql';
 import {
   ESQL_QUERY_ROW_LIMIT,
   ESQL_IN_CLAUSE_LITERAL_BUDGET_BYTES,
@@ -16,6 +17,7 @@ import {
   getAlertDataQuery,
   getAlreadyNotifiedQueries,
   getMinLastEventTimestamp,
+  toRequestWithInLists,
 } from './queries';
 import { createActionGroup, createAlert } from './fixtures/test_utils';
 
@@ -1048,6 +1050,47 @@ describe('getAlreadyNotifiedQueries', () => {
     for (const request of requests) {
       expect(request.query.length).toBeLessThan(1_000_000);
     }
+  });
+});
+
+describe('toRequestWithInLists', () => {
+  it('fills every placeholder of a list, deduplicated, and binds no parameter', () => {
+    const request = toRequestWithInLists(
+      esql`FROM x | WHERE a IN (?ids) AND b IN (?ids) AND c IN (?others) | LIMIT 1`,
+      { ids: ['1', '2', '1'], others: ['3'] }
+    );
+
+    expect(request.query).toBe(
+      'FROM x | WHERE (a IN ("1", "2")) AND (b IN ("1", "2")) AND (c IN ("3")) | LIMIT 1'
+    );
+    expect(request.params).toEqual([]);
+  });
+
+  it('throws when a placeholder has no list, so no unbound parameter reaches Elasticsearch', () => {
+    expect(() =>
+      toRequestWithInLists(esql`FROM x | WHERE a IN (?ids) AND b IN (?missing)`, { ids: ['1'] })
+    ).toThrow('Placeholder "?missing" has no IN list values');
+  });
+
+  it('throws when a list has no placeholder', () => {
+    expect(() =>
+      toRequestWithInLists(esql`FROM x | WHERE a IN (?ids)`, { ids: ['1'], unused: ['2'] })
+    ).toThrow('IN list "?unused" has no placeholder in the query');
+  });
+
+  it('throws for an empty list', () => {
+    expect(() => toRequestWithInLists(esql`FROM x | WHERE a IN (?ids)`, { ids: [] })).toThrow(
+      'IN list "?ids" is empty'
+    );
+  });
+
+  it('throws when the placeholder is not the only element of an IN list', () => {
+    expect(() =>
+      toRequestWithInLists(esql`FROM x | WHERE a IN (?ids, "x")`, { ids: ['1'] })
+    ).toThrow('Placeholder "?ids" must be the only element of an IN list');
+    expect(() => toRequestWithInLists(esql`FROM x | WHERE a == ?ids`, { ids: ['1'] })).toThrow(
+      'Placeholder "?ids" must be the only element of an IN list'
+    );
   });
 });
 
