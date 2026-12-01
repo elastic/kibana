@@ -37,8 +37,7 @@ const MATCHING_IP = '203.0.113.99';
 const RUNTIME_FIELD_PAINLESS =
   "if (doc.containsKey('source.address') && !doc['source.address'].empty) { emit(doc['source.address'].value); }";
 
-// Failing: See https://github.com/elastic/kibana/issues/287939
-spaceTest.describe.skip(
+spaceTest.describe(
   'Bulk close with a runtime field on an ML rule',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {
