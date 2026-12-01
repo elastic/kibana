@@ -12,7 +12,7 @@ applies_to:
 Use the Oracle Database connector to query tables, search rows, and explore schema in an Oracle Database from chat conversations.
 
 ::::{note}
-This connector is available in **Agent Builder** only.
+This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(not yet available)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 :::{include} _snippets/native-driver-memory-note.md
@@ -110,6 +110,10 @@ Search Rows
     - **maxRows** (optional): Maximum number of rows to return (1 to 1,000, default: 100).
     - **schema** (optional): The schema containing the table. Defaults to the schema of the connected user.
 
+Execute SQL _(not yet available)_
+:   Run any SQL or PL/SQL statement against the database and commit it on success. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, PL/SQL blocks, and data definition language (DDL) statements. Use it only when you explicitly need a write or destructive operation. The connector removes a trailing semicolon from a statement, except for PL/SQL blocks that need it. If a call times out, don't assume that no changes were made. Only the first 1,000 output rows are returned. Not exposed to AI agents; becomes usable when workflow support is added. Prefer **Query** for read-only access.
+    - **sql** (required): The statement to run.
+
 ### Query result formats [oracle-query-results]
 
 The **Query** and **Search Rows** actions return values as follows:
@@ -119,12 +123,6 @@ The **Query** and **Search Rows** actions return values as follows:
 - If the {{kib}} host's time zone observes daylight saving time, a `DATE` or `TIMESTAMP` value in the hour that the spring clock change skips comes back one hour later than stored.
 - Text large object (LOB) values are cut at 10,000 characters.
 - Binary LOB values are described, not returned.
-
-<!-- Restore when workflow support is added.
-Execute SQL _(not yet available)_
-:   Run any SQL or PL/SQL statement against the database and commit it on success. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, PL/SQL blocks, and data definition language (DDL) statements. Use it only when you explicitly need a write or destructive operation. The connector removes a trailing semicolon from a statement, except for PL/SQL blocks that need it. If a call times out, don't assume that no changes were made. Only the first 1,000 output rows are returned. Not exposed to AI agents; becomes usable when workflow support is added. Prefer **Query** for read-only access.
-    - **sql** (required): The statement to run.
--->
 
 ## Database user permissions [oracle-security]
 
@@ -155,7 +153,6 @@ Neither measure stops a function that the user is allowed to run from changing d
 The checks in the connector aren't a security guarantee. Prompt injection and similar techniques can bypass them. The only reliable protection is granting the user read-only privileges. Treat the checks as defense in depth, not a substitute for least-privilege credentials.
 ::::
 
-<!-- Restore with the Execute SQL action when workflow support is added.
 The **Execute SQL** action bypasses these restrictions and can run any statement the user is allowed to run. Don't grant write privileges unless your use case requires them.
 
 ### Broader access
@@ -166,4 +163,3 @@ If your use case requires write access, grant the appropriate privileges and sco
 -- Example: allow reads and writes on one table only
 GRANT SELECT, INSERT, UPDATE, DELETE ON hr.employees TO kibana_user;
 ```
--->
