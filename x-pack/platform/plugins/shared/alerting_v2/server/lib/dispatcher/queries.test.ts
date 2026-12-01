@@ -23,6 +23,9 @@ import { createActionGroup, createAlert } from './fixtures/test_utils';
 const endsWithRowLimit = (query: string) =>
   query.trimEnd().endsWith(`| LIMIT ${ESQL_QUERY_ROW_LIMIT}`);
 
+// IN lists are composed as `IN (?name)` placeholders and filled in afterwards; none may be left.
+const hasUnfilledPlaceholder = (query: string) => /\?[a-z_]+/.test(query);
+
 describe('getDispatchableAlertEventsQuery', () => {
   const SCAN_WINDOW = {
     gte: '2026-01-22T07:20:00.000Z',
@@ -253,6 +256,18 @@ describe('getAlertDataQuery', () => {
 
   it('ends with an explicit row limit', () => {
     expect(endsWithRowLimit(queryOf(['ep-1']))).toBe(true);
+  });
+
+  it('fills the id list without leaving a placeholder or a bound parameter', () => {
+    const request = getAlertDataQuery(['ep-1', 'ep-2', 'ep-1'], { gte: GTE, lte: LTE });
+
+    expect(request.query).toContain('alert.id IN ("ep-1", "ep-2")');
+    expect(hasUnfilledPlaceholder(request.query)).toBe(false);
+    expect(request.params).toEqual([]);
+  });
+
+  it('throws for an empty id list, which would be invalid ES|QL', () => {
+    expect(() => queryOf([])).toThrow();
   });
 });
 
@@ -710,6 +725,7 @@ describe('getSeriesSuppressionsQueries', () => {
     expect(query).toContain('OR (group_hash IN ("hash-pd"))');
     // Two group_hash IN clauses: one per branch, each scoped to that kind.
     expect(query.match(/group_hash IN \(/g)).toHaveLength(2);
+    expect(hasUnfilledPlaceholder(query)).toBe(false);
   });
 
   it('derives each chunk pre-filter from only that chunk pair keys and stays under the ES|QL limit', () => {
@@ -786,6 +802,13 @@ describe('getAlertSuppressionsQueries', () => {
     const { query } = getAlertSuppressionsQueries(alerts)[0];
 
     expect(query.match(/"ep-1"/g)).toHaveLength(1);
+  });
+
+  it('escapes ids as ES|QL string literals', () => {
+    const { query } = getAlertSuppressionsQueries([createAlert({ alert_id: 'a"b\\c\nd' })])[0];
+
+    expect(query).toContain('alert_id IN ("a\\"b\\\\c\\nd")');
+    expect(hasUnfilledPlaceholder(query)).toBe(false);
   });
 
   it('drops rows whose subject could not be resolved', () => {
@@ -876,6 +899,7 @@ describe('getLastNotifiedTimestampsQueries', () => {
 
     expect(requests).toHaveLength(1);
     expect(requests[0].query).toContain('action_group_id IN ("group-1", "group-2")');
+    expect(hasUnfilledPlaceholder(requests[0].query)).toBe(false);
   });
 
   it('filters for notified action type', () => {
@@ -971,6 +995,7 @@ describe('getAlreadyNotifiedQueries', () => {
     expect(query).toContain('BY action_group_id, alert_id');
     expect(query).toContain('KEEP action_group_id, alert_id, notified_through');
     expect(endsWithRowLimit(query)).toBe(true);
+    expect(hasUnfilledPlaceholder(query)).toBe(false);
   });
 
   it('lists each id once when a pair repeats', () => {
