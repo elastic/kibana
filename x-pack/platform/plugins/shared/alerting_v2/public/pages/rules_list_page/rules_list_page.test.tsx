@@ -752,7 +752,10 @@ describe('RulesListPage', () => {
 
     fireEvent.click(esqlItem);
 
-    expect(screen.getByTestId('composeDiscoverFlyout')).toHaveAttribute('data-builder-type', 'esql');
+    expect(screen.getByTestId('composeDiscoverFlyout')).toHaveAttribute(
+      'data-builder-type',
+      'esql'
+    );
     await waitFor(() => {
       expect(screen.queryByTestId('ruleCreateSearchItem-universal-esql')).not.toBeInTheDocument();
     });
