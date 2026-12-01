@@ -8,7 +8,7 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import { createDeadline, graphRequest, retryDelayMs, retryTiming } from './graph_client';
+import { GraphRequestError, callGraph } from './graph_client';
 import { appActions } from './app_actions';
 import { groupActions } from './group_actions';
 import { MicrosoftEntraId } from './microsoft_entra_id';
@@ -19,14 +19,11 @@ import { userActions } from './user_actions';
 const USER_ID = '6e7b768e-07e2-4810-8459-485f84f8f204';
 const GROUP_ID = '02bd9fd6-8f93-4758-87c3-1fb73740a315';
 
-const makeContext = (
-  graphBaseUrl = 'https://graph.microsoft.com',
-  extraConfig: Record<string, unknown> = {}
-) => {
+const makeContext = (cloud = 'global', extraConfig: Record<string, unknown> = {}) => {
   const request = jest.fn();
   const ctx = {
     client: { request },
-    config: { graphBaseUrl, ...extraConfig },
+    config: { cloud, ...extraConfig },
     secrets: { authType: 'oauth_client_credentials' },
     log: { debug: jest.fn(), error: jest.fn() },
   } as unknown as ActionContext;
@@ -39,9 +36,6 @@ const graphError = (status: number, message: string) =>
   });
 
 describe('Microsoft Entra ID product edge cases', () => {
-  beforeEach(() => {
-    jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -125,8 +119,8 @@ describe('Microsoft Entra ID product edge cases', () => {
     });
   });
 
-  it("sends every request to the configured national cloud host and surfaces Graph's own error", async () => {
-    const { ctx, request } = makeContext('https://graph.microsoft.us');
+  it("sends every request to the Graph host of the chosen national cloud and surfaces Graph's own error", async () => {
+    const { ctx, request } = makeContext('usGovL4');
     request.mockResolvedValueOnce({ data: { id: USER_ID } });
     await userActions.getUser.handler(ctx, { userId: USER_ID });
     expect(request.mock.calls[0][0].url.startsWith('https://graph.microsoft.us/v1.0/users/')).toBe(
@@ -177,95 +171,41 @@ describe('Microsoft Entra ID product edge cases', () => {
     await appActions.request.handler(stable.ctx, { method: 'GET', path: '/users' });
     expect(stable.request.mock.calls[0][0].url).toBe('https://graph.microsoft.com/v1.0/users');
 
-    const beta = makeContext('https://graph.microsoft.com', { useBeta: 'true' });
+    const beta = makeContext('global', { useBeta: 'true' });
     beta.request.mockResolvedValue({ status: 200, data: {} });
     await appActions.request.handler(beta.ctx, { method: 'GET', path: '/users' });
     expect(beta.request.mock.calls[0][0].url).toBe('https://graph.microsoft.com/beta/users');
   });
 
   describe('shared HTTP client policy', () => {
-    const headersOf = (retryAfter?: string) => (retryAfter ? { 'retry-after': retryAfter } : {});
-    const failure = (status: number, retryAfter?: string) =>
+    const failure = (status: number, headers: Record<string, string> = {}) =>
       Object.assign(new Error(`status ${status}`), {
-        response: {
-          status,
-          data: { error: { code: 'Code', message: 'm' } },
-          headers: headersOf(retryAfter),
-        },
+        response: { status, data: { error: { code: 'Code', message: 'm' } }, headers },
       });
 
-    it('retries a 429 after the Retry-After delay, also for a call that is not safe to repeat', async () => {
-      const { ctx, request } = makeContext();
-      const sleep = jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-      request.mockRejectedValueOnce(failure(429, '7')).mockResolvedValueOnce({ status: 201 });
-      await graphRequest(ctx, { method: 'POST', url: 'u' }, { idempotent: false });
-      expect(request).toHaveBeenCalledTimes(2);
-      expect(sleep.mock.calls[0][0]).toBeGreaterThanOrEqual(7_000);
-      expect(sleep.mock.calls[0][0]).toBeLessThan(7_500);
-    });
-
-    it.each([429, 503, 504])(
-      'gives up after 3 attempts on a %s and rethrows it',
+    it.each([400, 401, 403, 404, 409, 429, 500, 503, 504])(
+      'sends one request on a %s, without retry, and keeps the response on the error',
       async (status) => {
         const { ctx, request } = makeContext();
-        request.mockRejectedValue(failure(status));
-        await expect(
-          graphRequest(ctx, { method: 'GET', url: 'u' }, { idempotent: true })
-        ).rejects.toMatchObject({ response: { status } });
-        expect(request).toHaveBeenCalledTimes(3);
-      }
-    );
-
-    it.each([503, 504])(
-      'retries a %s for a safe call and not for create-style calls',
-      async (status) => {
-        const safe = makeContext();
-        safe.request.mockRejectedValueOnce(failure(status)).mockResolvedValueOnce({ status: 200 });
-        await graphRequest(safe.ctx, { method: 'GET', url: 'u' }, { idempotent: true });
-        expect(safe.request).toHaveBeenCalledTimes(2);
-
-        const unsafe = makeContext();
-        unsafe.request.mockRejectedValue(failure(status));
-        await expect(
-          graphRequest(unsafe.ctx, { method: 'POST', url: 'u' }, { idempotent: false })
-        ).rejects.toBeDefined();
-        expect(unsafe.request).toHaveBeenCalledTimes(1);
-      }
-    );
-
-    it.each([400, 401, 403, 404, 409])(
-      'does not retry a %s: one request, the error surfaces',
-      async (status) => {
-        const { ctx, request } = makeContext();
-        request.mockRejectedValue(failure(status));
-        await expect(
-          graphRequest(ctx, { method: 'GET', url: 'u' }, { idempotent: true })
-        ).rejects.toMatchObject({ response: { status } });
+        request.mockRejectedValue(failure(status, { 'retry-after': '7' }));
+        const error = await callGraph(ctx, 'listUsers', { method: 'GET', url: 'u' }).catch(
+          (e) => e
+        );
         expect(request).toHaveBeenCalledTimes(1);
+        expect(error).toBeInstanceOf(GraphRequestError);
+        expect(error.status).toBe(status);
+        expect(error.response).toMatchObject({ status, headers: { 'retry-after': '7' } });
       }
     );
 
-    it('caps Retry-After at 60 s and backs off 2 s then 5 s without it', () => {
-      expect(retryDelayMs(failure(429, '600'), 1)).toBeLessThan(60_500);
-      expect(retryDelayMs(failure(503), 1)).toBeGreaterThanOrEqual(2_000);
-      expect(retryDelayMs(failure(503), 2)).toBeGreaterThanOrEqual(5_000);
-    });
-
-    it('never waits past the time budget of the action', async () => {
+    it('sends the request config as given, with no timeout of its own', async () => {
       const { ctx, request } = makeContext();
-      const sleep = jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-      request.mockRejectedValue(failure(429, '50'));
-      await expect(
-        graphRequest(
-          ctx,
-          { method: 'GET', url: 'u' },
-          { idempotent: true, deadline: createDeadline(10_000) }
-        )
-      ).rejects.toMatchObject({ response: { status: 429 } });
-      expect(request).toHaveBeenCalledTimes(1);
-      expect(sleep).not.toHaveBeenCalled();
+      request.mockResolvedValue({ status: 200, data: {} });
+      await callGraph(ctx, 'listUsers', { method: 'GET', url: 'u' });
+      expect(request).toHaveBeenCalledWith({ method: 'GET', url: 'u' });
     });
   });
+
   describe('limits and risky-user calls that earlier tests left unchecked', () => {
     it('accepts exactly 30 query entries in a raw request and rejects 31', () => {
       const query = (n: number) =>
@@ -281,31 +221,35 @@ describe('Microsoft Entra ID product edge cases', () => {
     });
 
     it.each(['confirmCompromisedUser', 'dismissRiskyUser'] as const)(
-      '%s repeats the change after a 503 (safe to repeat) and sends it once more',
+      '%s sends one POST, with no user lookup before it',
       async (action) => {
         const { ctx, request } = makeContext();
-        request
-          .mockResolvedValueOnce({ data: { id: USER_ID } })
-          .mockRejectedValueOnce(graphError(503, 'unavailable'))
-          .mockResolvedValueOnce({ status: 204 });
-        const result = await riskActions[action].handler(ctx, { userIds: [USER_ID] });
-        expect(result).toMatchObject({ status: 'requested', userIds: [USER_ID], notFound: [] });
-        expect(request.mock.calls.filter((c) => c[0].method === 'POST')).toHaveLength(2);
+        request.mockResolvedValue({ status: 204 });
+        const result = await riskActions[action].handler(ctx, {
+          userIds: [USER_ID, USER_ID.toUpperCase()],
+        });
+        expect(result).toEqual({ status: 'requested', userIds: [USER_ID] });
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(request.mock.calls[0][0]).toMatchObject({
+          method: 'POST',
+          data: { userIds: [USER_ID] },
+        });
       }
     );
 
     it.each(['confirmCompromisedUser', 'dismissRiskyUser'] as const)(
-      '%s carries status 404 on the error when none of the users exists',
+      '%s fails with the status of the error Graph returns, after one request',
       async (action) => {
         const { ctx, request } = makeContext();
-        request.mockRejectedValue(graphError(404, 'not found'));
+        request.mockRejectedValue(graphError(503, 'unavailable'));
         await expect(
           riskActions[action].handler(ctx, { userIds: [USER_ID] })
         ).rejects.toMatchObject({
-          status: 404,
-          message: expect.stringContaining('found none of the users'),
+          status: 503,
+          response: { status: 503 },
+          message: expect.stringContaining('temporarily unavailable'),
         });
-        expect(request.mock.calls.every((c) => c[0].method === 'GET')).toBe(true);
+        expect(request).toHaveBeenCalledTimes(1);
       }
     );
   });
@@ -313,7 +257,14 @@ describe('Microsoft Entra ID product edge cases', () => {
   describe('ids that go into a URL path', () => {
     const parse = (action: string, input: Record<string, unknown>) =>
       MicrosoftEntraId.actions[action].input.safeParse(input);
-    const USER_ID_ACTIONS = ['deleteUser', 'disableUser', 'revokeSignInSessions', 'getUser'];
+    const USER_ID_ACTIONS = [
+      'deleteUser',
+      'disableUser',
+      'revokeSignInSessions',
+      'getUser',
+      'getUserGroups',
+      'listUserAppRoleAssignments',
+    ];
     const UNSAFE = ['..', '.', ' .. ', '%2e%2e', '%2E', '..%2Fgroups', 'a/b', 'a\\b', '%2f', '%5C'];
 
     it.each(USER_ID_ACTIONS)(
@@ -350,10 +301,29 @@ describe('Microsoft Entra ID product edge cases', () => {
       'first.last_ext-1@contoso.com',
       '$svc@contoso.com',
       "o'brien@contoso.com",
-      '...a',
+      'jane_fabrikam.com#EXT#@contoso.onmicrosoft.com',
     ])('accepts the user id %s', (userId) => {
       for (const action of USER_ID_ACTIONS) {
         expect(parse(action, { userId }).success).toBe(true);
+      }
+    });
+
+    it.each([
+      '...a',
+      'jdoe',
+      'not-a-guid-0000',
+      '6e7b768e-07e2-4810-8459-485f84f8f20',
+      'jdoe@contoso',
+      'jdoe@@contoso.com',
+      'j doe@contoso.com',
+      'users?$filter=x',
+    ])('refuses %s: neither a GUID nor a userPrincipalName', (userId) => {
+      for (const action of USER_ID_ACTIONS) {
+        const result = parse(action, { userId });
+        expect(result.success).toBe(false);
+        expect(JSON.stringify(result.error?.issues)).toContain(
+          'Must be an object id (GUID) or a userPrincipalName'
+        );
       }
     });
 

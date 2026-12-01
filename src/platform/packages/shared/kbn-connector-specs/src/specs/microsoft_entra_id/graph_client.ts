@@ -8,44 +8,17 @@
  */
 
 /**
- * Request plumbing shared by every Microsoft Entra ID action: the Graph base URL, URL building,
- * bounded retries for throttling and transient errors, error messages, and nextLink checks.
+ * Request plumbing shared by every Microsoft Entra ID action: the Graph host of the configured
+ * cloud, URL building, error messages, and nextLink checks.
  */
 
 import type { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
 import type { ActionContext } from '../../connector_spec';
-import {
-  ACTION_TIME_BUDGET_MS,
-  DEFAULT_GRAPH_BASE_URL,
-  GRAPH_VERSION,
-  MAX_ATTEMPTS,
-  REQUEST_TIMEOUT_MS,
-  RETRY_AFTER_CAP_MS,
-  RETRY_BACKOFF_MS,
-  RETRY_JITTER_MS,
-} from './constants';
+import { CLOUD_VALUES, DEFAULT_CLOUD, GRAPH_HOSTS, GRAPH_VERSION } from './constants';
+import type { Cloud } from './constants';
 
 export type QueryValue = string | number | boolean | undefined;
 export type Query = Record<string, QueryValue>;
-
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-/** https for every host; http only for a loopback host (a local mock or emulator). */
-export const isAllowedGraphBaseUrl = (value: string): boolean => {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  if (url.username || url.password || url.search || url.hash) return false;
-  if (url.pathname !== '/' && url.pathname !== '') return false;
-  if (url.protocol === 'https:') return true;
-  return url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname);
-};
-
-export const GRAPH_BASE_URL_RULE =
-  'The Graph base URL must be an https URL with no path, for example https://graph.microsoft.com (http is accepted only for localhost)';
 
 /**
  * A relative Graph path: RFC 3986 path characters minus ':' (so 'http://x' cannot be read as a
@@ -80,15 +53,16 @@ export const isSafePathId = (value: string): boolean =>
 
 export const PATH_ID_RULE = "Must be an id, not a path: '.', '..', '/' and '\\' are refused";
 
-/** The configured Graph origin, for example https://graph.microsoft.com. */
+const isCloud = (value: unknown): value is Cloud =>
+  (CLOUD_VALUES as readonly unknown[]).includes(value);
+
+/** The Graph host of the configured cloud, for example https://graph.microsoft.com. */
 export const getGraphOrigin = (ctx: ActionContext): string => {
-  const configured = ctx.config?.graphBaseUrl;
-  const raw = (typeof configured === 'string' && configured.trim()) || DEFAULT_GRAPH_BASE_URL;
-  const value = raw.replace(/\/+$/, '');
-  if (!isAllowedGraphBaseUrl(value)) {
-    throw new Error(GRAPH_BASE_URL_RULE);
+  const cloud = ctx.config?.cloud ?? DEFAULT_CLOUD;
+  if (!isCloud(cloud)) {
+    throw new Error(`Unknown cloud ${String(cloud)}; choose one of ${CLOUD_VALUES.join(', ')}`);
   }
-  return new URL(value).origin;
+  return GRAPH_HOSTS[cloud];
 };
 
 /**
@@ -164,21 +138,27 @@ export const getGraphErrorDetail = (error: unknown): { code?: string; message?: 
 
 export const isNotFound = (error: unknown): boolean => getStatus(error) === 404;
 
-/** A Graph error with the status, Graph's code and message, and what to do about it. */
+/**
+ * A Graph error with a readable message. It keeps the HTTP response of the failed request, so the
+ * status and the Retry-After header reach the caller.
+ */
 export class GraphRequestError extends Error {
+  public readonly status?: number;
+
   constructor(
     message: string,
-    public readonly status?: number,
-    public readonly graphCode?: string
+    public readonly response?: AxiosResponse
   ) {
     super(message);
     this.name = 'GraphRequestError';
+    this.status = response?.status;
   }
 }
 
 export const toGraphError = (error: unknown, action: string): Error => {
   if (error instanceof GraphRequestError) return error;
-  const status = getStatus(error);
+  const response = (error as AxiosError | undefined)?.response;
+  const status = response?.status;
   const { code, message } = getGraphErrorDetail(error);
   const detail = message ? `${code ? ` (${code})` : ''}: ${message}` : '';
   const prefix = `${action} failed`;
@@ -190,141 +170,52 @@ export const toGraphError = (error: unknown, action: string): Error => {
     case 400:
       return new GraphRequestError(
         `${prefix}: Microsoft Graph rejected the request${detail}`,
-        status,
-        code
+        response
       );
     case 401:
       return new GraphRequestError(
         `${prefix}: authentication failed${detail}. Check the client ID, the client secret or certificate, and the tenant ID in the token URL`,
-        status,
-        code
+        response
       );
     case 403:
       return new GraphRequestError(
         `${prefix}: access denied${detail}. Grant the application permission this action needs and admin consent; risky-user actions also need Microsoft Entra ID P2`,
-        status,
-        code
+        response
       );
     case 404:
-      return new GraphRequestError(`${prefix}: not found${detail}`, status, code);
+      return new GraphRequestError(`${prefix}: not found${detail}`, response);
     case 409:
-      return new GraphRequestError(`${prefix}: conflict${detail}`, status, code);
+      return new GraphRequestError(`${prefix}: conflict${detail}`, response);
     case 429:
       return new GraphRequestError(
-        `${prefix}: Microsoft Graph rate limit reached; the request may have been retried, try again later${detail}`,
-        status,
-        code
+        `${prefix}: Microsoft Graph rate limit reached; try again later${detail}`,
+        response
       );
     case 503:
     case 504:
       return new GraphRequestError(
         `${prefix}: Microsoft Graph is temporarily unavailable (HTTP ${status})${detail}`,
-        status,
-        code
+        response
       );
     default:
-      return new GraphRequestError(`${prefix}: HTTP ${status}${detail}`, status, code);
+      return new GraphRequestError(`${prefix}: HTTP ${status}${detail}`, response);
   }
 };
 
-// ---------------------------------------------------------------------------
-// Requests with bounded retries
-// ---------------------------------------------------------------------------
-
-/** Overridable in tests. */
-export const retryTiming = {
-  sleep: (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms)),
-  now: (): number => Date.now(),
-};
-
-/** A wall-clock budget shared by every request of one action. */
-export interface Deadline {
-  at: number;
-}
-
-export const createDeadline = (budgetMs: number = ACTION_TIME_BUDGET_MS): Deadline => ({
-  at: retryTiming.now() + budgetMs,
-});
-
-export const remainingMs = (deadline: Deadline): number => deadline.at - retryTiming.now();
-
-const readRetryAfterMs = (error: unknown): number | undefined => {
-  const headers = (error as AxiosError | undefined)?.response?.headers as
-    | Record<string, unknown>
-    | undefined;
-  const raw = headers?.['retry-after'] ?? headers?.['Retry-After'];
-  // Number('') and Number(' ') are 0: a blank header is ignored, not read as "retry now".
-  const seconds =
-    typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '') ? Number(raw) : NaN;
-  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
-};
-
-/** Delay before attempt `attempt + 1`: Retry-After (capped), else 2 s, 5 s, 15 s, with jitter. */
-export const retryDelayMs = (error: unknown, attempt: number): number => {
-  const jitter = Math.floor(Math.random() * RETRY_JITTER_MS);
-  const retryAfter = readRetryAfterMs(error);
-  if (retryAfter !== undefined) {
-    return Math.min(RETRY_AFTER_CAP_MS, retryAfter) + jitter;
-  }
-  const base = RETRY_BACKOFF_MS[Math.min(attempt - 1, RETRY_BACKOFF_MS.length - 1)];
-  return base + jitter;
-};
-
-export interface GraphRequestOptions {
-  /** Retry 503/504 too. Only for calls that are safe to repeat. 429 is always retried. */
-  idempotent: boolean;
-  deadline?: Deadline;
-}
-
-const isRetryable = (status: number | undefined, idempotent: boolean): boolean =>
-  status === 429 || (idempotent && (status === 503 || status === 504));
-
-/**
- * Sends one Graph request, retrying 429 (and 503/504 when idempotent) up to MAX_ATTEMPTS,
- * within the action's time budget. Other errors are thrown at once, unchanged.
- */
-export const graphRequest = async <T = unknown>(
+/** Sends one Graph request; an error is thrown as Graph returned it. */
+export const graphRequest = <T = unknown>(
   ctx: ActionContext,
-  config: AxiosRequestConfig,
-  options: GraphRequestOptions
-): Promise<AxiosResponse<T>> => {
-  const deadline = options.deadline ?? createDeadline();
-  for (let attempt = 1; ; attempt++) {
-    const budget = remainingMs(deadline);
-    if (budget <= 0) {
-      throw new GraphRequestError('Time limit reached before Microsoft Graph answered; try again');
-    }
-    try {
-      return await ctx.client.request<T>({
-        ...config,
-        timeout: Math.min(REQUEST_TIMEOUT_MS, budget),
-      });
-    } catch (error) {
-      const status = getStatus(error);
-      if (attempt >= MAX_ATTEMPTS || !isRetryable(status, options.idempotent)) {
-        throw error;
-      }
-      const delay = retryDelayMs(error, attempt);
-      if (delay >= remainingMs(deadline)) {
-        throw error;
-      }
-      ctx.log.debug(
-        `Microsoft Graph answered ${status}; retry ${attempt}/${MAX_ATTEMPTS - 1} in ${delay} ms`
-      );
-      await retryTiming.sleep(delay);
-    }
-  }
-};
+  config: AxiosRequestConfig
+): Promise<AxiosResponse<T>> => ctx.client.request<T>(config);
 
 /** graphRequest that throws a GraphRequestError naming the action. */
 export const callGraph = async <T = unknown>(
   ctx: ActionContext,
   action: string,
-  config: AxiosRequestConfig,
-  options: GraphRequestOptions
+  config: AxiosRequestConfig
 ): Promise<AxiosResponse<T>> => {
   try {
-    return await graphRequest<T>(ctx, config, options);
+    return await graphRequest<T>(ctx, config);
   } catch (error) {
     throw toGraphError(error, action);
   }
@@ -342,11 +233,10 @@ export const isNotFoundResult = (value: unknown): value is NotFound =>
 export const callGraphAllowNotFound = async <T = unknown>(
   ctx: ActionContext,
   action: string,
-  config: AxiosRequestConfig,
-  options: GraphRequestOptions
+  config: AxiosRequestConfig
 ): Promise<AxiosResponse<T> | NotFound> => {
   try {
-    return await graphRequest<T>(ctx, config, options);
+    return await graphRequest<T>(ctx, config);
   } catch (error) {
     if (isNotFound(error)) {
       const { message } = getGraphErrorDetail(error);

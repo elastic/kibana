@@ -9,8 +9,19 @@
 
 export const MICROSOFT_ENTRA_ID_CONNECTOR_TYPE_ID = '.microsoft_entra_id';
 
-/** Global Microsoft Graph host. National clouds use their own host (config `graphBaseUrl`). */
-export const DEFAULT_GRAPH_BASE_URL = 'https://graph.microsoft.com';
+/** Values of the cloud setting. */
+export const CLOUD_VALUES = ['global', 'usGovL4', 'usGovL5', 'china'] as const;
+export type Cloud = (typeof CLOUD_VALUES)[number];
+export const DEFAULT_CLOUD: Cloud = 'global';
+
+/** The Microsoft Graph host of each cloud. */
+export const GRAPH_HOSTS: Record<Cloud, string> = {
+  global: 'https://graph.microsoft.com',
+  usGovL4: 'https://graph.microsoft.us',
+  usGovL5: 'https://dod-graph.microsoft.us',
+  china: 'https://microsoftgraph.chinacloudapi.cn',
+};
+
 export const GRAPH_DEFAULT_SCOPE = 'https://graph.microsoft.com/.default';
 export const TOKEN_URL_PLACEHOLDER =
   'https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/token';
@@ -50,17 +61,6 @@ export const MAX_UPDATE_PROPERTIES = 50;
 /** Serialized size bound for free-form JSON bodies, in UTF-8 bytes. */
 export const MAX_JSON_BODY_BYTES = 256 * 1024;
 
-// Request timing. Kibana ends a direct execute call near 120 s, so the whole action
-// (all its requests and retry waits) stays within ACTION_TIME_BUDGET_MS.
-export const REQUEST_TIMEOUT_MS = 30_000;
-export const ACTION_TIME_BUDGET_MS = 90_000;
-export const MAX_ATTEMPTS = 3;
-export const RETRY_AFTER_CAP_MS = 60_000;
-export const RETRY_BACKOFF_MS = [2_000, 5_000, 15_000];
-export const RETRY_JITTER_MS = 500;
-/** Pages read when an action has to see every app role assignment of a user. */
-export const MAX_ASSIGNMENT_PAGES = 10;
-
 /** Deletable authentication method types and their collection segment under /authentication. */
 export const DELETABLE_METHOD_TYPES = [
   'fido2',
@@ -75,5 +75,7 @@ export type DeletableMethodType = (typeof DELETABLE_METHOD_TYPES)[number];
 
 export const GUID_PATTERN =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+/** userPrincipalName: alias@domain, with a dot in the domain and no whitespace. */
+export const UPN_PATTERN = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
 /** OData property names for $select (also blocks query syntax injection). */
 export const PROPERTY_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;

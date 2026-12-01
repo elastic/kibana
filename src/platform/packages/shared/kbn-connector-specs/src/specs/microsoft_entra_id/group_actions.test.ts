@@ -8,7 +8,6 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import { retryTiming } from './graph_client';
 import { groupActions } from './group_actions';
 import { GroupMembershipInputSchema } from './types';
 
@@ -21,11 +20,11 @@ const graphError = (status: number, message = 'Graph error') =>
     response: { status, data: { error: { code: 'Code', message } }, headers: {} },
   });
 
-const makeContext = (graphBaseUrl = 'https://graph.microsoft.com') => {
+const makeContext = (cloud = 'global') => {
   const request = jest.fn();
   const ctx = {
     client: { request },
-    config: { graphBaseUrl },
+    config: { cloud },
     secrets: { authType: 'oauth_client_credentials' },
     log: { debug: jest.fn(), error: jest.fn() },
   } as unknown as ActionContext;
@@ -33,9 +32,6 @@ const makeContext = (graphBaseUrl = 'https://graph.microsoft.com') => {
 };
 
 describe('Microsoft Entra ID group actions', () => {
-  beforeEach(() => {
-    jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -154,7 +150,7 @@ describe('Microsoft Entra ID group actions', () => {
 
   describe('addUserToGroup', () => {
     it('posts a directoryObjects reference on the configured host', async () => {
-      const { ctx, request } = makeContext('https://graph.microsoft.us');
+      const { ctx, request } = makeContext('usGovL4');
       request.mockResolvedValue({ status: 204 });
       const result = await groupActions.addUserToGroup.handler(ctx, {
         groupId: GROUP_ID,
@@ -169,7 +165,7 @@ describe('Microsoft Entra ID group actions', () => {
       expect(result).toEqual({ status: 'requested', groupId: GROUP_ID, userId: USER_ID });
     });
 
-    it('returns skipped when the user is already a member', async () => {
+    it("fails with Graph's 400 when the user is already a member", async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(
         graphError(
@@ -179,12 +175,12 @@ describe('Microsoft Entra ID group actions', () => {
       );
       await expect(
         groupActions.addUserToGroup.handler(ctx, { groupId: GROUP_ID, userId: USER_ID })
-      ).resolves.toEqual({
-        status: 'skipped',
-        groupId: GROUP_ID,
-        userId: USER_ID,
-        reason: 'already a member',
+      ).rejects.toMatchObject({
+        message:
+          'addUserToGroup failed: Microsoft Graph rejected the request (Code): One or more added object references already exist for the following modified properties: members.',
+        response: { status: 400 },
       });
+      expect(request).toHaveBeenCalledTimes(1);
     });
 
     it('fails for another 400 and does not retry a 503', async () => {
@@ -226,7 +222,7 @@ describe('Microsoft Entra ID group actions', () => {
       expect(result).toEqual({ status: 'requested', groupId: GROUP_ID, userId: USER_ID });
     });
 
-    it('returns notFound with Graph message when the membership does not exist', async () => {
+    it('returns notFound with Graph message on a 404 for an unknown group or user', async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(graphError(404, 'Resource does not exist'));
       await expect(
@@ -237,6 +233,24 @@ describe('Microsoft Entra ID group actions', () => {
         userId: USER_ID,
         message: 'Resource does not exist',
       });
+    });
+
+    it("fails with Graph's 400 when the user is not a member", async () => {
+      const { ctx, request } = makeContext();
+      request.mockRejectedValue(
+        graphError(
+          400,
+          'One or more removed object references do not exist for the following modified properties: members.'
+        )
+      );
+      await expect(
+        groupActions.removeUserFromGroup.handler(ctx, { groupId: GROUP_ID, userId: USER_ID })
+      ).rejects.toMatchObject({
+        message:
+          'removeUserFromGroup failed: Microsoft Graph rejected the request (Code): One or more removed object references do not exist for the following modified properties: members.',
+        response: { status: 400 },
+      });
+      expect(request).toHaveBeenCalledTimes(1);
     });
   });
 });

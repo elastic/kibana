@@ -12,11 +12,6 @@
         "method": "post",
         "path": "/identityProtection/riskyUsers/confirmCompromised",
         "source": "v1"
-      },
-      {
-        "method": "get",
-        "path": "/users/{user-id}",
-        "source": "v1"
       }
     ],
     "createUser": [
@@ -81,11 +76,6 @@
       {
         "method": "post",
         "path": "/identityProtection/riskyUsers/dismiss",
-        "source": "v1"
-      },
-      {
-        "method": "get",
-        "path": "/users/{user-id}",
         "source": "v1"
       }
     ],
@@ -342,23 +332,6 @@
       }
     ],
     "revokeUserAppAssignment": [
-      {
-        "method": "get",
-        "pagination": {
-          "defaultSize": 100,
-          "request": {
-            "cursorParam": "$skiptoken",
-            "sizeParam": "$top"
-          },
-          "response": {
-            "itemsPath": "value",
-            "nextPath": "[\"@odata.nextLink\"]"
-          },
-          "style": "next_url"
-        },
-        "path": "/users/{user-id}/appRoleAssignments",
-        "source": "v1"
-      },
       {
         "method": "delete",
         "path": "/users/{user-id}/appRoleAssignments/{appRoleAssignment-id}",

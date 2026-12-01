@@ -23,6 +23,7 @@ import {
   MAX_UPDATE_PROPERTIES,
   MAX_USER_ID_LENGTH,
   PROPERTY_NAME_PATTERN,
+  UPN_PATTERN,
 } from './constants';
 import { PATH_ID_RULE, isAllowedRawPath, isSafePathId } from './graph_client';
 
@@ -44,14 +45,24 @@ export const jsonByteLength = (value: unknown): number => {
 // Shared fields
 // ---------------------------------------------------------------------------
 
-const UserIdSchema = lazySchema(() =>
+const isGuidOrUpn = (value: string): boolean => GUID_PATTERN.test(value) || UPN_PATTERN.test(value);
+
+const GUID_OR_UPN_RULE = 'Must be an object id (GUID) or a userPrincipalName (alias@domain)';
+
+/** A user id that goes into the URL path: a GUID or a userPrincipalName. */
+const userIdInPath = () =>
   z
     .string()
     .trim()
     .min(1)
     .max(MAX_USER_ID_LENGTH)
     .refine(isSafePathId, PATH_ID_RULE)
-    .describe('Object id (GUID) or userPrincipalName of the user, from getUser or listUsers')
+    .refine(isGuidOrUpn, GUID_OR_UPN_RULE);
+
+const UserIdSchema = lazySchema(() =>
+  userIdInPath().describe(
+    'Object id (GUID) or userPrincipalName of the user, from getUser or listUsers'
+  )
 );
 
 const UserObjectIdSchema = lazySchema(() =>
@@ -121,13 +132,9 @@ const NextLinkSchema = lazySchema(() =>
 
 export const GetUserInputSchema = lazySchema(() =>
   z.object({
-    userId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MAX_USER_ID_LENGTH)
-      .refine(isSafePathId, PATH_ID_RULE)
-      .describe('Object id (GUID), userPrincipalName or email address of the user'),
+    userId: userIdInPath().describe(
+      'Object id (GUID), userPrincipalName or email address of the user'
+    ),
     select: SelectSchema,
   })
 );
@@ -331,28 +338,16 @@ export const ListUserAppRoleAssignmentsInputSchema = lazySchema(() =>
 export type ListUserAppRoleAssignmentsInput = z.infer<typeof ListUserAppRoleAssignmentsInputSchema>;
 
 export const RevokeUserAppAssignmentInputSchema = lazySchema(() =>
-  z
-    .object({
-      userId: UserIdSchema,
-      appRoleAssignmentId: z
-        .string()
-        .trim()
-        .min(1)
-        .max(128)
-        .regex(/^[A-Za-z0-9_-]+$/, 'Must be an assignment id')
-        .optional()
-        .describe('Assignment id from listUserAppRoleAssignments'),
-      resourceId: z
-        .string()
-        .trim()
-        .max(GUID_LENGTH)
-        .regex(GUID_PATTERN, 'Must be a service principal object id (GUID)')
-        .optional()
-        .describe("Application's service principal id; removes every assignment of the user to it"),
-    })
-    .refine((v) => (v.appRoleAssignmentId === undefined) !== (v.resourceId === undefined), {
-      message: 'Give exactly one of appRoleAssignmentId or resourceId',
-    })
+  z.object({
+    userId: UserIdSchema,
+    appRoleAssignmentId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^[A-Za-z0-9_-]+$/, 'Must be an assignment id')
+      .describe('Assignment id from listUserAppRoleAssignments'),
+  })
 );
 export type RevokeUserAppAssignmentInput = z.infer<typeof RevokeUserAppAssignmentInputSchema>;
 

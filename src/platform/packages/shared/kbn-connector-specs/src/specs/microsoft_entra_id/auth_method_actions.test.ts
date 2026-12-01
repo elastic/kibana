@@ -9,7 +9,6 @@
 
 import type { ActionContext } from '../../connector_spec';
 import { authMethodActions, methodTypeOf } from './auth_method_actions';
-import { retryTiming } from './graph_client';
 import { DeleteAuthMethodInputSchema } from './types';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -50,9 +49,6 @@ const makeContext = () => {
 };
 
 describe('Microsoft Entra ID authentication method actions', () => {
-  beforeEach(() => {
-    jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -95,22 +91,18 @@ describe('Microsoft Entra ID authentication method actions', () => {
       ).resolves.toEqual({ found: false, userId: USER_ID, value: [] });
     });
 
-    it('returns found false when Graph cannot resolve the id as a user (400 on userPrincipalName)', async () => {
+    it('fails with the 400 Graph sends for an id it cannot resolve, with no text matching', async () => {
       const { ctx, request } = makeContext();
-      request.mockRejectedValue(
-        graphError(
-          400,
-          "Unsupported or invalid query filter clause specified for property 'userPrincipalName' of resource 'User'."
-        )
-      );
+      const message =
+        "Unsupported or invalid query filter clause specified for property 'userPrincipalName' of resource 'User'.";
+      request.mockRejectedValue(graphError(400, message));
       await expect(
         authMethodActions.getUserAuthMethods.handler(ctx, {
           userId: '00000000-0000-0000-0000-000000000000',
         })
-      ).resolves.toEqual({
-        found: false,
-        userId: '00000000-0000-0000-0000-000000000000',
-        value: [],
+      ).rejects.toMatchObject({
+        message: `getUserAuthMethods failed: Microsoft Graph rejected the request (Code): ${message}`,
+        response: { status: 400 },
       });
       expect(request).toHaveBeenCalledTimes(1);
     });
@@ -338,34 +330,70 @@ describe('Microsoft Entra ID authentication method actions', () => {
       ).resolves.toEqual({ status: 'notFound', userId: USER_ID, message: 'no user' });
     });
 
-    it('returns notFound and deletes nothing when Graph cannot resolve the id as a user', async () => {
+    it('fails and deletes nothing when the method list is refused with a 400', async () => {
       const { ctx, request } = makeContext();
       const message =
         "Unsupported or invalid query filter clause specified for property 'userPrincipalName' of resource 'User'.";
       request.mockRejectedValue(graphError(400, message));
       await expect(
         authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID })
-      ).resolves.toEqual({ status: 'notFound', userId: USER_ID, message });
+      ).rejects.toMatchObject({ response: { status: 400 } });
       expect(request).toHaveBeenCalledTimes(1);
     });
 
-    it('stops deleting when the time budget runs out and says to run again', async () => {
+    it('removes the alternate mobile phone before the mobile phone, both after other methods', async () => {
       const { ctx, request } = makeContext();
-      let now = 0;
-      jest.spyOn(retryTiming, 'now').mockImplementation(() => now);
+      request
+        .mockResolvedValueOnce({
+          data: {
+            value: [
+              { ...method('phone', 'mobile-id'), phoneType: 'mobile' },
+              { ...method('phone', 'alt-id'), phoneType: 'alternateMobile' },
+              method('email', 'em'),
+              { ...method('phone', 'office-id'), phoneType: 'office' },
+            ],
+          },
+        })
+        .mockResolvedValue({ status: 204 });
+      const result = await authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID });
+      expect(request.mock.calls.slice(1).map((c) => c[0].url)).toEqual([
+        `${BASE}/emailMethods/em`,
+        `${BASE}/phoneMethods/alt-id`,
+        `${BASE}/phoneMethods/office-id`,
+        `${BASE}/phoneMethods/mobile-id`,
+      ]);
+      expect(result).toMatchObject({ status: 'requested', removedCount: 4, failedCount: 0 });
+    });
+
+    it('sends every deletion once, with no time limit and no retry', async () => {
+      const { ctx, request } = makeContext();
       request
         .mockResolvedValueOnce({ data: { value: [method('email', 'em'), method('fido2', 'fk')] } })
-        .mockImplementationOnce(async () => {
-          now = 120_000;
-          return { status: 204 };
-        });
+        .mockRejectedValueOnce(graphError(503))
+        .mockResolvedValueOnce({ status: 204 });
       const result = await authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID });
       expect(result).toMatchObject({
         status: 'requested',
-        removed: [{ id: 'em' }],
-        skipped: [{ id: 'fk', reason: 'time limit reached; run resetUserMfa again' }],
+        removed: [{ id: 'fk' }],
+        failed: [{ id: 'em', status: 503 }],
+        skipped: [],
       });
-      expect(request).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps the response of the first failed deletion on the error when nothing was removed', async () => {
+      const { ctx, request } = makeContext();
+      request
+        .mockResolvedValueOnce({ data: { value: [method('email', 'em'), method('fido2', 'fk')] } })
+        .mockRejectedValueOnce(graphError(429))
+        .mockRejectedValueOnce(graphError(403));
+      await expect(
+        authMethodActions.resetUserMfa.handler(ctx, { userId: USER_ID })
+      ).rejects.toMatchObject({
+        message: expect.stringContaining('resetUserMfa failed: no method could be removed'),
+        status: 429,
+        response: { status: 429 },
+      });
     });
   });
 });

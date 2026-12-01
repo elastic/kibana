@@ -16,7 +16,6 @@ import {
   callGraph,
   callGraphAllowNotFound,
   checkNextLink,
-  createDeadline,
   isNotFoundResult,
   nextLinkHeaders,
   odataString,
@@ -53,12 +52,11 @@ const patchUser = async (
   userId: string,
   body: Record<string, unknown>
 ) => {
-  const result = await callGraphAllowNotFound(
-    ctx,
-    action,
-    { method: 'PATCH', url: buildGraphUrl(ctx, `/${userSegment(userId)}`), data: body },
-    { idempotent: true }
-  );
+  const result = await callGraphAllowNotFound(ctx, action, {
+    method: 'PATCH',
+    url: buildGraphUrl(ctx, `/${userSegment(userId)}`),
+    data: body,
+  });
   return isNotFoundResult(result)
     ? { status: 'notFound' as const, userId, message: result.message }
     : { status: 'requested' as const, userId };
@@ -83,13 +81,10 @@ export const userActions = {
     input: GetUserInputSchema,
     handler: async (ctx, input: GetUserInput) => {
       const $select = selectWithId(input.select);
-      const deadline = createDeadline();
-      const direct = await callGraphAllowNotFound<Record<string, unknown>>(
-        ctx,
-        'getUser',
-        { method: 'GET', url: buildGraphUrl(ctx, `/${userSegment(input.userId)}`, { $select }) },
-        { idempotent: true, deadline }
-      );
+      const direct = await callGraphAllowNotFound<Record<string, unknown>>(ctx, 'getUser', {
+        method: 'GET',
+        url: buildGraphUrl(ctx, `/${userSegment(input.userId)}`, { $select }),
+      });
       if (!isNotFoundResult(direct)) {
         const resolvedBy = GUID_PATTERN.test(input.userId) ? 'id' : 'userPrincipalName';
         return { found: true, resolvedBy, ...withoutContext(direct.data) };
@@ -98,19 +93,14 @@ export const userActions = {
         return { found: false, userId: input.userId };
       }
       // Not an id or userPrincipalName: try the value as a mail address.
-      const byMail = await callGraph<GraphPage>(
-        ctx,
-        'getUser',
-        {
-          method: 'GET',
-          url: buildGraphUrl(ctx, '/users', {
-            $filter: `mail eq ${odataString(input.userId)}`,
-            $select,
-            $top: 2,
-          }),
-        },
-        { idempotent: true, deadline }
-      );
+      const byMail = await callGraph<GraphPage>(ctx, 'getUser', {
+        method: 'GET',
+        url: buildGraphUrl(ctx, '/users', {
+          $filter: `mail eq ${odataString(input.userId)}`,
+          $select,
+          $top: 2,
+        }),
+      });
       const matches = byMail.data?.value ?? [];
       if (matches.length === 0) {
         return { found: false, userId: input.userId };
@@ -136,31 +126,21 @@ export const userActions = {
         const url = checkNextLink(ctx, input.nextLink, /^\/v1\.0\/users\/?$/i);
         const headers =
           input.advancedQuery || input.search ? EVENTUAL_CONSISTENCY : nextLinkHeaders(url);
-        const page = await callGraph<GraphPage>(
-          ctx,
-          'listUsers',
-          { method: 'GET', url, headers },
-          { idempotent: true }
-        );
+        const page = await callGraph<GraphPage>(ctx, 'listUsers', { method: 'GET', url, headers });
         return toPageResult(page.data);
       }
       const advanced = Boolean(input.advancedQuery || input.search);
-      const response = await callGraph<GraphPage>(
-        ctx,
-        'listUsers',
-        {
-          method: 'GET',
-          url: buildGraphUrl(ctx, '/users', {
-            $filter: input.filter,
-            $search: input.search,
-            $top: input.top,
-            $select: selectWithId(input.select),
-            $count: input.advancedQuery ? true : undefined,
-          }),
-          headers: advanced ? EVENTUAL_CONSISTENCY : undefined,
-        },
-        { idempotent: true }
-      );
+      const response = await callGraph<GraphPage>(ctx, 'listUsers', {
+        method: 'GET',
+        url: buildGraphUrl(ctx, '/users', {
+          $filter: input.filter,
+          $search: input.search,
+          $top: input.top,
+          $select: selectWithId(input.select),
+          $count: input.advancedQuery ? true : undefined,
+        }),
+        headers: advanced ? EVENTUAL_CONSISTENCY : undefined,
+      });
       return toPageResult(response.data);
     },
   },
@@ -189,7 +169,7 @@ export const userActions = {
     isTool: false,
     scope: 'destroy',
     description:
-      "Invalidate a user's refresh tokens and session cookies so every app must sign in again; takes effect within a few minutes. Returns status requested, or notFound. getUser then shows a new signInSessionsValidFromDateTime.",
+      "Invalidate a user's refresh tokens and session cookies so every app must sign in again; takes effect within a few minutes. Returns status requested with Graph's value (true when Graph confirms), or notFound; fails when Graph answers false. getUser then shows a new signInSessionsValidFromDateTime.",
     input: UserIdInputSchema,
     handler: async (ctx, input: UserIdInput) => {
       const result = await callGraphAllowNotFound<{ value?: boolean }>(
@@ -200,13 +180,22 @@ export const userActions = {
           url: buildGraphUrl(ctx, `/${userSegment(input.userId)}/revokeSignInSessions`),
           // No body: without an explicit type the request goes out as a form, which Graph refuses (415).
           headers: { 'Content-Type': 'application/json' },
-        },
-        { idempotent: true }
+        }
       );
       if (isNotFoundResult(result)) {
         return { status: 'notFound', userId: input.userId, message: result.message };
       }
-      return { status: 'requested', userId: input.userId, value: result.data?.value ?? true };
+      const value = result.data?.value;
+      if (value === false) {
+        throw new GraphRequestError(
+          'revokeSignInSessions failed: Microsoft Graph answered value false; the sessions were not revoked'
+        );
+      }
+      return {
+        status: 'requested',
+        userId: input.userId,
+        ...(value !== undefined ? { value } : {}),
+      };
     },
   },
 
@@ -232,26 +221,20 @@ export const userActions = {
       'Create a cloud-only user with displayName, mailNickname, userPrincipalName on a verified domain, an initial password and accountEnabled. Returns the new id, userPrincipalName, displayName and accountEnabled. Right after you create a user or group, Microsoft Graph can answer not found for up to a minute while the change replicates; retry the call.',
     input: CreateUserInputSchema,
     handler: async (ctx, input: CreateUserInput) => {
-      const response = await callGraph<Record<string, unknown>>(
-        ctx,
-        'createUser',
-        {
-          method: 'POST',
-          url: buildGraphUrl(ctx, '/users'),
-          data: {
-            accountEnabled: input.accountEnabled,
-            displayName: input.displayName,
-            mailNickname: input.mailNickname,
-            userPrincipalName: input.userPrincipalName,
-            passwordProfile: {
-              password: input.password,
-              forceChangePasswordNextSignIn: input.forceChangePasswordNextSignIn ?? true,
-            },
+      const response = await callGraph<Record<string, unknown>>(ctx, 'createUser', {
+        method: 'POST',
+        url: buildGraphUrl(ctx, '/users'),
+        data: {
+          accountEnabled: input.accountEnabled,
+          displayName: input.displayName,
+          mailNickname: input.mailNickname,
+          userPrincipalName: input.userPrincipalName,
+          passwordProfile: {
+            password: input.password,
+            forceChangePasswordNextSignIn: input.forceChangePasswordNextSignIn ?? true,
           },
         },
-        // Creating is not safe to repeat after a 503/504: the first call may have succeeded.
-        { idempotent: false }
-      );
+      });
       const user = response.data ?? {};
       return {
         id: user.id,
@@ -283,12 +266,10 @@ export const userActions = {
       'Delete a user. Microsoft documents that a deleted user stays in the directory deleted items for 30 days and can be restored there, then is removed for good. For incident response prefer disableUser. Returns status requested, or notFound. Right after you create a user or group, Microsoft Graph can answer not found for up to a minute while the change replicates; retry the call.',
     input: UserIdInputSchema,
     handler: async (ctx, input: UserIdInput) => {
-      const result = await callGraphAllowNotFound(
-        ctx,
-        'deleteUser',
-        { method: 'DELETE', url: buildGraphUrl(ctx, `/${userSegment(input.userId)}`) },
-        { idempotent: true }
-      );
+      const result = await callGraphAllowNotFound(ctx, 'deleteUser', {
+        method: 'DELETE',
+        url: buildGraphUrl(ctx, `/${userSegment(input.userId)}`),
+      });
       return isNotFoundResult(result)
         ? { status: 'notFound', userId: input.userId, message: result.message }
         : { status: 'requested', userId: input.userId };

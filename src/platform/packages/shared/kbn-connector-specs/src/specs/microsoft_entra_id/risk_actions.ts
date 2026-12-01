@@ -8,25 +8,14 @@
  */
 
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
-import {
-  GraphRequestError,
-  buildGraphUrl,
-  callGraph,
-  callGraphAllowNotFound,
-  checkNextLink,
-  createDeadline,
-  isNotFoundResult,
-  toPageResult,
-  userSegment,
-} from './graph_client';
+import { buildGraphUrl, callGraph, checkNextLink, toPageResult } from './graph_client';
 import type { GraphPage } from './graph_client';
 import { ListRiskyUsersInputSchema, RiskyUserIdsInputSchema } from './types';
 import type { ListRiskyUsersInput, RiskyUserIdsInput } from './types';
 
 /**
- * confirmCompromised and dismiss: 204 on success, and repeating leaves the same riskState.
- * Graph does not report unknown ids, so each id is looked up first (one read per id, in order):
- * unknown ids are listed under notFound and not sent, and the action fails when none exists.
+ * confirmCompromised and dismiss: one POST with the ids. Graph answers 204 without saying which
+ * ids it knows, and repeating the call leaves the same riskState.
  */
 const postRiskyUsers = async (
   ctx: ActionContext,
@@ -34,35 +23,13 @@ const postRiskyUsers = async (
   operation: 'confirmCompromised' | 'dismiss',
   requestedIds: string[]
 ) => {
-  const deadline = createDeadline();
-  const userIds: string[] = [];
-  const notFound: string[] = [];
-  for (const id of Array.from(new Set(requestedIds.map((value) => value.toLowerCase())))) {
-    const lookup = await callGraphAllowNotFound(
-      ctx,
-      action,
-      { method: 'GET', url: buildGraphUrl(ctx, `/${userSegment(id)}`, { $select: 'id' }) },
-      { idempotent: true, deadline }
-    );
-    (isNotFoundResult(lookup) ? notFound : userIds).push(id);
-  }
-  if (userIds.length === 0) {
-    throw new GraphRequestError(
-      `${action} failed: found none of the users ${notFound.join(', ')}; nothing was changed`,
-      404
-    );
-  }
-  await callGraph(
-    ctx,
-    action,
-    {
-      method: 'POST',
-      url: buildGraphUrl(ctx, `/identityProtection/riskyUsers/${operation}`),
-      data: { userIds },
-    },
-    { idempotent: true, deadline }
-  );
-  return { status: 'requested', userIds, notFound };
+  const userIds = Array.from(new Set(requestedIds.map((value) => value.toLowerCase())));
+  await callGraph(ctx, action, {
+    method: 'POST',
+    url: buildGraphUrl(ctx, `/identityProtection/riskyUsers/${operation}`),
+    data: { userIds },
+  });
+  return { status: 'requested', userIds };
 };
 
 export const riskActions = {
@@ -79,12 +46,7 @@ export const riskActions = {
             $filter: input.filter,
             $top: input.top,
           });
-      const response = await callGraph<GraphPage>(
-        ctx,
-        'listRiskyUsers',
-        { method: 'GET', url },
-        { idempotent: true }
-      );
+      const response = await callGraph<GraphPage>(ctx, 'listRiskyUsers', { method: 'GET', url });
       return toPageResult(response.data);
     },
   },
@@ -93,7 +55,7 @@ export const riskActions = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Mark users as compromised in Identity Protection: risk level becomes high and riskState confirmedCompromised, so risk-based Conditional Access applies. Needs Microsoft Entra ID P2 and the IdentityRiskyUser.ReadWrite.All application permission with admin consent. Returns status requested with the userIds sent and notFound; fails when none of the users exists.',
+      'Mark users as compromised in Identity Protection: risk level becomes high and riskState confirmedCompromised, so risk-based Conditional Access applies. Needs Microsoft Entra ID P2 and the IdentityRiskyUser.ReadWrite.All application permission with admin consent. Returns status requested with the userIds sent. Microsoft Graph does not report ids it does not know.',
     input: RiskyUserIdsInputSchema,
     handler: async (ctx, input: RiskyUserIdsInput) =>
       postRiskyUsers(ctx, 'confirmCompromisedUser', 'confirmCompromised', input.userIds),
@@ -103,7 +65,7 @@ export const riskActions = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Dismiss the risk of users in Identity Protection after a false positive: risk level becomes none and riskState dismissed. Needs Microsoft Entra ID P2 and the IdentityRiskyUser.ReadWrite.All application permission with admin consent. Returns status requested with the userIds sent and notFound; fails when none of the users exists.',
+      'Dismiss the risk of users in Identity Protection after a false positive: risk level becomes none and riskState dismissed. Needs Microsoft Entra ID P2 and the IdentityRiskyUser.ReadWrite.All application permission with admin consent. Returns status requested with the userIds sent. Microsoft Graph does not report ids it does not know.',
     input: RiskyUserIdsInputSchema,
     handler: async (ctx, input: RiskyUserIdsInput) =>
       postRiskyUsers(ctx, 'dismissRiskyUser', 'dismiss', input.userIds),

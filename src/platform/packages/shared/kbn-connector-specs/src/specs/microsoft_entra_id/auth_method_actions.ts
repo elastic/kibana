@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AxiosResponse } from 'axios';
+import type { AxiosError, AxiosResponse } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { DELETABLE_METHOD_TYPES } from './constants';
 import type { DeletableMethodType } from './constants';
@@ -15,17 +15,14 @@ import {
   GraphRequestError,
   buildGraphUrl,
   callGraphAllowNotFound,
-  createDeadline,
-  getGraphErrorDetail,
   getStatus,
   graphRequest,
   isNotFound,
   isNotFoundResult,
-  remainingMs,
   toGraphError,
   userSegment,
 } from './graph_client';
-import type { Deadline, GraphPage, NotFound } from './graph_client';
+import type { GraphPage } from './graph_client';
 import { DeleteAuthMethodInputSchema, UserIdInputSchema } from './types';
 import type { DeleteAuthMethodInput, UserIdInput } from './types';
 
@@ -53,34 +50,20 @@ const methodUrl = (ctx: ActionContext, userId: string, type: DeletableMethodType
     `/${userSegment(userId)}/authentication/${type}Methods/${encodeURIComponent(id)}`
   );
 
-/**
- * For an id it cannot resolve (seen for the all-zero GUID) Graph answers this path with 400
- * "Unsupported or invalid query filter clause specified for property 'userPrincipalName'":
- * no such user, like a 404.
- */
-const isUnresolvedUser = (error: unknown): boolean =>
-  getStatus(error) === 400 &&
-  /invalid query filter clause.*userPrincipalName/i.test(getGraphErrorDetail(error).message ?? '');
+const listMethods = (ctx: ActionContext, action: string, userId: string) =>
+  callGraphAllowNotFound<GraphPage<AuthMethod>>(ctx, action, {
+    method: 'GET',
+    url: buildGraphUrl(ctx, `/${userSegment(userId)}/authentication/methods`),
+  });
 
-const listMethods = async (
-  ctx: ActionContext,
-  action: string,
-  userId: string,
-  deadline: Deadline
-): Promise<AxiosResponse<GraphPage<AuthMethod>> | NotFound> => {
-  try {
-    return await graphRequest<GraphPage<AuthMethod>>(
-      ctx,
-      { method: 'GET', url: buildGraphUrl(ctx, `/${userSegment(userId)}/authentication/methods`) },
-      { idempotent: true, deadline }
-    );
-  } catch (error) {
-    if (isNotFound(error) || isUnresolvedUser(error)) {
-      const { message } = getGraphErrorDetail(error);
-      return { notFound: true, ...(message ? { message } : {}) };
-    }
-    throw toGraphError(error, action);
-  }
+/**
+ * Delete order: phones last, the mobile phone after the alternate mobile phone. Graph refuses to
+ * remove a phone that is the default MFA method while other methods exist, and the mobile phone
+ * while an alternate mobile phone exists.
+ */
+const deleteRank = (method: { methodType: string; phoneType?: unknown }): number => {
+  if (method.methodType !== 'phone') return 0;
+  return method.phoneType === 'mobile' ? 2 : 1;
 };
 
 interface MethodRef {
@@ -96,7 +79,7 @@ export const authMethodActions = {
       'List the sign-in and MFA methods a user has registered (password, phone, FIDO2 key, Microsoft Authenticator, software OATH token, email, Windows Hello for Business, Temporary Access Pass). Each item has id, @odata.type and methodType. found is false when the user does not exist.',
     input: UserIdInputSchema,
     handler: async (ctx, input: UserIdInput) => {
-      const result = await listMethods(ctx, 'getUserAuthMethods', input.userId, createDeadline());
+      const result = await listMethods(ctx, 'getUserAuthMethods', input.userId);
       if (isNotFoundResult(result)) {
         return { found: false, userId: input.userId, value: [] };
       }
@@ -115,12 +98,10 @@ export const authMethodActions = {
       'Remove one registered sign-in method of a user, for example a stolen FIDO2 key or phone, without a full MFA reset. Takes methodType and methodId from getUserAuthMethods. The password cannot be removed, and a phone that is the default MFA method is refused. Returns status requested, or notFound.',
     input: DeleteAuthMethodInputSchema,
     handler: async (ctx, input: DeleteAuthMethodInput) => {
-      const result = await callGraphAllowNotFound(
-        ctx,
-        'deleteAuthMethod',
-        { method: 'DELETE', url: methodUrl(ctx, input.userId, input.methodType, input.methodId) },
-        { idempotent: true }
-      );
+      const result = await callGraphAllowNotFound(ctx, 'deleteAuthMethod', {
+        method: 'DELETE',
+        url: methodUrl(ctx, input.userId, input.methodType, input.methodId),
+      });
       const ids = { userId: input.userId, methodType: input.methodType, methodId: input.methodId };
       return isNotFoundResult(result)
         ? { status: 'notFound', ...ids, message: result.message }
@@ -132,11 +113,10 @@ export const authMethodActions = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Remove every removable sign-in method of a user so MFA must be registered again. Keeps the password, removes the others one by one (phones last) and returns removed[], failed[] with the reason, skipped[], and the counts. Not atomic. status is skipped when nothing could be removed, notFound when the user does not exist.',
+      'Remove every removable sign-in method of a user so MFA must be registered again. Keeps the password, removes the others one by one (phones last, the mobile phone after the alternate mobile phone) and returns removed[], failed[] with the reason, skipped[], and the counts. Not atomic. status is skipped when nothing could be removed, notFound when the user does not exist.',
     input: UserIdInputSchema,
     handler: async (ctx, input: UserIdInput) => {
-      const deadline = createDeadline();
-      const listed = await listMethods(ctx, 'resetUserMfa', input.userId, deadline);
+      const listed = await listMethods(ctx, 'resetUserMfa', input.userId);
       if (isNotFoundResult(listed)) {
         return { status: 'notFound', userId: input.userId, message: listed.message };
       }
@@ -144,13 +124,15 @@ export const authMethodActions = {
       const removed: MethodRef[] = [];
       const failed: Array<MethodRef & { status?: number; message: string }> = [];
       const skipped: Array<MethodRef & { reason: string }> = [];
-      const toDelete: Array<{ id: string; methodType: DeletableMethodType }> = [];
+      const toDelete: Array<{ id: string; methodType: DeletableMethodType; phoneType?: unknown }> =
+        [];
+      let firstFailureResponse: AxiosResponse | undefined;
 
       for (const method of listed.data?.value ?? []) {
         const methodType = methodTypeOf(method['@odata.type']);
         const id = String(method.id ?? '');
         if (isDeletable(methodType) && id) {
-          toDelete.push({ id, methodType });
+          toDelete.push({ id, methodType, phoneType: method.phoneType });
         } else {
           const reason =
             methodType === 'password'
@@ -159,26 +141,22 @@ export const authMethodActions = {
           skipped.push({ id, methodType, reason });
         }
       }
-      // A phone can be the default MFA method, which Graph refuses to remove while others exist.
-      toDelete.sort((a, b) => Number(a.methodType === 'phone') - Number(b.methodType === 'phone'));
+      toDelete.sort((a, b) => deleteRank(a) - deleteRank(b));
 
-      for (const method of toDelete) {
-        if (remainingMs(deadline) <= 0) {
-          skipped.push({ ...method, reason: 'time limit reached; run resetUserMfa again' });
-          continue;
-        }
+      for (const { id, methodType } of toDelete) {
+        const method = { id, methodType };
         try {
-          await graphRequest(
-            ctx,
-            { method: 'DELETE', url: methodUrl(ctx, input.userId, method.methodType, method.id) },
-            { idempotent: true, deadline }
-          );
+          await graphRequest(ctx, {
+            method: 'DELETE',
+            url: methodUrl(ctx, input.userId, methodType, id),
+          });
           removed.push(method);
         } catch (error) {
           if (isNotFound(error)) {
             skipped.push({ ...method, reason: 'already removed' });
           } else {
-            const { message } = toGraphError(error, `Removing ${method.methodType} method`);
+            firstFailureResponse ??= (error as AxiosError | undefined)?.response;
+            const { message } = toGraphError(error, `Removing ${methodType} method`);
             failed.push({ ...method, status: getStatus(error), message });
           }
         }
@@ -189,7 +167,7 @@ export const authMethodActions = {
           `resetUserMfa failed: no method could be removed. ${failed
             .map((f) => `${f.methodType} ${f.id}: ${f.message}`)
             .join('; ')}`,
-          failed[0].status
+          firstFailureResponse
         );
       }
       return {

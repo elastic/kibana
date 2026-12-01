@@ -10,7 +10,7 @@
 import type { ActionContext } from '../../connector_spec';
 import { appActions } from './app_actions';
 import { riskActions } from './risk_actions';
-import { isAllowedRawPath, retryTiming } from './graph_client';
+import { isAllowedRawPath } from './graph_client';
 import {
   RequestInputSchema,
   RevokeUserAppAssignmentInputSchema,
@@ -39,9 +39,6 @@ const makeContext = (config: Record<string, unknown> = {}) => {
 };
 
 describe('Microsoft Entra ID risk and application actions', () => {
-  beforeEach(() => {
-    jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -75,62 +72,43 @@ describe('Microsoft Entra ID risk and application actions', () => {
     ['confirmCompromisedUser', 'confirmCompromised'],
     ['dismissRiskyUser', 'dismiss'],
   ] as const)('%s', (action, operation) => {
-    it('looks the user up, posts the user ids and returns them', async () => {
+    it('posts the user ids in one request, with no lookup, and returns them', async () => {
       const { ctx, request } = makeContext();
-      request.mockResolvedValueOnce({ data: { id: USER_ID } });
       request.mockResolvedValueOnce({ status: 204 });
       const result = await riskActions[action].handler(ctx, { userIds: [USER_ID] });
-      expect(request.mock.calls[0][0]).toMatchObject({
-        method: 'GET',
-        url: `${GRAPH}/users/${USER_ID}?$select=id`,
-      });
-      expect(request.mock.calls[1][0]).toMatchObject({
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.calls[0][0]).toEqual({
         method: 'POST',
         url: `${GRAPH}/identityProtection/riskyUsers/${operation}`,
         data: { userIds: [USER_ID] },
       });
-      expect(result).toEqual({ status: 'requested', userIds: [USER_ID], notFound: [] });
+      expect(result).toEqual({ status: 'requested', userIds: [USER_ID] });
     });
 
     it('succeeds again on a repeat call with the same ids', async () => {
       const { ctx, request } = makeContext();
-      request.mockImplementation(async (config: { method: string }) =>
-        config.method === 'GET' ? { data: { id: USER_ID } } : { status: 204 }
-      );
+      request.mockResolvedValue({ status: 204 });
       await riskActions[action].handler(ctx, { userIds: [USER_ID] });
       await expect(riskActions[action].handler(ctx, { userIds: [USER_ID] })).resolves.toEqual({
         status: 'requested',
         userIds: [USER_ID],
-        notFound: [],
       });
-      expect(request.mock.calls[3][0]).toEqual(request.mock.calls[1][0]);
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request.mock.calls[1][0]).toEqual(request.mock.calls[0][0]);
     });
 
-    it('sends only the known ids and lists the unknown ones under notFound', async () => {
+    it('sends known and unknown ids together, once each: Graph does not report unknown ids', async () => {
       const { ctx, request } = makeContext();
-      request.mockImplementation(async (config: { method: string; url: string }) => {
-        if (config.method === 'POST') return { status: 204 };
-        if (config.url.includes(OTHER_APP_ID)) throw graphError(404, 'Resource does not exist');
-        return { data: { id: USER_ID } };
-      });
+      request.mockResolvedValue({ status: 204 });
       const result = await riskActions[action].handler(ctx, {
         userIds: [USER_ID, OTHER_APP_ID, USER_ID.toUpperCase()],
       });
-      expect(request).toHaveBeenCalledTimes(3);
-      expect(request.mock.calls[2][0].data).toEqual({ userIds: [USER_ID] });
-      expect(result).toEqual({ status: 'requested', userIds: [USER_ID], notFound: [OTHER_APP_ID] });
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.calls[0][0].data).toEqual({ userIds: [USER_ID, OTHER_APP_ID] });
+      expect(result).toEqual({ status: 'requested', userIds: [USER_ID, OTHER_APP_ID] });
     });
 
-    it('fails with the unknown ids and sends nothing when no user exists', async () => {
-      const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(404, 'Resource does not exist'));
-      await expect(riskActions[action].handler(ctx, { userIds: [USER_ID] })).rejects.toThrow(
-        `found none of the users ${USER_ID}`
-      );
-      expect(request.mock.calls.every(([config]) => config.method === 'GET')).toBe(true);
-    });
-
-    it('fails with the Graph message when the user lookup is refused', async () => {
+    it('fails with the Graph message when the request is refused', async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(graphError(403, 'Insufficient privileges'));
       await expect(riskActions[action].handler(ctx, { userIds: [USER_ID] })).rejects.toThrow(
@@ -141,11 +119,12 @@ describe('Microsoft Entra ID risk and application actions', () => {
 
     it('fails on a 404 from the risk operation instead of reporting success', async () => {
       const { ctx, request } = makeContext();
-      request.mockResolvedValueOnce({ data: { id: USER_ID } });
       request.mockRejectedValueOnce(graphError(404));
-      await expect(riskActions[action].handler(ctx, { userIds: [USER_ID] })).rejects.toThrow(
-        /not found/
-      );
+      await expect(riskActions[action].handler(ctx, { userIds: [USER_ID] })).rejects.toMatchObject({
+        message: expect.stringMatching(/not found/),
+        response: { status: 404 },
+      });
+      expect(request).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -177,189 +156,78 @@ describe('Microsoft Entra ID risk and application actions', () => {
   });
 
   describe('revokeUserAppAssignment', () => {
-    it('needs exactly one of appRoleAssignmentId and resourceId', () => {
-      const parse = (v: object) =>
-        RevokeUserAppAssignmentInputSchema.safeParse({ userId: USER_ID, ...v }).success;
-      expect(parse({ appRoleAssignmentId: 'abc_DEF-1' })).toBe(true);
-      expect(parse({ resourceId: APP_ID })).toBe(true);
-      expect(parse({})).toBe(false);
-      expect(parse({ appRoleAssignmentId: 'abc', resourceId: APP_ID })).toBe(false);
-      expect(parse({ appRoleAssignmentId: '../x' })).toBe(false);
+    it('needs userId and appRoleAssignmentId', () => {
+      const parse = (v: object) => RevokeUserAppAssignmentInputSchema.safeParse(v).success;
+      expect(parse({ userId: USER_ID, appRoleAssignmentId: 'abc_DEF-1' })).toBe(true);
+      expect(parse({ userId: USER_ID })).toBe(false);
+      expect(parse({ appRoleAssignmentId: 'abc_DEF-1' })).toBe(false);
+      expect(parse({ userId: USER_ID, appRoleAssignmentId: '' })).toBe(false);
+      expect(parse({ userId: USER_ID, appRoleAssignmentId: '../x' })).toBe(false);
+      expect(parse({ userId: USER_ID, appRoleAssignmentId: 'a'.repeat(128) })).toBe(true);
+      expect(parse({ userId: USER_ID, appRoleAssignmentId: 'a'.repeat(129) })).toBe(false);
     });
 
-    it('removes one assignment by id', async () => {
+    it('drops a resourceId: there is no search by application', () => {
+      const parsed = RevokeUserAppAssignmentInputSchema.parse({
+        userId: USER_ID,
+        appRoleAssignmentId: 'abc_DEF-1',
+        resourceId: APP_ID,
+      });
+      expect(parsed).toEqual({ userId: USER_ID, appRoleAssignmentId: 'abc_DEF-1' });
+      expect(
+        RevokeUserAppAssignmentInputSchema.safeParse({ userId: USER_ID, resourceId: APP_ID })
+          .success
+      ).toBe(false);
+    });
+
+    it('removes one assignment with one DELETE', async () => {
       const { ctx, request } = makeContext();
       request.mockResolvedValue({ status: 204 });
       const result = await appActions.revokeUserAppAssignment.handler(ctx, {
         userId: USER_ID,
         appRoleAssignmentId: 'abc_DEF-1',
       });
-      expect(request.mock.calls[0][0]).toMatchObject({
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.calls[0][0]).toEqual({
         method: 'DELETE',
         url: `${GRAPH}/users/${USER_ID}/appRoleAssignments/abc_DEF-1`,
       });
       expect(result).toEqual({
         status: 'requested',
         userId: USER_ID,
-        removed: ['abc_DEF-1'],
-        failed: [],
-        skipped: [],
+        appRoleAssignmentId: 'abc_DEF-1',
       });
     });
 
-    it('returns notFound with the same result keys when the assignment id is unknown', async () => {
+    it('returns notFound with Graph message when the user or the assignment is unknown', async () => {
       const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(404));
+      request.mockRejectedValue(graphError(404, 'Resource does not exist'));
       const result = await appActions.revokeUserAppAssignment.handler(ctx, {
         userId: USER_ID,
         appRoleAssignmentId: 'abc_DEF-1',
       });
-      expect(result).toMatchObject({
-        status: 'notFound',
-        userId: USER_ID,
-        removed: [],
-        failed: [],
-        skipped: [],
-      });
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('reads every page and removes every assignment to the application', async () => {
-      const { ctx, request } = makeContext();
-      request
-        .mockResolvedValueOnce({
-          data: {
-            value: [
-              { id: 'a1', resourceId: APP_ID },
-              { id: 'b1', resourceId: OTHER_APP_ID },
-            ],
-            '@odata.nextLink': `${GRAPH}/users/${USER_ID}/appRoleAssignments?$skiptoken=p2`,
-          },
-        })
-        .mockResolvedValueOnce({
-          data: { value: [{ id: 'a2', resourceId: APP_ID.toUpperCase() }] },
-        })
-        .mockResolvedValue({ status: 204 });
-      const result = await appActions.revokeUserAppAssignment.handler(ctx, {
-        userId: USER_ID,
-        resourceId: APP_ID,
-      });
-      expect(request.mock.calls.map((c) => [c[0].method, c[0].url])).toEqual([
-        ['GET', `${GRAPH}/users/${USER_ID}/appRoleAssignments?$top=999`],
-        ['GET', `${GRAPH}/users/${USER_ID}/appRoleAssignments?$skiptoken=p2`],
-        ['DELETE', `${GRAPH}/users/${USER_ID}/appRoleAssignments/a1`],
-        ['DELETE', `${GRAPH}/users/${USER_ID}/appRoleAssignments/a2`],
-      ]);
       expect(result).toEqual({
-        status: 'requested',
-        userId: USER_ID,
-        resourceId: APP_ID,
-        removed: ['a1', 'a2'],
-        failed: [],
-        skipped: [],
-      });
-    });
-
-    it('makes no authenticated request to an off-origin nextLink', async () => {
-      const { ctx, request } = makeContext();
-      request.mockResolvedValueOnce({
-        data: {
-          value: [{ id: 'a1', resourceId: APP_ID }],
-          '@odata.nextLink': '//evil.example/v1.0/users/x/appRoleAssignments?$skiptoken=p2',
-        },
-      });
-      await expect(
-        appActions.revokeUserAppAssignment.handler(ctx, { userId: USER_ID, resourceId: APP_ID })
-      ).rejects.toThrow(/configured Microsoft Graph host/);
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('marks the result incomplete when the page cap is reached', async () => {
-      const { ctx, request } = makeContext();
-      const page = {
-        data: {
-          value: [{ id: 'b', resourceId: OTHER_APP_ID }],
-          '@odata.nextLink': `${GRAPH}/users/${USER_ID}/appRoleAssignments?$skiptoken=more`,
-        },
-      };
-      request.mockResolvedValue(page);
-      const result = await appActions.revokeUserAppAssignment.handler(ctx, {
-        userId: USER_ID,
-        resourceId: APP_ID,
-      });
-      expect(request).toHaveBeenCalledTimes(10);
-      expect(result).toMatchObject({ status: 'notFound', incomplete: true });
-    });
-
-    it('returns notFound when the user has no assignment to the application', async () => {
-      const { ctx, request } = makeContext();
-      request.mockResolvedValueOnce({ data: { value: [{ id: 'b', resourceId: OTHER_APP_ID }] } });
-      await expect(
-        appActions.revokeUserAppAssignment.handler(ctx, { userId: USER_ID, resourceId: APP_ID })
-      ).resolves.toEqual({
         status: 'notFound',
         userId: USER_ID,
-        resourceId: APP_ID,
-        removed: [],
-        failed: [],
-        skipped: [],
-        message: 'the user has no assignment to this application',
-      });
-    });
-
-    it('returns notFound for an unknown user and sends no deletion', async () => {
-      const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(404));
-      await expect(
-        appActions.revokeUserAppAssignment.handler(ctx, { userId: USER_ID, resourceId: APP_ID })
-      ).resolves.toEqual({
-        status: 'notFound',
-        userId: USER_ID,
-        resourceId: APP_ID,
-        removed: [],
-        failed: [],
-        skipped: [],
-        message: 'user not found',
+        appRoleAssignmentId: 'abc_DEF-1',
+        message: 'Resource does not exist',
       });
       expect(request).toHaveBeenCalledTimes(1);
     });
 
-    it('fails with the Graph message when the assignment lookup is refused', async () => {
+    it('fails with the Graph message and status when the deletion is refused', async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(graphError(403, 'Insufficient privileges'));
       await expect(
-        appActions.revokeUserAppAssignment.handler(ctx, { userId: USER_ID, resourceId: APP_ID })
-      ).rejects.toThrow(/access denied \(Code\): Insufficient privileges/);
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('reports partial failures and fails when nothing could be removed', async () => {
-      const { ctx, request } = makeContext();
-      const listing = {
-        data: {
-          value: [
-            { id: 'a1', resourceId: APP_ID },
-            { id: 'a2', resourceId: APP_ID },
-          ],
-        },
-      };
-      request
-        .mockResolvedValueOnce(listing)
-        .mockResolvedValueOnce({ status: 204 })
-        .mockRejectedValueOnce(graphError(400, 'cannot remove'));
-      await expect(
-        appActions.revokeUserAppAssignment.handler(ctx, { userId: USER_ID, resourceId: APP_ID })
-      ).resolves.toMatchObject({
-        status: 'requested',
-        removed: ['a1'],
-        failed: [{ id: 'a2', status: 400 }],
+        appActions.revokeUserAppAssignment.handler(ctx, {
+          userId: USER_ID,
+          appRoleAssignmentId: 'abc_DEF-1',
+        })
+      ).rejects.toMatchObject({
+        message: expect.stringMatching(/access denied \(Code\): Insufficient privileges/),
+        response: { status: 403 },
       });
-
-      request.mockReset();
-      request.mockResolvedValueOnce(listing).mockRejectedValue(graphError(403, 'denied'));
-      await expect(
-        appActions.revokeUserAppAssignment.handler(ctx, { userId: USER_ID, resourceId: APP_ID })
-      ).rejects.toThrow(/no assignment could be removed/);
+      expect(request).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -462,30 +330,21 @@ describe('Microsoft Entra ID risk and application actions', () => {
       }
     });
 
-    it('returns a non-2xx answer as the result with its error body', async () => {
-      const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(403, 'denied'));
-      await expect(
-        appActions.request.handler(ctx, { method: 'DELETE', path: '/users/x' })
-      ).resolves.toEqual({ status: 403, data: { error: { code: 'Code', message: 'denied' } } });
-    });
-
-    it('retries a 503 for GET only', async () => {
-      const get = makeContext();
-      get.request
-        .mockRejectedValueOnce(graphError(503))
-        .mockResolvedValueOnce({ status: 200, data: {} });
-      await expect(
-        appActions.request.handler(get.ctx, { method: 'GET', path: '/users' })
-      ).resolves.toEqual({ status: 200, data: {} });
-
-      const post = makeContext();
-      post.request.mockRejectedValue(graphError(503));
-      await expect(
-        appActions.request.handler(post.ctx, { method: 'POST', path: '/users', body: {} })
-      ).resolves.toMatchObject({ status: 503 });
-      expect(post.request).toHaveBeenCalledTimes(1);
-    });
+    it.each([400, 403, 404, 409, 429, 500, 503])(
+      'fails on a %s answer with Graph status and message, after one request',
+      async (status) => {
+        const { ctx, request } = makeContext();
+        request.mockRejectedValue(graphError(status, 'denied'));
+        await expect(
+          appActions.request.handler(ctx, { method: 'DELETE', path: '/users/x' })
+        ).rejects.toMatchObject({
+          message: expect.stringMatching(/^request failed: .*denied/),
+          status,
+          response: { status, data: { error: { code: 'Code', message: 'denied' } } },
+        });
+        expect(request).toHaveBeenCalledTimes(1);
+      }
+    );
 
     it('throws on a transport failure with no HTTP answer', async () => {
       const { ctx, request } = makeContext();

@@ -15,13 +15,9 @@ import {
   callGraph,
   callGraphAllowNotFound,
   checkNextLink,
-  getGraphErrorDetail,
   getGraphOrigin,
-  getStatus,
-  graphRequest,
   isNotFoundResult,
   nextLinkHeaders,
-  toGraphError,
   toPageResult,
   userSegment,
 } from './graph_client';
@@ -43,10 +39,6 @@ import type {
 const USER_MEMBERSHIP_PATH =
   /^\/v1\.0\/users(\/[^/]+|\('[^/]+'\))\/(transitiveMemberOf|memberOf)\/?$/i;
 
-/** Graph's answer when the user is already a member: 400 "...object references already exist". */
-const isAlreadyMember = (error: unknown): boolean =>
-  getStatus(error) === 400 && /already exist/i.test(getGraphErrorDetail(error).message ?? '');
-
 export const groupActions = {
   getUserGroups: {
     isTool: true,
@@ -59,12 +51,10 @@ export const groupActions = {
       const url = input.nextLink
         ? checkNextLink(ctx, input.nextLink, USER_MEMBERSHIP_PATH)
         : buildGraphUrl(ctx, `/${userSegment(input.userId)}/${relation}`, { $top: input.top });
-      const result = await callGraphAllowNotFound<GraphPage>(
-        ctx,
-        'getUserGroups',
-        { method: 'GET', url },
-        { idempotent: true }
-      );
+      const result = await callGraphAllowNotFound<GraphPage>(ctx, 'getUserGroups', {
+        method: 'GET',
+        url,
+      });
       if (isNotFoundResult(result)) {
         return { found: false, userId: input.userId, value: [] };
       }
@@ -76,7 +66,7 @@ export const groupActions = {
     isTool: true,
     scope: 'read',
     description:
-      'List the members (users, groups, devices, service principals) of a group, for example a privileged group. Returns one page: value[] and nextLink; found is false when the group does not exist.',
+      'List the members of a group (users, groups, devices, contacts), for example a privileged group. The v1.0 endpoint does not return service principals that are members. Returns one page: value[] and nextLink; found is false when the group does not exist.',
     input: ListGroupMembersInputSchema,
     handler: async (ctx, input: ListGroupMembersInput) => {
       const $select = input.select
@@ -88,12 +78,10 @@ export const groupActions = {
             $top: input.top,
             $select,
           });
-      const result = await callGraphAllowNotFound<GraphPage>(
-        ctx,
-        'listGroupMembers',
-        { method: 'GET', url },
-        { idempotent: true }
-      );
+      const result = await callGraphAllowNotFound<GraphPage>(ctx, 'listGroupMembers', {
+        method: 'GET',
+        url,
+      });
       if (isNotFoundResult(result)) {
         return { found: false, groupId: input.groupId, value: [] };
       }
@@ -119,12 +107,11 @@ export const groupActions = {
           });
       // A nextLink passed alone keeps the header when its own query is an advanced one.
       const headers = advanced ? EVENTUAL_CONSISTENCY : nextLinkHeaders(url);
-      const response = await callGraph<GraphPage>(
-        ctx,
-        'listGroups',
-        { method: 'GET', url, headers },
-        { idempotent: true }
-      );
+      const response = await callGraph<GraphPage>(ctx, 'listGroups', {
+        method: 'GET',
+        url,
+        headers,
+      });
       return toPageResult(response.data);
     },
   },
@@ -133,32 +120,19 @@ export const groupActions = {
     isTool: false,
     scope: 'write',
     description:
-      'Add a user to a group by object ids, for example a quarantine group that Conditional Access blocks. Returns status requested, or skipped when the user is already a member. An existing membership is recognised from the text of the error message Microsoft Graph returns; any other rejected request fails. Right after you create a user or group, Microsoft Graph can answer not found for up to a minute while the change replicates; retry the call.',
+      'Add a user to a group by object ids, for example a quarantine group that Conditional Access blocks. Returns status requested. When the user is already a member, Microsoft Graph rejects the request and the action fails with its message. Right after you create a user or group, Microsoft Graph can answer not found for up to a minute while the change replicates; retry the call.',
     input: GroupMembershipInputSchema,
     handler: async (ctx, input: GroupMembershipInput) => {
-      const ids = { groupId: input.groupId, userId: input.userId };
       const memberRef = `${getGraphOrigin(
         ctx
       )}/${GRAPH_VERSION}/directoryObjects/${encodeURIComponent(input.userId)}`;
-      try {
-        await graphRequest(
-          ctx,
-          {
-            method: 'POST',
-            url: buildGraphUrl(ctx, `/groups/${encodeURIComponent(input.groupId)}/members/$ref`),
-            data: { '@odata.id': memberRef },
-            headers: { 'Content-Type': 'application/json' },
-          },
-          // Adding is not repeated after a 503/504; Graph rejects a throttled call before acting.
-          { idempotent: false }
-        );
-        return { status: 'requested', ...ids };
-      } catch (error) {
-        if (isAlreadyMember(error)) {
-          return { status: 'skipped', ...ids, reason: 'already a member' };
-        }
-        throw toGraphError(error, 'addUserToGroup');
-      }
+      await callGraph(ctx, 'addUserToGroup', {
+        method: 'POST',
+        url: buildGraphUrl(ctx, `/groups/${encodeURIComponent(input.groupId)}/members/$ref`),
+        data: { '@odata.id': memberRef },
+        headers: { 'Content-Type': 'application/json' },
+      });
+      return { status: 'requested', groupId: input.groupId, userId: input.userId };
     },
   },
 
@@ -166,25 +140,20 @@ export const groupActions = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Remove a user from a group, for example a privileged group. Only the membership is removed; the user is untouched. Returns status requested, or notFound with the reason when the group, the user or the membership does not exist. Right after you create a user or group, Microsoft Graph can answer not found for up to a minute while the change replicates; retry the call.',
+      'Remove a user from a group, for example a privileged group. Only the membership is removed; the user is untouched. Returns status requested, or notFound with the reason when the group or the user does not exist. When the user is not a member, Microsoft Graph rejects the request and the action fails with its message. Right after you create a user or group, Microsoft Graph can answer not found for up to a minute while the change replicates; retry the call.',
     input: GroupMembershipInputSchema,
     handler: async (ctx, input: GroupMembershipInput) => {
       const ids = { groupId: input.groupId, userId: input.userId };
       // Always the /$ref route: without it Graph would delete the member object itself.
-      const result = await callGraphAllowNotFound(
-        ctx,
-        'removeUserFromGroup',
-        {
-          method: 'DELETE',
-          url: buildGraphUrl(
-            ctx,
-            `/groups/${encodeURIComponent(input.groupId)}/members/${encodeURIComponent(
-              input.userId
-            )}/$ref`
-          ),
-        },
-        { idempotent: true }
-      );
+      const result = await callGraphAllowNotFound(ctx, 'removeUserFromGroup', {
+        method: 'DELETE',
+        url: buildGraphUrl(
+          ctx,
+          `/groups/${encodeURIComponent(input.groupId)}/members/${encodeURIComponent(
+            input.userId
+          )}/$ref`
+        ),
+      });
       return isNotFoundResult(result)
         ? { status: 'notFound', ...ids, message: result.message }
         : { status: 'requested', ...ids };

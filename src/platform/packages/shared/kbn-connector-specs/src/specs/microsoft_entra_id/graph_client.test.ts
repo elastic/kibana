@@ -9,15 +9,13 @@
 
 import type { ActionContext } from '../../connector_spec';
 import {
+  GraphRequestError,
   buildGraphUrl,
   callGraph,
+  callGraphAllowNotFound,
   checkNextLink,
-  createDeadline,
   getGraphOrigin,
   graphRequest,
-  isAllowedGraphBaseUrl,
-  retryDelayMs,
-  retryTiming,
   toGraphError,
   userSegment,
 } from './graph_client';
@@ -40,42 +38,31 @@ const makeContext = (config: Record<string, unknown> = {}) => {
 };
 
 describe('graph_client', () => {
-  let sleep: jest.SpyInstance;
-  beforeEach(() => {
-    sleep = jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  describe('isAllowedGraphBaseUrl', () => {
+  describe('getGraphOrigin', () => {
     it.each([
-      ['https://graph.microsoft.com', true],
-      ['https://graph.microsoft.us/', true],
-      ['https://dod-graph.microsoft.us', true],
-      ['https://microsoftgraph.chinacloudapi.cn', true],
-      ['http://localhost:18080', true],
-      ['http://127.0.0.1:18080', true],
-      ['http://[::1]:8080', true],
-      ['http://graph.microsoft.com', false],
-      ['http://10.0.0.5', false],
-      ['https://graph.microsoft.com/v1.0', false],
-      ['https://user:pass@graph.microsoft.com', false],
-      ['https://graph.microsoft.com?x=1', false],
-      ['ftp://graph.microsoft.com', false],
-      ['not a url', false],
-    ])('%s -> %s', (url, expected) => {
-      expect(isAllowedGraphBaseUrl(url)).toBe(expected);
+      ['global', 'https://graph.microsoft.com'],
+      ['usGovL4', 'https://graph.microsoft.us'],
+      ['usGovL5', 'https://dod-graph.microsoft.us'],
+      ['china', 'https://microsoftgraph.chinacloudapi.cn'],
+    ])('maps the cloud %s to %s', (cloud, origin) => {
+      expect(getGraphOrigin(makeContext({ cloud }).ctx)).toBe(origin);
     });
 
-    it('getGraphOrigin defaults to the global host and refuses a plain http host', () => {
+    it('defaults to the global host when no cloud is set', () => {
       expect(getGraphOrigin(makeContext().ctx)).toBe('https://graph.microsoft.com');
-      expect(getGraphOrigin(makeContext({ graphBaseUrl: 'https://graph.microsoft.us/' }).ctx)).toBe(
-        'https://graph.microsoft.us'
+    });
+
+    it('refuses an unknown cloud and ignores a host given in the config', () => {
+      expect(() => getGraphOrigin(makeContext({ cloud: 'https://evil.example' }).ctx)).toThrow(
+        /Unknown cloud/
       );
-      expect(() =>
-        getGraphOrigin(makeContext({ graphBaseUrl: 'http://evil.example' }).ctx)
-      ).toThrow(/must be an https URL/);
+      expect(getGraphOrigin(makeContext({ graphBaseUrl: 'https://evil.example' }).ctx)).toBe(
+        'https://graph.microsoft.com'
+      );
     });
   });
 
@@ -116,7 +103,7 @@ describe('graph_client', () => {
       [400, 'Microsoft Graph rejected the request (Code): Graph says no'],
       [404, 'not found (Code): Graph says no'],
       [409, 'conflict (Code): Graph says no'],
-      [429, 'rate limit reached'],
+      [429, 'Microsoft Graph rate limit reached; try again later (Code): Graph says no'],
       [503, 'temporarily unavailable (HTTP 503)'],
       [500, 'HTTP 500 (Code): Graph says no'],
     ])('maps %s', (status, text) => {
@@ -167,114 +154,71 @@ describe('graph_client', () => {
     });
   });
 
+  describe('toGraphError keeps the response', () => {
+    it('keeps the status, the headers and the body of the failed request', () => {
+      const error = toGraphError(
+        graphError(429, 'TooManyRequests', 'slow down', { 'retry-after': '7' }),
+        'listUsers'
+      );
+      expect(error).toBeInstanceOf(GraphRequestError);
+      expect(error).toMatchObject({
+        status: 429,
+        response: {
+          status: 429,
+          headers: { 'retry-after': '7' },
+          data: { error: { code: 'TooManyRequests', message: 'slow down' } },
+        },
+      });
+    });
+
+    it('has no response for a transport failure', () => {
+      const error = toGraphError(new Error('socket hang up'), 'x') as GraphRequestError;
+      expect(error.status).toBeUndefined();
+      expect(error.response).toBeUndefined();
+    });
+  });
+
   describe('graphRequest', () => {
-    it('sends a 30 s timeout and returns the response', async () => {
+    it('sends the request once, as given, and returns the response', async () => {
       const { ctx, request } = makeContext();
       request.mockResolvedValue({ status: 200, data: { ok: 1 } });
-      const response = await graphRequest(ctx, { method: 'GET', url: 'u' }, { idempotent: true });
+      const response = await graphRequest(ctx, { method: 'GET', url: 'u' });
       expect(response.data).toEqual({ ok: 1 });
-      expect(request).toHaveBeenCalledWith({ method: 'GET', url: 'u', timeout: 30_000 });
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request).toHaveBeenCalledWith({ method: 'GET', url: 'u' });
     });
 
-    it('retries 429 honouring Retry-After, for a non-idempotent call too', async () => {
+    it.each([429, 503])('does not retry a %s: the original error is thrown', async (status) => {
       const { ctx, request } = makeContext();
-      request
-        .mockRejectedValueOnce(
-          graphError(429, 'TooManyRequests', 'slow down', { 'retry-after': '7' })
-        )
-        .mockResolvedValueOnce({ status: 204 });
-      await graphRequest(ctx, { method: 'POST', url: 'u' }, { idempotent: false });
-      expect(request).toHaveBeenCalledTimes(2);
-      expect(sleep.mock.calls[0][0]).toBeGreaterThanOrEqual(7_000);
-      expect(sleep.mock.calls[0][0]).toBeLessThan(7_500);
+      const original = graphError(status, 'c', 'm', { 'retry-after': '1' });
+      request.mockRejectedValue(original);
+      await expect(graphRequest(ctx, { method: 'GET', url: 'u' })).rejects.toBe(original);
+      expect(request).toHaveBeenCalledTimes(1);
     });
 
-    it('caps Retry-After at 60 s and falls back to 2 s then 5 s', () => {
-      expect(retryDelayMs(graphError(429, 'c', 'm', { 'retry-after': '600' }), 1)).toBeLessThan(
-        60_500
-      );
-      expect(retryDelayMs(graphError(503), 1)).toBeGreaterThanOrEqual(2_000);
-      expect(retryDelayMs(graphError(503), 2)).toBeGreaterThanOrEqual(5_000);
-      expect(retryDelayMs(graphError(503), 2)).toBeLessThan(5_500);
-    });
-
-    it.each(['', '   '])(
-      'ignores a blank Retry-After header (%j) and backs off 2 s then 5 s',
-      (retryAfter) => {
-        const error = graphError(429, 'c', 'm', { 'retry-after': retryAfter });
-        expect(retryDelayMs(error, 1)).toBeGreaterThanOrEqual(2_000);
-        expect(retryDelayMs(error, 1)).toBeLessThan(2_500);
-        expect(retryDelayMs(error, 2)).toBeGreaterThanOrEqual(5_000);
-      }
-    );
-
-    it('says a 429 may have been retried, not that it was, when Retry-After is beyond the budget', async () => {
+    it('callGraph throws one readable error naming the action, with the response kept', async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(
         graphError(429, 'TooManyRequests', 'slow down', { 'retry-after': '50' })
       );
-      await expect(
-        callGraph(
-          ctx,
-          'listUsers',
-          { method: 'GET', url: 'u' },
-          { idempotent: true, deadline: createDeadline(10_000) }
-        )
-      ).rejects.toThrow(
-        'listUsers failed: Microsoft Graph rate limit reached; the request may have been retried, try again later (TooManyRequests): slow down'
-      );
-      expect(request).toHaveBeenCalledTimes(1);
-      expect(sleep).not.toHaveBeenCalled();
-    });
-
-    it('stops after 3 attempts and rethrows the last error', async () => {
-      const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(503));
-      await expect(
-        graphRequest(ctx, { method: 'GET', url: 'u' }, { idempotent: true })
-      ).rejects.toMatchObject({ response: { status: 503 } });
-      expect(request).toHaveBeenCalledTimes(3);
-    });
-
-    it('does not retry 503 for a call that is not safe to repeat', async () => {
-      const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(503));
-      await expect(
-        graphRequest(ctx, { method: 'POST', url: 'u' }, { idempotent: false })
-      ).rejects.toBeDefined();
+      await expect(callGraph(ctx, 'listUsers', { method: 'GET', url: 'u' })).rejects.toMatchObject({
+        message:
+          'listUsers failed: Microsoft Graph rate limit reached; try again later (TooManyRequests): slow down',
+        response: { status: 429, headers: { 'retry-after': '50' } },
+      });
       expect(request).toHaveBeenCalledTimes(1);
     });
 
-    it.each([400, 401, 403, 404, 409])('does not retry %s', async (status) => {
+    it('callGraphAllowNotFound returns a 404 as notFound and throws other errors', async () => {
       const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(status));
+      request.mockRejectedValueOnce(graphError(404, 'Request_ResourceNotFound', 'gone'));
       await expect(
-        graphRequest(ctx, { method: 'GET', url: 'u' }, { idempotent: true })
-      ).rejects.toBeDefined();
-      expect(request).toHaveBeenCalledTimes(1);
-      expect(sleep).not.toHaveBeenCalled();
-    });
-
-    it('does not wait past the action time budget', async () => {
-      const { ctx, request } = makeContext();
-      request.mockRejectedValue(graphError(429, 'c', 'm', { 'retry-after': '50' }));
-      const deadline = createDeadline(10_000);
+        callGraphAllowNotFound(ctx, 'getUser', { method: 'GET', url: 'u' })
+      ).resolves.toEqual({ notFound: true, message: 'gone' });
+      request.mockRejectedValueOnce(graphError(400, 'Request_BadRequest', 'bad'));
       await expect(
-        graphRequest(ctx, { method: 'GET', url: 'u' }, { idempotent: true, deadline })
-      ).rejects.toMatchObject({ response: { status: 429 } });
-      expect(request).toHaveBeenCalledTimes(1);
-      expect(sleep).not.toHaveBeenCalled();
-    });
-
-    it('gives each request only the remaining budget as its timeout', async () => {
-      const { ctx, request } = makeContext();
-      request.mockResolvedValue({ status: 200 });
-      await graphRequest(
-        ctx,
-        { method: 'GET', url: 'u' },
-        { idempotent: true, deadline: createDeadline(4_000) }
-      );
-      expect(request.mock.calls[0][0].timeout).toBeLessThanOrEqual(4_000);
+        callGraphAllowNotFound(ctx, 'getUser', { method: 'GET', url: 'u' })
+      ).rejects.toMatchObject({ status: 400, response: { status: 400 } });
     });
   });
 
@@ -310,8 +254,8 @@ describe('graph_client', () => {
       expect(() => checkNextLink(ctx, link, users)).toThrow(/does not belong to this action/);
     });
 
-    it('follows the configured national cloud host', () => {
-      const gov = makeContext({ graphBaseUrl: 'https://graph.microsoft.us' }).ctx;
+    it('follows the Graph host of the configured national cloud', () => {
+      const gov = makeContext({ cloud: 'usGovL4' }).ctx;
       expect(() =>
         checkNextLink(gov, 'https://graph.microsoft.com/v1.0/users?$skiptoken=a', users)
       ).toThrow(/https:\/\/graph.microsoft.us/);

@@ -19,15 +19,16 @@
     ]
   },
   "getUserGroups": {
-    "input": [{}, { "transitive": false }]
+    "input": [{ "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" }, { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204", "transitive": false }]
   },
   "updateUser": {
-    "input": { "properties": { "department": "Finance" } }
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204", "properties": { "department": "Finance" } }
   },
   "request": {
     "input": { "method": "GET", "path": "/users" }
   },
   "resetUserMfa": {
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" },
     "responses": [
       {
         "method": "GET",
@@ -49,28 +50,30 @@
     ]
   },
   "revokeUserAppAssignment": {
-    "input": [
-      { "appRoleAssignmentId": "41W1zT6z1U-kJxf62svfp1HFE8pMZhxDun-ThPczmJE" },
-      { "resourceId": "0bdbc3c6-8bc2-4c2c-8a42-0e0d9e6a4c2f" }
-    ],
-    "responses": [
-      {
-        "method": "GET",
-        "path": "/users/{user-id}/appRoleAssignments",
-        "status": 200,
-        "body": {
-          "value": [
-            {
-              "@odata.type": "#microsoft.graph.appRoleAssignment",
-              "id": "41W1zT6z1U-kJxf62svfp1HFE8pMZhxDun-ThPczmJE",
-              "appRoleId": "00000000-0000-0000-0000-000000000000",
-              "principalId": "cde4b48d-24b5-4495-8f7b-1fd51da5bb4f",
-              "resourceId": "0bdbc3c6-8bc2-4c2c-8a42-0e0d9e6a4c2f",
-              "resourceDisplayName": "Contoso HR"
-            }
-          ]
-        }
-      }
-    ]
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204", "appRoleAssignmentId": "41W1zT6z1U-kJxf62svfp1HFE8pMZhxDun-ThPczmJE" }
+  },
+  "deleteAuthMethod": {
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" }
+  },
+  "deleteUser": {
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" }
+  },
+  "disableUser": {
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" }
+  },
+  "enableUser": {
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" }
+  },
+  "getUserAuthMethods": {
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" }
+  },
+  "listUserAppRoleAssignments": {
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" }
+  },
+  "resetUserPassword": {
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" }
+  },
+  "revokeSignInSessions": {
+    "input": { "userId": "6e7b768e-07e2-4810-8459-485f84f8f204" }
   }
 }

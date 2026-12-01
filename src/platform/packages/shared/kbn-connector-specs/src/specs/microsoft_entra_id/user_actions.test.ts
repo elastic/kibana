@@ -8,7 +8,6 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import { retryTiming } from './graph_client';
 import { userActions } from './user_actions';
 import { CreateUserInputSchema, UpdateUserInputSchema } from './types';
 
@@ -26,7 +25,7 @@ const makeContext = () => {
   const request = jest.fn();
   const ctx = {
     client: { request },
-    config: { graphBaseUrl: 'https://graph.microsoft.com' },
+    config: { cloud: 'global' },
     secrets: { authType: 'oauth_client_credentials' },
     log: { debug: jest.fn(), error: jest.fn() },
   } as unknown as ActionContext;
@@ -36,9 +35,6 @@ const makeContext = () => {
 const sent = (request: jest.Mock, call = 0) => request.mock.calls[call][0];
 
 describe('Microsoft Entra ID user actions', () => {
-  beforeEach(() => {
-    jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -222,13 +218,16 @@ describe('Microsoft Entra ID user actions', () => {
       });
     });
 
-    it('retries a 503 because the patch is safe to repeat', async () => {
+    it('fails on a 503 after one request, with the status kept on the error', async () => {
       const { ctx, request } = makeContext();
-      request.mockRejectedValueOnce(graphError(503)).mockResolvedValueOnce({ status: 204 });
-      await expect(
-        userActions.disableUser.handler(ctx, { userId: USER_ID })
-      ).resolves.toMatchObject({ status: 'requested' });
-      expect(request).toHaveBeenCalledTimes(2);
+      request.mockRejectedValue(graphError(503));
+      await expect(userActions.disableUser.handler(ctx, { userId: USER_ID })).rejects.toMatchObject(
+        {
+          message: expect.stringContaining('temporarily unavailable (HTTP 503)'),
+          response: { status: 503 },
+        }
+      );
+      expect(request).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -264,9 +263,26 @@ describe('Microsoft Entra ID user actions', () => {
         method: 'POST',
         url: `${GRAPH}/users/${USER_ID}/revokeSignInSessions`,
         headers: { 'Content-Type': 'application/json' },
-        timeout: 30_000,
       });
       expect(result).toEqual({ status: 'requested', userId: USER_ID, value: true });
+    });
+
+    it('returns no value when Graph sends none, instead of reporting true', async () => {
+      const { ctx, request } = makeContext();
+      request.mockResolvedValue({ status: 204, data: '' });
+      await expect(
+        userActions.revokeSignInSessions.handler(ctx, { userId: USER_ID })
+      ).resolves.toEqual({ status: 'requested', userId: USER_ID });
+    });
+
+    it('fails when Graph answers value false', async () => {
+      const { ctx, request } = makeContext();
+      request.mockResolvedValue({ status: 200, data: { value: false } });
+      await expect(
+        userActions.revokeSignInSessions.handler(ctx, { userId: USER_ID })
+      ).rejects.toThrow(
+        'revokeSignInSessions failed: Microsoft Graph answered value false; the sessions were not revoked'
+      );
     });
 
     it('returns notFound for an unknown user', async () => {

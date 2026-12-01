@@ -9,8 +9,8 @@
 
 import type { ActionContext } from '../../connector_spec';
 import { getConnectorSpec } from '../../..';
+import { generateSecretsSchemaFromSpec } from '../../lib/generate_secrets_schema_from_spec';
 import { MicrosoftEntraId } from './microsoft_entra_id';
-import { retryTiming } from './graph_client';
 
 const READ_TOOLS = [
   'getUser',
@@ -55,9 +55,6 @@ const makeContext = (config: Record<string, unknown> = {}) => {
 const configSchema = () => MicrosoftEntraId.schema as NonNullable<typeof MicrosoftEntraId.schema>;
 
 describe('MicrosoftEntraId', () => {
-  beforeEach(() => {
-    jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -71,6 +68,10 @@ describe('MicrosoftEntraId', () => {
     expect(MicrosoftEntraId.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
     expect(MicrosoftEntraId.metadata.minimumLicense).toBe('enterprise');
     expect(MicrosoftEntraId.events).toBeUndefined();
+  });
+
+  it('is marked as technical preview', () => {
+    expect(MicrosoftEntraId.metadata.isTechnicalPreview).toBe(true);
   });
 
   it('keeps the Test connector button enabled', () => {
@@ -115,20 +116,41 @@ describe('MicrosoftEntraId', () => {
   });
 
   describe('config', () => {
-    it('defaults to the global Graph host and useBeta false', () => {
-      expect(configSchema().parse({})).toEqual({
-        graphBaseUrl: 'https://graph.microsoft.com',
+    it('defaults to the global cloud and useBeta false', () => {
+      expect(configSchema().parse({})).toEqual({ cloud: 'global', useBeta: 'false' });
+    });
+
+    it.each(['global', 'usGovL4', 'usGovL5', 'china'])('accepts the cloud %s', (cloud) => {
+      expect(configSchema().safeParse({ cloud }).success).toBe(true);
+    });
+
+    it.each(['https://graph.microsoft.com', 'gcchigh', 'Global', ''])(
+      'refuses the cloud %j',
+      (cloud) => {
+        expect(configSchema().safeParse({ cloud }).success).toBe(false);
+      }
+    );
+
+    it('has no free Graph URL field: a graphBaseUrl in the config is dropped', () => {
+      expect(configSchema().parse({ graphBaseUrl: 'https://evil.example' })).toEqual({
+        cloud: 'global',
         useBeta: 'false',
       });
     });
 
-    it.each([
-      ['https://graph.microsoft.us', true],
-      ['http://localhost:18080', true],
-      ['http://graph.microsoft.com', false],
-      ['https://graph.microsoft.com/v1.0', false],
-    ])('graphBaseUrl %s accepted: %s', (graphBaseUrl, ok) => {
-      expect(configSchema().safeParse({ graphBaseUrl }).success).toBe(ok);
+    it('offers the cloud as a select with one option per Graph host', () => {
+      const meta = (
+        configSchema() as unknown as {
+          shape: { cloud: { meta: () => { widget?: string; options?: unknown[] } } };
+        }
+      ).shape.cloud.meta();
+      expect(meta.widget).toBe('select');
+      expect(meta.options).toEqual([
+        { value: 'global', label: 'Global (graph.microsoft.com)' },
+        { value: 'usGovL4', label: 'US Government L4 (graph.microsoft.us)' },
+        { value: 'usGovL5', label: 'US Government L5 (dod-graph.microsoft.us)' },
+        { value: 'china', label: 'China (microsoftgraph.chinacloudapi.cn)' },
+      ]);
     });
 
     it('accepts useBeta false and true only', () => {
@@ -139,9 +161,39 @@ describe('MicrosoftEntraId', () => {
     });
   });
 
+  describe('auth', () => {
+    const CERT = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----';
+    const KEY = '-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----';
+    const secretsSchema = () => generateSecretsSchemaFromSpec(MicrosoftEntraId.auth);
+    const secret = {
+      authType: 'oauth_client_credentials',
+      clientId: 'client',
+      clientSecret: 'soar-test-invalid-credential-0000',
+      scope: 'https://graph.microsoft.com/.default',
+    };
+    const certificate = {
+      authType: 'oauth_client_credentials_private_key_jwt',
+      clientId: 'client',
+      scope: 'https://graph.microsoft.com/.default',
+      privateKey: KEY,
+      certificate: CERT,
+    };
+    const TOKEN_URL = 'https://login.microsoftonline.com/tenant/oauth2/v2.0/token';
+
+    it.each([
+      [TOKEN_URL, true],
+      ['http://localhost:18080/tenant/oauth2/v2.0/token', true],
+      ['http://login.microsoftonline.com/tenant/oauth2/v2.0/token', false],
+      ['ftp://login.microsoftonline.com/token', false],
+    ])('token URL %s accepted in both OAuth modes: %s', (tokenUrl, ok) => {
+      expect(secretsSchema().safeParse({ ...secret, tokenUrl }).success).toBe(ok);
+      expect(secretsSchema().safeParse({ ...certificate, tokenUrl }).success).toBe(ok);
+    });
+  });
+
   describe('test handler', () => {
-    it('reads one user id from the configured host', async () => {
-      const { ctx, request } = makeContext({ graphBaseUrl: 'https://graph.microsoft.us' });
+    it('reads one user id from the Graph host of the configured cloud', async () => {
+      const { ctx, request } = makeContext({ cloud: 'usGovL4' });
       request.mockResolvedValue({ status: 200, data: { value: [{ id: '1' }] } });
       await expect(MicrosoftEntraId.test.handler(ctx)).resolves.toEqual({});
       expect(request.mock.calls[0][0]).toMatchObject({

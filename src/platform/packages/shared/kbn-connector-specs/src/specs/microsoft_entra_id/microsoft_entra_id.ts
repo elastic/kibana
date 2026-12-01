@@ -17,20 +17,44 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
-import { UISchemas } from '../../connector_spec_ui';
 import { appActions, testConnection } from './app_actions';
 import { authMethodActions } from './auth_method_actions';
 import {
-  DEFAULT_GRAPH_BASE_URL,
+  CLOUD_VALUES,
+  DEFAULT_CLOUD,
   GRAPH_DEFAULT_SCOPE,
   MICROSOFT_ENTRA_ID_CONNECTOR_TYPE_ID,
   TOKEN_URL_PLACEHOLDER,
   USE_BETA_VALUES,
 } from './constants';
-import { GRAPH_BASE_URL_RULE, isAllowedGraphBaseUrl } from './graph_client';
 import { groupActions } from './group_actions';
 import { riskActions } from './risk_actions';
 import { userActions } from './user_actions';
+
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** https, or http to a loopback host only: the token request carries the client credential. */
+const isSecureTokenUrl = (value: string): boolean => {
+  try {
+    const { protocol, hostname } = new URL(value);
+    if (protocol !== 'https:') return protocol === 'http:' && LOOPBACK_HOSTS.has(hostname);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const INSECURE_TOKEN_URL_MESSAGE = i18n.translate(
+  'connectorSpecs.microsoftEntraId.auth.tokenUrl.insecureMessage',
+  {
+    defaultMessage:
+      'The token URL must use https (http is accepted only for localhost), because the token request carries the client secret or the signed client assertion.',
+  }
+);
+
+const TOKEN_URL_FIELD = lazySchema(() =>
+  z.url().refine(isSecureTokenUrl, { message: INSECURE_TOKEN_URL_MESSAGE })
+);
 
 const TOKEN_URL_META = {
   label: i18n.translate('connectorSpecs.microsoftEntraId.auth.tokenUrl.label', {
@@ -72,9 +96,8 @@ export const MicrosoftEntraId: ConnectorSpec = {
       defaultMessage:
         'Look up Microsoft Entra ID users, groups, sign-in methods and Identity Protection risk to investigate accounts',
     }),
-    // New third party connectors default to an enterprise license by policy. The floor
-    // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
+    isTechnicalPreview: true,
     // A new connector type must reach Production-NonCanary before it can declare
     // user-facing features. Further feature ids follow in a separate PR.
     supportedFeatureIds: ['agentBuilder'],
@@ -87,6 +110,7 @@ export const MicrosoftEntraId: ConnectorSpec = {
         isRecommended: true,
         defaults: {},
         overrides: {
+          fields: { tokenUrl: TOKEN_URL_FIELD },
           meta: {
             tokenUrl: TOKEN_URL_META,
             clientId: CLIENT_ID_META,
@@ -101,6 +125,7 @@ export const MicrosoftEntraId: ConnectorSpec = {
           certificateBinding: 'x5t#S256',
         },
         overrides: {
+          fields: { tokenUrl: TOKEN_URL_FIELD },
           meta: {
             tokenUrl: TOKEN_URL_META,
             clientId: CLIENT_ID_META,
@@ -116,19 +141,45 @@ export const MicrosoftEntraId: ConnectorSpec = {
 
   schema: lazySchema(() =>
     z.object({
-      graphBaseUrl: UISchemas.url(DEFAULT_GRAPH_BASE_URL)
-        .refine(isAllowedGraphBaseUrl, { message: GRAPH_BASE_URL_RULE })
-        .default(DEFAULT_GRAPH_BASE_URL)
-        .describe('Microsoft Graph host every action calls')
+      cloud: z
+        .enum(CLOUD_VALUES)
+        .default(DEFAULT_CLOUD)
+        .describe('Microsoft cloud whose Microsoft Graph host every action calls')
         .meta({
-          label: i18n.translate('connectorSpecs.microsoftEntraId.config.graphBaseUrl.label', {
-            defaultMessage: 'Microsoft Graph URL',
+          widget: 'select',
+          label: i18n.translate('connectorSpecs.microsoftEntraId.config.cloud.label', {
+            defaultMessage: 'Microsoft cloud',
           }),
-          placeholder: DEFAULT_GRAPH_BASE_URL,
-          helpText: i18n.translate('connectorSpecs.microsoftEntraId.config.graphBaseUrl.helpText', {
+          helpText: i18n.translate('connectorSpecs.microsoftEntraId.config.cloud.helpText', {
             defaultMessage:
-              'Keep https://graph.microsoft.com for the global service. National clouds: https://graph.microsoft.us (US Government L4), https://dod-graph.microsoft.us (US Government L5) or https://microsoftgraph.chinacloudapi.cn (China). Must be https with no path.',
+              'The cloud of your tenant. Use the sign-in host and the scope of the same cloud in the token URL and scope fields.',
           }),
+          options: [
+            {
+              value: 'global',
+              label: i18n.translate('connectorSpecs.microsoftEntraId.config.cloud.global', {
+                defaultMessage: 'Global (graph.microsoft.com)',
+              }),
+            },
+            {
+              value: 'usGovL4',
+              label: i18n.translate('connectorSpecs.microsoftEntraId.config.cloud.usGovL4', {
+                defaultMessage: 'US Government L4 (graph.microsoft.us)',
+              }),
+            },
+            {
+              value: 'usGovL5',
+              label: i18n.translate('connectorSpecs.microsoftEntraId.config.cloud.usGovL5', {
+                defaultMessage: 'US Government L5 (dod-graph.microsoft.us)',
+              }),
+            },
+            {
+              value: 'china',
+              label: i18n.translate('connectorSpecs.microsoftEntraId.config.cloud.china', {
+                defaultMessage: 'China (microsoftgraph.chinacloudapi.cn)',
+              }),
+            },
+          ],
         }),
       useBeta: z
         .enum(USE_BETA_VALUES)
@@ -146,8 +197,6 @@ export const MicrosoftEntraId: ConnectorSpec = {
         }),
     })
   ),
-
-  validateUrls: { fields: ['graphBaseUrl'] },
 
   actions: {
     ...userActions,
