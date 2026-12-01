@@ -71,7 +71,7 @@ describe('CiStatsJestReporter', () => {
     }
   });
 
-  it('reports summed per-file runtime when maxWorkers > 1 exceeds wall time', async () => {
+  it('scales summed per-file runtime sublinearly when maxWorkers > 1 exceeds wall time', async () => {
     const nowSpy = jest.spyOn(Date, 'now').mockReturnValueOnce(10_000).mockReturnValueOnce(14_000);
     try {
       const reporter = new CiStatsJestReporter(
@@ -86,7 +86,30 @@ describe('CiStatsJestReporter', () => {
 
       expect(mockReportTests).toHaveBeenCalledWith(
         expect.objectContaining({
-          group: expect.objectContaining({ durationMs: 10_000 }),
+          group: expect.objectContaining({
+            durationMs: Math.round(4_000 * Math.pow(10_000 / 4_000, 0.75)),
+          }),
+        })
+      );
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('falls back to wall duration when maxWorkers > 1 runtime does not exceed wall time', async () => {
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValueOnce(10_000).mockReturnValueOnce(14_000);
+    try {
+      const reporter = new CiStatsJestReporter(
+        { rootDir: '/repo', maxWorkers: 6 } as Config.GlobalConfig,
+        { testGroupType: 'Jest Unit Tests' }
+      );
+      await reporter.onRunStart();
+      await reporter.onTestFileResult({} as Test, makeTestResult(1_500));
+      await reporter.onRunComplete();
+
+      expect(mockReportTests).toHaveBeenCalledWith(
+        expect.objectContaining({
+          group: expect.objectContaining({ durationMs: 4_000 }),
         })
       );
     } finally {

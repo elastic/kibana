@@ -24,6 +24,12 @@ interface ReporterOptions {
   testGroupType: string;
 }
 
+// Sublinear exponent to convert summed multi-worker per-file runtime back to
+// single-worker (--runInBand) equivalent: raw sum(perfStats.runtime) inflates
+// ~1.5-2.4x under 6-worker contention/cold-cache overhead on 8-vCPU CI VMs,
+// while raw wall time under-reports and causes ci-stats packing oscillation.
+const MULTI_WORKER_RUNTIME_EXPONENT = 0.75;
+
 function formatConsoleLine({ type, message, origin }: LogEntry) {
   const originLines = origin.split('\n');
 
@@ -148,11 +154,13 @@ export default class CiStatsJestReporter extends BaseReporter {
     }
 
     const wallDurationMs = Date.now() - this.startTime;
-    // ci-stats bin-packs configs assuming single-slot (--runInBand) durations. When a config
-    // runs with multiple workers, report single-worker equivalent runtime so ci-stats doesn't
-    // underestimate its cost and pack it into a multi-config job (where it falls back to --runInBand).
     this.group.durationMs =
-      this.maxWorkers > 1 ? Math.max(wallDurationMs, this.totalTestFileRuntimeMs) : wallDurationMs;
+      this.maxWorkers > 1 && wallDurationMs > 0 && this.totalTestFileRuntimeMs > wallDurationMs
+        ? Math.round(
+            wallDurationMs *
+              Math.pow(this.totalTestFileRuntimeMs / wallDurationMs, MULTI_WORKER_RUNTIME_EXPONENT)
+          )
+        : wallDurationMs;
     this.group.result =
       this.failCount || this.testExecErrorCount ? 'fail' : this.passCount ? 'pass' : 'skip';
 
