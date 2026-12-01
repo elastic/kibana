@@ -154,3 +154,34 @@ describe('setLazyConfigSchemaDisabled', () => {
     expect(invalidIdSchema).toThrow('id cannot contain period character');
   });
 });
+
+describe('validation errors', () => {
+  const type = schema.object({
+    value: schema.oneOf([schema.number(), schema.boolean()]),
+  });
+
+  test('the thrown error keeps the stack trace of the validate() call', () => {
+    const validateFromHere = () => type.validate({ value: 'foo' });
+    let error: Error | undefined;
+    try {
+      validateFromHere();
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error?.message).toMatchInlineSnapshot(`
+      "[value]: types that failed validation:
+      - [value.0]: expected value of type [number] but got [string]
+      - [value.1]: expected value of type [boolean] but got [string]"
+    `);
+    expect(error?.stack).toContain('validateFromHere');
+  });
+
+  test('restores Error.stackTraceLimit after validating', () => {
+    const { stackTraceLimit } = Error;
+
+    expect(() => type.validate({ value: 'foo' })).toThrow();
+    expect(type.validate({ value: true })).toEqual({ value: true });
+    expect(Error.stackTraceLimit).toBe(stackTraceLimit);
+  });
+});

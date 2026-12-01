@@ -8,8 +8,8 @@
  */
 
 import Joi from 'joi';
-import type { JoiRoot, CustomHelpers } from 'joi';
-import { isPlainObject } from 'lodash';
+import type { JoiRoot, CustomHelpers, Schema, ErrorReport, ValidationOptions } from 'joi';
+import { isPlainObject as lodashIsPlainObject } from 'lodash';
 import { isDuration } from 'moment';
 import { Stream } from 'stream';
 import { ByteSizeValue, ensureByteSizeValue } from '../byte_size_value';
@@ -21,6 +21,44 @@ function isOverMaxLength(value: unknown, maxLength: number | undefined): boolean
 
 function isMap<K, V>(o: any): o is Map<K, V> {
   return o instanceof Map;
+}
+
+/**
+ * Same result as lodash's `isPlainObject`, skipping its costly constructor-source comparison
+ * for the common case of an object literal.
+ */
+function isPlainObject(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  return Object.getPrototypeOf(value) === Object.prototype || lodashIsPlainObject(value);
+}
+
+interface NestedValidationResult {
+  value: unknown;
+  errors: Array<Error | ErrorReport> | null;
+}
+
+/**
+ * Validates a record/map key or value as part of the ongoing validation, instead of starting a new
+ * top-level one (`Joi.attempt`) per entry. Errors keep paths relative to the entry.
+ */
+function validateEntryPart(
+  value: unknown,
+  schema: Schema,
+  { state, prefs }: Pick<CustomHelpers, 'state' | 'prefs'>
+): NestedValidationResult {
+  const entryPrefs: ValidationOptions =
+    prefs.presence === 'required' ? prefs : { ...prefs, presence: 'required' };
+  try {
+    return schema.$_validate(
+      value,
+      state.localize!([], [], schema),
+      entryPrefs
+    ) as unknown as NestedValidationResult;
+  } catch (e) {
+    return { value: undefined, errors: [e] };
+  }
 }
 
 export const internals: JoiRoot = Joi.extend(
@@ -336,32 +374,21 @@ export const internals: JoiRoot = Joi.extend(
         method(key, value) {
           return this.$_addRule({ name: 'entries', args: { key, value } });
         },
-        validate(value, { error, prefs }, args, options) {
+        validate(value, helpers, args) {
+          const { error } = helpers;
           const result = new Map();
           for (const [entryKey, entryValue] of value) {
-            let validatedEntryKey: any;
-            try {
-              validatedEntryKey = Joi.attempt(entryKey, args.key, {
-                presence: 'required',
-                stripUnknown: prefs.stripUnknown,
-                context: prefs.context,
-              });
-            } catch (e) {
-              return error('map.key', { entryKey, reason: e });
+            const keyResult = validateEntryPart(entryKey, args.key, helpers);
+            if (keyResult.errors?.length) {
+              return error('map.key', { entryKey, reason: keyResult.errors[0] });
             }
 
-            let validatedEntryValue: any;
-            try {
-              validatedEntryValue = Joi.attempt(entryValue, args.value, {
-                presence: 'required',
-                stripUnknown: prefs.stripUnknown,
-                context: prefs.context,
-              });
-            } catch (e) {
-              return error('map.value', { entryKey, reason: e });
+            const valueResult = validateEntryPart(entryValue, args.value, helpers);
+            if (valueResult.errors?.length) {
+              return error('map.value', { entryKey, reason: valueResult.errors[0] });
             }
 
-            result.set(validatedEntryKey, validatedEntryValue);
+            result.set(keyResult.value, valueResult.value);
           }
           return result;
         },
@@ -413,32 +440,21 @@ export const internals: JoiRoot = Joi.extend(
         method(key, value) {
           return this.$_addRule({ name: 'entries', args: { key, value } });
         },
-        validate(value, { error, prefs }, args) {
+        validate(value, helpers, args) {
+          const { error } = helpers;
           const result = {} as Record<string, any>;
           for (const [entryKey, entryValue] of Object.entries(value)) {
-            let validatedEntryKey: any;
-            try {
-              validatedEntryKey = Joi.attempt(entryKey, args.key, {
-                presence: 'required',
-                stripUnknown: prefs.stripUnknown,
-                context: prefs.context,
-              });
-            } catch (e) {
-              return error('record.key', { entryKey, reason: e });
+            const keyResult = validateEntryPart(entryKey, args.key, helpers);
+            if (keyResult.errors?.length) {
+              return error('record.key', { entryKey, reason: keyResult.errors[0] });
             }
 
-            let validatedEntryValue: any;
-            try {
-              validatedEntryValue = Joi.attempt(entryValue, args.value, {
-                presence: 'required',
-                stripUnknown: prefs.stripUnknown,
-                context: prefs.context,
-              });
-            } catch (e) {
-              return error('record.value', { entryKey, reason: e });
+            const valueResult = validateEntryPart(entryValue, args.value, helpers);
+            if (valueResult.errors?.length) {
+              return error('record.value', { entryKey, reason: valueResult.errors[0] });
             }
 
-            result[validatedEntryKey] = validatedEntryValue;
+            result[keyResult.value as string] = valueResult.value;
           }
           return result;
         },
