@@ -25985,13 +25985,13 @@ paths:
 
         Requires the `contextEngine:write` privilege. Without `user_id`, the route writes the memory for the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
 
-        Each AI index in `ai_index_ids` must exist in this space, and the caller requires the Elasticsearch `write` privilege on its backing index. Otherwise, the route rejects the request and writes nothing.
+        Only AI indices in `ai_index_ids` that exist in this space, have dreaming turned on, and have a backing index the caller holds the Elasticsearch `write` privilege on are kept. Any other id is dropped and the memory is still written.
 
         After authorization, validation, and feature-flag checks pass, the route writes one `memory_remember` audit event per request, when the background write finishes or when it rejects the request. The route does not report a failed background write in the response. Instead, it logs the error to the Kibana logs and writes a failure audit event.
 
         Returns 429 with a `Retry-After` header when this Kibana instance is at its in-flight background write limit.
 
-        Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), when memory is turned off (`contextEngine:memoryEnabled`), when an AI index in `ai_index_ids` does not exist, or when `id` does not match an active memory of the target user in this space.
+        Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), when memory is turned off (`contextEngine:memoryEnabled`), or when `id` does not match an active memory of the target user in this space.
 
         **For more information, refer to the [Context Engine documentation](https://www.elastic.co/docs/explore-analyze/ai-features/context-engine).**<br/><br/>[Required authorization] Route required privileges: contextEngine:write. Extended privileges (optional, expand functionality when granted): contextEngine:manage_memory.
       operationId: post-context-engine-memory-remember
@@ -26033,7 +26033,7 @@ paths:
               type: object
               properties:
                 ai_index_ids:
-                  description: The AI indices that dreaming promotes the memory into. Each must exist in this space, and the caller requires the Elasticsearch `write` privilege on its backing index.
+                  description: Candidate AI indices that dreaming promotes the memory into. Only those in this space with dreaming turned on and a backing index the caller has the Elasticsearch `write` privilege on are stored on the memory; any other id is dropped.
                   items:
                     maxLength: 256
                     minLength: 1
@@ -26093,13 +26093,6 @@ paths:
           content:
             application/json:
               examples:
-                aiIndexNotWritableExample:
-                  description: The caller lacks the Elasticsearch `write` privilege on an AI index's backing index
-                  summary: AI index not writable
-                  value:
-                    error: Forbidden
-                    message: AI index 'ops-memory' is not writable. Writing to it needs the Elasticsearch 'write' privilege on its backing index.
-                    statusCode: 403
                 manageMemoryRequiredExample:
                   description: '`user_id` names another user and the caller lacks `contextEngine:manage_memory`'
                   summary: Missing manage memory privilege
@@ -26130,18 +26123,11 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` is missing and the caller has no user profile and is not a service account, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
         '404':
           content:
             application/json:
               examples:
-                aiIndexNotFoundExample:
-                  description: An AI index in `ai_index_ids` does not exist in this space
-                  summary: AI index not found
-                  value:
-                    error: Not Found
-                    message: AI index 'ops-memory' not found
-                    statusCode: 404
                 contextEngineDisabledExample:
                   description: Context Engine is turned off in this space
                   summary: Context Engine turned off
@@ -26179,7 +26165,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: Context Engine or memory is turned off, an AI index does not exist, or `id` does not match an active memory of the target user in this space.
+          description: Context Engine or memory is turned off, or `id` does not match an active memory of the target user in this space.
         '429':
           content:
             application/json:
@@ -26259,13 +26245,13 @@ paths:
 
         Each event gets its own result, in request order. A `failed` event, for example when its content could not be embedded, does not fail the request; resend it to retry. A resent event is stored again, and readers drop duplicates by session and event id.
 
-        The route needs the `contextEngine:write` privilege. Without `user_id` the events belong to the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. Each AI index in `ai_index_ids` must exist in this space, and the caller needs the Elasticsearch `write` privilege on its backing index. Otherwise the request is rejected and nothing is saved.
+        The route needs the `contextEngine:write` privilege. Without `user_id` the events belong to the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. Only AI indices in `ai_index_ids` that exist in this space, have dreaming turned on, and have a backing index the caller holds the Elasticsearch `write` privilege on are kept; any other id is dropped and the events are still saved.
 
         After authorization, validation, and feature-flag checks pass, each request writes one `memory_save_event` audit event.
 
         Returns 429 when Elasticsearch rejects the request because it is overloaded. The whole request is rejected (unlike individual `failed` items in a 200 response); retry with backoff.
 
-        Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), when memory is turned off (`contextEngine:memoryEnabled`), or when an AI index in `ai_index_ids` does not exist.
+        Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`) or when memory is turned off (`contextEngine:memoryEnabled`).
 
         **For more information, refer to the [Context Engine documentation](https://www.elastic.co/docs/explore-analyze/ai-features/context-engine).**<br/><br/>[Required authorization] Route required privileges: contextEngine:write. Extended privileges (optional, expand functionality when granted): contextEngine:manage_memory.
       operationId: post-context-engine-memory-save-event
@@ -26327,7 +26313,7 @@ paths:
               type: object
               properties:
                 ai_index_ids:
-                  description: The AI indices the agent could use in the session. Each must exist in this space, and the caller needs the Elasticsearch `write` privilege on its backing index.
+                  description: Candidate AI indices the agent could use in the session. Only those in this space with dreaming turned on and a backing index the caller has the Elasticsearch `write` privilege on are stored on the saved events; any other id is dropped.
                   items:
                     maxLength: 256
                     minLength: 1
@@ -26433,13 +26419,6 @@ paths:
           content:
             application/json:
               examples:
-                aiIndexNotWritableExample:
-                  description: The caller lacks the Elasticsearch `write` privilege on an AI index's backing index
-                  summary: An AI index the caller cannot write to
-                  value:
-                    error: Forbidden
-                    message: AI index 'ops-memory' is not writable. Writing to it needs the Elasticsearch 'write' privilege on its backing index.
-                    statusCode: 403
                 manageMemoryRequiredExample:
                   description: '`user_id` names another user and the caller lacks `contextEngine:manage_memory`'
                   summary: Another user without manage memory
@@ -26470,18 +26449,11 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` is missing and the caller has no user profile and is not a service account, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
         '404':
           content:
             application/json:
               examples:
-                aiIndexNotFoundExample:
-                  description: An AI index in `ai_index_ids` does not exist in this space
-                  summary: Unknown AI index
-                  value:
-                    error: Not Found
-                    message: AI index 'ops-memory' not found
-                    statusCode: 404
                 contextEngineDisabledExample:
                   description: Context Engine is turned off in this space
                   summary: Context Engine turned off
@@ -26512,7 +26484,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: Context Engine or memory is turned off, or an AI index does not exist.
+          description: Context Engine or memory is turned off.
         '429':
           content:
             application/json:
