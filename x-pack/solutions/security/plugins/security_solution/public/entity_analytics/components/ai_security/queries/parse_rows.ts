@@ -18,6 +18,7 @@ import type {
 import {
   firstString,
   isMockRow,
+  isTelemetryAgentId,
   parseAgentId,
   parseAgentVersion,
   toBoolean,
@@ -101,13 +102,18 @@ export const toAgentRow = (row: EsqlRecord): AgentRow | undefined => {
   const agentName = firstString(row['process.ai_agent.name']) ?? parsed?.agentName;
   const hostId = firstString(row['host.id']) ?? parsed?.hostId;
   const userName = firstString(row['user.name']) ?? parsed?.userName;
-  if (!agentName || !hostId || !userName) return undefined;
+  const telemetryOnly = !parsed && isTelemetryAgentId(entityId);
+  if (!agentName || (!telemetryOnly && (!hostId || !userName))) return undefined;
   const executable = firstString(row['process.executable']);
   return {
     entityId,
     agentName,
-    hostId,
-    userName,
+    hostId: hostId ?? '',
+    userName: userName ?? '',
+    telemetryOnly: telemetryOnly || undefined,
+    resolvedTo: toStringArray(row['entity.relationships.resolution.resolved_to'])[0],
+    groupRiskLevel: toRiskLevel(row['entity.relationships.resolution.risk.calculated_level']),
+    groupRiskScore: toNumber(row['entity.relationships.resolution.risk.calculated_score_norm']),
     entityName: firstString(row['entity.name']),
     hostName: firstString(row['host.name']),
     executable,

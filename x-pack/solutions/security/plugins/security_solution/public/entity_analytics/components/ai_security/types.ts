@@ -38,6 +38,15 @@ export interface AgentRow extends AgentIdentity {
   readonly storeContext?: AgentStoreContext;
   /** Sessions in the last 30 days, from the AI agent activity maintainer. Absent until it has run. */
   readonly activityProfile?: AgentActivityProfile;
+  /** The row this one is linked to by entity resolution. Set on the telemetry row of a linked pair. */
+  readonly resolvedTo?: string;
+  /** The score of the whole resolution group, written on the group's target row. */
+  readonly groupRiskScore?: number;
+  readonly groupRiskLevel?: RiskSeverity;
+  /** Rows linked to this one, folded into it by `foldLinkedAgents`. */
+  readonly linkedAgents?: readonly AgentRow[];
+  /** True for a row made from vendor telemetry, which has no host and no OS user. */
+  readonly telemetryOnly?: boolean;
 }
 
 /** `entity.attributes.ai_agent_activity`: the agent's sessions over the last 30 days. */

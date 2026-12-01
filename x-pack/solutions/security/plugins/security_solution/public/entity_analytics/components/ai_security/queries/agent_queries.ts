@@ -45,6 +45,8 @@ export const ENTITY_ROW_COLUMNS = [
   'asset.criticality',
   'entity.attributes.watchlists',
   'entity.relationships.resolution.resolved_to',
+  'entity.relationships.resolution.risk.calculated_level',
+  'entity.relationships.resolution.risk.calculated_score_norm',
   'entity.relationships.acts_on_behalf_of.raw_identifiers.user.email',
   'entity.relationships.acts_on_behalf_of.ids',
   'entity.relationships.depends_on.ids',

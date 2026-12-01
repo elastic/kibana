@@ -42,6 +42,8 @@ import {
   COLUMN_AGENT_RISK_TOOLTIP,
   COLUMN_ALERTS,
   COLUMN_HOST,
+  COLUMN_SEEN_BY,
+  NO_HOST_TELEMETRY_ONLY,
   COLUMN_LAST_SEEN,
   COLUMN_RUNS_AS,
   COLUMN_SESSIONS,
@@ -53,6 +55,7 @@ import {
   SESSIONS_ACTIVE_DAYS,
   WATCHLISTS_OVERFLOW_TITLE,
 } from '../translations';
+import { SeenByCell } from './seen_by_cell';
 import { SuspiciousActivityBadge, UnsanctionedBadge } from './agent_status_badges';
 
 /** The Agent column for no status badges, one, or two. */
@@ -212,6 +215,11 @@ export const AiAgentsTable = memo(
           ),
         },
         {
+          name: COLUMN_SEEN_BY,
+          width: '210px',
+          render: (row: AgentInventoryRow) => <SeenByCell row={row} />,
+        },
+        {
           field: 'accounts',
           name: COLUMN_SIGNED_IN_AS,
           truncateText: true,
@@ -228,7 +236,7 @@ export const AiAgentsTable = memo(
               <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
                 <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
                   <EuiText size="s" className="eui-textTruncate" title={hostName ?? row.hostId}>
-                    {hostName ?? row.hostId}
+                    {hostName ?? (row.hostId || NO_HOST_TELEMETRY_ONLY)}
                   </EuiText>
                 </EuiFlexItem>
                 {criticality && criticality !== 'unassigned' && (
@@ -247,7 +255,7 @@ export const AiAgentsTable = memo(
           truncateText: true,
           width: '120px',
           render: (userName: string) =>
-            userName === 'root' ? <EuiBadge color="danger">{userName}</EuiBadge> : userName,
+            userName === 'root' ? <EuiBadge color="danger">{userName}</EuiBadge> : userName || '-',
         },
         {
           field: 'lastSeen',

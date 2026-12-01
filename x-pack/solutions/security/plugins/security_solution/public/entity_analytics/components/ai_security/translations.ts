@@ -195,6 +195,33 @@ export const COLUMN_AGENT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.agent',
   { defaultMessage: 'Agent' }
 );
+export const COLUMN_SEEN_BY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.seenBy',
+  { defaultMessage: 'Seen by' }
+);
+export const SEEN_BY_DEFEND = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.defend',
+  { defaultMessage: 'Elastic Defend' }
+);
+export const SEEN_BY_OSQUERY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.osquery',
+  { defaultMessage: 'osquery' }
+);
+export const SEEN_BY_CLAUDE_CODE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.claudeCode',
+  { defaultMessage: 'Claude Code telemetry' }
+);
+export const SEEN_BY_LINKED_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.linkedTooltip',
+  {
+    defaultMessage:
+      'Both sources saw this install. Entity resolution links them, and the risk score covers both.',
+  }
+);
+export const NO_HOST_TELEMETRY_ONLY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.noHostTelemetryOnly',
+  { defaultMessage: 'No host reported' }
+);
 export const COLUMN_HOST = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.host',
   { defaultMessage: 'Host' }

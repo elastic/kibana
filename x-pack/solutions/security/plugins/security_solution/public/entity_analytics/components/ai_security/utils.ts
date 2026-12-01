@@ -65,6 +65,10 @@ export const toCriticality = (value: unknown): CriticalityLevelWithUnassigned | 
  * Splits an install ID into its fields. The agent name and host ID never hold `@`, so anything
  * after the second `@` is the OS user name.
  */
+/** `ai_agent:{user.id}@claude_code`: the row a Claude Code telemetry document makes. */
+export const isTelemetryAgentId = (entityId: string): boolean =>
+  entityId.startsWith(AI_AGENT_ID_PREFIX) && entityId.endsWith('@claude_code');
+
 export const parseAgentId = (entityId: string): AgentIdentity | undefined => {
   if (!entityId.startsWith(AI_AGENT_ID_PREFIX)) return undefined;
   const [agentName, hostId, ...userParts] = entityId.slice(AI_AGENT_ID_PREFIX.length).split('@');

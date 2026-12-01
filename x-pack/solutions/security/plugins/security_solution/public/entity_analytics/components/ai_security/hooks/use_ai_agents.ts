@@ -20,6 +20,7 @@ import {
 } from '../../../../common/utils/execution_context';
 import { runEsqlQuery } from '../../home/queries/run_esql_query';
 import { AI_AGENTS_QUERY_KEYS, getEndpointProcessIndex } from '../constants';
+import { foldLinkedAgents } from '../queries/fold_linked_agents';
 import {
   buildAgentAlertCountsQuery,
   buildAgentAlertsQuery,
@@ -161,10 +162,8 @@ export const useAiAgentsInventory = () => {
         ])
       );
       return {
-        rows: agents.map((row) => ({
+        rows: foldLinkedAgents(agents, alertCounts).map((row) => ({
           ...row,
-          alertCount: alertCounts.get(row.entityId)?.open ?? 0,
-          recentCriticalAlertCount: alertCounts.get(row.entityId)?.recentCritical ?? 0,
           accounts: getSignedInAccounts(row, peopleById),
         })),
         alertsUnavailable: alerts.failed,
