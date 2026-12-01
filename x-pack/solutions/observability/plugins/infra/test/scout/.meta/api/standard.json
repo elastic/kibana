@@ -1,5 +1,5 @@
 {
-  "sha1": "9b542ea5f07426574359fb0b8e3e91473acfd20a",
+  "sha1": "0469919d5513b1abd777ada54b6eca0917c91fa1",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -926,8 +926,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/metrics_explorer.spec.ts",
-        "line": 18,
-        "column": 76
+        "line": 19,
+        "column": 54
       }
     },
     {
@@ -940,8 +940,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/metrics_explorer.spec.ts",
-        "line": 61,
-        "column": 33
+        "line": 62,
+        "column": 25
       }
     },
     {
@@ -955,7 +955,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/metrics_explorer.spec.ts",
         "line": 102,
-        "column": 5
+        "column": 12
       }
     },
     {
@@ -969,7 +969,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/metrics_explorer.spec.ts",
         "line": 128,
-        "column": 12
+        "column": 51
       }
     },
     {
@@ -997,7 +997,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/metrics_explorer.spec.ts",
         "line": 239,
-        "column": 23
+        "column": 10
       }
     },
     {
@@ -1011,7 +1011,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/metrics_explorer.spec.ts",
         "line": 290,
-        "column": 10
+        "column": 18
       }
     },
     {
@@ -1025,7 +1025,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/metrics_explorer.spec.ts",
         "line": 322,
-        "column": 18
+        "column": 12
       }
     },
     {
@@ -1038,8 +1038,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/metrics_explorer.spec.ts",
-        "line": 351,
-        "column": 12
+        "line": 350,
+        "column": 7
       }
     },
     {
@@ -1662,7 +1662,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 112,
+        "line": 111,
         "column": 16
       }
     },
@@ -1678,8 +1678,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 142,
-        "column": 31
+        "line": 140,
+        "column": 27
       }
     },
     {
@@ -1694,7 +1694,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 156,
+        "line": 154,
         "column": 26
       }
     },
@@ -1710,7 +1710,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 161,
+        "line": 159,
         "column": 75
       }
     },
@@ -1726,7 +1726,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 182,
+        "line": 179,
         "column": 14
       }
     },
@@ -1742,7 +1742,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 197,
+        "line": 194,
         "column": 5
       }
     },
@@ -1758,7 +1758,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/api/tests/sources.spec.ts",
-        "line": 208,
+        "line": 205,
         "column": 16
       }
     }

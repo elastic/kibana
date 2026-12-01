@@ -1,5 +1,5 @@
 {
-  "sha1": "ad4d7b890e932b5f440f1a3403c66a3a88f859aa",
+  "sha1": "6b9978ff97323b747f2f1548f6af99cd30e5d735",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,34 +13,34 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout_synthetics_agent_e2e/api/parallel_tests/pin_running_monitors.spec.ts",
-        "line": 63,
-        "column": 7
+        "line": 64,
+        "column": 89
       }
     },
     {
       "id": "631f7bf9bf7ee97-322fddc6892c2d3",
       "title": "Synthetics real-agent shard rebalance does not fail over a stopped agent that still has recent Heartbeat data",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout_synthetics_agent_e2e/api/parallel_tests/rebalance.spec.ts",
         "line": 74,
-        "column": 60
+        "column": 41
       }
     },
     {
       "id": "631f7bf9bf7ee97-ccfaf285a0803d8",
       "title": "Synthetics real-agent shard rebalance failovers a stopped agent onto the survivor, runs there, and does not steal load on recovery",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout_synthetics_agent_e2e/api/parallel_tests/rebalance.spec.ts",
-        "line": 92,
-        "column": 35
+        "line": 91,
+        "column": 7
       }
     }
   ]

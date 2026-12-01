@@ -7,6 +7,7 @@
 
 import { omit } from 'lodash';
 import { MISSING_UIAM_API_KEY_TAG } from '@kbn/alerting-plugin/common';
+import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ApiClientFixture } from '@kbn/scout-oblt';
 import { DYNAMIC_SETTINGS_DEFAULTS } from '../../../../../common/constants/settings_defaults';
@@ -45,8 +46,10 @@ const OMIT_RULE_FIELDS = [
 
 /** Drops the fields above and the system tag alerting adds to a rule that has no UIAM API key. */
 const toComparableRule = (rule: object) => {
-  const { tags = [], ...comparable } = omit(rule, OMIT_RULE_FIELDS) as { tags?: string[] };
-  return { ...comparable, tags: tags.filter((tag) => tag !== MISSING_UIAM_API_KEY_TAG) };
+  const { tags: ruleTags = [], ...comparable } = omit(rule, OMIT_RULE_FIELDS) as {
+    tags?: string[];
+  };
+  return { ...comparable, tags: ruleTags.filter((tag) => tag !== MISSING_UIAM_API_KEY_TAG) };
 };
 
 /**
@@ -59,7 +62,9 @@ const toComparableRule = (rule: object) => {
  */
 apiTest.describe(
   'EnableDefaultAlerting',
-  { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
+  {
+    tag: [...tags.local.stateful.classic, ...tags.local.serverless.observability.complete],
+  },
   () => {
     let editorHeaders: Record<string, string>;
     let privateLocation: ScoutPrivateLocation;

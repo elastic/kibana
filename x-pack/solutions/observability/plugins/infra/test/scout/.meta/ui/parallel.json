@@ -1,5 +1,5 @@
 {
-  "sha1": "a1388a3fc23595b3f5e5f33db8dbb056aab997c0",
+  "sha1": "71b8801ff350a5e2e0caf613ba5fcb9830fad7cb",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -144,8 +144,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/feature_controls/infrastructure_spaces.spec.ts",
-        "line": 46,
-        "column": 5
+        "line": 47,
+        "column": 23
       }
     },
     {
@@ -158,8 +158,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/feature_controls/infrastructure_spaces.spec.ts",
-        "line": 60,
-        "column": 13
+        "line": 61,
+        "column": 11
       }
     },
     {
@@ -172,8 +172,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/feature_controls/infrastructure_spaces.spec.ts",
-        "line": 69,
-        "column": 11
+        "line": 70,
+        "column": 9
       }
     },
     {
@@ -228,8 +228,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/feature_controls/logs_spaces.spec.ts",
-        "line": 31,
-        "column": 26
+        "line": 33,
+        "column": 8
       }
     },
     {
@@ -242,8 +242,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/feature_controls/logs_spaces.spec.ts",
-        "line": 36,
-        "column": 41
+        "line": 38,
+        "column": 20
       }
     },
     {
@@ -1135,7 +1135,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/metrics_anomalies.spec.ts",
         "line": 37,
-        "column": 5
+        "column": 63
       }
     },
     {
@@ -1149,7 +1149,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/metrics_anomalies.spec.ts",
         "line": 41,
-        "column": 23
+        "column": 77
       }
     },
     {
@@ -1163,7 +1163,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/metrics_anomalies.spec.ts",
         "line": 48,
-        "column": 11
+        "column": 24
       }
     },
     {
@@ -1177,7 +1177,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/metrics_anomalies.spec.ts",
         "line": 58,
-        "column": 11
+        "column": 95
       }
     },
     {
@@ -1204,8 +1204,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/metrics_anomalies.spec.ts",
-        "line": 82,
-        "column": 53
+        "line": 83,
+        "column": 35
       }
     },
     {
@@ -1219,7 +1219,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/infra/test/scout/ui/parallel_tests/metrics_anomalies.spec.ts",
         "line": 98,
-        "column": 5
+        "column": 11
       }
     },
     {
