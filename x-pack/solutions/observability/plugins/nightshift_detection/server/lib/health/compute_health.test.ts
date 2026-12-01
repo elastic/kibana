@@ -22,12 +22,14 @@ const DESCRIPTOR: DetectionStrategyDescriptor = {
   daily_new_event_cap: 10,
 };
 
-/** A run that ended `minutesAgo` before NOW, with Known failures due. */
+/** A run that ended `minutesAgo` before NOW after `durationMinutes`, with Known failures due. */
 const createSummary = ({
   minutesAgo,
+  durationMinutes = 0,
   strategy = {},
 }: {
   minutesAgo: number;
+  durationMinutes?: number;
   strategy?: Partial<StrategyRunSummary>;
 }): RunSummary => {
   const endedAt = new Date(NOW - minutesAgo * MINUTE_MS).toISOString();
@@ -35,8 +37,8 @@ const createSummary = ({
     '@timestamp': endedAt,
     run_id: `run-${minutesAgo}`,
     space_id: 'default',
-    started_at: endedAt,
-    duration_ms: 100,
+    started_at: new Date(NOW - (minutesAgo + durationMinutes) * MINUTE_MS).toISOString(),
+    duration_ms: durationMinutes * MINUTE_MS,
     status: strategy.error === undefined ? 'ok' : 'failed',
     strategies: [
       {
@@ -91,6 +93,17 @@ describe('computeHealth', () => {
         },
       ],
     });
+  });
+
+  it('judges a run by when it ended and reports when it started', () => {
+    // Started 9 minutes ago, ended 7: still inside the stalled threshold, which counts from the end.
+    const health = computeHealth(
+      healthyInputs({ summaries: [createSummary({ minutesAgo: 7, durationMinutes: 2 })] })
+    );
+
+    expect(health.status).toBe('healthy');
+    expect(health.last_run_at).toBe('2026-11-26T09:51:00.000Z');
+    expect(health.strategies[0].last_run_at).toBe('2026-11-26T09:51:00.000Z');
   });
 
   it('is degraded by a strategy more than three cadences behind, and not at exactly three', () => {
