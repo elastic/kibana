@@ -77,13 +77,11 @@ describe('pickSavedTimeline', () => {
   });
 
   beforeAll(() => {
-    Date = jest.fn(() => ({
-      valueOf: jest.fn().mockReturnValue(mockDateNow),
-    })) as unknown as DateConstructor;
+    jest.useFakeTimers({ now: mockDateNow });
   });
 
   afterAll(() => {
-    (Date as unknown as jest.Mock).mockRestore();
+    jest.useRealTimers();
   });
 
   describe('Set create / update time correctly ', () => {

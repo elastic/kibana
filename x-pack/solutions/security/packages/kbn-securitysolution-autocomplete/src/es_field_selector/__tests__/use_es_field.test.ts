@@ -22,7 +22,6 @@ const selectedField = { name: '@timestamp', type: 'date' };
 describe('useField', () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    jest.resetModules();
   });
 
   describe('comboOptions and selectedComboOptions', () => {

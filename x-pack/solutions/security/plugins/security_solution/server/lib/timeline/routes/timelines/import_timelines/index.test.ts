@@ -79,30 +79,34 @@ describe('import timelines', () => {
 
     jest.doMock('@kbn/utils', () => {
       return {
+        ...jest.requireActual('@kbn/utils'),
         createPromiseFromStreams: jest.fn().mockReturnValue(mockParsedObjects),
       };
     });
 
+    mockGetTupleDuplicateErrorsAndUniqueTimeline.mockReturnValue([
+      mockDuplicateIdErrors,
+      mockUniqueParsedObjects,
+    ]);
     jest.doMock('./get_timelines_from_stream', () => {
       return {
-        getTupleDuplicateErrorsAndUniqueTimeline:
-          mockGetTupleDuplicateErrorsAndUniqueTimeline.mockReturnValue([
-            mockDuplicateIdErrors,
-            mockUniqueParsedObjects,
-          ]),
+        getTupleDuplicateErrorsAndUniqueTimeline: mockGetTupleDuplicateErrorsAndUniqueTimeline,
       };
     });
   });
 
   describe('Import a new timeline', () => {
     beforeEach(() => {
+      mockGetTimeline.mockReturnValue(null);
+      mockGetTemplateTimeline.mockReturnValue(null);
+      mockPersistTimeline.mockReturnValue({
+        timeline: mockCreatedTimeline,
+      });
       jest.doMock('../../../saved_object/timelines', () => {
         return {
-          getTimelineOrNull: mockGetTimeline.mockReturnValue(null),
-          getTimelineTemplateOrNull: mockGetTemplateTimeline.mockReturnValue(null),
-          persistTimeline: mockPersistTimeline.mockReturnValue({
-            timeline: mockCreatedTimeline,
-          }),
+          getTimelineOrNull: mockGetTimeline,
+          getTimelineTemplateOrNull: mockGetTemplateTimeline,
+          persistTimeline: mockPersistTimeline,
         };
       });
 
@@ -112,40 +116,41 @@ describe('import timelines', () => {
         };
       });
 
+      mockGetNote
+        .mockResolvedValueOnce({
+          noteId: 'd2649d40-6bc5-11ea-86f0-5db0048c6086',
+          version: 'WzExNjQsMV0=',
+          eventId: undefined,
+          note: 'original note',
+          created: '1584830796960',
+          createdBy: 'original author A',
+          updated: '1584830796960',
+          updatedBy: 'original author A',
+        })
+        .mockResolvedValueOnce({
+          noteId: '73ac2370-6bc2-11ea-a90b-f5341fb7a189',
+          version: 'WzExMjgsMV0=',
+          eventId: 'ZaAi8nAB5OldxqFfdhke',
+          note: 'original event note',
+          created: '1584830796960',
+          createdBy: 'original author B',
+          updated: '1584830796960',
+          updatedBy: 'original author B',
+        })
+        .mockResolvedValue({
+          noteId: 'f7b71620-6bc2-11ea-a0b6-33c7b2a78885',
+          version: 'WzExMzUsMV0=',
+          eventId: 'ZaAi8nAB5OldxqFfdhke',
+          note: 'event note2',
+          created: '1584830796960',
+          createdBy: 'angela',
+          updated: '1584830796960',
+          updatedBy: 'angela',
+        });
       jest.doMock('../../../saved_object/notes/saved_object', () => {
         return {
           persistNote: mockPersistNote,
-          getNote: mockGetNote
-            .mockResolvedValueOnce({
-              noteId: 'd2649d40-6bc5-11ea-86f0-5db0048c6086',
-              version: 'WzExNjQsMV0=',
-              eventId: undefined,
-              note: 'original note',
-              created: '1584830796960',
-              createdBy: 'original author A',
-              updated: '1584830796960',
-              updatedBy: 'original author A',
-            })
-            .mockResolvedValueOnce({
-              noteId: '73ac2370-6bc2-11ea-a90b-f5341fb7a189',
-              version: 'WzExMjgsMV0=',
-              eventId: 'ZaAi8nAB5OldxqFfdhke',
-              note: 'original event note',
-              created: '1584830796960',
-              createdBy: 'original author B',
-              updated: '1584830796960',
-              updatedBy: 'original author B',
-            })
-            .mockResolvedValue({
-              noteId: 'f7b71620-6bc2-11ea-a0b6-33c7b2a78885',
-              version: 'WzExMzUsMV0=',
-              eventId: 'ZaAi8nAB5OldxqFfdhke',
-              note: 'event note2',
-              created: '1584830796960',
-              createdBy: 'angela',
-              updated: '1584830796960',
-              updatedBy: 'angela',
-            }),
+          getNote: mockGetNote,
         };
       });
 
@@ -348,10 +353,12 @@ describe('import timelines', () => {
 
   describe('Import a timeline already exist', () => {
     beforeEach(() => {
+      mockGetTimeline.mockReturnValue(mockGetTimelineValue);
+      mockGetTemplateTimeline.mockReturnValue(null);
       jest.doMock('../../../saved_object/timelines', () => {
         return {
-          getTimelineOrNull: mockGetTimeline.mockReturnValue(mockGetTimelineValue),
-          getTimelineTemplateOrNull: mockGetTemplateTimeline.mockReturnValue(null),
+          getTimelineOrNull: mockGetTimeline,
+          getTimelineTemplateOrNull: mockGetTemplateTimeline,
           persistTimeline: mockPersistTimeline,
         };
       });
@@ -498,17 +505,18 @@ describe('import timeline templates', () => {
 
     jest.doMock('@kbn/utils', () => {
       return {
+        ...jest.requireActual('@kbn/utils'),
         createPromiseFromStreams: jest.fn().mockReturnValue(mockParsedTemplateTimelineObjects),
       };
     });
 
+    mockGetTupleDuplicateErrorsAndUniqueTimeline.mockReturnValue([
+      mockDuplicateIdErrors,
+      mockUniqueParsedTemplateTimelineObjects,
+    ]);
     jest.doMock('./get_timelines_from_stream', () => {
       return {
-        getTupleDuplicateErrorsAndUniqueTimeline:
-          mockGetTupleDuplicateErrorsAndUniqueTimeline.mockReturnValue([
-            mockDuplicateIdErrors,
-            mockUniqueParsedTemplateTimelineObjects,
-          ]),
+        getTupleDuplicateErrorsAndUniqueTimeline: mockGetTupleDuplicateErrorsAndUniqueTimeline,
       };
     });
 
@@ -519,13 +527,16 @@ describe('import timeline templates', () => {
 
   describe('Import a new timeline template', () => {
     beforeEach(() => {
+      mockGetTimeline.mockReturnValue(null);
+      mockGetTemplateTimeline.mockReturnValue(null);
+      mockPersistTimeline.mockReturnValue({
+        timeline: mockCreatedTemplateTimeline,
+      });
       jest.doMock('../../../saved_object/timelines', () => {
         return {
-          getTimelineOrNull: mockGetTimeline.mockReturnValue(null),
-          getTimelineTemplateOrNull: mockGetTemplateTimeline.mockReturnValue(null),
-          persistTimeline: mockPersistTimeline.mockReturnValue({
-            timeline: mockCreatedTemplateTimeline,
-          }),
+          getTimelineOrNull: mockGetTimeline,
+          getTimelineTemplateOrNull: mockGetTemplateTimeline,
+          persistTimeline: mockPersistTimeline,
         };
       });
 
@@ -535,10 +546,11 @@ describe('import timeline templates', () => {
         };
       });
 
+      mockGetNote.mockResolvedValueOnce(mockUniqueParsedObjects[0].globalNotes[0]);
       jest.doMock('../../../saved_object/notes/saved_object', () => {
         return {
           persistNote: mockPersistNote,
-          getNote: mockGetNote.mockResolvedValueOnce(mockUniqueParsedObjects[0].globalNotes[0]),
+          getNote: mockGetNote,
         };
       });
 
@@ -665,15 +677,16 @@ describe('import timeline templates', () => {
 
   describe('Import a timeline template already exist', () => {
     beforeEach(() => {
+      mockGetTimeline.mockReturnValue(mockGetTemplateTimelineValue);
+      mockGetTemplateTimeline.mockReturnValue(mockGetTemplateTimelineValue);
+      mockPersistTimeline.mockReturnValue({
+        timeline: mockCreatedTemplateTimeline,
+      });
       jest.doMock('../../../saved_object/timelines', () => {
         return {
-          getTimelineOrNull: mockGetTimeline.mockReturnValue(mockGetTemplateTimelineValue),
-          getTimelineTemplateOrNull: mockGetTemplateTimeline.mockReturnValue(
-            mockGetTemplateTimelineValue
-          ),
-          persistTimeline: mockPersistTimeline.mockReturnValue({
-            timeline: mockCreatedTemplateTimeline,
-          }),
+          getTimelineOrNull: mockGetTimeline,
+          getTimelineTemplateOrNull: mockGetTemplateTimeline,
+          persistTimeline: mockPersistTimeline,
         };
       });
 
@@ -832,20 +845,21 @@ describe('import timeline templates', () => {
 
   describe('request validation', () => {
     beforeEach(() => {
+      mockGetTimeline.mockReturnValue(null);
+      mockPersistTimeline.mockReturnValue({
+        timeline: { savedObjectId: '79deb4c0-6bc1-11ea-9999-f5341fb7a189' },
+      });
       jest.doMock('../../../saved_object/timelines', () => {
         return {
-          getTimelineOrNull: mockGetTimeline.mockReturnValue(null),
-          persistTimeline: mockPersistTimeline.mockReturnValue({
-            timeline: { savedObjectId: '79deb4c0-6bc1-11ea-9999-f5341fb7a189' },
-          }),
+          getTimelineOrNull: mockGetTimeline,
+          persistTimeline: mockPersistTimeline,
         };
       });
 
+      mockPersistPinnedEventOnTimeline.mockReturnValue(new Error('Test error'));
       jest.doMock('../../../saved_object/pinned_events', () => {
         return {
-          savePinnedEvents: mockPersistPinnedEventOnTimeline.mockReturnValue(
-            new Error('Test error')
-          ),
+          savePinnedEvents: mockPersistPinnedEventOnTimeline,
         };
       });
 

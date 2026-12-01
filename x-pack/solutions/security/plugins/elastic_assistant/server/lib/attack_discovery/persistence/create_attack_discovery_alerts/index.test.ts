@@ -26,7 +26,11 @@ describe('createAttackDiscoveryAlerts', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    jest.spyOn(global, 'Date').mockImplementation(() => mockNow);
+    jest.useFakeTimers({ now: mockNow });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it('returns an empty array if no alert documents are created', async () => {
