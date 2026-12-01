@@ -1,5 +1,5 @@
 {
-  "sha1": "d6a7638beb10d4b35ee024a48b7d78366de72942",
+  "sha1": "ea27c19d7c217575c6615d55776a395cdbd95d01",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -53,8 +53,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_empty_state.spec.ts",
-        "line": 60,
-        "column": 38
+        "line": 52,
+        "column": 9
       }
     },
     {
@@ -67,8 +67,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_empty_state.spec.ts",
-        "line": 60,
-        "column": 38
+        "line": 52,
+        "column": 9
       }
     },
     {
@@ -81,8 +81,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_empty_state.spec.ts",
-        "line": 60,
-        "column": 38
+        "line": 52,
+        "column": 9
       }
     },
     {
@@ -95,8 +95,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_empty_state.spec.ts",
-        "line": 60,
-        "column": 38
+        "line": 52,
+        "column": 9
       }
     },
     {
@@ -109,8 +109,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_empty_state.spec.ts",
-        "line": 60,
-        "column": 38
+        "line": 52,
+        "column": 9
       }
     },
     {
@@ -123,8 +123,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_empty_state.spec.ts",
-        "line": 60,
-        "column": 38
+        "line": 52,
+        "column": 9
       }
     },
     {
@@ -137,8 +137,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_empty_state.spec.ts",
-        "line": 60,
-        "column": 38
+        "line": 52,
+        "column": 9
       }
     },
     {
@@ -151,8 +151,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_empty_state.spec.ts",
-        "line": 60,
-        "column": 38
+        "line": 52,
+        "column": 9
       }
     },
     {
@@ -165,8 +165,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_empty_state.spec.ts",
-        "line": 60,
-        "column": 38
+        "line": 52,
+        "column": 9
       }
     },
     {
@@ -179,8 +179,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_policies_exist.spec.ts",
-        "line": 49,
-        "column": 24
+        "line": 34,
+        "column": 47
       }
     },
     {
@@ -193,8 +193,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_policies_exist.spec.ts",
-        "line": 49,
-        "column": 24
+        "line": 34,
+        "column": 47
       }
     },
     {
@@ -207,8 +207,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_policies_exist.spec.ts",
-        "line": 68,
-        "column": 24
+        "line": 56,
+        "column": 5
       }
     },
     {
@@ -221,8 +221,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_policies_exist.spec.ts",
-        "line": 68,
-        "column": 24
+        "line": 56,
+        "column": 5
       }
     }
   ]
