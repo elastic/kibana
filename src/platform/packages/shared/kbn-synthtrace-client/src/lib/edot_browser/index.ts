@@ -7,13 +7,27 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { pickWeighted } from '../edot_shared/random';
 import { BROWSER_PROFILES, pickBrowserProfile, withoutBrowserDetails } from './browser_profiles';
 import { EdotBrowserApp, type EdotBrowserAppOptions } from './edot_browser_app';
 import { idleTab, readPropertyErrors, session, sessionWithDocuments } from './edot_browser_session';
+import {
+  assertGeoAudience,
+  diurnalShare,
+  geoBrowserWeights,
+  GEO_PROFILES,
+  pickGeoProfile,
+  audienceSpeedMeans,
+  regionalSlowdownsBetween,
+  REGIONAL_SLOWDOWN,
+  withBrowserLanguage,
+  withGeoPerformance,
+} from './geo_profiles';
 import { HEALTH_PROFILES } from './health_profiles';
 import { replaySession, REPLAY_SIZES } from './replay/edot_browser_replay';
 
 export type { BrowserProfileId } from './browser_profiles';
+export type { EdotBrowserGeo, GeoAudience, GeoProfile } from './geo_profiles';
 export type { HealthProfileName } from './health_profiles';
 export type { EdotBrowserClientOptions, EdotBrowserUser } from './edot_browser_client';
 export type { EdotBrowserSpanDocument } from './edot_browser_span';
@@ -22,6 +36,7 @@ export type {
   EdotBrowserDocument,
   EdotBrowserEvent,
   EdotBrowserExceptionTemplate,
+  EdotBrowserNetworkSlowdown,
   EdotBrowserOutage,
   EdotBrowserPage,
   EdotBrowserRatedException,
@@ -45,8 +60,19 @@ export const edotBrowser = {
   replaySizes: REPLAY_SIZES,
   idleTab,
   readPropertyErrors,
+  pickWeighted,
   browserProfiles: BROWSER_PROFILES,
   pickBrowserProfile,
   withoutBrowserDetails,
+  geoProfiles: GEO_PROFILES,
+  assertGeoAudience,
+  diurnalShare,
+  geoBrowserWeights,
+  pickGeoProfile,
+  audienceSpeedMeans,
+  regionalSlowdownsBetween,
+  regionalSlowdown: REGIONAL_SLOWDOWN,
+  withBrowserLanguage,
+  withGeoPerformance,
   healthProfiles: HEALTH_PROFILES,
 };
