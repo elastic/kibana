@@ -43,13 +43,13 @@ const mockCtx = (opts?: {
     }),
     config: {
       apiUrl: 'https://api-test1234.duosecurity.com',
+      ...opts?.config,
+    },
+    secrets: {
       integrationKey: 'DIXXXXXXXXXXXXXXXXXX',
       secretKey: 'test-secret-key-0000000000000000000000',
       authIntegrationKey: 'DIAAAAAAAAAAAAAAAA',
       authSecretKey: 'test-auth-secret-key-00000000000000',
-      ...opts?.config,
-    },
-    secrets: {
       ...opts?.secrets,
     },
     log: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as unknown,
@@ -419,7 +419,6 @@ describe('Cisco Duo connector — behavior matrix', () => {
     it('S6: returns deny when user denies the push', async () => {
       const request = jest
         .fn()
-        .mockResolvedValueOnce(OK_RESPONSE({ txid: 'tx_deny' }))
         .mockResolvedValueOnce(
           OK_RESPONSE({ result: 'deny', status: 'deny', status_msg: 'Login request denied.' })
         );
@@ -437,9 +436,7 @@ describe('Cisco Duo connector — behavior matrix', () => {
     it('S7: repeat auth sends a new request each time', async () => {
       const request = jest
         .fn()
-        .mockResolvedValueOnce(OK_RESPONSE({ txid: 'tx1' }))
         .mockResolvedValueOnce(OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' }))
-        .mockResolvedValueOnce(OK_RESPONSE({ txid: 'tx2' }))
         .mockResolvedValueOnce(OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' }));
       const ctx = mockCtx({ request });
       await CiscoDuo.actions.authenticate.handler(ctx, {
@@ -455,8 +452,7 @@ describe('Cisco Duo connector — behavior matrix', () => {
       expect(second).toEqual({
         response: { result: 'allow', status: 'allow', status_msg: 'Ok' },
       });
-      // 4 total requests: auth + poll + auth + poll
-      expect(request).toHaveBeenCalledTimes(4);
+      expect(request).toHaveBeenCalledTimes(2);
     });
   });
 });

@@ -49,13 +49,13 @@ const mockCtx = (opts?: {
     }),
     config: {
       apiUrl: 'https://api-test1234.duosecurity.com',
+      ...opts?.config,
+    },
+    secrets: {
       integrationKey: 'DIXXXXXXXXXXXXXXXXXX',
       secretKey: 'test-secret-key-0000000000000000000000',
       authIntegrationKey: 'DIAAAAAAAAAAAAAAAA',
       authSecretKey: 'test-auth-secret-key-00000000000000',
-      ...opts?.config,
-    },
-    secrets: {
       ...opts?.secrets,
     },
     log: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as unknown,
@@ -333,16 +333,9 @@ describe('Cisco Duo connector', () => {
       ).rejects.toThrow(/Either username or user_id is required/);
     });
 
-    it('uses auth credentials and async polling', async () => {
+    it('uses auth credentials for synchronous authentication', async () => {
       const request = jest
         .fn()
-        // First call: auth request returns txid
-        .mockResolvedValueOnce(OK_RESPONSE({ txid: 'tx123' }))
-        // Second call: poll returns waiting
-        .mockResolvedValueOnce(
-          OK_RESPONSE({ result: 'waiting', status: 'pushed', status_msg: 'Pushed' })
-        )
-        // Third call: poll returns allow
         .mockResolvedValueOnce(
           OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Success' })
         );
@@ -355,15 +348,11 @@ describe('Cisco Duo connector', () => {
       expect(result).toEqual({
         response: { result: 'allow', status: 'allow', status_msg: 'Success' },
       });
-      // First request: /auth/v2/auth
+      expect(request).toHaveBeenCalledTimes(1);
       expect(request.mock.calls[0][0].url).toBe(
         'https://api-test1234.duosecurity.com/auth/v2/auth'
       );
-      expect(request.mock.calls[0][0].data).toContain('async=1');
-      // Poll requests: /auth/v2/auth_status
-      expect(request.mock.calls[1][0].url).toBe(
-        'https://api-test1234.duosecurity.com/auth/v2/auth_status'
-      );
+      expect(request.mock.calls[0][0].data).not.toContain('async=1');
     });
 
     it('handles synchronous passcode response', async () => {
@@ -420,8 +409,7 @@ describe('Cisco Duo connector', () => {
       const request = jest.fn();
       const ctx = mockCtx({
         request,
-        config: { authIntegrationKey: '' },
-        secrets: { authSecretKey: '' },
+        secrets: { authIntegrationKey: '', authSecretKey: '' },
       });
       await expect(
         CiscoDuo.actions.preauthUser.handler(ctx, { username: 'alice' })
@@ -795,26 +783,13 @@ describe('Cisco Duo connector', () => {
     });
 
     it('authenticate throws when authIntegrationKey is empty', async () => {
-      const ctx = mockCtx({ config: { authIntegrationKey: '', authSecretKey: '' } });
+      const ctx = mockCtx({ secrets: { authIntegrationKey: '', authSecretKey: '' } });
       await expect(
         CiscoDuo.actions.authenticate.handler(ctx, {
           user_id: 'DU1234',
           factor: 'push' as const,
         })
       ).rejects.toThrow(/Auth API credentials.*not configured/);
-    });
-
-    it('authenticate throws on poll timeout instead of returning stale status', async () => {
-      // First call returns txid (async mode), every status poll returns waiting.
-      const request = jest
-        .fn()
-        .mockResolvedValueOnce(OK_RESPONSE({ txid: 'TEST-TXID-001' }))
-        .mockResolvedValue(OK_RESPONSE({ result: 'waiting', status: 'Pushed a login request.' }));
-      // Use a very short client timeout so the poll loop exits quickly.
-      const ctx = mockCtx({ request, timeout: 100 });
-      await expect(
-        CiscoDuo.actions.authenticate.handler(ctx, { user_id: 'DU1', factor: 'push' as const })
-      ).rejects.toThrow(/Authentication timed out/);
     });
 
     it('authenticate schema rejects factor passcode without passcode value', () => {
@@ -830,13 +805,6 @@ describe('Cisco Duo connector', () => {
     it('getApiUrl rejects a non-loopback http URL', async () => {
       const ctx = mockCtx({ config: { apiUrl: 'http://api-external.example.com' } });
       await expect(CiscoDuo.actions.listUsers.handler(ctx, {})).rejects.toThrow(/HTTPS/);
-    });
-
-    it('getApiUrl allows http://[::1] loopback for local testing', async () => {
-      const request = jest.fn().mockResolvedValue(OK_RESPONSE([]));
-      const ctx = mockCtx({ request, config: { apiUrl: 'http://[::1]' } });
-      await CiscoDuo.actions.listUsers.handler(ctx, {});
-      expect(request).toHaveBeenCalled();
     });
 
     it('getApiUrl rejects a non-http non-https scheme on loopback', async () => {

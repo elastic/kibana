@@ -11,11 +11,14 @@ import type { AxiosError, AxiosRequestConfig } from 'axios';
 import type { ActionContext } from '../../connector_spec';
 
 // ---------------------------------------------------------------------------
-// Config types
+// Config and secrets types
 // ---------------------------------------------------------------------------
 
 export interface CiscoDuoConfig {
   apiUrl?: string;
+}
+
+export interface CiscoDuoSecrets {
   integrationKey?: string;
   secretKey?: string;
   authIntegrationKey?: string;
@@ -26,22 +29,31 @@ export interface CiscoDuoConfig {
 // Config helpers
 // ---------------------------------------------------------------------------
 
+const DUO_HOSTNAME_RE = /^api-[a-zA-Z0-9]+\.duo(security|admin)\.com$/;
+
 export const getApiUrl = (ctx: ActionContext): string => {
   const raw = ((ctx.config as CiscoDuoConfig | undefined)?.apiUrl ?? '').trim();
   if (!raw) {
     throw new Error('Cisco Duo connector is missing the required Duo API hostname.');
   }
   const url = raw.replace(/\/+$/, '');
+  let parsed: URL;
   try {
-    const { protocol, hostname } = new URL(url);
-    const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
-    if (protocol !== 'https:' && !(protocol === 'http:' && isLoopback)) {
-      throw new Error(
-        'Duo API hostname must use HTTPS. HTTP is only accepted for loopback addresses (localhost, 127.0.0.1, [::1]).'
-      );
-    }
-  } catch (err) {
-    if (err instanceof Error && err.message.includes('HTTPS')) throw err;
+    parsed = new URL(url);
+  } catch {
+    throw new Error(
+      `Cisco Duo API hostname is not a valid URL: ${url}. ` +
+        'Use the full https URL from the Duo Admin Panel, e.g. https://api-XXXXXXXX.duosecurity.com.'
+    );
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Cisco Duo API hostname must use HTTPS.');
+  }
+  if (!DUO_HOSTNAME_RE.test(parsed.hostname)) {
+    throw new Error(
+      `Cisco Duo API hostname must be a Duo tenant hostname ` +
+        `(api-XXXXXXXX.duosecurity.com or api-XXXXXXXX.duoadmin.com). Got: ${parsed.hostname}.`
+    );
   }
   return url;
 };
@@ -49,9 +61,9 @@ export const getApiUrl = (ctx: ActionContext): string => {
 export const getAdminCredentials = (
   ctx: ActionContext
 ): { integrationKey: string; secretKey: string } => {
-  const cfg = ctx.config as CiscoDuoConfig | undefined;
-  const ikey = (cfg?.integrationKey ?? '').trim();
-  const skey = (cfg?.secretKey ?? '').trim();
+  const sec = ctx.secrets as CiscoDuoSecrets | undefined;
+  const ikey = (sec?.integrationKey ?? '').trim();
+  const skey = (sec?.secretKey ?? '').trim();
   if (!ikey || !skey) {
     throw new Error(
       'Cisco Duo connector is missing Admin API credentials (integrationKey and secretKey).'
@@ -63,9 +75,9 @@ export const getAdminCredentials = (
 export const getAuthCredentials = (
   ctx: ActionContext
 ): { integrationKey: string; secretKey: string } => {
-  const cfg = ctx.config as CiscoDuoConfig | undefined;
-  const ikey = (cfg?.authIntegrationKey ?? '').trim();
-  const skey = (cfg?.authSecretKey ?? '').trim();
+  const sec = ctx.secrets as CiscoDuoSecrets | undefined;
+  const ikey = (sec?.authIntegrationKey ?? '').trim();
+  const skey = (sec?.authSecretKey ?? '').trim();
   if (!ikey || !skey) {
     throw new Error(
       'Auth API credentials (authIntegrationKey and authSecretKey) are not configured. ' +
@@ -151,7 +163,7 @@ export const extractHost = (url: string): string => {
 };
 
 // ---------------------------------------------------------------------------
-// Request helper (no connector-level retry per maintainer defaults Q14)
+// Request helper
 // ---------------------------------------------------------------------------
 
 export interface DuoResponse {

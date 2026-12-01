@@ -20,7 +20,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
  */
 const DOT_SEGMENT_RE = /(?:^|\/|\\)\.\.?(?:\/|\\|$)|%2[eE]/;
 
-const duoId = (prefix: string, desc: string) =>
+const duoId = (desc: string) =>
   z
     .string()
     .min(1)
@@ -66,7 +66,7 @@ export type ListUsersInput = z.infer<typeof ListUsersInputSchema>;
 export const GetUserInputSchema = lazySchema(() =>
   z
     .object({
-      user_id: duoId('DU', 'The Duo user_id to retrieve. Obtain via List Users.'),
+      user_id: duoId('The Duo user_id to retrieve. Obtain via List Users.'),
     })
     .strict()
 );
@@ -75,7 +75,7 @@ export type GetUserInput = z.infer<typeof GetUserInputSchema>;
 export const UpdateUserInputSchema = lazySchema(() =>
   z
     .object({
-      user_id: duoId('DU', 'The Duo user_id to update. Obtain via List Users.'),
+      user_id: duoId('The Duo user_id to update. Obtain via List Users.'),
       status: z
         .enum(USER_STATUS)
         .optional()
@@ -94,7 +94,7 @@ export type UpdateUserInput = z.infer<typeof UpdateUserInputSchema>;
 export const DeleteUserInputSchema = lazySchema(() =>
   z
     .object({
-      user_id: duoId('DU', 'The Duo user_id to delete permanently. Obtain via List Users.'),
+      user_id: duoId('The Duo user_id to delete permanently. Obtain via List Users.'),
     })
     .strict()
 );
@@ -136,10 +136,10 @@ export const GetAuthenticationLogsInputSchema = lazySchema(() =>
         .describe('Sort order: ts:asc or ts:desc. Default ts:asc.'),
       users: z.array(z.string().max(100)).max(100).optional().describe('Filter by Duo user_ids.'),
       results: z
-        .array(z.string().max(50))
+        .array(z.enum(['success', 'denied', 'fraud']))
         .max(10)
         .optional()
-        .describe('Filter by authentication outcome: allow, deny, fraud.'),
+        .describe('Filter by authentication outcome: success, denied, or fraud.'),
       factors: z
         .array(z.string().max(50))
         .max(20)
@@ -157,7 +157,7 @@ export type GetAuthenticationLogsInput = z.infer<typeof GetAuthenticationLogsInp
 export const CreateBypassCodeInputSchema = lazySchema(() =>
   z
     .object({
-      user_id: duoId('DU', 'The Duo user_id to create bypass codes for. Obtain via List Users.'),
+      user_id: duoId('The Duo user_id to create bypass codes for. Obtain via List Users.'),
       count: z
         .number()
         .int()
@@ -195,7 +195,7 @@ export type CreateBypassCodeInput = z.infer<typeof CreateBypassCodeInputSchema>;
 export const ListUserPhonesInputSchema = lazySchema(() =>
   z
     .object({
-      user_id: duoId('DU', 'The Duo user_id whose phones to list. Obtain via List Users.'),
+      user_id: duoId('The Duo user_id whose phones to list. Obtain via List Users.'),
       limit: z
         .number()
         .int()
@@ -212,8 +212,8 @@ export type ListUserPhonesInput = z.infer<typeof ListUserPhonesInputSchema>;
 export const DeleteUserPhoneInputSchema = lazySchema(() =>
   z
     .object({
-      user_id: duoId('DU', 'The Duo user_id. Obtain via List Users.'),
-      phone_id: duoId('DP', 'The phone_id to disassociate. Obtain via List User Phones.'),
+      user_id: duoId('The Duo user_id. Obtain via List Users.'),
+      phone_id: duoId('The phone_id to disassociate. Obtain via List User Phones.'),
     })
     .strict()
 );
@@ -222,7 +222,7 @@ export type DeleteUserPhoneInput = z.infer<typeof DeleteUserPhoneInputSchema>;
 export const GetPhoneInputSchema = lazySchema(() =>
   z
     .object({
-      phone_id: duoId('DP', 'The Duo phone_id to retrieve. Obtain via List User Phones.'),
+      phone_id: duoId('The Duo phone_id to retrieve. Obtain via List User Phones.'),
     })
     .strict()
 );
@@ -235,8 +235,8 @@ export type GetPhoneInput = z.infer<typeof GetPhoneInputSchema>;
 export const AddUserToGroupInputSchema = lazySchema(() =>
   z
     .object({
-      user_id: duoId('DU', 'The Duo user_id. Obtain via List Users.'),
-      group_id: duoId('DG', 'The group_id to add the user to. Obtain via List Groups.'),
+      user_id: duoId('The Duo user_id. Obtain via List Users.'),
+      group_id: duoId('The group_id to add the user to. Obtain via List Groups.'),
     })
     .strict()
 );
@@ -245,8 +245,8 @@ export type AddUserToGroupInput = z.infer<typeof AddUserToGroupInputSchema>;
 export const RemoveUserFromGroupInputSchema = lazySchema(() =>
   z
     .object({
-      user_id: duoId('DU', 'The Duo user_id. Obtain via List Users.'),
-      group_id: duoId('DG', 'The group_id to remove. Obtain via List Groups.'),
+      user_id: duoId('The Duo user_id. Obtain via List Users.'),
+      group_id: duoId('The group_id to remove. Obtain via List Groups.'),
     })
     .strict()
 );
@@ -271,7 +271,7 @@ export type ListGroupsInput = z.infer<typeof ListGroupsInputSchema>;
 export const ListUserGroupsInputSchema = lazySchema(() =>
   z
     .object({
-      user_id: duoId('DU', 'The Duo user_id whose groups to list. Obtain via List Users.'),
+      user_id: duoId('The Duo user_id whose groups to list. Obtain via List Users.'),
       limit: z
         .number()
         .int()
@@ -446,7 +446,7 @@ export type GetTelephonyLogsInput = z.infer<typeof GetTelephonyLogsInputSchema>;
 export const ListUserTokensInputSchema = lazySchema(() =>
   z
     .object({
-      user_id: duoId('DU', 'The Duo user_id whose tokens to list. Obtain via List Users.'),
+      user_id: duoId('The Duo user_id whose tokens to list. Obtain via List Users.'),
       limit: z
         .number()
         .int()

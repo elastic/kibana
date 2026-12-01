@@ -75,22 +75,23 @@ export const CiscoDuo: ConnectorSpec = {
   metadata: {
     id: '.cisco_duo',
     displayName: 'Cisco Duo',
-    description: i18n.translate('core.kibanaConnectorSpecs.ciscoDuo.metadata.description', {
+    description: i18n.translate('connectorSpecs.ciscoDuo.metadata.description', {
       defaultMessage:
         'Manage Cisco Duo users, groups, phones, bypass codes, and investigate authentication and administrator logs.',
     }),
     minimumLicense: 'enterprise',
+    isTechnicalPreview: true,
     supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {
     types: [
       {
-        type: 'none',
+        type: 'duo_hmac',
         defaults: {},
         overrides: {
-          label: i18n.translate('core.kibanaConnectorSpecs.ciscoDuo.auth.label', {
-            defaultMessage: 'HMAC v2 (credentials in config)',
+          label: i18n.translate('connectorSpecs.ciscoDuo.auth.label', {
+            defaultMessage: 'Duo HMAC v2',
           }),
         },
       },
@@ -103,89 +104,14 @@ export const CiscoDuo: ConnectorSpec = {
         apiUrl: UISchemas.url('https://api-XXXXXXXX.duosecurity.com')
           .describe('Duo API hostname')
           .meta({
-            label: i18n.translate('core.kibanaConnectorSpecs.ciscoDuo.config.apiUrl.label', {
+            label: i18n.translate('connectorSpecs.ciscoDuo.config.apiUrl.label', {
               defaultMessage: 'Duo API hostname',
             }),
-            helpText: i18n.translate('core.kibanaConnectorSpecs.ciscoDuo.config.apiUrl.helpText', {
+            helpText: i18n.translate('connectorSpecs.ciscoDuo.config.apiUrl.helpText', {
               defaultMessage:
                 'Your tenant-specific Duo API hostname with https (e.g. https://api-XXXXXXXX.duosecurity.com). ' +
-                'Obtain from the Duo Admin Panel when creating the API application. ' +
-                'HTTPS is required; HTTP is accepted only on loopback addresses for testing.',
+                'Obtain from the Duo Admin Panel when creating the API application.',
             }),
-          }),
-        integrationKey: z
-          .string()
-          .min(1)
-          .max(100)
-          .describe('Admin API integration key (ikey)')
-          .meta({
-            label: i18n.translate(
-              'core.kibanaConnectorSpecs.ciscoDuo.config.integrationKey.label',
-              { defaultMessage: 'Admin API integration key' }
-            ),
-            helpText: i18n.translate(
-              'core.kibanaConnectorSpecs.ciscoDuo.config.integrationKey.helpText',
-              {
-                defaultMessage:
-                  'Integration key (ikey) from the Admin API application in the Duo Admin Panel. ' +
-                  'The application needs Grant resource - Read, Grant resource - Write, and Grant read log permissions.',
-              }
-            ),
-          }),
-        secretKey: UISchemas.secret()
-          .min(1)
-          .max(100)
-          .describe('Admin API secret key (skey)')
-          .meta({
-            sensitive: true,
-            widget: 'password',
-            label: i18n.translate('core.kibanaConnectorSpecs.ciscoDuo.config.secretKey.label', {
-              defaultMessage: 'Admin API secret key',
-            }),
-            helpText: i18n.translate(
-              'core.kibanaConnectorSpecs.ciscoDuo.config.secretKey.helpText',
-              {
-                defaultMessage:
-                  'Secret key (skey) from the Admin API application. Shown only once when created.',
-              }
-            ),
-          }),
-        authIntegrationKey: z
-          .string()
-          .max(100)
-          .optional()
-          .describe('Auth API integration key (optional)')
-          .meta({
-            label: i18n.translate(
-              'core.kibanaConnectorSpecs.ciscoDuo.config.authIntegrationKey.label',
-              { defaultMessage: 'Auth API integration key (optional)' }
-            ),
-            helpText: i18n.translate(
-              'core.kibanaConnectorSpecs.ciscoDuo.config.authIntegrationKey.helpText',
-              {
-                defaultMessage:
-                  'Integration key (ikey) from a separate Auth API application in the Duo Admin Panel. ' +
-                  'Required for the authenticate and preauthUser actions.',
-              }
-            ),
-          }),
-        authSecretKey: UISchemas.secret()
-          .max(100)
-          .optional()
-          .describe('Auth API secret key (optional)')
-          .meta({
-            sensitive: true,
-            widget: 'password',
-            label: i18n.translate('core.kibanaConnectorSpecs.ciscoDuo.config.authSecretKey.label', {
-              defaultMessage: 'Auth API secret key (optional)',
-            }),
-            helpText: i18n.translate(
-              'core.kibanaConnectorSpecs.ciscoDuo.config.authSecretKey.helpText',
-              {
-                defaultMessage:
-                  'Secret key (skey) from the Auth API application. Required for authenticate and preauthUser actions.',
-              }
-            ),
           }),
       })
       .strict()
@@ -632,10 +558,9 @@ export const CiscoDuo: ConnectorSpec = {
       isTool: true,
       scope: 'write',
       description:
-        'Send a second-factor authentication challenge to a Duo user via the Auth API. ' +
-        'Returns allow or deny. If Duo does not return a terminal result within the polling ' +
-        'timeout, the action throws an error — handle this on the workflow error path, not in a ' +
-        'result branch. Requires Auth API credentials to be configured.',
+        'Send a second-factor authentication request to a Duo user via the Auth API. ' +
+        'Duo blocks until the user responds (up to ~60 s) and returns the result directly ' +
+        '(success, denied, or fraud). Requires Auth API credentials to be configured.',
       input: AuthenticateInputSchema,
       handler: async (ctx, input: AuthenticateInput) => {
         try {
@@ -649,50 +574,14 @@ export const CiscoDuo: ConnectorSpec = {
             ['device', input.device],
             ['passcode', input.passcode],
             ['ipaddr', input.ipaddr],
-            ['async', '1'],
           ]);
           const body = await duoRequest(ctx, {
             method: 'POST',
             path: '/auth/v2/auth',
             params,
             useAuthCredentials: true,
-            timeout: Math.min(65_000, ctx.client.defaults.timeout ?? 65_000),
           });
-          const authResponse = body.response as Record<string, unknown> | undefined;
-          const txid = authResponse?.txid as string | undefined;
-
-          if (txid) {
-            // Poll for async result
-            const pollTimeout = Math.min(60_000, (ctx.client.defaults.timeout ?? 65_000) - 5_000);
-            const start = performance.now();
-            let lastStatus: Record<string, unknown> | undefined;
-
-            while (performance.now() - start < pollTimeout) {
-              await new Promise((resolve) => setTimeout(resolve, 2_000));
-              const remaining = pollTimeout - (performance.now() - start);
-              if (remaining <= 0) break;
-
-              const statusBody = await duoRequest(ctx, {
-                method: 'GET',
-                path: '/auth/v2/auth_status',
-                params: { txid },
-                useAuthCredentials: true,
-                timeout: Math.min(10_000, remaining),
-              });
-              lastStatus = statusBody.response as Record<string, unknown> | undefined;
-              const result = lastStatus?.result;
-              if (result === 'allow' || result === 'deny') {
-                return { response: lastStatus };
-              }
-            }
-            // Timed out — throw so the caller can distinguish from an explicit deny.
-            throw new Error(
-              'Authentication timed out: Duo did not respond within the allowed time. The transaction has been abandoned.'
-            );
-          }
-
-          // Synchronous response (passcode factor)
-          return { response: authResponse };
+          return { response: body.response };
         } catch (err) {
           throwApiError(err, 'Failed to authenticate user');
         }
