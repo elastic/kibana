@@ -458,7 +458,7 @@ const valueSchema = schema.nullable(schema.string());
 
 __Notes:__
 * `schema.nullable()` also treats explicitly specified `null` as a valid input.
-* Explicit `null` is usually accepted without validating it against the wrapped type, so the wrapped type's `validate` callback isn't called with `null`. Use the `validate` option of an outer type to check `null` values. The same applies to `schema.oneOf()` unions that include `schema.literal(null)`. The shortcut doesn't apply, and `null` is validated against every type as before, when the union has a `validate` callback of its own, including one inherited from a `schema.conditional()` that selects it.
+* Explicit `null` is usually accepted without validating it against the wrapped type, so the wrapped type's `validate` callback isn't called with `null`. Use the `validate` option of an outer type to check `null` values. The same applies to `schema.oneOf()` unions that include `schema.literal(null)`. The shortcut doesn't apply when the union has a `validate` callback of its own, including one inherited from a `schema.conditional()` that selects it. In that case, `null` is checked against the types in order until one matches, as for any other value, so types after the first match aren't validated.
 
 ### `schema.never()`
 
