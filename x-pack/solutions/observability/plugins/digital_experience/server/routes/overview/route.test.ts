@@ -387,7 +387,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
         kuery: expect.objectContaining({ bool: expect.anything() }),
         percentile: 95,
         // Without Task Manager there are no summaries.
-        summarizedUntil: null,
+        summaries: null,
       })
     );
   });

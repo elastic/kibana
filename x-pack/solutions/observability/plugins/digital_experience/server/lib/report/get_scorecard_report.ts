@@ -77,12 +77,8 @@ export const averageBaselineKpis = (periods: PeriodKpis[]): BaselineKpis => {
  */
 export const getScorecardReport = async ({
   esClient,
-  summarizedUntil,
   ...search
-}: ApplicationSearch & {
-  /** How far the session summaries reach (`getSummarizedUntil`); `null` reads the events. */
-  summarizedUntil: number | null;
-}): Promise<ScorecardReport> => {
+}: ApplicationSearch): Promise<ScorecardReport> => {
   const { serviceName, start, end, environment } = search;
   const previousPeriod = getPreviousPeriod(start, end);
   const periodLength = end - start;
@@ -102,7 +98,9 @@ export const getScorecardReport = async ({
   };
 
   const [kpis, current, previous, baselineKpis, baseline] = await Promise.all([
-    getOtelOverviewKpis({ ...search, esClient, summarizedUntil }),
+    // From the events like the baseline, which reaches back further than the session summaries
+    // are kept: the two sources count differently, so the periods compare only on the same one.
+    getOtelOverviewKpis({ ...search, esClient, summaries: null }),
     webVitalsOf(start, end),
     webVitalsOf(previousPeriod.start, previousPeriod.end),
     Promise.all(

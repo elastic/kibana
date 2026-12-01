@@ -7,7 +7,6 @@
 
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import { getScorecardReport } from '../../lib/report/get_scorecard_report';
-import { getSummarizedUntil } from '../../services/sessions/summarized_until';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
@@ -26,12 +25,6 @@ export const reportRouteRepository = createDigitalExperienceServerRoute({
   security: APPLICATION_TAB_ROUTE_SECURITY,
   // The scorecard covers the whole application, so there are no filters to narrow it.
   params: applicationTabRouteParams,
-  handler: async (resources): Promise<ScorecardReport> => {
-    const { getSessionsServices, logger } = resources;
-    const [search, summarizedUntil] = await Promise.all([
-      toApplicationSearch(resources),
-      getSessionsServices().then(({ taskManager }) => getSummarizedUntil(taskManager, logger)),
-    ]);
-    return getScorecardReport({ ...search, summarizedUntil });
-  },
+  handler: async (resources): Promise<ScorecardReport> =>
+    getScorecardReport(await toApplicationSearch(resources)),
 });

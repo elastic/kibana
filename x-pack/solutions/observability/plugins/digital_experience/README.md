@@ -725,11 +725,21 @@ the summaries it already holds lack them until their session gets new events. Th
 their first reader, take a period whose summaries have load times or requests but none in a
 histogram or timed from the events instead, for both periods so that they compare.
 
-The Overview KPIs and the scorecard read the summaries only when they reach within 1% of the time
-range of its end (`summariesCover`, with the task's checkpoint from `getSummarizedUntil`). The
-summaries stop a minute or two before now, which a day hides but an hour doesn't. A range shorter
-than about three hours, summaries that lag, and summaries being rebuilt for another version all
-read the events, which are cheap to read over a short range.
+The Overview KPIs read the summaries only when they cover both periods (`summariesCover`, with the
+task's checkpoint and lag threshold from `getSummariesReach`):
+
+- The previous period must start within the 30 days the summaries are kept, so the last 15 days
+  is the longest range they answer.
+- A range the summaries reach the end of reads them, however short.
+- A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
+  least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
+  and only while they reach within that 1% of its end. A shorter range always reads the events, so
+  that refreshing it doesn't switch it between the two sources, which count differently. With the
+  default schedule, that is any range up to now shorter than about 8 hours 20 minutes.
+
+Summaries being rebuilt for another version read the events too. The scorecard always reads the
+events: its baseline reaches back further than the summaries are kept, and its periods compare
+only on the same source.
 
 **Histograms.** A percentile across sessions can't come from each session's own p75: on the
 synthtrace data the p75 of p75s was 3% to 5% higher than the p75 of the samples for LCP, INP, FCP

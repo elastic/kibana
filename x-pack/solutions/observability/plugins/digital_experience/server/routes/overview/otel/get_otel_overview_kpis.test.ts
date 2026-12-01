@@ -12,7 +12,21 @@ import {
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getOtelOverviewKpis, summariesCover } from './get_otel_overview_kpis';
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Summaries that stop at `until`, lagging past five minutes, as with the default schedule. */
+const reach = (until: number) => ({ until, lagThresholdMs: 5 * MINUTE });
+
+// The ranges are early in the epoch: now must be within the summaries' retention of them.
+beforeEach(() => {
+  jest.spyOn(Date, 'now').mockReturnValue(DAY);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 const CURRENT_ROW = {
   page_loads: 120,
@@ -75,7 +89,7 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: 2 * HOUR,
       end: 3 * HOUR,
-      summarizedUntil: 3 * HOUR,
+      summaries: reach(3 * HOUR),
     });
 
     expect(kpis.percentile).toBe(75);
@@ -106,7 +120,7 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: 2 * HOUR,
       end: 3 * HOUR,
-      summarizedUntil: 3 * HOUR,
+      summaries: reach(3 * HOUR),
       environment: 'production',
       filters: { browser: [{ value: 'Firefox', exclude: false }] },
       kueryText: 'user.id : "42"',
@@ -136,7 +150,7 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: 2 * HOUR,
       end: 3 * HOUR,
-      summarizedUntil: 3 * HOUR,
+      summaries: reach(3 * HOUR),
       environment: 'production',
       filters: { browser: [{ value: 'Chrome', exclude: false }] },
       percentile: 95,
@@ -178,7 +192,7 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: HOUR,
       end: 2 * HOUR,
-      summarizedUntil: 2 * HOUR,
+      summaries: reach(2 * HOUR),
     });
 
     expect(kpis.sessions).toEqual({ value: 0, previous: 0, delta: 0 });
@@ -200,7 +214,7 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: HOUR,
       end: 2 * HOUR,
-      summarizedUntil: 2 * HOUR,
+      summaries: reach(2 * HOUR),
     });
 
     expect(kpis.errorFreeSessions.value).toBe(0);
@@ -224,7 +238,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: HOUR,
         end: 2 * HOUR,
-        summarizedUntil: null,
+        summaries: null,
       })
     ).resolves.toMatchObject({ pageLoads: { value: 0 }, loadTime: { value: null } });
   });
@@ -271,7 +285,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
-        summarizedUntil: 3 * HOUR,
+        summaries: reach(3 * HOUR),
         percentile: 95,
       });
 
@@ -299,7 +313,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
-        summarizedUntil: 3 * HOUR,
+        summaries: reach(3 * HOUR),
       });
 
       expect(kpis.sessions).toEqual({ value: 40, previous: 32, delta: 8 });
@@ -344,7 +358,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
-        summarizedUntil: 3 * HOUR,
+        summaries: reach(3 * HOUR),
       });
 
       expect(kpis.requestLatency).toEqual({ value: 300, previous: 200, delta: 100 });
@@ -363,7 +377,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
-        summarizedUntil: 3 * HOUR,
+        summaries: reach(3 * HOUR),
         environment: 'production',
         filters: {
           browser: [{ value: 'Chrome', exclude: false }],
@@ -395,7 +409,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
-        summarizedUntil: 3 * HOUR,
+        summaries: reach(3 * HOUR),
         ...narrowing,
       });
 
@@ -422,7 +436,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
-        summarizedUntil: 3 * HOUR,
+        summaries: reach(3 * HOUR),
       });
 
       expect(kpis.sessions.value).toBe(40);
@@ -439,7 +453,7 @@ describe('getOtelOverviewKpis', () => {
           serviceName: 'storefront-web',
           start: 2 * HOUR,
           end: 3 * HOUR,
-          summarizedUntil: 3 * HOUR,
+          summaries: reach(3 * HOUR),
         })
       ).rejects.toThrow('shard failure');
       expect(client.esql.query).not.toHaveBeenCalled();
@@ -457,7 +471,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
-        summarizedUntil: 3 * HOUR,
+        summaries: reach(3 * HOUR),
       });
 
       expect(kpis.sessions).toEqual({ value: 40, previous: 0, delta: 40 });
@@ -465,26 +479,35 @@ describe('getOtelOverviewKpis', () => {
     });
 
     it.each([
-      ['stop more than 1% of the range before its end', 3 * HOUR - 37 * 1000],
-      ['are not there or are rebuilt', null],
-    ])('reads every KPI from the events when the summaries %s', async (_name, summarizedUntil) => {
-      const { client, esClient } = setup();
-      client.esql.query.mockResolvedValue(esqlResponse([CURRENT_ROW]));
+      [
+        'stop a minute before the end of an hour up to now',
+        2 * HOUR,
+        3 * HOUR,
+        reach(3 * HOUR - MINUTE),
+      ],
+      ['lag more than 1% of the range', 12 * HOUR, DAY, reach(DAY - 10 * MINUTE)],
+      ['are not there or are rebuilt', 2 * HOUR, 3 * HOUR, null],
+    ])(
+      'reads every KPI from the events when the summaries %s',
+      async (_name, start, end, summaries) => {
+        const { client, esClient } = setup();
+        client.esql.query.mockResolvedValue(esqlResponse([CURRENT_ROW]));
 
-      const kpis = await getOtelOverviewKpis({
-        esClient,
-        serviceName: 'storefront-web',
-        start: 2 * HOUR,
-        end: 3 * HOUR,
-        summarizedUntil,
-      });
+        const kpis = await getOtelOverviewKpis({
+          esClient,
+          serviceName: 'storefront-web',
+          start,
+          end,
+          summaries,
+        });
 
-      expect(client.search).not.toHaveBeenCalled();
-      expect(kpis.sessions.value).toBe(40);
-      expect(client.esql.query.mock.calls[0][0].query).toContain('COUNT_DISTINCT');
-    });
+        expect(client.search).not.toHaveBeenCalled();
+        expect(kpis.sessions.value).toBe(40);
+        expect(client.esql.query.mock.calls[0][0].query).toContain('COUNT_DISTINCT');
+      }
+    );
 
-    it('reads the summaries when they stop within 1% of the range before its end', async () => {
+    it('reads the summaries of a range up to now long enough to hide their usual lag', async () => {
       const { client, esClient } = setup();
       client.search
         .mockResolvedValueOnce(CURRENT_SESSIONS)
@@ -494,9 +517,9 @@ describe('getOtelOverviewKpis', () => {
       const kpis = await getOtelOverviewKpis({
         esClient,
         serviceName: 'storefront-web',
-        start: 2 * HOUR,
-        end: 3 * HOUR,
-        summarizedUntil: 3 * HOUR - 36 * 1000,
+        start: 12 * HOUR,
+        end: DAY,
+        summaries: reach(DAY - 2 * MINUTE),
       });
 
       expect(client.search).toHaveBeenCalledTimes(2);
@@ -506,19 +529,38 @@ describe('getOtelOverviewKpis', () => {
 });
 
 describe('summariesCover', () => {
-  const DAY = 24 * HOUR;
-  const MINUTE = 60 * 1000;
+  const NOW = Date.UTC(2026, 10, 20, 12);
+  const SUMMARIZED = reach(NOW - 2 * MINUTE);
+  const upToNow = (length: number) => [NOW - length, NOW] as const;
 
-  it('leaves the last two minutes out of a day, but not of an hour', () => {
-    expect(summariesCover(0, DAY, DAY - 2 * MINUTE)).toBe(true);
-    expect(summariesCover(DAY - HOUR, DAY, DAY - 2 * MINUTE)).toBe(false);
+  it('covers a range that ends before the summaries do, however short', () => {
+    expect(summariesCover(NOW - 2 * HOUR, NOW - HOUR, SUMMARIZED, NOW)).toBe(true);
   });
 
-  it('covers a range that ends before the summaries do', () => {
-    expect(summariesCover(0, HOUR, 2 * HOUR)).toBe(true);
+  it('covers a range up to now only when 1% of it is at least the lag threshold', () => {
+    // 1% of 8h 20m is the five minutes of the lag threshold.
+    expect(summariesCover(...upToNow(500 * MINUTE), SUMMARIZED, NOW)).toBe(true);
+    expect(summariesCover(...upToNow(DAY), SUMMARIZED, NOW)).toBe(true);
+    // Shorter ranges would switch between the summaries and the events as they refresh.
+    expect(summariesCover(...upToNow(499 * MINUTE), SUMMARIZED, NOW)).toBe(false);
+    expect(summariesCover(...upToNow(HOUR), reach(NOW - 5 * 1000), NOW)).toBe(false);
+  });
+
+  it('does not cover a range the summaries lag more than 1% of', () => {
+    const lagging = reach(NOW - 20 * MINUTE);
+
+    expect(summariesCover(...upToNow(DAY), lagging, NOW)).toBe(false);
+    expect(summariesCover(...upToNow(7 * DAY), lagging, NOW)).toBe(true);
+  });
+
+  it('does not cover a range whose previous period starts before the summaries are kept', () => {
+    // The previous period of the last 15 days starts 30 days ago, the summaries' retention.
+    expect(summariesCover(...upToNow(15 * DAY), SUMMARIZED, NOW)).toBe(true);
+    expect(summariesCover(...upToNow(16 * DAY), SUMMARIZED, NOW)).toBe(false);
+    expect(summariesCover(...upToNow(30 * DAY), SUMMARIZED, NOW)).toBe(false);
   });
 
   it('does not cover anything without summaries', () => {
-    expect(summariesCover(0, DAY, null)).toBe(false);
+    expect(summariesCover(...upToNow(DAY), null, NOW)).toBe(false);
   });
 });

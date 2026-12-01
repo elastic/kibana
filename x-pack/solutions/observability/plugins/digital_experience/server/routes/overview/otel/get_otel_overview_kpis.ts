@@ -10,6 +10,7 @@ import { termQuery } from '@kbn/es-query';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { getPreviousPeriod, toComparedValue } from '../../../../common/mobile/kpis';
 import { BROWSER_SDK_LANGUAGE } from '../../../../common/otel_data';
+import { isWithinSessionsRetention, SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';
 import {
   DEFAULT_OVERVIEW_PERCENTILE,
   type OverviewFilters,
@@ -18,6 +19,7 @@ import {
 import type { ApplicationOverviewKpisResponse } from '../../../../common/types/overview';
 import { runEsql, timeFilter } from '../../../lib/esql';
 import { serviceDocuments } from '../../../lib/otel/queries';
+import type { SummariesReach } from '../../../services/sessions/summaries_reach';
 import type { ApplicationSearch } from '../../application_tab_route';
 import { overviewDiscoverQueries } from './discover_queries';
 import {
@@ -40,13 +42,29 @@ const NANOSECONDS_PER_MILLISECOND = 1_000_000;
  */
 export const MAX_UNSUMMARIZED_SHARE = 0.01;
 
-/** Whether the summaries reach close enough to the end of `start`-`end` to give its KPIs. */
+/**
+ * Whether the summaries can give the KPIs of `start`-`end` and of the period before it. They must
+ * be kept for the whole previous period. A range they don't reach the end of, such as one up to
+ * now, takes them only when its share they may leave out is at least as long as their lag threshold:
+ * then their usual lag never switches a refreshed range between them and the events, which count
+ * differently.
+ */
 export const summariesCover = (
   start: number,
   end: number,
-  summarizedUntil: number | null
-): boolean =>
-  summarizedUntil !== null && end - summarizedUntil <= MAX_UNSUMMARIZED_SHARE * (end - start);
+  summaries: SummariesReach | null,
+  now: number = Date.now()
+): boolean => {
+  const previousPeriod = getPreviousPeriod(start, end);
+  if (!summaries || !isWithinSessionsRetention(previousPeriod.start, SESSIONS_LOOKBACK_DAYS, now)) {
+    return false;
+  }
+  if (end <= summaries.until) {
+    return true;
+  }
+  const allowance = MAX_UNSUMMARIZED_SHARE * (end - start);
+  return allowance >= summaries.lagThresholdMs && end - summaries.until <= allowance;
+};
 
 /** A ratio, `null` without anything to divide by. */
 const ratioOf = (count: number, total: number): number | null => (total > 0 ? count / total : null);
@@ -148,7 +166,7 @@ interface KpisSearch {
   percentile: OverviewPercentile;
   application: Omit<ApplicationSearch, 'start' | 'end' | 'filters' | 'esClient'>;
   previousPeriod: { start: number; end: number };
-  summarizedUntil: number | null;
+  summaries: SummariesReach | null;
 }
 
 /** The KPIs of both periods from the events, with the KQL query applied. */
@@ -225,25 +243,14 @@ const getEventsTimings = async (
 
 /**
  * Every KPI from the session summaries, which are cheap to read. `undefined` where the summaries
- * can't answer, don't reach close enough to the end of the range, or the request has a filter or a
- * KQL query that reads single events. A timing the summaries of either period predate comes from
+ * can't answer, don't cover both periods (`summariesCover`), or the request has a filter or a KQL
+ * query that reads single events. A timing the summaries of either period predate comes from
  * the events for both, so that they compare.
  */
 const getSummariesKpis = async (search: KpisSearch) => {
-  const {
-    esClient,
-    start,
-    end,
-    filters,
-    percentile,
-    application,
-    previousPeriod,
-    summarizedUntil,
-  } = search;
-  if (
-    !canReadSummaries(filters, application.kuery) ||
-    !summariesCover(start, end, summarizedUntil)
-  ) {
+  const { esClient, start, end, filters, percentile, application, previousPeriod, summaries } =
+    search;
+  if (!canReadSummaries(filters, application.kuery) || !summariesCover(start, end, summaries)) {
     return undefined;
   }
   const sessions = await getSessionsKpis(
@@ -290,14 +297,14 @@ export const getOtelOverviewKpis = async ({
   filters = {},
   percentile = DEFAULT_OVERVIEW_PERCENTILE,
   kueryText,
-  summarizedUntil,
+  summaries,
   ...application
 }: ApplicationSearch & {
   percentile?: OverviewPercentile;
   /** The KQL query as typed, which Discover runs; `application.kuery` is its translation. */
   kueryText?: string;
-  /** How far the session summaries reach (`getSummarizedUntil`); `null` reads the events. */
-  summarizedUntil: number | null;
+  /** How far the session summaries reach (`getSummariesReach`); `null` reads the events. */
+  summaries: SummariesReach | null;
 }): Promise<ApplicationOverviewKpisResponse> => {
   const previousPeriod = getPreviousPeriod(start, end);
   const search = {
@@ -308,7 +315,7 @@ export const getOtelOverviewKpis = async ({
     percentile,
     application,
     previousPeriod,
-    summarizedUntil,
+    summaries,
   };
   const { current, previous } = (await getSummariesKpis(search)) ?? (await getEventsKpis(search));
   return {

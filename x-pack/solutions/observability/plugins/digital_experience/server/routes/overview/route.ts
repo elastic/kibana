@@ -16,7 +16,7 @@ import type {
 } from '../../../common/types/overview';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { kueryToQuery } from '../../lib/helpers/kuery';
-import { getSummarizedUntil } from '../../services/sessions/summarized_until';
+import { getSummariesReach } from '../../services/sessions/summaries_reach';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -118,15 +118,15 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
     logger,
     getSessionsServices,
   }): Promise<ApplicationOverviewKpisResponse> => {
-    const [search, summarizedUntil] = await Promise.all([
+    const [search, summaries] = await Promise.all([
       toApplicationSearch({ params, context, request, logger }),
-      getSessionsServices().then(({ taskManager }) => getSummarizedUntil(taskManager, logger)),
+      getSessionsServices().then(({ taskManager }) => getSummariesReach(taskManager, logger)),
     ]);
     return getOtelOverviewKpis({
       ...search,
       percentile: params.query.percentile,
       kueryText: params.query.kuery,
-      summarizedUntil,
+      summaries,
     });
   },
 });
