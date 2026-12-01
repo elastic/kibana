@@ -11,7 +11,6 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { renderTraceMessages, roundEvidenceSchema } from './render_round';
 import { capExplanation, gradeSchema, gradeToScore, runConversationJudge } from './run_judge';
 import { collectKnowledgeReads, type KnowledgeKind } from './knowledge_reads';
-import { reusedIdentifiers } from './knowledge_reuse';
 import { withIdentifierRule } from './with_identifier_rule';
 
 /** The names the system prompts give each 0-3 level, in grade order. */
@@ -20,7 +19,6 @@ const MISSED_INFLUENCE_LEVELS = ['none', 'minor', 'significant', 'critical'] as 
 
 /** Generous bound on judge text; explanations are capped separately before persisting. */
 const MAX_JUDGE_TEXT_LENGTH = 100_000;
-const MAX_HINTED_IDENTIFIERS = 8;
 
 const knowledgeInfluenceOutputSchema = lazySchema(() =>
   z.object({
@@ -95,9 +93,8 @@ export interface KnowledgeInfluenceConfig {
 
 /**
  * A reference-free judge of whether the items of one knowledge store (Wiki pages, Semantic
- * Memories or Decision Trees) that an investigation opened changed what it did. An item that
- * introduced nothing the investigation used later is scored 0 without asking the model; the others
- * are graded by the model on whether they steered the investigation or only said where to look.
+ * Memories or Decision Trees) that an investigation opened changed what it did. The model grades
+ * every opened item on whether it steered the investigation or only said where to look.
  */
 export const createKnowledgeInfluenceJudge = ({
   kind,
@@ -130,39 +127,8 @@ export const createKnowledgeInfluenceJudge = ({
         return { scores: [], notApplicable: { reason: notApplicableReason } };
       }
 
-      const reused = opened
-        .map((item) => ({ item, identifiers: reusedIdentifiers(round, item) }))
-        .filter(({ identifiers }) => identifiers.length > 0);
       const countLabel = (count: number): string =>
         `${count}/${opened.length} ${opened.length === 1 ? unit.singular : unit.plural}`;
-
-      if (reused.length === 0) {
-        const metadata = { item_ids: [], items_opened: opened.length };
-        return {
-          scores: [
-            {
-              name: scoreNames.steered,
-              score: 0,
-              label: countLabel(0),
-              explanation: `Number of the ${unit.plural} opened that changed what the investigation did`,
-              metadata,
-            },
-            {
-              name: scoreNames.steeredRatio,
-              score: 0,
-              label: countLabel(0),
-              explanation: `Share of the ${unit.plural} opened that changed what the investigation did`,
-              metadata,
-            },
-            {
-              name: scoreNames.influence,
-              score: 0,
-              label: `${INFLUENCE_LEVELS[0]} (0/3)`,
-              explanation: `Opened, but nothing the ${noun} introduced shows up in a later tool call or in the answer.`,
-            },
-          ],
-        };
-      }
 
       const { messages, omittedToolCalls } = renderTraceMessages(round);
       const output = await runConversationJudge({
@@ -177,11 +143,8 @@ export const createKnowledgeInfluenceJudge = ({
               omittedToolCalls > 0
                 ? `${omittedToolCalls} tool calls from the middle of the investigation were left out to fit your context.`
                 : undefined,
-              `The agent opened these ${noun}. Their text is in the tool results above. A code check found that these words from each one, which were not in the task or earlier in the investigation, appear again in a later tool call or in the answer. That is necessary for steering but not enough: an item that only said where to look is reused too.\n${reused
-                .map(
-                  ({ item, identifiers }) =>
-                    `- ${item.id}: ${identifiers.slice(0, MAX_HINTED_IDENTIFIERS).join(', ')}`
-                )
+              `The agent opened these ${noun}. Their text is in the tool results above.\n${opened
+                .map(({ id }) => `- ${id}`)
                 .join('\n')}`,
               `Score whether these ${noun} changed what the investigation did by calling ${toolName}.`,
             ]
@@ -194,7 +157,7 @@ export const createKnowledgeInfluenceJudge = ({
       });
 
       // The judge may echo ids it was not given; count only items it was asked about.
-      const askedIds = new Set(reused.map(({ item }) => item.id));
+      const askedIds = new Set(opened.map(({ id }) => id));
       const steeredIds = [...new Set(output.items_steered)].filter((id) => askedIds.has(id));
       const metadata = { item_ids: steeredIds, items_opened: opened.length };
 

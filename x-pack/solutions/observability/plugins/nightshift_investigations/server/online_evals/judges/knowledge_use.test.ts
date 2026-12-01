@@ -121,9 +121,9 @@ describe('knowledge use judges', () => {
       });
       const closing = messages[14];
       expect(closing.role).toBe('user');
-      // only the page whose new words reappear later is put to the model
-      expect(closing.content).toContain('- wiki_service_checkout: payments-service');
-      expect(closing.content).not.toContain('wiki_runbook_pool-exhaustion');
+      // every opened page is put to the model, including one the agent never quoted
+      expect(closing.content).toContain('- wiki_service_checkout');
+      expect(closing.content).toContain('- wiki_runbook_pool-exhaustion');
 
       expect(scores).toEqual([
         {
@@ -191,43 +191,32 @@ describe('knowledge use judges', () => {
       );
     });
 
-    it('scores 0 without asking the model when nothing a page introduced is used later', async () => {
-      const chatComplete = jest.fn();
+    it('asks the model even when nothing the page said is repeated later', async () => {
+      const chatComplete = jest.fn().mockResolvedValue({
+        toolCalls: [
+          {
+            function: {
+              arguments: {
+                ...judgeOutput,
+                items_steered: ['wiki_service_checkout'],
+                influence: 2,
+              },
+            },
+          },
+        ],
+      });
 
       const { scores } = await wikiPageInfluenceJudge.evaluate({
         round: round('The queue was full.', [
-          view('/workspace/wiki/services/checkout.md', 'Checkout depends on the payments-service.'),
+          view('/workspace/wiki/services/checkout.md', 'Check the queue before the pool.'),
           { tool_id: 'platform.core.search', arguments: { query: 'queue depth' }, result: {} },
         ]),
         inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
         log,
       });
 
-      expect(chatComplete).not.toHaveBeenCalled();
-      expect(scores.map(({ name, score }) => [name, score])).toEqual([
-        ['wiki_pages_steered', 0],
-        ['wiki_pages_steered_ratio', 0],
-        ['wiki_page_influence', 0],
-      ]);
-    });
-
-    it('does not count words the task or an earlier result already had as reuse', async () => {
-      const chatComplete = jest.fn();
-
-      await wikiPageInfluenceJudge.evaluate({
-        round: round('The payments-service was slow.', [
-          {
-            tool_id: 'platform.core.search',
-            arguments: { query: 'x' },
-            result: 'payments-service',
-          },
-          view('/workspace/wiki/services/checkout.md', 'Checkout depends on the payments-service.'),
-        ]),
-        inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
-        log,
-      });
-
-      expect(chatComplete).not.toHaveBeenCalled();
+      expect(chatComplete).toHaveBeenCalledTimes(1);
+      expect(scores[0]).toEqual(expect.objectContaining({ name: 'wiki_pages_steered', score: 1 }));
     });
 
     it('is not applicable, and skips the model, when no page was read', async () => {
@@ -400,7 +389,23 @@ describe('knowledge use judges', () => {
     const runTree = (steps: EvidenceRound['steps']) =>
       decisionTreeInfluenceJudge.evaluate({
         round: round('answer', steps),
-        inferenceClient: { chatComplete: jest.fn() } as unknown as BoundInferenceClient,
+        inferenceClient: {
+          chatComplete: jest.fn().mockResolvedValue({
+            toolCalls: [
+              {
+                function: {
+                  arguments: {
+                    items_steered: [],
+                    influence: 1,
+                    influence_reasoning: 'It only named a source.',
+                    missed_influence: 0,
+                    missed_influence_reasoning: 'Nothing went unused.',
+                  },
+                },
+              },
+            ],
+          }),
+        } as unknown as BoundInferenceClient,
         log,
       });
 
@@ -424,7 +429,7 @@ describe('knowledge use judges', () => {
         round: round('The gateway-5xx-rate is its usual baseline.', [
           bash(
             'grep -Rn baseline /workspace/memories',
-            '/workspace/memories/gateway-5xx-baseline.md:3:Treat gateway-5xx-rate as a baseline.\n/workspace/memories/other.md:7:7'
+            '/workspace/memories/gateway-5xx-baseline.md:3:Treat gateway-5xx-rate as a baseline.\n/workspace/memories/other.md:7'
           ),
         ]),
         inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
