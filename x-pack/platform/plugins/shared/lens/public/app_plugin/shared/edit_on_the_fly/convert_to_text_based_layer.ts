@@ -66,6 +66,10 @@ const buildTextBasedColumn = ({
     meta: {
       type: getMetaTypeFromDataType(dataType),
     },
+    // Match ES|QL dimension editor / drop handler: non-bucketed form columns are metrics.
+    ...(layer.columns[sourceColumn.id]?.isBucketed === false
+      ? { inMetricDimension: true }
+      : {}),
   };
 
   const hasCustomLabel = Boolean(sourceColumn.customLabel);
@@ -170,17 +174,54 @@ function buildTextBasedState(
     // Get index pattern for field format lookup
     const indexPattern = framePublicAPI.dataViews.indexPatterns[layer.indexPatternId];
 
-    // Build new text-based columns from esAggsIdMap
-    // Keep original column IDs so visualizations can still reference them
-    // sourceColumn from esAggsIdMap already has properly computed label (via getDefaultLabel) and format
-    // Several Lens columns can share one ES|QL column (e.g. duplicate metrics), so each entry
-    // of the map yields one text-based column per original column.
-    const newColumns: TextBasedLayerColumn[] = Object.entries(conversionResult.esAggsIdMap).flatMap(
-      ([esqlFieldName, originalColumns]) =>
-        originalColumns.map((sourceColumn) =>
-          buildTextBasedColumn({ sourceColumn, esqlFieldName, layer, indexPattern })
-        )
-    );
+    // esAggsIdMap insertion order is static → metrics → buckets, which differs from the
+    // form-based table order (buckets then metrics). Index by original column id, then walk
+    // layer.columnOrder so the converted columns match the DSL datatable.
+    // Several Lens columns can share one ES|QL column (e.g. duplicate metrics), so each
+    // map value yields one text-based column per original column.
+    const columnsById = new Map<
+      string,
+      { esqlFieldName: string; sourceColumn: OriginalColumn }
+    >();
+    for (const [esqlFieldName, originalColumns] of Object.entries(conversionResult.esAggsIdMap)) {
+      for (const sourceColumn of originalColumns) {
+        columnsById.set(sourceColumn.id, { esqlFieldName, sourceColumn });
+      }
+    }
+
+    const usedIds = new Set<string>();
+    const newColumns: TextBasedLayerColumn[] = [];
+
+    for (const columnId of layer.columnOrder) {
+      const mapped = columnsById.get(columnId);
+      if (!mapped) {
+        continue;
+      }
+      newColumns.push(
+        buildTextBasedColumn({
+          sourceColumn: mapped.sourceColumn,
+          esqlFieldName: mapped.esqlFieldName,
+          layer,
+          indexPattern,
+        })
+      );
+      usedIds.add(columnId);
+    }
+
+    // Append any map entries not present in columnOrder so no column is dropped.
+    for (const [columnId, mapped] of columnsById) {
+      if (usedIds.has(columnId)) {
+        continue;
+      }
+      newColumns.push(
+        buildTextBasedColumn({
+          sourceColumn: mapped.sourceColumn,
+          esqlFieldName: mapped.esqlFieldName,
+          layer,
+          indexPattern,
+        })
+      );
+    }
 
     newLayers[layerId] = {
       index: layer.indexPatternId,

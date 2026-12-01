@@ -164,6 +164,7 @@ export const ESQL_CONVERSION_PANEL_IDS = {
   SAVED_METRIC: '3aef33a1-bcbc-4cd7-b2d9-fa678b2fefa5',
   MULTI_LAYER: 'esql-conversion-multi-panel',
   PARTIAL_MULTI_LAYER: 'esql-conversion-partial-panel',
+  DATATABLE: 'esql-conversion-datatable-panel',
 } as const;
 
 export const ESQL_MULTI_LAYER_PANEL_IDS = {

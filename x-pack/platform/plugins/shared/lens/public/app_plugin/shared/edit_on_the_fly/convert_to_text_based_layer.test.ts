@@ -329,14 +329,8 @@ describe('convertFormBasedToTextBasedLayer', () => {
     });
 
     expect(result?.state.visualization).toEqual(mockVisualizationState);
+    // columnOrder is buckets then metrics; esAggsIdMap insertion is metrics-first.
     expect(result?.state.datasourceStates.textBased?.layers[layerId]?.columns).toEqual([
-      {
-        columnId: 'col2',
-        customLabel: true,
-        fieldName: 'bucket_0_0',
-        label: 'Count of records',
-        meta: { type: 'number' },
-      },
       {
         columnId: 'col1',
         customLabel: true,
@@ -345,7 +339,139 @@ describe('convertFormBasedToTextBasedLayer', () => {
         meta: { type: 'date' },
         params: { dropPartials: false },
       },
+      {
+        columnId: 'col2',
+        customLabel: true,
+        fieldName: 'bucket_0_0',
+        label: 'Count of records',
+        meta: { type: 'number' },
+        inMetricDimension: true,
+      },
     ]);
+  });
+
+  it('orders columns by form-based columnOrder and marks metrics with inMetricDimension', () => {
+    // Mirrors a datatable suggestion: one terms row + several metrics. esAggsIdMap is
+    // deliberately metrics-first (production insertion order) while columnOrder is rows-first.
+    const datatableLayer = {
+      indexPatternId: 'test-index-pattern',
+      columnOrder: ['row1', 'metric1', 'metric2', 'metric3', 'metric4'],
+      columns: {
+        row1: {
+          operationType: 'terms',
+          sourceField: 'extension.keyword',
+          label: 'Top values of extension.keyword',
+          dataType: 'string',
+          isBucketed: true,
+          scale: 'ordinal',
+          params: { size: 9, orderBy: { type: 'alphabetical' }, orderDirection: 'asc' },
+        },
+        metric1: {
+          operationType: 'average',
+          sourceField: 'bytes',
+          label: 'Average of bytes',
+          dataType: 'number',
+          isBucketed: false,
+          scale: 'ratio',
+        },
+        metric2: {
+          operationType: 'max',
+          sourceField: 'bytes',
+          label: 'Maximum of bytes',
+          dataType: 'number',
+          isBucketed: false,
+          scale: 'ratio',
+        },
+        metric3: {
+          operationType: 'max',
+          sourceField: 'machine.ram',
+          label: 'Maximum of machine.ram',
+          dataType: 'number',
+          isBucketed: false,
+          scale: 'ratio',
+        },
+        metric4: {
+          operationType: 'percentile',
+          sourceField: 'bytes',
+          label: 'Percentile of bytes',
+          dataType: 'number',
+          isBucketed: false,
+          scale: 'ratio',
+          params: { percentile: 95 },
+        },
+      },
+    };
+    const datatableState = {
+      layers: { [layerId]: datatableLayer },
+      currentIndexPatternId: 'test-index-pattern',
+    } as unknown as FormBasedPrivateState;
+
+    const result = convertFormBasedToTextBasedLayer({
+      layersToConvert: [
+        createConvertibleLayer(
+          'FROM test-index | STATS AVG(bytes), MAX(bytes), MAX(`machine.ram`), PERCENTILE(bytes, 95) BY extension.keyword | LIMIT 9',
+          {
+            'AVG(bytes)': createColumnMapping('metric1', 'Average of bytes', 'number', {
+              operationType: 'average',
+              sourceField: 'bytes',
+            }),
+            'MAX(bytes)': createColumnMapping('metric2', 'Maximum of bytes', 'number', {
+              operationType: 'max',
+              sourceField: 'bytes',
+            }),
+            'MAX(`machine.ram`)': createColumnMapping('metric3', 'Maximum of machine.ram', 'number', {
+              operationType: 'max',
+              sourceField: 'machine.ram',
+            }),
+            'PERCENTILE(bytes, 95)': createColumnMapping('metric4', 'Percentile of bytes', 'number', {
+              operationType: 'percentile',
+              sourceField: 'bytes',
+            }),
+            'extension.keyword': createColumnMapping(
+              'row1',
+              'Top values of extension.keyword',
+              'string',
+              {
+                operationType: 'terms',
+                sourceField: 'extension.keyword',
+              }
+            ),
+          }
+        ),
+      ],
+      attributes: mockAttributes,
+      visualizationState: {
+        layerId,
+        layerType: 'data',
+        columns: [
+          { columnId: 'row1' },
+          { columnId: 'metric1' },
+          { columnId: 'metric2' },
+          { columnId: 'metric3' },
+          { columnId: 'metric4' },
+        ],
+      },
+      datasourceStates: { formBased: { state: datatableState, isLoading: false } },
+      framePublicAPI: createFrameAPI(),
+    });
+
+    const columns = result?.state.datasourceStates.textBased?.layers[layerId]?.columns;
+    expect(columns?.map((c) => c.columnId)).toEqual([
+      'row1',
+      'metric1',
+      'metric2',
+      'metric3',
+      'metric4',
+    ]);
+    expect(columns?.map((c) => c.fieldName)).toEqual([
+      'extension.keyword',
+      'AVG(bytes)',
+      'MAX(bytes)',
+      'MAX(`machine.ram`)',
+      'PERCENTILE(bytes, 95)',
+    ]);
+    expect(columns?.[0]).not.toHaveProperty('inMetricDimension');
+    expect(columns?.slice(1).every((c) => c.inMetricDimension === true)).toBe(true);
   });
 
   it('creates one column per original column when several share one ES|QL column', () => {
@@ -400,6 +526,7 @@ describe('convertFormBasedToTextBasedLayer', () => {
         fieldName: 'AVG(bytes)',
         label: 'Primary',
         meta: { type: 'number' },
+        inMetricDimension: true,
       },
       {
         columnId: 'col2',
@@ -407,6 +534,7 @@ describe('convertFormBasedToTextBasedLayer', () => {
         fieldName: 'AVG(bytes)',
         label: 'Secondary',
         meta: { type: 'number' },
+        inMetricDimension: true,
       },
     ]);
   });
@@ -424,7 +552,7 @@ describe('convertFormBasedToTextBasedLayer', () => {
     expect(result?.state.visualization).toEqual(metricVisualizationState);
     expect(
       result?.state.datasourceStates.textBased?.layers[layerId]?.columns?.map((c) => c.columnId)
-    ).toEqual(['col2', 'col1']);
+    ).toEqual(['col1', 'col2']);
   });
 
   describe('column properties preservation', () => {
@@ -495,6 +623,7 @@ describe('convertFormBasedToTextBasedLayer', () => {
         fieldName: 'my_count',
         label: 'My Label',
         meta: { type: 'number' },
+        inMetricDimension: true,
         ...expectedOverrides,
       });
     });
@@ -517,8 +646,11 @@ describe('convertFormBasedToTextBasedLayer', () => {
         framePublicAPI: createFrameAPI(),
       });
 
-      const column = result?.state.datasourceStates.textBased?.layers[layerId]?.columns?.[0];
+      const column = result?.state.datasourceStates.textBased?.layers[layerId]?.columns?.find(
+        (c) => c.columnId === 'col2'
+      );
       expect(column).not.toHaveProperty('params');
+      expect(column?.inMetricDimension).toBe(true);
     });
 
     it('does not include params when format is undefined', () => {
@@ -536,8 +668,11 @@ describe('convertFormBasedToTextBasedLayer', () => {
         framePublicAPI: createFrameAPI(),
       });
 
-      const column = result?.state.datasourceStates.textBased?.layers[layerId]?.columns?.[0];
+      const column = result?.state.datasourceStates.textBased?.layers[layerId]?.columns?.find(
+        (c) => c.columnId === 'col2'
+      );
       expect(column).not.toHaveProperty('params');
+      expect(column?.inMetricDimension).toBe(true);
     });
   });
 
