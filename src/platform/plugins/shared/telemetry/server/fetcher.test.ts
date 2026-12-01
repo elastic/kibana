@@ -8,8 +8,11 @@
  */
 
 /* eslint-disable dot-notation */
+import { BehaviorSubject } from 'rxjs';
 import { fakeSchedulers } from 'rxjs-marbles/jest';
 import { coreMock } from '@kbn/core/server/mocks';
+import { ServiceStatusLevels } from '@kbn/core/server';
+import type { CoreStatus } from '@kbn/core/server';
 import type { Setup } from '@kbn/telemetry-collection-manager-plugin/server/mocks';
 import { telemetryCollectionManagerPluginMock } from '@kbn/telemetry-collection-manager-plugin/server/mocks';
 
@@ -294,6 +297,86 @@ describe('FetcherTask', () => {
         subscription.unsubscribe();
       })
     );
+
+    test(
+      'Does not fetch configs while Elasticsearch is down, and retries as soon as it is up',
+      fakeSchedulers(async (advance) => {
+        expect(fetcherTask['isOnline$'].value).toBe(false);
+        getCurrentConfigs.mockResolvedValue({
+          telemetryOptIn: true,
+          telemetrySendUsageFrom: 'server',
+          failureCount: 0,
+          telemetryUrl: 'test-url',
+        });
+        fetchMock.mockResolvedValue({});
+        fetcherTask['isElasticsearchAvailable$'].next(false);
+        const subscription = fetcherTask['validateConnectivity']();
+        advance(5 * 60 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(0);
+        expect(fetchMock).toHaveBeenCalledTimes(0);
+        expect(fetcherTask['isOnline$'].value).toBe(false);
+
+        fetcherTask['isElasticsearchAvailable$'].next(true);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledWith('test-url', { method: 'options' });
+        expect(fetcherTask['isOnline$'].value).toBe(true);
+        subscription.unsubscribe();
+      })
+    );
+
+    test(
+      'Does not attempt validation on later ticks while Elasticsearch stays down',
+      fakeSchedulers(async (advance) => {
+        getCurrentConfigs.mockResolvedValue({
+          telemetryOptIn: true,
+          telemetrySendUsageFrom: 'server',
+          failureCount: 0,
+          telemetryUrl: 'test-url',
+        });
+        fetchMock.mockResolvedValue({});
+        fetcherTask['isElasticsearchAvailable$'].next(false);
+        const subscription = fetcherTask['validateConnectivity']();
+        advance(5 * 60 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        advance(12 * 60 * 60 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(0);
+        expect(fetchMock).toHaveBeenCalledTimes(0);
+        expect(fetcherTask['isOnline$'].value).toBe(false);
+        subscription.unsubscribe();
+      })
+    );
+  });
+
+  describe('start', () => {
+    test('Tracks Elasticsearch availability from core$', () => {
+      const coreStatus$ = new BehaviorSubject<CoreStatus>({
+        elasticsearch: {
+          level: ServiceStatusLevels.unavailable,
+          summary: 'Waiting for Elasticsearch',
+        },
+        savedObjects: { level: ServiceStatusLevels.available, summary: 'Service is working' },
+      });
+      const task = new FetcherTask(coreMock.createPluginInitializerContext({}));
+      task.start(coreMock.createStart(), {
+        telemetryCollectionManager: telemetryCollectionManagerPluginMock.createStartContract(),
+        getIsOptedInFromFeatureFlag: () => undefined,
+        core$: coreStatus$,
+      });
+      expect(task['isElasticsearchAvailable$'].value).toBe(false);
+      coreStatus$.next({
+        elasticsearch: {
+          level: ServiceStatusLevels.available,
+          summary: 'Elasticsearch is available',
+        },
+        savedObjects: { level: ServiceStatusLevels.available, summary: 'Service is working' },
+      });
+      expect(task['isElasticsearchAvailable$'].value).toBe(true);
+      task.stop();
+    });
   });
 
   describe('startSendIfDueSubscription', () => {
