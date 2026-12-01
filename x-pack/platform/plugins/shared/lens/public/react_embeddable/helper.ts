@@ -54,6 +54,7 @@ import { isFlattenedAPIConfig, unflattenAPIConfig } from '../../common/transform
 import { getLensBuilder } from '../lazy_builder';
 import type { ESQLStartServices } from './esql';
 import { loadESQLAttributes } from './esql';
+import { createBlankDslAttributes } from './inline_editing/dsl_create/blank_dsl_state';
 import type { LensEmbeddableStartServices } from './types';
 import type { FlattenedLensByValuePanelSchema } from '../../server/types';
 
@@ -126,6 +127,16 @@ export async function deserializeState(
   const newState = transformFromApiConfig(state) as LensRuntimeState;
   if (newState.attributes) {
     newState.attributes = dropLegacyAggregateQuerySlot(newState.attributes);
+  }
+
+  if (newState.isNewPanel && newState.newPanelType === 'dsl') {
+    // DSL creation starts from a blank chart, the panel empty state offers starter configs
+    try {
+      const blankAttributes = await createBlankDslAttributes(services);
+      return { ...newState, attributes: blankAttributes ?? fallbackAttributes };
+    } catch (e) {
+      return { ...newState, attributes: fallbackAttributes };
+    }
   }
 
   if (newState.isNewPanel) {

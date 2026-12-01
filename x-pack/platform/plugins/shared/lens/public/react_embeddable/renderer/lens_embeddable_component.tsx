@@ -14,15 +14,21 @@ import { UserMessages } from '../user_messages/container';
 import { useMessages } from './hooks';
 import { getViewMode } from '../helper';
 import { addLog } from '../logger';
+import type { DslCreatePanelServices } from '../inline_editing/dsl_create/panel_empty_state';
+import { DslCreatePanelEmptyState } from '../inline_editing/dsl_create/panel_empty_state';
+import { isBlankDslAttributes } from '../inline_editing/dsl_create/blank_dsl_state';
 
 export function LensEmbeddableComponent({
   internalApi,
   api,
   onUnmount,
+  dslCreateServices,
 }: {
   internalApi: LensInternalApi;
   api: LensApi;
   onUnmount: () => void;
+  /** Needed to offer starter charts on a blank new panel */
+  dslCreateServices?: DslCreatePanelServices;
 }) {
   const [
     // Pick up updated params from the observable
@@ -32,11 +38,15 @@ export function LensEmbeddableComponent({
     blockingErrors,
     hideTitle,
     panelTitle,
+    isNewlyCreated,
+    attributes,
   ] = useBatchedPublishingSubjects(
     internalApi.expressionParams$,
     internalApi.validationMessages$,
     api.hideTitle$,
     api.title$,
+    internalApi.isNewlyCreated$,
+    internalApi.attributes$,
     // listen to view change mode but do not use its actual value
     // just call the Lens API to know whether it's in edit mode
     api.viewMode$
@@ -50,6 +60,24 @@ export function LensEmbeddableComponent({
     addLog(`Mounting Lens Embeddable component: ${api.defaultTitle$?.getValue()}`);
     return onUnmount;
   }, [api, onUnmount]);
+
+  if (dslCreateServices && isNewlyCreated && isBlankDslAttributes(attributes)) {
+    return (
+      <div
+        css={{
+          width: '100%',
+          height: '100%',
+          boxSizing: 'border-box',
+          overflow: 'hidden',
+        }}
+      >
+        <DslCreatePanelEmptyState
+          {...dslCreateServices}
+          onSelect={internalApi.requestStarterConfig}
+        />
+      </div>
+    );
+  }
 
   return (
     <div css={{ width: '100%', height: '100%', position: 'relative' }}>

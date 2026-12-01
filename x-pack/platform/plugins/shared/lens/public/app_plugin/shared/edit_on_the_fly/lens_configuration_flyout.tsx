@@ -519,6 +519,7 @@ export function LensEditConfigurationFlyout({
       parentApi={parentApi}
       panelId={panelId}
       editorContainer={editorContainer.current || undefined}
+      isNewPanel={isNewPanel}
       onTextBasedQueryStateChange={onTextBasedQueryStateChange}
     />
   );
