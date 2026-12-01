@@ -145,6 +145,7 @@ export const createPatternsDataSourceProfileProvider = (
                   pattern
                 );
                 if (matchingMessages) {
+                  // Find patterns can reuse the original pipeline, including its filters and limits, in this tab.
                   toolkit.actions.updateESQLQuery(matchingMessages);
                   return;
                 }
