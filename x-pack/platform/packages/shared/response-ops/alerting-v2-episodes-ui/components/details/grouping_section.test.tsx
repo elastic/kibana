@@ -313,6 +313,10 @@ describe('AlertEpisodeGroupingSection', () => {
 
       await waitForQueriesToSettle();
       expect(screen.queryByTestId('alertingV2EpisodeGroupingSection')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('alertingV2EpisodeGroupingSectionLoading')
+      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId('alertingV2EpisodeGroupingSectionError')).not.toBeInTheDocument();
     });
   });
 });
