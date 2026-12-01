@@ -634,28 +634,28 @@ describe('filters manager: child filters', () => {
     expect(filtersManager.api.filters$.value).toEqual([region]);
   });
 
-  test('childFiltersLoading$ tracks pending child APIs and child filter computation', async () => {
+  test('childFiltersSettled$ tracks pending child APIs and child filter computation', async () => {
     const { filtersManager, childApisPending$, setChildren } = buildSetup(['control1']);
     const control = buildControl('control1', { required: true });
     const { filtersLoading$ } = control;
-    const loadingStates: boolean[] = [];
-    filtersManager.api.childFiltersLoading$.subscribe((loading) => loadingStates.push(loading));
+    const settledStates: boolean[] = [];
+    filtersManager.api.childFiltersSettled$.subscribe((settled) => settledStates.push(settled));
     setChildren([control]);
     await flush();
-    // awaiting a required selection alone does not count as loading
-    expect(loadingStates.at(-1)).toBe(false);
+    // awaiting a required selection alone does not count as unsettled
+    expect(settledStates.at(-1)).toBe(true);
 
     await emit(childApisPending$, true);
-    expect(loadingStates.at(-1)).toBe(true);
+    expect(settledStates.at(-1)).toBe(false);
 
     await emit(childApisPending$, false);
-    expect(loadingStates.at(-1)).toBe(false);
+    expect(settledStates.at(-1)).toBe(true);
 
     await emit(filtersLoading$, true);
-    expect(loadingStates.at(-1)).toBe(true);
+    expect(settledStates.at(-1)).toBe(false);
 
     await emit(filtersLoading$, false);
-    expect(loadingStates.at(-1)).toBe(false);
+    expect(settledStates.at(-1)).toBe(true);
   });
 });
 
@@ -712,19 +712,19 @@ describe('filters manager: rendered children', () => {
     setVisibleChildren(['control1']);
     await flush();
 
-    const loadingStates: boolean[] = [];
-    filtersManager.api.childFiltersLoading$.subscribe((loading) => loadingStates.push(loading));
+    const settledStates: boolean[] = [];
+    filtersManager.api.childFiltersSettled$.subscribe((settled) => settledStates.push(settled));
 
     await emit(required.appliedFilters$, [requiredFilter]);
 
-    expect(loadingStates.at(-1)).toBe(false);
+    expect(settledStates.at(-1)).toBe(true);
     expect(filtersManager.internalApi.unpublishedChildFilters$.value).toEqual([requiredFilter]);
     expect(filtersManager.api.filters$.value).toEqual([requiredFilter]);
 
     // once the child is rendered again, its loading state counts
     setVisibleChildren(['control1', 'grid1']);
     await flush();
-    expect(loadingStates.at(-1)).toBe(true);
+    expect(settledStates.at(-1)).toBe(false);
   });
 
   test('does not re-push filters when the layout changes but the rendered children do not', async () => {
