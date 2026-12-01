@@ -25,7 +25,7 @@ const wf = (steps: unknown[]): WorkflowYaml =>
     enabled: true,
     triggers: [{ type: 'manual' }],
     steps,
-  } as unknown as WorkflowYaml);
+  }) as unknown as WorkflowYaml;
 
 describe('computeInsertionPoints', () => {
   it('maps trigger and step ports with name addressing (no fan-out)', () => {

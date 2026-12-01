@@ -306,8 +306,8 @@ function VerticalDivider({
         height: fullBar
           ? `calc(100% + ${euiTheme.size.s} * 2)`
           : fullHeight
-          ? '100%'
-          : euiTheme.size.xl,
+            ? '100%'
+            : euiTheme.size.xl,
         marginBlock: fullBar ? `-${euiTheme.size.s}` : 0,
         marginInline: fullBar ? 0 : euiTheme.size.s,
         background: euiTheme.colors.borderBaseSubdued,

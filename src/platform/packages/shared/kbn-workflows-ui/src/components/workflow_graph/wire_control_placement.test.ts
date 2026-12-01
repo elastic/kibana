@@ -40,7 +40,7 @@ const minimal = (overrides: Partial<WorkflowYaml> = {}): WorkflowYaml =>
     triggers: [{ type: 'manual', enabled: true }],
     steps: [],
     ...overrides,
-  } as unknown as WorkflowYaml);
+  }) as unknown as WorkflowYaml;
 
 /**
  * Convert DagPositionedNode[] to minimal React Flow Node[] so absoluteNodeBounds
@@ -83,10 +83,10 @@ const toReactFlowNodes = (
       ref?.kind === 'trigger'
         ? 'trigger'
         : id.includes('bypass') || id.includes('join')
-        ? 'bypassLane'
-        : transformed.foreachGroups.some((g) => g.id === id)
-        ? 'foreachGroup'
-        : 'step';
+          ? 'bypassLane'
+          : transformed.foreachGroups.some((g) => g.id === id)
+            ? 'foreachGroup'
+            : 'step';
     return [{ id, type, position, parentId, width: pos.width, height: pos.height } as Node];
   });
 };

@@ -58,8 +58,8 @@ export const resolveNodeColors = (
   const panelBorder = isSuccess
     ? colors.success
     : isFailed
-    ? colors.danger
-    : colors.borderBasePlain;
+      ? colors.danger
+      : colors.borderBasePlain;
 
   return {
     chipBackground: chip.background,

@@ -233,8 +233,8 @@ export function computeInsertionPoints(
         ...(isContainerType
           ? { step: { sourceNodeId: id, stepName: step.name, isTerminal: isLastInSeq } }
           : isForkType
-          ? { step: { sourceNodeId: id, stepName: step.name, isTerminal: isLastInSeq } }
-          : {}),
+            ? { step: { sourceNodeId: id, stepName: step.name, isTerminal: isLastInSeq } }
+            : {}),
         ...(supportsFallback
           ? hasFallbackSteps(step)
             ? { fallbackConnected: true }

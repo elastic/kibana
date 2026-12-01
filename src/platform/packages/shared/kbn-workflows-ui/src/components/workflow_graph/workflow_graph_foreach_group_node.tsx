@@ -93,8 +93,8 @@ function WorkflowGraphForeachGroupNodeInner(node: NodeProps<Node<ForeachGroupNod
   const panelBorder = isSuccess
     ? colors.success
     : isFailed
-    ? colors.danger
-    : colors.borderBasePlain;
+      ? colors.danger
+      : colors.borderBasePlain;
   const borderRadius = euiTheme.border.radius.panel;
   const chipBorderRadius = euiTheme.border.radius.control;
   const iconType = getStepIconType(stepType);

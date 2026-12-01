@@ -146,10 +146,10 @@ export function NodeActionCluster({
     kind === 'trigger'
       ? i18n.translate('workflowsUi.graphNode.deleteTrigger', { defaultMessage: 'Delete trigger' })
       : kind === 'fallback'
-      ? i18n.translate('workflowsUi.graphNode.removeErrorRoute', {
-          defaultMessage: 'Remove error route',
-        })
-      : i18n.translate('workflowsUi.graphNode.deleteStep', { defaultMessage: 'Delete step' });
+        ? i18n.translate('workflowsUi.graphNode.removeErrorRoute', {
+            defaultMessage: 'Remove error route',
+          })
+        : i18n.translate('workflowsUi.graphNode.deleteStep', { defaultMessage: 'Delete step' });
 
   const run = (fn: () => void) => () => {
     closeMenu();

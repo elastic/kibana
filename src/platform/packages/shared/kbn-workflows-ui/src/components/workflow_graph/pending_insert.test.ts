@@ -26,7 +26,7 @@ const wf = (steps: unknown[]): WorkflowYaml =>
     enabled: true,
     triggers: [{ type: 'manual' }],
     steps,
-  } as unknown as WorkflowYaml);
+  }) as unknown as WorkflowYaml;
 
 const layoutNodes = (ids: Array<{ id: string; x: number; y: number; type?: string }>): Node[] =>
   ids.map(({ id, x, y, type }) => ({

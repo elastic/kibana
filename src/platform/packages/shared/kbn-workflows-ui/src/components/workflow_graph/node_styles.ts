@@ -27,7 +27,7 @@ export const selectionRingStyle = (euiTheme: EuiTheme, isActive: boolean) =>
     pointerEvents: 'none',
     boxShadow: isActive ? `0 0 0 2px ${euiTheme.colors.primary}` : 'none',
     [euiCanAnimate]: { transition: 'box-shadow 120ms ease' },
-  } as const);
+  }) as const;
 
 /** Card title typography shared by step, pending, group and settings nodes. */
 export const nodeLabelTypography = (euiTheme: EuiTheme, lineHeight: string) => ({
