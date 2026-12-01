@@ -19,7 +19,6 @@ const datafeed: Datafeed = {
   delayed_data_check_config: { enabled: false },
   esql_query:
     'FROM logs | STATS avg_bytes = AVG(bytes) BY bucket_time = BUCKET(@timestamp, 1 hour)',
-  grouping_interval: '1h',
 };
 
 const params = {

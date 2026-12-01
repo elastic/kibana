@@ -79,7 +79,6 @@ describe('EsqlBasicJobCreator', () => {
     jobCreator.setBucketSpanFromQuery('1h');
     expect(jobCreator.isBucketSpanFromQuery).toBe(true);
     expect(jobCreator.bucketSpan).toBe('1h');
-    expect(jobCreator.datafeedConfig.grouping_interval).toBe('1h');
 
     jobCreator.setBucketSpanFromQuery(null);
     expect(jobCreator.isBucketSpanFromQuery).toBe(false);

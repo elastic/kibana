@@ -319,8 +319,6 @@ describe('ML - job utils', () => {
         },
         datafeed_config: {
           esql_query: 'FROM logs | STATS total_bytes = SUM(bytes) BY t = BUCKET(@timestamp, 1h)',
-          source_time_field: '@timestamp',
-          grouping_interval: '1h',
         },
       } as unknown as CombinedJob;
 

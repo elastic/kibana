@@ -8,7 +8,7 @@
 import type { DataView } from '@kbn/data-views-plugin/public';
 import type { ML_JOB_AGGREGATION } from '@kbn/ml-anomaly-utils';
 import type { Datafeed } from '@kbn/ml-common-types/anomaly_detection_jobs/datafeed';
-import type { Job, BucketSpan } from '@kbn/ml-common-types/anomaly_detection_jobs/job';
+import type { Job } from '@kbn/ml-common-types/anomaly_detection_jobs/job';
 import { getDefaultDSLQuery } from '@kbn/ml-query-utils';
 import type { MlApi } from '../../../../services/ml_api_service';
 import type { NewJobCapsService } from '../../../../services/new_job_capabilities/new_job_capabilities_service';
@@ -47,20 +47,6 @@ export abstract class EsqlJobCreatorBase extends JobCreator {
   /** Ignored, as the datafeed has no DSL query. */
   public set query(_query: object) {}
 
-  public get bucketSpan(): BucketSpan {
-    return super.bucketSpan;
-  }
-
-  /** Also sets the datafeed's grouping_interval, which Elasticsearch still requires for ES|QL datafeeds. */
-  public set bucketSpan(bucketSpan: BucketSpan) {
-    super.bucketSpan = bucketSpan;
-    if (bucketSpan === '') {
-      delete this._datafeed_config.grouping_interval;
-    } else {
-      this._datafeed_config.grouping_interval = String(bucketSpan);
-    }
-  }
-
   /** Whether the bucket span is set by the query's BUCKET interval, so it cannot be edited. */
   public get isBucketSpanFromQuery(): boolean {
     return this._isBucketSpanFromQuery;
@@ -71,20 +57,6 @@ export abstract class EsqlJobCreatorBase extends JobCreator {
     this._isBucketSpanFromQuery = bucketSpan !== null;
     if (bucketSpan !== null) {
       this.bucketSpan = bucketSpan;
-    }
-  }
-
-  public get timeFieldName(): string {
-    return super.timeFieldName;
-  }
-
-  /** Also sets the datafeed's source_time_field, which Elasticsearch still requires for ES|QL datafeeds. */
-  public set timeFieldName(fieldName: string) {
-    super.timeFieldName = fieldName;
-    if (fieldName === '') {
-      delete this._datafeed_config.source_time_field;
-    } else {
-      this._datafeed_config.source_time_field = fieldName;
     }
   }
 

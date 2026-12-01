@@ -14,8 +14,6 @@ export type Datafeed = estypes.MlDatafeed & {
   project_routing?: string;
   authorization?: Authorization;
   esql_query?: string;
-  source_time_field?: string;
-  grouping_interval?: string;
 };
 
 export type ChunkingConfig = estypes.MlChunkingConfig;

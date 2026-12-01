@@ -51,8 +51,6 @@ export const datafeedConfigSchema = schema.object({
   job_id: schema.maybe(schema.string({ maxLength: 10000 })),
   query: schema.maybe(schema.any()),
   esql_query: schema.maybe(schema.string({ maxLength: 100000 })),
-  source_time_field: schema.maybe(schema.string({ maxLength: 10000 })),
-  grouping_interval: schema.maybe(schema.string({ maxLength: 10000 })),
   max_empty_searches: schema.maybe(schema.number()),
   query_delay: schema.maybe(schema.string({ maxLength: 10000 })),
   script_fields: schema.maybe(schema.any()),

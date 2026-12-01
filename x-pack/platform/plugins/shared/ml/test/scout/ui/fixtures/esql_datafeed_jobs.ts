@@ -17,8 +17,6 @@ type AnomalyJobConfig = Parameters<
 
 type DatafeedConfig = Parameters<ApiServicesFixture['ml']['datafeeds']['create']>[0] & {
   esql_query?: string;
-  source_time_field?: string;
-  grouping_interval?: string;
 };
 
 export const FAREQUOTE_TIME_RANGE = {
@@ -68,8 +66,6 @@ const esqlDatafeed = (
   datafeed_id: `datafeed-${jobId}`,
   job_id: jobId,
   esql_query: esqlQuery,
-  source_time_field: '@timestamp',
-  grouping_interval: BUCKET_SPAN,
   // The delayed data check needs a count column, which raw-row queries do not have.
   ...(delayedDataCheck ? {} : { delayed_data_check_config: { enabled: false } }),
 });
