@@ -79,13 +79,23 @@ export const useClearHoverOfGoneNode = (nodes: ReadonlyArray<{ id: string; hidde
   }, [nodes, getHoveredNodeId, setHoveredNodeId]);
 };
 
-/** Whether the pointer is on the source or the target of a call. */
-export const useIsServiceMapCallHovered = (source: string, target: string): boolean => {
+const subscribeToNothing = () => () => {};
+
+/**
+ * Whether the pointer is on the source or the target of a call. A call that is not tracked (the
+ * ones that never fade) does not subscribe, so the pointer moving costs it nothing.
+ */
+export const useIsServiceMapCallHovered = (
+  source: string,
+  target: string,
+  isTracked: boolean = true
+): boolean => {
   const { getHoveredNodeId, subscribe } = useContext(ServiceMapHoverContext);
   const getSnapshot = useCallback(() => {
+    if (!isTracked) return false;
     const hoveredNodeId = getHoveredNodeId();
     return hoveredNodeId !== null && (hoveredNodeId === source || hoveredNodeId === target);
-  }, [getHoveredNodeId, source, target]);
+  }, [getHoveredNodeId, isTracked, source, target]);
 
-  return useSyncExternalStore(subscribe, getSnapshot);
+  return useSyncExternalStore(isTracked ? subscribe : subscribeToNothing, getSnapshot);
 };

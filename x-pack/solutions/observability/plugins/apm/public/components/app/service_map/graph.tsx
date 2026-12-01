@@ -580,6 +580,13 @@ function GraphInner({
 
   useClearHoverOfGoneNode(nodes);
 
+  // A map that stops being interactive loses its mouse leave handler, so the hover would stay.
+  useEffect(() => {
+    if (!isInteractive) {
+      setHoveredNodeId(null);
+    }
+  }, [isInteractive, setHoveredNodeId]);
+
   const handlePaneClick = useCallback(() => {
     // Pane clicks don't close the service flyout or the edge flyout: both survive map interaction.
     if (selectedServiceNodeForFlyoutRef.current) return;

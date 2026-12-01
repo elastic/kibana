@@ -30,11 +30,12 @@ export const ServiceMapEdge = memo(
   }: EdgeProps) => {
     const { activeMatchNodeId } = useServiceMapHighlight();
     const adjustEndpoint = useAdjustedEndpoint();
-    const isHovered = useIsServiceMapCallHovered(source, target);
+    const isIntraGroup = Boolean(data?.isIntraGroup);
+    const isHovered = useIsServiceMapCallHovered(source, target, isIntraGroup);
 
     // The calls between the services of an open group are faint, until the pointer is on one of the
     // two services, or the call is highlighted (it is of the selected service, or it is selected).
-    const isFaint = Boolean(data?.isIntraGroup) && !data?.isHighlighted && !isHovered;
+    const isFaint = isIntraGroup && !data?.isHighlighted && !isHovered;
 
     const sourceHighlighted = Boolean(data?.sourceContextHighlight) || activeMatchNodeId === source;
     const targetHighlighted = Boolean(data?.targetContextHighlight) || activeMatchNodeId === target;

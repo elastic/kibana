@@ -110,6 +110,31 @@ describe('useIsServiceMapCallHovered', () => {
     expect(renders).toBe(rendersBefore);
   });
 
+  it('does not subscribe, and is never hovered, for a call that is not tracked', () => {
+    const store = createServiceMapHoverStore();
+    const subscribe = jest.spyOn(store, 'subscribe');
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <ServiceMapHoverProvider store={store}>{children}</ServiceMapHoverProvider>
+    );
+    const { result } = renderHook(() => useIsServiceMapCallHovered('a', 'b', false), { wrapper });
+
+    act(() => store.setHoveredNodeId('a'));
+
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(result.current).toBe(false);
+  });
+
+  it('subscribes for a call that is tracked', () => {
+    const store = createServiceMapHoverStore();
+    const subscribe = jest.spyOn(store, 'subscribe');
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <ServiceMapHoverProvider store={store}>{children}</ServiceMapHoverProvider>
+    );
+    renderHook(() => useIsServiceMapCallHovered('a', 'b', true), { wrapper });
+
+    expect(subscribe).toHaveBeenCalledTimes(1);
+  });
+
   it('does not share the hovered node between two providers', () => {
     const first = renderWithStore('a', 'b');
     const second = renderWithStore('a', 'b');
