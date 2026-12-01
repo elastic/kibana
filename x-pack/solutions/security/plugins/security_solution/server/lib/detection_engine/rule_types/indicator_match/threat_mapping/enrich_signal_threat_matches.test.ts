@@ -797,7 +797,9 @@ describe('buildEnrichments with a logsdb_columnar threat index', () => {
   const indicatorPath = 'threat.indicator';
   const threatMappings = [
     {
-      entries: [{ field: 'destination.domain', type: 'mapping' as const, value: 'threat.indicator.domain' }],
+      entries: [
+        { field: 'destination.domain', type: 'mapping' as const, value: 'threat.indicator.domain' },
+      ],
     },
   ];
   const matched = (threatHit: MatchedHitAndQuery['threatHit']) => ({
@@ -949,7 +951,9 @@ describe('enrichSignalThreatMatchesFromSignalsMap with a logsdb_columnar event i
   const indicatorPath = 'threat.indicator';
   const threatMappings = [
     {
-      entries: [{ field: 'destination.domain', type: 'mapping' as const, value: 'threat.indicator.domain' }],
+      entries: [
+        { field: 'destination.domain', type: 'mapping' as const, value: 'threat.indicator.domain' },
+      ],
     },
   ];
   const signalsMap = new Map<string, MatchedHitAndQuery[]>([
@@ -1028,8 +1032,8 @@ describe('enrichSignalThreatMatchesFromSignalsMap with a logsdb_columnar event i
       _id: 'source-id',
       _source: {
         '@timestamp': '2026-10-07T00:00:00.000Z',
-        destination: { 'domain': 'zeta.example' },
-        threat: { 'framework': 'MITRE ATT&CK', enrichments: [{ existing: 'indicator' }] },
+        destination: { domain: 'zeta.example' },
+        threat: { framework: 'MITRE ATT&CK', enrichments: [{ existing: 'indicator' }] },
       },
     });
 

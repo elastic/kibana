@@ -134,12 +134,12 @@ describe('robustGetSubtree', () => {
   });
 
   it('returns a scalar when the path holds one', () => {
-    expect(robustGetSubtree({ path: 'threat.indicator', document: { threat: { indicator: 'x' } } })).toBe(
-      'x'
-    );
-    expect(robustGetSubtree({ path: 'threat.indicator', document: { 'threat.indicator': 'x' } })).toBe(
-      'x'
-    );
+    expect(
+      robustGetSubtree({ path: 'threat.indicator', document: { threat: { indicator: 'x' } } })
+    ).toBe('x');
+    expect(
+      robustGetSubtree({ path: 'threat.indicator', document: { 'threat.indicator': 'x' } })
+    ).toBe('x');
   });
 
   it('returns undefined when nothing lives under the path', () => {
