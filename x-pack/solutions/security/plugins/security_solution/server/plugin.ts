@@ -55,6 +55,7 @@ import { initRoutes } from './routes';
 import { registerLimitedConcurrencyRoutes } from './routes/limited_concurrency';
 import { ManifestConstants, ManifestTask } from './endpoint/lib/artifacts';
 import { CheckMetadataTransformsTask } from './endpoint/lib/metadata';
+import { PrebuiltRulesObjectStorageSyncTask } from './lib/detection_engine/prebuilt_rules/object_storage';
 import { initEncryptedSavedObjects, initSavedObjects } from './saved_objects';
 import { AppClientFactory } from './client';
 import type { ConfigType } from './config';
@@ -231,6 +232,7 @@ export class Plugin implements ISecuritySolutionPlugin {
   private manifestTask: ManifestTask | undefined;
   private completeExternalResponseActionsTask: CompleteExternalResponseActionsTask;
   private checkMetadataTransformsTask: CheckMetadataTransformsTask | undefined;
+  private prebuiltRulesObjectStorageSyncTask: PrebuiltRulesObjectStorageSyncTask | undefined;
   private telemetryUsageCounter?: UsageCounter;
   private endpointContext: EndpointAppContext;
   private trialCompanionMilestoneService: TrialCompanionMilestoneService;
@@ -299,6 +301,39 @@ export class Plugin implements ISecuritySolutionPlugin {
 
     this.healthDiagnosticService = new HealthDiagnosticServiceImpl(this.logger);
     this.trialCompanionMilestoneService = new TrialCompanionMilestoneServiceImpl(this.logger);
+  }
+
+  private setupPrebuiltRulesObjectStorageSync(
+    core: SecuritySolutionPluginCoreSetupDependencies,
+    plugins: SecuritySolutionPluginSetupDependencies
+  ): void {
+    const { experimentalFeatures, prebuiltRulesObjectStorage } = this.config;
+
+    if (!experimentalFeatures.prebuiltRulesObjectStorageSyncEnabled) {
+      return;
+    }
+
+    if (!plugins.taskManager) {
+      this.logger.warn('Task Manager not available, prebuilt rules object storage sync disabled.');
+      return;
+    }
+
+    if (!prebuiltRulesObjectStorage?.path && !prebuiltRulesObjectStorage?.url) {
+      this.logger.warn(
+        'xpack.securitySolution.prebuiltRulesObjectStorage.path or .url is not set, prebuilt rules object storage sync disabled.'
+      );
+      return;
+    }
+
+    this.prebuiltRulesObjectStorageSyncTask = new PrebuiltRulesObjectStorageSyncTask({
+      logger: this.logger.get('prebuiltRulesObjectStorageSync'),
+      core,
+      taskManager: plugins.taskManager,
+      source: prebuiltRulesObjectStorage,
+      configuredChannel: prebuiltRulesObjectStorage.channel,
+      stackVersion: this.pluginContext.env.packageInfo.version,
+      isServerless: this.isServerless,
+    });
   }
 
   private registerAgentBuilderAttachmentsAndTools(
@@ -871,6 +906,8 @@ export class Plugin implements ISecuritySolutionPlugin {
       taskManager: plugins.taskManager!,
     });
 
+    this.setupPrebuiltRulesObjectStorageSync(core, plugins);
+
     featureUsageService.setup(plugins.licensing);
 
     securityWorkflowInsightsService.setup({
@@ -1146,6 +1183,12 @@ export class Plugin implements ISecuritySolutionPlugin {
         this.endpointAppContextService
       );
       this.telemetryWatcher.start(this.telemetryConfigProvider);
+    }
+
+    if (plugins.taskManager) {
+      this.prebuiltRulesObjectStorageSyncTask
+        ?.start({ taskManager: plugins.taskManager })
+        .catch(() => {}); // it shouldn't refuse, but just in case
     }
 
     if (plugins.taskManager) {

@@ -23,6 +23,12 @@ export const allowedExperimentalValues = Object.freeze({
   previewTelemetryUrlEnabled: false,
 
   /**
+   * Enables syncing prebuilt rule assets from the object storage bucket configured via
+   * `xpack.securitySolution.prebuiltRulesObjectStorage` instead of relying on the Fleet package only.
+   */
+  prebuiltRulesObjectStorageSyncEnabled: false,
+
+  /**
    * Enables extended rule execution logging to Event Log. When this setting is enabled:
    * - Rules write their console error, info, debug, and trace messages to Event Log,
    *   in addition to other events they log there (status changes and execution metrics).
