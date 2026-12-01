@@ -15,10 +15,13 @@ import {
 } from '@kbn/cases-plugin/common/types/domain';
 import { setTimeout as setTimeoutAsync } from 'timers/promises';
 
+import { OBSERVABLE_TYPE_IPV4 } from '@kbn/cases-plugin/common/constants';
+import type { Case } from '@kbn/cases-plugin/common/types/domain';
 import {
   createUsersAndRoles,
   deleteUsersAndRoles,
 } from '../../../../cases_api_integration/common/lib/authentication';
+import { addObservable, seedObservables } from '../../../../cases_api_integration/common/lib/api';
 import type { FtrProviderContext } from '../../../ftr_provider_context';
 import { users, roles, casesAllUser, casesAllUser2 } from '../common';
 
@@ -767,6 +770,125 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
 
           await cases.navigation.navigateToSingleCase('cases', theCase.id, 'fake');
           await testSubjects.existOrFail('case-view-tab-title-activity');
+        });
+      });
+    });
+
+    describe('Observables', () => {
+      const es = getService('es');
+      const supertest = getService('supertest');
+      const FIELD_VALUES = ['10.0.0.1', '10.0.0.2', '10.0.0.3'];
+      // Older than the observables added to the case field, so they sort after them, newest first.
+      const TYPE_OBSERVABLES = Array.from({ length: 60 }, (_, index) => ({
+        id: `type-observable-${index}`,
+        typeKey: 'observable-type-hostname',
+        value: `host-${String(index).padStart(2, '0')}`,
+        createdAt: new Date(Date.UTC(2020, 0, 1, 0, index)).toISOString(),
+      }));
+      let theCase: Case;
+
+      const pageRange = () => testSubjects.getVisibleText('cases-observables-table-page-range');
+      const values = async () =>
+        Promise.all(
+          (await testSubjects.findAll('cases-observables-table-value')).map((cell) =>
+            cell.getVisibleText()
+          )
+        );
+
+      before(async () => {
+        await cases.navigation.navigateToApp();
+        theCase = await cases.api.createCase();
+
+        for (const value of FIELD_VALUES) {
+          await addObservable({
+            supertest,
+            caseId: theCase.id,
+            params: { observable: { typeKey: OBSERVABLE_TYPE_IPV4.key, value, description: null } },
+          });
+        }
+
+        await seedObservables({
+          es,
+          caseId: theCase.id,
+          observables: TYPE_OBSERVABLES,
+          owner: theCase.owner,
+        });
+      });
+
+      beforeEach(async () => {
+        await cases.navigation.navigateToSingleCase('cases', theCase.id, 'attachments');
+        await header.waitUntilLoadingHasFinished();
+        await testSubjects.existOrFail('cases-observables-table');
+      });
+
+      after(async () => {
+        await cases.api.deleteAllCases();
+      });
+
+      it('lists the newest observables of both stores first and counts every one', async () => {
+        expect(await testSubjects.getVisibleText('case-view-attachment-badge-observables')).to.be(
+          '63'
+        );
+        expect(await pageRange()).to.be('1–50 of 63');
+        expect((await values()).slice(0, 4)).to.eql([
+          '10.0.0.3',
+          '10.0.0.2',
+          '10.0.0.1',
+          'host-59',
+        ]);
+      });
+
+      it('moves to the next page and back', async () => {
+        await testSubjects.click('cases-observables-table-next-page');
+
+        await retry.try(async () => {
+          expect(await pageRange()).to.be('51–63 of 63');
+        });
+        expect((await values())[0]).to.be('host-12');
+        expect(await testSubjects.isEnabled('cases-observables-table-next-page')).to.be(false);
+
+        await testSubjects.click('cases-observables-table-previous-page');
+
+        await retry.try(async () => {
+          expect(await pageRange()).to.be('1–50 of 63');
+        });
+      });
+
+      it('shows fewer rows per page', async () => {
+        await testSubjects.click('cases-observables-table-page-size');
+        await testSubjects.click('cases-observables-table-page-size-10');
+
+        await retry.try(async () => {
+          expect(await pageRange()).to.be('1–10 of 63');
+        });
+      });
+
+      it('sorts by value', async () => {
+        await find.clickByCssSelector('[data-test-subj="tableHeaderCell_value_0"] button');
+
+        await retry.try(async () => {
+          expect((await values()).slice(0, 2)).to.eql(['10.0.0.1', '10.0.0.2']);
+        });
+      });
+
+      it('filters by type', async () => {
+        await testSubjects.click('options-filter-popover-button-observableType');
+        await testSubjects.click(`options-filter-popover-item-${OBSERVABLE_TYPE_IPV4.key}`);
+        await browser.pressKeys(browser.keys.ESCAPE);
+
+        await retry.try(async () => {
+          expect(await pageRange()).to.be('1–3 of 3');
+        });
+      });
+
+      it('searches by the start of the value, ignoring case', async () => {
+        await cases.casesFilesTable.searchByFileName('HOST-5');
+
+        await retry.try(async () => {
+          expect(await testSubjects.getVisibleText('case-view-attachment-badge-observables')).to.be(
+            '10'
+          );
+          expect(await pageRange()).to.be('1–10 of 10');
         });
       });
     });
