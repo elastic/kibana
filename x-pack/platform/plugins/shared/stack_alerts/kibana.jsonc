@@ -23,7 +23,6 @@
       "kibanaReact",
       "data",
       "dataViews",
-      "kibanaUtils"
     ],
     "requiredBundles": [
       "esUiShared",

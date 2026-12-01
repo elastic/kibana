@@ -17,7 +17,6 @@
       "encryptedSavedObjects",
       "eventLog",
       "features",
-      "kibanaUtils",
       "licensing",
       "taskManager",
       "management",

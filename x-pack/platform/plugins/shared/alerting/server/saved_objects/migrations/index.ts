@@ -13,7 +13,7 @@ import type {
   SavedObjectMigrationContext,
 } from '@kbn/core/server';
 import type { EncryptedSavedObjectsPluginSetup } from '@kbn/encrypted-saved-objects-plugin/server';
-import type { MigrateFunctionsObject, MigrateFunction } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject, MigrateFunction } from '@kbn/kibana-utils-common';
 import { mergeSavedObjectMigrationMaps } from '@kbn/core/server';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import { isSerializedSearchSource } from '@kbn/data-plugin/common';

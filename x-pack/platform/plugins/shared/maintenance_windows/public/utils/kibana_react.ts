@@ -7,7 +7,7 @@
 
 import type { CoreStart } from '@kbn/core/public';
 import { useKibana, useUiSetting } from '@kbn/kibana-react-plugin/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { MaintenanceWindowsPublicStartDependencies } from '../types';
 
 export type StartServices<AdditionalServices extends object = {}> = CoreStart &

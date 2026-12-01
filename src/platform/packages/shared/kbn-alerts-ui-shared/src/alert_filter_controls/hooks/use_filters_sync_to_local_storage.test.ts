@@ -10,7 +10,7 @@
 import type { ControlGroupRuntimeState } from '@kbn/control-group-renderer';
 import { waitFor, act, renderHook } from '@testing-library/react';
 import { useControlGroupSyncToLocalStorage } from './use_control_group_sync_to_local_storage';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 
 const TEST_STORAGE_KEY = 'test_key';
 const DEFAULT_STORED_VALUE = {

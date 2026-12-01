@@ -24,7 +24,6 @@ dependsOn:
   - '@kbn/cases-components'
   - '@kbn/core-http-browser'
   - '@kbn/actions-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/alerts-ui-shared'
   - '@kbn/field-formats-plugin'
   - '@kbn/data-plugin'
@@ -55,6 +54,7 @@ dependsOn:
   - '@kbn/core-rendering-browser-mocks'
   - '@kbn/react-kibana-mount'
   - '@kbn/core-rendering-browser'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package

@@ -24,7 +24,6 @@
     "@kbn/monitoring-collection-plugin",
     "@kbn/features-plugin",
     "@kbn/usage-collection-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/uiam-api-keys-provisioning-status",
     "@kbn/utility-types",
     "@kbn/config-schema",
@@ -90,6 +89,8 @@
     "@kbn/cps-utils",
     "@kbn/core-saved-objects-common",
     "@kbn/workflows-extensions",
+    "@kbn/kibana-utils-server",
+    "@kbn/kibana-utils-common",
   ],
   "exclude": ["target/**/*"]
 }

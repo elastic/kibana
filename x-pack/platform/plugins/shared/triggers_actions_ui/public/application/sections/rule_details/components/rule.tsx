@@ -15,7 +15,7 @@ import { EuiSpacer, EuiFlexGroup, EuiFlexItem, EuiTabbedContent, useEuiTheme } f
 import type { AlertStatusValues } from '@kbn/alerting-plugin/common';
 import { ALERT_RULE_UUID, ALERT_STATUS } from '@kbn/rule-data-utils';
 import type { PublicAlertStatus } from '@kbn/rule-data-utils';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import { defaultAlertsTableColumns } from '@kbn/response-ops-alerts-table/configuration';
 import type { AlertsTable as AlertsTableType } from '@kbn/response-ops-alerts-table';
 import type { AlertDetailsNavigation, CasesService } from '@kbn/response-ops-alerts-table/types';

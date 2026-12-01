@@ -16,7 +16,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { AlertsSearchBar } from './alerts_search_bar';
 
 const mockDataPlugin = dataPluginMock.createStartContract();
-jest.mock('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser');
 jest.mock('@kbn/alerts-ui-shared/src/common/hooks/use_alerts_data_view');
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
   ...jest.requireActual('@kbn/kibana-react-plugin/public'),

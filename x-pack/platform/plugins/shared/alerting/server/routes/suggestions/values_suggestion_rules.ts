@@ -13,7 +13,7 @@ import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import { termsAggSuggestions } from '@kbn/kql/server/autocomplete/terms_agg';
 import type { ConfigSchema } from '@kbn/kql/server/config';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
-import { getKbnServerError, reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { getKbnServerError, reportServerError } from '@kbn/kibana-utils-server';
 import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
 import type { estypes } from '@elastic/elasticsearch';
 

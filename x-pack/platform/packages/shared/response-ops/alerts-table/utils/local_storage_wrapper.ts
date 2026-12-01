@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { IStorage, IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorage, IStorageWrapper } from '@kbn/kibana-utils-browser';
 
 export class LocalStorageWrapper implements IStorageWrapper {
   public store: IStorage;

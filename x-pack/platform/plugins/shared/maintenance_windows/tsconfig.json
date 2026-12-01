@@ -9,7 +9,6 @@
     "@kbn/core",
     "@kbn/security-plugin",
     "@kbn/licensing-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/spaces-plugin",
     "@kbn/i18n",
     "@kbn/core-saved-objects-server",
@@ -51,7 +50,8 @@
     "@kbn/alerting-v2-constants",
     "@kbn/alerting-v2-utils",
     "@kbn/kql",
-    "@kbn/data-views-plugin"
+    "@kbn/data-views-plugin",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*"]
 }
