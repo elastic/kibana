@@ -84,10 +84,10 @@ describe('ObservablesTable', () => {
     const list = createObservablesListMock();
     renderTable({ list });
 
-    await userEvent.click(screen.getByTestId('options-filter-popover-button-observableType'));
+    await userEvent.click(screen.getByTestId('cases-observables-type-filter-button'));
     await waitForEuiPopoverOpen();
     await userEvent.click(
-      within(screen.getByTestId('options-filter-popover-panel-observableType')).getByText(
+      within(screen.getByTestId('cases-observables-type-filter-panel')).getByText(
         OBSERVABLE_TYPE_IPV4.label
       )
     );
