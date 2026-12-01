@@ -48,7 +48,7 @@ export function memoizeDataStart({ esClient, cpsEnabled, abortSignal, logger }: 
       logger.warn(
         `Could not read when the data of a knowledge indicator begins: ${getErrorMessage(
           error
-        )}. Query: ${query}`
+        )}. Query: ${JSON.stringify(query)}`
       );
     });
     dataFromByQuery.set(query, dataFrom);

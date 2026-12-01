@@ -389,6 +389,8 @@ describe('KnownFailuresGenerator', () => {
     expect(base.logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('index_not_found_exception')
     );
+    // One line, so a log collector doesn't split the query from the warning.
+    expect(base.logger.warn).toHaveBeenCalledWith(expect.not.stringContaining('\n'));
     expect(result.notes).toEqual([
       expect.stringMatching(/\[watched\].*see the Kibana server log/),
       expect.stringMatching(/\[twin\].*see the Kibana server log/),
