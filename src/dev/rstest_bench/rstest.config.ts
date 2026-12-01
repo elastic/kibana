@@ -27,11 +27,10 @@ import { jestLikeMocks } from './jest_like_mocks';
 const NAME = process.env.BENCH_CONFIG;
 if (!NAME) throw new Error('Set BENCH_CONFIG to a name from configs.txt');
 const RUN = process.env.BENCH_RUN ?? NAME;
-// Rstest's worker pool. Its default, `forks`, starts a process per test file; `vmForks` reuses
-// workers and gives each file a fresh VM context, as Jest does.
+// Native workers retain dependency modules between files when isolation is disabled.
 const POOL_TYPES = ['forks', 'threads', 'vmForks', 'vmThreads'] as const;
-const POOL = process.env.BENCH_POOL as (typeof POOL_TYPES)[number] | undefined;
-if (POOL && !POOL_TYPES.includes(POOL)) {
+const POOL = (process.env.BENCH_POOL ?? 'forks') as (typeof POOL_TYPES)[number];
+if (!POOL_TYPES.includes(POOL)) {
   throw new Error(`BENCH_POOL must be one of ${POOL_TYPES.join(', ')}`);
 }
 // Generated inputs and outputs: Jest metadata, the emotion plugin build, snapshots, bundles.
@@ -56,15 +55,25 @@ const KBN_JEST = Path.join(REPO_ROOT, 'src/platform/packages/shared/kbn-jest/src
 const MOCKS = Path.join(KBN_JEST, 'mocks');
 
 const jestSetups: string[] = [...jest.setupFiles, ...jest.setupFilesAfterEnv];
+const rtlEntry = jestSetups.some((file) => file.endsWith('react_testing_library.js'))
+  ? require.resolve('@testing-library/react')
+  : undefined;
 const serializers: string[] = jest.snapshotSerializers;
 const virtualSetup = (source: string): string =>
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const serializerSetup = `import { expect } from '@rstest/core';\n${serializers
+  .map((file, index) => `import * as serializer${index} from ${JSON.stringify(file)};`)
+  .join('\n')}
+const configuredSerializers = Symbol.for('kbn.rstest.configuredSnapshotSerializers');
+if (!Object.hasOwn(expect, configuredSerializers)) {
+${serializers
   .map(
-    (file, index) =>
-      `import * as serializer${index} from ${JSON.stringify(file)};\nexpect.addSnapshotSerializer(serializer${index}.default ?? serializer${index});`
+    (_, index) =>
+      `  expect.addSnapshotSerializer(serializer${index}.default ?? serializer${index});`
   )
-  .join('\n')}`;
+  .join('\n')}
+  Object.defineProperty(expect, configuredSerializers, { value: true, configurable: true });
+}`;
 const setupFiles = [
   ...(Object.keys(jest.globals).length
     ? [
@@ -74,7 +83,11 @@ const setupFiles = [
       ]
     : []),
   Path.join(__dirname, 'setup_pre.ts'),
-  ...jestSetups.filter((file: string) => !file.endsWith('mocks.moment_timezone.js')),
+  ...jestSetups
+    .filter((file: string) => !file.endsWith('mocks.moment_timezone.js'))
+    .flatMap((file) =>
+      rtlEntry && file.endsWith('react_testing_library.js') ? [rtlEntry, file] : [file]
+    ),
   ...(serializers.length ? [virtualSetup(serializerSetup)] : []),
   ...(isJsdom ? [Path.join(__dirname, 'setup_post.js')] : []),
 ];
@@ -169,7 +182,7 @@ const likeJestResolver = new rspack.NormalModuleReplacementPlugin(/.*/, (resourc
   }
 });
 
-// Mocks every environment needs.
+// Aliases used by both environments.
 const nodeAliases = {
   'elastic-apm-node$': Path.join(__dirname, 'apm_agent_mock.cjs'),
   'jest-mock$': Path.join(__dirname, 'jest_mock_shim.cjs'),
@@ -177,6 +190,7 @@ const nodeAliases = {
   ...(jestSetups.some((file) => file.endsWith('mocks.moment_timezone.js'))
     ? { 'moment-timezone$': Path.join(__dirname, 'moment_timezone.cjs') }
     : {}),
+  ...(rtlEntry ? { '@testing-library/react$': rtlEntry } : {}),
 };
 // jsdom bundles packages, so also force the entry points @kbn/jest's resolver forces (those installed).
 const resolverAliases = {
@@ -323,9 +337,8 @@ const shared = {
   hookTimeout: globalConfig.testTimeout ?? 5000,
   // Kibana's Jest runner passes --passWithNoTests (a describe without tests isn't an error there).
   passWithNoTests: true,
-  pool: { type: POOL, maxWorkers: Number(process.env.BENCH_WORKERS ?? globalConfig.maxWorkers) },
-  // Non-VM pools can share module state with BENCH_ISOLATE=false; VM pools always isolate files.
-  isolate: process.env.BENCH_ISOLATE !== 'false',
+  pool: { type: POOL, maxWorkers: Number(process.env.BENCH_WORKERS ?? 1) },
+  isolate: process.env.BENCH_ISOLATE === 'true',
   // Rstest rewrites Jest's .snap headers and keys differently; keep its snapshots out of the repo.
   resolveSnapshotPath: (testPath: string, ext: string) =>
     Path.join(WORK_DIR, 'snaps', NAME, Path.relative(REPO_ROOT, testPath) + ext),

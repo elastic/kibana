@@ -53,6 +53,8 @@ const ALLOWED_CALLERS = [
   /jest-mock/,
   // Rstest creates mock wrappers in the test realm to preserve function identity.
   /^\s*at wrapRealmMock \([^\n)]*[\\/]@rstest[\\/]core[\\/]dist[\\/][^\n)]+\.js:\d+:\d+\)$/m,
+  // JSDOM's selector compiler shares the non-VM worker's realm.
+  /^\s*at Object\.(?:apply|construct) \([^\n)]*[\\/]disallow_code_generation\.js:\d+:\d+\)\r?\n\s*at compile \([^\n)]*[\\/]rstest-test-environments-[^\\/]+[\\/]node_modules[\\/]test-environment-\d+[\\/]dist[\\/]environment\.mjs:\d+:\d+\)$/m,
   // Jest's own runtime uses new Function() for code generation. Dev-only, this is OK.
   /jest-runtime/,
   // Jest's own snapshot system uses new Function() for code generation. Dev-only, this is OK.
@@ -86,36 +88,51 @@ function isCallerAllowed() {
   return ALLOWED_CALLERS.some((pattern) => pattern.test(stack));
 }
 
+// Setup files rerun in shared workers; retain the installed guards.
+const GUARD_STATE = Symbol.for('kbn.jest.codeGenerationGuard');
+const installedGuard = global[GUARD_STATE];
+
 // eslint-disable-next-line no-eval -- intentionally replacing eval to block code generation
 const OriginalEval = global.eval;
 
+const guardedEval =
+  installedGuard?.eval ??
+  function () {
+    if (isCallerAllowed()) {
+      return OriginalEval.apply(this, arguments);
+    }
+    throw new EvalError(ERROR_MESSAGE);
+  };
+
 // eslint-disable-next-line no-eval -- intentionally replacing eval to block code generation
-global.eval = function () {
-  if (isCallerAllowed()) {
-    return OriginalEval.apply(this, arguments);
-  }
-  throw new EvalError(ERROR_MESSAGE);
-};
+global.eval = guardedEval;
 
 const OriginalFunction = global.Function;
-const FunctionProxy = new Proxy(OriginalFunction, {
-  apply(target, thisArg, args) {
-    if (!isCspProbe(args) && isCallerAllowed()) {
-      return Reflect.apply(target, thisArg, args);
-    }
-    throw new EvalError(ERROR_MESSAGE);
-  },
-  construct(target, args, newTarget) {
-    if (!isCspProbe(args) && isCallerAllowed()) {
-      return Reflect.construct(target, args, newTarget);
-    }
-    throw new EvalError(ERROR_MESSAGE);
-  },
-});
+const FunctionProxy =
+  installedGuard?.Function ??
+  new Proxy(OriginalFunction, {
+    apply(target, thisArg, args) {
+      if (!isCspProbe(args) && isCallerAllowed()) {
+        return Reflect.apply(target, thisArg, args);
+      }
+      throw new EvalError(ERROR_MESSAGE);
+    },
+    construct(target, args, newTarget) {
+      if (!isCspProbe(args) && isCallerAllowed()) {
+        return Reflect.construct(target, args, newTarget);
+      }
+      throw new EvalError(ERROR_MESSAGE);
+    },
+  });
 
-Object.defineProperty(FunctionProxy, 'prototype', {
-  value: OriginalFunction.prototype,
-  writable: false,
-});
+if (!installedGuard) {
+  Object.defineProperty(FunctionProxy, 'prototype', {
+    value: OriginalFunction.prototype,
+    writable: false,
+  });
+  Object.defineProperty(global, GUARD_STATE, {
+    value: { eval: guardedEval, Function: FunctionProxy },
+  });
+}
 
 global.Function = FunctionProxy;

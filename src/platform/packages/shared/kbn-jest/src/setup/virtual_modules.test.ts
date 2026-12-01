@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { cachedNamedMock } from './fixtures/cached_named_mock';
+
 const virtualConfigPath = '/kbn-rstest-virtual/config';
 const throwingConfigPath = '/kbn-rstest-virtual/throwing';
 
@@ -18,7 +20,7 @@ jest.mock(
   },
   { virtual: true }
 );
-jest.mock('./fixtures/isolation_value', () => ({ token: 'virtual' }), { virtual: true });
+jest.mock('./fixtures/virtual_original', () => ({ token: 'virtual' }), { virtual: true });
 
 interface VirtualValue {
   value: string;
@@ -30,6 +32,10 @@ interface VirtualNamespace extends VirtualValue {
 
 const loadVirtual = (request: string): Promise<VirtualNamespace> => import(request);
 const requireVirtual = (): VirtualValue => require('/kbn-rstest-virtual/config' as const);
+
+test('preserves explicit names on shared mock functions', () => {
+  expect(cachedNamedMock).toMatchInlineSnapshot(`[MockFunction cached]`);
+});
 
 test('keeps virtual import namespaces and CommonJS mock identities', async () => {
   const namespace = await loadVirtual(virtualConfigPath);
@@ -43,8 +49,8 @@ test('requireActual rejects missing virtual modules and retains existing origina
   expect(() => jest.requireActual('/kbn-rstest-virtual/config' as const)).toThrow(
     /Cannot find module/
   );
-  expect(jest.requireMock('./fixtures/isolation_value').token).toBe('virtual');
-  expect(jest.requireActual('./fixtures/isolation_value').token).toEqual({});
+  expect(jest.requireMock('./fixtures/virtual_original').token).toBe('virtual');
+  expect(jest.requireActual('./fixtures/virtual_original').token).toEqual({});
 });
 
 test('evaluates an import request immediately and exactly once', async () => {

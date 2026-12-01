@@ -11,8 +11,8 @@
 #            reuse whatever cache is there (jest: for run_group.sh, which clears it once).
 #   PREPARE  0 skips writing Jest's metadata and installing the emotion plugin (already done).
 #   WORKERS  workers per runner (default 1: Jest --runInBand, as CI runs every config).
-#   BENCH_POOL  Rstest's worker pool: forks, threads, vmForks or vmThreads (default: Rstest's, forks).
-#   BENCH_ISOLATE  false: test files in a Rstest worker share its module cache (Rstest's `isolate`).
+#   BENCH_POOL  Rstest's worker pool: forks, threads, vmForks or vmThreads (default: forks).
+#   BENCH_ISOLATE  true: isolate files instead of retaining native worker modules (default: false).
 #   BENCH_NO_CYCLE_SAFE  1: drop the export-getter patch that makes import-cycle reads return undefined.
 #   BENCH_VARIANT  names the Rstest results rstest-<variant>_<run> instead of rstest_<run>.
 #   OUT      results directory (default target/rstest_bench/results).
@@ -73,7 +73,7 @@ for mode in $MODES; do
         --reporters=default --reporters="$PWD/$BENCH/jest_perf_reporter.js"
       ;;
     rstest)
-      # No persistent cache: Rstest builds from scratch every run.
+      # Bundles are temporary; Rstest retains its persistent compiler cache between runs.
       mode=rstest${BENCH_VARIANT:+-$BENCH_VARIANT}
       rm -rf "$WORK/dist/$RUN" "$WORK/snaps/$NAME"
       measure "$mode" "$RUN" env -u CI BENCH_CONFIG="$NAME" BENCH_RUN="$RUN" BENCH_WORKERS="$WORKERS" \

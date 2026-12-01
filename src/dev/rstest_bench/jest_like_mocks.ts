@@ -8,7 +8,7 @@
  */
 
 // Rstest benchmark: Jest's module registry semantics for mocks, as a patch of Rstest's mock runtime
-// (@rstest/core 0.12.6 `dist/mockRuntimeCode.js`, emitted into the runtime chunk: rstest-runtime.js
+// (@rstest/core 1.0.0-beta.1 `dist/mockRuntimeCode.js`, emitted into the runtime chunk: rstest-runtime.js
 // for node configs, rstest-runtime.mjs for jsdom ones). The fix belongs upstream
 // (https://github.com/web-infra-dev/rstest/issues/2201); until then the emitted runtime is rewritten,
 // and a runtime that misses an anchor fails the build, so an Rstest upgrade fails loudly.

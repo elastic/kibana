@@ -134,7 +134,8 @@ if (isJsdom) {
 // Jest's runner lives in another realm. Use the real `Math.random` while formatting stacks.
 const realRandom = Math.random;
 const prepareStackTrace = Error.prepareStackTrace;
-if (prepareStackTrace) {
+const stackTraceCompat = Symbol.for('kbn.rstest.stackTraceCompat');
+if (prepareStackTrace && !Object.hasOwn(prepareStackTrace, stackTraceCompat)) {
   Error.prepareStackTrace = function (error, frames) {
     const current = Math.random;
     Math.random = realRandom;
@@ -144,6 +145,7 @@ if (prepareStackTrace) {
       Math.random = current;
     }
   };
+  Object.defineProperty(Error.prepareStackTrace, stackTraceCompat, { value: true });
 }
 
 // Jest's fake-timer options, mapped to the @sinonjs/fake-timers config Rstest takes. Never fake
@@ -165,64 +167,82 @@ const FAKEABLE = [
   'performance',
 ];
 type FakeTimerOptions = Record<string, unknown> | undefined;
-const fakeTimers = rs.useFakeTimers.bind(rs);
-Object.assign(rs, {
-  useFakeTimers: (options?: FakeTimerOptions) => {
-    if (!options) return fakeTimers();
-    const { doNotFake, advanceTimers, timerLimit, legacyFakeTimers, ...rest } = options;
-    const config: Record<string, unknown> = { ...rest };
-    if (Array.isArray(doNotFake))
-      config.toFake = FAKEABLE.filter((api) => !doNotFake.includes(api));
-    if (advanceTimers) {
-      config.shouldAdvanceTime = true;
-      if (typeof advanceTimers === 'number') config.advanceTimeDelta = advanceTimers;
-    }
-    if (typeof timerLimit === 'number') config.loopLimit = timerLimit;
-    return fakeTimers(config);
-  },
-});
+const rsCompat = Symbol.for('kbn.rstest.apiCompat');
+const installRsCompat = !Object.hasOwn(rs, rsCompat);
+if (installRsCompat) {
+  const fakeTimers = rs.useFakeTimers.bind(rs);
+  Object.assign(rs, {
+    useFakeTimers: (options?: FakeTimerOptions) => {
+      if (!options) return fakeTimers();
+      const { doNotFake, advanceTimers, timerLimit, legacyFakeTimers, ...rest } = options;
+      const config: Record<string, unknown> = { ...rest };
+      if (Array.isArray(doNotFake))
+        config.toFake = FAKEABLE.filter((api) => !doNotFake.includes(api));
+      if (advanceTimers) {
+        config.shouldAdvanceTime = true;
+        if (typeof advanceTimers === 'number') config.advanceTimeDelta = advanceTimers;
+      }
+      if (typeof timerLimit === 'number') config.loopLimit = timerLimit;
+      return fakeTimers(config);
+    },
+  });
+}
 
 // Jest prints `[MockFunction]` unless `mockName()` was called; Rstest names mocks `rstest.fn()` or after
 // the implementation/spied method. Record explicit names and print the way jest-snapshot does.
-const explicitNames = new WeakMap<object, string>();
-const recordNames = <T extends (...args: never[]) => unknown>(create: T): T =>
-  ((...args: Parameters<T>) => {
-    const mock = create(...args) as unknown as { mockName: (name: string) => unknown };
-    const mockName = mock.mockName.bind(mock);
-    mock.mockName = (name: string) => {
-      explicitNames.set(mock, name);
-      return mockName(name);
-    };
-    return mock;
-  }) as T;
-Object.assign(rs, { fn: recordNames(rs.fn.bind(rs)), spyOn: recordNames(rs.spyOn.bind(rs)) });
-expect.addSnapshotSerializer({
-  test: (value: unknown) => typeof value === 'function' && rs.isMockFunction(value),
-  serialize: (value, config, indentation, depth, refs, printer) => {
-    const mock = value as { mock: { calls: unknown[]; results: unknown[] } };
-    const name = explicitNames.get(value as object);
-    const nameString = name === undefined ? '' : ` ${name}`;
-    if (mock.mock.calls.length === 0) return `[MockFunction${nameString}]`;
-    const next = indentation + config.indent;
-    return (
-      `[MockFunction${nameString}] {${config.spacingOuter}${next}"calls": ${printer(
-        mock.mock.calls,
-        config,
-        next,
-        depth,
-        refs
-      )}` +
-      `${config.min ? ', ' : ','}${config.spacingOuter}${next}"results": ${printer(
-        mock.mock.results,
-        config,
-        next,
-        depth,
-        refs
-      )}` +
-      `${config.min ? '' : ','}${config.spacingOuter}${indentation}}`
-    );
-  },
-});
+const explicitNamesKey = Symbol.for('kbn.rstest.explicitMockNames');
+const snapshotExpect = expect as typeof expect & {
+  [explicitNamesKey]?: WeakMap<object, string>;
+};
+const installExpectCompat = !Object.hasOwn(snapshotExpect, explicitNamesKey);
+const explicitNames = snapshotExpect[explicitNamesKey] ?? new WeakMap<object, string>();
+if (installExpectCompat) {
+  Object.defineProperty(snapshotExpect, explicitNamesKey, {
+    value: explicitNames,
+    configurable: true,
+  });
+}
+if (installRsCompat) {
+  const recordNames = <T extends (...args: never[]) => unknown>(create: T): T =>
+    ((...args: Parameters<T>) => {
+      const mock = create(...args) as unknown as { mockName: (name: string) => unknown };
+      const mockName = mock.mockName.bind(mock);
+      mock.mockName = (name: string) => {
+        snapshotExpect[explicitNamesKey]?.set(mock, name);
+        return mockName(name);
+      };
+      return mock;
+    }) as T;
+  Object.assign(rs, { fn: recordNames(rs.fn.bind(rs)), spyOn: recordNames(rs.spyOn.bind(rs)) });
+}
+if (installExpectCompat)
+  expect.addSnapshotSerializer({
+    test: (value: unknown) => typeof value === 'function' && rs.isMockFunction(value),
+    serialize: (value, config, indentation, depth, refs, printer) => {
+      const mock = value as { mock: { calls: unknown[]; results: unknown[] } };
+      const name = explicitNames.get(value as object);
+      const nameString = name === undefined ? '' : ` ${name}`;
+      if (mock.mock.calls.length === 0) return `[MockFunction${nameString}]`;
+      const next = indentation + config.indent;
+      return (
+        `[MockFunction${nameString}] {${config.spacingOuter}${next}"calls": ${printer(
+          mock.mock.calls,
+          config,
+          next,
+          depth,
+          refs
+        )}` +
+        `${config.min ? ', ' : ','}${config.spacingOuter}${next}"results": ${printer(
+          mock.mock.results,
+          config,
+          next,
+          depth,
+          refs
+        )}` +
+        `${config.min ? '' : ','}${config.spacingOuter}${indentation}}`
+      );
+    },
+  });
 
 // Hooks and tests, as Jest runs them:
 // - a hook's return value is ignored unless it's a promise; Rstest calls a returned function as cleanup,
@@ -292,18 +312,22 @@ const timerApis = [
   'runAllTicks',
 ] as const;
 const timers = rs as unknown as Record<string, Fn>;
-for (const api of timerApis) {
-  const original = timers[api];
-  if (typeof original !== 'function') continue;
-  timers[api] = (...args) => (rs.isFakeTimers() ? original.apply(rs, args) : rs);
+if (installRsCompat) {
+  for (const api of timerApis) {
+    const original = timers[api];
+    if (typeof original !== 'function') continue;
+    timers[api] = (...args) => (rs.isFakeTimers() ? original.apply(rs, args) : rs);
+  }
+  Object.defineProperty(rs, rsCompat, { value: true });
 }
 
 // Jest's `toEqual` compares Errors by message only and treats any two AbortSignals as equal.
-expect.addEqualityTesters([
-  (a: unknown, b: unknown) =>
-    a instanceof Error && b instanceof Error ? a.message === b.message : undefined,
-  (a: unknown, b: unknown) =>
-    typeof AbortSignal !== 'undefined' && a instanceof AbortSignal && b instanceof AbortSignal
-      ? true
-      : undefined,
-]);
+if (installExpectCompat)
+  expect.addEqualityTesters([
+    (a: unknown, b: unknown) =>
+      a instanceof Error && b instanceof Error ? a.message === b.message : undefined,
+    (a: unknown, b: unknown) =>
+      typeof AbortSignal !== 'undefined' && a instanceof AbortSignal && b instanceof AbortSignal
+        ? true
+        : undefined,
+  ]);

@@ -12,6 +12,7 @@ import Path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import type { TestRunStatus } from '@rstest/core';
 
 interface TestCounts {
   tests: number;
@@ -41,7 +42,7 @@ interface JestReport {
 }
 
 interface RstestReport {
-  status: string;
+  status: TestRunStatus;
   summary: {
     tests: number;
     passedTests: number;
@@ -145,14 +146,14 @@ const run = (checkCounts: boolean): TestCounts => {
         BENCH_CONFIG: name,
         BENCH_RUN: name,
         BENCH_WORKERS: '1',
-        BENCH_POOL: 'vmForks',
-        BENCH_ISOLATE: 'true',
+        BENCH_POOL: 'forks',
+        BENCH_ISOLATE: 'false',
         BENCH_JSON_REPORT: reportPath,
       }
     );
     const report = readJson<RstestReport>(reportPath);
     if (
-      report.status !== 'pass' ||
+      report.status !== 'passed' ||
       report.unhandledErrors.length > 0 ||
       report.snapshot.failure ||
       report.snapshot.added > 0 ||

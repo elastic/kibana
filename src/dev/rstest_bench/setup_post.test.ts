@@ -25,4 +25,34 @@ describe('Jest-compatible window code-generation guard', () => {
       expect(() => createFunction('kbnUnsafeEvalTest', 'return true;')).toThrow(EvalError);
     }
   });
+
+  it('supports DOM selectors while application code generation stays blocked', () => {
+    const element = document.createElement('div');
+    element.setAttribute('data-guard-probe', 'matching');
+    document.body.appendChild(element);
+    try {
+      expect(document.querySelectorAll('[data-guard-probe="matching"]')).toHaveLength(1);
+      const createFunction = Reflect.get(globalThis, 'Function') as FunctionConstructor;
+      expect(() => createFunction('return 1')).toThrow(EvalError);
+    } finally {
+      element.remove();
+    }
+  });
+
+  it('keeps application callbacks inside DOM selectors guarded', () => {
+    const element = document.createElement('div');
+    const createFunction = Reflect.get(globalThis, 'Function') as FunctionConstructor;
+    element.getAttribute = () => {
+      createFunction('return 1');
+      return null;
+    };
+    document.body.appendChild(element);
+    try {
+      expect(() => document.querySelectorAll('[data-guard-callback="matching"]')).toThrow(
+        EvalError
+      );
+    } finally {
+      element.remove();
+    }
+  });
 });

@@ -1,0 +1,168 @@
+diff --git a/dist/4~0.js b/dist/4~0.js
+index 5c211c3b567aaf7beec12c0824687ed8527d107c..ee99e62fb90efc7cbec132fd809228a6d93a8de7 100644
+--- a/dist/4~0.js
++++ b/dist/4~0.js
+@@ -410,6 +410,7 @@ const parseEnvironmentComment = (code, filePath = '<inline>')=>{
+     return comment;
+ };
+ const parseEnvironmentCommentFromFile = async (file)=>{
++    if (process.env.KBN_RSTEST_JEST_COMPAT === '1') return null;
+     const fileStat = await stat(file).catch((error)=>{
+         if (isFileNotFoundError(error)) return null;
+         throw error;
+diff --git a/dist/6~2.js b/dist/6~2.js
+index c5d4daaba9537b90965e05548448a75e52290a12..9120c35187b53e910e0f90bd7d5acf89fa3396bf 100644
+--- a/dist/6~2.js
++++ b/dist/6~2.js
+@@ -3573,7 +3573,7 @@ const initSpy = (getProjectKey = ()=>'', getRuntimeGlobal = ()=>globalThis)=>{
+     let callOrder = 0;
+     const mocksByProject = new Map();
+     const realmSpies = new WeakMap();
+-    const restoreSpies = new WeakMap();
++    const restoreSpies = new Set();
+     const getRealmPromise = ()=>{
+         const promise = getRuntimeGlobal().Promise;
+         if ('function' != typeof promise) throw new TypeError('The runtime global does not provide Promise.');
+@@ -3829,16 +3829,9 @@ const initSpy = (getProjectKey = ()=>'', getRuntimeGlobal = ()=>globalThis)=>{
+         realmSpies.set(realmSpy, realmSpy);
+         projectMocks().add(new WeakRef(realmSpy));
+         if (registerRestore) {
+-            unregisterRestore = ()=>{
+-                restoreSpies.delete(spyFn);
+-                restoreSpies.delete(realmSpy);
+-            };
+-            const restore = ()=>{
+-                spyState.restore();
+-                unregisterRestore();
+-            };
+-            restoreSpies.set(spyFn, restore);
+-            restoreSpies.set(realmSpy, restore);
++            const entry = { project: getProjectKey(), spy: new WeakRef(spyFn) };
++            unregisterRestore = ()=>restoreSpies.delete(entry);
++            restoreSpies.add(entry);
+         }
+         descriptor = Object.getOwnPropertyDescriptor(obj, propertyName);
+         if (descriptor) {
+@@ -3866,7 +3859,48 @@ const initSpy = (getProjectKey = ()=>'', getRuntimeGlobal = ()=>globalThis)=>{
+         }
+     };
+     const restoreAllSpies = ()=>{
+-        forEachMock((mock)=>restoreSpies.get(mock)?.());
++        const project = getProjectKey();
++        for (const entry of restoreSpies){
++            if (entry.project !== project) continue;
++            if (entry.spy) {
++                const spy = entry.spy.deref();
++                if (spy) tinyspy_dist_T(spy).restore();
++                restoreSpies.delete(entry);
++            } else entry.restore();
++        }
++    };
++    const replaceProperty = (object, propertyKey, value)=>{
++        if (object == null || ('object' != typeof object && 'function' != typeof object)) throw new Error('Cannot use replaceProperty on a primitive value');
++        if (propertyKey == null) throw new Error('No property name supplied');
++        let descriptor;
++        let current = object;
++        while(current && !descriptor){
++            descriptor = Object.getOwnPropertyDescriptor(current, propertyKey);
++            current = Object.getPrototypeOf(current);
++        }
++        if (!descriptor) throw new Error(`Property \`${String(propertyKey)}\` does not exist in the provided object`);
++        if (!descriptor.configurable) throw new Error(`Property \`${String(propertyKey)}\` is not declared configurable`);
++        if (descriptor.get !== void 0 || descriptor.set !== void 0) throw new Error(`Cannot replace accessor property \`${String(propertyKey)}\`; use rs.spyOn instead`);
++        if ('function' == typeof descriptor.value) throw new Error(`Cannot replace function property \`${String(propertyKey)}\`; use rs.spyOn instead`);
++        const project = getProjectKey();
++        for (const entry of restoreSpies)if (entry.project === project && entry.object === object && entry.property === propertyKey) return entry.replaced.replaceValue(value);
++        const own = Object.prototype.hasOwnProperty.call(object, propertyKey);
++        const originalValue = descriptor.value;
++        const restore = ()=>{
++            if (own) object[propertyKey] = originalValue;
++            else delete object[propertyKey];
++            restoreSpies.delete(entry);
++        };
++        const replaced = {
++            replaceValue: (next)=>{
++                object[propertyKey] = next;
++                return replaced;
++            },
++            restore
++        };
++        const entry = { project, object, property: propertyKey, replaced, restore };
++        restoreSpies.add(entry);
++        return replaced.replaceValue(value);
+     };
+     const fn = (mockFn)=>{
+         const defaultName = 'rstest.fn()';
+@@ -3932,6 +3966,7 @@ const initSpy = (getProjectKey = ()=>'', getRuntimeGlobal = ()=>globalThis)=>{
+     return {
+         isMockFunction: spy_isMockFunction,
+         spyOn,
++        replaceProperty,
+         fn,
+         forEachMock,
+         restoreAllSpies,
+@@ -4141,10 +4176,11 @@ const buildRstestUtilities = async ()=>{
+             }
+         });
+     };
+-    const { fn, spyOn, isMockFunction, forEachMock, restoreAllSpies, createMockInstance, resetCallOrder } = initSpy(()=>fileContext_fileContext().workerState.project, utilities_getRuntimeGlobal);
++    const { fn, spyOn, replaceProperty, isMockFunction, forEachMock, restoreAllSpies, createMockInstance, resetCallOrder } = initSpy(()=>fileContext_fileContext().workerState.project, utilities_getRuntimeGlobal);
+     const rstest = {
+         fn,
+         spyOn,
++        replaceProperty,
+         isMockFunction,
+         mockObject: (value, options)=>{
+             const runtimeGlobal = utilities_getRuntimeGlobal();
+@@ -4299,6 +4335,7 @@ const buildRstestUtilities = async ()=>{
+             const timer = timersByGlobal.get(utilities_getRuntimeGlobal());
+             return timer ? timer.getRealSystemTime() : utilities_getRuntimeGlobal().Date.now();
+         },
++        now: ()=>timers().now(),
+         getRealTimers: ()=>({
+                 setTimeout: getRealSetTimeout(),
+                 clearTimeout: getRealClearTimeout(),
+@@ -14482,8 +14519,10 @@ class SnapshotState {
+         return this._environment;
+     }
+     markSnapshotsAsCheckedForTest(testName) {
++        if (process.env.KBN_RSTEST_JEST_COMPAT === '1') return;
+         this._uncheckedKeys.forEach((uncheckedKey)=>{
+-            if (/ \d+$| > /.test(uncheckedKey.slice(testName.length))) this._uncheckedKeys.delete(uncheckedKey);
++            const name = keyToTestName(uncheckedKey);
++            if (name === testName || name.startsWith(`${testName} > `)) this._uncheckedKeys.delete(uncheckedKey);
+         });
+     }
+     clearTest(testId) {
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index fd5c1609e4680a05ab283696d8b580533ecdd1fd..274918b09fbad2bf3f698db53c4220121241f31b 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -3599,6 +3599,11 @@ declare type RstestPoolType = 'forks' | 'threads' | 'vmForks' | 'vmThreads';
+ 
+ declare type RstestProjectConfig = ExportedProjectConfig | NestedProjectConfig;
+ 
++export declare interface ReplacedProperty<T> {
++    replaceValue: (value: T) => ReplacedProperty<T>;
++    restore: () => void;
++}
++
+ export declare interface RstestUtilities {
+     /**
+      * Creates a spy on a function.
+@@ -3606,6 +3611,7 @@ export declare interface RstestUtilities {
+     /**
+      * Creates a spy on a method of an object
+      */ spyOn: <T extends Record<string, any>, K extends keyof T>(obj: T, methodName: K, accessType?: 'get' | 'set') => MockInstance<T[K]>;
++    replaceProperty: <T extends object, K extends keyof T>(object: T, propertyKey: K, value: T[K]) => ReplacedProperty<T[K]>;
+     /**
+      * Determines if the given function is a mocked function.
+      */ isMockFunction: (fn: any) => fn is MockInstance;
+@@ -3780,6 +3786,7 @@ export declare interface RstestUtilities {
+      * Set the current system time used by fake timers.
+      */ setSystemTime: (now?: FakeTimerSystemTime) => RstestUtilities;
+     getRealSystemTime: () => number;
++    now: () => number;
+     getRealTimers: () => RealTimers;
+     runAllTicks: () => RstestUtilities;
+     runAllTimers: () => RstestUtilities;

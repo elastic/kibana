@@ -323,7 +323,7 @@ overrides:
 pnpmfileChecksum: sha256-JL9Z/8IecLxwanP1rhrhbsvFTvupuyak+iLixXT5Rmk=
 
 patchedDependencies:
-  '@rstest/core@0.12.6': 876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4
+  '@rstest/core@1.0.0-beta.1': 4fd76c6be494dbf827b2a6ff29c67f2fb6fea8b8a85e4814946907fb3df20340
 
 importers:
 
@@ -6205,11 +6205,11 @@ importers:
         specifier: 2.0.2
         version: 2.0.2(@rspack/core@2.1.8(@swc/helpers@0.5.19))(react-refresh@0.19.0)
       '@rstest/adapter-rspack':
-        specifier: 0.12.6
-        version: 0.12.6(@rspack/cli@2.1.8(@rspack/core@2.1.8(@swc/helpers@0.5.19)))(@rspack/core@2.1.8(@swc/helpers@0.5.19))(@rstest/core@0.12.6(patch_hash=876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2)))
+        specifier: 1.0.0-beta.1
+        version: 1.0.0-beta.1(@rspack/cli@2.1.8(@rspack/core@2.1.8(@swc/helpers@0.5.19)))(@rspack/core@2.1.8(@swc/helpers@0.5.19))(@rstest/core@1.0.0-beta.1(patch_hash=4fd76c6be494dbf827b2a6ff29c67f2fb6fea8b8a85e4814946907fb3df20340)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2)))
       '@rstest/core':
-        specifier: 0.12.6
-        version: 0.12.6(patch_hash=876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))
+        specifier: 1.0.0-beta.1
+        version: 1.0.0-beta.1(patch_hash=4fd76c6be494dbf827b2a6ff29c67f2fb6fea8b8a85e4814946907fb3df20340)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))
       '@storybook/addon-a11y':
         specifier: 8.6.19
         version: 8.6.19(storybook@8.6.19(prettier@2.8.8)(supports-color@10.2.2))
@@ -14366,19 +14366,19 @@ packages:
   '@rspack/resolver@0.2.8':
     resolution: {integrity: sha512-FBWqdHhzS8mcf/WN4Ktzr7EaeaN+hsxbN98EweegX3924beZuY6H70CSFWCv1fIHAieCUv/9XCjKggHvhCsLwA==}
 
-  '@rstest/adapter-rspack@0.12.6':
-    resolution: {integrity: sha512-ol/IyCYQiENpktsgulNQCQ6L49uU1KimNumbVw6IDbc5MAmfkNVI+v3kkIDW7VFDvs5hz/spqgafAr+otBosiQ==}
+  '@rstest/adapter-rspack@1.0.0-beta.1':
+    resolution: {integrity: sha512-pRCFA/cwvKben+9x3itOu5meOyDpomAb5MrnzYBkdr1EaDpKZ+Gt44X/GKRQLhxqsSMhkYyR/YumV8hpZ7ugYQ==}
     peerDependencies:
       '@rspack/cli': ^2.0.0
       '@rspack/core': ^2.0.0
-      '@rstest/core': ^0.12.0
+      '@rstest/core': ^1.0.0-beta.0
 
-  '@rstest/core@0.12.6':
-    resolution: {integrity: sha512-pOOij4Gj7h9fOJiRhcQ7zmVK+l3wSINpocwlsgq34ri60UOl9FACf5qyu7LMS2A3P4feqPdKmwS7QAT3vPk5ww==}
+  '@rstest/core@1.0.0-beta.1':
+    resolution: {integrity: sha512-9culjI/16DxOrW16bOd03xuRBs5Vo6EUBLsPFhkQNvMj6tqwAFyNrs2c2DVUTFf4YnVSFBnT6UJdgFz5OzNIzw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
-      happy-dom: ^20.8.3
+      happy-dom: '>=20.0.0'
       jsdom: '>=15.0.0'
     peerDependenciesMeta:
       happy-dom:
@@ -30457,13 +30457,13 @@ snapshots:
       - '@emnapi/core'
       - '@emnapi/runtime'
 
-  '@rstest/adapter-rspack@0.12.6(@rspack/cli@2.1.8(@rspack/core@2.1.8(@swc/helpers@0.5.19)))(@rspack/core@2.1.8(@swc/helpers@0.5.19))(@rstest/core@0.12.6(patch_hash=876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2)))':
+  '@rstest/adapter-rspack@1.0.0-beta.1(@rspack/cli@2.1.8(@rspack/core@2.1.8(@swc/helpers@0.5.19)))(@rspack/core@2.1.8(@swc/helpers@0.5.19))(@rstest/core@1.0.0-beta.1(patch_hash=4fd76c6be494dbf827b2a6ff29c67f2fb6fea8b8a85e4814946907fb3df20340)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2)))':
     dependencies:
       '@rspack/cli': 2.1.8(@rspack/core@2.1.8(@swc/helpers@0.5.19))
       '@rspack/core': 2.1.8(@swc/helpers@0.5.19)
-      '@rstest/core': 0.12.6(patch_hash=876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))
+      '@rstest/core': 1.0.0-beta.1(patch_hash=4fd76c6be494dbf827b2a6ff29c67f2fb6fea8b8a85e4814946907fb3df20340)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))
 
-  '@rstest/core@0.12.6(patch_hash=876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))':
+  '@rstest/core@1.0.0-beta.1(patch_hash=4fd76c6be494dbf827b2a6ff29c67f2fb6fea8b8a85e4814946907fb3df20340)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))':
     dependencies:
       '@rsbuild/core': 2.3.4(core-js@3.51.0)
       '@types/chai': 5.2.3

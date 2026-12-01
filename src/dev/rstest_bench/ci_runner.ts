@@ -25,11 +25,18 @@ import type {
 } from 'jest-runner';
 import { buildSnapshotResolver, SnapshotState } from 'jest-snapshot';
 import { extract, parse } from 'jest-docblock';
-import type { TestFileResult as RstestFileResult } from '@rstest/core';
+import type { TestFileResult as ReportedRstestFileResult, TestRunStatus } from '@rstest/core';
 import { REPO_ROOT } from '@kbn/repo-info';
 
+type RstestFileResult = Omit<
+  ReportedRstestFileResult,
+  'relativeTestPath' | 'results' | 'summary'
+> & {
+  results: Array<Omit<ReportedRstestFileResult['results'][number], 'relativeTestPath'>>;
+};
+
 interface NativeReport {
-  status: 'pass' | 'fail';
+  status: TestRunStatus;
   files: RstestFileResult[];
   unhandledErrors: Array<{ message: string; stack?: string }>;
 }
@@ -55,23 +62,16 @@ const convertResult = async (
     invocations: (test.retryCount ?? 0) + 1,
     location: null,
     numPassingAsserts: 0,
-    status:
-      test.status === 'pass'
-        ? 'passed'
-        : test.status === 'fail'
-          ? 'failed'
-          : test.status === 'todo'
-            ? 'todo'
-            : 'pending',
+    status: test.status === 'skipped' ? 'pending' : test.status,
     title: test.name,
   }));
   result.numPassingTests = result.testResults.filter(({ status }) => status === 'passed').length;
   result.numFailingTests = result.testResults.filter(({ status }) => status === 'failed').length;
   result.numPendingTests = result.testResults.filter(({ status }) => status === 'pending').length;
   result.numTodoTests = result.testResults.filter(({ status }) => status === 'todo').length;
-  result.skipped = file.status === 'skip' || file.status === 'todo';
+  result.skipped = file.status === 'skipped' || file.status === 'todo';
   const errors = formatErrors(file.errors);
-  if (file.status === 'fail' && !result.numFailingTests) {
+  if (file.status === 'failed' && !result.numFailingTests) {
     result.testExecError = {
       message: errors.join('\n') || 'Rstest failed while loading this file.',
       stack: errors.join('\n'),
@@ -250,8 +250,8 @@ class RstestCiRunner extends CallbackTestRunner {
             BENCH_CONFIG: name,
             BENCH_RUN: name,
             BENCH_WORKERS: '1',
-            BENCH_POOL: 'vmForks',
-            BENCH_ISOLATE: 'true',
+            BENCH_POOL: 'forks',
+            BENCH_ISOLATE: 'false',
             BENCH_JSON_REPORT: reportPath,
             KBN_RSTEST_JEST_COMPAT: '1',
           },
@@ -280,8 +280,8 @@ class RstestCiRunner extends CallbackTestRunner {
       throw new Error('Rstest executed a different set of files than Jest selected.');
     }
     if (
-      (code !== 0 || report.status !== 'pass') &&
-      report.files.every(({ status }) => status !== 'fail')
+      (code !== 0 || report.status !== 'passed') &&
+      report.files.every(({ status }) => status !== 'failed')
     ) {
       throw new Error(
         `Rstest exits ${code} with status ${report.status} without a reported file failure.`

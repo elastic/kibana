@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { cachedNamedMock } from './fixtures/cached_named_mock';
+
 const ERROR_MESSAGE = 'Code generation from strings disallowed for this context';
 
 describe('disallow_code_generation setup', () => {
@@ -34,5 +36,19 @@ describe('disallow_code_generation setup', () => {
   it('preserves Function.prototype so instanceof still works', () => {
     const fn = () => {};
     expect(fn instanceof Function).toBe(true);
+  });
+
+  it('retains the installed guards when the setup module reloads', () => {
+    const createFunction = globalThis.Function;
+    const evaluate = Reflect.get(globalThis, 'eval');
+    jest.isolateModules(() => {
+      require('./disallow_code_generation');
+    });
+    expect(globalThis.Function).toBe(createFunction);
+    expect(Reflect.get(globalThis, 'eval')).toBe(evaluate);
+  });
+
+  it('preserves explicit names on shared mock functions', () => {
+    expect(cachedNamedMock).toMatchInlineSnapshot(`[MockFunction cached]`);
   });
 });
