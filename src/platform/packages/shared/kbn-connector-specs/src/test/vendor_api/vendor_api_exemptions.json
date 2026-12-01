@@ -1,9 +1,4 @@
 {
-  ".abuseipdb": {
-    "category": "permanent",
-    "apiType": "no_public_spec",
-    "reason": "AbuseIPDB publishes only HTML docs (https://docs.abuseipdb.com/) and no OpenAPI/Swagger. Common guessed spec URLs return 404/403. The only OpenAPI descriptions found are community-authored ones (api-evangelist/abuseipdb on GitHub), which are not mirrors of a vendor file, and the referenced raw path did not resolve."
-  },
   ".aws": {
     "category": "permanent",
     "apiType": "generic",
