@@ -65,16 +65,12 @@ export const hostDynamicBlock: DynamicBlock = {
       attributes: [{ name: 'k8s.cluster.name', field: 'orchestrator.cluster.name' }],
     },
   ],
-  displayLabels: [
-    { name: 'os.type', label: 'Operating system' },
-    { name: 'cloud.provider', label: 'Cloud provider' },
-  ],
   suggestedFilters: ['os.type', 'cloud.provider'],
   displayLabels: [
     { name: 'host.id', label: 'Host ID' },
     { name: 'host.name', label: 'Host name' },
     { name: 'host.hostname', label: 'Hostname' },
-    { name: 'os.type', label: 'OS type' },
+    { name: 'os.type', label: 'Operating system' },
     { name: 'os.name', label: 'OS name' },
     { name: 'os.version', label: 'OS version' },
     { name: 'host.os.kernel', label: 'Kernel' },
