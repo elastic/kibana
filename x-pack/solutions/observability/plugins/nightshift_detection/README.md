@@ -68,17 +68,24 @@ order within the run.
 
 A step that wants entries injects `ActivityLog` from the run's scope and calls `record`;
 `AccountScope.run` flushes it once the work ends, however it ends: after a tick's run lock is
-released, but inside a reconciliation's space lock. Writing is best effort: a flush that fails, or
-takes longer than 10 seconds, is logged and the entries are dropped, and the run, its signals and its
-generator state are not affected. Tests pass
+released, but inside a reconciliation's space lock. Writing is best effort: a flush that fails is
+logged and its entries are dropped. A flush that takes longer than 10 seconds is abandoned: its batch is
+dropped if the stream's setup was still running, and may still land if the bulk write had started. Either
+way the run, its signals and its generator state are not affected. Tests pass
 `InMemoryActivityLog` and assert on what it holds.
 
-`GET /internal/nightshift/detection/activity` (`read_nightshift`) reads the current space's entries,
-newest first, filtered by `run_id`, `event_id`, `strategy`, `from` and `to` (epoch milliseconds), up to
-`size` (100 by default, 500 at most) per page; pass the returned `search_after` back, with the same
-filters, for the next page. `from` and `to` filter on when an entry was recorded, but a run's entries
-become searchable only once the run ends and flushes, so a later read can return entries older than
-ones already read: `from` is not a bookmark for polling.
+There is no route that reads the log: query `.nightshift-detection_engine-activity` directly, filtering
+on `space_id` and `run_id`, and sorting on `sequence` within a run. Entries become searchable only once
+the run ends and flushes. Strategies run concurrently, so `sequence` is the order entries were
+recorded: entries of different strategies interleave, and a reader who wants one strategy's order
+filters on `strategy` before sorting.
+
+The stream is created on the first write, and creating it needs the `kibana_system` grant from
+elastic/elasticsearch#166272. Without the grant, runs still succeed but nothing is stored. A run with
+nothing to record, such as a reconciliation that changes no rule, writes nothing either. So
+`index_not_found_exception` only says that no entry was ever written; Kibana's log tells the two
+apart: a flush that failed or timed out logs a warning with the run id. A warning does not prove the
+entries are lost, so check the stream for that run id.
 
 The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
 fields are mapped already.
@@ -98,7 +105,7 @@ last hour of summaries, the strategies' generator states and the space's service
 (`computeHealth`, a pure function): per strategy its last run, lag (minutes behind now, less its settle
 delay), failures in a row, last error and signals in the last hour. The space reads `degraded` when a
 strategy lags more than three cadences or failed three runs in a row, `stalled` when no run ended in
-the last 5 minutes (busy ticks don't count, so a run that never ends and keeps the lock reads
+the last 7 minutes (busy ticks don't count, so a run that never ends and keeps the lock reads
 `stalled`), and `not_set_up` without a service account; `reasons` says why in words.
 
 ## Running it locally

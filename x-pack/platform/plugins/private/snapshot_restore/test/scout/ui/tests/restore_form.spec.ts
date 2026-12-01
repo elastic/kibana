@@ -53,8 +53,7 @@ test.describe('Snapshot & Restore — restore form wizard', { tag: tags.stateful
     });
 
     await browserAuth.loginAsAdmin();
-    await page.gotoApp('management/data/snapshot_restore');
-    await snapshotRestore.waitForSnapshotsTab({ state: 'hasSnapshots' });
+    await snapshotRestore.goto({ state: 'hasSnapshots' });
 
     await test.step('open restore wizard from snapshot row', async () => {
       await snapshotRestore.clickSnapshotRestoreButton(currentSnapshotName);

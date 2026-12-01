@@ -13,6 +13,7 @@ import {
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import type { ActivityEntry } from '../../../../common/activity';
 import type { RunSummary } from '../../../../common/run_summary';
 import { EngineRunner } from '../../engine/run_engine';
 import type { ManagedRuleReader } from '../../rules/managed_rule_reader';
@@ -25,14 +26,13 @@ import { InMemorySignalStore } from '../../../test_utils/in_memory_signal_store'
 import { createTestStrategy, TEST_STRATEGY_ID } from '../../../test_utils/test_strategy';
 import { activityDataStream } from '../activity_data_stream';
 import { DataStreamActivityLog } from '../activity_log';
-import { searchActivity } from '../search_activity';
 
 const SPACE_ID = 'default';
 const OTHER_SPACE_ID = 'other';
 const NOW = Date.UTC(2026, 10, 26, 12, 0);
 
 // Runs a tick against Core's real data stream, so it proves the strict mapping takes every entry
-// the run records (a refused entry is only logged) and that `/activity` reads a run back in order.
+// the run records (a refused entry is only logged) and that a run reads back in its recorded order.
 describe('Activity log of a tick', () => {
   jest.setTimeout(10 * 60 * 1000);
 
@@ -57,7 +57,6 @@ describe('Activity log of a tick', () => {
     esClient = start.elasticsearch.client.asInternalUser;
 
     firstRunLogger = await runTick({ runId: 'run-1' });
-    await runTick({ runId: 'run-2' });
     await runTick({ runId: 'other-run', spaceId: OTHER_SPACE_ID });
     await esClient.indices.refresh({ index: activityDataStream.name });
     await esClient.indices.refresh({ index: runSummariesDataStream.name });
@@ -67,6 +66,15 @@ describe('Activity log of a tick', () => {
     await root?.shutdown();
     await esServer?.stop();
   });
+
+  const readRun = async (spaceId: string, runId: string): Promise<ActivityEntry[]> => {
+    const { hits } = await esClient.search<ActivityEntry>({
+      index: activityDataStream.name,
+      query: { bool: { filter: [{ term: { space_id: spaceId } }, { term: { run_id: runId } }] } },
+      sort: [{ sequence: 'asc' }],
+    });
+    return hits.hits.flatMap(({ _source: source }) => (source ? [source] : []));
+  };
 
   async function runTick({ runId, spaceId = SPACE_ID }: { runId: string; spaceId?: string }) {
     const logger = loggingSystemMock.createLogger();
@@ -95,18 +103,14 @@ describe('Activity log of a tick', () => {
   }
 
   it('stores every entry of a tick and its summary, and reads the run back in order', async () => {
-    const { entries } = await searchActivity({
-      esClient,
-      filters: { spaceId: SPACE_ID, runId: 'run-1', size: 100 },
-    });
+    const entries = await readRun(SPACE_ID, 'run-1');
 
     expect(firstRunLogger.warn).not.toHaveBeenCalled();
-    // Newest first.
     expect(entries.map(({ step, action, sequence }) => [step, action, sequence])).toEqual([
-      ['write', 'stored', 1],
       ['generate', 'covered', 0],
+      ['write', 'stored', 1],
     ]);
-    expect(entries[1]).toMatchObject({
+    expect(entries[0]).toMatchObject({
       run_id: 'run-1',
       space_id: SPACE_ID,
       strategy: TEST_STRATEGY_ID,
@@ -128,7 +132,13 @@ describe('Activity log of a tick', () => {
         ],
       }),
     ]);
-    // Health reads the space's runs, and only the fields it computes from.
+    // Health reads as kibana_system, so the space filter alone keeps other-run out; and only the
+    // fields it computes from. Writes are best effort, so check other-run was stored first.
+    const { count: otherRuns } = await esClient.count({
+      index: runSummariesDataStream.name,
+      query: { term: { run_id: 'other-run' } },
+    });
+    expect(otherRuns).toBe(1);
     const { lastHour } = await new RunSummaryStore(
       dataStreams,
       esClient,
@@ -139,38 +149,7 @@ describe('Activity log of a tick', () => {
     });
     expect(lastHour).toEqual([
       expect.objectContaining({ status: 'ok', strategies: [{ id: TEST_STRATEGY_ID, signals: 2 }] }),
-      expect.objectContaining({ status: 'ok', strategies: [{ id: TEST_STRATEGY_ID, signals: 2 }] }),
     ]);
-  });
-
-  it('pages through a run with the cursor it returns, and ends on a short page', async () => {
-    const firstPage = await searchActivity({
-      esClient,
-      filters: { spaceId: SPACE_ID, runId: 'run-1', size: 1 },
-    });
-    const secondPage = await searchActivity({
-      esClient,
-      filters: { spaceId: SPACE_ID, runId: 'run-1', size: 1, searchAfter: firstPage.search_after },
-    });
-    const lastPage = await searchActivity({
-      esClient,
-      filters: { spaceId: SPACE_ID, runId: 'run-1', size: 1, searchAfter: secondPage.search_after },
-    });
-
-    expect([...firstPage.entries, ...secondPage.entries].map(({ sequence }) => sequence)).toEqual([
-      1, 0,
-    ]);
-    expect(lastPage).toEqual({ entries: [] });
-  });
-
-  // The read runs as kibana_system, so the space filter is all that keeps spaces apart.
-  it("reads only the current space's entries", async () => {
-    const { entries } = await searchActivity({
-      esClient,
-      filters: { spaceId: SPACE_ID, size: 100 },
-    });
-
-    expect(new Set(entries.map(({ run_id: runId }) => runId))).toEqual(new Set(['run-1', 'run-2']));
   });
 
   // A tick fills none of these fields, and the strict mapping refuses any it does not know.
@@ -214,13 +193,10 @@ describe('Activity log of a tick', () => {
     await activity.flush();
     await esClient.indices.refresh({ index: activityDataStream.name });
 
-    const { entries } = await searchActivity({
-      esClient,
-      filters: { spaceId: OTHER_SPACE_ID, runId: 'reconcile-run', size: 100 },
-    });
+    const entries = await readRun(OTHER_SPACE_ID, 'reconcile-run');
 
     expect(logger.warn).not.toHaveBeenCalled();
-    expect(entries.map(({ action }) => action)).toEqual(['answered', 'strategy_error', 'created']);
-    expect(entries[0].judge?.answer).toEqual({ verdict: 'keep', nested: { confidence: 0.9 } });
+    expect(entries.map(({ action }) => action)).toEqual(['created', 'strategy_error', 'answered']);
+    expect(entries[2].judge?.answer).toEqual({ verdict: 'keep', nested: { confidence: 0.9 } });
   });
 });

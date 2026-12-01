@@ -49,6 +49,25 @@ function assertRunOpen(runSignal: AbortSignal): void {
 
 const toIso = (epochMs: number): string => new Date(epochMs).toISOString();
 
+/** What a strategy's entry says when its tick threw: signals already stored are not a failed write. */
+const describeFailure = ({
+  step,
+  span,
+  storedSignals,
+  error,
+}: {
+  step: 'generate' | 'write';
+  span: string;
+  storedSignals: number | undefined;
+  error: string;
+}): string => {
+  if (storedSignals !== undefined) {
+    return `Stored ${storedSignals} signal(s) of ${span}, but could not save where the window ended: ${error}. The window is read again next run.`;
+  }
+  const action = step === 'generate' ? 'cover' : 'store the result of';
+  return `Could not ${action} ${span}: ${error}. The window is read again next run.`;
+};
+
 function createAbortError(signal: AbortSignal): Error {
   return new Error(String(signal.reason ?? 'aborted'));
 }
@@ -244,6 +263,8 @@ export class EngineRunner {
     const span = `${toIso(from)} to ${toIso(to)}`;
     // Which step a thrown error belongs to in the activity log.
     let step: 'generate' | 'write' = 'generate';
+    // Set once the signals are in, so a failure after it is reported as a checkpoint failure.
+    let storedSignals: number | undefined;
     const record = (entry: Omit<ActivityRecord, 'strategy'>) =>
       this.activity.record({ ...entry, strategy: strategyId });
     const result: StrategyRunResult = {
@@ -380,24 +401,24 @@ export class EngineRunner {
         return result;
       }
 
+      // The write returned, so these signals are stored even if the run ended in the meantime.
+      storedSignals = written;
       result.breached = signals.filter(({ status }) => status === 'breached').length;
       assertRunOpen(runSignal);
-      await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
       record({
         step: 'write',
         action: 'stored',
         message: `Stored ${written} signal(s) of ${span}.`,
         count: written,
       });
+      await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
     } catch (error) {
       result.error = getErrorMessage(error);
       this.logger.warn(`Strategy ${strategyId} failed in space ${spaceId}: ${result.error}`);
       record({
         step,
         action: step === 'generate' && controller.signal.aborted ? 'aborted' : 'failed',
-        message: `Could not ${step === 'generate' ? 'cover' : 'store the result of'} ${span}: ${
-          result.error
-        }. The window is read again next run.`,
+        message: describeFailure({ step, span, storedSignals, error: result.error }),
         window: { from, to },
       });
     } finally {
