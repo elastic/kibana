@@ -10,6 +10,7 @@ import expect from '@kbn/expect';
 import {
   MAX_OBSERVABLE_VALUE_LENGTH,
   MAX_OBSERVABLES_FIND_PER_PAGE,
+  OBSERVABLE_TYPE_FILE_PATH,
   OBSERVABLE_TYPE_HOSTNAME,
   OBSERVABLE_TYPE_IPV4,
 } from '@kbn/cases-plugin/common/constants';
@@ -181,6 +182,45 @@ export default ({ getService }: FtrProviderContext): void => {
 
       expect(total).to.be(4);
       expect(valuesOf(observables)).to.eql(['Host-C', 'host-a', 'host-b', 'host-é']);
+    });
+
+    it('ignores case the same way in both stores, one character at a time', async () => {
+      // File paths accept these characters; hostnames accept ASCII only.
+      const filePath = OBSERVABLE_TYPE_FILE_PATH.key;
+      const theCase = await createCase(supertest, getPostCaseRequest());
+      for (const value of ['ΟΔΟΣΑ', 'ÉCLAIR', 'istanbul']) {
+        await addObservable({
+          supertest,
+          caseId: theCase.id,
+          params: { observable: { typeKey: filePath, value, description: null } },
+        });
+      }
+      await seedObservables({
+        es,
+        caseId: theCase.id,
+        observables: ['οδοσβ', 'éclat', 'İzmir'].map((value, index) => ({
+          id: `type-unicode-${index}`,
+          typeKey: filePath,
+          value,
+          createdAt: '2020-01-01T00:00:00.000Z',
+        })),
+      });
+
+      const matches = async (search: string) => {
+        const { observables } = await findObservables({
+          supertest,
+          caseId: theCase.id,
+          params: { search, sortField: 'value', sortOrder: 'asc' },
+        });
+        return valuesOf(observables);
+      };
+
+      // Each search character matches itself or its other case, in the field and in the type.
+      expect(await matches('ΟΔΟΣ')).to.eql(['ΟΔΟΣΑ', 'οδοσβ']);
+      expect(await matches('É')).to.eql(['ÉCLAIR', 'éclat']);
+      expect(await matches('é')).to.eql(['ÉCLAIR', 'éclat']);
+      expect(await matches('İ')).to.eql(['istanbul', 'İzmir']);
+      expect(await matches('i')).to.eql(['istanbul']);
     });
 
     it('pages past type objects whose values are too long to sort, which come last', async () => {
