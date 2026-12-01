@@ -28,10 +28,7 @@ import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
 import { EXCLUDED_GAP_REASONS_KEY } from '../../../../../common/constants';
-import {
-  useCreateGapAutoFillScheduler,
-  useUpdateGapAutoFillScheduler,
-} from '../../api/hooks/use_gap_auto_fill_scheduler';
+import { useUpsertGapAutoFillScheduler } from '../../api/hooks/use_gap_auto_fill_scheduler';
 import * as i18n from '../../translations';
 import { useGapAutoFillSchedulerContext } from '../../context/gap_auto_fill_scheduler_context';
 import { GapAutoFillLogsFlyout } from '../gap_auto_fill_logs';
@@ -54,8 +51,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   const canSaveAdvancedSettings = services.application.capabilities.advancedSettings?.save === true;
 
   const [isModalOpen, setIsModalOpen] = useState<boolean>(isOpen);
-  const createMutation = useCreateGapAutoFillScheduler();
-  const updateMutation = useUpdateGapAutoFillScheduler();
+  const upsertMutation = useUpsertGapAutoFillScheduler();
   const { addSuccess, addError } = useAppToasts();
 
   const [enabled, setEnabled] = useState<boolean>(false);
@@ -74,7 +70,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     setIncludeDisabledGaps(!excludedReasons.includes(gapReasonType.RULE_DISABLED));
   }, [isOpen, gapAutoFillScheduler, services.uiSettings]);
 
-  const isSaving = createMutation.isLoading || updateMutation.isLoading;
+  const isSaving = upsertMutation.isLoading;
 
   const onSave = async () => {
     try {
@@ -82,13 +78,18 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
 
       if (canAccessGapAutoFill && canEditGapAutoFill) {
         if (gapAutoFillScheduler) {
-          await updateMutation.mutateAsync({
-            ...gapAutoFillScheduler,
+          // Preserve the stored schedule settings so toggling does not reset them to defaults
+          await upsertMutation.mutateAsync({
             enabled,
-            excludedReasons: newExcludedReasons,
+            schedule: { interval: gapAutoFillScheduler.schedule.interval },
+            gap_fill_range: gapAutoFillScheduler.gapFillRange,
+            max_backfills: gapAutoFillScheduler.maxBackfills,
+            num_retries: gapAutoFillScheduler.numRetries,
+            excluded_reasons: newExcludedReasons,
           });
         } else if (enabled) {
-          await createMutation.mutateAsync({ excludedReasons: newExcludedReasons });
+          // No scheduler yet: the server fills in the Security Solution defaults
+          await upsertMutation.mutateAsync({ enabled, excluded_reasons: newExcludedReasons });
         }
       }
 

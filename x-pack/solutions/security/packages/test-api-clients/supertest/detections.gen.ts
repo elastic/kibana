@@ -74,6 +74,7 @@ import type { SetUnifiedAlertsTagsRequestBodyInput } from '@kbn/security-solutio
 import type { SetUnifiedAlertsWorkflowStatusRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/unified_alerts/set_workflow_status/set_workflow_status_route.gen';
 import type { SuggestUserProfilesRequestQueryInput } from '@kbn/security-solution-plugin/common/api/detection_engine/users/suggest_user_profiles_route.gen';
 import type { UpdateRuleRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/update_rule/update_rule_route.gen';
+import type { UpsertGapAutoFillSchedulerRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
 
 import type { FtrProviderContext } from '@kbn/ftr-common-functional-services';
 import { getRouteUrlForSpace } from '@kbn/spaces-plugin/common';
@@ -206,6 +207,19 @@ Call `GET /api/detection_engine/index` first to confirm the index that will be r
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
+      * Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
+
+Requires an Enterprise license.
+
+      */
+  deleteGapAutoFillScheduler(kibanaSpace: string = 'default') {
+    return supertest
+      .delete(getRouteUrlForSpace('/api/detection_engine/gap_auto_fill_scheduler', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
+  },
+  /**
       * Delete a detection rule using the `rule_id` or `id` field.
 
 The URL query must include one of the following:
@@ -272,6 +286,22 @@ finishes and then call this operation once.
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .query(props.query);
+  },
+  /**
+      * Retrieve the gap auto fill scheduler of the current Kibana space.
+
+There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
+backfills for execution gaps detected on Security Solution detection rules.
+
+Requires an Enterprise license.
+
+      */
+  getGapAutoFillScheduler(kibanaSpace: string = 'default') {
+    return supertest
+      .get(getRouteUrlForSpace('/api/detection_engine/gap_auto_fill_scheduler', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
       * Import detection rules from an `.ndjson` file, including actions and exception lists. The request must include:
@@ -749,6 +779,27 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .send(props.body as object);
   },
+  /**
+      * Create the gap auto fill scheduler of the current Kibana space, or update it if it already exists.
+
+The scheduler's id, name, scope and rule types are managed by the Security Solution and cannot
+be set. Every omitted optional parameter takes its default value, so sending the same request
+twice leaves the scheduler unchanged.
+
+Requires an Enterprise license.
+
+      */
+  upsertGapAutoFillScheduler(
+    props: UpsertGapAutoFillSchedulerProps,
+    kibanaSpace: string = 'default'
+  ) {
+    return supertest
+      .put(getRouteUrlForSpace('/api/detection_engine/gap_auto_fill_scheduler', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .send(props.body as object);
+  },
 });
 
 export function SecuritySolutionApiProvider({ getService }: FtrProviderContext) {
@@ -871,4 +922,7 @@ export interface SuggestUserProfilesProps {
 }
 export interface UpdateRuleProps {
   body: UpdateRuleRequestBodyInput;
+}
+export interface UpsertGapAutoFillSchedulerProps {
+  body: UpsertGapAutoFillSchedulerRequestBodyInput;
 }

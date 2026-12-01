@@ -1,0 +1,31 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { DEFAULT_EXCLUDED_GAP_REASONS } from '@kbn/alerting-plugin/common';
+import { SECURITY_SOLUTION_RULE_TYPE_IDS } from '@kbn/securitysolution-rules';
+import { SERVER_APP_ID } from '../../constants';
+
+/**
+ * Defaults for the Security Solution gap auto fill scheduler. There is exactly one
+ * scheduler per Kibana space; its id, name, scope and rule types are derived by the
+ * server and cannot be set by API callers.
+ */
+export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_NAME = 'Security Solution Gap Auto Fill Scheduler';
+export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_INTERVAL = '2m';
+export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS = 100;
+export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES = 3;
+export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE = 'now-90d';
+export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_SCOPE = ['security_solution'];
+export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_EXCLUDED_REASONS = DEFAULT_EXCLUDED_GAP_REASONS;
+export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX =
+  'security-solution-gap-auto-fill-scheduler';
+
+export const getGapAutoFillSchedulerId = (spaceId: string) =>
+  `${DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX}-${spaceId}`;
+
+export const getGapAutoFillSchedulerRuleTypes = () =>
+  SECURITY_SOLUTION_RULE_TYPE_IDS.map((type) => ({ type, consumer: SERVER_APP_ID }));

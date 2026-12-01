@@ -1,0 +1,195 @@
+openapi: 3.0.0
+info:
+  title: Gap Auto Fill Scheduler API endpoint
+  version: '2023-10-31'
+paths:
+  /api/detection_engine/gap_auto_fill_scheduler:
+    get:
+      x-labels: [ess, serverless]
+      x-codegen-enabled: true
+      operationId: GetGapAutoFillScheduler
+      summary: Retrieve the gap auto fill scheduler
+      description: |
+        Retrieve the gap auto fill scheduler of the current Kibana space.
+
+        There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
+        backfills for execution gaps detected on Security Solution detection rules.
+
+        Requires an Enterprise license.
+      tags:
+        - Gap Auto Fill Scheduler API
+      responses:
+        200:
+          description: Indicates a successful call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GapAutoFillScheduler'
+        404:
+          description: The current Kibana space has no gap auto fill scheduler.
+    put:
+      x-labels: [ess, serverless]
+      x-codegen-enabled: true
+      operationId: UpsertGapAutoFillScheduler
+      summary: Create or update the gap auto fill scheduler
+      description: |
+        Create the gap auto fill scheduler of the current Kibana space, or update it if it already exists.
+
+        The scheduler's id, name, scope and rule types are managed by the Security Solution and cannot
+        be set. Every omitted optional parameter takes its default value, so sending the same request
+        twice leaves the scheduler unchanged.
+
+        Requires an Enterprise license.
+      tags:
+        - Gap Auto Fill Scheduler API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                  description: Whether the scheduler automatically fills execution gaps.
+                schedule:
+                  type: object
+                  description: How often the scheduler looks for gaps to fill. Defaults to every 2 minutes.
+                  properties:
+                    interval:
+                      type: string
+                      description: Interval between scheduler runs, for example `2m` or `1h`.
+                      default: '2m'
+                  required:
+                    - interval
+                gap_fill_range:
+                  type: string
+                  description: Date math expression for how far back gaps are filled, relative to now.
+                  default: 'now-90d'
+                max_backfills:
+                  type: integer
+                  minimum: 1
+                  maximum: 5000
+                  description: Maximum number of backfills the scheduler can schedule per run.
+                  default: 100
+                num_retries:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  description: How many times a gap is retried before it is skipped.
+                  default: 3
+                excluded_reasons:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/GapReason'
+                  description: Gaps detected for these reasons are not filled automatically.
+                  default: [rule_disabled]
+              required:
+                - enabled
+      responses:
+        200:
+          description: Indicates a successful call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GapAutoFillScheduler'
+    delete:
+      x-labels: [ess, serverless]
+      x-codegen-enabled: true
+      operationId: DeleteGapAutoFillScheduler
+      summary: Delete the gap auto fill scheduler
+      description: |
+        Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
+
+        Requires an Enterprise license.
+      tags:
+        - Gap Auto Fill Scheduler API
+      responses:
+        200:
+          description: Indicates a successful call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GapAutoFillScheduler'
+        404:
+          description: The current Kibana space has no gap auto fill scheduler.
+
+components:
+  schemas:
+    GapReason:
+      type: string
+      description: Why an execution gap was detected.
+      enum:
+        - rule_disabled
+        - rule_did_not_run
+
+    GapAutoFillScheduler:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Scheduler id, derived from the Kibana space.
+        name:
+          type: string
+        enabled:
+          type: boolean
+        schedule:
+          type: object
+          properties:
+            interval:
+              type: string
+          required:
+            - interval
+        gap_fill_range:
+          type: string
+        max_backfills:
+          type: integer
+        num_retries:
+          type: integer
+        rule_types:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              consumer:
+                type: string
+            required:
+              - type
+              - consumer
+        scope:
+          type: array
+          items:
+            type: string
+        excluded_reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/GapReason'
+        created_by:
+          type: string
+          nullable: true
+        updated_by:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - enabled
+        - schedule
+        - gap_fill_range
+        - max_backfills
+        - num_retries
+        - rule_types
+        - scope
+        - excluded_reasons
+        - created_by
+        - updated_by
+        - created_at
+        - updated_at

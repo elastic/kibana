@@ -37,6 +37,12 @@ import type {
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/create_rule/create_rule_route.gen';
 import type { DeleteAlertsIndexResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/index_management/delete_index/delete_index.gen';
 import type {
+  DeleteGapAutoFillSchedulerResponse,
+  GetGapAutoFillSchedulerResponse,
+  UpsertGapAutoFillSchedulerRequestBodyInput,
+  UpsertGapAutoFillSchedulerResponse,
+} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
+import type {
   DeleteRuleRequestQueryInput,
   DeleteRuleResponse,
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/delete_rule/delete_rule_route.gen';
@@ -381,6 +387,35 @@ Call `GET /api/detection_engine/index` first to confirm the index that will be r
     });
   },
   /**
+      * Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
+
+Requires an Enterprise license.
+
+      */
+  async deleteGapAutoFillScheduler<TResponseType extends ScoutResponseType = 'json'>(
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, DeleteGapAutoFillSchedulerResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/api/detection_engine/gap_auto_fill_scheduler`;
+
+    return apiClient.delete<ScoutResponseBody<TResponseType, DeleteGapAutoFillSchedulerResponse>>(
+      path,
+      {
+        headers: {
+          'kbn-xsrf': 'true',
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+          ...options.headers,
+        },
+        body: options.body,
+        responseType: options.responseType ?? 'json',
+      }
+    );
+  },
+  /**
       * Delete a detection rule using the `rule_id` or `id` field.
 
 The URL query must include one of the following:
@@ -499,6 +534,33 @@ finishes and then call this operation once.
         responseType: options.responseType ?? 'json',
       }
     );
+  },
+  /**
+      * Retrieve the gap auto fill scheduler of the current Kibana space.
+
+There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
+backfills for execution gaps detected on Security Solution detection rules.
+
+Requires an Enterprise license.
+
+      */
+  async getGapAutoFillScheduler<TResponseType extends ScoutResponseType = 'json'>(
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetGapAutoFillSchedulerResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/api/detection_engine/gap_auto_fill_scheduler`;
+
+    return apiClient.get<ScoutResponseBody<TResponseType, GetGapAutoFillSchedulerResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
   },
   /**
       * Import detection rules from an `.ndjson` file, including actions and exception lists. The request must include:
@@ -1316,6 +1378,40 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       responseType: options.responseType ?? 'json',
     });
   },
+  /**
+      * Create the gap auto fill scheduler of the current Kibana space, or update it if it already exists.
+
+The scheduler's id, name, scope and rule types are managed by the Security Solution and cannot
+be set. Every omitted optional parameter takes its default value, so sending the same request
+twice leaves the scheduler unchanged.
+
+Requires an Enterprise license.
+
+      */
+  async upsertGapAutoFillScheduler<TResponseType extends ScoutResponseType = 'json'>(
+    props: UpsertGapAutoFillSchedulerProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, UpsertGapAutoFillSchedulerResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/api/detection_engine/gap_auto_fill_scheduler`;
+
+    return apiClient.put<ScoutResponseBody<TResponseType, UpsertGapAutoFillSchedulerResponse>>(
+      path,
+      {
+        headers: {
+          'kbn-xsrf': 'true',
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+          ...options.headers,
+        },
+        body: props.body,
+        responseType: options.responseType ?? 'json',
+      }
+    );
+  },
 });
 
 export function SecuritySolutionScoutApiServiceProvider(apiClient: ApiClientFixture) {
@@ -1426,4 +1522,7 @@ export interface SuggestUserProfilesProps {
 }
 export interface UpdateRuleProps {
   body: UpdateRuleRequestBodyInput;
+}
+export interface UpsertGapAutoFillSchedulerProps {
+  body: UpsertGapAutoFillSchedulerRequestBodyInput;
 }

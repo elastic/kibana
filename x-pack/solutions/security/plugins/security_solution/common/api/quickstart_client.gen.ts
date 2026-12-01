@@ -59,6 +59,12 @@ import type {
   ReviewRuleUpgradeResponse,
 } from './detection_engine/prebuilt_rules/review_rule_upgrade/review_rule_upgrade_route.gen';
 import type {
+  DeleteGapAutoFillSchedulerResponse,
+  GetGapAutoFillSchedulerResponse,
+  UpsertGapAutoFillSchedulerRequestBodyInput,
+  UpsertGapAutoFillSchedulerResponse,
+} from './detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
+import type {
   PerformRulesBulkActionRequestQueryInput,
   PerformRulesBulkActionRequestBodyInput,
   PerformRulesBulkActionResponse,
@@ -1229,6 +1235,24 @@ Delete an entity source configuration.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
+
+Requires an Enterprise license.
+
+    */
+  async deleteGapAutoFillScheduler() {
+    this.log.info(`${new Date().toISOString()} Calling API DeleteGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<DeleteGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'DELETE',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * **Deprecated in 9.4.0.** Deletes the Privilege Monitoring Engine and optionally removes all associated privileged user data.
    */
   async deleteMonitoringEngine(props: DeleteMonitoringEngineProps) {
@@ -2026,6 +2050,27 @@ Get an entity source configuration by ID.
     return this.kbnClient
       .request<GetEntitySourceResponse>({
         path: replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', props.params),
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Retrieve the gap auto fill scheduler of the current Kibana space.
+
+There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
+backfills for execution gaps detected on Security Solution detection rules.
+
+Requires an Enterprise license.
+
+    */
+  async getGapAutoFillScheduler() {
+    this.log.info(`${new Date().toISOString()} Calling API GetGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<GetGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
         },
@@ -3914,6 +3959,29 @@ Each row will match up to 10,000 entities.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Create the gap auto fill scheduler of the current Kibana space, or update it if it already exists.
+
+The scheduler's id, name, scope and rule types are managed by the Security Solution and cannot
+be set. Every omitted optional parameter takes its default value, so sending the same request
+twice leaves the scheduler unchanged.
+
+Requires an Enterprise license.
+
+    */
+  async upsertGapAutoFillScheduler(props: UpsertGapAutoFillSchedulerProps) {
+    this.log.info(`${new Date().toISOString()} Calling API UpsertGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<UpsertGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'PUT',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Creates or updates resources for an existing SIEM rules migration
    */
   async upsertRuleMigrationResources(props: UpsertRuleMigrationResourcesProps) {
@@ -4439,6 +4507,9 @@ export interface UploadWatchlistCsvProps {
 export interface UpsertDashboardMigrationResourcesProps {
   params: UpsertDashboardMigrationResourcesRequestParamsInput;
   body: UpsertDashboardMigrationResourcesRequestBodyInput;
+}
+export interface UpsertGapAutoFillSchedulerProps {
+  body: UpsertGapAutoFillSchedulerRequestBodyInput;
 }
 export interface UpsertRuleMigrationResourcesProps {
   params: UpsertRuleMigrationResourcesRequestParamsInput;
