@@ -147,7 +147,9 @@ export const ListActivitiesInputSchema = lazySchema(() =>
   z.object({
     applicationName: z
       .enum(ACTIVITY_APPLICATIONS)
-      .describe('Application whose events are returned, for example login, admin or token'),
+      .describe(
+        'Application whose events are returned, for example login, admin or token; gmail needs startTime and endTime at most 30 days apart'
+      ),
     userKey: z
       .string()
       .trim()

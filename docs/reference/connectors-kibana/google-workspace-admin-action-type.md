@@ -54,7 +54,7 @@ No setup is required. Select **Quick Connect OAuth 2.0** when you create the con
 
 #### Bearer token [google-workspace-admin-bearer]
 
-The bearer token option is a legacy authentication type. For a short test, you can enter an OAuth 2.0 access token of a Workspace administrator, for example one issued in the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) for the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). The token expires after about one hour.
+The bearer token option is a legacy authentication type. It isn't offered when you create a connector in {{kib}}, and it stays available for existing connectors. For a short test, you can create the connector with the [Create a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id) API, with `authType` set to `bearer` and `token` set to an OAuth 2.0 access token of a Workspace administrator. You can get a token, for example, in the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) for the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). The token expires after about one hour.
 
 ### Connector configuration [google-workspace-admin-connector-configuration]
 
@@ -64,7 +64,7 @@ Authentication
 :   Select one of the following:
     - **Quick Connect OAuth 2.0** (recommended): Elastic's managed OAuth flow. No app setup is required. Each {{kib}} user authorizes the connector with their own Workspace administrator account, and actions run with that user's authorization.
     - **OAuth 2.0 authorization code**: Enter the **Client ID** and **Client secret** of your own OAuth web application client, then authorize the connector as a Workspace administrator. The connector requests the scopes listed in [Required permissions](#google-workspace-admin-required-permissions) and refreshes the access token automatically. With **Personal credentials**, each {{kib}} user authorizes the connector with their own Workspace administrator account, and actions run with that user's authorization. A user who hasn't authorized it gets an error that asks them to complete the OAuth authorization.
-    - **Bearer token** (legacy): Enter an OAuth 2.0 access token of a Workspace administrator with the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). Google access tokens expire after about one hour, so the connector stops working until you enter a new token. Use this option for short tests.
+    - **Bearer token** (legacy): Available for existing connectors and through the API only. An OAuth 2.0 access token of a Workspace administrator with the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). Google access tokens expire after about one hour, so the connector stops working until you enter a new token. Refer to [Bearer token](#google-workspace-admin-bearer).
 
 ### Required permissions [google-workspace-admin-required-permissions]
 
@@ -97,7 +97,7 @@ A missing scope or privilege makes the action fail with HTTP 403.
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-If you restrict `xpack.actions.allowedHosts`, allow `admin.googleapis.com` for the actions, and `accounts.google.com` and `oauth2.googleapis.com` for the OAuth authorization and token exchange.
+If you restrict `xpack.actions.allowedHosts`, allow `admin.googleapis.com` for the actions, and `accounts.google.com` and `oauth2.googleapis.com` for the OAuth authorization and token exchange. Quick Connect OAuth 2.0 is available only when {{kib}} is configured with Elastic's authorization service (`xpack.actions.auth.ears.url`). With Quick Connect OAuth 2.0, also allow the host of that service.
 
 ### Test connectors [google-workspace-admin-action-configuration]
 
@@ -115,7 +115,7 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
 :   List audit events of one application, optionally narrowed to one user, actor IP address, event name, event-parameter filter, or time range. Returns `items` and `nextPageToken`.
     - `applicationName` (required): The application, for example `login`, `admin`, `token`, `user_accounts`, `drive`, `mobile`, or `saml`. Also accepted (every application of the Google Reports API, lowercase as listed): `access_transparency`, `calendar`, `chat`, `gcp`, `gmail`, `gplus`, `groups`, `groups_enterprise`, `jamboard`, `meet`, `rules`, `context_aware_access`, `chrome`, `data_studio`, `keep`, `vault`, `gemini_in_workspace_apps`, `classroom`, `assignments`, `cloud_search`, `tasks`, `data_migration`, `meet_hardware`, `directory_sync`, `ldap`, `profile`, `access_evaluation`, `admin_data_action`, `contacts`, `takeout`, `graduation`, `voice`, `chrome_sync`, `workspace_studio`, and `gemini_notebook`.
     - `userKey` (optional): The primary email or user ID of one user. Defaults to `all`.
-    - `startTime`, `endTime` (optional): The time range in RFC 3339 format, for example `2026-11-01T00:00:00Z`.
+    - `startTime`, `endTime` (optional): The time range in RFC 3339 format, for example `2026-11-01T00:00:00Z`. For `gmail`, both are required and can be at most 30 days apart.
     - `eventName` (optional): An event name, for example `login_failure`.
     - `filters` (optional): Comma-separated event-parameter conditions with `==`, `<>`, `<`, `<=`, `>`, or `>=`, for example `login_type==exchange`. Each parameter can appear once.
     - `actorIpAddress` (optional): The IPv4 or IPv6 address of the user who performed the action.
