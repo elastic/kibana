@@ -51,6 +51,7 @@ import { confidenceLabel } from '../attachments/translations';
 import { ProposalDecision } from './proposal_decision';
 import {
   buildHypothesisGraph,
+  COLLAPSED_ACTIONS_LIMIT,
   getPathToNode,
   HYPOTHESIS_TREE_NODE_IDS,
   type HypothesisTreeInput,
@@ -105,6 +106,7 @@ const getDetailTitle = (data: HypothesisTreeNodeData): string => {
     case 'actions':
       return NODE_LABELS.proposedAction;
     case 'hypotheses':
+    case 'moreHypotheses':
       return '';
     default: {
       const exhaustive: never = data;
@@ -159,6 +161,7 @@ const NodeDetail = ({
       return <ProposalDecision key={id} investigationId={investigationId} proposalId={id} />;
     }
     case 'hypotheses':
+    case 'moreHypotheses':
       return null;
     default: {
       const exhaustive: never = data;
@@ -175,10 +178,15 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedActionIndex, setSelectedActionIndex] = useState<number | null>(null);
   const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({});
+  const [isHypothesesExpanded, setIsHypothesesExpanded] = useState(false);
+  const [isActionsExpanded, setIsActionsExpanded] = useState(false);
   const [nodes, setNodes, onNodesChange] = useNodesState<HypothesisTreeFlowNode>([]);
   const { isRunning } = input;
 
-  const graph = useMemo(() => buildHypothesisGraph(input), [input]);
+  const graph = useMemo(
+    () => buildHypothesisGraph(input, { isHypothesesExpanded, isActionsExpanded }),
+    [input, isHypothesesExpanded, isActionsExpanded]
+  );
   const positioned = useMemo(
     () => layoutHypothesisGraph(graph, measuredHeights),
     [graph, measuredHeights]
@@ -314,6 +322,15 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       if (!node || node.data.kind === 'hypotheses') {
         return;
       }
+      if (node.data.kind === 'moreHypotheses') {
+        // Collapsing can hide the open hypothesis, so its details close with it.
+        const selected = graph.nodes.find((candidate) => candidate.id === selectedNodeId);
+        if (node.data.isExpanded && selected?.data.kind === 'hypothesis') {
+          setSelectedNodeId(null);
+        }
+        setIsHypothesesExpanded(!node.data.isExpanded);
+        return;
+      }
       if (selectedNodeId === id) {
         clearSelection();
         return;
@@ -344,8 +361,25 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         setSelectedNodeId(HYPOTHESIS_TREE_NODE_IDS.actions);
         setSelectedActionIndex(index);
       },
+      onToggleActions: () => {
+        const isFoldingOpenAction =
+          isActionsExpanded &&
+          selectedNodeId === HYPOTHESIS_TREE_NODE_IDS.actions &&
+          (selectedActionIndex ?? 0) >= COLLAPSED_ACTIONS_LIMIT;
+        if (isFoldingOpenAction) {
+          clearSelection();
+        }
+        setIsActionsExpanded(!isActionsExpanded);
+      },
     }),
-    [centreOnNode, clearSelection, selectNode, selectedActionIndex, selectedNodeId]
+    [
+      centreOnNode,
+      clearSelection,
+      isActionsExpanded,
+      selectNode,
+      selectedActionIndex,
+      selectedNodeId,
+    ]
   );
 
   return (

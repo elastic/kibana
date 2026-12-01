@@ -43,7 +43,7 @@ const flags = { isSelected: false, isDimmed: false, isRunning: false, selectedAc
 
 const renderNode = (
   data: HypothesisTreeFlowNode['data'],
-  actions = { onSelectAction: jest.fn(), onSelectNode: jest.fn() },
+  actions = { onSelectAction: jest.fn(), onSelectNode: jest.fn(), onToggleActions: jest.fn() },
   services: SubjectServices = {},
   onParentClick?: () => void
 ) => {
@@ -314,6 +314,7 @@ describe('HypothesisTreeNode', () => {
     renderNode({
       kind: 'hypothesis',
       index: 0,
+      rowIndex: 0,
       isWinner: true,
       hypothesis: {
         candidate: 'Mapping gap',
@@ -339,6 +340,7 @@ describe('HypothesisTreeNode', () => {
       renderNode({
         kind: 'hypothesis',
         index: 0,
+        rowIndex: 0,
         isWinner: false,
         hypothesis: { candidate: 'Pool leak', confidence: 0.4, status: 'investigating' },
         ...flags,
@@ -367,10 +369,48 @@ describe('HypothesisTreeNode', () => {
     expect(node).not.toHaveTextContent('Investigating');
   });
 
+  it('counts the hidden hypotheses on the collapsed card and toggles from the keyboard', () => {
+    const actions = renderNode({
+      kind: 'moreHypotheses',
+      total: 8,
+      hiddenCount: 5,
+      hiddenCounts: { confirmed: 0, dismissed: 4, investigating: 1 },
+      isExpanded: false,
+      ...flags,
+    });
+
+    const card = screen.getByTestId('investigationHypothesisTreeNode-moreHypotheses');
+    expect(card).toHaveTextContent('+5 more');
+    expect(card).toHaveTextContent('4 Dismissed · 1 Unresolved');
+    expect(card).toHaveTextContent('Show all');
+    expect(card).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(actions.onSelectNode).toHaveBeenCalledWith('node');
+  });
+
+  it('offers to collapse the row again once it is expanded', () => {
+    renderNode({
+      kind: 'moreHypotheses',
+      total: 8,
+      hiddenCount: 5,
+      hiddenCounts: { confirmed: 0, dismissed: 5, investigating: 0 },
+      isExpanded: true,
+      ...flags,
+    });
+
+    const card = screen.getByTestId('investigationHypothesisTreeNode-moreHypotheses');
+    expect(card).toHaveTextContent('Showing all 8 hypotheses');
+    expect(card).toHaveTextContent('Show fewer');
+    expect(card).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('lists every proposed action and selects one on click', () => {
     const actions = renderNode({
       kind: 'actions',
       proposals: [proposal('p-1', 'Roll back'), proposal('p-2', 'Scale up')],
+      shownCount: 2,
+      isCollapsible: false,
       ...flags,
     });
 
@@ -383,11 +423,51 @@ describe('HypothesisTreeNode', () => {
     expect(actions.onSelectAction).toHaveBeenCalledWith(1);
   });
 
+  it('folds a long list of proposed actions behind a card that unfolds it', () => {
+    const onParentClick = jest.fn();
+    const proposals = ['Roll back', 'Scale up', 'Restart', 'Page on-call', 'Open a ticket'].map(
+      (title, index) => proposal(`p-${index}`, title)
+    );
+    const actions = renderNode(
+      { kind: 'actions', proposals, shownCount: 3, isCollapsible: true, ...flags },
+      undefined,
+      undefined,
+      onParentClick
+    );
+
+    expect(screen.getByTestId('investigationHypothesisTreeAction-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('investigationHypothesisTreeAction-3')).not.toBeInTheDocument();
+    const card = screen.getByTestId('investigationHypothesisTreeMoreActions');
+    expect(card).toHaveTextContent('+2 more');
+    expect(card).toHaveTextContent('Show all');
+    expect(card).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(card);
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(actions.onToggleActions).toHaveBeenCalledTimes(2);
+    expect(onParentClick).not.toHaveBeenCalled();
+  });
+
+  it('offers to fold an unfolded list of proposed actions again', () => {
+    const proposals = ['Roll back', 'Scale up', 'Restart', 'Page on-call', 'Open a ticket'].map(
+      (title, index) => proposal(`p-${index}`, title)
+    );
+    renderNode({ kind: 'actions', proposals, shownCount: 5, isCollapsible: true, ...flags });
+
+    expect(screen.getByTestId('investigationHypothesisTreeAction-4')).toBeInTheDocument();
+    const card = screen.getByTestId('investigationHypothesisTreeMoreActions');
+    expect(card).not.toHaveTextContent('more');
+    expect(card).toHaveTextContent('Show fewer');
+    expect(card).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it("shows each proposed action's status", () => {
     jest.mocked(useIsDecliningProposal).mockImplementation((id) => id === 'p-2');
     renderNode({
       kind: 'actions',
       proposals: [proposal('p-1', 'Roll back'), proposal('p-2', 'Scale up')],
+      shownCount: 2,
+      isCollapsible: false,
       ...flags,
     });
 
@@ -398,7 +478,13 @@ describe('HypothesisTreeNode', () => {
   });
 
   it('shows a proposed action awaiting a decision as needing review', () => {
-    renderNode({ kind: 'actions', proposals: [proposal('p-2', 'Scale up')], ...flags });
+    renderNode({
+      kind: 'actions',
+      proposals: [proposal('p-2', 'Scale up')],
+      shownCount: 1,
+      isCollapsible: false,
+      ...flags,
+    });
 
     expect(
       screen.getByTestId('investigationHypothesisTreeActionStatus-pending')

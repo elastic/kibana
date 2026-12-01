@@ -162,6 +162,109 @@ describe('buildHypothesisGraph', () => {
 
     expect(kinds(graph)).not.toContain('actions');
   });
+
+  describe('a long hypothesis row', () => {
+    const many: HypothesisTreeInput = {
+      ...completed,
+      hypotheses: [
+        { candidate: 'DNS failure', confidence: 0.05, status: 'dismissed' },
+        { candidate: 'Stale cluster view', confidence: 0.1, status: 'dismissed' },
+        { candidate: 'Stalled controller', confidence: 0.65, status: 'investigating' },
+        { candidate: 'Credential rotation', confidence: 0.03, status: 'dismissed' },
+        { candidate: 'Slow readiness', confidence: 0.05, status: 'dismissed' },
+        { candidate: 'Scheduling problem', confidence: 0.02, status: 'dismissed' },
+      ],
+    };
+    const shownHypotheses = (graph: ReturnType<typeof buildHypothesisGraph>) =>
+      graph.nodes.flatMap(({ data }) => (data.kind === 'hypothesis' ? [data.index] : []));
+
+    it('shows the top hypotheses and a card counting the rest', () => {
+      const graph = buildHypothesisGraph(many);
+
+      // Open first, then dismissed by confidence; ties keep the agent's order.
+      expect(shownHypotheses(graph)).toEqual([2, 1, 0]);
+      expect(graph.nodes.find(({ data }) => data.kind === 'moreHypotheses')?.data).toEqual({
+        kind: 'moreHypotheses',
+        total: 6,
+        hiddenCount: 3,
+        hiddenCounts: { confirmed: 0, dismissed: 3, investigating: 0 },
+        isExpanded: false,
+      });
+      expect(graph.edges.map(({ id }) => id)).toContain(
+        `${HYPOTHESIS_TREE_NODE_IDS.hypotheses}->${HYPOTHESIS_TREE_NODE_IDS.moreHypotheses}`
+      );
+    });
+
+    it('shows every hypothesis when expanded, keeping the card to collapse it again', () => {
+      const graph = buildHypothesisGraph(many, { isHypothesesExpanded: true });
+
+      expect(shownHypotheses(graph)).toEqual([2, 1, 0, 4, 3, 5]);
+      expect(graph.nodes.find(({ data }) => data.kind === 'moreHypotheses')?.data).toMatchObject({
+        isExpanded: true,
+      });
+      expect(
+        graph.edges.some(({ target }) => target === HYPOTHESIS_TREE_NODE_IDS.moreHypotheses)
+      ).toBe(false);
+    });
+
+    it('never hides a confirmed hypothesis, so every one still leads to the conclusion', () => {
+      const confirmed = { confidence: 0.5, status: 'confirmed' as const };
+      const graph = buildHypothesisGraph({
+        ...many,
+        hypotheses: [
+          ...many.hypotheses,
+          ...['A', 'B', 'C', 'D'].map((candidate) => ({ candidate, ...confirmed })),
+        ],
+      });
+
+      expect(shownHypotheses(graph)).toEqual([6, 7, 8, 9]);
+      expect(
+        graph.edges.filter(({ target }) => target === HYPOTHESIS_TREE_NODE_IDS.conclusion)
+      ).toHaveLength(4);
+    });
+
+    it('does not collapse to hide a single hypothesis', () => {
+      const graph = buildHypothesisGraph({ ...many, hypotheses: many.hypotheses.slice(0, 4) });
+
+      expect(shownHypotheses(graph)).toHaveLength(4);
+      expect(kinds(graph)).not.toContain('moreHypotheses');
+    });
+  });
+
+  describe('a long list of proposed actions', () => {
+    const confidences = ['low', 'high', 'medium', 'high', 'low'] as const;
+    const many: HypothesisTreeInput = {
+      ...completed,
+      proposals: confidences.map((confidence, index) => proposal({ id: `p-${index}`, confidence })),
+    };
+    const actionsData = (graph: ReturnType<typeof buildHypothesisGraph>) =>
+      graph.nodes.flatMap(({ data }) => (data.kind === 'actions' ? [data] : []))[0];
+
+    it('shows the most confident ones and folds the rest', () => {
+      const { proposals, shownCount, isCollapsible } = actionsData(buildHypothesisGraph(many));
+
+      expect(proposals.slice(0, shownCount).map(({ id }) => id)).toEqual(['p-1', 'p-3', 'p-2']);
+      expect(isCollapsible).toBe(true);
+    });
+
+    it('shows every one when expanded, still able to fold them again', () => {
+      const { proposals, shownCount, isCollapsible } = actionsData(
+        buildHypothesisGraph(many, { isActionsExpanded: true })
+      );
+
+      expect(shownCount).toBe(proposals.length);
+      expect(isCollapsible).toBe(true);
+    });
+
+    it('does not fold to hide a single action', () => {
+      const { proposals, shownCount, isCollapsible } = actionsData(
+        buildHypothesisGraph({ ...many, proposals: many.proposals.slice(0, 4) })
+      );
+
+      expect(shownCount).toBe(proposals.length);
+      expect(isCollapsible).toBe(false);
+    });
+  });
 });
 
 describe('sortProposals', () => {
@@ -240,9 +343,10 @@ describe('layoutHypothesisGraph', () => {
       100 + HYPOTHESIS_TREE_ROW_GAP
     );
 
+    // The row is ranked: the confirmed 0.9 and 0.6 hypotheses come before the dismissed one.
     const rowWidth = 3 * HYPOTHESIS_TREE_NODE_WIDTH.hypothesis + 2 * HYPOTHESIS_TREE_SIBLING_GAP;
-    expect(byId.get(getHypothesisNodeId(0))?.position.x).toBe(-rowWidth / 2);
-    expect(byId.get(getHypothesisNodeId(1))?.position.x).toBe(
+    expect(byId.get(getHypothesisNodeId(1))?.position.x).toBe(-rowWidth / 2);
+    expect(byId.get(getHypothesisNodeId(2))?.position.x).toBe(
       -rowWidth / 2 + HYPOTHESIS_TREE_NODE_WIDTH.hypothesis + HYPOTHESIS_TREE_SIBLING_GAP
     );
 

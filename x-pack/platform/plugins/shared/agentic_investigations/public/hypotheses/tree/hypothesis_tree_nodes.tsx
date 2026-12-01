@@ -17,6 +17,7 @@ import {
   EuiMarkdownFormat,
   EuiPanel,
   EuiText,
+  EuiTitle,
   useEuiTheme,
   type IconType,
 } from '@elastic/eui';
@@ -35,17 +36,25 @@ import { useSubjectFlyout } from '../../subjects/attachments/use_subject_flyout'
 import { SUBJECT_TYPE_LABELS } from '../../subjects/attachments/translations';
 import { HYPOTHESIS_STATUS_LABELS, confidenceLabel } from '../attachments/translations';
 import type { HypothesisTreeNodeData, HypothesisTreeNodeKind } from './build_hypothesis_graph';
-import { HYPOTHESIS_TREE_NODE_WIDTH } from './layout_hypothesis_graph';
+import {
+  HYPOTHESIS_TREE_ESTIMATED_NODE_HEIGHT,
+  HYPOTHESIS_TREE_NODE_WIDTH,
+} from './layout_hypothesis_graph';
 import { ProposalStatusBadge } from './proposal_status_badge';
 import {
   NODE_LABELS,
   OPEN_SLACK_THREAD_LABEL,
   PROPOSAL_CONFIDENCE_LABELS,
+  SHOW_ALL_LABEL,
+  SHOW_FEWER_LABEL,
   VIEW_ALERT_LABEL,
   actionsCountLabel,
+  allHypothesesShownLabel,
   getHypothesisStatusLabel,
   hypothesesCountLabel,
   hypothesisStatusCountLabel,
+  moreActionsLabel,
+  moreHypothesesLabel,
   moreSubjectsLabel,
   viewAlertsLabel,
 } from './translations';
@@ -68,12 +77,15 @@ interface HypothesisTreeActionsContextValue {
   onSelectAction: (index: number) => void;
   /** Opens or closes a node's details, as a click on it does; used for keyboard activation. */
   onSelectNode: (nodeId: string) => void;
+  /** Unfolds the proposed actions, or folds them again. */
+  onToggleActions: () => void;
 }
 
 /** Lets the nodes and action cards reach the canvas without going through node data. */
 export const HypothesisTreeActionsContext = createContext<HypothesisTreeActionsContextValue>({
   onSelectAction: () => {},
   onSelectNode: () => {},
+  onToggleActions: () => {},
 });
 
 /** Height of the coloured band that carries a node's role label. */
@@ -119,6 +131,7 @@ const useRoleColors = (kind: HypothesisTreeNodeKind): RoleColors => {
         label: colors.textSubdued,
       };
     case 'hypotheses':
+    case 'moreHypotheses':
       return {
         background: colors.backgroundBasePlain,
         border: colors.borderBaseSubdued,
@@ -469,17 +482,29 @@ const ActionCard = ({
 
 const ActionsList = ({
   proposals,
+  shownCount,
+  isCollapsible,
   selectedIndex,
 }: {
   proposals: InvestigationProposalSummary[];
+  shownCount: number;
+  isCollapsible: boolean;
   selectedIndex: number | null;
 }): React.ReactElement => (
   <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
-    {proposals.map((proposal, index) => (
+    {proposals.slice(0, shownCount).map((proposal, index) => (
       <EuiFlexItem key={proposal.id} grow={false}>
         <ActionCard proposal={proposal} index={index} isSelected={selectedIndex === index} />
       </EuiFlexItem>
     ))}
+    {isCollapsible && (
+      <EuiFlexItem grow={false}>
+        <MoreActionsCard
+          hiddenCount={proposals.length - shownCount}
+          isExpanded={shownCount === proposals.length}
+        />
+      </EuiFlexItem>
+    )}
   </EuiFlexGroup>
 );
 
@@ -547,6 +572,191 @@ const TriggerLink = ({
       </EuiText>
       {flyout && <FlyoutClickBoundary>{flyout}</FlyoutClickBoundary>}
     </>
+  );
+};
+
+/** How far each card of the collapsed stack sits behind the one in front. */
+const STACK_OFFSET = 4;
+
+/** The card at the end of a long hypothesis row that expands it, or collapses it again. */
+const MoreHypothesesCard = ({
+  total,
+  hiddenCount,
+  hiddenCounts,
+  isExpanded,
+  isDimmed,
+  isRunning,
+  onToggle,
+}: {
+  total: number;
+  hiddenCount: number;
+  hiddenCounts: Record<HypothesisStatus, number>;
+  isExpanded: boolean;
+  isDimmed: boolean;
+  isRunning: boolean;
+  onToggle: () => void;
+}): React.ReactElement => {
+  const { euiTheme } = useEuiTheme();
+  const { colors } = euiTheme;
+  const foldCardCss = useFoldCardCss();
+  const stackOffset = isExpanded ? 0 : STACK_OFFSET * 2;
+  const hiddenSummary = STATUS_COUNT_BADGES.filter(({ status }) => hiddenCounts[status] > 0)
+    .map(({ status }) => hypothesisStatusCountLabel(status, hiddenCounts[status], isRunning))
+    .join(' · ');
+  const stackShadow = [1, 2]
+    .flatMap((depth) => [
+      `${depth * STACK_OFFSET}px ${depth * STACK_OFFSET}px 0 -1px ${colors.backgroundBasePlain}`,
+      `${depth * STACK_OFFSET}px ${depth * STACK_OFFSET}px 0 0 ${colors.borderBasePlain}`,
+    ])
+    .join(', ');
+
+  return (
+    <div
+      data-test-subj="investigationHypothesisTreeNode-moreHypotheses"
+      role="button"
+      tabIndex={0}
+      aria-expanded={isExpanded}
+      onKeyDown={onToggleKeyDown(onToggle)}
+      css={[
+        foldCardCss,
+        css`
+          width: ${HYPOTHESIS_TREE_NODE_WIDTH.moreHypotheses - stackOffset}px;
+          height: ${HYPOTHESIS_TREE_ESTIMATED_NODE_HEIGHT.moreHypotheses - stackOffset}px;
+          padding: ${euiTheme.size.base};
+          box-shadow: ${isExpanded ? 'none' : stackShadow};
+          opacity: ${isDimmed ? DIMMED_OPACITY : 1};
+        `,
+      ]}
+    >
+      <Handle type="target" position={Position.Top} isConnectable={false} css={hiddenHandleCss} />
+      <EuiTitle size="s">
+        <span>{isExpanded ? hypothesesCountLabel(total) : moreHypothesesLabel(hiddenCount)}</span>
+      </EuiTitle>
+      <EuiText size="xs" color="subdued">
+        {isExpanded ? allHypothesesShownLabel(total) : hiddenSummary}
+      </EuiText>
+      <FoldToggleLabel isExpanded={isExpanded} direction="horizontal" />
+    </div>
+  );
+};
+
+/** Enter or Space on a fold card toggles it, as a click does. */
+const onToggleKeyDown =
+  (onToggle: () => void) =>
+  (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== 'Enter' && event.key !== ' ') {
+      return;
+    }
+    event.preventDefault();
+    onToggle();
+  };
+
+/** The dashed card that stands for folded-away items. */
+const useFoldCardCss = () => {
+  const { euiTheme } = useEuiTheme();
+  const { colors, border } = euiTheme;
+  return css`
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    background: ${colors.backgroundBasePlain};
+    border: ${border.width.thick} dashed ${colors.borderBaseProminent};
+    border-radius: ${border.radius.medium};
+    cursor: pointer;
+    transition:
+      opacity ${euiTheme.animation.normal} ease,
+      border-color ${euiTheme.animation.fast} ease;
+
+    &:hover {
+      border-color: ${colors.borderStrongPrimary};
+    }
+
+    &:focus-visible {
+      outline: ${euiTheme.focus.width} solid ${euiTheme.focus.color};
+      outline-offset: ${euiTheme.focus.width};
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  `;
+};
+
+/** "Show all" or "Show fewer", with a chevron pointing where the folded items go. */
+const FoldToggleLabel = ({
+  isExpanded,
+  direction,
+}: {
+  isExpanded: boolean;
+  /** A row unfolds sideways, a list downwards. */
+  direction: 'horizontal' | 'vertical';
+}): React.ReactElement => {
+  const { euiTheme } = useEuiTheme();
+  const { colors, border } = euiTheme;
+  const showAllIcon = direction === 'horizontal' ? 'chevronSingleRight' : 'chevronSingleDown';
+  const showFewerIcon = direction === 'horizontal' ? 'chevronSingleLeft' : 'chevronSingleUp';
+  return (
+    <EuiText
+      size="s"
+      css={css`
+        margin-top: ${direction === 'horizontal' ? euiTheme.size.m : euiTheme.size.xs};
+        padding: ${euiTheme.size.xs} ${euiTheme.size.s};
+        border-radius: ${border.radius.small};
+        background: ${colors.backgroundBasePrimary};
+        color: ${colors.textPrimary};
+        font-weight: ${euiTheme.font.weight.semiBold};
+      `}
+    >
+      <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false} component="span">
+        <span>{isExpanded ? SHOW_FEWER_LABEL : SHOW_ALL_LABEL}</span>
+        <EuiIcon type={isExpanded ? showFewerIcon : showAllIcon} size="s" aria-hidden={true} />
+      </EuiFlexGroup>
+    </EuiText>
+  );
+};
+
+/** The card at the end of a long list of proposed actions that unfolds it, or folds it again. */
+const MoreActionsCard = ({
+  hiddenCount,
+  isExpanded,
+}: {
+  hiddenCount: number;
+  isExpanded: boolean;
+}): React.ReactElement => {
+  const { euiTheme } = useEuiTheme();
+  const foldCardCss = useFoldCardCss();
+  const { onToggleActions } = useContext(HypothesisTreeActionsContext);
+
+  return (
+    <div
+      data-test-subj="investigationHypothesisTreeMoreActions"
+      role="button"
+      tabIndex={0}
+      aria-expanded={isExpanded}
+      onKeyDown={onToggleKeyDown(onToggleActions)}
+      onClick={(event: React.MouseEvent) => {
+        // The node's own click would select the first action instead.
+        event.stopPropagation();
+        onToggleActions();
+      }}
+      css={[
+        foldCardCss,
+        css`
+          width: 100%;
+          padding: ${euiTheme.size.m};
+        `,
+      ]}
+    >
+      {!isExpanded && (
+        <EuiText size="s">
+          <strong>{moreActionsLabel(hiddenCount)}</strong>
+        </EuiText>
+      )}
+      <FoldToggleLabel isExpanded={isExpanded} direction="vertical" />
+    </div>
   );
 };
 
@@ -628,7 +838,7 @@ const HypothesisTreeNodeComponent = ({
           kind="hypothesis"
           label={NODE_LABELS.hypothesis}
           {...selectableProps}
-          revealIndex={data.index}
+          revealIndex={data.rowIndex}
         >
           <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
             <EuiFlexGroup
@@ -654,6 +864,19 @@ const HypothesisTreeNodeComponent = ({
         </NodeShell>
       );
 
+    case 'moreHypotheses':
+      return (
+        <MoreHypothesesCard
+          total={data.total}
+          hiddenCount={data.hiddenCount}
+          hiddenCounts={data.hiddenCounts}
+          isExpanded={data.isExpanded}
+          isDimmed={isDimmed}
+          isRunning={data.isRunning}
+          onToggle={() => onSelectNode(id)}
+        />
+      );
+
     case 'conclusion':
       return (
         <NodeShell kind="conclusion" label={NODE_LABELS.conclusion} {...selectableProps}>
@@ -668,7 +891,12 @@ const HypothesisTreeNodeComponent = ({
           label={actionsCountLabel(data.proposals.length)}
           {...shellProps}
           footer={
-            <ActionsList proposals={data.proposals} selectedIndex={data.selectedActionIndex} />
+            <ActionsList
+              proposals={data.proposals}
+              shownCount={data.shownCount}
+              isCollapsible={data.isCollapsible}
+              selectedIndex={data.selectedActionIndex}
+            />
           }
         />
       );

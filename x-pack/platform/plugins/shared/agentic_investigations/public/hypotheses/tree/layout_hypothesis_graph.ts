@@ -21,6 +21,7 @@ export const HYPOTHESIS_TREE_NODE_WIDTH: Record<HypothesisTreeNodeKind, number> 
   trigger: 320,
   hypotheses: 240,
   hypothesis: 280,
+  moreHypotheses: 220,
   conclusion: 440,
   actions: 360,
 };
@@ -33,6 +34,7 @@ export const HYPOTHESIS_TREE_ESTIMATED_NODE_HEIGHT: Record<HypothesisTreeNodeKin
   trigger: 96,
   hypotheses: 80,
   hypothesis: 220,
+  moreHypotheses: 220,
   conclusion: 180,
   actions: 200,
 };
@@ -42,12 +44,12 @@ export interface PositionedHypothesisGraphNode extends HypothesisGraphNode {
   width: number;
 }
 
-const ROW_ORDER: readonly HypothesisTreeNodeKind[] = [
-  'trigger',
-  'hypotheses',
-  'hypothesis',
-  'conclusion',
-  'actions',
+const ROWS: ReadonlyArray<readonly HypothesisTreeNodeKind[]> = [
+  ['trigger'],
+  ['hypotheses'],
+  ['hypothesis', 'moreHypotheses'],
+  ['conclusion'],
+  ['actions'],
 ];
 
 /**
@@ -65,8 +67,8 @@ export const layoutHypothesisGraph = (
   const positioned: PositionedHypothesisGraphNode[] = [];
   let rowTop = 0;
 
-  ROW_ORDER.forEach((kind) => {
-    const row = nodes.filter(({ data }) => data.kind === kind);
+  ROWS.forEach((kinds) => {
+    const row = nodes.filter(({ data }) => kinds.includes(data.kind));
     if (row.length === 0) {
       return;
     }

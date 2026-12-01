@@ -44,13 +44,27 @@ export type HypothesisTreeNodeData =
       kind: 'hypothesis';
       hypothesis: Hypothesis;
       index: number;
+      /** Position in the drawn row, which is ranked rather than in the agent's order. */
+      rowIndex: number;
       isWinner: boolean;
+    }
+  | {
+      kind: 'moreHypotheses';
+      total: number;
+      /** Hypotheses left out of the row while it is collapsed. */
+      hiddenCount: number;
+      hiddenCounts: HypothesisStatusCounts;
+      isExpanded: boolean;
     }
   | { kind: 'conclusion'; conclusion: string }
   | {
       kind: 'actions';
       /** Highest confidence first, so the recommended one is on top. */
       proposals: InvestigationProposalSummary[];
+      /** How many of `proposals` the node draws; the rest are behind its "+N more" card. */
+      shownCount: number;
+      /** The list is long enough to fold, so the node draws the card that folds and unfolds it. */
+      isCollapsible: boolean;
     };
 
 export type HypothesisTreeNodeKind = HypothesisTreeNodeData['kind'];
@@ -76,9 +90,24 @@ export interface HypothesisGraph {
 export const HYPOTHESIS_TREE_NODE_IDS = {
   trigger: 'trigger',
   hypotheses: 'hypotheses',
+  moreHypotheses: 'more-hypotheses',
   conclusion: 'conclusion',
   actions: 'actions',
 } as const;
+
+/** How many hypotheses a collapsed row shows; every confirmed one is shown on top of these. */
+export const COLLAPSED_HYPOTHESES_LIMIT = 3;
+/** How many proposed actions a folded list shows, the most confident ones. */
+export const COLLAPSED_ACTIONS_LIMIT = 3;
+/** Folding away a single item would save no room, so a list only folds when it hides at least this. */
+const MIN_HIDDEN_ITEMS = 2;
+
+export interface HypothesisGraphOptions {
+  /** Shows every hypothesis instead of the top ones and a "+N more" card. */
+  isHypothesesExpanded?: boolean;
+  /** Shows every proposed action instead of the most confident ones and a "+N more" card. */
+  isActionsExpanded?: boolean;
+}
 
 export const getHypothesisNodeId = (index: number): string => `hypothesis-${index}`;
 
@@ -100,6 +129,27 @@ export const getWinningHypothesisIndex = (hypotheses: readonly Hypothesis[]): nu
         : winner,
     -1
   );
+
+const HYPOTHESIS_STATUS_RANK: Record<HypothesisStatus, number> = {
+  confirmed: 3,
+  investigating: 2,
+  dismissed: 1,
+};
+
+/**
+ * Hypothesis indexes in drawing order: confirmed first, then open, then dismissed, each by
+ * confidence and then in the agent's order.
+ */
+export const rankHypotheses = (hypotheses: readonly Hypothesis[]): number[] =>
+  hypotheses
+    .map((_, index) => index)
+    .sort(
+      (first, second) =>
+        HYPOTHESIS_STATUS_RANK[hypotheses[second].status] -
+          HYPOTHESIS_STATUS_RANK[hypotheses[first].status] ||
+        hypotheses[second].confidence - hypotheses[first].confidence ||
+        first - second
+    );
 
 const CONFIDENCE_RANK: Record<ProposalConfidence, number> = { high: 3, medium: 2, low: 1 };
 
@@ -126,21 +176,26 @@ const createEdge = (source: string, target: string, isHappyPath: boolean): Hypot
 });
 
 /**
- * Builds the hypothesis tree: Trigger → Hypotheses chip → one flat row of hypotheses →
- * Conclusion → Proposed actions. Only confirmed hypotheses lead to the conclusion. Conclusion and actions are drafts until the run ends, so they are
- * left out while it is still running.
+ * Builds the hypothesis tree: Trigger → Hypotheses chip → one ranked row of hypotheses →
+ * Conclusion → Proposed actions. Only confirmed hypotheses lead to the conclusion. Conclusion and
+ * actions are drafts until the run ends, so they are left out while it is still running. A long row
+ * shows only its top hypotheses, plus every confirmed one, and a card that expands it.
  */
-export const buildHypothesisGraph = ({
-  title,
-  subjects,
-  hypotheses,
-  conclusion,
-  proposals,
-  isRunning,
-}: HypothesisTreeInput): HypothesisGraph => {
+export const buildHypothesisGraph = (
+  { title, subjects, hypotheses, conclusion, proposals, isRunning }: HypothesisTreeInput,
+  { isHypothesesExpanded = false, isActionsExpanded = false }: HypothesisGraphOptions = {}
+): HypothesisGraph => {
   const sortedProposals = sortProposals(proposals);
+  const isActionsCollapsible = sortedProposals.length - COLLAPSED_ACTIONS_LIMIT >= MIN_HIDDEN_ITEMS;
   const winnerIndex = getWinningHypothesisIndex(hypotheses);
   const hasWinner = !isRunning && winnerIndex !== -1;
+  const ranked = rankHypotheses(hypotheses);
+  const confirmedCount = getHypothesisStatusCounts(hypotheses).confirmed;
+  const collapsedCount = Math.max(COLLAPSED_HYPOTHESES_LIMIT, confirmedCount);
+  const isCollapsible = hypotheses.length - collapsedCount >= MIN_HIDDEN_ITEMS;
+  const isCollapsed = isCollapsible && !isHypothesesExpanded;
+  const shownIndexes = isCollapsed ? ranked.slice(0, collapsedCount) : ranked;
+  const hiddenHypotheses = ranked.slice(collapsedCount).map((index) => hypotheses[index]);
 
   const nodes: HypothesisGraphNode[] = [
     { id: HYPOTHESIS_TREE_NODE_IDS.trigger, data: { kind: 'trigger', subjects, title } },
@@ -157,12 +212,38 @@ export const buildHypothesisGraph = ({
     createEdge(HYPOTHESIS_TREE_NODE_IDS.trigger, HYPOTHESIS_TREE_NODE_IDS.hypotheses, hasWinner),
   ];
 
-  hypotheses.forEach((hypothesis, index) => {
+  shownIndexes.forEach((index, rowIndex) => {
     const id = getHypothesisNodeId(index);
     const isWinner = hasWinner && index === winnerIndex;
-    nodes.push({ id, data: { kind: 'hypothesis', hypothesis, index, isWinner } });
+    nodes.push({
+      id,
+      data: { kind: 'hypothesis', hypothesis: hypotheses[index], index, rowIndex, isWinner },
+    });
     edges.push(createEdge(HYPOTHESIS_TREE_NODE_IDS.hypotheses, id, isWinner));
   });
+
+  if (isCollapsible) {
+    nodes.push({
+      id: HYPOTHESIS_TREE_NODE_IDS.moreHypotheses,
+      data: {
+        kind: 'moreHypotheses',
+        total: hypotheses.length,
+        hiddenCount: hiddenHypotheses.length,
+        hiddenCounts: getHypothesisStatusCounts(hiddenHypotheses),
+        isExpanded: !isCollapsed,
+      },
+    });
+    // Once expanded, the card only collapses the row again and stands for no hypothesis.
+    if (isCollapsed) {
+      edges.push(
+        createEdge(
+          HYPOTHESIS_TREE_NODE_IDS.hypotheses,
+          HYPOTHESIS_TREE_NODE_IDS.moreHypotheses,
+          false
+        )
+      );
+    }
+  }
 
   if (isRunning) {
     return { nodes, edges };
@@ -194,7 +275,15 @@ export const buildHypothesisGraph = ({
   if (sortedProposals.length > 0) {
     nodes.push({
       id: HYPOTHESIS_TREE_NODE_IDS.actions,
-      data: { kind: 'actions', proposals: sortedProposals },
+      data: {
+        kind: 'actions',
+        proposals: sortedProposals,
+        shownCount:
+          isActionsCollapsible && !isActionsExpanded
+            ? COLLAPSED_ACTIONS_LIMIT
+            : sortedProposals.length,
+        isCollapsible: isActionsCollapsible,
+      },
     });
     if (conclusionText) {
       edges.push(

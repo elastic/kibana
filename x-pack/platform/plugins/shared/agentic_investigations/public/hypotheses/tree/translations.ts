@@ -69,6 +69,34 @@ export const moreSubjectsLabel = (count: number): string =>
     values: { count },
   });
 
+export const moreHypothesesLabel = (count: number): string =>
+  i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.moreHypotheses', {
+    defaultMessage: '+{count} more',
+    values: { count },
+  });
+
+export const moreActionsLabel = (count: number): string =>
+  i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.moreActions', {
+    defaultMessage: '+{count} more',
+    values: { count },
+  });
+
+export const SHOW_ALL_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.hypothesisTree.node.showAll',
+  { defaultMessage: 'Show all' }
+);
+
+export const SHOW_FEWER_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.hypothesisTree.node.showFewer',
+  { defaultMessage: 'Show fewer' }
+);
+
+export const allHypothesesShownLabel = (count: number): string =>
+  i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.allHypothesesShown', {
+    defaultMessage: 'Showing all {count} hypotheses',
+    values: { count },
+  });
+
 export const UNRESOLVED_HYPOTHESIS_LABEL = i18n.translate(
   'xpack.agenticInvestigations.hypothesisTree.status.unresolved',
   { defaultMessage: 'Unresolved' }
