@@ -17,7 +17,9 @@ import { expect } from '@kbn/scout-oblt/api';
 const STACK_ALERTS_INDEX = '.alerts-stack.alerts-default';
 
 // Kibana provisions the target asynchronously, so a cold run can reach the seeding before it exists.
-const ALERTS_TARGET_TIMEOUT_MS = 60_000;
+// Well under the 60 s Scout hook timeout, which also covers authentication, creating the space and
+// the bulk write, so a missing target fails with its own message and not as a hook timeout.
+const ALERTS_TARGET_TIMEOUT_MS = 30_000;
 
 const ALERT_TIMESTAMP = '2026-11-01T10:00:00.000Z';
 
@@ -104,12 +106,19 @@ export const seedEntityAlerts = async (
     { create: { _index: STACK_ALERTS_INDEX, _id: alert.uuid } },
     buildAlertDoc(alert),
   ]);
-  const { errors, items } = await esClient.bulk({ operations, refresh: 'wait_for' });
-  if (errors) {
-    const failures = items.flatMap(({ create }) =>
-      create?.error ? [`${create._id}: ${create.error.reason}`] : []
-    );
-    throw new Error(`Failed to seed the entity inventory alerts: ${failures.join('; ')}`);
+  const seeded = { uuids: alerts.map(({ uuid }) => uuid) };
+  // The caller only gets the ids when seeding succeeds, so a partial write is removed here.
+  try {
+    const { errors, items } = await esClient.bulk({ operations, refresh: 'wait_for' });
+    if (errors) {
+      const failures = items.flatMap(({ create }) =>
+        create?.error ? [`${create._id}: ${create.error.reason}`] : []
+      );
+      throw new Error(`Failed to seed the entity inventory alerts: ${failures.join('; ')}`);
+    }
+  } catch (error) {
+    await cleanEntityAlerts(esClient, seeded);
+    throw error;
   }
-  return { uuids: alerts.map(({ uuid }) => uuid) };
+  return seeded;
 };

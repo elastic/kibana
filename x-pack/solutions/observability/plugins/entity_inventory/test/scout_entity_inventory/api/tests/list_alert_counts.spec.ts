@@ -52,10 +52,13 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ apiServices, esClient }) => {
-      if (seededAlerts) {
-        await cleanEntityAlerts(esClient, seededAlerts);
+      try {
+        if (seededAlerts) {
+          await cleanEntityAlerts(esClient, seededAlerts);
+        }
+      } finally {
+        await apiServices.spaces.delete(SPACE_ID);
       }
-      await apiServices.spaces.delete(SPACE_ID);
     });
 
     const postList = (apiClient: ApiClientFixture, spacePrefix: string, body: object) =>
