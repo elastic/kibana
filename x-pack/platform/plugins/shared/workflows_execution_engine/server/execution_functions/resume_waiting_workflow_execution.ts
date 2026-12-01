@@ -115,7 +115,8 @@ const prepareResume = async (
       resumedBy: resolvedResumedBy,
       resumedAt,
       pendingInteractiveResume: request !== undefined,
-      ...(request !== undefined && execution.managed === true
+      // Only Kibana UI approvals pay for forced task-index refreshes; API callers poll as usual.
+      ...(request?.isInternalApiRequest === true && execution.managed === true
         ? { fastResumeUntil: Date.now() + FAST_RESUME_WINDOW_MS }
         : {}),
     },

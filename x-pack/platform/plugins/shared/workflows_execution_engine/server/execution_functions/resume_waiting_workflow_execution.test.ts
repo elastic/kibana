@@ -45,6 +45,9 @@ const createDeps = () => ({
 
 describe('resumeWaitingWorkflowExecution', () => {
   const request = httpServerMock.createKibanaRequest();
+  const internalRequest = httpServerMock.createKibanaRequest({
+    headers: { 'x-elastic-internal-origin': 'Kibana' },
+  });
   const handOffError = new Error('the API key could not be granted');
   let deps: ReturnType<typeof createDeps>;
 
@@ -106,7 +109,12 @@ describe('resumeWaitingWorkflowExecution', () => {
       );
 
       const answeredAt = Date.now();
-      await resume();
+      await resumeWaitingWorkflowExecution(deps, {
+        executionId,
+        spaceId,
+        input,
+        request: internalRequest,
+      });
 
       expect(deps.workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith({
         id: executionId,
@@ -119,8 +127,27 @@ describe('resumeWaitingWorkflowExecution', () => {
         executionId,
         spaceId,
         undefined,
-        request,
+        internalRequest,
         { isUserInteractive: true, requestImmediateClaim: true }
+      );
+    });
+
+    it('does not mark a managed execution resumed through the public API for a fast resume', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({ managed: true })
+      );
+
+      await resume();
+
+      expect(
+        deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
+      ).not.toHaveProperty('fastResumeUntil');
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        request,
+        { isUserInteractive: true }
       );
     });
 
