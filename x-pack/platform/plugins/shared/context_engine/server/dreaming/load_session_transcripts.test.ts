@@ -11,8 +11,8 @@ import type {
   StoredSessionEvent,
 } from '../session_events/types';
 import { loadSessionTranscripts } from './load_session_transcripts';
-import { batchRefsByConversation } from './transcript_batches';
-import { toMemory } from './session_transcripts';
+import { batchByConversation, batchRefsByConversation } from './transcript_batches';
+import { buildTurnTranscript, toMemory } from './session_transcripts';
 
 const event = (raw: SessionEventInput, at = '2026-11-16T09:00:00.000Z'): StoredSessionEvent =>
   ({
@@ -77,28 +77,22 @@ describe('loadSessionTranscripts', () => {
     });
   });
 
-  it('returns the same transcripts as the read made, whole or in the parts of a long turn', async () => {
-    const memory = (turnId: string) =>
-      toMemory(
-        { sessionId: 'session-1', turnId, endedAt: '2026-11-16T09:00:00.000Z', events: [] },
-        turnId === 'long'
-          ? `User: ${'word '.repeat(400)}\nAssistant: Noted.`
-          : 'User: hello\nAssistant: Noted.',
+  it('returns the batches the read made, whole turns or the parts of a long one, in order', async () => {
+    const memory = (turnId: string) => {
+      const events = turnEvents(turnId, turnId === 'long' ? 'word '.repeat(400) : 'hello');
+      return toMemory(
+        { sessionId: 'session-1', turnId, endedAt: '2026-11-16T09:00:00.000Z', events },
+        buildTurnTranscript(events) ?? '',
         'team-a'
       );
-    const rounds = [memory('turn-1'), memory('long')];
+    };
+    const rounds = [memory('turn-1'), memory('long'), memory('turn-2')];
     const batchTokens = 120;
-    const batches = batchRefsByConversation(rounds, batchTokens);
+    const refs = batchRefsByConversation(rounds, batchTokens);
 
-    expect(batches.flat().some(({ parts }) => parts !== undefined)).toBe(true);
-    const loaded = await Promise.all(batches.map((batch) => load(batch, batchTokens)));
-
-    expect(loaded.flat().map(({ id }) => id)).toEqual(
-      expect.arrayContaining(['session:session-1/turn-1', 'session:session-1/long'])
+    expect(refs.flat().some(({ parts }) => parts !== undefined)).toBe(true);
+    expect(await Promise.all(refs.map((batch) => load(batch, batchTokens)))).toEqual(
+      batchByConversation(rounds, batchTokens)
     );
-    const parts = loaded.flat().filter(({ id }) => id === 'session:session-1/long');
-    expect(parts.length).toBeGreaterThan(1);
-    expect(parts[0].content).toContain(`[Part 1 of ${parts.length} of this round]`);
-    expect(new Set(parts.map(({ content }) => content)).size).toBe(parts.length);
   });
 });

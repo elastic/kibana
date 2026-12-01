@@ -92,7 +92,7 @@ describe('readSessionTranscripts step', () => {
       memories: [turn('a1', 'a'), turn('b1', 'b'), turn('a2', 'a')],
     });
 
-    const result = await run({ ...input, batch_tokens: 200 });
+    const result = await run({ ...input, max_tokens: 10_000, batch_tokens: 200 });
 
     expect(result.output?.turns).toBe(3);
     expect(
@@ -107,7 +107,7 @@ describe('readSessionTranscripts step', () => {
       id,
       type: 'session.turn',
       title: '',
-      content: 'x'.repeat(400),
+      content: 'x'.repeat(40),
       updated_at: '2026-11-11T13:00:00.000Z',
       attributes: { 'session.id': id, 'session.turn_id': id },
       permissions: { kibana: { privileges: [{ space: 'team-a' }] } },
@@ -115,15 +115,23 @@ describe('readSessionTranscripts step', () => {
     const turns = (count: number) => Array.from({ length: count }, (_, index) => turn(`t${index}`));
     jest
       .mocked(readSessionTranscripts)
-      .mockResolvedValueOnce({ ...read, memories: turns(101) })
-      .mockResolvedValueOnce({ ...read, memories: turns(100) });
+      .mockResolvedValueOnce({ ...read, resume_from: 'end-of-window', memories: turns(101) })
+      .mockResolvedValueOnce({ ...read, resume_from: 'after-turn-50', memories: turns(50) });
 
-    const result = await run({ ...input, max_tokens: 10_000, batch_tokens: 120 });
+    const result = await run({ ...input, max_tokens: 1100, batch_tokens: 12 });
 
-    expect(result.output?.batches).toHaveLength(100);
+    expect(result.output?.batches).toHaveLength(50);
+    expect(result.output?.resume_from).toBe('after-turn-50');
     expect(
       jest.mocked(readSessionTranscripts).mock.calls.map(([{ maxTokens }]) => maxTokens)
-    ).toEqual([10_000, 5000]);
+    ).toEqual([1100, 550]);
+  });
+
+  it('rejects a budget that cannot fit the batches of one read before it reads anything', async () => {
+    await expect(run({ ...input, max_tokens: 5_000_000, batch_tokens: 1000 })).rejects.toThrow(
+      /more than 100 batches/
+    );
+    expect(readSessionTranscripts).not.toHaveBeenCalled();
   });
 
   it('reads nothing, keeping the cursor, while memory is off', async () => {

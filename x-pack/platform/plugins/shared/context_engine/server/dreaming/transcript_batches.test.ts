@@ -170,6 +170,19 @@ describe('batchRefsByConversation', () => {
     ]);
   });
 
+  it('keeps the references of turns apart whose ids join to the same memory id', () => {
+    const first = { ...turn('b/c', 'a', 100), id: 'session:a/b/c' };
+    const second = { ...turn('c', 'a/b', 100), id: 'session:a/b/c' };
+
+    const refs = batchRefsByConversation([first, second], 40).flat();
+
+    expect(refs.filter(({ session_id: session }) => session === 'a')[0].parts?.from).toBe(0);
+    expect(refs.filter(({ session_id: session }) => session === 'a/b')[0].parts?.from).toBe(0);
+    expect(new Set(refs.map(({ session_id: session, turn_id: id }) => `${session}|${id}`))).toEqual(
+      new Set(['a|b/c', 'a/b|c'])
+    );
+  });
+
   it('names the parts of a long turn each batch holds as one range', () => {
     const long = turn('long', 'a', 100);
     const batches = batchRefsByConversation([long], 40);

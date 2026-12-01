@@ -188,15 +188,17 @@ export const batchRefsByConversation = (
 ): SessionTurnRef[][] =>
   packBatches(rounds, batchTokens).map((batch) => {
     const refs: SessionTurnRef[] = [];
-    let previous: RoundPart | undefined;
     for (const part of batch) {
       const last = refs[refs.length - 1];
-      if (previous?.memory.id === part.memory.id && last?.parts) {
+      if (
+        last?.parts &&
+        last.session_id === String(part.memory.attributes?.['session.id']) &&
+        last.turn_id === String(part.memory.attributes?.['session.turn_id'])
+      ) {
         last.parts = { from: last.parts.from, to: part.index + 1 };
       } else {
         refs.push(refOf(part));
       }
-      previous = part;
     }
     return refs;
   });

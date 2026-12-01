@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ExecutionError } from '@kbn/workflows/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
@@ -14,6 +15,7 @@ import {
 import {
   DEFAULT_SESSION_TRANSCRIPTS_READ_SIZE,
   MAX_SESSION_TRANSCRIPTS_BATCHES,
+  validateTranscriptsBudget,
   readSessionTranscriptsStepCommonDefinition,
 } from '../../common/step_types/read_session_transcripts';
 import { batchRefsByConversation } from '../dreaming/transcript_batches';
@@ -44,6 +46,10 @@ export const getReadSessionTranscriptsStepDefinition = (
         batch_tokens: batchTokens = DEFAULT_TRANSCRIPTS_BATCH_TOKENS,
         settle_minutes: settleMinutes = DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
       } = context.input;
+      const budgetIssue = validateTranscriptsBudget({ maxTokens, batchTokens });
+      if (budgetIssue) {
+        throw new ExecutionError({ type: 'ValidationError', message: budgetIssue });
+      }
       if (!(await assertAiIndexReadable(deps, context, aiIndexId, spaceId))) {
         return { output: { turns: 0, batches: [], resume_from: since, skipped: 0 } };
       }

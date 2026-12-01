@@ -188,6 +188,19 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
     );
   });
 
+  it('dreams a page only when the read found turns, without keeping the batch list between pages', () => {
+    const dream = findStep(pageSteps(render()), 'dream');
+    const turnsRead = (turns: number) =>
+      createWorkflowLiquidEngine().evalValueSync(String(dream.condition).slice(3, -2).trim(), {
+        steps: { read_transcripts: { output: { turns } } },
+      });
+
+    expect(turnsRead(3)).toBe(true);
+    expect(turnsRead(0)).toBe(false);
+    expect(findStep(pageSteps(render()), 'page').with).not.toHaveProperty('batches');
+    expect(findStep(render().steps, 'init').with).not.toHaveProperty('batches');
+  });
+
   it('reads up to a token budget, and runs the batches the read packed, 4 at a time', () => {
     expect(findStep(pageSteps(render()), 'read_transcripts').with).toEqual(
       expect.objectContaining({
