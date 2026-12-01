@@ -301,6 +301,20 @@ describe('createSessionMemoryService', () => {
 
   describe('search', () => {
     const candidateHit = (id: string) => ({ id }) as StoredSessionMemory;
+    const searchHitsResponse = (
+      hits: Array<{ _id?: string; _source?: StoredSessionMemory }>
+    ): SearchResponse<StoredSessionMemory> => ({
+      took: 1,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, failed: 0 },
+      hits: {
+        hits: hits.map(({ _id, _source }) => ({
+          _index: '.ds-memory',
+          ...(_id !== undefined ? { _id } : {}),
+          ...(_source !== undefined ? { _source } : {}),
+        })),
+      },
+    });
     const revision = (
       id: string,
       overrides: Partial<StoredSessionMemory> = {}
@@ -327,17 +341,12 @@ describe('createSessionMemoryService', () => {
         ignore_unavailable: true,
         allow_partial_search_results: false,
         size: 20,
-        collapse: { field: 'id' },
         _source: ['id'],
         retriever: {
           rrf: {
             retrievers: [
               { standard: { query: { match: { content: 'connection pool' } } } },
-              {
-                standard: {
-                  query: { semantic: { field: 'content.semantic_text', query: 'connection pool' } },
-                },
-              },
+              { standard: { query: { match: { 'content.semantic_text': 'connection pool' } } } },
             ],
             filter: [{ term: { space: 'default' } }, { term: { user_id: 'jdoe' } }],
             rank_window_size: 20,
@@ -364,11 +373,16 @@ describe('createSessionMemoryService', () => {
 
     it('adds deduplicated session_id filter to Query 1 only and verifies latest revisions in Query 2', async () => {
       esClient.search
-        .mockResolvedValueOnce(searchResponse([candidateHit('memory-1'), candidateHit('memory-2')]))
         .mockResolvedValueOnce(
-          searchResponse([
-            revision('memory-1', { session_id: 'session-1' }),
-            revision('memory-2', { session_id: 'session-2' }),
+          searchHitsResponse([
+            { _id: 'doc-1', _source: candidateHit('memory-1') },
+            { _id: 'doc-2', _source: candidateHit('memory-2') },
+          ])
+        )
+        .mockResolvedValueOnce(
+          searchHitsResponse([
+            { _id: 'doc-1', _source: revision('memory-1', { session_id: 'session-1' }) },
+            { _id: 'doc-2', _source: revision('memory-2', { session_id: 'session-2' }) },
           ])
         );
 
@@ -432,18 +446,15 @@ describe('createSessionMemoryService', () => {
       expect(esClient.search).not.toHaveBeenCalled();
     });
 
-    it('skips Query 2 when Query 1 returns only missing or empty candidate ids', async () => {
-      esClient.search.mockResolvedValueOnce({
-        took: 1,
-        timed_out: false,
-        _shards: { total: 1, successful: 1, failed: 0 },
-        hits: {
-          hits: [
-            { _index: '.ds-memory', _id: 'doc-0' },
-            { _index: '.ds-memory', _id: 'doc-1', _source: candidateHit('') },
-          ],
-        },
-      });
+    it('skips Query 2 when Query 1 returns only missing or empty candidate ids or doc ids', async () => {
+      esClient.search.mockResolvedValueOnce(
+        searchHitsResponse([
+          { _id: 'doc-0' },
+          { _id: 'doc-1', _source: candidateHit('') },
+          { _source: candidateHit('memory-1') },
+          { _id: '', _source: candidateHit('memory-2') },
+        ])
+      );
 
       await expect(service.search(scope, { query: 'pool', size: 10 })).resolves.toEqual([]);
       expect(esClient.search).toHaveBeenCalledTimes(1);
@@ -452,30 +463,39 @@ describe('createSessionMemoryService', () => {
     it('preserves RRF rank order, maps latest revisions, and drops tombstones and moved sessions', async () => {
       esClient.search
         .mockResolvedValueOnce(
-          searchResponse([
-            candidateHit('memory-2'),
-            candidateHit('memory-tombstoned'),
-            candidateHit('memory-moved'),
-            candidateHit('memory-1'),
-            candidateHit('memory-2'),
+          searchHitsResponse([
+            { _id: 'doc-2', _source: candidateHit('memory-2') },
+            { _id: 'doc-tombstoned-v1', _source: candidateHit('memory-tombstoned') },
+            { _id: 'doc-moved-v1', _source: candidateHit('memory-moved') },
+            { _id: 'doc-1', _source: candidateHit('memory-1') },
+            { _id: 'doc-2', _source: candidateHit('memory-2') },
           ])
         )
         .mockResolvedValueOnce(
-          searchResponse([
-            revision('memory-1', {
-              session_id: 'session-1',
-              content: 'revised pool limit text',
-              attributes: undefined,
-              '@timestamp': '2026-11-10T12:00:00.000Z',
-            }),
-            { ...forgottenMemory, id: 'memory-tombstoned' },
-            revision('memory-moved', { session_id: 'session-other' }),
-            revision('memory-2', {
-              session_id: 'session-1',
-              content: 'top ranked memory',
-              attributes: { incident: 'INC-4211' },
-              '@timestamp': '2026-11-09T11:00:00.000Z',
-            }),
+          searchHitsResponse([
+            {
+              _id: 'doc-1',
+              _source: revision('memory-1', {
+                session_id: 'session-1',
+                content: 'revised pool limit text',
+                attributes: undefined,
+                '@timestamp': '2026-11-10T12:00:00.000Z',
+              }),
+            },
+            { _id: 'doc-tombstoned-v2', _source: { ...forgottenMemory, id: 'memory-tombstoned' } },
+            {
+              _id: 'doc-moved-v2',
+              _source: revision('memory-moved', { session_id: 'session-other' }),
+            },
+            {
+              _id: 'doc-2',
+              _source: revision('memory-2', {
+                session_id: 'session-1',
+                content: 'top ranked memory',
+                attributes: { incident: 'INC-4211' },
+                '@timestamp': '2026-11-09T11:00:00.000Z',
+              }),
+            },
           ])
         );
 
@@ -525,22 +545,83 @@ describe('createSessionMemoryService', () => {
       ]);
     });
 
-    it('trims results to size when more than size overfetched candidates survive', async () => {
+    it('drops a memory when only an older revision matched Query 1', async () => {
       esClient.search
         .mockResolvedValueOnce(
-          searchResponse([
-            candidateHit('memory-1'),
-            candidateHit('memory-2'),
-            candidateHit('memory-3'),
-            candidateHit('memory-4'),
+          searchHitsResponse([
+            { _id: 'doc-stale-v1', _source: candidateHit('memory-stale') },
+            { _id: 'doc-current', _source: candidateHit('memory-current') },
           ])
         )
         .mockResolvedValueOnce(
-          searchResponse([
-            revision('memory-4'),
-            revision('memory-3'),
-            revision('memory-2'),
-            revision('memory-1'),
+          searchHitsResponse([
+            {
+              _id: 'doc-stale-v2',
+              _source: revision('memory-stale', { content: 'unrelated new text' }),
+            },
+            { _id: 'doc-current', _source: revision('memory-current') },
+          ])
+        );
+
+      const memories = await service.search(scope, { query: 'pool', size: 10 });
+
+      expect(memories.map(({ id }) => id)).toEqual(['memory-current']);
+    });
+
+    it('ranks a memory by its latest revision when both old and latest revisions match Query 1', async () => {
+      esClient.search
+        .mockResolvedValueOnce(
+          searchHitsResponse([
+            { _id: 'doc-1-v1', _source: candidateHit('memory-1') },
+            { _id: 'doc-2-v1', _source: candidateHit('memory-2') },
+            { _id: 'doc-1-v2', _source: candidateHit('memory-1') },
+          ])
+        )
+        .mockResolvedValueOnce(
+          searchHitsResponse([
+            { _id: 'doc-1-v2', _source: revision('memory-1', { content: 'latest memory-1' }) },
+            { _id: 'doc-2-v1', _source: revision('memory-2', { content: 'latest memory-2' }) },
+          ])
+        );
+
+      const memories = await service.search(scope, { query: 'pool', size: 10 });
+
+      expect(searchRequest(1)).toEqual(
+        expect.objectContaining({
+          size: 2,
+          query: {
+            bool: {
+              filter: [
+                { term: { space: 'default' } },
+                { term: { user_id: 'jdoe' } },
+                { terms: { id: ['memory-1', 'memory-2'] } },
+              ],
+            },
+          },
+        })
+      );
+      expect(memories.map(({ id, content }) => ({ id, content }))).toEqual([
+        { id: 'memory-2', content: 'latest memory-2' },
+        { id: 'memory-1', content: 'latest memory-1' },
+      ]);
+    });
+
+    it('trims results to size when more than size overfetched candidates survive', async () => {
+      esClient.search
+        .mockResolvedValueOnce(
+          searchHitsResponse([
+            { _id: 'doc-1', _source: candidateHit('memory-1') },
+            { _id: 'doc-2', _source: candidateHit('memory-2') },
+            { _id: 'doc-3', _source: candidateHit('memory-3') },
+            { _id: 'doc-4', _source: candidateHit('memory-4') },
+          ])
+        )
+        .mockResolvedValueOnce(
+          searchHitsResponse([
+            { _id: 'doc-4', _source: revision('memory-4') },
+            { _id: 'doc-3', _source: revision('memory-3') },
+            { _id: 'doc-2', _source: revision('memory-2') },
+            { _id: 'doc-1', _source: revision('memory-1') },
           ])
         );
 

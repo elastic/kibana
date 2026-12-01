@@ -216,31 +216,31 @@ export const createSessionMemoryService = (
       ...scopeFilter(scope),
       ...(uniqueSessionIds.length > 0 ? [{ terms: { session_id: uniqueSessionIds } }] : []),
     ];
+    // Do not collapse here: RRF collapse keeps the highest-scoring revision, which can hide a
+    // lower-scoring latest revision or surface a memory whose latest revision no longer matches.
     const ranked = await esClient.search<StoredSessionMemory>({
       index: SESSION_MEMORY_DATA_STREAM,
       ignore_unavailable: true,
       allow_partial_search_results: false,
       size: fetchSize,
-      collapse: { field: 'id' },
       _source: ['id'],
       retriever: {
         rrf: {
           retrievers: [
             { standard: { query: { match: { content: query } } } },
-            { standard: { query: { semantic: { field: 'content.semantic_text', query } } } },
+            { standard: { query: { match: { 'content.semantic_text': query } } } },
           ],
           filter,
           rank_window_size: fetchSize,
         },
       },
     });
-    const candidateIds = [
-      ...new Set(
-        ranked.hits.hits.flatMap(({ _source }) =>
-          _source && typeof _source.id === 'string' && _source.id !== '' ? [_source.id] : []
-        )
-      ),
-    ];
+    const rankedHits = ranked.hits.hits.flatMap(({ _id: docId, _source }) =>
+      docId && typeof _source?.id === 'string' && _source.id !== ''
+        ? [{ docId, id: _source.id }]
+        : []
+    );
+    const candidateIds = [...new Set(rankedHits.map(({ id }) => id))];
     if (candidateIds.length === 0) {
       return [];
     }
@@ -258,19 +258,29 @@ export const createSessionMemoryService = (
       collapse: { field: 'id' },
       sort: [{ '@timestamp': 'desc' }],
     });
-    const latestRevisions = latest.hits.hits.flatMap(({ _source }) => _source ?? []);
-    const latestById = new Map(latestRevisions.map((revision) => [revision.id, revision]));
+    const latestById = new Map(
+      latest.hits.hits.flatMap(({ _id: docId, _source: revision }) =>
+        docId && revision ? [[revision.id, { docId, revision }] as const] : []
+      )
+    );
     const sessionIdSet = uniqueSessionIds.length > 0 ? new Set(uniqueSessionIds) : undefined;
-    return candidateIds
-      .flatMap((id) => {
-        const revision = latestById.get(id);
-        if (!revision || isTombstone(revision)) {
+    const seenIds = new Set<string>();
+    return rankedHits
+      .flatMap(({ docId, id }) => {
+        if (seenIds.has(id)) {
           return [];
         }
-        if (sessionIdSet !== undefined && !sessionIdSet.has(revision.session_id)) {
+        const entry = latestById.get(id);
+        if (
+          !entry ||
+          entry.docId !== docId ||
+          isTombstone(entry.revision) ||
+          (sessionIdSet !== undefined && !sessionIdSet.has(entry.revision.session_id))
+        ) {
           return [];
         }
-        return [toSessionMemory(revision)];
+        seenIds.add(id);
+        return [toSessionMemory(entry.revision)];
       })
       .slice(0, size);
   },
