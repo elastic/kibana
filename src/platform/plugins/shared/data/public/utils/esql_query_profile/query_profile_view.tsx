@@ -20,6 +20,9 @@ import {
   EuiText,
 } from '@elastic/eui';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
+import type { ApplicationStart, HttpStart } from '@kbn/core/public';
+import { getConnectorsUrl, readRequestErrorMessage } from '@kbn/esql-utils';
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -27,11 +30,20 @@ import type { Adapters, Request } from '@kbn/inspector-plugin/public';
 import type { ISearchStart } from '../../search';
 import type { QueryProfileView as QueryProfileViewModel } from './profile/types';
 import { ByCommandTab, computeCommandHeat, hasCommandBreakdown } from './by_command/by_command_tab';
+import type { EditorTarget } from './by_command/by_command_tab';
+import { buildQueryProfileHeat } from './by_command/query_profile_heat';
+import {
+  clearQueryProfileHeat,
+  setQueryProfileHeat,
+  useQueryProfileHeat,
+} from './by_command/query_profile_heat_store';
 import type { QueryHeat } from './by_command/map_operators_to_commands';
 import { listEsqlInspectorRequests } from './esql_inspector_requests';
 import { loadEsqlQueryProfile } from './profile/load_esql_query_profile';
 import { ProfileSummary } from './profile_summary';
 import { readRequestQuery } from './shared/json_helpers';
+import { FasterQuerySuggestion } from './suggestion/faster_query_suggestion';
+import { useHasEnterpriseLicense } from './suggestion/use_has_enterprise_license';
 import { TimelineTab } from './timeline/timeline_tab';
 
 type TabId = 'timeline' | 'byCommand';
@@ -39,10 +51,6 @@ type TabId = 'timeline' | 'byCommand';
 /** The query of a logged request, or nothing when it has none or an empty one. */
 const readQuery = (request: Request | undefined): string | undefined =>
   readRequestQuery(request?.json) || undefined;
-
-/** The message of a caught error, or the fallback when it has none. */
-const readErrorMessage = (caught: unknown, fallback: string): string =>
-  caught instanceof Error && caught.message ? caught.message : fallback;
 
 const completedRequestTime = (request: Request | undefined): string | undefined => {
   const value = request?.stats?.queryTime?.value;
@@ -87,7 +95,9 @@ interface LoadedProfile {
 const useQueryProfile = (
   search: Pick<ISearchStart, 'esql'>,
   request: Request | undefined,
-  runKey: string
+  runKey: string,
+  /** Whether the results of the run are kept, for the AI suggestion to compare them. */
+  keepResults: boolean
 ): {
   view?: QueryProfileViewModel;
   error?: string;
@@ -98,6 +108,10 @@ const useQueryProfile = (
   const [loaded, setLoaded] = useState<LoadedProfile | undefined>();
   const latestRequest = useRef(request);
   latestRequest.current = request;
+  // Whether the suggestion can be offered is known a moment after the view opens, and the profile
+  // starts at once, so this is read when the response arrives.
+  const latestKeepResults = useRef(keepResults);
+  latestKeepResults.current = keepResults;
   // Once a request was logged this stays true. A refetch of the inspected panel empties the adapter
   // for a moment, and that must not cancel the run that is going on, nor start another one.
   const [hasSeenRequest, setHasSeenRequest] = useState(Boolean(request?.json));
@@ -116,7 +130,12 @@ const useQueryProfile = (
     }
 
     const controller = new AbortController();
-    loadEsqlQueryProfile({ search, requestJson, abortSignal: controller.signal })
+    loadEsqlQueryProfile({
+      search,
+      requestJson,
+      abortSignal: controller.signal,
+      keepResults: () => latestKeepResults.current,
+    })
       .then((view) => {
         if (!controller.signal.aborted) {
           setLoaded({ runKey, request: target, view });
@@ -129,7 +148,7 @@ const useQueryProfile = (
         setLoaded({
           runKey,
           request: target,
-          error: readErrorMessage(
+          error: readRequestErrorMessage(
             caught,
             i18n.translate('data.inspector.queryProfile.unknownErrorMessage', {
               defaultMessage: 'The query profile failed.',
@@ -210,6 +229,7 @@ const ProfileDetails = ({
   activeTab,
   showByCommand,
   requestId,
+  editor,
   onTabChange,
 }: {
   view: QueryProfileViewModel;
@@ -217,6 +237,8 @@ const ProfileDetails = ({
   activeTab: TabId;
   showByCommand: boolean;
   requestId?: string;
+  /** The editor, when it has the profiled query, so the shares can be shown on it. */
+  editor?: EditorTarget;
   onTabChange: (tab: TabId) => void;
 }) => {
   if (!view.hasTimeline && !showByCommand) {
@@ -264,7 +286,7 @@ const ProfileDetails = ({
       </EuiTabs>
       <EuiSpacer size="m" />
       {activeTab === 'byCommand' && heat ? (
-        <ByCommandTab heat={heat} />
+        <ByCommandTab heat={heat} editor={editor} />
       ) : view.hasTimeline ? (
         <TimelineTab key={requestId} view={view} />
       ) : null}
@@ -276,10 +298,29 @@ const ProfileDetails = ({
 export const QueryProfileView = ({
   adapters,
   search,
+  http,
+  licensing,
+  application,
+  editorQuery,
+  editorId,
 }: {
   adapters: Adapters;
   search: Pick<ISearchStart, 'esql'>;
+  /** Needed for the AI suggestion. Without it the suggestion is not offered. */
+  http?: Pick<HttpStart, 'post'>;
+  /** Needed to know whether the license allows the AI suggestion. */
+  licensing?: LicensingPluginStart;
+  /** Needed to link to the place where an AI connector is set up. */
+  application?: Pick<ApplicationStart, 'capabilities' | 'getUrlForApp'>;
+  /**
+   * The query in the editor, when the host has one. The shares of the commands can only be shown on
+   * it, and only while it is the query that was profiled.
+   */
+  editorQuery?: string;
+  /** Names that editor, such as a Discover tab, so that shares are only ever shown on that one. */
+  editorId?: string;
 }) => {
+  const hasEnterpriseLicense = useHasEnterpriseLicense(licensing);
   const requests = useEsqlRequests(adapters);
   // A refetch logs the requests again with new ids but the same names, so the pick is kept by both.
   const [picked, setPicked] = useState<{ id: string; name: string } | undefined>();
@@ -295,7 +336,8 @@ export const QueryProfileView = ({
   const { view, error, profiledRequest, loading } = useQueryProfile(
     search,
     selected,
-    `${picked?.id ?? ''}:${reloadKey}`
+    `${picked?.id ?? ''}:${reloadKey}`,
+    Boolean(http) && hasEnterpriseLicense
   );
   // The request that was profiled can still be pending when the profile starts, so its time is read
   // from the latest copy of it while it is logged, and from the one taken once it is not.
@@ -306,10 +348,37 @@ export const QueryProfileView = ({
   const hasRequestChanged = Boolean(profiledRequest && selected?.json !== profiledRequest.json);
   // The commands have to be those of the query that was profiled, which can differ from the selected one.
   const query = readQuery(profiledRequest);
+  // The shares can only go on an editor that has the query, and only from a profile of the request
+  // that is inspected now: a request that changed has other numbers, such as for a new time range.
+  const editor = useMemo<EditorTarget | undefined>(
+    () =>
+      !hasRequestChanged &&
+      editorId !== undefined &&
+      editorQuery !== undefined &&
+      query !== undefined &&
+      editorQuery.trim() === query.trim()
+        ? { id: editorId, query }
+        : undefined,
+    [hasRequestChanged, editorId, editorQuery, query]
+  );
   const heat = useMemo(
     () => (view && query ? computeCommandHeat(view, query) : undefined),
     [view, query]
   );
+  // The shares on the editor are those of the profile of this query. A profile taken again replaces
+  // them, whichever tab is open, so the editor never keeps the numbers of an older run. And once the
+  // inspected request has changed, the profile is of an older request, so its shares are taken off.
+  const shownQuery = useQueryProfileHeat(editorId)?.query;
+  useEffect(() => {
+    if (editorId === undefined || query === undefined || shownQuery !== query) {
+      return;
+    }
+    if (hasRequestChanged) {
+      clearQueryProfileHeat(editorId);
+    } else if (editor && heat) {
+      setQueryProfileHeat(editorId, buildQueryProfileHeat(heat, editor.query));
+    }
+  }, [editorId, editor, heat, hasRequestChanged, query, shownQuery]);
   const showByCommand = hasCommandBreakdown(heat);
   const activeTab =
     showByCommand && (tab === 'byCommand' || !view?.hasTimeline) ? 'byCommand' : 'timeline';
@@ -390,12 +459,26 @@ export const QueryProfileView = ({
       ) : view ? (
         <>
           <ProfileSummary view={view} />
+          {http && hasEnterpriseLicense && profiledRequest?.json && query ? (
+            <>
+              <EuiSpacer size="m" />
+              <FasterQuerySuggestion
+                http={http}
+                search={search}
+                requestJson={profiledRequest.json}
+                originalQuery={query}
+                originalView={view}
+                connectorsUrl={application ? getConnectorsUrl(application) : undefined}
+              />
+            </>
+          ) : null}
           <ProfileDetails
             view={view}
             heat={heat}
             activeTab={activeTab}
             showByCommand={showByCommand}
             requestId={profiledRequest?.id}
+            editor={editor}
             onTabChange={setTab}
           />
         </>
