@@ -95,7 +95,6 @@ export const buildHeatDecorations = ({
   getLineMaxColumn: (lineNumber: number) => number;
 }): monaco.editor.IModelDeltaDecoration[] => {
   const hottestByLine = new Map<number, EditorCommandHeatEntry>();
-  const commandsByLine = new Map<number, number>();
   entries.forEach((entry) => {
     if (entry.share <= 0) {
       return;
@@ -103,7 +102,6 @@ export const buildHeatDecorations = ({
     const first = positionAt(entry.start).lineNumber;
     const last = positionAt(entry.end).lineNumber;
     for (let line = first; line <= last; line++) {
-      commandsByLine.set(line, (commandsByLine.get(line) ?? 0) + 1);
       if (entry.share > (hottestByLine.get(line)?.share ?? 0)) {
         hottestByLine.set(line, entry);
       }
@@ -135,15 +133,8 @@ export const buildHeatDecorations = ({
       return [];
     }
 
-    const start = positionAt(entry.start);
     const end = positionAt(entry.end);
     const endColumn = Math.min(end.column, getLineMaxColumn(end.lineNumber));
-    // Another command on one of its lines would open its own hover as well, with nothing to tell
-    // the two apart, so such a command only gets a hover over its own text.
-    const isAloneOnItsLines = ![...Array(end.lineNumber - start.lineNumber + 1).keys()].some(
-      (offset) => (commandsByLine.get(start.lineNumber + offset) ?? 0) > 1
-    );
-
     const hover = [
       i18n.translate('esqlEditor.queryHeat.hoverCommand', {
         defaultMessage: '`{command}`',
@@ -170,16 +161,6 @@ export const buildHeatDecorations = ({
     return [
       {
         range: {
-          startLineNumber: start.lineNumber,
-          startColumn: start.column,
-          endLineNumber: end.lineNumber,
-          endColumn,
-        },
-        // Whole lines, so the hover also opens over the share and the empty space after the command.
-        options: { isWholeLine: isAloneOnItsLines, hoverMessage: { value: hover } },
-      },
-      {
-        range: {
           startLineNumber: end.lineNumber,
           startColumn: endColumn,
           endLineNumber: end.lineNumber,
@@ -192,6 +173,8 @@ export const buildHeatDecorations = ({
           },
           // The range is empty, and Monaco does not draw a decoration on an empty range without this.
           showIfCollapsed: true,
+          // The hover is only on the badge.
+          hoverMessage: { value: hover },
         },
       },
     ];

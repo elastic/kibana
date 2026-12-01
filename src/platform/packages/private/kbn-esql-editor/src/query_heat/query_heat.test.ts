@@ -62,11 +62,11 @@ describe('buildHeatDecorations', () => {
     getLineMaxColumn,
   });
 
-  it('gives each command that took time a gutter stripe, a hover and a share at its end', () => {
-    // Three lines get a stripe, and the two commands that took time get a hover and a share each.
-    // The idle command gets nothing. The stripes come first.
-    expect(decorations).toHaveLength(7);
-    const [stripe, , , hover, badge] = decorations;
+  it('gives each command that took time a gutter stripe and a share at its end, with the hover on the share', () => {
+    // Three lines get a stripe, and the two commands that took time get a share each, which carries
+    // the hover. The idle command gets nothing. The stripes come first.
+    expect(decorations).toHaveLength(5);
+    const [stripe, , , badge] = decorations;
     expect(stripe.range).toEqual({
       startLineNumber: 1,
       startColumn: 1,
@@ -78,15 +78,13 @@ describe('buildHeatDecorations', () => {
       linesDecorationsClassName: 'esqlHeatStripe esqlHeatStripe--hot',
       linesDecorationsTooltip: '60% of the operator time',
     });
-    // The hover covers whole lines, so it opens over the share and the space after the command.
-    expect(hover.options.isWholeLine).toBe(true);
-    expect(hoverOf(hover)).toContain('`FROM logs`');
-    expect(hoverOf(hover)).toContain('**60%** of the operator time');
-    expect(hoverOf(hover)).toContain('`LuceneSource`');
     expect(badge.options.after).toEqual({
       content: ' 60%',
       inlineClassName: 'esqlHeatBadge esqlHeatBadge--hot',
     });
+    expect(hoverOf(badge)).toContain('`FROM logs`');
+    expect(hoverOf(badge)).toContain('**60%** of the operator time');
+    expect(hoverOf(badge)).toContain('`LuceneSource`');
     // The badge sits on an empty range, which Monaco only draws when it is told to.
     expect(badge.range.startColumn).toBe(badge.range.endColumn);
     expect(badge.options.showIfCollapsed).toBe(true);
@@ -94,7 +92,7 @@ describe('buildHeatDecorations', () => {
 
   it('covers every line of a command that spans several lines, and ends the badge on the last', () => {
     const [secondLine, thirdLine] = decorations.slice(1, 3);
-    const badge = decorations[6];
+    const badge = decorations[4];
 
     // A stripe on each line of the command, so it also reads as one block on a wrapped command.
     expect(secondLine.range).toMatchObject({ startLineNumber: 2, endLineNumber: 2 });
@@ -105,8 +103,23 @@ describe('buildHeatDecorations', () => {
     expect(badge.options.after?.content).toBe(' 30%');
   });
 
+  it('puts the hover on the share only, never over the text of a command', () => {
+    // A hover over the text would also open over its functions and keywords. The hover of the
+    // language for them arrives later, so the tooltip would first show ours alone and then be drawn
+    // again with both, which is seen as a flicker.
+    const withHover = decorations.filter(({ options }) => options.hoverMessage);
+
+    expect(withHover).toHaveLength(2);
+    withHover.forEach(({ range, options }) => {
+      expect(options.after).toBeDefined();
+      expect(range.startLineNumber).toBe(range.endLineNumber);
+      expect(range.startColumn).toBe(range.endColumn);
+      expect(options.isWholeLine).toBeUndefined();
+    });
+  });
+
   it('writes the share as the host sent it, in the stripe, the hover and the badge', () => {
-    const [stripe, hover, badge] = buildHeatDecorations({
+    const [stripe, badge] = buildHeatDecorations({
       entries: [{ start: 0, end: 9, share: 0.5, level: 'hot', label: 'half', operators: [] }],
       text: query,
       positionAt,
@@ -114,7 +127,7 @@ describe('buildHeatDecorations', () => {
     });
 
     expect(stripe.options.linesDecorationsTooltip).toBe('half of the operator time');
-    expect(hoverOf(hover)).toContain('**half** of the operator time');
+    expect(hoverOf(badge)).toContain('**half** of the operator time');
     expect(badge.options.after?.content).toBe(' half');
   });
 
@@ -158,10 +171,10 @@ describe('commands that share a line', () => {
     expect(decorations.filter(({ options }) => options.after)).toHaveLength(3);
   });
 
-  it('opens each hover over its own command only, and says which command it is about', () => {
+  it('gives each share a hover that says which command it is about', () => {
     const hovers = decorations.filter(({ options }) => options.hoverMessage);
 
-    expect(hovers.every(({ options }) => options.isWholeLine === false)).toBe(true);
+    expect(hovers).toHaveLength(3);
     expect(hoverOf(hovers[0])).toContain('`FROM a`');
     expect(hoverOf(hovers[1])).toContain('`STATS c = COUNT(*)`');
   });

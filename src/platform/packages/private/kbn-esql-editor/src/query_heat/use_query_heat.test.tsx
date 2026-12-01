@@ -70,8 +70,8 @@ describe('useQueryHeat', () => {
     render({ editor: built.editor, heat });
 
     const decorations = built.collection.set.mock.calls.at(-1)?.[0];
-    expect(decorations).toHaveLength(6);
-    // The stripes come first, one per line, and then a hover and a share for each command.
+    expect(decorations).toHaveLength(4);
+    // The stripes come first, one per line, and then a share for each command.
     expect(decorations[0].options.linesDecorationsClassName).toBe(
       'esqlHeatStripe esqlHeatStripe--cool'
     );
@@ -88,7 +88,7 @@ describe('useQueryHeat', () => {
     expect(built.collection.set).toHaveBeenLastCalledWith([]);
 
     built.edit(query);
-    expect(built.collection.set.mock.calls.at(-1)?.[0]).toHaveLength(6);
+    expect(built.collection.set.mock.calls.at(-1)?.[0]).toHaveLength(4);
   });
 
   it('does nothing without an editor or without heat, and cleans up after itself', () => {
@@ -113,6 +113,6 @@ describe('useQueryHeat', () => {
 
     expect(first.collection.clear).toHaveBeenCalled();
     expect(first.dispose).toHaveBeenCalled();
-    expect(second.collection.set.mock.calls.at(-1)?.[0]).toHaveLength(6);
+    expect(second.collection.set.mock.calls.at(-1)?.[0]).toHaveLength(4);
   });
 });
