@@ -7,8 +7,8 @@
 
 import * as rt from 'io-ts';
 import type { IToasts } from '@kbn/core/public';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import { withNotifyOnErrors } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import { fromCallback, fromObservable } from 'xstate';
 import * as Either from 'fp-ts/Either';
 import { identity, pipe } from 'fp-ts/function';

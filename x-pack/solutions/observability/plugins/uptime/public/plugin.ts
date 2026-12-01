@@ -38,7 +38,7 @@ import type {
   ObservabilityPublicStart,
 } from '@kbn/observability-plugin/public';
 import { enableLegacyUptimeApp } from '@kbn/observability-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { Start as InspectorPluginStart } from '@kbn/inspector-plugin/public';
 import type { CloudSetup, CloudStart } from '@kbn/cloud-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';

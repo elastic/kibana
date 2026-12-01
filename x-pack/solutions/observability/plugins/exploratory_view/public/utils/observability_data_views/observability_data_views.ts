@@ -6,7 +6,7 @@
  */
 
 import type { FieldFormat as IFieldFormat } from '@kbn/field-formats-plugin/common';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import type {
   DataViewsPublicPluginStart,
   DataView,

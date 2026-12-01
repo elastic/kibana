@@ -25,7 +25,7 @@
       "savedSearch"
     ],
     "optionalPlugins": ["observabilityAIAssistant", "ml"],
-    "requiredBundles": ["kibanaUtils", "kibanaReact"],
+    "requiredBundles": ["kibanaReact"],
     "extraPublicDirs": ["common"]
   }
 }

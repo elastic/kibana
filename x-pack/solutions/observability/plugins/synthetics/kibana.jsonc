@@ -60,7 +60,6 @@
       "data",
       "fleet",
       "kibanaReact",
-      "kibanaUtils",
       "observability",
       "unifiedDocViewer",
       "observabilityAgentBuilder",

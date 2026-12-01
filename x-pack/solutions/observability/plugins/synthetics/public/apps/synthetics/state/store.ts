@@ -7,7 +7,7 @@
 
 import { configureStore } from 'redux-toolkit-v1';
 import createSagaMiddleware from 'redux-saga';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { rootEffect } from './root_effect';
 import { rootReducer } from './root_reducer';
 

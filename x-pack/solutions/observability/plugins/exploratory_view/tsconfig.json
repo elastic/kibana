@@ -16,7 +16,6 @@
     "@kbn/data-plugin",
     "@kbn/home-plugin",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/licensing-plugin",
     "@kbn/cases-plugin",
@@ -55,7 +54,8 @@
     "@kbn/chart-expressions-common",
     "@kbn/scout-oblt",
     "@kbn/app-header",
-    "@kbn/event-annotation-common"
+    "@kbn/event-annotation-common",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*"]
 }

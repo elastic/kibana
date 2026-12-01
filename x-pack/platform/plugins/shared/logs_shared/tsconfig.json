@@ -19,7 +19,6 @@
     "@kbn/data-views-plugin",
     "@kbn/io-ts-utils",
     "@kbn/data-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/es-query",
     "@kbn/utility-types",
     "@kbn/core-http-server",
@@ -58,6 +57,8 @@
     "@kbn/saved-search-component",
     "@kbn/core-execution-context-common",
     "@kbn/core-http-browser",
-    "@kbn/scout"
+    "@kbn/scout",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-server"
   ]
 }
