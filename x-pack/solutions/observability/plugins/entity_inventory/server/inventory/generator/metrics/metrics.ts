@@ -9,7 +9,7 @@ import type { DynamicMetric, DynamicMetricAgg } from '@kbn/entity-store/common';
 import type { QueryEngine } from '../../../../common';
 import { quoteIdentifier } from '../esql_syntax';
 import { canonicalizeEsqlFilter } from '../filters';
-import { canEngineComputeMetricAgg, isCountMetricAgg, overTimeInnerAgg } from './utils';
+import { canEngineComputeMetricAgg, overTimeInnerAgg } from './utils';
 
 const TIMESTAMP = quoteIdentifier('@timestamp');
 
@@ -138,9 +138,9 @@ export const buildMetricStatsAgg = (
 };
 
 /**
- * Builds the WHERE predicate that requires metric fields to be present on the plan's documents:
- * OR of `field IS NOT NULL` over value-metric fields (including rates), or over count fields when
- * the plan is counts-only. Undefined when the plan has no metrics.
+ * Builds the WHERE predicate OR-ing `field IS NOT NULL` over every metric field of the plan, whatever
+ * its agg; every metric aggregation ignores its own field's nulls, so this keeps every metric exact.
+ * Undefined when the plan has no metrics.
  */
 export const buildMetricPresenceWherePredicate = (
   metrics: readonly DynamicMetric[]
@@ -148,12 +148,7 @@ export const buildMetricPresenceWherePredicate = (
   if (metrics.length === 0) {
     return undefined;
   }
-  const valueMetricFields = metrics
-    .filter(({ agg }) => !isCountMetricAgg(agg))
-    .map(({ field }) => field);
-  const fieldsForPresence =
-    valueMetricFields.length > 0 ? valueMetricFields : metrics.map(({ field }) => field);
-  const uniqueFields = [...new Set(fieldsForPresence)];
+  const uniqueFields = [...new Set(metrics.map(({ field }) => field))];
   const fieldIsNotNullPredicates = uniqueFields.map(
     (field) => `${quoteIdentifier(field)} IS NOT NULL`
   );

@@ -263,3 +263,39 @@ FROM metrics-system.* METADATA _index_mode
 | SORT \`last_seen\` DESC NULLS LAST, \`entity.id\` ASC
 | LIMIT 10000"
 `;
+
+exports[`buildListQuery metric presence with counts beside value metrics requires any metric field of the plan, counts included, after the identity predicate 1`] = `
+"SET unmapped_fields=\\"nullify\\";
+FROM metrics-kubernetes.node-* METADATA _index_mode
+| WHERE \`_index_mode\` != \\"time_series\\"
+    AND \`@timestamp\` >= ?from AND \`@timestamp\` < ?to
+    AND (metricset.name == \\"node\\")
+    AND ((TO_STRING(kubernetes.node.name) IS NOT NULL AND TO_STRING(kubernetes.node.name) != \\"\\"))
+    AND (\`kubernetes.node.cpu.usage.nanocores\` IS NOT NULL OR \`kubernetes.pod.name\` IS NOT NULL)
+| STATS \`cpu\` = AVG(\`kubernetes.node.cpu.usage.nanocores\`),
+    \`pods\` = COUNT_DISTINCT(\`kubernetes.pod.name\`),
+    \`last_seen\` = MAX(\`@timestamp\`)
+    BY \`kubernetes.node.name\`
+| EVAL entity.id = CONCAT(\\"k8s.node:\\", TO_STRING(kubernetes.node.name))
+| KEEP \`entity.id\`, \`kubernetes.node.name\`, \`cpu\`, \`pods\`, \`last_seen\`
+| SORT \`last_seen\` DESC NULLS LAST, \`entity.id\` ASC
+| LIMIT 10000"
+`;
+
+exports[`buildListQuery metric presence with counts beside value metrics requires any metric field of the plan, counts included, after the identity predicate 2`] = `
+"SET unmapped_fields=\\"nullify\\";
+FROM metrics-kubernetes.node-* METADATA _index_mode
+| WHERE \`_index_mode\` != \\"time_series\\"
+    AND \`@timestamp\` >= ?from AND \`@timestamp\` < ?to
+    AND ((metricset.name == \\"node\\") AND (state == \\"idle\\"))
+    AND ((TO_STRING(kubernetes.node.name) IS NOT NULL AND TO_STRING(kubernetes.node.name) != \\"\\"))
+    AND (\`system.cpu.idle.pct\` IS NOT NULL OR \`system.cpu.state\` IS NOT NULL)
+| STATS \`idle_cpu\` = AVG(\`system.cpu.idle.pct\`),
+    \`idle_samples\` = COUNT(\`system.cpu.state\`),
+    \`last_seen\` = MAX(\`@timestamp\`)
+    BY \`kubernetes.node.name\`
+| EVAL entity.id = CONCAT(\\"k8s.node:\\", TO_STRING(kubernetes.node.name))
+| KEEP \`entity.id\`, \`kubernetes.node.name\`, \`idle_cpu\`, \`idle_samples\`, \`last_seen\`
+| SORT \`last_seen\` DESC NULLS LAST, \`entity.id\` ASC
+| LIMIT 10000"
+`;

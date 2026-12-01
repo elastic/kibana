@@ -102,13 +102,16 @@ describe('buildMetricPresenceWherePredicate', () => {
     expect(buildMetricPresenceWherePredicate([])).toBeUndefined();
   });
 
-  it('uses the single value-metric field', () => {
+  it('leaves a single field unparenthesised', () => {
     expect(buildMetricPresenceWherePredicate([metric('cpu', 'system.cpu.pct', 'last')])).toBe(
       '`system.cpu.pct` IS NOT NULL'
     );
+    expect(
+      buildMetricPresenceWherePredicate([metric('pods', 'kubernetes.pod.name', 'count_distinct')])
+    ).toBe('`kubernetes.pod.name` IS NOT NULL');
   });
 
-  it('ORs distinct value-metric fields (rates count as value metrics)', () => {
+  it('ORs the fields of every metric, rates included, deduplicated in declaration order', () => {
     expect(
       buildMetricPresenceWherePredicate([
         metric('cpu', 'system.cpu.pct', 'last'),
@@ -118,22 +121,25 @@ describe('buildMetricPresenceWherePredicate', () => {
     ).toBe('(`system.cpu.pct` IS NOT NULL OR `host.network.bytes` IS NOT NULL)');
   });
 
-  it('falls back to count fields when the plan is counts-only', () => {
+  it('keeps count fields in the OR beside value metrics', () => {
     expect(
       buildMetricPresenceWherePredicate([
-        metric('restarts', 'system.restarts', 'count'),
+        metric('cpu', 'kubernetes.node.cpu.usage.nanocores', 'avg'),
         metric('pods', 'kubernetes.pod.name', 'count_distinct'),
+        metric('restarts', 'system.restarts', 'count'),
       ])
-    ).toBe('(`system.restarts` IS NOT NULL OR `kubernetes.pod.name` IS NOT NULL)');
+    ).toBe(
+      '(`kubernetes.node.cpu.usage.nanocores` IS NOT NULL OR `kubernetes.pod.name` IS NOT NULL OR `system.restarts` IS NOT NULL)'
+    );
   });
 
-  it('ignores count fields when any value metric is present', () => {
+  it('deduplicates a field shared by a count and a value metric', () => {
     expect(
       buildMetricPresenceWherePredicate([
-        metric('cpu', 'system.cpu.pct', 'last'),
-        metric('restarts', 'system.restarts', 'count'),
+        metric('restarts_max', 'system.restarts', 'max'),
+        metric('restarts_count', 'system.restarts', 'count'),
       ])
-    ).toBe('`system.cpu.pct` IS NOT NULL');
+    ).toBe('`system.restarts` IS NOT NULL');
   });
 });
 

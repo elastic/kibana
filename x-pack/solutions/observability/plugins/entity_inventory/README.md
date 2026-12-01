@@ -219,6 +219,7 @@ FROM <index pattern> METADATA _index_mode     -- FROM plan
     AND] `@timestamp` >= ?from AND `@timestamp` < ?to
     [AND (<plan filter>)]
     AND <identity present>
+    [AND (`<metric field>` IS NOT NULL OR ...)] -- plan with metrics
 | STATS `<attr>` = LAST(`<field>`, `@timestamp`) WHERE `<field>` IS NOT NULL, ...,
         `last_seen` = MAX(`@timestamp`)
     BY <identity fields>
@@ -229,7 +230,7 @@ FROM <index pattern> METADATA _index_mode     -- FROM plan
 | LIMIT <limit>
 ```
 
-The source keyword is the plan's engine and both name the pattern. `TS` reads only the time-series indices behind it and the `FROM` plan excludes them, a predicate resolved at planning, so no index is read twice and no time-series shard is opened by `FROM`. `METADATA _index_mode` is bare, since Elasticsearch rejects a quoted name there. Attributes are never `BY` keys. Identity is grouped on the raw fields and the id is computed on the aggregated rows. When the identity includes `entity.id`, which the id evaluation overwrites, the grouped column is first copied into `raw:entity.id`, so its raw value and type survive, under a name no author-supplied column can take since field paths contain no `:`.
+The source keyword is the plan's engine and both name the pattern. `TS` reads only the time-series indices behind it and the `FROM` plan excludes them, a predicate resolved at planning, so no index is read twice and no time-series shard is opened by `FROM`. `METADATA _index_mode` is bare, since Elasticsearch rejects a quoted name there. A plan with metrics keeps only documents carrying at least one of its metric fields, whatever the aggregation (counts and rates included); every metric aggregation ignores its own field's nulls, so each metric keeps the value it has over all of the plan's documents. Attributes are never `BY` keys. Identity is grouped on the raw fields and the id is computed on the aggregated rows. When the identity includes `entity.id`, which the id evaluation overwrites, the grouped column is first copied into `raw:entity.id`, so its raw value and type survive, under a name no author-supplied column can take since field paths contain no `:`.
 
 **Probe query**, one per distinct pattern, run by the executor:
 

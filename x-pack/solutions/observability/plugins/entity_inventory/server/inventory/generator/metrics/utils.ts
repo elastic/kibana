@@ -9,16 +9,12 @@ import type { DynamicMetric, DynamicMetricAgg } from '@kbn/entity-store/common';
 import type { QueryEngine, UnsupportedMetric } from '../../../../common';
 import type { QueryPlan } from '../types';
 
-const COUNT_AGGS: ReadonlySet<DynamicMetricAgg> = new Set(['count', 'count_distinct']);
 const RATE_AGGS: ReadonlySet<DynamicMetricAgg> = new Set([
   'sum_rate',
   'max_rate',
   'avg_rate',
   'min_rate',
 ]);
-
-/** Whether `agg` is a count-style aggregate (no scale/offset; presence uses count fields). */
-export const isCountMetricAgg = (agg: DynamicMetricAgg): boolean => COUNT_AGGS.has(agg);
 
 /** Whether `agg` is a counter rate (supported under `TS` only). */
 export const isRateMetricAgg = (agg: DynamicMetricAgg): boolean => RATE_AGGS.has(agg);

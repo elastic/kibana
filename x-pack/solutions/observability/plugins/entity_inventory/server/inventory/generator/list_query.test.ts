@@ -318,6 +318,70 @@ describe('buildListQuery', () => {
       expect(Parser.parse(esql).errors).toEqual([]);
     });
   });
+
+  describe('metric presence with counts beside value metrics', () => {
+    const countMetricsDefinition: EntityDefinitionWithoutId = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: 'metrics-kubernetes.node-*',
+            filter: 'metricset.name == "node"',
+            metrics: [
+              { name: 'cpu', field: 'kubernetes.node.cpu.usage.nanocores', agg: 'avg' },
+              { name: 'pods', field: 'kubernetes.pod.name', agg: 'count_distinct' },
+              {
+                name: 'idle_cpu',
+                field: 'system.cpu.idle.pct',
+                agg: 'avg',
+                filter: 'state == "idle"',
+              },
+              {
+                name: 'idle_samples',
+                field: 'system.cpu.state',
+                agg: 'count',
+                filter: 'state == "idle"',
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const whereBlockOf = (esql: string): string =>
+      esql.slice(esql.indexOf('| WHERE '), esql.indexOf('\n| STATS '));
+
+    it('requires any metric field of the plan, counts included, after the identity predicate', () => {
+      const plans = plansOf(countMetricsDefinition, false);
+      const queries = generateListQueries(countMetricsDefinition, plans, window, LIMIT);
+      const { presenceFilter } = resolveIdentityPlan(countMetricsDefinition);
+
+      expect(plans.map(({ filter }) => filter)).toEqual([
+        'metricset.name == "node"',
+        '(metricset.name == "node") AND (state == "idle")',
+      ]);
+      expect(queries.map(({ esql }) => whereBlockOf(esql))).toEqual([
+        [
+          '| WHERE `_index_mode` != "time_series"',
+          `    AND ${WINDOW_PREDICATE}`,
+          '    AND (metricset.name == "node")',
+          `    AND ${presenceFilter}`,
+          '    AND (`kubernetes.node.cpu.usage.nanocores` IS NOT NULL OR `kubernetes.pod.name` IS NOT NULL)',
+        ].join('\n'),
+        [
+          '| WHERE `_index_mode` != "time_series"',
+          `    AND ${WINDOW_PREDICATE}`,
+          '    AND ((metricset.name == "node") AND (state == "idle"))',
+          `    AND ${presenceFilter}`,
+          '    AND (`system.cpu.idle.pct` IS NOT NULL OR `system.cpu.state` IS NOT NULL)',
+        ].join('\n'),
+      ]);
+      queries.forEach(({ esql }) => {
+        expect(esql).toMatchSnapshot();
+        expect(Parser.parse(esql).errors).toEqual([]);
+      });
+    });
+  });
 });
 
 describe('generateListQueries', () => {
