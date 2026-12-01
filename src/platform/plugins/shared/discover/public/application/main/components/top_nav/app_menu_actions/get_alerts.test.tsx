@@ -144,6 +144,7 @@ describe('getAlertsAppMenuItem', () => {
         dataView: dataViewMock,
         isEsqlMode: false,
         authorizedRuleTypeIds: ['anyAuthorizedRule'],
+        solutionNavId: 'oblt',
       });
       const manageAlertsItem = alertsMenuItem.items?.find(
         (item) => item.testId === 'discoverManageAlertsButton'
@@ -189,7 +190,7 @@ describe('getAlertsAppMenuItem', () => {
     });
 
     it('should include the manage rules link', async () => {
-      const alertsMenuItem = await getAlertsMenuItem();
+      const alertsMenuItem = await getAlertsMenuItem({ solutionNavId: 'oblt' });
       const manageAlertsItem = alertsMenuItem.items?.find(
         (item) => item.testId === 'discoverManageAlertsButton'
       );
@@ -229,7 +230,7 @@ describe('getAlertsAppMenuItem', () => {
     });
 
     it('should include the manage rules link', async () => {
-      const alertsMenuItem = await getAlertsMenuItem({ isEsqlMode: true });
+      const alertsMenuItem = await getAlertsMenuItem({ isEsqlMode: true, solutionNavId: 'oblt' });
       const manageAlertsItem = alertsMenuItem.items?.find(
         (item) => item.testId === 'discoverManageAlertsButton'
       );
@@ -278,14 +279,19 @@ describe('getAlertsAppMenuItem', () => {
         ?.href;
     };
 
+    it('should link to the classic rules locator in an Observability space when Alerting v2 is enabled', async () => {
+      const services = createServices({ alertingV2Enabled: true });
+      expect(await getManageRulesHref(services, 'oblt')).toBe(CLASSIC_RULES_LOCATOR_HREF);
+    });
+
     it.each([
-      ['an Observability space', 'oblt'],
-      ['a classic space', null],
+      ['enabled', true],
+      ['disabled', false],
     ])(
-      'should link to the classic rules locator in %s when Alerting v2 is enabled',
-      async (_label, solutionNavId) => {
-        const services = createServices({ alertingV2Enabled: true });
-        expect(await getManageRulesHref(services, solutionNavId)).toBe(CLASSIC_RULES_LOCATOR_HREF);
+      'should not include the link in a classic space when Alerting v2 is %s',
+      async (_label, alertingV2Enabled) => {
+        const services = createServices({ alertingV2Enabled });
+        expect(await getManageRulesHref(services, null)).toBeUndefined();
       }
     );
 

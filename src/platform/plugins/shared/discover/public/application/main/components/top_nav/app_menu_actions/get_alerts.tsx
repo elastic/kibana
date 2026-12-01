@@ -243,16 +243,19 @@ export const getAlertsAppMenuItem = ({
   const items: DiscoverAppMenuPopoverItem[] = [];
 
   if (services.capabilities.management?.insightsAndAlerting?.triggersActionsRules) {
-    items.push({
-      id: AppMenuActionId.manageRulesAndConnectors,
-      order: Number.MAX_SAFE_INTEGER,
-      label: i18n.translate('discover.alerts.manageRules', {
-        defaultMessage: 'Manage rules',
-      }),
-      iconType: 'tableOfContents',
-      testId: 'discoverManageAlertsButton',
-      href: getManageRulesHref(services, solutionNavId),
-    });
+    // Classic spaces have no single rules page that lists every solution's rules, so no link is shown.
+    if (solutionNavId) {
+      items.push({
+        id: AppMenuActionId.manageRulesAndConnectors,
+        order: Number.MAX_SAFE_INTEGER,
+        label: i18n.translate('discover.alerts.manageRules', {
+          defaultMessage: 'Manage rules',
+        }),
+        iconType: 'tableOfContents',
+        testId: 'discoverManageAlertsButton',
+        href: getManageRulesHref(services, solutionNavId),
+      });
+    }
 
     if (discoverParams.authorizedRuleTypeIds.includes(ES_QUERY_ID)) {
       items.push({

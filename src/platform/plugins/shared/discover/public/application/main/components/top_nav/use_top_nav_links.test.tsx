@@ -26,17 +26,18 @@ import type { AppMenuExtension, AppMenuExtensionParams } from '../../../../conte
 import { useProfileAccessor } from '../../../../context_awareness/hooks/use_profile_accessor';
 import * as getAlerts from './app_menu_actions/get_alerts';
 
+const mockEsQueryRuleType = {
+  id: '.es-query',
+  authorizedConsumers: {
+    discover: { all: true, read: true },
+  },
+};
+let mockAuthorizedRuleTypes = [mockEsQueryRuleType];
+
 jest.mock('@kbn/alerts-ui-shared', () => ({
   ...jest.requireActual('@kbn/alerts-ui-shared'),
   useGetRuleTypesPermissions: jest.fn(() => ({
-    authorizedRuleTypes: [
-      {
-        id: '.es-query',
-        authorizedConsumers: {
-          discover: { all: true, read: true },
-        },
-      },
-    ],
+    authorizedRuleTypes: mockAuthorizedRuleTypes,
   })),
 }));
 
@@ -607,6 +608,41 @@ describe('useTopNavLinks', () => {
       expect(alertsItem).toBeDefined();
       expect(alertsItem?.run).toBeUndefined();
       expect(alertsItem?.items?.length).toBeGreaterThan(0);
+    });
+
+    describe('without Elasticsearch query rule write access', () => {
+      beforeEach(() => {
+        mockAuthorizedRuleTypes = [
+          { id: 'apm.error_rate', authorizedConsumers: { discover: { all: true, read: true } } },
+        ];
+      });
+
+      afterEach(() => {
+        mockAuthorizedRuleTypes = [mockEsQueryRuleType];
+      });
+
+      it('should hide the alerts menu in a classic space', async () => {
+        const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true, null);
+
+        const alertsItem = appMenuConfig.items?.find((item) => item.id === AppMenuActionId.alerts);
+        expect(alertsItem).toBeUndefined();
+      });
+
+      it('should show the manage rules link in an Observability space', async () => {
+        const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true, 'oblt');
+
+        const alertsItem = appMenuConfig.items?.find((item) => item.id === AppMenuActionId.alerts);
+        expect(alertsItem?.items?.map(({ testId }) => testId)).toEqual([
+          'discoverManageAlertsButton',
+        ]);
+      });
+    });
+
+    it('should show the create rule item without the manage rules link in a classic space', async () => {
+      const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true, null);
+
+      const alertsItem = appMenuConfig.items?.find((item) => item.id === AppMenuActionId.alerts);
+      expect(alertsItem?.items?.map(({ testId }) => testId)).toEqual(['discoverCreateAlertButton']);
     });
 
     describe('profile alerts popover items', () => {

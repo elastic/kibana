@@ -189,7 +189,13 @@ export const useTopNavLinks = ({
         dispatch,
         solutionNavId,
       });
-      items.push(alertsAppMenuItem);
+      // Profiles add no alerts popover items in classic spaces, so an empty popover stays empty.
+      const isEmptyClassicSpaceAlertsMenu =
+        !solutionNavId && !showCreateRuleV2 && !alertsAppMenuItem.items?.length;
+
+      if (!isEmptyClassicSpaceAlertsMenu) {
+        items.push(alertsAppMenuItem);
+      }
     }
 
     const { searchSessionsManagement } = services;
