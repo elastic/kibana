@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { errors } from '@elastic/elasticsearch';
 import type { Client } from '@elastic/elasticsearch';
 import type { RoleApiCredentials } from '@kbn/scout';
 import { tags } from '@kbn/scout';
@@ -76,18 +77,26 @@ apiTest.describe(
       'elastic-api-version': ELASTIC_API_VERSION,
     });
 
-    // The data stream only answers requests that name the Kibana product.
+    // The data stream only answers requests that name the Kibana product. Its first write creates
+    // it, and until its shard has started a search answers 503: that reads as no events yet.
     const findSessionEvents = async (conversationId: string): Promise<StoredSessionEvent[]> => {
-      const response = await sysEsClient.search<StoredSessionEvent>(
-        {
-          index: SESSION_EVENTS_DATA_STREAM,
-          ignore_unavailable: true,
-          size: 50,
-          query: { term: { session_id: conversationId } },
-        },
-        { headers: { 'x-elastic-product-origin': 'kibana' } }
-      );
-      return response.hits.hits.flatMap(({ _source }) => (_source ? [_source] : []));
+      try {
+        const response = await sysEsClient.search<StoredSessionEvent>(
+          {
+            index: SESSION_EVENTS_DATA_STREAM,
+            ignore_unavailable: true,
+            size: 50,
+            query: { term: { session_id: conversationId } },
+          },
+          { headers: { 'x-elastic-product-origin': 'kibana' } }
+        );
+        return response.hits.hits.flatMap(({ _source }) => (_source ? [_source] : []));
+      } catch (error) {
+        if (error instanceof errors.ResponseError && error.statusCode === 503) {
+          return [];
+        }
+        throw error;
+      }
     };
 
     apiTest.beforeAll(
