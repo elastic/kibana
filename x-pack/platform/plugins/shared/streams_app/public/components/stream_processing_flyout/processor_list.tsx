@@ -182,7 +182,7 @@ export function ProcessorList({
                     displayName={displayName}
                     diagnostics={diagnostics.filter(({ stepIndex }) => stepIndex === index)}
                     editable={editable && !isEditing}
-                    canEditProcessor={definition !== undefined}
+                    hasEditableDefinition={definition !== undefined}
                     isFirst={index === 0}
                     isLast={index === steps.length - 1}
                     onEdit={() => onEdit(step.key)}

@@ -155,15 +155,6 @@ const findUnprocessedSourcePipelineIndex = (
       (destinationId === undefined || forwardsDirectlyTo(pipeline, destinationId))
   );
 
-export const findSourceLinePipelineId = (
-  unit: Unit,
-  sourceId: string,
-  destinationId: string
-): string | undefined =>
-  unit.unit.pipelines[
-    findUnprocessedSourcePipelineIndex(unit.unit.pipelines, sourceId, destinationId)
-  ]?.id;
-
 /** The pipeline a processing node's direct lines are stored on, unless it is a route's or scoped. */
 const findWirableProcessingPipelineIndex = (unit: Unit, ref: ProcessingNodeRef): number => {
   if (ref.kind !== PROCESSING_SLOT_KIND.pipeline) {

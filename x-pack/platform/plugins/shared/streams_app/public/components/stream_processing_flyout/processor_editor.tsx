@@ -141,7 +141,7 @@ const disabledFormStyles = css`
   padding: 0;
 `;
 
-/** The processor as a unit entry, under its existing id or the id it would get on the map. */
+/** The processor as a unit entry, under the id it has or would be given when the unit is saved. */
 const toCheckRequest = (
   { id, type, name, description, supported_telemetry: telemetry, config }: DraftProcessor,
   componentIds: ReadonlySet<string>
