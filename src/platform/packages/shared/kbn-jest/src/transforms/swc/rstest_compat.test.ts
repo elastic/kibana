@@ -48,6 +48,8 @@ const rewrite = (source: string): Promise<string> =>
     );
   });
 
+const mockModuleRegistration = `\nif (__webpack_require__.rstest_register_setup_id && __webpack_module__.id != null) {\n  __webpack_require__.rstest_register_setup_id(__webpack_module__.id);\n}\n`;
+
 describe('Rstest Jest compatibility source', () => {
   it('preserves fixture strings, template text, comments and regular expressions', async () => {
     const source = [
@@ -59,7 +61,7 @@ describe('Rstest Jest compatibility source', () => {
     ].join('\n');
     expect(await rewrite(source)).toBe(source);
     expect(await rewrite('jest /* keep jest.setTimeout(10) */ .fn();')).toBe(
-      'rstest /* keep jest.setTimeout(10) */ .fn();'
+      mockModuleRegistration + 'rstest /* keep jest.setTimeout(10) */ .fn();'
     );
   });
 
@@ -184,17 +186,55 @@ describe('Rstest Jest compatibility source', () => {
     expect(output).toContain(', "actual", "/repo/example.ts")');
   });
 
+  it('registers potential mock state through the native cache owner once per module', async () => {
+    for (const source of [
+      'export const create = () => jest.fn();',
+      'import { rs as mocks } from "@rstest/core"; mocks.fn();',
+      'import { jest as mocks } from "@jest/globals"; mocks.fn();',
+      'const callback = (() => jest.fn())();',
+      'class Helpers { static callback = jest.fn(); }',
+    ]) {
+      const output = await rewrite(source);
+      expect(output.startsWith(mockModuleRegistration)).toBe(true);
+      expect(output.split(mockModuleRegistration)).toHaveLength(2);
+    }
+  });
+
+  it('preserves directives and leaves unrelated bindings and read-only APIs cached', async () => {
+    const directive = '"use strict";';
+    expect(await rewrite(directive + '\nconst create = () => jest.fn();')).toBe(
+      directive + mockModuleRegistration + '\nconst create = () => rstest.fn();'
+    );
+    for (const source of [
+      'function factory(jest) { return jest.fn(); }',
+      'import { rs as mocks } from "local"; mocks.fn();',
+      'import { rs as mocks } from "@rstest/core"; function local(mocks) { return mocks.fn(); }',
+      'holder.jest.fn();',
+      'rs.mocked(value); rs.isMockFunction(value);',
+      'const token = {}; export const read = () => token;',
+    ]) {
+      expect(await rewrite(source)).toBe(source);
+    }
+    await expect(rewrite('const __webpack_module__ = {}; jest.fn();')).rejects.toThrow(
+      'locally bound __webpack_module__'
+    );
+  });
+
   it('chooses an available native API name without capturing lexical or type-only names', async () => {
-    expect(await rewrite('const rstest = {}; jest.fn();')).toBe('const rstest = {}; rs.fn();');
-    expect(await rewrite('const rs = {}; jest.fn();')).toBe('const rs = {}; rstest.fn();');
+    expect(await rewrite('const rstest = {}; jest.fn();')).toBe(
+      mockModuleRegistration + 'const rstest = {}; rs.fn();'
+    );
+    expect(await rewrite('const rs = {}; jest.fn();')).toBe(
+      mockModuleRegistration + 'const rs = {}; rstest.fn();'
+    );
     expect(await rewrite('type rstest = string; jest.fn();')).toBe(
-      'type rstest = string; rstest.fn();'
+      mockModuleRegistration + 'type rstest = string; rstest.fn();'
     );
     expect(await rewrite('const object = { rstest: true }; jest.fn();')).toBe(
-      'const object = { rstest: true }; rstest.fn();'
+      mockModuleRegistration + 'const object = { rstest: true }; rstest.fn();'
     );
     expect(await rewrite('import { rstest } from "@rstest/core"; jest.fn();')).toBe(
-      'import { rstest } from "@rstest/core"; rstest.fn();'
+      mockModuleRegistration + 'import { rstest } from "@rstest/core"; rstest.fn();'
     );
     await expect(rewrite('const rs = {}, rstest = {}; jest.fn();')).rejects.toThrow(
       'unshadowed rs or rstest'

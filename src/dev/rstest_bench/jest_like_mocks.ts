@@ -281,10 +281,18 @@ __webpack_require__.rstest_require_mock = `,
   {
     from: `    return __webpack_require__(targetId);
 };
-__webpack_require__.rstest_reset_modules = `,
+__webpack_require__.rstest_reset_mocks_for_file = `,
     to: `    return requireWithCjsMockInterop(targetId);
 };
-__webpack_require__.rstest_reset_modules = `,
+__webpack_require__.rstest_reset_mocks_for_file = `,
+  },
+  {
+    from: `__webpack_require__.rstest_reset_mocks_for_file = ()=>{`,
+    to: `__webpack_require__.rstest_reset_mocks_for_file = ()=>{
+    if (moduleIsolation) endModuleIsolation(moduleIsolation);
+    actualsInProgress = {};
+    factoryDepth = 0;
+    for (const id of Object.keys(automockTemplates)) delete automockTemplates[id];`,
   },
   {
     from: `__webpack_require__.rstest_reset_modules = ()=>{

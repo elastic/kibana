@@ -53,6 +53,8 @@ const ALLOWED_CALLERS = [
   /jest-mock/,
   // Rstest creates mock wrappers in the test realm to preserve function identity.
   /^\s*at wrapRealmMock \([^\n)]*[\\/]@rstest[\\/]core[\\/]dist[\\/][^\n)]+\.js:\d+:\d+\)$/m,
+  // Rstest reads saved snapshots in the non-VM worker's realm.
+  /^\s*at Object\.(?:apply|construct) \([^\n)]*[\\/]disallow_code_generation\.js:\d+:\d+\)\r?\n\s*at getSnapshotData \([^\n)]*[\\/]@rstest[\\/]core[\\/]dist[\\/]6(?:~|%7[Ee])2\.js:\d+:\d+\)$/m,
   // JSDOM's selector compiler shares the non-VM worker's realm.
   /^\s*at Object\.(?:apply|construct) \([^\n)]*[\\/]disallow_code_generation\.js:\d+:\d+\)\r?\n\s*at compile \([^\n)]*[\\/]rstest-test-environments-[^\\/]+[\\/]node_modules[\\/]test-environment-\d+[\\/]dist[\\/]environment\.mjs:\d+:\d+\)$/m,
   // Jest's own runtime uses new Function() for code generation. Dev-only, this is OK.

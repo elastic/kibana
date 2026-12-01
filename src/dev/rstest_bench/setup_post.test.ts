@@ -56,3 +56,13 @@ describe('Jest-compatible window code-generation guard', () => {
     }
   });
 });
+
+test('keeps the configured fetch Response after another file uses the same setup', async () => {
+  expect(typeof fetch).toBe('function');
+  expect(await new Response('body').text()).toBe('body');
+});
+
+afterAll(() => {
+  const originalFetch = fetch;
+  globalThis.fetch = (...args) => originalFetch(...args);
+});

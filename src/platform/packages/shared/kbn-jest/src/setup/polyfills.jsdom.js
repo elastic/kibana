@@ -8,7 +8,10 @@
  */
 
 // Required until JSDOM supports fetch: https://github.com/jsdom/jsdom/issues/1724
-require('whatwg-fetch');
+const { fetch, Headers, Request, Response } = require('whatwg-fetch');
+if (!global.fetch) {
+  Object.assign(global, { fetch, Headers, Request, Response });
+}
 
 // Monaco's clipboard contribution calls this deprecated browser API during module evaluation.
 // JSDOM does not implement it; node environments may not define `document`.

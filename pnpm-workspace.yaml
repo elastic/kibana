@@ -1759,9 +1759,9 @@ packages:
   - 'x-pack/solutions/vectordb/test'
 # END GENERATED PACKAGES
 
-# Rstest 1.0.0-beta.1: retain Jest snapshot/environment handling and missing mock/clock APIs.
+# Rstest 1.0.0-beta.1: retain Jest compatibility and restore file-scoped mocks selectively.
 patchedDependencies:
-  '@rstest/core@1.0.0-beta.1': patches/@rstest__core@1.0.0-beta.1.patch
+  '@rstest/core@1.0.0-beta.1': patches/@rstest__core@1.0.0_beta.1.patch
 
 # Keep a last field entry, because a trailing comment might be removed by some parsers.
 lockfile: true

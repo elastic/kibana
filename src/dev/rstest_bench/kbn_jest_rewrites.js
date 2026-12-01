@@ -22,22 +22,27 @@ const {
 } = require('@kbn/jest/src/transforms/swc');
 
 const compatibilityNames = (parsed) => {
-  const canonical = new Set(['rs', 'rstest', '__webpack_require__']);
+  const canonical = new Set(['rs', 'rstest', '__webpack_require__', '__webpack_module__']);
   const trusted = new Set();
+  const mockApis = new Set();
   const bindings = new Set();
   const key = (identifier) => `${identifier.ctxt}:${identifier.value}`;
   for (const statement of parsed.ast.body) {
     if (
       statement.type !== 'ImportDeclaration' ||
       statement.typeOnly ||
-      statement.source.value !== '@rstest/core'
+      !['@rstest/core', '@jest/globals'].includes(statement.source.value)
     )
       continue;
     for (const specifier of statement.specifiers) {
       if (specifier.type !== 'ImportSpecifier' || specifier.isTypeOnly) continue;
       const imported = specifier.imported?.value ?? specifier.local.value;
-      if ((imported === 'rs' || imported === 'rstest') && specifier.local.value === imported) {
-        trusted.add(key(specifier.local));
+      if (
+        (statement.source.value === '@rstest/core' && ['rs', 'rstest'].includes(imported)) ||
+        (statement.source.value === '@jest/globals' && imported === 'jest')
+      ) {
+        mockApis.add(key(specifier.local));
+        if (specifier.local.value === imported) trusted.add(key(specifier.local));
       }
     }
   }
@@ -81,6 +86,13 @@ const compatibilityNames = (parsed) => {
       getBindingIdentifiers(parameter.pat ?? parameter.param ?? parameter).forEach(record);
   });
   return {
+    isMockApi(identifier) {
+      return (
+        identifier.type === 'Identifier' &&
+        (['jest', 'rs', 'rstest'].some((name) => parsed.isUnboundIdentifier(identifier, name)) ||
+          mockApis.has(key(identifier)))
+      );
+    },
     api() {
       const name = ['rstest', 'rs'].find((candidate) => !bindings.has(candidate));
       if (!name)
@@ -91,6 +103,11 @@ const compatibilityNames = (parsed) => {
       if (bindings.has('__webpack_require__'))
         throw new Error('Rstest compatibility cannot use a locally bound __webpack_require__');
       return '__webpack_require__';
+    },
+    compilerModule() {
+      if (bindings.has('__webpack_module__'))
+        throw new Error('Rstest compatibility cannot use a locally bound __webpack_module__');
+      return '__webpack_module__';
     },
   };
 };
@@ -142,9 +159,12 @@ module.exports = function kbnJestRewrites(sourceText, sourcePath, onParsedSource
     sourceMaps: false,
     checkDefaultExport: false,
     globalJestOnly: true,
-    forceParse: /\b(?:jest|rs|rstest|module)\s*(?:\.|\[)|\brequire\b|\bimport\s*(?:\(|\/[/*])/.test(
-      sourceText
-    ),
+    forceParse:
+      /\b(?:jest|rs|rstest|module)\s*(?:\.|\[)|\brequire\b|\bimport\s*(?:\(|\/[/*])/.test(
+        sourceText
+      ) ||
+      sourceText.includes('@rstest/core') ||
+      sourceText.includes('@jest/globals'),
     onParsedSource(parsed, source, hoistedModuleNames) {
       const names = compatibilityNames(parsed);
       rewriteRstestMocks(parsed, source, hoistedModuleNames, names);

@@ -26,6 +26,14 @@ const REQUEST_APIS = new Set([
   'requireActual',
   'requireMock',
 ]);
+const MOCK_CREATORS = new Set([
+  'fn',
+  'spyOn',
+  'replaceProperty',
+  'mockObject',
+  'createMockFromModule',
+  'genMockFromModule',
+]);
 const interopDefault = '((m) => (m && m.__esModule ? m.default : m))';
 
 const memberName = (member) => {
@@ -145,6 +153,7 @@ const transformSyntax = async (loader, parsed, source, names) => {
   const { rootMocks = [], automockPackages = true } = loader.getOptions();
   rewriteMixedModuleImports(parsed, source);
   const mockCalls = [];
+  let createsMocks = false;
   visitAst(parsed.ast, (node) => {
     if (node.type !== 'MemberExpression') return;
     const isJest = parsed.isUnboundIdentifier(node.object, 'jest');
@@ -207,6 +216,8 @@ const transformSyntax = async (loader, parsed, source, names) => {
     }
     if (node.type !== 'CallExpression' || node.callee.type !== 'MemberExpression') return;
     const member = node.callee;
+    if (names.isMockApi(member.object) && MOCK_CREATORS.has(memberName(member)))
+      createsMocks = true;
     if (
       !parsed.isUnboundIdentifier(member.object, 'jest') &&
       !parsed.isUnboundIdentifier(member.object, 'rs') &&
@@ -277,6 +288,21 @@ const transformSyntax = async (loader, parsed, source, names) => {
         );
     })
   );
+  if (createsMocks) {
+    // Helpers can retain mock values created inside exported factories.
+    let insertionPoint = parsed.start(parsed.ast.body[0]);
+    for (const statement of parsed.ast.body) {
+      if (statement.type !== 'ExpressionStatement' || statement.expression.type !== 'StringLiteral')
+        break;
+      insertionPoint = parsed.end(statement);
+    }
+    const runtime = names.compilerRequire();
+    const compilerModule = names.compilerModule();
+    source.appendLeft(
+      insertionPoint,
+      `\nif (${runtime}.rstest_register_setup_id && ${compilerModule}.id != null) {\n  ${runtime}.rstest_register_setup_id(${compilerModule}.id);\n}\n`
+    );
+  }
 };
 
 module.exports = function rstestJestCompatLoader(rawSource) {

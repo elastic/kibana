@@ -1,0 +1,335 @@
+diff --git a/dist/4~0.js b/dist/4~0.js
+index 5c211c3b567aaf7beec12c0824687ed8527d107c..ee99e62fb90efc7cbec132fd809228a6d93a8de7 100644
+--- a/dist/4~0.js
++++ b/dist/4~0.js
+@@ -410,6 +410,7 @@ const parseEnvironmentComment = (code, filePath = '<inline>')=>{
+     return comment;
+ };
+ const parseEnvironmentCommentFromFile = async (file)=>{
++    if (process.env.KBN_RSTEST_JEST_COMPAT === '1') return null;
+     const fileStat = await stat(file).catch((error)=>{
+         if (isFileNotFoundError(error)) return null;
+         throw error;
+diff --git a/dist/6~0.js b/dist/6~0.js
+index 5eeb5c61ac800596db13d69fae514f0032396d0f..38603ff69c80e1dd2c77fbeb81c5e9df06f221d8 100644
+--- a/dist/6~0.js
++++ b/dist/6~0.js
+@@ -538,17 +538,48 @@ const createMockRuntimePlugin = (projects)=>({
+ const pluginMockRuntime = createMockRuntimePlugin();
+ class RstestCacheControlPlugin {
+     apply(compiler) {
+-        const { RuntimeModule } = compiler.webpack;
++        const { RuntimeGlobals, RuntimeModule } = compiler.webpack;
+         class RetestCacheControlModule extends RuntimeModule {
+             constructor(){
+                 super('rstest_cache_control');
+             }
+             generate() {
++                const importersById = Object.create(null);
++                const runtime = Array.from(this.chunk.runtime);
++                for (const module of this.compilation.modules) {
++                    const id = this.chunkGraph.getModuleId(module);
++                    if (null === id) continue;
++                    const importers = new Set();
++                    for (const connection of this.compilation.moduleGraph.getIncomingConnections(module)) {
++                        if (false === connection.getActiveState(runtime) || !connection.originModule) continue;
++                        const importerId = this.chunkGraph.getModuleId(connection.originModule);
++                        if (null !== importerId && importerId !== id) importers.add(importerId);
++                    }
++                    if (importers.size) importersById[id] = Array.from(importers);
++                }
+                 return `
+ // Chunk-local so a reused worker holding several projects' runtime chunks under
+ // \`isolate: false\` keeps each project's module ids separate.
+ var __rstest_setup_ids__ = [];
+ var __rstest_test_entry_ids__ = Object.create(null);
++var __rstest_importers_by_id__ = ${JSON.stringify(importersById)};
++
++__webpack_require__.rstest_invalidate_mock_importers = (id) => {
++  var pending = [id];
++  var visited = new Set();
++  while (pending.length) {
++    var current = pending.pop();
++    if (visited.has(current)) continue;
++    visited.add(current);
++    var cached = __webpack_module_cache__[current];
++    var exports = cached && cached.exports;
++    // Rspack 2.3.4 marks async exports complete with its private rspack done symbol.
++    var pendingAsync = exports && __webpack_require__.aE && Object.hasOwn(exports, __webpack_require__.aE)
++      && !Object.getOwnPropertySymbols(exports).some((symbol) => symbol.description === 'rspack done' && exports[symbol] === true);
++    if (cached && cached.loaded && !pendingAsync) delete __webpack_module_cache__[current];
++    for (var importer of __rstest_importers_by_id__[current] || []) pending.push(importer);
++  }
++};
+ 
+ __webpack_require__.rstest_register_setup_id = (id) => {
+   __rstest_setup_ids__.push(id);
+@@ -562,9 +593,11 @@ function __rstest_clean_module_cache__(testEntryPath) {
+   if (typeof __webpack_require__ === 'undefined') {
+     return;
+   }
++  __webpack_require__.rstest_reset_mocks_for_file();
+   delete __webpack_module_cache__['@rstest/core'];
+ 
+   __rstest_setup_ids__.forEach((id) => {
++    __webpack_require__.rstest_invalidate_mock_importers(id);
+     delete __webpack_module_cache__[id];
+   });
+   __rstest_setup_ids__.length = 0;
+@@ -587,7 +620,8 @@ function __rstest_clean_module_cache__(testEntryPath) {
+             }
+         }
+         compiler.hooks.thisCompilation.tap('RstestCacheControlPlugin', (compilation)=>{
+-            compilation.hooks.additionalTreeRuntimeRequirements.tap('RstestAddCacheControlRuntimePlugin', (chunk)=>{
++            compilation.hooks.additionalTreeRuntimeRequirements.tap('RstestAddCacheControlRuntimePlugin', (chunk, runtimeRequirements)=>{
++                runtimeRequirements.add(RuntimeGlobals.moduleLoaded);
+                 compilation.addRuntimeModule(chunk, new RetestCacheControlModule());
+             });
+         });
+diff --git a/dist/6~2.js b/dist/6~2.js
+index c5d4daaba9537b90965e05548448a75e52290a12..169d16c21c8df09bbf6d94c596fd932984296ee3 100644
+--- a/dist/6~2.js
++++ b/dist/6~2.js
+@@ -3573,7 +3573,7 @@ const initSpy = (getProjectKey = ()=>'', getRuntimeGlobal = ()=>globalThis)=>{
+     let callOrder = 0;
+     const mocksByProject = new Map();
+     const realmSpies = new WeakMap();
+-    const restoreSpies = new WeakMap();
++    const restoreSpies = new Set();
+     const getRealmPromise = ()=>{
+         const promise = getRuntimeGlobal().Promise;
+         if ('function' != typeof promise) throw new TypeError('The runtime global does not provide Promise.');
+@@ -3829,16 +3829,9 @@ const initSpy = (getProjectKey = ()=>'', getRuntimeGlobal = ()=>globalThis)=>{
+         realmSpies.set(realmSpy, realmSpy);
+         projectMocks().add(new WeakRef(realmSpy));
+         if (registerRestore) {
+-            unregisterRestore = ()=>{
+-                restoreSpies.delete(spyFn);
+-                restoreSpies.delete(realmSpy);
+-            };
+-            const restore = ()=>{
+-                spyState.restore();
+-                unregisterRestore();
+-            };
+-            restoreSpies.set(spyFn, restore);
+-            restoreSpies.set(realmSpy, restore);
++            const entry = { project: getProjectKey(), spy: new WeakRef(spyFn) };
++            unregisterRestore = ()=>restoreSpies.delete(entry);
++            restoreSpies.add(entry);
+         }
+         descriptor = Object.getOwnPropertyDescriptor(obj, propertyName);
+         if (descriptor) {
+@@ -3866,7 +3859,48 @@ const initSpy = (getProjectKey = ()=>'', getRuntimeGlobal = ()=>globalThis)=>{
+         }
+     };
+     const restoreAllSpies = ()=>{
+-        forEachMock((mock)=>restoreSpies.get(mock)?.());
++        const project = getProjectKey();
++        for (const entry of restoreSpies){
++            if (entry.project !== project) continue;
++            if (entry.spy) {
++                const spy = entry.spy.deref();
++                if (spy) tinyspy_dist_T(spy).restore();
++                restoreSpies.delete(entry);
++            } else entry.restore();
++        }
++    };
++    const replaceProperty = (object, propertyKey, value)=>{
++        if (object == null || ('object' != typeof object && 'function' != typeof object)) throw new Error('Cannot use replaceProperty on a primitive value');
++        if (propertyKey == null) throw new Error('No property name supplied');
++        let descriptor;
++        let current = object;
++        while(current && !descriptor){
++            descriptor = Object.getOwnPropertyDescriptor(current, propertyKey);
++            current = Object.getPrototypeOf(current);
++        }
++        if (!descriptor) throw new Error(`Property \`${String(propertyKey)}\` does not exist in the provided object`);
++        if (!descriptor.configurable) throw new Error(`Property \`${String(propertyKey)}\` is not declared configurable`);
++        if (descriptor.get !== void 0 || descriptor.set !== void 0) throw new Error(`Cannot replace accessor property \`${String(propertyKey)}\`; use rs.spyOn instead`);
++        if ('function' == typeof descriptor.value) throw new Error(`Cannot replace function property \`${String(propertyKey)}\`; use rs.spyOn instead`);
++        const project = getProjectKey();
++        for (const entry of restoreSpies)if (entry.project === project && entry.object === object && entry.property === propertyKey) return entry.replaced.replaceValue(value);
++        const own = Object.prototype.hasOwnProperty.call(object, propertyKey);
++        const originalValue = descriptor.value;
++        const restore = ()=>{
++            if (own) object[propertyKey] = originalValue;
++            else delete object[propertyKey];
++            restoreSpies.delete(entry);
++        };
++        const replaced = {
++            replaceValue: (next)=>{
++                object[propertyKey] = next;
++                return replaced;
++            },
++            restore
++        };
++        const entry = { project, object, property: propertyKey, replaced, restore };
++        restoreSpies.add(entry);
++        return replaced.replaceValue(value);
+     };
+     const fn = (mockFn)=>{
+         const defaultName = 'rstest.fn()';
+@@ -3932,6 +3966,7 @@ const initSpy = (getProjectKey = ()=>'', getRuntimeGlobal = ()=>globalThis)=>{
+     return {
+         isMockFunction: spy_isMockFunction,
+         spyOn,
++        replaceProperty,
+         fn,
+         forEachMock,
+         restoreAllSpies,
+@@ -4011,8 +4046,8 @@ const restoreScopedEntry = (stack, entry, handlers)=>{
+ };
+ let utilitiesPromise;
+ let disposeCurrentFile;
+-const disposeRstestUtilities = ()=>{
+-    disposeCurrentFile?.();
++const disposeRstestUtilities = (resetMocks)=>{
++    disposeCurrentFile?.(resetMocks);
+ };
+ const createRstestUtilities = async ()=>{
+     utilitiesPromise ??= buildRstestUtilities();
+@@ -4141,10 +4176,11 @@ const buildRstestUtilities = async ()=>{
+             }
+         });
+     };
+-    const { fn, spyOn, isMockFunction, forEachMock, restoreAllSpies, createMockInstance, resetCallOrder } = initSpy(()=>fileContext_fileContext().workerState.project, utilities_getRuntimeGlobal);
++    const { fn, spyOn, replaceProperty, isMockFunction, forEachMock, restoreAllSpies, createMockInstance, resetCallOrder } = initSpy(()=>fileContext_fileContext().workerState.project, utilities_getRuntimeGlobal);
+     const rstest = {
+         fn,
+         spyOn,
++        replaceProperty,
+         isMockFunction,
+         mockObject: (value, options)=>{
+             const runtimeGlobal = utilities_getRuntimeGlobal();
+@@ -4299,6 +4335,7 @@ const buildRstestUtilities = async ()=>{
+             const timer = timersByGlobal.get(utilities_getRuntimeGlobal());
+             return timer ? timer.getRealSystemTime() : utilities_getRuntimeGlobal().Date.now();
+         },
++        now: ()=>timers().now(),
+         getRealTimers: ()=>({
+                 setTimeout: getRealSetTimeout(),
+                 clearTimeout: getRealClearTimeout(),
+@@ -4434,12 +4471,16 @@ const buildRstestUtilities = async ()=>{
+         originalConfig = void 0;
+         currentFakeTimersConfig = void 0;
+     };
+-    const disposeForFile = ()=>{
++    const disposeForFile = (resetMocks)=>{
+         try {
+-            forEachMock((mock)=>mock.mockReset());
++            if (resetMocks) forEachMock((mock)=>mock.mockReset());
+             restoreAllSpies();
+         } finally{
+-            cancelPendingWaits();
++            try {
++                timersByGlobal.get(utilities_getRuntimeGlobal())?.useRealTimers();
++            } finally{
++                cancelPendingWaits();
++            }
+         }
+     };
+     return {
+@@ -14482,8 +14523,10 @@ class SnapshotState {
+         return this._environment;
+     }
+     markSnapshotsAsCheckedForTest(testName) {
++        if (process.env.KBN_RSTEST_JEST_COMPAT === '1') return;
+         this._uncheckedKeys.forEach((uncheckedKey)=>{
+-            if (/ \d+$| > /.test(uncheckedKey.slice(testName.length))) this._uncheckedKeys.delete(uncheckedKey);
++            const name = keyToTestName(uncheckedKey);
++            if (name === testName || name.startsWith(`${testName} > `)) this._uncheckedKeys.delete(uncheckedKey);
+         });
+     }
+     clearTest(testId) {
+@@ -16809,8 +16852,8 @@ const preparePool = async ({ entryInfo: { distPath, testPath }, updateSnapshot,
+         const errors = [];
+         const fileCleanupResults = await Promise.allSettled(takeFileCleanups().map(async (cleanup)=>cleanup()));
+         for (const result of fileCleanupResults)if ('rejected' === result.status) errors.push(result.reason);
+-        if (isVmPool) try {
+-            disposeRstestUtilities();
++        try {
++            disposeRstestUtilities(isVmPool);
+         } catch (error) {
+             errors.push(error);
+         }
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index fd5c1609e4680a05ab283696d8b580533ecdd1fd..274918b09fbad2bf3f698db53c4220121241f31b 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -3599,6 +3599,11 @@ declare type RstestPoolType = 'forks' | 'threads' | 'vmForks' | 'vmThreads';
+ 
+ declare type RstestProjectConfig = ExportedProjectConfig | NestedProjectConfig;
+ 
++export declare interface ReplacedProperty<T> {
++    replaceValue: (value: T) => ReplacedProperty<T>;
++    restore: () => void;
++}
++
+ export declare interface RstestUtilities {
+     /**
+      * Creates a spy on a function.
+@@ -3606,6 +3611,7 @@ export declare interface RstestUtilities {
+     /**
+      * Creates a spy on a method of an object
+      */ spyOn: <T extends Record<string, any>, K extends keyof T>(obj: T, methodName: K, accessType?: 'get' | 'set') => MockInstance<T[K]>;
++    replaceProperty: <T extends object, K extends keyof T>(object: T, propertyKey: K, value: T[K]) => ReplacedProperty<T[K]>;
+     /**
+      * Determines if the given function is a mocked function.
+      */ isMockFunction: (fn: any) => fn is MockInstance;
+@@ -3780,6 +3786,7 @@ export declare interface RstestUtilities {
+      * Set the current system time used by fake timers.
+      */ setSystemTime: (now?: FakeTimerSystemTime) => RstestUtilities;
+     getRealSystemTime: () => number;
++    now: () => number;
+     getRealTimers: () => RealTimers;
+     runAllTicks: () => RstestUtilities;
+     runAllTimers: () => RstestUtilities;
+diff --git a/dist/mockRuntimeCode.js b/dist/mockRuntimeCode.js
+index 9650a62259889697f9b7fc39e9f3a2e3cd4ece17..27a7f5c5d94e3c767289f10dd81f5d248c0e91e2 100644
+--- a/dist/mockRuntimeCode.js
++++ b/dist/mockRuntimeCode.js
+@@ -17,8 +17,12 @@ __webpack_require__.rstest_mocked_ids_by_request_cjs = Object.create(null);
+ const hasOwn = (target, property)=>Object.hasOwn(target, property);
+ const isPromise = (value)=>value instanceof Promise;
+ const restoreOriginalFactory = (id)=>{
+-    const factory = __webpack_require__.rstest_original_module_factories[id];
+-    if (factory) __webpack_modules__[id] = factory;
++    const originals = __webpack_require__.rstest_original_module_factories;
++    if (hasOwn(originals, id)) {
++        const factory = originals[id];
++        if (factory) __webpack_modules__[id] = factory;
++        else delete __webpack_modules__[id];
++    }
+     delete __webpack_require__.rstest_original_module_values[id];
+     delete __webpack_module_cache__[id];
+ };
+@@ -80,6 +84,7 @@ const getMockImplementation = (mockType = 'mock')=>{
+             if (void 0 !== request) mockedIdsByRequest[request] = id;
+         };
+         const installFactory = (factory)=>{
++            if ('mock' === mockType || 'mockRequire' === mockType) __webpack_require__.rstest_invalidate_mock_importers?.(id);
+             __webpack_modules__[id] = factory;
+             delete __webpack_module_cache__[id];
+             registerRequestAlias();
+@@ -193,6 +198,21 @@ __webpack_require__.rstest_require_mock = (id, request, origin)=>{
+     const targetId = getRstestMockTargetId(id, request, origin, __webpack_require__.rstest_mocked_ids_by_request_cjs, __webpack_require__.rstest_mocked_ids_by_request);
+     return __webpack_require__(targetId);
+ };
++__webpack_require__.rstest_reset_mocks_for_file = ()=>{
++    for (const id of Object.keys(__webpack_require__.rstest_original_module_factories)) {
++        __webpack_require__.rstest_invalidate_mock_importers?.(id);
++        restoreOriginalFactory(id);
++    }
++    for (const registry of [
++        __webpack_require__.rstest_original_modules,
++        __webpack_require__.rstest_original_module_values,
++        __webpack_require__.rstest_original_module_factories,
++        __webpack_require__.rstest_mocked_ids_by_request,
++        __webpack_require__.rstest_mocked_ids_by_request_cjs
++    ]) {
++        for (const id of Object.keys(registry)) delete registry[id];
++    }
++};
+ __webpack_require__.rstest_reset_modules = ()=>{
+     const mockedIds = Object.keys(__webpack_require__.rstest_original_modules);
+     Object.keys(__webpack_module_cache__).forEach((id)=>{
