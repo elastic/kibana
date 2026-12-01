@@ -210,11 +210,18 @@ run(
     let aiIndexAttempted = false;
     let backingIndexAttempted = false;
     let apiKeyAttempted = false;
-    let aiIndexMayRemain = false;
+    let aiIndexGone = false;
     const apiKeyName = `memory-smoke-${scenario.runId}`;
     let forgottenId: string | undefined;
     let sessionMemoryCleanedFor: string | undefined | null = null;
     let cleanupRun: Promise<void> = Promise.resolve();
+
+    // Only this message proves the AI index is gone. A bare 404 is also what the routes answer
+    // while Context Engine is off in the space, with the AI index still there.
+    const isAiIndexNotFound = (response: FlowResponse): boolean =>
+      response.status === 404 &&
+      (response.body as { message?: string } | null)?.message ===
+        `AI index '${scenario.aiIndexId}' not found`;
 
     // One pass removes what exists now and is safe to repeat, so a resource that finishes being
     // created after an earlier pass is removed by the next one. Only what the scenario created is touched.
@@ -238,36 +245,40 @@ run(
         forgottenId = id;
         await step('forget the memory', () => cleanupFlow.forget([id]));
       }
-      if (aiIndexAttempted) {
-        aiIndexMayRemain = true;
+      let aiIndexAbsent = aiIndexGone;
+      if (aiIndexAttempted && !aiIndexGone) {
         await step('delete the AI index', async () => {
           const deleted = await cleanupFlow.deleteAiIndex(scenario.aiIndexId, {
             deleteKnowledgeIndicators: true,
             deleteAutomations: true,
           });
+          if (deleted.status === 200) {
+            // A confirmed delete is final, so later passes skip this step. A not-found answer is
+            // not: the registration may still be in flight and finish after this pass.
+            aiIndexGone = true;
+          }
           const errors =
             deleted.status === 200 ? (deleted.body as { errors?: string[] }).errors : [];
-          // Only this message proves the AI index is gone. A bare 404 is also what the route
-          // answers while Context Engine is off in the space, with the AI index still there.
-          const confirmedGone =
-            deleted.status === 404 &&
-            (deleted.body as { message?: string } | null)?.message ===
-              `AI index '${scenario.aiIndexId}' not found`;
-          if (confirmedGone) {
-            aiIndexMayRemain = false;
+          if (isAiIndexNotFound(deleted)) {
+            aiIndexAbsent = true;
             return;
           }
-          aiIndexMayRemain = deleted.status !== 200;
-          if (deleted.status !== 200 || (errors && errors.length > 0)) {
-            log.warning(
-              `Deleting AI index ${scenario.aiIndexId} did not finish cleanly: HTTP ${
-                deleted.status
-              } ${JSON.stringify(deleted.body)}. Check for a leftover AI index, backing index or dreaming workflows.`
-            );
+          if (deleted.status === 200 && !errors?.length) {
+            return;
+          }
+          log.warning(
+            `Deleting AI index ${scenario.aiIndexId} did not finish cleanly: HTTP ${
+              deleted.status
+            } ${JSON.stringify(deleted.body)}. Check for a leftover AI index, backing index or dreaming workflows.`
+          );
+          if (deleted.status !== 200) {
+            // The route removes the entry before it looks at the backing index, so a failure
+            // after that point leaves the entry gone. Ask, while Context Engine is still on.
+            aiIndexAbsent = isAiIndexNotFound(await cleanupFlow.getAiIndex(scenario.aiIndexId));
           }
         });
       }
-      if (backingIndexAttempted && aiIndexMayRemain) {
+      if (backingIndexAttempted && aiIndexAttempted && !aiIndexAbsent) {
         log.warning(
           `Keeping backing index ${scenario.backingIndex}: AI index ${scenario.aiIndexId} may still use it.`
         );

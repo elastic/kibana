@@ -222,6 +222,9 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
     );
   };
 
+  const getAiIndex = (aiIndexId: string) =>
+    publicCall<object>('GET', fill(`${AI_INDEX_PATH}/{aiIndexId}`, { aiIndexId }));
+
   const deleteAiIndex = (
     aiIndexId: string,
     { deleteKnowledgeIndicators, deleteAutomations }: DeleteAiIndexOptions
@@ -301,6 +304,7 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
     getKi,
     getWorkflow,
     waitUntilDreamingSettled,
+    getAiIndex,
     deleteAiIndex,
     waitUntilRememberedVisible,
     pollRecall,
