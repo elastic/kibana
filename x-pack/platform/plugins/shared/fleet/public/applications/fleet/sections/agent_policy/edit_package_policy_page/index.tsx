@@ -124,6 +124,22 @@ export const EditPackagePolicyPage = memo(() => {
   );
 });
 
+// The define step's var-group state is owned here, so its effects (which write selections to the
+// policy) run only while the step is on screen: not while loading, not for a policy managed by
+// onboarding, not on another tab, and not when an extension replaces the define step.
+const EditStepDefinePackagePolicy = (
+  props: Omit<React.ComponentProps<typeof StepDefinePackagePolicy>, 'packageVarGroups'>
+) => {
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups: props.packageInfo.var_groups,
+    isAgentlessEnabled: props.isAgentlessSelected ?? false,
+    onSelectionsChange: props.updatePackagePolicy,
+    packagePolicy: props.packagePolicy,
+    isEditPage: true,
+  });
+  return <StepDefinePackagePolicy {...props} packageVarGroups={packageVarGroups} />;
+};
+
 export const EditPackagePolicyForm = memo<{
   packagePolicyId: string;
   forceUpgrade?: boolean;
@@ -182,13 +198,6 @@ export const EditPackagePolicyForm = memo<{
 
   // Derive var_group_selections from policy for edit mode
   const varGroups = packageInfo?.var_groups;
-  const packageVarGroups = usePackagePolicyVarGroups({
-    varGroups,
-    isAgentlessEnabled: hasAgentlessAgentPolicy,
-    onSelectionsChange: updatePackagePolicy,
-    packagePolicy,
-    isEditPage: true,
-  });
   const varGroupSelections = useMemo((): VarGroupSelection => {
     if (packagePolicy.var_group_selections) {
       return packagePolicy.var_group_selections;
@@ -596,7 +605,7 @@ export const EditPackagePolicyForm = memo<{
       agentPolicies && packageInfo ? (
         <>
           {selectedTab === 0 && (
-            <StepDefinePackagePolicy
+            <EditStepDefinePackagePolicy
               namespacePlaceholder={getInheritedNamespace(agentPolicies)}
               packageInfo={packageInfo}
               packagePolicy={packagePolicy}
@@ -605,7 +614,6 @@ export const EditPackagePolicyForm = memo<{
               submitAttempted={formState === 'INVALID'}
               isEditPage={true}
               isAgentlessSelected={hasAgentlessAgentPolicy}
-              packageVarGroups={packageVarGroups}
               agentPolicies={agentPolicies}
               onNamespaceCustomizationEnabledChange={(enabled, isInit) => {
                 namespaceCustomizationEnabledRef.current = enabled;
@@ -669,7 +677,6 @@ export const EditPackagePolicyForm = memo<{
       originalPackagePolicy,
       packageInfo,
       packagePolicy,
-      packageVarGroups,
       selectedTab,
       tabsViews,
       updatePackagePolicy,

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import type { TestRenderer } from '../../../../../mock';
 import { createFleetTestRendererMock } from '../../../../../mock';
@@ -571,6 +571,51 @@ describe('edit package policy page', () => {
 
       expect(useStartServices().application.navigateToUrl).not.toHaveBeenCalled();
     });
+  });
+
+  it('does not write var_group selections while a replace-define-step extension owns the define step', async () => {
+    const getPackageInfo = (sendGetPackageInfoByKey as MockFn).getMockImplementation()!;
+    (sendGetPackageInfoByKey as MockFn).mockImplementationOnce(async (...args: unknown[]) => {
+      const response = await getPackageInfo(...args);
+      return {
+        ...response,
+        data: {
+          item: {
+            ...response.data.item,
+            var_groups: [
+              {
+                name: 'auth_method',
+                title: 'Auth method',
+                selector_title: 'Select auth method',
+                options: [
+                  { name: 'api_key', title: 'API key', vars: ['api_key'] },
+                  { name: 'oauth', title: 'OAuth', vars: ['client_id'] },
+                ],
+              },
+            ],
+          },
+        },
+      };
+    });
+    let policySeenByExtension: any;
+    const RecordingExtension = (props: any) => {
+      policySeenByExtension = props.newPolicy;
+      return <div data-test-subj="replacedDefineStep" />;
+    };
+    (useUIExtension as MockFn).mockImplementation((_packageName: string, view: string) =>
+      view === 'package-policy-replace-define-step'
+        ? { view, Component: React.lazy(async () => ({ default: RecordingExtension })) }
+        : undefined
+    );
+
+    render();
+
+    await renderResult.findByTestId('replacedDefineStep');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(policySeenByExtension.var_group_selections).toBeUndefined();
   });
 
   it('passes useWidePageLayout from the replace-define-step extension to the layout', async () => {
