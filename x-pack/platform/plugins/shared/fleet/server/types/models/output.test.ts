@@ -220,7 +220,7 @@ describe('Output model', () => {
                   kerberos: { ...validKerberos, auth_type: authType, [setting]: '   ' },
                 })
               )
-            ).toThrow(/must not be blank/);
+            ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
           }
         );
 
@@ -236,7 +236,7 @@ describe('Output model', () => {
           expect(() => UpdateOutputSchema.validate(update(validKerberos))).not.toThrow();
           expect(() =>
             UpdateOutputSchema.validate(update({ ...validKerberos, [setting]: '   ' }))
-          ).toThrow(/must not be blank/);
+          ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
         });
       });
 
@@ -256,7 +256,7 @@ describe('Output model', () => {
               schema
                 .object(KafkaSchema)
                 .validate(kerberosOutput({ kerberos: withKeytab('keytab', keytab) }))
-            ).toThrow(/must not be blank/);
+            ).toThrow(/keytab must not be blank/);
             expect(() =>
               UpdateOutputSchema.validate({
                 name: 'test-kafka-output',
@@ -264,7 +264,7 @@ describe('Output model', () => {
                 auth_type: kafkaAuthType.Kerberos,
                 kerberos: withKeytab('keytab', keytab),
               })
-            ).toThrow(/must not be blank/);
+            ).toThrow(/keytab must not be blank/);
           }
         );
 

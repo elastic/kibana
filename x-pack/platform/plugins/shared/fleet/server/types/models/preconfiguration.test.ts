@@ -164,7 +164,7 @@ describe('Test preconfiguration schema', () => {
           PreconfiguredOutputsSchema.validate(
             kerberosOutput({ ...validKerberos, [setting]: '   ' })
           )
-        ).toThrow(/must not be blank/);
+        ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
       });
 
       it.each(['', '   '])(
@@ -172,7 +172,7 @@ describe('Test preconfiguration schema', () => {
         (keytab) => {
           expect(() =>
             PreconfiguredOutputsSchema.validate(kerberosOutput({ ...validKerberos, keytab }))
-          ).toThrow(/must not be blank/);
+          ).toThrow(/keytab must not be blank/);
         }
       );
 

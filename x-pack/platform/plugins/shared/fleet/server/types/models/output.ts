@@ -410,9 +410,10 @@ const KafkaKerberosSchema = schema.object(
   {
     // only the keytab authentication uses the keytab: the other one ignores it, and an existing
     // preconfigured output may carry an empty one that must still be accepted
+    // an object-level error is not prefixed with the field, so the message names it
     validate: ({ auth_type: authType, keytab }) =>
-      authType === kafkaKerberosAuthType.Keytab && keytab !== undefined
-        ? validateNotBlank(keytab)
+      authType === kafkaKerberosAuthType.Keytab && keytab !== undefined && keytab.trim() === ''
+        ? 'keytab must not be blank'
         : undefined,
   }
 );
