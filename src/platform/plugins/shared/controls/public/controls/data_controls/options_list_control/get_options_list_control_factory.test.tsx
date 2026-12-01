@@ -314,25 +314,10 @@ describe('Options List Control Api', () => {
       expect(factory.isAwaitingFilters?.(state as OptionsListDSLControlState)).toBe(expected);
     });
 
-    test('is published, and false when the initial state has a selected range', async () => {
-      const { api } = await buildWithState({ required: true, selected_options: ['a'] });
-      await waitFor(() => expect(api.awaitingRequiredFilters$.value).toBe(false));
-    });
-
-    test('awaitingRequiredFilters$ follows selections being made and cleared', async () => {
-      const { api } = await buildWithState({ required: true });
-      api.setSelectedOptions(['woof']);
-      await waitFor(() => expect(api.awaitingRequiredFilters$.value).toBe(false));
-
-      api.setSelectedOptions([]);
-      await waitFor(() => expect(api.awaitingRequiredFilters$.value).toBe(true));
-    });
-
-    test('awaitingRequiredFilters$ is false when the suggestions request fails', async () => {
+    test('has a blocking error when the suggestions request fails, so that it is not waited on', async () => {
       fetchSpy.mockRejectedValue(new Error('suggestions failed'));
       const { api } = await buildWithState({ required: true });
       await waitFor(() => expect(api.blockingError$?.value?.message).toBe('suggestions failed'));
-      expect(api.awaitingRequiredFilters$.value).toBe(false);
     });
   });
 

@@ -14,7 +14,7 @@ import {
   combineLatest,
   combineLatestWith,
   debounceTime,
-  defer,
+  defaultIfEmpty,
   distinctUntilChanged,
   filter,
   first,
@@ -22,34 +22,29 @@ import {
   merge,
   of,
   skip,
-  skipWhile,
   startWith,
   switchMap,
   tap,
+  type Observable,
   type Subject,
 } from 'rxjs';
 
+import { apiPublishesRequired } from '@kbn/controls-renderer';
 import type { Filter } from '@kbn/es-query';
 import {
   apiAppliesFilters,
-  apiPublishesAwaitingRequiredFilters,
+  apiPublishesBlockingError,
   combineCompatibleChildrenApis,
   type AppliesFilters,
-  type PublishesAwaitingRequiredFilters,
 } from '@kbn/presentation-publishing';
 
 import type { initializeLayoutManager } from './layout_manager';
 import type { initializeSettingsManager } from './settings_manager';
 import type { initializeUnifiedSearchManager } from './unified_search_manager';
 
-/**
- * Whether two filter lists hold the same filters, in any order. A section toggle splices one section's filters
- * in and out of the published list, so their position can differ from the children's order without any
- * filter having changed.
- */
+/** Whether two filter lists hold the same filters; no list and an empty list are the same. */
 const areFiltersEqual = (filtersA: Filter[] = [], filtersB: Filter[] = []): boolean =>
-  filtersA.length === filtersB.length &&
-  filtersA.every((filterA) => filtersB.some((filterB) => deepEqual(filterA, filterB)));
+  deepEqual(filtersA, filtersB);
 
 /** Joins several filter lists into one, or `undefined` when there are no filters at all. */
 const flattenFilters = (filterLists: Array<Filter[] | undefined>): Filter[] | undefined => {
@@ -59,19 +54,9 @@ const flattenFilters = (filterLists: Array<Filter[] | undefined>): Filter[] | un
 
 const anyTrue = (values: boolean[]): boolean => values.some(Boolean);
 
-/** What the children output: their filters, and whether the pinned ones are awaiting required filters. */
-interface ChildFiltersState {
-  childFilters: Filter[] | undefined;
-  awaitingRequiredFilters: boolean;
-}
-
-/** Whether two snapshots of the children's output hold the same filters and the same awaiting state. */
-const areChildFiltersStatesEqual = (
-  stateA: ChildFiltersState,
-  stateB: ChildFiltersState
-): boolean =>
-  stateA.awaitingRequiredFilters === stateB.awaitingRequiredFilters &&
-  areFiltersEqual(stateA.childFilters, stateB.childFilters);
+/** Whether a filter was output by one of the given children. */
+const isFilterFromChild = ({ meta }: Filter, childIds: string[]): boolean =>
+  meta.controlledBy !== undefined && childIds.includes(meta.controlledBy);
 
 export const initializeFiltersManager = (
   unifiedSearchManager: ReturnType<typeof initializeUnifiedSearchManager>,
@@ -81,47 +66,57 @@ export const initializeFiltersManager = (
   awaitingRequiredFilters$: BehaviorSubject<boolean>
 ) => {
   const { children$, layout$ } = layoutManager.api;
-  const { renderedChildren$, childApisPending$, sectionToggled$ } = layoutManager.internalApi;
+  const { renderedChildren$, childApisPending$ } = layoutManager.internalApi;
   const { autoApplyFilters$ } = settingsManager.api.settings;
 
-  // `unpublishedFilters$` is what the children output, staged as one snapshot. `publishFilters` copies it into
-  // `publishedChildFilters$` and `awaitingRequiredFilters$`.
+  // `unpublishedChildFilters$` is what the children output, staged. `publishFilters` copies it into
+  // `publishedChildFilters$`, and `awaitingRequiredFilters$` follows from what is published.
   const publishedChildFilters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
-  const unpublishedFilters$ = new BehaviorSubject<ChildFiltersState>({
-    childFilters: undefined,
-    awaitingRequiredFilters: awaitingRequiredFilters$.getValue(),
-  });
+  const unpublishedChildFilters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
 
   const pinnedPanelIds$ = layout$.pipe(
     map(({ pinnedPanels }) => Object.keys(pinnedPanels)),
     distinctUntilChanged<string[]>(deepEqual)
   );
 
-  /** whether the pinned children are currently awaiting required filters */
-  const childrenAwaitingRequiredFilters$ = defer(() =>
-    combineCompatibleChildrenApis<PublishesAwaitingRequiredFilters, boolean>(
-      {
-        // only pinned panels can be required; re-evaluate when children or pinned panels change
-        children$: combineLatest([children$, pinnedPanelIds$]).pipe(
-          // controls can only report that they are awaiting filters once mounted, so keep the published value until then
-          skipWhile(([children, pinnedIds]) => pinnedIds.some((uuid) => !children[uuid])),
-          map(([children, pinnedIds]) => pick(children, pinnedIds))
-        ),
-      },
-      'awaitingRequiredFilters$',
-      apiPublishesAwaitingRequiredFilters,
-      false,
-      anyTrue
-    ).pipe(startWith(awaitingRequiredFilters$.getValue()), distinctUntilChanged())
+  /**
+   * IDs of the pinned children that must output a filter before the grid is shown. Only pinned panels can be
+   * required, and a child with a blocking error can never output a filter, so it is not waited on.
+   */
+  const mountedRequiredChildIds$ = combineLatest([children$, pinnedPanelIds$]).pipe(
+    // children can only report that they are required once mounted, so the last known IDs stand until then
+    filter(([children, pinnedIds]) => pinnedIds.every((uuid) => children[uuid])),
+    switchMap(([children, pinnedIds]) =>
+      combineLatest(
+        pinnedIds.map((uuid) => {
+          const child = children[uuid];
+          if (!apiPublishesRequired(child)) return of(false);
+          const blockingError$: Observable<Error | undefined> = apiPublishesBlockingError(child)
+            ? child.blockingError$
+            : of(undefined);
+          return combineLatest([child.required$, blockingError$]).pipe(
+            map(([required, blockingError]) => Boolean(required && !blockingError))
+          );
+        })
+      ).pipe(
+        map((isRequired) => pinnedIds.filter((_, index) => isRequired[index])),
+        defaultIfEmpty<string[], string[]>([]) // `combineLatest` emits nothing when no panel is pinned
+      )
+    ),
+    distinctUntilChanged<string[]>(deepEqual)
   );
 
   /**
-   * The filters that the children are currently outputting. Only rendered children apply filters: while
-   * required controls are unsatisfied the grid is hidden, so a hidden grid control's filter can't leave a
-   * required control with no values it could select.
+   * The filters that the children are currently outputting. While required filters are awaited the grid is
+   * hidden, so only the pinned children apply filters: a hidden grid control's filter can't leave a required
+   * control with no values it could select.
    */
   const childFilters$ = combineCompatibleChildrenApis<AppliesFilters, Filter[] | undefined>(
-    { children$: renderedChildren$ },
+    {
+      children$: combineLatest([children$, pinnedPanelIds$, awaitingRequiredFilters$]).pipe(
+        map(([children, pinnedIds, awaiting]) => (awaiting ? pick(children, pinnedIds) : children))
+      ),
+    },
     'appliedFilters$',
     apiAppliesFilters,
     [],
@@ -143,68 +138,62 @@ export const initializeFiltersManager = (
     distinctUntilChanged()
   );
 
-  /** what the children are currently outputting, regardless of whether it is staged or published */
-  const childFiltersState$ = combineLatest({
-    childFilters: childFilters$,
-    awaitingRequiredFilters: childrenAwaitingRequiredFilters$,
-  });
-
   /**
    * Emits what the children output once, as soon as every rendered child has registered and is done computing
    * its filters. `setState` only emits after every child has applied its new state, and a control flags
    * `filtersLoading$` as soon as its state changes, so this waits for the controls' new filters when there
    * are any, and emits right away when nothing filter-related changed.
    */
-  const settledChildFiltersState$ = combineLatest([childFiltersState$, childFiltersLoading$]).pipe(
+  const settledChildFilters$ = combineLatest([childFilters$, childFiltersLoading$]).pipe(
     debounceTime(0),
     first(([, loading]) => !loading),
-    map(([childFiltersState]) => childFiltersState)
+    map(([childFilters]) => childFilters)
   );
 
-  /**
-   * Stages what the children output once they are done computing their filters. The filters and the awaiting
-   * state are staged together, so that a publish can never pair one batch of filters with a newer awaiting state.
-   */
-  const unpublishedFiltersSubscription = combineLatest([
-    childFiltersState$,
-    anyChildFiltersLoading$,
-  ])
+  /** Stages what the children output once they are done computing their filters. */
+  const unpublishedFiltersSubscription = combineLatest([childFilters$, anyChildFiltersLoading$])
     .pipe(
       skip(1),
       debounceTime(0),
       filter(([, loading]) => !loading)
     )
-    .subscribe(([childFiltersState]) => unpublishedFilters$.next(childFiltersState));
+    .subscribe(([childFilters]) => unpublishedChildFilters$.next(childFilters));
 
-  /** the filters of the pinned children alone, i.e. what remains once the grid is hidden */
-  const getPinnedChildFilters = (): Filter[] | undefined => {
-    const children = children$.getValue();
-    return flattenFilters(
-      Object.keys(layout$.getValue().pinnedPanels).map((uuid) => {
-        const child = children[uuid];
-        return apiAppliesFilters(child) ? child.appliedFilters$.getValue() : undefined;
-      })
-    );
-  };
+  /** `undefined` until every pinned child has mounted; the awaiting state resolved from the saved state stands until then */
+  const requiredChildIds$ = new BehaviorSubject<string[] | undefined>(undefined);
 
   /**
-   * The filters and the awaiting state are emitted back to back on purpose: when a required control is cleared,
-   * the grid is unmounted right after the broader filters are published. Keep them together and in this order,
-   * so mounted panels don't get the chance to fetch with the filters that no longer satisfy the required control.
+   * Publishes the given child filters, and with them whether required filters are still awaited: a required
+   * child is satisfied once one of its filters is published.
    */
-  const publishFilters = () => {
-    const { childFilters, awaitingRequiredFilters } = unpublishedFilters$.getValue();
-    // The grid is hidden in the same apply that starts awaiting, so its controls' filters are dropped rather
-    // than published: users could no longer see or change them, yet they would keep narrowing the required
-    // controls' choices, and the awaiting screen offers no second apply.
-    const toPublish = awaitingRequiredFilters ? getPinnedChildFilters() : childFilters;
+  const publishChildFilters = (childFilters: Filter[] | undefined) => {
+    const requiredChildIds = requiredChildIds$.getValue();
+    const awaiting = requiredChildIds
+      ? requiredChildIds.some(
+          (uuid) => !childFilters?.some((childFilter) => isFilterFromChild(childFilter, [uuid]))
+        )
+      : awaitingRequiredFilters$.getValue();
+    // The grid is hidden while awaiting, so its controls' filters are dropped rather than published: users
+    // could no longer see or change them, yet they would keep narrowing the required controls' choices.
+    const pinnedIds = Object.keys(layout$.getValue().pinnedPanels);
+    const toPublish = awaiting
+      ? flattenFilters([
+          childFilters?.filter((childFilter) => isFilterFromChild(childFilter, pinnedIds)),
+        ])
+      : childFilters;
+
+    const publishAwaiting = () => {
+      if (awaiting !== awaitingRequiredFilters$.getValue()) awaitingRequiredFilters$.next(awaiting);
+    };
+    // emitted back to back: the grid is hidden before its filters are dropped, and shown after they are published
+    if (awaiting) publishAwaiting();
     if (!areFiltersEqual(publishedChildFilters$.getValue(), toPublish)) {
       publishedChildFilters$.next(toPublish);
     }
-    if (awaitingRequiredFilters !== awaitingRequiredFilters$.getValue()) {
-      awaitingRequiredFilters$.next(awaitingRequiredFilters);
-    }
+    if (!awaiting) publishAwaiting();
   };
+
+  const publishFilters = () => publishChildFilters(unpublishedChildFilters$.getValue());
 
   /**
    * The initial publish. On load, and again each time the grid opens, the filters of the rendered children are
@@ -220,10 +209,10 @@ export const initializeFiltersManager = (
       switchMap((awaiting, index) =>
         awaiting && index > 0
           ? of(false) // hiding the grid leaves only the pinned children, which were published with the awaiting state
-          : settledChildFiltersState$.pipe(
-              tap((childFiltersState: ChildFiltersState) => {
+          : settledChildFilters$.pipe(
+              tap((childFilters) => {
                 // stage and publish filters
-                unpublishedFilters$.next(childFiltersState);
+                unpublishedChildFilters$.next(childFilters);
                 publishFilters();
               }),
               map(() => false),
@@ -235,79 +224,49 @@ export const initializeFiltersManager = (
     .subscribe((pending) => initialPublishPending$.next(pending));
 
   /**
-   * `true` while the staged child filters, or the staged awaiting state, differ from what is published. The
-   * awaiting state can change without the filters changing (e.g. a required control is made optional,
-   * unpinned or deleted), and still needs to be applied.
+   * Which children are required can change without any filter changing (e.g. a required control is made
+   * optional, unpinned or deleted), so what is published is evaluated again. Before the initial publish there
+   * is nothing to evaluate yet.
+   */
+  const requiredChildIdsSubscription = mountedRequiredChildIds$.subscribe((childIds) => {
+    requiredChildIds$.next(childIds);
+    if (!initialPublishPending$.getValue()) publishChildFilters(publishedChildFilters$.getValue());
+  });
+
+  /**
+   * `true` while the staged child filters differ from what is published.
    *
    * What is staged is out of date while the children are loading, until their settled output is staged, and
    * until the initial publish. Nothing is emitted in the meantime, so the last value stands instead of
    * flipping back and forth while a selection is changed or undone.
    */
   const hasUnpublishedFilters$ = combineLatest([
-    unpublishedFilters$,
+    unpublishedChildFilters$,
     publishedChildFilters$,
-    awaitingRequiredFilters$,
-    childFiltersState$,
+    childFilters$,
     childFiltersLoading$,
     initialPublishPending$,
   ]).pipe(
     filter(
-      ([staged, , , childFiltersState, loading, initialPublishPending]) =>
-        !loading && !initialPublishPending && areChildFiltersStatesEqual(staged, childFiltersState)
+      ([staged, , childFilters, loading, initialPublishPending]) =>
+        !loading && !initialPublishPending && areFiltersEqual(staged, childFilters)
     ),
-    map(
-      ([staged, childFilters, awaitingRequiredFilters]) =>
-        !areChildFiltersStatesEqual(staged, { childFilters, awaitingRequiredFilters })
-    ),
+    map(([staged, published]) => !areFiltersEqual(staged, published)),
     distinctUntilChanged()
   );
 
   const publishSubscription = merge(
     // auto-apply: publish every staged change right away
-    unpublishedFilters$.pipe(
+    unpublishedChildFilters$.pipe(
       combineLatestWith(autoApplyFilters$),
       filter(([, autoApplyFilters]) => autoApplyFilters)
     ),
     // reset: publish once the children have settled; `switchMap` drops the wait if another reset starts first
     forcePublish$.pipe(
-      switchMap(() => settledChildFiltersState$),
-      tap((childFiltersState) => unpublishedFilters$.next(childFiltersState))
+      switchMap(() => settledChildFilters$),
+      tap((childFilters) => unpublishedChildFilters$.next(childFilters))
     )
   ).subscribe(() => publishFilters());
-
-  /**
-   * Collapsing or expanding a section only changes which controls are rendered, so it never needs an Apply,
-   * but it must not apply anything else either. Once the children have settled, only the toggled sections'
-   * filters are swapped in the published list: a collapsed section's filters leave it and an expanded section's
-   * filters join it, while every other filter, pending or not, and the awaiting state stay as they are. With
-   * auto-apply on there is nothing to publish, and the initial publish covers the grid opening.
-   */
-  const sectionToggledSubscription = sectionToggled$
-    .pipe(
-      filter(
-        () =>
-          !initialPublishPending$.getValue() &&
-          !awaitingRequiredFilters$.getValue() &&
-          !autoApplyFilters$.getValue()
-      ),
-      switchMap((toggledSectionIds) =>
-        settledChildFiltersState$.pipe(
-          map(({ childFilters }) => ({ toggledSectionIds, childFilters }))
-        )
-      )
-    )
-    .subscribe(({ toggledSectionIds, childFilters }) => {
-      const isInToggledSection = ({ meta }: Filter) =>
-        Boolean(meta.group && toggledSectionIds.includes(meta.group));
-      const published = publishedChildFilters$.getValue();
-      const toPublish = flattenFilters([
-        published?.filter((childFilter) => !isInToggledSection(childFilter)),
-        childFilters?.filter(isInToggledSection),
-      ]);
-      if (!areFiltersEqual(published, toPublish)) {
-        publishedChildFilters$.next(toPublish);
-      }
-    });
 
   const filters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
   const filtersSubscription = combineLatest([
@@ -328,13 +287,14 @@ export const initializeFiltersManager = (
     },
     internalApi: {
       initialPublishPending$: initialPublishPending$.asObservable(),
-      unpublishedFilters$,
+      unpublishedChildFilters$,
+      requiredChildIds$,
     },
     cleanup: () => {
       unpublishedFiltersSubscription.unsubscribe();
       initialPublishSubscription.unsubscribe();
+      requiredChildIdsSubscription.unsubscribe();
       publishSubscription.unsubscribe();
-      sectionToggledSubscription.unsubscribe();
       filtersSubscription.unsubscribe();
     },
   };

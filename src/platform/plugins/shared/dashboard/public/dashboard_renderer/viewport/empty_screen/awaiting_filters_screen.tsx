@@ -15,7 +15,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import {
-  apiPublishesAwaitingRequiredFilters,
+  apiAppliesFilters,
   apiPublishesTitle,
   getTitle,
   useStateFromPublishingSubject,
@@ -24,32 +24,39 @@ import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
 
 import { useApplyUnpublishedChanges } from '../../../dashboard_api/use_apply_unpublished_changes';
 import { useDashboardApi } from '../../../dashboard_api/use_dashboard_api';
+import { useDashboardInternalApi } from '../../../dashboard_api/use_dashboard_internal_api';
 import { coreServices } from '../../../services/kibana_services';
 
 /**
- * Titles of the pinned controls still awaiting a required selection. Controls can only report this once
- * mounted, so this is `undefined` until every pinned control has mounted.
+ * Titles of the required pinned controls that have no selection yet, whether or not it has been applied.
+ * Controls can only report that they are required once mounted, so this is `undefined` until every pinned
+ * control has mounted.
  */
 const useAwaitingControlLabels = (): string[] | undefined => {
   const dashboardApi = useDashboardApi();
+  const dashboardInternalApi = useDashboardInternalApi();
   const [labels, setLabels] = useState<string[] | undefined>(undefined);
 
   useEffect(() => {
-    const subscription = combineLatest([dashboardApi.children$, dashboardApi.layout$])
+    const subscription = combineLatest([
+      dashboardInternalApi.requiredChildIds$,
+      dashboardApi.children$,
+    ])
       .pipe(
-        switchMap(([children, { pinnedPanels }]) => {
-          const pinnedIds = Object.keys(pinnedPanels);
-          if (pinnedIds.some((uuid) => !children[uuid])) return of(undefined);
+        switchMap(([requiredChildIds, children]) => {
+          if (!requiredChildIds) return of(undefined);
 
-          const labelStreams = pinnedIds.flatMap((uuid) => {
+          const labelStreams = requiredChildIds.flatMap((uuid) => {
             const child = children[uuid];
-            if (!apiPublishesAwaitingRequiredFilters(child) || !apiPublishesTitle(child)) return [];
+            if (!apiAppliesFilters(child) || !apiPublishesTitle(child)) return [];
             return [
-              combineLatest([
-                child.awaitingRequiredFilters$,
-                child.title$,
-                child.defaultTitle$ ?? of(undefined),
-              ]).pipe(map(([awaiting]) => (awaiting ? getTitle(child) : undefined))),
+              combineLatest({
+                appliedFilters: child.appliedFilters$,
+                title: child.title$,
+                defaultTitle: child.defaultTitle$ ?? of(undefined),
+              }).pipe(
+                map(({ appliedFilters }) => (appliedFilters?.length ? undefined : getTitle(child)))
+              ),
             ];
           });
           if (labelStreams.length === 0) return of([]);
@@ -60,7 +67,7 @@ const useAwaitingControlLabels = (): string[] | undefined => {
       )
       .subscribe(setLabels);
     return () => subscription.unsubscribe();
-  }, [dashboardApi]);
+  }, [dashboardApi, dashboardInternalApi]);
 
   return labels;
 };

@@ -15,7 +15,6 @@ import {
   filter,
   map,
   merge,
-  skip,
   switchMap,
   tap,
 } from 'rxjs';
@@ -347,28 +346,6 @@ export const initializeDataControlManager = async <EditorState extends object = 
     initialFilter ? [initialFilter] : undefined
   );
 
-  const awaitingRequiredFilters$ = new BehaviorSubject<boolean>(
-    isAwaitingRequiredFilters(
-      dataControlStateManager.api.required$.value,
-      appliedFilters$.value,
-      blockingError$.value
-    )
-  );
-  const awaitingRequiredFiltersSubscription = combineLatest([
-    dataControlStateManager.api.required$,
-    appliedFilters$,
-    blockingError$,
-  ])
-    .pipe(
-      map(([required, appliedFilters, blockingError]) =>
-        isAwaitingRequiredFilters(required, appliedFilters, blockingError)
-      ),
-      // the initial value is already seeded above
-      skip(1),
-      distinctUntilChanged()
-    )
-    .subscribe((awaiting) => awaitingRequiredFilters$.next(awaiting));
-
   return {
     api: {
       ...dataControlStateManager.api,
@@ -383,7 +360,6 @@ export const initializeDataControlManager = async <EditorState extends object = 
       fieldFormatter,
       onEdit,
       appliedFilters$,
-      awaitingRequiredFilters$,
       filtersLoading$,
       getTypeDisplayName: () => typeDisplayName,
       isEditingEnabled: () => true,
@@ -398,7 +374,6 @@ export const initializeDataControlManager = async <EditorState extends object = 
       esqlQueryDataSourceSubscription.unsubscribe();
       valuesSourceFetchPlanSubscription.unsubscribe();
       labelManager.cleanup();
-      awaitingRequiredFiltersSubscription.unsubscribe();
     },
     internalApi: {
       onSelectionChange: () => {
@@ -441,14 +416,4 @@ export const initializeDataControlManager = async <EditorState extends object = 
       labelManager.reinitializeState(newState);
     },
   };
-};
-
-const isAwaitingRequiredFilters = (
-  required: boolean | undefined,
-  appliedFilters: Filter[] | undefined,
-  blockingError: Error | undefined
-): boolean => {
-  // a control with a blocking error can never produce a filter, so don't wait on it forever
-  if (blockingError) return false;
-  return Boolean(required && (appliedFilters ?? []).length === 0);
 };

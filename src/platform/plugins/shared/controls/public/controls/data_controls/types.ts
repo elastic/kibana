@@ -10,10 +10,7 @@
 import type { DataControlState } from '@kbn/controls-schemas';
 import type { FilterableField } from '@kbn/data-source';
 import type { TextContextTypeConvert } from '@kbn/field-formats-plugin/common';
-import type {
-  HasPanelCapabilities,
-  PublishesAwaitingRequiredFilters,
-} from '@kbn/presentation-publishing';
+import type { HasPanelCapabilities } from '@kbn/presentation-publishing';
 import type {
   AppliesFilters,
   HasEditCapabilities,
@@ -56,7 +53,6 @@ export type DataControlApi = StateManager<Omit<DataControlState, 'title'>>['api'
   PublishesValuesSourceFetchPlan &
   PublishesDataLoading &
   AppliesFilters &
-  PublishesAwaitingRequiredFilters &
   HasPanelCapabilities &
   ReturnType<typeof initializeLabelManager>['api'] & {
     setDataLoading: (loading: boolean) => void;

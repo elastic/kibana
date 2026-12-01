@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import deepEqual from 'fast-deep-equal';
-import { pick, xor } from 'lodash';
+import { pick } from 'lodash';
 import {
   BehaviorSubject,
   Subject,
@@ -16,7 +15,6 @@ import {
   distinctUntilChanged,
   firstValueFrom,
   map,
-  pairwise,
 } from 'rxjs';
 
 import type { Filter } from '@kbn/es-query';
@@ -28,7 +26,9 @@ import type { initializeUnifiedSearchManager } from './unified_search_manager';
 
 interface MockChild {
   uuid: string;
-  awaitingRequiredFilters$?: BehaviorSubject<boolean>;
+  required$?: BehaviorSubject<boolean | undefined>;
+  setRequired?: (required: boolean | undefined) => void;
+  blockingError$?: BehaviorSubject<Error | undefined>;
   filtersLoading$?: BehaviorSubject<boolean>;
   appliedFilters$?: BehaviorSubject<Filter[] | undefined>;
 }
@@ -41,22 +41,34 @@ const emit = async <T>(subject: BehaviorSubject<T>, value: T): Promise<void> => 
   await flush();
 };
 
-const region = { meta: { key: 'region' }, query: { match_phrase: { region: 'EU' } } } as Filter;
+/** Like the real controls, a filter is tagged with the control that outputs it */
+const filterFrom = (uuid: string, key: string = uuid): Filter =>
+  ({ meta: { key, controlledBy: uuid } }) as Filter;
 
-/** A mounted control that applies filters; a control that is not required never awaits */
+const region = {
+  meta: { key: 'region', controlledBy: 'control1' },
+  query: { match_phrase: { region: 'EU' } },
+} as Filter;
+
+/** A mounted control that applies filters; a required control is satisfied once one of its filters is published */
 const buildControl = (
   uuid: string,
   {
-    awaiting = false,
+    required = false,
     loading = false,
     filters,
-  }: { awaiting?: boolean; loading?: boolean; filters?: Filter[] } = {}
-) => ({
-  uuid,
-  awaitingRequiredFilters$: new BehaviorSubject<boolean>(awaiting),
-  filtersLoading$: new BehaviorSubject<boolean>(loading),
-  appliedFilters$: new BehaviorSubject<Filter[] | undefined>(filters),
-});
+  }: { required?: boolean; loading?: boolean; filters?: Filter[] } = {}
+) => {
+  const required$ = new BehaviorSubject<boolean | undefined>(required);
+  return {
+    uuid,
+    required$,
+    setRequired: (next: boolean | undefined) => required$.next(next),
+    blockingError$: new BehaviorSubject<Error | undefined>(undefined),
+    filtersLoading$: new BehaviorSubject<boolean>(loading),
+    appliedFilters$: new BehaviorSubject<Filter[] | undefined>(filters),
+  };
+};
 
 type FiltersManager = ReturnType<typeof initializeFiltersManager>;
 
@@ -106,17 +118,6 @@ const buildSetup = (
       renderedChildren$: combineLatest([children$, renderedIds$]).pipe(
         map(([children, ids]) => pick(children, ids))
       ),
-      // like the real layout manager, emits the ids of the sections that were collapsed or expanded
-      sectionToggled$: layout$.pipe(
-        map(({ sections }) =>
-          Object.entries(sections as Record<string, { collapsed?: boolean }>)
-            .filter(([, section]) => section.collapsed)
-            .map(([id]) => id)
-        ),
-        distinctUntilChanged<string[]>(deepEqual),
-        pairwise(),
-        map(([previousCollapsed, collapsed]) => xor(previousCollapsed, collapsed))
-      ),
     },
   } as unknown as ReturnType<typeof initializeLayoutManager>;
   const autoApplyFilters$ = new BehaviorSubject<boolean>(autoApplyFilters);
@@ -157,41 +158,44 @@ const buildSetup = (
 };
 
 describe('filters manager: awaiting required filters', () => {
-  test('is false when no child publishes awaitingRequiredFilters$', async () => {
-    const { awaitingRequiredFilters$, setChildren } = buildSetup(['control1']);
-    setChildren([{ uuid: 'control1' }]);
+  test('is false when no pinned child is required', async () => {
+    const { awaitingRequiredFilters$, setChildren } = buildSetup(['control1', 'control2']);
+    setChildren([{ uuid: 'control1' }, buildControl('control2')]);
     await flush();
     expect(awaitingRequiredFilters$.value).toBe(false);
   });
 
-  test('is true if any one of several pinned children is awaiting', async () => {
+  test('is true until every required pinned child has a published filter', async () => {
     const { awaitingRequiredFilters$, setChildren } = buildSetup(['control1', 'control2']);
-    const first$ = new BehaviorSubject<boolean>(false);
-    const second$ = new BehaviorSubject<boolean>(true);
-    setChildren([
-      { uuid: 'control1', awaitingRequiredFilters$: first$ },
-      { uuid: 'control2', awaitingRequiredFilters$: second$ },
-    ]);
+    const control2 = buildControl('control2', { required: true });
+    setChildren([buildControl('control1', { required: true, filters: [region] }), control2]);
     await flush();
     expect(awaitingRequiredFilters$.value).toBe(true);
 
-    await emit(second$, false);
+    await emit(control2.appliedFilters$, [filterFrom('control2')]);
     expect(awaitingRequiredFilters$.value).toBe(false);
+  });
+
+  test("another child's filter does not satisfy a required child", async () => {
+    const { awaitingRequiredFilters$, setChildren } = buildSetup(['control1', 'control2']);
+    setChildren([
+      buildControl('control1', { required: true }),
+      buildControl('control2', { filters: [filterFrom('control2')] }),
+    ]);
+    await flush();
+    expect(awaitingRequiredFilters$.value).toBe(true);
   });
 
   test('ignores children that are not pinned', async () => {
     const { awaitingRequiredFilters$, setChildren } = buildSetup(['control1']);
-    setChildren([
-      buildControl('control1', { awaiting: false }),
-      buildControl('gridPanel', { awaiting: true }),
-    ]);
+    setChildren([buildControl('control1'), buildControl('gridPanel', { required: true })]);
     await flush();
     expect(awaitingRequiredFilters$.value).toBe(false);
   });
 
   test('re-evaluates when a mounted panel becomes pinned', async () => {
     const { awaitingRequiredFilters$, layout$, setChildren } = buildSetup([]);
-    setChildren([buildControl('control1', { awaiting: true })]);
+    setChildren([buildControl('control1', { required: true })]);
     await flush();
     expect(awaitingRequiredFilters$.value).toBe(false);
 
@@ -199,14 +203,64 @@ describe('filters manager: awaiting required filters', () => {
     expect(awaitingRequiredFilters$.value).toBe(true);
   });
 
-  test('re-evaluates when a pinned panel is unpinned', async () => {
-    const { awaitingRequiredFilters$, layout$, setChildren } = buildSetup(['control1']);
-    setChildren([buildControl('control1', { awaiting: true })]);
-    await flush();
-    expect(awaitingRequiredFilters$.value).toBe(true);
+  describe('a change to which children are required, with auto-apply off', () => {
+    const setup = async () => {
+      const result = buildSetup(['control1'], { autoApplyFilters: false });
+      const control = buildControl('control1', { required: true });
+      result.setChildren([control]);
+      await flush();
+      expect(result.awaitingRequiredFilters$.value).toBe(true);
+      return { ...result, control };
+    };
 
-    await emit(layout$, { ...layout$.value, pinnedPanels: {} });
-    expect(awaitingRequiredFilters$.value).toBe(false);
+    test('a control that is made optional is no longer awaited, without an Apply', async () => {
+      const { filtersManager, awaitingRequiredFilters$, control } = await setup();
+      await emit(control.required$, false);
+      expect(awaitingRequiredFilters$.value).toBe(false);
+      await expectHasUnpublished(filtersManager, false);
+    });
+
+    test('a control that is made required is awaited, without an Apply', async () => {
+      const { awaitingRequiredFilters$, control } = await setup();
+      await emit(control.required$, false);
+      await emit(control.required$, true);
+      expect(awaitingRequiredFilters$.value).toBe(true);
+    });
+
+    test('a control that is unpinned is no longer awaited, without an Apply', async () => {
+      const { filtersManager, awaitingRequiredFilters$, layout$ } = await setup();
+      await emit(layout$, { ...layout$.value, pinnedPanels: {} });
+      expect(awaitingRequiredFilters$.value).toBe(false);
+      await expectHasUnpublished(filtersManager, false);
+    });
+
+    test('a control with a blocking error is not awaited, since it can never output a filter', async () => {
+      const { awaitingRequiredFilters$, control } = await setup();
+      await emit(control.blockingError$, new Error('data view not found'));
+      expect(awaitingRequiredFilters$.value).toBe(false);
+
+      await emit(control.blockingError$, undefined);
+      expect(awaitingRequiredFilters$.value).toBe(true);
+    });
+
+    test("making a control required drops the grid controls' published filters, without flagging a change", async () => {
+      const { filtersManager, awaitingRequiredFilters$, setChildren } = buildSetup(['control1'], {
+        autoApplyFilters: false,
+      });
+      const gridFilter = filterFrom('gridControl');
+      const control = buildControl('control1');
+      setChildren([control, buildControl('gridControl', { filters: [gridFilter] })]);
+      await flush();
+      expectPublished(filtersManager, [gridFilter]);
+      const states: boolean[] = [];
+      filtersManager.api.hasUnpublishedFilters$.subscribe((value) => states.push(value));
+
+      control.required$.next(true);
+      expect(awaitingRequiredFilters$.value).toBe(true);
+      expectPublished(filtersManager, undefined);
+      await flush();
+      expect(states).toEqual([false]);
+    });
   });
 
   describe('until every pinned control has mounted', () => {
@@ -225,16 +279,16 @@ describe('filters manager: awaiting required filters', () => {
       expectPublished(filtersManager, [region]);
       expect(awaitingRequiredFilters$.value).toBe(true);
 
-      setChildren([control1, buildControl('control2', { awaiting: false })]);
+      setChildren([control1, buildControl('control2')]);
       await flush();
       expect(awaitingRequiredFilters$.value).toBe(false);
     });
 
-    test('does not revert to the initial value when a pinned control is added after the first mount', async () => {
+    test('keeps the last value while a pinned control that is added after the first mount has not mounted', async () => {
       const { awaitingRequiredFilters$, layout$, setChildren } = buildSetup(['control1'], {
         initiallyAwaitingFilters: true,
       });
-      setChildren([buildControl('control1', { awaiting: false })]);
+      setChildren([buildControl('control1')]);
       await flush();
       expect(awaitingRequiredFilters$.value).toBe(false);
 
@@ -246,10 +300,24 @@ describe('filters manager: awaiting required filters', () => {
       await flush();
       expect(awaitingRequiredFilters$.value).toBe(false);
 
-      setChildren([
-        buildControl('control1', { awaiting: false }),
-        buildControl('control2', { awaiting: true }),
-      ]);
+      setChildren([buildControl('control1'), buildControl('control2', { required: true })]);
+      await flush();
+      expect(awaitingRequiredFilters$.value).toBe(true);
+    });
+
+    test('keeps awaiting while the required control that replaces an awaited one has not mounted', async () => {
+      const { awaitingRequiredFilters$, layout$, setChildren } = buildSetup(['control1'], {
+        initiallyAwaitingFilters: true,
+      });
+      setChildren([buildControl('control1', { required: true })]);
+      await flush();
+      expect(awaitingRequiredFilters$.value).toBe(true);
+
+      // e.g. another version of the dashboard is previewed: its control is in the layout but has not mounted
+      await emit(layout$, { ...layout$.value, pinnedPanels: { control2: { order: 0 } } });
+      expect(awaitingRequiredFilters$.value).toBe(true);
+
+      setChildren([buildControl('control2', { required: true })]);
       await flush();
       expect(awaitingRequiredFilters$.value).toBe(true);
     });
@@ -290,8 +358,8 @@ describe('filters manager: initial publish', () => {
         // awaiting is resolved from the saved state before any control mounts
         { autoApplyFilters: false, initiallyAwaitingFilters: true }
       );
-      const control1 = buildControl('control1', { awaiting: true, loading: loadingOnMount });
-      const control2 = buildControl('control2', { awaiting: true, loading: loadingOnMount });
+      const control1 = buildControl('control1', { required: true, loading: loadingOnMount });
+      const control2 = buildControl('control2', { required: true, loading: loadingOnMount });
       setChildren([control1]);
       // the initial value holds until every pinned control has mounted, even if it is still loading
       expect(awaitingRequiredFilters$.value).toBe(true);
@@ -307,9 +375,8 @@ describe('filters manager: initial publish', () => {
 
       control1.filtersLoading$.next(true);
       control1.appliedFilters$.next([region]);
-      control1.awaitingRequiredFilters$.next(false);
       await emit(control1.filtersLoading$, false);
-      expect(filtersManager.internalApi.unpublishedFilters$.value.childFilters).toEqual([region]);
+      expect(filtersManager.internalApi.unpublishedChildFilters$.value).toEqual([region]);
       expectPublished(filtersManager, undefined);
       expect(awaitingRequiredFilters$.value).toBe(true);
     });
@@ -319,7 +386,8 @@ describe('filters manager: initial publish', () => {
     const { filtersManager, awaitingRequiredFilters$, setChildren, setVisibleChildren } =
       buildSetup(['required'], { autoApplyFilters: false, initiallyAwaitingFilters: true });
     const saved = { meta: { key: 'saved' }, query: { match_phrase: { saved: 'x' } } } as Filter;
-    const requiredChild = buildControl('required', { awaiting: true });
+    const selection = filterFrom('required');
+    const requiredChild = buildControl('required', { required: true });
     const gridChild = buildControl('grid', { filters: [saved] });
     // the grid is replaced by the awaiting screen, so its panels have not mounted
     setVisibleChildren(['required']);
@@ -332,8 +400,7 @@ describe('filters manager: initial publish', () => {
     expect(awaitingRequiredFilters$.value).toBe(true);
 
     // viewer selects a required value and applies
-    requiredChild.awaitingRequiredFilters$.next(false);
-    await emit(requiredChild.appliedFilters$, [region]);
+    await emit(requiredChild.appliedFilters$, [selection]);
     filtersManager.api.publishFilters();
     await flush();
     expect(awaitingRequiredFilters$.value).toBe(false);
@@ -343,11 +410,8 @@ describe('filters manager: initial publish', () => {
     setChildren([requiredChild, gridChild]);
     await flush();
 
-    expect(filtersManager.internalApi.unpublishedFilters$.value.childFilters).toEqual([
-      region,
-      saved,
-    ]);
-    expectPublished(filtersManager, [region, saved]);
+    expect(filtersManager.internalApi.unpublishedChildFilters$.value).toEqual([selection, saved]);
+    expectPublished(filtersManager, [selection, saved]);
   });
 
   test('initialPublishPending$ is true on load and from the grid opening, until the rendered children are published', async () => {
@@ -355,8 +419,8 @@ describe('filters manager: initial publish', () => {
       ['control1'],
       { initiallyAwaitingFilters: true }
     );
-    const pinnedFilter = { meta: { key: 'pinned' } } as Filter;
-    const gridFilter = { meta: { key: 'grid' } } as Filter;
+    const pinnedFilter = filterFrom('control1');
+    const gridFilter = filterFrom('gridControl');
     const states: Array<{ pending: boolean; published: Filter[] | undefined }> = [];
     filtersManager.internalApi.initialPublishPending$.subscribe((pending) => {
       states.push({ pending, published: filtersManager.api.publishedChildFilters$.value });
@@ -366,7 +430,7 @@ describe('filters manager: initial publish', () => {
       if (!awaiting) childApisPending$.next(true);
     });
 
-    const control = buildControl('control1', { awaiting: true });
+    const control = buildControl('control1', { required: true });
     setChildren([control]);
     await flush();
     // the pinned controls have reported on the waiting screen
@@ -376,8 +440,7 @@ describe('filters manager: initial publish', () => {
     ]);
 
     // the required control gets its selection, which opens the grid
-    control.appliedFilters$.next([pinnedFilter]);
-    await emit(control.awaitingRequiredFilters$, false);
+    await emit(control.appliedFilters$, [pinnedFilter]);
     expect(awaitingRequiredFilters$.value).toBe(false);
     // only the pinned selection is published so far, and fetching is held back
     expect(states[states.length - 1]).toEqual({ pending: true, published: [pinnedFilter] });
@@ -398,15 +461,14 @@ describe('filters manager: applying changes', () => {
     const { filtersManager, awaitingRequiredFilters$, setChildren } = buildSetup(['control1'], {
       autoApplyFilters: false,
     });
-    const control = buildControl('control1');
-    const { appliedFilters$, awaitingRequiredFilters$: awaiting$ } = control;
+    const control = buildControl('control1', { required: true });
+    const { appliedFilters$ } = control;
     setChildren([control]);
     await emit(appliedFilters$, [region]);
     expectPublished(filtersManager, [region]);
 
     // the required selection is cleared, but the cleared filters are not yet published
-    appliedFilters$.next(undefined);
-    await emit(awaiting$, true);
+    await emit(appliedFilters$, undefined);
     expect(awaitingRequiredFilters$.value).toBe(false);
 
     filtersManager.api.publishFilters();
@@ -414,8 +476,7 @@ describe('filters manager: applying changes', () => {
     expect(awaitingRequiredFilters$.value).toBe(true);
 
     // a new selection is made, but it is not yet published
-    appliedFilters$.next([region]);
-    await emit(awaiting$, false);
+    await emit(appliedFilters$, [region]);
     expect(awaitingRequiredFilters$.value).toBe(true);
     expectPublished(filtersManager, undefined);
 
@@ -425,19 +486,17 @@ describe('filters manager: applying changes', () => {
     expectPublished(filtersManager, [region]);
   });
 
-  test('stages the awaiting state together with the filters, once the children are done loading', async () => {
+  test('publishing while a control is still computing its filters keeps what is published', async () => {
     const { filtersManager, awaitingRequiredFilters$, setChildren } = buildSetup(['control1'], {
       autoApplyFilters: false,
     });
-    const control = buildControl('control1', { filters: [region] });
+    const control = buildControl('control1', { required: true, filters: [region] });
     setChildren([control]);
     await flush();
     expectPublished(filtersManager, [region]);
 
     // the required selection is cleared, but the control is still computing its filters
-    control.filtersLoading$.next(true);
-    await emit(control.awaitingRequiredFilters$, true);
-    // publishing mid-load must not pair the new awaiting state with the filters from before
+    await emit(control.filtersLoading$, true);
     filtersManager.api.publishFilters();
     expect(awaitingRequiredFilters$.value).toBe(false);
     expectPublished(filtersManager, [region]);
@@ -447,29 +506,6 @@ describe('filters manager: applying changes', () => {
     filtersManager.api.publishFilters();
     expect(awaitingRequiredFilters$.value).toBe(true);
     expectPublished(filtersManager, undefined);
-  });
-
-  test('keeps waiting for publish when a control derives awaiting from its own appliedFilters$', async () => {
-    const { filtersManager, awaitingRequiredFilters$, setChildren } = buildSetup(['control1'], {
-      autoApplyFilters: false,
-    });
-    const control = buildControl('control1', { filters: [region] });
-    const { appliedFilters$, awaitingRequiredFilters$: awaiting$ } = control;
-    // like a real control, awaiting is a subscriber of appliedFilters$ and so emits before the dashboard sees the new filters
-    appliedFilters$.subscribe((applied) => awaiting$.next((applied ?? []).length === 0));
-    setChildren([control]);
-    await flush();
-    filtersManager.api.publishFilters();
-    await flush();
-    expect(awaitingRequiredFilters$.value).toBe(false);
-
-    // the selection is cleared, but not yet published: the grid must keep showing the published filters
-    await emit(appliedFilters$, undefined);
-    expect(awaitingRequiredFilters$.value).toBe(false);
-
-    filtersManager.api.publishFilters();
-    await flush();
-    expect(awaitingRequiredFilters$.value).toBe(true);
   });
 
   test('turning auto-apply on publishes the staged changes', async () => {
@@ -493,16 +529,15 @@ describe('filters manager: applying changes', () => {
     const { filtersManager, setChildren, setVisibleChildren } = buildSetup(['control1'], {
       autoApplyFilters: false,
     });
-    const pinnedFilter = { meta: { key: 'pinned' } } as Filter;
-    const gridFilter = { meta: { key: 'grid' } } as Filter;
-    const control = buildControl('control1', { awaiting: false, filters: [pinnedFilter] });
+    const pinnedFilter = filterFrom('control1');
+    const gridFilter = filterFrom('gridControl');
+    const control = buildControl('control1', { required: true, filters: [pinnedFilter] });
     setChildren([control, buildControl('gridControl', { filters: [gridFilter] })]);
     await flush();
     filtersManager.api.publishFilters();
     expectPublished(filtersManager, [pinnedFilter, gridFilter]);
 
     // the required control is cleared: nothing is published until Apply
-    control.awaitingRequiredFilters$.next(true);
     await emit(control.appliedFilters$, undefined);
     expectPublished(filtersManager, [pinnedFilter, gridFilter]);
 
@@ -518,6 +553,22 @@ describe('filters manager: applying changes', () => {
   });
 });
 
+describe('filters manager: removed children', () => {
+  test('a deleted panel is staged like any other change rather than published', async () => {
+    const { filtersManager, setChildren } = buildSetup(['pinned'], { autoApplyFilters: false });
+    const gridFilter = filterFrom('grid');
+    setChildren([buildControl('pinned'), buildControl('grid', { filters: [gridFilter] })]);
+    await flush();
+    expectPublished(filtersManager, [gridFilter]);
+
+    // like the real layout manager, deleting a panel removes it from the children
+    setChildren([buildControl('pinned')]);
+    await flush();
+    expectPublished(filtersManager, [gridFilter]);
+    await expectHasUnpublished(filtersManager, true);
+  });
+});
+
 describe('filters manager: reset', () => {
   test("a reset publishes the controls' new filters and awaiting state once they have reported", async () => {
     const { filtersManager, awaitingRequiredFilters$, forcePublish$, setChildren } = buildSetup(
@@ -527,8 +578,8 @@ describe('filters manager: reset', () => {
       }
     );
     // initial state: a required control with no selection
-    const control = buildControl('control1', { awaiting: true, loading: true });
-    const { appliedFilters$, filtersLoading$, awaitingRequiredFilters$: awaiting$ } = control;
+    const control = buildControl('control1', { required: true, loading: true });
+    const { appliedFilters$, filtersLoading$ } = control;
     setChildren([control]);
     await flush();
     // the control finishes loading, which completes the initial publish
@@ -541,7 +592,6 @@ describe('filters manager: reset', () => {
     forcePublish$.next();
     await flush();
     appliedFilters$.next([region]);
-    awaiting$.next(false);
     await emit(filtersLoading$, false);
 
     expectPublished(filtersManager, [region]);
@@ -552,7 +602,7 @@ describe('filters manager: reset', () => {
     const { filtersManager, forcePublish$, setChildren } = buildSetup(['control1'], {
       autoApplyFilters: false,
     });
-    const control = buildControl('control1', { awaiting: false, loading: true });
+    const control = buildControl('control1', { loading: true });
     setChildren([control]);
     await flush();
     await emit(control.filtersLoading$, false);
@@ -563,49 +613,8 @@ describe('filters manager: reset', () => {
 
     // a later user selection must wait for the user to apply it
     await emit(control.appliedFilters$, [region]);
-    expect(filtersManager.internalApi.unpublishedFilters$.value.childFilters).toEqual([region]);
+    expect(filtersManager.internalApi.unpublishedChildFilters$.value).toEqual([region]);
     expectPublished(filtersManager, undefined);
-    await expectHasUnpublished(filtersManager, true);
-  });
-});
-
-describe('filters manager: unpublished changes', () => {
-  test('flags an unpublished change when the awaiting state changes but the filters do not', async () => {
-    const { filtersManager, awaitingRequiredFilters$, setChildren } = buildSetup(['control1'], {
-      autoApplyFilters: false,
-    });
-    const awaiting$ = new BehaviorSubject<boolean>(true);
-    setChildren([{ uuid: 'control1', awaitingRequiredFilters$: awaiting$ }]);
-    await flush();
-    filtersManager.api.publishFilters();
-    await flush();
-    expect(awaitingRequiredFilters$.value).toBe(true);
-    await expectHasUnpublished(filtersManager, false);
-
-    // the control is no longer required (setRequired(false)); no filters changed
-    await emit(awaiting$, false);
-    expect(awaitingRequiredFilters$.value).toBe(true);
-    await expectHasUnpublished(filtersManager, true);
-
-    filtersManager.api.publishFilters();
-    await flush();
-    expect(awaitingRequiredFilters$.value).toBe(false);
-    await expectHasUnpublished(filtersManager, false);
-  });
-
-  test('flags an unpublished change when an awaiting control is unpinned', async () => {
-    const { filtersManager, awaitingRequiredFilters$, layout$, setChildren } = buildSetup(
-      ['control1'],
-      { autoApplyFilters: false }
-    );
-    setChildren([buildControl('control1', { awaiting: true })]);
-    await flush();
-    filtersManager.api.publishFilters();
-    await flush();
-    expect(awaitingRequiredFilters$.value).toBe(true);
-    await expectHasUnpublished(filtersManager, false);
-
-    await emit(layout$, { ...layout$.value, pinnedPanels: {} });
     await expectHasUnpublished(filtersManager, true);
   });
 });
@@ -627,7 +636,7 @@ describe('filters manager: child filters', () => {
 
   test('childFiltersLoading$ tracks pending child APIs and child filter computation', async () => {
     const { filtersManager, childApisPending$, setChildren } = buildSetup(['control1']);
-    const control = buildControl('control1', { awaiting: true });
+    const control = buildControl('control1', { required: true });
     const { filtersLoading$ } = control;
     const loadingStates: boolean[] = [];
     filtersManager.api.childFiltersLoading$.subscribe((loading) => loadingStates.push(loading));
@@ -651,27 +660,52 @@ describe('filters manager: child filters', () => {
 });
 
 describe('filters manager: rendered children', () => {
-  test('excludes filters from non-rendered children while the grid is hidden, and restores them after', async () => {
-    const { filtersManager, setChildren, setVisibleChildren } = buildSetup(['control1']);
-    // the real layout manager hides the grid while awaiting; the mock needs to be told
-    setVisibleChildren([]);
-    const pinnedFilter = { meta: { key: 'pinned' } } as Filter;
-    const gridFilter = { meta: { key: 'grid' } } as Filter;
-    const control = buildControl('control1', { awaiting: true, filters: [pinnedFilter] });
+  test("does not stage the hidden grid's filters while awaiting, and stages them again once the grid is shown", async () => {
+    const { filtersManager, awaitingRequiredFilters$, setChildren } = buildSetup(['control1'], {
+      autoApplyFilters: false,
+      initiallyAwaitingFilters: true,
+    });
+    const pinnedFilter = filterFrom('control1');
+    const gridFilter = filterFrom('gridControl');
+    const control = buildControl('control1', { required: true });
+    // the grid control's API lingers from before the grid was hidden
     setChildren([control, buildControl('gridControl', { filters: [gridFilter] })]);
     await flush();
-    expectPublished(filtersManager, [pinnedFilter]);
+    expect(awaitingRequiredFilters$.value).toBe(true);
+    expect(filtersManager.internalApi.unpublishedChildFilters$.value).toBeUndefined();
 
-    control.awaitingRequiredFilters$.next(false);
-    setVisibleChildren(['gridControl']);
+    await emit(control.appliedFilters$, [pinnedFilter]);
+    expect(filtersManager.internalApi.unpublishedChildFilters$.value).toEqual([pinnedFilter]);
+
+    filtersManager.api.publishFilters();
     await flush();
+    expect(awaitingRequiredFilters$.value).toBe(false);
     expectPublished(filtersManager, [pinnedFilter, gridFilter]);
+  });
+
+  test("keeps applying the filters of a collapsed section's controls, without flagging a change", async () => {
+    const { filtersManager, setChildren, setVisibleChildren } = buildSetup(['control1'], {
+      autoApplyFilters: false,
+    });
+    const sectionFilter = filterFrom('sectionControl');
+    setChildren([
+      buildControl('control1'),
+      buildControl('sectionControl', { filters: [sectionFilter] }),
+    ]);
+    await flush();
+    expectPublished(filtersManager, [sectionFilter]);
+
+    // the section is collapsed: its control is no longer rendered, but its API lingers
+    setVisibleChildren([]);
+    await flush();
+    expectPublished(filtersManager, [sectionFilter]);
+    await expectHasUnpublished(filtersManager, false);
   });
 
   test('ignores filtersLoading$ of children that are not rendered, so the restored required selection can publish', async () => {
     const { filtersManager, setChildren, setVisibleChildren } = buildSetup(['control1']);
-    const requiredFilter = { meta: { key: 'required' } } as Filter;
-    const required = buildControl('control1', { awaiting: true });
+    const requiredFilter = filterFrom('control1');
+    const required = buildControl('control1', { required: true });
     // a grid control that unmounted: its subscriptions are gone, so nothing ever resets its loading state
     const unmountedGrid = buildControl('grid1', { loading: true });
     setChildren([required, unmountedGrid]);
@@ -681,13 +715,10 @@ describe('filters manager: rendered children', () => {
     const loadingStates: boolean[] = [];
     filtersManager.api.childFiltersLoading$.subscribe((loading) => loadingStates.push(loading));
 
-    required.awaitingRequiredFilters$.next(false);
     await emit(required.appliedFilters$, [requiredFilter]);
 
     expect(loadingStates.at(-1)).toBe(false);
-    expect(filtersManager.internalApi.unpublishedFilters$.value.childFilters).toEqual([
-      requiredFilter,
-    ]);
+    expect(filtersManager.internalApi.unpublishedChildFilters$.value).toEqual([requiredFilter]);
     expect(filtersManager.api.filters$.value).toEqual([requiredFilter]);
 
     // once the child is rendered again, its loading state counts
@@ -702,7 +733,7 @@ describe('filters manager: rendered children', () => {
     await flush();
 
     const unpublished: Array<Filter[] | undefined> = [];
-    filtersManager.internalApi.unpublishedFilters$.subscribe(({ childFilters }) =>
+    filtersManager.internalApi.unpublishedChildFilters$.subscribe((childFilters) =>
       unpublished.push(childFilters)
     );
     await flush();
@@ -716,201 +747,11 @@ describe('filters manager: rendered children', () => {
   });
 });
 
-describe('filters manager: section toggling', () => {
-  describe('collapsing and expanding sections with auto-apply off', () => {
-    const gridFilter = { meta: { key: 'grid', group: 's1' } } as Filter;
-    const pendingFilter = { meta: { key: 'pending' } } as Filter;
-    const buildGridControl = () => buildControl('grid', { filters: [gridFilter] });
-    // like the real layout manager, collapsing a section changes the layout and un-renders its panels
-    const setup = async (collapsedOnLoad = false) => {
-      const result = buildSetup(['pinned'], { autoApplyFilters: false });
-      const { layout$, setVisibleChildren } = result;
-      const setCollapsed = (collapsed: boolean) => {
-        layout$.next({
-          ...layout$.value,
-          sections: { s1: { collapsed } },
-          panels: { grid: { grid: { sectionId: 's1' } } },
-        } as unknown as typeof layout$.value);
-        setVisibleChildren(collapsed ? [] : ['grid']);
-      };
-      setCollapsed(collapsedOnLoad);
-      return { ...result, setCollapsed };
-    };
-
-    test('collapsing and expanding neither stages a change nor needs an Apply', async () => {
-      const { filtersManager, setChildren, setCollapsed } = await setup();
-      setChildren([buildControl('pinned'), buildGridControl()]);
-      await flush();
-      expectPublished(filtersManager, [gridFilter]);
-
-      setCollapsed(true);
-      await flush();
-      expectPublished(filtersManager, undefined);
-      await expectHasUnpublished(filtersManager, false);
-
-      setCollapsed(false);
-      await flush();
-      expectPublished(filtersManager, [gridFilter]);
-      await expectHasUnpublished(filtersManager, false);
-    });
-
-    test('a control that first mounts when its section is expanded publishes its saved filters', async () => {
-      const { filtersManager, setChildren, setCollapsed } = await setup(true);
-      // the section is collapsed on load, so its control has not mounted
-      setChildren([buildControl('pinned')]);
-      await flush();
-      expectPublished(filtersManager, undefined);
-
-      setCollapsed(false);
-      setChildren([buildControl('pinned'), buildGridControl()]);
-      await flush();
-      expectPublished(filtersManager, [gridFilter]);
-      await expectHasUnpublished(filtersManager, false);
-    });
-
-    test('leaves unrelated pending changes pending, unlike a reset', async () => {
-      const { filtersManager, setChildren, setCollapsed } = await setup();
-      const pinned = buildControl('pinned');
-      setChildren([pinned, buildGridControl()]);
-      await flush();
-
-      // the viewer changes a pinned control but does not apply it
-      await emit(pinned.appliedFilters$, [pendingFilter]);
-      expectPublished(filtersManager, [gridFilter]);
-      await expectHasUnpublished(filtersManager, true);
-
-      // collapsing only removes the section's filter; the pinned change still needs an Apply
-      setCollapsed(true);
-      await flush();
-      expectPublished(filtersManager, undefined);
-      await expectHasUnpublished(filtersManager, true);
-
-      // expanding only adds the section's filter back
-      setCollapsed(false);
-      await flush();
-      expectPublished(filtersManager, [gridFilter]);
-      await expectHasUnpublished(filtersManager, true);
-
-      filtersManager.api.publishFilters();
-      expectPublished(filtersManager, [pendingFilter, gridFilter]);
-      await expectHasUnpublished(filtersManager, false);
-    });
-
-    test('a toggle does not hide the dashboard after a required selection is cleared', async () => {
-      const { filtersManager, awaitingRequiredFilters$, setChildren, setCollapsed } = await setup();
-      const required = buildControl('pinned', { filters: [pendingFilter] });
-      setChildren([required, buildGridControl()]);
-      await flush();
-      expectPublished(filtersManager, [pendingFilter, gridFilter]);
-
-      // the viewer clears the required control but does not apply it
-      required.appliedFilters$.next(undefined);
-      await emit(required.awaitingRequiredFilters$, true);
-      await expectHasUnpublished(filtersManager, true);
-      expect(awaitingRequiredFilters$.value).toBe(false);
-
-      setCollapsed(true);
-      await flush();
-      expectPublished(filtersManager, [pendingFilter]);
-      await expectHasUnpublished(filtersManager, true);
-      expect(awaitingRequiredFilters$.value).toBe(false);
-
-      setCollapsed(false);
-      await flush();
-      expectPublished(filtersManager, [pendingFilter, gridFilter]);
-      await expectHasUnpublished(filtersManager, true);
-      expect(awaitingRequiredFilters$.value).toBe(false);
-
-      // only the Apply hides the grid
-      filtersManager.api.publishFilters();
-      expect(awaitingRequiredFilters$.value).toBe(true);
-    });
-
-    test('a toggle does not stage a change when it reorders the published filters', async () => {
-      const { filtersManager, layout$, setChildren, setVisibleChildren } = await setup();
-      const otherFilter = { meta: { key: 'other', group: 's2' } } as Filter;
-      const setSection1Collapsed = (collapsed: boolean) => {
-        layout$.next({
-          ...layout$.value,
-          sections: { s1: { collapsed }, s2: { collapsed: false } },
-          panels: { grid: { grid: { sectionId: 's1' } }, other: { grid: { sectionId: 's2' } } },
-        } as unknown as typeof layout$.value);
-        setVisibleChildren(collapsed ? ['other'] : ['grid', 'other']);
-      };
-      setSection1Collapsed(false);
-      // the first section's control comes first in the children's order
-      setChildren([
-        buildControl('pinned'),
-        buildGridControl(),
-        buildControl('other', { filters: [otherFilter] }),
-      ]);
-      await flush();
-      expectPublished(filtersManager, [gridFilter, otherFilter]);
-
-      setSection1Collapsed(true);
-      await flush();
-      expectPublished(filtersManager, [otherFilter]);
-      await expectHasUnpublished(filtersManager, false);
-
-      // the section's filter is appended, which is the same set of filters in a different order
-      setSection1Collapsed(false);
-      await flush();
-      expectPublished(filtersManager, [otherFilter, gridFilter]);
-      await expectHasUnpublished(filtersManager, false);
-    });
-
-    test('only the toggled section is affected when there are several', async () => {
-      const { filtersManager, layout$, setChildren, setVisibleChildren } = await setup();
-      const otherFilter = { meta: { key: 'other', group: 's2' } } as Filter;
-      const other = buildControl('other', { filters: [otherFilter] });
-      layout$.next({
-        ...layout$.value,
-        sections: { s1: { collapsed: false }, s2: { collapsed: false } },
-        panels: { grid: { grid: { sectionId: 's1' } }, other: { grid: { sectionId: 's2' } } },
-      } as unknown as typeof layout$.value);
-      setVisibleChildren(['grid', 'other']);
-      setChildren([buildControl('pinned'), buildGridControl(), other]);
-      await flush();
-      expectPublished(filtersManager, [gridFilter, otherFilter]);
-
-      // the viewer changes the control in the other section but does not apply it
-      other.appliedFilters$.next([
-        { ...otherFilter, meta: { ...otherFilter.meta, key: 'changed' } },
-      ]);
-      await flush();
-      await expectHasUnpublished(filtersManager, true);
-
-      layout$.next({
-        ...layout$.value,
-        sections: { s1: { collapsed: true }, s2: { collapsed: false } },
-      } as unknown as typeof layout$.value);
-      setVisibleChildren(['other']);
-      await flush();
-      expectPublished(filtersManager, [otherFilter]);
-      await expectHasUnpublished(filtersManager, true);
-    });
-
-    test('a deleted panel is staged like any other change rather than published', async () => {
-      const { filtersManager, layout$, setChildren, setVisibleChildren } = await setup();
-      setChildren([buildControl('pinned'), buildGridControl()]);
-      await flush();
-
-      // like the real layout manager, deleting a panel removes it from the layout and from the children
-      layout$.next({ ...layout$.value, panels: {} } as unknown as typeof layout$.value);
-      setVisibleChildren([]);
-      setChildren([buildControl('pinned')]);
-      await flush();
-      expectPublished(filtersManager, [gridFilter]);
-      await expectHasUnpublished(filtersManager, true);
-    });
-  });
-});
-
 describe('filters manager: cleanup', () => {
   test('stops tracking children, staging and publishing filters after cleanup', async () => {
     const { filtersManager, awaitingRequiredFilters$, setChildren, unifiedSearchFilters$ } =
       buildSetup(['control1']);
-    const control = buildControl('control1', { awaiting: true });
+    const control = buildControl('control1', { required: true });
     setChildren([control]);
     await flush();
     expect(awaitingRequiredFilters$.value).toBe(true);
@@ -918,9 +759,9 @@ describe('filters manager: cleanup', () => {
     filtersManager.cleanup();
     control.appliedFilters$.next([region]);
     unifiedSearchFilters$.next([region]);
-    await emit(control.awaitingRequiredFilters$, false);
+    await emit(control.required$, false);
     expect(awaitingRequiredFilters$.value).toBe(true);
-    expect(filtersManager.internalApi.unpublishedFilters$.value.childFilters).toBeUndefined();
+    expect(filtersManager.internalApi.unpublishedChildFilters$.value).toBeUndefined();
     expectPublished(filtersManager, undefined);
     expect(filtersManager.api.filters$.value).toEqual([]);
   });

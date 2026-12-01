@@ -174,27 +174,6 @@ describe('RangeSliderControlApi', () => {
     });
   });
 
-  describe('awaitingRequiredFilters$', () => {
-    const buildWithState = async (state: Partial<RangeSliderControlState>) =>
-      factory.buildEmbeddable({
-        initializeDrilldownsManager: jest.fn(),
-        initialState: {
-          ...DEFAULT_RANGE_SLIDER_STATE,
-          data_view_id: 'myDataViewId',
-          field_name: 'myFieldName',
-          ...state,
-        } as RangeSliderControlState,
-        finalizeApi,
-        uuid,
-        parentApi,
-      });
-
-    test('is published, and false when the initial state has a selected range', async () => {
-      const { api } = await buildWithState({ required: true, value: ['5', '10'] });
-      await waitFor(() => expect(api.awaitingRequiredFilters$.value).toBe(false));
-    });
-  });
-
   describe('isAwaitingFilters', () => {
     const isAwaiting = (state: Partial<RangeSliderControlState>) =>
       factory.isAwaitingFilters?.({

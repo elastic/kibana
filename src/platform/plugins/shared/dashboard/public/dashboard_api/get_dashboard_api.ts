@@ -453,6 +453,7 @@ export function getDashboardApi({
     ...unifiedSearchManager.internalApi,
     ...unsavedChangesManager.internalApi,
     ...esqlVariablesManager.api,
+    requiredChildIds$: filtersManager.internalApi.requiredChildIds$,
     dashboardContainerRef$,
     setDashboardContainerRef: (ref: HTMLElement | null) => dashboardContainerRef$.next(ref),
   };

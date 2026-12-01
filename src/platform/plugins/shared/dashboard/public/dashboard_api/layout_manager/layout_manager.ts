@@ -9,7 +9,7 @@
 
 import deepEqual from 'fast-deep-equal';
 import { getSafe } from '@kbn/std';
-import { cloneDeep, omit, pick, xor } from 'lodash';
+import { cloneDeep, omit, pick } from 'lodash';
 import {
   BehaviorSubject,
   combineLatest,
@@ -19,7 +19,6 @@ import {
   map,
   merge,
   of,
-  pairwise,
   skip,
   tap,
   type Observable,
@@ -145,17 +144,6 @@ export function initializeLayoutManager(
    */
   const renderedChildren$ = combineLatest([children$, visibleChildren$]).pipe(
     map(([children, visibleChildren]) => pick(children, visibleChildren))
-  );
-
-  /**
-   * Emits the IDs of the sections that were just collapsed or expanded, which only changes which panels are
-   * rendered. Sections that are added expanded do not emit.
-   */
-  const sectionToggled$: Observable<string[]> = layout$.pipe(
-    map(({ sections }) => Object.keys(sections).filter(isSectionCollapsed)),
-    distinctUntilChanged<string[]>(deepEqual),
-    pairwise(),
-    map(([previousCollapsed, collapsed]) => xor(previousCollapsed, collapsed))
   );
 
   let lastSavedLayout = initialLayout;
@@ -565,7 +553,6 @@ export function initializeLayoutManager(
       gridLayout$,
       visibleChildren$,
       renderedChildren$,
-      sectionToggled$,
       childApisPending$,
       reset: resetLayout,
       serializeLayout: () => serializeLayout(layout$.value, currentChildState),

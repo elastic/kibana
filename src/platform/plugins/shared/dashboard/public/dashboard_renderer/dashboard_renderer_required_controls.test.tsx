@@ -21,9 +21,18 @@ import { DashboardRenderer } from './dashboard_renderer';
 
 const CONTROL_TYPE = 'fakeRequiredControl';
 
+interface MockControlState {
+  required?: boolean;
+  selected?: string[];
+}
+
 /** mirrors the data controls: awaiting while required and without selections; `mock` prefix lets `jest.mock` factories use it */
-const mockIsAwaiting = (state: { required?: boolean; selected?: string[] } | undefined) =>
+const mockIsAwaiting = (state: MockControlState | undefined) =>
   Boolean(state?.required && !state?.selected?.length);
+
+/** mirrors the data controls: a selection outputs a filter that is tagged with the control's id */
+const mockGetFilters = (uuid: string, state: MockControlState | undefined) =>
+  state?.selected?.length ? [{ meta: { controlledBy: uuid } }] : undefined;
 
 jest.mock('../dashboard_api/load_dashboard_api', () => ({
   // uses the real dashboard API, so that the real layout and filters managers are exercised
@@ -62,13 +71,14 @@ jest.mock('@kbn/controls-renderer', () => {
   const mounted = new Set<string>();
   return {
     __mounted: mounted,
+    apiPublishesRequired: jest.requireActual('@kbn/controls-renderer').apiPublishesRequired,
     ControlsRenderer: ({
       controls,
       parentApi,
     }: {
       controls: { controls: Record<string, unknown> };
       parentApi: {
-        getSerializedStateForChild: (id: string) => { required?: boolean; selected?: string[] };
+        getSerializedStateForChild: (id: string) => MockControlState;
         registerChildApi: (api: unknown) => void;
       };
     }) => {
@@ -78,16 +88,21 @@ jest.mock('@kbn/controls-renderer', () => {
         ids.forEach((uuid) => {
           if (mounted.has(uuid)) return;
           mounted.add(uuid);
-          const awaitingRequiredFilters$ = new Subject(
-            mockIsAwaiting(parentApi.getSerializedStateForChild(uuid))
-          );
+          const initialState = parentApi.getSerializedStateForChild(uuid);
+          const required$ = new Subject(Boolean(initialState?.required));
+          const appliedFilters$ = new Subject(mockGetFilters(uuid, initialState));
           parentApi.registerChildApi({
             uuid,
             type: 'fakeRequiredControl',
-            awaitingRequiredFilters$,
+            required$,
+            setRequired: (required: boolean | undefined) => required$.next(Boolean(required)),
+            appliedFilters$,
+            filtersLoading$: new Subject(false),
             serializeState: () => parentApi.getSerializedStateForChild(uuid),
-            applySerializedState: (state: { required?: boolean; selected?: string[] }) =>
-              awaitingRequiredFilters$.next(mockIsAwaiting(state)),
+            applySerializedState: (state: MockControlState) => {
+              required$.next(Boolean(state.required));
+              appliedFilters$.next(mockGetFilters(uuid, state));
+            },
             anyStateChange$: new Subject(undefined),
             latestState$: new Subject(undefined),
           } as unknown as DefaultEmbeddableApi);

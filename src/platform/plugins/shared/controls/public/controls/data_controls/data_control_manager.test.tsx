@@ -222,63 +222,6 @@ describe('initializeDataControlManager', () => {
     });
   });
 
-  describe('awaitingRequiredFilters$', () => {
-    const buildManager = (state: Partial<DataControlState>, willHaveInitialFilter = false) =>
-      initializeDataControlManager({
-        controlId: 'myControlId',
-        controlType: 'myControlType',
-        state: { ...dataControlState, ...state },
-        editorStateManager: initializeStateManager({}, {}),
-        parentApi: {},
-        typeDisplayName: 'My Control Type',
-        willHaveInitialFilter,
-        getInitialFilter: () => ({ meta: {}, query: { match_all: {} } }),
-      });
-
-    const selectedFilter = { meta: {}, query: { match_phrase: { myFieldName: 'a' } } };
-
-    test.each([
-      ['the control is not required', { required: false }, false, false],
-      ['required and there is no selection', { required: true }, false, true],
-      ['required and the initial state has a selection', { required: true }, true, false],
-    ])('initially, when %s', async (_, state, willHaveInitialFilter, expected) => {
-      const manager = await buildManager(state, willHaveInitialFilter);
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(expected);
-    });
-
-    test('updates as filters are output and cleared', async () => {
-      const manager = await buildManager({ required: true });
-      manager.internalApi.setOutputFilter(selectedFilter);
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(false);
-      manager.internalApi.setOutputFilter(undefined);
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(true);
-    });
-
-    test('updates when the required setting is toggled', async () => {
-      const manager = await buildManager({ required: false });
-      manager.api.setRequired?.(true);
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(true);
-      manager.api.setRequired?.(false);
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(false);
-    });
-
-    test('is false while the control has a blocking error', async () => {
-      const manager = await buildManager({ required: true });
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(true);
-      manager.api.setBlockingError(new Error('data view not found'));
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(false);
-      manager.api.setBlockingError(undefined);
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(true);
-    });
-
-    test('stops updating after cleanup', async () => {
-      const manager = await buildManager({ required: true });
-      manager.cleanup();
-      manager.internalApi.setOutputFilter(selectedFilter);
-      expect(manager.api.awaitingRequiredFilters$.value).toBe(true);
-    });
-  });
-
   describe('ESQL query subscription', () => {
     const esqlState: DataControlState = {
       ...dataControlState,
