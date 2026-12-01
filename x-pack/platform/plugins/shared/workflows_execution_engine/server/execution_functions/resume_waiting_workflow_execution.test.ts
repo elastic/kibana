@@ -132,6 +132,26 @@ describe('resumeWaitingWorkflowExecution', () => {
       );
     });
 
+    it('does not mark an unmanaged execution resumed from the UI for a fast resume', async () => {
+      await resumeWaitingWorkflowExecution(deps, {
+        executionId,
+        spaceId,
+        input,
+        request: internalRequest,
+      });
+
+      expect(
+        deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
+      ).not.toHaveProperty('fastResumeUntil');
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        internalRequest,
+        { isUserInteractive: true }
+      );
+    });
+
     it('does not mark a managed execution resumed through the public API for a fast resume', async () => {
       deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
         waitingExecution({ managed: true })
