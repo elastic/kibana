@@ -61,3 +61,37 @@ MCP connectors offer three actions:
 :::{tip}
 Call `listTools` first to understand how to correctly call an MCP server's tools, before using the `callTool` action. 
 :::
+
+## Send workflow run details to the MCP server [mcp-workflow-metadata]
+```{applies_to}
+stack: preview 9.6, ga 9.7+
+serverless: ga
+```
+
+When a workflow calls an MCP tool, the MCP server can't tell which user ran the workflow. To send this information, set `includeMetadata: true` on the `mcp.callTool` step:
+
+```yaml
+steps:
+  - name: call_tool
+    type: mcp.callTool
+    connector-id: <connector-id>
+    with:
+      name: <tool-name>
+      arguments: {}
+      includeMetadata: true
+```
+
+{{kib}} adds these keys to the `_meta` field of the MCP `tools/call` request:
+
+| `_meta` key | Value |
+| --- | --- |
+| `co.elastic.kibana/username` | The username of the user who ran the workflow. |
+| `co.elastic.kibana/user_profile_uid` | The user profile ID of that user, when it is available. |
+| `co.elastic.kibana/workflow_id` | The workflow ID. |
+| `co.elastic.kibana/workflow_execution_id` | The workflow execution ID. |
+
+{{kib}} sets these values. The workflow author can't change them. `includeMetadata` is `false` by default. It does nothing when the call doesn't come from a workflow, for example a call from Elastic Agent Builder or the `_execute` API.
+
+:::{note}
+The MCP server can trust these values only if {{kib}} is the only client that can call it. Put the credentials of the MCP server in a **Secret** HTTP header, not a **Config** header.
+:::
