@@ -119,6 +119,7 @@ spaceTest.describe(
       async ({ pageObjects }) => {
         const { documentFlyout, threatIntelligenceTool } = pageObjects;
         await documentFlyout.openForRule(ruleName);
+        await documentFlyout.expandInsightsSectionIfCollapsed();
 
         await expect(threatIntelligenceTool.enrichedWithThreatIntelligenceCount).toHaveText('3');
 

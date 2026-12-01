@@ -29,6 +29,8 @@ export class DocumentFlyout {
   public readonly visualizationsSection: Locator;
   /** Insights section header in the overview tab. */
   public readonly insightsSection: Locator;
+  /** Insights section content, only visible while the section is expanded. */
+  public readonly insightsSectionContent: Locator;
   /** Take action footer button. */
   public readonly takeActionButton: Locator;
   /** Take action context menu panel. */
@@ -69,6 +71,9 @@ export class DocumentFlyout {
       'securitySolutionFlyoutVisualizationsHeader'
     );
     this.insightsSection = page.testSubj.locator('securitySolutionFlyoutInsightsSectionHeader');
+    this.insightsSectionContent = page.testSubj.locator(
+      'securitySolutionFlyoutInsightsSectionContent'
+    );
     this.takeActionButton = page.testSubj.locator('securitySolutionFlyoutFooterDropdownButton');
     this.takeActionMenu = page.testSubj.locator('takeActionPanelMenu');
     this.childDocumentFlyout = page.testSubj.locator('securitySolutionFlyoutChildDocumentFlyout');
@@ -102,6 +107,19 @@ export class DocumentFlyout {
     await alertsTable.navigate();
     await alertsTable.expandFirstAlertDetailsFlyout(ruleName);
     await this.waitForAlertFlyout();
+  }
+
+  /**
+   * The Insights section is collapsed by default, so specs that interact with its content must
+   * expand it first. No-op when it is already expanded.
+   */
+  async expandInsightsSectionIfCollapsed() {
+    if (await this.insightsSectionContent.isVisible()) {
+      return;
+    }
+
+    await this.insightsSection.click();
+    await this.insightsSectionContent.waitFor({ state: 'visible' });
   }
 
   /** Wait for the child document flyout (opened from a tools overlay) to be visible. */
