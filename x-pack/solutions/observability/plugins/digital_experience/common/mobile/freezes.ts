@@ -28,14 +28,18 @@ const isFreeze = (): ESQLBinaryExpression =>
     }),
   ]);
 
-/** The freezes per time bucket and kind, in the request's `time_zone`. */
+/**
+ * The freezes per time bucket and kind, in the request's `time_zone`. `BUCKET` names `@timestamp`,
+ * which `unmapped_fields` nullifies for a user who can read no logs; `TBUCKET`'s implicit one
+ * would fail the query.
+ */
 export const withFreezeSeries = (
   query: ComposerQuery,
   interval: HistogramInterval
 ): ComposerQuery => {
   const bucket = resultColumn('bucket');
   return query.pipe`WHERE ${isFreeze()}`.pipe`STATS ${resultColumn('freezes')} = COUNT(*)
-      BY ${bucket} = TBUCKET(${toEsqlDuration(interval)}), ${resultColumn('kind')} = ${errorKindOf()}`
+      BY ${bucket} = BUCKET(@timestamp, ${toEsqlDuration(interval)}), ${resultColumn('kind')} = ${errorKindOf()}`
     .pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
 };
 
