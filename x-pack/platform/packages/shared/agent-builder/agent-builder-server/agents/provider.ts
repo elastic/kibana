@@ -195,6 +195,14 @@ export interface ExperimentalFeatures {
   skills: boolean;
   /** Whether AI index instructions are enabled by the Context Engine setting */
   aiIndices: boolean;
+  /**
+   * Whether memory tools such as `recall` may be offered. Three settings must be on:
+   * - `agentBuilder:experimentalFeatures`, set per space;
+   * - `contextEngine:enabled`, set per space, which turns Context Engine on in that space;
+   * - `contextEngine:memoryEnabled`, set once for all spaces, which turns on Context Engine's
+   *   memory features.
+   */
+  memoryTools: boolean;
   /** Whether SML is available, which follows the Agent Builder experimental setting */
   sml: boolean;
   /** Whether context-aware skill filtering is enabled */

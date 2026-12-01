@@ -64,6 +64,7 @@ const createContext = (overrides: Record<string, unknown> = {}) => {
     experimentalFeatures: {
       skills: false,
       aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,

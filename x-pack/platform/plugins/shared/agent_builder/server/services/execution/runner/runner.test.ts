@@ -42,7 +42,9 @@ import {
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
+import { uiSettingsServiceMock } from '@kbn/core/server/mocks';
 
 jest.mock('../run_agent/create_handler');
 jest.mock('@kbn/agent-builder-server/tools/utils');
@@ -457,5 +459,111 @@ describe('AgentBuilder runner', () => {
         );
       }
     );
+
+    describe('memoryTools', () => {
+      const runWithSettings = async ({
+        experimentalEnabled,
+        contextEngineEnabled,
+        readMemorySetting,
+      }: {
+        experimentalEnabled: boolean;
+        contextEngineEnabled: boolean;
+        readMemorySetting: () => Promise<boolean>;
+      }) => {
+        const runnerDeps = createRunnerDepsMock();
+        runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
+
+        const spaceSettings = uiSettingsServiceMock.createClient();
+        spaceSettings.get.mockImplementation(async (settingId: string) => {
+          if (settingId === AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID) {
+            return experimentalEnabled;
+          }
+          return settingId === CONTEXT_ENGINE_ENABLED_SETTING_ID ? contextEngineEnabled : false;
+        });
+        jest.mocked(runnerDeps.uiSettings.asScopedToClient).mockReturnValue(spaceSettings);
+
+        const globalSettings = uiSettingsServiceMock.createClient();
+        globalSettings.get.mockImplementation(async (settingId: string) =>
+          settingId === CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID ? readMemorySetting() : false
+        );
+        jest.mocked(runnerDeps.uiSettings.globalAsScopedToClient).mockReturnValue(globalSettings);
+
+        await createRunner(runnerDeps).runAgent({
+          agentId: 'test-tool',
+          agentParams: { nextInput: { message: 'dolly' } },
+          request: scopedRunnerDeps.request,
+        });
+
+        return { globalSettings };
+      };
+
+      const expectMemoryTools = (memoryTools: boolean) =>
+        expect(agentHandler).toHaveBeenCalledWith(
+          expect.any(Object),
+          expect.objectContaining({
+            experimentalFeatures: expect.objectContaining({ memoryTools }),
+          })
+        );
+
+      it.each([
+        {
+          experimentalEnabled: true,
+          contextEngineEnabled: true,
+          memoryEnabled: true,
+          expected: true,
+        },
+        {
+          experimentalEnabled: false,
+          contextEngineEnabled: true,
+          memoryEnabled: true,
+          expected: false,
+        },
+        {
+          experimentalEnabled: true,
+          contextEngineEnabled: false,
+          memoryEnabled: true,
+          expected: false,
+        },
+        {
+          experimentalEnabled: true,
+          contextEngineEnabled: true,
+          memoryEnabled: false,
+          expected: false,
+        },
+      ])(
+        'is $expected when experimental=$experimentalEnabled, contextEngine=$contextEngineEnabled and the global memory setting=$memoryEnabled',
+        async ({ experimentalEnabled, contextEngineEnabled, memoryEnabled, expected }) => {
+          await runWithSettings({
+            experimentalEnabled,
+            contextEngineEnabled,
+            readMemorySetting: async () => memoryEnabled,
+          });
+
+          expectMemoryTools(expected);
+        }
+      );
+
+      it('is false when the global memory setting cannot be read', async () => {
+        await runWithSettings({
+          experimentalEnabled: true,
+          contextEngineEnabled: true,
+          readMemorySetting: async () => {
+            throw new Error('boom');
+          },
+        });
+
+        expectMemoryTools(false);
+      });
+
+      it('does not read the global memory setting when Context Engine is off', async () => {
+        const { globalSettings } = await runWithSettings({
+          experimentalEnabled: true,
+          contextEngineEnabled: false,
+          readMemorySetting: async () => true,
+        });
+
+        expect(globalSettings.get).not.toHaveBeenCalled();
+      });
+    });
   });
 });

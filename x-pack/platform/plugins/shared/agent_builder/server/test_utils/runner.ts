@@ -395,6 +395,7 @@ export const createAgentHandlerContextMock = (): AgentHandlerContextMock => {
     experimentalFeatures: {
       skills: false,
       aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
@@ -475,6 +476,7 @@ export const createToolHandlerContextMock = (): ToolHandlerContextMock => {
     experimentalFeatures: {
       skills: false,
       aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
@@ -503,13 +505,20 @@ export const createHooksServiceStartMock = (): jest.Mocked<HooksServiceStart> =>
   };
 };
 
+/** The core mock leaves the global client undefined; runs read one global setting through it. */
+const createUiSettingsStartMock = () => {
+  const uiSettings = uiSettingsServiceMock.createStartContract();
+  uiSettings.globalAsScopedToClient.mockReturnValue(uiSettingsServiceMock.createClient());
+  return uiSettings;
+};
+
 export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
   return {
     elasticsearch: elasticsearchServiceMock.createStart(),
     http: httpServiceMock.createStartContract(),
     security: securityServiceMock.createStart(),
     savedObjects: savedObjectsServiceMock.createStartContract(),
-    uiSettings: uiSettingsServiceMock.createStartContract(),
+    uiSettings: createUiSettingsStartMock(),
     deductiveRegister: false,
     deploymentInfo: createDeploymentInfoMock(),
     spaces: spacesMock.createStart(),
@@ -537,6 +546,7 @@ export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
     experimentalFeatures: {
       skills: false,
       aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
@@ -564,7 +574,7 @@ export const createRunnerDepsMock = (): CreateRunnerDepsMock => {
     http: httpServiceMock.createStartContract(),
     security: securityServiceMock.createStart(),
     savedObjects: savedObjectsServiceMock.createStartContract(),
-    uiSettings: uiSettingsServiceMock.createStartContract(),
+    uiSettings: createUiSettingsStartMock(),
     deductiveRegister: false,
     deploymentInfo: createDeploymentInfoMock(),
     spaces: spacesMock.createStart(),
