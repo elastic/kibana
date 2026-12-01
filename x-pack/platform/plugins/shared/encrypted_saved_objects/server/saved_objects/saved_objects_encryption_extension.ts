@@ -10,6 +10,7 @@ import type {
   ISavedObjectsEncryptionExtension,
   ISavedObjectTypeRegistry,
   SavedObject,
+  SavedObjectsUpdateEncryptionParams,
   SavedObjectsUpdateEncryptionRequirements,
 } from '@kbn/core-saved-objects-server';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
@@ -98,9 +99,9 @@ export class SavedObjectsEncryptionExtension implements ISavedObjectsEncryptionE
 
   getUpdateEncryptionRequirements(
     type: string,
-    updatedAttributes: Record<string, unknown>
+    params: SavedObjectsUpdateEncryptionParams
   ): SavedObjectsUpdateEncryptionRequirements {
-    return this._service.getUpdateEncryptionRequirements(type, updatedAttributes);
+    return this._service.getUpdateEncryptionRequirements(type, params);
   }
 
   async decryptAttributes<T extends Record<string, unknown>>(

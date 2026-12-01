@@ -450,8 +450,44 @@ export default function ({ getService }: FtrProviderContext) {
       });
     });
 
+    it('#getDecryptedAsInternalUser is able to decrypt if AAD attribute is provided with its stored value', async () => {
+      const updatedAttributes = {
+        publicProperty: savedObjectOriginalAttributes.publicProperty,
+        publicPropertyExcludedFromAAD: randomness.string(),
+      };
+      const rawAttributesBeforeUpdate = await getRawSavedObjectAttributes(savedObject);
+
+      const { body: response } = await supertest
+        .put(`${getURLAPIBaseURL()}${encryptedSavedObjectType}/${savedObject.id}`)
+        .set('kbn-xsrf', 'xxx')
+        .send({ attributes: updatedAttributes })
+        .expect(200);
+
+      expect(response.attributes).to.eql(updatedAttributes);
+
+      // The AAD has not changed, so the stored encrypted attributes are kept as they are.
+      expect(await getRawSavedObjectAttributes(savedObject)).to.eql({
+        ...rawAttributesBeforeUpdate,
+        publicPropertyExcludedFromAAD: updatedAttributes.publicPropertyExcludedFromAAD,
+      });
+
+      const { body: decryptedResponse } = await supertest
+        .get(
+          `${getURLAPIBaseURL()}get-decrypted-as-internal-user/${encryptedSavedObjectType}/${
+            savedObject.id
+          }`
+        )
+        .expect(200);
+
+      expect(decryptedResponse.attributes).to.eql({
+        ...savedObjectOriginalAttributes,
+        publicPropertyExcludedFromAAD: updatedAttributes.publicPropertyExcludedFromAAD,
+      });
+    });
+
     it('#getDecryptedAsInternalUser is able to decrypt if only some encrypted attributes have changed', async () => {
       const updatedAttributes = { privateProperty: randomness.string() };
+      const rawAttributesBeforeUpdate = await getRawSavedObjectAttributes(savedObject);
 
       const { body: response } = await supertest
         .put(`${getURLAPIBaseURL()}${encryptedSavedObjectType}/${savedObject.id}`)
@@ -460,6 +496,14 @@ export default function ({ getService }: FtrProviderContext) {
         .expect(200);
 
       expect(response.attributes).to.eql({});
+
+      // The AAD has not changed, so only the provided encrypted attribute is encrypted.
+      const rawAttributes = await getRawSavedObjectAttributes(savedObject);
+      expect(rawAttributes.privateProperty).to.not.be.empty();
+      expect(rawAttributes.privateProperty).to.not.be(rawAttributesBeforeUpdate.privateProperty);
+      expect(rawAttributes.publicPropertyStoredEncrypted).to.be(
+        rawAttributesBeforeUpdate.publicPropertyStoredEncrypted
+      );
 
       const { body: decryptedResponse } = await supertest
         .get(
@@ -633,6 +677,44 @@ export default function ({ getService }: FtrProviderContext) {
       expect(otherDecryptedResponse.attributes).to.eql({
         ...savedObjectOriginalAttributes,
         privateProperty: updatedPrivateProperty,
+      });
+    });
+
+    it('#bulkUpdate keeps the stored encrypted attributes as they are if AAD attribute is provided with its stored value', async () => {
+      const rawAttributesBeforeUpdate = await getRawSavedObjectAttributes(savedObject);
+
+      const updatedPublicPropertyExcludedFromAAD = randomness.string();
+      const { body: bulkUpdateResponse } = await supertest
+        .put(`${getURLAPIBaseURL()}_bulk_update`)
+        .set('kbn-xsrf', 'xxx')
+        .send([
+          {
+            type: encryptedSavedObjectType,
+            id: savedObject.id,
+            attributes: {
+              publicProperty: savedObjectOriginalAttributes.publicProperty,
+              publicPropertyExcludedFromAAD: updatedPublicPropertyExcludedFromAAD,
+            },
+          },
+        ])
+        .expect(200);
+
+      expect(bulkUpdateResponse.saved_objects[0].error).to.be(undefined);
+      expect(await getRawSavedObjectAttributes(savedObject)).to.eql({
+        ...rawAttributesBeforeUpdate,
+        publicPropertyExcludedFromAAD: updatedPublicPropertyExcludedFromAAD,
+      });
+
+      const { body: decryptedResponse } = await supertest
+        .get(
+          `${getURLAPIBaseURL()}get-decrypted-as-internal-user/${encryptedSavedObjectType}/${
+            savedObject.id
+          }`
+        )
+        .expect(200);
+      expect(decryptedResponse.attributes).to.eql({
+        ...savedObjectOriginalAttributes,
+        publicPropertyExcludedFromAAD: updatedPublicPropertyExcludedFromAAD,
       });
     });
 

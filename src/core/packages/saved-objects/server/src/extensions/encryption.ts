@@ -84,13 +84,14 @@ export interface ISavedObjectsEncryptionExtension {
    * Given the attributes of a partial update, returns what the repository has to do to keep the
    * object decryptable once those attributes are merged into the stored ones.
    * @param type - the string name of the object type
-   * @param updatedAttributes - the (NOT encrypted) attributes supplied to the update
+   * @param params - the attributes supplied to the update, the attributes of the object as they
+   * are stored, and the attributes of the object after the merge
    * @returns whether the stored attributes must be decrypted and whether the merged attributes
    * must be encrypted
    */
   getUpdateEncryptionRequirements: (
     type: string,
-    updatedAttributes: Record<string, unknown>
+    params: SavedObjectsUpdateEncryptionParams
   ) => SavedObjectsUpdateEncryptionRequirements;
 
   /**
@@ -108,6 +109,19 @@ export interface ISavedObjectsEncryptionExtension {
 }
 
 /**
+ * The SavedObjectsUpdateEncryptionParams interface contains the attributes of a partial update
+ * that determine its {@link SavedObjectsUpdateEncryptionRequirements}.
+ */
+export interface SavedObjectsUpdateEncryptionParams {
+  /** The (NOT encrypted) attributes supplied to the update. */
+  updatedAttributes: Record<string, unknown>;
+  /** The attributes of the object as they are stored. The update must not have changed them. */
+  storedAttributes: Record<string, unknown>;
+  /** The attributes of the object after the supplied attributes are merged into the stored ones. */
+  mergedAttributes: Record<string, unknown>;
+}
+
+/**
  * The SavedObjectsUpdateEncryptionRequirements type describes how the repository must handle
  * encryption when it merges the attributes of a partial update into a stored object.
  *
@@ -122,8 +136,11 @@ export type SavedObjectsUpdateEncryptionRequirements =
       encryptRequirement: 'none';
     }
   | {
-      /** Whether the stored attributes must be decrypted before the merge. */
+      /**
+       * Whether the stored encrypted attributes that the update does not supply must be decrypted,
+       * so that they are encrypted again after the merge. If `false`, they are stored as they are.
+       */
       decryptCurrent: boolean;
-      /** The merged attributes must be encrypted after the merge. */
+      /** The encrypted attributes must be encrypted against the merged attributes. */
       encryptRequirement: 'post-merge';
     };

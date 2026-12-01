@@ -14,7 +14,7 @@ export type IEncryptionHelperMock = jest.Mocked<IEncryptionHelper>;
 export const createEncryptionHelperMock = (): IEncryptionHelperMock => {
   const mock: IEncryptionHelperMock = {
     optionallyEncryptAttributes: jest.fn(),
-    optionallyDecryptAttributes: jest.fn(),
+    decryptAttributes: jest.fn(),
     getUpdateEncryptionRequirements: jest.fn(),
     getEncryptedAttributes: jest.fn(),
     optionallyDecryptAndRedactSingleResult: jest.fn(),

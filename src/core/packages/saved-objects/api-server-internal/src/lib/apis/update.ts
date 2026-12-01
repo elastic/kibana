@@ -284,7 +284,6 @@ export const executeUpdate = async <T>(
     const mergeAttributes = options.mergeAttributes ?? true;
     const updatedAttributes = await mergeAndEncryptForUpdate({
       encryptionHelper,
-      logger,
       type,
       id,
       namespace,

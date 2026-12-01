@@ -209,15 +209,14 @@ describe('#getUpdateEncryptionRequirements', () => {
     const requirements = { decryptCurrent: true, encryptRequirement: 'post-merge' as const };
     service.getUpdateEncryptionRequirements.mockReturnValue(requirements);
 
-    const updatedAttributes = { attrOne: 'one' };
-    expect(extension.getUpdateEncryptionRequirements(KNOWN_TYPE, updatedAttributes)).toBe(
-      requirements
-    );
+    const params = {
+      updatedAttributes: { attrOne: 'one' },
+      storedAttributes: { attrOne: 'stored', attrSecret: 'stored-secret' },
+      mergedAttributes: { attrOne: 'one', attrSecret: 'stored-secret' },
+    };
+    expect(extension.getUpdateEncryptionRequirements(KNOWN_TYPE, params)).toBe(requirements);
     expect(service.getUpdateEncryptionRequirements).toHaveBeenCalledTimes(1);
-    expect(service.getUpdateEncryptionRequirements).toHaveBeenCalledWith(
-      KNOWN_TYPE,
-      updatedAttributes
-    );
+    expect(service.getUpdateEncryptionRequirements).toHaveBeenCalledWith(KNOWN_TYPE, params);
   });
 });
 

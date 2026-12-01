@@ -152,23 +152,27 @@ Any change to the encrypted or AAD-included values of an ESO requires re-encrypt
 The `update` and `bulkUpdate` APIs of the Saved Objects client and repository support partial updates of ESOs, including changes to encrypted and AAD-included
 attributes. They merge the provided attributes into the stored object and then encrypt the result:
 
-- If the update provides neither encrypted nor AAD-included attributes, nothing is decrypted or re-encrypted.
-- If the update provides every encrypted attribute of the type, the merged object is encrypted. The stored object is not decrypted.
-- Otherwise the stored object is decrypted first, so that the encrypted attributes that are not part of the update can be re-encrypted.
+- If the update does not change an AAD-included attribute, the stored encrypted attributes stay valid. Only the encrypted attributes that the update provides are
+  encrypted, and nothing is decrypted. An update that provides an AAD-included attribute with its stored value does not change it.
+- If the update changes an AAD-included attribute and provides every encrypted attribute of the type, the merged object is encrypted. The stored object is not
+  decrypted.
+- Otherwise the stored object is decrypted first, so that the encrypted attributes that are not part of the update can be re-encrypted against the new values.
 
 This means that any caller that is allowed to update an object can change an AAD-included attribute: the stored encrypted attributes are re-encrypted against
 the new value and stay decryptable. AAD only detects changes that are written outside the Saved Objects API, for example directly to Elasticsearch. Do not rely on
 AAD to stop an authorized update from changing an attribute. If an attribute must not change after the object is created, enforce that in the code that owns the
 type.
 
-An update never fails because the stored object cannot be decrypted, for example because the encryption key is not available. In that case a warning is logged,
-the update is written, and the encrypted attributes that are not part of the update are kept exactly as they are stored. Each of them remains undecryptable until
-an update provides it again. An update that provides an encrypted attribute always replaces its stored value without decrypting it, so providing only the
-attributes that cannot be decrypted is enough to repair the object.
+An update never fails because the stored object cannot be decrypted, for example because the encryption key is not available. In that case the failed decryption is logged as an error,
+the update is written, and the encrypted attributes that are not part of the update are kept exactly as they are stored. They are still bound to the previous
+value of the AAD-included attribute that the update changed, so each of them is undecryptable with any encryption key until an update provides it again. An update
+that provides an encrypted attribute always replaces its stored value without decrypting it, so providing only the attributes that cannot be decrypted is enough
+to repair the object.
 
-The same applies when Kibana has no encryption key and the update provides no value for an encrypted attribute: nothing can be re-encrypted, so the update is
-written and the stored encrypted attributes are kept exactly as they are stored. An update can still remove an encrypted attribute by setting it to `null`. An
-update that provides a value for an encrypted attribute fails when Kibana has no encryption key.
+When Kibana has no encryption key, it cannot encrypt, so an update that requires encryption fails. This applies to an update that provides a value for an
+encrypted attribute, and to an update that changes an AAD-included attribute of an object whose stored encrypted attributes can still be decrypted with a
+decryption-only key. An update that requires no encryption is written as usual. This includes an update that provides an AAD-included attribute with its stored
+value, and an update that removes an encrypted attribute by setting it to `null`.
 
 This protection applies only when attributes are merged, which is the default. With `mergeAttributes: false` the provided attributes replace the stored ones, so
 the entire object must be provided.

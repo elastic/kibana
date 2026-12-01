@@ -82,15 +82,7 @@ type ExpectedBulkUpdateResult = Either<
 
 export const performBulkUpdate = async <T>(
   { objects, options }: PerformUpdateParams<T>,
-  {
-    registry,
-    helpers,
-    allowedTypes,
-    client,
-    serializer,
-    logger,
-    extensions = {},
-  }: ApiExecutionContext
+  { registry, helpers, allowedTypes, client, serializer, extensions = {} }: ApiExecutionContext
 ): Promise<SavedObjectsBulkUpdateResponse<T>> => {
   const {
     common: commonHelper,
@@ -326,7 +318,6 @@ export const performBulkUpdate = async <T>(
 
         const updatedAttributes = await mergeAndEncryptForUpdate({
           encryptionHelper,
-          logger,
           type,
           id,
           namespace: objectNamespace || namespace,

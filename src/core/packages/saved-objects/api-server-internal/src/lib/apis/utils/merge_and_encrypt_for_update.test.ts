@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
+import { cloneDeep } from 'lodash';
 import type {
   SavedObjectsTypeMappingDefinition,
   SavedObjectsUpdateEncryptionRequirements,
@@ -67,7 +67,6 @@ const DECRYPT_AND_ENCRYPT: SavedObjectsUpdateEncryptionRequirements = {
 
 describe('mergeAndEncryptForUpdate', () => {
   let encryptionHelper: EncryptionHelperMock;
-  let logger: MockedLogger;
   let storedAttributes: Record<string, unknown>;
 
   const mergeAndEncrypt = (
@@ -76,7 +75,6 @@ describe('mergeAndEncryptForUpdate', () => {
   ) =>
     mergeAndEncryptForUpdate({
       encryptionHelper,
-      logger,
       type: TYPE,
       id: ID,
       namespace: NAMESPACE,
@@ -87,14 +85,13 @@ describe('mergeAndEncryptForUpdate', () => {
     });
 
   beforeEach(() => {
-    logger = loggerMock.create();
     encryptionHelper = apiHelperMocks.createEncryptionHelper();
     encryptionHelper.getEncryptedAttributes.mockReturnValue(new Set(ENCRYPTED_ATTRIBUTES));
     encryptionHelper.optionallyEncryptAttributes.mockImplementation(
       async (type, id, namespace, attributes) =>
         encryptAttributes(attributes as Record<string, unknown>) as typeof attributes
     );
-    encryptionHelper.optionallyDecryptAttributes.mockImplementation(
+    encryptionHelper.decryptAttributes.mockImplementation(
       async (type, id, namespace, attributes) =>
         decryptAttributes(attributes as Record<string, unknown>) as typeof attributes
     );
@@ -123,7 +120,7 @@ describe('mergeAndEncryptForUpdate', () => {
         updatedAttributes
       );
       expect(encryptionHelper.getUpdateEncryptionRequirements).not.toHaveBeenCalled();
-      expect(encryptionHelper.optionallyDecryptAttributes).not.toHaveBeenCalled();
+      expect(encryptionHelper.decryptAttributes).not.toHaveBeenCalled();
     });
   });
 
@@ -140,12 +137,38 @@ describe('mergeAndEncryptForUpdate', () => {
         title: 'new-title',
       });
 
-      expect(encryptionHelper.getUpdateEncryptionRequirements).toHaveBeenCalledWith(
-        TYPE,
-        updatedAttributes
-      );
-      expect(encryptionHelper.optionallyDecryptAttributes).not.toHaveBeenCalled();
+      expect(encryptionHelper.getUpdateEncryptionRequirements).toHaveBeenCalledWith(TYPE, {
+        updatedAttributes,
+        storedAttributes,
+        mergedAttributes: { ...storedAttributes, title: 'new-title' },
+      });
+      expect(encryptionHelper.decryptAttributes).not.toHaveBeenCalled();
       expect(encryptionHelper.optionallyEncryptAttributes).not.toHaveBeenCalled();
+    });
+
+    it('determines the requirements from the stored attributes as they are stored and the merged attributes', async () => {
+      const storedAttributesBeforeUpdate = cloneDeep(storedAttributes);
+      // the merge must not have changed the stored attributes when the requirements are determined
+      let params: unknown;
+      encryptionHelper.getUpdateEncryptionRequirements.mockImplementation(
+        (type, requirementsParams) => {
+          params = cloneDeep(requirementsParams);
+          return NO_ENCRYPTION;
+        }
+      );
+      const updatedAttributes = { aad: { nested: { two: 'new-two' } }, secretOne: null };
+
+      await mergeAndEncrypt(updatedAttributes);
+
+      expect(params).toEqual({
+        updatedAttributes,
+        storedAttributes: storedAttributesBeforeUpdate,
+        mergedAttributes: {
+          ...storedAttributesBeforeUpdate,
+          aad: { kind: 'stored-kind', nested: { one: 'stored-one', two: 'new-two' } },
+          secretOne: null,
+        },
+      });
     });
 
     it('never decrypts the stored attributes, even if the requirements ask for it', async () => {
@@ -160,36 +183,60 @@ describe('mergeAndEncryptForUpdate', () => {
         title: 'new-title',
       });
 
-      expect(encryptionHelper.optionallyDecryptAttributes).not.toHaveBeenCalled();
+      expect(encryptionHelper.decryptAttributes).not.toHaveBeenCalled();
       expect(encryptionHelper.optionallyEncryptAttributes).not.toHaveBeenCalled();
     });
 
     it('removes an encrypted attribute that is supplied as `null` and keeps the other ones as stored', async () => {
-      // what the extension asks for when there is no encryption key and no value to encrypt
+      // what the extension asks for when the update has no value to encrypt
       await expect(mergeAndEncrypt({ secretOne: null })).resolves.toEqual({
         ...storedAttributes,
         secretOne: null,
       });
 
-      expect(encryptionHelper.optionallyDecryptAttributes).not.toHaveBeenCalled();
+      expect(encryptionHelper.decryptAttributes).not.toHaveBeenCalled();
       expect(encryptionHelper.optionallyEncryptAttributes).not.toHaveBeenCalled();
     });
 
-    it('does not change the top-level stored attributes', async () => {
-      const storedAttributesBeforeUpdate = { ...storedAttributes };
+    it('does not change the stored attributes', async () => {
+      const storedAttributesBeforeUpdate = cloneDeep(storedAttributes);
 
-      await mergeAndEncrypt({ title: 'new-title', other: 'new-attribute' });
+      await mergeAndEncrypt({
+        title: 'new-title',
+        other: 'new-attribute',
+        aad: { nested: { two: 'new-two' } },
+      });
 
       expect(storedAttributes).toEqual(storedAttributesBeforeUpdate);
     });
   });
 
-  describe('when the update replaces every encrypted attribute', () => {
+  describe('when the stored attributes are not decrypted', () => {
     beforeEach(() => {
       encryptionHelper.getUpdateEncryptionRequirements.mockReturnValue(ENCRYPT_ONLY);
     });
 
-    it('encrypts the merged attributes without decrypting the stored ones', async () => {
+    it('encrypts the supplied encrypted attributes and keeps the other ones exactly as they are stored', async () => {
+      const result = await mergeAndEncrypt({ title: 'new-title', secretOne: 'new-secret-one' });
+
+      expect(encryptionHelper.decryptAttributes).not.toHaveBeenCalled();
+      // the stored ciphertext must not be encrypted a second time
+      expect(encryptionHelper.optionallyEncryptAttributes).toHaveBeenCalledTimes(1);
+      expect(encryptionHelper.optionallyEncryptAttributes).toHaveBeenCalledWith(
+        TYPE,
+        ID,
+        NAMESPACE,
+        { title: 'new-title', aad: storedAttributes.aad, secretOne: 'new-secret-one' }
+      );
+      expect(result).toEqual({
+        title: 'new-title',
+        aad: storedAttributes.aad,
+        secretOne: encryptValue('new-secret-one'),
+        secretTwo: storedAttributes.secretTwo,
+      });
+    });
+
+    it('encrypts the merged attributes if the update replaces every encrypted attribute', async () => {
       const result = await mergeAndEncrypt({
         aad: { kind: 'new-kind' },
         secretOne: 'new-secret-one',
@@ -202,7 +249,7 @@ describe('mergeAndEncryptForUpdate', () => {
         secretOne: 'new-secret-one',
         secretTwo: { token: 'new-token' },
       };
-      expect(encryptionHelper.optionallyDecryptAttributes).not.toHaveBeenCalled();
+      expect(encryptionHelper.decryptAttributes).not.toHaveBeenCalled();
       expect(encryptionHelper.optionallyEncryptAttributes).toHaveBeenCalledTimes(1);
       expect(encryptionHelper.optionallyEncryptAttributes).toHaveBeenCalledWith(
         TYPE,
@@ -216,7 +263,7 @@ describe('mergeAndEncryptForUpdate', () => {
     it('removes an encrypted attribute that is supplied as `null`', async () => {
       const result = await mergeAndEncrypt({ secretOne: 'new-secret-one', secretTwo: null });
 
-      expect(encryptionHelper.optionallyDecryptAttributes).not.toHaveBeenCalled();
+      expect(encryptionHelper.decryptAttributes).not.toHaveBeenCalled();
       expect(result).toEqual({
         title: storedAttributes.title,
         aad: storedAttributes.aad,
@@ -232,14 +279,17 @@ describe('mergeAndEncryptForUpdate', () => {
     });
 
     it('decrypts the stored attributes, merges, and encrypts the result', async () => {
+      const storedAttributesBeforeUpdate = cloneDeep(storedAttributes);
+
       const result = await mergeAndEncrypt({ aad: { nested: { two: 'new-two' } } });
 
-      expect(encryptionHelper.optionallyDecryptAttributes).toHaveBeenCalledTimes(1);
-      expect(encryptionHelper.optionallyDecryptAttributes).toHaveBeenCalledWith(
+      // the stored encrypted attributes are bound to the stored attributes, not to the merged ones
+      expect(encryptionHelper.decryptAttributes).toHaveBeenCalledTimes(1);
+      expect(encryptionHelper.decryptAttributes).toHaveBeenCalledWith(
         TYPE,
         ID,
         NAMESPACE,
-        storedAttributes
+        storedAttributesBeforeUpdate
       );
 
       const expectedMergedAttributes = {
@@ -262,7 +312,7 @@ describe('mergeAndEncryptForUpdate', () => {
       await mergeAndEncrypt({ secretOne: 'new-secret-one' });
 
       const { secretOne, ...storedAttributesToDecrypt } = storedAttributes;
-      expect(encryptionHelper.optionallyDecryptAttributes).toHaveBeenCalledWith(
+      expect(encryptionHelper.decryptAttributes).toHaveBeenCalledWith(
         TYPE,
         ID,
         NAMESPACE,
@@ -299,11 +349,15 @@ describe('mergeAndEncryptForUpdate', () => {
       });
     });
 
-    it('does not change the top-level stored attributes or the supplied attributes', async () => {
+    it('does not change the stored attributes or the supplied attributes', async () => {
       // the supplied encrypted attribute is taken out of the merge, and its stored value is dropped
-      const updatedAttributes = { title: 'new-title', secretOne: 'new-secret-one' };
-      const storedAttributesBeforeUpdate = { ...storedAttributes };
-      const updatedAttributesBeforeUpdate = { ...updatedAttributes };
+      const updatedAttributes = {
+        title: 'new-title',
+        aad: { nested: { two: 'new-two' } },
+        secretOne: 'new-secret-one',
+      };
+      const storedAttributesBeforeUpdate = cloneDeep(storedAttributes);
+      const updatedAttributesBeforeUpdate = cloneDeep(updatedAttributes);
 
       await mergeAndEncrypt(updatedAttributes);
 
@@ -313,12 +367,10 @@ describe('mergeAndEncryptForUpdate', () => {
 
     describe('and the stored attributes cannot be decrypted', () => {
       beforeEach(() => {
-        encryptionHelper.optionallyDecryptAttributes.mockRejectedValue(
-          new Error('Failed to decrypt')
-        );
+        encryptionHelper.decryptAttributes.mockRejectedValue(new Error('Failed to decrypt'));
       });
 
-      it('keeps the stored encrypted attributes exactly as they are stored and logs a warning', async () => {
+      it('keeps the stored encrypted attributes exactly as they are stored', async () => {
         const result = await mergeAndEncrypt({ aad: { kind: 'new-kind' } });
 
         expect(result).toEqual({
@@ -337,13 +389,6 @@ describe('mergeAndEncryptForUpdate', () => {
             aad: { kind: 'new-kind', nested: { one: 'stored-one', two: 'stored-two' } },
           }
         );
-        expect(logger.warn).toHaveBeenCalledTimes(1);
-        expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining(
-            `Unable to decrypt the stored attributes of saved object [${TYPE}:${ID}] during update`
-          )
-        );
-        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Failed to decrypt'));
       });
 
       it('encrypts the supplied encrypted attributes and keeps the other ones as stored', async () => {

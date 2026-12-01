@@ -7,6 +7,7 @@
 
 import type { Crypto } from '@elastic/node-crypto';
 import nodeCrypto from '@elastic/node-crypto';
+import { merge } from 'lodash';
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
@@ -2610,9 +2611,31 @@ describe('#getUpdateEncryptionRequirements', () => {
     });
   });
 
+  const storedAttributes = {
+    other: 'stored-other',
+    aadOne: 'stored-one',
+    aadTwo: { kind: 'stored-kind', nested: { key: 'stored-key' } },
+    secretOne: 'stored-ciphertext-one',
+    secretTwo: 'stored-ciphertext-two',
+  };
+
+  /** The parameters of an update that merges `updatedAttributes` into the stored attributes. */
+  const getParams = (
+    updatedAttributes: Record<string, unknown>,
+    stored: Record<string, unknown> = storedAttributes
+  ) => ({
+    updatedAttributes,
+    storedAttributes: stored,
+    // like the merge of the repository: `undefined` is skipped, and plain objects are merged
+    mergedAttributes: merge({}, stored, updatedAttributes),
+  });
+
   it('requires nothing for types that are not registered', () => {
     expect(
-      service.getUpdateEncryptionRequirements('unknown-type', { secretOne: 'one', aadOne: 'one' })
+      service.getUpdateEncryptionRequirements(
+        'unknown-type',
+        getParams({ secretOne: 'one', aadOne: 'one' })
+      )
     ).toEqual(NO_ENCRYPTION);
   });
 
@@ -2624,19 +2647,66 @@ describe('#getUpdateEncryptionRequirements', () => {
       { other: 'x', secretOne: undefined, aadOne: undefined },
       NO_ENCRYPTION,
     ],
-    ['an AAD attribute only', { aadOne: 'x' }, DECRYPT_AND_ENCRYPT],
-    ['all AAD attributes only', { aadOne: 'x', aadTwo: 'y' }, DECRYPT_AND_ENCRYPT],
+    ['an AAD attribute with a new value', { aadOne: 'x' }, DECRYPT_AND_ENCRYPT],
+    [
+      'all AAD attributes with new values',
+      { aadOne: 'x', aadTwo: { kind: 'y' } },
+      DECRYPT_AND_ENCRYPT,
+    ],
     ['an AAD attribute that is `null`', { aadOne: null }, DECRYPT_AND_ENCRYPT],
-    ['some of the encrypted attributes', { secretOne: 'x' }, DECRYPT_AND_ENCRYPT],
-    ['an encrypted attribute that is `null`', { secretOne: null }, DECRYPT_AND_ENCRYPT],
+    [
+      'a new value for a part of an AAD attribute',
+      { aadTwo: { nested: { key: 'x' } } },
+      DECRYPT_AND_ENCRYPT,
+    ],
+    ['a new part of an AAD attribute', { aadTwo: { nested: { other: 'x' } } }, DECRYPT_AND_ENCRYPT],
+    [
+      'an AAD attribute with its stored value and another one with a new value',
+      { aadOne: 'stored-one', aadTwo: { kind: 'y' } },
+      DECRYPT_AND_ENCRYPT,
+    ],
+    // The stored encrypted attributes stay valid if the AAD stays the same.
+    ['an AAD attribute with its stored value', { aadOne: 'stored-one' }, NO_ENCRYPTION],
+    [
+      'all AAD attributes with their stored values',
+      { aadOne: 'stored-one', aadTwo: { nested: { key: 'stored-key' }, kind: 'stored-kind' } },
+      NO_ENCRYPTION,
+    ],
+    [
+      'the stored value of a part of an AAD attribute',
+      { aadTwo: { nested: { key: 'stored-key' } } },
+      NO_ENCRYPTION,
+    ],
+    ['an encrypted attribute that is `null`', { secretOne: null }, NO_ENCRYPTION],
+    [
+      'all encrypted attributes, all being `null`',
+      { secretOne: null, secretTwo: null },
+      NO_ENCRYPTION,
+    ],
+    [
+      'an encrypted attribute that is `null` and an AAD attribute with its stored value',
+      { secretOne: null, aadOne: 'stored-one' },
+      NO_ENCRYPTION,
+    ],
+    ['some of the encrypted attributes', { secretOne: 'x' }, ENCRYPT_ONLY],
     [
       'some of the encrypted attributes, the others being `undefined`',
       { secretOne: 'x', secretTwo: undefined },
+      ENCRYPT_ONLY,
+    ],
+    [
+      'some of the encrypted attributes and all AAD attributes with their stored values',
+      { secretOne: 'x', aadOne: 'stored-one', aadTwo: storedAttributes.aadTwo },
+      ENCRYPT_ONLY,
+    ],
+    [
+      'some of the encrypted attributes and an AAD attribute with a new value',
+      { secretOne: 'x', aadOne: 'x' },
       DECRYPT_AND_ENCRYPT,
     ],
     [
-      'some of the encrypted attributes and all AAD attributes',
-      { secretOne: 'x', aadOne: 'x', aadTwo: 'y' },
+      'an encrypted attribute that is `null` and an AAD attribute with a new value',
+      { secretOne: null, aadOne: 'x' },
       DECRYPT_AND_ENCRYPT,
     ],
     ['all encrypted attributes', { secretOne: 'x', secretTwo: 'y' }, ENCRYPT_ONLY],
@@ -2646,19 +2716,53 @@ describe('#getUpdateEncryptionRequirements', () => {
       ENCRYPT_ONLY,
     ],
     [
-      'all encrypted attributes and some AAD attributes',
+      'all encrypted attributes and an AAD attribute with a new value',
       { secretOne: 'x', secretTwo: 'y', aadOne: 'x' },
       ENCRYPT_ONLY,
     ],
     [
-      'all encrypted attributes and all AAD attributes',
-      { secretOne: 'x', secretTwo: 'y', aadOne: 'x', aadTwo: 'y' },
+      'all encrypted attributes and all AAD attributes with new values',
+      { secretOne: 'x', secretTwo: 'y', aadOne: 'x', aadTwo: { kind: 'y' } },
       ENCRYPT_ONLY,
     ],
   ])('when the update supplies %s', (_, updatedAttributes, expected) => {
-    expect(service.getUpdateEncryptionRequirements('known-type-1', updatedAttributes)).toEqual(
-      expected
+    expect(
+      service.getUpdateEncryptionRequirements('known-type-1', getParams(updatedAttributes))
+    ).toEqual(expected);
+  });
+
+  it('requires decryption and encryption when the update adds an AAD attribute that is not stored', () => {
+    const { aadOne, ...storedAttributesWithoutAAD } = storedAttributes;
+
+    expect(
+      service.getUpdateEncryptionRequirements(
+        'known-type-1',
+        getParams({ aadOne: 'x' }, storedAttributesWithoutAAD)
+      )
+    ).toEqual(DECRYPT_AND_ENCRYPT);
+  });
+
+  it('does not compare the AAD when the update supplies no AAD attribute', () => {
+    // attributes that would throw if they were read
+    const unreadableAttributes = new Proxy(
+      {},
+      {
+        get: () => {
+          throw new Error('The attributes must not be read');
+        },
+        getOwnPropertyDescriptor: () => {
+          throw new Error('The attributes must not be read');
+        },
+      }
     );
+
+    expect(
+      service.getUpdateEncryptionRequirements('known-type-1', {
+        updatedAttributes: { other: 'x', secretOne: 'x' },
+        storedAttributes: unreadableAttributes,
+        mergedAttributes: unreadableAttributes,
+      })
+    ).toEqual(ENCRYPT_ONLY);
   });
 
   describe('without a primary encryption key', () => {
@@ -2675,29 +2779,40 @@ describe('#getUpdateEncryptionRequirements', () => {
       });
     });
 
+    // The requirements are the same as with a primary encryption key.
     it.each([
-      ['an AAD attribute only', { aadOne: 'x' }, NO_ENCRYPTION],
-      ['all AAD attributes only', { aadOne: 'x', aadTwo: 'y' }, NO_ENCRYPTION],
-      [
-        'an AAD attribute and encrypted attributes that are `undefined`',
-        { aadOne: 'x', secretOne: undefined },
-        NO_ENCRYPTION,
-      ],
-      // Nothing has to be encrypted for an attribute that is removed, so these must not fail.
+      // Nothing has to be encrypted, so these must not fail.
+      ['only attributes that are neither encrypted nor in AAD', { other: 'x' }, NO_ENCRYPTION],
+      ['an AAD attribute with its stored value', { aadOne: 'stored-one' }, NO_ENCRYPTION],
       ['an encrypted attribute that is `null`', { secretOne: null }, NO_ENCRYPTION],
-      [
-        'an encrypted attribute that is `null` and an AAD attribute',
-        { secretOne: null, aadOne: 'x' },
-        NO_ENCRYPTION,
-      ],
       [
         'all encrypted attributes, all being `null`',
         { secretOne: null, secretTwo: null },
         NO_ENCRYPTION,
       ],
-      ['some of the encrypted attributes', { secretOne: 'x' }, DECRYPT_AND_ENCRYPT],
+      // The stored encrypted attributes are bound to the AAD, so they must be encrypted again when
+      // it changes. That is not possible without the primary key, so these fail when the attributes
+      // are encrypted. They must not be written without encryption.
+      ['an AAD attribute with a new value', { aadOne: 'x' }, DECRYPT_AND_ENCRYPT],
       [
-        'some of the encrypted attributes and an AAD attribute',
+        'all AAD attributes with new values',
+        { aadOne: 'x', aadTwo: { kind: 'y' } },
+        DECRYPT_AND_ENCRYPT,
+      ],
+      [
+        'an AAD attribute with a new value and encrypted attributes that are `undefined`',
+        { aadOne: 'x', secretOne: undefined },
+        DECRYPT_AND_ENCRYPT,
+      ],
+      [
+        'an encrypted attribute that is `null` and an AAD attribute with a new value',
+        { secretOne: null, aadOne: 'x' },
+        DECRYPT_AND_ENCRYPT,
+      ],
+      // A value cannot be encrypted without the primary key, so these fail as well.
+      ['some of the encrypted attributes', { secretOne: 'x' }, ENCRYPT_ONLY],
+      [
+        'some of the encrypted attributes and an AAD attribute with a new value',
         { secretOne: 'x', aadOne: 'x' },
         DECRYPT_AND_ENCRYPT,
       ],
@@ -2709,8 +2824,69 @@ describe('#getUpdateEncryptionRequirements', () => {
       ],
     ])('when the update supplies %s', (_, updatedAttributes, expected) => {
       expect(
-        serviceWithoutPrimaryKey.getUpdateEncryptionRequirements('known-type-1', updatedAttributes)
+        serviceWithoutPrimaryKey.getUpdateEncryptionRequirements(
+          'known-type-1',
+          getParams(updatedAttributes)
+        )
       ).toEqual(expected);
+    });
+
+    describe('when the attributes of the update are encrypted', () => {
+      const descriptor = { type: 'known-type-1', id: 'object-id' };
+      const decryptedAttributes = { aadOne: 'stored-one', secretOne: 'one', secretTwo: 'two' };
+      let encryptedAttributes: Record<string, unknown>;
+
+      beforeEach(async () => {
+        // the object was encrypted when the decryption-only key was the primary encryption key
+        const serviceWithOldPrimaryKey = new EncryptedSavedObjectsService({
+          primaryCrypto: createNodeCryptMock('old-key'),
+          logger: loggingSystemMock.create().get(),
+        });
+        serviceWithOldPrimaryKey.registerType({
+          type: 'known-type-1',
+          attributesToEncrypt: new Set(['secretOne', 'secretTwo']),
+          attributesToIncludeInAAD: new Set(['aadOne', 'aadTwo']),
+        });
+        encryptedAttributes = await serviceWithOldPrimaryKey.encryptAttributes(
+          descriptor,
+          decryptedAttributes
+        );
+      });
+
+      it('fails if the AAD has changed, although the stored attributes can be decrypted', async () => {
+        await expect(
+          serviceWithoutPrimaryKey.decryptAttributes(descriptor, encryptedAttributes)
+        ).resolves.toEqual(decryptedAttributes);
+
+        const error = await serviceWithoutPrimaryKey
+          .encryptAttributes(descriptor, { ...decryptedAttributes, aadOne: 'x' })
+          .catch((err) => err);
+
+        expect(error).toBeInstanceOf(EncryptionError);
+        expect(error.message).toBe(
+          'Unable to encrypt attribute "secretOne" of saved object "known-type-1,object-id"'
+        );
+        expect(error.cause.message).toBe(
+          'Encryption is disabled because of missing encryption key.'
+        );
+      });
+
+      it('fails if a value is supplied for an encrypted attribute', async () => {
+        await expect(
+          serviceWithoutPrimaryKey.encryptAttributes(descriptor, {
+            aadOne: 'stored-one',
+            secretOne: 'x',
+          })
+        ).rejects.toThrow(EncryptionError);
+      });
+
+      it('does not fail if no encrypted attribute has a value', async () => {
+        const attributes = { aadOne: 'x', secretOne: null };
+
+        await expect(
+          serviceWithoutPrimaryKey.encryptAttributes(descriptor, attributes)
+        ).resolves.toEqual(attributes);
+      });
     });
   });
 });

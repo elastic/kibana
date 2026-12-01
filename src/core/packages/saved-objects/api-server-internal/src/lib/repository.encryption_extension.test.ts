@@ -430,7 +430,11 @@ describe('SavedObjectsRepository Encryption Extension', () => {
 
         expect(mockEncryptionExt.getUpdateEncryptionRequirements).toHaveBeenCalledWith(
           ENCRYPTED_TYPE,
-          partialAttributes
+          {
+            updatedAttributes: partialAttributes,
+            storedAttributes: encryptedSO.attributes,
+            mergedAttributes: { ...encryptedSO.attributes, attrThree: 'updated' },
+          }
         );
         expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
         expect(mockEncryptionExt.encryptAttributes).not.toHaveBeenCalled();
@@ -489,6 +493,39 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           expectedMergedAttributes
         );
         expect(getIndexedAttributes()).toEqual({ ...expectedMergedAttributes, encrypted: true });
+      });
+
+      it('encrypts only the supplied encrypted attributes if the stored attributes are not decrypted', async () => {
+        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
+          decryptCurrent: false,
+          encryptRequirement: 'post-merge',
+        });
+        await updateSuccess(
+          client,
+          repository,
+          registry,
+          encryptedSO.type,
+          encryptedSO.id,
+          { attrOne: 'updated', attrSecret: 'new-secret' },
+          { namespace }
+        );
+
+        // the stored ciphertext of the other encrypted attribute is not passed to encryption again
+        const { attrSecret, attrNotSoSecret, ...storedPublicAttributes } = encryptedSO.attributes;
+        expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(descriptor, {
+          ...storedPublicAttributes,
+          attrOne: 'updated',
+          attrSecret: 'new-secret',
+        });
+        expect(getIndexedAttributes()).toEqual({
+          ...storedPublicAttributes,
+          attrOne: 'updated',
+          attrSecret: 'new-secret',
+          attrNotSoSecret: encryptedSO.attributes.attrNotSoSecret,
+          encrypted: true,
+        });
       });
 
       it('decrypts the stored attributes and encrypts the merged attributes if required', async () => {
@@ -631,9 +668,6 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           attrOne: 'updated',
           encrypted: true,
         });
-        expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining('Unable to decrypt the stored attributes of saved object')
-        );
       });
 
       it('encrypts the supplied attributes and keeps the other stored encrypted attributes if they cannot be decrypted', async () => {
@@ -1011,7 +1045,11 @@ describe('SavedObjectsRepository Encryption Extension', () => {
 
         expect(mockEncryptionExt.getUpdateEncryptionRequirements).toHaveBeenCalledWith(
           ENCRYPTED_TYPE,
-          { attrOne: 'updated' }
+          {
+            updatedAttributes: { attrOne: 'updated' },
+            storedAttributes: expect.any(Object),
+            mergedAttributes: expect.objectContaining({ attrOne: 'updated' }),
+          }
         );
         expect(mockEncryptionExt.decryptAttributes).toHaveBeenCalledTimes(1);
         const expectedMergedAttributes = {
@@ -1055,6 +1093,35 @@ describe('SavedObjectsRepository Encryption Extension', () => {
         expect(getBulkIndexedAttributes().attrSecret).toEqual(suppliedSecret);
       });
 
+      it('encrypts only the supplied encrypted attributes if the stored attributes are not decrypted', async () => {
+        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
+          decryptCurrent: false,
+          encryptRequirement: 'post-merge',
+        });
+
+        await bulkUpdateSuccess(client, repository, registry, [
+          {
+            type: encryptedSO.type,
+            id: encryptedSO.id,
+            attributes: {
+              ...encryptedSO.attributes,
+              attrSecret: 'new-secret',
+              attrNotSoSecret: undefined,
+            },
+          },
+        ]);
+
+        expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        const [, attributesToEncrypt] = mockEncryptionExt.encryptAttributes.mock.calls[0];
+        expect(attributesToEncrypt).toHaveProperty('attrSecret', 'new-secret');
+        // whatever is stored for the encrypted attribute that is not updated is written back as is
+        expect(attributesToEncrypt).not.toHaveProperty('attrNotSoSecret');
+        expect(getBulkIndexedAttributes()).toEqual(
+          expect.objectContaining({ attrSecret: 'new-secret', encrypted: true })
+        );
+      });
+
       it('writes the update and keeps the stored encrypted attributes if they cannot be decrypted', async () => {
         mockEncryptionExt.decryptAttributes.mockRejectedValue(
           new Error('Failed to decrypt attributes')
@@ -1077,9 +1144,6 @@ describe('SavedObjectsRepository Encryption Extension', () => {
         );
         // whatever is stored for the encrypted attribute that is not updated is written back as is
         expect(indexedAttributes).toHaveProperty('attrSecret');
-        expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining('Unable to decrypt the stored attributes of saved object')
-        );
       });
     });
   });
