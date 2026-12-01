@@ -72,6 +72,12 @@ const listEntitiesForEuidChunk = async ({
 export type EntityStoreEnrichmentType = 'host' | 'user' | 'service' | 'ai_agent';
 
 /**
+ * Fields only the telemetry branch's `when` reads. They are not identity source fields, so without
+ * them a Claude Code telemetry alert never matches that branch and stamps no agent ID.
+ */
+const AI_AGENT_BRANCH_GATE_FIELDS = ['claude_code.events.session.id'];
+
+/**
  * Resolves the agent EUID from the agent fields alone, so a descendant
  * (`process.ai_agent.is_descendant: true`) resolves to the agent that spawned it. The agent
  * definition's documents filter rejects descendants, because they must not create agents.
@@ -86,7 +92,7 @@ export const getAiAgentEuidFromAlert = <T extends DetectionAlertLatest>(
   const definition = getBuiltInEntityDefinition('ai_agent');
   const { identitySourceFields } = euid.getEuidSourceFields(definition);
   const identityDoc = Object.fromEntries(
-    identitySourceFields.map((field) => [
+    [...identitySourceFields, ...AI_AGENT_BRANCH_GATE_FIELDS].map((field) => [
       field,
       field === 'user.name' && ancestorUserName ? ancestorUserName : getEventValue(event, field),
     ])
