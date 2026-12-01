@@ -5,12 +5,10 @@
  * 2.0.
  */
 
-import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { MAX_RECALL_SESSION_IDS } from '../../common/constants';
 import { SessionMemoryNotFoundError } from '../session_memory_client/errors';
-import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
   RecalledSessionMemory,
@@ -18,14 +16,13 @@ import type {
   SessionMemory,
   SessionMemoryScope,
   SessionMemoryService,
-  StoredMemoryRevision,
-  StoredSessionMemory,
-  StoredTombstone,
 } from './types';
 
 const REMEMBER_PATH = '/_context_engine/memory/_remember';
 const FORGET_PATH = '/_context_engine/memory/_forget';
 const RECALL_PATH = '/_context_engine/_recall';
+const EXISTS_PATH = '/_context_engine/memory/_exists';
+const REVISED_PATH = '/_context_engine/memory/_revised';
 
 interface RememberResponse {
   id: string;
@@ -41,6 +38,24 @@ interface RecallResponse {
     content: string;
     attributes?: Record<string, string>;
   }>;
+}
+
+interface ExistsResponse {
+  exists: boolean;
+}
+
+interface RevisedResponse {
+  count: number;
+  results: Array<{
+    id: string;
+    session_id: string;
+    user_id: string;
+    ai_index_ids: string[];
+    content: string;
+    attributes: Record<string, string>;
+    revised_at: string;
+  }>;
+  next?: { revised_at: string; id: string };
 }
 
 interface ForgetResponse {
@@ -60,24 +75,14 @@ const assertScope = ({ space, userId }: SessionMemoryScope): void => {
   }
 };
 
-// Every direct read goes through this filter, so a memory in another space or of another user
-// behaves exactly like one that does not exist.
-const scopeFilter = ({ space, userId }: SessionMemoryScope): QueryDslQueryContainer[] => [
-  { term: { space } },
-  { term: { user_id: userId } },
-];
-
-const isTombstone = (revision: StoredSessionMemory): revision is StoredTombstone =>
-  revision.deleted_at !== undefined;
-
-const toSessionMemory = (revision: StoredMemoryRevision): SessionMemory => ({
-  id: revision.id,
-  sessionId: revision.session_id,
-  userId: revision.user_id,
-  aiIndexIds: revision.ai_index_id,
-  content: revision.content,
-  attributes: revision.attributes ?? {},
-  revisedAt: revision['@timestamp'],
+const toSessionMemory = (memory: RevisedResponse['results'][number]): SessionMemory => ({
+  id: memory.id,
+  sessionId: memory.session_id,
+  userId: memory.user_id,
+  aiIndexIds: memory.ai_index_ids,
+  content: memory.content,
+  attributes: memory.attributes,
+  revisedAt: memory.revised_at,
 });
 
 const toForgetResult = ({ id, result, error }: ForgetResponse['results'][number]): ForgetResult =>
@@ -180,85 +185,27 @@ export const createSessionMemoryService = (
 
   hasAny: async (scope, aiIndexId) => {
     assertScope(scope);
-    const response = await esClient.search<StoredSessionMemory>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      // The data stream does not exist before the first write.
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size: 0,
-      terminate_after: 1,
-      track_total_hits: 1,
-      query: {
-        bool: { filter: [...scopeFilter(scope), { term: { ai_index_id: aiIndexId } }] },
-      },
+    const { space, userId } = scope;
+    const { exists } = await esClient.transport.request<ExistsResponse>({
+      method: 'GET',
+      path: EXISTS_PATH,
+      querystring: { space, user_id: userId, ai_index_id: aiIndexId },
     });
-    const { total = 0 } = response.hits;
-    return (typeof total === 'number' ? total : total.value) > 0;
+    return exists;
   },
 
   readRevised: async ({ space, aiIndexId, since, after, size }) => {
     if (space.trim() === '') {
       throw new Error('Reading session memories requires a non-empty space');
     }
-    const afterCursor: QueryDslQueryContainer[] = [{ range: { '@timestamp': { gt: since } } }];
-    if (after) {
-      afterCursor.push({
-        bool: { filter: [{ term: { '@timestamp': since } }, { range: { id: { gt: after } } }] },
-      });
-    }
-    const found = await esClient.search<StoredSessionMemory>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size,
-      sort: [{ '@timestamp': 'asc' }, { id: 'asc' }],
-      collapse: { field: 'id' },
-      _source: ['@timestamp', 'id'],
-      query: {
-        bool: {
-          filter: [
-            { term: { space } },
-            { term: { ai_index_id: aiIndexId } },
-            { bool: { should: afterCursor, minimum_should_match: 1 } },
-          ],
-        },
-      },
+    const { results, next } = await esClient.transport.request<RevisedResponse>({
+      method: 'GET',
+      path: REVISED_PATH,
+      querystring: { space, ai_index_id: aiIndexId, since, ...(after && { after }), size },
     });
-    const candidates = found.hits.hits.flatMap(({ _source }) => _source ?? []);
-    if (candidates.length === 0) {
-      return { memories: [] };
-    }
-    const last = candidates[candidates.length - 1];
-    const next =
-      candidates.length === size ? { revisedAt: last['@timestamp'], id: last.id } : undefined;
-
-    const latest = await esClient.search<StoredSessionMemory>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size: candidates.length,
-      query: {
-        bool: { filter: [{ term: { space } }, { terms: { id: candidates.map((c) => c.id) } }] },
-      },
-      collapse: { field: 'id' },
-      sort: [{ '@timestamp': 'desc' }],
-    });
-    const revisions = latest.hits.hits.flatMap(({ _source }) => _source ?? []);
-    const byId = new Map(revisions.map((revision) => [revision.id, revision]));
-    // A memory revised again past this read's cursor is left for the read that reaches that
-    // revision, so that one read does not return it a second time.
-    const revisedPastCursor = ({ '@timestamp': revisedAt, id }: StoredSessionMemory): boolean =>
-      next !== undefined &&
-      (revisedAt > next.revisedAt || (revisedAt === next.revisedAt && id > next.id));
-    const memories = candidates.flatMap(({ id }) => {
-      const revision = byId.get(id);
-      return revision &&
-        !isTombstone(revision) &&
-        revision.ai_index_id.includes(aiIndexId) &&
-        !revisedPastCursor(revision)
-        ? [toSessionMemory(revision)]
-        : [];
-    });
-    return { memories, ...(next && { next }) };
+    return {
+      memories: results.map(toSessionMemory),
+      ...(next && { next: { revisedAt: next.revised_at, id: next.id } }),
+    };
   },
 });

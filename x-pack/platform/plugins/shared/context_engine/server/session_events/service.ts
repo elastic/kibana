@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { SESSION_EVENTS_DATA_STREAM } from './data_streams';
 import type {
   SaveEventResult,
   SessionEventsScope,
@@ -16,6 +14,19 @@ import type {
 } from './types';
 
 const SAVE_EVENT_PATH = '/_context_engine/memory/_save_event';
+
+const EVENTS_PATH = '/_context_engine/memory/_events';
+const TURN_PATH = '/_context_engine/memory/_turn';
+
+interface ListEventsResponse {
+  count: number;
+  results: Array<{ saved_at: string; session_id: string; event_id: string; turn_id: string }>;
+}
+
+interface TurnResponse {
+  count: number;
+  results: StoredSessionEvent[];
+}
 
 interface SaveEventResponse {
   results: Array<{ id: string; result: 'created' | 'failed'; error?: string }>;
@@ -39,31 +50,7 @@ const assertSpace = (space: string): void => {
   }
 };
 
-const indexFilter = (space: string, aiIndexId: string): QueryDslQueryContainer[] => [
-  { term: { space } },
-  { term: { ai_index_id: aiIndexId } },
-];
-
-const sortEvents = (events: StoredSessionEvent[]): StoredSessionEvent[] =>
-  events.every(({ seq }) => seq !== undefined)
-    ? [...events].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || compareEvents(a, b))
-    : [...events].sort(compareEvents);
-
-const compareEvents = (a: StoredSessionEvent, b: StoredSessionEvent): number => {
-  return (
-    Date.parse(a.event_at) - Date.parse(b.event_at) ||
-    Date.parse(a['@timestamp']) - Date.parse(b['@timestamp'])
-  );
-};
-
-const withoutResent = (events: StoredSessionEvent[]): StoredSessionEvent[] => {
-  const seen = new Set<string>();
-  return [...events]
-    .sort((a, b) => Date.parse(a['@timestamp']) - Date.parse(b['@timestamp']))
-    .filter(({ id }) => !seen.has(id) && !!seen.add(id));
-};
-
-/** `esClient` must send the product origin that system data streams require, as core's clients do. */
+/** Creates the service that saves and reads session events through the Elasticsearch Context Engine memory APIs. */
 export const createSessionEventsService = (
   esClient: ElasticsearchClient
 ): SessionEventsService => ({
@@ -90,59 +77,39 @@ export const createSessionEventsService = (
 
   listEvents: async ({ space, aiIndexId, since, after, until, size }) => {
     assertSpace(space);
-    const found = await esClient.search<StoredSessionEvent>({
-      index: SESSION_EVENTS_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size,
-      sort: [{ '@timestamp': 'asc' }, { session_id: 'asc' }, { id: 'asc' }],
-      ...(after && { search_after: [Date.parse(since), after.sessionId, after.eventId] }),
-      _source: ['@timestamp', 'session_id', 'turn_id', 'id'],
-      query: {
-        bool: {
-          filter: [
-            ...indexFilter(space, aiIndexId),
-            {
-              range: {
-                '@timestamp': after ? { gte: since, lte: until } : { gt: since, lte: until },
-              },
-            },
-          ],
-        },
+    const { results } = await esClient.transport.request<ListEventsResponse>({
+      method: 'GET',
+      path: EVENTS_PATH,
+      querystring: {
+        space,
+        ai_index_id: aiIndexId,
+        since,
+        until,
+        ...(after && { after_session_id: after.sessionId, after_event_id: after.eventId }),
+        size,
       },
     });
-    return found.hits.hits.flatMap(({ _source }) =>
-      _source
-        ? [
-            {
-              savedAt: _source['@timestamp'],
-              sessionId: _source.session_id,
-              eventId: _source.id,
-              turnId: _source.turn_id,
-            },
-          ]
-        : []
-    );
+    return results.map((position) => ({
+      savedAt: position.saved_at,
+      sessionId: position.session_id,
+      eventId: position.event_id,
+      turnId: position.turn_id,
+    }));
   },
 
   getTurn: async ({ space, aiIndexId, sessionId, turnId, limit }) => {
     assertSpace(space);
-    const response = await esClient.search<StoredSessionEvent>({
-      index: SESSION_EVENTS_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size: limit,
-      sort: [{ '@timestamp': 'asc' }],
-      query: {
-        bool: {
-          filter: [
-            ...indexFilter(space, aiIndexId),
-            { term: { session_id: sessionId } },
-            { term: { turn_id: turnId } },
-          ],
-        },
+    const { results } = await esClient.transport.request<TurnResponse>({
+      method: 'GET',
+      path: TURN_PATH,
+      querystring: {
+        space,
+        ai_index_id: aiIndexId,
+        session_id: sessionId,
+        turn_id: turnId,
+        size: limit,
       },
     });
-    return sortEvents(withoutResent(response.hits.hits.flatMap(({ _source }) => _source ?? [])));
+    return results;
   },
 });

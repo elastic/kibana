@@ -6,46 +6,13 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { MAX_RECALL_SESSION_IDS } from '../../common/constants';
 import { SessionMemoryNotFoundError } from '../session_memory_client/errors';
-import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import { createSessionMemoryService } from './service';
-import type { StoredSessionMemory } from './types';
 
 const scope = { space: 'default', userId: 'jdoe' };
-
-const searchResponse = (sources: StoredSessionMemory[]): SearchResponse<StoredSessionMemory> => ({
-  took: 1,
-  timed_out: false,
-  _shards: { total: 1, successful: 1, failed: 0 },
-  hits: {
-    hits: sources.map((_source, index) => ({ _index: '.ds-memory', _id: `doc-${index}`, _source })),
-  },
-});
-
-const storedMemory: StoredSessionMemory = {
-  '@timestamp': '2026-11-09T09:00:00.000Z',
-  id: 'memory-1',
-  space: 'default',
-  session_id: 'session-1',
-  user_id: 'jdoe',
-  ai_index_id: ['ops-memory'],
-  content: 'checkout-service latency comes from the connection pool limit',
-  attributes: { incident: 'INC-4211' },
-};
-
-const forgottenMemory: StoredSessionMemory = {
-  '@timestamp': '2026-11-09T09:30:00.000Z',
-  id: 'memory-2',
-  space: 'default',
-  session_id: 'session-1',
-  user_id: 'jdoe',
-  ai_index_id: ['ops-memory'],
-  deleted_at: '2026-11-09T09:30:00.000Z',
-};
 
 const responseError = (statusCode: number) =>
   new errors.ResponseError({
@@ -184,50 +151,25 @@ describe('createSessionMemoryService', () => {
   });
 
   describe('hasAny', () => {
-    const countResponse = (total: number): SearchResponse<StoredSessionMemory> => ({
-      took: 1,
-      timed_out: false,
-      _shards: { total: 1, successful: 1, failed: 0 },
-      hits: { total: { value: total, relation: 'eq' }, hits: [] },
-    });
-
-    it("looks for one revision of the caller's that lists the AI index, and stops at the first", async () => {
-      esClient.search.mockResolvedValue(countResponse(1));
+    it("asks the exists API about the caller's memories for the AI index", async () => {
+      esClient.transport.request.mockResolvedValueOnce({ exists: true });
 
       await expect(service.hasAny(scope, 'ops-memory')).resolves.toBe(true);
-      expect(esClient.search).toHaveBeenCalledWith({
-        index: SESSION_MEMORY_DATA_STREAM,
-        ignore_unavailable: true,
-        allow_partial_search_results: false,
-        size: 0,
-        terminate_after: 1,
-        track_total_hits: 1,
-        query: {
-          bool: {
-            filter: [
-              { term: { space: 'default' } },
-              { term: { user_id: 'jdoe' } },
-              { term: { ai_index_id: 'ops-memory' } },
-            ],
-          },
-        },
+      expect(esClient.transport.request).toHaveBeenCalledWith({
+        method: 'GET',
+        path: '/_context_engine/memory/_exists',
+        querystring: { space: 'default', user_id: 'jdoe', ai_index_id: 'ops-memory' },
       });
     });
 
-    it('returns false when no revision matches, also before the data stream exists', async () => {
-      esClient.search.mockResolvedValue(countResponse(0));
+    it('returns false when no revision matches', async () => {
+      esClient.transport.request.mockResolvedValueOnce({ exists: false });
 
       await expect(service.hasAny(scope, 'ops-memory')).resolves.toBe(false);
     });
 
-    it('reads a plain number total', async () => {
-      esClient.search.mockResolvedValue({ ...countResponse(0), hits: { total: 1, hits: [] } });
-
-      await expect(service.hasAny(scope, 'ops-memory')).resolves.toBe(true);
-    });
-
-    it('throws when the search fails', async () => {
-      esClient.search.mockRejectedValue(new Error('search_phase_execution_exception'));
+    it('throws when the request fails', async () => {
+      esClient.transport.request.mockRejectedValue(new Error('search_phase_execution_exception'));
 
       await expect(service.hasAny(scope, 'ops-memory')).rejects.toThrow(
         'search_phase_execution_exception'
@@ -381,145 +323,88 @@ describe('createSessionMemoryService', () => {
   });
 
   describe('readRevised', () => {
-    const revision = (
-      id: string,
-      timestamp: string,
-      overrides: Partial<StoredSessionMemory> = {}
-    ): StoredSessionMemory =>
-      ({
-        ...storedMemory,
-        id,
-        '@timestamp': timestamp,
-        ...overrides,
-      }) as StoredSessionMemory;
     const input = {
       space: 'default',
       aiIndexId: 'ops-memory',
       since: '2026-11-09T00:00:00.000Z',
-      size: 10,
+      size: 500,
+    };
+    const revised = {
+      id: 'memory-1',
+      session_id: 'session-1',
+      user_id: 'jdoe',
+      ai_index_ids: ['ops-memory'],
+      content: 'checkout-service latency comes from the connection pool limit',
+      attributes: { incident: 'INC-4211' },
+      revised_at: '2026-11-09T09:00:00.000Z',
     };
 
-    it("finds the AI index's revisions across users, oldest first, collapsed to one per memory", async () => {
-      esClient.search
-        .mockResolvedValueOnce(searchResponse([revision('memory-1', '2026-11-09T01:00:00.000Z')]))
-        .mockResolvedValueOnce(searchResponse([revision('memory-1', '2026-11-09T02:00:00.000Z')]));
+    it("asks the revised API for the AI index's memories and maps them in order", async () => {
+      esClient.transport.request.mockResolvedValueOnce({
+        count: 2,
+        results: [revised, { ...revised, id: 'memory-2', user_id: 'asmith', attributes: {} }],
+      });
 
-      const { memories, next } = await service.readRevised(input);
-
-      expect(esClient.search.mock.calls[0][0]).toEqual(
-        expect.objectContaining({
-          index: SESSION_MEMORY_DATA_STREAM,
-          sort: [{ '@timestamp': 'asc' }, { id: 'asc' }],
-          collapse: { field: 'id' },
-          size: 10,
-          query: {
-            bool: {
-              filter: [
-                { term: { space: 'default' } },
-                { term: { ai_index_id: 'ops-memory' } },
-                {
-                  bool: {
-                    should: [{ range: { '@timestamp': { gt: input.since } } }],
-                    minimum_should_match: 1,
-                  },
-                },
-              ],
-            },
+      await expect(service.readRevised(input)).resolves.toEqual({
+        memories: [
+          {
+            id: 'memory-1',
+            sessionId: 'session-1',
+            userId: 'jdoe',
+            aiIndexIds: ['ops-memory'],
+            content: 'checkout-service latency comes from the connection pool limit',
+            attributes: { incident: 'INC-4211' },
+            revisedAt: '2026-11-09T09:00:00.000Z',
           },
-        })
-      );
-      expect(memories).toEqual([
-        expect.objectContaining({ id: 'memory-1', revisedAt: '2026-11-09T02:00:00.000Z' }),
-      ]);
-      expect(next).toBeUndefined();
+          expect.objectContaining({ id: 'memory-2', userId: 'asmith', attributes: {} }),
+        ],
+      });
+      expect(esClient.transport.request).toHaveBeenCalledWith({
+        method: 'GET',
+        path: '/_context_engine/memory/_revised',
+        querystring: {
+          space: 'default',
+          ai_index_id: 'ops-memory',
+          since: '2026-11-09T00:00:00.000Z',
+          size: 500,
+        },
+      });
     });
 
     it('continues after the last memory read at the same time', async () => {
-      esClient.search.mockResolvedValueOnce(searchResponse([]));
+      esClient.transport.request.mockResolvedValueOnce({ count: 0, results: [] });
 
-      await service.readRevised({ ...input, after: 'memory-7' });
+      await service.readRevised({ ...input, after: 'memory-1' });
 
-      const query = esClient.search.mock.calls[0][0]?.query;
-      expect(JSON.stringify(query)).toContain(
-        JSON.stringify({
-          bool: {
-            filter: [
-              { term: { '@timestamp': input.since } },
-              { range: { id: { gt: 'memory-7' } } },
-            ],
-          },
+      expect(esClient.transport.request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          querystring: expect.objectContaining({ after: 'memory-1' }),
         })
       );
     });
 
-    it('leaves out a memory whose latest revision is forgotten or no longer lists the AI index', async () => {
-      esClient.search
-        .mockResolvedValueOnce(
-          searchResponse([
-            revision('memory-1', '2026-11-09T01:00:00.000Z'),
-            revision('memory-2', '2026-11-09T01:01:00.000Z'),
-            revision('memory-3', '2026-11-09T01:02:00.000Z'),
-          ])
-        )
-        .mockResolvedValueOnce(
-          searchResponse([
-            revision('memory-1', '2026-11-09T03:00:00.000Z'),
-            { ...forgottenMemory, id: 'memory-2' },
-            revision('memory-3', '2026-11-09T03:00:00.000Z', { ai_index_id: ['other'] }),
-          ])
-        );
+    it('says where the read stopped when Elasticsearch does', async () => {
+      esClient.transport.request.mockResolvedValueOnce({
+        count: 1,
+        results: [revised],
+        next: { revised_at: '2026-11-09T09:00:00.000Z', id: 'memory-1' },
+      });
 
-      const { memories } = await service.readRevised(input);
-
-      expect(memories.map(({ id }) => id)).toEqual(['memory-1']);
-    });
-
-    it('says where it stopped when it looked at as many revisions as it may', async () => {
-      esClient.search
-        .mockResolvedValueOnce(
-          searchResponse([
-            revision('memory-1', '2026-11-09T01:00:00.000Z'),
-            revision('memory-2', '2026-11-09T01:00:00.000Z'),
-          ])
-        )
-        .mockResolvedValueOnce(searchResponse([]));
-
-      const { memories, next } = await service.readRevised({ ...input, size: 2 });
-
-      expect(memories).toEqual([]);
-      expect(next).toEqual({ revisedAt: '2026-11-09T01:00:00.000Z', id: 'memory-2' });
-    });
-
-    it('leaves a memory revised again past the cursor for the read that reaches that revision', async () => {
-      esClient.search
-        .mockResolvedValueOnce(
-          searchResponse([
-            revision('memory-1', '2026-11-09T01:00:00.000Z'),
-            revision('memory-2', '2026-11-09T01:01:00.000Z'),
-          ])
-        )
-        .mockResolvedValueOnce(
-          searchResponse([
-            revision('memory-1', '2026-11-09T05:00:00.000Z'),
-            revision('memory-2', '2026-11-09T01:01:00.000Z'),
-          ])
-        );
-
-      const { memories, next } = await service.readRevised({ ...input, size: 2 });
-
-      expect(memories.map(({ id }) => id)).toEqual(['memory-2']);
-      expect(next).toEqual({ revisedAt: '2026-11-09T01:01:00.000Z', id: 'memory-2' });
+      await expect(service.readRevised({ ...input, size: 1 })).resolves.toEqual({
+        memories: [expect.objectContaining({ id: 'memory-1' })],
+        next: { revisedAt: '2026-11-09T09:00:00.000Z', id: 'memory-1' },
+      });
     });
 
     it('reads nothing more when nothing was revised', async () => {
-      esClient.search.mockResolvedValueOnce(searchResponse([]));
+      esClient.transport.request.mockResolvedValueOnce({ count: 0, results: [] });
 
       await expect(service.readRevised(input)).resolves.toEqual({ memories: [] });
-      expect(esClient.search).toHaveBeenCalledTimes(1);
     });
 
     it('requires a space', async () => {
-      await expect(service.readRevised({ ...input, space: ' ' })).rejects.toThrow('space');
+      await expect(service.readRevised({ ...input, space: ' ' })).rejects.toThrow(/space/);
+      expect(esClient.transport.request).not.toHaveBeenCalled();
     });
   });
 });
