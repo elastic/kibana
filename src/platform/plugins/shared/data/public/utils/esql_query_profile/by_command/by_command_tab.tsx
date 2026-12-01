@@ -11,6 +11,8 @@ import React, { useMemo } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiButtonEmpty,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiProgress,
   EuiSpacer,
   EuiText,
@@ -155,7 +157,6 @@ const ShowOnQueryButton = ({ heat, editor }: { heat: QueryHeat; editor: EditorTa
   return (
     <EuiButtonEmpty
       size="xs"
-      flush="left"
       iconType={isShown ? 'eyeSlash' : 'eye'}
       onClick={() =>
         setQueryProfileHeat(
@@ -186,15 +187,23 @@ export const ByCommandTab = ({
   editor?: EditorTarget;
 }) => (
   <div data-test-subj="esqlQueryProfileByCommand">
-    <EuiText size="xs" color="subdued">
-      <p>
-        <FormattedMessage
-          id="data.inspector.queryProfile.byCommandDescription"
-          defaultMessage="Time of the operators that Elasticsearch built for each command. The planner can merge a command into another step, such as a filter into the search, so a command can show little time."
-        />
-      </p>
-    </EuiText>
-    {editor === undefined ? null : <ShowOnQueryButton heat={heat} editor={editor} />}
+    <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+      <EuiFlexItem>
+        <EuiText size="xs" color="subdued">
+          <p>
+            <FormattedMessage
+              id="data.inspector.queryProfile.byCommandDescription"
+              defaultMessage="Time of the operators that Elasticsearch built for each command. The planner can merge a command into another step, such as a filter into the search, so a command can show little time."
+            />
+          </p>
+        </EuiText>
+      </EuiFlexItem>
+      {editor === undefined ? null : (
+        <EuiFlexItem grow={false}>
+          <ShowOnQueryButton heat={heat} editor={editor} />
+        </EuiFlexItem>
+      )}
+    </EuiFlexGroup>
     <EuiSpacer size="s" />
     {heat.commands.map((entry, index) => (
       <React.Fragment key={`${entry.command.name}-${index}`}>
