@@ -271,9 +271,7 @@ describe('ContentListProvider', () => {
       });
 
       expect(result.current.features).toEqual({ search: false });
-      expect(result.current.allowedSorts.defaultSort).toEqual(
-        features.sorting.initialSort
-      );
+      expect(result.current.allowedSorts.defaultSort).toEqual(features.sorting.initialSort);
     });
   });
 

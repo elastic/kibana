@@ -123,8 +123,8 @@ describe('legacy_decoder', () => {
 
   it('maps legacy title sort to attributes.title when that is the registered field', () => {
     expect(
-      decodeLegacyParams({ sort: 'title' }, allow(new Map([['attributes.title', bothDirections]])))?.state
-        .sort
+      decodeLegacyParams({ sort: 'title' }, allow(new Map([['attributes.title', bothDirections]])))
+        ?.state.sort
     ).toEqual({
       field: 'attributes.title',
       direction: 'asc',
