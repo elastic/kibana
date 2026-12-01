@@ -14,13 +14,20 @@ import {
 
 /**
  * Expected `app:` and `api:` actions of every privilege of the deprecated `siem` feature versions
- * on ESS, sorted, as returned by `GET /api/security/privileges?includeActions=true` on a local
- * stateful run. Pinned by `siem_deprecated_app_api_actions.spec.ts`; see its header for why and for
- * how these lists differ from the serverless snapshot.
+ * on ESS, sorted, as returned by
+ * `GET /api/security/privileges?includeActions=true&respectLicenseLevel=false` on a local stateful
+ * run. Pinned by `siem_deprecated_app_api_actions.spec.ts`; see its header for why and for how
+ * these lists differ from the serverless snapshot.
  *
- * To update after an intended change, take the lists from a stateful run rather than editing them
- * by hand, and cross-check them against the `composite features` snapshot in
+ * To update after an intended change, take the lists from a stateful run with that same request
+ * rather than editing them by hand. Without `respectLicenseLevel=false`, a license below Gold drops
+ * every sub-feature privilege, and with it entries this pin must keep. Then cross-check them
+ * against the `composite features` snapshot in
  * `x-pack/solutions/security/test/serverless/api_integration/test_suites/platform_security/authorization.ts`.
+ *
+ * On `siem` to `siemV3`, the top-level endpoint exceptions API actions (added by the ESS extension)
+ * and the `endpoint_exceptions_all` / `endpoint_exceptions_read` sub-feature privileges are separate
+ * grants. Keep both when updating.
  */
 export const EXPECTED_DEPRECATED_SIEM_APP_API_ACTIONS: Record<string, Record<string, string[]>> = {
   [SECURITY_FEATURE_ID_V1]: {

@@ -29,10 +29,16 @@ import { EXPECTED_DEPRECATED_SIEM_APP_API_ACTIONS } from '../fixtures/deprecated
  * `../fixtures/deprecated_siem_app_api_actions.ts`. Sub-feature privileges match the serverless
  * snapshot on every version. The top-level privileges differ in two ways:
  * - serverless composes Discover, Dashboards, Lens, Maps and Visualize into them;
- * - on ESS, `security_solution_ess` `product_features_extensions.ts` composes the endpoint
- *   exceptions sub-feature into `minimal_all` and `minimal_read` of the versions without an
- *   Endpoint Exceptions sub-feature privilege of their own (`siem` to `siemV3`). That is also where
- *   their `minimal_read` gets `api:lists-summary`.
+ * - on ESS, for `siem` to `siemV3`, `security_solution_ess` `product_features_extensions.ts` adds
+ *   endpoint exceptions API actions directly to the top-level `all` (`showEndpointExceptions` and
+ *   `crudEndpointExceptions`) and `read` (`showEndpointExceptions` and `lists-summary`), for
+ *   compatibility with the ESS releases where endpoint exceptions came with those privileges. The
+ *   actions therefore also reach `minimal_all` and `minimal_read`, which is where ESS differs from
+ *   serverless.
+ *
+ * Those versions also still register the `endpoint_exceptions_all` and `endpoint_exceptions_read`
+ * sub-feature privileges. The extension does not compose them into the top-level privileges: they
+ * are separate grants, and the pin keeps both.
  *
  * The request passes `respectLicenseLevel=false` so the pin covers the registered definitions:
  * with the default, a license below Gold drops every sub-feature privilege from the response.
