@@ -85,6 +85,7 @@ export class PolicyArtifactsPage {
   readonly blocklistValuesInput: Locator;
   readonly eventFiltersValueInput: Locator;
   readonly eventFiltersValueOptionsList: Locator;
+  readonly hostIsolationExceptionsIpInput: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.emptyUnexisting = this.page.testSubj.locator('policy-artifacts-empty-unexisting');
@@ -123,6 +124,9 @@ export class PolicyArtifactsPage {
     // EUI renders the options list in a portal, outside the combo box.
     this.eventFiltersValueOptionsList = this.page.locator(
       euiSelectors.comboBox.optionsListFor('valuesAutocompleteMatch')
+    );
+    this.hostIsolationExceptionsIpInput = this.page.testSubj.locator(
+      'hostIsolationExceptions-form-ip-input'
     );
   }
 
@@ -410,6 +414,11 @@ export class PolicyArtifactsPage {
       'This is the host isolation exception description'
     );
     await this.page.testSubj.locator('hostIsolationExceptions-form-ip-input').fill('1.1.1.1');
+  }
+
+  /** Replaces the IP of the host isolation exception in the open flyout. */
+  async replaceHostIsolationExceptionsIp(ip: string) {
+    await this.hostIsolationExceptionsIpInput.fill(ip);
   }
 
   private async fillTrustedDevicesForm(name = 'Trusted device name') {
