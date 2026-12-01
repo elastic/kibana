@@ -2465,6 +2465,9 @@ importers:
       '@kbn/image-embeddable-plugin':
         specifier: workspace:*
         version: link:src/platform/plugins/private/image_embeddable
+      '@kbn/inbound-rate-limiter':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-inbound-rate-limiter
       '@kbn/inbox-common':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-inbox-common
@@ -9281,6 +9284,8 @@ importers:
   x-pack/platform/packages/shared/kbn-fs: {}
 
   x-pack/platform/packages/shared/kbn-grok-heuristics: {}
+
+  x-pack/platform/packages/shared/kbn-inbound-rate-limiter: {}
 
   x-pack/platform/packages/shared/kbn-inbox-common: {}
 

@@ -1649,6 +1649,8 @@
       "@kbn/import-locator/*": ["./packages/kbn-import-locator/*"],
       "@kbn/import-resolver": ["./src/platform/packages/private/kbn-import-resolver"],
       "@kbn/import-resolver/*": ["./src/platform/packages/private/kbn-import-resolver/*"],
+      "@kbn/inbound-rate-limiter": ["./x-pack/platform/packages/shared/kbn-inbound-rate-limiter"],
+      "@kbn/inbound-rate-limiter/*": ["./x-pack/platform/packages/shared/kbn-inbound-rate-limiter/*"],
       "@kbn/inbox-common": ["./x-pack/platform/packages/shared/kbn-inbox-common"],
       "@kbn/inbox-common/*": ["./x-pack/platform/packages/shared/kbn-inbox-common/*"],
       "@kbn/inbox-plugin": ["./x-pack/platform/plugins/shared/inbox"],
