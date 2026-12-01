@@ -1430,12 +1430,13 @@ export class DataViewsService {
     return this.savedObjectsClient.delete(indexPatternId);
   }
 
-  private async getDefaultDataViewId() {
+  // missingId: a data view just reported as not found, which a stale list may still contain
+  private async getDefaultDataViewId(missingId?: string) {
     if (!this.savedObjectsCache) {
       await this.refreshSavedObjectsCache();
     }
     // local snapshot: clearCache() may null the field while awaiting below
-    const savedObjects = this.savedObjectsCache;
+    const savedObjects = this.savedObjectsCache?.filter((obj) => obj.id !== missingId);
     if (!savedObjects || savedObjects.length === 0) {
       return null;
     }
@@ -1502,10 +1503,9 @@ export class DataViewsService {
     } = {}
   ): Promise<DataView | null> {
     const { displayErrors = true, refreshFields } = options;
-    // A single get for the configured default (also resolving legacy aliases), so a fresh
-    // service, e.g. per server request, doesn't list every data view. Once the list is loaded it
-    // must contain the ID; with no list, a cached instance may be stale (deleted elsewhere), so
-    // both cases defer to the list-based lookup below.
+    // A single get for the configured default, so a fresh service, e.g. per server request,
+    // doesn't list every data view. Once the list is loaded it must contain the ID; with no list,
+    // a cached instance may be stale (deleted elsewhere), so both cases defer to the list below.
     const configuredDefaultId = await this.getDefaultId();
     const savedObjects = this.savedObjectsCache;
     const tryConfigured =
@@ -1513,14 +1513,16 @@ export class DataViewsService {
       (savedObjects
         ? savedObjects.some((obj) => obj.id === configuredDefaultId)
         : !this.dataViewCache.has(configuredDefaultId));
+    let missingId: string | undefined;
     if (configuredDefaultId && tryConfigured) {
       try {
         return await this.get(configuredDefaultId, displayErrors, refreshFields);
       } catch (e) {
         if (!isNotFoundError(e)) throw e;
+        missingId = configuredDefaultId;
       }
     }
-    const defaultId = await this.getDefaultDataViewId();
+    const defaultId = await this.getDefaultDataViewId(missingId);
 
     if (defaultId) {
       return this.get(defaultId, displayErrors, refreshFields);

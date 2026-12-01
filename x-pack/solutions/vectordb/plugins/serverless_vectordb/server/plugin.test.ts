@@ -27,7 +27,7 @@ const createFakeDataViews = (initialDefault: string | null, onCreate?: () => Pro
       views.add(id);
       return { id };
     }),
-    setDefault: jest.fn(async (id: string, force = false) => {
+    setDefault: jest.fn(async (id: string | null, force = false) => {
       if (force || !defaultIndex) defaultIndex = id;
     }),
   };
@@ -60,11 +60,11 @@ describe('ServerlessVectordbPlugin default data view bootstrap', () => {
     expect(fake.getDefaultIndex()).toBe('default_all_data_id');
   });
 
-  it('keeps the view and retries setting the default on the next startup', async () => {
+  it('retries the whole bootstrap on the next startup when setting the default fails', async () => {
     const fake = createFakeDataViews(null);
     fake.service.setDefault.mockRejectedValueOnce(new Error('write rejected'));
     await fake.start();
-    expect(fake.service.createAndSave).toHaveBeenCalledTimes(1);
+    expect(fake.service.createAndSave).not.toHaveBeenCalled();
     expect(fake.getDefaultIndex()).toBeNull();
 
     await fake.start();
@@ -72,10 +72,20 @@ describe('ServerlessVectordbPlugin default data view bootstrap', () => {
     expect(fake.getDefaultIndex()).toBe('default_all_data_id');
   });
 
+  it('does not restore a default an admin cleared after bootstrap', async () => {
+    const fake = createFakeDataViews(null);
+    await fake.start();
+    await fake.service.setDefault(null, true);
+
+    await fake.start();
+    expect(fake.getDefaultIndex()).toBeNull();
+  });
+
   it('keeps a valid default configured while createAndSave is pending', async () => {
     const fake = createFakeDataViews(null, async () => {
       fake.addView('other-id');
-      await fake.service.setDefault('other-id');
+      // the management UI writes the setting unconditionally
+      await fake.service.setDefault('other-id', true);
     });
     await fake.start();
     expect(fake.getDefaultIndex()).toBe('other-id');

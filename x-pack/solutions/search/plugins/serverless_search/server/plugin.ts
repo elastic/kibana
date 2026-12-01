@@ -53,25 +53,24 @@ export class ServerlessSearchPlugin implements Plugin<
       undefined,
       true
     );
-    let dataViewExists = await dataViewsService.get('default_all_data_id').then(
+    const dataViewExists = await dataViewsService.get('default_all_data_id').then(
       () => true,
       () => false
     );
-    if (!dataViewExists && !(await dataViewsService.defaultDataViewExists())) {
-      await dataViewsService.createAndSave({
-        allowNoIndex: false,
-        name: 'default:all-data',
-        title: '*,-.*',
-        id: 'default_all_data_id',
-      });
-      dataViewExists = true;
-    }
-    // Data views no longer become the default on creation, so set it explicitly. This runs on every
-    // startup (not only after creating the view), so a failed write is retried next time.
+    if (dataViewExists || (await dataViewsService.defaultDataViewExists())) return;
+    // Data views no longer become the default on creation, so set it explicitly, and before creating
+    // the view: if the write fails, nothing is created and the next startup retries both, while a
+    // completed bootstrap never touches the setting again (an admin may clear it on purpose).
     // getDefault is null for an unset or stale setting only, so a valid default is kept.
-    if (dataViewExists && !(await dataViewsService.getDefault(false))) {
+    if (!(await dataViewsService.getDefault(false))) {
       await dataViewsService.setDefault('default_all_data_id', true);
     }
+    await dataViewsService.createAndSave({
+      allowNoIndex: false,
+      name: 'default:all-data',
+      title: '*,-.*',
+      id: 'default_all_data_id',
+    });
     return;
   }
 

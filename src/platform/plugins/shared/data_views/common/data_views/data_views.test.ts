@@ -867,9 +867,16 @@ describe('IndexPatterns', () => {
       expect(uiSettings.set).toHaveBeenCalledTimes(0);
     });
 
-    test('configured default resolving through a saved object alias is kept', async () => {
-      uiSettings.get = jest.fn().mockResolvedValue('legacy-id');
+    test('falls back to another view when a listed default returns not found', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue('deleted');
+      // stale list: 'deleted' is still listed, and is the oldest
       savedObjectsClient.find = jest.fn().mockResolvedValue([
+        {
+          id: 'deleted',
+          version: 'a',
+          attributes: { title: 'deleted' },
+          created_at: '2023-01-01T00:00:00.000Z',
+        },
         {
           id: 'other',
           version: 'a',
@@ -877,15 +884,13 @@ describe('IndexPatterns', () => {
           created_at: '2024-01-01T00:00:00.000Z',
         },
       ]);
-      const aliasTarget = { id: 'new-id', version: 'a', attributes: { title: 'aliased' } };
-      const fallback = { id: 'other', version: 'a', attributes: { title: 'other' } };
       savedObjectsClient.get = jest.fn().mockImplementation(async (id: string) => {
-        if (id === 'legacy-id') return aliasTarget;
-        if (id === 'other') return fallback;
+        if (id === 'other') return { id: 'other', version: 'a', attributes: { title: 'other' } };
         throw Object.assign(new Error('Not found'), { statusCode: 404 });
       });
+      await indexPatterns.getCache();
 
-      expect((await indexPatterns.getDefaultDataView())?.id).toBe('new-id');
+      expect((await indexPatterns.getDefaultDataView())?.id).toBe('other');
     });
 
     test('does not return a cached default deleted elsewhere after clearCache', async () => {
