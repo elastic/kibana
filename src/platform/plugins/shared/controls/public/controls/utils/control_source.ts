@@ -15,55 +15,36 @@ import { i18n } from '@kbn/i18n';
 import { apiPublishesProjectRouting } from '@kbn/presentation-publishing';
 import { coreServices, dataViewsService } from '../../services/kibana_services';
 
-/** What a control reads its values from, as chosen by the user. */
-export type ControlSourceDescriptor =
-  | { readonly kind: 'dataView'; readonly dataViewId: string }
-  | { readonly kind: 'esql'; readonly query: string };
+/** The part of the state of a data control that picks the source its values come from. */
+export type DataControlSourceState = Partial<
+  Pick<DataControlState, 'values_source' | 'data_view_id' | 'esql_query'>
+>;
+
+const isEsqlSource = ({ values_source: valuesSource }: DataControlSourceState) =>
+  valuesSource === ControlValuesSource.ESQL;
 
 /**
- * What the values of a control come from: a data view or the dataset of a query, and the field.
- * It changes when the source or the field really changes, not when the text of a query does.
+ * Whether two states pick the same source: the same data view, or the same query text. A new query
+ * text is resolved again, as it can read another dataset.
  */
-export interface ValuesSourceSelection {
-  readonly kind: ControlSourceDescriptor['kind'];
-  readonly sourceId: string;
-  readonly fieldName?: string;
-}
-
-/** The source descriptor of a control state. */
-export const toControlSourceDescriptor = ({
-  values_source: valuesSource,
-  data_view_id: dataViewId,
-  esql_query: esqlQuery,
-}: Partial<
-  Pick<DataControlState, 'values_source' | 'data_view_id' | 'esql_query'>
->): ControlSourceDescriptor =>
-  valuesSource === ControlValuesSource.ESQL
-    ? { kind: 'esql', query: esqlQuery ?? '' }
-    : { kind: 'dataView', dataViewId: dataViewId ?? '' };
-
 export const isSameControlSource = (
-  a: ControlSourceDescriptor,
-  b: ControlSourceDescriptor
+  a: DataControlSourceState,
+  b: DataControlSourceState
 ): boolean =>
-  a.kind === 'esql' && b.kind === 'esql'
-    ? a.query === b.query
-    : a.kind === 'dataView' && b.kind === 'dataView' && a.dataViewId === b.dataViewId;
-
-export const isSameValuesSourceSelection = (
-  a: ValuesSourceSelection,
-  b: ValuesSourceSelection
-): boolean => a.kind === b.kind && a.sourceId === b.sourceId && a.fieldName === b.fieldName;
+  isEsqlSource(a) === isEsqlSource(b) &&
+  (isEsqlSource(a)
+    ? (a.esql_query ?? '') === (b.esql_query ?? '')
+    : (a.data_view_id ?? '') === (b.data_view_id ?? ''));
 
 /** The data source a control reads its values from: a data view, or what an ES|QL query reads. */
 export const resolveControlSource = async (
-  descriptor: ControlSourceDescriptor,
+  state: DataControlSourceState,
   { parentApi }: { parentApi?: unknown } = {}
 ): Promise<DataSource> => {
-  if (descriptor.kind === 'dataView') {
-    return new DataViewSource(await dataViewsService.get(descriptor.dataViewId));
+  if (!isEsqlSource(state)) {
+    return new DataViewSource(await dataViewsService.get(state.data_view_id ?? ''));
   }
-  if (!descriptor.query) {
+  if (!state.esql_query) {
     throw new Error(
       i18n.translate('controls.dataControl.esqlMissingQuery', {
         defaultMessage: 'Variable control is missing a query',
@@ -71,7 +52,7 @@ export const resolveControlSource = async (
     );
   }
   return EsqlSource.forDataset({
-    query: descriptor.query,
+    query: state.esql_query,
     http: coreServices.http,
     projectRouting: apiPublishesProjectRouting(parentApi)
       ? parentApi.projectRouting$.value

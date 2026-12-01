@@ -8,6 +8,7 @@
  */
 
 import React, { useEffect, useMemo } from 'react';
+import { isEqual } from 'lodash';
 import {
   BehaviorSubject,
   Subject,
@@ -21,7 +22,11 @@ import {
   skip,
 } from 'rxjs';
 
-import { OPTIONS_LIST_CONTROL, DEFAULT_DSL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
+import {
+  ControlValuesSource,
+  OPTIONS_LIST_CONTROL,
+  DEFAULT_DSL_OPTIONS_LIST_STATE,
+} from '@kbn/controls-constants';
 import type { OptionsListSelection, OptionsListDSLControlState } from '@kbn/controls-schemas';
 import type { EmbeddablePublicDefinition } from '@kbn/embeddable-plugin/public';
 import {
@@ -65,7 +70,6 @@ import {
   selectAll,
 } from './utils/selection_utils';
 import { getPlacementHints, LAYOUT_CONSTRAINTS } from '../../constants';
-import { isSameValuesSourceSelection } from '../../utils/control_source';
 
 export const getOptionsListControlFactory = (): EmbeddablePublicDefinition<
   OptionsListDSLControlState,
@@ -131,8 +135,8 @@ export const getOptionsListControlFactory = (): EmbeddablePublicDefinition<
       /** Clear state when the field changes */
       const fieldChangedSubscription = dataControlManager.internalApi.valuesSourceSelection$
         .pipe(
-          filter(({ kind }) => kind === 'dataView'),
-          distinctUntilChanged(isSameValuesSourceSelection),
+          filter(({ valuesSource }) => valuesSource === ControlValuesSource.FIELD),
+          distinctUntilChanged(isEqual),
           skip(1) // skip first, since this represents initialization
         )
         .subscribe(() => {

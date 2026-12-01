@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { omit } from 'lodash';
+import { isEqual, omit } from 'lodash';
 import type { Observable } from 'rxjs';
 import {
   BehaviorSubject,
@@ -46,13 +46,8 @@ import type { DataControlApi, DataControlFieldFormatter, ValuesSourceFetchPlan }
 import { getEsqlColumnName, haveSameVariableKeys } from './esql_column_name';
 import { getValuesSourceFetchPlan, isSameFetchPlan } from './values_source_fetch_plan';
 import { initializeLabelManager, defaultControlLabelComparators } from '../control_labels';
-import type { ControlSourceDescriptor, ValuesSourceSelection } from '../utils/control_source';
-import {
-  isSameControlSource,
-  isSameValuesSourceSelection,
-  resolveControlSource,
-  toControlSourceDescriptor,
-} from '../utils/control_source';
+import type { DataControlSourceState } from '../utils/control_source';
+import { isSameControlSource, resolveControlSource } from '../utils/control_source';
 
 export const defaultDataControlComparators: StateComparators<DataControlState> = {
   ...defaultControlLabelComparators,
@@ -80,15 +75,22 @@ export type DataControlStateManager = Omit<StateManager<DataControlState>, 'api'
   api: DataControlApi;
   cleanup: () => void;
   internalApi: {
-    /** What the user chose the values from; it changes only when the user changes it */
-    valuesSourceSelection$: Observable<ValuesSourceSelection>;
+    /**
+     * What the values come from: the data view or the dataset of the query, and the field. It
+     * changes when one of them really changes, not when only the text of a query does.
+     */
+    valuesSourceSelection$: Observable<{
+      valuesSource: ControlValuesSource;
+      sourceId: string;
+      fieldName?: string;
+    }>;
     onSelectionChange: () => void;
     setOutputFilter: (filter: Filter | undefined) => void;
   };
 };
 
 interface ResolvedControlSource {
-  descriptor: ControlSourceDescriptor;
+  sourceState: DataControlSourceState;
   dataSource: DataSource;
   filterableSource: FilterableSource;
 }
@@ -141,8 +143,6 @@ export const initializeDataControlManager = async <EditorState extends object = 
     if (willHaveInitialFilter && getInitialFilter) rejectInitialDataSourceReady(error);
   };
 
-  const getSourceDescriptor = () =>
-    toControlSourceDescriptor(dataControlStateManager.getLatestState());
   const resolvedSource$ = new BehaviorSubject<ResolvedControlSource | undefined>(undefined);
   const dataSources$ = new BehaviorSubject<FilterableSource[] | undefined>(undefined);
   const sourceSubscription = combineLatest([
@@ -151,13 +151,11 @@ export const initializeDataControlManager = async <EditorState extends object = 
     dataControlStateManager.api.esqlQuery$,
   ])
     .pipe(
-      map(([valuesSource, dataViewId, esqlQuery]) =>
-        toControlSourceDescriptor({
-          values_source: valuesSource,
-          data_view_id: dataViewId,
-          esql_query: esqlQuery,
-        })
-      ),
+      map(([valuesSource, dataViewId, esqlQuery]): DataControlSourceState => ({
+        values_source: valuesSource,
+        data_view_id: dataViewId,
+        esql_query: esqlQuery,
+      })),
       distinctUntilChanged(isSameControlSource),
       tap(() => {
         filtersLoading$.next(true);
@@ -165,11 +163,11 @@ export const initializeDataControlManager = async <EditorState extends object = 
           setBlockingError(undefined);
         }
       }),
-      switchMap(async (descriptor) => {
+      switchMap(async (sourceState) => {
         try {
-          const dataSource = await resolveControlSource(descriptor, { parentApi });
+          const dataSource = await resolveControlSource(sourceState, { parentApi });
           const filterableSource = await dataSource.toFilterableSource(coreServices.http);
-          return { resolved: { descriptor, dataSource, filterableSource } };
+          return { resolved: { sourceState, dataSource, filterableSource } };
         } catch (error) {
           return { error };
         }
@@ -232,8 +230,11 @@ export const initializeDataControlManager = async <EditorState extends object = 
       })
     )
     .subscribe(([resolved, nextFieldName]) => {
-      // the source of a previous descriptor may still be there while the next one loads
-      if (!resolved || !isSameControlSource(resolved.descriptor, getSourceDescriptor())) {
+      // the source of the previous state may still be there while the next one loads
+      if (
+        !resolved ||
+        !isSameControlSource(resolved.sourceState, dataControlStateManager.getLatestState())
+      ) {
         return;
       }
       const { filterableSource: dataSource } = resolved;
@@ -347,8 +348,8 @@ export const initializeDataControlManager = async <EditorState extends object = 
     dataControlStateManager.api.dataViewId$,
     dataControlStateManager.api.fieldName$,
   ]).pipe(
-    map(([dataViewId, fieldName]): ValuesSourceSelection => ({
-      kind: 'dataView',
+    map(([dataViewId, fieldName]) => ({
+      valuesSource: ControlValuesSource.FIELD,
       sourceId: dataViewId ?? '',
       fieldName,
     }))
@@ -361,13 +362,17 @@ export const initializeDataControlManager = async <EditorState extends object = 
     // the column is not known while the next query runs
     fieldName$.pipe(filter((fieldName): fieldName is string => fieldName !== undefined)),
   ]).pipe(
-    map(([sourceId, fieldName]): ValuesSourceSelection => ({ kind: 'esql', sourceId, fieldName }))
+    map(([sourceId, fieldName]) => ({
+      valuesSource: ControlValuesSource.ESQL,
+      sourceId,
+      fieldName,
+    }))
   );
   const valuesSourceSelection$ = dataControlStateManager.api.valuesSource$.pipe(
     switchMap((valuesSource) =>
       valuesSource === ControlValuesSource.ESQL ? esqlSelection$ : dataViewSelection$
     ),
-    distinctUntilChanged(isSameValuesSourceSelection)
+    distinctUntilChanged(isEqual)
   );
 
   const appliedFilters$ = new BehaviorSubject<Filter[] | undefined>(

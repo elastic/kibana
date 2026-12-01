@@ -12,7 +12,7 @@ import { ControlValuesSource } from '@kbn/controls-constants';
 import { EsqlSource } from '@kbn/data-source';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { coreServices, dataViewsService } from '../../services/kibana_services';
-import { resolveControlSource, toControlSourceDescriptor } from './control_source';
+import { isSameControlSource, resolveControlSource } from './control_source';
 
 describe('control source', () => {
   const dataView = { id: 'myDataViewId' } as DataView;
@@ -25,25 +25,40 @@ describe('control source', () => {
     mockForDataset.mockResolvedValue(esqlSource);
   });
 
-  it('describes a field control by its data view and a query control by its query', () => {
-    expect(
-      toControlSourceDescriptor({
-        values_source: ControlValuesSource.FIELD,
-        data_view_id: 'myDataViewId',
-        esql_query: 'FROM logs',
-      })
-    ).toEqual({ kind: 'dataView', dataViewId: 'myDataViewId' });
-    expect(
-      toControlSourceDescriptor({
-        values_source: ControlValuesSource.ESQL,
-        data_view_id: 'derivedDataViewId',
-        esql_query: 'FROM logs | STATS BY os',
-      })
-    ).toEqual({ kind: 'esql', query: 'FROM logs | STATS BY os' });
+  describe('isSameControlSource', () => {
+    const field = { values_source: ControlValuesSource.FIELD, data_view_id: 'myDataViewId' };
+    const esql = { values_source: ControlValuesSource.ESQL, esql_query: 'FROM logs' };
+
+    it('compares a field control by its data view only', () => {
+      expect(isSameControlSource(field, { ...field, esql_query: 'FROM other' })).toBe(true);
+      expect(isSameControlSource(field, { ...field, data_view_id: 'otherDataViewId' })).toBe(false);
+    });
+
+    it('compares a query control by the text of its query only', () => {
+      expect(isSameControlSource(esql, { ...esql, data_view_id: 'derivedDataViewId' })).toBe(true);
+      expect(isSameControlSource(esql, { ...esql, esql_query: 'FROM logs | LIMIT 1' })).toBe(false);
+    });
+
+    it('tells a field control from a query control, even with the same ids', () => {
+      expect(
+        isSameControlSource(
+          { ...field, esql_query: 'FROM logs' },
+          { ...esql, data_view_id: 'myDataViewId' }
+        )
+      ).toBe(false);
+    });
+
+    it('treats a control without a values source as a field control', () => {
+      expect(isSameControlSource({ data_view_id: 'myDataViewId' }, field)).toBe(true);
+    });
   });
 
   it('resolves a data view by its id, without reading any query', async () => {
-    const source = await resolveControlSource({ kind: 'dataView', dataViewId: 'myDataViewId' });
+    const source = await resolveControlSource({
+      values_source: ControlValuesSource.FIELD,
+      data_view_id: 'myDataViewId',
+      esql_query: 'FROM logs',
+    });
 
     expect(source.kind === 'index-pattern' && source.getDataView()).toBe(dataView);
     expect(dataViewsService.get).toHaveBeenCalledWith('myDataViewId');
@@ -54,7 +69,10 @@ describe('control source', () => {
     const parentApi = { projectRouting$: new BehaviorSubject<string | undefined>('_alias:*') };
 
     expect(
-      await resolveControlSource({ kind: 'esql', query: 'FROM logs | STATS BY os' }, { parentApi })
+      await resolveControlSource(
+        { values_source: ControlValuesSource.ESQL, esql_query: 'FROM logs | STATS BY os' },
+        { parentApi }
+      )
     ).toBe(esqlSource);
     expect(mockForDataset).toHaveBeenCalledWith({
       query: 'FROM logs | STATS BY os',
@@ -65,8 +83,8 @@ describe('control source', () => {
   });
 
   it('fails for a query control without a query', async () => {
-    await expect(resolveControlSource({ kind: 'esql', query: '' })).rejects.toThrow(
-      'Variable control is missing a query'
-    );
+    await expect(
+      resolveControlSource({ values_source: ControlValuesSource.ESQL, esql_query: '' })
+    ).rejects.toThrow('Variable control is missing a query');
   });
 });

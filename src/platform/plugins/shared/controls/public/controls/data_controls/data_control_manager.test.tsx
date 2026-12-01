@@ -443,7 +443,8 @@ describe('initializeDataControlManager', () => {
           typeDisplayName: 'ES|QL Control',
         });
         await flush();
-        const selections: Array<{ kind: string; sourceId: string; fieldName?: string }> = [];
+        const selections: Array<{ valuesSource: string; sourceId: string; fieldName?: string }> =
+          [];
         const subscription = dataControlManager.internalApi.valuesSourceSelection$.subscribe(
           (selection) => selections.push(selection)
         );
@@ -453,7 +454,11 @@ describe('initializeDataControlManager', () => {
       it('does not change when only the text of the query changes', async () => {
         const { dataControlManager, selections, subscription } = await initializeQueryControl();
         expect(selections).toEqual([
-          { kind: 'esql', sourceId: 'esqlDatasetId', fieldName: 'myFieldName' },
+          {
+            valuesSource: ControlValuesSource.ESQL,
+            sourceId: 'esqlDatasetId',
+            fieldName: 'myFieldName',
+          },
         ]);
 
         dataControlManager.api.setEsqlQuery(
@@ -474,6 +479,46 @@ describe('initializeDataControlManager', () => {
         subscription.unsubscribe();
 
         expect(selections.map(({ fieldName }) => fieldName)).toEqual(['myFieldName', 'otherField']);
+      });
+
+      it('changes when a field control becomes a query control with the same source id and field', async () => {
+        mockGetESQLSingleColumnValues.mockResolvedValue(column('myFieldName'));
+        const dataControlManager = await initializeDataControlManager({
+          controlId: 'switchedControl',
+          controlType: 'myControlType',
+          // the id an ES|QL ad hoc data view shares with the dataset of its query
+          state: { ...dataControlState, data_view_id: 'esqlDatasetId' },
+          editorStateManager: initializeStateManager({}, {}),
+          parentApi: {},
+          typeDisplayName: 'My Control Type',
+        });
+        await flush();
+        const selections: Array<{ valuesSource: string; sourceId: string; fieldName?: string }> =
+          [];
+        const subscription = dataControlManager.internalApi.valuesSourceSelection$.subscribe(
+          (selection) => selections.push(selection)
+        );
+
+        dataControlManager.reinitializeState({
+          ...dataControlManager.getLatestState(),
+          values_source: ControlValuesSource.ESQL,
+          esql_query: 'FROM logs | KEEP myFieldName',
+        });
+        await flush();
+        subscription.unsubscribe();
+
+        expect(selections).toEqual([
+          {
+            valuesSource: ControlValuesSource.FIELD,
+            sourceId: 'esqlDatasetId',
+            fieldName: 'myFieldName',
+          },
+          {
+            valuesSource: ControlValuesSource.ESQL,
+            sourceId: 'esqlDatasetId',
+            fieldName: 'myFieldName',
+          },
+        ]);
       });
 
       it('changes when the query reads another dataset', async () => {

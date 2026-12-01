@@ -9,15 +9,11 @@
 
 import { useMemo } from 'react';
 import useAsync from 'react-use/lib/useAsync';
-import type { DataControlState } from '@kbn/controls-schemas';
 import type { FilterableSource } from '@kbn/data-source';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { coreServices } from '../../../services/kibana_services';
-import {
-  isSameControlSource,
-  resolveControlSource,
-  toControlSourceDescriptor,
-} from '../../utils/control_source';
+import type { DataControlSourceState } from '../../utils/control_source';
+import { isSameControlSource, resolveControlSource } from '../../utils/control_source';
 
 interface ControlSource {
   source?: FilterableSource;
@@ -33,18 +29,14 @@ export const useControlSource = ({
   enabled,
   parentApi,
 }: {
-  state: Partial<Pick<DataControlState, 'values_source' | 'data_view_id' | 'esql_query'>>;
+  state: DataControlSourceState;
   enabled: boolean;
   parentApi?: unknown;
 }): ControlSource => {
-  const descriptor = useMemo(
-    () =>
+  const sourceState = useMemo(
+    (): DataControlSourceState | undefined =>
       enabled
-        ? toControlSourceDescriptor({
-            values_source: valuesSource,
-            data_view_id: dataViewId,
-            esql_query: esqlQuery,
-          })
+        ? { values_source: valuesSource, data_view_id: dataViewId, esql_query: esqlQuery }
         : undefined,
     [enabled, valuesSource, dataViewId, esqlQuery]
   );
@@ -54,14 +46,14 @@ export const useControlSource = ({
     value: resolved,
     error,
   } = useAsync(async () => {
-    if (!descriptor) return;
-    const dataSource = await resolveControlSource(descriptor, { parentApi });
+    if (!sourceState) return;
+    const dataSource = await resolveControlSource(sourceState, { parentApi });
     const source = await dataSource.toFilterableSource(coreServices.http);
-    return { descriptor, dataSource, source };
-  }, [descriptor]);
+    return { sourceState, dataSource, source };
+  }, [sourceState]);
 
-  // the source of the previous descriptor is still returned for one render after it changes
-  if (!resolved || !descriptor || !isSameControlSource(resolved.descriptor, descriptor)) {
+  // the source of the previous state is still returned for one render after it changes
+  if (!resolved || !sourceState || !isSameControlSource(resolved.sourceState, sourceState)) {
     return { loading, error };
   }
   const { dataSource, source } = resolved;
