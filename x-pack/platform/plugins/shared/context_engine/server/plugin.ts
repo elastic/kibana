@@ -36,6 +36,7 @@ import type { KiVerifierWorkflowRunner } from './ki_verification';
 import { registerFeatures } from './features';
 import { registerAiIndexRoutes } from './routes/ai_indices';
 import { registerAutomationSuggestionRoutes } from './routes/automation_suggestions';
+import { registerRecallRoutes } from './routes/recall';
 import { registerSessionEventsRoutes } from './routes/session_events';
 import { registerSessionMemoryRoutes } from './routes/session_memory';
 import { registerSignalRoutes } from './routes/signals';
@@ -466,6 +467,14 @@ export class ContextEnginePlugin implements Plugin<
     };
     registerSessionEventsRoutes({ router, getSessionMemoryClient });
     registerSessionMemoryRoutes({ router, getSessionMemoryClient });
+    registerRecallRoutes({
+      router,
+      logger: this.logger.get('recall'),
+      getRecallClient: async (request) => {
+        const [, , contextEngineStart] = await coreSetup.getStartServices();
+        return contextEngineStart.getRecallClient(request);
+      },
+    });
 
     return {
       registerAiIndex: (id, properties) => this.aiIndexRegistry.register(id, properties),
