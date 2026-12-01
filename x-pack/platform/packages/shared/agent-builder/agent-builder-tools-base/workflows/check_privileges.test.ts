@@ -72,7 +72,7 @@ describe('workflow privilege checks', () => {
   });
 
   describe('hasWorkflowExecutionReadPrivilege', () => {
-    it('requires both workflow read and execution read in the requested space', async () => {
+    it('requires execution read in the requested space', async () => {
       const { security, atSpace } = createSecurityMock(true);
 
       await expect(
@@ -81,26 +81,27 @@ describe('workflow privilege checks', () => {
 
       expect(security.authz.checkPrivilegesWithRequest).toHaveBeenCalledWith(request);
       expect(atSpace).toHaveBeenCalledWith('another-space', {
-        kibana: [
-          `api:${WorkflowsManagementApiActions.read}`,
-          `api:${WorkflowsManagementApiActions.readExecution}`,
-        ],
+        kibana: [`api:${WorkflowsManagementApiActions.readExecution}`],
       });
     });
 
-    it.each([WorkflowsManagementApiActions.read, WorkflowsManagementApiActions.readExecution])(
-      'denies execution reads when %s is missing',
-      async (missingPrivilege) => {
-        const { security, atSpace } = createSecurityMock(true);
-        atSpace.mockImplementation(async (_spaceId, { kibana }: { kibana: string[] }) => ({
-          hasAllRequested: !kibana.includes(`api:${missingPrivilege}`),
-        }));
+    it('does not require workflow read', async () => {
+      const { security, atSpace } = createSecurityMock(true);
 
-        await expect(
-          hasWorkflowExecutionReadPrivilege({ security, request, spaceId })
-        ).resolves.toBe(false);
-      }
-    );
+      await hasWorkflowExecutionReadPrivilege({ security, request, spaceId });
+
+      expect(atSpace.mock.calls[0][1].kibana).not.toContain(
+        `api:${WorkflowsManagementApiActions.read}`
+      );
+    });
+
+    it('denies execution reads when readExecution is missing', async () => {
+      const { security } = createSecurityMock(false);
+
+      await expect(
+        hasWorkflowExecutionReadPrivilege({ security, request, spaceId })
+      ).resolves.toBe(false);
+    });
   });
 
   describe('hasWorkflowExecutePrivilege', () => {
