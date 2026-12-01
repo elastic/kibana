@@ -49,8 +49,6 @@ const processNullableOutput = (schema: OpenAPIV3.SchemaObject) => {
   const anyOf = schema.anyOf!;
   const nullableTarget = anyOf[1 - idx];
   const preservedDefault = schema.default;
-  // Re-added below so that the key order of the generated spec doesn't depend on where `nullable` came from.
-  delete schema.nullable;
 
   if (isReferenceObject(nullableTarget)) {
     delete schema.anyOf;

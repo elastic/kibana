@@ -245,6 +245,17 @@ export const internals: JoiRoot = Joi.extend(
     },
   },
   {
+    type: 'alternatives',
+    base: Joi.alternatives(),
+    prepare(value: unknown, { schema }) {
+      // Flags starting with `_` aren't part of `describe()`, which Saved Objects model version snapshots hash.
+      // An empty errors array ends the validation successfully without trying the alternatives.
+      if (value === null && schema.$_getFlag('_acceptNull')) {
+        return { value, errors: [] };
+      }
+    },
+  },
+  {
     type: 'object',
     base: Joi.object(),
     coerce(value: any, { error, prefs }) {

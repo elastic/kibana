@@ -364,14 +364,4 @@ describe('processEnum', () => {
     processEnum(input);
     expect(input).toEqual(expected);
   });
-
-  it('keeps the same key order when collapsing a nullable anyOf that is already flagged as nullable', () => {
-    const input = {
-      nullable: true,
-      default: null,
-      anyOf: [{ type: 'string' }, { enum: [null], nullable: true, anyOf: [] }],
-    } as OpenAPIV3.SchemaObject;
-    processEnum(input);
-    expect(Object.keys(input)).toEqual(['default', 'nullable', 'type']);
-  });
 });

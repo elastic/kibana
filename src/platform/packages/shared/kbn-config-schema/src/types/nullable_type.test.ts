@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { Type } from '../..';
 import { schema } from '../..';
 
 test('returns string value when passed string', () => {
@@ -64,6 +65,27 @@ test('accepts null without validating the contained type', () => {
   expect(validate).not.toHaveBeenCalled();
   expect(type.validate('foo')).toBe('foo');
   expect(validate).toHaveBeenCalledWith('foo');
+});
+
+test('describes the same schema as a union of the contained type and null', () => {
+  const serialize = (type: Type<unknown>) =>
+    JSON.stringify(type.getSchema().describe(), (key, value) =>
+      typeof value === 'function' ? value.toString() : value
+    );
+
+  expect(serialize(schema.nullable(schema.object({ foo: schema.nullable(schema.string()) })))).toBe(
+    serialize(
+      schema.oneOf(
+        [
+          schema.object({
+            foo: schema.oneOf([schema.string(), schema.literal(null)], { defaultValue: null }),
+          }),
+          schema.literal(null),
+        ],
+        { defaultValue: null }
+      )
+    )
+  );
 });
 
 test('extendsDeep applies to the contained type', () => {

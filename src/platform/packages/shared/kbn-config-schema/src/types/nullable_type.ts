@@ -19,12 +19,14 @@ export class NullableType<V> extends Type<V | null> {
   constructor(type: Type<V>) {
     const nullType = new LiteralType(null);
     super(
-      () =>
-        internals
+      () => {
+        const schema = internals
           .alternatives([type.getSchema(), nullType.getSchema()])
-          .match('any')
-          // Joi checks allowed values before trying the alternatives: `null` skips the failing validation of `type`.
-          .allow(null),
+          .match('any');
+        // Accepts `null` before trying the alternatives, so it skips the failing validation of `type`.
+        schema.$_setFlag('_acceptNull', true, { clone: false });
+        return schema;
+      },
       { defaultValue: null }
     );
     this.nullableType = type;
