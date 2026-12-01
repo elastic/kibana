@@ -233,8 +233,9 @@ export const CiscoDuo: ConnectorSpec = {
       scope: 'destroy',
       description:
         'Update a Duo user: change status (disabled, active, locked out), username, email, ' +
-        'realname, or notes. The core containment action: set status=disabled to block all ' +
-        'access immediately. Do not set status=bypass autonomously — it disables MFA entirely.',
+        'realname, or notes. The core containment action: set status=disabled to block new ' +
+        'Duo authentications immediately (does not revoke existing application sessions). ' +
+        'Do not set status=bypass autonomously — it disables MFA entirely.',
       input: UpdateUserInputSchema,
       handler: async (ctx, input: UpdateUserInput) => {
         try {
@@ -583,7 +584,9 @@ export const CiscoDuo: ConnectorSpec = {
             path: '/auth/v2/auth',
             params,
             useAuthCredentials: true,
-            timeout: 70_000,
+            // Use the operator-configured timeout when it is set; otherwise default to 70 s
+            // to cover Duo's up-to-60 s sync window for push and phone challenges.
+            timeout: Math.min(ctx.client.defaults.timeout ?? 70_000, 70_000),
           });
           return { response: body.response };
         } catch (err) {
