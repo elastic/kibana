@@ -5,10 +5,12 @@
  * 2.0.
  */
 
+import type { SecurityPluginSetup } from '@kbn/security-plugin-types-public';
 import type { SharePluginSetup, SharePluginStart } from '@kbn/share-plugin/public';
 
 export interface SetupDeps {
   share: SharePluginSetup;
+  security?: SecurityPluginSetup;
 }
 
 export interface StartDeps {

@@ -15,6 +15,7 @@ import {
 import React from 'react';
 import { combineLatest, type Subscription } from 'rxjs';
 import { NotificationCenterChrome } from './notification_center_chrome';
+import { NotificationSettings } from './notification_settings';
 import type {
   NotificationCenterUiSetup,
   NotificationCenterUiStart,
@@ -30,7 +31,12 @@ export class NotificationCenterUiPlugin
   private mounted = false;
   private clearBell?: () => void;
 
-  public setup(_core: CoreSetup): NotificationCenterUiSetup {
+  public setup(_core: CoreSetup, { security }: SetupDeps): NotificationCenterUiSetup {
+    security?.accountManagement.registerSection({
+      id: 'notification-settings',
+      order: 100,
+      render: () => <NotificationSettings />,
+    });
     return {};
   }
 

@@ -20,6 +20,9 @@ function createSetupMock() {
     authc: authenticationMock.createSetup(),
     authz: authorizationMock.createStart(),
     license: licenseMock.create(),
+    accountManagement: {
+      registerSection: jest.fn(),
+    },
   });
 }
 function createStartMock() {

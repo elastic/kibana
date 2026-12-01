@@ -6,9 +6,11 @@
  */
 
 import { coreMock } from '@kbn/core/public/mocks';
+import type { SecurityPluginSetup } from '@kbn/security-plugin-types-public';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
 import { BehaviorSubject } from 'rxjs';
 import { NotificationCenterChrome } from './notification_center_chrome';
+import { NotificationSettings } from './notification_settings';
 import { NotificationCenterUiPlugin } from './plugin';
 
 const grantShowPrivilege = (coreStart: ReturnType<typeof coreMock.createStart>) => {
@@ -47,6 +49,33 @@ const startPlugin = (
 };
 
 describe('NotificationCenterUiPlugin', () => {
+  it('registers notification settings on the account page', () => {
+    const registerSection = jest.fn();
+    const plugin = new NotificationCenterUiPlugin();
+
+    plugin.setup(coreMock.createSetup(), {
+      share: sharePluginMock.createSetupContract(),
+      security: {
+        accountManagement: { registerSection },
+      } as unknown as SecurityPluginSetup,
+    });
+
+    expect(registerSection).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'notification-settings', order: 100 })
+    );
+    expect(registerSection.mock.calls[0][0].render().type).toBe(NotificationSettings);
+  });
+
+  it('skips account settings when the security plugin is absent', () => {
+    const plugin = new NotificationCenterUiPlugin();
+
+    expect(() =>
+      plugin.setup(coreMock.createSetup(), {
+        share: sharePluginMock.createSetupContract(),
+      })
+    ).not.toThrow();
+  });
+
   it('leaves the header empty when the UI flag is off', () => {
     const coreStart = coreMock.createStart();
     grantShowPrivilege(coreStart);

@@ -191,6 +191,24 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     cta: { link: '/app/management/insightsAndAlerting/reporting', linkText: 'Download report' },
   },
   {
+    '@timestamp': ago(8 * MINUTE),
+    notification_id: buildStateNotificationId({
+      namespace: 'cases',
+      type: 'caseInvite',
+      entity: '88097810-f706-41d2-aaae-120afff2ff17',
+      state: 'invited',
+    }),
+    namespace: 'cases',
+    type: 'caseInvite',
+    title: 'invited you to case dec-1-incident',
+    severity: SEVERITY.info,
+    sender: { id: 'admin', name: 'Admin User' },
+    cta: {
+      link: '/app/security/cases/88097810-f706-41d2-aaae-120afff2ff17',
+      linkText: 'View case',
+    },
+  },
+  {
     '@timestamp': ago(45 * MINUTE),
     notification_id: buildTimeseriesNotificationId({
       namespace: 'alerting',

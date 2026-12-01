@@ -31,6 +31,8 @@ export { ALL_SPACES_ID } from '../common/constants';
 
 // Re-export types from the plugin directly to enhance the developer experience for consumers of the Security plugin.
 export type {
+  AccountManagementSection,
+  AccountManagementSetup,
   AuthenticationServiceStart,
   AuthenticationServiceSetup,
   AuthorizationServiceStart,

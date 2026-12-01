@@ -28,6 +28,13 @@ export {
 export type { ReadOverride, ReadOverrides } from './read_state_storage';
 
 export {
+  DISABLED_NAMESPACES_KEY,
+  MAX_DISABLED_NAMESPACES,
+  disabledNamespacesSchema,
+} from './notification_preferences';
+export type { DisabledNamespaces } from './notification_preferences';
+
+export {
   notificationIdSchema,
   notificationWriteSchema,
   notificationReadSchema,

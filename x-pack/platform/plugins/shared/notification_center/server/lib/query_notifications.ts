@@ -19,6 +19,7 @@ import type {
   NotificationQueryResult,
 } from '../../common/types';
 import { NOTIFICATION_DATA_STREAM_NAME } from '../storage/notification_data_stream';
+import { buildDisabledNamespaceFilters } from './disabled_namespaces';
 import { isReadAt, type NotificationReadState } from './read_state';
 import { buildNotificationVisibilityFilters, type NotificationVisibility } from './visibility';
 
@@ -42,10 +43,14 @@ export interface NotificationQueryDeps {
  */
 const buildFilters = (
   params: NotificationQueryParamsParsed,
-  visibility: NotificationVisibility
+  visibility: NotificationVisibility,
+  disabledNamespaces: readonly string[]
 ): QueryDslQueryContainer[] => {
   const { namespace, type, from, to } = params;
-  const filters: QueryDslQueryContainer[] = [...buildNotificationVisibilityFilters(visibility)];
+  const filters: QueryDslQueryContainer[] = [
+    ...buildNotificationVisibilityFilters(visibility),
+    ...buildDisabledNamespaceFilters(disabledNamespaces),
+  ];
   if (namespace) {
     filters.push({ term: { namespace } });
   }
@@ -64,7 +69,7 @@ const buildFilters = (
 /**
  * Fetch the notification list
  * - Return only the newest doc per `notification_id`, collapse duplicates.
- * - Filter by the caller's space and audience, then namespace, type and time-range.
+ * - Filter by the caller's space and audience, then disabled namespaces, namespace, type and time-range.
  * - Sort by newest first.
  * - Annotate results with read state if provided (headless consumers don't have a read state).
  * - Drop a `description` left on documents written before that field was removed.
@@ -82,7 +87,8 @@ export const queryNotifications = async (
   deps: NotificationQueryDeps,
   visibility: NotificationVisibility,
   params: NotificationQueryParams = {},
-  readState?: NotificationReadState | Promise<NotificationReadState | undefined>
+  readState?: NotificationReadState | Promise<NotificationReadState | undefined>,
+  disabledNamespaces: readonly string[] = []
 ): Promise<NotificationQueryResult> => {
   const { esClient, logger } = deps;
   const validated = notificationQueryParamsSchema.parse(params);
@@ -94,7 +100,7 @@ export const queryNotifications = async (
       // Elasticsearch creates the stream from its descriptor on the first submitted
       // notification, so until a producer writes one there is no index to read.
       ignore_unavailable: true,
-      query: { bool: { filter: buildFilters(validated, visibility) } },
+      query: { bool: { filter: buildFilters(validated, visibility, disabledNamespaces) } },
       collapse: { field: 'notification_id' },
       sort: [{ '@timestamp': 'desc' }, { notification_id: 'asc' }],
       size: NOTIFICATION_QUERY_RESULT_LIMIT + 1,

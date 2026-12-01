@@ -9,6 +9,7 @@
     "id": "notificationCenterUi",
     "browser": true,
     "server": false,
-    "requiredPlugins": ["share"]
+    "requiredPlugins": ["share"],
+    "optionalPlugins": ["security"]
   }
 }

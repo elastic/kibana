@@ -107,9 +107,7 @@ describe('queryUnreadStatus', () => {
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
 
-    expect(search).toHaveBeenCalledWith(
-      expect.objectContaining({ size: UNREAD_COUNT_CAP + 1 })
-    );
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ size: UNREAD_COUNT_CAP + 1 }));
   });
 
   it('looks past the newest representatives when overrides suppress them', async () => {
@@ -176,5 +174,21 @@ describe('queryUnreadStatus', () => {
     });
 
     expect(result).toEqual({ hasUnread: true, unreadCount: 1, capped: false });
+  });
+
+  it('excludes namespaces the user turned off', async () => {
+    const { deps, search } = setup([]);
+
+    await queryUnreadStatus(
+      deps,
+      visibility,
+      { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' },
+      ['alerts']
+    );
+
+    const [request] = search.mock.calls[0];
+    expect(request?.query?.bool?.filter).toEqual(
+      expect.arrayContaining([{ bool: { must_not: { terms: { namespace: ['alerts'] } } } }])
+    );
   });
 });

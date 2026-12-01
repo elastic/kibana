@@ -7,6 +7,10 @@
 
 import type { UserStorageServiceSetup } from '@kbn/core-user-storage-server';
 import {
+  DISABLED_NAMESPACES_KEY,
+  disabledNamespacesSchema,
+} from '../../common/notification_preferences';
+import {
   OVERRIDES_KEY,
   READ_ALL_BEFORE_DEFAULT,
   READ_ALL_BEFORE_KEY,
@@ -26,7 +30,14 @@ export {
 } from '../../common/read_state_storage';
 export type { ReadOverride, ReadOverrides } from '../../common/read_state_storage';
 
-/** Registers the read-state keys; core throws on a duplicate key, so call once. */
+export {
+  DISABLED_NAMESPACES_KEY,
+  MAX_DISABLED_NAMESPACES,
+  disabledNamespacesSchema,
+} from '../../common/notification_preferences';
+export type { DisabledNamespaces } from '../../common/notification_preferences';
+
+/** Registers read-state and notification preference keys. Core throws on a duplicate key, so call once. */
 export const registerNotificationUserStorage = (userStorage: UserStorageServiceSetup) => {
   userStorage.register({
     [READ_ALL_BEFORE_KEY]: {
@@ -37,6 +48,11 @@ export const registerNotificationUserStorage = (userStorage: UserStorageServiceS
     [OVERRIDES_KEY]: {
       schema: overridesSchema,
       defaultValue: {},
+      scope: 'global',
+    },
+    [DISABLED_NAMESPACES_KEY]: {
+      schema: disabledNamespacesSchema,
+      defaultValue: [],
       scope: 'global',
     },
   });

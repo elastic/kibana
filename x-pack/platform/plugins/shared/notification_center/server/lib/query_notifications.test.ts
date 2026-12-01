@@ -77,6 +77,19 @@ describe('queryNotifications', () => {
     );
   });
 
+  it('excludes namespaces the user turned off', async () => {
+    const { deps, search } = setup();
+
+    await queryNotifications(deps, visibility, {}, undefined, ['agents', 'workflows']);
+
+    const [request] = search.mock.calls[0];
+    expect(request?.query?.bool?.filter).toEqual(
+      expect.arrayContaining([
+        { bool: { must_not: { terms: { namespace: ['agents', 'workflows'] } } } },
+      ])
+    );
+  });
+
   it('limits the query to the caller space and profile before any attribute filters', async () => {
     const { deps, search } = setup();
 

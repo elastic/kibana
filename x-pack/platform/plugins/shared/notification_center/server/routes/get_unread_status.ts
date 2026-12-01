@@ -6,6 +6,7 @@
  */
 
 import { GET_UNREAD_STATUS_PATH, NOTIFICATION_CENTER_API_VERSION } from '../../common/routes';
+import { getDisabledNamespaces } from '../lib/disabled_namespaces';
 import { queryUnreadStatus } from '../lib/query_unread_status';
 import { getReadState } from '../lib/read_state';
 import { resolveNotificationVisibility } from '../lib/visibility';
@@ -35,7 +36,10 @@ export const registerGetUnreadStatusRoute = ({
           });
         }
 
-        const readState = await getReadState(client, logger);
+        const [readState, disabledNamespaces] = await Promise.all([
+          getReadState(client, logger),
+          getDisabledNamespaces(client, logger),
+        ]);
         if (!readState) {
           return response.customError({
             statusCode: 500,
@@ -46,7 +50,8 @@ export const registerGetUnreadStatusRoute = ({
         const result = await queryUnreadStatus(
           { esClient: elasticsearch.client.asInternalUser, logger },
           visibility,
-          readState
+          readState,
+          disabledNamespaces
         );
         return response.ok({ body: result });
       }

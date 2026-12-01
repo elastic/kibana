@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+export type { AccountManagementSection, AccountManagementSetup } from './src/account_management';
 export type { AuthenticationServiceStart, AuthenticationServiceSetup } from './src/authentication';
 export type { AuthorizationServiceStart, AuthorizationServiceSetup } from './src/authorization';
 export type { UserMenuLink, SecurityNavControlServiceStart } from './src/nav_control';

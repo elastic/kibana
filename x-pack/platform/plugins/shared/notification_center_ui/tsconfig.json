@@ -9,10 +9,13 @@
     "@kbn/core",
     "@kbn/core-chrome-browser",
     "@kbn/i18n",
+    "@kbn/kibana-react-plugin",
     "@kbn/notification-center-components",
     "@kbn/notification-center-plugin",
+    "@kbn/security-plugin-types-public",
     "@kbn/share-plugin",
     "@kbn/test-jest-helpers",
+    "@kbn/ui-callout",
     "@kbn/utility-types"
   ]
 }

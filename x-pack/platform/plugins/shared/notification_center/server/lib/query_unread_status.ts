@@ -10,6 +10,7 @@ import { notificationIdSchema } from '../../common/notification_schema';
 import type { NotificationUnreadStatus } from '../../common/types';
 import { NOTIFICATION_DATA_STREAM_NAME } from '../storage/notification_data_stream';
 import type { NotificationQueryDeps } from './query_notifications';
+import { buildDisabledNamespaceFilters } from './disabled_namespaces';
 import { isReadAt, type NotificationReadState } from './read_state';
 import { buildNotificationVisibilityFilters, type NotificationVisibility } from './visibility';
 
@@ -34,7 +35,8 @@ export const UNREAD_COUNT_CAP = 99;
 export const queryUnreadStatus = async (
   { esClient, logger }: NotificationQueryDeps,
   visibility: NotificationVisibility,
-  readState: NotificationReadState
+  readState: NotificationReadState,
+  disabledNamespaces: readonly string[] = []
 ): Promise<NotificationUnreadStatus> => {
   const { overrides, readAllBefore } = readState;
   const response = await esClient.search<UnreadStatusSource>({
@@ -49,6 +51,7 @@ export const queryUnreadStatus = async (
         filter: [
           { range: { '@timestamp': { gt: readAllBefore } } },
           ...buildNotificationVisibilityFilters(visibility),
+          ...buildDisabledNamespaceFilters(disabledNamespaces),
         ],
       },
     },

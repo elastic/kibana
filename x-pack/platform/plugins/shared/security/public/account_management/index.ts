@@ -6,4 +6,5 @@
  */
 
 export { accountManagementApp } from './account_management_app';
+export { registerAccountManagementSection } from './account_management_sections';
 export { UserProfileAPIClient } from './user_profile/user_profile_api_client';

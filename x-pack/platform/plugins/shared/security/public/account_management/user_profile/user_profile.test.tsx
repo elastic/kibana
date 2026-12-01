@@ -19,6 +19,10 @@ import { mockAuthenticatedUser } from '../../../common/model/authenticated_user.
 import { UserAPIClient } from '../../management';
 import { securityMock } from '../../mocks';
 import { Providers } from '../account_management_app';
+import {
+  clearAccountManagementSections,
+  registerAccountManagementSection,
+} from '../account_management_sections';
 
 const user = mockAuthenticatedUser();
 const coreStart = coreMock.createStart();
@@ -709,5 +713,37 @@ describe('useUserProfileForm', () => {
       expect(userRolesExpandButton).toBeInTheDocument();
       expect(userRolesExpandButton).toHaveTextContent(`+${extraRoles.length}`);
     });
+  });
+});
+
+describe('registered account sections', () => {
+  afterEach(() => {
+    clearAccountManagementSections();
+  });
+
+  it('renders sections registered for the user settings page', () => {
+    registerAccountManagementSection({
+      id: 'example-settings',
+      render: () => <div>Example settings</div>,
+    });
+    const nonCloudUser = mockAuthenticatedUser({ elastic_cloud_user: false });
+
+    render(
+      coreStart.rendering.addContext(
+        <Providers
+          services={coreStart}
+          history={history}
+          authc={authc}
+          securityApiClients={{
+            userProfiles: new UserProfileAPIClient(coreStart.http),
+            users: new UserAPIClient(coreStart.http),
+          }}
+        >
+          <UserProfile user={nonCloudUser} data={{}} />
+        </Providers>
+      )
+    );
+
+    expect(screen.getByText('Example settings')).toBeInTheDocument();
   });
 });
