@@ -43,6 +43,7 @@ import { DetectorChart } from './components/detector_chart';
 import { JobProgress } from './components/job_progress';
 import { PostSaveOptions } from './components/post_save_options';
 import { StartDatafeedSwitch } from './components/start_datafeed_switch';
+import { EsqlQueryDetails } from './components/esql_query_details';
 import { NewJobAwaitingNodeWarning } from '../../../../../components/jobs_awaiting_node_warning';
 import { toastNotificationServiceProvider } from '../../../../../services/toast_notification_service';
 import {
@@ -177,6 +178,14 @@ export const SummaryStep: FC<StepProps> = ({ setCurrentStep, isCurrentStep }) =>
           <JobProgress progress={progress} />
           <EuiSpacer size="m" />
           <JobDetails />
+
+          {isEsqlBasicJobCreator(jobCreator) && (
+            <Fragment>
+              <EuiSpacer size="m" />
+              <EsqlQueryDetails esqlQuery={jobCreator.esqlQuery} />
+              <EuiSpacer size="m" />
+            </Fragment>
+          )}
 
           {isAdvanced === false && (
             <StartDatafeedSwitch
