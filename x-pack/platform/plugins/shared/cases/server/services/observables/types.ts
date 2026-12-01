@@ -19,6 +19,12 @@ export interface ObservableServiceContext {
 
 export type ObservableSortField = 'createdAt' | 'value' | 'typeKey';
 
+/**
+ * The values an observable sorts by, as `getSortFields` lists the fields. `null` is a keyword the
+ * index could not sort on because it is longer than the mapping's `ignore_above`.
+ */
+export type ObservableSortValues = Array<string | number | null>;
+
 export interface ObservableKey {
   typeKey: string;
   value: string;
@@ -64,7 +70,7 @@ export interface ObservablesPageItem {
 export interface FindObservablesPageArgs {
   caseId: string;
   perPage: number;
-  searchAfter?: estypes.SortResults;
+  searchAfter?: ObservableSortValues;
   sortField: ObservableSortField;
   sortOrder: estypes.SortOrder;
   typeKeys?: string[];
