@@ -291,6 +291,15 @@ describe('ProfileFlyout', () => {
       expect(screen.getByText(/Enter values from 0 to 5,000\.$/)).toBeInTheDocument();
     });
 
+    it('says the min boost a new profile starts with, within the limits', () => {
+      renderFlyout({ limits: { minBoost: 2, maxBoost: 19 } });
+
+      expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toHaveValue(2);
+      expect(
+        screen.getByText(/The default minimum is 2\. Enter values from 2 to 19\.$/)
+      ).toBeInTheDocument();
+    });
+
     it('switches to the data streams fields and saves a data streams profile', async () => {
       renderFlyout();
 

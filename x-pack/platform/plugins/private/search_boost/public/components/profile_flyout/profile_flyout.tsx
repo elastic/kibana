@@ -38,6 +38,7 @@ import { CardLabel, FLYOUT_PADDING_SIZE, FormSection, FullWidthRule } from './fo
 import { IndicesOptions } from './indices_options';
 import type { BoostProfileInput, ProfileFormValues } from './profile_form_values';
 import {
+  getDefaultMinBoost,
   getDefaultValues,
   toProfileInput,
   toTimelineProfile,
@@ -174,7 +175,11 @@ export const ProfileFlyoutContent = ({
 
   const boostDescription = (
     <>
-      {getBoostDescription(limits.minBoost, limits.maxBoost)}
+      {getBoostDescription({
+        defaultMin: getDefaultMinBoost(limits),
+        min: limits.minBoost,
+        max: limits.maxBoost,
+      })}
       {docsUrl ? (
         <>
           {' '}

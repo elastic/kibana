@@ -7,6 +7,7 @@
 
 import type { DataStreamsBoostProfile, IndicesBoostProfile } from '../../../common/types';
 import {
+  getDefaultMinBoost,
   getDefaultValues,
   toProfileInput,
   toTimelineProfile,
@@ -34,6 +35,17 @@ const dataStreamsProfile: DataStreamsBoostProfile = {
   standard: { min_boost: 1, max_boost: 10, max_age: '3d' },
   background: { min_boost: 1, max_boost: 2 },
 };
+
+describe('getDefaultMinBoost', () => {
+  it.each([
+    [{ minBoost: 1, maxBoost: 19 }, 1],
+    [{ minBoost: 0, maxBoost: 5000 }, 1],
+    [{ minBoost: 2, maxBoost: 19 }, 2],
+    [{ minBoost: 0, maxBoost: 0.5 }, 0.5],
+  ])('keeps 1 within %p', (limits, expected) => {
+    expect(getDefaultMinBoost(limits)).toBe(expected);
+  });
+});
 
 describe('getDefaultValues', () => {
   it('starts every period at a min boost of 1 and the highest max boost', () => {

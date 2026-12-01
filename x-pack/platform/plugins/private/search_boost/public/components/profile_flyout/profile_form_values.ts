@@ -67,16 +67,19 @@ export const toMaxAge = ({ maxAge, maxAgeUnit }: AgedPeriodValues): MaxAge | und
   return value === undefined ? undefined : { value, unit: maxAgeUnit };
 };
 
+/** The min boost a new profile starts with: 1, kept within the limits. */
+export const getDefaultMinBoost = ({ minBoost, maxBoost }: BoostLimits): number =>
+  Math.min(Math.max(DEFAULT_MIN_BOOST, minBoost), maxBoost);
+
 /**
- * The values a new profile starts with: the default min boost of 1 and the highest max boost the
+ * The values a new profile starts with: the default min boost and the highest max boost the
  * limits allow, for every period, and recent and standard data up to 1 and 7 days old.
  */
 export const getDefaultValues = (
   type: BoostProfileType,
   limits: BoostLimits
 ): ProfileFormValues => {
-  const { minBoost: lowest, maxBoost: highest } = limits;
-  const minBoost = Math.min(Math.max(DEFAULT_MIN_BOOST, lowest), highest);
+  const minBoost = getDefaultMinBoost(limits);
   const maxBoost = getHighestAcceptableMaxBoost(minBoost, limits);
   const range: BoostRangeValues = { minBoost: String(minBoost), maxBoost: String(maxBoost) };
   return {
