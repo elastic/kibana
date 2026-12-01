@@ -83,8 +83,7 @@ export class CustomLogsPage {
     // EuiSteps renders the title as a paragraph by default
     this.checkLogsStepMessage = this.page.testSubj
       .locator('obltOnboardingCheckLogsStep')
-      .getByRole('paragraph')
-      .first();
+      .getByRole('paragraph');
   }
 
   async goto() {
