@@ -264,8 +264,10 @@ export class MapsPlugin implements Plugin<
       suggestEMSTermJoinConfig,
       getMap: async (id: string) => {
         const { mapsLibraryClient } = await import('./library');
-        const { data } = await mapsLibraryClient.get(id);
-        return data;
+        const {
+          data: { tags, ...attributes },
+        } = await mapsLibraryClient.get(id);
+        return attributes;
       },
       Map: MapRendererLazy,
       PassiveMap: PassiveMapLazy,
