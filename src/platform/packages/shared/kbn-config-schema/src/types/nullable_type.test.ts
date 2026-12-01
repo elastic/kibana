@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { Schema } from 'joi';
 import { schema } from '../..';
 
 test('returns string value when passed string', () => {
@@ -67,46 +68,35 @@ test('accepts null without validating the contained type', () => {
 });
 
 test('does not expose the null shortcut in describe()', () => {
-  expect(schema.nullable(schema.string()).getSchema().describe()).toMatchInlineSnapshot(`
-    Object {
-      "flags": Object {
-        "default": null,
-        "error": [Function],
-        "presence": "optional",
-      },
-      "matches": Array [
-        Object {
-          "schema": Object {
-            "flags": Object {
-              "error": [Function],
-            },
-            "rules": Array [
-              Object {
-                "args": Object {
-                  "method": [Function],
-                },
-                "name": "custom",
-              },
-            ],
-            "type": "string",
-          },
-        },
-        Object {
-          "schema": Object {
-            "allow": Array [
-              null,
-            ],
-            "flags": Object {
-              "error": [Function],
-              "only": true,
-            },
-            "type": "any",
-          },
-        },
-      ],
-      "type": "alternatives",
-    }
-  `);
+  // Same serialization as the Saved Objects model version snapshots: key order and function sources matter.
+  const serialize = (joiSchema: Schema) =>
+    JSON.stringify(joiSchema.describe(), (key, value) =>
+      typeof value === 'function' ? value.toString() : value
+    );
+  const joiSchema = schema.nullable(schema.object({ foo: schema.string() })).getSchema();
+  const withoutShortcut = joiSchema.$_setFlag('_acceptNull', undefined) as unknown as Schema;
+
+  expect(joiSchema.$_getFlag('_acceptNull')).toBe(true);
+  expect(withoutShortcut.$_getFlag('_acceptNull')).toBeUndefined();
+  expect(serialize(joiSchema)).toBe(serialize(withoutShortcut));
+});
+
+test('keeps the validate callback of a conditional that selects the nullable type', () => {
+  const type = schema.object({
+    a: schema.boolean(),
+    b: schema.conditional(
+      schema.siblingRef('a'),
+      true,
+      schema.nullable(schema.string()),
+      schema.string(),
+      { validate: (value) => (value === null ? 'null is not allowed' : undefined) }
+    ),
+  });
+
+  expect(() => type.validate({ a: true, b: null })).toThrowErrorMatchingInlineSnapshot(
+    `"[b]: null is not allowed"`
+  );
+  expect(type.validate({ a: true, b: 'foo' })).toEqual({ a: true, b: 'foo' });
 });
 
 test('returns null if undefined for string', () => {
@@ -138,20 +128,20 @@ test('validates contained type', () => {
   const type = schema.nullable(schema.string({ maxLength: 1 }));
 
   expect(() => type.validate('foo')).toThrowErrorMatchingInlineSnapshot(`
-"types that failed validation:
-- [0]: value has length [3] but it must have a maximum length of [1].
-- [1]: expected value to equal [null]"
-`);
+    "types that failed validation:
+    - [0]: value has length [3] but it must have a maximum length of [1].
+    - [1]: expected value to equal [null]"
+  `);
 });
 
 test('validates basic type', () => {
   const type = schema.nullable(schema.string());
 
   expect(() => type.validate(666)).toThrowErrorMatchingInlineSnapshot(`
-"types that failed validation:
-- [0]: expected value of type [string] but got [number]
-- [1]: expected value to equal [null]"
-`);
+    "types that failed validation:
+    - [0]: expected value of type [string] but got [number]
+    - [1]: expected value to equal [null]"
+  `);
 });
 
 test('validates type in object', () => {
@@ -173,18 +163,18 @@ test('validates type errors in object', () => {
   });
 
   expect(() => type.validate({ foo: 'ab' })).toThrowErrorMatchingInlineSnapshot(`
-"[foo]: types that failed validation:
-- [foo.0]: value has length [2] but it must have a maximum length of [1].
-- [foo.1]: expected value to equal [null]"
-`);
+    "[foo]: types that failed validation:
+    - [foo.0]: value has length [2] but it must have a maximum length of [1].
+    - [foo.1]: expected value to equal [null]"
+  `);
 });
 
 test('includes namespace in failure', () => {
   const type = schema.nullable(schema.string({ maxLength: 1 }));
 
   expect(() => type.validate('foo', {}, 'foo-namespace')).toThrowErrorMatchingInlineSnapshot(`
-"[foo-namespace]: types that failed validation:
-- [foo-namespace.0]: value has length [3] but it must have a maximum length of [1].
-- [foo-namespace.1]: expected value to equal [null]"
-`);
+    "[foo-namespace]: types that failed validation:
+    - [foo-namespace.0]: value has length [3] but it must have a maximum length of [1].
+    - [foo-namespace.1]: expected value to equal [null]"
+  `);
 });

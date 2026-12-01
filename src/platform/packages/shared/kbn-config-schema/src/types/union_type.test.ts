@@ -23,6 +23,14 @@ test('accepts null without validating the other types when null is one of the li
   expect(type.validate(null)).toBe(null);
   expect(validate).not.toHaveBeenCalled();
 
+  expect(() =>
+    schema
+      .oneOf([schema.string(), schema.literal(null)], {
+        validate: (value) => (value === null ? 'null is not allowed' : undefined),
+      })
+      .validate(null)
+  ).toThrowErrorMatchingInlineSnapshot(`"null is not allowed"`);
+
   expect(() => schema.oneOf([schema.string(), schema.literal('a')]).validate(null))
     .toThrowErrorMatchingInlineSnapshot(`
     "types that failed validation:
