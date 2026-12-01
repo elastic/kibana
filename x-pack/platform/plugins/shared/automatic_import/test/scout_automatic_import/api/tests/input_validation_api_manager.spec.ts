@@ -342,7 +342,7 @@ apiTest.describe(
         responseType: 'json',
       });
       expect(response).toHaveStatusCode(400);
-      expectZodBadRequest(response.body);
+      expect(scoutApiErrorText(response.body)).toContain('changes');
     });
 
     apiTest(
@@ -358,7 +358,7 @@ apiTest.describe(
           responseType: 'json',
         });
         expect(response).toHaveStatusCode(400);
-        expectZodBadRequest(response.body);
+        expect(scoutApiErrorText(response.body)).toContain('acknowledge_breaking_changes');
       }
     );
 

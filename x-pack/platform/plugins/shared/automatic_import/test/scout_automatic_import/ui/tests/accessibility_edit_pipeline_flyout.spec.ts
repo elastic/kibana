@@ -38,10 +38,17 @@ const MOCK_DATA_STREAM_RESULTS = {
   ingest_pipeline: {
     processors: [{ rename: { field: 'message', target_field: 'event.original' } }],
   },
-  results: [{ '@timestamp': '2024-01-01T00:00:00.000Z', 'event.original': 'sample log line' }],
+  results: [
+    {
+      '@timestamp': '2024-01-01T00:00:00.000Z',
+      'event.original': 'sample log line',
+      custom: { bytes: '10' },
+    },
+  ],
   field_mapping: [
     { name: '@timestamp', type: 'date', is_ecs: true },
     { name: 'event.original', type: 'keyword', is_ecs: true },
+    { name: 'custom.bytes', type: 'keyword', is_ecs: false },
   ],
   field_type_overrides: [],
   approved_field_types: [],
@@ -121,6 +128,11 @@ test.describe(
     });
 
     test('has no detectable a11y violations on table tab', async ({ page }) => {
+      // Open a custom field's type picker, so the scan covers the editing controls on a loaded table.
+      await page.testSubj.click('mappingEditorEditType-custom.bytes');
+      await expect(
+        page.testSubj.locator('mappingEditorInlineTypeSelect-custom.bytes')
+      ).toBeVisible();
       const { violations } = await page.checkA11y({
         include: ['[data-test-subj="editPipelineFlyout"]'],
       });

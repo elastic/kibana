@@ -23,13 +23,14 @@ export interface AutoImportApiService {
   createIntegration: (integrationId: string, title: string) => Promise<void>;
   /** Creates an integration with a data stream whose analysis already completed, without running it. */
   createCompletedDataStream: (params: CompletedDataStreamParams) => Promise<void>;
+  /** Creates an integration with a data stream whose analysis hasn't finished, without scheduling it. */
+  createPendingDataStream: (integrationId: string, dataStreamId: string) => Promise<void>;
   createIntegrationWithDataStream: (
     integrationId: string,
     title: string,
     dataStreamId: string,
     dataStreamTitle: string
   ) => Promise<void>;
-  getDataStreamStatus: (integrationId: string, dataStreamId: string) => Promise<string | undefined>;
   deleteDataStream: (integrationId: string, dataStreamId: string) => Promise<void>;
   deleteIntegration: (integrationId: string) => Promise<void>;
   cleanupIntegrations: (integrationIds: string[]) => Promise<void>;
@@ -87,6 +88,25 @@ export function getAutoImportApiService(kbnClient: KbnClient): AutoImportApiServ
       });
     },
 
+    async createPendingDataStream(integrationId, dataStreamId) {
+      await this.createIntegration(integrationId, `Scout integration ${integrationId}`);
+      await kbnClient.savedObjects.create({
+        type: DATA_STREAM_SAVED_OBJECT_TYPE,
+        id: `${integrationId}-${dataStreamId}`,
+        overwrite: true,
+        attributes: {
+          integration_id: integrationId,
+          data_stream_id: dataStreamId,
+          created_by: 'scout',
+          title: `Scout data stream ${dataStreamId}`,
+          description: `Scout test data stream: ${dataStreamId}`,
+          input_types: ['filestream'],
+          job_info: { job_id: `${dataStreamId}-job`, job_type: 'autoImport', status: 'pending' },
+          metadata: { sample_count: 0, created_at: new Date().toISOString() },
+        },
+      });
+    },
+
     async createIntegrationWithDataStream(integrationId, title, dataStreamId, dataStreamTitle) {
       await kbnClient.request({
         method: 'PUT',
@@ -107,19 +127,6 @@ export function getAutoImportApiService(kbnClient: KbnClient): AutoImportApiServ
           ],
         },
       });
-    },
-
-    async getDataStreamStatus(integrationId, dataStreamId) {
-      const { data } = await kbnClient.request<{
-        integrationResponse: { dataStreams: Array<{ dataStreamId: string; status: string }> };
-      }>({
-        method: 'GET',
-        path: `${BASE_PATH}/${integrationId}`,
-        headers: VERSION_HEADER,
-      });
-      return data.integrationResponse.dataStreams.find(
-        (dataStream) => dataStream.dataStreamId === dataStreamId
-      )?.status;
     },
 
     async deleteDataStream(integrationId, dataStreamId) {

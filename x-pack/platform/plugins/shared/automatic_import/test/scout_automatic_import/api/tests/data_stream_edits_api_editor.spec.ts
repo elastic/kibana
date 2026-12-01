@@ -74,6 +74,15 @@ apiTest.describe(
         expect(after.body.field_type_overrides).toMatchObject([
           { name: 'scout.bytes', type: 'long' },
         ]);
+        const bytesMapping = after.body.field_mapping.find(
+          ({ name }: { name: string }) => name === 'scout.bytes'
+        );
+        expect(bytesMapping?.type).toBe('long');
+        const bytes = after.body.results.map(
+          (document: { scout?: { bytes?: unknown } }) => document.scout?.bytes
+        );
+        // Sample order isn't guaranteed.
+        expect([...bytes].sort()).toStrictEqual([10, 20]);
         expect(after.body.ingest_pipeline.processors).toMatchObject(
           expect.arrayContaining([
             {

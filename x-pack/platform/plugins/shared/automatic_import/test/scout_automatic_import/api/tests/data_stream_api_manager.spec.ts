@@ -9,7 +9,6 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { autoImportApiTest as apiTest, COMMON_API_HEADERS } from '../fixtures';
 import {
-  DATA_STREAM_TASK_SETTLE_TIMEOUT_MS,
   MANAGER_DS_FLOW_DATA_STREAM_ID,
   MANAGER_DS_FLOW_INTEGRATION_ID,
   dataStreamsApiBasePath,
@@ -21,27 +20,12 @@ apiTest.describe('automatic_import Data Stream API (manager)', { tag: tags.state
   const dsBasePath = dataStreamsApiBasePath(MANAGER_DS_FLOW_INTEGRATION_ID);
 
   apiTest.beforeAll(async ({ apiServices, samlAuth }) => {
-    await apiServices.autoImport.createIntegrationWithDataStream(
+    // A pending data stream with no scheduled task, so the edits request below always meets
+    // unfinished analysis.
+    await apiServices.autoImport.createPendingDataStream(
       MANAGER_DS_FLOW_INTEGRATION_ID,
-      'Scout Manager DS Flow Integration',
-      MANAGER_DS_FLOW_DATA_STREAM_ID,
-      'Scout Manager DS Flow'
+      MANAGER_DS_FLOW_DATA_STREAM_ID
     );
-    // Creating a data stream starts a background analysis task whose final status write can
-    // overwrite the PATCH result if it lands mid-request, so let it finish before the test runs.
-    await expect
-      .poll(
-        () =>
-          apiServices.autoImport.getDataStreamStatus(
-            MANAGER_DS_FLOW_INTEGRATION_ID,
-            MANAGER_DS_FLOW_DATA_STREAM_ID
-          ),
-        {
-          timeout: DATA_STREAM_TASK_SETTLE_TIMEOUT_MS,
-          message: 'the data stream analysis task did not finish',
-        }
-      )
-      .not.toMatch(/^(pending|processing)$/);
     ({ cookieHeader } = await samlAuth.asAutoImportManager());
   });
 
