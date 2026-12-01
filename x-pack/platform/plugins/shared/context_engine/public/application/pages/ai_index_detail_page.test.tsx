@@ -1712,6 +1712,7 @@ describe('AiIndexDetailPage', () => {
       expect(screen.queryByTestId('contextOverviewDocumentsChart')).not.toBeInTheDocument();
       expect(screen.queryByTestId('contextAutomationsLocked')).not.toBeInTheDocument();
       expect(screen.queryByTestId('contextAiIndexAutomationsEmpty')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextAiIndexAutomationRow')).not.toBeInTheDocument();
       expect(screen.queryByTestId('contextAiIndexSpendPanel')).not.toBeInTheDocument();
       expect(screen.queryByTestId('contextOverviewLearnMore')).not.toBeInTheDocument();
     };
@@ -1749,7 +1750,9 @@ describe('AiIndexDetailPage', () => {
 
       renderWithProviders(services, AI_INDEX_CREATED_LOCATION_STATE);
 
-      expect(await screen.findByTestId('contextAiIndexCreatedCallout')).toBeInTheDocument();
+      // The callout also shows on the full Overview while the AI index loads.
+      await screen.findByTestId('contextOnboardingConnectAgentPanel');
+      expect(screen.getByTestId('contextAiIndexCreatedCallout')).toBeInTheDocument();
       expectOnlyOnboardingOnOverview();
     });
 
@@ -1824,6 +1827,12 @@ describe('AiIndexDetailPage', () => {
         CONTEXT_ENGINE_APP_ID,
         expect.objectContaining({ path: getAiIndexAutomationsPath(aiIndex.id) })
       );
+      const settingsTab = await screen.findByTestId('contextAiIndexSettingsTab');
+      expect(await within(settingsTab).findAllByTestId('contextAiIndexAutomationRow')).toHaveLength(
+        2
+      );
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+      expect(within(settingsTab).getByRole('heading', { name: 'Automations' })).toHaveFocus();
     });
 
     it('shows the full Overview without the onboarding panel once a knowledge indicator exists', async () => {
