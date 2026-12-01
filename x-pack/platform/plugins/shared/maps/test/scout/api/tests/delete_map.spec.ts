@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/api';
 import { tags } from '@kbn/scout';
 import type { KbnClient } from '@kbn/scout';
@@ -76,9 +77,9 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
   apiTest(
     'should return 404 and keep the map when deleting through the wrong space',
     async ({ apiClient, apiServices, kbnClient }) => {
-      const spaceId = `maps-delete-${Date.now()}`;
-      await apiServices.spaces.create({ id: spaceId, name: spaceId });
+      const spaceId = `maps-delete-${randomUUID()}`;
       try {
+        await apiServices.spaces.create({ id: spaceId, name: spaceId });
         const { id: mapId } = await kbnClient.savedObjects.create({
           type: 'map',
           space: spaceId,
