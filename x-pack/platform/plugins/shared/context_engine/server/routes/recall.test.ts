@@ -8,11 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import type { Type } from '@kbn/config-schema';
 import type { IRouter, RequestHandler } from '@kbn/core/server';
-import {
-  elasticsearchServiceMock,
-  httpServerMock,
-  loggingSystemMock,
-} from '@kbn/core/server/mocks';
+import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { registerRecallRoutes } from './recall';
 import {
@@ -29,13 +25,15 @@ import {
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import type { RecallJsonResponse } from '../../common/http_api/recall';
-import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { AiIndexThrottledError } from '../ai_indices/errors';
-import type { RecallService } from '../recall/service';
-import type { GetAiIndexDataReadServiceParams } from '../types';
+import type { RecallClient } from '../recall_client/client';
 import {
+  ContextEngineDisabledError,
   MANAGE_MEMORY_REQUIRED_MESSAGE,
   MEMORY_DISABLED_MESSAGE,
+  MemoryDisabledError,
+  MemoryForbiddenError,
+  READ_REQUIRED_MESSAGE,
 } from '../session_memory_client/errors';
 
 interface RegisteredRoute {
@@ -69,69 +67,32 @@ const emptyResponse: RecallJsonResponse = { results: [], took_ms: 12 };
 describe('recall routes', () => {
   let route: RegisteredRoute;
   let response: ReturnType<typeof httpServerMock.createResponseFactory>;
-  let featureFlagEnabled: boolean;
-  let memoryEnabled: boolean;
-  let isMemoryEnabled: jest.Mock<Promise<boolean>>;
-  let profileUid: string | null;
-  let getProfileId: jest.Mock<Promise<string | null>>;
-  let authzResult: Record<string, boolean>;
-  let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
-  let readService: jest.Mocked<AiIndexDataReadServiceApi>;
-  let getAiIndexDataReadService: jest.Mock<
-    AiIndexDataReadServiceApi,
-    [GetAiIndexDataReadServiceParams]
-  >;
-  let getRecallService: jest.Mock<Promise<RecallService>>;
-  let service: jest.Mocked<RecallService>;
-
-  const createContext = () =>
-    ({
-      core: Promise.resolve({
-        uiSettings: {
-          client: { get: jest.fn().mockImplementation(async () => featureFlagEnabled) },
-        },
-        userProfile: { getCurrentProfileId: getProfileId },
-        elasticsearch: { client: { asCurrentUser: esClient } },
-      }),
-    }) as unknown as Parameters<RequestHandler>[0];
+  let getRecallClient: jest.Mock<Promise<RecallClient>>;
+  let client: jest.Mocked<RecallClient>;
 
   const validateBody = (body: unknown) => route.versionConfig.validate.request.body.validate(body);
 
   const callRoute = async (body: Record<string, unknown>) => {
-    const request = Object.assign(
-      httpServerMock.createKibanaRequest({ body: validateBody(body) }),
-      { authzResult }
-    );
-    await route.handler(createContext(), request, response);
+    const request = httpServerMock.createKibanaRequest({ body: validateBody(body) });
+    await route.handler({} as Parameters<RequestHandler>[0], request, response);
     return request;
   };
 
-  const recallContext = () => service.recall.mock.calls[0][0];
-  const recallRequest = () => service.recall.mock.calls[0][1];
+  const recallInput = () => client.recall.mock.calls[0][0];
 
   const aiIndexBody = {
     query: 'Why is checkout slow?',
     user_id: 'u_jdoe_profile',
     include: ['ai_index:*'],
   };
-  const sessionBody = { ...aiIndexBody, include: ['session_events', 'session_memory'] };
 
   beforeEach(() => {
-    featureFlagEnabled = true;
-    memoryEnabled = true;
-    isMemoryEnabled = jest.fn(async () => memoryEnabled);
-    profileUid = 'u_jdoe_profile';
-    getProfileId = jest.fn(async () => profileUid);
-    authzResult = {};
-    esClient = elasticsearchServiceMock.createElasticsearchClient();
     logger = loggingSystemMock.createLogger();
     response = httpServerMock.createResponseFactory();
-    readService = { query: jest.fn(), describe: jest.fn(), list: jest.fn(), search: jest.fn() };
-    getAiIndexDataReadService = jest.fn((_params: GetAiIndexDataReadServiceParams) => readService);
-    service = { recall: jest.fn() };
-    service.recall.mockResolvedValue(emptyResponse);
-    getRecallService = jest.fn(async () => service);
+    client = { recall: jest.fn() };
+    client.recall.mockResolvedValue(emptyResponse);
+    getRecallClient = jest.fn(async () => client);
 
     const router = {
       versioned: {
@@ -146,13 +107,7 @@ describe('recall routes', () => {
       },
     } as unknown as IRouter;
 
-    registerRecallRoutes({
-      router,
-      logger,
-      getRecallService,
-      getAiIndexDataReadService,
-      isMemoryEnabled,
-    });
+    registerRecallRoutes({ router, logger, getRecallClient });
   });
 
   describe('registration', () => {
@@ -215,133 +170,20 @@ describe('recall routes', () => {
     });
   });
 
-  it('returns 404 and recalls nothing when the context engine is disabled', async () => {
-    featureFlagEnabled = false;
-
-    await callRoute(sessionBody);
-
-    expect(response.notFound).toHaveBeenCalledTimes(1);
-    expect(isMemoryEnabled).not.toHaveBeenCalled();
-    expect(getRecallService).not.toHaveBeenCalled();
-  });
-
-  describe('memory turned off', () => {
-    beforeEach(() => {
-      memoryEnabled = false;
-    });
-
-    it.each([[['session_events']], [['session_memory']], [['session_events', 'ai_index:*']]])(
-      'returns 404 without recalling for include %j',
-      async (include) => {
-        await callRoute({ ...aiIndexBody, include });
-
-        expect(response.notFound).toHaveBeenCalledWith({
-          body: { message: MEMORY_DISABLED_MESSAGE },
-        });
-        expect(service.recall).not.toHaveBeenCalled();
-      }
-    );
-
-    it.each([[['ai_index:*']], [['ai_index:ops']]])(
-      'still recalls from AI indices only for include %j',
-      async (include) => {
-        await callRoute({ ...aiIndexBody, include });
-
-        expect(isMemoryEnabled).not.toHaveBeenCalled();
-        expect(response.notFound).not.toHaveBeenCalled();
-        expect(recallRequest()).toMatchObject({ include });
-        expect(response.ok).toHaveBeenCalledWith({ body: emptyResponse });
-      }
-    );
-  });
-
-  describe('user_id', () => {
-    it("recalls for the caller's own user without manage memory", async () => {
-      authzResult = { [apiPrivileges.manageMemory]: false };
-
-      await callRoute(aiIndexBody);
-
-      expect(recallRequest()).toMatchObject({ user_id: 'u_jdoe_profile' });
-      expect(response.ok).toHaveBeenCalledTimes(1);
-    });
-
-    it('recalls for another user with manage memory without looking up the profile', async () => {
-      authzResult = { [apiPrivileges.manageMemory]: true };
-
-      await callRoute({ ...aiIndexBody, user_id: 'u_other' });
-
-      expect(getProfileId).not.toHaveBeenCalled();
-      expect(recallRequest()).toMatchObject({ user_id: 'u_other' });
-      expect(response.ok).toHaveBeenCalledTimes(1);
-    });
-
-    it('returns 403 when naming another user without manage memory', async () => {
-      authzResult = { [apiPrivileges.manageMemory]: false };
-
-      await callRoute({ ...aiIndexBody, user_id: 'u_other' });
-
-      expect(response.forbidden).toHaveBeenCalledWith({
-        body: { message: MANAGE_MEMORY_REQUIRED_MESSAGE },
-      });
-      expect(getAiIndexDataReadService).not.toHaveBeenCalled();
-      expect(service.recall).not.toHaveBeenCalled();
-    });
-
-    it('returns 403 for a caller without a profile and without manage memory', async () => {
-      profileUid = null;
-
-      await callRoute(aiIndexBody);
-
-      expect(response.forbidden).toHaveBeenCalledWith({
-        body: { message: MANAGE_MEMORY_REQUIRED_MESSAGE },
-      });
-      expect(service.recall).not.toHaveBeenCalled();
-    });
-
-    it('recalls for the named user when the caller has no profile, with manage memory', async () => {
-      profileUid = null;
-      authzResult = { [apiPrivileges.manageMemory]: true };
-
-      await callRoute(aiIndexBody);
-
-      expect(recallRequest()).toMatchObject({ user_id: 'u_jdoe_profile' });
-      expect(response.ok).toHaveBeenCalledTimes(1);
-    });
-
-    it('returns 429 when resolving the user profile hits an Elasticsearch 429', async () => {
-      getProfileId.mockRejectedValueOnce(esResponseError(429));
-
-      await callRoute(aiIndexBody);
-
-      expect(response.customError).toHaveBeenCalledWith({
-        statusCode: 429,
-        body: { message: 'es_rejected_execution_exception: too many requests' },
-      });
-      expect(logger.error).not.toHaveBeenCalled();
-      expect(service.recall).not.toHaveBeenCalled();
-    });
-
-    it('logs and rethrows when resolving the user profile fails', async () => {
-      const error = new Error('profile activation failed');
-      getProfileId.mockRejectedValueOnce(error);
-
-      await expect(callRoute(aiIndexBody)).rejects.toThrow(error);
-      expect(logger.error).toHaveBeenCalledWith(error.stack);
-      expect(service.recall).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('service', () => {
-    it('scopes the AI index read service to the caller and passes the request through', async () => {
+  describe('client', () => {
+    it('gets the client for the request and returns what it recalls', async () => {
       const request = await callRoute(aiIndexBody);
 
-      expect(getAiIndexDataReadService).toHaveBeenCalledWith({ esClient, request });
-      expect(recallContext()).toEqual({ aiIndexDataReadService: readService });
-      expect(recallRequest()).toEqual(aiIndexBody);
+      expect(getRecallClient).toHaveBeenCalledWith(request);
+      expect(recallInput()).toEqual({
+        query: 'Why is checkout slow?',
+        userId: 'u_jdoe_profile',
+        include: ['ai_index:*'],
+      });
       expect(response.ok).toHaveBeenCalledWith({ body: emptyResponse });
     });
 
-    it('passes every optional field and returns the JSON response with optional fields', async () => {
+    it('passes the session ids and token budget, and returns results with optional fields', async () => {
       const jsonResponse: RecallJsonResponse = {
         results: [
           {
@@ -355,32 +197,62 @@ describe('recall routes', () => {
         ],
         took_ms: 30,
       };
-      service.recall.mockResolvedValueOnce(jsonResponse);
-      const body = {
+      client.recall.mockResolvedValueOnce(jsonResponse);
+
+      await callRoute({
         ...aiIndexBody,
         include: ['session_events', 'ai_index:ops-memory'],
         session_ids: ['s1', 's2'],
         token_budget: 2000,
         format: 'json',
-      };
+      });
 
-      await callRoute(body);
-
-      expect(recallRequest()).toEqual(body);
+      expect(recallInput()).toEqual({
+        query: 'Why is checkout slow?',
+        userId: 'u_jdoe_profile',
+        include: ['session_events', 'ai_index:ops-memory'],
+        sessionIds: ['s1', 's2'],
+        tokenBudget: 2000,
+      });
       expect(response.ok).toHaveBeenCalledWith({ body: jsonResponse });
-    });
-
-    it('rethrows when getRecallService fails', async () => {
-      getRecallService.mockRejectedValueOnce(new Error('service unavailable'));
-
-      await expect(callRoute(aiIndexBody)).rejects.toThrow('service unavailable');
-      expect(service.recall).not.toHaveBeenCalled();
     });
   });
 
-  describe('errors from the service', () => {
+  describe('errors from the client', () => {
+    it('returns 404 Not Found when Context Engine is turned off', async () => {
+      client.recall.mockRejectedValueOnce(new ContextEngineDisabledError());
+
+      await callRoute(aiIndexBody);
+
+      expect(response.notFound).toHaveBeenCalledWith({ body: { message: 'Not Found' } });
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 with the reason when memory is turned off', async () => {
+      client.recall.mockRejectedValueOnce(new MemoryDisabledError());
+
+      await callRoute({ ...aiIndexBody, include: ['session_events'] });
+
+      expect(response.notFound).toHaveBeenCalledWith({
+        body: { message: MEMORY_DISABLED_MESSAGE },
+      });
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it.each([[MANAGE_MEMORY_REQUIRED_MESSAGE], [READ_REQUIRED_MESSAGE]])(
+      'returns 403 with the reason: %s',
+      async (message) => {
+        client.recall.mockRejectedValueOnce(new MemoryForbiddenError(message));
+
+        await callRoute({ ...aiIndexBody, user_id: 'u_other' });
+
+        expect(response.forbidden).toHaveBeenCalledWith({ body: { message } });
+        expect(logger.error).not.toHaveBeenCalled();
+      }
+    );
+
     it('returns 429 for an Elasticsearch 429 without logging an error', async () => {
-      service.recall.mockRejectedValueOnce(esResponseError(429));
+      client.recall.mockRejectedValueOnce(esResponseError(429));
 
       await callRoute(aiIndexBody);
 
@@ -392,7 +264,7 @@ describe('recall routes', () => {
     });
 
     it('returns 429 for a throttled readability probe without logging an error', async () => {
-      service.recall.mockRejectedValueOnce(new AiIndexThrottledError('too many requests'));
+      client.recall.mockRejectedValueOnce(new AiIndexThrottledError('too many requests'));
 
       await callRoute(aiIndexBody);
 
@@ -408,11 +280,20 @@ describe('recall routes', () => {
       ['an Elasticsearch 503', esResponseError(503)],
       ['a generic error', new Error('cluster unavailable')],
     ])('logs and rethrows %s without forwarding its status', async (_name, error) => {
-      service.recall.mockRejectedValueOnce(error);
+      client.recall.mockRejectedValueOnce(error);
 
       await expect(callRoute(aiIndexBody)).rejects.toThrow(error);
       expect(logger.error).toHaveBeenCalledWith(error.stack);
       expect(response.customError).not.toHaveBeenCalled();
+    });
+
+    it('logs and rethrows when the client cannot be created', async () => {
+      const error = new Error('plugin has not started');
+      getRecallClient.mockRejectedValueOnce(error);
+
+      await expect(callRoute(aiIndexBody)).rejects.toThrow(error);
+      expect(logger.error).toHaveBeenCalledWith(error.stack);
+      expect(client.recall).not.toHaveBeenCalled();
     });
   });
 
