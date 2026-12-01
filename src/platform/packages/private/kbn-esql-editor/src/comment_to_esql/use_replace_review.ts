@@ -29,8 +29,6 @@ interface UseReplaceReviewParams {
   contextKeyId: string;
   rejectAction: { id: string; label: string };
   editSourceId: string;
-  /** Whether accepting replaces original lines ("Replace") or only keeps the new ones ("Keep"). */
-  isReplaceMode?: (state: ReviewState) => boolean;
   /** Cleared when the review ends so the following accept/reject edit can publish. */
   previewPendingRef?: PreviewPendingRef;
   /** Publishes the editor text when an edit ends the review without removing any suggestion text. */
@@ -38,8 +36,6 @@ interface UseReplaceReviewParams {
   onAfterAccept?: (state: ReviewState, acceptedQuery: string) => void;
   onAfterReject?: (state: ReviewState) => void;
 }
-
-const alwaysReplace = () => true;
 
 /**
  * Shared review UI for inline diff-and-replace flows: decorates original changed
@@ -67,7 +63,6 @@ export const useReplaceReview = ({
   contextKeyId,
   rejectAction,
   editSourceId,
-  isReplaceMode = alwaysReplace,
   previewPendingRef,
   publishQuery,
   onAfterAccept,
@@ -187,7 +182,10 @@ export const useReplaceReview = ({
 
       const decorations: monaco.editor.IModelDeltaDecoration[] = [];
 
-      if (state.lastChangedOriginalLine >= state.firstChangedOriginalLine) {
+      // "Replace" when original lines are replaced, "Keep" when lines are only added.
+      const isReplacing = state.lastChangedOriginalLine >= state.firstChangedOriginalLine;
+
+      if (isReplacing) {
         decorations.push({
           range: new monaco.Range(
             state.firstChangedOriginalLine,
@@ -230,7 +228,7 @@ export const useReplaceReview = ({
         // Below both blocks, whichever comes first.
         Math.max(state.generatedLineEnd, state.lastChangedOriginalLine),
         { onAccept: accept, onReject: reject },
-        isReplaceMode(state)
+        isReplacing
       );
 
       const activeElement = document.activeElement;
@@ -271,7 +269,6 @@ export const useReplaceReview = ({
       euiTheme,
       contextKeyId,
       rejectAction,
-      isReplaceMode,
       accept,
       reject,
       dismiss,

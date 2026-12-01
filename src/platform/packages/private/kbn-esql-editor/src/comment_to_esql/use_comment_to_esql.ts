@@ -133,8 +133,6 @@ export const useCommentToEsql = ({
       label: 'Reject generated code',
     },
     editSourceId: 'nl-to-esql',
-    isReplaceMode: ({ firstChangedOriginalLine, lastChangedOriginalLine }) =>
-      lastChangedOriginalLine >= firstChangedOriginalLine,
     previewPendingRef,
     publishQuery,
     onAfterAccept: ({ generatedLineStart, generatedLineEnd }, acceptedQuery) => {

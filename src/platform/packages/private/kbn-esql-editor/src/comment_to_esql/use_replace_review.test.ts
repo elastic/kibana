@@ -61,6 +61,7 @@ const buildEditor = () => {
     }
   );
   const executeEdits = jest.fn();
+  const addContentWidget = jest.fn();
   const focus = jest.fn();
   const revealLineInCenter = jest.fn();
   const editorDomNode = document.createElement('div');
@@ -69,7 +70,7 @@ const buildEditor = () => {
     changeViewZones: jest.fn((cb: (accessor: monaco.editor.IViewZoneChangeAccessor) => void) => {
       cb({ addZone: jest.fn(() => 'zone-id'), removeZone: jest.fn(), layoutZone: jest.fn() });
     }),
-    addContentWidget: jest.fn(),
+    addContentWidget,
     removeContentWidget: jest.fn(),
     createDecorationsCollection,
     createContextKey,
@@ -92,6 +93,7 @@ const buildEditor = () => {
       getRangeOverride = () => range;
     },
     executeEdits,
+    addContentWidget,
     focus,
     revealLineInCenter,
     editorDomNode,
@@ -198,6 +200,27 @@ describe('useReplaceReview', () => {
       range: { startLineNumber: 4, endLineNumber: 6 },
       options: { className: 'esqlCodeAdded' },
     });
+  });
+
+  it.each([
+    ['replaces original lines', REVIEW_STATE, 'Replace'],
+    [
+      'only adds lines',
+      { ...REVIEW_STATE, firstChangedOriginalLine: 4, lastChangedOriginalLine: 3 },
+      'Keep',
+    ],
+  ])('labels the accept button for a suggestion that %s', (_description, state, label) => {
+    const params = makeParams();
+    const { editor, addContentWidget } = buildEditor();
+    params.editorRef.current = editor;
+    params.editorModel.current = buildModel();
+
+    const { result } = renderHook(() => useReplaceReview(params));
+
+    act(() => result.current.showReview(state));
+
+    const widget = addContentWidget.mock.calls[0][0] as ReviewActionsWidget;
+    expect(widget.getDomNode().textContent).toContain(`${label} (`);
   });
 
   it('reject deletes the generated lines and calls onAfterReject', () => {
