@@ -160,7 +160,12 @@ import {
   type Document,
 } from './converters';
 import { currentUserActor } from './rounds_to_events';
-import { copyForThread, threadCreatedEvent, threadStartedEvent, toThreadView } from './thread_cut';
+import {
+  copyForThread,
+  threadCreatedEvent,
+  threadStartedEvent,
+  threadWithoutParentHistory,
+} from './threads';
 import type {
   ConversationMetadataPatchedPayload,
   ScopedConversationEventEmitter,
@@ -1258,7 +1263,7 @@ class ConversationClientImpl implements ConversationClient {
       throw error;
     }
 
-    return toThreadView(thread);
+    return threadWithoutParentHistory(thread);
   }
 
   async getThread(threadId: string): Promise<ConversationWithPermissions> {
@@ -1268,7 +1273,7 @@ class ConversationClientImpl implements ConversationClient {
       throw createBadRequestError(`Conversation ${threadId} is not a thread`);
     }
 
-    return toThreadView(thread);
+    return threadWithoutParentHistory(thread);
   }
 
   async update(

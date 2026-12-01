@@ -15,7 +15,7 @@ import {
   userMessageEvent,
 } from '../../../test_utils/timeline';
 import { eventsToRounds } from './events_to_rounds';
-import { copyForThread, cutIndexForThread, toThreadView } from './thread_cut';
+import { copyForThread, cutIndexForThread, threadWithoutParentHistory } from './threads';
 
 const terminalOf = (events: TimelineEvent[], roundId: string) => {
   const terminal = events.find(
@@ -149,7 +149,7 @@ describe('copyForThread', () => {
   });
 });
 
-describe('toThreadView', () => {
+describe('threadWithoutParentHistory', () => {
   it('drops the events copied from the parent and their rounds', () => {
     const threadStarted = {
       id: 'thread-started',
@@ -164,15 +164,15 @@ describe('toThreadView', () => {
       ...completedRoundTimeline('r2'),
     ];
 
-    const view = toThreadView(conversationOf(events));
+    const thread = threadWithoutParentHistory(conversationOf(events));
 
-    expect(view.events).toEqual([threadStarted, ...completedRoundTimeline('r2')]);
-    expect(view.rounds.map(({ id }) => id)).toEqual(['r2']);
+    expect(thread.events).toEqual([threadStarted, ...completedRoundTimeline('r2')]);
+    expect(thread.rounds.map(({ id }) => id)).toEqual(['r2']);
   });
 
   it('returns a conversation without thread_started as is', () => {
     const conversation = conversationOf(twoRounds);
 
-    expect(toThreadView(conversation)).toBe(conversation);
+    expect(threadWithoutParentHistory(conversation)).toBe(conversation);
   });
 });

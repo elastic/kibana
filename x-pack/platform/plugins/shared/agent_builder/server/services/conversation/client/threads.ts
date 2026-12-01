@@ -192,7 +192,9 @@ export const copyForThread = (parent: Conversation, cutEventId?: string): Thread
 };
 
 /** A thread as its readers see it: its own history from `thread_started` on, without the copied parent events. */
-export const toThreadView = <T extends Pick<Conversation, 'events' | 'rounds'>>(thread: T): T => {
+export const threadWithoutParentHistory = <T extends Pick<Conversation, 'events' | 'rounds'>>(
+  thread: T
+): T => {
   const events = thread.events ?? [];
   const start = events.findIndex(isThreadStartedEvent);
 

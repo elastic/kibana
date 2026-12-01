@@ -24,7 +24,7 @@ import {
   isConversationAlreadyExistsError,
 } from '@kbn/agent-builder-common';
 import { createConversationPublicClient } from '../services/conversation/conversation_public_client';
-import { toThreadView } from '../services/conversation/client/thread_cut';
+import { threadWithoutParentHistory } from '../services/conversation/client/threads';
 import type { RouteDependencies } from './types';
 import { getHandlerWrapper } from './wrap_handler';
 import type {
@@ -268,7 +268,7 @@ export function registerConversationRoutes({
         const conversation = await client.get(conversationId);
 
         return response.ok<GetConversationResponse>({
-          body: isThread(conversation) ? toThreadView(conversation) : conversation,
+          body: isThread(conversation) ? threadWithoutParentHistory(conversation) : conversation,
         });
       })
     );
