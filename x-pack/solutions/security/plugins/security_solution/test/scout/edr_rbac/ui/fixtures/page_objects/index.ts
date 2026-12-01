@@ -8,10 +8,12 @@
 import type { ScoutPage, SecurityPageObjects, ScoutTestConfig } from '@kbn/scout-security';
 import { createLazyPageObject } from '@kbn/scout-security';
 import { EndpointManagementNavPage } from './endpoint_management_nav';
+import { EndpointManagementPagesPage } from './endpoint_management_pages';
 import { RolePrivilegeSummaryPage } from './role_privilege_summary';
 
 export interface EdrRbacPageObjects extends SecurityPageObjects {
   endpointManagementNav: EndpointManagementNavPage;
+  endpointManagementPages: EndpointManagementPagesPage;
   rolePrivilegeSummary: RolePrivilegeSummaryPage;
 }
 
@@ -27,5 +29,6 @@ export const extendPageObjects = (
     config,
     pageObjects.serverlessProjectChromePage
   ),
+  endpointManagementPages: createLazyPageObject(EndpointManagementPagesPage, page),
   rolePrivilegeSummary: createLazyPageObject(RolePrivilegeSummaryPage, page),
 });
