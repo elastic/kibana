@@ -6,7 +6,6 @@
  */
 
 import {
-  buildChevrons,
   buildDonutSegments,
   buildEntityGraph,
   buildSplit,
@@ -44,23 +43,6 @@ describe('buildSplit', () => {
       { className: 'a', width: 33.3 },
       { className: 'b', width: 66.7 },
     ]);
-  });
-});
-
-describe('buildChevrons', () => {
-  it('notches every chevron but the first into the one before it', () => {
-    const [first, second] = buildChevrons([
-      { name: 'Reconnaissance', short: 'Recon', detected: false },
-      { name: 'Execution', short: 'Execution', detected: true },
-    ]);
-    expect(first.points).toBe('0,0 46,0 52,15 46,30 0,30');
-    expect(second).toEqual({
-      name: 'Execution',
-      short: 'Execution',
-      on: true,
-      points: '52,0 98,0 104,15 98,30 52,30 58,15',
-      labelX: 81,
-    });
   });
 });
 
@@ -113,18 +95,32 @@ describe('buildEntityGraph', () => {
       ips: ['203.0.113.7', '198.51.100.20', '192.0.2.1'],
       hosts: ['win-fin-07', 'fs01.corp.local', 'dc01.corp.local'],
     });
-    expect(graph.left.map(({ value, y }) => [value, y])).toEqual([['FIN\\jdoe', 85]]);
-    expect(graph.right.map(({ value, kind, label, y }) => [value, kind, label, y])).toEqual([
-      ['203.0.113.7', 'IP', '203.0.113.7', 35],
-      ['198.51.100.20', 'IP', '198.51.100.20', 85],
-      ['fs01.corp.local', 'HOST', 'fs01', 135],
-    ]);
+    expect(graph.left.map(({ value, y, cx }) => [value, y, cx])).toEqual([['FIN\\jdoe', 100, 32]]);
+    expect(graph.right.map(({ value, kind, label, y, cx }) => [value, kind, label, y, cx])).toEqual(
+      [
+        ['203.0.113.7', 'IP', '203.0.113.7', 24, 284],
+        ['198.51.100.20', 'IP', '198.51.100.20', 100, 284],
+        ['fs01.corp.local', 'HOST', 'fs01', 176, 284],
+      ]
+    );
     expect(graph.empty).toBe(false);
+  });
+
+  it('cuts a long host name to fit its box', () => {
+    expect(
+      buildEntityGraph({ host: 'workstation-finance-07', identities: [], ips: [], hosts: [] }).host
+    ).toBe('workstation-…');
   });
 
   it('says the host is unknown and has nothing to link when nothing was extracted', () => {
     expect(buildEntityGraph({ identities: [], ips: [], hosts: [] })).toEqual({
       host: 'host unknown',
+      hostX: 96,
+      hostY: 82,
+      hostW: 100,
+      hostH: 36,
+      hostLabelX: 146,
+      hostLabelY: 104,
       left: [],
       right: [],
       empty: true,

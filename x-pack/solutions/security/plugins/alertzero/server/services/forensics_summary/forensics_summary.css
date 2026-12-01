@@ -1,18 +1,18 @@
 /*
- * Every color is a `--cc-*` theme token or a mix of them, so the card follows the viewer's Kibana theme.
- * The tokens carry no subdued text, tint or track, so those are mixed from the text color, and a token's
- * text variant is mixed toward the text color so it reads on either background. `light-dark()` is kept
- * for the colors EUI has no token for: the high, medium and low severities and the warning text.
+ * Borealis, drawn with the renderer's `--cc-*` tokens. Weights, radii and the type scale match
+ * EUI: bold is 600, semi-bold 500, medium 450, panel radius is `--cc-space-m` (12px), and a badge
+ * is a 24px pill. The tokens carry no subdued text, tint or track, so those are mixed from the text
+ * color, and a token's text variant is mixed toward the text color so it reads on either background.
+ * `light-dark()` is kept for the colors EUI has no token for: the high, medium and low severities,
+ * the warning text, and the success and danger badge pairs.
  */
 .fs{
-  --subdued:color-mix(in srgb,var(--cc-color-text) 75%,transparent);
-  --tint:color-mix(in srgb,var(--cc-color-text) 7%,transparent);
+  --subdued:color-mix(in srgb,var(--cc-color-text) 62%,transparent);
+  --tint:color-mix(in srgb,var(--cc-color-text) 8%,transparent);
   --track:color-mix(in srgb,var(--cc-color-text) 12%,transparent);
-  --card:color-mix(in srgb,var(--cc-color-text) 3%,var(--cc-color-surface));
   --on-fill:var(--cc-color-surface);
   /* Dark in both themes: the visualization palette's colors are light enough to need dark ink. */
   --ink-on-vis:light-dark(var(--cc-color-text),var(--cc-color-surface));
-  --shadow:0 1px 2px color-mix(in srgb,var(--cc-color-text) 6%,transparent);
   --primary-text:color-mix(in srgb,var(--cc-color-primary) 85%,var(--cc-color-text));
   --accent-text:color-mix(in srgb,var(--cc-color-accent) 65%,var(--cc-color-text));
   --accent-2-text:color-mix(in srgb,var(--cc-color-accent-2) 80%,var(--cc-color-text));
@@ -22,72 +22,76 @@
   --sev-medium:light-dark(#FACB3D,#FEC514);
   --sev-low:light-dark(#00BFB3,#48EFCF);
   --mono:'Roboto Mono',Menlo,Courier,monospace;
+  --panel-radius:var(--cc-space-m);
   /* No frame of its own: the chat already draws one around the attachment. */
   max-width:736px;color:var(--cc-color-text);
-  font:14px/1.5 var(--cc-font-family);font-variant-numeric:tabular-nums;overflow-x:hidden
+  font:14px/1.5 var(--cc-font-family);overflow-x:hidden
 }
 .fs *{box-sizing:border-box}
 .fs h1,.fs h2,.fs h3,.fs p,.fs ol,.fs ul{margin:0;padding:0}
-.fs h1{font-size:20px;font-weight:700;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere}
-.fs h2{display:flex;align-items:baseline;gap:8px;margin-bottom:6px;font-size:14px;font-weight:600;line-height:1.5}
-.fs h3{display:flex;align-items:baseline;gap:6px;margin-bottom:6px;font-size:13px;font-weight:600;line-height:1.5}
-.fs h2 .meta,.fs h3 .meta{font-weight:400}
-.fs .meta{font-size:12px;line-height:1.5;color:var(--subdued);overflow-wrap:anywhere}
+.fs h1{font-size:20px;font-weight:600;line-height:1.4;letter-spacing:-0.2px;overflow-wrap:anywhere}
+.fs h2{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;font-size:14px;font-weight:600;line-height:1.5;letter-spacing:-0.2px}
+.fs h3{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;font-size:14px;font-weight:600;line-height:1.5;letter-spacing:-0.2px}
+.fs h2 .meta,.fs h3 .meta{font-weight:400;letter-spacing:normal}
+.fs .meta{font-size:12px;line-height:1.5;font-weight:400;color:var(--subdued);overflow-wrap:anywhere}
 .fs .meta>span:not(:last-child)::after{content:' · '}
-.fs .section{margin-top:10px}
+/* EuiHorizontalRule between the decisions, alerts and the timeline. The kill chain and the entities row keep a small gap instead. */
+.fs .section{margin-top:var(--cc-space-l);padding-top:var(--cc-space-l);border-top:1px solid var(--cc-color-border)}
+.fs .section.chain-section,.fs .section.cols{margin-top:var(--cc-space-l);padding-top:0;border-top:0}
+.fs .kpis{margin-top:var(--cc-space-l)}
 .fs .clamp1,.fs .clamp2{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
 .fs .clamp1{-webkit-line-clamp:1}
 .fs .clamp2{-webkit-line-clamp:2}
-.fs code{padding:0 4px;border:1px solid var(--cc-color-border);border-radius:var(--cc-radius-s);background:var(--cc-color-surface);font:12px/1.5 var(--mono);overflow-wrap:anywhere}
+.fs code{padding:0 4px;border-radius:var(--cc-radius);background:var(--tint);font:12px/1.5 var(--mono);overflow-wrap:anywhere}
 
-/* Header: a four-color stripe of the theme's accents across the top. */
-.fs .hdr{position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:13px 14px 10px;overflow:hidden;border:1px solid var(--cc-color-border);border-radius:var(--cc-radius);background:var(--card)}
-.fs .hdr::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--cc-color-accent-2),var(--cc-color-warning),var(--cc-color-accent),var(--cc-color-primary))}
+/* Header panel. The stage list is a breadcrumb; the verdicts are badges. */
+.fs .hdr{display:flex;flex-direction:column;padding:16px;border:1px solid var(--cc-color-border);border-radius:var(--panel-radius);background:var(--cc-color-surface)}
+.fs .hdr-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
 .fs .hdr-text{flex:1 1 auto;min-width:0}
-.fs .eyebrow{font-size:12px;font-weight:500;color:var(--subdued)}
-.fs .eyebrow .brand{color:var(--accent-text)}
-.fs .sub{margin-top:2px;font-size:12px;color:var(--subdued);overflow-wrap:anywhere}
-.fs .pills{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
-.fs .flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--subdued)}
-.fs .flow .step{padding:0 8px;border:1px solid var(--cc-color-border);border-radius:var(--cc-radius-s);background:var(--cc-color-surface);color:var(--cc-color-text);font-weight:500;line-height:20px}
-.fs .flow .step.done{border-color:var(--cc-color-accent);color:var(--accent-text)}
-.fs .flow .step.cur{border-color:var(--cc-color-accent-2);color:var(--accent-2-text)}
+.fs .eyebrow{font-size:12px;font-weight:450;line-height:1.5;color:var(--subdued)}
+.fs .eyebrow .brand{color:var(--cc-color-text);font-weight:500}
+.fs .sub{margin-top:2px;font-size:12px;line-height:1.5;color:var(--subdued);overflow-wrap:anywhere}
+.fs .pills{display:flex;flex-flow:row wrap;justify-content:flex-end;align-items:flex-start;gap:4px;flex:none;max-width:46%}
+.fs .flow{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:8px;font-size:12px;line-height:18px;color:var(--subdued)}
+.fs .flow .sep{color:var(--subdued)}
+.fs .flow .step{padding:0;border:0;background:none;color:var(--subdued);font-weight:450;line-height:18px}
+.fs .flow .step.done{color:var(--cc-color-text);font-weight:500}
+.fs .flow .step.cur{color:var(--accent-2-text);font-weight:600}
 
-/* A badge is a pill, hollow or tinted by a status. EUI's badge colors where the theme has no token. */
-.fs .badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border:1px solid transparent;border-radius:var(--cc-radius-s);font-size:12px;font-weight:500;line-height:18px;white-space:nowrap;background:var(--tint);color:var(--subdued)}
+/* EuiBadge: a 24px pill. Hollow is the outline badge; the tinted ones are the base color variants. */
+.fs .badge{display:inline-flex;align-items:center;max-width:100%;height:24px;padding:0 7px;border:1px solid transparent;border-radius:var(--cc-space-xl);font-size:12px;font-weight:450;line-height:18px;white-space:nowrap;background:var(--tint);color:var(--cc-color-text)}
 .fs .hollow{border-color:var(--cc-color-border);background:var(--cc-color-surface);color:var(--cc-color-text)}
+.fs .badge.on{border-color:transparent;background:var(--cc-color-accent-2);color:var(--on-fill);font-weight:500}
 .fs .success{background:light-dark(#C9F3E3,#0D362B);color:light-dark(#09724D,#24C292)}
 .fs .warning{background:light-dark(#FDE9B5,#3D3014);color:var(--warning-text)}
-.fs .danger{background:color-mix(in srgb,var(--cc-color-danger) 15%,transparent);color:var(--cc-color-danger)}
+.fs .danger{background:light-dark(#FDDDD8,#491D27);color:light-dark(#A71627,#F6726A)}
 .fs .neutral{background:color-mix(in srgb,var(--cc-color-primary) 12%,transparent);color:var(--primary-text)}
 
-.fs .callout{margin-top:10px;padding:6px 12px;border-left:3px solid var(--cc-color-accent-2);border-radius:var(--cc-radius);background:color-mix(in srgb,var(--cc-color-accent-2) 8%,transparent)}
-.fs .callout-title{font-weight:600;color:var(--accent-2-text)}
-.fs .banner{margin-top:12px;padding:10px 14px;border:1px solid var(--cc-color-accent);border-radius:var(--cc-radius);background:color-mix(in srgb,var(--cc-color-accent) 8%,transparent);color:var(--accent-text);font-size:13px;font-weight:500}
+/* The summary is the bottom of the header, under a rule. The title stays inline with the text. */
+.fs .callout{margin:12px -16px 0;padding:12px 16px 0;border-top:1px solid var(--cc-color-border)}
+.fs .callout-title{font-weight:600;letter-spacing:-0.2px;color:var(--cc-color-text)}
+.fs .banner{margin-top:12px;padding:8px 12px;border:1px solid var(--cc-color-accent);border-radius:var(--panel-radius);background:color-mix(in srgb,var(--cc-color-accent) 8%,transparent);color:var(--accent-text);font-size:14px;font-weight:450;line-height:1.5}
 
-/* Cards: the KPI tiles, the proposals and the two indicator panels. */
-.fs .card,.fs .panel{padding:10px 12px;border:1px solid var(--cc-color-border);border-radius:var(--cc-radius);background:var(--card);box-shadow:var(--shadow);min-width:0}
-.fs .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
-.fs .kpis .card:nth-child(1){border-left:3px solid var(--cc-color-primary)}
-.fs .kpis .card:nth-child(2){border-left:3px solid var(--cc-color-accent)}
-.fs .kpis .card:nth-child(3){border-left:3px solid var(--cc-color-warning)}
-.fs .kpi{display:flex;flex-direction:column;gap:3px;padding:8px 12px}
-.fs .kpi-decisions{flex-direction:row;align-items:center;gap:10px}
-.fs .kpi-body{min-width:0}
-.fs .kpi-label{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--subdued)}
-.fs .kpi-value{font-size:24px;font-weight:700;line-height:1.15;letter-spacing:-.02em}
-.fs .kpi-value small{margin-left:4px;font-size:12px;font-weight:500;letter-spacing:normal;color:var(--subdued)}
+/* EuiPanel around an EuiStat. The description sits under the figure, the way a stat does. */
+.fs .card,.fs .panel{padding:12px;border:1px solid var(--cc-color-border);border-radius:var(--panel-radius);background:var(--cc-color-surface);min-width:0}
+.fs .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.fs .kpi{display:flex;flex-direction:column;gap:4px;padding:12px}
+.fs .kpi-decisions{flex-direction:row;align-items:center;gap:12px}
+.fs .kpi-body{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fs .kpi-value{order:-1;font-size:24px;font-weight:600;line-height:1.25;letter-spacing:-0.2px;font-variant-numeric:tabular-nums}
+.fs .kpi-value small{margin-left:4px;font-size:12px;font-weight:450;letter-spacing:normal;color:var(--subdued)}
+.fs .kpi-label{font-size:12px;font-weight:400;line-height:1.5;color:var(--subdued)}
 .fs .kpi-value.t-critical{color:var(--sev-critical)}
 .fs .kpi-value.t-high{color:var(--sev-high)}
 .fs .kpi-value.t-medium{color:var(--warning-text)}
-.fs .kpi-text{font-size:12px;color:var(--subdued);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fs .split{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--track)}
+.fs .kpi-text{font-size:12px;line-height:1.5;color:var(--subdued);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs .split{display:flex;height:6px;border-radius:999px;overflow:hidden;background:var(--track)}
 .fs .split i{display:block;height:100%}
 .fs .donut{flex:none}
-.fs .donut-track{fill:none;stroke:var(--track);stroke-width:9}
-.fs .donut-seg{fill:none;stroke-width:9}
-.fs .legend{display:flex;flex-wrap:wrap;gap:0 8px;list-style:none;font-size:11px;color:var(--subdued)}
-.fs .legend i{display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:2px}
+.fs .donut-track{fill:none;stroke:var(--track);stroke-width:6}
+.fs .donut-seg{fill:none;stroke-width:6;stroke-linecap:butt}
+.fs .legend{display:flex;flex-wrap:wrap;gap:2px 8px;list-style:none;font-size:12px;line-height:1.5;color:var(--subdued)}
+.fs .legend i{display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:50%}
 
 /* Decision states, for the donut's arcs and its legend. */
 .fs .d-wait{stroke:var(--cc-color-warning);background:var(--cc-color-warning)}
@@ -114,77 +118,85 @@
 .fs .k8{fill:var(--cc-vis-8);background:var(--cc-vis-8)}
 .fs .k9{fill:var(--cc-vis-9);background:var(--cc-vis-9)}
 
-.fs .chain{display:block;width:100%;height:auto;margin-top:2px}
-.fs .chev{fill:var(--track)}
-.fs .chev.on{fill:var(--cc-color-accent-2)}
-.fs .chev-label{font:500 9.5px var(--cc-font-family);fill:var(--subdued);text-anchor:middle}
-.fs .chev-label.on{font-weight:600;fill:var(--on-fill)}
-/* A detected tactic also carries a dot, so it doesn't rely on color alone. */
-.fs .chev-mark{fill:var(--on-fill)}
+/* A short attack chain: one node per tactic on a line, detected steps in danger, as Attack Discovery draws them. */
+.fs .chain{margin-top:10px}
+.fs .chain ol{display:grid;grid-template-columns:repeat(var(--steps),minmax(0,1fr));list-style:none;position:relative}
+.fs .chain ol::before{content:"";position:absolute;z-index:0;top:3px;left:calc(100% / (var(--steps) * 2));right:calc(100% / (var(--steps) * 2));height:2px;border-radius:1px;background:var(--cc-color-border)}
+.fs .chain li{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.fs .chain .node{width:8px;height:8px;border-radius:50%;background:var(--cc-color-surface);box-shadow:inset 0 0 0 2px var(--subdued)}
+.fs .chain li.on .node{background:var(--cc-color-danger);box-shadow:0 0 0 3px color-mix(in srgb,var(--cc-color-danger) 28%,transparent)}
+.fs .chain .chain-label{max-width:100%;font-size:9px;font-weight:450;line-height:1.2;letter-spacing:-0.2px;color:var(--subdued);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs .chain li.on .chain-label{color:var(--cc-color-danger);font-weight:600}
 
-/* Proposals, grouped by category, each with an edge in its group's color. */
-.fs .group{margin:4px 0 2px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--subdued)}
-.fs .cards{display:flex;flex-direction:column;gap:5px;list-style:none}
-.fs .proposal{display:grid;grid-template-columns:28px 1fr;align-items:center;gap:10px;padding:5px 10px;border-left:3px solid var(--edge)}
-.fs .proposal.respond{--edge:var(--cc-color-danger)}
-.fs .proposal.investigate{--edge:var(--cc-color-primary)}
-.fs .proposal.other{--edge:var(--subdued)}
-.fs .proposal.settled{opacity:.6}
-.fs .icon{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--cc-color-border);border-radius:50%;background:var(--cc-color-surface);color:var(--edge)}
+/* Proposals, grouped under a small title. Each card is a panel with an EuiToken for the action. */
+.fs .group{margin:8px 0 4px;font-size:12px;font-weight:600;line-height:1.5;letter-spacing:-0.2px;color:var(--subdued)}
+.fs .cards{display:flex;flex-direction:column;gap:8px;list-style:none}
+.fs .proposal{display:grid;grid-template-columns:24px 1fr;align-items:center;gap:12px;padding:8px 12px}
+.fs .proposal.settled{opacity:.72}
+.fs .icon{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:var(--cc-radius);background:var(--tint);color:var(--subdued)}
+.fs .proposal:not(.settled) .icon{color:var(--cc-color-text);background:color-mix(in srgb,var(--cc-color-text) 16%,transparent)}
 .fs .icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .fs .proposal-body{min-width:0}
-.fs .proposal-top{display:flex;justify-content:space-between;align-items:center;gap:10px;min-width:0}
-.fs .proposal-title{font-weight:600;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fs .proposal p{font-size:13px;line-height:18px}
-.fs .facts{display:flex;align-items:center;gap:10px;margin-top:1px;font-size:12px;line-height:17px;color:var(--subdued);white-space:nowrap;overflow:hidden}
-.fs .facts strong{font-weight:600;color:var(--cc-color-text)}
+.fs .proposal-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.fs .proposal-title{font-size:14px;font-weight:500;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs .proposal p{font-size:12px;line-height:1.5;color:var(--subdued)}
+.fs .facts{display:flex;align-items:center;gap:8px;margin-top:2px;font-size:12px;line-height:1.5;color:var(--subdued);white-space:nowrap;overflow:hidden}
+.fs .facts strong{font-weight:500;color:var(--cc-color-text)}
 .fs .meter{display:inline-flex;align-items:center;gap:2px;vertical-align:middle}
-.fs .meter i{display:block;width:6px;height:10px;border-radius:1px;background:var(--track)}
+.fs .meter i{display:block;width:6px;height:8px;border-radius:2px;background:var(--track)}
 .fs .meter.impact i.on{background:var(--sev-high)}
-.fs .meter.confidence i{width:7px;height:7px;border-radius:50%}
+.fs .meter.confidence i{width:6px;height:6px;border-radius:50%}
 .fs .meter.confidence i.on{background:var(--cc-color-primary)}
 
 /* Timeline: events on a time axis, alerts as severity diamonds under it, then the numbered list. */
+.fs .plot{margin-top:4px}
 .fs .timeline{display:block;width:100%;height:auto}
-.fs .axis{stroke:var(--track);stroke-width:2}
+.fs .axis{stroke:var(--track);stroke-width:2;stroke-linecap:round}
 .fs .event{fill:var(--cc-color-primary)}
 .fs .event-number{font:600 10px var(--cc-font-family);fill:var(--on-fill);text-anchor:middle}
-.fs .tick{font:400 10px var(--mono);fill:var(--subdued)}
-.fs .lane{font:600 9px var(--cc-font-family);fill:var(--subdued);letter-spacing:.04em}
-.fs .gap{font:500 9px var(--mono);fill:var(--subdued);text-anchor:middle}
-.fs .event-list{display:flex;flex-direction:column;gap:1px;margin-top:2px;list-style:none;font-size:12px;line-height:17px}
-.fs .event-list li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fs .event-list b{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-right:6px;border-radius:50%;background:var(--cc-color-primary);color:var(--on-fill);font-size:10px;font-weight:600;vertical-align:1px}
-.fs .event-list time{margin-right:6px;font:400 12px var(--mono);color:var(--primary-text)}
-.fs .event-host{margin-right:6px;font:400 12px var(--mono);color:var(--subdued)}
+.fs .tick{font:400 12px var(--mono);fill:var(--subdued)}
+.fs .lane{font:500 11px var(--cc-font-family);fill:var(--subdued);letter-spacing:.02em}
+.fs .gap{font:450 11px var(--mono);fill:var(--subdued);text-anchor:middle}
+/* A compact EuiSteps list: a 16px number, a connector, then a smaller title and its time. */
+.fs .event-list{display:flex;flex-direction:column;margin-top:12px;list-style:none}
+.fs .event-list li{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:8px;padding-bottom:8px}
+.fs .event-list li:last-child{padding-bottom:0}
+.fs .event-list li:not(:last-child)::before{content:"";position:absolute;top:16px;bottom:0;left:7px;border-left:2px solid var(--cc-color-border)}
+.fs .event-list b{display:flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:var(--cc-color-primary);color:var(--on-fill);font-size:10px;font-weight:450;line-height:1}
+.fs .step-copy{min-width:0}
+.fs .step-title{font-size:12px;font-weight:600;line-height:16px;letter-spacing:-0.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs .event-list time{display:block;margin:0;font:400 11px/1.45 var(--mono);color:var(--subdued)}
+.fs .event-host{margin-right:6px;font:400 11px var(--mono);letter-spacing:normal;color:var(--subdued)}
 
 /* Entities and indicators, side by side. */
-.fs .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fs .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .fs .graph{display:block;width:100%;height:auto}
-.fs .graph-note{font:400 9px var(--cc-font-family);fill:var(--subdued);text-anchor:middle}
-.fs .host-box{fill:var(--cc-color-surface);stroke:var(--cc-color-primary);stroke-width:1.5}
-.fs .host-label{font:600 11px var(--mono);fill:var(--primary-text);text-anchor:middle}
-.fs .node{stroke:var(--card);stroke-width:2}
-.fs .node-label{font:400 9.5px var(--mono);fill:var(--cc-color-text);text-anchor:middle}
-.fs .node-kind{font:600 8px var(--cc-font-family);fill:var(--ink-on-vis);text-anchor:middle;letter-spacing:.04em}
+.fs .graph-note{font:400 10px var(--cc-font-family);fill:var(--subdued);text-anchor:middle}
+.fs .host-box{fill:var(--cc-color-background);stroke:var(--cc-color-primary);stroke-width:1.5}
+.fs .host-label{font:600 12px var(--mono);fill:var(--cc-color-text);text-anchor:middle}
+.fs .entity{fill:var(--cc-color-surface);stroke:var(--cc-color-border);stroke-width:1.5}
+.fs .node-label{font:400 11px var(--mono);fill:var(--cc-color-text);text-anchor:middle}
+.fs .entity-kind{font:600 8px var(--cc-font-family);fill:var(--subdued);text-anchor:middle;letter-spacing:.04em}
 
-.fs .bars{display:flex;flex-direction:column;gap:4px}
-.fs .bar{display:grid;grid-template-columns:92px 1fr 24px;align-items:center;gap:8px;font-size:12px}
+.fs .bars{display:flex;flex-direction:column;gap:6px}
+.fs .bar{display:grid;grid-template-columns:92px 1fr 24px;align-items:center;gap:8px;font-size:12px;line-height:1.5}
 .fs .bar.wide{grid-template-columns:190px 1fr 24px}
 .fs .bar-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fs .bar-track{height:8px;border-radius:2px;background:var(--track);overflow:hidden}
-.fs .bar-track i{display:block;height:100%;border-radius:2px}
-.fs .bar-value{text-align:right;font-weight:600}
-.fs .scale{display:flex;justify-content:space-between;margin:2px 32px 0 198px;font:10px var(--mono);color:var(--subdued)}
-.fs .reach{margin-top:8px;padding:6px 10px;border:1px solid var(--cc-color-warning);border-radius:var(--cc-radius-s);background:color-mix(in srgb,var(--cc-color-warning) 15%,transparent);color:var(--warning-text);font-size:12px;font-weight:500}
-.fs .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.fs .bar-track{height:6px;border-radius:999px;background:var(--track);overflow:hidden}
+.fs .bar-track i{display:block;height:100%;border-radius:999px}
+/* Indicator counts are one series. Length carries the value, so these bars stay neutral. */
+.fs .cols .bar-track i{background:var(--subdued)}
+.fs .bar-value{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.fs .scale{display:flex;justify-content:space-between;margin:4px 24px 0 198px;font:12px/1.5 var(--mono);color:var(--subdued)}
+.fs .reach{margin-top:8px;padding:8px 12px;border:1px solid var(--cc-color-warning);border-radius:var(--panel-radius);background:color-mix(in srgb,var(--cc-color-warning) 12%,transparent);color:var(--warning-text);font-size:12px;font-weight:500;line-height:1.5}
+.fs .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 
-.fs details{margin-top:6px}
-.fs details>summary{cursor:pointer;font-size:12px;font-weight:500;color:var(--primary-text);list-style:none}
+/* EuiAccordion: a rotating chevron, then the title. */
+.fs details{margin-top:8px}
+.fs details>summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;font-weight:600;letter-spacing:-0.2px;color:var(--cc-color-text);list-style:none}
 .fs details>summary::-webkit-details-marker{display:none}
-.fs details>summary::before{content:'▸ '}
-.fs details[open]>summary::before{content:'▾ '}
+.fs details>summary::before{content:"";flex:none;border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:5px solid var(--subdued)}
+.fs details[open]>summary::before{border:4px solid transparent;border-top:5px solid var(--subdued);margin-top:3px}
 .fs details.alerts{margin-top:0}
-.fs details.alerts>summary{color:var(--cc-color-text)}
-.fs details.alerts>summary h2{display:inline-flex}
-.fs details.alerts>summary::before{color:var(--subdued)}
+.fs details.alerts>summary h2{display:inline-flex;margin:0}
+.fs details.alerts[open]>.bars,.fs details.alerts[open]>p.meta{margin-top:var(--cc-space-m)}

@@ -137,7 +137,7 @@ describe('renderForensicsSummaryHtml', () => {
     );
   });
 
-  it('counts only proposals awaiting an analyst as to decide, and names running and settled ones', () => {
+  it('counts only proposals awaiting an analyst as awaiting, and names running and settled ones', () => {
     const withStatuses = (statuses: Array<'pending' | 'executing' | 'succeeded'>) =>
       textOf(
         renderForensicsSummaryHtml(
@@ -150,9 +150,10 @@ describe('renderForensicsSummaryHtml', () => {
           })
         ).html
       );
-    expect(withStatuses(['pending', 'executing', 'succeeded'])).toContain('Decisions 1to decide');
-    expect(withStatuses(['executing', 'executing', 'succeeded'])).toContain('Decisions 2running');
-    expect(withStatuses(['succeeded', 'succeeded', 'succeeded'])).toContain('Decisions 3settled');
+    expect(withStatuses(['pending', 'executing', 'succeeded'])).toContain('1awaiting decision ');
+    expect(withStatuses(['pending', 'pending', 'succeeded'])).toContain('2awaiting decisions');
+    expect(withStatuses(['executing', 'executing', 'succeeded'])).toContain('2running');
+    expect(withStatuses(['succeeded', 'succeeded', 'succeeded'])).toContain('3settled');
   });
 
   it('says how many proposals the list leaves out', () => {
@@ -168,7 +169,7 @@ describe('renderForensicsSummaryHtml', () => {
   it('marks detected tactics without relying on color, and names them', () => {
     const { html } = renderForensicsSummaryHtml(fixtureViewModel);
     const detected = fixtureViewModel.killChain.filter(({ detected: on }) => on);
-    expect(html.match(/class="chev-mark"/g)).toHaveLength(detected.length);
+    expect(html.match(/<li class="on" title="[^"]+ \(detected\)">/g)).toHaveLength(detected.length);
     expect(html).toContain(
       `aria-label="MITRE ATT&amp;CK tactics detected in this attack: ${detected
         .map(({ name }) => name)

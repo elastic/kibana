@@ -14,7 +14,6 @@ import { CUSTOM_CONTENT_MAX_HEIGHT, CUSTOM_CONTENT_MIN_HEIGHT } from '@kbn/custo
 import { CLOSE_ATTACK_ACTION_WORKFLOW_ID, getIocKindClass } from './constants';
 import { estimateForensicsSummaryHeight } from './estimate_forensics_summary_height';
 import {
-  buildChevrons,
   buildDonutSegments,
   buildEntityGraph,
   buildSplit,
@@ -44,7 +43,7 @@ const loadFiles = once(() => {
 const escapeHtml = (text: unknown): string => escape(String(text)).replace(/\{/g, '&#123;');
 
 const VERDICTS: Record<ForensicsVerdict, { label: string; className: string }> = {
-  confirmed_incident: { label: 'Confirmed incident', className: 'danger' },
+  confirmed_incident: { label: 'Confirmed incident', className: 'warning' },
   not_an_incident: { label: 'Not an incident', className: 'success' },
   unclear: { label: 'Unclear', className: 'warning' },
   no_verdict: { label: 'No verdict', className: 'hollow' },
@@ -162,7 +161,7 @@ const toDecisionsValue = ({
     return { value: '–', suffix: 'proposals' };
   }
   if (awaiting > 0) {
-    return { value: awaiting, suffix: 'to decide' };
+    return { value: awaiting, suffix: awaiting === 1 ? 'awaiting decision' : 'awaiting decisions' };
   }
   if (running > 0) {
     return { value: running, suffix: 'running' };
@@ -219,7 +218,14 @@ const buildKpis = (viewModel: ForensicsSummaryViewModel) => {
       value: scope.hosts,
       suffix: scope.hosts === 1 ? 'host' : 'hosts',
       split: buildSplit(scopeParts),
-      text: `${countOf(scope.identities, 'identity', 'identities')} · ${scope.network} network`,
+      text:
+        [
+          scope.hosts > 0 ? countOf(scope.hosts, 'host', 'hosts') : undefined,
+          scope.identities > 0 ? countOf(scope.identities, 'identity', 'identities') : undefined,
+          scope.network > 0 ? `${scope.network} network` : undefined,
+        ]
+          .filter((part) => part !== undefined)
+          .join(' · ') || 'no indicators',
     },
   };
 };
@@ -335,7 +341,6 @@ const buildContext = (viewModel: ForensicsSummaryViewModel, css: string) => ({
   summary: viewModel.summary && toPlainSummary(viewModel.summary),
   ...buildHeader(viewModel),
   ...buildKpis(viewModel),
-  chevrons: buildChevrons(viewModel.killChain),
   hasKillChain: viewModel.killChain.length > 0,
   detectedTactics: viewModel.killChain.filter(({ detected }) => detected).length,
   detectedTacticNames: viewModel.killChain

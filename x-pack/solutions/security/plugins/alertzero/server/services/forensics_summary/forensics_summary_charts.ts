@@ -60,29 +60,6 @@ export const buildSplit = (
         .map(({ className, count }) => ({ className, width: round((count * 100) / total) }));
 };
 
-const CHEVRON_WIDTH = 52;
-const CHEVRON_TIP = 6;
-const CHEVRON_HEIGHT = 30;
-
-/** The kill chain as chevrons in a 734 × 30 box, each but the first notched into the one before it. */
-export const buildChevrons = (
-  tactics: ReadonlyArray<{ name: string; short: string; detected: boolean }>
-): Array<{ name: string; short: string; on: boolean; points: string; labelX: number }> =>
-  tactics.map(({ name, short, detected }, index) => {
-    const x = index * CHEVRON_WIDTH;
-    const right = x + CHEVRON_WIDTH - CHEVRON_TIP;
-    const middle = CHEVRON_HEIGHT / 2;
-    const points = [
-      `${x},0`,
-      `${right},0`,
-      `${x + CHEVRON_WIDTH},${middle}`,
-      `${right},${CHEVRON_HEIGHT}`,
-      `${x},${CHEVRON_HEIGHT}`,
-      ...(index > 0 ? [`${x + CHEVRON_TIP},${middle}`] : []),
-    ].join(' ');
-    return { name, short, on: detected, points, labelX: x + (CHEVRON_WIDTH + CHEVRON_TIP) / 2 };
-  });
-
 /** The time axis spans x 64 to 724 of a 736 × 56 box; the lane labels sit left of it. */
 const AXIS_START = 64;
 const AXIS_WIDTH = 660;
@@ -182,24 +159,35 @@ export interface GraphNode {
   kind: string;
   className: string;
   y: number;
+  cx: number;
 }
 
-/** The host box sits at the middle of a 340 × 170 box; nodes stack around its center line. */
-const GRAPH_CENTER_Y = 85;
-const GRAPH_ROW = 50;
+/** The host box sits at the middle of a 340 × 230 box; nodes stack around its center line. */
+const GRAPH_CENTER_Y = 100;
+const GRAPH_ROW = 76;
+const HOST_X = 96;
+const HOST_Y = 82;
+const HOST_W = 100;
+const HOST_H = 36;
+const LEFT_CX = 32;
+const RIGHT_CX = 284;
 const MAX_LEFT_NODES = 2;
 const MAX_RIGHT_NODES = 3;
 const MAX_IPS = 2;
 
-const stack = <T extends Omit<GraphNode, 'y'>>(nodes: readonly T[]): GraphNode[] => {
+const stack = <T extends Omit<GraphNode, 'y' | 'cx'>>(
+  nodes: readonly T[],
+  cx: number
+): GraphNode[] => {
   const top = GRAPH_CENTER_Y - ((nodes.length - 1) * GRAPH_ROW) / 2;
-  return nodes.map((node, index) => ({ ...node, y: top + index * GRAPH_ROW }));
+  return nodes.map((node, index) => ({ ...node, y: top + index * GRAPH_ROW, cx }));
 };
 
 /**
  * The host with the indicators' identities to its left, and their network destinations and other hosts
  * to its right. The indicators are listed for the whole Investigation and don't say which host ran as an
- * identity or reached a destination, so no edge joins them. Class names pick each kind's `--cc-vis-*` color.
+ * identity or reached a destination, so no edge joins them. The nodes stay neutral; only the host box is
+ * drawn in the primary color.
  */
 export const buildEntityGraph = ({
   host,
@@ -211,14 +199,26 @@ export const buildEntityGraph = ({
   identities: readonly string[];
   ips: readonly string[];
   hosts: readonly string[];
-}): { host: string; left: GraphNode[]; right: GraphNode[]; empty: boolean } => {
+}): {
+  host: string;
+  hostX: number;
+  hostY: number;
+  hostW: number;
+  hostH: number;
+  hostLabelX: number;
+  hostLabelY: number;
+  left: GraphNode[];
+  right: GraphNode[];
+  empty: boolean;
+} => {
   const left = stack(
     identities.slice(0, MAX_LEFT_NODES).map((value) => ({
       value,
       label: truncateText(value, 14),
       kind: 'USER',
       className: getIocKindClass('compromised_identities'),
-    }))
+    })),
+    LEFT_CX
   );
   const right = stack(
     [
@@ -236,10 +236,17 @@ export const buildEntityGraph = ({
           kind: 'HOST',
           className: getIocKindClass('affected_hosts'),
         })),
-    ].slice(0, MAX_RIGHT_NODES)
+    ].slice(0, MAX_RIGHT_NODES),
+    RIGHT_CX
   );
   return {
-    host: host ? truncateText(host, 18) : 'host unknown',
+    host: host ? truncateText(host, 13) : 'host unknown',
+    hostX: HOST_X,
+    hostY: HOST_Y,
+    hostW: HOST_W,
+    hostH: HOST_H,
+    hostLabelX: HOST_X + HOST_W / 2,
+    hostLabelY: HOST_Y + 22,
     left,
     right,
     empty: left.length === 0 && right.length === 0,
