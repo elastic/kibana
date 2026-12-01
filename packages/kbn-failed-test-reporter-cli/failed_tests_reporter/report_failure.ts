@@ -40,34 +40,46 @@ const REDACT_HOST_SUFFIXES = ['found.no', 'elastic.co', 'qa.elastic.cloud'] as c
 /** Kept out of the redaction so the failure still says how the request authenticated. */
 const AUTH_SCHEME = String.raw`(?:ApiKey|Bearer|Basic|Token|Digest|AWS4-HMAC-SHA256)`;
 
-/** Horizontal whitespace only: a credential must never be matched across a line break. */
+/** Horizontal whitespace only: a bare credential must never be matched across a line break. */
 const BLANK = String.raw`[^\S\r\n]`;
 
 /**
- * `"authorization": "ApiKey …"`, as a serialized request prints it. The value runs to the closing
- * quote rather than to the first comma, so comma-separated Digest and SigV4 credentials are
- * redacted whole.
+ * A quoted credential. It ends at its closing quote rather than at the first comma, so the
+ * comma-separated parts of a Digest or SigV4 value are redacted too.
  */
-const QUOTED_AUTHORIZATION_RE = new RegExp(
-  String.raw`(["']authorization["']${BLANK}*[:=]${BLANK}*)(["'])(${AUTH_SCHEME}${BLANK}+)?([^"'\r\n]*)`,
+const QUOTED_VALUE = String.raw`(["'])(${AUTH_SCHEME}${BLANK}+)?([^"'\r\n]*)`;
+
+/**
+ * A JSON `"authorization"` whose value sits on a later line. Only a quoted key may span the
+ * separator this way, because a bare header line never continues onto the next line.
+ */
+const WRAPPED_AUTHORIZATION_RE = new RegExp(
+  String.raw`(["']authorization["']\s*:\s*)${QUOTED_VALUE}`,
   'gi'
 );
 
-/** `Authorization: Bearer …`, as a raw header line prints it; the value runs to the line end. */
-const BARE_AUTHORIZATION_RE = new RegExp(
-  String.raw`(\bauthorization${BLANK}*[:=]${BLANK}*)(${AUTH_SCHEME}${BLANK}+)?([^\r\n]*)`,
+/**
+ * An `authorization` and its credential on one line, either quoted as an object property prints
+ * it (`{ authorization: 'ApiKey …' }`) or bare as a header line does (`Authorization: Bearer …`).
+ * A bare value must be non-empty so an empty header cannot swallow the line that follows it.
+ */
+const INLINE_AUTHORIZATION_RE = new RegExp(
+  String.raw`(["']?authorization["']?${BLANK}*[:=]${BLANK}*)(?:${QUOTED_VALUE}|(${AUTH_SCHEME}${BLANK}+)?([^\r\n]+))`,
   'gi'
 );
 
 function redactAuthorizationHeaders(text: string): string {
   return text
     .replace(
-      QUOTED_AUTHORIZATION_RE,
+      WRAPPED_AUTHORIZATION_RE,
       (_match, prefix, quote, scheme = '') => `${prefix}${quote}${scheme}<redacted>`
     )
     .replace(
-      BARE_AUTHORIZATION_RE,
-      (_match, prefix, scheme = '') => `${prefix}${scheme}<redacted>`
+      INLINE_AUTHORIZATION_RE,
+      (_match, prefix, quote, quotedScheme = '', _quotedValue, bareScheme = '') =>
+        quote === undefined
+          ? `${prefix}${bareScheme}<redacted>`
+          : `${prefix}${quote}${quotedScheme}<redacted>`
     );
 }
 

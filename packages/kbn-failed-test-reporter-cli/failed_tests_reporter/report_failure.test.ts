@@ -117,10 +117,26 @@ describe('redactSensitiveGithubFailureText()', () => {
     ).toBe('Authorization: AWS4-HMAC-SHA256 <redacted>');
   });
 
-  it('does not let an empty Authorization value consume the next header', () => {
-    const out = redactSensitiveGithubFailureText('"authorization": "Bearer\n"kbn-xsrf": "true"');
+  it('does not let an empty Authorization header consume the line below it', () => {
+    expect(redactSensitiveGithubFailureText('Authorization:\nX-Request-Id: abc123')).toBe(
+      'Authorization:\nX-Request-Id: abc123'
+    );
+  });
 
-    expect(out).toContain('"kbn-xsrf": "true"');
+  it('redacts a JSON Authorization value written on the line after its colon', () => {
+    const text = '{\n  "authorization":\n    "ApiKey fake-key"\n}';
+
+    expect(redactSensitiveGithubFailureText(text)).toBe(
+      '{\n  "authorization":\n    "ApiKey <redacted>"\n}'
+    );
+  });
+
+  it('redacts only the credential in an object dump, leaving the other fields intact', () => {
+    const text = "{ authorization: 'ApiKey fake-key', statusCode: 403, path: '/api/x' }";
+
+    expect(redactSensitiveGithubFailureText(text)).toBe(
+      "{ authorization: 'ApiKey <redacted>', statusCode: 403, path: '/api/x' }"
+    );
   });
 
   it('redacts a credential whose username looks like an @elastic.co email', () => {
