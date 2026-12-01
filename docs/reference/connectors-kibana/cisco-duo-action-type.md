@@ -71,22 +71,22 @@ The Cisco Duo connector exposes the following actions:
 :   Get full details for a Duo user by user_id: status, phones, tokens, groups, and last login. Use for identity triage after resolving a user_id via `listUsers`.
 
 `updateUser`
-:   Update a Duo user: change status (active, disabled, bypass, locked out), username, email, realname, or notes. The core containment action: set `status` to `disabled` to block all access immediately.
+:   Update a Duo user: change status (active, disabled, bypass, locked out), username, email, realname, or notes. The core containment action: set `status` to `disabled` to block new Duo authentications (existing sessions are not revoked immediately).
 
-`deleteUser`
-:   Permanently delete a Duo user and all associated data including phones, tokens, and bypass codes. This action is irreversible.
+`deleteUser` (workflow-only)
+:   Permanently delete a Duo user and all associated data including phones, tokens, and bypass codes. This action is irreversible. Workflow-only; not available to Agent Builder.
 
 `getAuthenticationLogs`
 :   Retrieve authentication log events filtered by time range, with optional user, result, and factor filters. Returns cursor-paginated results. Pass `next_offset` from `metadata.next_offset` to retrieve subsequent pages. Requires a 13-digit Unix timestamp in milliseconds for `mintime`. Rate limit: 120 requests per minute.
 
-`createBypassCode`
-:   Generate temporary bypass codes for a Duo user. Codes allow authentication without a second factor during lockout or device loss recovery. Configure count (1-10), validity period in seconds, reuse count, and whether to preserve existing codes.
+`createBypassCode` (workflow-only)
+:   Generate temporary bypass codes for a Duo user. Codes allow authentication without a second factor during lockout or device loss recovery. Configure count (1-10), validity period in seconds, reuse count, and whether to preserve existing codes. Workflow-only; not available to Agent Builder.
 
 `listUserPhones`
 :   List phones associated with a Duo user. Use to identify attacker-registered or lost devices that may need removal. Offset-based pagination: pass `offset` and `limit`.
 
-`deleteUserPhone`
-:   Remove a phone from a Duo user as a device containment step. This removes only the link between the user and the phone. The phone record remains in Duo.
+`deleteUserPhone` (workflow-only)
+:   Remove a phone from a Duo user as a device containment step. This removes only the link between the user and the phone. The phone record remains in Duo. Workflow-only; not available to Agent Builder.
 
 `getPhone`
 :   Get full details for a phone device: type, number, platform, model, activation status, and OS version.
@@ -94,8 +94,8 @@ The Cisco Duo connector exposes the following actions:
 `addUserToGroup`
 :   Add a Duo user to a group, applying the group authentication policy. Use for quarantine or high-assurance policy assignment.
 
-`removeUserFromGroup`
-:   Remove a Duo user from a group, revoking group-scoped authentication policies. Use after incident remediation.
+`removeUserFromGroup` (workflow-only)
+:   Remove a Duo user from a group, revoking group-scoped authentication policies. Use after incident remediation. Workflow-only; not available to Agent Builder.
 
 `listGroups`
 :   List Duo groups with IDs and names. Use to resolve a group name to a group_id before adding or removing a user. Offset-based pagination: pass `offset` and `limit`.
@@ -106,13 +106,13 @@ The Cisco Duo connector exposes the following actions:
 `getAdministratorLogs`
 :   Retrieve administrator activity log events. Use to investigate configuration changes during an incident. Returns cursor-paginated results. Pass `next_offset` from `metadata.next_offset` to retrieve subsequent pages. Requires a 13-digit Unix timestamp in milliseconds for `mintime`. Rate limit: 2 requests per minute.
 
-`authenticate`
+`authenticate` (workflow-only)
 :   Send a second-factor authentication challenge to a Duo user via the Auth API. The behavior depends on the factor:
-    - **push** and **phone**: the connector waits up to ~60 seconds for the user to respond and returns `allow`, `deny`, or `fraud`. If Duo doesn't return a result before the timeout, the action fails — handle that case on the workflow error path.
-    - **passcode**: the code supplied in the request is checked immediately and a result is returned.
-    - **sms**: a one-time code is sent to the user's device; the action returns immediately without verifying the response. Use `passcode` in a subsequent call to verify the code.
+    - **push**: sends a push notification to the user's enrolled device. The connector waits up to ~60 seconds for the user to respond and returns `allow`, `deny`, or `fraud`. If Duo doesn't return a result before the timeout, the action fails — handle that case on the workflow error path.
+    - **auto**: selects the best available factor automatically.
+    - **phone**: initiates a phone callback challenge. The connector waits for the user to respond.
 
-    Requires the **Auth API integration key** and **Auth API secret key** in the connector configuration. Either `username` or `user_id` is required.
+    Requires the **Auth API integration key** and **Auth API secret key** in the connector configuration. Either `username` or `user_id` is required. This action is workflow-only and is not available to Agent Builder.
 
 `preauthUser`
 :   Check a Duo user's enrollment state and available authentication factors and devices. Call before `authenticate` to determine available options. Requires Auth API credentials. Either `username` or `user_id` is required.

@@ -29,7 +29,7 @@ export interface CiscoDuoSecrets {
 // Config helpers
 // ---------------------------------------------------------------------------
 
-const DUO_HOSTNAME_RE = /^api-[a-zA-Z0-9]+\.duosecurity\.com$/;
+const DUO_HOSTNAME_RE = /^api-[a-zA-Z0-9]+\.(duosecurity|duofederal)\.com$/;
 
 export const getApiUrl = (ctx: ActionContext): string => {
   const raw = ((ctx.config as CiscoDuoConfig | undefined)?.apiUrl ?? '').trim();
@@ -52,7 +52,7 @@ export const getApiUrl = (ctx: ActionContext): string => {
   if (!DUO_HOSTNAME_RE.test(parsed.hostname)) {
     throw new Error(
       `Cisco Duo API hostname must be a Duo tenant hostname ` +
-        `(api-XXXXXXXX.duosecurity.com). Got: ${parsed.hostname}.`
+        `(api-XXXXXXXX.duosecurity.com or api-XXXXXXXX.duofederal.com). Got: ${parsed.hostname}.`
     );
   }
   // Return parsed.origin (scheme + host + non-default port) so a stray path, query or
@@ -244,6 +244,14 @@ export async function duoRequest(
   if (body?.stat === 'FAIL') {
     const detail = body.message_detail ? ` (${body.message_detail})` : '';
     throw new Error(`${body.message ?? 'Duo API error'}${detail} (code ${body.code ?? 'unknown'})`);
+  }
+  if (body?.stat !== 'OK') {
+    // A 2xx without stat:'OK' (e.g. an HTML proxy error page) must not silently
+    // appear as a successful Duo write.
+    throw new Error(
+      `Unexpected Duo API response: stat="${body?.stat ?? 'missing'}" (expected "OK"). ` +
+        'The endpoint may have returned a non-Duo response.'
+    );
   }
 
   return body;

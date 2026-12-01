@@ -467,7 +467,7 @@ describe('Cisco Duo connector', () => {
     });
 
     it('uses repeat encoding for array filters (users, results, factors)', async () => {
-      // Duo requires repeat encoding: users=DU1&users=DU2, not users=DU1,DU2
+      // Duo requires repeat encoding: users=DU1&users=DU2, not users[]=DU1&users[]=DU2
       const request = jest
         .fn()
         .mockResolvedValue(OK_RESPONSE({ authlogs: [], metadata: { total_objects: 0 } }));
@@ -475,18 +475,43 @@ describe('Cisco Duo connector', () => {
       await CiscoDuo.actions.getAuthenticationLogs.handler(ctx, {
         mintime: 1700000000000,
         users: ['DU1', 'DU2'],
-        results: ['allow', 'deny'],
-        factors: ['push', 'sms'],
+        results: ['success', 'denied'],
+        factors: ['push', 'phone'],
       });
       const callConfig = request.mock.calls[0][0];
-      expect(callConfig.params).toEqual(
-        expect.objectContaining({
-          mintime: '1700000000000',
-          users: ['DU1', 'DU2'],
-          results: ['allow', 'deny'],
-          factors: ['push', 'sms'],
-        })
+      // Verify the paramsSerializer prevents bracketed array keys (indexes: null = repeat encoding)
+      expect(callConfig.paramsSerializer).toEqual({ indexes: null });
+      // Serialize the way Axios will (indexes: null = repeat encoding, no brackets)
+      const params = callConfig.params as Record<string, string | string[]>;
+      const searchParams = new URLSearchParams(
+        Object.entries(params).flatMap(([k, v]) =>
+          Array.isArray(v) ? v.map((vi) => [k, vi] as const) : [[k, String(v)] as const]
+        )
       );
+      const qs = searchParams.toString();
+      expect(qs).toContain('users=DU1');
+      expect(qs).toContain('users=DU2');
+      expect(qs).not.toMatch(/users%5B/); // no users[
+      expect(qs).not.toMatch(/users\[/); // no users[
+    });
+
+    it('sends next_offset as a single comma-joined value (wire format)', async () => {
+      // Duo's v2 log endpoint takes next_offset=<ms>,<txid> as one value, not repeat-encoded.
+      const request = jest.fn().mockResolvedValue(OK_RESPONSE({ authlogs: [], metadata: {} }));
+      const ctx = mockCtx({ request });
+      await CiscoDuo.actions.getAuthenticationLogs.handler(ctx, {
+        mintime: 1700000000000,
+        next_offset: ['1700000000000', 'abc-txid-123'],
+      });
+      const callConfig = request.mock.calls[0][0];
+      expect(callConfig.params.next_offset).toBe('1700000000000,abc-txid-123');
+      // Verify exactly one next_offset param in the serialized query
+      const searchParams = new URLSearchParams(
+        Object.entries(callConfig.params as Record<string, string>).map(
+          ([k, v]) => [k, String(v)] as [string, string]
+        )
+      );
+      expect(searchParams.getAll('next_offset')).toEqual(['1700000000000,abc-txid-123']);
     });
   });
 
@@ -692,6 +717,14 @@ describe('Cisco Duo connector', () => {
       const request = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
       const ctx = mockCtx({ request });
       await expect(CiscoDuo.actions.listGroups.handler(ctx, {})).rejects.toThrow(/ECONNREFUSED/);
+    });
+
+    it('throws when 2xx response has no stat (e.g. proxy HTML page)', async () => {
+      const request = jest.fn().mockResolvedValue({ data: '<html>Proxy error</html>' });
+      const ctx = mockCtx({ request });
+      await expect(CiscoDuo.actions.listUsers.handler(ctx, {})).rejects.toThrow(
+        /Unexpected Duo API response/i
+      );
     });
   });
 
@@ -949,6 +982,24 @@ describe('Cisco Duo connector', () => {
       expect(reqUrl).toMatch(/^https:\/\/api-test1234\.duosecurity\.com:8443\//);
     });
 
+    it('getApiUrl accepts a Duo Federal hostname (api-*.duofederal.com)', async () => {
+      const request = jest.fn().mockResolvedValue(OK_RESPONSE({ users: [] }));
+      const ctx = mockCtx({
+        config: { apiUrl: 'https://api-test1234.duofederal.com' },
+        request,
+      });
+      await CiscoDuo.actions.listUsers.handler(ctx, {});
+      const reqUrl: string = request.mock.calls[0][0].url;
+      expect(reqUrl).toMatch(/^https:\/\/api-test1234\.duofederal\.com\//);
+    });
+
+    it('getApiUrl rejects a non-Duo hostname', async () => {
+      const ctx = mockCtx({ config: { apiUrl: 'https://api-evil.example.com' } });
+      await expect(CiscoDuo.actions.listUsers.handler(ctx, {})).rejects.toThrow(
+        /must be a Duo tenant hostname/
+      );
+    });
+
     it('signRequest encodes RFC 3986 reserved characters in param values', async () => {
       const { signRequest } = await import('./client');
       const base = {
@@ -993,9 +1044,10 @@ describe('Cisco Duo connector', () => {
       expect(special).toBe(expectedHeader);
     });
 
-    it('preauthUser surfaces enroll result when user has no devices', async () => {
+    it('preauthUser strips enroll_portal_url from the response', async () => {
       const request = jest.fn().mockResolvedValue(
-        // Duo returns result=enroll when the user has no devices
+        // Duo returns result=enroll with an enrollment URL when the user has no devices.
+        // The URL authorizes enrollment and must not appear in model-visible results.
         OK_RESPONSE({
           result: 'enroll',
           status_msg: 'Account is not enrolled.',
@@ -1008,9 +1060,21 @@ describe('Cisco Duo connector', () => {
         response: {
           result: 'enroll',
           status_msg: 'Account is not enrolled.',
-          enroll_portal_url: 'https://api-test.duosecurity.com/portal?code=test',
+          // enroll_portal_url must be absent
         },
       });
+      expect((result as { response: Record<string, unknown> }).response).not.toHaveProperty(
+        'enroll_portal_url'
+      );
+    });
+
+    it('preauthUser does not accept trusted_device_token', () => {
+      const schema = CiscoDuo.actions.preauthUser.input;
+      const result = schema.safeParse({
+        username: 'alice',
+        trusted_device_token: 'some-token',
+      });
+      expect(result.success).toBe(false);
     });
 
     it('getAuthenticationLogs accepts valid results filter values', () => {

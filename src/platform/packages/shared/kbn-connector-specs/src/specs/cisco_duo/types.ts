@@ -374,13 +374,6 @@ export const PreauthUserInputSchema = lazySchema(() =>
         .optional()
         .describe('Duo user_id to check. Either username or user_id is required.'),
       ipaddr: z.string().max(45).optional().describe("User's IP address for policy evaluation."),
-      trusted_device_token: z
-        .string()
-        .max(512)
-        .optional()
-        .describe(
-          'Token from a previous authentication to bypass 2FA per remembered-device policy.'
-        ),
     })
     .strict()
     .refine((d) => d.username || d.user_id, {

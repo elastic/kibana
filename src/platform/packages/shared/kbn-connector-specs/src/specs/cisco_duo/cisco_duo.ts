@@ -154,7 +154,7 @@ export const CiscoDuo: ConnectorSpec = {
     '5. Call `listUserGroups` to see which groups (and policies) apply to the user.',
     '',
     '### Account containment',
-    '1. Call `updateUser` with status=disabled to block all access immediately.',
+    '1. Call `updateUser` with status=disabled to block new Duo authentications (existing sessions are not revoked).',
     '2. Call `addUserToGroup` to place the user in a quarantine policy group.',
     '   (Removing a specific phone or leaving a group requires a workflow step, not an agent tool call.)',
     '',
@@ -294,7 +294,9 @@ export const CiscoDuo: ConnectorSpec = {
             ['mintime', input.mintime],
             ['maxtime', input.maxtime ?? Date.now()],
             ['limit', input.limit],
-            ['next_offset', input.next_offset],
+            // Duo's v2 log endpoint takes next_offset as a single comma-joined value
+            // (e.g. next_offset=<ms>,<txid>), not repeat-encoded.
+            ['next_offset', input.next_offset?.join(',')],
             ['sort', input.sort],
             ['users', input.users],
             ['results', input.results],
@@ -533,7 +535,7 @@ export const CiscoDuo: ConnectorSpec = {
             ['mintime', input.mintime],
             ['maxtime', input.maxtime ?? Date.now()],
             ['limit', input.limit],
-            ['next_offset', input.next_offset],
+            ['next_offset', input.next_offset?.join(',')],
             ['sort', input.sort],
           ]);
           const body = await duoRequest(ctx, {
@@ -612,7 +614,6 @@ export const CiscoDuo: ConnectorSpec = {
             ['username', input.username],
             ['user_id', input.user_id],
             ['ipaddr', input.ipaddr],
-            ['trusted_device_token', input.trusted_device_token],
           ]);
           const body = await duoRequest(ctx, {
             method: 'POST',
@@ -620,7 +621,14 @@ export const CiscoDuo: ConnectorSpec = {
             params,
             useAuthCredentials: true,
           });
-          return { response: body.response };
+          // Strip enroll_portal_url — it authorizes enrollment and must not appear
+          // in model-visible results or workflow step history.
+          const r = body.response as Record<string, unknown> | undefined;
+          if (r && typeof r === 'object') {
+            const { enroll_portal_url: _, ...safeResponse } = r;
+            return { response: safeResponse };
+          }
+          return { response: r };
         } catch (err) {
           throwApiError(err, 'Failed to preauth user');
         }
@@ -644,7 +652,7 @@ export const CiscoDuo: ConnectorSpec = {
             ['mintime', input.mintime],
             ['maxtime', input.maxtime ?? Date.now()],
             ['limit', input.limit],
-            ['next_offset', input.next_offset],
+            ['next_offset', input.next_offset?.join(',')],
             ['sort', input.sort],
           ]);
           const body = await duoRequest(ctx, {
