@@ -34,7 +34,7 @@ const setup = ({ hasLogs, hasApm }: { hasLogs: boolean; hasApm: boolean }) => {
     services: {
       pricing: { isFeatureAvailable },
       share: {
-        url: { locators: { get: (id: string) => ({ navigate: navigate[id] }) } },
+        url: { locators: { get: (id: keyof typeof navigate) => ({ navigate: navigate[id] }) } },
       },
       logsDataAccess: { services: { logDataService: { getStatus } } },
     },
