@@ -22,7 +22,7 @@ jest.mock('../controls/data_controls/open_data_control_editor', () => ({
 }));
 
 const getSource = (id: string, isPersisted: boolean) =>
-  ({ id, isPersisted: () => isPersisted } as unknown as FilterableSource);
+  ({ id, isPersisted: () => isPersisted }) as unknown as FilterableSource;
 
 const esqlSource = {
   id: 'esql-source',

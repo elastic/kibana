@@ -211,7 +211,16 @@ describe('useAlertingEpisodesDataView', () => {
 
     beforeEach(() => {
       fields.length = 0;
+      Object.assign(fallbackDataView, { timeFieldName: undefined });
       mockGetESQLAdHocDataview.mockResolvedValue(fallbackDataView);
+    });
+
+    it('declares @timestamp as the time field so the grid and histogram treat it as one', async () => {
+      const { result } = renderHook(() => useAlertingEpisodesDataView({ services }), { wrapper });
+
+      await waitFor(() => expect(result.current).toBe(fallbackDataView));
+
+      expect(fallbackDataView.timeFieldName).toBe('@timestamp');
     });
 
     it('skips field and time field fetching', async () => {
