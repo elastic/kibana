@@ -5,21 +5,13 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
-import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import type { LoadAlertsStepDependencies } from './alert_triage/alert_triage_steps';
-import type { ActionsService } from '../services/actions/actions_service';
-import type { HuntServices } from '../services/watches/hunt/types';
+import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import {
-  getTriageHeadroomStepDefinition,
-  getTriageLoadAlertsStepDefinition,
-  getTriagePlanSweepStepDefinition,
-  getTriageRetagProposalAlertsStepDefinition,
-  getTriageTagPatternKeysStepDefinition,
-} from './alert_triage/alert_triage_steps';
-import { getPackageReportStepDefinition } from './package_report';
+  WORKER_SERVER_DEFINITIONS,
+  type WorkerServerContext,
+  type WorkerServerDefinition,
+} from '../workers';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
 import { getRenderForensicsSummaryStepDefinition } from './render_forensics_summary';
 import { MAX_PROPOSALS as MAX_FORENSICS_SUMMARY_PROPOSALS } from '../services/forensics_summary/constants';
@@ -27,61 +19,36 @@ import {
   getSummarizeInvestigationStepDefinition,
   type SummarizeInvestigationStepDependencies,
 } from './summarize_investigation';
-import type { PackageReportStepDependencies } from './package_report/package_report_step';
-import {
-  getTriageGroupFpCandidatesStepDefinition,
-  getTriageJoinProposalStepDefinition,
-  type GroupProposalsStepDependencies,
-} from './alert_triage/group_proposals_step';
 import type { ReportWorkerOutcomeStepDeps } from './report_worker_outcome/report_worker_outcome_step';
 import { getReportWorkerOutcomeStepDefinition } from './report_worker_outcome/report_worker_outcome_step';
 
+/** Registers the shared steps, then every step each Worker declares. */
 export const registerStepDefinitions = ({
   workflowsExtensions,
-  getActionsService,
-  getConversations,
+  context,
   getAgentBuilderAttachments,
   resolveChatModel,
-  getProposals,
-  getHuntServices,
-  getResolveHostEnrollment,
-  isContextEngineEnabled,
-  getInternalEsClient,
-  getTaskManager,
-  getWorkflowsManagement,
-  grouping,
-  logger,
+  readProposals,
+  workers = WORKER_SERVER_DEFINITIONS,
 }: {
-  workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
-  getActionsService: () => ActionsService;
-  getConversations: () => AgentBuilderPluginStart['conversations'];
+  workflowsExtensions: Pick<WorkflowsExtensionsServerPluginSetup, 'registerStepDefinition'>;
+  context: WorkerServerContext;
   getAgentBuilderAttachments: () => AgentBuilderPluginStart['attachments'];
   resolveChatModel: SummarizeInvestigationStepDependencies['resolveChatModel'];
-  getProposals?: SummarizeInvestigationStepDependencies['getProposals'];
-  getHuntServices: () => HuntServices;
-  getResolveHostEnrollment?: PackageReportStepDependencies['getResolveHostEnrollment'];
-  isContextEngineEnabled: PackageReportStepDependencies['isContextEngineEnabled'];
-  getInternalEsClient?: () => ElasticsearchClient;
-  getTaskManager: () => Pick<TaskManagerStartContract, 'aggregate'>;
-  getWorkflowsManagement: LoadAlertsStepDependencies['getWorkflowsManagement'];
-  grouping: Omit<GroupProposalsStepDependencies, 'getConversations' | 'logger'>;
-  logger?: Logger;
-}) => {
-  workflowsExtensions.registerStepDefinition(
-    getPackageReportStepDefinition({
-      getActionsService,
-      getConversations,
-      getHuntServices,
-      getResolveHostEnrollment,
-      isContextEngineEnabled,
-      getInternalEsClient,
-      logger,
-    })
-  );
+  readProposals: NonNullable<SummarizeInvestigationStepDependencies['readProposals']>;
+  workers?: readonly WorkerServerDefinition[];
+}): void => {
+  const { assertStarted, getConversations, getProposalsPlugin, logger } = context;
   workflowsExtensions.registerStepDefinition(
     getResolveProposalsStepDefinition({
-      getProposalsService: () => getHuntServices().getProposalsService(),
-      getProposalPrivileges: () => getHuntServices().getProposalPrivileges(),
+      getProposalsService: () => {
+        assertStarted();
+        return getProposalsPlugin().getProposalsService();
+      },
+      getProposalPrivileges: () => {
+        assertStarted();
+        return getProposalsPlugin().getProposalPrivileges();
+      },
       getConversations,
       logger,
     })
@@ -90,7 +57,7 @@ export const registerStepDefinitions = ({
     getSummarizeInvestigationStepDefinition({
       getConversationClient: (request) => getConversations().getScopedClient({ request }),
       resolveChatModel,
-      getProposals,
+      readProposals,
       logger,
     })
   );
@@ -99,7 +66,8 @@ export const registerStepDefinitions = ({
       getConversationClient: (request) => getConversations().getScopedClient({ request }),
       getAttachmentsClient: (request) => getAgentBuilderAttachments().getScopedClient({ request }),
       listProposals: async (conversationId, spaceId, request) => {
-        const { proposals } = await getHuntServices().getProposalsService().list(
+        assertStarted();
+        const { proposals } = await getProposalsPlugin().getProposalsService().list(
           {
             conversationId,
             excludeSuperseded: true,
@@ -116,21 +84,13 @@ export const registerStepDefinitions = ({
       logger,
     })
   );
-  workflowsExtensions.registerStepDefinition(getTriageHeadroomStepDefinition({ getTaskManager }));
-  workflowsExtensions.registerStepDefinition(getTriagePlanSweepStepDefinition());
-  workflowsExtensions.registerStepDefinition(
-    getTriageLoadAlertsStepDefinition({ getWorkflowsManagement })
-  );
-  workflowsExtensions.registerStepDefinition(getTriageTagPatternKeysStepDefinition());
-  workflowsExtensions.registerStepDefinition(getTriageRetagProposalAlertsStepDefinition());
-  const groupingDeps = { ...grouping, getConversations, logger };
-  workflowsExtensions.registerStepDefinition(
-    getTriageGroupFpCandidatesStepDefinition(groupingDeps)
-  );
-  workflowsExtensions.registerStepDefinition(getTriageJoinProposalStepDefinition(groupingDeps));
+  for (const worker of workers) {
+    for (const definition of worker.getStepDefinitions?.(context) ?? []) {
+      workflowsExtensions.registerStepDefinition(definition);
+    }
+  }
 };
 
-export { getPackageReportStepDefinition } from './package_report';
 export { getResolveProposalsStepDefinition } from './resolve_proposals';
 
 export { OPT_IN_TIMEOUT_MS as REPORT_STEP_OPT_IN_TIMEOUT_MS } from './report_worker_outcome/report_worker_outcome_step';

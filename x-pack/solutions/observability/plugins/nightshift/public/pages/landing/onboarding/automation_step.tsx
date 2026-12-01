@@ -37,6 +37,7 @@ import { IconMark } from '../../../components/ui/icon_mark';
 import {
   useCreateAutomation,
   useDeleteAutomation,
+  useRunAutomation,
   type Automation,
 } from '../../../data/automations/use_automations';
 import { useInvestigatorServiceAccount } from '../../../data/service_accounts/use_investigator_service_account';
@@ -293,25 +294,27 @@ function TrialInvestigationCard({
             border: ${borderWidth} solid
               ${isActive ? 'transparent' : euiTheme.colors.borderBaseSuccess};
             background-color: ${euiTheme.colors.emptyShade};
-            ${cellBorder
-              ? css`
-                  background-image: linear-gradient(
-                      ${euiTheme.colors.emptyShade},
-                      ${euiTheme.colors.emptyShade}
-                    ),
-                    ${cellBorder};
-                  background-origin: border-box;
-                  background-clip: padding-box, border-box;
-                `
-              : ''}
+            ${
+              cellBorder
+                ? css`
+                    background-image:
+                      linear-gradient(${euiTheme.colors.emptyShade}, ${euiTheme.colors.emptyShade}),
+                      ${cellBorder};
+                    background-origin: border-box;
+                    background-clip: padding-box, border-box;
+                  `
+                : ''
+            }
             /* Solid strong ring when open — keeps panel radius (gradient can clip corners). */
-            ${isSelected
-              ? css`
-                  border-color: ${selectedBorder};
-                  background-image: none;
-                  background-color: ${euiTheme.colors.emptyShade};
-                `
-              : ''}
+            ${
+              isSelected
+                ? css`
+                    border-color: ${selectedBorder};
+                    background-image: none;
+                    background-color: ${euiTheme.colors.emptyShade};
+                  `
+                : ''
+            }
           `}
         >
           <InvestigationCard
@@ -396,20 +399,6 @@ function TrialInvestigationCard({
             )}
           </EuiText>
         </EuiFlexItem>
-        {!isActive && (
-          <EuiFlexItem grow={false}>
-            <EuiButton
-              size="s"
-              color="success"
-              onClick={() => onOpenInvestigation(investigation)}
-              data-test-subj="nightshiftOnboardingTrialInvestigationOpen"
-            >
-              {i18n.translate('xpack.nightshift.onboarding.automate.viewResultsButton', {
-                defaultMessage: 'View results',
-              })}
-            </EuiButton>
-          </EuiFlexItem>
-        )}
       </EuiFlexGroup>
     </div>
   );
@@ -523,10 +512,10 @@ function AutomationCards({
           // SourceCard disables whenever a reason is set (including a generic fallback).
           disabledReason: canManage
             ? undefined
-            : editDisabledReason ??
+            : (editDisabledReason ??
               i18n.translate('xpack.nightshift.onboarding.automate.createUnavailable', {
                 defaultMessage: 'You cannot create automations right now.',
-              }),
+              })),
           'data-test-subj': 'nightshiftOnboardingCreateAutomation',
         }}
       />
@@ -555,8 +544,9 @@ function EditAutomationFlyout({
 }): React.ReactElement {
   const deleteAutomation = useDeleteAutomation();
   const cloneAutomation = useCreateAutomation(true);
+  const runAutomation = useRunAutomation();
   const [automationToDelete, setAutomationToDelete] = useState<Automation>();
-  const [refreshedAt] = useState(() => Date.now());
+  const [refreshedAt, setRefreshedAt] = useState(() => Date.now());
   const { runRange, usedToday } = useAutomationUsage(
     automations,
     { start: 'now-48h', end: 'now' },
@@ -579,6 +569,10 @@ function EditAutomationFlyout({
         rangeLabel={listLabels.last48Hours}
         onClose={onClose}
         onSelectAutomation={onSelectAutomation}
+        onRun={(source) =>
+          runAutomation.mutate(source, { onSuccess: () => setRefreshedAt(Date.now()) })
+        }
+        isRunPending={runAutomation.isLoading}
         onClone={
           canManage
             ? (source) =>

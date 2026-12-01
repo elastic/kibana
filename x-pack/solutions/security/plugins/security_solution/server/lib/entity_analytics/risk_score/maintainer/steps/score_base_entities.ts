@@ -24,6 +24,8 @@ import {
 import { RISK_SCORING_REQUEST_TIMEOUT } from '../../constants';
 import type { ParsedRiskScore } from './parse_esql_row';
 import { parseEsqlBaseScoreRow } from './parse_esql_row';
+import type { AlertSourceCounts } from './tally_alert_sources';
+import { mergeAlertSourceCounts, buildSourceCountsResult } from './tally_alert_sources';
 import { applyScoreModifiersFromEntities } from '../../modifiers/apply_modifiers_from_entities';
 import type { RiskScoreModifierEntity, ScoredEntityPage, StepResult } from './pipeline_types';
 import { fetchEntitiesByIds } from '../utils/fetch_entities_by_ids';
@@ -56,7 +58,6 @@ interface ScoreBaseEntitiesParams {
 
 interface ScoreAndPersistBaseEntitiesParams extends ScoreBaseEntitiesParams {
   writer: RiskEngineDataWriter;
-  idBasedRiskScoringEnabled: boolean;
   createMissingEntities: boolean;
   refresh?: Parameters<typeof persistScoresToRiskIndex>[0]['refresh'];
   /** Entity store `refresh` for the per-page writes. Omit to wait, as single-entity runs do. */
@@ -80,6 +81,8 @@ export interface Phase1BaseScoringSummary extends StepResult {
   entityCreationsSkipped: number;
   /** Missing scores rejected by EUID/field validation or bulk creation. */
   entityCreationsFailed: number;
+  /** Alerts per source, split by whether their entity was in the store at lookup time. */
+  alertSources: AlertSourceCounts;
 }
 
 interface EuidPageBounds {
@@ -203,7 +206,6 @@ export const calculateBaseEntityScores = async function* ({
 
 export const scoreBaseEntities = async ({
   writer,
-  idBasedRiskScoringEnabled,
   createMissingEntities: createMissingEntitiesEnabled,
   refresh,
   entityStoreRefresh,
@@ -222,6 +224,7 @@ export const scoreBaseEntities = async ({
   let entityCreationsSkipped = 0;
   let entityCreationsFailed = 0;
   const newScores: Record<string, number> = {};
+  let alertSources: AlertSourceCounts = Object.create(null);
 
   for await (const page of calculateBaseEntityScores({
     ...params,
@@ -232,6 +235,7 @@ export const scoreBaseEntities = async ({
     pageTimings.count('pagesProcessed', 1);
     scoresCalculated += page.scores.length;
     pageTimings.count('scoresCalculated', page.scores.length);
+    alertSources = mergeAlertSourceCounts(alertSources, page.alertSources);
     // Scores without a canonical entity would create orphaned risk documents. Create eligible
     // entities from a representative alert when enabled; otherwise drop their scores.
     const inStoreScores = page.scores.filter((score) => page.entities.has(score.id_value));
@@ -302,7 +306,6 @@ export const scoreBaseEntities = async ({
         logger: params.logger,
         entityType: params.entityType,
         scores: entityStoreScores,
-        enabled: idBasedRiskScoringEnabled,
         refresh: entityStoreRefresh,
       })
     );
@@ -330,6 +333,7 @@ export const scoreBaseEntities = async ({
     entitiesCreated,
     entityCreationsSkipped,
     entityCreationsFailed,
+    alertSources,
   };
 };
 
@@ -488,7 +492,12 @@ const applyBaseScoreModifiers = ({
     watchlistConfigs,
   });
 
-  return { entityIds: scores.map((score) => score.entity_id), scores: finalScores, entities };
+  return {
+    entityIds: scores.map((score) => score.entity_id),
+    scores: finalScores,
+    entities,
+    alertSources: buildSourceCountsResult(scores, entities),
+  };
 };
 
 /**
@@ -508,7 +517,6 @@ export const persistZeroBaseScore = async ({
   watchlistConfigs,
   calculationRunId,
   writer,
-  idBasedRiskScoringEnabled,
   refresh,
 }: {
   crudClient: EntityUpdateClient;
@@ -519,7 +527,6 @@ export const persistZeroBaseScore = async ({
   watchlistConfigs: Map<string, WatchlistObject>;
   calculationRunId: string;
   writer: RiskEngineDataWriter;
-  idBasedRiskScoringEnabled: boolean;
   refresh?: Parameters<typeof persistScoresToRiskIndex>[0]['refresh'];
 }): Promise<number> => {
   const entities = await fetchEntitiesByIds({
@@ -563,7 +570,6 @@ export const persistZeroBaseScore = async ({
     logger,
     entityType,
     scores,
-    enabled: idBasedRiskScoringEnabled,
   });
 
   return scoresWrittenRiskIndex;

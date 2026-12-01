@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { chunk } from 'lodash';
+import { v4 as uuidv4 } from 'uuid';
 import expect from '@kbn/expect';
 
 import { AGENTS_INDEX } from '@kbn/fleet-plugin/common';
@@ -67,6 +69,7 @@ export default function ({ getService }: FtrProviderContext) {
         index: AGENTS_INDEX,
         doc: {
           policy_id: 'policy-inactivity-timeout',
+          policy_base_id: 'policy-inactivity-timeout',
           policy_revision_idx: 1,
           last_checkin: new Date(Date.now() - 1000 * 60).toISOString(), // policy timeout 1 min
         },
@@ -273,46 +276,133 @@ export default function ({ getService }: FtrProviderContext) {
       expect(apiResponse.items[0].last_checkin_status).to.eql('disconnected');
     });
 
-    it('should not perform inactivity check if there are too many agent policies with inactivity timeout', async () => {
-      // the test server is started with --xpack.fleet.developer.maxAgentPoliciesWithInactivityTimeout=10
-      // so we create 11 policies with inactivity timeout then no agents should turn inactive
+    it('should still mark agents as inactive with more agent policies with inactivity timeout than the previous limits', async function () {
+      // Two limits used to apply to the agent policies with an inactivity timeout: a maximum of 750
+      // policies, and the 64KB Elasticsearch limit on the size of the status script source, where the
+      // policy ids were written. The ids are now script params so none of them applies anymore.
+      // The test creates more policies than the maximum, with ids as long as Fleet allows (255
+      // characters) so that they are also past the script size limit when inlined in the source (about
+      // 190KB, it would take about 1,700 UUIDs).
+      this.timeout(15 * 60 * 1000);
 
-      const policiesToAdd = new Array(11).fill(0).map((_, i) => `policy-inactivity-timeout-${i}`);
+      // agent4 and agent5 are on a policy with a 1 minute inactivity timeout and are already inactive,
+      // they can only stay inactive. The other fixtures can change status while the policies are
+      // created (for example agents that are not inactive yet), so they are not asserted on.
+      const getInactiveAgentIds = async (): Promise<string[]> => {
+        const { body } = await supertest
+          .get(
+            `/api/fleet/agents?showInactive=true&perPage=100&kuery=${encodeURIComponent(
+              'status:inactive'
+            )}`
+          )
+          .expect(200);
+        return body.items.map((agent: { id: string }) => agent.id);
+      };
 
-      await Promise.all(
-        policiesToAdd.map((policyId) =>
-          supertest
-            .post(`/api/fleet/agent_policies`)
-            .set('kbn-xsrf', 'xxxx')
-            .send({
-              id: 'fleet-agent-policies:' + policyId,
-              name: policyId,
-              namespace: 'default',
-              description: 'Policy with inactivity timeout',
-              is_default: true,
-              monitoring_enabled: ['logs', 'metrics'],
-              inactivity_timeout: 60,
-            })
-            .expect(200)
-        )
-      );
-      const { body: apiResponse } = await supertest.get(`/api/fleet/agent_status`).expect(200);
-      expect(apiResponse).to.eql({
-        results: {
-          events: 0,
-          other: 0,
-          online: 3,
-          active: 13,
-          all: 14,
-          error: 2,
-          offline: 2,
-          updating: 4,
-          inactive: 0,
-          unenrolled: 1,
-          orphaned: 1,
-          uninstalled: 1,
-        },
-      });
+      const CHUNK_SIZE = 50;
+
+      const inactiveBefore = await getInactiveAgentIds();
+      expect(inactiveBefore).to.contain('agent4');
+      expect(inactiveBefore).to.contain('agent5');
+
+      const PREVIOUS_MAX_POLICIES = 750;
+      const ES_MAX_SCRIPT_SIZE_IN_BYTES = 65535;
+      const MAX_POLICY_ID_LENGTH = 255;
+      const policyIds = new Array(PREVIOUS_MAX_POLICIES + 5)
+        .fill(0)
+        .map(() => uuidv4().padEnd(MAX_POLICY_ID_LENGTH, 'x'));
+      // the policies would have been past both previous limits
+      expect(policyIds.length).to.be.greaterThan(PREVIOUS_MAX_POLICIES);
+      const inlinedPolicyIdsSize = policyIds.map((id) => `'${id}'`).join(',').length;
+      expect(inlinedPolicyIdsSize).to.be.greaterThan(ES_MAX_SCRIPT_SIZE_IN_BYTES);
+      // every policy that a create request was sent for, including the ones whose request failed or
+      // did not finish before an error: the policy may still have been created
+      const attemptedPolicyIds: string[] = [];
+
+      const createPolicies = async () => {
+        for (const policyIdsChunk of chunk(policyIds, CHUNK_SIZE)) {
+          attemptedPolicyIds.push(...policyIdsChunk);
+          // wait for all the requests of the chunk to finish, so that none is still running when the
+          // cleanup starts, then fail if any of them failed
+          const results = await Promise.allSettled(
+            policyIdsChunk.map((policyId) =>
+              supertest
+                .post(`/api/fleet/agent_policies`)
+                .set('kbn-xsrf', 'xxxx')
+                .send({
+                  id: policyId,
+                  name: policyId,
+                  namespace: 'default',
+                  inactivity_timeout: 60,
+                })
+                .expect(200)
+            )
+          );
+          const failed = results.find(
+            (result): result is PromiseRejectedResult => result.status === 'rejected'
+          );
+          if (failed) {
+            throw failed.reason;
+          }
+        }
+      };
+
+      // returns the ids of the policies that could not be deleted
+      const deletePolicies = async (): Promise<string[]> => {
+        const notDeleted: string[] = [];
+        for (const policyIdsChunk of chunk(attemptedPolicyIds, CHUNK_SIZE)) {
+          const results = await Promise.allSettled(
+            policyIdsChunk.map((policyId) =>
+              supertest
+                .post(`/api/fleet/agent_policies/delete`)
+                .set('kbn-xsrf', 'xxxx')
+                .send({ agentPolicyId: policyId })
+            )
+          );
+          results.forEach((result, index) => {
+            // a policy that does not exist (404) was not created or is already deleted
+            if (
+              result.status === 'rejected' ||
+              (result.value.status !== 200 && result.value.status !== 404)
+            ) {
+              notDeleted.push(policyIdsChunk[index]);
+            }
+          });
+        }
+        return notDeleted;
+      };
+
+      let testError: unknown;
+      try {
+        await createPolicies();
+
+        const inactiveAfter = await getInactiveAgentIds();
+        expect(inactiveAfter).to.contain('agent4');
+        expect(inactiveAfter).to.contain('agent5');
+      } catch (error) {
+        testError = error;
+      }
+
+      // do not leave the policies behind for the tests that run after this one
+      const notDeleted = await deletePolicies();
+      if (testError) {
+        if (notDeleted.length > 0) {
+          // keep both failures in the output: the policies left behind can affect the next tests
+          // `cause` is not serialized by all the test reporters, so the original stack is in the message
+          const testErrorDetails =
+            testError instanceof Error ? (testError.stack ?? testError.message) : String(testError);
+          throw new Error(
+            `${testErrorDetails}\n\nIn addition, ${
+              notDeleted.length
+            } agent policies could not be deleted and may affect the next tests: ${notDeleted
+              .slice(0, 10)
+              .join(', ')}${notDeleted.length > 10 ? ', ...' : ''}`,
+            { cause: testError }
+          );
+        }
+        throw testError;
+      }
+      expect(notDeleted).to.eql([]);
     });
 
     it('should get a list of agent policies by kuery', async () => {

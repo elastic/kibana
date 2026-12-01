@@ -6,7 +6,11 @@
  */
 import apm from 'elastic-apm-node';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
-import { tracing } from '@elastic/opentelemetry-node/sdk';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import type { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { of } from 'rxjs';
 
@@ -214,13 +218,13 @@ function mockPackagePolicySOs(
 
 let mockedLogger: jest.Mocked<Logger>;
 
-let otelExporter: tracing.InMemorySpanExporter;
-let otelProvider: tracing.BasicTracerProvider;
+let otelExporter: InMemorySpanExporter;
+let otelProvider: TracerProvider;
 
 beforeAll(() => {
-  otelExporter = new tracing.InMemorySpanExporter();
-  otelProvider = new tracing.BasicTracerProvider({
-    spanProcessors: [new tracing.SimpleSpanProcessor(otelExporter)],
+  otelExporter = new InMemorySpanExporter();
+  otelProvider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter: otelExporter })],
   });
   trace.setGlobalTracerProvider(otelProvider);
 });
@@ -2838,6 +2842,46 @@ describe('Agent policy', () => {
       esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
     });
 
+    it('should not copy denied overrides stored before they were rejected', async () => {
+      const basePolicy = {
+        id: 'source-policy',
+        name: 'source',
+        namespace: 'default',
+        is_managed: false,
+        overrides: {
+          receivers: { otlp: {} },
+          'service.pipelines': {},
+          'agent.download.timeout': '2h',
+        },
+      } as unknown as AgentPolicy;
+      const getSpy = jest
+        .spyOn(agentPolicyService, 'get')
+        .mockResolvedValueOnce(basePolicy)
+        .mockResolvedValueOnce({ ...basePolicy, id: 'copied-policy' });
+      const createSpy = jest
+        .spyOn(agentPolicyService, 'create')
+        .mockResolvedValue({ ...basePolicy, id: 'copied-policy' });
+      const deploySpy = jest.spyOn(agentPolicyService, 'deployPolicy').mockResolvedValue();
+
+      try {
+        await agentPolicyService.copy(soClient, esClient, 'source-policy', { name: 'copy' });
+
+        expect(createSpy).toHaveBeenCalledWith(
+          soClient,
+          esClient,
+          expect.objectContaining({
+            name: 'copy',
+            overrides: { 'agent.download.timeout': '2h' },
+          }),
+          undefined
+        );
+      } finally {
+        getSpy.mockRestore();
+        createSpy.mockRestore();
+        deploySpy.mockRestore();
+      }
+    });
+
     it('should throw error for agent policy which has managed package policy', async () => {
       mockedPackagePolicyService.findAllForAgentPolicy.mockReturnValue([
         {
@@ -2938,7 +2982,8 @@ describe('Agent policy', () => {
             policy_ids: ['mocked'],
           },
         ],
-        expect.anything()
+        // The new agent policy has no agents to check
+        expect.objectContaining({ acknowledgeAgentVersionIncompatibility: true })
       );
       expect(mockedPackagePolicyService.bulkUpdate).toHaveBeenCalledWith(
         expect.anything(),
@@ -2950,7 +2995,8 @@ describe('Agent policy', () => {
             policy_id: 'policy_1',
             policy_ids: ['policy_1', 'policy_2', 'mocked'],
           },
-        ]
+        ],
+        { acknowledgeAgentVersionIncompatibility: true }
       );
     });
 
@@ -3725,6 +3771,96 @@ describe('Agent policy', () => {
         mockSoClient
       );
       expect(await agentPolicyService.getInactivityTimeouts()).toEqual([]);
+    });
+    it('should read the policies of all spaces by default', async () => {
+      const mockSoClient = createMockSoClientThatReturns([]);
+      mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValueOnce(
+        mockSoClient
+      );
+      await agentPolicyService.getInactivityTimeouts();
+
+      expect(mockSoClient.find).toHaveBeenCalledWith(
+        expect.objectContaining({ namespaces: ['*'] })
+      );
+    });
+    it('should only read the policies of the given space', async () => {
+      const mockSoClient = createMockSoClientThatReturns([createPolicySO('policy1', 1000)]);
+      mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValueOnce(
+        mockSoClient
+      );
+      expect(await agentPolicyService.getInactivityTimeouts({ spaceId: 'space-a' })).toEqual([
+        { inactivityTimeout: 1000, policyIds: ['policy1'] },
+      ]);
+
+      expect(mockSoClient.find).toHaveBeenCalledWith(
+        expect.objectContaining({ namespaces: ['space-a'] })
+      );
+    });
+    describe('limit of policies read', () => {
+      const createMockSoClientWithTotal = (
+        policies: Array<ReturnType<typeof createPolicySO>>,
+        total: number
+      ) => {
+        const mockSoClient = createSavedObjectClientMock();
+        mockSoClient.find.mockResolvedValue({
+          saved_objects: policies,
+          page: 1,
+          per_page: policies.length,
+          total,
+        });
+        return mockSoClient;
+      };
+
+      beforeEach(async () => {
+        // the warning is only logged once, so start from a state where the limit was not reached
+        mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+          createMockSoClientWithTotal([], 0)
+        );
+        await agentPolicyService.getInactivityTimeouts();
+        mockedLogger.warn.mockClear();
+      });
+
+      it('should log a warning only once when there are more policies than the ones read', async () => {
+        mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+          createMockSoClientWithTotal([createPolicySO('policy1', 1000)], 10001)
+        );
+
+        await agentPolicyService.getInactivityTimeouts();
+        await agentPolicyService.getInactivityTimeouts();
+
+        expect(mockedLogger.warn).toHaveBeenCalledTimes(1);
+        expect(mockedLogger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('There are 10001 agent policies with an inactivity timeout')
+        );
+      });
+
+      it('should log the warning again if the limit is reached again after being below it', async () => {
+        const limitReachedClient = createMockSoClientWithTotal(
+          [createPolicySO('policy1', 1000)],
+          10001
+        );
+        const belowLimitClient = createMockSoClientWithTotal([createPolicySO('policy1', 1000)], 1);
+        const getClient = mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension;
+
+        getClient.mockReturnValue(limitReachedClient);
+        await agentPolicyService.getInactivityTimeouts();
+        getClient.mockReturnValue(belowLimitClient);
+        await agentPolicyService.getInactivityTimeouts();
+        getClient.mockReturnValue(limitReachedClient);
+        await agentPolicyService.getInactivityTimeouts();
+
+        expect(mockedLogger.warn).toHaveBeenCalledTimes(2);
+      });
+
+      it('should not log a warning when all the policies are read', async () => {
+        mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+          createMockSoClientWithTotal([createPolicySO('policy1', 1000)], 1)
+        );
+
+        await agentPolicyService.getInactivityTimeouts();
+
+        expect(mockedLogger.warn).not.toHaveBeenCalled();
+      });
     });
     it('should return single inactivity timeout', async () => {
       const mockSoClient = createMockSoClientThatReturns([createPolicySO('policy1', 1000)]);
