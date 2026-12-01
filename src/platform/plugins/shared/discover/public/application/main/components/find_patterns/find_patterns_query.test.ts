@@ -19,6 +19,20 @@ describe('findPatterns', () => {
     );
   });
 
+  it('removes the generated sparkline when drilling back into the original pipeline', () => {
+    const source = 'FROM logs-* | WHERE message IS NOT NULL | LIMIT 20';
+    const grouped = findPatterns(source, 'message', 'log.event-time');
+    expect(grouped).toContain(
+      'sparkline = SPARKLINE(COUNT(*), log.`event-time`, 40, ?_tstart, ?_tend)'
+    );
+    expect(getMatchingMessagesQuery(grouped, 'message', '.*?error.*?')).toBe(
+      source + '\n  | WHERE message RLIKE ".*error.*"'
+    );
+    expect(
+      getMatchingMessagesQuery(grouped.replace('40,', '10,'), 'message', 'error')
+    ).toBeUndefined();
+  });
+
   it('drills into the generated grouping for a dotted field with a quoted segment', () => {
     const source = 'FROM logs | LIMIT 10';
     const grouped = findPatterns(source, 'log.my-field');

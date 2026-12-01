@@ -34,6 +34,7 @@ const MESSAGE_COLUMN = createColumn('message', 'text');
 const setup = async ({
   esql = 'FROM logs-* | WHERE service.name == "checkout" | LIMIT 1000',
   sourceEsql = esql,
+  timeFieldName,
   resultColumns = [MESSAGE_COLUMN],
   fetchStatus = FetchStatus.COMPLETE,
   activeProduct,
@@ -41,6 +42,7 @@ const setup = async ({
 }: {
   esql?: string;
   sourceEsql?: string;
+  timeFieldName?: string;
   resultColumns?: DatatableColumn[];
   fetchStatus?: FetchStatus;
   activeProduct?: ReturnType<CoreStart['pricing']['getActiveProduct']>;
@@ -66,7 +68,7 @@ const setup = async ({
   const { scopedEbtManager$ } = selectTabRuntimeState(toolkit.runtimeStateManager, tabId);
   const trackClick = jest.spyOn(scopedEbtManager$.getValue(), 'trackFindPatternsClick');
   toolkit.getCurrentTabDataStateContainer().data$.documents$.next({
-    dataSource: createMockEsqlSource([], resultColumns, undefined, sourceEsql),
+    dataSource: createMockEsqlSource([], resultColumns, timeFieldName, sourceEsql),
     fetchStatus,
   });
   renderWithKibanaRenderContext(
@@ -93,6 +95,40 @@ describe('FindPatternsButton', () => {
     });
     expect(trackClick).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    {
+      dates: ['created', '@timestamp', 'event.time'],
+      configured: 'event.time',
+      expected: 'event.time',
+    },
+    { dates: ['created', '@timestamp'], configured: 'dropped', expected: '@timestamp' },
+    { dates: ['created'], configured: undefined, expected: 'created' },
+    { dates: [], configured: '@timestamp', expected: undefined },
+  ])(
+    'groups using the available date columns ($dates)',
+    async ({ dates, configured, expected }) => {
+      const source = 'FROM logs-* | LIMIT 20';
+      const { toolkit } = await setup({
+        esql: source,
+        timeFieldName: configured,
+        resultColumns: [
+          MESSAGE_COLUMN,
+          { ...createColumn('empty_date', 'date'), isNull: true },
+          ...dates.map((name) => createColumn(name, 'date')),
+        ],
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Find patterns in message' }));
+      const sparkline = expected
+        ? `, sparkline = SPARKLINE(COUNT(*), ${expected}, 40, ?_tstart, ?_tend)`
+        : '';
+      expect(toolkit.getCurrentTab().appState.query).toEqual({
+        esql:
+          source +
+          `\n  | STATS count = COUNT(*)${sparkline} BY pattern = CATEGORIZE(message)\n  | SORT count DESC`,
+      });
+    }
+  );
 
   it.each([
     { columns: ['event.original', 'error.message', 'message'], field: 'message' },

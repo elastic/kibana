@@ -87,7 +87,18 @@ export const FindPatternsButton = () => {
         iconType="bulb"
         onClick={() => {
           scopedEBTManager.trackFindPatternsClick();
-          dispatch(updateESQLQuery({ queryOrUpdater: (esql) => findPatterns(esql, field) }));
+          const dates = dataSource.resultColumns.filter(
+            ({ isNull, meta }) => !isNull && meta.esType === 'date'
+          );
+          const timeField =
+            dates.find(({ name }) => name === dataSource.timeFieldName) ??
+            dates.find(({ name }) => name === '@timestamp') ??
+            dates[0];
+          dispatch(
+            updateESQLQuery({
+              queryOrUpdater: (esql) => findPatterns(esql, field, timeField?.name),
+            })
+          );
         }}
         onClickAriaLabel={label}
         title=""

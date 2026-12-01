@@ -7,21 +7,36 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { isColumn, isFunctionExpression, Parser, Walker } from '@elastic/esql';
 import { escapeEsqlColumnName, escapeStringValue } from '@kbn/esql-utils';
 
-const groupingCommands = (field: string) =>
-  `\n  | STATS count = COUNT(*) BY pattern = CATEGORIZE(${escapeEsqlColumnName(field)})\n  | SORT count DESC`;
+const groupingCommands = (field: string, timeField?: string) => {
+  const sparkline = timeField
+    ? `, sparkline = SPARKLINE(COUNT(*), ${escapeEsqlColumnName(timeField)}, 40, ?_tstart, ?_tend)`
+    : '';
+  return `\n  | STATS count = COUNT(*)${sparkline} BY pattern = CATEGORIZE(${escapeEsqlColumnName(field)})\n  | SORT count DESC`;
+};
 
-export const findPatterns = (esql: string, field: string) => esql + groupingCommands(field);
+export const findPatterns = (esql: string, field: string, timeField?: string) =>
+  esql + groupingCommands(field, timeField);
 
 export const getMatchingMessagesQuery = (
   esql: string,
   field: string,
   pattern: string
 ): string | undefined => {
-  const suffix = groupingCommands(field);
+  let suffix = groupingCommands(field);
   if (!esql.endsWith(suffix)) {
-    return undefined;
+    const stats = Parser.parse(esql).root.commands.at(-2);
+    const sparkline =
+      stats?.name === 'stats' && Walker.match(stats, { type: 'function', name: 'sparkline' });
+    if (!sparkline || !isFunctionExpression(sparkline) || !isColumn(sparkline.args[1])) {
+      return undefined;
+    }
+    suffix = groupingCommands(field, sparkline.args[1].parts.join('.'));
+    if (!esql.endsWith(suffix)) {
+      return undefined;
+    }
   }
 
   // RLIKE uses Lucene regexes. Drop lazy modifiers and escape Lucene-only operators in tokens.
