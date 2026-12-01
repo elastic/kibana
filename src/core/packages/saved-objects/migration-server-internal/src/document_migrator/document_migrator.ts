@@ -35,8 +35,9 @@ import { TransformType } from './types';
  * Puts the stored ACL back when a transform dropped it, set it to `null`, or set one with no values.
  * Transforms, such as migrations and encrypted saved object wrappers, often rebuild a document
  * without knowing about the ACL, so a rewrite would otherwise remove it. A model version can still
- * set a new ACL, but it cannot clear one. The check uses the serializer's reader, so an ACL counts as
- * removed when a reread of the written document would find none.
+ * set a new ACL, but it cannot clear one. No model version may set one until the ACL it writes is
+ * validated (https://github.com/elastic/kibana/issues/308416). The check uses the serializer's
+ * reader, so an ACL counts as removed when a reread of the written document would find none.
  */
 const keepAcl = <R extends { document: SavedObjectUnsanitizedDoc }>(
   storedAcl: SavedObjectUnsanitizedDoc['acl'],
