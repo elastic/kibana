@@ -39,6 +39,7 @@ import {
   APP_PATH,
   DEFAULT_TIMEPICKER_QUICK_RANGES,
   MANAGEMENT_PATH,
+  SECURITY_FEATURE_ID,
   TRANSFORM_STATES,
 } from '../../../../../common/constants';
 import type { TransformStats } from '../types';
@@ -208,7 +209,7 @@ describe('when on the endpoint list page', () => {
 
     coreStart.application.capabilities = {
       ...coreStart.application.capabilities,
-      siem: { readPolicyManagement: true },
+      [SECURITY_FEATURE_ID]: { readPolicyManagement: true },
     };
   });
 
