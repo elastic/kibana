@@ -20,10 +20,6 @@ export type ControlSourceDescriptor =
   | { readonly kind: 'dataView'; readonly dataViewId: string }
   | { readonly kind: 'esql'; readonly query: string };
 
-type ControlSourceState = Partial<
-  Pick<DataControlState, 'values_source' | 'data_view_id' | 'field_name' | 'esql_query'>
->;
-
 /**
  * What the values of a control come from: a data view or the dataset of a query, and the field.
  * It changes when the source or the field really changes, not when the text of a query does.
@@ -39,7 +35,9 @@ export const toControlSourceDescriptor = ({
   values_source: valuesSource,
   data_view_id: dataViewId,
   esql_query: esqlQuery,
-}: ControlSourceState): ControlSourceDescriptor =>
+}: Partial<
+  Pick<DataControlState, 'values_source' | 'data_view_id' | 'esql_query'>
+>): ControlSourceDescriptor =>
   valuesSource === ControlValuesSource.ESQL
     ? { kind: 'esql', query: esqlQuery ?? '' }
     : { kind: 'dataView', dataViewId: dataViewId ?? '' };
