@@ -107,7 +107,12 @@ The Cisco Duo connector exposes the following actions:
 :   Retrieve administrator activity log events. Use to investigate configuration changes during an incident. Returns cursor-paginated results. Pass `next_offset` from `metadata.next_offset` to retrieve subsequent pages. Requires a 13-digit Unix timestamp in milliseconds for `mintime`. Rate limit: 2 requests per minute.
 
 `authenticate`
-:   Send a second-factor authentication challenge to a Duo user via the Auth API. The connector waits for the user to respond and returns `allow` or `deny`. If Duo doesn't return a result before the timeout, the action fails. In a workflow, handle that case on the error path. Requires the **Auth API integration key** and **Auth API secret key** in the connector configuration. Either `username` or `user_id` is required.
+:   Send a second-factor authentication challenge to a Duo user via the Auth API. The behavior depends on the factor:
+    - **push** and **phone**: the connector waits up to ~60 seconds for the user to respond and returns `allow`, `deny`, or `fraud`. If Duo doesn't return a result before the timeout, the action fails — handle that case on the workflow error path.
+    - **passcode**: the code supplied in the request is checked immediately and a result is returned.
+    - **sms**: a one-time code is sent to the user's device; the action returns immediately without verifying the response. Use `passcode` in a subsequent call to verify the code.
+
+    Requires the **Auth API integration key** and **Auth API secret key** in the connector configuration. Either `username` or `user_id` is required.
 
 `preauthUser`
 :   Check a Duo user's enrollment state and available authentication factors and devices. Call before `authenticate` to determine available options. Requires Auth API credentials. Either `username` or `user_id` is required.

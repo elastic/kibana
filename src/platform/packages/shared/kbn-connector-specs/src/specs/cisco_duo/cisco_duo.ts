@@ -230,10 +230,11 @@ export const CiscoDuo: ConnectorSpec = {
 
     updateUser: {
       isTool: true,
-      scope: 'write',
+      scope: 'destroy',
       description:
-        'Update a Duo user: change status (disabled, active, bypass, locked out), ' +
-        'username, email, realname, or notes. The core containment action.',
+        'Update a Duo user: change status (disabled, active, locked out), username, email, ' +
+        'realname, or notes. The core containment action: set status=disabled to block all ' +
+        'access immediately. Do not set status=bypass autonomously — it disables MFA entirely.',
       input: UpdateUserInputSchema,
       handler: async (ctx, input: UpdateUserInput) => {
         try {
@@ -559,8 +560,10 @@ export const CiscoDuo: ConnectorSpec = {
       scope: 'write',
       description:
         'Send a second-factor authentication request to a Duo user via the Auth API. ' +
-        'Duo blocks until the user responds (up to ~60 s) and returns the result directly ' +
-        '(success, denied, or fraud). Requires Auth API credentials to be configured.',
+        'For push and phone factors, the connector waits (up to ~60 s) for the user to ' +
+        'respond and returns the result (allow, deny, or fraud). For passcode, the code is ' +
+        'checked immediately. For sms, a one-time code is sent only; use passcode to verify it. ' +
+        'Requires Auth API credentials to be configured.',
       input: AuthenticateInputSchema,
       handler: async (ctx, input: AuthenticateInput) => {
         try {
@@ -580,6 +583,7 @@ export const CiscoDuo: ConnectorSpec = {
             path: '/auth/v2/auth',
             params,
             useAuthCredentials: true,
+            timeout: 70_000,
           });
           return { response: body.response };
         } catch (err) {

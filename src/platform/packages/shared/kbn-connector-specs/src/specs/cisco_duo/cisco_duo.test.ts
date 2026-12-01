@@ -137,7 +137,7 @@ describe('Cisco Duo connector', () => {
   it('assigns correct scope to each action', () => {
     expect(CiscoDuo.actions.listUsers.scope).toBe('read');
     expect(CiscoDuo.actions.getUser.scope).toBe('read');
-    expect(CiscoDuo.actions.updateUser.scope).toBe('write');
+    expect(CiscoDuo.actions.updateUser.scope).toBe('destroy');
     expect(CiscoDuo.actions.deleteUser.scope).toBe('destroy');
     expect(CiscoDuo.actions.getAuthenticationLogs.scope).toBe('read');
     expect(CiscoDuo.actions.createBypassCode.scope).toBe('write');
@@ -851,6 +851,24 @@ describe('Cisco Duo connector', () => {
           enroll_portal_url: 'https://api-test.duosecurity.com/portal?code=test',
         },
       });
+    });
+
+    it('getAuthenticationLogs accepts valid results filter values', () => {
+      const schema = CiscoDuo.actions.getAuthenticationLogs.input;
+      const parsed = schema.safeParse({
+        mintime: 1700000000000,
+        results: ['success', 'denied', 'fraud'],
+      });
+      expect(parsed.success).toBe(true);
+    });
+
+    it('getAuthenticationLogs rejects invalid results filter values', () => {
+      const schema = CiscoDuo.actions.getAuthenticationLogs.input;
+      const parsed = schema.safeParse({
+        mintime: 1700000000000,
+        results: ['win'],
+      });
+      expect(parsed.success).toBe(false);
     });
   });
 });

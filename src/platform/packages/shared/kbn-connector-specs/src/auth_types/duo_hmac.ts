@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosInstance } from 'axios';
 import type { AuthContext, AuthTypeSpec } from '../connector_spec';
@@ -19,10 +20,14 @@ const authSchema = lazySchema(() =>
         .min(1)
         .max(100)
         .meta({
-          label: 'Admin API integration key',
-          helpText:
-            'Integration key (ikey) from the Admin API application in the Duo Admin Panel. ' +
-            'The application needs Grant resource - Read, Grant resource - Write, and Grant read log permissions.',
+          label: i18n.translate('connectorSpecs.ciscoDuo.auth.integrationKey.label', {
+            defaultMessage: 'Admin API integration key',
+          }),
+          helpText: i18n.translate('connectorSpecs.ciscoDuo.auth.integrationKey.helpText', {
+            defaultMessage:
+              'Integration key (ikey) from the Admin API application in the Duo Admin Panel. ' +
+              'The application needs Grant resource - Read, Grant resource - Write, and Grant read log permissions.',
+          }),
         }),
       secretKey: z
         .string()
@@ -31,18 +36,27 @@ const authSchema = lazySchema(() =>
         .meta({
           sensitive: true,
           widget: 'password',
-          label: 'Admin API secret key',
-          helpText: 'Secret key (skey) from the Admin API application. Shown only once when created.',
+          label: i18n.translate('connectorSpecs.ciscoDuo.auth.secretKey.label', {
+            defaultMessage: 'Admin API secret key',
+          }),
+          helpText: i18n.translate('connectorSpecs.ciscoDuo.auth.secretKey.helpText', {
+            defaultMessage:
+              'Secret key (skey) from the Admin API application. Shown only once when created.',
+          }),
         }),
       authIntegrationKey: z
         .string()
         .max(100)
         .optional()
         .meta({
-          label: 'Auth API integration key (optional)',
-          helpText:
-            'Integration key (ikey) from a separate Auth API application in the Duo Admin Panel. ' +
-            'Required for the authenticate and preauthUser actions.',
+          label: i18n.translate('connectorSpecs.ciscoDuo.auth.authIntegrationKey.label', {
+            defaultMessage: 'Auth API integration key (optional)',
+          }),
+          helpText: i18n.translate('connectorSpecs.ciscoDuo.auth.authIntegrationKey.helpText', {
+            defaultMessage:
+              'Integration key (ikey) from a separate Auth API application in the Duo Admin Panel. ' +
+              'Required for the authenticate and preauthUser actions.',
+          }),
         }),
       authSecretKey: z
         .string()
@@ -51,12 +65,20 @@ const authSchema = lazySchema(() =>
         .meta({
           sensitive: true,
           widget: 'password',
-          label: 'Auth API secret key (optional)',
-          helpText:
-            'Secret key (skey) from the Auth API application. Required for authenticate and preauthUser actions.',
+          label: i18n.translate('connectorSpecs.ciscoDuo.auth.authSecretKey.label', {
+            defaultMessage: 'Auth API secret key (optional)',
+          }),
+          helpText: i18n.translate('connectorSpecs.ciscoDuo.auth.authSecretKey.helpText', {
+            defaultMessage:
+              'Secret key (skey) from the Auth API application. Required for authenticate and preauthUser actions.',
+          }),
         }),
     })
-    .meta({ label: 'Duo HMAC v2' })
+    .meta({
+      label: i18n.translate('connectorSpecs.ciscoDuo.auth.label', {
+        defaultMessage: 'Duo HMAC v2',
+      }),
+    })
 );
 
 type AuthSchemaType = z.infer<typeof authSchema>;
