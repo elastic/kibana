@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import { fromKueryExpression } from '@kbn/es-query';
 import { checkErrorDetails, isAuthenticationFailure } from './check_error_details';
 
@@ -50,6 +51,23 @@ describe('checkErrorDetails', () => {
 	Root causes:
 		parsing_exception: line 1:28: Use double quotes ["] to define string literals, not single quotes [']`;
       expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
+    });
+  });
+
+  describe('response size errors', () => {
+    it('should mark a response exceeding the maximum size as user error', () => {
+      const error = new errors.RequestAbortedError(
+        'The content length (104864532) is bigger than the maximum allowed string (104857600)'
+      );
+
+      expect(checkErrorDetails(error)).toHaveProperty('isUserError', true);
+    });
+
+    it('should not mark other aborted requests as user error', () => {
+      expect(checkErrorDetails(new errors.RequestAbortedError('Request aborted'))).toHaveProperty(
+        'isUserError',
+        false
+      );
     });
   });
 
