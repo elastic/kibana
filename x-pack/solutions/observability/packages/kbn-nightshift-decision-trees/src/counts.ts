@@ -7,7 +7,7 @@
 
 import { decisionEdgeKey, nodePairKey } from './edge_key';
 import { DecisionTreeValidationError } from './guardrails';
-import { parseEdgeCondition } from './mermaid';
+import { parseEdgeCondition, UNLABELED_EDGE_CONDITION } from './mermaid';
 import type { DecisionEdgeView, DecisionTreeView } from './types';
 
 /** Visit and reinforcement counters for one node or edge; `reinforced_count` is a float, never below 0. */
@@ -133,12 +133,22 @@ const counterFields = ({
   ...(lastReinforcedAt ? { last_reinforced_at: lastReinforcedAt } : {}),
 });
 
+/** Older parsers kept the U+FE0F after a stripped `✅️`, so counts may be stored under `️ yes`. */
+const LEGACY_VARIATION_SELECTOR_RE = /^\uFE0F\s*/;
+
+const storedEdgeKey = (entry: DecisionEdgeCounts): string =>
+  decisionEdgeKey({
+    ...entry,
+    condition:
+      entry.condition.replace(LEGACY_VARIATION_SELECTOR_RE, '') || UNLABELED_EDGE_CONDITION,
+  });
+
 const indexCounts = (
   counts: DecisionTreeCounts | undefined
 ): { nodeCounts: CountsByKey; edgeCounts: CountsByKey } => ({
   nodeCounts: new Map((counts?.nodes ?? []).map((entry) => [entry.node_id, counterFields(entry)])),
   edgeCounts: new Map(
-    (counts?.edges ?? []).map((entry) => [decisionEdgeKey(entry), counterFields(entry)])
+    (counts?.edges ?? []).map((entry) => [storedEdgeKey(entry), counterFields(entry)])
   ),
 });
 
@@ -293,6 +303,27 @@ export const reinforcePath = (input: DecisionWeightedPathUpdate): DecisionTreeCo
 /** Subtracts `weight` from `reinforced_count` along a path, clamped at 0. */
 export const penalizePath = (input: DecisionWeightedPathUpdate): DecisionTreeCounts =>
   updatePath(input, reinforcementUpdate(input, -1));
+
+/** Edges reinforced since `before`, ignoring counts an edit only carried onto a reworded or merged edge. */
+export const reinforcedEdgesBetween = (
+  before: DecisionTreeCounts | undefined,
+  after: DecisionTreeCounts
+): DecisionEdgeCounts[] => {
+  const { edgeCounts: beforeCounts } = indexCounts(before);
+  // Carrying and merging keep each edge's latest timestamp, so only a new reinforcement is later.
+  const cutoff = [...(before?.nodes ?? []), ...(before?.edges ?? [])].reduce(
+    (latestSoFar, { last_reinforced_at: lastReinforcedAt }) =>
+      lastReinforcedAt ? Math.max(latestSoFar, Date.parse(lastReinforcedAt)) : latestSoFar,
+    -Infinity
+  );
+  return after.edges.filter(
+    (edge) =>
+      edge.last_reinforced_at !== undefined &&
+      Date.parse(edge.last_reinforced_at) > cutoff &&
+      edge.reinforced_count >
+        (beforeCounts.get(decisionEdgeKey(edge)) ?? ZERO_COUNTS).reinforced_count
+  );
+};
 
 /** Maps each merged-away node to the node that absorbed it, rejecting merges that would miscount. */
 const buildMergeMap = (

@@ -35,6 +35,12 @@ export type {
   DecisionTreeVersionSummary,
 } from '../../common/decision_trees';
 
+/** A version as stored; the version route adds what it computes against the previous version. */
+export type StoredDecisionTreeVersion = Omit<
+  DecisionTreeVersionDetail,
+  'edges_reinforced' | 'diff'
+>;
+
 const MAX_TREES = 500;
 const MAX_VERSIONS = 500;
 const SPACE_ID_FIELD = 'attributes.space_id';
@@ -181,7 +187,7 @@ export interface DecisionTreeStore {
     conversationId?: string;
   }) => Promise<DecisionTreeDetail | undefined>;
   listVersions: (treeId: string) => Promise<DecisionTreeVersionSummary[]>;
-  getVersion: (treeId: string, version: number) => Promise<DecisionTreeVersionDetail | undefined>;
+  getVersion: (treeId: string, version: number) => Promise<StoredDecisionTreeVersion | undefined>;
   archive: (treeId: string) => Promise<void>;
 }
 
@@ -314,7 +320,7 @@ const versionToSummary = (source: DecisionTreeVersionSource): DecisionTreeVersio
     : {}),
 });
 
-const versionToDetail = (source: DecisionTreeVersionSource): DecisionTreeVersionDetail => ({
+const versionToDetail = (source: DecisionTreeVersionSource): StoredDecisionTreeVersion => ({
   ...versionToSummary(source),
   tree_id: source.attributes?.tree_id ?? '',
   markdown: source.content,

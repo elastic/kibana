@@ -21,7 +21,7 @@ const PRIOR = `flowchart TD
 const MERGED = `flowchart TD
     S1([EQL SLO burn]) --> E1[Read errors]
     E1 --> D1{{Pod stopped?}}
-    D1 -->|✅ yes| E2[Pod deleted and replaced]
+    D1 -->|yes| E2[Pod deleted and replaced]
     E2 --> X1((Recovered))
     D1 -->|no| X2((Escalate))`;
 
@@ -29,7 +29,7 @@ const prior = parseMermaidDecisionTree(PRIOR, 'symptom:eql-slo-burn-rate');
 const submitted = parseMermaidDecisionTree(MERGED, 'symptom:eql-slo-burn-rate');
 
 describe('gradeSubmissions', () => {
-  it('accepts a merge that removes the absorbed node and a causal path marked taken', () => {
+  it('accepts a merge that removes the absorbed node and a causal path on the submitted tree', () => {
     const { score, explanation } = gradeSubmissions({
       submissions: [
         {
@@ -74,28 +74,6 @@ describe('gradeSubmissions', () => {
 
     expect(score).toBe(0);
     expect(explanation).toContain('E3 is still in the submitted tree');
-  });
-
-  it('rejects a causal path whose edges are not marked taken', () => {
-    const { score, explanation } = gradeSubmissions({
-      submissions: [
-        {
-          symptom_trees: [],
-          traversals: [
-            {
-              tree_id: 'symptom:eql-slo-burn-rate',
-              causal_path: ['S1', 'E1'],
-            },
-          ],
-        },
-      ],
-      prior,
-      submitted: prior,
-      response: '{"status":"confirmed","candidate":"pod deleted"}',
-    });
-
-    expect(score).toBe(0);
-    expect(explanation).toContain('must carry');
   });
 
   it('rejects an edge that is not in the submitted tree', () => {

@@ -12,6 +12,7 @@ import {
   penalizePath,
   recordVisit,
   reinforcePath,
+  reinforcedEdgesBetween,
   resolveEdgeRefs,
   type DecisionTreeCounts,
 } from './counts';
@@ -80,6 +81,23 @@ describe('countsForTree', () => {
 
     expect(nodeCount(counts, 'GONE')).toBeUndefined();
     expect(edgeCount(counts, 'S1', 'GONE')).toBeUndefined();
+  });
+
+  it('matches counts stored under the condition older parsers gave a ✅️ label', () => {
+    const counts = countsForTree(TREE, {
+      nodes: [],
+      edges: [
+        {
+          source_node_id: 'D1',
+          target_node_id: 'E2',
+          condition: '\uFE0F yes',
+          visit_count: 2,
+          reinforced_count: 3,
+        },
+      ],
+    });
+
+    expect(edgeCount(counts, 'D1', 'E2', 'yes')).toMatchObject({ reinforced_count: 3 });
   });
 
   it('keeps one entry for an edge line repeated in the Mermaid', () => {
@@ -242,6 +260,79 @@ describe('reinforcePath and penalizePath', () => {
     expect(() => penalizePath({ tree: TREE, path: MAIN_PATH, weight, now: T1 })).toThrow(
       /positive number/
     );
+  });
+});
+
+describe('reinforcedEdgesBetween', () => {
+  it('returns only the edges whose reinforcement grew, counting a missing before as zero', () => {
+    const first = reinforcePath({ tree: TREE, path: MAIN_PATH.slice(0, 3), now: T1 });
+    const second = reinforcePath({
+      tree: TREE,
+      counts: recordVisit({ tree: TREE, counts: first, path: MAIN_PATH, now: T2 }),
+      path: MAIN_PATH.slice(2),
+      now: T2,
+    });
+
+    const edgeIds = (edges: Array<{ source_node_id: string; target_node_id: string }>) =>
+      edges.map((edge) => `${edge.source_node_id}->${edge.target_node_id}`);
+    expect(edgeIds(reinforcedEdgesBetween(undefined, first))).toEqual([
+      'S1->E1',
+      'E1->D1',
+      'D1->E2',
+    ]);
+    // Visits alone never count; only D1 -> E2 and E2 -> X1 were reinforced again.
+    expect(edgeIds(reinforcedEdgesBetween(first, second))).toEqual(['D1->E2', 'E2->X1']);
+  });
+
+  it('ignores counts an edit carried onto a reworded or merged edge', () => {
+    const previousTree = parseMermaidDecisionTree(
+      `flowchart TD
+        S1([Symptom]) --> E1[Query logs]
+        S1 --> E2[Search logs]
+        E1 -->|yes| X1((Root cause))
+        E2 --> X1`,
+      TREE.tree_id
+    );
+    const previousCounts = reinforcePath({
+      tree: previousTree,
+      counts: reinforcePath({
+        tree: previousTree,
+        path: [
+          { source_node_id: 'S1', target_node_id: 'E1' },
+          { source_node_id: 'E1', target_node_id: 'X1' },
+        ],
+        now: T1,
+      }),
+      path: [
+        { source_node_id: 'S1', target_node_id: 'E2' },
+        { source_node_id: 'E2', target_node_id: 'X1' },
+      ],
+      now: T2,
+    });
+    // E2 merges into E1, and E1 -> X1 is reworded, so both surviving edges carry summed counts.
+    const nextTree = parseMermaidDecisionTree(
+      `flowchart TD
+        S1([Symptom]) --> E1[Query logs]
+        E1 -->|pool exhausted| X1((Root cause))`,
+      TREE.tree_id
+    );
+    const carried = carryCounts({
+      previousTree,
+      previousCounts,
+      nextTree,
+      merges: [{ from: ['E2'], into: 'E1' }],
+    });
+    const reinforced = reinforcePath({
+      tree: nextTree,
+      counts: carried,
+      path: [{ source_node_id: 'S1', target_node_id: 'E1' }],
+      now: '2026-10-21T12:00:00.000Z',
+    });
+
+    expect(reinforcedEdgesBetween(previousCounts, carried)).toEqual([]);
+    expect(reinforcedEdgesBetween(previousCounts, reinforced)).toEqual([
+      expect.objectContaining({ source_node_id: 'S1', target_node_id: 'E1', reinforced_count: 3 }),
+    ]);
   });
 });
 

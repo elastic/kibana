@@ -316,8 +316,7 @@ const pathProblems = (submission: SubmitArguments, submitted: DecisionTreeView):
       ...visited.problems,
       ...causal.problems,
       ...unresolved(submitted, visited.refs, 'visited_path'),
-      ...unresolved(submitted, causal.refs, 'causal_path'),
-      ...unmarkedCausal(submitted, causal.refs)
+      ...unresolved(submitted, causal.refs, 'causal_path')
     );
   }
   return problems;
@@ -332,21 +331,4 @@ const unresolved = (tree: DecisionTreeView, refs: DecisionEdgeRef[], label: stri
     const message = error instanceof DecisionTreeValidationError ? error.message : String(error);
     return [`${label} does not match the submitted tree: ${message}`];
   }
-};
-
-const unmarkedCausal = (tree: DecisionTreeView, refs: DecisionEdgeRef[]): string[] => {
-  if (refs.length === 0) return [];
-  let edges;
-  try {
-    edges = resolveEdgeRefs(tree, refs);
-  } catch {
-    return [];
-  }
-  const unmarked = edges.filter((edge) => !edge.is_taken);
-  if (unmarked.length === 0) return [];
-  return [
-    `causal_path edges must carry ✅: ${unmarked
-      .map((edge) => `${edge.source_node_id} --> ${edge.target_node_id}`)
-      .join(', ')}`,
-  ];
 };

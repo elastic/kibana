@@ -16,6 +16,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DecisionTreeDiff } from '@kbn/nightshift-decision-trees';
+import type { DecisionTreeEdgeRef } from './types';
 import { useDecisionTreeVersion } from './use_decision_trees';
 
 interface ChangesPanelProps {
@@ -42,23 +43,17 @@ const PREFIX_LABELS = {
     'xpack.nightshift.knowledge.decisionTrees.changes.edgeRemovedPrefix',
     { defaultMessage: '- edge' }
   ),
-  edgeModified: i18n.translate(
-    'xpack.nightshift.knowledge.decisionTrees.changes.edgeModifiedPrefix',
-    { defaultMessage: '~ edge' }
+  edgeReinforced: i18n.translate(
+    'xpack.nightshift.knowledge.decisionTrees.changes.edgeReinforcedPrefix',
+    { defaultMessage: 'causal' }
   ),
 };
 
-const NOW_CAUSAL_LABEL = i18n.translate(
-  'xpack.nightshift.knowledge.decisionTrees.changes.nowCausal',
-  {
-    defaultMessage: 'now causal',
-  }
-);
-
-const NO_LONGER_CAUSAL_LABEL = i18n.translate(
-  'xpack.nightshift.knowledge.decisionTrees.changes.noLongerCausal',
-  { defaultMessage: 'no longer causal' }
-);
+const edgeText = ({
+  source_node_id: source,
+  target_node_id: target,
+  condition,
+}: DecisionTreeEdgeRef) => `${source} → ${target} (${condition})`;
 
 const DiffLine = ({ color, prefix, text }: { color: string; prefix: string; text: string }) => (
   <EuiText size="s">
@@ -72,8 +67,7 @@ const DiffContent = ({ diff }: { diff: DecisionTreeDiff }) => {
     diff.nodes_removed.length > 0 ||
     diff.nodes_modified.length > 0 ||
     diff.edges_added.length > 0 ||
-    diff.edges_removed.length > 0 ||
-    diff.edges_modified.length > 0;
+    diff.edges_removed.length > 0;
 
   if (!hasChanges) {
     return (
@@ -121,14 +115,6 @@ const DiffContent = ({ diff }: { diff: DecisionTreeDiff }) => {
           </EuiBadge>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiBadge color="warning">
-            {i18n.translate('xpack.nightshift.knowledge.decisionTrees.changes.edgesModified', {
-              defaultMessage: '{count} edges modified',
-              values: { count: diff.edges_modified.length },
-            })}
-          </EuiBadge>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
           <EuiBadge color="danger">
             {i18n.translate('xpack.nightshift.knowledge.decisionTrees.changes.edgesRemoved', {
               defaultMessage: '{count} edges removed',
@@ -170,37 +156,38 @@ const DiffContent = ({ diff }: { diff: DecisionTreeDiff }) => {
         ))}
         {diff.edges_added.map((edge, index) => (
           <EuiFlexItem key={`edge-add-${index}`} grow={false}>
-            <DiffLine
-              color="success"
-              prefix={PREFIX_LABELS.edgeAdded}
-              text={`${edge.source_node_id} → ${edge.target_node_id} (${edge.condition})`}
-            />
+            <DiffLine color="success" prefix={PREFIX_LABELS.edgeAdded} text={edgeText(edge)} />
           </EuiFlexItem>
         ))}
         {diff.edges_removed.map((edge, index) => (
           <EuiFlexItem key={`edge-remove-${index}`} grow={false}>
-            <DiffLine
-              color="danger"
-              prefix={PREFIX_LABELS.edgeRemoved}
-              text={`${edge.source_node_id} → ${edge.target_node_id} (${edge.condition})`}
-            />
-          </EuiFlexItem>
-        ))}
-        {diff.edges_modified.map((change, index) => (
-          <EuiFlexItem key={`edge-mod-${index}`} grow={false}>
-            <DiffLine
-              color="warning"
-              prefix={PREFIX_LABELS.edgeModified}
-              text={`${change.after.source_node_id} → ${change.after.target_node_id} (${
-                change.after.is_taken ? NOW_CAUSAL_LABEL : NO_LONGER_CAUSAL_LABEL
-              })`}
-            />
+            <DiffLine color="danger" prefix={PREFIX_LABELS.edgeRemoved} text={edgeText(edge)} />
           </EuiFlexItem>
         ))}
       </EuiFlexGroup>
     </div>
   );
 };
+
+const ReinforcedEdges = ({ edges }: { edges: DecisionTreeEdgeRef[] }) => (
+  <div data-test-subj="nightshiftDecisionTreeChangesReinforced">
+    <EuiText size="s">
+      <strong>
+        {i18n.translate('xpack.nightshift.knowledge.decisionTrees.changes.reinforcedTitle', {
+          defaultMessage: 'Confirmed causal edges',
+        })}
+      </strong>
+    </EuiText>
+    <EuiSpacer size="xs" />
+    <EuiFlexGroup direction="column" gutterSize="xs">
+      {edges.map((edge, index) => (
+        <EuiFlexItem key={`edge-reinforced-${index}`} grow={false}>
+          <DiffLine color="success" prefix={PREFIX_LABELS.edgeReinforced} text={edgeText(edge)} />
+        </EuiFlexItem>
+      ))}
+    </EuiFlexGroup>
+  </div>
+);
 
 export function ChangesPanel({ symptom, version }: ChangesPanelProps) {
   const { data, isLoading, isError } = useDecisionTreeVersion(symptom, version);
@@ -219,15 +206,25 @@ export function ChangesPanel({ symptom, version }: ChangesPanelProps) {
     );
   }
 
-  if (!data.version.diff) {
-    return (
-      <EuiText color="subdued" size="s" data-test-subj="nightshiftDecisionTreeChangesInitial">
-        {i18n.translate('xpack.nightshift.knowledge.decisionTrees.changes.initial', {
-          defaultMessage: 'Version 1 is the initial tree, so it has no prior version to compare.',
-        })}
-      </EuiText>
-    );
-  }
+  const { diff, edges_reinforced: edgesReinforced } = data.version;
 
-  return <DiffContent diff={data.version.diff} />;
+  return (
+    <>
+      {diff ? (
+        <DiffContent diff={diff} />
+      ) : (
+        <EuiText color="subdued" size="s" data-test-subj="nightshiftDecisionTreeChangesInitial">
+          {i18n.translate('xpack.nightshift.knowledge.decisionTrees.changes.initial', {
+            defaultMessage: 'Version 1 is the initial tree, so it has no prior version to compare.',
+          })}
+        </EuiText>
+      )}
+      {edgesReinforced.length > 0 && (
+        <>
+          <EuiSpacer size="m" />
+          <ReinforcedEdges edges={edgesReinforced} />
+        </>
+      )}
+    </>
+  );
 }

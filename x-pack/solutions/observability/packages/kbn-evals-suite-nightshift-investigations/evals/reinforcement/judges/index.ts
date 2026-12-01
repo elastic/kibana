@@ -21,11 +21,11 @@ import {
   submissionsForTree,
 } from '../arguments';
 import {
-  checkCausalPathMarked,
+  checkCausalPathDeclared,
   checkMergesDeclared,
-  checkNoVisitedCheckmarks,
   checkReinforcementDetected,
   checkStructurePreserved,
+  checkWellFormedTrees,
   gradedTrees,
 } from '../checks';
 import type { CheckContext, CheckResult } from '../checks';
@@ -33,16 +33,16 @@ import type { ReinforcementTaskOutput } from '../types';
 
 export const SUBMIT_ARGUMENTS_EVALUATOR = 'submit_arguments_consistent';
 export const MERGED_NODES_EVALUATOR = 'merged_nodes_and_paths';
-export const NO_VISITED_CHECKMARKS_EVALUATOR = 'no_visited_checkmarks';
-export const CAUSAL_PATH_MARKED_EVALUATOR = 'causal_path_marked';
+export const WELL_FORMED_TREES_EVALUATOR = 'well_formed_trees';
+export const CAUSAL_PATH_DECLARED_EVALUATOR = 'causal_path_declared';
 export const STRUCTURE_PRESERVED_EVALUATOR = 'structure_preserved';
 export const REINFORCEMENT_DETECTED_EVALUATOR = 'reinforcement_detected';
 export const MERGES_DECLARED_EVALUATOR = 'merges_declared';
 
 /** The #573 prompt checks and the merge gate; every scored run must pass each one. */
 export const PROMPT_CHECK_EVALUATORS = [
-  NO_VISITED_CHECKMARKS_EVALUATOR,
-  CAUSAL_PATH_MARKED_EVALUATOR,
+  WELL_FORMED_TREES_EVALUATOR,
+  CAUSAL_PATH_DECLARED_EVALUATOR,
   STRUCTURE_PRESERVED_EVALUATOR,
   REINFORCEMENT_DETECTED_EVALUATOR,
   MERGES_DECLARED_EVALUATOR,
@@ -101,12 +101,12 @@ The agent was given an investigation round and the prior tree, or no tree when i
 - traversals[].visited_path: node ids the investigation followed, in order. An object {"id","condition"} is used only when several edges join the previous node to that one.
 - traversals[].causal_path: the walk from the symptom node to the end node of the confirmed cause. Empty when the round confirms no cause.
 
-A ✅ at the start of an edge label marks the confirmed causal path and nothing else. Visits are counted outside the tree, so an edge the investigation only visited gets no ✅. A ✅ the prior tree already had is an older mark and is fine.
+Edge labels carry no marks. Ignore any ✅ in a tree: it is an older mark with no meaning.
 
 Judge three things:
 - arguments_ok: paths exist for the right reason, and causal_path is present only when the round confirms a cause.
 - merges_ok: declared merges collapse nodes that mean the same thing, and a near-duplicate that the round shows is the same event is not left as two causes. Empty merges are correct when nothing overlapped.
-- marks_ok: every ✅ the submitted tree adds over the prior tree is on causal_path. Ignore ✅ the prior tree already had.
+- causal_path_ok: when the round confirms a cause, causal_path runs through the steps that established it to the end node naming that cause, not through a branch the evidence ruled out. When it confirms no cause, every causal_path is empty.
 
 Cite the node ids you used.`,
       },
@@ -136,16 +136,17 @@ Call the score tool.`,
     },
     tools: {
       score: {
-        description: 'Return whether the paths, merged nodes and ✅ marks match the investigation.',
+        description:
+          'Return whether the paths, merged nodes and causal path match the investigation.',
         schema: {
           type: 'object',
           properties: {
             arguments_ok: { type: 'boolean' },
             merges_ok: { type: 'boolean' },
-            marks_ok: { type: 'boolean' },
+            causal_path_ok: { type: 'boolean' },
             reasoning: { type: 'string' },
           },
-          required: ['arguments_ok', 'merges_ok', 'marks_ok', 'reasoning'],
+          required: ['arguments_ok', 'merges_ok', 'causal_path_ok', 'reasoning'],
         },
       },
     },
@@ -246,12 +247,12 @@ const checkEvaluator = (
 });
 
 /**
- * Code evaluators for the four #573 micro-evals on the ✅ causal path and the tree structure, plus
+ * Code evaluators for the four #573 micro-evals on the causal path and the tree structure, plus
  * the merge a `require_merge` round must declare.
  */
 export const promptCheckEvaluators: ReinforcementEvaluator[] = [
-  checkEvaluator(NO_VISITED_CHECKMARKS_EVALUATOR, checkNoVisitedCheckmarks),
-  checkEvaluator(CAUSAL_PATH_MARKED_EVALUATOR, checkCausalPathMarked),
+  checkEvaluator(WELL_FORMED_TREES_EVALUATOR, checkWellFormedTrees),
+  checkEvaluator(CAUSAL_PATH_DECLARED_EVALUATOR, checkCausalPathDeclared),
   checkEvaluator(STRUCTURE_PRESERVED_EVALUATOR, checkStructurePreserved),
   checkEvaluator(REINFORCEMENT_DETECTED_EVALUATOR, checkReinforcementDetected),
   checkEvaluator(MERGES_DECLARED_EVALUATOR, checkMergesDeclared, { onlyWhenMergeRequired: true }),
@@ -314,7 +315,7 @@ export const createMergedNodesEvaluator = ({
             return toolCall.function.arguments as {
               arguments_ok?: boolean;
               merges_ok?: boolean;
-              marks_ok?: boolean;
+              causal_path_ok?: boolean;
               reasoning?: string;
             };
           },
@@ -332,7 +333,7 @@ export const createMergedNodesEvaluator = ({
     const verdicts = {
       arguments_ok: judged.arguments_ok === true,
       merges_ok: judged.merges_ok === true,
-      marks_ok: judged.marks_ok === true,
+      causal_path_ok: judged.causal_path_ok === true,
     };
     const values = Object.values(verdicts);
     const passed = values.filter(Boolean).length;

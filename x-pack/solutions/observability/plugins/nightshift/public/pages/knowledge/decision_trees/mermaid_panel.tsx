@@ -8,13 +8,18 @@
 import React, { useState } from 'react';
 import { EuiButtonGroup, EuiCodeBlock, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { DecisionEdgeView, DecisionNodeView } from '@kbn/nightshift-decision-trees';
+import type {
+  DecisionEdgeView,
+  DecisionNodeView,
+  DecisionTreeCounts,
+} from '@kbn/nightshift-decision-trees';
 import { DecisionTreeGraph } from './decision_tree_graph';
 
 interface MermaidPanelProps {
   mermaid: string;
   nodes: DecisionNodeView[];
   edges: DecisionEdgeView[];
+  counts?: DecisionTreeCounts;
 }
 
 type MermaidView = 'diagram' | 'source';
@@ -23,7 +28,7 @@ type MermaidView = 'diagram' | 'source';
  * Renders the tree as a diagram, with a toggle to the raw Mermaid source. Falls back to the
  * source alone when the Mermaid could not be parsed into nodes.
  */
-export function MermaidPanel({ mermaid, nodes, edges }: MermaidPanelProps) {
+export function MermaidPanel({ mermaid, nodes, edges, counts }: MermaidPanelProps) {
   const [view, setView] = useState<MermaidView>('diagram');
 
   if (mermaid.length === 0) {
@@ -80,7 +85,7 @@ export function MermaidPanel({ mermaid, nodes, edges }: MermaidPanelProps) {
       />
       <EuiSpacer size="s" />
       {view === 'diagram' ? (
-        <DecisionTreeGraph key={mermaid} nodes={nodes} edges={edges} />
+        <DecisionTreeGraph key={mermaid} nodes={nodes} edges={edges} counts={counts} />
       ) : (
         source
       )}

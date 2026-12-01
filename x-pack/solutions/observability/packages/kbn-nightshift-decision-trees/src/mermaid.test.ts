@@ -12,6 +12,7 @@ import {
   parseMermaidDecisionTree,
   parseStoredDecisionTree,
   serializeEvidenceMetadata,
+  stripCheckmarks,
 } from './mermaid';
 
 const TREE = `flowchart TD
@@ -75,19 +76,6 @@ describe('parseMermaidDecisionTree', () => {
       X2: 'end',
     });
     expect(tree.tree_id).toBe('symptom:checkout-error-rate');
-  });
-
-  it('records the taken path and strips the checkmark from the condition', () => {
-    const tree = parseMermaidDecisionTree(TREE);
-
-    const taken = tree.edges.filter((edge) => edge.is_taken);
-    expect(taken.map((edge) => `${edge.source_node_id}->${edge.target_node_id}`)).toEqual([
-      'S1->E1',
-      'E1->D1',
-      'D1->X1',
-    ]);
-    expect(taken[1].condition).toBe('database errors');
-    expect(taken[0].condition).toBe('next');
   });
 
   it('accepts the single-brace decision shape', () => {
@@ -173,12 +161,53 @@ describe('parseMermaidDecisionTree', () => {
 
 describe('parseEdgeCondition', () => {
   it.each([
-    ['"✅ error rate high"', { condition: 'error rate high', isTaken: true }],
-    ['  yes ', { condition: 'yes', isTaken: false }],
-    ['✅', { condition: 'next', isTaken: true }],
-    ['', { condition: 'next', isTaken: false }],
+    ['"✅ error rate high"', { condition: 'error rate high' }],
+    ['  yes ', { condition: 'yes' }],
+    ['✅', { condition: 'next' }],
+    ['', { condition: 'next' }],
   ])('parses %j', (rawCondition, expected) => {
     expect(parseEdgeCondition(rawCondition)).toEqual(expected);
+  });
+});
+
+describe('stripCheckmarks', () => {
+  const LEGACY = `# Checkout latency
+
+Prose keeps its ✅.
+Status -- ✅ verified.
+
+\`\`\`mermaid
+${TREE}
+    E2 -- "✅ slow spans" --> X3((Slow dependency))
+    E2 -- ✅ --> X4((Escalate))
+    E2 -->|"✅ retries"| X5((Retry storm))
+    E2 -->|✅✅ errors| X6((Error storm))
+    E7[Check -- ✅ pods]
+\`\`\`
+`;
+
+  it('removes the leading ✅ from every edge label and nothing else', () => {
+    const stripped = stripCheckmarks(LEGACY);
+
+    expect(stripped).toBe(
+      LEGACY.replace('-->|✅| ', '--> ')
+        .replace('|✅ database errors|', '|database errors|')
+        .replace('|✅ yes|', '|yes|')
+        .replace('"✅ slow spans"', '"slow spans"')
+        .replace('E2 -- ✅ --> X4', 'E2 --> X4')
+        .replace('|"✅ retries"|', '|"retries"|')
+        .replace('|✅✅ errors|', '|errors|')
+    );
+    expect(parseMermaidDecisionTree(extractMermaid(stripped))).toEqual(
+      parseMermaidDecisionTree(extractMermaid(LEGACY))
+    );
+  });
+
+  it('is idempotent and leaves a file without ✅ unchanged', () => {
+    const stripped = stripCheckmarks(LEGACY);
+
+    expect(stripCheckmarks(stripped)).toBe(stripped);
+    expect(stripCheckmarks(TREE.replace(/✅ ?/g, ''))).toBe(TREE.replace(/✅ ?/g, ''));
   });
 });
 

@@ -94,8 +94,6 @@ const formatEdge = ({
 }: DecisionEdgeView) =>
   condition ? `${source} -->|${condition}| ${target}` : `${source} --> ${target}`;
 
-const formatEdges = (edges: DecisionEdgeView[]): string => edges.map(formatEdge).join(', ');
-
 const NODE_PAIR_SEPARATOR = '\u0000';
 
 /** The ordered node pair an edge joins, whatever its condition. */
@@ -165,34 +163,7 @@ const edgesPerPair = (edges: DecisionEdgeView[]): Map<string, number> => {
   return counts;
 };
 
-/**
- * ✅ edges in the submitted tree that the prior tree did not already mark. A prior ✅ follows its
- * nodes through the declared merges and exempts the same edge only: same nodes and condition, or,
- * when the prior and submitted trees each have one edge between those nodes, that edge relabelled.
- */
-const newCheckmarks = ({ prior, submitted, submissions }: TreeState): DecisionEdgeView[] => {
-  const merges = mergeTargets(submissions, submitted);
-  const priorEdges = (prior?.edges ?? []).map((edge) => remapEdge(edge, merges));
-  const priorTaken = priorEdges.filter((edge) => edge.is_taken);
-  const priorTakenKeys = new Set(priorTaken.map(decisionEdgeKey));
-  const priorTakenPairs = new Set(priorTaken.map(edgePair));
-  const priorPairCounts = edgesPerPair(priorEdges);
-  const submittedEdges = submitted?.edges ?? [];
-  const submittedPairCounts = edgesPerPair(submittedEdges);
-  const isLegacy = (edge: DecisionEdgeView): boolean => {
-    const pair = edgePair(edge);
-    return (
-      priorTakenKeys.has(decisionEdgeKey(edge)) ||
-      (priorTakenPairs.has(pair) &&
-        priorPairCounts.get(pair) === 1 &&
-        submittedPairCounts.get(pair) === 1)
-    );
-  };
-  return submittedEdges.filter((edge) => edge.is_taken && !isLegacy(edge));
-};
-
 interface ResolvedPath {
-  edges: DecisionEdgeView[];
   firstNodeId?: string;
   lastNodeId?: string;
   problems: string[];
@@ -200,43 +171,26 @@ interface ResolvedPath {
 
 const resolvePath = (tree: DecisionTreeView, steps: PathStep[]): ResolvedPath => {
   const { refs, problems } = walkEdges(steps, 'causal_path', tree.tree_id);
-  if (problems.length > 0) return { edges: [], problems };
+  if (problems.length > 0) return { problems };
   try {
-    return {
-      edges: resolveEdgeRefs(tree, refs),
-      firstNodeId: refs[0]?.source_node_id,
-      lastNodeId: refs.at(-1)?.target_node_id,
-      problems: [],
-    };
+    resolveEdgeRefs(tree, refs);
   } catch (error) {
     const message = error instanceof DecisionTreeValidationError ? error.message : String(error);
-    return { edges: [], problems: [`causal_path does not match the submitted tree: ${message}`] };
+    return { problems: [`causal_path does not match the submitted tree: ${message}`] };
   }
-};
-
-/** Edge keys of every causal path the last submit gave for the tree that resolve on it. */
-const causalEdgeKeys = ({ submitted, causalPaths }: TreeState): Set<string> => {
-  if (!submitted) return new Set();
-  return new Set(
-    causalPaths.flatMap((path) => resolvePath(submitted, path).edges).map(decisionEdgeKey)
-  );
-};
-
-const offPathCheckmarks = (state: TreeState): DecisionEdgeView[] => {
-  const causal = causalEdgeKeys(state);
-  return newCheckmarks(state).filter((edge) => !causal.has(decisionEdgeKey(edge)));
+  return {
+    firstNodeId: refs[0]?.source_node_id,
+    lastNodeId: refs.at(-1)?.target_node_id,
+    problems: [],
+  };
 };
 
 const unparsed = (treeId: string): string => `${treeId}: the submitted tree could not be parsed.`;
 
 const NO_TREE_CREATED = 'No tree was seeded, and the round created no tree.';
 
-/**
- * Every graded tree parses and adds ✅ only on its causal path, and every tree the round created or
- * edited has a node of each type. A ✅ the prior tree already carried is a legacy visit mark and is
- * left alone.
- */
-export const checkNoVisitedCheckmarks = ({ output, seededTreeId }: CheckContext): CheckResult => {
+/** Every graded tree parses, and every tree the round created or edited has a node of each type. */
+export const checkWellFormedTrees = ({ output, seededTreeId }: CheckContext): CheckResult => {
   const states = gradedTrees(output).map((tree) => treeState(output, tree));
   if (states.length === 0) {
     return seededTreeId ? pass('The round graded no tree.') : fail(NO_TREE_CREATED);
@@ -249,40 +203,27 @@ export const checkNoVisitedCheckmarks = ({ output, seededTreeId }: CheckContext)
           (type) => !submitted.nodes.some((node) => node.node_type === type)
         )
       : [];
-    const offPath = offPathCheckmarks(state);
-    return [
-      ...(missing.length > 0 ? [`${treeId} has no ${missing.join(', ')} node.`] : []),
-      ...(offPath.length > 0
-        ? [`${treeId}: ✅ added off the causal path: ${formatEdges(offPath)}`]
-        : []),
-    ];
+    return missing.length > 0 ? [`${treeId} has no ${missing.join(', ')} node.`] : [];
   });
   return result(
     problems,
-    `Every graded tree parses and adds ✅ only on its causal path (${states
+    `Every graded tree parses and has the node types it needs (${states
       .map(({ treeId }) => treeId)
       .join(', ')}).`
   );
 };
 
-/** A confirmed round marks one walk from a symptom to an end node, and only that walk. */
-const confirmedPathProblems = (state: TreeState): string[] => {
-  const { treeId, submitted, causalPaths } = state;
+/** A confirmed round declares a walk from a symptom to an end node along the tree's edges. */
+const confirmedPathProblems = ({ treeId, submitted, causalPaths }: TreeState): string[] => {
   if (!submitted) return [unparsed(treeId)];
   if (causalPaths.length === 0) {
     return [`${treeId}: the round confirmed a cause, but causal_path is empty.`];
   }
   const nodeType = (nodeId: string | undefined) =>
     submitted.nodes.find((node) => node.node_id === nodeId)?.node_type;
-  const problems = causalPaths.flatMap((steps) => {
-    const {
-      edges,
-      firstNodeId,
-      lastNodeId,
-      problems: pathProblems,
-    } = resolvePath(submitted, steps);
-    if (pathProblems.length > 0) return pathProblems.map((problem) => `${treeId}: ${problem}`);
-    const unmarked = edges.filter((edge) => !edge.is_taken);
+  return causalPaths.flatMap((steps) => {
+    const { firstNodeId, lastNodeId, problems } = resolvePath(submitted, steps);
+    if (problems.length > 0) return problems.map((problem) => `${treeId}: ${problem}`);
     return [
       ...(nodeType(firstNodeId) !== 'symptom'
         ? [`${treeId}: causal_path starts at ${firstNodeId}, not at a symptom node.`]
@@ -290,58 +231,40 @@ const confirmedPathProblems = (state: TreeState): string[] => {
       ...(nodeType(lastNodeId) !== 'end'
         ? [`${treeId}: causal_path ends at ${lastNodeId}, not at an end node.`]
         : []),
-      ...(unmarked.length > 0
-        ? [`${treeId}: causal_path edges without ✅: ${formatEdges(unmarked)}`]
-        : []),
     ];
   });
-  const offPath = offPathCheckmarks(state);
-  if (offPath.length > 0) {
-    problems.push(`${treeId}: ✅ added off the causal path: ${formatEdges(offPath)}`);
-  }
-  return problems;
-};
-
-/** An unconfirmed round gives no causal path and adds no ✅. */
-const unconfirmedPathProblems = (state: TreeState): string[] => {
-  const { treeId, submitted, causalPaths } = state;
-  if (!submitted) return [unparsed(treeId)];
-  const added = newCheckmarks(state);
-  return [
-    ...(causalPaths.length > 0
-      ? [`${treeId}: the round confirmed no cause, but causal_path is set.`]
-      : []),
-    ...(added.length > 0
-      ? [`${treeId}: the round confirmed no cause, but ✅ was added: ${formatEdges(added)}`]
-      : []),
-  ];
 };
 
 /**
- * On the seeded tree (or, with no seed, on the trees the run wrote): a confirmed round marks exactly
- * its causal path from a symptom to an end node; an unconfirmed round marks nothing.
+ * A confirmed round declares a causal path on the seeded tree (or, with no seed, on a tree the run
+ * wrote) that runs from a symptom to an end node along edges of that tree; an unconfirmed round
+ * declares no causal path on any tree.
  */
-export const checkCausalPathMarked = ({
+export const checkCausalPathDeclared = ({
   output,
   seededTreeId,
   causalConfirmed,
 }: CheckContext): CheckResult => {
   const trees = gradedTrees(output);
-  const problemsFor = causalConfirmed ? confirmedPathProblems : unconfirmedPathProblems;
-  const passed = causalConfirmed
-    ? 'The causal path runs from a symptom to an end node and is exactly the edges marked ✅.'
-    : 'The round confirmed no cause; no causal path and no new ✅.';
+  const seeded = seededTreeId
+    ? trees.find((tree) => isSeededTree(seededTreeId, tree.tree_id))
+    : undefined;
+  if (seededTreeId && !seeded) return fail(`The seeded tree ${seededTreeId} was not graded.`);
+  if (trees.length === 0) return fail(NO_TREE_CREATED);
 
-  if (seededTreeId) {
-    const seeded = trees.find((tree) => isSeededTree(seededTreeId, tree.tree_id));
-    if (!seeded) return fail(`The seeded tree ${seededTreeId} was not graded.`);
-    return result(problemsFor(treeState(output, seeded)), passed);
+  if (!causalConfirmed) {
+    const problems = trees
+      .map((tree) => treeState(output, tree))
+      .filter(({ causalPaths }) => causalPaths.length > 0)
+      .map(({ treeId }) => `${treeId}: the round confirmed no cause, but causal_path is set.`);
+    return result(problems, 'The round confirmed no cause, and no tree has a causal path.');
   }
 
-  if (trees.length === 0) return fail(NO_TREE_CREATED);
-  const perTree = trees.map((tree) => problemsFor(treeState(output, tree)));
+  const passed = 'The causal path runs from a symptom to an end node along edges of the tree.';
+  if (seeded) return result(confirmedPathProblems(treeState(output, seeded)), passed);
+  const perTree = trees.map((tree) => confirmedPathProblems(treeState(output, tree)));
   // With no seed, one tree carrying the confirmed path is enough.
-  if (causalConfirmed && perTree.some((problems) => problems.length === 0)) return pass(passed);
+  if (perTree.some((problems) => problems.length === 0)) return pass(passed);
   return result(perTree.flat(), passed);
 };
 

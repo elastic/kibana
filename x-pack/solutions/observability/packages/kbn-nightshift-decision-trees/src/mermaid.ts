@@ -27,12 +27,19 @@ const NODE_PATTERNS: ReadonlyArray<readonly [DecisionNodeType, RegExp]> = [
 
 /**
  * Splits a line on its arrow, capturing an optional condition label in either
- * Mermaid syntax: `A -->|condition| B` or `A -- "condition" --> B`.
+ * Mermaid syntax: `A -->|condition| B` or `A -- "condition" --> B`. Every part is captured, so
+ * joining the groups in order rebuilds the line.
  */
 const ARROW_RE =
-  /^(?<left>.+?)\s*(?:--\s*"?(?<dashCondition>[^"|>]+?)"?\s*)?(?:-->|---)\s*(?:\|(?<pipeCondition>[^|]*)\|\s*)?(?<right>.+)$/;
+  /^(?<left>.+?)(?<leftGap>\s*)(?:(?<dashOpen>--\s*"?)(?<dashCondition>[^"|>]+?)(?<dashClose>"?\s*))?(?<arrow>-->|---)(?<arrowGap>\s*)(?:(?<pipeOpen>\|)(?<pipeCondition>[^|]*)(?<pipeClose>\|\s*))?(?<right>.+)$/;
 
-const TAKEN_PREFIX = '\u2705';
+/** Legacy markers older prompts put at the start of edge labels; they carry no meaning now. */
+const CHECKMARK_PREFIX_RE = /^(?:\u2705\uFE0F?\s*)+/;
+
+/** The legacy ✅ run opening a raw label, after any opening quote, which it keeps. */
+const LABEL_CHECKMARKS_RE = /^([ \t]*["']?[ \t]*)(?:\u2705\uFE0F?[ \t]*)+/;
+
+const QUOTES_AND_SPACE_RE = /["'\s]/g;
 
 const BARE_ID_RE = /^([A-Za-z]\w*)$/;
 
@@ -66,17 +73,107 @@ const splitLinesKeepEnds = (text: string): string[] => {
   return lines;
 };
 
-/** Cleans a raw edge label into its condition and whether it carries the taken (✅) marker. */
-export const parseEdgeCondition = (
-  rawCondition: string
-): { condition: string; isTaken: boolean } => {
+/** Cleans a raw edge label into its condition, dropping quotes and any legacy leading ✅. */
+export const parseEdgeCondition = (rawCondition: string): { condition: string } => {
   const unquoted = rawCondition.trim().replace(SURROUNDING_QUOTES_RE, '').trim();
-  const isTaken = unquoted.startsWith(TAKEN_PREFIX);
-  const condition = isTaken ? unquoted.slice(TAKEN_PREFIX.length).trim() : unquoted;
-  return { condition: condition || UNLABELED_EDGE_CONDITION, isTaken };
+  const condition = unquoted.replace(CHECKMARK_PREFIX_RE, '').trim();
+  return { condition: condition || UNLABELED_EDGE_CONDITION };
+};
+
+/** Rebuilds a label without its leading ✅ run; a label that held only ✅ becomes `whenEmpty`. */
+const relabel = (open: string, label: string, close: string, whenEmpty: string): string => {
+  const stripped = label.replace(LABEL_CHECKMARKS_RE, '$1');
+  if (stripped === label) {
+    return open + label + close;
+  }
+  return stripped.replace(QUOTES_AND_SPACE_RE, '') === '' ? whenEmpty : open + stripped + close;
+};
+
+/** Strips the ✅ run opening the edge label of one Mermaid line, leaving any other line as is. */
+const stripEdgeLineCheckmarks = (line: string): string => {
+  const body = line.trim();
+  if (!body.includes('\u2705') || SKIPPED_LINE_PREFIXES.some((prefix) => body.startsWith(prefix))) {
+    return line;
+  }
+  const groups = ARROW_RE.exec(body)?.groups;
+  if (!groups) {
+    return line;
+  }
+  const {
+    left,
+    leftGap,
+    dashOpen = '',
+    dashCondition = '',
+    dashClose = '',
+    arrow,
+    arrowGap,
+    pipeOpen = '',
+    pipeCondition = '',
+    pipeClose = '',
+    right,
+  } = groups;
+  const lead = line.slice(0, line.length - line.trimStart().length);
+  const trail = line.slice(lead.length + body.length);
+  return [
+    lead,
+    left,
+    leftGap,
+    relabel(dashOpen, dashCondition, dashClose, ''),
+    arrow,
+    arrowGap,
+    // A dropped pipe label keeps the space after it, so `A -->|✅| B` becomes `A --> B`.
+    relabel(pipeOpen, pipeCondition, pipeClose, pipeClose.slice(1)),
+    right,
+    trail,
+  ].join('');
 };
 
 const FENCE_OPENER_RE = /^[ \t]*(`{3,}|~{3,})[ \t]*mermaid[ \t]*$/i;
+
+const FLOWCHART_RE = /flowchart\s+TD/i;
+
+/** True when `line` closes a block opened with `openingFence`. */
+const isClosingFence = (line: string, openingFence: string): boolean => {
+  const stripped = line.trim();
+  return (
+    stripped.length >= openingFence.length &&
+    stripped.length > 0 &&
+    [...stripped].every((char) => char === openingFence[0])
+  );
+};
+
+/**
+ * Removes the leading ✅ from every edge label of the Mermaid flowchart, and a label that held
+ * only ✅, leaving every other byte of the markdown untouched.
+ */
+export const stripCheckmarks = (markdown: string): string => {
+  const lines = splitLinesKeepEnds(markdown);
+  // Like extractMermaid: the fenced blocks, or else everything from a bare `flowchart TD` on.
+  const fenced = lines.some((line) => FENCE_OPENER_RE.test(line.trimEnd()));
+  let inMermaid = false;
+  let openingFence = '';
+  return lines
+    .map((line) => {
+      if (!fenced) {
+        inMermaid = inMermaid || FLOWCHART_RE.test(line);
+        return inMermaid ? stripEdgeLineCheckmarks(line) : line;
+      }
+      if (!inMermaid) {
+        const opener = FENCE_OPENER_RE.exec(line.trimEnd());
+        if (opener) {
+          inMermaid = true;
+          openingFence = opener[1];
+        }
+        return line;
+      }
+      if (isClosingFence(line, openingFence)) {
+        inMermaid = false;
+        return line;
+      }
+      return stripEdgeLineCheckmarks(line);
+    })
+    .join('');
+};
 
 /**
  * Pulls the single Mermaid block out of a decision-tree markdown file, fences included.
@@ -95,14 +192,7 @@ export const extractMermaid = (markdown: string): string => {
     const lineWithoutNewline = line.trimEnd();
 
     if (inMermaidBlock) {
-      const stripped = lineWithoutNewline.trim();
-      const fenceChar = openingFence[0];
-      const isClosingFence =
-        stripped.length >= openingFence.length &&
-        stripped.length > 0 &&
-        [...stripped].every((char) => char === fenceChar);
-
-      if (isClosingFence) {
+      if (isClosingFence(lineWithoutNewline, openingFence)) {
         mermaidBlocks.push([...blockLines, line].join('').trim());
         inMermaidBlock = false;
         openingFence = '';
@@ -214,13 +304,8 @@ export const parseMermaidDecisionTree = (
       continue;
     }
 
-    const { condition, isTaken } = parseEdgeCondition(rawCondition);
-    edges.push({
-      source_node_id: sourceId,
-      target_node_id: targetId,
-      condition,
-      is_taken: isTaken,
-    });
+    const { condition } = parseEdgeCondition(rawCondition);
+    edges.push({ source_node_id: sourceId, target_node_id: targetId, condition });
   }
 
   for (const edge of edges) {

@@ -521,7 +521,7 @@ and each sandbox command is an ES|QL query; they are not a captured cluster tran
   `replay_causal_confirmed` so the round runs as a follow-up with that causal verdict instead of
   the LLM check. The confirmed one gets the reinforce script on a gateway tree with branches it
   does not walk; the unconfirmed one gets the extend script.
-- One first round seeds no tree and confirms no cause, so the agent creates a tree with no ✅.
+- One first round seeds no tree and confirms no cause, so the agent creates a tree with no causal path.
 
 A round confirms a cause when its follow-up verdict says so, or, on a first round, when the
 investigator response marks a hypothesis `confirmed`. Seven evaluators grade each run:
@@ -529,12 +529,12 @@ investigator response marks a hypothesis `confirmed`. Seven evaluators grade eac
 | Evaluator | Checks | Pass bar |
 | --- | --- | --- |
 | `submit_arguments_consistent` (code) | The submit has a traversal for each tree it names, the paths resolve, a causal path is set only when the round confirms a cause, and declared `merged_nodes` agree with the two trees. | At least 75% of runs. A model still slips on a long submit now and then; unfinished runs count as misses. |
-| `no_visited_checkmarks` (code) | Every graded tree parses, has a symptom, evidence, decision and end node, and adds ✅ only on its causal path. A ✅ the prior tree already had is left alone. | Every scored run. These four are the #573 acceptance checks for the prompt. |
-| `causal_path_marked` (code) | On the seeded tree, or any written tree when none was seeded: a confirmed round gives a causal path from a symptom to an end node whose edges are exactly the new ✅; an unconfirmed round gives none and adds no ✅. | Every scored run. |
+| `well_formed_trees` (code) | Every graded tree parses, and every tree the round created or edited has a symptom, evidence, decision and end node. The submit tool strips ✅ from edge labels before it saves, so no evaluator grades ✅. | Every scored run. These four are the #573 acceptance checks for the prompt. |
+| `causal_path_declared` (code) | On the seeded tree, or any written tree when none was seeded: a confirmed round gives a causal path from a symptom to an end node whose every step is an edge of the tree; an unconfirmed round gives no causal path on any tree. | Every scored run. |
 | `structure_preserved` (code) | Every node of the seeded tree that the round did not walk or merge keeps its id, type, and label, and every edge keeps its nodes and condition, moved through the merges the submitted tree carries out. Edges a merge moves onto one node pair may be combined under a new condition. An edge the round walked may be relabelled when it is the only edge between its nodes, or gain verified steps when the branch still reaches its old target. | Every scored run. |
 | `reinforcement_detected` (code) | A confirmed round on a seeded tree is applied as a `reinforce` write; a round that confirms no cause reinforces no tree. | Every scored run. |
 | `merges_declared` (code) | On a `require_merge` round, the last submit naming the seeded tree declares a `merged_nodes` entry with `from` and `into` set. Other rounds are unscored. | Every scored run. A round that must fold duplicates fails on an empty merge, not only through the submit rate. |
-| `merged_nodes_and_paths` (LLM) | Whether the paths, the merges and the new ✅ fit the investigation. The score is the share of its three verdicts that pass. | Mean of at least 0.75. An LLM grade is noisier than the code checks. |
+| `merged_nodes_and_paths` (LLM) | Whether the paths, the merges and the causal path fit the investigation. The score is the share of its three verdicts that pass. | Mean of at least 0.75. An LLM grade is noisier than the code checks. |
 
 A run that throws is a failed run rather than a failed experiment. The four prompt checks and
 `merges_declared` leave it unscored (`not_run`), since the submit rate already counts it. A failed rollback fails the spec

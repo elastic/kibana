@@ -10,6 +10,7 @@ import { z } from '@kbn/zod/v4';
 import {
   diffDecisionTrees,
   parseStoredDecisionTree,
+  reinforcedEdgesBetween,
   symptomTreeId,
 } from '@kbn/nightshift-decision-trees';
 import { MAX_KEYWORD_LENGTH } from '../../common';
@@ -22,7 +23,7 @@ export const getDecisionTreeVersionRoute = createNightshiftInvestigationsServerR
     access: 'internal',
     summary: 'Get a decision tree version',
     description:
-      'Returns a single decision-tree version, with the node/edge diff against its predecessor.',
+      'Returns a single decision-tree version, with the node/edge diff against its predecessor and the edges it reinforced.',
   },
   security: {
     authz: { requiredPrivileges: ['agentBuilder:read'] },
@@ -45,21 +46,37 @@ export const getDecisionTreeVersionRoute = createNightshiftInvestigationsServerR
       throw notFound(`Decision tree ${params.path.symptom} version ${versionNumber} was not found`);
     }
 
-    // v1 has no predecessor, so it carries no diff.
-    let withDiff: DecisionTreeVersionDetail = version;
-    if (versionNumber > 1) {
-      const previous = await store.getVersion(treeId, versionNumber - 1);
-      if (previous) {
-        withDiff = {
-          ...version,
-          diff: diffDecisionTrees(
-            parseStoredDecisionTree(previous.mermaid, treeId, previous.evidence_gatherer_metadata),
-            parseStoredDecisionTree(version.mermaid, treeId, version.evidence_gatherer_metadata)
-          ),
-        };
-      }
-    }
+    // v1 has no predecessor, so it carries no diff and counts every reinforcement it holds. A later
+    // version whose predecessor is missing reports none, rather than all it ever accumulated.
+    const previous =
+      versionNumber > 1 ? await store.getVersion(treeId, versionNumber - 1) : undefined;
+    const reinforcedEdges =
+      versionNumber > 1 && !previous
+        ? []
+        : reinforcedEdgesBetween(previous?.counts, version.counts);
+    const detail: DecisionTreeVersionDetail = {
+      ...version,
+      edges_reinforced: reinforcedEdges.map(
+        ({ source_node_id: sourceNodeId, target_node_id: targetNodeId, condition }) => ({
+          source_node_id: sourceNodeId,
+          target_node_id: targetNodeId,
+          condition,
+        })
+      ),
+      ...(previous
+        ? {
+            diff: diffDecisionTrees(
+              parseStoredDecisionTree(
+                previous.mermaid,
+                treeId,
+                previous.evidence_gatherer_metadata
+              ),
+              parseStoredDecisionTree(version.mermaid, treeId, version.evidence_gatherer_metadata)
+            ),
+          }
+        : {}),
+    };
 
-    return { version: withDiff };
+    return { version: detail };
   },
 });

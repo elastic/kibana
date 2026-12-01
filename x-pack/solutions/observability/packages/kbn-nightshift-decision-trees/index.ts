@@ -31,6 +31,7 @@ export {
   parseMermaidDecisionTree,
   parseStoredDecisionTree,
   serializeEvidenceMetadata,
+  stripCheckmarks,
 } from './src/mermaid';
 
 export { decisionEdgeKey } from './src/edge_key';
@@ -41,6 +42,7 @@ export {
   penalizePath,
   recordVisit,
   reinforcePath,
+  reinforcedEdgesBetween,
   edgesFromWalk,
   resolveEdgeRefs,
 } from './src/counts';
@@ -57,12 +59,7 @@ export type {
 } from './src/counts';
 
 export { diffDecisionTrees } from './src/diff';
-export type {
-  DecisionEdgeChange,
-  DecisionNodeChange,
-  DecisionNodeField,
-  DecisionTreeDiff,
-} from './src/diff';
+export type { DecisionNodeChange, DecisionNodeField, DecisionTreeDiff } from './src/diff';
 
 export {
   DecisionTreeValidationError,

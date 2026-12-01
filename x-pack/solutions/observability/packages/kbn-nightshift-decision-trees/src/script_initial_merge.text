@@ -1,5 +1,5 @@
 Task: merge the new initial investigation steps into the accessed decision tree file(s) (existing tree = Plan A, this investigation = Plan B).
 Use the investigation tool calls, tool results, and first answer in the transcript above as evidence.
 Collapse overlapping steps onto existing nodes and reuse their IDs; preserve unrelated branches and add only genuinely new investigation structure.
-A root cause is confirmed only when the first answer confirms it. Then mark its causal path with ✅; otherwise add no ✅.
+A root cause is confirmed only when the first answer confirms it. Then pass the walk from the symptom node to the end node of that cause as causal_path; otherwise leave causal_path empty.
 When done, call {{submit_tool}} with the edited decision-tree files and the traversals.

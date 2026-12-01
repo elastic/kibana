@@ -1,0 +1,60 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { render, screen, within } from '@testing-library/react';
+import { I18nProvider } from '@kbn/i18n-react';
+import { ChangesPanel } from './changes_panel';
+import type { DecisionTreeVersionDetail } from './types';
+import { useDecisionTreeVersion } from './use_decision_trees';
+
+jest.mock('./use_decision_trees');
+
+const mockUseDecisionTreeVersion = useDecisionTreeVersion as jest.MockedFunction<
+  typeof useDecisionTreeVersion
+>;
+
+const version: DecisionTreeVersionDetail = {
+  tree_id: 'symptom:checkout-high-latency',
+  version: 1,
+  author: 'reinforcement',
+  summary: 'Initial tree',
+  reinforced: true,
+  node_count: 2,
+  edge_count: 1,
+  learning_count: 0,
+  created_at: '2026-09-09T12:00:00.000Z',
+  markdown: '',
+  mermaid: '',
+  evidence_gatherer_metadata: [],
+  learnings: [],
+  counts: { nodes: [], edges: [] },
+  edges_reinforced: [{ source_node_id: 'S', target_node_id: 'E1', condition: 'pool exhausted' }],
+};
+
+describe('ChangesPanel', () => {
+  it('lists the edges a version confirmed as causal, even without a prior version', () => {
+    mockUseDecisionTreeVersion.mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: { version },
+    } as unknown as ReturnType<typeof useDecisionTreeVersion>);
+
+    render(
+      <I18nProvider>
+        <ChangesPanel symptom="checkout-high-latency" version={1} />
+      </I18nProvider>
+    );
+
+    expect(screen.getByTestId('nightshiftDecisionTreeChangesInitial')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('nightshiftDecisionTreeChangesReinforced')).getByText(
+        'S → E1 (pool exhausted)'
+      )
+    ).toBeInTheDocument();
+  });
+});

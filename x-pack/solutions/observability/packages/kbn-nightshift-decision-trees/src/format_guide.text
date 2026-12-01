@@ -40,7 +40,7 @@ The decision trace MUST follow this exact format for parsing:
    - End nodes (`((...))`) are terminal — they have no outgoing edges
    - Keep labels concise (2-6 words); exact reusable query entities belong in `evidence_gatherer_metadata`
    - Avoid special characters in labels that conflict with Mermaid syntax. In particular, do not use parentheses `()` inside labels — rephrase instead (e.g. "Which apps drove load increase" not "Which application(s) drove the load increase").
-   - Do NOT mark the edges an investigation visited; visits are counted outside the file. A `✅` at the start of an edge label marks a confirmed causal path and nothing else. Add it only to the edges your task tells you to mark as causal (e.g. `-->|✅ error_code starts with DB|`, or `-->|✅|` for an edge with no condition label), and leave any `✅` already on other edges as it is.
+   - Do NOT mark edges in the file. Visited and confirmed causal paths are recorded outside it. Ignore any `✅` you see in an edge label and never add one.
    - Do NOT use `linkStyle`, `style`, `classDef`, subgraphs, or any other Mermaid styling/directives. Only `flowchart TD`, nodes, and edges.
    - The trace should reflect the actual conversation flow: Symptoms/Questions lead to Evidence Gathering, which feeds into Decisions, which may lead to further Evidence Gathering or terminate at an End node.
 

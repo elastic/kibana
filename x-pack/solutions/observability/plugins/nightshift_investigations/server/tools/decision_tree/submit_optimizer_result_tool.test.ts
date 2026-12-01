@@ -200,18 +200,7 @@ describe('nightshift_submit_optimizer_result', () => {
     );
   });
 
-  it('does not mark a new tree reinforced just because it carries a taken path', async () => {
-    const store = createStore();
-
-    await runSubmit({
-      store,
-      markdown: markdownFor(FULL_TREE.replace('-->|yes|', '-->|✅ yes|')),
-    });
-
-    expect(store.commit).toHaveBeenCalledWith(expect.objectContaining({ reinforced: false }));
-  });
-
-  it('marks an existing tree reinforced only when the submission adds a newly taken edge', async () => {
+  it('strips ✅ from the submitted file and never reads it as a causal path', async () => {
     const store = createStore(stored(FULL_TREE));
 
     await runSubmit({
@@ -219,19 +208,9 @@ describe('nightshift_submit_optimizer_result', () => {
       markdown: markdownFor(FULL_TREE.replace('-->|yes|', '-->|✅ yes|')),
     });
 
-    expect(store.commit).toHaveBeenCalledWith(expect.objectContaining({ reinforced: true }));
-  });
-
-  it('does not mark an existing tree reinforced when the taken edges already existed', async () => {
-    const taken = FULL_TREE.replace('-->|yes|', '-->|✅ yes|');
-    const store = createStore(stored(taken));
-
-    await runSubmit({
-      store,
-      markdown: markdownFor(taken),
-    });
-
-    expect(store.commit).toHaveBeenCalledWith(expect.objectContaining({ reinforced: false }));
+    expect(store.commit).toHaveBeenCalledWith(
+      expect.objectContaining({ reinforced: false, markdown: markdownFor(FULL_TREE) })
+    );
   });
 
   it('reports no changes when nothing was submitted', async () => {
@@ -379,9 +358,11 @@ describe('nightshift_submit_optimizer_result', () => {
       telemetry,
       getTelemetry = () => telemetry,
       getProvenance,
+      traversals = [],
     }: {
       store: jest.Mocked<DecisionTreeStore>;
       markdown: string;
+      traversals?: Traversal[];
       telemetry: { reportLoaded: jest.Mock; reportWritten: jest.Mock };
       getTelemetry?: jest.Mock | (() => typeof telemetry);
       getProvenance?: () => { conversationId?: string; roundId?: string };
@@ -404,7 +385,7 @@ describe('nightshift_submit_optimizer_result', () => {
               merged_nodes: [],
             },
           ],
-          traversals: [],
+          traversals,
           summary: 'Merged this run.',
         },
         createContext() as never
@@ -438,12 +419,14 @@ describe('nightshift_submit_optimizer_result', () => {
       expect(telemetry.reportWritten).toHaveBeenCalledWith(['create']);
     });
 
-    it('reports a reinforce when the edit adds a newly taken edge', async () => {
+    it('reports a reinforce when the traversal names a causal path', async () => {
       const telemetry = createTelemetry();
+      const path = ['S1', 'E1', 'D1', 'E2', 'X1'];
 
       await runWithTelemetry({
         store: createStore(stored(FULL_TREE)),
-        markdown: markdownFor(FULL_TREE.replace('-->|yes|', '-->|✅ yes|')),
+        markdown: markdownFor(FULL_TREE),
+        traversals: [{ tree_id: TREE_ID, visited_path: path, causal_path: path }],
         telemetry,
       });
 
@@ -692,13 +675,6 @@ describe('nightshift_submit_optimizer_result', () => {
 
 describe('nightshift_submit_optimizer_result counts', () => {
   const MAIN_PATH: PathStep[] = ['S1', 'E1', 'D1', 'E2', 'X1'];
-  const CAUSAL_TREE = FULL_TREE.replace(
-    'S1([Checkout latency]) -->',
-    'S1([Checkout latency]) -->|✅|'
-  )
-    .replace('E1 --> D1', 'E1 -->|✅| D1')
-    .replace('-->|yes|', '-->|✅ yes|')
-    .replace('E2 --> X1', 'E2 -->|✅| X1');
   const traversal = (overrides: Partial<Traversal> = {}): Traversal => ({
     tree_id: TREE_ID,
     visited_path: MAIN_PATH,
@@ -769,24 +745,24 @@ describe('nightshift_submit_optimizer_result counts', () => {
 
     await runSubmit({
       store,
-      markdown: markdownFor(CAUSAL_TREE),
+      markdown: markdownFor(FULL_TREE),
       traversals: [traversal({ causal_path: MAIN_PATH })],
     });
 
     expect(store.commit).toHaveBeenCalledWith(expect.objectContaining({ reinforced: false }));
   });
 
-  it('reinforces the causal path even when its ✅ marks already existed', async () => {
-    const store = createStore(stored(CAUSAL_TREE));
+  it('reinforces an edited existing tree along the causal path', async () => {
+    const store = createStore(stored(FULL_TREE));
 
     await runSubmit({
       store,
-      markdown: markdownFor(CAUSAL_TREE),
+      markdown: markdownFor(FULL_TREE),
       traversals: [traversal({ causal_path: MAIN_PATH })],
     });
 
     expect(store.commit).toHaveBeenCalledWith(expect.objectContaining({ reinforced: true }));
-    const counts = committedCounts(store, stored(CAUSAL_TREE));
+    const counts = committedCounts(store, stored(FULL_TREE));
     expect(counts.nodes.find((node) => node.node_id === 'X1')).toMatchObject({
       visit_count: 1,
       reinforced_count: 1,
@@ -794,18 +770,6 @@ describe('nightshift_submit_optimizer_result counts', () => {
     expect(counts.nodes.find((node) => node.node_id === 'X2')).toMatchObject({
       reinforced_count: 0,
     });
-  });
-
-  it('takes reinforcement from the traversal rather than from newly added ✅ edges', async () => {
-    const store = createStore(stored(FULL_TREE));
-
-    await runSubmit({
-      store,
-      markdown: markdownFor(FULL_TREE.replace('-->|yes|', '-->|✅ yes|')),
-      traversals: [traversal()],
-    });
-
-    expect(store.commit).toHaveBeenCalledWith(expect.objectContaining({ reinforced: false }));
   });
 
   it.each<
@@ -819,11 +783,6 @@ describe('nightshift_submit_optimizer_result counts', () => {
       RegExp,
     ]
   >([
-    [
-      'a causal_path edge without ✅',
-      { traversals: [traversal({ causal_path: MAIN_PATH })] },
-      /Mark every causal_path edge with ✅/,
-    ],
     [
       'a visited edge the tree does not have',
       {
@@ -1014,7 +973,7 @@ describe('nightshift_submit_optimizer_result counts', () => {
     expect(store.commit.mock.calls.map(([input]) => input.treeId)).toEqual([TREE_ID, otherTreeId]);
   });
 
-  it('saves check marks added on the retry of an edit that was already stored', async () => {
+  it('treats a retry that only adds ✅ as the saved edit and commits its causal path', async () => {
     const otherTreeId = 'symptom:checkout-errors';
     const otherPath = 'decision-trees/decision_tree_checkout-errors.md';
     const merged = FULL_TREE.replace('D1 -->|no| E3[Profile queries]', 'D1 -->|no| E2').replace(
@@ -1080,7 +1039,7 @@ describe('nightshift_submit_optimizer_result counts', () => {
       otherTreeId,
     ]);
     expect(store.commit.mock.calls[1][0]).toEqual(
-      expect.objectContaining({ markdown: markdownFor(marked) })
+      expect.objectContaining({ keepHeadContent: true, reinforced: true })
     );
     expect(store.updateCounts).not.toHaveBeenCalled();
   });
@@ -1170,8 +1129,8 @@ describe('nightshift_submit_optimizer_result counts', () => {
       expect(nodeVisits(update({ tree: fullTree, counts: countsForTree(fullTree) })).X1).toBe(1);
     });
 
-    it('reinforces and promotes the tree when it names a causal path', async () => {
-      const store = createStore(stored(CAUSAL_TREE));
+    it('commits a version that reinforces and promotes the tree when it names a causal path', async () => {
+      const store = createStore(stored(FULL_TREE));
 
       await runSubmit({
         store,
@@ -1180,9 +1139,13 @@ describe('nightshift_submit_optimizer_result counts', () => {
         traversals: [traversal({ visited_path: [], causal_path: MAIN_PATH })],
       });
 
-      expect(store.updateCounts).toHaveBeenCalledWith(
-        expect.objectContaining({ reinforced: true })
+      expect(store.updateCounts).not.toHaveBeenCalled();
+      expect(store.commit).toHaveBeenCalledWith(
+        expect.objectContaining({ treeId: TREE_ID, keepHeadContent: true, reinforced: true })
       );
+      expect(committedCounts(store).nodes.find((node) => node.node_id === 'X1')).toMatchObject({
+        reinforced_count: 1,
+      });
     });
 
     it('commits a version when the turn also recorded learnings for the tree', async () => {
@@ -1338,10 +1301,10 @@ describe('nightshift_submit_optimizer_result counts', () => {
 
     it('keeps a tree created by an earlier attempt of the turn tentative on the retry', async () => {
       const store = createStore();
-      store.get.mockResolvedValueOnce(undefined).mockResolvedValue(stored(CAUSAL_TREE));
+      store.get.mockResolvedValueOnce(undefined).mockResolvedValue(stored(FULL_TREE));
       const { submit } = createTool({
         store,
-        files: { [ABSOLUTE_PATH]: markdownFor(CAUSAL_TREE) },
+        files: { [ABSOLUTE_PATH]: markdownFor(FULL_TREE) },
       });
 
       // The new tree is created while the other tree is rejected, so the agent retries both.
@@ -1351,13 +1314,12 @@ describe('nightshift_submit_optimizer_result counts', () => {
         traversals: [traversal({ causal_path: MAIN_PATH })],
       });
 
-      expect(store.commit).toHaveBeenCalledWith(expect.objectContaining({ reinforced: false }));
-      expect(store.updateCounts).toHaveBeenCalledWith(
-        expect.objectContaining({ treeId: TREE_ID, reinforced: false })
-      );
-      expect(store.updateCounts).not.toHaveBeenCalledWith(
-        expect.objectContaining({ reinforced: true })
-      );
+      // The retry's causal path still gets its own version, so version history shows it.
+      expect(commitsFor(store, TREE_ID)).toEqual([
+        expect.objectContaining({ reinforced: false }),
+        expect.objectContaining({ keepHeadContent: true, reinforced: false }),
+      ]);
+      expect(updateCountsFor(store, TREE_ID)).toEqual([]);
     });
 
     it('rejects a submit that lists one tree twice without committing either entry', async () => {
@@ -1476,35 +1438,26 @@ describe('nightshift_submit_optimizer_result counts', () => {
     });
 
     describe('writes without structural edits', () => {
-      it('checks the causal path against the head the learnings commit re-reads', async () => {
-        const store = createStore(stored(CAUSAL_TREE));
-        const { submit } = createTool({ store, peekLearnings: () => [learningFor(TREE_ID)] });
+      it('checks the causal path against the head the commit re-reads', async () => {
+        const store = createStore(stored(FULL_TREE));
+        const { submit } = createTool({ store });
+        const shrunk = parseMermaidDecisionTree(
+          FULL_TREE.replace('E2 --> X1', 'E2 --> X2'),
+          TREE_ID
+        );
 
         await submit({ traversals: [traversal({ causal_path: MAIN_PATH })] });
 
         const [input] = commitsFor(store, TREE_ID);
-        expect(input).toEqual(expect.objectContaining({ keepHeadContent: true }));
         expect('markdown' in input).toBe(false);
-        expect(() =>
-          input.updateCounts({ tree: fullTree, counts: countsForTree(fullTree) })
-        ).toThrow(/Mark every causal_path edge with ✅/);
-      });
-
-      it('checks the causal path against the head a counts-only update re-reads', async () => {
-        const store = createStore(stored(CAUSAL_TREE));
-        const { submit } = createTool({ store });
-
-        await submit({ traversals: [traversal({ causal_path: MAIN_PATH })] });
-
-        const [[{ update }]] = store.updateCounts.mock.calls;
-        expect(() => update({ tree: fullTree, counts: countsForTree(fullTree) })).toThrow(
-          /Mark every causal_path edge with ✅/
+        expect(() => input.updateCounts({ tree: shrunk, counts: countsForTree(shrunk) })).toThrow(
+          /has no edge E2 --> X1/
         );
       });
 
       it('reports the markdown of the head the commit wrote as the applied content', async () => {
-        const store = createStore(stored(CAUSAL_TREE));
-        const newerHead = { ...stored(CAUSAL_TREE), markdown: markdownFor(FULL_TREE), version: 3 };
+        const store = createStore(stored(FULL_TREE));
+        const newerHead = { ...stored(FULL_TREE), markdown: markdownFor(FULL_TREE), version: 3 };
         store.commit.mockResolvedValue(newerHead);
         const onAppliedWrite = jest.fn();
         const { submit } = createTool({
@@ -1520,7 +1473,7 @@ describe('nightshift_submit_optimizer_result counts', () => {
           expect.objectContaining({
             item_id: TREE_ID,
             version: 3,
-            before_content: stored(CAUSAL_TREE).markdown,
+            before_content: stored(FULL_TREE).markdown,
             after_content: newerHead.markdown,
           })
         );
@@ -1638,7 +1591,7 @@ describe('nightshift_submit_optimizer_result counts', () => {
     describe('a version write that failed after the head was saved', () => {
       it('reports the saved head, then writes the owed version on the retry', async () => {
         const store = createStore(stored(FULL_TREE));
-        const error = versionWriteError({ ...stored(CAUSAL_TREE), version: 2 });
+        const error = versionWriteError({ ...stored(FULL_TREE), version: 2 });
         store.commit.mockRejectedValueOnce(error);
         const onAppliedWrite = jest.fn();
         const { submit } = createTool({
@@ -1742,7 +1695,7 @@ describe('nightshift_submit_optimizer_result counts', () => {
     });
 
     it('reinforces a causal path added on the retry without counting the visit again', async () => {
-      const store = createStore(stored(CAUSAL_TREE));
+      const store = createStore(stored(FULL_TREE));
       const { submit } = createTool({ store });
 
       await submit({ symptom_trees: [otherSubmission], traversals: [traversal()] });
@@ -1751,12 +1704,10 @@ describe('nightshift_submit_optimizer_result counts', () => {
         traversals: [traversal({ causal_path: MAIN_PATH })],
       });
 
-      const calls = updateCountsFor(store, TREE_ID);
-      expect(calls).toHaveLength(2);
-      const [, [retried]] = calls;
+      expect(updateCountsFor(store, TREE_ID)).toHaveLength(1);
+      const [retried] = commitsFor(store, TREE_ID);
       expect(retried.reinforced).toBe(true);
-      const causalTree = parseMermaidDecisionTree(CAUSAL_TREE, TREE_ID);
-      const counts = retried.update({ tree: causalTree, counts: countsForTree(causalTree) });
+      const counts = retried.updateCounts({ tree: fullTree, counts: countsForTree(fullTree) });
       expect(counts.nodes.find((node) => node.node_id === 'X1')).toMatchObject({
         visit_count: 0,
         reinforced_count: 1,
