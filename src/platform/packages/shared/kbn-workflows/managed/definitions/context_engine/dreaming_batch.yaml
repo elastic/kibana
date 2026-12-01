@@ -1,7 +1,7 @@
 version: '1'
 name: __NAME__
 description: 'Turns one batch of the memories agents save in a Context Engine AI index into long-term facts and entities, for dreaming, which runs the batches of a read at once.'
-enabled: false
+enabled: true
 tags:
   - context-engine
   - memory

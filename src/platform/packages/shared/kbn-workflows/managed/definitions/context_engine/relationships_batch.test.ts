@@ -128,7 +128,7 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     const workflow = render();
 
     expect(workflow.name).toBe('Relationships batch: support-cases');
-    expect(workflow.enabled).toBe(false);
+    expect(workflow.enabled).toBe(true);
     expect(workflow.triggers).toEqual([
       expect.objectContaining({
         type: 'manual',

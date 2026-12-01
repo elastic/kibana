@@ -1,7 +1,7 @@
 version: '1'
 name: __NAME__
 description: 'Links one batch of the long-term facts and entities of a Context Engine AI index with typed relationships, for relationships, which runs the batches of a read at once.'
-enabled: false
+enabled: true
 tags:
   - context-engine
   - memory
