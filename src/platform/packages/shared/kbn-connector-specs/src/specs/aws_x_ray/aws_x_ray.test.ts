@@ -48,8 +48,8 @@ describe('AwsXRay', () => {
       expect(AwsXRay.auth?.types).toEqual(['aws_credentials']);
     });
 
-    it('should only declare agentBuilder as a supported feature (new connector, pre-Production-NonCanary)', () => {
-      expect(AwsXRay.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    it('declares workflows and agentBuilder as supported features', () => {
+      expect(AwsXRay.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
     });
   });
 

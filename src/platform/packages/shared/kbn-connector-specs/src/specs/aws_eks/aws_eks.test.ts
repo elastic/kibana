@@ -144,7 +144,7 @@ describe('AwsEks', () => {
       expect(AwsEks.metadata.displayName).toBe('Amazon EKS');
       expect(AwsEks.metadata.minimumLicense).toBe('enterprise');
       expect(AwsEks.metadata.isTechnicalPreview).toBe(true);
-      expect(AwsEks.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+      expect(AwsEks.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
       expect(AwsEks.auth?.types).toEqual(['aws_credentials']);
       expect(AwsEks.test?.enabled).toBe(true);
     });

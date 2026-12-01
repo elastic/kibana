@@ -316,7 +316,7 @@ export const SophosCentral: ConnectorSpec = {
         'Manage Sophos Central alerts, isolate and scan endpoints, maintain IOC block and allow lists, and query XDR detections',
     }),
     minimumLicense: 'enterprise',
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {

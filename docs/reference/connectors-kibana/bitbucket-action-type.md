@@ -16,9 +16,7 @@ The Bitbucket connector lets an agent drive the pull request, branch, and pipeli
 - Report external check results back onto a commit as build statuses.
 - Trigger, poll, and stop Bitbucket Pipelines runs.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release.
-::::
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Overview
 

@@ -104,8 +104,11 @@ describe('MicrosoftSqlServer', () => {
       expect(configSchema.shape).not.toHaveProperty('password');
     });
 
-    it('supports agentBuilder only (workflows added in a follow-up)', () => {
-      expect(MicrosoftSqlServer.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    it('supports agentBuilder and workflows', () => {
+      expect(MicrosoftSqlServer.metadata.supportedFeatureIds).toEqual([
+        'workflows',
+        'agentBuilder',
+      ]);
     });
 
     it('keeps the test button enabled', () => {

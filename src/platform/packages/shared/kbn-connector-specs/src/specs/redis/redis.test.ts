@@ -83,8 +83,8 @@ describe('RedisConnector', () => {
       expect(configSchema.shape).not.toHaveProperty('password');
     });
 
-    it('supports agentBuilder only (workflows added in a follow-up)', () => {
-      expect(RedisConnector.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    it('supports agentBuilder and workflows', () => {
+      expect(RedisConnector.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
     });
 
     it('enables the connector test', () => {

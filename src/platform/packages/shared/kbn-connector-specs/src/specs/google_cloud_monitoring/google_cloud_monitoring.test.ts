@@ -40,7 +40,10 @@ describe('GoogleCloudMonitoring', () => {
     });
 
     it('should only declare agentBuilder as a supported feature for now', () => {
-      expect(GoogleCloudMonitoring.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+      expect(GoogleCloudMonitoring.metadata.supportedFeatureIds).toEqual([
+        'workflows',
+        'agentBuilder',
+      ]);
     });
 
     it('should describe all agent-facing actions', () => {

@@ -110,7 +110,7 @@ describe('MongoDBConnector metadata and wiring', () => {
   });
 
   it('supports agentBuilder only (workflows follows in a later PR)', () => {
-    expect(MongoDBConnector.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    expect(MongoDBConnector.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
   });
 
   it('is enterprise and tech preview', () => {

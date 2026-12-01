@@ -52,10 +52,7 @@ export const GoogleDocsConnector: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // A new connector type must reach Production-NonCanary before it can declare
-    // user-facing features. A follow-up PR will add 'workflows' and 'contextEngine'
-    // once this connector is registered in every Production-NonCanary version.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {

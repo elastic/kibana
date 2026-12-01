@@ -11,9 +11,7 @@ applies_to:
 
 The Azure Monitor connector connects directly to the Azure Resource Manager (ARM) and Log Analytics REST APIs. It lets an agent triage an Azure Monitor alert without leaving Elastic: list and inspect fired or resolved alerts, change an alert's state, query the metrics or logs behind it, correlate it with Activity Log events, and mute noisy alert rules during a maintenance window.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release.
-::::
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Overview
 

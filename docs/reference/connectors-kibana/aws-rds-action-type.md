@@ -11,9 +11,7 @@ applies_to:
 
 The AWS RDS connector runs SQL against Amazon Aurora MySQL and Aurora PostgreSQL databases through the Amazon RDS Data API, so you can query data and explore schema from chat conversations.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release.
-::::
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Requirements [aws-rds-requirements]
 

@@ -42,7 +42,7 @@ export const MicrosoftDefenderXdr: ConnectorSpec = {
         'Manage incidents and alerts, run advanced hunting KQL queries, enrich threat intelligence, and triage threats in Microsoft Defender XDR',
     }),
     minimumLicense: 'enterprise',
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {
@@ -230,7 +230,7 @@ export const MicrosoftDefenderXdr: ConnectorSpec = {
     '- **Report on security posture**: call `listSecureScores` to retrieve the latest Microsoft Secure Score snapshot.',
     '',
     '### Notes',
-    '- `updateIncident` and `updateAlert` are API-only and cannot be called by agents. To record analyst actions, use `addIncidentComment` or `addAlertComment`.',
+    '- `updateIncident` and `updateAlert` are not exposed to agents. To record analyst actions, use `addIncidentComment` or `addAlertComment`.',
     '- Incidents aggregate related alerts. Use `getIncident` with `includeAlerts: true` to retrieve alerts and evidence. Omit `includeAlerts` when you only need incident status or assignee.',
     '- Advanced hunting covers up to 30 days of data; queries respect your Defender XDR retention settings.',
     "- OData `$filter` expressions use single quotes for string values: `severity eq 'high'`.",

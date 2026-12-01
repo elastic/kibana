@@ -11,9 +11,7 @@ applies_to:
 
 The Sophos Central connector connects {{kib}} to Sophos Central. Use it to manage alerts, isolate and scan endpoints, maintain IOC block and allow lists, control tamper protection, and query XDR detections.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ aren't available to agents yet. You can run them with the Run a connector API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Create connectors in {{kib}} [define-sophos-central-ui]
 
@@ -68,8 +66,8 @@ The Sophos Central connector exposes the following actions:
 `isolateEndpoint`
 :   Put one or more endpoints into network isolation. The endpoint retains connectivity to Sophos Central but is blocked from all other network traffic. Accepts 1 to 500 endpoint UUIDs.
 
-`deisolateEndpoint` _(API only)_
-:   Remove one or more endpoints from network isolation, restoring normal network connectivity. Accepts 1 to 500 endpoint UUIDs.
+`deisolateEndpoint`
+:   Remove one or more endpoints from network isolation, restoring normal network connectivity. Accepts 1 to 500 endpoint UUIDs. Not exposed to agents.
 
     An analyst must invoke this action directly via the Kibana connector execution API after confirming the threat is remediated. Use `POST /api/actions/connector/<id>/_execute` for the default space, or `POST /s/<space_id>/api/actions/connector/<id>/_execute` for a non-default space. Kibana does not prompt for or verify that approval. The caller is responsible for obtaining it before invoking the action.
 
@@ -79,8 +77,8 @@ The Sophos Central connector exposes the following actions:
 `getTamperProtection`
 :   Read the tamper protection status for an endpoint. Returns only the `enabled` flag, and never the tamper protection passwords. A disabled state is a risk signal.
 
-`updateTamperProtection` _(API only)_
-:   Enable or disable tamper protection for an endpoint. Optionally regenerate the recovery password. Only use after analyst approval.
+`updateTamperProtection`
+:   Enable or disable tamper protection for an endpoint. Optionally regenerate the recovery password. Only use after analyst approval. Not exposed to agents.
 
 `listBlockedItems`
 :   List the items on the tenant's global blocked list. Returns a page-numbered list. Increment `page` until `page > pages.total` to retrieve all pages.
@@ -88,11 +86,11 @@ The Sophos Central connector exposes the following actions:
 `addBlockedItem`
 :   Add a SHA-256 file hash to the tenant's global blocked list. A comment is required. If the hash is already blocked the action returns a soft success.
 
-`addAllowedItem` _(API only)_
-:   Add an item to the tenant's global allowed list. Supported types: `path`, `sha256`, `certificateSigner`, `posixPath`. A comment is required. Only use after analyst approval; adding an allowed item relaxes protection across the tenant.
+`addAllowedItem`
+:   Add an item to the tenant's global allowed list. Supported types: `path`, `sha256`, `certificateSigner`, `posixPath`. A comment is required. Only use after analyst approval; adding an allowed item relaxes protection across the tenant. Not exposed to agents.
 
-`deleteBlockedItem` _(API only)_
-:   Remove a blocked item from the tenant's global blocked list by its item ID. Deletion is permanent.
+`deleteBlockedItem`
+:   Remove a blocked item from the tenant's global blocked list by its item ID. Deletion is permanent. Not exposed to agents.
 
 `listDetections`
 :   Query XDR detections (requires XDR license). On the first call the connector submits the query via `POST /detections/v1/queries/detections`, polls until it completes (up to 90 seconds), and returns the first page of results along with `runId`. If the 90-second poll budget expires before the run completes, the connector returns `{ runId, state: "pending" }` instead of results. Pass that `runId` back to resume polling and retrieve results once the run finishes. To fetch subsequent pages, pass the same `runId` with the desired `page` number and the same `pageSize` used on the first call. The connector checks the run is complete before fetching results. Using a different `pageSize` on a continuation call changes the server's page boundaries and may cause rows to be skipped or duplicated.

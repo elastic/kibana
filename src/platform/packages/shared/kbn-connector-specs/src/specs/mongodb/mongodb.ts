@@ -208,10 +208,7 @@ export const MongoDBConnector: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // New connector types can only declare 'agentBuilder' in their introducing PR;
-    // 'workflows' follows in a later PR once this connector is registered in every
-    // Production-NonCanary version (see kbn-connector-specs/.claude/skills/create-connector).
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   // Credentials (username/password) are stored as encrypted secrets via the

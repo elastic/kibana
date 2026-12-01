@@ -11,7 +11,7 @@ applies_to:
 
 The Azure Kubernetes Service (AKS) connector connects directly to the Azure Resource Manager (ARM) REST API. It lets an agent inspect and control AKS clusters without leaving Elastic: list subscriptions and resource groups, discover clusters and node pools, scale node counts, stop or start clusters to manage costs, retrieve kubeconfig credentials, and run ad-hoc `kubectl` or `helm` commands inside a cluster.
 
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release.
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Overview
 

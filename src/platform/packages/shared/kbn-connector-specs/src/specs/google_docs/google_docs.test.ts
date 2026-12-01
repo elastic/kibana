@@ -38,7 +38,10 @@ describe('GoogleDocsConnector', () => {
     });
 
     it('ships with agentBuilder feature only (two-step release)', () => {
-      expect(GoogleDocsConnector.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+      expect(GoogleDocsConnector.metadata.supportedFeatureIds).toEqual([
+        'workflows',
+        'agentBuilder',
+      ]);
     });
 
     it('requires enterprise license', () => {

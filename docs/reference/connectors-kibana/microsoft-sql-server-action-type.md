@@ -11,9 +11,7 @@ applies_to:
 
 Use the Microsoft SQL Server connector to query tables, search rows, and explore schema in a SQL Server database from chat conversations.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release.
-::::
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 :::{include} _snippets/native-driver-memory-note.md
 :::
@@ -102,11 +100,9 @@ Search Rows
     - **maxRows** (optional): Maximum number of rows to return (1 to 1,000, default: 100).
     - **schema** (optional): The schema containing the table (default: `dbo`).
 
-<!-- Restore when workflow support is added.
-Execute SQL _(not yet available)_
-:   Run any T-SQL statement against the database. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, `EXEC`, and data definition language (DDL) statements. Use it only when you explicitly need a write or destructive operation. Reaching the output cap does not cancel the statement, but the request timeout still applies. If a call times out, don't assume that no changes were made. Only the first 1,000 output rows are returned. Not exposed to AI agents; becomes usable when workflow support is added. Prefer **Query** for read-only access.
+Execute SQL
+:   Run any T-SQL statement against the database. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, `EXEC`, and data definition language (DDL) statements. Use it only when you explicitly need a write or destructive operation. Reaching the output cap does not cancel the statement, but the request timeout still applies. If a call times out, don't assume that no changes were made. Only the first 1,000 output rows are returned. Not exposed to agents. Prefer **Query** for read-only access.
     - **sql** (required): The statement to run.
--->
 
 ## Database user permissions [microsoft-sql-server-security]
 
@@ -133,7 +129,6 @@ The **Query** action enforces read-only access in the connector by accepting onl
 The check in the connector is not a security guarantee. Prompt injection and similar techniques can bypass it. The only reliable protection is granting the login read-only permissions. Treat the check as defense in depth, not a substitute for least-privilege credentials.
 ::::
 
-<!-- Restore with the Execute SQL action when workflow support is added.
 The **Execute SQL** action bypasses these restrictions and can run any statement the login is allowed to run. Do not grant write permissions unless your use case requires them.
 
 ### Broader access
@@ -144,4 +139,3 @@ If your use case requires write access, grant the appropriate permissions and sc
 -- Example: allow reads and writes on one schema only
 GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::sales TO kibana_user;
 ```
--->
