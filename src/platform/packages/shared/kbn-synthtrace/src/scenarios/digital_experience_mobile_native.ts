@@ -36,7 +36,7 @@
  * - transit-companion: both platforms
  *
  * ANRs are rare, as Google Play's 0.47% threshold of daily users expects, except on the Galaxy A14,
- * which has 20 times as many and crosses Google Play's 8% threshold for a device. The iPhone 12
+ * which has 50 times as many and crosses Google Play's 8% threshold for a device. The iPhone 12
  * hangs 1.5 times as often as the other devices.
  *
  * Scenario options:
