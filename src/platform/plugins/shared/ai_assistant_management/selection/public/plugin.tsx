@@ -47,19 +47,16 @@ export interface SetupDependencies {
 }
 
 export interface StartDependencies {
-  licensing: LicensingPluginStart;
+  licensing?: LicensingPluginStart;
   spaces?: SpacesPluginStart;
 }
 
-export class AIAssistantManagementPlugin
-  implements
-    Plugin<
-      AIAssistantManagementSelectionPluginPublicSetup,
-      AIAssistantManagementSelectionPluginPublicStart,
-      SetupDependencies,
-      StartDependencies
-    >
-{
+export class AIAssistantManagementPlugin implements Plugin<
+  AIAssistantManagementSelectionPluginPublicSetup,
+  AIAssistantManagementSelectionPluginPublicStart,
+  SetupDependencies,
+  StartDependencies
+> {
   private readonly kibanaBranch: string;
   private readonly buildFlavor: BuildFlavor;
   private readonly isServerless: boolean;
@@ -246,7 +243,7 @@ export class AIAssistantManagementPlugin
         };
       };
 
-      coreStart.chrome.next.aiButton.register({
+      coreStart.chrome.controls.aiButton.register({
         content: mountAiPicker,
       });
     }

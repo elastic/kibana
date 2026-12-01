@@ -57,6 +57,20 @@ describe('fetchConnector', () => {
     `);
   });
 
+  it('maps the pinned spec_version to specVersion', async () => {
+    http.get.mockResolvedValueOnce({
+      id: 'test-connector',
+      name: 'Test',
+      connector_type_id: 'test',
+      config: {},
+      spec_version: '1.3',
+    });
+
+    const result = await fetchConnector('test-connector', { http });
+
+    expect(result).toMatchObject({ specVersion: '1.3' });
+  });
+
   it('should map auth_mode from the API response to authMode', async () => {
     const apiResponseValue = {
       id: 'test-connector',
@@ -78,5 +92,26 @@ describe('fetchConnector', () => {
     const result = await fetchConnector('test-connector', { http });
 
     expect(result).toMatchObject({ authMode: 'per-user' });
+  });
+
+  it('should map is_inbound_events_enabled from the API response to isInboundEventsEnabled', async () => {
+    http.get.mockResolvedValueOnce({
+      id: 'test-connector',
+      name: 'Test',
+      connector_type_id: '.dual',
+      is_preconfigured: false,
+      is_deprecated: false,
+      is_missing_secrets: false,
+      is_system_action: false,
+      referenced_by_count: 0,
+      is_connector_type_deprecated: false,
+      is_inbound_events_enabled: true,
+      secrets: {},
+      config: {},
+    });
+
+    const result = await fetchConnector('test-connector', { http });
+
+    expect(result).toMatchObject({ isInboundEventsEnabled: true });
   });
 });

@@ -16,13 +16,18 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiBadge,
+  EuiErrorBoundary,
   EuiText,
   formatDate,
+  useHasActiveSession,
+  useIsInManagedFlyout,
 } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ECSMapping } from '@kbn/osquery-io-ts-types';
 import { QueryDetailsFlyout } from './query_details_flyout';
+import type { QueryDetailsFlyoutSessionProps } from './query_details_flyout';
+import { useErrorToast } from '../../common/hooks/use_error_toast';
 import { PackResultsHeader } from './pack_results_header';
 import { Direction } from '../../../common/search_strategy';
 import { removeMultilines } from '../../../common/utils/build_query/remove_multilines';
@@ -62,6 +67,12 @@ const queryClampFlexItemCss = {
   minWidth: 0,
 };
 
+const errorTextCss = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap' as const,
+};
+
 const euiBasicTableCss = ({ euiTheme }: UseEuiTheme) => ({
   '.euiTableRow.euiTableRow-isExpandedRow > td > div': {
     border: euiTheme.border.thin,
@@ -87,6 +98,11 @@ const euiBasicTableCss = ({ euiTheme }: UseEuiTheme) => ({
     borderRight: '0px',
   },
 });
+
+const QUERY_DETAILS_FLYOUT_ERROR_TITLE = i18n.translate(
+  'xpack.osquery.pack.queriesTable.queryDetailsFlyoutErrorTitle',
+  { defaultMessage: 'Unable to show query details' }
+);
 
 const EMPTY_ARRAY: PackQueryStatusItem[] = [];
 
@@ -148,7 +164,7 @@ const AgentsColumnResults: React.FC<AgentsColumnResultsProps> = ({
 export type PackQueryStatusItem = Partial<{
   action_id: string;
   id: string;
-  query: string;
+  query?: string;
   agents: string[];
   interval: number;
   ecs_mapping?: ECSMapping;
@@ -195,6 +211,18 @@ const PackQueriesStatusTableComponent: React.FC<PackQueriesStatusTableProps> = (
   onSaveQuery,
 }) => {
   const exportFiltersStore = useExportFiltersContext();
+  const setErrorToast = useErrorToast();
+  // Join the surrounding session only when rendered inside a managed (session) flyout; an
+  // unmanaged parent (session="never") keeps the details flyout standalone at size m.
+  const isInManagedFlyout = useIsInManagedFlyout();
+  const hasActiveSession = useHasActiveSession();
+  const queryDetailsFlyoutProps = useMemo<QueryDetailsFlyoutSessionProps>(
+    () =>
+      isInManagedFlyout && hasActiveSession
+        ? { session: 'inherit', size: 's' }
+        : { session: 'never', size: 'm' },
+    [isInManagedFlyout, hasActiveSession]
+  );
   const [queryDetailsFlyoutOpen, setQueryDetailsFlyoutOpen] = useState<{
     id: string;
     query: string;
@@ -215,6 +243,16 @@ const PackQueriesStatusTableComponent: React.FC<PackQueriesStatusTableProps> = (
     []
   );
   const handleQueryFlyoutClose = useCallback(() => setQueryDetailsFlyoutOpen(null), []);
+  const handleQueryFlyoutError = useCallback(
+    (error: Error) => {
+      setQueryDetailsFlyoutOpen(null);
+      setErrorToast(error, {
+        title: QUERY_DETAILS_FLYOUT_ERROR_TITLE,
+        toastMessage: QUERY_DETAILS_FLYOUT_ERROR_TITLE,
+      });
+    },
+    [setErrorToast]
+  );
 
   const [itemIdToExpandedRowMap, setItemIdToExpandedRowMap] = useState<
     Record<string, React.ReactNode>
@@ -231,7 +269,20 @@ const PackQueriesStatusTableComponent: React.FC<PackQueriesStatusTableProps> = (
   );
 
   const renderQueryColumn = useCallback(
-    (query: string, item: any) => {
+    (query: string | undefined, item: PackQueryStatusItem) => {
+      // Error rows carry no SQL — render the error text instead of crashing on removeMultilines(undefined).
+      if (!query) {
+        const errorText = item?.error ?? '';
+
+        return (
+          <EuiToolTip content={errorText} display="block">
+            <EuiText size="s" color="danger" tabIndex={0} css={errorTextCss}>
+              {errorText}
+            </EuiText>
+          </EuiToolTip>
+        );
+      }
+
       const singleLine = removeMultilines(query);
       const content = singleLine.length > 120 ? `${singleLine.substring(0, 120)}...` : singleLine;
 
@@ -410,22 +461,26 @@ const PackQueriesStatusTableComponent: React.FC<PackQueriesStatusTableProps> = (
   );
 
   const renderViewQueryColumn = useCallback(
-    (row: PackQueryStatusItem) => (
-      <EuiToolTip
-        content={i18n.translate('xpack.osquery.pack.queriesTable.viewQueryAriaLabel', {
-          defaultMessage: 'View query',
-        })}
-        disableScreenReaderOutput
-      >
-        <EuiButtonIcon
-          iconType="maximize"
-          onClick={handleQueryFlyoutOpen(row)}
-          aria-label={i18n.translate('xpack.osquery.pack.queriesTable.viewQueryAriaLabel', {
+    (row: PackQueryStatusItem) => {
+      if (!row.query) return null;
+
+      return (
+        <EuiToolTip
+          content={i18n.translate('xpack.osquery.pack.queriesTable.viewQueryAriaLabel', {
             defaultMessage: 'View query',
           })}
-        />
-      </EuiToolTip>
-    ),
+          disableScreenReaderOutput
+        >
+          <EuiButtonIcon
+            iconType="maximize"
+            onClick={handleQueryFlyoutOpen(row)}
+            aria-label={i18n.translate('xpack.osquery.pack.queriesTable.viewQueryAriaLabel', {
+              defaultMessage: 'View query',
+            })}
+          />
+        </EuiToolTip>
+      );
+    },
     [handleQueryFlyoutOpen]
   );
 
@@ -621,7 +676,13 @@ const PackQueriesStatusTableComponent: React.FC<PackQueriesStatusTableProps> = (
         itemIdToExpandedRowMap={itemIdToExpandedRowMap}
       />
       {queryDetailsFlyoutOpen ? (
-        <QueryDetailsFlyout onClose={handleQueryFlyoutClose} action={queryDetailsFlyoutOpen} />
+        <EuiErrorBoundary onError={handleQueryFlyoutError}>
+          <QueryDetailsFlyout
+            onClose={handleQueryFlyoutClose}
+            action={queryDetailsFlyoutOpen}
+            flyoutProps={queryDetailsFlyoutProps}
+          />
+        </EuiErrorBoundary>
       ) : null}
     </>
   );

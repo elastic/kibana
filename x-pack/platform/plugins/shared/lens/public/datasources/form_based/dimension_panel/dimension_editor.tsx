@@ -63,10 +63,10 @@ import { TimeShift } from './time_shift';
 import { DOCUMENT_FIELD_NAME } from '../../../../common/constants';
 import {
   quickFunctionsName,
-  staticValueOperationName,
   isQuickFunction,
   getParamEditor,
   formulaOperationName,
+  staticValueOperationName,
   DimensionEditorButtonGroups,
   CalloutWarning,
   isLayerChangingDueToDecimalsPercentile,
@@ -109,6 +109,7 @@ export function DimensionEditor(props: DimensionEditorProps) {
     toggleFullscreen,
     isFullscreen,
     supportStaticValue,
+    staticValueOnly,
     enableFormatSelector = true,
     layerType,
     paramEditorCustomProps,
@@ -284,14 +285,19 @@ export function DimensionEditor(props: DimensionEditorProps) {
     ...incompleteParams
   } = incompleteInfo || {};
 
+  // restricts the editor to the static value option (i.e. for ES|QL charts without data views)
+  const isStaticValueOnly = Boolean(staticValueOnly && supportStaticValue);
+
   const isQuickFunctionSelected = Boolean(
     supportStaticValue
       ? selectedOperationDefinition && isQuickFunction(selectedOperationDefinition.type)
       : !selectedOperationDefinition || isQuickFunction(selectedOperationDefinition.type)
   );
-  const showQuickFunctions = temporaryQuickFunction || isQuickFunctionSelected;
+  const showQuickFunctions =
+    !isStaticValueOnly && (temporaryQuickFunction || isQuickFunctionSelected);
 
   const showStaticValueFunction =
+    isStaticValueOnly ||
     temporaryStaticValue ||
     (temporaryState === 'none' &&
       supportStaticValue &&
@@ -444,7 +450,7 @@ export function DimensionEditor(props: DimensionEditorProps) {
     }) => {
       const isActive = Boolean(
         incompleteOperation === operationType ||
-          (!incompleteOperation && selectedColumn && selectedColumn.operationType === operationType)
+        (!incompleteOperation && selectedColumn && selectedColumn.operationType === operationType)
       );
 
       const partialIcon = compatibleWithCurrentField &&
@@ -970,7 +976,7 @@ export function DimensionEditor(props: DimensionEditorProps) {
   const hasFormula =
     !isFullscreen && operationSupportMatrix.operationWithoutField.has(formulaOperationName);
 
-  const hasButtonGroups = !isFullscreen && (hasFormula || supportStaticValue);
+  const hasButtonGroups = !isFullscreen && !isStaticValueOnly && (hasFormula || supportStaticValue);
 
   const initialMethod = useMemo(() => {
     let methodId = '';
@@ -1173,10 +1179,10 @@ export function DimensionEditor(props: DimensionEditorProps) {
               dataTestSubj: 'indexPattern-time-shift-enable',
               inlineElement: Boolean(
                 selectedOperationDefinition.shiftable &&
-                  (currentIndexPattern.timeFieldName ||
-                    Object.values(state.layers[layerId].columns).some(
-                      (col) => col.operationType === 'date_histogram'
-                    ))
+                (currentIndexPattern.timeFieldName ||
+                  Object.values(state.layers[layerId].columns).some(
+                    (col) => col.operationType === 'date_histogram'
+                  ))
               ) ? (
                 <TimeShift
                   datatableUtilities={services.data.datatableUtilities}

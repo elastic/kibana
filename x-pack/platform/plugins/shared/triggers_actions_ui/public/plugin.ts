@@ -13,7 +13,7 @@ import type {
   Plugin as CorePlugin,
 } from '@kbn/core/public';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
-import { from, map } from 'rxjs';
+import { from, map, switchMap } from 'rxjs';
 
 import { i18n } from '@kbn/i18n';
 import type { ReactElement } from 'react';
@@ -84,9 +84,8 @@ import { getGlobalRuleEventLogListLazy } from './common/get_global_rule_event_lo
 import { getAlertSummaryWidgetLazy } from './common/get_rule_alerts_summary';
 import { getRuleDefinitionLazy } from './common/get_rule_definition';
 import { getRuleSnoozeModalLazy } from './common/get_rule_snooze_modal';
-import { getRulesSettingsLinkLazy } from './common/get_rules_settings_link';
 import { AlertRuleFromVisAction } from './common/alert_rule_from_vis_ui_action';
-import { getRulesAppUpdate } from './get_rules_app_update';
+import { getRulesAppUpdate, getRulesManagementVisibleIn$ } from './get_rules_app_update';
 
 import type {
   ActionTypeModel,
@@ -106,7 +105,6 @@ import type {
   RulesListNotifyBadgePropsWithApi,
   RulesListProps,
 } from './types';
-import type { RuleSettingsLinkProps } from './application/components/rules_setting/rules_settings_link';
 import type { UntrackAlertsModalProps } from './application/sections/common/components/untrack_alerts_modal';
 import { isRuleSnoozed } from './application/lib';
 import { getNextRuleSnoozeSchedule } from './application/sections/rules_list/components/notify_badge/helpers';
@@ -161,7 +159,6 @@ export interface TriggersAndActionsUIPublicPluginStart {
   getAlertSummaryWidget: (props: AlertSummaryWidgetProps) => ReactElement<AlertSummaryWidgetProps>;
   getRuleSnoozeModal: (props: RuleSnoozeModalProps) => ReactElement<RuleSnoozeModalProps>;
   getUntrackModal: (props: UntrackAlertsModalProps) => ReactElement<UntrackAlertsModalProps>;
-  getRulesSettingsLink: (props: RuleSettingsLinkProps) => ReactElement<RuleSettingsLinkProps>;
   getRuleHelpers: (rule: Rule<RuleTypeParams>) => {
     isRuleSnoozed: boolean;
     getNextRuleSnoozeSchedule: {
@@ -219,15 +216,12 @@ interface PluginsStart {
   inspector?: InspectorStart;
 }
 
-export class Plugin
-  implements
-    CorePlugin<
-      TriggersAndActionsUIPublicPluginSetup,
-      TriggersAndActionsUIPublicPluginStart,
-      PluginsSetup,
-      PluginsStart
-    >
-{
+export class Plugin implements CorePlugin<
+  TriggersAndActionsUIPublicPluginSetup,
+  TriggersAndActionsUIPublicPluginStart,
+  PluginsSetup,
+  PluginsStart
+> {
   private actionTypeRegistry: TypeRegistry<ActionTypeModel>;
   private ruleTypeRegistry: TypeRegistry<RuleTypeModel>;
   private config: TriggersActionsUiConfigType;
@@ -255,6 +249,8 @@ export class Plugin
       validateEmailAddresses: plugins.actions.validateEmailAddresses,
       enabledEmailServices: plugins.actions.enabledEmailServices,
       isWebhookSslWithPfxEnabled: plugins.actions.isWebhookSslWithPfxEnabled,
+      isInboundEventsEnabled: plugins.actions.isInboundEventsEnabled,
+      isCatalogEnabled: plugins.actions.isCatalogEnabled,
     };
 
     ExperimentalFeaturesService.init({ experimentalFeatures: this.experimentalFeatures });
@@ -350,11 +346,14 @@ export class Plugin
         title: featureTitle,
         capabilitiesId: TRIGGERS_ACTIONS_RULES_CAPABILITY_ID,
         order: 1,
+        visibleIn$: from(core.getStartServices()).pipe(
+          switchMap(([coreStart]) => getRulesManagementVisibleIn$(coreStart))
+        ),
         async mount(params: ManagementAppMountParams) {
           const [coreStart, pluginsStart] = (await core.getStartServices()) as [
             CoreStart,
             PluginsStart,
-            unknown
+            unknown,
           ];
 
           const { renderRulesPageApp } = await import('./application/rules_page_app');
@@ -415,7 +414,7 @@ export class Plugin
         const [coreStart, pluginsStart] = (await core.getStartServices()) as [
           CoreStart,
           PluginsStart,
-          unknown
+          unknown,
         ];
 
         const { renderApp } = await import('./application/connectors_app');
@@ -462,12 +461,16 @@ export class Plugin
         title: alertsFeatureTitle,
         capabilitiesId: ALERTS_PAGE_ID,
         order: 0,
+        // Keep the deep link for project side nav. `hideFromGlobalSearch` drops the
+        // entire deep link, which also hides the page from Search/ES and VectorDB
+        // nav trees that reference `management:triggersActionsAlerts`.
+        visibleIn: ['projectSideNav'],
         async mount(params: ManagementAppMountParams) {
           const { renderApp } = await import('./application/alerts_app');
           const [coreStart, pluginsStart] = (await core.getStartServices()) as [
             CoreStart,
             PluginsStart,
-            unknown
+            unknown,
           ];
           let kibanaFeatures: KibanaFeature[];
           try {
@@ -657,9 +660,6 @@ export class Plugin
       },
       getUntrackModal: (props: UntrackAlertsModalProps) => {
         return getUntrackModalLazy(props);
-      },
-      getRulesSettingsLink: (props: RuleSettingsLinkProps) => {
-        return getRulesSettingsLinkLazy(props);
       },
       getRuleHelpers: (rule: Rule<RuleTypeParams>) => {
         return {

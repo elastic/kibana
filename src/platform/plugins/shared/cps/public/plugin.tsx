@@ -19,9 +19,12 @@ import type {
 } from './types';
 import { CPSManager } from './services/cps_manager';
 
-export class CpsPlugin
-  implements Plugin<CPSPluginSetup, CPSPluginStart, {}, CPSPluginStartDependencies>
-{
+export class CpsPlugin implements Plugin<
+  CPSPluginSetup,
+  CPSPluginStart,
+  {},
+  CPSPluginStartDependencies
+> {
   private readonly initializerContext: PluginInitializerContext<CPSConfigType>;
   private readonly appAccessResolvers = new Map<string, CPSAppAccessResolver>();
 
@@ -53,12 +56,14 @@ export class CpsPlugin
         cloud,
       });
 
-      // Register project picker only after the default project routing is known
-      manager.whenReady().then(() =>
-        import('@kbn/cps-utils').then(({ ProjectPickerContainer }) => {
-          core.chrome.next.projectPicker.set(<ProjectPickerContainer cpsManager={manager} />);
-        })
-      );
+      // Register project picker only after the default project routing is known. It renders
+      // nothing without linked projects, so skip it to keep the header from reserving its slot.
+      manager.whenReady().then(() => {
+        if (!manager.hasLinkedProjects()) return;
+        return import('@kbn/cps-utils').then(({ ProjectPickerContainer }) => {
+          core.chrome.controls.projectPicker.set(<ProjectPickerContainer cpsManager={manager} />);
+        });
+      });
       cpsManager = manager;
     }
 

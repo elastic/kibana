@@ -18,8 +18,10 @@ import { createVm, getHostVmClient } from './vm_services';
 import { downloadAndStoreAgent } from './agent_downloads_service';
 import { enrollHostVmWithFleet, getAgentDownloadUrl, unEnrollFleetAgent } from './fleet_services';
 
-export interface CreateAndEnrollEndpointHostOptions
-  extends Pick<BaseVmCreateOptions, 'disk' | 'cpus' | 'memory'> {
+export interface CreateAndEnrollEndpointHostOptions extends Pick<
+  BaseVmCreateOptions,
+  'disk' | 'cpus' | 'memory'
+> {
   kbnClient: KbnClient;
   log: ToolingLog;
   /** The fleet Agent Policy ID to use for enrolling the agent */
@@ -34,6 +36,8 @@ export interface CreateAndEnrollEndpointHostOptions
   useClosestVersionMatch?: boolean;
   /** If the local cache of agent downloads should be used. Defaults to `true` */
   useCache?: boolean;
+  /** Time budget in ms for creating the Vagrant VM (CI only), including its retry. Defaults to no budget. */
+  vagrantCreateBudgetMs?: number;
 }
 
 export interface CreateAndEnrollEndpointHostResponse {
@@ -58,6 +62,7 @@ export const createAndEnrollEndpointHost = async ({
   forceVersion = false,
   useClosestVersionMatch = false,
   useCache = true,
+  vagrantCreateBudgetMs,
 }: CreateAndEnrollEndpointHostOptions): Promise<CreateAndEnrollEndpointHostResponse> => {
   const log = prefixedOutputLogger('createAndEnrollEndpointHost()', _log);
   let agentVersion = version;
@@ -72,8 +77,11 @@ export const createAndEnrollEndpointHost = async ({
   const isRunningInCI = Boolean(process.env.CI);
   const vmName =
     hostname ?? `test-host-${activeSpaceId}-${Math.random().toString().substring(2, 6)}`;
-  const { url: agentUrl } = await getAgentDownloadUrl(agentVersion, useClosestVersionMatch, log);
-  const agentDownload = isRunningInCI ? await downloadAndStoreAgent(agentUrl) : undefined;
+  const agentUrlInfo = await getAgentDownloadUrl(agentVersion, useClosestVersionMatch, log);
+  // Pass fileName so the Vagrant extract dir matches enroll's `./${dirName}/elastic-agent`.
+  const agentDownload = isRunningInCI
+    ? await downloadAndStoreAgent(agentUrlInfo.url, agentUrlInfo.fileName, agentUrlInfo.shaUrl)
+    : undefined;
 
   // TODO: remove dependency on env. var and keep function pure
   const hostVm = process.env.CI
@@ -86,6 +94,7 @@ export const createAndEnrollEndpointHost = async ({
         disk,
         cpus,
         memory,
+        createBudgetMs: vagrantCreateBudgetMs,
       })
     : await createVm({
         type: 'multipass',

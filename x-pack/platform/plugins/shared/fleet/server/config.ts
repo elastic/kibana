@@ -28,10 +28,13 @@ import {
 import { BULK_CREATE_MAX_ARTIFACTS_BYTES } from './services/artifacts/artifacts';
 
 const DEFAULT_BUNDLED_PACKAGE_LOCATION = path.join(__dirname, '../target/bundled_packages');
+/** The hosts a provisioning callback verifier stand-in may be on. */
+const LOOPBACK_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]'];
+
 const DEFAULT_GPG_KEY_PATH = path.join(__dirname, '../target/keys/GPG-KEY-elasticsearch');
 
 const REGISTRY_SPEC_MIN_VERSION = '2.3';
-const REGISTRY_SPEC_MAX_VERSION = '3.6';
+const REGISTRY_SPEC_MAX_VERSION = '3.7';
 
 export const DEFAULT_PRODUCT_VERSIONS_TIMEOUT_MS = 60 * 1000;
 
@@ -61,8 +64,6 @@ export const config: PluginConfigDescriptor = {
       activeAgentsSoftLimit: true,
       onlyAllowAgentUpgradeToKnownVersions: true,
       excludeDataStreamTypes: true,
-      privateFleetServerHost: true,
-      privateElasticsearchHost: true,
     },
     integrationsHomeOverride: true,
     prereleaseEnabledByDefault: true,
@@ -240,6 +241,7 @@ export const config: PluginConfigDescriptor = {
           api: schema.maybe(
             schema.object({
               url: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
+              rumUrl: schema.maybe(schema.uri({ scheme: ['https'] })),
               tls: schema.maybe(
                 schema.object({
                   certificate: schema.maybe(schema.string()),
@@ -278,8 +280,6 @@ export const config: PluginConfigDescriptor = {
       ),
       iacProvisioner: schema.maybe(
         schema.object({
-          // Schema-only. Runtime activation is fleet.enableIacProvisioner.
-          enabled: schema.boolean({ defaultValue: false }),
           api: schema.maybe(
             schema.object({
               url: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
@@ -339,6 +339,22 @@ export const config: PluginConfigDescriptor = {
         disableBundledPackagesCache: schema.boolean({
           defaultValue: false,
         }),
+        // Where a provisioning callback's proof of origin is checked instead of the cloud's own
+        // endpoint (for AWS, the regional STS endpoint), per cloud provider. For tests only:
+        // whoever answers here decides which account a report is accepted from, so only a
+        // stand-in on this host is accepted.
+        provisioningCallbackVerifierUrls: schema.maybe(
+          schema.recordOf(
+            schema.oneOf([schema.literal('aws'), schema.literal('azure'), schema.literal('gcp')]),
+            schema.uri({
+              scheme: ['http', 'https'],
+              validate: (value) =>
+                LOOPBACK_HOSTNAMES.includes(new URL(value).hostname)
+                  ? undefined
+                  : 'must be on the loopback interface: whoever answers decides which account a report is accepted from',
+            })
+          )
+        ),
       }),
       packageVerification: schema.object({
         gpgKeyPath: schema.string({ defaultValue: DEFAULT_GPG_KEY_PATH }),
@@ -388,8 +404,9 @@ export const config: PluginConfigDescriptor = {
           })
         ),
         retrySetupOnBoot: schema.boolean({ defaultValue: true }),
-        // Test/development escape hatch that skips all package upload validation, e.g. for
-        // uploading packages whose names exist in EPR or as bundled packages.
+        // Test/development escape hatch: skips package upload validation (name/version checks,
+        // bundled-package guards) AND asset privilege authz. Do not set in production deployments —
+        // it disables the security checks that prevent unprivileged users from uploading gated assets.
         skipUploadPackageValidation: schema.boolean({ defaultValue: false }),
         // Injected by project-controller/kibana-controller when PrivateLink is enabled for this project.
         privateFleetServerHost: schema.maybe(schema.uri({ scheme: ['https'] })),
@@ -499,6 +516,7 @@ export const config: PluginConfigDescriptor = {
       versionSpecificPolicyAssignment: schema.maybe(
         schema.object({
           taskInterval: schema.maybe(schema.string()),
+          orphanSweepIntervalMs: schema.maybe(schema.number({ min: 0 })),
         })
       ),
       unenrollInactiveAgents: schema.maybe(

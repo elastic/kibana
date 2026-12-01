@@ -34,6 +34,8 @@ export const transformConnectorResponse = (
     is_system_action: isSystemAction,
     is_connector_type_deprecated: isConnectorTypeDeprecated,
     auth_mode: authMode,
+    is_inbound_events_enabled: isInboundEventsEnabled,
+    spec_version: specVersion,
     ...res
   } = result;
   return {
@@ -45,6 +47,8 @@ export const transformConnectorResponse = (
     isSystemAction,
     isConnectorTypeDeprecated,
     ...(authMode !== undefined ? { authMode } : {}),
+    ...(isInboundEventsEnabled !== undefined ? { isInboundEventsEnabled } : {}),
+    ...(specVersion !== undefined ? { specVersion } : {}),
     ...res,
   };
 };

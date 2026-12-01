@@ -20,7 +20,9 @@ spec:
     spec:
       env:
         SLACK_NOTIFICATIONS_CHANNEL: '#kibana-operations-alerts'
-        KIBANA_SLACK_NOTIFICATIONS_ENABLED: 'true'
+        ELASTIC_SLACK_NOTIFICATIONS_ENABLED: 'true'
+        # Routes the Packer VM's traffic through the Citadel proxy (see vm-images/.buildkite/build.sh in ci-agent-images)
+        CITADEL_VM_IMAGE_PROXY: 'true'
       default_branch: main
       repository: elastic/ci-agent-images
       pipeline_file: vm-images/.buildkite/pipeline.yml
@@ -72,8 +74,17 @@ spec:
             BASE_IMAGES_CONFIG: 'core/images.yml,kibana/base_image.yml,kibana/packages_layer.yml,kibana/image_cache.tpl.yml'
             IMAGES_CONFIG: kibana/fips.yml
           message: '[24.04] Daily build of Kibana FIPS VM image'
+      # Trigger steps run as the parent build's creator, so those teams need build access.
       teams:
         kibana-operations:
           access_level: MANAGE_BUILD_AND_READ
-        everyone:
+        kibana-release-operators:
           access_level: BUILD_AND_READ
+        artifact-management:
+          access_level: BUILD_AND_READ
+        appex-qa:
+          access_level: BUILD_AND_READ
+        kibana-tech-leads:
+          access_level: BUILD_AND_READ
+        everyone:
+          access_level: READ_ONLY

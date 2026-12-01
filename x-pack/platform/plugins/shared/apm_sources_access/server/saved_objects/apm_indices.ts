@@ -38,7 +38,7 @@ export const apmIndicesSavedObjectDefinition: SavedObjectsType = {
   },
   management: {
     importableAndExportable: true,
-    icon: 'apmApp',
+    icon: 'tableGear',
     getTitle: () =>
       i18n.translate('xpack.apmSourcesAccess.apmSettings.index', {
         defaultMessage: 'APM Settings - Index',
@@ -88,15 +88,18 @@ export function saveApmIndices(
 
 // remove empty/undefined values
 function removeEmpty(apmIndices: Partial<APMIndices>) {
-  return Object.entries<string | undefined>(apmIndices).reduce((obj, [key, value]) => {
-    value = value?.trim();
+  return Object.entries<string | undefined>(apmIndices).reduce(
+    (obj, [key, value]) => {
+      value = value?.trim();
 
-    if (value) {
-      obj[key] = value;
-    }
+      if (value) {
+        obj[key] = value;
+      }
 
-    return obj;
-  }, {} as Record<string, unknown>);
+      return obj;
+    },
+    {} as Record<string, unknown>
+  );
 }
 
 export async function getApmIndicesSavedObject(savedObjectsClient: SavedObjectsClientContract) {

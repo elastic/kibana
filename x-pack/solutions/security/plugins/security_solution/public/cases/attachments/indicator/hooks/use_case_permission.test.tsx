@@ -23,13 +23,12 @@ const mockCanUseCases = jest.fn();
 const getProviderComponent =
   (mockedServices: unknown) =>
   // eslint-disable-next-line react/display-name
-  ({ children }: { children: ReactNode }) =>
-    (
-      <TestProvidersComponent>
-        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-        <KibanaContextProvider services={mockedServices as any}>{children}</KibanaContextProvider>
-      </TestProvidersComponent>
-    );
+  ({ children }: { children: ReactNode }) => (
+    <TestProvidersComponent>
+      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+      <KibanaContextProvider services={mockedServices as any}>{children}</KibanaContextProvider>
+    </TestProvidersComponent>
+  );
 
 const getMockedServices = (permissions: object) => ({
   cases: {
@@ -50,7 +49,7 @@ describe('useCasePermission', () => {
 
   it('calls canUseCases scoped to the securitySolution owner', () => {
     const ProviderComponent = getProviderComponent(
-      getMockedServices({ createComment: true, update: true })
+      getMockedServices({ createComment: true, read: true })
     );
     renderHook(() => useCaseDisabled('abc'), { wrapper: ProviderComponent });
     expect(mockCanUseCases).toHaveBeenCalledWith([APP_ID]);
@@ -58,7 +57,7 @@ describe('useCasePermission', () => {
 
   it('should return false if user has correct permissions and indicator has a name', () => {
     const ProviderComponent = getProviderComponent(
-      getMockedServices({ createComment: true, update: true })
+      getMockedServices({ createComment: true, read: true })
     );
 
     hookResult = renderHook(() => useCaseDisabled('abc'), { wrapper: ProviderComponent });
@@ -67,7 +66,7 @@ describe('useCasePermission', () => {
 
   it(`should return true if user doesn't have correct permissions`, () => {
     const ProviderComponent = getProviderComponent(
-      getMockedServices({ createComment: false, update: true })
+      getMockedServices({ createComment: false, read: true })
     );
 
     hookResult = renderHook(() => useCaseDisabled('abc'), { wrapper: ProviderComponent });
@@ -76,7 +75,7 @@ describe('useCasePermission', () => {
 
   it('should return true if indicator name is missing or empty', () => {
     const ProviderComponent = getProviderComponent(
-      getMockedServices({ createComment: true, update: true })
+      getMockedServices({ createComment: true, read: true })
     );
 
     hookResult = renderHook(() => useCaseDisabled(EMPTY_VALUE), { wrapper: ProviderComponent });

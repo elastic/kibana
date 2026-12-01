@@ -955,7 +955,7 @@ describe('invokeAlertRetrievalWorkflow', () => {
       expect(mockLogger.debug).toHaveBeenCalledWith(expect.any(Function));
 
       const [[debugMessageFactory]] = (mockLogger.debug as unknown as jest.Mock).mock.calls as [
-        [() => string]
+        [() => string],
       ];
 
       expect(debugMessageFactory()).toContain('Waiting for workflow to complete');
@@ -1068,7 +1068,9 @@ describe('invokeAlertRetrievalWorkflow', () => {
       // we test the error handling behavior indirectly
 
       // Verify the API would return non-terminal status
-      const execution = await timeoutApi.getWorkflowExecution('test', 'default');
+      const execution = await timeoutApi.getWorkflowExecution('test', 'default', {
+        request: mockRequest,
+      });
 
       expect(execution?.status).toBe('pending');
 

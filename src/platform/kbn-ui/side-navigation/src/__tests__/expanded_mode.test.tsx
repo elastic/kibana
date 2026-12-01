@@ -31,6 +31,7 @@ const resultExplorerItemId = securityMock.navItems.primaryItems[11].sections?.[2
 const primaryItemId = (id: string) => `kbnChromeNav-primaryItem-${id}`;
 const secondaryItemId = (id: string) => `kbnChromeNav-secondaryItem-${id}`;
 const moreMenuId = 'kbnChromeNav-moreMenuTrigger';
+const primaryNavigationId = 'kbnChromeNav-primaryNavigation';
 const popoverId = (label: string) => `side-nav-popover-${label}`;
 const popoverItemId = (id: string) => `kbnChromeNav-popoverItem-${id}`;
 const nestedMenuItemId = (id: string) => `kbnChromeNav-nestedMenuItem-${id}`;
@@ -330,6 +331,21 @@ describe('Expanded mode', () => {
         const moreButton = await screen.findByTestId(moreMenuId);
 
         expect(moreButton).toBeInTheDocument();
+      });
+
+      /**
+       * GIVEN not all primary menu items fit the menu height
+       * WHEN the navigation renders
+       * THEN the primary menu reports a measured overflow split with the items already in "More"
+       */
+      it('should only report a measured overflow split once items moved to "More"', () => {
+        render(<TestComponent isCollapsed={false} items={securityMock.navItems} />);
+
+        expect(screen.getByTestId(moreMenuId)).toBeInTheDocument();
+        expect(screen.getByTestId(primaryNavigationId)).toHaveAttribute(
+          'data-overflow-measured',
+          'true'
+        );
       });
 
       /**

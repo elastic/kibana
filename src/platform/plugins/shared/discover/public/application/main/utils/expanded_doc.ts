@@ -10,7 +10,13 @@
 import type { SerializableRecord } from '@kbn/utility-types';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import { type AggregateQuery, type Query, isOfAggregateQueryType } from '@kbn/es-query';
-import { getAnySourceCommandFromESQLQuery, hasTransformationalCommand } from '@kbn/esql-utils';
+import {
+  getAnySourceCommandFromESQLQuery,
+  getIndexPatternFromESQLQuery,
+  getSourceCommandFromESQLQuery,
+  hasTransformationalCommand,
+  retrieveMetadataColumns,
+} from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 
 /**
@@ -56,8 +62,28 @@ export const isEsqlSourceCommandLinkable = (esql: string): boolean => {
 };
 
 /**
- * Determines whether a document is deep linkable. Transformational ES|QL rows cannot be reliably refetched,
- * and metadata is checked directly on the document instance because query edits do not change open rows.
+ * Builds a source-line example showing where to place `METADATA _id, _index`.
+ * Uses the current query's command and index pattern when they can be parsed.
+ */
+export const getEsqlMissingMetadataExample = (esql: string): string => {
+  const sourceCommand = getSourceCommandFromESQLQuery(esql) || 'FROM';
+  const indexPattern = getIndexPatternFromESQLQuery(esql) || 'index';
+
+  return `${sourceCommand} ${indexPattern} METADATA _id, _index`;
+};
+
+/** Whether the ES|QL query's source command asks for the `_id` and `_index` metadata. */
+export const hasEsqlIdentityMetadata = (esql: string): boolean => {
+  const metadata = retrieveMetadataColumns(esql);
+  return metadata.includes('_id') && metadata.includes('_index');
+};
+
+/**
+ * Determines whether a document is deep linkable. Transformational ES|QL rows cannot be reliably
+ * refetched, and restoring a reference refetches through the query itself, so the query must ask
+ * for the identity metadata - a record may carry `_id`/`_index` from elsewhere (a chart section's
+ * own lookup), which a query without METADATA could never resolve again. The document's own
+ * metadata is checked on the instance because query edits do not change open rows.
  */
 export const getExpandedDocLinkability = (
   query: Query | AggregateQuery | undefined,
@@ -73,6 +99,10 @@ export const getExpandedDocLinkability = (
 
   if (hasTransformationalCommand(query.esql)) {
     return ExpandedDocLinkability.EsqlTransformational;
+  }
+
+  if (!hasEsqlIdentityMetadata(query.esql)) {
+    return ExpandedDocLinkability.EsqlMissingMetadata;
   }
 
   return getExpandedDocRef(doc)
@@ -91,7 +121,7 @@ export const getExpandedDocLinkDisabledReason = (
       });
     case ExpandedDocLinkability.EsqlMissingMetadata:
       return i18n.translate('discover.expandedDoc.esqlMissingMetadataDescription', {
-        defaultMessage: 'Add "METADATA _id, _index" to your query to link to individual results.',
+        defaultMessage: 'Add "METADATA _id, _index" on the FROM or TS line to share this result.',
       });
     case ExpandedDocLinkability.EsqlTransformational:
       return i18n.translate('discover.expandedDoc.esqlTransformationalDescription', {

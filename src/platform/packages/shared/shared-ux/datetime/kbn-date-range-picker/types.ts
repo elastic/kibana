@@ -61,13 +61,16 @@ export interface TimeRangeBoundsOption extends TimeRangeBounds {
   isEditable?: boolean;
 }
 
+/** Zero-based weekday index: 0 for Sunday through 6 for Saturday. */
+export type FirstDayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
 /** Calendar-specific configuration options. */
 export interface CalendarOptions {
   /**
-   * First day of the week: 0 for Sunday, 1 for Monday.
+   * First day of the week: 0 for Sunday through 6 for Saturday.
    * @default 0
    */
-  firstDayOfWeek?: 0 | 1;
+  firstDayOfWeek?: FirstDayOfWeek;
 }
 
 export interface TimeRangeTransformOptions {
@@ -92,7 +95,8 @@ export interface TimeRangeTransformOptions {
    */
   roundRelativeTime?: boolean;
   /**
-   * Sub-minute precision applied when formatting absolute timestamps.
+   * Sub-minute precision applied when formatting absolute timestamps for display.
+   * Never affects the resolved range bounds.
    * @default 's'
    */
   timePrecision?: TimePrecision;
@@ -120,11 +124,11 @@ export type TimeRangeFormatOptions = Omit<
 /** Time unit for the auto-refresh interval. */
 export type AutoRefreshIntervalUnit = 's' | 'm' | 'h';
 
-/** Auto-refresh configuration stored in picker settings. */
+/** Auto-refresh state, passed to the picker as `autoRefresh`. */
 export interface AutoRefreshSettings {
   /**
    * When true, shows the play/pause button and allows the timer to run (controlled with `isPaused`).
-   * Toggled from Settings, not from the append control.
+   * Toggled from the auto-refresh switch, not from the append control.
    */
   isEnabled: boolean;
   /**
@@ -134,10 +138,10 @@ export interface AutoRefreshSettings {
   /** Refresh interval in milliseconds. */
   intervalMs: number;
   /**
-   * The unit used to display the interval count in the Settings panel.
+   * The unit used to display the interval count.
    * Auto-determined from `intervalMs` when absent.
    */
-  intervalDisplayUnit: AutoRefreshIntervalUnit;
+  intervalDisplayUnit?: AutoRefreshIntervalUnit;
 }
 
 /** Controls sub-minute precision shown in absolute timestamps. */
@@ -159,13 +163,11 @@ export interface DateRangePickerSettings {
    *
    * When set, a toggle is shown in the Settings panel. When omitted the
    * toggle is hidden and seconds are shown by default.
+   *
+   * Display only: the resolved range bounds always keep full millisecond
+   * precision, so selecting a day in the calendar still ends at `23:59:59.999`.
    */
   timePrecision?: TimePrecision;
-  /**
-   * Auto-refresh preferences. The Settings “Refresh every” row and the toolbar play/pause control
-   * are shown only when both this and `DateRangePickerProps.onRefresh` are set.
-   */
-  autoRefresh?: AutoRefreshSettings;
 }
 
 export interface TimeRange {

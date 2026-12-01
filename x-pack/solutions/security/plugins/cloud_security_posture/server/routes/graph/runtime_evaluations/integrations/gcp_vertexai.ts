@@ -5,17 +5,16 @@
  * 2.0.
  */
 
-/* eslint-disable prettier/prettier */
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable @kbn/compat/typescript-naming-convention */
 
-import type { IntegrationEvaluations } from "../types";
+import type { IntegrationEvaluations } from '../types';
 
 export const gcp_vertexaiEvaluations = {
-  integration: "gcp_vertexai",
+  integration: 'gcp_vertexai',
   evaluations: [
     {
-      id: "detection_flags",
-      section: "Detection flags (mandatory \u2014 run first)",
+      id: 'detection_flags',
+      section: 'Detection flags (mandatory \u2014 run first)',
       esql: `| EVAL
   actor_exists = user.id IS NOT NULL OR user.name IS NOT NULL OR user.email IS NOT NULL
     OR host.id IS NOT NULL OR host.ip IS NOT NULL OR host.name IS NOT NULL
@@ -28,8 +27,8 @@ export const gcp_vertexaiEvaluations = {
   action_exists = event.action IS NOT NULL`,
     },
     {
-      id: "actor",
-      section: "Combined ES|QL \u2014 actor fields",
+      id: 'actor',
+      section: 'Combined ES|QL \u2014 actor fields',
       esql: `| EVAL
   user.id = CASE(
     user.id IS NOT NULL, user.id,
@@ -46,6 +45,11 @@ export const gcp_vertexaiEvaluations = {
     data_stream.dataset == "gcp_vertexai.auditlogs" AND client.user.email IS NOT NULL, client.user.email,
     null
   ),
+  entity.id = CASE(
+    entity.id IS NOT NULL, entity.id,
+    data_stream.dataset == "gcp_vertexai.auditlogs" AND gcp.vertexai.audit.authentication_info.principal_subject IS NOT NULL AND gcp.vertexai.audit.authentication_info.principal_subject != "", gcp.vertexai.audit.authentication_info.principal_subject,
+    null
+  ),
   host.ip = CASE(
     host.ip IS NOT NULL, host.ip,
     data_stream.dataset == "gcp_vertexai.auditlogs" AND source.ip IS NOT NULL, source.ip,
@@ -53,8 +57,8 @@ export const gcp_vertexaiEvaluations = {
   )`,
     },
     {
-      id: "target",
-      section: "Combined ES|QL \u2014 target fields",
+      id: 'target',
+      section: 'Combined ES|QL \u2014 target fields',
       esql: `| EVAL
   service.target.name = CASE(
     service.target.name IS NOT NULL, service.target.name,
@@ -76,6 +80,7 @@ export const gcp_vertexaiEvaluations = {
   entity.target.id = CASE(
     entity.target.id IS NOT NULL, entity.target.id,
     data_stream.dataset == "gcp_vertexai.prompt_response_logs" AND gcp.vertexai.prompt_response_logs.request_id IS NOT NULL, gcp.vertexai.prompt_response_logs.request_id,
+    data_stream.dataset == "gcp_vertexai.auditlogs" AND gcp.vertexai.audit.resource_name IS NOT NULL, gcp.vertexai.audit.resource_name,
     null
   ),
   entity.target.sub_type = CASE(

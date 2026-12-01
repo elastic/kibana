@@ -5,6 +5,8 @@
  * 2.0.
  */
 import { faker } from '@faker-js/faker';
+import type { CoreTheme } from '@kbn/core/public';
+import { coreMock } from '@kbn/core/public/mocks';
 import type { ReloadReason } from './data_loader';
 import { loadEmbeddableData } from './data_loader';
 import {
@@ -18,6 +20,7 @@ import { BehaviorSubject, filter, firstValueFrom } from 'rxjs';
 import type { AggregateQuery, Filter, Query, TimeRange } from '@kbn/es-query';
 import type {
   LensDocument,
+  ExpressionWrapperProps,
   GetStateType,
   LensInternalApi,
   LensOverrides,
@@ -27,15 +30,26 @@ import type {
 import type { LensApi } from '@kbn/lens-common-2';
 import type { PublishingSubject, ViewMode } from '@kbn/presentation-publishing';
 import { isObject } from 'lodash';
+import { getOriginalRequestErrorMessages } from '../editor_frame_service/error_helper';
 import { createMockDatasource, defaultDoc } from '../mocks';
 import { ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
 import * as Logger from './logger';
 import type { LensEmbeddableStartServices } from './types';
 import { waitFor } from '@testing-library/dom';
+import { XY_OVERLAYS_VARIABLE } from '@kbn/expression-xy-plugin/common';
+import type { LensXYOverlay, LensXYOverlayProvidersConfig } from '@kbn/lens-common';
+import { isXYOverlayProviderMessageId, loadXYOverlays } from '../xy_overlay_providers';
 
 jest.mock('@kbn/interpreter', () => ({
   toExpression: jest.fn().mockReturnValue('expression'),
 }));
+
+jest.mock('../xy_overlay_providers', () => ({
+  ...jest.requireActual('../xy_overlay_providers'),
+  loadXYOverlays: jest.fn(),
+}));
+
+const loadXYOverlaysMock = jest.mocked(loadXYOverlays);
 
 const loggerFn = jest.spyOn(Logger, 'addLog');
 
@@ -151,6 +165,16 @@ async function expectRerenderOnDataLoader(
   cleanup();
 }
 
+const lightTheme: CoreTheme = { darkMode: false, name: 'borealis' };
+
+function createCoreStartWithTheme(theme$: BehaviorSubject<CoreTheme>) {
+  const coreStart = coreMock.createStart();
+  return {
+    ...coreStart,
+    theme: { ...coreStart.theme, theme$: theme$.asObservable(), getTheme: () => theme$.getValue() },
+  };
+}
+
 function waitForValue(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   observable: PublishingSubject<any>,
@@ -169,7 +193,10 @@ describe('Data Loader', () => {
     loggerFn.mockRestore();
   });
 
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    loadXYOverlaysMock.mockResolvedValue({ overlays: [], failures: [], truncations: [] });
+  });
 
   it('should re-render once on filter change', async () => {
     await expectRerenderOnDataLoader(async ({ parentApi }) => {
@@ -460,10 +487,10 @@ describe('Data Loader', () => {
     await expectRerenderOnDataLoader(
       async ({ internalApi }) => {
         await waitForValue(
-          internalApi.dataViews$,
+          internalApi.dataSources$,
           (v: NonNullable<unknown>) => Array.isArray(v) && v.length > 0
         );
-        const outputIndexPatterns = internalApi.dataViews$.getValue() || [];
+        const outputIndexPatterns = internalApi.dataSources$.getValue() || [];
 
         expect(outputIndexPatterns.length).toEqual(2);
         expect(outputIndexPatterns[0].id).toEqual('123');
@@ -550,6 +577,8 @@ describe('Data Loader', () => {
         expect(error.message).toEqual(
           'Could not find the data view: 90943e30-9a47-11e8-b64d-95841ca0b247'
         );
+
+        expect(internalApi.updateExpressionParams).not.toHaveBeenCalled();
         return false;
       },
       undefined,
@@ -587,6 +616,76 @@ describe('Data Loader', () => {
           }),
         },
       }
+    );
+  });
+
+  it('should surface a runtime error as a blocking error and drop it on the next reload', async () => {
+    await expectRerenderOnDataLoader(async ({ internalApi }) => {
+      await waitForValue(
+        internalApi.expressionParams$,
+        (v: unknown) => isObject(v) && 'expression' in v
+      );
+
+      // the expression pipeline fails at runtime, once the params are handed to the renderer
+      internalApi.expressionParams$.getValue()!.onRuntimeError(new Error('runtime failure'));
+      expect(internalApi.blockingError$.getValue()?.message).toEqual('runtime failure');
+
+      // a change in the attributes triggers a reload
+      (internalApi.attributes$ as BehaviorSubject<LensDocument | undefined>).next({
+        ...internalApi.attributes$.getValue(),
+        title: faker.lorem.word(),
+      });
+      jest.advanceTimersByTime(200);
+
+      await waitFor(() => expect(internalApi.blockingError$.getValue()).toBeUndefined());
+
+      return 'attributes';
+    });
+  });
+
+  it('should publish the rebuilt expression when a stale runtime error arrives while reloading', async () => {
+    const buildResult = {
+      ast: 'expression_string',
+      activeVisualizationState: {},
+      activeDatasourceState: {},
+    };
+    const error = new Error('runtime failure');
+    let staleParams: ExpressionWrapperProps | undefined;
+    const documentToExpression = jest
+      .fn()
+      .mockResolvedValueOnce(buildResult)
+      // the previous renderer is still mounted while the new expression is built, so it can
+      // fail in between: this replicates what ExpressionWrapper does on a render error
+      .mockImplementationOnce(async () => {
+        staleParams?.addUserMessages(getOriginalRequestErrorMessages(error));
+        staleParams?.onRuntimeError(error);
+        return buildResult;
+      });
+
+    await expectRerenderOnDataLoader(
+      async ({ internalApi, getState }) => {
+        staleParams = await waitForValue(
+          internalApi.expressionParams$,
+          (v: unknown) => isObject(v) && 'expression' in v
+        );
+
+        // the new attributes trigger a reload, and the state used to rebuild the expression
+        // has to follow the emission
+        const attributes = getLensAttributesMock({ title: faker.lorem.word() });
+        getState.mockReturnValue({ attributes });
+        (internalApi.attributes$ as BehaviorSubject<LensDocument | undefined>).next(attributes);
+        jest.advanceTimersByTime(200);
+
+        // the stale error should not prevent the new expression from being rendered
+        await waitFor(() => {
+          expect(internalApi.updateExpressionParams).toHaveBeenCalledTimes(2);
+          expect(internalApi.blockingError$.getValue()).toBeUndefined();
+        });
+
+        return 'attributes';
+      },
+      undefined,
+      { servicesOverrides: { documentToExpression } }
     );
   });
 
@@ -711,5 +810,258 @@ describe('Data Loader', () => {
         },
       }
     );
+  });
+
+  it('should rebuild the expression when dark mode changes', async () => {
+    const theme$ = new BehaviorSubject<CoreTheme>(lightTheme);
+    const documentToExpression = jest.fn().mockResolvedValue({ ast: 'expression_string' });
+    await expectRerenderOnDataLoader(
+      async () => {
+        theme$.next({ ...lightTheme, darkMode: true });
+        return 'theme';
+      },
+      undefined,
+      {
+        servicesOverrides: { coreStart: createCoreStartWithTheme(theme$), documentToExpression },
+      }
+    );
+    await waitFor(() => expect(documentToExpression).toHaveBeenCalledTimes(2));
+  });
+
+  it('should not re-render when the theme emits an unchanged dark mode', async () => {
+    const theme$ = new BehaviorSubject<CoreTheme>(lightTheme);
+    await expectRerenderOnDataLoader(
+      async () => {
+        theme$.next({ ...lightTheme });
+        return false;
+      },
+      undefined,
+      { servicesOverrides: { coreStart: createCoreStartWithTheme(theme$) } }
+    );
+  });
+
+  it('should not re-render on a dark mode change after cleanup', async () => {
+    const theme$ = new BehaviorSubject<CoreTheme>(lightTheme);
+    const runtimeState: LensRuntimeState = { attributes: getLensAttributesMock() };
+    const parentApi = {
+      ...createUnifiedSearchApi(),
+      searchSessionId$: new BehaviorSubject<string>(''),
+      esqlVariables$: new BehaviorSubject<ESQLControlVariable[] | undefined>([]),
+    };
+    const internalApi = getLensInternalApiMock({
+      attributes$: new BehaviorSubject(runtimeState.attributes),
+    });
+    const services = {
+      ...makeEmbeddableServices(new BehaviorSubject<string>(''), undefined, {
+        visOverrides: { id: 'lnsXY' },
+        dataOverrides: { id: 'formBased' },
+      }),
+      documentToExpression: jest.fn().mockResolvedValue({ ast: 'expression_string' }),
+      coreStart: createCoreStartWithTheme(theme$),
+    };
+    const { cleanup } = loadEmbeddableData(
+      faker.string.uuid(),
+      jest.fn(() => runtimeState),
+      { ...getLensApiMock(), parentApi },
+      parentApi,
+      internalApi,
+      services
+    );
+    jest.advanceTimersByTime(100);
+    await waitFor(() => expect(internalApi.dispatchRenderStart).toHaveBeenCalledTimes(1));
+
+    cleanup();
+    theme$.next({ ...lightTheme, darkMode: true });
+    jest.advanceTimersByTime(200);
+
+    expect(internalApi.dispatchRenderStart).toHaveBeenCalledTimes(1);
+  });
+
+  describe('XY overlays', () => {
+    const setup = async () => {
+      const runtimeState: LensRuntimeState = { attributes: getLensAttributesMock() };
+      const xyOverlayProviders$ = new BehaviorSubject<LensXYOverlayProvidersConfig | undefined>(
+        undefined
+      );
+      const parentApi = {
+        ...createUnifiedSearchApi(),
+        searchSessionId$: new BehaviorSubject<string>(''),
+        esqlVariables$: new BehaviorSubject<ESQLControlVariable[] | undefined>([]),
+        xyOverlayProviders$,
+      };
+      const internalApi = getLensInternalApiMock({
+        attributes$: new BehaviorSubject(runtimeState.attributes),
+      });
+      const services = {
+        ...makeEmbeddableServices(new BehaviorSubject<string>(''), undefined, {
+          visOverrides: { id: 'lnsXY' },
+          dataOverrides: { id: 'formBased' },
+        }),
+        // visualization and datasource states let badges list the runtime overlay messages
+        documentToExpression: jest.fn().mockResolvedValue({
+          ast: 'expression_string',
+          activeVisualizationState: {},
+          activeDatasourceState: {},
+        }),
+      };
+      const { cleanup } = loadEmbeddableData(
+        faker.string.uuid(),
+        jest.fn(() => runtimeState),
+        { ...getLensApiMock(), parentApi },
+        parentApi,
+        internalApi,
+        services
+      );
+      jest.advanceTimersByTime(100);
+      await waitFor(() => expect(internalApi.dispatchRenderStart).toHaveBeenCalledTimes(1));
+      const params = await waitForValue(
+        internalApi.expressionParams$,
+        (v: unknown) => isObject(v) && 'onData$' in v
+      );
+      const overlayEmissions = jest.fn();
+      const subscription = params.variables[XY_OVERLAYS_VARIABLE].subscribe(overlayEmissions);
+      const triggerReload = () => {
+        (internalApi.attributes$ as BehaviorSubject<LensDocument | undefined>).next({
+          ...internalApi.attributes$.getValue(),
+          title: faker.lorem.word(),
+        });
+        jest.advanceTimersByTime(200);
+      };
+      return {
+        params,
+        services,
+        xyOverlayProviders$,
+        internalApi,
+        overlayEmissions,
+        triggerReload,
+        cleanup: () => {
+          subscription.unsubscribe();
+          cleanup();
+        },
+      };
+    };
+
+    const createOverlay = (title: string): LensXYOverlay => ({
+      type: 'points',
+      providerId: 'test.provider',
+      layerId: 'layer1',
+      title,
+      data: [],
+      xAccessor: 'x',
+      yAccessor: 'y',
+      clickable: false,
+    });
+
+    const hasOverlayBadge = (internalApi: LensInternalApi) =>
+      internalApi.messages$
+        .getValue()
+        .some(({ uniqueId }) => isXYOverlayProviderMessageId(uniqueId));
+
+    it('clears the overlay warning badge when a later overlay load succeeds', async () => {
+      const { params, xyOverlayProviders$, internalApi, cleanup } = await setup();
+      loadXYOverlaysMock.mockResolvedValueOnce({
+        overlays: [],
+        failures: [{ providerId: 'test.provider', layerId: 'layer1', error: new Error('boom') }],
+        truncations: [],
+      });
+
+      params.onData$({ type: 'datatable', rows: [], columns: [] });
+      await waitFor(() => expect(hasOverlayBadge(internalApi)).toBe(true));
+
+      xyOverlayProviders$.next({ 'test.provider': true });
+      await waitFor(() => expect(loadXYOverlaysMock).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(hasOverlayBadge(internalApi)).toBe(false));
+
+      cleanup();
+    });
+
+    it('drops the result of an overlay load that a newer load aborted', async () => {
+      const { params, xyOverlayProviders$, overlayEmissions, cleanup } = await setup();
+      let resolveFirstLoad: (result: Awaited<ReturnType<typeof loadXYOverlays>>) => void = () => {};
+      loadXYOverlaysMock
+        .mockImplementationOnce(() => new Promise((resolve) => (resolveFirstLoad = resolve)))
+        .mockResolvedValueOnce({
+          overlays: [createOverlay('Newer')],
+          failures: [],
+          truncations: [],
+        });
+
+      params.onData$({ type: 'datatable', rows: [], columns: [] });
+      xyOverlayProviders$.next({ 'test.provider': true });
+      await waitFor(() =>
+        expect(overlayEmissions).toHaveBeenLastCalledWith([
+          expect.objectContaining({ title: 'Newer' }),
+        ])
+      );
+
+      resolveFirstLoad({ overlays: [createOverlay('Stale')], failures: [], truncations: [] });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(overlayEmissions).not.toHaveBeenCalledWith([
+        expect.objectContaining({ title: 'Stale' }),
+      ]);
+
+      cleanup();
+    });
+
+    it('loads overlays only after a final, successful base result', async () => {
+      const { params, cleanup } = await setup();
+
+      params.onData$({ type: 'error', error: { message: 'failed' } });
+      params.onData$({ type: 'datatable', rows: [], columns: [] }, undefined, true);
+      expect(loadXYOverlaysMock).not.toHaveBeenCalled();
+
+      params.onData$({ type: 'datatable', rows: [], columns: [] });
+      expect(loadXYOverlaysMock).toHaveBeenCalledTimes(1);
+
+      cleanup();
+    });
+
+    it('passes providers the chart execution context merged with the app-level one', async () => {
+      const { params, services, cleanup } = await setup();
+      const mergedContext = { type: 'application', name: 'discover', url: '/app/discover' };
+      jest
+        .mocked(services.coreStart.executionContext.withGlobalContext)
+        .mockReturnValue(mergedContext);
+
+      params.onData$({ type: 'datatable', rows: [], columns: [] });
+
+      expect(services.coreStart.executionContext.withGlobalContext).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'lens' })
+      );
+      expect(loadXYOverlaysMock).toHaveBeenCalledWith(
+        expect.objectContaining({ executionContext: mergedContext })
+      );
+
+      cleanup();
+    });
+
+    it('does not re-render the chart while there are no overlays to draw', async () => {
+      const { params, overlayEmissions, triggerReload, internalApi, cleanup } = await setup();
+
+      params.onData$({ type: 'datatable', rows: [], columns: [] });
+      await waitFor(() => expect(loadXYOverlaysMock).toHaveBeenCalledTimes(1));
+      triggerReload();
+      await waitFor(() => expect(internalApi.dispatchRenderStart).toHaveBeenCalledTimes(2));
+
+      expect(overlayEmissions).toHaveBeenCalledTimes(1);
+      expect(overlayEmissions).toHaveBeenCalledWith([]);
+
+      cleanup();
+    });
+
+    it('does not refetch with the previous chart when providers change during a reload', async () => {
+      const { params, xyOverlayProviders$, triggerReload, cleanup } = await setup();
+
+      params.onData$({ type: 'datatable', rows: [], columns: [] });
+      expect(loadXYOverlaysMock).toHaveBeenCalledTimes(1);
+
+      triggerReload();
+      xyOverlayProviders$.next({ someProvider: false });
+      expect(loadXYOverlaysMock).toHaveBeenCalledTimes(1);
+
+      cleanup();
+    });
   });
 });

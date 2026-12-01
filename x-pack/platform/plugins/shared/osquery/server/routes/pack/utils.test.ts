@@ -5,10 +5,13 @@
  * 2.0.
  */
 
-import type { PackagePolicyClient } from '@kbn/fleet-plugin/server';
+import type { AgentPolicyServiceInterface, PackagePolicyClient } from '@kbn/fleet-plugin/server';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
-import type { PackagePolicy } from '@kbn/fleet-plugin/common';
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
+import type { AgentPolicy, PackagePolicy } from '@kbn/fleet-plugin/common';
 import {
+  computeEffectivePolicyIds,
+  resolveSharedIntegrationOverdelivery,
   convertSOQueriesToPack,
   convertSOQueriesToPackConfig,
   convertPackQueriesToSO,
@@ -26,6 +29,10 @@ import {
   hasQueries,
   START_DATE_EPOCH_FALLBACK,
   convergePerQueryIntervals,
+  isPackQueryEnabled,
+  resolveEffectiveQueryExecution,
+  buildExecutionDefaultsResponseSlice,
+  toPackExecutionDefaults,
 } from './utils';
 
 const getTestQueries = (additionalFields?: Record<string, unknown>, packName = 'default') => ({
@@ -89,6 +96,18 @@ describe('Pack utils', () => {
         getTestQueries({ snapshot: false, removed: false })
       );
       expect(convertedQueries).toStrictEqual(getTestQueries({ removed: false, snapshot: false }));
+    });
+
+    test('strips DEFAULT_PLATFORM regardless of token order', () => {
+      const convertedQueries = convertSOQueriesToPack(
+        getTestQueries({ platform: 'linux,darwin,windows' })
+      );
+      expect(convertedQueries.default).not.toHaveProperty('platform');
+    });
+
+    test('keeps a real per-query platform restriction', () => {
+      const convertedQueries = convertSOQueriesToPack(getTestQueries({ platform: 'linux' }));
+      expect(convertedQueries.default.platform).toBe('linux');
     });
   });
 
@@ -936,6 +955,44 @@ describe('Pack utils', () => {
         });
         expect(result[0]).not.toHaveProperty('extra_field');
       });
+
+      test('drops snapshot/removed when result_type is supplied', () => {
+        const result = convertPackQueriesToSO({
+          q1: {
+            name: 'q1',
+            query: 'SELECT 1;',
+            interval: 60,
+            snapshot: true,
+            removed: false,
+            result_type: 'differential',
+          },
+        });
+
+        expect(result[0]).toMatchObject({
+          id: 'q1',
+          result_type: 'differential',
+        });
+        expect(result[0]).not.toHaveProperty('snapshot');
+        expect(result[0]).not.toHaveProperty('removed');
+      });
+
+      test('keeps snapshot/removed when result_type is absent', () => {
+        const result = convertPackQueriesToSO({
+          q1: {
+            name: 'q1',
+            query: 'SELECT 1;',
+            interval: 60,
+            snapshot: true,
+            removed: false,
+          },
+        });
+
+        expect(result[0]).toMatchObject({
+          snapshot: true,
+          removed: false,
+        });
+        expect(result[0]).not.toHaveProperty('result_type');
+      });
     });
 
     describe('per-query schedule_type override', () => {
@@ -1603,7 +1660,7 @@ describe('fetchAllPackagePolicies (shared keyset drain for create/delete/update/
           yield batch;
         }
       }),
-    } as unknown as PackagePolicyClient);
+    }) as unknown as PackagePolicyClient;
 
   it('drains ALL batches (not just the first ≤1000 offset page)', async () => {
     const service = serviceYielding([[{ id: 'pp-1' }, { id: 'pp-2' }], [{ id: 'pp-3' }]]);
@@ -1685,7 +1742,7 @@ describe('hasQueries (shared mint/reconcile emptiness predicate)', () => {
 // concurrent updates against the same package-policy id from a stale base.
 describe('groupAgentPolicyIdsByPackagePolicy (dedup write targets)', () => {
   const packagePolicy = (id: string, policyIds: string[]): PackagePolicy =>
-    ({ id, policy_ids: policyIds } as PackagePolicy);
+    ({ id, policy_ids: policyIds }) as PackagePolicy;
 
   it('groups two agent policy ids that resolve to the same package policy into one entry', () => {
     const sharedPolicy = packagePolicy('pp-shared', ['agent-a', 'agent-b']);
@@ -1766,5 +1823,854 @@ describe('resolveSharedPackagePolicyShard (deterministic shard for a shared pack
   it('mixes explicit and default-shard agent policies using the max rule', () => {
     // agent-b has no explicit shard (defaults to 100), which wins over agent-a's 40.
     expect(resolveSharedPackagePolicyShard(['agent-a', 'agent-b'], { 'agent-a': 40 })).toBe(100);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// V5: Pack-level execution defaults (Path A fan-out) tests — task 3.3 / 3.4
+// ─────────────────────────────────────────────────────────────────────────────
+describe('convertSOQueriesToPackConfig — V5 execution defaults fan-out', () => {
+  const FIXED_FALLBACK = '2026-01-01T00:00:00.000Z';
+
+  const makeQuery = (overrides: Record<string, unknown> = {}) => ({
+    default: {
+      id: 'q1',
+      name: 'test-query',
+      query: 'SELECT 1;',
+      interval: 3600,
+      schedule_id: 'sched-1',
+      start_date: '2024-01-01T00:00:00.000Z',
+      ...overrides,
+    },
+  });
+
+  const baseOpts = {
+    isRruleFeatureEnabled: false,
+    fallbackStartDate: FIXED_FALLBACK,
+  };
+
+  describe('disabled query filtering', () => {
+    it('omits a query with enabled: false', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ enabled: false }), baseOpts);
+      expect(Object.keys(queries)).toHaveLength(0);
+    });
+
+    it('includes a query with enabled: true', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ enabled: true }), baseOpts);
+      expect(queries.q1).toBeDefined();
+    });
+
+    it('includes a query with no enabled field (legacy default = enabled)', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), baseOpts);
+      expect(queries.q1).toBeDefined();
+    });
+
+    it('disabled query does not consume fan-out when pack has version', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ enabled: false }), {
+        ...baseOpts,
+        packExecutionDefaults: { min_osquery_version: '5.10.0' },
+      });
+      expect(Object.keys(queries)).toHaveLength(0);
+    });
+  });
+
+  describe('min_osquery_version fan-out', () => {
+    it('fans pack-level version onto a query with no per-query version', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { min_osquery_version: '5.10.0' },
+      });
+      expect(queries.q1.version).toBe('5.10.0');
+    });
+
+    it('per-query version wins over pack-level version', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ version: '5.12.0' }), {
+        ...baseOpts,
+        packExecutionDefaults: { min_osquery_version: '5.10.0' },
+      });
+      expect(queries.q1.version).toBe('5.12.0');
+    });
+
+    it('omits version key entirely when neither pack nor query has a value', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), baseOpts);
+      expect(queries.q1).not.toHaveProperty('version');
+    });
+
+    it('omits version key when pack default is null', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { min_osquery_version: null },
+      });
+      expect(queries.q1).not.toHaveProperty('version');
+    });
+  });
+
+  // Regression: `effectiveResultType` read the pack default before the stored
+  // legacy booleans, so setting any pack-level result type silently rewrote
+  // every legacy differential query to snapshot on the wire.
+  describe('legacy snapshot/removed precedence over the pack default', () => {
+    it('should keep a legacy differential query differential when the pack defaults to snapshot', () => {
+      const { queries } = convertSOQueriesToPackConfig(
+        makeQuery({ snapshot: false, removed: true }),
+        { ...baseOpts, packExecutionDefaults: { result_type: 'snapshot' } }
+      );
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+
+    it('should keep a legacy added-only query added-only when the pack defaults to snapshot', () => {
+      const { queries } = convertSOQueriesToPackConfig(
+        makeQuery({ snapshot: false, removed: false }),
+        { ...baseOpts, packExecutionDefaults: { result_type: 'snapshot' } }
+      );
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(false);
+    });
+
+    it('should apply the pack default to a query that stores no result type at all', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { result_type: 'differential' },
+      });
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+
+    it('should let an explicit per-query result_type win over the pack default', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ result_type: 'differential' }), {
+        ...baseOpts,
+        packExecutionDefaults: { result_type: 'snapshot' },
+      });
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+
+    // Regression: the query flyout used to seed `snapshot: true, removed: false`
+    // into every newly created query, and the old serializer never stripped it,
+    // so effectively every pack query already on disk carries that pair. Reading
+    // it as an explicit override meant a pack-level result type applied to no
+    // pre-existing query at all — the pack default was silently inert.
+    it('should apply the pack default over a seeded snapshot:true/removed:false pair', () => {
+      const { queries } = convertSOQueriesToPackConfig(
+        makeQuery({ snapshot: true, removed: false }),
+        { ...baseOpts, packExecutionDefaults: { result_type: 'differential' } }
+      );
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+
+    it('should apply the pack default over a lone stored snapshot:true', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ snapshot: true }), {
+        ...baseOpts,
+        packExecutionDefaults: { result_type: 'differential' },
+      });
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+
+    // The seeded pair must not become a licence to ignore a real per-query
+    // choice: `result_type` is still the canonical field and outranks it.
+    it('should let an explicit result_type win over a seeded boolean pair', () => {
+      const { queries } = convertSOQueriesToPackConfig(
+        makeQuery({ snapshot: true, removed: false, result_type: 'differential_added_only' }),
+        { ...baseOpts, packExecutionDefaults: { result_type: 'snapshot' } }
+      );
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(false);
+    });
+
+    // With no pack default there is nothing to inherit, so a stored
+    // `snapshot: true` still has to survive to the wire unchanged.
+    it('should preserve a stored snapshot pair when the pack sets no result type', () => {
+      const { queries } = convertSOQueriesToPackConfig(
+        makeQuery({ snapshot: false, removed: true }),
+        { ...baseOpts, packExecutionDefaults: {} }
+      );
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+
+    // Regression: `{ snapshot: false }` with no `removed` key is a genuine
+    // differential query (osquery defaults `removed` to true). Decoding a
+    // missing key as falsy rewrote it to added-only (`removed: false`) on
+    // the next Fleet emit and stopped REMOVED rows being logged.
+    it('should emit differential (not added-only) for a lone stored snapshot:false', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ snapshot: false }), baseOpts);
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+
+    it('should keep a lone stored snapshot:false differential when the pack defaults to snapshot', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ snapshot: false }), {
+        ...baseOpts,
+        packExecutionDefaults: { result_type: 'snapshot' },
+      });
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+  });
+
+  // Regression: `DEFAULT_PLATFORM` is what the flyout seeds when a query has no
+  // platform of its own, so treating it as an override discarded the pack
+  // default and ran the query on every OS.
+  describe('DEFAULT_PLATFORM does not suppress the pack platform default', () => {
+    // Token order varies by how the value was produced (flyout seed, pack
+    // upload, hand-edited SO), so the check is set-based, not string equality.
+    it('should apply the pack platform default to a query storing DEFAULT_PLATFORM', () => {
+      const { queries } = convertSOQueriesToPackConfig(
+        makeQuery({ platform: 'linux,darwin,windows' }),
+        { ...baseOpts, packExecutionDefaults: { platform: 'linux' } }
+      );
+      expect(queries.q1.platform).toBe('linux');
+    });
+
+    it('should still let a real per-query platform win over the pack default', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ platform: 'windows' }), {
+        ...baseOpts,
+        packExecutionDefaults: { platform: 'linux' },
+      });
+      expect(queries.q1.platform).toBe('windows');
+    });
+
+    it('should emit no platform when neither the query nor the pack restricts it', () => {
+      const { queries } = convertSOQueriesToPackConfig(
+        makeQuery({ platform: 'linux,darwin,windows' }),
+        baseOpts
+      );
+      expect(queries.q1).not.toHaveProperty('platform');
+    });
+
+    it('does not treat duplicate tokens of one OS as all platforms', () => {
+      const { queries } = convertSOQueriesToPackConfig(
+        makeQuery({ platform: 'linux,linux,linux' }),
+        { ...baseOpts, packExecutionDefaults: { platform: 'windows' } }
+      );
+      expect(queries.q1.platform).toBe('linux,linux,linux');
+    });
+  });
+
+  describe('result_type fan-out', () => {
+    it('snapshot result_type emits no snapshot/removed keys', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { result_type: 'snapshot' },
+      });
+      expect(queries.q1).not.toHaveProperty('snapshot');
+      expect(queries.q1).not.toHaveProperty('removed');
+    });
+
+    it('differential result_type emits { snapshot: false, removed: true }', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { result_type: 'differential' },
+      });
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+
+    it('differential_added_only result_type emits { snapshot: false, removed: false }', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { result_type: 'differential_added_only' },
+      });
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(false);
+    });
+
+    it('per-query result_type override wins over pack default', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ result_type: 'differential' }), {
+        ...baseOpts,
+        packExecutionDefaults: { result_type: 'snapshot' },
+      });
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+
+    it('no result_type default → falls back to legacy snapshot/removed booleans', () => {
+      const { queries } = convertSOQueriesToPackConfig(
+        makeQuery({ snapshot: false, removed: true }),
+        baseOpts
+      );
+      expect(queries.q1.snapshot).toBe(false);
+      expect(queries.q1.removed).toBe(true);
+    });
+
+    it('no result_type and no snapshot stored → no wire keys (absence-means-snapshot)', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), baseOpts);
+      expect(queries.q1).not.toHaveProperty('snapshot');
+      expect(queries.q1).not.toHaveProperty('removed');
+    });
+  });
+
+  describe('phase-1 assertion — no pack-root execution fields on wire', () => {
+    it('emitted pack-root does not include version', () => {
+      const output = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { min_osquery_version: '5.10.0' },
+      });
+      expect(output).not.toHaveProperty('version');
+      expect(output).not.toHaveProperty('default_version');
+    });
+
+    it('emitted pack-root does not include result_type', () => {
+      const output = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { result_type: 'differential' },
+      });
+      expect(output).not.toHaveProperty('result_type');
+      expect(output).not.toHaveProperty('default_result_type');
+      expect(output).not.toHaveProperty('default_snapshot');
+      expect(output).not.toHaveProperty('default_removed');
+    });
+  });
+
+  describe('combined fan-out matrix', () => {
+    it('3-query pack: inheriting, overriding version, disabled — asserts exact wire shape', () => {
+      const queries = {
+        q1: {
+          id: 'q1',
+          name: 'q1',
+          query: 'SELECT 1;',
+          interval: 3600,
+          schedule_id: 'sched-1',
+          start_date: '2024-01-01T00:00:00.000Z',
+          // q1 inherits pack version and result_type
+        },
+        q2: {
+          id: 'q2',
+          name: 'q2',
+          query: 'SELECT 2;',
+          interval: 3600,
+          schedule_id: 'sched-2',
+          start_date: '2024-01-01T00:00:00.000Z',
+          version: '5.12.0', // override
+          result_type: 'differential_added_only' as const, // override
+        },
+        q3: {
+          id: 'q3',
+          name: 'q3',
+          query: 'SELECT 3;',
+          interval: 3600,
+          schedule_id: 'sched-3',
+          start_date: '2024-01-01T00:00:00.000Z',
+          enabled: false, // filtered
+        },
+      };
+
+      const { queries: emitted } = convertSOQueriesToPackConfig(queries, {
+        ...baseOpts,
+        packExecutionDefaults: { min_osquery_version: '5.10.0', result_type: 'differential' },
+      });
+
+      // q3 is disabled — absent
+      expect(emitted).not.toHaveProperty('q3');
+      expect(Object.keys(emitted)).toHaveLength(2);
+
+      // q1 inherits pack defaults
+      expect(emitted.q1.version).toBe('5.10.0');
+      expect(emitted.q1.snapshot).toBe(false);
+      expect(emitted.q1.removed).toBe(true);
+
+      // q2 overrides both fields
+      expect(emitted.q2.version).toBe('5.12.0');
+      expect(emitted.q2.snapshot).toBe(false);
+      expect(emitted.q2.removed).toBe(false);
+    });
+  });
+
+  // Pack-level `platform` is a DEFAULT that fans out onto inheriting queries,
+  // not osquery's native `Pack.Platform` init-time gate (which would skip the
+  // entire pack). Kibana never emits that gate field.
+  describe('platform fan-out', () => {
+    it('fans the pack default onto a query with no platform of its own', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { platform: 'linux' },
+      });
+      expect(queries.q1.platform).toBe('linux');
+    });
+
+    it('lets a per-query platform win over the pack default', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ platform: 'darwin' }), {
+        ...baseOpts,
+        packExecutionDefaults: { platform: 'linux' },
+      });
+      expect(queries.q1.platform).toBe('darwin');
+    });
+
+    it('allows a per-query platform outside the pack default (no intersection)', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery({ platform: 'windows' }), {
+        ...baseOpts,
+        packExecutionDefaults: { platform: 'linux,darwin' },
+      });
+      expect(queries.q1.platform).toBe('windows');
+    });
+
+    it('emits no platform when neither the pack nor the query sets one', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), baseOpts);
+      expect(queries.q1).not.toHaveProperty('platform');
+    });
+
+    it('suppresses an all-OS pack default from the wire', () => {
+      const { queries } = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { platform: 'linux,windows,darwin' },
+      });
+      expect(queries.q1).not.toHaveProperty('platform');
+    });
+
+    it('does not emit a pack-level platform gate at the pack root', () => {
+      const output = convertSOQueriesToPackConfig(makeQuery(), {
+        ...baseOpts,
+        packExecutionDefaults: { platform: 'linux' },
+      });
+      expect(output).not.toHaveProperty('platform');
+      expect(output).not.toHaveProperty('default_platform');
+    });
+
+    it.each(['', '  ', ','])(
+      'should apply the pack platform default when the per-query platform is empty (%j)',
+      (platform) => {
+        const { queries } = convertSOQueriesToPackConfig(makeQuery({ platform }), {
+          ...baseOpts,
+          packExecutionDefaults: { platform: 'linux' },
+        });
+        expect(queries.q1.platform).toBe('linux');
+      }
+    );
+  });
+});
+
+describe('isPackQueryEnabled', () => {
+  it('treats a missing enabled field as enabled', () => {
+    expect(isPackQueryEnabled({})).toBe(true);
+  });
+
+  it('treats enabled: true as enabled', () => {
+    expect(isPackQueryEnabled({ enabled: true })).toBe(true);
+  });
+
+  it('treats enabled: false as disabled', () => {
+    expect(isPackQueryEnabled({ enabled: false })).toBe(false);
+  });
+});
+
+describe('resolveEffectiveQueryExecution', () => {
+  it('fans pack defaults onto a query with no version or platform', () => {
+    expect(
+      resolveEffectiveQueryExecution({}, { min_osquery_version: '5.10.0', platform: 'linux' })
+    ).toEqual({ version: '5.10.0', platform: 'linux' });
+  });
+
+  it('lets a per-query version and platform win', () => {
+    expect(
+      resolveEffectiveQueryExecution(
+        { version: '5.12.0', platform: 'windows' },
+        { min_osquery_version: '5.10.0', platform: 'linux' }
+      )
+    ).toEqual({ version: '5.12.0', platform: 'windows' });
+  });
+
+  it('treats an all-OS per-query platform as inherit', () => {
+    expect(
+      resolveEffectiveQueryExecution({ platform: 'linux,darwin,windows' }, { platform: 'linux' })
+    ).toEqual({ platform: 'linux' });
+  });
+
+  it.each(['', '  ', ','])(
+    'treats an empty-token per-query platform (%j) as inherit',
+    (platform) => {
+      expect(resolveEffectiveQueryExecution({ platform }, { platform: 'linux' })).toEqual({
+        platform: 'linux',
+      });
+    }
+  );
+
+  it('omits an all-OS effective platform from the result', () => {
+    expect(resolveEffectiveQueryExecution({}, { platform: 'linux,windows,darwin' })).toEqual({});
+  });
+
+  it('does not resolve result_type', () => {
+    expect(
+      resolveEffectiveQueryExecution({}, { result_type: 'differential', platform: 'linux' })
+    ).toEqual({ platform: 'linux' });
+  });
+});
+
+describe('buildExecutionDefaultsResponseSlice', () => {
+  it('omits null and undefined fields', () => {
+    expect(
+      buildExecutionDefaultsResponseSlice({
+        min_osquery_version: null,
+        result_type: undefined,
+        platform: null,
+      })
+    ).toEqual({});
+  });
+
+  it('includes only present fields', () => {
+    expect(
+      buildExecutionDefaultsResponseSlice({
+        min_osquery_version: '5.10.0',
+        result_type: 'differential',
+        platform: 'linux',
+      })
+    ).toEqual({
+      min_osquery_version: '5.10.0',
+      result_type: 'differential',
+      platform: 'linux',
+    });
+  });
+});
+
+describe('toPackExecutionDefaults', () => {
+  it('normalizes null to undefined on every field', () => {
+    expect(
+      toPackExecutionDefaults({
+        min_osquery_version: null,
+        result_type: null,
+        platform: null,
+      })
+    ).toEqual({
+      min_osquery_version: undefined,
+      result_type: undefined,
+      platform: undefined,
+    });
+  });
+});
+
+const targetingPackagePolicy = (
+  id: string,
+  policyIds: string[],
+  packs: Record<string, object> = {},
+  version = '1.0.0'
+): PackagePolicy =>
+  ({
+    id,
+    name: `integration-${id}`,
+    policy_ids: policyIds,
+    package: { name: 'osquery_manager', version },
+    inputs: [{ config: { osquery: { value: { packs } } } }],
+  }) as unknown as PackagePolicy;
+
+describe('resolveSharedIntegrationOverdelivery', () => {
+  const shared = targetingPackagePolicy('shared', ['A', 'C', 'B', 'B']);
+
+  test('warns for a partial selection with sorted unique additional owners', () => {
+    expect(resolveSharedIntegrationOverdelivery(['A'], [shared])).toEqual([
+      {
+        code: 'shared_integration_overdelivery',
+        package_policy_id: 'shared',
+        package_policy_name: 'integration-shared',
+        additional_policy_ids: ['B', 'C'],
+      },
+    ]);
+  });
+
+  test('does not warn for full, unshared, empty or unrelated selections', () => {
+    expect(resolveSharedIntegrationOverdelivery(['C', 'A', 'B'], [shared])).toEqual([]);
+    expect(
+      resolveSharedIntegrationOverdelivery(['D'], [targetingPackagePolicy('single', ['D'])])
+    ).toEqual([]);
+    expect(resolveSharedIntegrationOverdelivery([], [shared])).toEqual([]);
+    expect(resolveSharedIntegrationOverdelivery(['D'], [shared])).toEqual([]);
+  });
+
+  test('does not warn for global packs', () => {
+    expect(resolveSharedIntegrationOverdelivery(['A'], [shared], { '*': 100 })).toEqual([]);
+  });
+
+  test('warns once per shared write target across multiple groups', () => {
+    const warnings = resolveSharedIntegrationOverdelivery(
+      ['A', 'A', 'D'],
+      [shared, targetingPackagePolicy('second', ['E', 'D'])]
+    );
+    expect(
+      warnings.map(({ package_policy_id: id, additional_policy_ids: ids }) => [id, ids])
+    ).toEqual([
+      ['shared', ['B', 'C']],
+      ['second', ['E']],
+    ]);
+  });
+
+  test('does not warn for unsupported integrations', () => {
+    expect(
+      resolveSharedIntegrationOverdelivery(
+        ['A'],
+        [targetingPackagePolicy('old', ['A', 'B'], {}, '0.5.0')]
+      )
+    ).toEqual([]);
+  });
+
+  test('does not warn for disabled integrations or inputs, which Fleet does not deliver', () => {
+    const disabled = {
+      ...targetingPackagePolicy('off', ['A', 'B']),
+      enabled: false,
+    } as PackagePolicy;
+    const inputOff = targetingPackagePolicy('input-off', ['C', 'D']);
+    (inputOff.inputs[0] as { enabled?: boolean }).enabled = false;
+    expect(resolveSharedIntegrationOverdelivery(['A', 'C'], [disabled, inputOff])).toEqual([]);
+  });
+
+  test('also warns for integrations the request writes beyond the saved targets', () => {
+    const drifted = targetingPackagePolicy('drifted', ['C', 'D'], { 'space--pack': {} });
+    expect(
+      resolveSharedIntegrationOverdelivery(
+        ['A'],
+        [targetingPackagePolicy('dedicated', ['A']), drifted],
+        undefined,
+        [drifted]
+      ).map(({ package_policy_id: id, additional_policy_ids: ids }) => [id, ids])
+    ).toEqual([['drifted', ['C', 'D']]]);
+  });
+
+  test('only warns for integrations the write-target map resolves in an overlapping group', () => {
+    expect(
+      resolveSharedIntegrationOverdelivery(
+        ['A'],
+        [targetingPackagePolicy('first', ['A', 'B']), targetingPackagePolicy('second', ['A', 'C'])]
+      ).map(({ package_policy_id: id, additional_policy_ids: ids }) => [id, ids])
+    ).toEqual([['first', ['B']]]);
+  });
+});
+
+const asPacks = (names: string[]) => names.map((name) => ({ id: name, name }));
+
+describe('computeEffectivePolicyIds', () => {
+  const soClient = savedObjectsClientMock.create();
+  const getByIds = jest.fn<
+    ReturnType<AgentPolicyServiceInterface['getByIds']>,
+    Parameters<AgentPolicyServiceInterface['getByIds']>
+  >();
+  const lookup = { soClient, agentPolicyService: { getByIds } };
+
+  beforeEach(() => {
+    getByIds.mockReset();
+    getByIds.mockImplementation(async (_client, ids, options) => {
+      if (ids.includes('missing') && !options?.ignoreMissing) {
+        throw new Error('AgentPolicyNotFoundError');
+      }
+
+      return ids
+        .filter((id) => id !== 'missing')
+        .map((id) => ({ id: typeof id === 'string' ? id : id.id }) as AgentPolicy);
+    });
+  });
+
+  test('unions sorted unique live owners for multiple packs and resolves owners once in scope', async () => {
+    const result = await computeEffectivePolicyIds(
+      asPacks(['one', 'two', 'disabled']),
+      'space',
+      [
+        targetingPackagePolicy('first', ['B', 'A', 'missing'], {
+          'space--one': {},
+          'space--two': {},
+        }),
+        targetingPackagePolicy('second', ['C', 'B'], { 'space--one': {} }),
+        targetingPackagePolicy('other-space', ['outside'], { 'other--one': {} }),
+      ],
+      lookup
+    );
+    expect(result).toEqual(
+      new Map([
+        ['one', ['A', 'B', 'C']],
+        ['two', ['A', 'B']],
+        ['disabled', []],
+      ])
+    );
+    expect(getByIds).toHaveBeenCalledTimes(1);
+    expect(getByIds).toHaveBeenCalledWith(
+      soClient,
+      expect.arrayContaining(['A', 'B', 'C', 'missing']),
+      {
+        ignoreMissing: true,
+        fields: ['name'],
+      }
+    );
+    expect(getByIds.mock.calls[0][1]).toHaveLength(4);
+  });
+
+  test('resolves a pack of a later space of a multi-space integration, with or without pack_id', async () => {
+    const multiSpace = {
+      ...targetingPackagePolicy('multi', ['A', 'B'], {
+        'team--with-id': { pack_id: 'with-id', pack_name: 'with-id' },
+        'team--legacy': { pack_name: 'legacy' },
+      }),
+      spaceIds: ['default', 'team'],
+    } as PackagePolicy;
+
+    const result = await computeEffectivePolicyIds(
+      asPacks(['with-id', 'legacy']),
+      'team',
+      [multiSpace],
+      lookup
+    );
+
+    expect(result).toEqual(
+      new Map([
+        ['with-id', ['A', 'B']],
+        ['legacy', ['A', 'B']],
+      ])
+    );
+  });
+
+  test('ignores an integration that is not in the requested space', async () => {
+    const otherSpace = {
+      ...targetingPackagePolicy('other', ['A'], { 'team--legacy': { pack_name: 'legacy' } }),
+      spaceIds: ['default'],
+    } as PackagePolicy;
+
+    expect(
+      await computeEffectivePolicyIds(asPacks(['legacy']), 'team', [otherSpace], lookup)
+    ).toEqual(new Map([['legacy', []]]));
+  });
+
+  test('recognizes legacy bare keys and space-prefixed keys in the default space without double-counting owners', async () => {
+    expect(
+      await computeEffectivePolicyIds(
+        asPacks(['legacy']),
+        'default',
+        [
+          targetingPackagePolicy('bare', ['B', 'A'], { legacy: {} }),
+          targetingPackagePolicy('prefixed', ['A', 'C'], { 'default--legacy': {} }),
+        ],
+        lookup
+      )
+    ).toEqual(new Map([['legacy', ['A', 'B', 'C']]]));
+  });
+
+  test('does not credit a legacy bare key to a same-named pack in a non-default space', async () => {
+    expect(
+      await computeEffectivePolicyIds(
+        asPacks(['legacy']),
+        'space',
+        [
+          targetingPackagePolicy('bare', ['B'], { legacy: {} }),
+          targetingPackagePolicy('prefixed', ['A'], { 'space--legacy': {} }),
+        ],
+        lookup
+      )
+    ).toEqual(new Map([['legacy', ['A']]]));
+  });
+
+  test('returns an empty list for a disabled pack with no wire block', async () => {
+    expect(
+      await computeEffectivePolicyIds(
+        asPacks(['disabled']),
+        'space',
+        [targetingPackagePolicy('empty', ['A'])],
+        lookup
+      )
+    ).toEqual(new Map([['disabled', []]]));
+    expect(getByIds).not.toHaveBeenCalled();
+  });
+
+  test('includes a drift owner attached after save', async () => {
+    const integration = targetingPackagePolicy('shared', ['A'], { 'space--pack': {} });
+    expect(
+      await computeEffectivePolicyIds(asPacks(['pack']), 'space', [integration], lookup)
+    ).toEqual(new Map([['pack', ['A']]]));
+    integration.policy_ids.push('E');
+    expect(
+      await computeEffectivePolicyIds(asPacks(['pack']), 'space', [integration], lookup)
+    ).toEqual(new Map([['pack', ['A', 'E']]]));
+  });
+
+  test('matches blocks by pack_id, so a pack named like another pack key gets no owners', async () => {
+    // Pack `foo` writes key `default--foo`; a pack literally named `default--foo` has
+    // that string as its legacy bare key in the default space.
+    const integration = targetingPackagePolicy('shared', ['A'], {
+      'default--foo': { pack_id: 'foo-id' },
+    });
+    expect(
+      await computeEffectivePolicyIds(
+        [
+          { id: 'foo-id', name: 'foo' },
+          { id: 'tricky-id', name: 'default--foo' },
+        ],
+        'default',
+        [integration],
+        lookup
+      )
+    ).toEqual(
+      new Map([
+        ['foo-id', ['A']],
+        ['tricky-id', []],
+      ])
+    );
+  });
+
+  test('credits a legacy bare key to the space the package policy declares', async () => {
+    const integration = {
+      ...targetingPackagePolicy('security-integration', ['A'], { 'it-hygiene': {} }),
+      spaceIds: ['security'],
+    } as PackagePolicy;
+    expect(
+      await computeEffectivePolicyIds(
+        [{ id: 'pack-id', name: 'it-hygiene' }],
+        'security',
+        [integration],
+        lookup
+      )
+    ).toEqual(new Map([['pack-id', ['A']]]));
+  });
+
+  test('matches a block by pack_id even under a stale key after a failed rename', async () => {
+    const integration = targetingPackagePolicy('shared', ['A', 'B'], {
+      'default--old-name': { pack_id: 'pack-id', pack_name: 'old-name' },
+    });
+    expect(
+      await computeEffectivePolicyIds(
+        [{ id: 'pack-id', name: 'new-name' }],
+        'default',
+        [integration],
+        lookup
+      )
+    ).toEqual(new Map([['pack-id', ['A', 'B']]]));
+  });
+
+  test('falls back to the key for legacy blocks without pack_id', async () => {
+    expect(
+      await computeEffectivePolicyIds(
+        [{ id: 'legacy-id', name: 'legacy' }],
+        'default',
+        [targetingPackagePolicy('shared', ['A'], { legacy: {} })],
+        lookup
+      )
+    ).toEqual(new Map([['legacy-id', ['A']]]));
+  });
+
+  test('ignores integrations and inputs that Fleet does not deliver', async () => {
+    const disabledIntegration = {
+      ...targetingPackagePolicy('off', ['A'], { 'space--pack': {} }),
+      enabled: false,
+    } as PackagePolicy;
+    const disabledInput = targetingPackagePolicy('input-off', ['B'], { 'space--pack': {} });
+    (disabledInput.inputs[0] as { enabled?: boolean }).enabled = false;
+    const live = {
+      ...targetingPackagePolicy('live', ['C'], { 'space--pack': {} }),
+      enabled: true,
+    } as PackagePolicy;
+
+    expect(
+      await computeEffectivePolicyIds(
+        asPacks(['pack']),
+        'space',
+        [disabledIntegration, disabledInput, live],
+        lookup
+      )
+    ).toEqual(new Map([['pack', ['C']]]));
+  });
+
+  test('propagates lookup failures so callers can omit unknown effective targets', async () => {
+    getByIds.mockRejectedValue(new Error('Fleet unavailable'));
+    await expect(
+      computeEffectivePolicyIds(
+        asPacks(['pack']),
+        'space',
+        [targetingPackagePolicy('shared', ['A'], { 'space--pack': {} })],
+        lookup
+      )
+    ).rejects.toThrow('Fleet unavailable');
   });
 });

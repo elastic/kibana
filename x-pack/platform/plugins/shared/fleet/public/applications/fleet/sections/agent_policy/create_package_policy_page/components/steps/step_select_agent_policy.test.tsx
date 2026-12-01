@@ -51,8 +51,8 @@ jest.mock('../../../../../hooks', () => {
         items: query.kuery.includes('osquery_manager')
           ? [{ policy_ids: ['policy-1'] }]
           : query.kuery.includes('apm')
-          ? [{ policy_ids: ['policy-2'] }]
-          : [],
+            ? [{ policy_ids: ['policy-2'] }]
+            : [],
       },
       error: undefined,
       isLoading: false,
@@ -304,12 +304,11 @@ describe('stepStepSelectAgentPolicy', () => {
       await act(async () => {
         result.getByTestId('comboBoxToggleListButton').click();
       });
-      expect(
-        result.getByText('Policy 2').closest('[data-test-subj="agentPolicyMultiItem"]')
-      ).toHaveAttribute('aria-disabled', 'true');
-      expect(
-        result.getByTitle('Policy 2').querySelector('[data-euiicon-type="warningFill"]')
-      ).toBeInTheDocument();
+      const policy2Option = result
+        .getByText('Policy 2')
+        .closest('[data-test-subj="agentPolicyMultiItem"]');
+      expect(policy2Option).toHaveAttribute('aria-disabled', 'true');
+      expect(policy2Option?.querySelector('[data-euiicon-type="warningFill"]')).toBeInTheDocument();
     });
   });
 });
