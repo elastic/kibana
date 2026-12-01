@@ -196,8 +196,8 @@ export const toRequestWithInLists = (query: ComposerQuery, lists: InLists): Esql
   }
 
   for (const { list, values } of targets) {
-    list.values = [...new Set(values)].map(
-      (value): ESQLAstExpression => Builder.expression.literal.string(value)
+    list.values = [...new Set(values)].map((value): ESQLAstExpression =>
+      Builder.expression.literal.string(value)
     );
   }
   return query.toRequest();
