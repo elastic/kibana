@@ -10,7 +10,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { getOtelOverviewKpis } from './get_otel_overview_kpis';
+import { getOtelOverviewKpis, summariesCover } from './get_otel_overview_kpis';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -75,6 +75,7 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: 2 * HOUR,
       end: 3 * HOUR,
+      summarizedUntil: 3 * HOUR,
     });
 
     expect(kpis.percentile).toBe(75);
@@ -105,6 +106,7 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: 2 * HOUR,
       end: 3 * HOUR,
+      summarizedUntil: 3 * HOUR,
       environment: 'production',
       filters: { browser: [{ value: 'Firefox', exclude: false }] },
       kueryText: 'user.id : "42"',
@@ -134,6 +136,7 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: 2 * HOUR,
       end: 3 * HOUR,
+      summarizedUntil: 3 * HOUR,
       environment: 'production',
       filters: { browser: [{ value: 'Chrome', exclude: false }] },
       percentile: 95,
@@ -175,6 +178,7 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: HOUR,
       end: 2 * HOUR,
+      summarizedUntil: 2 * HOUR,
     });
 
     expect(kpis.sessions).toEqual({ value: 0, previous: 0, delta: 0 });
@@ -196,6 +200,7 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: HOUR,
       end: 2 * HOUR,
+      summarizedUntil: 2 * HOUR,
     });
 
     expect(kpis.errorFreeSessions.value).toBe(0);
@@ -214,7 +219,13 @@ describe('getOtelOverviewKpis', () => {
     );
 
     await expect(
-      getOtelOverviewKpis({ esClient, serviceName: 'storefront-web', start: HOUR, end: 2 * HOUR })
+      getOtelOverviewKpis({
+        esClient,
+        serviceName: 'storefront-web',
+        start: HOUR,
+        end: 2 * HOUR,
+        summarizedUntil: null,
+      })
     ).resolves.toMatchObject({ pageLoads: { value: 0 }, loadTime: { value: null } });
   });
 
@@ -260,6 +271,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
+        summarizedUntil: 3 * HOUR,
         percentile: 95,
       });
 
@@ -287,6 +299,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
+        summarizedUntil: 3 * HOUR,
       });
 
       expect(kpis.sessions).toEqual({ value: 40, previous: 32, delta: 8 });
@@ -331,6 +344,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
+        summarizedUntil: 3 * HOUR,
       });
 
       expect(kpis.requestLatency).toEqual({ value: 300, previous: 200, delta: 100 });
@@ -349,6 +363,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
+        summarizedUntil: 3 * HOUR,
         environment: 'production',
         filters: {
           browser: [{ value: 'Chrome', exclude: false }],
@@ -380,6 +395,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
+        summarizedUntil: 3 * HOUR,
         ...narrowing,
       });
 
@@ -406,6 +422,7 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
+        summarizedUntil: 3 * HOUR,
       });
 
       expect(kpis.sessions.value).toBe(40);
@@ -422,6 +439,7 @@ describe('getOtelOverviewKpis', () => {
           serviceName: 'storefront-web',
           start: 2 * HOUR,
           end: 3 * HOUR,
+          summarizedUntil: 3 * HOUR,
         })
       ).rejects.toThrow('shard failure');
       expect(client.esql.query).not.toHaveBeenCalled();
@@ -439,10 +457,68 @@ describe('getOtelOverviewKpis', () => {
         serviceName: 'storefront-web',
         start: 2 * HOUR,
         end: 3 * HOUR,
+        summarizedUntil: 3 * HOUR,
       });
 
       expect(kpis.sessions).toEqual({ value: 40, previous: 0, delta: 40 });
       expect(kpis.errorFreeSessions.previous).toBeNull();
     });
+
+    it.each([
+      ['stop more than 1% of the range before its end', 3 * HOUR - 37 * 1000],
+      ['are not there or are rebuilt', null],
+    ])('reads every KPI from the events when the summaries %s', async (_name, summarizedUntil) => {
+      const { client, esClient } = setup();
+      client.esql.query.mockResolvedValue(esqlResponse([CURRENT_ROW]));
+
+      const kpis = await getOtelOverviewKpis({
+        esClient,
+        serviceName: 'storefront-web',
+        start: 2 * HOUR,
+        end: 3 * HOUR,
+        summarizedUntil,
+      });
+
+      expect(client.search).not.toHaveBeenCalled();
+      expect(kpis.sessions.value).toBe(40);
+      expect(client.esql.query.mock.calls[0][0].query).toContain('COUNT_DISTINCT');
+    });
+
+    it('reads the summaries when they stop within 1% of the range before its end', async () => {
+      const { client, esClient } = setup();
+      client.search
+        .mockResolvedValueOnce(CURRENT_SESSIONS)
+        .mockResolvedValueOnce(PREVIOUS_SESSIONS);
+      client.esql.query.mockResolvedValue(esqlResponse([{ load_time: 1800 }]));
+
+      const kpis = await getOtelOverviewKpis({
+        esClient,
+        serviceName: 'storefront-web',
+        start: 2 * HOUR,
+        end: 3 * HOUR,
+        summarizedUntil: 3 * HOUR - 36 * 1000,
+      });
+
+      expect(client.search).toHaveBeenCalledTimes(2);
+      expect(kpis.sessions).toEqual({ value: 40, previous: 32, delta: 8 });
+    });
+  });
+});
+
+describe('summariesCover', () => {
+  const DAY = 24 * HOUR;
+  const MINUTE = 60 * 1000;
+
+  it('leaves the last two minutes out of a day, but not of an hour', () => {
+    expect(summariesCover(0, DAY, DAY - 2 * MINUTE)).toBe(true);
+    expect(summariesCover(DAY - HOUR, DAY, DAY - 2 * MINUTE)).toBe(false);
+  });
+
+  it('covers a range that ends before the summaries do', () => {
+    expect(summariesCover(0, HOUR, 2 * HOUR)).toBe(true);
+  });
+
+  it('does not cover anything without summaries', () => {
+    expect(summariesCover(0, DAY, null)).toBe(false);
   });
 });

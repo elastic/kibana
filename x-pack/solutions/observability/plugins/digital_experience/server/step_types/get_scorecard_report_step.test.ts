@@ -45,6 +45,7 @@ const authz = {
 };
 // Mid-day UTC so snapping to full days ending yesterday differs from rolling now.
 const NOW = Date.UTC(2026, 10, 20, 15, 30);
+const SUMMARIZED_UNTIL = NOW - 2 * 60 * 1000;
 
 const run = async (
   input: {
@@ -61,7 +62,8 @@ const run = async (
   const coreLogger = loggingSystemMock.createLogger();
   const definition = getScorecardReportStepDefinition(
     coreLogger,
-    async () => authz as unknown as AuthorizationServiceSetup
+    async () => authz as unknown as AuthorizationServiceSetup,
+    async () => SUMMARIZED_UNTIL
   );
   const result = await definition.handler({
     input,
@@ -106,6 +108,7 @@ describe('digital-experience.getScorecardReport', () => {
       environment: 'production',
       start: Date.UTC(2026, 10, 17, 0, 0),
       end: Date.UTC(2026, 10, 20, 0, 0),
+      summarizedUntil: SUMMARIZED_UNTIL,
     });
     expect(result).toEqual({
       output: { report: REPORT, summary: expect.stringContaining('scorecard: shop') },

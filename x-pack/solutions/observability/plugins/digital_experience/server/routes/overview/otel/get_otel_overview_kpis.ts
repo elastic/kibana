@@ -33,6 +33,21 @@ import { canReadSummaries } from './summary_filters';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
+/**
+ * The largest share of the time range, at its end, that the summaries may leave out. They stop a
+ * minute or two before now, which a day hides but an hour doesn't, and the events of a range that
+ * short are cheap to read.
+ */
+export const MAX_UNSUMMARIZED_SHARE = 0.01;
+
+/** Whether the summaries reach close enough to the end of `start`-`end` to give its KPIs. */
+export const summariesCover = (
+  start: number,
+  end: number,
+  summarizedUntil: number | null
+): boolean =>
+  summarizedUntil !== null && end - summarizedUntil <= MAX_UNSUMMARIZED_SHARE * (end - start);
+
 /** A ratio, `null` without anything to divide by. */
 const ratioOf = (count: number, total: number): number | null => (total > 0 ? count / total : null);
 
@@ -133,6 +148,7 @@ interface KpisSearch {
   percentile: OverviewPercentile;
   application: Omit<ApplicationSearch, 'start' | 'end' | 'filters' | 'esClient'>;
   previousPeriod: { start: number; end: number };
+  summarizedUntil: number | null;
 }
 
 /** The KPIs of both periods from the events, with the KQL query applied. */
@@ -209,12 +225,25 @@ const getEventsTimings = async (
 
 /**
  * Every KPI from the session summaries, which are cheap to read. `undefined` where the summaries
- * can't answer, or the request has a filter or a KQL query that reads single events. A timing
- * the summaries of either period predate comes from the events for both, so that they compare.
+ * can't answer, don't reach close enough to the end of the range, or the request has a filter or a
+ * KQL query that reads single events. A timing the summaries of either period predate comes from
+ * the events for both, so that they compare.
  */
 const getSummariesKpis = async (search: KpisSearch) => {
-  const { esClient, start, end, filters, percentile, application, previousPeriod } = search;
-  if (!canReadSummaries(filters, application.kuery)) {
+  const {
+    esClient,
+    start,
+    end,
+    filters,
+    percentile,
+    application,
+    previousPeriod,
+    summarizedUntil,
+  } = search;
+  if (
+    !canReadSummaries(filters, application.kuery) ||
+    !summariesCover(start, end, summarizedUntil)
+  ) {
     return undefined;
   }
   const sessions = await getSessionsKpis(
@@ -261,14 +290,26 @@ export const getOtelOverviewKpis = async ({
   filters = {},
   percentile = DEFAULT_OVERVIEW_PERCENTILE,
   kueryText,
+  summarizedUntil,
   ...application
 }: ApplicationSearch & {
   percentile?: OverviewPercentile;
   /** The KQL query as typed, which Discover runs; `application.kuery` is its translation. */
   kueryText?: string;
+  /** How far the session summaries reach (`getSummarizedUntil`); `null` reads the events. */
+  summarizedUntil: number | null;
 }): Promise<ApplicationOverviewKpisResponse> => {
   const previousPeriod = getPreviousPeriod(start, end);
-  const search = { esClient, start, end, filters, percentile, application, previousPeriod };
+  const search = {
+    esClient,
+    start,
+    end,
+    filters,
+    percentile,
+    application,
+    previousPeriod,
+    summarizedUntil,
+  };
   const { current, previous } = (await getSummariesKpis(search)) ?? (await getEventsKpis(search));
   return {
     percentile,

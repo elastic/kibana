@@ -39,6 +39,7 @@ const runHandler = (query: { start: string; end: string; environment?: string })
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    getSessionsServices: async () => ({ taskManager: undefined }),
   });
 };
 
@@ -59,6 +60,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/report/sco
         end: Date.parse(END),
         environment: 'production',
         esClient: expect.anything(),
+        summarizedUntil: null,
       })
     );
   });

@@ -374,6 +374,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
       },
       request: { events: { aborted$: NEVER } },
       logger: loggingSystemMock.createLogger(),
+      getSessionsServices: async () => ({ taskManager: undefined }),
     });
 
     expect(getOtelOverviewKpis).toHaveBeenCalledWith(
@@ -385,6 +386,8 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
         filters: { browser: include('Chrome'), pageUrl: exclude('/a') },
         kuery: expect.objectContaining({ bool: expect.anything() }),
         percentile: 95,
+        // Without Task Manager there are no summaries.
+        summarizedUntil: null,
       })
     );
   });

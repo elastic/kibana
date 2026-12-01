@@ -42,6 +42,7 @@ import { savedViewSavedObjectType } from './saved_objects/saved_view';
 import { SESSIONS_PLATFORMS } from './services/sessions/sessions_platforms';
 import { createSessionsSetUpBackoff } from './services/sessions/sessions_set_up_backoff';
 import { registerSessionsTask } from './services/sessions/sessions_task';
+import { getSummarizedUntil } from './services/sessions/summarized_until';
 import { getScorecardReportStepDefinition } from './step_types/get_scorecard_report_step';
 
 interface DigitalExperienceSetupDeps {
@@ -95,10 +96,17 @@ export class Plugin implements PluginType<
 
     plugins.workflowsExtensions?.registerManagedWorkflowOwner(MANAGED_WORKFLOW_OWNER);
     plugins.workflowsExtensions?.registerStepDefinition(
-      getScorecardReportStepDefinition(this.logger, async () => {
-        const [, pluginsStart] = await core.getStartServices();
-        return pluginsStart.security?.authz;
-      })
+      getScorecardReportStepDefinition(
+        this.logger,
+        async () => {
+          const [, pluginsStart] = await core.getStartServices();
+          return pluginsStart.security?.authz;
+        },
+        async () => {
+          const [, pluginsStart] = await core.getStartServices();
+          return getSummarizedUntil(pluginsStart.taskManager, this.logger);
+        }
+      )
     );
 
     const { taskManager, encryptedSavedObjects } = plugins;

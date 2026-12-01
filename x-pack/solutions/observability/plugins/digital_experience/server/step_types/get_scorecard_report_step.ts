@@ -23,7 +23,9 @@ import { buildScorecardSummary } from '../lib/report/scorecard_summary';
 
 export const getScorecardReportStepDefinition = (
   coreLogger: Logger,
-  getAuthz: () => Promise<AuthorizationServiceSetup | undefined>
+  getAuthz: () => Promise<AuthorizationServiceSetup | undefined>,
+  /** How far the session summaries reach, read when the step runs. */
+  getSummarizedUntil: () => Promise<number | null>
 ) =>
   createServerStepDefinition({
     ...getScorecardReportStepCommonDefinition,
@@ -93,6 +95,7 @@ export const getScorecardReportStepDefinition = (
           start,
           end,
           environment: normalizedEnvironment,
+          summarizedUntil: await getSummarizedUntil(),
         });
 
         return { output: { report, summary: buildScorecardSummary(report, timeZone) } };

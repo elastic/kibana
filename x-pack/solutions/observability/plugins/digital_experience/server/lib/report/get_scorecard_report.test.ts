@@ -88,7 +88,23 @@ describe('getScorecardReport', () => {
   });
 
   const run = () =>
-    getScorecardReport({ esClient, serviceName: 'shop', start: 10 * HOUR, end: 12 * HOUR });
+    getScorecardReport({
+      esClient,
+      serviceName: 'shop',
+      start: 10 * HOUR,
+      end: 12 * HOUR,
+      summarizedUntil: 12 * HOUR,
+    });
+
+  it('reads the KPIs with how far the session summaries reach', async () => {
+    search.mockResolvedValue(response([]));
+
+    await run();
+
+    expect(getOtelOverviewKpis).toHaveBeenCalledWith(
+      expect.objectContaining({ start: 10 * HOUR, end: 12 * HOUR, summarizedUntil: 12 * HOUR })
+    );
+  });
 
   it('searches the web vitals of the period and of the one before it, which end where it starts', async () => {
     search.mockResolvedValue(response([]));

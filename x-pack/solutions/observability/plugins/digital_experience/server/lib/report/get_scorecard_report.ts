@@ -77,8 +77,12 @@ export const averageBaselineKpis = (periods: PeriodKpis[]): BaselineKpis => {
  */
 export const getScorecardReport = async ({
   esClient,
+  summarizedUntil,
   ...search
-}: ApplicationSearch): Promise<ScorecardReport> => {
+}: ApplicationSearch & {
+  /** How far the session summaries reach (`getSummarizedUntil`); `null` reads the events. */
+  summarizedUntil: number | null;
+}): Promise<ScorecardReport> => {
   const { serviceName, start, end, environment } = search;
   const previousPeriod = getPreviousPeriod(start, end);
   const periodLength = end - start;
@@ -98,7 +102,7 @@ export const getScorecardReport = async ({
   };
 
   const [kpis, current, previous, baselineKpis, baseline] = await Promise.all([
-    getOtelOverviewKpis({ ...search, esClient }),
+    getOtelOverviewKpis({ ...search, esClient, summarizedUntil }),
     webVitalsOf(start, end),
     webVitalsOf(previousPeriod.start, previousPeriod.end),
     Promise.all(
