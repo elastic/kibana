@@ -93,7 +93,7 @@ const DESIGN_STATES: readonly DesignState[] = [
   {
     id: '6',
     props: {
-      severity: 'warning',
+      severity: 'info',
       title: 'Loading canceled',
       body: 'Reload this panel or refresh the dashboard to see its results.',
       primaryAction: { label: 'Reload panel', onClick: logAction('Reload panel') },
