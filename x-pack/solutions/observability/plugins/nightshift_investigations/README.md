@@ -459,14 +459,19 @@ attempts setup again. Existing spaces acquire the sweep on their next onboarding
 investigation creation.
 
 The service account status (`GET .../service_account`) reports `failureSweep`: whether the copy is
-installed and enabled, and `healthy`. A sweep is healthy when it is installed, enabled, and either
-started a run or was changed in the last 15 minutes (three missed runs). A sweep whose schedule was
-lost (for example, a failed rollback or a revoked credential) still reads as enabled; only the
+installed and enabled, and `healthy`. A sweep is healthy when it is installed, enabled, valid, and
+either started a run or was changed in the last 15 minutes (three missed runs). Workflows does not
+schedule an invalid workflow, so a recent change only counts for a valid one. A sweep whose schedule
+was lost (for example, a failed rollback or a revoked credential) still reads as enabled; only the
 missing runs show it. A status read that fails counts as missing evidence, so it reads as unhealthy
 rather than failing the status. Settings warns users who can repair it about an unhealthy sweep
 once the space is set up or the sweep is installed. `POST .../service_account/failure_sweep/_repair`
-installs a missing copy, then disables and re-enables it as the caller, so its schedule is recreated
-with the caller's credentials. Unlike the best-effort install, it returns the failure.
+installs a missing copy, then saves it enabled as the caller. Saving an enabled workflow that has a
+schedule recreates a missing schedule or refreshes its credentials in place, so a failed repair
+leaves an existing schedule as it was; a disabled sweep is enabled and rolled back on failure.
+Unlike the best-effort install, it returns the failure. A failed repair still saves the sweep, so
+the status reads as healthy until its run is overdue; Settings keeps the warning after a failed
+repair.
 
 The sweep runs every five minutes with a four-minute workflow timeout and drops overlapping runs.
 This budget covers execution reads, context persistence, and notifications; the sweep never invokes

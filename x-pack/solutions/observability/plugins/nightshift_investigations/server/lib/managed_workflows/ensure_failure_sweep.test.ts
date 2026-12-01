@@ -82,22 +82,26 @@ describe('ensure investigation failure sweep', () => {
   });
 
   describe('repair', () => {
-    // Workflows only reschedules on an `enabled` change, so an enabled sweep without a schedule
-    // is only rescheduled by turning it off first.
-    it('turns an enabled sweep off and on again as the caller', async () => {
+    it('saves an enabled sweep as enabled as the caller, without turning it off', async () => {
       const { request, management, install, repair } = setup();
       await repair(request, 'ops');
       expect(install).not.toHaveBeenCalled();
       expect(management.updateWorkflow.mock.calls).toEqual([
-        [WORKFLOW_ID, { enabled: false }, 'ops', request],
         [WORKFLOW_ID, { enabled: true }, 'ops', request],
       ]);
     });
-    it('rethrows a failure to schedule it, leaving the sweep disabled', async () => {
+    it('rethrows a failure to reschedule an enabled sweep, leaving it enabled', async () => {
       const { request, management, repair } = setup();
-      management.updateWorkflow
-        .mockResolvedValueOnce({})
-        .mockRejectedValueOnce(new Error('no key'));
+      management.updateWorkflow.mockRejectedValueOnce(new Error('no key'));
+      await expect(repair(request, 'ops')).rejects.toThrow('no key');
+      expect(management.updateWorkflow.mock.calls).toEqual([
+        [WORKFLOW_ID, { enabled: true }, 'ops', request],
+      ]);
+    });
+    it('rethrows a failure to enable a disabled sweep, rolling it back to disabled', async () => {
+      const { request, getWorkflow, management, repair } = setup();
+      getWorkflow.mockResolvedValue({ enabled: false });
+      management.updateWorkflow.mockRejectedValueOnce(new Error('no key'));
       await expect(repair(request, 'ops')).rejects.toThrow('no key');
       expect(management.updateWorkflow).toHaveBeenLastCalledWith(
         WORKFLOW_ID,

@@ -22,10 +22,15 @@ let mockStatus: {
 };
 
 const mockRepair = jest.fn();
+let mockRepairIsError = false;
 jest.mock('../../../data/service_accounts/use_investigator_service_account', () => ({
   ...jest.requireActual('../../../data/service_accounts/use_investigator_service_account'),
   useInvestigatorServiceAccount: () => mockStatus,
-  useRepairFailureSweep: () => ({ mutate: mockRepair, isLoading: false }),
+  useRepairFailureSweep: () => ({
+    mutate: mockRepair,
+    isLoading: false,
+    isError: mockRepairIsError,
+  }),
 }));
 
 let mockCanManage = true;
@@ -84,6 +89,7 @@ const renderSection = () =>
 describe('InvestigationIdentitySection', () => {
   beforeEach(() => {
     mockCanManage = true;
+    mockRepairIsError = false;
     mockRepair.mockClear();
     mockUseDeveloperMode.mockReturnValue({
       isDeveloperMode: true,
@@ -138,6 +144,21 @@ describe('InvestigationIdentitySection', () => {
     );
     screen.getByTestId('nightshiftFailureSweepRepair').click();
     expect(mockRepair).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps warning after a failed repair, even if the sweep now reads as healthy', () => {
+    mockRepairIsError = true;
+    mockStatus = status();
+    renderSection();
+
+    expect(screen.getByTestId('nightshiftFailureSweepUnhealthy')).toBeInTheDocument();
+  });
+
+  it('does not warn about a healthy failure sweep', () => {
+    mockStatus = status();
+    renderSection();
+
+    expect(screen.queryByTestId('nightshiftFailureSweepUnhealthy')).not.toBeInTheDocument();
   });
 
   it('does not warn a user who cannot repair the failure sweep', () => {

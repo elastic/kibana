@@ -51,9 +51,9 @@ export interface NightshiftFailureSweepStatus {
   installed: boolean;
   enabled: boolean | null;
   /**
-   * Whether it is installed, enabled, and either started a run recently or was changed recently
-   * enough that its first run may still be due. A schedule that was never created reads as
-   * enabled, so recent runs are the only sign that it runs.
+   * Whether it is installed, enabled, valid, and either started a run recently or was changed
+   * recently enough that its first run may still be due. A schedule that was never created reads
+   * as enabled, so recent runs are the only sign that it runs.
    */
   healthy: boolean;
 }

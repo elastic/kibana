@@ -703,10 +703,12 @@ describe('createInvestigatorServiceAccountService', () => {
       installed = true,
       lastRunAt,
       lastUpdatedAt = minutesAgo(24 * 60),
+      valid = true,
     }: {
       installed?: boolean;
       lastRunAt?: string;
       lastUpdatedAt?: string;
+      valid?: boolean;
     }) => {
       const mocks = setup();
       mocks.managedWorkflows.getWorkflowStatus.mockImplementation(async (_owner, id) =>
@@ -714,9 +716,9 @@ describe('createInvestigatorServiceAccountService', () => {
           ? { installed: false, enabled: null }
           : { installed: true, enabled: true }
       );
-      mocks.getWorkflow.mockImplementation(async () => ({
+      mocks.getWorkflow.mockImplementation(async (id) => ({
         enabled: true,
-        valid: true,
+        valid: id === SWEEP_ID ? valid : true,
         lastUpdatedAt,
         definition: { settings: { run_as: AGENT_ACCOUNT } },
       }));
@@ -739,6 +741,11 @@ describe('createInvestigatorServiceAccountService', () => {
       ['ran within the last 15 minutes', { lastRunAt: minutesAgo(6) }, true],
       ['was enabled moments ago and has not run yet', { lastUpdatedAt: minutesAgo(1) }, true],
       ['is enabled but has not run for 15 minutes', { lastRunAt: minutesAgo(16) }, false],
+      [
+        'was saved moments ago but is invalid',
+        { lastUpdatedAt: minutesAgo(1), valid: false },
+        false,
+      ],
       ['is missing', { installed: false }, false],
     ])('reads whether a sweep that %s is healthy', async (_name, options, healthy) => {
       const { failureSweep } = await setupSweep(options).service.getStatus(request, SPACE_ID);

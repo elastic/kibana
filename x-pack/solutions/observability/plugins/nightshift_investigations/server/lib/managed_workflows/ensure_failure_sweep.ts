@@ -90,9 +90,9 @@ export const createEnsureFailureSweep =
   };
 
 /**
- * Installs a missing sweep, then turns it off and on again as the caller, so its schedule is
- * recreated under the caller's identity. Workflows only reschedules when `enabled` changes, which
- * is what recovers a sweep left enabled without a schedule. Throws on any failure.
+ * Installs a missing sweep, then schedules it as the caller. Saving an enabled sweep recreates a
+ * missing schedule or refreshes its credentials in place, so a failed repair leaves an existing
+ * schedule as it was instead of turning the sweep off. Throws on any failure.
  */
 export const createRepairFailureSweep =
   ({ getWorkflowsManagement, getManagedWorkflowsClient }: FailureSweepDeps) =>
@@ -105,6 +105,9 @@ export const createRepairFailureSweep =
       request,
       spaceId
     );
-    if (enabled) await management.updateWorkflow(workflowId, { enabled: false }, spaceId, request);
+    if (enabled) {
+      await management.updateWorkflow(workflowId, { enabled: true }, spaceId, request);
+      return;
+    }
     await enableWithRollback(management, workflowId, request, spaceId);
   };

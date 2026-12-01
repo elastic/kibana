@@ -76,9 +76,12 @@ export const InvestigationIdentitySection = () => {
     const [agent, ...otherAccounts] = status.data.serviceAccounts;
     const { failureSweep } = status.data;
     // A space that was never set up or onboarded has no sweep to repair, and only users who can
-    // repair it are warned.
+    // repair it are warned. A failed repair still saves the sweep, which reads as healthy until its
+    // first run is overdue, so the warning stays after one.
     const isFailureSweepBroken =
-      canManageAndConfigure && !failureSweep.healthy && (failureSweep.installed || isSetUp);
+      canManageAndConfigure &&
+      (!failureSweep.healthy || repairFailureSweep.isError) &&
+      (failureSweep.installed || isSetUp);
     const renderAccount = ({ name, id }: { name: string; id: string | null }) => (
       <>
         <EuiCode>{name}</EuiCode>

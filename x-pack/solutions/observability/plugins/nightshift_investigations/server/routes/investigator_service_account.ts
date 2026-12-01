@@ -79,7 +79,7 @@ export const repairFailureSweepRoute = createNightshiftInvestigationsServerRoute
     access: 'internal',
     summary: 'Reinstall and reschedule the investigation failure sweep of this space',
     description:
-      'Installs the sweep if it is missing, then disables and enables it again so its schedule runs as the caller.',
+      'Installs the sweep if it is missing, then saves it enabled so its schedule runs as the caller.',
   },
   security: SETUP_AUTHZ,
   handler: async ({ request, getInvestigatorServiceAccountService, getSpaceId }) =>

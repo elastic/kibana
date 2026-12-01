@@ -276,9 +276,11 @@ export const createInvestigatorServiceAccountService = ({
       workflowId,
       installed: status?.installed ?? false,
       enabled: status?.enabled ?? null,
+      // Workflows does not schedule an invalid workflow, so a recent save is no sign that it runs.
       healthy:
         status?.installed === true &&
         status.enabled === true &&
+        workflow?.valid === true &&
         (hasRecentRun === true || recentlyUpdated),
     };
   };
