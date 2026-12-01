@@ -125,7 +125,6 @@ describe('WorkflowExecutionRuntimeManager', () => {
       getAllStepExecutions: jest.fn().mockReturnValue([]),
       getDataSetStepExecutions: jest.fn().mockReturnValue([]),
       getDataSetStepExecutionCount: jest.fn().mockReturnValue(0),
-      getStepIoVersion: jest.fn().mockReturnValue(0),
       upsertStep: jest.fn(),
       load: jest.fn().mockResolvedValue(undefined),
       flushWorkflowAndSteps: jest.fn().mockResolvedValue(undefined),

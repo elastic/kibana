@@ -91,7 +91,9 @@ describe('WorkflowExecutionState', () => {
         id: 'fake-id',
         output: { a: 1 },
       } as unknown as EsWorkflowStepExecution)
-    ).toThrow('WorkflowExecutionState: input/output writes must go through setStepIo');
+    ).toThrow(
+      'WorkflowExecutionState: input and output are stored on the executions IO stream, not the step document'
+    );
   });
 
   it('should create step execution with assigning workflowRunId, workflowId only in local state', () => {
@@ -496,83 +498,32 @@ describe('WorkflowExecutionState', () => {
       expect(stepExecutionRepository.bulkUpsert).toHaveBeenCalledTimes(2);
     });
 
-    it('should persist step IO together with step metadata in one bulk upsert', async () => {
-      underTest.upsertStep({
-        id: 'io-step',
-        stepId: 'test-step-execution-id',
-        status: ExecutionStatus.COMPLETED,
-      } as EsWorkflowStepExecution);
-      underTest.setStepIo('io-step', { input: { in: 1 }, output: { out: 2 } });
-
-      await underTest.flushStepChanges();
-
-      expect(stepExecutionRepository.bulkUpsert).toHaveBeenCalledTimes(1);
-      expect(stepExecutionRepository.bulkUpsert).toHaveBeenCalledWith([
-        expect.objectContaining({
-          id: 'io-step',
-          status: ExecutionStatus.COMPLETED,
-          input: { in: 1 },
-          output: { out: 2 },
-        }),
-      ]);
-    });
-
-    it('should drop flushed outputs from memory but keep inputs readable', async () => {
-      underTest.upsertStep({ id: 'io-step', stepId: 'test-step-execution-id' });
-      underTest.setStepIo('io-step', { input: { in: 1 }, output: { out: 2 } });
-
-      await underTest.flushStepChanges();
-
-      expect(underTest.getStepIo('io-step', 'output')).toBeUndefined();
-      expect(underTest.getStepIo('io-step', 'input')).toEqual({ in: 1 });
-    });
-
-    it('should keep an output that was rewritten while the bulk write was in flight', async () => {
-      underTest.upsertStep({ id: 'io-step', stepId: 'test-step-execution-id' });
-      underTest.setStepIo('io-step', { output: { version: 1 } });
-      (stepExecutionRepository.bulkUpsert as jest.Mock).mockImplementation(async () => {
-        underTest.setStepIo('io-step', { output: { version: 2 } });
-      });
-
-      await underTest.flushStepChanges();
-
-      expect(underTest.getStepIo('io-step', 'output')).toEqual({ version: 2 });
-    });
-
-    it('should requeue a failed flush and prefer newer in-flight IO on retry', async () => {
+    it('requeues a failed flush and keeps a metadata change recorded during the write', async () => {
       underTest.upsertStep({
         id: 'io-step',
         stepId: 'test-step-execution-id',
         status: ExecutionStatus.RUNNING,
       } as EsWorkflowStepExecution);
-      underTest.setStepIo('io-step', { output: { version: 1 } });
 
       (stepExecutionRepository.bulkUpsert as jest.Mock).mockImplementationOnce(async () => {
         underTest.upsertStep({
           id: 'io-step',
           status: ExecutionStatus.COMPLETED,
         } as EsWorkflowStepExecution);
-        underTest.setStepIo('io-step', { output: { version: 2 } });
         throw new Error('bulk upsert failed');
       });
 
       await expect(underTest.flushStepChanges()).rejects.toThrow('bulk upsert failed');
 
-      // Failed flush must not clear live IO; the newer write stays readable.
-      expect(underTest.getStepIo('io-step', 'output')).toEqual({ version: 2 });
-
       (stepExecutionRepository.bulkUpsert as jest.Mock).mockResolvedValueOnce(undefined);
       await underTest.flushStepChanges();
 
-      // Retry sends the restored pending changes with the in-flight write winning.
       expect(stepExecutionRepository.bulkUpsert).toHaveBeenLastCalledWith([
         expect.objectContaining({
           id: 'io-step',
           status: ExecutionStatus.COMPLETED,
-          output: { version: 2 },
         }),
       ]);
-      expect(underTest.getStepIo('io-step', 'output')).toBeUndefined();
     });
 
     it('should flush step changes before a terminal workflow status', async () => {
@@ -767,7 +718,7 @@ describe('WorkflowExecutionState', () => {
       );
     });
 
-    it('should load inputs of unfinished steps into the live IO map and leave outputs to on-demand rehydration', async () => {
+    it('stores loaded step metadata and leaves payloads to the executions IO stream', async () => {
       underTest.updateWorkflowExecution({ stepExecutionIds: ['11', '22'] });
       (stepExecutionRepository.getStepExecutionsByIds as jest.Mock).mockResolvedValue([
         {
@@ -786,29 +737,12 @@ describe('WorkflowExecutionState', () => {
       ]);
       await underTest.load();
 
-      expect(underTest.getStepIo('11', 'input')).toEqual({ url: 'https://example.com' });
-      expect(underTest.getStepIo('11', 'output')).toBeUndefined();
-      expect(underTest.getStepIo('22', 'output')).toBeUndefined();
+      expect(underTest.getStepExecution('11')).toEqual(
+        expect.objectContaining({ id: '11', status: ExecutionStatus.RUNNING })
+      );
+      expect(underTest.getStepExecution('11')).not.toHaveProperty('input');
       expect(underTest.getDataSetStepExecutions().map((step) => step.id)).toEqual(['22']);
-      // A single fetch: outputs are no longer eagerly fetched for any step type.
       expect(stepExecutionRepository.getStepExecutionsByIds).toHaveBeenCalledTimes(1);
-    });
-
-    it('should not load inputs of finished steps into the live IO map but mark them evicted', async () => {
-      underTest.updateWorkflowExecution({ stepExecutionIds: ['11'] });
-      (stepExecutionRepository.getStepExecutionsByIds as jest.Mock).mockResolvedValue([
-        {
-          id: '11',
-          stepId: 'connectorStep',
-          stepType: 'connector',
-          status: ExecutionStatus.COMPLETED,
-          input: { url: 'https://example.com' },
-        } as unknown as EsWorkflowStepExecution,
-      ]);
-      await underTest.load();
-
-      expect(underTest.getStepIo('11', 'input')).toBeUndefined();
-      expect(underTest.isInputEvicted('11')).toBe(true);
     });
 
     it('should not queue loaded inputs for the next flush', async () => {

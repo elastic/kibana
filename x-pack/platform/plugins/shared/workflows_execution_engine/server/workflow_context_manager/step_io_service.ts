@@ -14,8 +14,6 @@ import type { ExecutionsIoClient } from '../repositories/data_access_layer/imple
 import type { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
 import { safeOutputSize } from '../step/errors';
 
-export type { StepIoType } from './step_io_cache';
-
 export type StepIoBatchValue = JsonValue | null | undefined;
 
 /** Durable id + accessibility id for a step IO read or write. */
@@ -285,14 +283,12 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     };
   }
 
-  /** Resident outputs: live map + LRU cache (used by memory gauges). */
+  /** Resident LRU entries (used by memory gauges). */
   public getResidentOutputStats(): {
-    liveOutputs: number;
     cacheEntries: number;
     cacheBytes: number;
   } {
     return {
-      liveOutputs: 0, // TODO: TO CLARIFY
       cacheEntries: this.cache.size,
       cacheBytes: this.cache.totalBytes,
     };

@@ -113,7 +113,6 @@ describe('StepIoService cache budget', () => {
     });
 
     expect(service.getResidentOutputStats()).toEqual({
-      liveOutputs: 0,
       cacheEntries: 0,
       cacheBytes: 0,
     });

@@ -7,20 +7,8 @@
 
 import { LRUCache } from 'lru-cache';
 import type { Logger } from '@kbn/core/server';
-import type { JsonValue } from '@kbn/utility-types';
 import type { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
 import { safeOutputSize } from '../step/errors';
-
-export type StepIoType = 'input' | 'output';
-
-/**
- * Cached IO value stamped with the step-execution id that produced it.
- * A hit is valid only when `executionId` matches the requested execution.
- */
-export interface StepIoCacheEntry {
-  value: JsonValue | null;
-  executionId: string;
-}
 
 // lru-cache only accepts positive integer sizes; unmeasured or empty values count as 1 byte.
 const toValidSize = (bytes: number | null | undefined): number =>

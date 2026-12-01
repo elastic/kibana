@@ -68,6 +68,11 @@ describe('WorkflowContextManager', () => {
     stepType: 'fake_type',
     configuration: {},
   };
+  /** References `variables`, so prepareContext loads data.set outputs. */
+  const variablesNode: AtomicGraphNode = {
+    ...fakeNode,
+    configuration: { message: '{{ variables.channel }}' },
+  };
   /** References `foreach.item`, so prepareContext loads open foreach inputs. */
   const foreachNode: AtomicGraphNode = {
     ...fakeNode,
@@ -117,12 +122,15 @@ describe('WorkflowContextManager', () => {
     workflowExecutionState.getWorkflowExecutionScopeStack = jest.fn().mockReturnValue([]);
     // Fixtures mocked through `getAllStepExecutions` often omit `id`; synthesize a stable one so
     // the service mock can resolve their baked-in output by id.
-    const withFixtureId = <T extends { id?: string; globalExecutionIndex?: number }>(
+    const withFixtureId = <
+      T extends { id?: string; stepId?: string; globalExecutionIndex?: number },
+    >(
       exec: T,
       index: number
-    ): T & { id: string; input?: unknown; output?: unknown } => ({
+    ): T & { id: string; stepId: string; input?: unknown; output?: unknown } => ({
       ...exec,
       id: exec.id ?? `fixture_${exec.globalExecutionIndex ?? index}`,
+      stepId: exec.stepId ?? `fixture_step_${exec.globalExecutionIndex ?? index}`,
     });
     // Tests mock `getAllStepExecutions`; derive the data.set index from it.
     workflowExecutionState.getDataSetStepExecutions = jest.fn(() =>
@@ -132,8 +140,7 @@ describe('WorkflowContextManager', () => {
         .filter((exec) => exec.stepType === 'data.set')
     );
 
-    // Tests bake input/output onto step executions. Serve them only through
-    // getStepIo / readBatch — production no longer reads those fields off metadata.
+    // Tests bake input/output onto step executions. Serve them through readBatch.
     const readIo = (id: string, field: 'input' | 'output'): unknown => {
       const exec = workflowExecutionState.getStepExecution(id) as
         | { input?: unknown; output?: unknown }
@@ -147,11 +154,6 @@ describe('WorkflowContextManager', () => {
     workflowExecutionState.getDataSetStepExecutionCount = jest.fn(
       () => workflowExecutionState.getDataSetStepExecutions().length
     );
-    workflowExecutionState.getStepIoVersion = jest.fn(() => 0);
-    workflowExecutionState.getStepIo = jest.fn((id: string, type: 'input' | 'output') => {
-      const value = readIo(id, type);
-      return value === undefined ? undefined : (value as never);
-    });
     const stepIoService = {
       readBatch: jest.fn(
         async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
@@ -382,8 +384,8 @@ describe('WorkflowContextManager', () => {
     };
     let testContainer: ReturnType<typeof createTestContainer>;
 
-    beforeEach(() => {
-      testContainer = createTestContainer(workflow);
+    beforeEach(async () => {
+      testContainer = createTestContainer(workflow, { node: variablesNode });
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -395,6 +397,7 @@ describe('WorkflowContextManager', () => {
           globalExecutionIndex: 1,
         } as unknown as EsWorkflowStepExecution,
       ]);
+      await testContainer.underTest.prepareContext();
     });
 
     it('should have variables from data.set steps', () => {
@@ -405,7 +408,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should override variables with mocked data', () => {
+    it('should override variables with mocked data', async () => {
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         scopeStack: [] as StackFrame[],
@@ -418,6 +421,7 @@ describe('WorkflowContextManager', () => {
           },
         } as Record<string, any>,
       } as EsWorkflowExecution);
+      await testContainer.underTest.prepareContext();
 
       const context = testContainer.underTest.getContext();
       expect(context.variables).toEqual({
@@ -1093,6 +1097,13 @@ describe('WorkflowContextManager', () => {
             }
             return previousGetStepExecution(executionId);
           });
+        const readBatch = testContainer.stepIoService.readBatch as jest.Mock;
+        const previousReadBatch = readBatch.getMockImplementation();
+        readBatch.mockImplementation(async (refs: unknown) => {
+          const values = (await previousReadBatch?.(refs)) as Map<string, unknown>;
+          values.set(executionIoId('output', outerExecution.id), outerExecution.output);
+          return values;
+        });
 
         await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
@@ -1505,10 +1516,18 @@ describe('WorkflowContextManager', () => {
       ],
     };
     let testContainer: ReturnType<typeof createTestContainer>;
+    const stepsNode: AtomicGraphNode = {
+      id: 'thirdLogStep',
+      type: 'atomic',
+      stepId: 'thirdLogStep',
+      stepType: 'console',
+      configuration: {
+        message: '{{ steps.firstLogStep.output }} {{ steps.secondLogStep.output }}',
+      },
+    };
 
     beforeEach(() => {
-      testContainer = createTestContainer(workflow);
-      fakeNode.id = 'thirdLogStep';
+      testContainer = createTestContainer(workflow, { node: stepsNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         scopeStack: [] as StackFrame[],
@@ -1517,12 +1536,14 @@ describe('WorkflowContextManager', () => {
       const stepExecutionsById: Record<string, Record<string, unknown>> = {
         'exec-firstLogStep': {
           id: 'exec-firstLogStep',
+          stepId: 'firstLogStep',
           state: { stateValue: 'first' },
           output: 'output1',
           error: null,
         },
         'exec-secondLogStep': {
           id: 'exec-secondLogStep',
+          stepId: 'secondLogStep',
           state: { stateValue: 'second' },
           output: null,
           error: new Error('Error in second step'),
@@ -1574,7 +1595,8 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should return all step results', () => {
+    it('should return all step results', async () => {
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
       expect(context.steps.firstLogStep).toEqual(
         expect.objectContaining({
@@ -1658,10 +1680,16 @@ describe('WorkflowContextManager', () => {
       ],
     };
     let testContainer: ReturnType<typeof createTestContainer>;
+    const processNode: AtomicGraphNode = {
+      id: 'processData',
+      type: 'atomic',
+      stepId: 'processData',
+      stepType: 'console',
+      configuration: { message: '{{ steps.fetchData.output }}' },
+    };
 
-    beforeEach(() => {
-      testContainer = createTestContainer(workflow);
-      fakeNode.id = 'processData';
+    beforeEach(async () => {
+      testContainer = createTestContainer(workflow, { node: processNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         id: 'exec-123',
@@ -1679,6 +1707,7 @@ describe('WorkflowContextManager', () => {
 
       const fetchDataExecution = {
         id: 'exec-fetchData',
+        stepId: 'fetchData',
         state: { status: 'completed' },
         output: { data: ['item1', 'item2'], total: 2 },
         error: null,
@@ -1691,6 +1720,7 @@ describe('WorkflowContextManager', () => {
         .mockImplementation((executionId: string) =>
           executionId === fetchDataExecution.id ? fetchDataExecution : undefined
         );
+      await testContainer.underTest.prepareContext();
     });
 
     describe('string rendering', () => {
@@ -1799,9 +1829,10 @@ describe('WorkflowContextManager', () => {
         );
       });
 
-      it('preserves array shape when both the collection and an indexed item are referenced', () => {
+      it('preserves array shape when both the collection and an indexed item are referenced', async () => {
         const fetchDataExecution = {
           id: 'exec-fetchData',
+          stepId: 'fetchData',
           state: { status: 'completed' },
           output: { hits: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] },
           error: null,
@@ -1822,6 +1853,7 @@ describe('WorkflowContextManager', () => {
             ['steps', 'fetchData', 'output', 'hits'],
             ['steps', 'fetchData', 'output', 'hits', 0, 'id'],
           ]);
+        await testContainer.underTest.prepareContext();
 
         testContainer.underTest.renderValueAccordingToContext(
           '{{ steps.fetchData.output.hits | size }} - {{ steps.fetchData.output.hits[0].id }}'
@@ -1872,18 +1904,19 @@ describe('WorkflowContextManager', () => {
     let testContainer: ReturnType<typeof createTestContainer>;
 
     beforeEach(() => {
-      testContainer = createTestContainer(workflow);
+      testContainer = createTestContainer(workflow, { node: variablesNode });
     });
 
-    it('should return empty object when no data.set steps exist', () => {
+    it('should return empty object when no data.set steps exist', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({});
     });
 
-    it('should return empty object when no data.set steps with output', () => {
+    it('should return empty object when no data.set steps with output', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -1899,12 +1932,13 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({});
     });
 
-    it('should return variables from a single completed data.set step', () => {
+    it('should return variables from a single completed data.set step', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -1918,6 +1952,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -1927,7 +1962,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should merge variables from multiple completed data.set steps', () => {
+    it('should merge variables from multiple completed data.set steps', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -1949,6 +1984,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -1959,7 +1995,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should allow later steps to override variables from earlier steps', () => {
+    it('should allow later steps to override variables from earlier steps', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -1981,6 +2017,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -1990,7 +2027,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should filter out non-data.set steps', () => {
+    it('should filter out non-data.set steps', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'connector',
@@ -2012,6 +2049,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -2019,7 +2057,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should filter out data.set steps without output', () => {
+    it('should filter out data.set steps without output', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2041,6 +2079,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -2049,7 +2088,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should ignore steps with array output', () => {
+    it('should ignore steps with array output', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2065,6 +2104,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -2072,7 +2112,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should ignore steps with primitive output', () => {
+    it('should ignore steps with primitive output', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2100,6 +2140,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -2107,7 +2148,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should handle empty object output', () => {
+    it('should handle empty object output', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2117,12 +2158,13 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({});
     });
 
-    it('should handle nested object values in variables', () => {
+    it('should handle nested object values in variables', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2144,6 +2186,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -2161,7 +2204,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should be called by getContext and include variables in context', () => {
+    it('should be called by getContext and include variables in context', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2174,6 +2217,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
 
       expect(context.variables).toEqual({
@@ -2263,8 +2307,6 @@ describe('WorkflowContextManager', () => {
         }),
         getDataSetStepExecutions: jest.fn().mockReturnValue([]),
         getDataSetStepExecutionCount: jest.fn().mockReturnValue(0),
-        getStepIoVersion: jest.fn().mockReturnValue(0),
-        getStepIo: jest.fn().mockReturnValue(undefined),
         getLatestStepExecution: jest.fn((stepId: string) =>
           stepId === 'step_a' ? { id: 'exec-step-a', stepId: 'step_a', scopeStack: [] } : undefined
         ),
@@ -2312,7 +2354,6 @@ describe('WorkflowContextManager', () => {
         .find((candidate) => candidate.stepId === 'send');
       expect(node).toBeDefined();
 
-      let ioVersion = 0;
       const stepIoService = {
         readBatch: jest.fn(
           async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
@@ -2338,8 +2379,6 @@ describe('WorkflowContextManager', () => {
           .fn()
           .mockReturnValue([{ id: 'exec-set', stepId: 'set_var', scopeStack: [] }]),
         getDataSetStepExecutionCount: jest.fn().mockReturnValue(1),
-        getStepIoVersion: jest.fn(() => ioVersion),
-        getStepIo: jest.fn().mockReturnValue(undefined),
         getLatestStepExecution: jest.fn().mockReturnValue(undefined),
       } as unknown as WorkflowExecutionState;
 
@@ -2357,7 +2396,6 @@ describe('WorkflowContextManager', () => {
       });
 
       await underTest.prepareContext();
-      ioVersion = 1;
 
       expect(underTest.renderValueAccordingToContext('{{ variables.connector_id }}')).toBe(
         'conn-123'
@@ -2388,8 +2426,6 @@ describe('WorkflowContextManager', () => {
           .fn()
           .mockReturnValue([{ id: 'exec-set', stepId: 'set_var', scopeStack: [] }]),
         getDataSetStepExecutionCount: jest.fn().mockReturnValue(1),
-        getStepIoVersion: jest.fn().mockReturnValue(0),
-        getStepIo: jest.fn().mockReturnValue(undefined),
         getLatestStepExecution: jest.fn((stepId: string) =>
           stepId === 'producer' ? { id: 'exec-producer', stepId, scopeStack: [] } : undefined
         ),

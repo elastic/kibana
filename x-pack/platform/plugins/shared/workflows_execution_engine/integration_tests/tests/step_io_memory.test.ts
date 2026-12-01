@@ -148,7 +148,6 @@ const applyBudget = (fixture: WorkflowRunFixture): void => {
 /** Capture the StepIoService for the next run via its write path (`mock.contexts`). */
 const captureStepIoService = (): {
   getResident: () => {
-    liveOutputs: number;
     cacheEntries: number;
     cacheBytes: number;
   };
@@ -160,7 +159,7 @@ const captureStepIoService = (): {
     getResident: () => {
       const latest = writeSpy.mock.contexts.at(-1) as StepIoService | undefined;
       if (!latest) {
-        return { liveOutputs: 0, cacheEntries: 0, cacheBytes: 0 };
+        return { cacheEntries: 0, cacheBytes: 0 };
       }
       return latest.getResidentOutputStats();
     },
@@ -186,7 +185,7 @@ describe('StepIoService (LRU): cache retention', () => {
     );
     const leafSteps = leafStepsNamed(fixture, 'step_');
     const outputsRetainedInMock = leafSteps.filter((step) => step.output != null).length;
-    const { liveOutputs, cacheEntries, cacheBytes } = stepIoCapture.getResident();
+    const { cacheEntries, cacheBytes } = stepIoCapture.getResident();
     stepIoCapture.restore();
     jest.clearAllMocks();
 
@@ -194,7 +193,7 @@ describe('StepIoService (LRU): cache retention', () => {
     console.log(
       `[1 empty] io_retention_budget=${formatBytes(IO_RETENTION_BUDGET_BYTES)}  steps=${
         leafSteps.length
-      }  live=${liveOutputs}  cache_entries=${cacheEntries}  cache_bytes=${formatBytes(cacheBytes)}`
+      }  cache_entries=${cacheEntries}  cache_bytes=${formatBytes(cacheBytes)}`
     );
 
     expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
@@ -202,7 +201,6 @@ describe('StepIoService (LRU): cache retention', () => {
     expect(leafSteps).toHaveLength(STEP_COUNT);
     expect(leafSteps.every((step) => step.status === ExecutionStatus.COMPLETED)).toBe(true);
     expect(outputsRetainedInMock).toBe(0);
-    expect(liveOutputs).toBe(0);
     // Tiny inputs and outputs fit under minPayloadSize and under the budget, so all stay cached.
     expect(cacheEntries).toBe(STEP_COUNT * 2);
     expect(cacheBytes).toBeGreaterThan(0);
@@ -230,7 +228,7 @@ describe('StepIoService (LRU): cache retention', () => {
     const leafSteps = leafStepsNamed(fixture, 'step_');
     const outputsRetainedInMock = leafSteps.filter((step) => step.output != null).length;
     const outputFetchCalls = countOutputFetches(getByIdsSpy);
-    const { liveOutputs, cacheEntries, cacheBytes } = stepIoCapture.getResident();
+    const { cacheEntries, cacheBytes } = stepIoCapture.getResident();
     stepIoCapture.restore();
     jest.clearAllMocks();
 
@@ -238,7 +236,7 @@ describe('StepIoService (LRU): cache retention', () => {
     console.log(
       `[2 over-admit] io_retention_budget=${formatBytes(IO_RETENTION_BUDGET_BYTES)}  steps=${
         leafSteps.length
-      }  live=${liveOutputs}  cache_entries=${cacheEntries}  cache_bytes=${formatBytes(cacheBytes)}`
+      }  cache_entries=${cacheEntries}  cache_bytes=${formatBytes(cacheBytes)}`
     );
 
     expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
@@ -247,7 +245,6 @@ describe('StepIoService (LRU): cache retention', () => {
     expect(leafSteps.every((step) => step.status === ExecutionStatus.COMPLETED)).toBe(true);
     expect(outputsRetainedInMock).toBe(0);
     expect(outputFetchCalls).toBe(0);
-    expect(liveOutputs).toBe(0);
     // Oversized outputs stay out. The fitting inputs remain.
     expect(cacheEntries).toBe(STEP_COUNT);
     expect(cacheBytes).toBeGreaterThan(0);
@@ -297,7 +294,7 @@ describe('StepIoService (LRU): cache retention', () => {
     const fetchedIds = getByIdsSpy.mock.calls
       .filter(isOutputFetch)
       .flatMap((call) => call[0] as string[]);
-    const { liveOutputs, cacheEntries, cacheBytes } = stepIoCapture.getResident();
+    const { cacheEntries, cacheBytes } = stepIoCapture.getResident();
     stepIoCapture.restore();
     jest.clearAllMocks();
 
@@ -305,7 +302,7 @@ describe('StepIoService (LRU): cache retention', () => {
     console.log(
       `[3 under-admit] io_retention_budget=${formatBytes(IO_RETENTION_BUDGET_BYTES)}  steps=${
         producers.length
-      }  live=${liveOutputs}  cache_entries=${cacheEntries}  cache_bytes=${formatBytes(cacheBytes)}`
+      }  cache_entries=${cacheEntries}  cache_bytes=${formatBytes(cacheBytes)}`
     );
 
     expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
@@ -324,7 +321,6 @@ describe('StepIoService (LRU): cache retention', () => {
       expect(read.status).toBe(ExecutionStatus.COMPLETED);
       expect(String(read.output)).toBe(`early-size=${UNDER_ADMIT_OUTPUT_BYTES}`);
     }
-    expect(liveOutputs).toBe(0);
     expect(cacheBytes).toBeGreaterThan(0);
     expect(cacheBytes).toBeLessThanOrEqual(IO_RETENTION_BUDGET_BYTES);
     // Inputs stay, and producer outputs overflow the budget, so the LRU cannot hold every admitted entry.

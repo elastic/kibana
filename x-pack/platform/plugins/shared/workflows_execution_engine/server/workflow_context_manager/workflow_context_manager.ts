@@ -251,7 +251,7 @@ export class WorkflowContextManager {
       condition
     );
     this.outputBatch = await this.stepIoService.readBatch(neededRefs);
-    // The batch changes what variables resolve to without touching the IO version.
+    // The batch changes what variables resolve to.
     this.variablesCache = undefined;
     try {
       this.snapshot = this.buildContext();
@@ -443,14 +443,14 @@ export class WorkflowContextManager {
 
   /**
    * Aggregates outputs from all `data.set` step executions in execution order.
-   * Outputs are read via the normal IO read path (LRU cache → state fallback).
-   * The aggregate is memoised per instance and recomputed only when a data.set execution
-   * is added or any step IO is written, so repeated `getContext()` calls within a step
-   * do not re-scan every data.set execution.
+   * Outputs are read from the batch captured for this snapshot.
+   * The aggregate is memoised per instance and recomputed when a data.set execution
+   * is added, so repeated `getContext()` calls within a step do not re-scan every
+   * data.set execution.
    */
   public getVariables(): Record<string, unknown> {
     const { workflowExecutionState: state } = this;
-    const version = `${state.getDataSetStepExecutionCount()}:${state.getStepIoVersion()}`;
+    const version = String(state.getDataSetStepExecutionCount());
     if (this.variablesCache?.version !== version) {
       this.variablesCache = { version, value: this.computeVariables() };
     }
@@ -924,10 +924,7 @@ export class WorkflowContextManager {
     };
   }
 
-  /**
-   * Outputs prefer the batch captured for this snapshot, then the live map.
-   * Inputs are read from that batch only.
-   */
+  /** Reads a step payload from the batch captured for this snapshot. */
   private readIoValue(
     id: string | undefined,
     type: 'input' | 'output'
@@ -935,12 +932,6 @@ export class WorkflowContextManager {
     if (id === undefined) {
       return undefined;
     }
-    if (type === 'input') {
-      return this.outputBatch?.get(executionIoId('input', id));
-    }
-    if (this.outputBatch?.has(executionIoId('output', id))) {
-      return this.outputBatch.get(executionIoId('output', id));
-    }
-    return this.workflowExecutionState.getStepIo(id, type);
+    return this.outputBatch?.get(executionIoId(type, id));
   }
 }

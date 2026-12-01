@@ -173,13 +173,11 @@ describe('StepIoService', () => {
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
     });
 
-    it('keeps a written input and output on the service, not on step state', async () => {
-      const { state, service, ioClient } = buildHarness();
+    it('keeps a written input and output on the service', async () => {
+      const { service, ioClient } = buildHarness();
       writeInput(service, 'step-1', { foo: 'bar' });
       writeOutput(service, 'step-1', { result: 'ok' });
 
-      expect(state.getStepIo('step-1', 'input')).toBeUndefined();
-      expect(state.getStepIo('step-1', 'output')).toBeUndefined();
       expect((await readInputs(service, ['step-1'])).get(executionIoId('input', 'step-1'))).toEqual(
         { foo: 'bar' }
       );
@@ -262,10 +260,9 @@ describe('StepIoService', () => {
 
   describe('accessibility-keyed cache', () => {
     it('overwrites the same contextId when a newer execution writes', async () => {
-      const { service, state, stepExecutionRepository } = buildHarness();
+      const { service, stepExecutionRepository } = buildHarness();
       writeOutput(service, 'exec-old', { v: 'old' }, undefined, 'process');
       writeOutput(service, 'exec-new', { v: 'new' }, undefined, 'process');
-      state.clearFlushedOutputs(['exec-old', 'exec-new']);
 
       expect(
         (await service.readBatch([ref('exec-new', 'process', 'output')])).get(
@@ -291,10 +288,9 @@ describe('StepIoService', () => {
     });
 
     it('keeps parallel branches with different contextIds isolated', async () => {
-      const { service, state, stepExecutionRepository } = buildHarness();
+      const { service, stepExecutionRepository } = buildHarness();
       writeOutput(service, 'exec-b0', { branch: 0 }, undefined, 'process|fanOut=p1|branch=0');
       writeOutput(service, 'exec-b1', { branch: 1 }, undefined, 'process|fanOut=p1|branch=1');
-      state.clearFlushedOutputs(['exec-b0', 'exec-b1']);
 
       const batch = await service.readBatch([
         ref('exec-b0', 'process|fanOut=p1|branch=0', 'output'),
@@ -336,10 +332,9 @@ describe('StepIoService', () => {
     });
 
     it('does not fetch an output that is already cached', async () => {
-      const { service, state, stepExecutionRepository } = buildHarness();
+      const { service, stepExecutionRepository } = buildHarness();
       writeOutput(service, 'a', { v: 1 });
-      // Simulate a flush: the output lives only in the cache now.
-      state.clearFlushedOutputs(['a']);
+      await service.flush();
 
       expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual({
         v: 1,
