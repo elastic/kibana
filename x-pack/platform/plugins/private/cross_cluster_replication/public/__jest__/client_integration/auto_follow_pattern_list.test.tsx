@@ -8,6 +8,7 @@
 import { screen, within, act } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { EuiTableTestHarness } from '@kbn/test-eui-helpers';
+import moment from 'moment';
 
 import './mocks';
 import { getAutoFollowPatternMock } from './fixtures/auto_follow_pattern';
@@ -408,10 +409,11 @@ describe('<AutoFollowPatternList />', () => {
 
       test('should display the recent errors', async () => {
         const message = 'bar';
+        const timestamp = 1587081600021;
         // Only pattern 2 should have errors, pattern 1 should not
         const recentAutoFollowErrors = [
           {
-            timestamp: 1587081600021,
+            timestamp,
             leaderIndex: `${autoFollowPattern2.name}:my-leader-test`,
             autoFollowException: { type: 'exception', reason: message },
           },
@@ -433,8 +435,9 @@ describe('<AutoFollowPatternList />', () => {
         expect(within(detailPanel2).getByTestId('titleErrors')).toBeInTheDocument();
 
         const errors = within(detailPanel2).queryAllByTestId('recentError');
+        // The detail panel formats the timestamp in moment's default timezone.
         expect(errors.map((error: HTMLElement) => error.textContent)).toEqual([
-          'April 16th, 2020 8:00:00 PM: bar',
+          `${moment(timestamp).format('MMMM Do, YYYY h:mm:ss A')}: ${message}`,
         ]);
       });
     });

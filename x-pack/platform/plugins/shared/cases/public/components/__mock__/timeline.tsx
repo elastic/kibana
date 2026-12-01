@@ -5,8 +5,6 @@
  * 2.0.
  */
 import React from 'react';
-import { useTimelineContext } from '../timeline_context/use_timeline_context';
-jest.mock('../timeline_context');
 
 const mockTimelineComponent = (name: string) => <span data-test-subj={name}>{name}</span>;
 
@@ -24,5 +22,3 @@ export const timelineIntegrationMock = {
     useInsertTimeline: jest.fn(),
   },
 };
-
-export const useTimelineContextMock = useTimelineContext as jest.Mock;
