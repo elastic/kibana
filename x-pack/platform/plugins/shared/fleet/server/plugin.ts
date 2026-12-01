@@ -584,8 +584,7 @@ export class FleetPlugin implements Plugin<
             savedObject: {
               all: integrationsAllSavedObjectTypes,
               // `savedObject.all` grants read + write, so narrowing `all` also dropped reads this
-              // privilege previously had. Keep the broad read set (see security#16356: this change
-              // narrows writes only).
+              // privilege previously had. Keep the broad read set: this change narrows writes only.
               read: allSavedObjectTypes,
             },
             ui: ['read', 'all'],

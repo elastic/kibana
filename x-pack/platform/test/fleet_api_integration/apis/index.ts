@@ -61,7 +61,7 @@ export default function ({ loadTestFile, getService }: FtrProviderContext) {
     loadTestFile(require.resolve('./fleet_settings_privileges')); // ~ 1m
     loadTestFile(require.resolve('./fleet_settings_response_fields'));
 
-    // Raw /api/saved_objects access (security#16356)
+    // Raw /api/saved_objects access privileges
     loadTestFile(require.resolve('./saved_objects_privileges'));
   });
 }

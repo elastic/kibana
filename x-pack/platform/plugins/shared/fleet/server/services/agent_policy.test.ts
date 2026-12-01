@@ -40,6 +40,7 @@ import type {
 import {
   AGENT_POLICY_SAVED_OBJECT_TYPE,
   LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+  PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
 } from '../constants';
 
 import { AGENT_POLICY_INDEX, SO_SEARCH_LIMIT } from '../../common';
@@ -1336,6 +1337,42 @@ describe('Agent policy', () => {
       } finally {
         deleteAgentlessAgentSpy.mockRestore();
       }
+    });
+
+    it('writes the preconfiguration deletion record with the internal client', async () => {
+      const preconfiguredSoClient = getSavedObjectMock({
+        revision: 1,
+        name: 'Test',
+        is_preconfigured: true,
+      });
+      const internalSoClient = createSavedObjectClientMock();
+      mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(internalSoClient);
+
+      await agentPolicyService.delete(preconfiguredSoClient, esClient, 'preconf-policy');
+
+      // The record is created on the internal client...
+      expect(internalSoClient.create).toHaveBeenCalledWith(
+        PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+        { id: 'preconf-policy' }
+      );
+      // ...and not on the caller's request-scoped client.
+      const recordWrittenOnRequestClient = preconfiguredSoClient.create.mock.calls.some(
+        ([type]) => type === PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE
+      );
+      expect(recordWrittenOnRequestClient).toBe(false);
+    });
+
+    it('does not write a deletion record for a non-preconfigured policy', async () => {
+      const internalSoClient = createSavedObjectClientMock();
+      mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(internalSoClient);
+
+      // Default mock policy has no is_preconfigured flag.
+      await agentPolicyService.delete(soClient, esClient, 'mocked');
+
+      expect(internalSoClient.create).not.toHaveBeenCalledWith(
+        PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+        expect.anything()
+      );
     });
   });
 

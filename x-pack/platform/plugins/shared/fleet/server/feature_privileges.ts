@@ -45,7 +45,7 @@ export const allSavedObjectTypes = [
 
 // Per-sub-feature WRITE (`savedObject.all`) sets. The generic `/api/saved_objects` routes are
 // authorized against these lists, so granting a sub-feature write on a type it does not own lets a
-// role raw-write that type and bypass Fleet's route checks (security#16356). Each sub-feature gets
+// role raw-write that type and bypass Fleet's route checks. Each sub-feature gets
 // write only on the types its own routes write through the request-scoped client; cross-type writes
 // that Fleet performs through the internal (security-bypassing) client do not need a grant here.
 // `read` stays broad (`allSavedObjectTypes`) for now: Fleet routes read cross-type for compilation,

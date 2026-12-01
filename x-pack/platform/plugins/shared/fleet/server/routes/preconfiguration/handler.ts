@@ -11,13 +11,18 @@ import type { FleetRequestHandler } from '../../types';
 import type { PostResetOnePreconfiguredAgentPoliciesSchema } from '../../types';
 import { resetPreconfiguredAgentPolicies } from '../../services/preconfiguration/reset_agent_policies';
 
+// Resetting runs full Fleet setup (package installs, output/policy writes, etc.) — a system
+// operation, like the regular Fleet setup route, which also runs it with the internal client. Use
+// the internal saved-object client so the route's authorized callers do not need generic
+// saved-object write on every Fleet type.
 export const resetOnePreconfigurationHandler: FleetRequestHandler<
   TypeOf<typeof PostResetOnePreconfiguredAgentPoliciesSchema.params>,
   undefined,
   undefined
 > = async (context, request, response) => {
+  const fleetContext = await context.fleet;
   const coreContext = await context.core;
-  const soClient = coreContext.savedObjects.client;
+  const soClient = fleetContext.internalSoClient;
   const esClient = coreContext.elasticsearch.client.asInternalUser;
 
   await resetPreconfiguredAgentPolicies(soClient, esClient, request.params.agentPolicyId);
@@ -29,8 +34,9 @@ export const resetPreconfigurationHandler: FleetRequestHandler<
   undefined,
   undefined
 > = async (context, request, response) => {
+  const fleetContext = await context.fleet;
   const coreContext = await context.core;
-  const soClient = coreContext.savedObjects.client;
+  const soClient = fleetContext.internalSoClient;
   const esClient = coreContext.elasticsearch.client.asInternalUser;
 
   await resetPreconfiguredAgentPolicies(soClient, esClient);

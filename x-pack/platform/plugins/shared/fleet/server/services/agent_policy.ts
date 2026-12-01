@@ -1825,7 +1825,14 @@ class AgentPolicyService {
     }
 
     if (agentPolicy.is_preconfigured && !options?.force) {
-      await soClient
+      // The deletion record is Fleet bookkeeping (it stops setup from recreating a user-deleted
+      // preconfigured policy), not a user-owned object. Write it with the internal client, scoped to
+      // the caller's space, so a role authorized to delete the policy (e.g. Agent policies: All) does
+      // not also need generic saved-object write on this type.
+      const internalSoClient = appContextService.getInternalUserSOClientForSpaceId(
+        soClient.getCurrentNamespace()
+      );
+      await internalSoClient
         .create(PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE, {
           id: String(id),
         })

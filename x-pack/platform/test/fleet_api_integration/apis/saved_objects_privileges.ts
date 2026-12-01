@@ -9,7 +9,7 @@ import type { FtrProviderContext } from '../../api_integration/ftr_provider_cont
 import { runPrivilegeTests } from '../privileges_helpers';
 import { setupTestUsers, testUsers } from './test_users';
 
-// Regression tests for security#16356: Fleet sub-feature privileges must not grant write on the
+// Regression tests: Fleet sub-feature privileges must not grant write on the
 // generic `/api/saved_objects/*` routes for saved object types the sub-feature does not own.
 // Otherwise a role that holds only, say, "Agent policies: All" can raw-write an output
 // (`ingest-outputs`) and redirect agent traffic, bypassing Fleet's own route authorization.
@@ -29,6 +29,7 @@ export default function (providerContext: FtrProviderContext) {
   const supertestWithoutAuth = getService('supertestWithoutAuth');
 
   const soPath = (type: string) => `/api/saved_objects/${type}/${NON_EXISTENT_ID}?overwrite=true`;
+  const soReadPath = (type: string) => `/api/saved_objects/${type}/${NON_EXISTENT_ID}`;
 
   // 404 = authorization passed (type is owned), object just does not exist.
   // 403 = authorization denied (type not owned by this sub-feature).
@@ -65,12 +66,30 @@ export default function (providerContext: FtrProviderContext) {
     { user: testUsers.fleet_no_access, statusCode: 403 },
   ];
 
+  // Reads stay broad: narrowing `savedObject.all` (which grants read + write) must not take away
+  // reads a sub-feature had before. An Integrations: All user does not own outputs for writing, but
+  // must still be able to read them. 404 = read authorization passed (object just absent); a 403
+  // here would mean the broad `read` grant was lost.
+  const outputReadScenarios = [
+    { user: testUsers.fleet_all_only, statusCode: 404 },
+    { user: testUsers.fleet_settings_all_only, statusCode: 404 },
+    { user: testUsers.fleet_agent_policies_all_only, statusCode: 404 },
+    { user: testUsers.integr_all_only, statusCode: 404 }, // read retained despite narrowed writes
+    { user: testUsers.fleet_generate_report_only, statusCode: 404 },
+    { user: testUsers.fleet_no_access, statusCode: 403 },
+  ];
+
   const ROUTES = [
     {
       method: 'PUT',
       path: () => soPath('ingest-outputs'),
       scenarios: outputWriteScenarios,
       send: { attributes: { name: 'so-privileges output', type: 'elasticsearch' } },
+    },
+    {
+      method: 'GET',
+      path: () => soReadPath('ingest-outputs'),
+      scenarios: outputReadScenarios,
     },
     {
       method: 'PUT',
@@ -86,7 +105,7 @@ export default function (providerContext: FtrProviderContext) {
     },
   ];
 
-  describe('saved_objects_privileges (raw /api/saved_objects write, security#16356)', () => {
+  describe('saved_objects_privileges (raw /api/saved_objects write)', () => {
     before(async () => {
       await setupTestUsers(getService('security'));
     });

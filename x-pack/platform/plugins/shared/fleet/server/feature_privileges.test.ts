@@ -34,7 +34,7 @@ import {
 // These lists drive the `savedObject.all` grants on Fleet's Kibana feature sub-privileges. The
 // generic `/api/saved_objects/*` HTTP routes are authorized against them, so a type that leaks into
 // a sub-feature's write set lets a role that only holds that sub-feature raw-write the type and
-// bypass Fleet's own route authorization (security#16356). These tests pin the ownership so a future
+// bypass Fleet's own route authorization. These tests pin the ownership so a future
 // edit that re-widens a list fails loudly.
 describe('feature privilege saved object write sets', () => {
   describe('agentPoliciesAllSavedObjectTypes', () => {
@@ -49,7 +49,7 @@ describe('feature privilege saved object write sets', () => {
       );
     });
 
-    it('does not grant write on outputs (the security#16356 output-redirect path)', () => {
+    it('does not grant write on outputs (the output-redirect path)', () => {
       expect(agentPoliciesAllSavedObjectTypes).not.toContain(OUTPUT_SAVED_OBJECT_TYPE);
     });
   });
