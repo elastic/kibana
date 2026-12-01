@@ -9,11 +9,11 @@ import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import {
+  type ChannelBindFailure,
   formatChannelValue,
-  RELAY_APP_BINDINGS_QUERY_KEY,
   useAllRelayAppBindings,
   useAvailableChannels,
-  useBindChannel,
+  useBindChannels,
   useUnbindChannel,
   useUnbindChannels,
 } from './use_relay_app_bindings';
@@ -169,9 +169,8 @@ describe('formatChannelValue', () => {
   });
 });
 
-describe('useBindChannel', () => {
+describe('useBindChannels', () => {
   beforeEach(() => {
-    jest.useFakeTimers();
     jest.clearAllMocks();
     mockUseKibana.mockReturnValue({
       services: {
@@ -181,66 +180,64 @@ describe('useBindChannel', () => {
     } as any);
   });
 
-  afterEach(() => {
-    jest.useRealTimers();
-  });
+  it.each([
+    ['private_channel_access_required', 'private_channel_access_required'],
+    ['something_new', 'other'],
+  ])(
+    'keeps going after a %s rejection, returns it as %s and toasts only the connected channels',
+    async (sent, expected) => {
+      httpPost
+        .mockResolvedValueOnce({ status: 'bound' })
+        .mockRejectedValueOnce({
+          body: {
+            message: 'Elastic is not in this channel.',
+            attributes: { data: { reason: sent } },
+          },
+        })
+        .mockResolvedValueOnce({ status: 'bound' });
+      const { wrapper } = createSetup();
+      const { result } = renderHook(() => useBindChannels(), { wrapper });
 
-  it('POSTs to the bind route and invalidates the bindings query', async () => {
-    httpGet.mockResolvedValue({ bindings: [] });
+      let failed: ChannelBindFailure[] = [];
+      await act(async () => {
+        failed = await result.current.bindAll([
+          { channelId: 'C1', label: '#alerts' },
+          { channelId: 'G2', label: 'G2' },
+          { channelId: 'C3', label: '#ops' },
+        ]);
+      });
+
+      expect(httpPost).toHaveBeenNthCalledWith(
+        2,
+        '/internal/significant_events/apps/slack/bindings/G2/bind'
+      );
+      expect(failed).toEqual([
+        {
+          channelId: 'G2',
+          label: 'G2',
+          failure: { reason: expected, message: 'Elastic is not in this channel.' },
+        },
+      ]);
+      expect(addSuccess).toHaveBeenCalledTimes(1);
+      expect(addSuccess).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '2 Slack channels connected' })
+      );
+      expect(addError).not.toHaveBeenCalled();
+    }
+  );
+
+  it('toasts a single connected channel by its label', async () => {
     httpPost.mockResolvedValue({ status: 'bound' });
     const { wrapper } = createSetup();
-    const { result } = renderHook(() => useBindChannel(), { wrapper });
+    const { result } = renderHook(() => useBindChannels(), { wrapper });
 
     await act(async () => {
-      await result.current.bind('C123');
-    });
-
-    expect(httpPost).toHaveBeenCalledWith(
-      '/internal/significant_events/apps/slack/bindings/C123/bind'
-    );
-  });
-
-  it('toasts the connected channel by its name', async () => {
-    httpPost.mockResolvedValue({ status: 'bound' });
-    const { queryClient, wrapper } = createSetup();
-    queryClient.setQueryData([...RELAY_APP_BINDINGS_QUERY_KEY, null], {
-      bindings: [{ channel: 'C123', displayName: 'general', status: 'bound_to_self' }],
-    });
-    const { result } = renderHook(() => useBindChannel(), { wrapper });
-
-    await act(async () => {
-      await result.current.bind('C123');
+      await result.current.bindAll([{ channelId: 'C123', label: '#general' }]);
     });
 
     expect(addSuccess).toHaveBeenCalledWith(
       expect.objectContaining({ title: '#general connected' })
     );
-  });
-
-  it.each([
-    ['private_channel_access_required', 'private_channel_access_required'],
-    ['something_new', 'other'],
-  ])('exposes a %s rejection as the %s failure instead of a toast', async (sent, expected) => {
-    httpPost.mockRejectedValue({
-      body: { message: 'Elastic is not in this channel.', attributes: { data: { reason: sent } } },
-    });
-    const { wrapper } = createSetup();
-    const { result } = renderHook(() => useBindChannel(), { wrapper });
-
-    await act(async () => {
-      await result.current.bind('C123').catch(() => {});
-    });
-
-    await flush();
-    expect(result.current.failure).toEqual({
-      reason: expected,
-      message: 'Elastic is not in this channel.',
-    });
-    expect(addError).not.toHaveBeenCalled();
-
-    act(() => result.current.clearFailure());
-    await flush();
-    expect(result.current.failure).toBeUndefined();
   });
 });
 

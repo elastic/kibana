@@ -11,7 +11,10 @@ import {
   EuiButtonEmpty,
   EuiComboBox,
   type EuiComboBoxOptionOption,
+  EuiContext,
   EuiFormRow,
+  EuiI18nConsumer,
+  EuiIcon,
   EuiModal,
   EuiModalBody,
   EuiModalFooter,
@@ -22,13 +25,16 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
-import { KbnDangerCallout, type KbnCalloutProps } from '@kbn/ui-callout';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import { parseSlackChannelInput } from '@kbn/nightshift-investigations-plugin/common';
 import {
+  useAllRelayAppBindings,
   useAvailableChannels,
-  useBindChannel,
+  useBindChannels,
   type BindFailure,
+  type ChannelBindFailure,
 } from '../../../../data/relay_apps/use_relay_app_bindings';
+import { privateChannelLabels } from '../../../../components/ui/channel_label';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 
 const failureCopy = ({ reason, message }: BindFailure): string => {
@@ -48,27 +54,65 @@ const failureCopy = ({ reason, message }: BindFailure): string => {
   }
 };
 
-const bindFailureActions = ({
-  failure: { reason },
-  onRetry,
-  canRetry,
-}: {
-  failure: BindFailure;
-  onRetry: () => void;
-  canRetry: boolean;
-}): KbnCalloutProps['actionProps'] => {
-  if (reason === 'channel_taken') return undefined;
-  return {
-    primary: {
-      children: i18n.translate('xpack.nightshift.settings.apps.slackBindRetry', {
-        defaultMessage: 'Try again',
-      }),
-      onClick: onRetry,
-      isDisabled: !canRetry,
-      'data-test-subj': 'streamsSlackAppBindFailureRetry',
-    },
-  };
+const BindFailures = ({ failures }: { failures: ChannelBindFailure[] }) => {
+  const reasons = [...new Set(failures.map(({ failure }) => failureCopy(failure)))];
+  const title =
+    reasons.length === 1
+      ? reasons[0]
+      : i18n.translate('xpack.nightshift.settings.apps.slackBindChannelsFailureTitle', {
+          defaultMessage: '{count} channels couldn’t be connected',
+          values: { count: failures.length },
+        });
+  return (
+    <KbnDangerCallout
+      announceOnMount
+      size="s"
+      title={title}
+      data-test-subj="streamsSlackAppBindFailure"
+    >
+      {reasons.length > 1 && (
+        <ul>
+          {failures.map(({ channelId, label, failure }) => (
+            <li key={channelId}>
+              <strong>{label}</strong>: {failureCopy(failure)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </KbnDangerCallout>
+  );
 };
+
+type ChannelOption = EuiComboBoxOptionOption<string> & { value: string };
+
+// Only a channel ID is known for a pasted channel; its name is never looked up.
+const pastedChannelOption = (channelId: string): ChannelOption => ({
+  label: channelId,
+  value: channelId,
+  prepend: <EuiIcon type="lock" size="s" aria-label={privateChannelLabels.name} />,
+});
+
+// Click telemetry collects `aria-label`, and EUI names each chip's remove button after its label.
+const ChipsWithoutChannelInLabels = ({ children }: { children: React.ReactNode }) => (
+  <EuiI18nConsumer>
+    {(context) => (
+      <EuiContext
+        i18n={{
+          ...context,
+          mapping: {
+            ...context.mapping,
+            'euiComboBoxPill.removeSelection': i18n.translate(
+              'xpack.nightshift.settings.apps.slackChannelRemoveChip',
+              { defaultMessage: 'Remove channel from selection' }
+            ),
+          },
+        }}
+      >
+        {children}
+      </EuiContext>
+    )}
+  </EuiI18nConsumer>
+);
 
 // EuiModal sizes to its content, and the help text and the error wrap differently. A fixed
 // width and one two-line slot for either message keep the dialog still while typing.
@@ -81,143 +125,210 @@ interface ConnectChannelModalProps {
 }
 
 /**
- * Binds a Slack channel to this project. Picks from the public channels @Elastic is in that no
+ * Binds Slack channels to this project. Picks from the public channels @Elastic is in that no
  * project has connected; a channel ID or link copied from Slack is still accepted, for private
  * channels and for a list that is unavailable or cut short.
  */
 export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModalProps) {
-  const { bind, isLoading, failure, clearFailure } = useBindChannel();
-  const { channels, isLoading: isLoadingChannels, isTruncated } = useAvailableChannels();
-  const [selected, setSelected] = useState<EuiComboBoxOptionOption<string>>();
+  const { bindAll, isLoading } = useBindChannels();
+  const {
+    channels,
+    isLoading: isLoadingChannels,
+    isFetching: isFetchingChannels,
+    isTruncated,
+    refetch: refetchChannels,
+  } = useAvailableChannels();
+  const { bindings } = useAllRelayAppBindings();
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [searchValue, setSearchValue] = useState('');
   const [hasMatchingOptions, setHasMatchingOptions] = useState(true);
+  const [failures, setFailures] = useState<ChannelBindFailure[]>([]);
+  // EuiComboBox keeps its list open after a created option, where it covers the dialog's buttons.
+  // It has no open/close prop, so suggestions stay off until the user types or focuses the field.
+  const [isListHidden, setIsListHidden] = useState(false);
   const titleId = useGeneratedHtmlId();
 
-  const options = useMemo(
+  const connectedIds = useMemo(() => new Set(bindings.map(({ channel }) => channel)), [bindings]);
+  // The available list isn't refetched after a partial Connect, so drop what just connected.
+  const channelOptions = useMemo<ChannelOption[]>(
     () =>
       channels.map(({ channel, displayName }) => ({ label: `#${displayName}`, value: channel })),
     [channels]
   );
-  // A pending search replaces the selection, so Connect never binds a channel the field no longer shows.
+  const options = useMemo(
+    () => channelOptions.filter(({ value }) => !connectedIds.has(value)),
+    [channelOptions, connectedIds]
+  );
+
+  // Chips are built from IDs on each render, so a pasted channel gets its name once Refresh lists it.
+  const optionFor = (channelId: string): ChannelOption =>
+    channelOptions.find(({ value }) => value === channelId) ?? pastedChannelOption(channelId);
+  const selected = selectedIds.map(optionFor);
+
+  // Text still in the field counts as a pending choice, so Connect works without pressing Enter.
   const isSearching = searchValue.trim().length > 0;
-  const typedChannelId = parseSlackChannelInput(searchValue);
-  const channelId = isSearching ? typedChannelId : selected?.value;
+  const typedChannelId = isSearching ? parseSlackChannelInput(searchValue) : undefined;
+  const isTypedConnected = typedChannelId !== undefined && connectedIds.has(typedChannelId);
+  const canCreate = typedChannelId !== undefined && !isTypedConnected;
   // Filtering the list by name is not an error: only text that matches no channel and is no ID is.
   const hasUnparsableInput = isSearching && typedChannelId === undefined && !hasMatchingOptions;
-  const canBind = !isLoading && channelId !== undefined;
+  const isInvalid = isTypedConnected || hasUnparsableInput;
+
+  const toBind =
+    !canCreate || selectedIds.includes(typedChannelId)
+      ? selected
+      : [...selected, optionFor(typedChannelId)];
+  const canBind = !isLoading && !isInvalid && toBind.length > 0;
 
   const onCreateOption = (input: string): boolean => {
-    const id = parseSlackChannelInput(input);
-    if (id === undefined) return false;
-    setSelected({ label: id, value: id });
-    clearFailure();
+    const channelId = parseSlackChannelInput(input);
+    if (channelId === undefined || connectedIds.has(channelId)) return false;
+    setSelectedIds((ids) => (ids.includes(channelId) ? ids : [...ids, channelId]));
+    setFailures([]);
+    setIsListHidden(true);
     return true;
   };
 
   const onBind = () => {
-    if (!canBind || channelId === undefined) return;
-    // Failure renders inline from useBindChannel's `failure`; ignore the rejection here.
-    bind(channelId)
-      .then(onConnected)
+    if (!canBind) return;
+    bindAll(toBind.map(({ value, label }) => ({ channelId: value, label })))
+      .then((failed) => {
+        if (failed.length === 0) return onConnected();
+        setSelectedIds(failed.map(({ channelId }) => channelId));
+        setFailures(failed);
+      })
       .catch(() => undefined);
   };
 
+  // A close mid-bind would hide which channels failed.
+  const onCloseUnlessBinding = () => {
+    if (!isLoading) onClose();
+  };
+
+  const helpText = isTruncated
+    ? i18n.translate('xpack.nightshift.settings.apps.slackChannelsTruncatedHelp', {
+        defaultMessage:
+          'Not seeing your channel? Paste its channel ID or a link copied from Slack. @Elastic posts the ID when you invite it.',
+      })
+    : i18n.translate('xpack.nightshift.settings.apps.slackChannelsInputHelp', {
+        defaultMessage:
+          'Search public channels @Elastic was invited to, or paste a channel ID to connect a private one. @Elastic posts the ID when you invite it.',
+      });
+  const inputError = isTypedConnected
+    ? i18n.translate('xpack.nightshift.settings.apps.slackChannelAlreadyConnected', {
+        defaultMessage: 'This channel is already connected to this project.',
+      })
+    : i18n.translate('xpack.nightshift.settings.apps.slackChannelInputInvalid', {
+        defaultMessage:
+          'Enter a channel ID such as C0123456789, or a link copied from the channel in Slack.',
+      });
+
   return (
     <EuiModal
-      onClose={onClose}
+      onClose={onCloseUnlessBinding}
       aria-labelledby={titleId}
       css={modalStyles}
       data-test-subj="streamsSlackAppConnectChannelModal"
     >
       <EuiModalHeader>
         <EuiModalHeaderTitle id={titleId}>
-          {i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelTitle', {
-            defaultMessage: 'Connect a channel',
+          {i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelsTitle', {
+            defaultMessage: 'Connect channels',
           })}
         </EuiModalHeaderTitle>
       </EuiModalHeader>
       <EuiModalBody>
-        <EuiFormRow
-          fullWidth
-          label={i18n.translate('xpack.nightshift.settings.apps.slackChannelLabel', {
-            defaultMessage: 'Channel',
-          })}
-          isInvalid={hasUnparsableInput}
-          error={
-            <span css={messageStyles}>
-              {i18n.translate('xpack.nightshift.settings.apps.slackChannelInputInvalid', {
-                defaultMessage:
-                  'Enter a channel ID such as C0123456789, or a link copied from the channel in Slack.',
-              })}
-            </span>
-          }
-          helpText={
-            hasUnparsableInput ? undefined : (
-              <span css={messageStyles}>
-                {isTruncated
-                  ? i18n.translate('xpack.nightshift.settings.apps.slackChannelTruncatedHelp', {
-                      defaultMessage:
-                        'Not seeing your channel? Enter its channel ID or a link copied from Slack.',
-                    })
-                  : i18n.translate('xpack.nightshift.settings.apps.slackChannelInputHelp', {
-                      defaultMessage:
-                        'Lists public channels @Elastic has been invited to. For a private channel, invite @Elastic in Slack, then enter its channel ID or a link.',
-                    })}
-              </span>
-            )
-          }
-          data-test-subj="streamsSlackAppChannelInputHelp"
-        >
-          <EuiComboBox<string>
+        <ChipsWithoutChannelInLabels>
+          <EuiFormRow
             fullWidth
-            autoFocus
-            isClearable
-            isLoading={isLoadingChannels}
-            isInvalid={hasUnparsableInput}
-            isDisabled={isLoading}
-            options={options}
-            selectedOptions={selected ? [selected] : []}
-            singleSelection={{ asPlainText: true }}
-            onChange={(next) => {
-              setSelected(next[0]);
-              clearFailure();
-            }}
-            onSearchChange={(value, hasMatches) => {
-              setSearchValue(value);
-              setHasMatchingOptions(hasMatches ?? true);
-            }}
-            onCreateOption={onCreateOption}
-            customOptionText={i18n.translate(
-              'xpack.nightshift.settings.apps.slackChannelCustomOption',
-              {
-                defaultMessage: 'Connect {searchValue} by channel ID or link',
-                values: { searchValue: '{searchValue}' },
-              }
-            )}
-            placeholder={i18n.translate('xpack.nightshift.settings.apps.slackChannelPlaceholder', {
-              defaultMessage: 'Select a channel or enter a channel ID',
+            label={i18n.translate('xpack.nightshift.settings.apps.slackChannelsLabel', {
+              defaultMessage: 'Channels',
             })}
-            aria-label={i18n.translate('xpack.nightshift.settings.apps.slackChannelIdAriaLabel', {
-              defaultMessage: 'Slack channel',
-            })}
-            data-test-subj="streamsSlackAppChannelIdInput"
-          />
-        </EuiFormRow>
-        {failure && (
+            labelAppend={
+              <EuiButtonEmpty
+                size="xs"
+                iconType="refresh"
+                isLoading={isFetchingChannels}
+                isDisabled={isLoading}
+                onClick={refetchChannels}
+                data-test-subj="streamsSlackAppRefreshAvailableChannels"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.REFRESH_SLACK_CHANNELS,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                })}
+              >
+                {i18n.translate('xpack.nightshift.settings.apps.slackRefreshAvailableChannels', {
+                  defaultMessage: 'Refresh',
+                })}
+              </EuiButtonEmpty>
+            }
+            isInvalid={isInvalid}
+            error={<span css={messageStyles}>{inputError}</span>}
+            helpText={isInvalid ? undefined : <span css={messageStyles}>{helpText}</span>}
+            data-test-subj="streamsSlackAppChannelInputHelp"
+          >
+            <EuiComboBox<string>
+              fullWidth
+              autoFocus
+              isClearable
+              isLoading={isLoadingChannels}
+              isInvalid={isInvalid}
+              isDisabled={isLoading}
+              options={options}
+              selectedOptions={selected}
+              noSuggestions={isListHidden}
+              onChange={(next) => {
+                setSelectedIds(next.flatMap(({ value }) => (value === undefined ? [] : [value])));
+                setFailures([]);
+                setIsListHidden(false);
+              }}
+              onSearchChange={(value, hasMatches) => {
+                setSearchValue(value);
+                setHasMatchingOptions(hasMatches ?? true);
+                if (value) setIsListHidden(false);
+              }}
+              // onFocus also bubbles up from the chips' and the clear button's buttons.
+              onFocus={({ target }) => {
+                if (target instanceof HTMLInputElement) setIsListHidden(false);
+              }}
+              onCreateOption={canCreate ? onCreateOption : undefined}
+              customOptionText={i18n.translate(
+                'xpack.nightshift.settings.apps.slackChannelCustomOptionById',
+                {
+                  defaultMessage: 'Connect channel ID {channelId}',
+                  values: { channelId: typedChannelId ?? '' },
+                }
+              )}
+              placeholder={i18n.translate(
+                'xpack.nightshift.settings.apps.slackChannelsPlaceholder',
+                {
+                  defaultMessage: 'Search channels or paste a channel ID',
+                }
+              )}
+              aria-label={i18n.translate('xpack.nightshift.settings.apps.slackChannelIdAriaLabel', {
+                defaultMessage: 'Slack channel',
+              })}
+              data-test-subj="streamsSlackAppChannelIdInput"
+            />
+          </EuiFormRow>
+        </ChipsWithoutChannelInLabels>
+        {failures.length > 0 && (
           <>
             <EuiSpacer size="m" />
-            <KbnDangerCallout
-              announceOnMount
-              size="s"
-              title={failureCopy(failure)}
-              actionProps={bindFailureActions({ failure, onRetry: onBind, canRetry: canBind })}
-              data-test-subj="streamsSlackAppBindFailure"
-            />
+            <BindFailures failures={failures} />
           </>
         )}
       </EuiModalBody>
       <EuiModalFooter>
-        <EuiButtonEmpty onClick={onClose} data-test-subj="streamsSlackAppConnectChannelCancel">
+        <EuiButtonEmpty
+          onClick={onClose}
+          isDisabled={isLoading}
+          data-test-subj="streamsSlackAppConnectChannelCancel"
+          {...getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_CONNECT_SLACK_CHANNELS,
+            element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+          })}
+        >
           {i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelCancel', {
             defaultMessage: 'Cancel',
           })}
@@ -233,9 +344,14 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
             element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
           })}
         >
-          {i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelConfirm', {
-            defaultMessage: 'Connect',
-          })}
+          {toBind.length > 0
+            ? i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelsConfirmCount', {
+                defaultMessage: 'Connect ({count})',
+                values: { count: toBind.length },
+              })
+            : i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelConfirm', {
+                defaultMessage: 'Connect',
+              })}
         </EuiButton>
       </EuiModalFooter>
     </EuiModal>
