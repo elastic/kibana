@@ -10,6 +10,7 @@
 import { URL } from 'url';
 import {
   type Observable,
+  BehaviorSubject,
   startWith,
   firstValueFrom,
   ReplaySubject,
@@ -137,6 +138,8 @@ export class TelemetryPlugin implements Plugin<TelemetryPluginSetup, TelemetryPl
    * Using the internal client in all cases ensures the permissions to interact the document.
    */
   private readonly savedObjectsInternalClient$ = new ReplaySubject<SavedObjectsClient>(1);
+
+  private readonly telemetrySavedObject$ = new BehaviorSubject<TelemetrySavedObject>({});
 
   private readonly pluginStop$ = new ReplaySubject<void>(1);
 
@@ -315,6 +318,7 @@ export class TelemetryPlugin implements Plugin<TelemetryPluginSetup, TelemetryPl
     this.pluginStop$.next();
     this.pluginStop$.complete();
     this.savedObjectsInternalClient$.complete();
+    this.telemetrySavedObject$.complete();
     this.fetcherTask.stop();
   }
 
@@ -336,6 +340,8 @@ export class TelemetryPlugin implements Plugin<TelemetryPluginSetup, TelemetryPl
       // If we can't get the saved object due to any error other than 404, skip this round.
       return;
     }
+
+    this.telemetrySavedObject$.next(telemetrySavedObject);
 
     const config = await firstValueFrom(this.config$);
     const allowChangingOptInStatus = config.allowChangingOptInStatus;
@@ -373,6 +379,7 @@ export class TelemetryPlugin implements Plugin<TelemetryPluginSetup, TelemetryPl
       config$: this.config$,
       getSavedObjectsClient,
       getIsOptedInFromFeatureFlag: () => this.isOptedInFromFeatureFlag,
+      telemetrySavedObject$: this.telemetrySavedObject$,
     });
     registerTelemetryUsageCollector(usageCollection, this.config$);
   }

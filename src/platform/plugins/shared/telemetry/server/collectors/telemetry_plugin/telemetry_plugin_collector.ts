@@ -12,7 +12,6 @@ import { firstValueFrom } from 'rxjs';
 import type { ISavedObjectsRepository } from '@kbn/core/server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type { TelemetrySavedObject } from '../../saved_objects';
-import { getTelemetrySavedObject } from '../../saved_objects';
 import type { TelemetryConfigType } from '../../config';
 import { getTelemetryOptIn, getTelemetrySendUsageFrom } from '../../telemetry_config';
 
@@ -30,13 +29,14 @@ export interface TelemetryPluginUsageCollectorOptions {
   config$: Observable<TelemetryConfigType>;
   getSavedObjectsClient: () => ISavedObjectsRepository | undefined;
   getIsOptedInFromFeatureFlag: () => boolean | undefined;
+  telemetrySavedObject$: Observable<TelemetrySavedObject>;
 }
 
 export function createCollectorFetch({
   currentKibanaVersion,
   config$,
-  getSavedObjectsClient,
   getIsOptedInFromFeatureFlag,
+  telemetrySavedObject$,
 }: TelemetryPluginUsageCollectorOptions) {
   return async function fetchUsageStats(): Promise<TelemetryUsageStats> {
     const {
@@ -48,14 +48,7 @@ export function createCollectorFetch({
     const configTelemetrySendUsageFrom = sendUsageFrom;
     const configTelemetryOptIn = optIn;
 
-    let telemetrySavedObject: TelemetrySavedObject = {};
-
-    try {
-      const internalRepository = getSavedObjectsClient()!;
-      telemetrySavedObject = await getTelemetrySavedObject(internalRepository);
-    } catch (err) {
-      // no-op
-    }
+    const telemetrySavedObject = await firstValueFrom(telemetrySavedObject$);
 
     return {
       opt_in_status: getTelemetryOptIn({
