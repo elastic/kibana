@@ -15,8 +15,6 @@ apiTest.describe('Maps - get map', { tag: [...tags.stateful.classic] }, () => {
   let mapId: string;
 
   apiTest.beforeAll(async ({ samlAuth, kbnClient, apiClient }) => {
-    await kbnClient.savedObjects.clean({ types: ['map'] });
-
     editorCookieHeader = (await samlAuth.asInteractiveUser('editor')).cookieHeader;
     viewerCookieHeader = (await samlAuth.asInteractiveUser('viewer')).cookieHeader;
 
@@ -38,7 +36,9 @@ apiTest.describe('Maps - get map', { tag: [...tags.stateful.classic] }, () => {
   });
 
   apiTest.afterAll(async ({ kbnClient }) => {
-    await kbnClient.savedObjects.clean({ types: ['map'] });
+    if (mapId) {
+      await kbnClient.savedObjects.delete({ type: 'map', id: mapId });
+    }
   });
 
   apiTest('should return 200 with the map state, tags and meta', async ({ apiClient }) => {
@@ -79,11 +79,11 @@ apiTest.describe('Maps - get map', { tag: [...tags.stateful.classic] }, () => {
     expect(response.body.message).toBe('A map with ID [does-not-exist] was not found.');
   });
 
-  apiTest('should return 400 when the version header is missing', async ({ apiClient }) => {
+  apiTest('should return 400 when the version header is unsupported', async ({ apiClient }) => {
     const response = await apiClient.get(`${testData.MAPS_API_PATH}/${mapId}`, {
       headers: {
-        'kbn-xsrf': 'scout',
-        'x-elastic-internal-origin': 'kibana',
+        ...testData.INTERNAL_HEADERS,
+        'elastic-api-version': '999',
         ...viewerCookieHeader,
       },
     });
