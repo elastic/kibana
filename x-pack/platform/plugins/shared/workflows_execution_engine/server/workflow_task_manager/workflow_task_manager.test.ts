@@ -838,7 +838,7 @@ describe('WorkflowTaskManager', () => {
     const wakeId = getWorkflowWakeTaskId(executionId);
     const timerId = getWorkflowGlobalTimeoutResumeTaskId(executionId);
     const task = (id: string, status: TaskStatus, attempts = 0) =>
-      ({ id, status, attempts } as any);
+      ({ id, status, attempts }) as any;
     const mockSearch = (...docs: any[]) =>
       mockTaskManager.fetch.mockResolvedValue({ docs, versionMap: new Map() } as any);
     const mockFreshRead = (...docs: any[]) =>
@@ -1049,9 +1049,9 @@ describe('WorkflowTaskManager', () => {
     );
 
     it.each([
-      new TaskAlreadyRunningError('runner'),
-      SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'runner'),
-    ])('persists a request when runSoon cannot consume the wake-up: %s', async (error) => {
+      ['task already running', new TaskAlreadyRunningError('runner')],
+      ['task not found', SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'runner')],
+    ])('persists a request when runSoon cannot consume the wake-up: %s', async (_name, error) => {
       mockTaskManager.runSoon.mockRejectedValueOnce(error);
       await workflowTaskManager.scheduleAndRunImmediateResume({ ...params, fakeRequest });
       expect(mockTaskManager.removeIfExists).not.toHaveBeenCalled();
