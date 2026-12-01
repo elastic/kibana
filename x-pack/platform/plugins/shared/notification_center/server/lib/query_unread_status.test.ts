@@ -8,7 +8,7 @@
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { NOTIFICATION_DATA_STREAM_NAME } from '../storage/notification_data_stream';
-import { queryUnreadStatus } from './query_unread_status';
+import { UNREAD_COUNT_CAP, queryUnreadStatus } from './query_unread_status';
 import type { NotificationVisibility } from './visibility';
 
 const visibility: NotificationVisibility = {
@@ -38,7 +38,7 @@ describe('queryUnreadStatus', () => {
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
 
-    expect(result).toEqual({ hasUnread: true });
+    expect(result).toEqual({ hasUnread: true, unreadCount: 1, capped: false });
   });
 
   it('reports no unread when the horizon covers everything returned', async () => {
@@ -49,10 +49,10 @@ describe('queryUnreadStatus', () => {
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
 
-    expect(result).toEqual({ hasUnread: false });
+    expect(result).toEqual({ hasUnread: false, unreadCount: 0, capped: false });
   });
 
-  it('prunes to the read horizon and asks for one group beyond the overrides', async () => {
+  it('prunes to the read horizon and asks for the count cap past the overrides', async () => {
     const { deps, search } = setup([]);
 
     await queryUnreadStatus(deps, visibility, {
@@ -94,12 +94,12 @@ describe('queryUnreadStatus', () => {
       _source: ['notification_id', '@timestamp'],
       collapse: { field: 'notification_id' },
       sort: [{ '@timestamp': 'desc' }, { notification_id: 'asc' }],
-      size: 3,
+      size: UNREAD_COUNT_CAP + 3,
       track_total_hits: false,
     });
   });
 
-  it('asks for a single group when the user has no overrides', async () => {
+  it('asks for the count cap plus one when the user has no overrides', async () => {
     const { deps, search } = setup([]);
 
     await queryUnreadStatus(deps, visibility, {
@@ -107,7 +107,9 @@ describe('queryUnreadStatus', () => {
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
 
-    expect(search).toHaveBeenCalledWith(expect.objectContaining({ size: 1 }));
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({ size: UNREAD_COUNT_CAP + 1 })
+    );
   });
 
   it('looks past the newest representatives when overrides suppress them', async () => {
@@ -121,7 +123,22 @@ describe('queryUnreadStatus', () => {
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
 
-    expect(result).toEqual({ hasUnread: true });
+    expect(result).toEqual({ hasUnread: true, unreadCount: 1, capped: false });
+  });
+
+  it('counts every unread group and stops at the cap', async () => {
+    const documents = Array.from({ length: UNREAD_COUNT_CAP + 1 }, (_, index) => ({
+      notification_id: `unread-${index}`,
+      '@timestamp': '2026-07-20T00:00:00.000Z',
+    }));
+    const { deps } = setup(documents);
+
+    const result = await queryUnreadStatus(deps, visibility, {
+      overrides: {},
+      readAllBefore: '2026-07-15T00:00:00.000Z',
+    });
+
+    expect(result).toEqual({ hasUnread: true, unreadCount: UNREAD_COUNT_CAP, capped: true });
   });
 
   it('treats a re-push after its override as unread again', async () => {
@@ -134,7 +151,7 @@ describe('queryUnreadStatus', () => {
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
 
-    expect(result).toEqual({ hasUnread: true });
+    expect(result).toEqual({ hasUnread: true, unreadCount: 1, capped: false });
   });
 
   it('reports no unread when every returned representative is overridden as read', async () => {
@@ -147,7 +164,7 @@ describe('queryUnreadStatus', () => {
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
 
-    expect(result).toEqual({ hasUnread: false });
+    expect(result).toEqual({ hasUnread: false, unreadCount: 0, capped: false });
   });
 
   it('treats a malformed document as unread rather than hiding the badge', async () => {
@@ -158,6 +175,6 @@ describe('queryUnreadStatus', () => {
       readAllBefore: '2026-07-15T00:00:00.000Z',
     });
 
-    expect(result).toEqual({ hasUnread: true });
+    expect(result).toEqual({ hasUnread: true, unreadCount: 1, capped: false });
   });
 });

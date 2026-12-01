@@ -30,7 +30,13 @@ export interface NotificationCenterChromeProps {
 }
 
 const toError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error('Notification request failed');
+  error instanceof Error
+    ? error
+    : new Error(
+        i18n.translate('xpack.notificationCenterUi.chrome.requestFailedErrorMessage', {
+          defaultMessage: 'Notification request failed.',
+        })
+      );
 
 const toViewItem = (
   notification: NotificationListItem,
@@ -61,6 +67,8 @@ export const NotificationCenterChrome = ({
 }: NotificationCenterChromeProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [hasUnread, setHasUnread] = useState(false);
+  const [polledUnreadCount, setPolledUnreadCount] = useState<number | undefined>(undefined);
+  const [polledUnreadCapped, setPolledUnreadCapped] = useState(false);
   const [items, setItems] = useState<NotificationListItem[]>([]);
   const [hrefs, setHrefs] = useState<Record<string, string | undefined>>({});
   const [listLoaded, setListLoaded] = useState(false);
@@ -72,6 +80,8 @@ export const NotificationCenterChrome = ({
     try {
       const status = await fetchUnreadStatus(http);
       setHasUnread(status.hasUnread);
+      setPolledUnreadCount(status.unreadCount);
+      setPolledUnreadCapped(status.capped);
     } catch {
       // Keep the last badge. The next poll retries.
     }
@@ -174,11 +184,18 @@ export const NotificationCenterChrome = ({
         http.basePath.prepend(path)
       );
       if (notification?.cta && !followed) {
-        toasts.addError(new Error(notification.cta.locator?.id ?? notification.cta.linkText), {
-          title: i18n.translate('xpack.notificationCenterUi.chrome.locatorErrorMessage', {
-            defaultMessage: 'Notification link could not be opened.',
-          }),
-        });
+        toasts.addError(
+          new Error(
+            i18n.translate('xpack.notificationCenterUi.chrome.locatorErrorDescription', {
+              defaultMessage: 'The notification link is unavailable.',
+            })
+          ),
+          {
+            title: i18n.translate('xpack.notificationCenterUi.chrome.locatorErrorMessage', {
+              defaultMessage: 'Notification link could not be opened.',
+            }),
+          }
+        );
       }
     },
     [application, canUpdate, http.basePath, items, locators, markRead, toasts]
@@ -193,6 +210,8 @@ export const NotificationCenterChrome = ({
       await markAllNotificationsRead(userStorage);
       setItems((current) => current.map((item) => ({ ...item, isRead: true })));
       setHasUnread(false);
+      setPolledUnreadCount(0);
+      setPolledUnreadCapped(false);
     } catch (error) {
       toasts.addError(toError(error), {
         title: i18n.translate('xpack.notificationCenterUi.chrome.markAllReadErrorMessage', {
@@ -205,10 +224,18 @@ export const NotificationCenterChrome = ({
     }
   }, [canUpdate, refreshUnread, toasts, userStorage]);
 
+  const settingsHref = http.basePath.prepend('/security/account');
+  const onOpenSettings = useCallback(() => {
+    setIsOpen(false);
+    void application.navigateToUrl(settingsHref);
+  }, [application, settingsHref]);
+
   const viewItems = items.map((notification) =>
     toViewItem(notification, hrefs[notification.notification_id])
   );
-  const unreadCount = listLoaded ? viewItems.filter((item) => !item.isRead).length : undefined;
+  const listUnreadCount = listLoaded ? viewItems.filter((item) => !item.isRead).length : undefined;
+  const unreadCount = listUnreadCount ?? polledUnreadCount;
+  const unreadCountCapped = listUnreadCount === undefined && polledUnreadCapped;
 
   return (
     <NotificationCenter
@@ -220,6 +247,7 @@ export const NotificationCenterChrome = ({
       canUpdate={canUpdate}
       hasUnread={hasUnread}
       unreadCount={unreadCount}
+      unreadCountCapped={unreadCountCapped}
       onOpenChange={setIsOpen}
       onMarkRead={(id) => {
         void markRead(id);
@@ -230,6 +258,8 @@ export const NotificationCenterChrome = ({
       onOpen={(id) => {
         void onOpen(id);
       }}
+      settingsHref={settingsHref}
+      onOpenSettings={onOpenSettings}
     />
   );
 };

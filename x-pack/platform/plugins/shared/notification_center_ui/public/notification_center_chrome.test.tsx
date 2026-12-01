@@ -59,7 +59,11 @@ const renderChrome = ({
   let hasUnread = true;
   (coreStart.http.get as jest.Mock).mockImplementation((path: string) => {
     if (path === GET_UNREAD_STATUS_PATH) {
-      return Promise.resolve({ hasUnread });
+      return Promise.resolve({
+        hasUnread,
+        unreadCount: hasUnread ? items.filter((item) => item.isRead === false).length : 0,
+        capped: false,
+      });
     }
     if (path === GET_NOTIFICATIONS_PATH) {
       return Promise.resolve({ items, truncated: false });
@@ -105,6 +109,18 @@ const renderChrome = ({
 const user = userEvent.setup({ pointerEventsCheck: 0 });
 
 describe('NotificationCenterChrome', () => {
+  it('shows the unread count in the bell tooltip before the list opens', async () => {
+    renderChrome();
+    const button = await screen.findByTestId('notificationCenterBellButton');
+    await waitFor(() => {
+      expect(button).toHaveAccessibleName('Notifications, 2 unread');
+    });
+
+    await user.hover(button);
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('2 new notifications');
+  });
+
   it('follows the locator and writes the read override to user storage', async () => {
     const { coreStart, navigate } = renderChrome();
     await user.click(await screen.findByTestId('notificationCenterBellButton'));
@@ -178,6 +194,17 @@ describe('NotificationCenterChrome', () => {
     await waitFor(() => {
       expect(coreStart.application.navigateToUrl).toHaveBeenCalledWith(gpt.cta?.link);
     });
+  });
+
+  it('opens user settings from the gear next to clear all', async () => {
+    const { coreStart } = renderChrome();
+    await user.click(await screen.findByTestId('notificationCenterBellButton'));
+    const settings = await screen.findByRole('link', { name: 'User settings' });
+    expect(settings).toHaveAttribute('href', expect.stringMatching(/\/security\/account$/));
+    await user.click(settings);
+    expect(coreStart.application.navigateToUrl).toHaveBeenCalledWith(
+      expect.stringMatching(/\/security\/account$/)
+    );
   });
 
   it('opens a notification without writing read state when update is unavailable', async () => {

@@ -121,6 +121,8 @@ describe('GET /internal/notification_center/notifications/_unread_status', () =>
     await handler({} as never, httpServerMock.createKibanaRequest({ method: 'get' }), response);
 
     expect(client.set).toHaveBeenCalledWith(READ_ALL_BEFORE_KEY, '2026-07-20T00:00:00.000Z');
-    expect(response.ok).toHaveBeenCalledWith({ body: { hasUnread: false } });
+    expect(response.ok).toHaveBeenCalledWith({
+      body: { hasUnread: false, unreadCount: 0, capped: false },
+    });
   });
 });

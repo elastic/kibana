@@ -107,7 +107,9 @@ export interface NotificationQueryResult {
   truncated: boolean;
 }
 
-/** Whether the caller's profile-scoped notification state has anything unread. */
+/** Unread summary for the bell. `unreadCount` stops at the server cap when `capped` is set. */
 export interface NotificationUnreadStatus {
   hasUnread: boolean;
+  unreadCount: number;
+  capped: boolean;
 }

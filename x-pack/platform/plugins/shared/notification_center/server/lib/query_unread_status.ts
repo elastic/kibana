@@ -20,12 +20,16 @@ const unreadStatusSourceSchema = z.object({
 
 type UnreadStatusSource = z.infer<typeof unreadStatusSourceSchema>;
 
+/** Tooltip shows this many, then "{cap}+". One extra hit is what tells us the cap was passed. */
+export const UNREAD_COUNT_CAP = 99;
+
 /**
- * Whether the caller has anything unread, for the bell badge dot.
+ * Unread count for the bell tooltip.
  *
- * To show a number instead of a dot, pick a display cap, request `cap + overrideCount + 1` groups,
- * and count the unread ones instead of returning on the first. Reporting `min(count, cap)` plus a
- * `capped` flag lets the badge render "10+" without ever paying to count past the cap.
+ * The search asks for `cap + overrideCount + 1` collapsed groups. At most `overrideCount` of
+ * those can be read, because an override can only postdate the horizon and the range filter
+ * already drops everything at or before it. The extra group is how we know the count passed
+ * the cap. The response reports `min(count, cap)` and `capped`.
  */
 export const queryUnreadStatus = async (
   { esClient, logger }: NotificationQueryDeps,
@@ -52,12 +56,12 @@ export const queryUnreadStatus = async (
     collapse: { field: 'notification_id' },
     sort: [{ '@timestamp': 'desc' }, { notification_id: 'asc' }],
     // Every collapsed group is a distinct id, so at most `overrideCount` of the newest groups can
-    // turn out to be read. One more than that is enough to surface an unread group if one exists,
-    // and is a single document in the steady state, since `_mark_all_read` clears the overrides.
-    size: Object.keys(overrides).length + 1,
+    // be read. `cap + 1` unread groups past those is enough to know the tooltip should say "99+".
+    size: UNREAD_COUNT_CAP + Object.keys(overrides).length + 1,
     track_total_hits: false,
   });
 
+  let unreadCount = 0;
   for (const hit of response.hits.hits) {
     const parsed = unreadStatusSourceSchema.safeParse(hit._source);
     if (!parsed.success) {
@@ -65,13 +69,17 @@ export const queryUnreadStatus = async (
       // `notification_id` there is no override to check it against. A badge that wrongly shows a
       // dot costs the user one click; one that hides unread notifications is never noticed.
       logger.debug(`Treating malformed notification doc ${hit._id ?? 'unknown'} as unread.`);
-      return { hasUnread: true };
+      unreadCount += 1;
+    } else {
+      const { notification_id: id, '@timestamp': timestamp } = parsed.data;
+      if (!isReadAt(readState, id, timestamp)) {
+        unreadCount += 1;
+      }
     }
-    const { notification_id: id, '@timestamp': timestamp } = parsed.data;
-    if (!isReadAt(readState, id, timestamp)) {
-      return { hasUnread: true };
+    if (unreadCount > UNREAD_COUNT_CAP) {
+      return { hasUnread: true, unreadCount: UNREAD_COUNT_CAP, capped: true };
     }
   }
 
-  return { hasUnread: false };
+  return { hasUnread: unreadCount > 0, unreadCount, capped: false };
 };

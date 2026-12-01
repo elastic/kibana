@@ -14,10 +14,6 @@ import React, { useMemo } from 'react';
 const ML_ICON = 'machineLearningApp';
 const ELASTIC_LOGO = 'logoElastic';
 
-const elasticName = i18n.translate('xpack.notificationCenterComponents.avatar.elasticNameLabel', {
-  defaultMessage: 'Elastic',
-});
-
 export interface NotificationAvatarProps {
   namespaceLabel: string;
   namespaceIcon: IconType;
@@ -70,6 +66,9 @@ export const NotificationAvatar = ({
   senderLabel,
 }: NotificationAvatarProps) => {
   const styles = useStyles();
+  const elasticName = i18n.translate('xpack.notificationCenterComponents.avatar.elasticNameLabel', {
+    defaultMessage: 'Elastic',
+  });
 
   if (namespaceIcon === ML_ICON) {
     return (

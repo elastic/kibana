@@ -90,7 +90,7 @@ describe('queryNotifications [integration]', () => {
         overrides: {},
         readAllBefore: daysAgo(365),
       })
-    ).resolves.toEqual({ hasUnread: false });
+    ).resolves.toEqual({ hasUnread: false, unreadCount: 0, capped: false });
   });
 
   describe('once notifications have been written', () => {
@@ -183,7 +183,7 @@ describe('queryNotifications [integration]', () => {
       });
 
       // `recent-warning` is the newest group but is overridden as read, so the scan looks past it.
-      expect(result).toEqual({ hasUnread: true });
+      expect(result).toEqual({ hasUnread: true, unreadCount: 2, capped: false });
     });
 
     it('leaves items unannotated when there is no read state', async () => {

@@ -19,12 +19,17 @@ export interface NotificationCenterProps {
   isMarkingAll: boolean;
   canUpdate: boolean;
   hasUnread: boolean;
-  /** Set once the list has loaded. Until then the dot reflects `hasUnread` only. */
+  /** From the unread-status poll, then replaced by the loaded list. */
   unreadCount?: number;
+  /** True when `unreadCount` is the server cap and more unread notifications exist. */
+  unreadCountCapped?: boolean;
   onOpenChange: (isOpen: boolean) => void;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onOpen: (id: string) => void;
+  /** Account page, `{appUrl}/security/account`. */
+  settingsHref: string;
+  onOpenSettings: () => void;
 }
 
 /** Bell, unread dot, and the popover that lists recent notifications. */
@@ -37,13 +42,15 @@ export const NotificationCenter = ({
   canUpdate,
   hasUnread,
   unreadCount,
+  unreadCountCapped = false,
   onOpenChange,
   onMarkRead,
   onMarkAllRead,
   onOpen,
+  settingsHref,
+  onOpenSettings,
 }: NotificationCenterProps) => {
   const titleId = useGeneratedHtmlId({ prefix: 'notificationCenterTitle' });
-  const panelId = useGeneratedHtmlId({ prefix: 'notificationCenterPanel' });
 
   return (
     <EuiPopover
@@ -58,14 +65,13 @@ export const NotificationCenter = ({
           isOpen={isOpen}
           hasUnread={hasUnread}
           unreadCount={unreadCount}
-          controlsId={panelId}
+          unreadCountCapped={unreadCountCapped}
           onClick={() => onOpenChange(!isOpen)}
         />
       }
     >
       <NotificationPopover
         titleId={titleId}
-        panelId={panelId}
         items={items}
         isLoading={isLoading}
         hasError={hasError}
@@ -74,6 +80,8 @@ export const NotificationCenter = ({
         onMarkAllRead={onMarkAllRead}
         onMarkRead={onMarkRead}
         onOpen={onOpen}
+        settingsHref={settingsHref}
+        onOpenSettings={onOpenSettings}
       />
     </EuiPopover>
   );
