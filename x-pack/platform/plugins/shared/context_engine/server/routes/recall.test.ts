@@ -130,14 +130,15 @@ describe('recall routes', () => {
       expect(route.versionConfig.version).toBe(AI_INDEX_API_VERSION);
     });
 
-    it('declares JSON, 403, 404 and 429 responses without an OAS operation object', () => {
+    it('declares JSON, 403, 404 and 429 responses and links its OAS examples', () => {
       expect(Object.keys(route.versionConfig.validate.response)).toEqual([
         '200',
         '403',
         '404',
         '429',
       ]);
-      expect(route.versionConfig.options?.oasOperationObject).toBeUndefined();
+      const options = route.versionConfig.options as { oasOperationObject?: () => string };
+      expect(options.oasOperationObject?.()).toMatch(/examples\/recall\.yaml$/);
     });
 
     it('validates AI index results in the 200 response', () => {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import path from 'node:path';
 import { schema, type Type } from '@kbn/config-schema';
 import type { IRouter, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
@@ -199,6 +200,9 @@ export const registerRecallRoutes = ({
                 'Elasticsearch rejected the request because it is overloaded; retry with backoff.',
             },
           },
+        },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/recall.yaml'),
         },
       },
       async (_ctx, request, response) => {
