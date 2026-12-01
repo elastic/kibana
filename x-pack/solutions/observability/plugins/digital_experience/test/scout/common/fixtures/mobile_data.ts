@@ -34,9 +34,9 @@ export const BOUNDARY_TIMESTAMPS = {
  * still sends `telemetry.sdk.name: android` without the distribution, an Android app with sessions
  * on the edges of the periods, an Android app without numeric releases, one whose releases all
  * showed up at once, an iOS app on two-part releases, an Android app with enough sessions in one
- * minute for the release health's error rates, and two services that must never show up as
- * mobile: a backend Java service, and EDOT Browser on an iPhone, which is the Elastic distribution
- * on `os.name: iOS` too.
+ * minute for the release health's error rates, a React Native app with ANRs and hangs, and two
+ * services that must never show up as mobile: a backend Java service, and EDOT Browser on an
+ * iPhone, which is the Elastic distribution on `os.name: iOS` too.
  */
 export const MOBILE_APPS = {
   reactNative: 'scout-shop-mobile',
@@ -47,6 +47,7 @@ export const MOBILE_APPS = {
   tiedAndroid: 'scout-tied-android',
   shortVersionIos: 'scout-short-version-ios',
   busyAndroid: 'scout-busy-android',
+  freezesMobile: 'scout-freezes-mobile',
   backendJava: 'scout-backend-java',
   browserOnIphone: 'scout-browser-on-iphone',
 } as const;
@@ -68,6 +69,8 @@ interface MobileDocument {
   environment?: string;
   /** An `elastic.app.start` event, with its type and duration unless left out. */
   appStart?: { type?: string; durationMs?: number };
+  /** A freeze, an ERROR log with its exception and `elastic.error.kind`, and no event name. */
+  freeze?: 'anr' | 'hang';
   /** A span in the traces index; a log event otherwise. */
   isSpan?: boolean;
   /** `TIMESTAMP` unless set. */
@@ -125,6 +128,39 @@ const BOUNDARY_APP_STARTS: Array<{
 /** The cold start averages and counts the routes answer for `BOUNDARY_APP_STARTS`. */
 export const BOUNDARY_COLD_START = { avg: 30_000, count: 2 };
 export const BOUNDARY_PREVIOUS_COLD_START = { avg: 1500, count: 1 };
+
+/** The release and environment of the freezes of `MOBILE_APPS.freezesMobile` at `LATER_TIMESTAMP`. */
+export const FREEZE_LATER_RELEASE = '1.1.0';
+export const FREEZE_ENVIRONMENT = 'staging';
+
+/**
+ * The freezes of `MOBILE_APPS.freezesMobile`: two ANRs on Android and a hang on iOS at
+ * `TIMESTAMP`, and an ANR at `LATER_TIMESTAMP` on `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`.
+ * A handled exception of the same app is no freeze.
+ */
+const FREEZES: Array<{
+  freeze: 'anr' | 'hang';
+  sessionId: string;
+  timestamp?: string;
+  version?: string;
+  environment?: string;
+}> = [
+  { freeze: 'anr', sessionId: 'freeze-a-1' },
+  { freeze: 'anr', sessionId: 'freeze-a-2' },
+  { freeze: 'hang', sessionId: 'FREEZE-I-1' },
+  {
+    freeze: 'anr',
+    sessionId: 'freeze-a-3',
+    timestamp: LATER_TIMESTAMP,
+    version: FREEZE_LATER_RELEASE,
+    environment: FREEZE_ENVIRONMENT,
+  },
+];
+
+/** The freezes the routes answer for `FREEZES`, in all and in the bucket of each timestamp. */
+export const FREEZE_TOTALS = { anr: 3, hang: 1 };
+export const FREEZES_AT_TIMESTAMP = { anr: 2, hang: 1 };
+export const FREEZES_AT_LATER_TIMESTAMP = { anr: 1, hang: 0 };
 
 const MOBILE_DOCUMENTS: MobileDocument[] = [
   // React Native, Android: `versionName` as the release, `versionCode` as the build.
@@ -284,6 +320,25 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     environment,
     appStart,
   })),
+  ...FREEZES.map(({ freeze, version, ...doc }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.freezesMobile,
+    sdkLanguage: freeze === 'anr' ? 'java' : 'swift',
+    osName: freeze === 'anr' ? 'Android' : 'iOS',
+    version: version ?? EDOT_MOBILE.version,
+    installationId: `installation-${doc.sessionId}`,
+    freeze,
+    ...doc,
+  })),
+  {
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.freezesMobile,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    installationId: 'installation-freeze-a-1',
+    sessionId: 'freeze-a-1',
+    exception: true,
+  },
   // A second event of a session without an exception: the error rate still counts it once.
   {
     ...EDOT_MOBILE,
@@ -330,12 +385,17 @@ const eventNameOf = ({ appStart, exception }: MobileDocument): string => {
   return exception ? 'exception' : 'device.app.lifecycle';
 };
 
+const FREEZE_EXCEPTION_TYPES = { anr: 'ApplicationNotResponding', hang: 'AppHang' } as const;
+
+const logFieldsOf = (doc: MobileDocument) =>
+  doc.freeze ? { severity_text: 'ERROR', severity_number: 17 } : { event_name: eventNameOf(doc) };
+
 const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
   id: `dx-mobile-${index}`,
   index: doc.isSpan ? TRACES_INDEX : LOGS_INDEX,
   document: {
     '@timestamp': doc.timestamp ?? TIMESTAMP,
-    ...(doc.isSpan ? toSpanFields(index) : { event_name: eventNameOf(doc) }),
+    ...(doc.isSpan ? toSpanFields(index) : logFieldsOf(doc)),
     resource: {
       attributes: {
         'service.name': doc.serviceName,
@@ -352,6 +412,12 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
     attributes: {
       'session.id': doc.sessionId,
       ...(doc.exception ? { 'exception.type': 'java.lang.IllegalStateException' } : {}),
+      ...(doc.freeze
+        ? {
+            'exception.type': FREEZE_EXCEPTION_TYPES[doc.freeze],
+            'elastic.error.kind': doc.freeze,
+          }
+        : {}),
       ...(doc.appStart
         ? {
             ...(doc.appStart.type ? { 'start.type': doc.appStart.type } : {}),

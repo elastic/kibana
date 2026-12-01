@@ -171,6 +171,24 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
   });
 
+  test('draws the ANRs and hangs over time in the Stability section', async ({
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoApplication(MOBILE_APPS.freezesMobile, {
+      ...TIME_RANGE,
+      source: 'otel',
+      applicationType: 'mobile',
+    });
+
+    await expect(digitalExperience.mobileStability).toBeVisible();
+    // The series in the legend: the chart drew its bars, not an empty frame
+    for (const series of ['ANRs (Android)', 'Hangs (iOS)']) {
+      await expect(
+        digitalExperience.mobileChartSeries(digitalExperience.mobileFreezesChart, series)
+      ).toBeVisible();
+    }
+  });
+
   test('filters the page by a release from its table, and takes the filter off', async ({
     page,
     pageObjects: { digitalExperience },

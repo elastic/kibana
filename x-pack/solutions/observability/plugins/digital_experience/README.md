@@ -116,10 +116,10 @@ on serverless and stateful.
   router drops a value longer than the KPI route accepts (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
   URL, so a reload or Share keeps it) and the KPI row (sessions, users, error rate, average cold
-  start, average warm start; see **App start** below). The crash-free card and the sections of the sibling issues
-  (health summary, release health, stability, users, performance, views) join the page as those
-  issues fill them, rather than showing placeholders. Every KPI uses `ComparedKpiPanel`: the current
-  value and a tooltip with the calculation and, with Compare on, its change against the previous
+  start, average warm start; see **App start** below), then the **Release health**, **Stability**
+  and **Performance** sections. The crash-free card and the sections of the sibling issues (users,
+  views) join the page as those issues fill them, rather than showing placeholders. Every KPI uses
+  `ComparedKpiPanel`: the current value and a tooltip with the calculation and, with Compare on, its change against the previous
   period of equal length and the previous value. The error rate shows with two decimals in the user's
   number locale (`formatErrorRate`), as in the release table and its chart. A relative change shows one decimal at most
   (`+3.9%`), whatever the percent pattern. A change's sign and color follow the rounded value
@@ -195,13 +195,28 @@ on serverless and stateful.
   React Native before its native SDKs send it, or logs the user can't read); while comparing, the
   tooltip still names the previous period's starts. The release table's **Avg. cold start** holds back a release under 100
   sessions, as its error rate, and shows a dash without cold starts. The **Performance** section
-  (`mobile_overview/performance/`), below the release health, draws each average over time from
+  (`mobile_overview/performance/`), below the stability, draws each average over time from
   `GET .../mobile_applications/{serviceName}/app_starts` (the releases route's params): every
   bucket of the range (the empty ones from the same date histogram, `getBucketTimestamps`), with a
   gap where a bucket had no starts and the count in its tooltip. It has its own error state with a
   retry, and the toolbar's refresh reloads it. Start and end points differ between tools, so these
   numbers won't match the Play Console's or Xcode Organizer's, and an SDK started late in the app's
   launch shortens cold starts or turns them into warm ones.
+- **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
+  health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
+  ANR, which EDOT Android reports when the main thread doesn't respond within the system's
+  timeout) or `hang` (which EDOT iOS reports when the main thread is blocked for longer than the
+  SDK's threshold, so the threshold decides how many there are). The kind is read with
+  `TO_STRING`, as any stream can map it as another type. A freeze isn't a crash: crashes are the
+  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64). They
+  still count in the error rate, whose definition is #103's. The section draws the ANRs and hangs
+  per bucket, stacked, leaving out a kind without any in the range, from
+  `GET .../mobile_applications/{serviceName}/freezes` (the releases route's params), which reads
+  the logs only and answers every bucket of the range and the totals; without freezes it returns
+  no points and skips the empty-buckets search. No EDOT SDK reports freezes yet, so only synthtrace
+  (`digital_experience_mobile_native`) shows them today. Rates per user or session, the Android
+  0.47% and 8% reference lines, hang durations and grouping by stack trace are rum-dev#67's
+  milestone 2.
 
 ## Pages
 
