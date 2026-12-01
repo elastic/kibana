@@ -89,7 +89,7 @@ export const SpotlightMinimapV1: React.FC<{ nodes: Node[] }> = ({ nodes }) => {
   );
 
   const border = `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain}`;
-  const radius = euiTheme.border.radius.medium;
+  const radius = euiTheme.border.radius.panel;
 
   return (
     <>
@@ -121,7 +121,8 @@ export const SpotlightMinimapV1: React.FC<{ nodes: Node[] }> = ({ nodes }) => {
               borderRadius: `${radius} ${radius} 0 0`,
               display: 'flex',
               justifyContent: 'flex-end',
-              padding: 2,
+              // Keeps the button's corners inside the rounder ones of the card.
+              padding: euiTheme.size.xs,
             }}
           >
             <EuiToolTip content="Collapse minimap" disableScreenReaderOutput>

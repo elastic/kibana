@@ -42,7 +42,7 @@ const BADGE_HEIGHT = 20;
 const TITLE_SUBTITLE_GAP = 6;
 /** No gap between primary value and delta row. */
 const DELTA_VALUE_GAP = 0;
-const METRIC_LINE_HEIGHT = 1.2;
+export const METRIC_LINE_HEIGHT = 1.2;
 const SPARKLINE_HEIGHT_RATIO = 0.5;
 /** Floor for the tile height, as a multiple of the `xxxxl` size token (176px with Borealis). */
 const MIN_HEIGHT_FACTOR = 2.75;
@@ -111,7 +111,7 @@ const getVsPreviousPeriod = (timeRange: TimeRange) =>
   });
 
 /** EA vision prototype (v.1): the comparison label without the range, which a date picker can't name. */
-const VS_PREVIOUS_PERIOD = 'vs. previous period';
+export const VS_PREVIOUS_PERIOD = 'vs. previous period';
 
 /** Matches Elastic Charts metric title/subtitle truncation (line clamp). */
 const metricLineClamp = (maxLines: number) => css`
@@ -287,7 +287,7 @@ const DeltaNote: React.FC<{
 };
 
 /** Secondary metric: trend badge with the label after it. */
-const MetricTrendBadge: React.FC<{ delta: number; label: string }> = ({ delta, label }) => {
+export const MetricTrendBadge: React.FC<{ delta: number; label: string }> = ({ delta, label }) => {
   const { euiTheme } = useEuiTheme();
   const { fontSize } = useEuiFontSize('xs');
   const { backgroundColor, textColor, icon } = getTrendReversedBadgeColors(delta, euiTheme);

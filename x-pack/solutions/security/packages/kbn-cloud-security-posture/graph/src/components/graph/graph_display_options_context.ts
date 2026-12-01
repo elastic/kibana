@@ -17,6 +17,11 @@ export interface GraphDisplayOptions {
     dataSource: boolean;
     ipAddress: boolean;
     geolocation: boolean;
+    /**
+     * EA vision prototype: the watchlists an entity is on. Opt-in: a graph that leaves it out has
+     * neither the layer nor its checkbox.
+     */
+    watchlists?: boolean;
   };
   event: {
     sourceIpAddress: boolean;

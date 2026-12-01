@@ -27,6 +27,15 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { HandleStyleOverride } from '@kbn/cloud-security-posture-graph/src/components/node/styles';
+import {
+  EntityCardMetadata,
+  SingleEntityMetadataPanel,
+} from '@kbn/cloud-security-posture-graph/src/components/node/entity_card_node';
+import {
+  DEFAULT_GRAPH_DISPLAY_OPTIONS,
+  GraphDisplayOptionsContext,
+  type GraphDisplayOptions,
+} from '@kbn/cloud-security-posture-graph/src/components/graph/graph_display_options_context';
 import { RiskScoreLevel } from '../../components/severity/common';
 import { EntityIconByType } from '../../components/entity_store/entity_icon_by_type';
 import { getCriticalityLevelColor } from '../../components/asset_criticality/asset_criticality_badge';
@@ -116,7 +125,33 @@ export interface HeroNodeData extends Record<string, unknown> {
   /** v.1 has the pin among the node's hover actions instead of on the card. */
   hidePinButton?: boolean;
   onToggleReviewed: () => void;
+  /** Draw the card flat, without the shadow under it. */
+  hideShadow?: boolean;
+  /** Name only the entity's type under its name, without its data sources. */
+  hideSources?: boolean;
+  /** What the score is called; "Resolved group risk" or "Risk score" unless given. */
+  riskLabel?: string;
+  /**
+   * Replaces the facts under the summary (asset criticality, watchlists, first and last seen)
+   * with the metadata of the Graph's entity cards, all of it, in their layout.
+   */
+  metadata?: HeroMetadata;
 }
+
+export interface HeroMetadata {
+  subType?: string;
+  sources?: string[];
+  ips?: string[];
+  countryCodes?: string[];
+  assetCriticality?: Array<{ level: string; count: number }>;
+  watchlists?: string[];
+}
+
+/** The spotlighted entity's card shows every entity layer, whatever the Layers panel has on. */
+const ALL_ENTITY_LAYERS: GraphDisplayOptions = {
+  ...DEFAULT_GRAPH_DISPLAY_OPTIONS,
+  entity: { ...DEFAULT_GRAPH_DISPLAY_OPTIONS.entity, watchlists: true },
+};
 
 const Section: React.FC<{ children: React.ReactNode; padding?: string }> = ({
   children,
@@ -161,6 +196,10 @@ export const HeroNode = memo(({ data }: NodeProps) => {
     onTogglePin,
     hidePinButton,
     onToggleReviewed,
+    hideShadow,
+    hideSources,
+    riskLabel,
+    metadata,
   } = data as HeroNodeData;
   const { euiTheme } = useEuiTheme();
   const shadow = useEuiShadow('m');
@@ -169,7 +208,9 @@ export const HeroNode = memo(({ data }: NodeProps) => {
   const total = contributions.reduce((sum, { value }) => sum + value, 0) || 1;
   const shades = [1, 0.55, 0.28];
   const resolved = entity.records.length > 1;
-  const tag = [TYPE_LABEL[entity.type], entity.sources.join(', ')].filter(Boolean).join(' · ');
+  const tag = [TYPE_LABEL[entity.type], hideSources ? '' : entity.sources.join(', ')]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <div
@@ -188,7 +229,7 @@ export const HeroNode = memo(({ data }: NodeProps) => {
         css`
           width: ${HERO_WIDTH}px;
           cursor: pointer;
-          ${shadow};
+          ${hideShadow ? '' : shadow};
           &:hover .eaSpotlightHero__pin,
           &:focus-within .eaSpotlightHero__pin {
             opacity: 1;
@@ -250,7 +291,7 @@ export const HeroNode = memo(({ data }: NodeProps) => {
 
       <Section>
         <EuiText size="xs" color="subdued">
-          {resolved ? 'Resolved group risk' : 'Risk score'}
+          {riskLabel ?? (resolved ? 'Resolved group risk' : 'Risk score')}
         </EuiText>
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
           <span
@@ -349,6 +390,21 @@ export const HeroNode = memo(({ data }: NodeProps) => {
         )}
       </div>
 
+      {metadata ? (
+        <GraphDisplayOptionsContext.Provider value={ALL_ENTITY_LAYERS}>
+          <EntityCardMetadata
+            euiTheme={euiTheme}
+            data-test-subj="eaSpotlightHeroMetadata"
+            // The cells start where the rest of the card's content does.
+            css={{
+              borderTop: euiTheme.border.thin,
+              '& > div': { paddingInline: euiTheme.size.base },
+            }}
+          >
+            <SingleEntityMetadataPanel {...metadata} euiTheme={euiTheme} />
+          </EntityCardMetadata>
+        </GraphDisplayOptionsContext.Provider>
+      ) : (
       <Section>
         <div css={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: euiTheme.size.s }}>
           <MetaItem label="Asset criticality">
@@ -375,6 +431,7 @@ export const HeroNode = memo(({ data }: NodeProps) => {
           <MetaItem label="Last seen">{moment(entity.lastSeen).fromNow()}</MetaItem>
         </div>
       </Section>
+      )}
 
       <Section>
         <div css={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: euiTheme.size.s }}>

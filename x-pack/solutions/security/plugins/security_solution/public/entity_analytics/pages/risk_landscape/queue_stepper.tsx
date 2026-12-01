@@ -17,7 +17,11 @@ export const QueueStepper: React.FC<{
   current: SpotlightEntity;
   reviewed: Set<string>;
   onSelect: (entity: SpotlightEntity) => void;
-}> = ({ queue, current, reviewed, onSelect }) => {
+  /** Shown in the left part, before the arrows: what picks the entities to step through. */
+  leading?: React.ReactNode;
+  /** Shown in the right part, after the arrows: other controls of the canvas, a divider before each. */
+  trailing?: React.ReactNode[];
+}> = ({ queue, current, reviewed, onSelect, leading, trailing }) => {
   const { euiTheme } = useEuiTheme();
   const index = queue.findIndex(({ id }) => id === current.id);
   const prev = index > 0 ? queue[index - 1] : undefined;
@@ -30,6 +34,16 @@ export const QueueStepper: React.FC<{
     Unknown: euiTheme.colors.backgroundBaseSubdued,
   };
   const trackWidth = Math.min(220, Math.max(140, queue.length * 22));
+  const divider = (
+    <div
+      aria-hidden="true"
+      css={{
+        alignSelf: 'stretch',
+        margin: `0 ${euiTheme.size.xs}`,
+        borderLeft: euiTheme.border.thin,
+      }}
+    />
+  );
 
   return (
     <EuiFlexGroup
@@ -45,6 +59,8 @@ export const QueueStepper: React.FC<{
         background: euiTheme.colors.backgroundBasePlain,
       }}
     >
+      {leading}
+      {leading && divider}
       <EuiToolTip content="Previous riskiest (←)" disableScreenReaderOutput>
         <EuiButtonIcon
           iconType="chevronSingleLeft"
@@ -116,6 +132,12 @@ export const QueueStepper: React.FC<{
           data-test-subj="eaSpotlightNext"
         />
       </EuiToolTip>
+      {trailing?.map((control, i) => (
+        <React.Fragment key={i}>
+          {divider}
+          {control}
+        </React.Fragment>
+      ))}
     </EuiFlexGroup>
   );
 };

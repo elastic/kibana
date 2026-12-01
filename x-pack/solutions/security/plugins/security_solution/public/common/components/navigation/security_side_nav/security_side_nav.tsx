@@ -289,7 +289,8 @@ const usePanelTopOffset = (): string | undefined => {
 
 const usePanelBottomOffset = (): string | undefined => {
   const isPolicySettingsVisible = useIsPolicySettingsBarVisible();
-  const [isTimelineBottomBarVisible] = useShowTimeline();
+  const [hasTimeline, isTimelineBarHidden] = useShowTimeline();
+  const isTimelineBottomBarVisible = hasTimeline && !isTimelineBarHidden;
   return isTimelineBottomBarVisible || isPolicySettingsVisible ? BOTTOM_BAR_HEIGHT : undefined;
 };
 

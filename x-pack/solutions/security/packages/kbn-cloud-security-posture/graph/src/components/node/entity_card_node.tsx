@@ -184,7 +184,7 @@ const EntityInfo = styled.div`
 /**
  * Metadata panel — rendered below the header, always visible. Laid out as a 2-column grid.
  */
-const EntityCardMetadata = styled.div<{ euiTheme: EuiThemeComputed }>`
+export const EntityCardMetadata = styled.div<{ euiTheme: EuiThemeComputed }>`
   display: grid;
   grid-template-columns: 1fr 1fr;
   border-top: ${({ euiTheme }) =>
@@ -297,13 +297,32 @@ const SOURCES_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   { defaultMessage: 'Additional sources' }
 );
 
+const WATCHLISTS_LABEL = i18n.translate(
+  'securitySolutionPackages.csp.graph.entityNode.metadata.watchlists',
+  { defaultMessage: 'Watchlists' }
+);
+
+const WATCHLISTS_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
+  'securitySolutionPackages.csp.graph.entityNode.metadata.watchlistsOverflow',
+  { defaultMessage: 'Additional watchlists' }
+);
+
 /**
  * Shows the first formatted source value as plain text and collapses any
  * remaining values into a hollow "+N" badge whose tooltip lists them.
  */
-const SourcesCell = memo<{ sources: string[] }>(({ sources }) => {
-  const formatted = sources.map(formatSourceName);
-  const [first, ...rest] = formatted;
+const SourcesCell = memo<{ sources: string[] }>(({ sources }) => (
+  <OverflowListCell
+    values={sources.map(formatSourceName)}
+    overflowTitle={SOURCES_OVERFLOW_TOOLTIP_TITLE}
+  />
+));
+SourcesCell.displayName = 'SourcesCell';
+
+/** The first value as plain text, the rest behind a hollow "+N" badge whose tooltip lists them. */
+const OverflowListCell = memo<{ values: string[]; overflowTitle: string }>(
+  ({ values, overflowTitle }) => {
+  const [first, ...rest] = values;
 
   return (
     <EuiFlexGroup
@@ -331,19 +350,16 @@ const SourcesCell = memo<{ sources: string[] }>(({ sources }) => {
       </EuiFlexItem>
       {rest.length > 0 && (
         <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
-          <EuiToolTip
-            position="top"
-            title={SOURCES_OVERFLOW_TOOLTIP_TITLE}
-            content={rest.join(', ')}
-          >
+          <EuiToolTip position="top" title={overflowTitle} content={rest.join(', ')}>
             <EuiBadge color="hollow" tabIndex={0}>{`+${rest.length}`}</EuiBadge>
           </EuiToolTip>
         </EuiFlexItem>
       )}
     </EuiFlexGroup>
   );
-});
-SourcesCell.displayName = 'SourcesCell';
+  }
+);
+OverflowListCell.displayName = 'OverflowListCell';
 
 /** Displayed in the entity name slot when the node has no label (e.g. unenriched grouped node). */
 const ENTITY_LABEL_PLACEHOLDER = i18n.translate(
@@ -512,15 +528,17 @@ const MetadataLabel = ({ children }: { children: React.ReactNode }) => (
 );
 
 /** Metadata panel for single-entity nodes (full redesign). */
-const SingleEntityMetadataPanel = memo<{
+export const SingleEntityMetadataPanel = memo<{
   ips?: string[];
   countryCodes?: string[];
   sources?: string[];
   subType?: string;
   assetCriticality?: Array<{ level: string; count: number }>;
+  /** EA vision prototype: shown when the graph has the Watchlists layer and it is on. */
+  watchlists?: string[];
   euiTheme: EuiThemeComputed;
   onIpClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
-}>(({ ips, countryCodes, sources, subType, assetCriticality, euiTheme, onIpClick }) => {
+}>(({ ips, countryCodes, sources, subType, assetCriticality, watchlists, euiTheme, onIpClick }) => {
   const { entity: opts } = useGraphDisplayOptions();
   return (
     <>
@@ -571,6 +589,20 @@ const SingleEntityMetadataPanel = memo<{
             >
               {formatCriticalityLevel(assetCriticality[0].level)}
             </EuiHealth>
+          ) : (
+            <DashValue euiTheme={euiTheme} />
+          )}
+        </MetadataItem>
+      )}
+      {/* Watchlists — only in graphs that have the layer, hidden when toggled off */}
+      {opts.watchlists && (
+        <MetadataItem euiTheme={euiTheme}>
+          <MetadataLabel>{WATCHLISTS_LABEL}</MetadataLabel>
+          {watchlists?.length ? (
+            <OverflowListCell
+              values={watchlists}
+              overflowTitle={WATCHLISTS_OVERFLOW_TOOLTIP_TITLE}
+            />
           ) : (
             <DashValue euiTheme={euiTheme} />
           )}
@@ -831,6 +863,7 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
     ipClickHandler,
   } = props.data as EntityNodeViewModel;
   const isOrigin = Boolean((props.data as Record<string, unknown>).isOrigin);
+  const watchlists = (props.data as Record<string, unknown>).watchlists as string[] | undefined;
 
   const { euiTheme } = useEuiTheme();
   const shadow = useEuiShadow('m');
@@ -967,6 +1000,7 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
                     sources={entitySources}
                     subType={subType}
                     assetCriticality={assetCriticality}
+                    watchlists={watchlists}
                     euiTheme={euiTheme}
                     onIpClick={
                       ipClickHandler as

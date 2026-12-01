@@ -82,10 +82,23 @@ export interface OverviewLayout {
   /** Needs attention: the signal names are links, as the entity names in Riskiest entities. */
   signalNameLinks?: boolean;
   /**
-   * Watchlists and Asset criticality: each row's members by risk level in the distribution bar of
-   * the entity flyout's Alerts section, with the row's total next to it.
+   * Needs attention: "Investigate in risk graph" on hover, as on the Riskiest entities rows. Opens
+   * the Risk graph on the signal's entities, the riskiest of them first.
+   */
+  signalRiskGraphAction?: boolean;
+  /**
+   * Watchlists and Asset criticality: each row leads to how many of its members are at high risk,
+   * out of all of them, backed by a short distribution bar of the members by risk level (the bar
+   * of the entity flyout's Alerts section). The panels' descriptions sum that up.
    */
   riskDistributionBars?: boolean;
+  /** Less space between a panel's description and its action, so longer descriptions fit a line. */
+  tightHeaderGap?: boolean;
+  /**
+   * Coverage strip: each cell ends with an action (a small button into the settings or the
+   * integrations) instead of a note, and the data sources beyond the first few fold into "+N".
+   */
+  coverageActions?: boolean;
 }
 
 /** The typeface of the All entities metric cards' values; sizes stay the panels' own. */
@@ -110,7 +123,10 @@ export const useOverviewLayout = () => {
     followTimeRange,
     aiBriefPrimaryAction,
     signalNameLinks,
+    signalRiskGraphAction,
     riskDistributionBars,
+    tightHeaderGap,
+    coverageActions,
   } = React.useContext(OverviewLayoutContext);
   const panelPaddingX = euiTheme.size[panelPaddingHorizontal ?? panelPadding];
   return {
@@ -124,7 +140,10 @@ export const useOverviewLayout = () => {
     followTimeRange: Boolean(followTimeRange),
     aiBriefPrimaryAction: Boolean(aiBriefPrimaryAction),
     signalNameLinks: Boolean(signalNameLinks),
+    signalRiskGraphAction: Boolean(signalRiskGraphAction),
     riskDistributionBars: Boolean(riskDistributionBars),
+    tightHeaderGap: Boolean(tightHeaderGap),
+    coverageActions: Boolean(coverageActions),
   };
 };
 
@@ -137,7 +156,7 @@ export const OverviewCard: React.FC<{
   children: React.ReactNode;
   'aria-label'?: string;
 }> = ({ title, description, actions, footer, children, ...rest }) => {
-  const { panelPadding, titleGap, hideCardFooters } = useOverviewLayout();
+  const { panelPadding, titleGap, hideCardFooters, tightHeaderGap } = useOverviewLayout();
   const sectionCss = { padding: panelPadding };
   return (
   <EuiPanel
@@ -148,7 +167,11 @@ export const OverviewCard: React.FC<{
     css={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}
   >
     <div css={sectionCss}>
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="m">
+      <EuiFlexGroup
+        alignItems="center"
+        justifyContent="spaceBetween"
+        gutterSize={tightHeaderGap ? 's' : 'm'}
+      >
         <EuiFlexItem>
           <EuiTitle size="xs">
             <h2>{title}</h2>

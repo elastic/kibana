@@ -24,6 +24,7 @@ import {
   EuiFlexItem,
   EuiText,
   EuiToolTip,
+  useEuiFontSize,
   useEuiTheme,
 } from '@elastic/eui';
 import { useElasticChartsTheme } from '@kbn/charts-theme';
@@ -36,7 +37,11 @@ import {
   type RiskLevelTrendPoint,
 } from '../../pages/overview/overview_data';
 import {
-  ChangeIndicator,
+  METRIC_LINE_HEIGHT,
+  MetricTrendBadge,
+  VS_PREVIOUS_PERIOD,
+} from '../../components/home/needs_attention_tiles/signal_card';
+import {
   OverviewCard,
   getMetricFontCss,
   getRiskLevelColor,
@@ -243,9 +248,10 @@ const highRisk = (point?: RiskLevelTrendPoint) => (point ? point.Critical + poin
 
 /**
  * v.1 top panel of the Overview: a titled card with, in one row, the critical + high count and the
- * trend over the rest of the width. The trend's legend carries the per-level counts and picks the
- * levels drawn; flags above its spikes open an AI summary of that day. It reports on the Security
- * time range, set in the page's search bar.
+ * trend over the rest of the width. The count reads like a Needs attention tile of All entities:
+ * its label, the number, then the change since the previous period. The trend's legend carries the
+ * per-level counts and picks the levels drawn; flags above its spikes open an AI summary of that
+ * day. It reports on the Security time range, set in the page's search bar.
  */
 export const RiskPostureCardV1: React.FC<{
   entities: OverviewEntity[];
@@ -254,6 +260,7 @@ export const RiskPostureCardV1: React.FC<{
   onOpen?: (entity: OverviewEntity) => void;
 }> = ({ entities, links, onOpen }) => {
   const { euiTheme } = useEuiTheme();
+  const { fontSize: labelFontSize } = useEuiFontSize('s');
   const period = useOverviewPeriod();
   const trend = useMemo(
     () => getRiskLevelTrend(entities, period.trendPoints),
@@ -267,34 +274,45 @@ export const RiskPostureCardV1: React.FC<{
     <OverviewCard title={TITLE} description={`${DESCRIPTION} ${period.phrase}`}>
       <EuiFlexGroup
         gutterSize="xl"
-        alignItems="center"
+        alignItems="flexStart"
         responsive={false}
-        css={{ padding: euiTheme.size.l }}
+        css={{ padding: `${euiTheme.size.base} ${euiTheme.size.l}` }}
       >
         <EuiFlexItem grow={false} css={{ whiteSpace: 'nowrap' }}>
           <EuiToolTip content="Show the critical- and high-risk entities in All entities">
-            <a {...links.allEntities({ eaRiskLevels: 'Critical,High' })} css={blockLinkCss}>
-              <EuiFlexGroup gutterSize="s" alignItems="baseline" responsive={false}>
-                <EuiFlexItem grow={false}>
-                  <span
-                    data-test-subj="eaRiskPostureMainMetric"
-                    css={{
-                      ...getMetricFontCss(euiTheme),
-                      fontSize: 48,
-                      lineHeight: 1.1,
-                      color: euiTheme.colors.textHeading,
-                    }}
-                  >
-                    {now}
-                  </span>
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <ChangeIndicator value={change} title={`Change ${period.phrase}`} />
-                </EuiFlexItem>
-              </EuiFlexGroup>
-              <EuiText size="s" color="subdued">
+            <a
+              {...links.allEntities({ eaRiskLevels: 'Critical,High' })}
+              css={[blockLinkCss, {
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'flex-start',
+                  paddingTop: euiTheme.size.l,
+                },
+              ]}
+            >
+              <EuiText
+                data-test-subj="eaRiskPostureMainMetricLabel"
+                css={{
+                  fontSize: labelFontSize,
+                  fontWeight: euiTheme.font.weight.bold,
+                  lineHeight: METRIC_LINE_HEIGHT,
+                  marginBlockEnd: euiTheme.size.s,
+                }}
+              >
                 {MAIN_METRIC}
               </EuiText>
+              <span
+                data-test-subj="eaRiskPostureMainMetric"
+                css={{
+                  ...getMetricFontCss(euiTheme),
+                  fontSize: 48,
+                  lineHeight: METRIC_LINE_HEIGHT,
+                  color: euiTheme.colors.textHeading,
+                }}
+              >
+                {now}
+              </span>
+              <MetricTrendBadge delta={change} label={VS_PREVIOUS_PERIOD} />
             </a>
           </EuiToolTip>
         </EuiFlexItem>

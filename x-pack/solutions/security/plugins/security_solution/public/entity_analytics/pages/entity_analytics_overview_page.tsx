@@ -169,6 +169,7 @@ export const EntityAnalyticsOverviewPage = React.memo<{
             <EuiFlexGrid columns={2} gutterSize="m">
               <RiskiestEntities
                 queue={queue}
+                entities={data.entities}
                 reviewed={getReviewedIds()}
                 links={links}
                 onOpen={openFlyout}

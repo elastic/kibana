@@ -21,6 +21,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { useGraphDisplayOptions } from '@kbn/cloud-security-posture-graph/src/components/graph/graph_display_options_context';
 import {
   ALERT_ROWS,
   CARD_WIDTH,
@@ -37,6 +38,8 @@ import type { SpotlightAttack } from './attacks_data';
 import { NodeHoverToolbar, type NodeToolbarAction } from './node_toolbar';
 
 export const ATTACK_ROWS = 2;
+/** The corner radius of the spotlight's cards. */
+const HERO_RADIUS = 12;
 export const ALERT_ITEM_HEIGHT = 40;
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -45,9 +48,29 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 
 export type HeroNodeV1Data = HeroNodeData & { toolbarItems: NodeToolbarAction[] };
 
+/** The spotlighted entity is where the graph starts: the Graph's ring for "Highlight starting point". */
+const StartingPointRing: React.FC = () => {
+  const { euiTheme } = useEuiTheme();
+  const { highlightOrigin } = useGraphDisplayOptions();
+  return highlightOrigin ? (
+    <div
+      aria-hidden="true"
+      data-test-subj="eaSpotlightStartingPoint"
+      css={{
+        position: 'absolute',
+        inset: `-${euiTheme.size.s}`,
+        borderRadius: `calc(${HERO_RADIUS}px + ${euiTheme.size.s})`,
+        border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.primary}`,
+        pointerEvents: 'none',
+      }}
+    />
+  ) : null;
+};
+
 export const HeroNodeV1 = memo((props: NodeProps) => (
   <NodeHoverToolbar items={(props.data as HeroNodeV1Data).toolbarItems}>
     <HeroNode {...props} />
+    <StartingPointRing />
   </NodeHoverToolbar>
 ));
 HeroNodeV1.displayName = 'HeroNodeV1';

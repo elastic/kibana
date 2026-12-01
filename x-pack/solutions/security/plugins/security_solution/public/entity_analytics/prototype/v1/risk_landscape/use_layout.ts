@@ -42,6 +42,7 @@ import {
 import { getAttacks } from './attacks_data';
 import { useEntityAlerts } from './use_entity_alerts';
 import { ALERT_ITEM_HEIGHT, ATTACK_ROWS } from './nodes';
+import { getEntityLayers, getEntityMetadata, getEventLayers } from './layers_data';
 import type { NodeToolbarAction } from './node_toolbar';
 import expandAllIcon from './expand_all_alerts.svg';
 import expandAllDarkIcon from './expand_all_alerts_dark.svg';
@@ -65,6 +66,12 @@ const RIGHT_X = PILL_X + NODE_LABEL_WIDTH + GAP;
 const ALERT_ITEM_X = RIGHT_X + CARD_WIDTH + GAP * 2;
 
 type Expansion = 'none' | 'top' | 'all';
+
+/** Data sources by their full names, as the Data source layer shows them on every card. */
+const withSourceNames = <T extends { sources: string[] }>(entity: T): T => ({
+  ...entity,
+  sources: entity.sources.map((source) => SOURCE_LABEL[source] ?? source),
+});
 
 const quote = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
@@ -127,7 +134,7 @@ const pill = (id: string, label: string, x: number, centerY: number): Node => ({
   type: 'relationship',
   position: { x, y: Math.round(centerY - PILL_H / 2) },
   selectable: false,
-  data: { id, kind: 'relationship', label },
+  data: { id, kind: 'relationship', label, ...getEventLayers(id) },
 });
 
 const edge = (source: string, target: string, sourceKind: string, targetKind: string): Edge => ({
@@ -146,7 +153,12 @@ const edge = (source: string, target: string, sourceKind: string, targetKind: st
  * - alerts and attacks hang off one "Appears in" connector, their counts in their titles;
  * - the alerts expand into single alerts from hover actions on the Alerts card;
  * - "Investigate activity" on the spotlighted entity opens its flyout on the Activity tab;
- * - pinning the spotlighted entity to the side menu is the last of its hover actions.
+ * - pinning the spotlighted entity to the side menu is the last of its hover actions;
+ * - entity nodes and connectors carry the metadata the Graph's Layers show, and the columns make
+ *   room for the entity cards as they grow with it;
+ * - entity cards name the entity's type under its name, without its data sources (a layer);
+ * - the spotlighted entity's card is flat, calls its score "Risk score" whatever it resolves from,
+ *   and shows the metadata of all the entity layers in their layout.
  */
 export const useLayoutV1: UseSpotlightLayout = (
   { entity, hero, connections, alerts, onSelect, onShowDetails },
@@ -176,6 +188,8 @@ export const useLayoutV1: UseSpotlightLayout = (
       if (query) investigateInTimeline({ query: { query, language: 'kuery' } });
     };
 
+    const heroMetadata = getEntityMetadata(withSourceNames(entity));
+
     // ---------- The spotlighted entity ----------
     nodes.push({
       id: 'hero',
@@ -201,6 +215,10 @@ export const useLayoutV1: UseSpotlightLayout = (
             }),
         },
         hidePinButton: true,
+        hideShadow: true,
+        hideSources: true,
+        riskLabel: 'Risk score',
+        metadata: heroMetadata,
         toolbarItems: [
           ...entityToolbar({
             nodeId: 'hero',
@@ -222,12 +240,15 @@ export const useLayoutV1: UseSpotlightLayout = (
 
     // ---------- Left: the records that resolve to it ----------
     const aliases = entity.records.filter(({ euid }) => euid !== entity.id);
-    const leftH = aliases.length * (CARD_H + ROW_GAP) - ROW_GAP;
-    const leftY = Math.round(heroH / 2 - leftH / 2);
+    const recordHeights = aliases.map(({ id }) => sizes[`record:${id}`] ?? CARD_H);
+    const leftH =
+      recordHeights.reduce((sum, height) => sum + height, 0) + ROW_GAP * (aliases.length - 1);
+    let recordY = Math.round(heroH / 2 - leftH / 2);
     aliases.forEach((record, i) => {
       const id = `record:${record.id}`;
       const pillId = `pill:${id}`;
-      const y = leftY + i * (CARD_H + ROW_GAP);
+      const y = recordY;
+      recordY += recordHeights[i] + ROW_GAP;
       const openRecord = () =>
         openEntityFlyout({
           entityId: record.euid,
@@ -252,18 +273,25 @@ export const useLayoutV1: UseSpotlightLayout = (
           id,
           kind: 'entity',
           label: record.name,
-          tag: [TYPE_LABEL[entity.type], SOURCE_LABEL[record.source] ?? record.source]
-            .filter(Boolean)
-            .join(' · '),
+          tag: TYPE_LABEL[entity.type],
           icon: EntityIconByType[entity.type as EntityType],
           color: 'primary',
           riskScore: { min: record.risk, max: record.risk },
           interactive: true,
           nodeClick: openRecord,
           toolbarItemsFn: () => toolbarItems,
+          ...getEntityLayers({
+            id: record.euid,
+            name: record.name,
+            type: entity.type,
+            sources: [SOURCE_LABEL[record.source] ?? record.source],
+            criticality: entity.criticality,
+            watchlists: entity.watchlists,
+            subType: heroMetadata.subType,
+          }),
         },
       });
-      nodes.push(pill(pillId, RESOLVED_TO, LEFT_PILL_X, y + CARD_H / 2));
+      nodes.push(pill(pillId, RESOLVED_TO, LEFT_PILL_X, y + recordHeights[i] / 2));
       edges.push(edge(id, pillId, 'entity', 'relationship'), edge(pillId, 'hero', 'relationship', 'entity'));
     });
 
@@ -325,7 +353,7 @@ export const useLayoutV1: UseSpotlightLayout = (
         targets: [
           {
             id,
-            height: CARD_H,
+            height: sizes[id] ?? CARD_H,
             node: {
               id,
               type: 'entity',
@@ -333,7 +361,7 @@ export const useLayoutV1: UseSpotlightLayout = (
                 id,
                 kind: 'entity',
                 label: other.name,
-                tag: [TYPE_LABEL[other.type], other.sources[0]].filter(Boolean).join(' · '),
+                tag: TYPE_LABEL[other.type],
                 icon: EntityIconByType[other.type as EntityType],
                 color: 'primary',
                 riskScore:
@@ -341,6 +369,7 @@ export const useLayoutV1: UseSpotlightLayout = (
                 interactive: true,
                 nodeClick: () => onSelect(other),
                 toolbarItemsFn: () => toolbarItems,
+                ...getEntityLayers(withSourceNames(other)),
               },
             },
           },

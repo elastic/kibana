@@ -33,6 +33,7 @@ import { GlobalGraphStyles } from '@kbn/cloud-security-posture-graph/src/compone
 import {
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
   GraphDisplayOptionsContext,
+  type GraphDisplayOptions,
 } from '@kbn/cloud-security-posture-graph/src/components/graph/graph_display_options_context';
 import {
   GRAPH_ENTITY_NODE_BUTTON_ID,
@@ -124,6 +125,21 @@ export interface SpotlightCanvasProps {
   allEntitiesLink: { href: string; onClick: (event: React.MouseEvent) => void };
   onSelect: (entity: SpotlightEntity) => void;
   onShowDetails: (entity: SpotlightEntity) => void;
+  /** The sets of entities the queue can be: the riskiest ones, then the Needs attention signals. */
+  sets?: SpotlightEntitySet[];
+  /** The set the queue is now. */
+  activeSetId?: string;
+  onSelectSet?: (id: string) => void;
+}
+
+export interface SpotlightEntitySet {
+  id: string;
+  label: string;
+  /** By risk, riskiest first. Absent when the set has no count (see `unavailable`). */
+  entities?: SpotlightEntity[];
+  isLoading?: boolean;
+  /** Why the set has no count. */
+  unavailable?: string;
 }
 
 /** Where the nodes go and what joins them. `sizes` are the measured heights of the custom cards. */
@@ -138,7 +154,25 @@ export interface SpotlightCanvasOptions {
   nodeTypes?: NodeTypes;
   /** Replaces the minimap; it gets the canvas nodes. */
   Minimap?: React.ComponentType<{ nodes: Node[] }>;
+  /** The colour of the canvas behind the nodes. */
+  backgroundColor?: string;
+  /** Which metadata the Graph's cards show (its Layers); only their headers by default. */
+  displayOptions?: GraphDisplayOptions;
+  /** Replaces the entity search in the top right corner of the canvas. */
+  topRight?: React.ReactNode;
+  /** Shown before the queue stepper at the bottom of the canvas, or alone when the stepper is on top. */
+  bottomCenter?: React.ReactNode;
+  /** Put the queue stepper at the top of the canvas instead of its bottom. */
+  stepperOnTop?: boolean;
+  /** Shown in the left part of the queue stepper. */
+  stepperLeading?: React.ReactNode;
+  /** Shown in the right part of the queue stepper, a divider before each. */
+  stepperTrailing?: React.ReactNode[];
+  /** Report the heights of the entity cards to the layout too, for cards that grow with metadata. */
+  measureEntityNodes?: boolean;
 }
+
+const ENTITY_NODE_ID = /^(entity|record):/;
 
 /** The custom cards whose height the layout needs. */
 const MEASURED_NODES = ['hero', 'alerts', 'attacks'];
@@ -284,6 +318,14 @@ const SpotlightFlow: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = (
   useLayout = useDefaultLayout,
   nodeTypes = SPOTLIGHT_NODE_TYPES,
   Minimap: CustomMinimap,
+  backgroundColor,
+  displayOptions = DISPLAY_OPTIONS,
+  topRight,
+  bottomCenter,
+  stepperOnTop = false,
+  stepperLeading,
+  stepperTrailing,
+  measureEntityNodes = false,
   ...props
 }) => {
   const { entity, queue, reviewed, entities, allEntitiesLink, onSelect } = props;
@@ -301,14 +343,27 @@ const SpotlightFlow: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = (
   useEffect(() => {
     const timer = setTimeout(() => fitView(FIT), 60);
     return () => clearTimeout(timer);
-  }, [entity.id, sizes.hero, layoutNodes.length, isMeasured, fitView, flowWidth, flowHeight]);
+  }, [
+    entity.id,
+    sizes.hero,
+    // Cards that grow with metadata change the size of the whole graph.
+    measureEntityNodes ? sizes : undefined,
+    layoutNodes.length,
+    isMeasured,
+    fitView,
+    flowWidth,
+    flowHeight,
+  ]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
       onNodesChangeBase(changes);
       const measured: Record<string, number> = {};
       changes.forEach((change) => {
-        if (change.type === 'dimensions' && change.dimensions && MEASURED_NODES.includes(change.id)) {
+        const isMeasuredNode =
+          MEASURED_NODES.includes(change.id) ||
+          (measureEntityNodes && ENTITY_NODE_ID.test(change.id));
+        if (change.type === 'dimensions' && change.dimensions && isMeasuredNode) {
           measured[change.id] = Math.round(change.dimensions.height);
         }
       });
@@ -320,8 +375,11 @@ const SpotlightFlow: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = (
         );
       }
     },
-    [onNodesChangeBase]
+    [onNodesChangeBase, measureEntityNodes]
   );
+
+  // The Graph's cards draw their metadata panel even when it has nothing to show.
+  const hasEntityMetadata = Object.values(displayOptions.entity).some(Boolean);
 
   const minimapNodes = useMemo(
     () =>
@@ -329,6 +387,17 @@ const SpotlightFlow: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = (
         .filter(({ type }) => type !== 'columnLabel')
         .map((node) => ({ ...node, data: { ...node.data, kind: 'card' } })) as never,
     [nodes]
+  );
+
+  const stepper = (
+    <QueueStepper
+      queue={queue}
+      current={entity}
+      reviewed={reviewed}
+      onSelect={onSelect}
+      leading={stepperLeading}
+      trailing={stepperTrailing}
+    />
   );
 
   return (
@@ -351,7 +420,7 @@ const SpotlightFlow: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = (
           height: auto;
         }
         [data-test-subj='${GRAPH_ENTITY_NODE_LAYERS_PANEL_ID}'] {
-          display: none;
+          ${hasEntityMetadata ? '' : 'display: none;'}
         }
         div:has(> [data-test-subj='${GRAPH_ENTITY_NODE_BUTTON_ID}']) {
           top: 0;
@@ -365,22 +434,34 @@ const SpotlightFlow: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = (
       `}
     >
       <Panel position="top-right">
-        <EntitySearch entities={entities} allEntitiesLink={allEntitiesLink} onSelect={onSelect} />
+        {topRight ?? (
+          <EntitySearch entities={entities} allEntitiesLink={allEntitiesLink} onSelect={onSelect} />
+        )}
       </Panel>
       <Panel position="bottom-left">
         <Controls fitViewOptions={FIT} nodeIdsToCenterOn={['hero']} />
       </Panel>
+      {stepperOnTop && <Panel position="top-center">{stepper}</Panel>}
       <Panel position="bottom-center">
-        <QueueStepper queue={queue} current={entity} reviewed={reviewed} onSelect={onSelect} />
+        {stepperOnTop ? (
+          bottomCenter
+        ) : bottomCenter ? (
+          <div css={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {bottomCenter}
+            {stepper}
+          </div>
+        ) : (
+          stepper
+        )}
       </Panel>
-      <Background id="eaSpotlightBackground" />
+      <Background id="eaSpotlightBackground" bgColor={backgroundColor} />
       {CustomMinimap ? <CustomMinimap nodes={nodes} /> : <Minimap nodesState={minimapNodes} />}
     </ReactFlow>
   );
 };
 
 export const SpotlightCanvas: React.FC<SpotlightCanvasProps & SpotlightCanvasOptions> = (props) => (
-  <GraphDisplayOptionsContext.Provider value={DISPLAY_OPTIONS}>
+  <GraphDisplayOptionsContext.Provider value={props.displayOptions ?? DISPLAY_OPTIONS}>
     <SvgDefsMarker />
     <ReactFlowProvider>
       <SpotlightFlow {...props} />

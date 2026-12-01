@@ -108,7 +108,7 @@ export type SecuritySolutionTemplateWrapperProps = Omit<KibanaPageTemplateProps,
 export const SecuritySolutionTemplateWrapper: React.FC<SecuritySolutionTemplateWrapperProps> =
   React.memo(({ children, ...rest }) => {
     const solutionNavProps = useSecuritySolutionNavigation();
-    const [isTimelineBottomBarVisible] = useShowTimeline();
+    const [isTimelineBottomBarVisible, isTimelineHiddenUntilUsed] = useShowTimeline();
     const getTimelineShowStatus = useMemo(() => getTimelineShowStatusByIdSelector(), []);
     const { show: isShowingTimelineOverlay } = useDeepEqualSelector((state) =>
       getTimelineShowStatus(state, TimelineId.active)
@@ -156,7 +156,11 @@ export const SecuritySolutionTemplateWrapper: React.FC<SecuritySolutionTemplateW
               </ExpandableFlyoutProvider>
             </KibanaPageTemplate.Section>
             {isTimelineBottomBarVisible && (
-              <KibanaPageTemplate.BottomBar data-test-subj="timeline-bottom-bar-container">
+              <KibanaPageTemplate.BottomBar
+                data-test-subj="timeline-bottom-bar-container"
+                // EA vision prototype: the Timeline without its bar, until something is in it.
+                style={isTimelineHiddenUntilUsed ? { display: 'none' } : undefined}
+              >
                 <EuiThemeProvider colorMode={globalColorMode}>
                   <ExpandableFlyoutProvider urlKey={URL_PARAM_KEY.timelineFlyout}>
                     <Timeline />

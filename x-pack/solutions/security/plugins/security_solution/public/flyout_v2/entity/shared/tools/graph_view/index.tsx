@@ -6,7 +6,7 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
+import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
 import { noop } from 'lodash/fp';
 import {
   GraphGroupedNodePreviewPanel,
@@ -27,6 +27,7 @@ import { cellActionRenderer } from '../../../../shared/components/cell_actions';
 import { ToolsFlyoutHeader } from '../../../../shared/components/tools_flyout_header';
 import { GraphVisualization } from '../../../../document/tools/graph/components/graph_visualization';
 import { useFlyoutSessionContext } from '../../../../session_context';
+import { useActivePrototypeVersion } from '../../../../../entity_analytics/prototype/active_version';
 import {
   FLYOUT_ORIGIN,
   FLYOUT_SESSION_KIND,
@@ -78,6 +79,13 @@ export const GraphView = memo(
     const defaultFlyoutProperties = useDefaultDocumentFlyoutProperties();
     const { openDocumentFlyoutFromIndexAsChild, openNetworkFlyoutAsChild } = useFlyoutApi();
     const { onTelemetryEvent } = useGraphTelemetry(entryPoint);
+    // EA vision prototype, from v.1: the canvas on the subdued background, as the Risk graph's.
+    const { euiTheme } = useEuiTheme();
+    const [prototypeVersion] = useActivePrototypeVersion();
+    const canvasCss =
+      prototypeVersion === 'v0'
+        ? undefined
+        : { '--xy-background-color': euiTheme.colors.backgroundBaseSubdued };
 
     const onShowDocument = useCallback(
       (documentId: string, indexName?: string, isEvent?: boolean) =>
@@ -146,16 +154,18 @@ export const GraphView = memo(
           />
         </EuiFlyoutHeader>
         <EuiFlyoutBody>
-          <GraphVisualization
-            mode="entity"
-            scopeId={scopeId}
-            entityId={entityId}
-            entryPoint={entryPoint}
-            onShowDocument={onShowDocument}
-            onShowEntity={onShowEntity}
-            onShowNetwork={onShowNetwork}
-            onShowGrouped={onShowGrouped}
-          />
+          <div css={canvasCss}>
+            <GraphVisualization
+              mode="entity"
+              scopeId={scopeId}
+              entityId={entityId}
+              entryPoint={entryPoint}
+              onShowDocument={onShowDocument}
+              onShowEntity={onShowEntity}
+              onShowNetwork={onShowNetwork}
+              onShowGrouped={onShowGrouped}
+            />
+          </div>
         </EuiFlyoutBody>
       </>
     );

@@ -31,7 +31,10 @@ const LAYOUT: OverviewLayout = {
   followTimeRange: true,
   aiBriefPrimaryAction: true,
   signalNameLinks: true,
+  signalRiskGraphAction: true,
   riskDistributionBars: true,
+  tightHeaderGap: true,
+  coverageActions: true,
 };
 
 /**

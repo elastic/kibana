@@ -10,6 +10,7 @@ import {
   EuiAvatar,
   EuiBadge,
   EuiButton,
+  EuiButtonEmpty,
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
@@ -20,6 +21,7 @@ import {
   EuiLoadingSpinner,
   EuiPanel,
   EuiText,
+  EuiTextColor,
   EuiTitle,
   EuiToolTip,
   useEuiTheme,
@@ -31,14 +33,17 @@ import type { EntityType } from '../../../../common/entity_analytics/types';
 import type { EntityRiskLevels } from '../../../../common/api/entity_analytics/common';
 import type { CriticalityLevelWithUnassigned } from '../../../../common/entity_analytics/asset_criticality/types';
 import { SecurityPageName } from '../../../app/types';
+import { useAddIntegrationsUrl } from '../../../common/hooks/use_add_integrations_url';
 import { RiskScoreCell } from '../../components/home/entities_table/risk_score_cell';
 import { EntityIconByType } from '../../components/entity_store/entity_icon_by_type';
+import { GraphIcon } from '../../components/home/entities_grid/components/cells/row_actions_cell';
 import { getCriticalityLevelColor } from '../../components/asset_criticality/asset_criticality_badge';
 import { CRITICALITY_LEVEL_TITLE } from '../../components/asset_criticality/translations';
 import {
   CRITICALITY_LEVELS,
   RISK_LEVELS,
   countByLevel,
+  isHighRisk,
   type OverviewData,
   type OverviewEntity,
   type TrendPoint,
@@ -70,6 +75,9 @@ export const useOverviewLinks = () => {
       allEntities: toPage(SecurityPageName.entityAnalyticsHomePage),
       riskLandscape: toPage(SecurityPageName.entityAnalyticsRiskLandscape),
       settings: toPage(SecurityPageName.entityAnalyticsManagement),
+      /** The settings page on one of its tabs, by the tab's ID in the URL. */
+      settingsTab: (tab: string) =>
+        getLinkProps({ id: SecurityPageName.entityAnalyticsManagement, path: `/${tab}` }),
     };
   }, [getLinkProps]);
 };
@@ -185,6 +193,8 @@ export const whyFacts = (entity: OverviewEntity): string[] => {
 
 export const RiskiestEntitiesCard: React.FC<{
   queue: OverviewEntity[];
+  /** Every entity, for the versions that sum them up; the card lists the queue. */
+  entities?: OverviewEntity[];
   reviewed: Set<string>;
   links: OverviewLinks;
   onOpen: (entity: OverviewEntity) => void;
@@ -322,6 +332,19 @@ const staticRowCss = css`
   }
 `;
 
+const INVESTIGATE_IN_RISK_GRAPH = 'Investigate in risk graph';
+
+/** Shown on hover, at its own width, so it sits against the change and the count on the right. */
+const rowActionsCss = css`
+  display: none;
+  flex-grow: 0;
+  flex-shrink: 0;
+  li:hover &,
+  li:focus-within & {
+    display: flex;
+  }
+`;
+
 export const NeedsAttentionCard: React.FC<{
   signals: OverviewSignal[];
   entityCount: number;
@@ -329,7 +352,7 @@ export const NeedsAttentionCard: React.FC<{
 }> = ({ signals, entityCount, links }) => {
   const { euiTheme } = useEuiTheme();
   const rowCss = useRowCss();
-  const { numericMetricFont, signalNameLinks } = useOverviewLayout();
+  const { numericMetricFont, signalNameLinks, signalRiskGraphAction } = useOverviewLayout();
   const { phrase } = useOverviewPeriod();
   // With linked names the row can't be a link itself, so it is a clickable block around one.
   const RowTag = signalNameLinks ? 'div' : 'a';
@@ -340,7 +363,7 @@ export const NeedsAttentionCard: React.FC<{
       description={
         <>
           <strong>{entityCount}</strong>
-          {` entities match a signal ${phrase ?? 'in the last 24h'}`}
+          {` entities match a signal ${phrase ? 'in the selected period' : 'in the last 24h'}`}
         </>
       }
       actions={
@@ -360,6 +383,11 @@ export const NeedsAttentionCard: React.FC<{
           const linkProps = links.allEntities({ eaActiveTile: signal.id });
           // All entities can't be filtered by a signal that matches nothing or has no count.
           const isStatic = signalNameLinks && !signal.count;
+          // The Risk graph on this signal's entities, opening on the first of them.
+          const riskGraphLink =
+            signalRiskGraphAction && signal.count
+              ? links.riskLandscape({ set: signal.id })
+              : undefined;
           return (
           <li key={signal.id}>
             <RowTag
@@ -400,6 +428,30 @@ export const NeedsAttentionCard: React.FC<{
                   {signal.description}
                 </EuiText>
               </EuiFlexItem>
+              {riskGraphLink && (
+                <EuiFlexGroup
+                  gutterSize="xs"
+                  responsive={false}
+                  css={rowActionsCss}
+                  data-test-subj="eaOverviewSignalRowActions"
+                >
+                  <EuiToolTip content={INVESTIGATE_IN_RISK_GRAPH} disableScreenReaderOutput>
+                    <EuiButtonIcon
+                      iconType={GraphIcon}
+                      size="xs"
+                      color="text"
+                      aria-label={`${INVESTIGATE_IN_RISK_GRAPH}: ${signal.title}`}
+                      data-test-subj="eaOverviewSignalInvestigateInRiskGraph"
+                      href={riskGraphLink.href}
+                      onClick={(event: React.MouseEvent) => {
+                        // The row around it leads to All entities.
+                        event.stopPropagation();
+                        riskGraphLink.onClick(event);
+                      }}
+                    />
+                  </EuiToolTip>
+                </EuiFlexGroup>
+              )}
               {signal.isLoading ? (
                 <EuiLoadingSpinner size="m" />
               ) : signal.count == null ? (
@@ -452,12 +504,15 @@ interface ConcentrationRow {
   noun: [string, string?];
 }
 
-/** Taller than the flyout's bar: 8px, 10px under the pointer. */
-const DISTRIBUTION_BAR_HEIGHT = 8;
+/** The same for every row, so that the bars line up down the panel. */
+const DISTRIBUTION_BAR_WIDTH = 144;
+
+const countHighRisk = (entities: OverviewEntity[]) =>
+  entities.filter(({ level }) => isHighRisk(level)).length;
 
 /**
- * Entities by risk level in the distribution bar of the entity flyout's Alerts section, in the
- * risk level colours. Hovering a part shows its count and level; the labels may spill over the
+ * Entities by risk level in the distribution bar of the entity flyout's Alerts section, at that
+ * bar's own height and in the risk level colours. Hovering a part shows its count and level; the labels may spill over the
  * rows around. Clicking a part opens All entities filtered by the row and that risk level.
  */
 const RiskDistributionBar: React.FC<{
@@ -488,18 +543,9 @@ const RiskDistributionBar: React.FC<{
   return (
     <div
       css={{
-        flex: '1 1 0',
-        minWidth: 0,
-        '[data-test-subj="eaOverviewRiskDistribution"]': {
-          minHeight: DISTRIBUTION_BAR_HEIGHT + 2,
-        },
-        '[data-test-subj^="eaOverviewRiskDistribution__"]': {
-          height: DISTRIBUTION_BAR_HEIGHT,
-          borderRadius: 3,
-          '&[role="button"]:hover': { height: DISTRIBUTION_BAR_HEIGHT + 2, borderRadius: 4 },
-          // Only the bar's parts react to the pointer, not the space their labels show up in.
-          '> div': { pointerEvents: 'none' },
-        },
+        flex: `0 0 ${DISTRIBUTION_BAR_WIDTH}px`,
+        // Only the bar's parts react to the pointer, not the space their labels show up in.
+        '[data-test-subj^="eaOverviewRiskDistribution__"] > div': { pointerEvents: 'none' },
       }}
     >
       <DistributionBar stats={stats} hideLastTooltip data-test-subj="eaOverviewRiskDistribution" />
@@ -515,9 +561,15 @@ const ConcentrationList: React.FC<{ rows: ConcentrationRow[] }> = ({ rows }) => 
   if (riskDistributionBars) {
     return (
       <ul css={listCss}>
-        {rows.map(({ key, label, dot, getLink, members, noun }) => {
+        {rows.map(({ key, label, dot, getLink, members }) => {
           // As the Needs attention rows: a clickable block around the name, which is the link.
           const linkProps = getLink?.();
+          // After the name, how many entities the row has; the bar splits them by risk level.
+          const total = (
+            <EuiTextColor color="subdued" data-test-subj="eaOverviewRiskRowTotal">
+              {` (${members.length})`}
+            </EuiTextColor>
+          );
           const name = linkProps ? (
             <EuiLink
               href={linkProps.href}
@@ -545,36 +597,22 @@ const ConcentrationList: React.FC<{ rows: ConcentrationRow[] }> = ({ rows }) => 
                 css={[rowCss, { minHeight: 44 }, !linkProps && staticRowCss]}
                 data-test-subj="eaOverviewRiskRow"
               >
-                <EuiFlexItem grow={false} css={{ flex: '0 0 38%', minWidth: 0 }}>
+                <EuiFlexItem css={{ minWidth: 0 }}>
                   {dot ? (
                     <EuiHealth color={dot} textSize="s">
-                      {name}
+                      <span css={{ whiteSpace: 'nowrap' }}>
+                        {name}
+                        {total}
+                      </span>
                     </EuiHealth>
                   ) : (
                     <EuiText size="s" className="eui-textTruncate" title={label}>
                       {name}
+                      {total}
                     </EuiText>
                   )}
                 </EuiFlexItem>
                 <RiskDistributionBar members={members} getLink={getLink} />
-                <EuiToolTip content={plural(members.length, ...noun)} disableScreenReaderOutput>
-                  {/* The count as in Needs attention. */}
-                  <EuiTitle size="s">
-                    <span
-                      tabIndex={0}
-                      aria-label={plural(members.length, ...noun)}
-                      css={{
-                        ...getMetricFontCss(euiTheme),
-                        minWidth: 32,
-                        textAlign: 'right',
-                        color: members.length ? undefined : euiTheme.colors.textSubdued,
-                      }}
-                      data-test-subj="eaOverviewRiskRowTotal"
-                    >
-                      {members.length}
-                    </span>
-                  </EuiTitle>
-                </EuiToolTip>
               </div>
             </li>
           );
@@ -643,11 +681,31 @@ export const WatchlistsCard: React.FC<{
   onCreate: () => void;
 }> = ({ entities, watchlists, links, onCreate }) => {
   const { riskDistributionBars } = useOverviewLayout();
+  const members = entities.filter((entity) =>
+    watchlists.some(({ name }) => entity.watchlists.includes(name))
+  );
+  const rows = watchlists.map(({ id, name }) => ({
+    key: id ?? name,
+    label: name,
+    href: id ? links.allEntities({ eaWatchlists: id }) : undefined,
+    getLink: id
+      ? (filters?: LinkParams) => links.allEntities({ eaWatchlists: id, ...filters })
+      : undefined,
+    members: entities.filter((entity) => entity.watchlists.includes(name)),
+    empty: 'no members yet',
+    noun: ['member'] as [string],
+  }));
   return (
   <OverviewCard
     title="Watchlists"
     description={
-      riskDistributionBars ? 'Members by risk level' : 'Members, and how many of them are high risk'
+      !riskDistributionBars ? (
+        'Members, and how many of them are high risk'
+      ) : members.length ? (
+        `${countHighRisk(members)} of ${members.length} members are critical- or high-risk`
+      ) : (
+        'Members and how many of them are critical- or high-risk'
+      )
     }
     actions={
       <EuiButton size="s" color="text" iconType="plus" onClick={onCreate}>
@@ -656,17 +714,16 @@ export const WatchlistsCard: React.FC<{
     }
   >
     <ConcentrationList
-      rows={watchlists.map(({ id, name }) => ({
-        key: id ?? name,
-        label: name,
-        href: id ? links.allEntities({ eaWatchlists: id }) : undefined,
-        getLink: id
-          ? (filters) => links.allEntities({ eaWatchlists: id, ...filters })
-          : undefined,
-        members: entities.filter((entity) => entity.watchlists.includes(name)),
-        empty: 'no members yet',
-        noun: ['member'],
-      }))}
+      rows={
+        // The watchlists with the most members at high risk lead.
+        riskDistributionBars
+          ? [...rows].sort(
+              (a, b) =>
+                countHighRisk(b.members) - countHighRisk(a.members) ||
+                b.members.length - a.members.length
+            )
+          : rows
+      }
     />
   </OverviewCard>
   );
@@ -677,13 +734,31 @@ export const AssetCriticalityCard: React.FC<{
   links: OverviewLinks;
 }> = ({ entities, links }) => {
   const { euiTheme } = useEuiTheme();
+  const { riskDistributionBars } = useOverviewLayout();
+  // The assets that matter most: where high risk is the most urgent.
+  const important = entities.filter(
+    ({ criticality }) => criticality === 'extreme_impact' || criticality === 'high_impact'
+  );
   return (
     <OverviewCard
       title="Asset criticality"
-      description="The more an asset matters, the more its risk weighs"
+      description={
+        riskDistributionBars && important.length ? (
+          `${countHighRisk(important)} of ${
+            important.length
+          } high- and extreme-impact entities are critical- or high-risk`
+        ) : (
+          'The more an asset matters, the more its risk weighs'
+        )
+      }
       actions={
-        <EuiButton size="s" color="text" iconType="gear" {...links.settings()}>
-          {'Manage'}
+        <EuiButton
+          size="s"
+          color="text"
+          iconType="gear"
+          {...(riskDistributionBars ? links.settingsTab('asset_criticality') : links.settings())}
+        >
+          {riskDistributionBars ? 'Assign' : 'Manage'}
         </EuiButton>
       }
     >
@@ -705,6 +780,12 @@ export const AssetCriticalityCard: React.FC<{
 
 // ---------- Coverage ----------
 
+/** Coverage strip: the horizontal padding of an xs empty button. */
+const COVERAGE_ACTION_INSET = 6;
+
+/** Coverage strip: how many data sources show as icons before the rest fold into "+N". */
+const MAX_SHOWN_SOURCES = 4;
+
 const SOURCE_ICON: Record<string, string> = {
   Endpoint: 'logoSecurity',
   AD: 'logoWindows',
@@ -718,16 +799,41 @@ export const CoverageStrip: React.FC<{
   engineRanAt: number;
 }> = ({ data, links, engineRanAt }) => {
   const { euiTheme } = useEuiTheme();
-  const { panelPadding, subduedCoverage } = useOverviewLayout();
+  const { panelPadding, subduedCoverage, coverageActions } = useOverviewLayout();
+  // On the Entity analytics pages: the integrations that feed entities.
+  const addIntegrations = useAddIntegrationsUrl();
   const { entities, recordCount } = data;
   const unscored = entities.filter(({ level }) => level === 'Unknown').length;
   const sources = Array.from(new Set(entities.flatMap((entity) => entity.sources)));
   const minutesAgo = Math.max(1, Math.round((Date.now() - engineRanAt) / 60_000));
+  // The sources with a logo lead; past the first few they fold into "+N", as in the Entities table.
+  const sortedSources = [...sources].sort(
+    (a, b) => Number(Boolean(SOURCE_ICON[b])) - Number(Boolean(SOURCE_ICON[a]))
+  );
+  const shownSources = coverageActions ? sortedSources.slice(0, MAX_SHOWN_SOURCES) : sources;
+  const moreSources = coverageActions ? sortedSources.slice(MAX_SHOWN_SOURCES) : [];
+  const action = (
+    label: string,
+    link: { href?: string; onClick: React.MouseEventHandler },
+    iconType = 'gear'
+  ) => (
+    <EuiButtonEmpty
+      size="xs"
+      color="text"
+      iconType={iconType}
+      href={link.href}
+      onClick={link.onClick}
+    >
+      {label}
+    </EuiButtonEmpty>
+  );
   const cells: Array<[string, React.ReactNode, React.ReactNode]> = [
     [
       'Risk scoring',
       `${entities.length - unscored} of ${entities.length} entities scored`,
-      unscored ? (
+      coverageActions ? (
+        action('Configure risk scoring', links.settingsTab('risk_score'))
+      ) : unscored ? (
         <EuiLink {...links.allEntities({ eaRiskLevels: 'Unknown' })}>
           {`${unscored} without a score`}
         </EuiLink>
@@ -738,20 +844,26 @@ export const CoverageStrip: React.FC<{
     [
       'Entity resolution',
       `${recordCount} records → ${entities.length} entities`,
-      `${plural(recordCount - entities.length, 'record')} resolved as aliases`,
+      coverageActions
+        ? action('Resolve entities', links.settingsTab('entity_resolution'))
+        : `${plural(recordCount - entities.length, 'record')} resolved as aliases`,
     ],
     [
       'Risk engine',
       `Ran ${plural(minutesAgo, 'minute')} ago`,
-      <>
-        {'Runs every hour · '}
-        <EuiLink {...links.settings()}>{'Settings'}</EuiLink>
-      </>,
+      coverageActions ? (
+        action('Check engine status', links.settingsTab('status'))
+      ) : (
+        <>
+          {'Runs every hour · '}
+          <EuiLink {...links.settings()}>{'Settings'}</EuiLink>
+        </>
+      ),
     ],
     [
       'Data sources',
       <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center">
-        {sources.map((source) => (
+        {shownSources.map((source) => (
           <EuiToolTip key={source} content={source}>
             {SOURCE_ICON[source] ? (
               <EuiIcon type={SOURCE_ICON[source]} tabIndex={0} aria-label={source} />
@@ -760,8 +872,24 @@ export const CoverageStrip: React.FC<{
             )}
           </EuiToolTip>
         ))}
+        {moreSources.length > 0 && (
+          <EuiToolTip position="top" title="Additional data sources" content={moreSources.join(', ')}>
+            <EuiBadge
+              color="hollow"
+              tabIndex={0}
+              title=""
+              aria-label={`${moreSources.length} more`}
+              data-test-subj="eaOverviewMoreSources"
+            >
+              {`+${moreSources.length}`}
+            </EuiBadge>
+          </EuiToolTip>
+        )}
       </EuiFlexGroup>,
-      `${plural(sources.length, 'integration')} feed entities`,
+      coverageActions
+        ? // The icon of "Add integrations" in the app header's menu.
+          action('Add integrations', addIntegrations, 'indexOpen')
+        : `${plural(sources.length, 'integration')} feed entities`,
     ],
   ];
   return (
@@ -776,7 +904,18 @@ export const CoverageStrip: React.FC<{
         {cells.map(([label, value, sub], i) => (
           <EuiFlexItem
             key={label}
-            css={{ padding: panelPadding, borderLeft: i ? euiTheme.border.thin : 'none' }}
+            css={{
+              padding: panelPadding,
+              borderLeft: i ? euiTheme.border.thin : 'none',
+              // Four cells of the same width, each on one line. The first one has no divider, so
+              // it gets an invisible one: the dividers count towards the widths.
+              ...(coverageActions && {
+                flex: '1 1 0',
+                minWidth: 0,
+                whiteSpace: 'nowrap',
+                ...(!i && { borderLeft: `${euiTheme.border.width.thin} solid transparent` }),
+              }),
+            }}
           >
             <EuiText size="xs" color="subdued">
               {label}
@@ -784,9 +923,14 @@ export const CoverageStrip: React.FC<{
             <EuiText size="s" css={{ margin: `${euiTheme.size.xs} 0` }}>
               <strong>{value}</strong>
             </EuiText>
-            <EuiText size="xs" color="subdued">
-              {sub}
-            </EuiText>
+            {coverageActions ? (
+              // Pulled left by the button's own inset, so its icon lines up with the text above.
+              <div css={{ marginLeft: -COVERAGE_ACTION_INSET }}>{sub}</div>
+            ) : (
+              <EuiText size="xs" color="subdued">
+                {sub}
+              </EuiText>
+            )}
           </EuiFlexItem>
         ))}
       </EuiFlexGroup>

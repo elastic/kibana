@@ -16,7 +16,6 @@ import {
   EuiLink,
   EuiText,
   EuiToolTip,
-  useEuiOverflowScroll,
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -24,7 +23,7 @@ import type { EntityType } from '../../../../common/entity_analytics/types';
 import { RiskScoreCell } from '../../components/home/entities_table/risk_score_cell';
 import { EntityIconByType } from '../../components/entity_store/entity_icon_by_type';
 import { GraphIcon } from '../../components/home/entities_grid/components/cells/row_actions_cell';
-import { getRiskChange } from '../../pages/overview/overview_data';
+import { getRiskChange, isHighRisk } from '../../pages/overview/overview_data';
 import { useOverviewPeriod } from '../../pages/overview/overview_period';
 import {
   whyFacts,
@@ -33,15 +32,12 @@ import {
 import {
   ChangeIndicator,
   OverviewCard,
-  ReviewTrack,
   listCss,
   useRowCss,
 } from '../../pages/overview/overview_parts';
 
-/** Rows in view; the rest of the queue is a scroll away. */
+/** The panel lists the top of the queue; the Risk graph steps through all of it. */
 const VISIBLE_ROWS = 6;
-/** A row is 56px tall plus the hairline above it. */
-const ROW_HEIGHT = 57;
 
 /** The entity icon as the Graph's entity cards draw it: a medium icon in a 40px rounded box. */
 const ICON_BOX_SIZE = 40;
@@ -81,32 +77,32 @@ const actionsCss = css`
 `;
 
 /**
- * v.1 Riskiest entities: the whole review queue in a scrolling list, entity names as the links of
- * the All entities table, and the Graph's entity icons.
+ * v.1 Top riskiest entities: the top of the review queue, entity names as the links of the All
+ * entities table, the Graph's entity icons, and how many entities are at critical or high risk in
+ * all.
  */
 export const RiskiestEntitiesCardV1: React.FC<React.ComponentProps<typeof RiskiestEntitiesCard>> = ({
   queue,
+  entities = queue,
   reviewed,
   links,
   onOpen,
   onInvestigate,
 }) => {
   const rowCss = useRowCss();
-  const scrollCss = useEuiOverflowScroll('y', true);
   const { days, phrase } = useOverviewPeriod();
+  const highRisk = entities.filter(({ level }) => isHighRisk(level)).length;
+  const top = queue.slice(0, VISIBLE_ROWS);
   const done = queue.filter(({ id }) => reviewed.has(id)).length;
   const next = queue.find(({ id }) => !reviewed.has(id));
   return (
     <OverviewCard
-      title="Riskiest entities"
+      title="Top riskiest entities"
       description={
-        <span title={`${done} of the ${queue.length} riskiest reviewed`}>
-          <ReviewTrack
-            levels={queue.map(({ level }) => level)}
-            reviewed={queue.map(({ id }) => reviewed.has(id))}
-          />
-          <strong>{done}</strong>
-          {` of ${queue.length} reviewed`}
+        <span data-test-subj="eaOverviewRiskiestSummary">
+          {'In total, '}
+          <strong>{highRisk}</strong>
+          {` ${highRisk === 1 ? 'entity has' : 'entities have'} critical or high risk`}
         </span>
       }
       actions={
@@ -122,14 +118,11 @@ export const RiskiestEntitiesCardV1: React.FC<React.ComponentProps<typeof Riskie
       }
     >
       <ol
-        css={[listCss, scrollCss, { maxHeight: VISIBLE_ROWS * ROW_HEIGHT }]}
-        // Scrollable regions must be reachable by keyboard.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-        tabIndex={0}
-        aria-label={`The ${queue.length} riskiest entities`}
+        css={listCss}
+        aria-label={`The ${top.length} riskiest entities`}
         data-test-subj="eaOverviewRiskiestEntitiesList"
       >
-        {queue.map((entity) => {
+        {top.map((entity) => {
           const facts = whyFacts(entity);
           return (
             <li key={entity.id}>

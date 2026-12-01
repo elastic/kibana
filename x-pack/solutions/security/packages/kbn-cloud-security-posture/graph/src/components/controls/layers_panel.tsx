@@ -55,6 +55,11 @@ const geolocationLabel = i18n.translate(
   { defaultMessage: 'Geolocation' }
 );
 
+const watchlistsLabel = i18n.translate(
+  'securitySolutionPackages.csp.graph.layersPanel.watchlists',
+  { defaultMessage: 'Watchlists' }
+);
+
 const eventMetadataHeading = i18n.translate(
   'securitySolutionPackages.csp.graph.layersPanel.eventMetadata',
   { defaultMessage: 'Event metadata' }
@@ -180,6 +185,17 @@ export const LayersPanel = ({ displayOptions, onChange }: LayersPanelProps) => {
             onChange={(e) => setEntityOption('geolocation', e.target.checked)}
           />
         </EuiFlexItem>
+        {/* EA vision prototype: only for graphs that have the layer. */}
+        {displayOptions.entity.watchlists !== undefined && (
+          <EuiFlexItem grow={false}>
+            <EuiCheckbox
+              id={`${id}EntityWatchlists`}
+              label={watchlistsLabel}
+              checked={displayOptions.entity.watchlists}
+              onChange={(e) => setEntityOption('watchlists', e.target.checked)}
+            />
+          </EuiFlexItem>
+        )}
       </EuiFlexGroup>
 
       {/* Event metadata section */}

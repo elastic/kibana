@@ -29,6 +29,8 @@ export interface OverviewSignal {
   title: string;
   description: string;
   count?: number;
+  /** EUIDs of the entities behind the count. */
+  entityIds?: string[];
   delta?: number;
   isLoading: boolean;
   /** Why there is no count, shown in its place. */
@@ -99,6 +101,7 @@ export const useOverviewSignals = (
           'Have at least one high- or critical-severity alert'
         ),
         count: alerts.hasCount ? alerts.severeAlertsCount : undefined,
+        entityIds: alerts.severeAlertsEntityIds,
         delta: alertsDelta.severeAlertsDelta,
         isLoading: alerts.isLoading,
       },
@@ -107,6 +110,7 @@ export const useOverviewSignals = (
         title: t('newlyHighCritical.title', 'Newly high-risk'),
         description: t('newlyHighCritical.description', 'Risk level climbed to high or critical'),
         count: newlyHC.hasCount ? newlyHC.count : undefined,
+        entityIds: newlyHC.entityIds,
         delta: newlyHCDelta.delta,
         isLoading: newlyHC.isLoading,
       },
@@ -115,6 +119,7 @@ export const useOverviewSignals = (
         title: t('riskMovers.title', 'Risk movers'),
         description: t('riskMovers.description', 'Risk score up by 10 or more'),
         count: movers.hasCount ? movers.count : undefined,
+        entityIds: movers.entityIds,
         delta: moversDelta.delta,
         isLoading: movers.isLoading,
       },
@@ -126,6 +131,7 @@ export const useOverviewSignals = (
           'First seen in this period with at least one alert'
         ),
         count: newEntity.hasCount ? newEntity.count : undefined,
+        entityIds: newEntity.entityIds,
         delta: newEntityDelta.delta,
         isLoading: newEntity.isLoading,
       },
@@ -134,6 +140,7 @@ export const useOverviewSignals = (
         title: t('entitiesWithAnomalies.title', 'Anomalous'),
         description: t('entitiesWithAnomalies.description', 'Flagged by at least one ML anomaly'),
         count: anomalies.hasCount ? anomalies.count : undefined,
+        entityIds: anomalies.entityIds,
         delta: anomaliesDelta.delta,
         isLoading: anomalies.isLoading,
         unavailable: anomalies.isMissingJobs
@@ -148,6 +155,7 @@ export const useOverviewSignals = (
           'On a watchlist with at least one alert in this period'
         ),
         count: alerts.hasCount ? alerts.watchlistedCount : undefined,
+        entityIds: alerts.watchlistedEntityIds,
         delta: alertsDelta.watchlistedDelta,
         isLoading: alerts.isLoading,
       },
