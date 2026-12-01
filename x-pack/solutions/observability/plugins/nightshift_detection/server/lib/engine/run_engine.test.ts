@@ -156,8 +156,9 @@ describe('EngineRunner', () => {
   });
 
   it('keeps the generator state when the store rejects a signal', async () => {
+    // The breached signal is stored; the rejected one must still leave `breached` at 0.
     const { runner, state, activity } = createRunner({
-      signals: new InMemorySignalStore(['test-series-breached']),
+      signals: new InMemorySignalStore(['test-series-recovered']),
     });
 
     const result = await runner.run({ now: NOW });
