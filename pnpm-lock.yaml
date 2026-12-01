@@ -393,8 +393,8 @@ importers:
         specifier: 2.0.11
         version: 2.0.11(react-router-dom@5.3.4(react@18.2.0))(react@18.2.0)
       '@elastic/charts':
-        specifier: 73.5.1
-        version: 73.5.1(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)
+        specifier: 73.5.2
+        version: 73.5.2(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)
       '@elastic/datemath':
         specifier: 5.0.3
         version: 5.0.3(moment@2.31.0)
@@ -11272,8 +11272,8 @@ packages:
   '@elastic/app-search-javascript@8.13.0':
     resolution: {integrity: sha512-E1oV7eqHz0jbSd7mtbFDoP7aeosNORziCr3RLuIt2G2/ex/EnMLnL7Xz7yHzMHa0K9cvdRPW2458BR0JXYmKZQ==}
 
-  '@elastic/charts@73.5.1':
-    resolution: {integrity: sha512-ELKadYqSZU9uGyrV6eyBQ1blVgT7NGbomCAk1YtQp58E1Ggw0nq12bvgJ2lIA/hl+DQhszPdvLmKrxSAAvqhMQ==}
+  '@elastic/charts@73.5.2':
+    resolution: {integrity: sha512-Bf6/e3ZGDEcBsnVL17azWuhBGvaoTCfcHVw4VSR6NEJyque2f2Nwvk9afS8U6GGloXetGs+m1pqzCWCW00cO1g==}
     peerDependencies:
       moment: ^2.29.1
       moment-timezone: ^0.5.32
@@ -17439,9 +17439,6 @@ packages:
 
   d3-cloud@1.2.9:
     resolution: {integrity: sha512-leL1GLneC9ZQtnV+6TGWrNlGfI1WX7S2arcTv2vae12DaXo5wjm6GBCkskXbrDlyOymd/A75Pyj1H37MW4BZ/Q==}
-
-  d3-collection@1.0.7:
-    resolution: {integrity: sha512-ii0/r5f4sjKNTfh84Di+DpztYwqKhEyUlKoPrzUFfeSkWxjW49xU2QzO9qrPrNkpdI0XJkfzvmTu8V2Zylln6A==}
 
   d3-color@3.1.0:
     resolution: {integrity: sha512-zg/chbXyeBtMQ1LbD/WSoW2DpC3I0mpmPdW+ynRTj/x2DAWYrIY7qeZIHidozwV24m4iavr15lNwIwLxRmOxhA==}
@@ -27047,7 +27044,7 @@ snapshots:
     dependencies:
       object-hash: 1.3.1
 
-  '@elastic/charts@73.5.1(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)':
+  '@elastic/charts@73.5.2(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)':
     dependencies:
       '@popperjs/core': 2.11.8
       '@reduxjs/toolkit': 2.12.0(react-redux@9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1))(react@18.2.0)
@@ -27056,15 +27053,12 @@ snapshots:
       classnames: 2.5.1
       d3-array: 1.2.4
       d3-cloud: 1.2.9
-      d3-collection: 1.0.7
-      d3-interpolate: 3.0.1
       d3-scale: 3.3.0
       d3-shape: 2.1.0
       immer: 11.1.8
       luxon: 1.28.1
       moment: 2.31.0
       moment-timezone: 0.6.6
-      prop-types: 15.8.1
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
       react-redux: 9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1)
@@ -33804,8 +33798,6 @@ snapshots:
   d3-cloud@1.2.9:
     dependencies:
       d3-dispatch: 1.0.6
-
-  d3-collection@1.0.7: {}
 
   d3-color@3.1.0: {}
 
