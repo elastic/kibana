@@ -112,6 +112,34 @@ describe('SloSettingsPage', () => {
     });
   });
 
+  it('renders the global settings form on the global settings path with a trailing slash', () => {
+    mockPathname = '/settings/global/';
+    useGetGlobalSettingsMock.mockReturnValue({
+      data: globalSettings,
+      isLoading: false,
+      isError: false,
+    });
+
+    render(<SloSettingsPage />);
+
+    expect(screen.getByTestId('globalSettingsForm')).toBeInTheDocument();
+    expect(screen.queryByTestId('spaceSettingsForm')).not.toBeInTheDocument();
+  });
+
+  it('keeps the global settings form when a refetch fails with cached data', () => {
+    mockPathname = '/settings/global';
+    useGetGlobalSettingsMock.mockReturnValue({
+      data: globalSettings,
+      isLoading: false,
+      isError: true,
+    });
+
+    render(<SloSettingsPage />);
+
+    expect(screen.getByTestId('globalSettingsForm')).toBeInTheDocument();
+    expect(screen.queryByTestId('redirect')).not.toBeInTheDocument();
+  });
+
   describe('when the global settings request fails', () => {
     beforeEach(() => {
       useGetGlobalSettingsMock.mockReturnValue({

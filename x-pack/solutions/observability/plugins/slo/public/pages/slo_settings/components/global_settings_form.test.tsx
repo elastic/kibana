@@ -113,6 +113,17 @@ describe('GlobalSettingsForm', () => {
     expect(screen.queryByTestId('sloSliRetentionConfirmModal')).not.toBeInTheDocument();
   });
 
+  it('states that the kibana.yml value applies until removed when confirming under an override', async () => {
+    render(<GlobalSettingsForm settings={overriddenNeverSaved} />);
+
+    await userEvent.click(getSwitch());
+    await clickSave();
+
+    expect(await screen.findByTestId('sloSliRetentionConfirmModal')).toHaveTextContent(
+      'Once xpack.slo.sliRetention is removed from kibana.yml, SLI indices older than 365 days'
+    );
+  });
+
   it('does not save when the confirmation is cancelled', async () => {
     render(<GlobalSettingsForm settings={neverSaved} />);
 

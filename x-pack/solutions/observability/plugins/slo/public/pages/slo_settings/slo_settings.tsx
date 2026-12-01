@@ -72,7 +72,9 @@ export function SloSettingsPage() {
         {activeTab === 'global' && isLoading && (
           <LoadingState dataTestSubj="sloGlobalSettingsLoading" />
         )}
-        {activeTab === 'global' && isError && <Redirect to={SLO_SETTINGS_PATH} />}
+        {activeTab === 'global' && isError && !globalSettings && (
+          <Redirect to={SLO_SETTINGS_PATH} />
+        )}
         {activeTab === 'global' && globalSettings && (
           <GlobalSettingsForm settings={globalSettings} />
         )}

@@ -191,6 +191,7 @@ export function GlobalSettingsForm({ settings }: Props) {
       {pendingValue && (
         <SliRetentionConfirmModal
           periodDays={pendingValue.periodDays}
+          isOverridden={isOverridden}
           onCancel={() => setPendingValue(undefined)}
           onConfirm={() => {
             save(pendingValue);

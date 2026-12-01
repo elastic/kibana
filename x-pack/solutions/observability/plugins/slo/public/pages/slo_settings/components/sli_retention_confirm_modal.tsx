@@ -11,11 +11,12 @@ import React from 'react';
 
 interface Props {
   periodDays: number;
+  isOverridden: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-export function SliRetentionConfirmModal({ periodDays, onCancel, onConfirm }: Props) {
+export function SliRetentionConfirmModal({ periodDays, isOverridden, onCancel, onConfirm }: Props) {
   const modalTitleId = useGeneratedHtmlId();
 
   return (
@@ -37,11 +38,17 @@ export function SliRetentionConfirmModal({ periodDays, onCancel, onConfirm }: Pr
       onCancel={onCancel}
       onConfirm={onConfirm}
     >
-      {i18n.translate('xpack.slo.globalSettings.confirmModal.description', {
-        defaultMessage:
-          'SLI indices older than {periodDays} days, and their data, are deleted within 24 hours. This cannot be undone.',
-        values: { periodDays },
-      })}
+      {isOverridden
+        ? i18n.translate('xpack.slo.globalSettings.confirmModal.overriddenDescription', {
+            defaultMessage:
+              'Once {setting} is removed from kibana.yml, SLI indices older than {periodDays} days, and their data, are deleted within 24 hours. This cannot be undone.',
+            values: { periodDays, setting: 'xpack.slo.sliRetention' },
+          })
+        : i18n.translate('xpack.slo.globalSettings.confirmModal.description', {
+            defaultMessage:
+              'SLI indices older than {periodDays} days, and their data, are deleted within 24 hours. This cannot be undone.',
+            values: { periodDays },
+          })}
     </EuiConfirmModal>
   );
 }

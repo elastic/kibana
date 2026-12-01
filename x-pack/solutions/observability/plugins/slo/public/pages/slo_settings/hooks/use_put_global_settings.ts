@@ -7,6 +7,7 @@
 
 import type { IHttpFetchError, ResponseErrorBody } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
+import type { UseMutationResult } from '@kbn/react-query';
 import { useMutation, useQueryClient } from '@kbn/react-query';
 import type { PutSLOGlobalSettingsParams, PutSLOGlobalSettingsResponse } from '@kbn/slo-schema';
 import { useKibana } from '../../../hooks/use_kibana';
@@ -15,7 +16,11 @@ import { GLOBAL_SETTINGS_QUERY_KEY } from './use_get_global_settings';
 
 type ServerError = IHttpFetchError<ResponseErrorBody>;
 
-export function usePutGlobalSettings() {
+export function usePutGlobalSettings(): UseMutationResult<
+  PutSLOGlobalSettingsResponse,
+  ServerError,
+  PutSLOGlobalSettingsParams
+> {
   const {
     notifications: { toasts },
   } = useKibana().services;

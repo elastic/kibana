@@ -17,8 +17,10 @@ import { useHistory } from 'react-router-dom';
 export type SettingsTab = 'space' | 'global';
 
 export function useActiveSettingsTab(): SettingsTab {
-  const history = useHistory();
-  return history.location.pathname === SLO_GLOBAL_SETTINGS_PATH ? 'global' : 'space';
+  const {
+    location: { pathname },
+  } = useHistory();
+  return pathname.replace(/\/+$/, '') === SLO_GLOBAL_SETTINGS_PATH ? 'global' : 'space';
 }
 
 export function useSloSettingsHeaderTabs({
