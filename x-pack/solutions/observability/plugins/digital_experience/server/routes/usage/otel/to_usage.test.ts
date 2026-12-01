@@ -90,6 +90,7 @@ const EMPTY = {
     devices: [],
     countries: [],
   },
+  hasCountryVitals: false,
   topClicks: [],
   totalClicks: 0,
   frustration: { rageClicks: 0, deadClicks: 0, errorClicks: 0, total: 0, sessions: 0 },
@@ -253,6 +254,52 @@ describe('toUsage', () => {
     expect(usage.breakdowns.countries).toEqual([
       { name: 'NL', pageLoads: 8, lcpP75Ms: null, inpP75Ms: null, jsErrors: 0 },
     ]);
+  });
+
+  describe('hasCountryVitals', () => {
+    const vitalsOf = (lcp: number, inp: number) => ({
+      doc_count: lcp + inp,
+      lcp: { doc_count: lcp, value: percentile(lcp > 0 ? 2000 : null) },
+      inp: { doc_count: inp, value: percentile(inp > 0 ? 200 : null) },
+      jsErrors: { doc_count: 0 },
+    });
+
+    it('is true when a web vital has a country, even where no page load of the range has one', () => {
+      // The vitals of a page loaded before the range: the breakdown of the page loads has no country.
+      const usage = toUsage(
+        logs({}, undefined, {}, undefined, {
+          countries: termsAggregate([{ key: 'NL', ...vitalsOf(3, 0) }]),
+        })
+      );
+
+      expect(usage.breakdowns.countries).toEqual([]);
+      expect(usage.hasCountryVitals).toBe(true);
+    });
+
+    it('is true for an INP alone', () => {
+      expect(
+        toUsage(
+          logs({}, undefined, {}, undefined, {
+            countries: termsAggregate([{ key: 'NL', ...vitalsOf(0, 2) }]),
+          })
+        ).hasCountryVitals
+      ).toBe(true);
+    });
+
+    it('is false when only JS errors have a country, as the map has nothing to shade by', () => {
+      expect(
+        toUsage(
+          logs({}, undefined, {}, undefined, {
+            countries: termsAggregate([{ key: 'NL', ...vitalsOf(0, 0), doc_count: 4 }]),
+          })
+        ).hasCountryVitals
+      ).toBe(false);
+    });
+
+    it('is false without any country', () => {
+      expect(toUsage(logs()).hasCountryVitals).toBe(false);
+      expect(toUsage(undefined).hasCountryVitals).toBe(false);
+    });
   });
 
   it('maps the clicks with their tag name, with every click', () => {

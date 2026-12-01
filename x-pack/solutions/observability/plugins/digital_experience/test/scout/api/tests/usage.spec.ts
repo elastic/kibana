@@ -24,6 +24,7 @@ const {
 const EMPTY_USAGE = {
   topPages: [],
   breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [], countries: [] },
+  hasCountryVitals: false,
   topClicks: [],
   totalClicks: 0,
   frustration: { rageClicks: 0, deadClicks: 0, errorClicks: 0, total: 0, sessions: 0 },

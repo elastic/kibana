@@ -495,9 +495,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           <AudienceMapPanel
             serviceName={serviceName}
             hasCountryData={
-              usage.isLoading || usage.error
-                ? undefined
-                : (usage.response?.breakdowns.countries.length ?? 0) > 0
+              usage.isLoading || usage.error ? undefined : usage.response?.hasCountryVitals === true
             }
             lastReloadRequestTime={lastReloadRequestTime}
           />

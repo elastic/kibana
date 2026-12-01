@@ -92,6 +92,8 @@ export const OTEL_SHOP_USAGE = {
       { name: 'FR', pageLoads: 1, ...NO_SEGMENT_SIGNALS },
     ],
   },
+  // The vitals of the fixture carry no country, so the country map has nothing to draw.
+  hasCountryVitals: false,
   topClicks: [
     { cssSelector: '#add-to-cart', tagName: 'BUTTON', count: 2 },
     { cssSelector: '.nav-link', tagName: 'A', count: 1 },

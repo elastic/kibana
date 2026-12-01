@@ -151,6 +151,9 @@ export const toUsage = (logs?: UsageAggregations): ApplicationUsage => {
       }
     ),
     breakdowns: toBreakdowns(logs),
+    hasCountryVitals: (metrics?.segmentSignals?.countries.buckets ?? []).some(
+      ({ lcp, inp }) => lcp.doc_count > 0 || inp.doc_count > 0
+    ),
     topClicks: (metrics?.clicks.selectors.buckets ?? []).map(
       ({ key, doc_count: count, tagName }) => {
         return {

@@ -14,6 +14,7 @@ import { withOverviewFilters } from '../../../../utils/with_overview_filters';
 export const EMPTY_USAGE: ApplicationUsage = {
   topPages: [],
   breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [], countries: [] },
+  hasCountryVitals: false,
   topClicks: [],
   totalClicks: 0,
   frustration: { ...emptyFrustration(), sessions: 0 },

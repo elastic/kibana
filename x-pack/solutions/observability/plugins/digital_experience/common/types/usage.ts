@@ -89,6 +89,12 @@ export interface ApplicationUsage {
   /** By page loads, descending; the URLs of navigation timings only. */
   topPages: TopPage[];
   breakdowns: Breakdowns;
+  /**
+   * Whether any web vital (LCP or INP) of the time range has a country: what the country map
+   * draws. Not the same as `breakdowns.countries`, which counts the page loads, as the vitals of
+   * a page loaded before the range can have a country that no page load in it has.
+   */
+  hasCountryVitals: boolean;
   /** By count, descending. */
   topClicks: TopClick[];
   /** Every click, the denominator of each row's share. */
