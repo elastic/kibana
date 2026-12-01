@@ -7,6 +7,7 @@
 
 import { expect } from '@kbn/scout/api';
 import { tags } from '@kbn/scout';
+import type { KbnClient } from '@kbn/scout';
 import { apiTest, testData } from '../fixtures';
 
 apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () => {
@@ -16,24 +17,21 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
     editorCookieHeader = (await samlAuth.asInteractiveUser('editor')).cookieHeader;
   });
 
-  const createMap = async (apiClient: any) => {
-    const response = await apiClient.post('api/saved_objects/map', {
-      headers: { 'kbn-xsrf': 'scout', ...editorCookieHeader },
-      body: {
-        attributes: {
-          title: 'Map for delete tests',
-          layerListJSON: '[]',
-          mapStateJSON: '{}',
-          uiStateJSON: '{}',
-        },
+  const createMap = async (kbnClient: KbnClient) => {
+    const { id } = await kbnClient.savedObjects.create({
+      type: 'map',
+      attributes: {
+        title: 'Map for delete tests',
+        layerListJSON: '[]',
+        mapStateJSON: '{}',
+        uiStateJSON: '{}',
       },
     });
-    expect(response).toHaveStatusCode(200);
-    return response.body.id as string;
+    return id;
   };
 
-  apiTest('should return 204 and delete the map', async ({ apiClient }) => {
-    const mapId = await createMap(apiClient);
+  apiTest('should return 204 and delete the map', async ({ apiClient, kbnClient }) => {
+    const mapId = await createMap(kbnClient);
     const response = await apiClient.delete(`${testData.MAPS_API_PATH}/${mapId}`, {
       headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader },
     });
@@ -57,7 +55,7 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
     'should return 403 for a user without write access',
     async ({ apiClient, kbnClient, samlAuth }) => {
       const { cookieHeader: viewerCookieHeader } = await samlAuth.asInteractiveUser('viewer');
-      const mapId = await createMap(apiClient);
+      const mapId = await createMap(kbnClient);
       const response = await apiClient.delete(`${testData.MAPS_API_PATH}/${mapId}`, {
         headers: { ...testData.INTERNAL_HEADERS, ...viewerCookieHeader },
       });
