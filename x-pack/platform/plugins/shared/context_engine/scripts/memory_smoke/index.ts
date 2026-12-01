@@ -23,7 +23,8 @@ import { createMemorySmokeScenario } from './scenario';
 const SESSION_MEMORY_DATA_STREAM = '.context-engine-session-memory';
 const DEFAULT_TIMEOUT_SECONDS = 180;
 const REMEMBERED_VISIBLE_TIMEOUT_MS = 60_000;
-const INTERRUPT_SETTLE_MS = 35_000;
+const ES_REQUEST_TIMEOUT_MS = 30_000;
+const INTERRUPT_SETTLE_MS = 45_000;
 const INTERRUPT_CLEANUP_WAIT_MS = 120_000;
 const INSTALL_RUN_TIMEOUT_MS = 90_000;
 const INSTALL_RUN_APPEAR_MS = 30_000;
@@ -43,7 +44,7 @@ interface SettingsResponse {
 interface ConnectorSummary {
   id: string;
   connector_type_id: string;
-  config?: { provider?: string };
+  config?: { provider?: string; taskType?: string };
 }
 
 interface SavedSetting {
@@ -139,12 +140,14 @@ const findEisConnector = async (send: FlowSend, spaceId: string): Promise<string
   const eis = Array.isArray(response.body)
     ? response.body.find(
         ({ connector_type_id: type, config }) =>
-          type === '.inference' && config?.provider === 'elastic'
+          type === '.inference' &&
+          config?.provider === 'elastic' &&
+          config?.taskType === 'chat_completion'
       )
     : undefined;
   if (!eis) {
     throw createFailError(
-      'No EIS connector found. Start one with `node scripts/eis.js`, or pass --connector-id.'
+      'No chat-capable EIS connector found. Start Elasticsearch with EIS (`node scripts/eis.js`) and Kibana with `--eis`, or pass --connector-id.'
     );
   }
   return eis.id;
@@ -191,6 +194,8 @@ run(
     const esClient = new Client({
       node: config.esUrl,
       auth: { username: detected.username, password: detected.password },
+      requestTimeout: ES_REQUEST_TIMEOUT_MS,
+      maxRetries: 0,
     });
 
     const savedSettings: SavedSetting[] = [];
@@ -198,8 +203,12 @@ run(
     let rememberId: string | undefined;
     let aiIndexRegistered = false;
     let backingIndexCreated = false;
-    let cleanupRun: Promise<void> | undefined;
+    let forgottenId: string | undefined;
+    let sessionMemoryCleanedFor: string | undefined | null = null;
+    let cleanupRun: Promise<void> = Promise.resolve();
 
+    // One pass removes what exists now and is safe to repeat, so a resource that finishes being
+    // created after an earlier pass is removed by the next one. Only what the scenario created is touched.
     const runCleanup = async () => {
       const step = async (name: string, action: () => Promise<unknown>) => {
         try {
@@ -209,42 +218,65 @@ run(
         }
       };
 
-      if (rememberId) {
+      if (rememberId && forgottenId !== rememberId) {
         const id = rememberId;
+        forgottenId = id;
         await step('forget the memory', () => cleanupFlow.forget([id]));
       }
       if (aiIndexRegistered) {
-        await step('delete the AI index', () =>
-          cleanupFlow.deleteAiIndex(scenario.aiIndexId, {
+        aiIndexRegistered = false;
+        await step('delete the AI index', async () => {
+          const deleted = await cleanupFlow.deleteAiIndex(scenario.aiIndexId, {
             deleteKnowledgeIndicators: true,
             deleteAutomations: true,
-          })
-        );
+          });
+          const errors =
+            deleted.status === 200 ? (deleted.body as { errors?: string[] }).errors : [];
+          if (deleted.status !== 200 || (errors && errors.length > 0)) {
+            log.warning(
+              `Deleting AI index ${scenario.aiIndexId} did not finish cleanly: HTTP ${
+                deleted.status
+              } ${JSON.stringify(deleted.body)}. Check for a leftover AI index, backing index or dreaming workflows.`
+            );
+          }
+        });
       }
       if (backingIndexCreated) {
+        backingIndexCreated = false;
         await step('delete the backing index', () =>
           esClient.indices.delete({ index: scenario.backingIndex }, { ignore: [404] })
         );
       }
-      try {
-        await esClient.deleteByQuery(
-          {
-            index: SESSION_MEMORY_DATA_STREAM,
-            query: { term: { session_id: scenario.sessionId } },
-            refresh: true,
-          },
-          // Only this request needs to present itself as Kibana to reach the system data stream.
-          { ignore: [404], headers: { 'x-elastic-product-origin': 'kibana' } }
+      if (sessionMemoryCleanedFor !== (rememberId ?? undefined)) {
+        sessionMemoryCleanedFor = rememberId ?? undefined;
+        // Only these requests need to present themselves as Kibana to reach the system data stream.
+        const headers = { 'x-elastic-product-origin': 'kibana' };
+        // The tombstone from `_forget` is not searchable until the stream is refreshed.
+        await step('refresh the session memory stream', () =>
+          esClient.indices.refresh(
+            { index: SESSION_MEMORY_DATA_STREAM },
+            { ignore: [404], headers }
+          )
         );
-      } catch (error) {
-        log.warning(
-          `Could not delete the session memory documents (${describeError(error)}). ` +
-            `Leftovers in ${SESSION_MEMORY_DATA_STREAM}: session ${scenario.sessionId}, memory ${
-              rememberId ?? 'none'
-            }.`
-        );
+        try {
+          await esClient.deleteByQuery(
+            {
+              index: SESSION_MEMORY_DATA_STREAM,
+              query: { term: { session_id: scenario.sessionId } },
+              refresh: true,
+            },
+            { ignore: [404], headers }
+          );
+        } catch (error) {
+          log.warning(
+            `Could not delete the session memory documents (${describeError(error)}). ` +
+              `Leftovers in ${SESSION_MEMORY_DATA_STREAM}: session ${scenario.sessionId}, memory ${
+                rememberId ?? 'none'
+              }.`
+          );
+        }
       }
-      for (const setting of [...savedSettings].reverse()) {
+      for (const setting of savedSettings.splice(0).reverse()) {
         await step(`restore ${setting.id}`, () =>
           writeSetting(
             createKibanaSend({
@@ -258,15 +290,15 @@ run(
       }
       const keyId = apiKeyId;
       if (keyId) {
+        apiKeyId = undefined;
         await step('invalidate the API key', () =>
           esClient.security.invalidateApiKey({ ids: [keyId] })
         );
       }
-      await step('close the Elasticsearch client', () => esClient.close());
     };
 
     const cleanup = () => {
-      cleanupRun = cleanupRun ?? runCleanup();
+      cleanupRun = cleanupRun.then(runCleanup);
       return cleanupRun;
     };
 
@@ -281,6 +313,9 @@ run(
         log.warning('Interrupted, cleaning up.');
         cancelled = true;
         await Promise.race([mainSettled, sleep(INTERRUPT_SETTLE_MS)]);
+        await cleanup();
+        // A request still in flight may have created something after that pass.
+        await Promise.race([mainSettled, sleep(ES_REQUEST_TIMEOUT_MS)]);
         await cleanup();
       },
       { wait: INTERRUPT_CLEANUP_WAIT_MS }
@@ -435,6 +470,7 @@ run(
       log.error(failure);
     } finally {
       await cleanup();
+      await esClient.close().catch(() => undefined);
       removeExitHook();
       markSettled();
     }

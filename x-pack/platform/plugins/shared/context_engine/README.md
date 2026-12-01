@@ -549,13 +549,13 @@ Two runs of one scenario check the whole memory path: `_remember` stores a uniqu
   node scripts/scout.js run-tests --arch stateful --domain classic --testFiles x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts
   ```
 
-- **Local, with a real model**: `node scripts/context_engine_memory_smoke.js` runs the scenario against a stack that is already running, with an Elastic Inference Service (EIS) connector as the dreaming model. Start Elasticsearch, Kibana and EIS (`node scripts/eis.js`) first. It passes or fails only on the `_recall` response and exits 0 or 1.
+- **Local, with a real model**: `node scripts/context_engine_memory_smoke.js` runs the scenario against a stack that is already running, with an Elastic Inference Service (EIS) connector as the dreaming model. Start Elasticsearch with EIS (`node scripts/eis.js`) and Kibana with `--eis` first, so Kibana has a chat-capable EIS connector. It passes or fails only on the `_recall` response and exits 0 or 1.
 
   | Flag | Meaning |
   |---|---|
   | `--kibana-url`, `--es-url` | Where the stack runs. Default: `config/kibana.dev.yml`. |
   | `--es-username`, `--es-password` | Credentials. Default: `elastic` / `changeme`. |
-  | `--connector-id` | The dreaming connector. Default: the first EIS connector. |
+  | `--connector-id` | The dreaming connector. Default: the first chat-capable EIS connector. |
   | `--space` | The Kibana space. Default: `default`. |
   | `--timeout` | Seconds to wait for recall. Default: 180. |
 

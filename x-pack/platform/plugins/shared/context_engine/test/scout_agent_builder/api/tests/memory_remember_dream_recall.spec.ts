@@ -244,6 +244,10 @@ apiTest.describe(
       }
       if (restrictedClient) {
         const client = restrictedClient;
+        // The tombstone from `_forget` is not searchable until the stream is refreshed.
+        await attempt(() =>
+          client.indices.refresh({ index: SESSION_MEMORY_DATA_STREAM }, { ignore: [404] })
+        );
         await attempt(() =>
           client.deleteByQuery(
             {
@@ -262,6 +266,9 @@ apiTest.describe(
             deleteAutomations: true,
           });
           expect([200, 404]).toContain(deleted.status);
+          if (deleted.status === 200) {
+            expect((deleted.body as { errors?: string[] }).errors).toStrictEqual([]);
+          }
         });
         await attempt(async () => {
           const deadline = Date.now() + WORKFLOW_DELETED_TIMEOUT_MS;
@@ -406,6 +413,10 @@ apiTest.describe(
               },
             }),
           });
+
+          // Observe a rejection now: if an assertion below fails first, the interceptor's own
+          // timeout must not surface later as an unhandled rejection that hides that failure.
+          consolidated.catch(() => undefined);
 
           const run = await flow.runDreaming(scenario.aiIndexId);
           expect(run.status).toBe(200);
