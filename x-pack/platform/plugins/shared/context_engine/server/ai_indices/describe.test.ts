@@ -173,12 +173,13 @@ describe('describeAiIndex', () => {
     expect(response.endsWith(exampleQueriesBlock)).toBe(true);
   });
 
-  it('renders memory capability without treating document counts as logical memory counts', async () => {
+  it('renders memory capability and counts dreamed KIs but not legacy memory KIs', async () => {
     describeAiIndexAggregationsMock.mockResolvedValue({
       kiTypeCounts: [
         { type: 'memory.session', count: 2 },
         { type: 'memory.session_fact', count: 7 },
         { type: 'document', count: 3 },
+        { type: 'memory.relationship', count: 4 },
       ],
       tagCounts: [],
     });
@@ -191,7 +192,7 @@ describe('describeAiIndex', () => {
 
     expect(response).toContain('\nMemory\nThis AI index takes memories.');
     expect(response).toContain(`with \`${aiIndex.id}\` in aiIndexIds`);
-    expect(response).toContain('\nKnowledge item types\n"document": 3\n');
+    expect(response).toContain('\nKnowledge item types\n"document": 3\n"memory.relationship": 4\n');
     expect(response).not.toContain('"memory.session": 2');
     expect(response).not.toContain('"memory.session_fact": 7');
     expect(response).toContain(

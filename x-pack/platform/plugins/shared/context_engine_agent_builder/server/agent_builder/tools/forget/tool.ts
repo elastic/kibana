@@ -14,10 +14,10 @@ import {
   MAX_SESSION_MEMORY_FORGET_IDS,
 } from '@kbn/context-engine-plugin/common/constants';
 import type { SessionMemoryClient } from '@kbn/context-engine-plugin/server';
-import type { CoreStart, KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest } from '@kbn/core/server';
 import { z, lazySchema } from '@kbn/zod/v4';
 import dedent from 'dedent';
-import { createMemoryToolsAvailability } from '../ai_index_tools_availability';
+import { aiIndexToolsAvailability } from '../ai_index_tools_availability';
 import { getMemoryToolErrorMessage } from '../memory_tool_error';
 import { nonBlankStringSchema } from '../non_blank_string_schema';
 
@@ -35,14 +35,13 @@ const forgetSchema = lazySchema(() =>
 
 export const createForgetTool = ({
   getSessionMemoryClient,
-  getCoreStart,
 }: {
   getSessionMemoryClient: (request: KibanaRequest) => Promise<SessionMemoryClient>;
-  getCoreStart: () => Promise<CoreStart>;
 }): BuiltinToolDefinition<typeof forgetSchema> => ({
   id: contextEngineMemoryTools.forget,
   type: ToolType.builtin,
-  availability: createMemoryToolsAvailability(getCoreStart),
+  // Forgetting works while memory is off, like the _forget route, so only Context Engine gates it.
+  availability: aiIndexToolsAvailability,
   tags: ['context_engine', 'memory'],
   annotations: {
     title: 'Forget',
@@ -52,7 +51,7 @@ export const createForgetTool = ({
     openWorldHint: false,
   },
   description: dedent`
-    Forget short-term memories of the current user in this space so they are no longer recalled.
+    Forget session memories of the current user in this space so they are no longer recalled.
     Provide the ids returned by the remember tool. Each id gets an outcome: forgotten,
     already_forgotten, not_found, or failed. The change may not show in recall right after this
     call, and a memory written moments ago may report not_found.

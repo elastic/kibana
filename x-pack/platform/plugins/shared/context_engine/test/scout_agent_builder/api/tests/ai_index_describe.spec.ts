@@ -319,9 +319,9 @@ apiTest.describe('context engine AI index describe API', { tag: tags.stateful.cl
       const block = blockOf(response.body);
       expect(sectionLines(block, 'Memory')).toStrictEqual(
         expect.arrayContaining([
-          'This AI index takes memories. Agents do not write memory to it directly; dreaming may promote short-term memories into it.',
-          `Use platform.context_engine.remember to save a short-term memory, with \`${SINGLE_AI_INDEX_ID}\` in aiIndexIds so dreaming can promote it into this AI index.`,
-          'Use platform.context_engine.forget with the ids returned by remember to forget short-term memories. It does not change KIs stored in this AI index.',
+          'This AI index takes memories. Agents do not write memory to it directly; dreaming may promote session memories into it.',
+          `Use platform.context_engine.remember to save a session memory, with \`${SINGLE_AI_INDEX_ID}\` in aiIndexIds so dreaming can promote it into this AI index.`,
+          'Use platform.context_engine.forget with the ids returned by remember to forget session memories. It does not change KIs stored in this AI index.',
           'Dreaming stores what it learns as fact.<type> and entity.<type> KIs, linked by memory.relationship KIs. Query them like any other KI.',
           'Older memory.session and memory.session_fact KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:',
         ])

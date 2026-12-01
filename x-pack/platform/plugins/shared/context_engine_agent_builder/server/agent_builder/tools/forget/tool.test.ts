@@ -15,7 +15,7 @@ import {
   type SessionMemoryClient,
 } from '@kbn/context-engine-plugin/server';
 import { NO_PROFILE_MESSAGE } from '@kbn/context-engine-plugin/server/session_memory_client/errors';
-import { coreMock } from '@kbn/core/server/mocks';
+import { aiIndexToolsAvailability } from '../ai_index_tools_availability';
 import { NO_PROFILE_TOOL_MESSAGE, UNEXPECTED_ERROR_TOOL_MESSAGE } from '../memory_tool_error';
 import { createForgetTool } from './tool';
 
@@ -23,11 +23,7 @@ describe('forget tool', () => {
   const forget = jest.fn();
   const getSessionMemoryClient = jest.fn();
 
-  const createTool = () =>
-    createForgetTool({
-      getSessionMemoryClient,
-      getCoreStart: async () => coreMock.createStart(),
-    });
+  const createTool = () => createForgetTool({ getSessionMemoryClient });
 
   const run = async (input: Record<string, unknown>) => {
     const tool = createTool();
@@ -43,6 +39,10 @@ describe('forget tool', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     getSessionMemoryClient.mockResolvedValue({ forget } as unknown as SessionMemoryClient);
+  });
+
+  it('stays available while memory is off, so existing memories can still be forgotten', () => {
+    expect(createTool().availability).toBe(aiIndexToolsAvailability);
   });
 
   it('registers a destructive, idempotent tool that takes bounded, non-blank ids', () => {

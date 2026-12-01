@@ -86,10 +86,12 @@ export const createRememberTool = ({
     openWorldHint: false,
   },
   description: dedent`
-    Save a short-term memory for the current user in this space. Record what is worth keeping
+    Save a session memory for the current user in this space. Record what is worth keeping
     from this session, such as a discovered fact, an approach that worked, or what to do
     differently next time. The memory is not written to an AI index directly. Dreaming may later
-    promote it into the AI indices listed in aiIndexIds.
+    promote it into the AI indices listed in aiIndexIds, where anyone who can read them can see
+    what it learned. So do not record personal details or individual user preferences in a memory
+    with aiIndexIds.
     The write runs in the background, so recalling the memory right after this call may miss it.
     Pass id to revise a memory, which replaces it in full. For MCP calls, omit sessionId unless
     continuing with the sessionId returned by an earlier remember call.

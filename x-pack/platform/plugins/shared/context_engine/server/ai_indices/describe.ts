@@ -75,9 +75,9 @@ const memorySection = (aiIndex: AiIndexItem): string[] => {
 
   return [
     'Memory',
-    'This AI index takes memories. Agents do not write memory to it directly; dreaming may promote short-term memories into it.',
-    `Use platform.context_engine.remember to save a short-term memory, with \`${aiIndex.id}\` in aiIndexIds so dreaming can promote it into this AI index.`,
-    'Use platform.context_engine.forget with the ids returned by remember to forget short-term memories. It does not change KIs stored in this AI index.',
+    'This AI index takes memories. Agents do not write memory to it directly; dreaming may promote session memories into it.',
+    `Use platform.context_engine.remember to save a session memory, with \`${aiIndex.id}\` in aiIndexIds so dreaming can promote it into this AI index.`,
+    'Use platform.context_engine.forget with the ids returned by remember to forget session memories. It does not change KIs stored in this AI index.',
     `Dreaming stores what it learns as ${FACT_TYPE_PREFIX}<type> and ${ENTITY_TYPE_PREFIX}<type> KIs, linked by ${RELATIONSHIP_KI_TYPE} KIs. Query them like any other KI.`,
     `Older ${MEMORY_KI_TYPES.join(' and ')} KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:`,
     EXCLUDE_MEMORY_KI_TYPES_FILTER,
