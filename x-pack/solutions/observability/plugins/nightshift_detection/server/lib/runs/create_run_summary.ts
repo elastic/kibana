@@ -19,19 +19,23 @@ const getRunStatus = ({
   result: SummarizedTickResult | undefined;
   isAborted: boolean;
 }): RunStatus => {
-  if (result?.status === 'busy') {
+  // Nothing a run awaits outside its strategies takes the abort signal, so an abort never makes it throw.
+  if (result === undefined) {
+    return 'failed';
+  }
+  if (result.status === 'busy') {
     return 'busy';
   }
 
   // Before the abort: one that arrives after every strategy stored its signals cost the run nothing.
-  const failed = result?.strategies.filter(({ error }) => error !== undefined).length;
+  const failed = result.strategies.filter(({ error }) => error !== undefined).length;
   if (failed === 0) {
     return 'ok';
   }
   if (isAborted) {
     return 'aborted';
   }
-  if (result === undefined || failed === result.strategies.length) {
+  if (failed === result.strategies.length) {
     return 'failed';
   }
   return 'partial';
