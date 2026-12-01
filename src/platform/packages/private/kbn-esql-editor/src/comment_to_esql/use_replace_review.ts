@@ -101,7 +101,7 @@ export const useReplaceReview = ({
     const model = editorModel.current;
     const blockIndex = generatedBlockIndexRef.current;
     const block =
-      blockIndex === undefined ? null : decorationsRef.current?.getRange(blockIndex) ?? null;
+      blockIndex === undefined ? null : (decorationsRef.current?.getRange(blockIndex) ?? null);
 
     cleanup();
 
