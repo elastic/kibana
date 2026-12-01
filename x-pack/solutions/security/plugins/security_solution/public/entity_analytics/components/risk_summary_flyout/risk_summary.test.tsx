@@ -11,7 +11,7 @@ import {
   mockHostEntityRiskScores,
   mockHostEntityRiskScoresWithResolution,
   mockUserEntityRiskScores,
-} from '../../../flyout/entity_details/mocks';
+} from '../../../flyout_v2/entity/shared/mocks';
 import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import { TestProviders } from '../../../common/mock';
@@ -25,7 +25,7 @@ import { EntityType } from '../../../../common/search_strategy';
 import {
   EntityDetailsLeftPanelTab,
   RiskScoreLeftPanelSubTab,
-} from '../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../../flyout_v2/shared/components/left_panel_header';
 import { USE_NEW_ENTITY_ANALYTICS_HOME_PAGE_FLAG } from '../../../../common/constants';
 import { createStartServicesMock } from '../../../common/lib/kibana/kibana_react.mock';
 import type { StartServices } from '../../../types';
