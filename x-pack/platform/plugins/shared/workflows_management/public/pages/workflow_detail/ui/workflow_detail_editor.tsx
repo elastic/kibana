@@ -370,8 +370,10 @@ export const WorkflowDetailEditor = React.memo<WorkflowDetailEditorProps>((props
       },
     ];
 
-    return <ExtraActionsBar actions={actions} isReadOnly={isReadOnly} />;
-  }, [isReadOnly]);
+    // The Actions menu drives the YAML editor, which is hidden in graph view; only the
+    // documentation link stays there.
+    return <ExtraActionsBar actions={actions} isReadOnly={isReadOnly || showGraph} />;
+  }, [isReadOnly, showGraph]);
 
   const toolsSlot = useMemo(
     () => (
