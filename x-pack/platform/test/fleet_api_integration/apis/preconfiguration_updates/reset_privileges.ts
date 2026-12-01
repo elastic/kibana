@@ -49,7 +49,19 @@ export default function (providerContext: FtrProviderContext) {
       expect(res.item.is_preconfigured).to.be(true);
     });
 
-    it('lets a role with the reset-route privileges reset a preconfigured policy', async () => {
+    it('lets a role with the reset-route privileges restore a deleted preconfigured policy', async () => {
+      // Delete the preconfigured policy first (as superuser). This writes a preconfiguration
+      // deletion record, which normally stops setup from recreating the policy.
+      await supertest
+        .post(`/api/fleet/agent_policies/delete`)
+        .set('kbn-xsrf', 'xxxx')
+        .send({ agentPolicyId: PRECONFIGURED_POLICY_ID })
+        .expect(200);
+      await supertest.get(`/api/fleet/agent_policies/${PRECONFIGURED_POLICY_ID}`).expect(404);
+
+      // Reset as the restricted role. Restoring the policy requires deleting the deletion record and
+      // re-running setup through the internal client — writes this role cannot perform directly via
+      // the saved-objects API.
       await supertestWithoutAuth
         .post(RESET_ONE_PATH)
         .set('kbn-xsrf', 'xxxx')
@@ -58,7 +70,7 @@ export default function (providerContext: FtrProviderContext) {
         .auth(user.username, user.password)
         .expect(200);
 
-      // The policy still exists (reset recreates it) and remains preconfigured.
+      // The deletion record was cleaned up and the preconfigured policy is back.
       const { body: res } = await supertest
         .get(`/api/fleet/agent_policies/${PRECONFIGURED_POLICY_ID}`)
         .expect(200);

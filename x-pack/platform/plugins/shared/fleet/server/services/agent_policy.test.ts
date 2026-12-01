@@ -1367,6 +1367,14 @@ describe('Agent policy', () => {
         ([type]) => type === PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE
       );
       expect(recordWrittenOnRequestClient).toBe(false);
+
+      // The internal client bypasses the security extension, so the create must be audited
+      // explicitly (keyed on the policy id so it correlates with the reset-time delete event).
+      expect(mockedAuditLoggingService.writeCustomSoAuditLog).toHaveBeenCalledWith({
+        action: 'create',
+        id: 'preconf-policy',
+        savedObjectType: PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+      });
     });
 
     it('does not write a deletion record for a non-preconfigured policy', async () => {

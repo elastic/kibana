@@ -125,10 +125,13 @@ async function _deletePreconfigurationDeleteRecord(
       deletionRecordSavedObjects,
       (savedObject) => {
         // Reset runs on the internal client (which bypasses the security extension), so emit the
-        // audit event explicitly to keep this cleanup delete caller-attributed.
+        // audit event explicitly to keep this cleanup delete caller-attributed. Log the agent policy
+        // id held in the record's attributes (the record's own saved-object id is randomly
+        // generated) so this delete event correlates with the create event emitted when the policy
+        // was deleted.
         auditLoggingService.writeCustomSoAuditLog({
           action: 'delete',
-          id: savedObject.id,
+          id: savedObject.attributes.id,
           savedObjectType: PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
         });
         return soClient

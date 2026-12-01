@@ -9,6 +9,7 @@ import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/serv
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import { agentPolicyService, getAgentPolicySavedObjectType } from '../agent_policy';
+import { auditLoggingService } from '../audit_logging';
 import { packagePolicyService, getPackagePolicySavedObjectType } from '../package_policy';
 import { PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE } from '../../constants';
 import { setupFleet } from '../setup';
@@ -44,6 +45,7 @@ const mockedGetAgentPolicySavedObjectType = getAgentPolicySavedObjectType as jes
 >;
 const mockedGetPackagePolicySavedObjectType =
   getPackagePolicySavedObjectType as jest.MockedFunction<typeof getPackagePolicySavedObjectType>;
+const mockedAuditLoggingService = auditLoggingService as jest.Mocked<typeof auditLoggingService>;
 
 jest.mock('../app_context', () => ({
   appContextService: {
@@ -217,6 +219,14 @@ describe('reset agent policies', () => {
       await resetPreconfiguredAgentPolicies(soClient, esClient);
 
       expect(soClient.delete).toHaveBeenCalledWith('ingest-package-policies', 'pkgPolicy1');
+      // Reset runs on the internal client (no security-extension auditing), so the cleanup delete
+      // must be audited explicitly.
+      expect(mockedAuditLoggingService.writeCustomSoAuditLog).toHaveBeenCalledWith({
+        action: 'delete',
+        id: 'pkgPolicy1',
+        name: 'pkgPolicy1',
+        savedObjectType: 'ingest-package-policies',
+      });
       expect(mockedSetupFleet).toHaveBeenCalled();
     });
 
@@ -276,6 +286,42 @@ describe('reset agent policies', () => {
       await expect(resetPreconfiguredAgentPolicies(soClient, esClient)).rejects.toThrow('boom');
 
       expect(mockedSetupFleet).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deletion record cleanup auditing', () => {
+    it('audits the deletion-record delete with the agent policy id from its attributes', async () => {
+      const soClient = savedObjectsClientMock.create();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      mockedPackagePolicyService.list.mockResolvedValueOnce({ items: [] } as any);
+      // The policy is already deleted, so get() resolves to undefined (the 404-handled path) and no
+      // existing-data cleanup runs; the test focuses on the deletion-record cleanup.
+      mockedAgentPolicyService.get.mockResolvedValue(undefined as any);
+      // One existing deletion record for policy1, stored under a random saved-object id.
+      soClient.find.mockImplementation(async (option) => {
+        if (option.type === PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE) {
+          return {
+            saved_objects: [{ id: 'random-so-id', attributes: { id: 'policy1' } }],
+          } as any;
+        }
+        throw new Error('not mocked');
+      });
+      soClient.delete.mockResolvedValue(undefined as any);
+
+      await resetPreconfiguredAgentPolicies(soClient, esClient, 'policy1');
+
+      // The record is deleted by its saved-object id...
+      expect(soClient.delete).toHaveBeenCalledWith(
+        PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+        'random-so-id'
+      );
+      // ...but the audit event is keyed on the agent policy id so it correlates with the create
+      // event emitted when the policy was deleted.
+      expect(mockedAuditLoggingService.writeCustomSoAuditLog).toHaveBeenCalledWith({
+        action: 'delete',
+        id: 'policy1',
+        savedObjectType: PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+      });
     });
   });
 });
