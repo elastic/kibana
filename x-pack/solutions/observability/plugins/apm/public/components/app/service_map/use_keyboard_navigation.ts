@@ -127,16 +127,15 @@ export function useKeyboardNavigation({
   );
 
   useEffect(() => {
-    // Listening on the map and not on the document, so only the keys pressed in this map get here,
-    // and not the ones of another map of the page. The map is always rendered with its graph.
-    const container = containerRef.current;
-    if (!container) {
-      return;
-    }
-
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isInteractive) {
+        return;
+      }
+      // The key is for the element it was pressed on: another map of the page, or anything else
+      // outside this one, is not for this map.
       const { target } = event;
-      if (!isInteractive || !(target instanceof Element)) {
+      const container = containerRef.current;
+      if (!container || !(target instanceof Element) || !container.contains(target)) {
         return;
       }
       // The flyouts close themselves on Escape (EUI), also when a child flyout is focused.
@@ -247,9 +246,9 @@ export function useKeyboardNavigation({
       }
     };
 
-    container.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
-      container.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [
     nodes,

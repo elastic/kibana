@@ -5,7 +5,9 @@
  * 2.0.
  */
 
-import { renderHook, act } from '@testing-library/react';
+import { createElement } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { renderHook, act, render, screen } from '@testing-library/react';
 import { MarkerType } from '@xyflow/react';
 import { useKeyboardNavigation } from './use_keyboard_navigation';
 import type { ServiceMapNode, ServiceMapEdge } from '../../../../common/service_map';
@@ -62,7 +64,7 @@ function createEdge(source: string, target: string): ServiceMapEdge {
 const container = document.createElement('div');
 container.tabIndex = 0;
 
-// A key is pressed on the element that has the focus, and bubbles up through the map.
+// A key is pressed on the element that has the focus, and bubbles up to the document.
 const dispatchKey = (event: KeyboardEvent) =>
   (document.activeElement ?? document).dispatchEvent(event);
 
@@ -1200,7 +1202,7 @@ describe('useKeyboardNavigation', () => {
 
     const press = (key: string) =>
       act(() => {
-        dispatchKey(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        dispatchKey(new KeyboardEvent('keydown', { key, bubbles: true }));
       });
 
     beforeEach(() => {
@@ -1319,18 +1321,28 @@ describe('useKeyboardNavigation', () => {
       expect(onNodeSelect).not.toHaveBeenCalled();
     });
 
-    it('claims the key before the listeners of the document, such as the one that leaves fullscreen', () => {
-      const seenByDocument: boolean[] = [];
-      const onDocumentKeyDown = (event: KeyboardEvent) =>
-        seenByDocument.push(event.defaultPrevented);
-      document.addEventListener('keydown', onDocumentKeyDown);
-      renderHook(() => useKeyboardNavigation({ ...defaultProps, nodes: [group] }));
+    it('acts in the map the key was pressed in, even if something moves the focus meanwhile', () => {
+      const onNodeSelect = jest.fn();
+      const onNodeSelectOther = jest.fn();
+      // Registered first, so it runs before the handlers of the maps.
+      const moveFocus = () => otherElements.a.focus();
+      document.addEventListener('keydown', moveFocus);
+      renderHook(() => useKeyboardNavigation({ ...defaultProps, nodes, onNodeSelect }));
+      renderHook(() =>
+        useKeyboardNavigation({
+          ...defaultProps,
+          containerRef: { current: otherContainer },
+          nodes,
+          onNodeSelect: onNodeSelectOther,
+        })
+      );
 
-      elements.shop.focus();
-      press('Escape');
-      document.removeEventListener('keydown', onDocumentKeyDown);
+      elements.a.focus();
+      press('Enter');
+      document.removeEventListener('keydown', moveFocus);
 
-      expect(seenByDocument).toEqual([true]);
+      expect(onNodeSelect).toHaveBeenCalledTimes(1);
+      expect(onNodeSelectOther).not.toHaveBeenCalled();
     });
 
     it('does nothing when the focus is outside every map', () => {
@@ -1360,9 +1372,40 @@ describe('useKeyboardNavigation', () => {
     });
   });
 
+  // The badges of a node stop the key in React, so that Enter on them does not select the node.
+  describe('with controls inside a node that handle their own keys', () => {
+    it('leaves Enter on the control to the control', () => {
+      const onNodeSelect = jest.fn();
+      const MapWithBadge = () => {
+        useKeyboardNavigation({ ...defaultProps, nodes: [createNode('a', 0, 0)], onNodeSelect });
+        return createElement(
+          'div',
+          { 'data-id': 'a', tabIndex: 0 },
+          createElement(
+            'span',
+            { onKeyDown: (event: ReactKeyboardEvent<HTMLSpanElement>) => event.stopPropagation() },
+            createElement('button', null, 'badge')
+          )
+        );
+      };
+      const { unmount } = render(createElement(MapWithBadge), { container });
+      const badge = screen.getByText('badge');
+      badge.focus();
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+
+      act(() => {
+        dispatchKey(event);
+      });
+
+      expect(onNodeSelect).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+      unmount();
+    });
+  });
+
   describe('cleanup', () => {
     it('removes event listener on unmount', () => {
-      const removeEventListenerSpy = jest.spyOn(container, 'removeEventListener');
+      const removeEventListenerSpy = jest.spyOn(document, 'removeEventListener');
 
       const { unmount } = renderHook(() => useKeyboardNavigation(defaultProps));
 
