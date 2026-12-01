@@ -35,7 +35,11 @@ export interface PublishesResolvedTimeRange {
   resolvedTimeRange$: PublishingSubject<TimeRange | undefined>;
   /**
    * Resolves the relative dates of a range of the publisher's children, such as a panel's own
-   * time range, against the same reference time as `resolvedTimeRange$`.
+   * time range, against the same `now` as `resolvedTimeRange$`.
+   *
+   * That `now` is the search session's, not the wall clock: the session service pins it to the
+   * session's start time. Pinning it keeps a relative range (e.g. `now-1h`) resolving to the same
+   * absolute dates for the whole session, so the requests built from it are deterministic.
    */
   resolveTimeRange: (timeRange: TimeRange) => TimeRange;
 }

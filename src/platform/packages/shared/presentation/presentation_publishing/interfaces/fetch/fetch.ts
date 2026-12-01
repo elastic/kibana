@@ -70,10 +70,9 @@ function getParentTimeRange$(parentApi: PublishesTimeRange): Observable<TimeRang
   // it comes from the replay cache and needs to be used in requests to hit the response cache.
   if (!apiPublishesResolvedTimeRange(parentApi)) return parentApi.timeRange$;
 
-  return parentApi.resolvedTimeRange$.pipe(
-    switchMap((resolvedTimeRange) =>
-      resolvedTimeRange ? of(resolvedTimeRange) : parentApi.timeRange$
-    )
+  return combineLatest([parentApi.resolvedTimeRange$, parentApi.timeRange$]).pipe(
+    map(([resolvedTimeRange, timeRange]) => resolvedTimeRange ?? timeRange),
+    distinctUntilChanged()
   );
 }
 
