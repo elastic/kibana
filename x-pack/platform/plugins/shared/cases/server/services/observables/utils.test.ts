@@ -13,6 +13,7 @@ import {
   getSortValues,
   getTotal,
   isSortValues,
+  startsWithIgnoringCase,
   toObservable,
 } from './utils';
 
@@ -143,5 +144,29 @@ describe('compareSortValues', () => {
     expect(compareSortValues(['z', 'x', 1], ['é', 'x', 1], 'asc')).toBeLessThan(0);
     // UTF-16 code units put U+FFFD after an astral character's surrogates; UTF-8 bytes do not.
     expect(compareSortValues(['\uFFFD', 'x', 1], ['😀', 'x', 1], 'asc')).toBeLessThan(0);
+  });
+});
+
+describe('startsWithIgnoringCase', () => {
+  it.each([
+    ['host-a', 'HOST-', true],
+    ['HOST-A', 'host-', true],
+    ['host-a', 'host-ab', false],
+    ['host-a', 'hosx', false],
+    // Each search character matches itself or its other case, as a case-insensitive query folds it.
+    ['ÉCLAIR', 'é', true],
+    ['éclat', 'É', true],
+    // A trailing Σ in the search stays Σ here; lowercasing the whole search would make it a final ς.
+    ['ΟΔΟΣΑ', 'ΟΔΟΣ', true],
+    ['οδοσβ', 'ΟΔΟΣ', true],
+    ['ΟΔΟΣΑ', 'οδος', true],
+    // Lowercasing the value would turn İ into "i̇" and match a search for i.
+    ['İzmir', 'i', false],
+    ['istanbul', 'İ', true],
+    // ß has no one-character uppercase, so it matches only itself.
+    ['SSX', 'ß', false],
+    ['straße', 'STRAß', true],
+  ])('%j starts with %j: %s', (value, prefix, expected) => {
+    expect(startsWithIgnoringCase(value, prefix)).toBe(expected);
   });
 });

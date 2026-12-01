@@ -266,7 +266,8 @@ export const ObservablesTable = ({
         rowProps={observablesTableRowProps}
         selection={selection}
       />
-      {list.total > 0 && (
+      {/* Kept on a later page that failed to load, so Previous still leads back. */}
+      {(list.total > 0 || list.hasPreviousPage) && (
         <ObservablesPagination
           pageIndex={list.pageIndex}
           pageSize={list.pageSize}
@@ -274,6 +275,7 @@ export const ObservablesTable = ({
           pageItemCount={observables.length}
           hasPreviousPage={list.hasPreviousPage}
           hasNextPage={list.hasNextPage}
+          isPreviousData={list.isPreviousData}
           goToPreviousPage={list.goToPreviousPage}
           goToNextPage={list.goToNextPage}
           setPageSize={list.setPageSize}

@@ -230,7 +230,7 @@ export const DELETED_OBSERVABLE_TYPE = i18n.translate(
 export const FILTER_OBSERVABLES_BY_TYPE = i18n.translate(
   'xpack.cases.caseView.observables.filterByType',
   {
-    defaultMessage: 'Type',
+    defaultMessage: 'Observable type',
   }
 );
 
@@ -242,7 +242,7 @@ export const NO_MATCHING_OBSERVABLES = i18n.translate(
 );
 
 export const OBSERVABLES_LOAD_ERROR = i18n.translate('xpack.cases.caseView.observables.loadError', {
-  defaultMessage: 'Observables could not be loaded. Refresh the page to try again.',
+  defaultMessage: "We couldn't load the observables. Select Refresh to try again.",
 });
 
 export const OBSERVABLES_PAGINATION = i18n.translate(

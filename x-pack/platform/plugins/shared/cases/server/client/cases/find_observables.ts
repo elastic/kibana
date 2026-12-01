@@ -18,7 +18,12 @@ import { Operations } from '../../authorization';
 import { createCaseError } from '../../common/error';
 import { decodeOrThrowZod, decodeWithExcessOrThrowZod } from '../../common/runtime_types';
 import type { ObservableSortField, ObservableSortValues } from '../../services/observables';
-import { compareSortValues, getSortValues, isSortValues } from '../../services/observables/utils';
+import {
+  compareSortValues,
+  getSortValues,
+  isSortValues,
+  startsWithIgnoringCase,
+} from '../../services/observables/utils';
 import type { CasesClientArgs } from '../types';
 
 /** Where an observable is stored: the case `observables` field or a `cases-observables` object. */
@@ -112,7 +117,7 @@ const matchesFilters = (
   search: string | undefined
 ): boolean =>
   (typeKeys == null || typeKeys.has(typeKey)) &&
-  (search == null || value.toLowerCase().startsWith(search));
+  (search == null || startsWithIgnoringCase(value, search));
 
 /**
  * Lists a case's observables a page at a time across both stores. The case field holds few, so it
@@ -151,7 +156,7 @@ export const findObservables = async (
     const cursor =
       encodedCursor != null ? decodeCursor(encodedCursor, sortField, sortOrder) : undefined;
     const typeKeySet = typeKeys != null && typeKeys.length > 0 ? new Set(typeKeys) : undefined;
-    const searchPrefix = search != null && search.length > 0 ? search.toLowerCase() : undefined;
+    const searchPrefix = search != null && search.length > 0 ? search : undefined;
 
     const fieldMatches = (theCase.attributes.observables ?? []).filter((observable) =>
       matchesFilters(observable, typeKeySet, searchPrefix)

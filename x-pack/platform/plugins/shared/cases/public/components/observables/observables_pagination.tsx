@@ -29,6 +29,7 @@ export type ObservablesPaginationProps = Pick<
   | 'total'
   | 'hasPreviousPage'
   | 'hasNextPage'
+  | 'isPreviousData'
   | 'goToPreviousPage'
   | 'goToNextPage'
   | 'setPageSize'
@@ -39,7 +40,8 @@ export type ObservablesPaginationProps = Pick<
 
 /**
  * Rows per page, the range shown and previous / next buttons. Pages move with a cursor, so there
- * are no page numbers to jump to.
+ * are no page numbers to jump to. The range is left out while the rows on screen still belong to
+ * the page before, so it is never announced for the wrong rows.
  */
 export const ObservablesPagination = ({
   pageIndex,
@@ -48,6 +50,7 @@ export const ObservablesPagination = ({
   pageItemCount,
   hasPreviousPage,
   hasNextPage,
+  isPreviousData,
   goToPreviousPage,
   goToNextPage,
   setPageSize,
@@ -124,7 +127,9 @@ export const ObservablesPagination = ({
                 aria-live="polite"
                 data-test-subj="cases-observables-table-page-range"
               >
-                {pageItemCount > 0 ? i18n.OBSERVABLES_PAGE_RANGE(first, last, total) : null}
+                {pageItemCount > 0 && !isPreviousData
+                  ? i18n.OBSERVABLES_PAGE_RANGE(first, last, total)
+                  : null}
               </EuiText>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
