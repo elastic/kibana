@@ -261,7 +261,7 @@ describe('collectEsqlDiagnostics', () => {
         workflow(
           esqlStep(
             'multiline_liquid',
-            'FROM logs-app\n| WHERE host.name == "{{ inputs\n.host }}"\nLIMIT 10'
+            'FROM logs-app\n| WHERE host.name == "{{ inputs.host\n  | upcase }}"\nLIMIT 10'
           )
         ),
         {}
@@ -271,6 +271,27 @@ describe('collectEsqlDiagnostics', () => {
           message: expect.stringMatching(/mismatched input 'LIMIT'.*\(line 12, column 9\)$/),
         }),
       ]);
+    });
+
+    it('reports a lexer error after a Liquid span that spans several lines', async () => {
+      const { diagnostics } = await collectEsqlDiagnostics(
+        workflow(
+          esqlStep(
+            'multiline_liquid_lexer',
+            'FROM logs-app\n| WHERE host.name == "{{ inputs.host\n  | upcase }}"\n| EVAL x = 1 ~ 2'
+          )
+        ),
+        {}
+      );
+      expect(diagnostics).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            message: expect.stringMatching(
+              /token recognition error at: '~'.*\(line 12, column 22\)$/
+            ),
+          }),
+        ])
+      );
     });
   });
 
