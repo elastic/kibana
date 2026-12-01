@@ -1467,8 +1467,6 @@
       "@kbn/event-log-plugin/*": ["./x-pack/platform/plugins/shared/event_log/*"],
       "@kbn/event-stacktrace": ["./x-pack/platform/packages/shared/kbn-event-stacktrace"],
       "@kbn/event-stacktrace/*": ["./x-pack/platform/packages/shared/kbn-event-stacktrace/*"],
-      "@kbn/expandable-flyout": ["./x-pack/solutions/security/packages/expandable-flyout"],
-      "@kbn/expandable-flyout/*": ["./x-pack/solutions/security/packages/expandable-flyout/*"],
       "@kbn/expect": ["./src/platform/packages/shared/kbn-expect"],
       "@kbn/expect/*": ["./src/platform/packages/shared/kbn-expect/*"],
       "@kbn/exploratory-view-example-plugin": ["./x-pack/examples/exploratory_view_example"],
