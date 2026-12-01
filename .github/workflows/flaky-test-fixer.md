@@ -237,6 +237,7 @@ safe-outputs:
       needs: safe_outputs
       if: needs.safe_outputs.outputs.created_pr_url != '' && needs.safe_outputs.outputs.comment_id != ''
       permissions:
+        contents: read
         issues: write
       inputs:
         confirm:
@@ -250,33 +251,27 @@ safe-outputs:
         # The id of the outcome comment safe_outputs just posted (which comment to edit).
         GH_AW_COMMENT_ID: ${{ needs.safe_outputs.outputs.comment_id }}
       steps:
+        - name: Checkout link helper from trusted main
+          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          with:
+            repository: elastic/kibana
+            ref: main
+            sparse-checkout: .github/scripts
+            persist-credentials: false
         - name: Append PR link to outcome comment
           uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
           with:
             github-token: ${{ github.token }}
             script: |
-              const prUrl = process.env.GH_AW_PR_URL;
-              const prNumber = process.env.GH_AW_PR_NUMBER;
-              const commentId = Number(process.env.GH_AW_COMMENT_ID);
-              if (!prUrl || !prNumber || !Number.isInteger(commentId)) {
-                core.info('Missing PR URL, PR number, or comment id; nothing to do.');
-                return;
-              }
-              const { owner, repo } = context.repo;
-              const { data: comment } = await github.rest.issues.getComment({ owner, repo, comment_id: commentId });
-              const body = comment.body || '';
-              // Live PR-state badge (open/draft/merged/closed) linking to the fix PR.
-              const badge = `[<img src="https://img.shields.io/github/pulls/detail/state/${owner}/${repo}/${prNumber}">](${prUrl})`;
-              // gh-aw escapes `_` as `\_` when it posts the comment, so match both forms.
-              const updated = body
-                .replace(/%%FIX\\?_PR\\?_URL%%/g, () => prUrl)
-                .replace(/%%FIX\\?_PR\\?_BADGE%%/g, () => badge);
-              if (updated === body) {
-                core.info('No fix-PR placeholders found; nothing to do.');
-                return;
-              }
-              await github.rest.issues.updateComment({ owner, repo, comment_id: commentId, body: updated });
-              core.info(`Filled fix-PR placeholders for #${prNumber} in comment ${commentId}.`);
+              const { linkFixPr } = require('./.github/scripts/link_fix_pr.js');
+              await linkFixPr({
+                github,
+                core,
+                ...context.repo,
+                commentId: Number(process.env.GH_AW_COMMENT_ID),
+                prNumber: process.env.GH_AW_PR_NUMBER,
+                prUrl: process.env.GH_AW_PR_URL,
+              });
 strict: false
 # the Agent Router token lasts about an hour and is not refreshed
 timeout-minutes: 55
