@@ -9,12 +9,12 @@ import { useMemo } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 
 import type { CloudProvider } from '../../common/types';
-import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../common/constants/cloud_connector';
+import {
+  AWS_IDENTITY_FEDERATION_ENABLED_FLAG,
+  AZURE_IDENTITY_FEDERATION_ENABLED_FLAG,
+} from '../../common/constants/cloud_connector';
 
 import { useStartServices } from './use_core';
-
-const NONE: readonly CloudProvider[] = [];
-const AWS: readonly CloudProvider[] = ['aws'];
 
 /**
  * Returns the cloud providers whose identity federation has been switched off via LaunchDarkly.
@@ -34,6 +34,17 @@ export function useDisabledIdentityFederationProviders(): readonly CloudProvider
     [featureFlags]
   );
   const awsEnabled = useObservable(awsEnabled$, true);
+  const azureEnabled$ = useMemo(
+    () => featureFlags.getBooleanValue$(AZURE_IDENTITY_FEDERATION_ENABLED_FLAG, true),
+    [featureFlags]
+  );
+  const azureEnabled = useObservable(azureEnabled$, true);
 
-  return awsEnabled ? NONE : AWS;
+  // Memoized so consumers keep a stable reference while the flags do not change.
+  return useMemo(() => {
+    const disabled: CloudProvider[] = [];
+    if (!awsEnabled) disabled.push('aws');
+    if (!azureEnabled) disabled.push('azure');
+    return disabled;
+  }, [awsEnabled, azureEnabled]);
 }

@@ -8,7 +8,10 @@
 import { renderHook, act } from '@testing-library/react';
 import { BehaviorSubject } from 'rxjs';
 
-import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../common/constants/cloud_connector';
+import {
+  AWS_IDENTITY_FEDERATION_ENABLED_FLAG,
+  AZURE_IDENTITY_FEDERATION_ENABLED_FLAG,
+} from '../../common/constants/cloud_connector';
 
 import { useStartServices } from './use_core';
 import { useDisabledIdentityFederationProviders } from './use_disabled_identity_federation_providers';
@@ -19,21 +22,26 @@ const mockUseStartServices = useStartServices as jest.MockedFunction<typeof useS
 
 describe('useDisabledIdentityFederationProviders', () => {
   let awsFlag$: BehaviorSubject<boolean>;
+  let azureFlag$: BehaviorSubject<boolean>;
   const getBooleanValue$ = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
     awsFlag$ = new BehaviorSubject<boolean>(true);
-    getBooleanValue$.mockReturnValue(awsFlag$.asObservable());
+    azureFlag$ = new BehaviorSubject<boolean>(true);
+    getBooleanValue$.mockImplementation((flag: string) =>
+      (flag === AZURE_IDENTITY_FEDERATION_ENABLED_FLAG ? azureFlag$ : awsFlag$).asObservable()
+    );
     mockUseStartServices.mockReturnValue({ featureFlags: { getBooleanValue$ } } as any);
   });
 
-  it('subscribes to the AWS flag with an enabled fallback', () => {
+  it('subscribes to the AWS and Azure flags with an enabled fallback', () => {
     renderHook(() => useDisabledIdentityFederationProviders());
     expect(getBooleanValue$).toHaveBeenCalledWith(AWS_IDENTITY_FEDERATION_ENABLED_FLAG, true);
+    expect(getBooleanValue$).toHaveBeenCalledWith(AZURE_IDENTITY_FEDERATION_ENABLED_FLAG, true);
   });
 
-  it('disables nothing while the flag is on', () => {
+  it('disables nothing while the flags are on', () => {
     const { result } = renderHook(() => useDisabledIdentityFederationProviders());
     expect(result.current).toEqual([]);
   });
@@ -42,6 +50,26 @@ describe('useDisabledIdentityFederationProviders', () => {
     awsFlag$.next(false);
     const { result } = renderHook(() => useDisabledIdentityFederationProviders());
     expect(result.current).toEqual(['aws']);
+  });
+
+  it('disables only azure when the Azure flag is off', () => {
+    azureFlag$.next(false);
+    const { result } = renderHook(() => useDisabledIdentityFederationProviders());
+    expect(result.current).toEqual(['azure']);
+  });
+
+  it('disables both providers when both flags are off', () => {
+    awsFlag$.next(false);
+    azureFlag$.next(false);
+    const { result } = renderHook(() => useDisabledIdentityFederationProviders());
+    expect(result.current).toEqual(['aws', 'azure']);
+  });
+
+  it('keeps the same reference across re-renders while the flags do not change', () => {
+    const { result, rerender } = renderHook(() => useDisabledIdentityFederationProviders());
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
   });
 
   it('reacts to a LaunchDarkly flip without re-rendering from the parent', () => {
@@ -53,12 +81,15 @@ describe('useDisabledIdentityFederationProviders', () => {
 
     act(() => awsFlag$.next(true));
     expect(result.current).toEqual([]);
+
+    act(() => azureFlag$.next(false));
+    expect(result.current).toEqual(['azure']);
   });
 
-  it('subscribes once across re-renders', () => {
+  it('subscribes once per flag across re-renders', () => {
     const { rerender } = renderHook(() => useDisabledIdentityFederationProviders());
     rerender();
     rerender();
-    expect(getBooleanValue$).toHaveBeenCalledTimes(1);
+    expect(getBooleanValue$).toHaveBeenCalledTimes(2);
   });
 });
