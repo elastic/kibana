@@ -21,7 +21,11 @@ import { WORKFLOWS_APP_ID } from '@kbn/deeplinks-workflows';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { getInputsFromDefinition } from '@kbn/workflows/spec/lib/field_conversion';
-import { RunWorkflowInputsModal, requiresUserSuppliedInputs } from '@kbn/workflows-ui';
+import {
+  RunWorkflowInputsModal,
+  requiresUserSuppliedInputs,
+  useWorkflowsCapabilities,
+} from '@kbn/workflows-ui';
 import React, { useCallback, useMemo, useState } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import type { AiIndexAutomation } from '../../../../common/http_api/ai_indices';
@@ -79,6 +83,7 @@ export const AutomationRow = ({
   const {
     services: { application },
   } = useKibana();
+  const { canReadWorkflowExecution } = useWorkflowsCapabilities();
   const displayName = workflowSummary?.name ?? automation.value;
   const enabled = workflowSummary?.enabled;
   const definition = workflowSummary?.definition;
@@ -259,7 +264,7 @@ export const AutomationRow = ({
               />
             </EuiFlexItem>
           ) : null}
-          {hasWorkflowDefinition ? (
+          {hasWorkflowDefinition && canReadWorkflowExecution ? (
             <EuiFlexItem grow={false}>
               <EuiText size="xs">
                 <EuiLink

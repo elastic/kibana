@@ -111,8 +111,12 @@ const toRecords = (
   if (remainder.inputTokens + remainder.outputTokens > 0) {
     perAiIndex.push({ workflowId, ...remainder });
   }
-  return [...aiIndexIds].flatMap((aiIndexId) =>
-    perAiIndex.map((record) => ({ aiIndexId, ...record }))
+  return [...aiIndexIds].flatMap((aiIndexId, copy) =>
+    perAiIndex.map((record) => ({
+      aiIndexId,
+      ...record,
+      ...(copy > 0 && { countsTowardSpace: false }),
+    }))
   );
 };
 
@@ -125,37 +129,61 @@ const chunk = <T>(items: T[], size: number): T[][] => {
 };
 
 /**
- * Splits the attachment periods into workflows attached for the whole window, which share one
- * aggregation however many AI indices they belong to, and partial periods, which each need a
- * time-bounded bucket of their own.
+ * Cuts the time of each workflow at every attach and removal boundary across AI indices, so each
+ * slice of time is queried once and belongs to every AI index attached during it. Slices covering
+ * the whole window share one aggregation however many AI indices they belong to; the rest each
+ * need a time-bounded bucket of their own.
  */
 const planPeriods = ({ from, to, aiIndices }: SpendSourceQuery) => {
-  const whole = new Map<string, Set<string>>();
-  const partial = new Map<string, PartialPeriod>();
+  const attachments = new Map<string, Array<{ aiIndexId: string; start: number; end: number }>>();
   for (const { id, automations } of aiIndices) {
     for (const { workflowId, attachedAt, removedAt } of automations) {
-      const start = attachedAt && attachedAt.getTime() > from.getTime() ? attachedAt : from;
-      const end = removedAt && removedAt.getTime() < to.getTime() ? removedAt : to;
-      if (start.getTime() >= end.getTime()) {
-        continue;
+      const start = Math.max(from.getTime(), attachedAt?.getTime() ?? from.getTime());
+      const end = Math.min(to.getTime(), removedAt?.getTime() ?? to.getTime());
+      if (start < end) {
+        const list = attachments.get(workflowId) ?? [];
+        list.push({ aiIndexId: id, start, end });
+        attachments.set(workflowId, list);
       }
-      if (start === from && end === to) {
-        const aiIndexIds = whole.get(workflowId) ?? new Set<string>();
-        whole.set(workflowId, aiIndexIds.add(id));
-        continue;
-      }
-      const key = `${workflowId}|${start.getTime()}|${end.getTime()}`;
-      const period = partial.get(key) ?? {
-        workflowId,
-        from: start,
-        to: end,
-        aiIndexIds: new Set<string>(),
-      };
-      period.aiIndexIds.add(id);
-      partial.set(key, period);
     }
   }
-  return { whole, partial: [...partial.values()] };
+
+  const whole = new Map<string, Set<string>>();
+  const partial: PartialPeriod[] = [];
+  for (const [workflowId, list] of attachments) {
+    const boundaries = [...new Set(list.flatMap(({ start, end }) => [start, end]))].sort(
+      (a, b) => a - b
+    );
+    const slices: Array<{ start: number; end: number; aiIndexIds: Set<string> }> = [];
+    for (let i = 0; i < boundaries.length - 1; i++) {
+      const [start, end] = [boundaries[i], boundaries[i + 1]];
+      const aiIndexIds = new Set(
+        list.filter((a) => a.start <= start && a.end >= end).map((a) => a.aiIndexId)
+      );
+      if (aiIndexIds.size === 0) {
+        continue;
+      }
+      const last = slices[slices.length - 1];
+      if (
+        last &&
+        last.end === start &&
+        last.aiIndexIds.size === aiIndexIds.size &&
+        [...aiIndexIds].every((id) => last.aiIndexIds.has(id))
+      ) {
+        last.end = end;
+      } else {
+        slices.push({ start, end, aiIndexIds });
+      }
+    }
+    for (const { start, end, aiIndexIds } of slices) {
+      if (start === from.getTime() && end === to.getTime()) {
+        whole.set(workflowId, aiIndexIds);
+      } else {
+        partial.push({ workflowId, from: new Date(start), to: new Date(end), aiIndexIds });
+      }
+    }
+  }
+  return { whole, partial };
 };
 
 /**
@@ -255,17 +283,27 @@ export const createWorkflowExecutionsSpendSource = ({
     const batches = chunk(partial, MAX_PARTIAL_PERIODS_PER_SEARCH);
     const partialResults: UsageRecord[][] = [];
     let nextBatch = 0;
+    let hasFailed = false;
     const runBatches = async () => {
-      while (nextBatch < batches.length) {
+      while (!hasFailed && nextBatch < batches.length) {
         const index = nextBatch++;
-        partialResults[index] = await searchPartial(batches[index]);
+        try {
+          partialResults[index] = await searchPartial(batches[index]);
+        } catch (error) {
+          hasFailed = true;
+          throw error;
+        }
       }
     };
     const workers = Array.from(
       { length: Math.min(MAX_CONCURRENT_PARTIAL_SEARCHES, batches.length) },
       runBatches
     );
-    const [wholeRecords] = await Promise.all([searchWhole(), ...workers]);
+    const wholeSearch = searchWhole().catch((error) => {
+      hasFailed = true;
+      throw error;
+    });
+    const [wholeRecords] = await Promise.all([wholeSearch, ...workers]);
     return [...wholeRecords, ...partialResults.flat()];
   },
 });

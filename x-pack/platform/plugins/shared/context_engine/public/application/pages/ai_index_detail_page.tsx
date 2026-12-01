@@ -40,6 +40,7 @@ import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/s
 import { ListKiPanel } from '../components/ki';
 import { useAiIndex } from '../hooks/use_ai_index';
 import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
+import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
 import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
 import { useKibanaUrl } from '../hooks/use_kibana_url';
@@ -158,8 +159,10 @@ export const AiIndexDetailPage = () => {
   const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
-  const { hideEditControls, showOnboardingPanel, showAutomationsPanel } =
+  const { spend } = useAiIndexSpend(aiIndex?.id);
+  const { hideEditControls, showOnboardingPanel, showAutomationsPanel, showSpendPanel } =
     useAiIndexOverviewSections({
+      hasRetainedSpend: (spend?.workflows.length ?? 0) > 0,
       aiIndex,
       isLoading,
       hasKnowledgeIndicators,
@@ -375,7 +378,7 @@ export const AiIndexDetailPage = () => {
           hideEditControls ? undefined : <ManageAutomationsLink aiIndexId={resolvedAiIndexId} />
         }
       />
-      {showAutomationsPanel && (
+      {showSpendPanel && (
         <>
           <EuiSpacer size="l" />
           <SpendPanel aiIndexId={aiIndex?.id} />

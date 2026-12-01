@@ -21,6 +21,7 @@ import type { WorkflowSummary } from '../../hooks/use_workflow_summaries';
 import { AutomationRow } from './automation_row';
 
 const mockRunAutomation = jest.fn();
+let mockCanReadWorkflowExecution = true;
 const mockLatestExecution = jest.fn();
 
 const createLatestWorkflowExecution = (
@@ -109,6 +110,7 @@ jest.mock('@kbn/workflows-ui', () => ({
     </div>
   ),
   requiresUserSuppliedInputs: jest.requireActual('@kbn/workflows-ui').requiresUserSuppliedInputs,
+  useWorkflowsCapabilities: () => ({ canReadWorkflowExecution: mockCanReadWorkflowExecution }),
 }));
 
 const workflowWithoutManualInputs: WorkflowYaml = {
@@ -228,6 +230,7 @@ const openActionsMenu = () => {
 describe('AutomationRow', () => {
   beforeEach(() => {
     mockRunAutomation.mockClear();
+    mockCanReadWorkflowExecution = true;
     mockLatestExecution.mockReturnValue(
       createLatestWorkflowExecution({ executions: undefined, isLoading: true })
     );
@@ -267,6 +270,15 @@ describe('AutomationRow', () => {
       'href',
       '/app/workflows/wf%20id%2F1?tab=executions'
     );
+  });
+
+  it('hides the execution history link when the user cannot read executions', () => {
+    mockCanReadWorkflowExecution = false;
+    renderAutomationRow({
+      workflowSummary: createWorkflowSummary({ definition: workflowWithoutManualInputs }),
+    });
+
+    expect(screen.queryByTestId('contextAutomationExecutionHistoryLink')).not.toBeInTheDocument();
   });
 
   it('hides the execution history link when the workflow cannot be read', () => {

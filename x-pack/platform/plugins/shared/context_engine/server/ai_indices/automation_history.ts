@@ -63,21 +63,21 @@ export const deriveAutomationHistory = ({
 
   const previous = previousAutomations ?? [];
   const result = intervals.map((entry) => {
-    if (
-      entry.removed_at !== undefined ||
-      nextAutomations.some((automation) => isSameAutomation(automation, entry))
-    ) {
+    if (entry.removed_at !== undefined) {
       return entry;
     }
+    const isNext = nextAutomations.some((automation) => isSameAutomation(automation, entry));
     const wasActive = previous.some((automation) => isSameAutomation(automation, entry));
+    if (isNext && wasActive) {
+      return entry;
+    }
+    // An open interval of an automation that was not active in the stored document was left open
+    // by a writer that did not record the detach.
     return { ...entry, removed_at: wasActive ? nowIso : (previousModifiedAt ?? nowIso) };
   });
 
   for (const automation of nextAutomations) {
-    if (
-      !previous.some((entry) => isSameAutomation(entry, automation)) &&
-      !hasOpenInterval(automation)
-    ) {
+    if (!previous.some((entry) => isSameAutomation(entry, automation))) {
       result.push({ type: automation.type, value: automation.value, attached_at: nowIso });
     }
   }

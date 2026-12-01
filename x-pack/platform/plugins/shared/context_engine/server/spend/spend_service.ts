@@ -141,7 +141,9 @@ export class SpendService implements SpendServiceApi {
     const byAiIndex = new Map<string, SpendTotals>();
     const byAiIndexWorkflow = new Map<string, Map<string, SpendTotals>>();
     for (const record of usage) {
-      addUsage(space, record, prices);
+      if (record.countsTowardSpace !== false) {
+        addUsage(space, record, prices);
+      }
       const indexSpend = byAiIndex.get(record.aiIndexId) ?? emptySpend();
       addUsage(indexSpend, record, prices);
       byAiIndex.set(record.aiIndexId, indexSpend);

@@ -154,6 +154,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
       ['a', 10],
       ['b', 10],
     ]);
+    expect(records.map(({ countsTowardSpace }) => countsTowardSpace)).toEqual([undefined, false]);
   });
 
   it('counts a legacy automation without a start or an end for the whole window', async () => {
@@ -285,6 +286,66 @@ describe('createWorkflowExecutionsSpendSource', () => {
       });
 
       expect(records.map(({ aiIndexId }) => aiIndexId)).toEqual(['a', 'b']);
+    });
+
+    it('cuts overlapping periods of one workflow across AI indices into slices queried once', async () => {
+      esClient.search.mockResolvedValue({
+        aggregations: { partial: { buckets: { p0: bucket(1), p1: bucket(2), p2: bucket(4) } } },
+      } as never);
+
+      const records = await source.getUsage({
+        ...query,
+        aiIndices: [
+          { id: 'a', automations: [{ workflowId: 'wf' }] },
+          {
+            id: 'b',
+            automations: [
+              {
+                workflowId: 'wf',
+                attachedAt: new Date('2026-10-10T00:00:00.000Z'),
+                removedAt: new Date('2026-10-20T00:00:00.000Z'),
+              },
+            ],
+          },
+        ],
+      });
+
+      const [request] = requests();
+      expect(Object.keys(request.aggs.partial.filters?.filters ?? {})).toEqual(['p0', 'p1', 'p2']);
+      expect(
+        records.map(({ aiIndexId, inputTokens, countsTowardSpace }) => [
+          aiIndexId,
+          inputTokens,
+          countsTowardSpace,
+        ])
+      ).toEqual([
+        ['a', 1, undefined],
+        ['a', 2, undefined],
+        ['b', 2, false],
+        ['a', 4, undefined],
+      ]);
+    });
+
+    it('stops scheduling searches once one fails', async () => {
+      esClient.search.mockRejectedValue(new Error('boom'));
+
+      await expect(
+        source.getUsage({
+          ...query,
+          aiIndices: [
+            {
+              id: 'tickets',
+              automations: Array.from({ length: 1200 }, (_, i) => ({
+                workflowId: `wf-${i}`,
+                attachedAt: new Date('2026-10-05T00:00:00.000Z'),
+              })),
+            },
+          ],
+        })
+      ).rejects.toThrow('boom');
+
+      // Six batches, four searches at a time.
+      expect(esClient.search).toHaveBeenCalledTimes(4);
     });
 
     it('splits many partial periods across searches', async () => {

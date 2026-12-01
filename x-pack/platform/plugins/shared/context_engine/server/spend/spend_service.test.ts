@@ -263,6 +263,22 @@ describe('SpendService', () => {
       expect(docs.ai_index.cost_usd).toBe(4);
     });
 
+    it('counts the usage of a shared workflow once in the space total', async () => {
+      const shared = (id: string) => ({ id, automations: [{ workflowId: 'wf-shared' }] });
+      const { service } = createService({
+        targets: [shared('tickets'), shared('docs')],
+        records: [
+          usage('tickets', 4, HAIKU, 'wf-shared'),
+          { ...usage('docs', 4, HAIKU, 'wf-shared'), countsTowardSpace: false },
+        ],
+      });
+
+      const space = await service.getSpaceSpend('default');
+
+      expect(space.space.cost_usd).toBe(4);
+      expect(space.ai_indices.map(({ spend }) => spend.cost_usd)).toEqual([4, 4]);
+    });
+
     it('flags a workflow that is no longer attached, and not one that was re-attached', async () => {
       const { service } = createService({
         targets: [

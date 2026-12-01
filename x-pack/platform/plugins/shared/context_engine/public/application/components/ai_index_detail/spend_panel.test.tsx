@@ -12,7 +12,7 @@ import React from 'react';
 import type { AiIndexSpendResponse, SpendTotals, WorkflowSpend } from '../../../../common/spend';
 import { useAiIndexSpend } from '../../hooks/use_ai_index_spend';
 import { useCloudBillingUrl } from '../../hooks/use_cloud_billing_url';
-import { useWorkflowSummaries, type WorkflowSummary } from '../../hooks/use_workflow_summaries';
+import { useWorkflowNames } from '../../hooks/use_workflow_names';
 import { SpendPanel } from './spend_panel';
 
 jest.mock('../../hooks/use_ai_index_spend', () => ({
@@ -21,8 +21,8 @@ jest.mock('../../hooks/use_ai_index_spend', () => ({
 jest.mock('../../hooks/use_cloud_billing_url', () => ({
   useCloudBillingUrl: jest.fn(),
 }));
-jest.mock('../../hooks/use_workflow_summaries', () => ({
-  useWorkflowSummaries: jest.fn(),
+jest.mock('../../hooks/use_workflow_names', () => ({
+  useWorkflowNames: jest.fn(),
 }));
 
 const mockGetLocator = jest.fn();
@@ -32,7 +32,7 @@ jest.mock('../../hooks/use_kibana', () => ({
 
 const mockUseAiIndexSpend = jest.mocked(useAiIndexSpend);
 const mockUseCloudBillingUrl = jest.mocked(useCloudBillingUrl);
-const mockUseWorkflowSummaries = jest.mocked(useWorkflowSummaries);
+const mockUseWorkflowNames = jest.mocked(useWorkflowNames);
 
 const totals = (
   costUsd: number,
@@ -75,11 +75,7 @@ describe('SpendPanel', () => {
   beforeEach(() => {
     mockSpend(spendResponse());
     mockUseCloudBillingUrl.mockReturnValue(undefined);
-    mockUseWorkflowSummaries.mockReturnValue({
-      summaries: new Map<string, WorkflowSummary>(),
-      isLoading: false,
-      missingReadPrivilege: false,
-    });
+    mockUseWorkflowNames.mockReturnValue(new Map());
     mockGetLocator.mockReturnValue(undefined);
   });
 
@@ -198,15 +194,11 @@ describe('SpendPanel', () => {
           ],
         })
       );
-      mockUseWorkflowSummaries.mockReturnValue({
-        summaries: new Map([['wf-named', { id: 'wf-named', name: 'Nightly refresh' }]]),
-        isLoading: false,
-        missingReadPrivilege: false,
-      });
+      mockUseWorkflowNames.mockReturnValue(new Map([['wf-named', 'Nightly refresh']]));
 
       renderPanel();
 
-      expect(mockUseWorkflowSummaries).toHaveBeenCalledWith(['wf-named', 'wf-unnamed']);
+      expect(mockUseWorkflowNames).toHaveBeenCalledWith(['wf-named', 'wf-unnamed']);
       const rows = screen.getAllByTestId('contextAiIndexSpendWorkflowRow');
       expect(rows).toHaveLength(2);
       expect(rows[0]).toHaveTextContent('Nightly refresh');

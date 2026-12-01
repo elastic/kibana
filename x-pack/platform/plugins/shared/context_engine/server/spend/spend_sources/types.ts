@@ -13,6 +13,11 @@ export interface UsageRecord extends TokenUsage {
   workflowId: string;
   /** Unset when the producer did not report which connector it called. */
   connectorId?: string;
+  /**
+   * False on the copies of one usage that a source attributes to further AI indices, so that
+   * summing every record for the space counts that usage once. Defaults to true.
+   */
+  countsTowardSpace?: boolean;
 }
 
 export interface SpendSourceQuery {

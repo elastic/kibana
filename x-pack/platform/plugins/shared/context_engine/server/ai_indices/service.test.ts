@@ -958,6 +958,28 @@ describe('AiIndexService', () => {
       ]);
     });
 
+    it('closes the stale interval before opening a new one when an automation is re-attached', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automations: [],
+          date_modified: '2026-07-10T08:00:00.000Z',
+          automation_history: [{ ...wf('back'), attached_at: '2026-07-03T00:00:00.000Z' }],
+        })
+      );
+
+      await service.addAutomation('customer_support', DEFAULT_SPACE, wf('back'));
+
+      expect(writtenHistory()).toEqual([
+        {
+          ...wf('back'),
+          attached_at: '2026-07-03T00:00:00.000Z',
+          removed_at: '2026-07-10T08:00:00.000Z',
+        },
+        { ...wf('back'), attached_at: NOW.toISOString() },
+      ]);
+    });
+
     it('keeps the history when the document is rewritten without changing automations', async () => {
       mockSearchHits(
         storedHit({

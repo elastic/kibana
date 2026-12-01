@@ -30,7 +30,7 @@ import {
 import { useAiIndexSpend } from '../../hooks/use_ai_index_spend';
 import { useCloudBillingUrl } from '../../hooks/use_cloud_billing_url';
 import { useKibana } from '../../hooks/use_kibana';
-import { useWorkflowSummaries } from '../../hooks/use_workflow_summaries';
+import { useWorkflowNames } from '../../hooks/use_workflow_names';
 import { formatPeriodDates, formatTokens, formatUsd } from '../../utils/spend';
 import { AiIndexDetailPanelDescription } from './ai_index_detail_panel_description';
 
@@ -137,7 +137,7 @@ const WorkflowBreakdown = ({
   hasPrices: boolean;
 }) => {
   const workflowIds = useMemo(() => workflows.map(({ workflow_id: id }) => id), [workflows]);
-  const { summaries } = useWorkflowSummaries(workflowIds);
+  const names = useWorkflowNames(workflowIds);
 
   return (
     <div data-test-subj="contextAiIndexSpendBreakdown">
@@ -161,7 +161,7 @@ const WorkflowBreakdown = ({
             <EuiFlexItem key={entry.workflow_id}>
               <WorkflowRow
                 entry={entry}
-                name={summaries.get(entry.workflow_id)?.name ?? entry.workflow_id}
+                name={names.get(entry.workflow_id) ?? entry.workflow_id}
                 hasPrices={hasPrices}
               />
             </EuiFlexItem>
