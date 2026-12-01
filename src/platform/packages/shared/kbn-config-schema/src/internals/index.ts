@@ -56,20 +56,20 @@ function validateEntryPart(
   schema: Schema,
   { state, prefs }: Pick<CustomHelpers, 'state' | 'prefs'>
 ): NestedValidationResult {
-  // Entry schemas aren't registered as children of the record/map, so links inside them can only
-  // resolve in a validation rooted at the entry schema.
-  if (hasSchemaChain(schema) && !(state as { schemas?: unknown }).schemas) {
-    const result = schema.validate(value, {
-      presence: 'required',
-      stripUnknown: prefs.stripUnknown,
-      context: prefs.context,
-    });
-    return { value: result.value, errors: result.error ? [result.error] : null };
-  }
-
-  const entryPrefs: ValidationOptions =
-    prefs.presence === 'required' ? prefs : { ...prefs, presence: 'required' };
   try {
+    // Entry schemas aren't registered as children of the record/map, so links inside them can only
+    // resolve in a validation rooted at the entry schema.
+    if (hasSchemaChain(schema) && !(state as { schemas?: unknown }).schemas) {
+      const result = schema.validate(value, {
+        presence: 'required',
+        stripUnknown: prefs.stripUnknown,
+        context: prefs.context,
+      });
+      return { value: result.value, errors: result.error ? [result.error] : null };
+    }
+
+    const entryPrefs: ValidationOptions =
+      prefs.presence === 'required' ? prefs : { ...prefs, presence: 'required' };
     return schema.$_validate(
       value,
       state.localize!([], [], schema),

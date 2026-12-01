@@ -385,6 +385,16 @@ describe('recursive values', () => {
     expect(type.validate(value)).toEqual(value);
   });
 
+  test('reports unresolvable links as entry validation errors', () => {
+    const invalid = schema.recordOf(
+      schema.string(),
+      schema.object({ child: schema.maybe(schema.lazy('missing')) })
+    );
+    expect(() => invalid.validate({ a: { child: {} } })).toThrowErrorMatchingInlineSnapshot(
+      `"[a]: \\"child\\" contains link reference \\"ref:local:missing\\" which is outside of schema boundaries"`
+    );
+  });
+
   test('reports the full path of errors in nested values', () => {
     expect(() =>
       type.validate({ a: { name: 'x', children: [{ name: 1 }] } })
