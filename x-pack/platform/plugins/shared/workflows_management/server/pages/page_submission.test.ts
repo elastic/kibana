@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { InboundRateLimitDecision } from '@kbn/inbound-rate-limiter';
 import type { PageTrigger } from '@kbn/workflows';
 import {
   getPageForm,
@@ -12,6 +13,7 @@ import {
   notFoundPage,
   PAGE_PHISHING_NOTICE,
   PAGE_SUBMITTED_QUERY,
+  rateLimitedPage,
   submitPage,
   validatePageSubmission,
 } from './page_submission';
@@ -43,6 +45,7 @@ const setup = (overrides: Partial<PageSubmissionDeps> = {}) => {
     arePagesEnabled: jest.fn(async () => true),
     resolveWorkflowPage: jest.fn(async (): Promise<ResolveWorkflowPageResult> => ({ workflow })),
     executeWorkflowAsServiceAccount: jest.fn(async () => ({ workflowExecutionId: 'exec-1' })),
+    consumePageBudget: jest.fn((): InboundRateLimitDecision => ({ allowed: true })),
     ...overrides,
   };
   return deps;
@@ -84,6 +87,40 @@ describe('getPageForm', () => {
       expect.objectContaining({ statusCode: 404 })
     );
     expect(deps.resolveWorkflowPage).not.toHaveBeenCalled();
+  });
+
+  it('spends the page budget only once the secret matched', async () => {
+    const deps = setup({
+      resolveWorkflowPage: jest.fn(async () => ({ reason: 'secret_mismatch' as const })),
+    });
+
+    await getPageForm(deps, request);
+    expect(deps.consumePageBudget).not.toHaveBeenCalled();
+
+    const verified = setup();
+    await getPageForm(verified, request);
+    expect(verified.consumePageBudget).toHaveBeenCalledWith({
+      workflowId: 'wf-1',
+      pageId: 'default',
+      spaceId: 'default',
+    });
+  });
+
+  it('returns a 429 with the retry delay when the page budget is spent', async () => {
+    const result = await getPageForm(
+      setup({ consumePageBudget: jest.fn(() => ({ allowed: false, retryAfterSeconds: 12 })) }),
+      request
+    );
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        statusCode: 429,
+        outcome: 'rate_limited',
+        reason: 'page_rate_limited',
+        retryAfterSeconds: 12,
+      })
+    );
+    expect(result.html).toContain('Too many requests');
   });
 });
 
@@ -143,6 +180,17 @@ describe('submitPage', () => {
     expect(isPageRequestVerified(result)).toBe(true);
   });
 
+  it('starts no run when the page budget is spent', async () => {
+    const deps = setup({
+      consumePageBudget: jest.fn(() => ({ allowed: false, retryAfterSeconds: 5 })),
+    });
+
+    const result = await submitPage(deps, request, body);
+
+    expect(result).toEqual(expect.objectContaining({ statusCode: 429, retryAfterSeconds: 5 }));
+    expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
+  });
+
   it('returns the form with the errors and the values on invalid input, and starts no run', async () => {
     const deps = setup();
 
@@ -164,6 +212,13 @@ describe('notFoundPage', () => {
   });
 });
 
+describe('rateLimitedPage', () => {
+  it('keeps the in-flight denial unverified and the page budget denial verified', () => {
+    expect(isPageRequestVerified(rateLimitedPage('in_flight_limit', 1))).toBe(false);
+    expect(isPageRequestVerified(rateLimitedPage('page_rate_limited', 1))).toBe(true);
+  });
+});
+
 describe('isPageRequestVerified', () => {
   it.each([
     ['a served form', undefined, true],
@@ -174,6 +229,7 @@ describe('isPageRequestVerified', () => {
     ['a missing page', 'page_not_found', false],
     ['the kill switch', 'pages_disabled', false],
     ['an unexpected error', 'unexpected_error', false],
+    ['a socket over its bad-secret budget', 'address_rate_limited', false],
   ] as const)('is %p for %s', (_, reason, verified) => {
     expect(isPageRequestVerified({ reason })).toBe(verified);
   });

@@ -61,6 +61,7 @@ export type WorkflowPageRequestOutcome =
   | 'submitted'
   | 'invalid_input'
   | 'not_found'
+  | 'rate_limited'
   | 'error';
 
 type WorkflowAuditEventType = 'access' | 'change' | 'creation' | 'deletion';

@@ -22,6 +22,8 @@ const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const USER_AGENT = `scout-workflow-pages-${Date.now()}`;
 // Creating, running, and waiting for a service-account run takes longer than the default.
 const RUN_TEST_TIMEOUT_MS = 120_000;
+// How long to keep requesting a page until its request budget answers 429.
+const BUDGET_POLL_TIMEOUT_MS = 30_000;
 
 const DEFAULT_PAGE_STEPS = `${authenticationStep}  - name: echo
     type: console
@@ -557,5 +559,64 @@ steps:
         reasons: ['no_access_level', 'service_account_missing'],
       });
     });
+
+    // The defaults: 10 wrong secrets per socket and page, and 60 verified requests per page, each
+    // minute. Every test publishes its own page, so the budgets of other tests do not count.
+    apiTest(
+      'a socket over its wrong-secret budget gets the 404 for the real secret too',
+      async ({ apiClient }) => {
+        const { id, path } = await createPublishedPage(apiClient);
+        const wrong = path.replace(/\/k\/.+$/, '/k/wrong-secret');
+        const missBody = (await apiClient.get(wrong, { responseType: 'text' })).body as string;
+
+        for (let attempt = 1; attempt < 10; attempt++) {
+          expect(await apiClient.get(wrong, { responseType: 'text' })).toHaveStatusCode(404);
+        }
+        const locked = await apiClient.get(path, { responseType: 'text' });
+        const lockedSubmit = await submit(apiClient, path, 'summary=Login+fails');
+
+        // The same 404 as any miss: a 429 here would show that the page exists.
+        expect(locked).toHaveStatusCode(404);
+        expect(locked.body).toBe(missBody);
+        expect(locked.headers['retry-after']).toBeUndefined();
+        expect(lockedSubmit).toHaveStatusCode(404);
+        expect(await listExecutions(apiClient, id)).toStrictEqual([]);
+        expect(
+          readAuditLog().some(
+            ({ message }) =>
+              message?.includes(`[claimedWorkflowId=${id}] [claimedPageId=default]`) &&
+              message.includes('[reason=address_rate_limited]')
+          )
+        ).toBe(true);
+      }
+    );
+
+    apiTest(
+      'a page over its request budget answers 429 with Retry-After',
+      async ({ apiClient }) => {
+        const { id, path } = await createPublishedPage(apiClient);
+
+        // One at a time: requests in parallel would also meet the in-flight cap.
+        for (let request = 1; request <= 60; request++) {
+          expect(await apiClient.get(path, { responseType: 'text' })).toHaveStatusCode(200);
+        }
+        // The window slides, so a minute boundary in the loop can let a few more through.
+        await expect
+          .poll(async () => (await apiClient.get(path, { responseType: 'text' })).statusCode, {
+            intervals: [0],
+            timeout: BUDGET_POLL_TIMEOUT_MS,
+          })
+          .toBe(429);
+
+        const limited = await apiClient.get(path, { responseType: 'text' });
+        expect(limited).toHaveStatusCode(429);
+        expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+        expect(Number(limited.headers['retry-after'])).toBeLessThanOrEqual(60);
+        expect(limited.headers['cache-control']).toContain('no-store');
+        expect(limited.body).toContain('Too many requests');
+        expect(await submit(apiClient, path, 'summary=Login+fails')).toHaveStatusCode(429);
+        expect(await listExecutions(apiClient, id)).toStrictEqual([]);
+      }
+    );
   }
 );

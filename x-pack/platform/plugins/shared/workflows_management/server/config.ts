@@ -9,6 +9,60 @@ import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { PluginConfigDescriptor } from '@kbn/core/server';
 
+const PAGES_LIMIT_MIN = 1;
+const PAGES_PER_WINDOW_MAX = 10_000;
+const PAGES_IN_FLIGHT_MAX = 100;
+
+const pagesWindowSchema = (defaultValue: string) =>
+  schema.duration({
+    defaultValue,
+    validate: (value) => {
+      if (value.asSeconds() < 1 || value.asHours() > 1) {
+        return 'must be between 1s and 1h';
+      }
+    },
+  });
+
+/**
+ * Per-process limits for the public page routes. A bad secret spends the `remoteAddress` budget
+ * of that socket and page. A request whose secret matches spends the `page` budget.
+ */
+const pagesRateLimitSchema = schema.object({
+  enabled: schema.boolean({ defaultValue: true }),
+  remoteAddress: schema.object({
+    limit: schema.number({ defaultValue: 10, min: PAGES_LIMIT_MIN, max: PAGES_PER_WINDOW_MAX }),
+    window: pagesWindowSchema('1m'),
+  }),
+  page: schema.object({
+    limit: schema.number({ defaultValue: 60, min: PAGES_LIMIT_MIN, max: PAGES_PER_WINDOW_MAX }),
+    window: pagesWindowSchema('1m'),
+  }),
+});
+
+/** Per-process cap on page requests in flight, for the process and for each page. */
+const pagesAdmissionSchema = schema.object(
+  {
+    enabled: schema.boolean({ defaultValue: true }),
+    maxInFlight: schema.number({
+      defaultValue: 50,
+      min: PAGES_LIMIT_MIN,
+      max: PAGES_IN_FLIGHT_MAX,
+    }),
+    maxInFlightPerPage: schema.number({
+      defaultValue: 10,
+      min: PAGES_LIMIT_MIN,
+      max: PAGES_IN_FLIGHT_MAX,
+    }),
+  },
+  {
+    validate: ({ maxInFlight, maxInFlightPerPage }) => {
+      if (maxInFlightPerPage > maxInFlight) {
+        return '[maxInFlightPerPage] must be less than or equal to [maxInFlight]';
+      }
+    },
+  }
+);
+
 const librarySchema = schema.object(
   {
     /**
@@ -76,6 +130,8 @@ const configSchema = schema.object({
    */
   pages: schema.object({
     enabled: schema.boolean({ defaultValue: false }),
+    rateLimit: pagesRateLimitSchema,
+    admission: pagesAdmissionSchema,
   }),
 });
 
@@ -84,5 +140,5 @@ export type WorkflowsManagementConfig = TypeOf<typeof configSchema>;
 export const config: PluginConfigDescriptor<WorkflowsManagementConfig> = {
   schema: configSchema,
   // The editor builds the YAML schema in the browser, so it needs the pages switch.
-  exposeToBrowser: { pages: true },
+  exposeToBrowser: { pages: { enabled: true } },
 };

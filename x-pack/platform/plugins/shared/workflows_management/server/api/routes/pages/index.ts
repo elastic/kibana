@@ -9,6 +9,12 @@ import { schema } from '@kbn/config-schema';
 import type { KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { registerPageManagementRoutes } from './page_management_routes';
 import { isLicenseValid } from '../../../availability/is_license_valid';
+import {
+  createPageRateLimits,
+  getPageKey,
+  getRemoteAddressKey,
+  limitPageRequest,
+} from '../../../pages/page_rate_limits';
 import type { PageRequest, PageResponse, PageSubmissionDeps } from '../../../pages/page_submission';
 import {
   getPageForm,
@@ -49,14 +55,19 @@ const PAGE_SECURITY = {
   },
 } as const;
 
-const respond = (response: KibanaResponseFactory, { statusCode, html, location }: PageResponse) =>
+const respond = (
+  response: KibanaResponseFactory,
+  { statusCode, html, location, retryAfterSeconds }: PageResponse
+) =>
   response.custom({
     statusCode,
     bypassErrorFormat: true,
     body: html,
-    headers: location
-      ? { ...EXTERNAL_RESUME_HTML_HEADERS, location }
-      : EXTERNAL_RESUME_HTML_HEADERS,
+    headers: {
+      ...EXTERNAL_RESUME_HTML_HEADERS,
+      ...(location ? { location } : {}),
+      ...(retryAfterSeconds !== undefined ? { 'retry-after': String(retryAfterSeconds) } : {}),
+    },
   });
 
 // The license and offering gate of the other workflow routes. A page answers it with the same 404.
@@ -70,8 +81,10 @@ const isAvailable = async (context: WorkflowsRequestHandlerContext): Promise<boo
 
 /** Registers the page routes. Only with `workflowsManagement.pages.enabled`. */
 export function registerPageRoutes(routeDeps: RouteDependencies) {
-  const { router, workflowsService, spaces, audit, logger } = routeDeps;
+  const { router, workflowsService, spaces, audit, logger, config } = routeDeps;
   registerPageManagementRoutes(routeDeps);
+
+  const limits = createPageRateLimits(config.pages);
 
   const deps: PageSubmissionDeps = {
     arePagesEnabled: () => workflowsService.arePagesEnabled(),
@@ -81,6 +94,7 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
         workflow,
         context
       ),
+    consumePageBudget: (ref) => limits.limiter.consume('page', getPageKey(ref)),
   };
 
   const handle = async (
@@ -92,15 +106,14 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
   ) => {
     const { workflowId, pageId, secret } = request.params;
     const spaceId = spaces.getSpaceId(request);
-    let result: PageResponse;
-    try {
-      result = (await isAvailable(context))
-        ? await run({ workflowId, pageId, spaceId, secret })
-        : notFoundPage('pages_disabled');
-    } catch (error) {
-      // Fail closed: an unexpected error looks like any other miss to the visitor.
-      result = { ...notFoundPage('unexpected_error'), outcome: 'error', error };
-    }
+    const ref = { workflowId, pageId, spaceId };
+    const result = await limitPageRequest({
+      limits,
+      ref,
+      remoteAddressKey: getRemoteAddressKey(request, ref),
+      run: async () =>
+        (await isAvailable(context)) ? run({ ...ref, secret }) : notFoundPage('pages_disabled'),
+    });
     if (result.error) {
       logger.warn(`Workflow page request failed [workflowId=${workflowId}]: ${result.error}`);
     }
