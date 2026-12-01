@@ -93,7 +93,6 @@ describe('workflow_yaml_attachment', () => {
         expect(getWorkflow).not.toHaveBeenCalled();
       }
     });
-
   });
 
   describe('getTools', () => {
