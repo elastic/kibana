@@ -16,7 +16,11 @@ export const RESPONSE_ACTION_STEP_POLL_POLICY: Readonly<PollPolicy> = {
   jitter: true,
 };
 
-/** Ceilings per step kind. `maxAttempts` must cover the kind's max `wait_timeout` at the average poll interval. */
+/**
+ * Ceilings per step kind. `maxAttempts` must cover the kind's max `wait_timeout` at the shortest possible
+ * poll interval: jitter picks a delay in `[computed/2, computed]`, so once backoff reaches `maxMs` the
+ * gap can be as short as 15s.
+ */
 export const RESPONSE_ACTION_STEP_POLL_CEILINGS: Readonly<
   Record<ResponseActionStepKind, Readonly<PollCeilings>>
 > = {

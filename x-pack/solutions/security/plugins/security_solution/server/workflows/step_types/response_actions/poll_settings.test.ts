@@ -32,11 +32,26 @@ describe('response action step poll settings', () => {
   });
 
   it.each(RESPONSE_ACTION_STEP_KINDS)(
-    'should have enough attempts to cover the maximum wait for %s',
+    'should have enough attempts to cover the maximum wait for %s with the shortest jittered delays',
     (kind) => {
-      expect(RESPONSE_ACTION_STEP_POLL_CEILINGS[kind].maxAttempts).toBeGreaterThanOrEqual(
-        Math.ceil(RESPONSE_ACTION_STEP_WAIT_TIMEOUT_LIMITS[kind].maxMs / 15_000)
-      );
+      const policy = RESPONSE_ACTION_STEP_POLL_POLICY;
+      if (policy.strategy !== 'exponential') {
+        throw new Error('expected an exponential poll policy');
+      }
+      const { maxAttempts, maxWaitMs } = RESPONSE_ACTION_STEP_POLL_CEILINGS[kind];
+      const deadlineMs = RESPONSE_ACTION_STEP_WAIT_TIMEOUT_LIMITS[kind].maxMs;
+      const multiplier = policy.multiplier ?? 2;
+
+      // Jitter picks a delay in [computed/2, computed]; walk the minimum delay until the deadline.
+      let elapsedMs = 0;
+      let attemptsNeeded = 0;
+      while (elapsedMs < deadlineMs) {
+        const computedMs = Math.min(policy.initialMs * multiplier ** attemptsNeeded, policy.maxMs);
+        elapsedMs += Math.min(computedMs / 2, maxWaitMs);
+        attemptsNeeded++;
+      }
+
+      expect(maxAttempts).toBeGreaterThanOrEqual(attemptsNeeded);
     }
   );
 });

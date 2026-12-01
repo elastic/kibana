@@ -65,7 +65,9 @@ export const buildResponseActionStepCommonInputSchema = (kind: ResponseActionSte
       .array(inputIdSchema())
       .min(1)
       .max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE)
-      .describe('Elastic Defend endpoint (agent) IDs to run the action on. 1-250 IDs.'),
+      .describe(
+        `Elastic Defend endpoint (agent) IDs to run the action on. 1-${RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE} IDs.`
+      ),
     agent_type: z
       .string()
       .min(1)
@@ -84,13 +86,13 @@ export const buildResponseActionStepCommonInputSchema = (kind: ResponseActionSte
       .min(1)
       .max(RESPONSE_ACTION_ALERT_IDS_MAX_SIZE)
       .optional()
-      .describe('Alert IDs to link the action to. Up to 50.'),
+      .describe(`Alert IDs to link the action to. Up to ${RESPONSE_ACTION_ALERT_IDS_MAX_SIZE}.`),
     case_ids: z
       .array(inputIdSchema())
       .min(1)
       .max(RESPONSE_ACTION_CASE_IDS_MAX_SIZE)
       .optional()
-      .describe('Case IDs to attach the action to. Up to 50.'),
+      .describe(`Case IDs to attach the action to. Up to ${RESPONSE_ACTION_CASE_IDS_MAX_SIZE}.`),
     wait_timeout: buildWaitTimeoutSchema(kind)
       .optional()
       .describe(
