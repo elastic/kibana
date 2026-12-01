@@ -58,7 +58,7 @@ export const createDynamicToolCallMessage = (toolId: string, params: Record<stri
  * Whether the request carries the dynamic tool's definition, as rendered after the attachment
  * event that makes it available. Tool results are JSON-encoded, so quotes may be escaped.
  */
-const describesDynamicTool = (messages: Array<{ content?: unknown }>, toolId: string) => {
+export const describesDynamicTool = (messages: Array<{ content?: unknown }>, toolId: string) => {
   const definition = new RegExp(`\\\\?"tool_id\\\\?"\\s*:\\s*\\\\?"${escapeRegExp(toolId)}\\\\?"`);
   return messages.some(({ content }) =>
     definition.test(typeof content === 'string' ? content : JSON.stringify(content ?? ''))

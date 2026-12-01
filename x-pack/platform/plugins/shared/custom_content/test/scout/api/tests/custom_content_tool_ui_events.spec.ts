@@ -171,12 +171,14 @@ apiTest.describe(
           },
           responseType: 'buffer',
         });
-        await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
-
         expect(res).toHaveStatusCode(200);
 
+        // Recorded before the interceptor wait: the catch-all final answer lets Kibana persist the
+        // conversation even when a scripted call never matched, and `afterAll` must still delete it.
         const streamText = (res.body as Buffer).toString('utf8');
         conversationIds.push(getConversationId(streamText));
+
+        await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         const uiEvents = parseSseBlocks(streamText).filter(
           ({ type, data }) =>
