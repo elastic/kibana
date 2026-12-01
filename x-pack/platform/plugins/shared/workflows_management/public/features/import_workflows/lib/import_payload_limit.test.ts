@@ -83,6 +83,18 @@ describe('getImportPayloadTooLargeMessage', () => {
     expect(message).toContain(IMPORT_MAX_PAYLOAD_SETTING);
   });
 
+  it('does not suggest the setting on serverless', () => {
+    const message = getImportPayloadTooLargeMessage(
+      { requestBytes: 3.2 * ONE_MB, limitBytes: ONE_MB },
+      { isServerless: true }
+    );
+
+    expect(message).toContain('over the 1.0 MB limit');
+    expect(message).toContain('Import fewer workflows at a time.');
+    expect(message).not.toContain(IMPORT_MAX_PAYLOAD_SETTING);
+    expect(message).not.toContain('kibana.yml');
+  });
+
   it('keeps small limits distinguishable', () => {
     const message = getImportPayloadTooLargeMessage({ requestBytes: 2048, limitBytes: 1024 });
 

@@ -33,12 +33,14 @@ jest.mock('../../../features/import_workflows/lib/parse_import_file');
 jest.mock('../../../hooks/use_telemetry');
 const mockRemoveRecentlyViewed = jest.fn();
 const mockImportMaxPayloadBytes = jest.fn<number | undefined, []>();
+const mockIsServerless = jest.fn<boolean, []>();
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
       workflowsManagement: {
         recentlyViewed: { remove: mockRemoveRecentlyViewed },
         importMaxPayloadBytes: mockImportMaxPayloadBytes(),
+        isServerless: mockIsServerless(),
       },
     },
   }),
@@ -116,6 +118,7 @@ describe('useWorkflowActions – import mutations', () => {
 
     mockUseTelemetry.mockReturnValue(mockTelemetry as unknown as ReturnType<typeof useTelemetry>);
     mockImportMaxPayloadBytes.mockReturnValue(undefined);
+    mockIsServerless.mockReturnValue(false);
 
     queryClient = createQueryClient();
   });
@@ -585,6 +588,21 @@ describe('useWorkflowActions – import mutations', () => {
       await waitFor(() => expect(result.current.importWorkflows.isError).toBe(true));
 
       expect(result.current.importWorkflows.error).toBeInstanceOf(ImportPayloadTooLargeError);
+    });
+
+    it('should not suggest the setting in the error message on serverless', async () => {
+      mockIsServerless.mockReturnValue(true);
+      mockWorkflowApi.bulkCreateWorkflows.mockRejectedValueOnce(createHttpError(413));
+
+      const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+      act(() => {
+        result.current.importWorkflows.mutate({ workflows, conflictIds: [] });
+      });
+
+      await waitFor(() => expect(result.current.importWorkflows.isError).toBe(true));
+
+      expect(result.current.importWorkflows.error?.message).not.toContain('kibana.yml');
     });
 
     it('should keep the original error for a 502 on a request within the limit', async () => {

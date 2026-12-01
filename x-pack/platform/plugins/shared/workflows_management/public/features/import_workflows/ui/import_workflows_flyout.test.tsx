@@ -805,6 +805,26 @@ describe('ImportWorkflowsFlyout', () => {
         expect(screen.getByTestId('import-workflows-confirm')).not.toBeDisabled();
       });
 
+      it('should not suggest the setting on serverless', async () => {
+        mockUseKibana.mockReturnValue({
+          services: {
+            notifications: { toasts: mockToasts },
+            workflowsManagement: { isServerless: true },
+          },
+        } as any);
+        mockParseImportFile.mockResolvedValue(createLargeResult());
+        mockCheckWorkflowIdConflicts.mockRejectedValue(createHttpError(413));
+
+        renderFlyout();
+        fireEvent.change(getFileInput(), {
+          target: { files: [createSmallFile('large.yml', 'x')] },
+        });
+
+        const callout = await screen.findByTestId('import-workflows-payload-too-large');
+        expect(callout).toHaveTextContent('Import fewer workflows at a time.');
+        expect(callout).not.toHaveTextContent('workflowsManagement.import.maxPayloadBytes');
+      });
+
       it('should name the configured limit when a 502 is over it', async () => {
         mockUseKibana.mockReturnValue({
           services: {

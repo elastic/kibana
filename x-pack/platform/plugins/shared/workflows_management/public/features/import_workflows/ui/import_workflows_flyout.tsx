@@ -77,9 +77,11 @@ interface ImportWorkflowsFlyoutProps {
 function ImportWorkflowsCallouts({
   preflightResult,
   hasConflicts,
+  isServerless,
 }: {
   preflightResult: PreflightImportResult | null;
   hasConflicts: boolean;
+  isServerless?: boolean;
 }) {
   if (preflightResult === null) {
     return null;
@@ -97,7 +99,7 @@ function ImportWorkflowsCallouts({
             size="s"
             data-test-subj="import-workflows-payload-too-large"
           >
-            {getImportPayloadTooLargeMessage(preflightResult.payloadTooLarge)}
+            {getImportPayloadTooLargeMessage(preflightResult.payloadTooLarge, { isServerless })}
           </KbnWarningCallout>
         </>
       ) : null}
@@ -158,7 +160,7 @@ function ImportWorkflowsCallouts({
 }
 
 export const ImportWorkflowsFlyout: React.FC<ImportWorkflowsFlyoutProps> = ({ onClose }) => {
-  const { notifications } = useKibana().services;
+  const { notifications, workflowsManagement } = useKibana().services;
   const telemetry = useTelemetry();
   const { preflightImportWorkflows, importWorkflows } = useWorkflowActions();
   const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
@@ -501,7 +503,11 @@ export const ImportWorkflowsFlyout: React.FC<ImportWorkflowsFlyoutProps> = ({ on
             </EuiText>
           </>
         )}
-        <ImportWorkflowsCallouts preflightResult={preflightResult} hasConflicts={hasConflicts} />
+        <ImportWorkflowsCallouts
+          preflightResult={preflightResult}
+          hasConflicts={hasConflicts}
+          isServerless={workflowsManagement.isServerless}
+        />
 
         {hasWorkflowPreviews && preflightResult && (
           <>

@@ -101,6 +101,8 @@ export interface WorkflowsPublicPluginStartAdditionalServices {
     recentlyViewed: RecentlyAccessed;
     /** `workflowsManagement.import.maxPayloadBytes`; unset when the server default applies. */
     importMaxPayloadBytes?: number;
+    /** The kibana.yml settings are not editable on serverless. */
+    isServerless?: boolean;
   };
 }
 

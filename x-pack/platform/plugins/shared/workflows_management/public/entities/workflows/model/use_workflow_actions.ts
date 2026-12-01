@@ -396,7 +396,7 @@ export function useWorkflowActions() {
     },
   });
 
-  const { importMaxPayloadBytes } = workflowsManagement;
+  const { importMaxPayloadBytes, isServerless } = workflowsManagement;
 
   const preflightImportWorkflows = useMutation<PreflightImportResult, HttpError, { file: File }>({
     mutationKey: ['POST', 'workflows', '_import', 'preflight'],
@@ -490,7 +490,9 @@ export function useWorkflowActions() {
           processedWorkflows,
           importMaxPayloadBytes
         );
-        throw payloadTooLarge ? new ImportPayloadTooLargeError(payloadTooLarge) : error;
+        throw payloadTooLarge
+          ? new ImportPayloadTooLargeError(payloadTooLarge, { isServerless })
+          : error;
       }
     },
     onSuccess: () => {

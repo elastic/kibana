@@ -75,12 +75,14 @@ export class WorkflowsPlugin
   private recentlyViewedWorkflows?: RecentlyAccessed;
   private readonly pagesEnabled: boolean;
   private readonly importMaxPayloadBytes: number | undefined;
+  private readonly isServerless: boolean;
 
   constructor(initializerContext: PluginInitializerContext<WorkflowsManagementPublicConfig>) {
     this.logger = initializerContext.logger.get('WorkflowsManagement');
     const config = initializerContext.config.get();
     this.pagesEnabled = config.pages.enabled;
     this.importMaxPayloadBytes = config.import.maxPayloadBytes;
+    this.isServerless = initializerContext.env.packageInfo.buildFlavor === 'serverless';
     this.appUpdater$ = new Subject<AppUpdater>();
     this.telemetryService = new TelemetryService();
     this.availabilityService = new AvailabilityService();
@@ -344,6 +346,7 @@ export class WorkflowsPlugin
         agentBuilder,
         recentlyViewed: this.getRecentlyViewedWorkflows(coreStart),
         importMaxPayloadBytes: this.importMaxPayloadBytes,
+        isServerless: this.isServerless,
       },
     };
 

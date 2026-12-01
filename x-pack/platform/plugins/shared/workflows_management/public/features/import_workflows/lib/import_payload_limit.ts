@@ -23,10 +23,15 @@ export interface ImportPayloadTooLarge {
 
 const formatBytes = (bytes: number): string => numeral(bytes).format('0.0 b');
 
-export const getImportPayloadTooLargeMessage = ({
-  requestBytes,
-  limitBytes,
-}: ImportPayloadTooLarge): string => {
+export interface ImportPayloadTooLargeMessageOptions {
+  /** There is no kibana.yml to edit on serverless, so the setting is not suggested there. */
+  isServerless?: boolean;
+}
+
+export const getImportPayloadTooLargeMessage = (
+  { requestBytes, limitBytes }: ImportPayloadTooLarge,
+  { isServerless }: ImportPayloadTooLargeMessageOptions = {}
+): string => {
   const requestSize = formatBytes(requestBytes);
   const summary =
     limitBytes === undefined
@@ -40,17 +45,21 @@ export const getImportPayloadTooLargeMessage = ({
             'The workflows in this file add up to {requestSize} uncompressed, over the {limitSize} limit for a single import request.',
           values: { requestSize, limitSize: formatBytes(limitBytes) },
         });
-  const advice = i18n.translate('workflows.importFlyout.payloadTooLargeAdvice', {
-    defaultMessage:
-      'Import fewer workflows at a time, or ask an administrator to raise {setting} in kibana.yml.',
-    values: { setting: IMPORT_MAX_PAYLOAD_SETTING },
-  });
+  const advice = isServerless
+    ? i18n.translate('workflows.importFlyout.payloadTooLargeServerlessAdvice', {
+        defaultMessage: 'Import fewer workflows at a time.',
+      })
+    : i18n.translate('workflows.importFlyout.payloadTooLargeAdvice', {
+        defaultMessage:
+          'Import fewer workflows at a time, or ask an administrator to raise {setting} in kibana.yml.',
+        values: { setting: IMPORT_MAX_PAYLOAD_SETTING },
+      });
   return `${summary} ${advice}`;
 };
 
 export class ImportPayloadTooLargeError extends Error {
-  constructor(details: ImportPayloadTooLarge) {
-    super(getImportPayloadTooLargeMessage(details));
+  constructor(details: ImportPayloadTooLarge, options?: ImportPayloadTooLargeMessageOptions) {
+    super(getImportPayloadTooLargeMessage(details, options));
     this.name = 'ImportPayloadTooLargeError';
   }
 }
