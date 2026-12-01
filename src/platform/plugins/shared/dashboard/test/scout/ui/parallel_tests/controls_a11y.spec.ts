@@ -29,7 +29,8 @@ spaceTest.describe('Dashboard controls - accessibility', { tag: tags.deploymentA
   });
 
   spaceTest.beforeEach(async ({ browserAuth }) => {
-    await browserAuth.loginAsPrivilegedUser();
+    // The privileged role can't read the animals-* index in serverless security projects
+    await browserAuth.loginAsAdmin();
   });
 
   spaceTest.afterAll(async ({ scoutSpace }) => {
