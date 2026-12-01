@@ -12,7 +12,6 @@ import React from 'react';
 import type { AiIndexSpendResponse, SpendTotals, WorkflowSpend } from '../../../../common/spend';
 import { useAiIndexSpend } from '../../hooks/use_ai_index_spend';
 import { useCloudBillingUrl } from '../../hooks/use_cloud_billing_url';
-import { useWorkflowNames } from '../../hooks/use_workflow_names';
 import { SpendPanel } from './spend_panel';
 
 jest.mock('../../hooks/use_ai_index_spend', () => ({
@@ -20,9 +19,6 @@ jest.mock('../../hooks/use_ai_index_spend', () => ({
 }));
 jest.mock('../../hooks/use_cloud_billing_url', () => ({
   useCloudBillingUrl: jest.fn(),
-}));
-jest.mock('../../hooks/use_workflow_names', () => ({
-  useWorkflowNames: jest.fn(),
 }));
 
 const mockGetLocator = jest.fn();
@@ -32,7 +28,6 @@ jest.mock('../../hooks/use_kibana', () => ({
 
 const mockUseAiIndexSpend = jest.mocked(useAiIndexSpend);
 const mockUseCloudBillingUrl = jest.mocked(useCloudBillingUrl);
-const mockUseWorkflowNames = jest.mocked(useWorkflowNames);
 
 const totals = (
   costUsd: number,
@@ -75,7 +70,6 @@ describe('SpendPanel', () => {
   beforeEach(() => {
     mockSpend(spendResponse());
     mockUseCloudBillingUrl.mockReturnValue(undefined);
-    mockUseWorkflowNames.mockReturnValue(new Map());
     mockGetLocator.mockReturnValue(undefined);
   });
 
@@ -189,16 +183,14 @@ describe('SpendPanel', () => {
       mockSpend(
         spendResponse({
           workflows: [
-            workflowSpend('wf-named', totals(8)),
+            { ...workflowSpend('wf-named', totals(8)), workflow_name: 'Nightly refresh' },
             workflowSpend('wf-unnamed', totals(4.5, { cached: 100 })),
           ],
         })
       );
-      mockUseWorkflowNames.mockReturnValue(new Map([['wf-named', 'Nightly refresh']]));
 
       renderPanel();
 
-      expect(mockUseWorkflowNames).toHaveBeenCalledWith(['wf-named', 'wf-unnamed']);
       const rows = screen.getAllByTestId('contextAiIndexSpendWorkflowRow');
       expect(rows).toHaveLength(2);
       expect(rows[0]).toHaveTextContent('Nightly refresh');
@@ -235,7 +227,7 @@ describe('SpendPanel', () => {
       );
     });
 
-    it('shows the spend of workflows the user cannot read as one row without a name lookup', () => {
+    it('shows the spend of workflows the user cannot read as one row', () => {
       mockSpend(
         spendResponse({
           workflows: [workflowSpend('wf-named', totals(8))],
@@ -245,7 +237,6 @@ describe('SpendPanel', () => {
 
       renderPanel();
 
-      expect(mockUseWorkflowNames).toHaveBeenCalledWith(['wf-named']);
       const other = screen.getByTestId('contextAiIndexSpendOtherWorkflowsRow');
       expect(other).toHaveTextContent('Other workflows (2)');
       expect(other).toHaveTextContent('$4.50');

@@ -120,6 +120,31 @@ const toRecords = (
   );
 };
 
+/**
+ * Sums the records of the slices of time, so that how many records a space has depends on its AI
+ * indices, workflows and connectors, not on how staggered the attachments are.
+ */
+const rollUp = (records: UsageRecord[]): UsageRecord[] => {
+  const rolled = new Map<string, UsageRecord>();
+  for (const record of records) {
+    const key = [
+      record.aiIndexId,
+      record.workflowId,
+      record.connectorId ?? '',
+      record.countsTowardSpace === false,
+    ].join('|');
+    const existing = rolled.get(key);
+    if (existing) {
+      existing.inputTokens += record.inputTokens;
+      existing.outputTokens += record.outputTokens;
+      existing.cachedTokens += record.cachedTokens;
+    } else {
+      rolled.set(key, { ...record });
+    }
+  }
+  return [...rolled.values()];
+};
+
 const chunk = <T>(items: T[], size: number): T[][] => {
   const chunks: T[][] = [];
   for (let i = 0; i < items.length; i += size) {
@@ -304,6 +329,6 @@ export const createWorkflowExecutionsSpendSource = ({
       throw error;
     });
     const [wholeRecords] = await Promise.all([wholeSearch, ...workers]);
-    return [...wholeRecords, ...partialResults.flat()];
+    return rollUp([...wholeRecords, ...partialResults.flat()]);
   },
 });

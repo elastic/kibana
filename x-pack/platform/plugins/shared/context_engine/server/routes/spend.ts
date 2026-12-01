@@ -44,6 +44,7 @@ export const registerSpendRoutes = ({
   getSpaces,
   getWorkflowsManagement,
   canReadWorkflows,
+  canReadManagedWorkflows,
 }: {
   router: IRouter;
   logger: Logger;
@@ -53,6 +54,8 @@ export const registerSpendRoutes = ({
   getWorkflowsManagement: () => Promise<ReadWorkflowsApi | undefined>;
   /** Whether the request holds the Workflows read privilege in the space. */
   canReadWorkflows: (request: KibanaRequest, spaceId: string) => Promise<boolean>;
+  /** Whether the request also holds the privilege to read managed workflows in the space. */
+  canReadManagedWorkflows: (request: KibanaRequest, spaceId: string) => Promise<boolean>;
 }) => {
   router.versioned
     .get({
@@ -100,7 +103,8 @@ export const registerSpendRoutes = ({
             isTokenUsageDashboardReadable(savedObjects.client),
           ]);
           // Per caller, so outside the cached space usage. Workflows the caller cannot read are
-          // folded into one total: all of them without the Workflows read privilege.
+          // folded into one total: all of them without the Workflows read privilege, and the managed ones
+          // without the privilege to read managed workflows.
           const authorized = await authorizeWorkflowSpend(spend, async (workflowIds) => {
             const workflowsManagement = await getWorkflowsManagement();
             if (!workflowsManagement || !(await canReadWorkflows(request, spaceId))) {
@@ -110,11 +114,19 @@ export const registerSpendRoutes = ({
             const readable = await workflowsManagement.getWorkflowsSourceByIds(
               workflowIds,
               spaceId,
-              ['id', 'name'],
+              ['id', 'name', 'managed'],
               request,
               { includeDeleted: true }
             );
-            return new Map(readable.map(({ id, name }) => [id, name]));
+            // Managed (for example dreaming) workflows need their own privilege on top.
+            const canReadManaged =
+              !readable.some(({ managed }) => managed) ||
+              (await canReadManagedWorkflows(request, spaceId));
+            return new Map(
+              readable
+                .filter(({ managed }) => !managed || canReadManaged)
+                .map(({ id, name }) => [id, name])
+            );
           });
           const body: AiIndexSpendResponse = {
             ...spend,

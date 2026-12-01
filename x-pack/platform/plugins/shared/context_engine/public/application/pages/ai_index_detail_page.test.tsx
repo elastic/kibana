@@ -19,7 +19,15 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { Route, Router } from '@kbn/shared-ux-router';
-import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { ExecutionStatus } from '@kbn/workflows';
 import { createMemoryHistory } from 'history';
 import React from 'react';
@@ -165,8 +173,14 @@ const mockUseSetupWizardEnabled = jest.mocked(useSetupWizardEnabled);
 const mockUseAiIndexDreaming = jest.mocked(useAiIndexDreaming);
 const preferenceDreaming = { enabled: true, facts: [{ type: 'preference' }] };
 
+const mockUseAiIndexSpend = jest.fn((_aiIndexId?: string, _options?: { enabled?: boolean }) => ({
+  spend: undefined,
+  isLoading: true,
+  error: undefined,
+}));
 jest.mock('../hooks/use_ai_index_spend', () => ({
-  useAiIndexSpend: () => ({ spend: undefined, isLoading: true, error: undefined }),
+  useAiIndexSpend: (aiIndexId?: string, options?: { enabled?: boolean }) =>
+    mockUseAiIndexSpend(aiIndexId, options),
 }));
 
 const aiIndex: GetAiIndexResponse = {
@@ -318,6 +332,23 @@ describe('AiIndexDetailPage', () => {
     jest.clearAllMocks();
     mockUseListKi.mockImplementation(() => defaultListKiMock);
     window.localStorage.clear();
+  });
+
+  describe('spend query', () => {
+    it('runs on the Overview and not on the Sources tab', async () => {
+      const services = createServices();
+      services.http.get.mockResolvedValue(aiIndex);
+
+      renderWithProviders(services);
+      await screen.findByTestId('contextOverviewStatCards');
+      expect(mockUseAiIndexSpend).toHaveBeenLastCalledWith(aiIndex.id, { enabled: true });
+      cleanup();
+      mockUseAiIndexSpend.mockClear();
+
+      renderWithProviders(services, undefined, getAiIndexSourcesPath(aiIndex.id));
+      await waitFor(() => expect(mockUseAiIndexSpend).toHaveBeenCalled());
+      expect(mockUseAiIndexSpend).toHaveBeenLastCalledWith(aiIndex.id, { enabled: false });
+    });
   });
 
   describe('setup wizard', () => {

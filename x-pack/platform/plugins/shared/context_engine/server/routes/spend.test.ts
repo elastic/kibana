@@ -36,6 +36,7 @@ describe('spend routes', () => {
   let spendService: jest.Mocked<SpendServiceApi>;
   let getWorkflowsSourceByIds: jest.Mock;
   let canReadWorkflows: jest.Mock;
+  let canReadManagedWorkflows: jest.Mock;
 
   let savedObjectsClient: ReturnType<typeof savedObjectsClientMock.create>;
 
@@ -64,6 +65,7 @@ describe('spend routes', () => {
     savedObjectsClient = savedObjectsClientMock.create();
     getWorkflowsSourceByIds = jest.fn().mockResolvedValue([]);
     canReadWorkflows = jest.fn().mockResolvedValue(true);
+    canReadManagedWorkflows = jest.fn().mockResolvedValue(true);
     response = httpServerMock.createResponseFactory();
     spendService = {
       getSpaceSpend: jest.fn(),
@@ -88,6 +90,7 @@ describe('spend routes', () => {
       getSpaces: async () => undefined,
       getWorkflowsManagement: async () => ({ getWorkflowsSourceByIds }),
       canReadWorkflows,
+      canReadManagedWorkflows,
     });
   });
 
@@ -172,7 +175,7 @@ describe('spend routes', () => {
     expect(getWorkflowsSourceByIds).toHaveBeenCalledWith(
       ['wf-ok', 'wf-secret-a', 'wf-secret-b'],
       'default',
-      ['id', 'name'],
+      ['id', 'name', 'managed'],
       expect.anything(),
       { includeDeleted: true }
     );
@@ -218,6 +221,74 @@ describe('spend routes', () => {
     ]);
     expect(body.other_workflows).toEqual({ count: 1, spend: workflowSpend(2) });
     expect(JSON.stringify(body)).not.toContain('wf-deleted-secret');
+  });
+
+  describe('managed workflows', () => {
+    const workflowSpend = (cost: number) => ({
+      cost_usd: cost,
+      unpriced_tokens: 0,
+      tokens: { input_tokens: cost * 100, output_tokens: 0, cached_tokens: 0 },
+    });
+    const mockSpendOfManagedAndPlain = () => {
+      spendService.getAiIndexSpend.mockResolvedValue({
+        ai_index_id: 'tickets',
+        period: { start: '2026-10-01T00:00:00.000Z', end: '2026-11-01T00:00:00.000Z' },
+        pricing: { source: 'unavailable' },
+        ai_index: workflowSpend(6),
+        workflows: [
+          { workflow_id: 'wf-plain', removed: false, spend: workflowSpend(1) },
+          { workflow_id: 'wf-dreaming', removed: false, spend: workflowSpend(2) },
+          { workflow_id: 'wf-dreaming-deleted', removed: true, spend: workflowSpend(3) },
+        ],
+      });
+      getWorkflowsSourceByIds.mockResolvedValue([
+        { id: 'wf-plain', name: 'Plain', managed: false },
+        { id: 'wf-dreaming', name: 'Dreaming', managed: true },
+        { id: 'wf-dreaming-deleted', name: 'Old dreaming', managed: true },
+      ]);
+    };
+
+    it('folds managed workflows, deleted ones included, without the managed read privilege', async () => {
+      mockSpendOfManagedAndPlain();
+      canReadManagedWorkflows.mockResolvedValue(false);
+
+      await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+
+      const [{ body }] = response.ok.mock.calls[0] as unknown as [
+        { body: { workflows: Array<{ workflow_id: string }>; other_workflows: unknown } },
+      ];
+      expect(body.workflows.map(({ workflow_id: id }) => id)).toEqual(['wf-plain']);
+      expect(body.other_workflows).toEqual({ count: 2, spend: workflowSpend(5) });
+      expect(JSON.stringify(body)).not.toContain('Dreaming');
+      expect(JSON.stringify(body)).not.toContain('dreaming');
+    });
+
+    it('keeps managed workflows with the managed read privilege', async () => {
+      mockSpendOfManagedAndPlain();
+
+      await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+
+      const [{ body }] = response.ok.mock.calls[0] as unknown as [
+        { body: { workflows: unknown[]; other_workflows?: unknown } },
+      ];
+      expect(body.workflows).toHaveLength(3);
+      expect(body.other_workflows).toBeUndefined();
+    });
+
+    it('does not check the managed privilege when no managed workflow spent tokens', async () => {
+      getWorkflowsSourceByIds.mockResolvedValue([{ id: 'wf-ok', managed: false }]);
+      spendService.getAiIndexSpend.mockResolvedValue({
+        ai_index_id: 'tickets',
+        period: { start: '2026-10-01T00:00:00.000Z', end: '2026-11-01T00:00:00.000Z' },
+        pricing: { source: 'unavailable' },
+        ai_index: workflowSpend(1),
+        workflows: [{ workflow_id: 'wf-ok', removed: false, spend: workflowSpend(1) }],
+      });
+
+      await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+
+      expect(canReadManagedWorkflows).not.toHaveBeenCalled();
+    });
   });
 
   it('folds every workflow when the caller lacks the Workflows read privilege', async () => {

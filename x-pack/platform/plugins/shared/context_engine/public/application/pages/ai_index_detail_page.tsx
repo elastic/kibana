@@ -159,7 +159,9 @@ export const AiIndexDetailPage = () => {
   const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
-  const { spend } = useAiIndexSpend(aiIndex?.id);
+  // Only the Overview shows the spend panel, so no other tab keeps the spend query polling.
+  const isOverviewTab = !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab;
+  const { spend } = useAiIndexSpend(aiIndex?.id, { enabled: isOverviewTab });
   const { hideEditControls, showOnboardingPanel, showAutomationsPanel, showSpendPanel } =
     useAiIndexOverviewSections({
       hasRetainedSpend: (spend?.workflows.length ?? 0) > 0 || spend?.other_workflows !== undefined,

@@ -245,7 +245,8 @@ describe('createWorkflowExecutionsSpendSource', () => {
 
       const [request] = requests();
       expect(Object.keys(request.aggs.partial.filters?.filters ?? {})).toEqual(['p0', 'p1']);
-      expect(records.map(({ inputTokens }) => inputTokens)).toEqual([1, 2]);
+      // Both periods are queried apart and their usage is summed into one record.
+      expect(records.map(({ inputTokens }) => inputTokens)).toEqual([3]);
     });
 
     it('clips periods to the window and drops those outside it', async () => {
@@ -319,11 +320,33 @@ describe('createWorkflowExecutionsSpendSource', () => {
           countsTowardSpace,
         ])
       ).toEqual([
-        ['a', 1, undefined],
-        ['a', 2, undefined],
+        // The slices of each AI index are summed into one record.
+        ['a', 7, undefined],
         ['b', 2, false],
-        ['a', 4, undefined],
       ]);
+    });
+
+    it('keeps one record per AI index, workflow and connector however many slices there are', async () => {
+      const buckets: Record<string, unknown> = {};
+      for (let i = 0; i < 20; i++) {
+        buckets[`p${i}`] = bucket(1);
+      }
+      esClient.search.mockResolvedValue({ aggregations: { partial: { buckets } } } as never);
+
+      // Twenty AI indices attached one day apart to the same workflow: 20 slices.
+      const records = await source.getUsage({
+        ...query,
+        aiIndices: Array.from({ length: 20 }, (_, i) => ({
+          id: `ai-${i}`,
+          automations: [{ workflowId: 'wf', attachedAt: new Date(Date.UTC(2026, 9, 2 + i)) }],
+        })),
+      });
+
+      expect(records).toHaveLength(20);
+      // Index i is attached for slices i..19, so it sums 20 - i slices of 1 token.
+      expect(records.map(({ inputTokens }) => inputTokens)).toEqual(
+        Array.from({ length: 20 }, (_, i) => 20 - i)
+      );
     });
 
     it('stops scheduling searches once one fails', async () => {

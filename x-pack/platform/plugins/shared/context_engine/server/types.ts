@@ -78,7 +78,7 @@ export interface ReadWorkflowsApi {
     source: string[] | undefined,
     request: KibanaRequest,
     options?: { includeDeleted?: boolean }
-  ): Promise<Array<{ id: string; name?: string }>>;
+  ): Promise<Array<{ id: string; name?: string; managed?: boolean }>>;
 }
 
 /** Duck-typed so Context Engine does not depend on `@kbn/workflows-management-plugin` (Moon cycle). */
