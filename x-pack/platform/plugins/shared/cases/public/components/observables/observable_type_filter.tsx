@@ -215,7 +215,9 @@ export const ObservableTypeFilter = ({
           'data-test-subj': 'cases-observables-type-filter-search',
         }}
         height={getListHeight(options)}
-        listProps={{ rowHeight: ROW_HEIGHT }}
+        // Insets the rows, so their highlight clears the panel's rounded edges and the checkboxes line
+        // up with the search icon.
+        listProps={{ rowHeight: ROW_HEIGHT, paddingSize: 's' }}
       >
         {(list, search) => (
           <div
