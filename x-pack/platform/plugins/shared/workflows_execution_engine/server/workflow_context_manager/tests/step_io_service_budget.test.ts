@@ -6,15 +6,17 @@
  */
 
 import type { JsonValue } from '@kbn/utility-types';
-import type { StepExecutionRepository } from '../../repositories/step_execution_repository';
+import { executionIoId } from '@kbn/workflows/server';
 import type { StepIoRef } from '../step_io_service';
 import { StepIoService } from '../step_io_service';
-import type { WorkflowExecutionState } from '../workflow_execution_state';
 
-const ref = (executionId: string): StepIoRef => ({ executionId, contextId: executionId });
+const ref = (executionId: string): StepIoRef => ({
+  executionId,
+  contextId: executionId,
+  type: 'output',
+});
 
-const readOutputs = (service: StepIoService, ids: string[]) =>
-  service.readBatch({ type: 'output', refs: ids.map(ref) });
+const readOutputs = (service: StepIoService, ids: string[]) => service.readBatch(ids.map(ref));
 
 const buildService = (
   maxBytes: number,
@@ -23,14 +25,9 @@ const buildService = (
 ) => {
   const stepRepository = {
     getStepExecutionsByIds: jest.fn().mockResolvedValue(docs),
-  } as unknown as jest.Mocked<StepExecutionRepository>;
-  const state = {
-    setStepIo: jest.fn(),
-    getStepIo: jest.fn().mockReturnValue(undefined),
-    countLiveOutputs: jest.fn().mockReturnValue(0),
-  } as unknown as jest.Mocked<WorkflowExecutionState>;
+  };
   return {
-    service: new StepIoService({ stepRepository, state, maxBytes, maxEntryBytes }),
+    service: new StepIoService({ maxBytes, maxEntryBytes }),
     stepRepository,
   };
 };
@@ -48,7 +45,7 @@ describe('StepIoService cache budget', () => {
     );
 
     for (const doc of docs) {
-      expect(batch.get(doc.id)).toEqual(output);
+      expect(batch.get(executionIoId('output', doc.id))).toEqual(output);
     }
 
     stepRepository.getStepExecutionsByIds.mockClear();
@@ -65,7 +62,7 @@ describe('StepIoService cache budget', () => {
     const output = { v: 'a'.repeat(30) };
     const { service, stepRepository } = buildService(10_000, [{ id: 'a', output }], 9);
 
-    expect((await readOutputs(service, ['a'])).get('a')).toEqual(output);
+    expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual(output);
 
     stepRepository.getStepExecutionsByIds.mockClear();
     await readOutputs(service, ['a']);
@@ -92,18 +89,18 @@ describe('StepIoService cache budget', () => {
     });
 
     stepRepository.getStepExecutionsByIds.mockClear();
-    expect((await readOutputs(service, ['a'])).get('a')).toEqual(output);
+    expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual(output);
     expect(stepRepository.getStepExecutionsByIds).toHaveBeenCalledWith(['a'], ['id', 'output']);
 
     stepRepository.getStepExecutionsByIds.mockClear();
-    expect((await readOutputs(service, ['a'])).get('a')).toEqual(output);
+    expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual(output);
     expect(stepRepository.getStepExecutionsByIds).toHaveBeenCalledWith(['a'], ['id', 'output']);
   });
 
   it('returns an output that cannot fit and fetches it again afterwards', async () => {
     const { service, stepRepository } = buildService(0, [{ id: 'a', output: { v: 1 } }]);
 
-    expect((await readOutputs(service, ['a'])).get('a')).toEqual({ v: 1 });
+    expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual({ v: 1 });
 
     stepRepository.getStepExecutionsByIds.mockClear();
     await readOutputs(service, ['a']);
@@ -114,10 +111,10 @@ describe('StepIoService cache budget', () => {
   it('keeps an empty output that fits the budget', async () => {
     const { service, stepRepository } = buildService(100, [{ id: 'a', output: null }]);
 
-    expect((await readOutputs(service, ['a'])).get('a')).toBeNull();
+    expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toBeNull();
 
     stepRepository.getStepExecutionsByIds.mockClear();
-    expect((await readOutputs(service, ['a'])).get('a')).toBeNull();
+    expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toBeNull();
     expect(stepRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
   });
 

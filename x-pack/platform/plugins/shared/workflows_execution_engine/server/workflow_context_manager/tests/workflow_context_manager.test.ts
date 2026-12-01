@@ -16,6 +16,7 @@ import type {
 } from '@kbn/workflows';
 import type { AtomicGraphNode } from '@kbn/workflows/graph';
 import { WorkflowGraph } from '@kbn/workflows/graph';
+import { executionIoId } from '@kbn/workflows/server';
 import { mockContextDependencies } from '../../execution_functions/__mock__/context_dependencies';
 import { callKibanaApi } from '../../lib/call_kibana_api';
 import { WorkflowTemplatingEngine } from '../../templating_engine';
@@ -148,19 +149,11 @@ describe('WorkflowContextManager', () => {
     });
     const stepIoService = {
       readBatch: jest.fn(
-        async (args: {
-          type: 'input' | 'output' | 'error';
-          refs: ReadonlyArray<{ executionId: string; contextId: string }>;
-        }) => {
+        async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
           const values = new Map<string, unknown>();
-          for (const { executionId } of args.refs) {
-            if (args.type === 'error') {
-              const error = workflowExecutionState.getStepExecution(executionId)?.error;
-              if (error !== undefined) values.set(executionId, error);
-            } else {
-              const value = readIo(executionId, args.type);
-              if (value !== undefined) values.set(executionId, value);
-            }
+          for (const { executionId, type } of refs) {
+            const value = readIo(executionId, type);
+            if (value !== undefined) values.set(executionIoId(type, executionId), value);
           }
           return values;
         }
@@ -2201,10 +2194,7 @@ describe('WorkflowContextManager', () => {
       await testContainer.underTest.prepareContext();
 
       // step_a has no predecessors and no scope-stack frames → empty output refs.
-      expect(testContainer.stepIoService.readBatch).toHaveBeenCalledWith({
-        type: 'output',
-        refs: [],
-      });
+      expect(testContainer.stepIoService.readBatch).toHaveBeenCalledWith([]);
       expect(testContainer.stepIoService.readBatch).toHaveBeenCalledTimes(1);
     });
 
@@ -2231,13 +2221,10 @@ describe('WorkflowContextManager', () => {
       const output = 'oversized-token';
       const stepIoService = {
         readBatch: jest.fn(
-          async (args: {
-            type: 'input' | 'output' | 'error';
-            refs: ReadonlyArray<{ executionId: string; contextId: string }>;
-          }) => {
+          async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
             const values = new Map<string, unknown>();
-            if (args.type === 'output' && args.refs.some((r) => r.executionId === 'exec-step-a')) {
-              values.set('exec-step-a', output);
+            if (refs.some((ref) => ref.type === 'output' && ref.executionId === 'exec-step-a')) {
+              values.set(executionIoId('output', 'exec-step-a'), output);
             }
             return values;
           }
@@ -2277,10 +2264,9 @@ describe('WorkflowContextManager', () => {
 
       await underTest.prepareContext();
 
-      expect(stepIoService.readBatch).toHaveBeenCalledWith({
-        type: 'output',
-        refs: [{ executionId: 'exec-step-a', contextId: 'step_a' }],
-      });
+      expect(stepIoService.readBatch).toHaveBeenCalledWith([
+        { executionId: 'exec-step-a', contextId: 'step_a', type: 'output' },
+      ]);
       expect(underTest.renderValueAccordingToContext('{{ steps.step_a.output }}')).toBe(output);
     });
 
@@ -2308,13 +2294,10 @@ describe('WorkflowContextManager', () => {
       let ioVersion = 0;
       const stepIoService = {
         readBatch: jest.fn(
-          async (args: {
-            type: 'input' | 'output' | 'error';
-            refs: ReadonlyArray<{ executionId: string; contextId: string }>;
-          }) => {
+          async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
             const values = new Map<string, unknown>();
-            if (args.type === 'output' && args.refs.some((r) => r.executionId === 'exec-set')) {
-              values.set('exec-set', { connector_id: 'conn-123' });
+            if (refs.some((ref) => ref.type === 'output' && ref.executionId === 'exec-set')) {
+              values.set(executionIoId('output', 'exec-set'), { connector_id: 'conn-123' });
             }
             return values;
           }
@@ -2408,13 +2391,12 @@ describe('WorkflowContextManager', () => {
 
       await underTest.prepareContext('{{ steps.producer.output }} == {{ variables.flag }}');
 
-      expect(stepIoService.readBatch).toHaveBeenCalledWith({
-        type: 'output',
-        refs: expect.arrayContaining([
-          { executionId: 'exec-producer', contextId: 'producer' },
-          { executionId: 'exec-set', contextId: 'set_var' },
-        ]),
-      });
+      expect(stepIoService.readBatch).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          { executionId: 'exec-producer', contextId: 'producer', type: 'output' },
+          { executionId: 'exec-set', contextId: 'set_var', type: 'output' },
+        ])
+      );
     });
   });
 

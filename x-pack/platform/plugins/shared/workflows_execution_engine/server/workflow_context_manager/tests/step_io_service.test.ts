@@ -8,6 +8,7 @@
 import type { JsonValue } from '@kbn/utility-types';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { EsWorkflowExecution, EsWorkflowStepExecution } from '@kbn/workflows';
+import { executionIoId } from '@kbn/workflows/server';
 import type { ExecutionsIoClient } from '../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { StepExecutionRepository } from '../../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../../repositories/workflow_execution_repository';
@@ -45,8 +46,6 @@ function buildHarness(opts: { maxBytes?: number } = {}) {
     stepExecutionRepository
   );
   const service = new StepIoService({
-    stepRepository: stepExecutionRepository,
-    state,
     maxBytes: opts.maxBytes ?? Infinity,
   });
 
@@ -54,9 +53,14 @@ function buildHarness(opts: { maxBytes?: number } = {}) {
 }
 
 /** Default: contextId equals executionId (unique slot per write in simple tests). */
-const ref = (executionId: string, contextId: string = executionId): StepIoRef => ({
+const ref = (
+  executionId: string,
+  contextId: string = executionId,
+  type: 'input' | 'output' = 'output'
+): StepIoRef => ({
   executionId,
   contextId,
+  type,
 });
 
 const writeOutput = (
@@ -95,30 +99,19 @@ const readOutputs = (
   service: StepIoService,
   ids: string[],
   contextIdFor: (id: string) => string = (id) => id
-) =>
-  service.readBatch({
-    type: 'output',
-    refs: ids.map((id) => ref(id, contextIdFor(id))),
-  });
+) => service.readBatch(ids.map((id) => ref(id, contextIdFor(id), 'output')));
 
 const readInputs = (service: StepIoService, ids: string[]) =>
-  service.readBatch({
-    type: 'input',
-    refs: ids.map((id) => ref(id)),
-  });
-
-const readErrors = (service: StepIoService, ids: string[]) =>
-  service.readBatch({
-    type: 'error',
-    refs: ids.map((id) => ref(id)),
-  });
+  service.readBatch(ids.map((id) => ref(id, id, 'input')));
 
 describe('StepIoService', () => {
   describe('IO reads/writes', () => {
     it('returns a written output', async () => {
       const { service } = buildHarness();
       writeOutput(service, 'step-1', { hello: 'world' });
-      expect((await readOutputs(service, ['step-1'])).get('step-1')).toEqual({
+      expect(
+        (await readOutputs(service, ['step-1'])).get(executionIoId('output', 'step-1'))
+      ).toEqual({
         hello: 'world',
       });
     });
@@ -126,17 +119,21 @@ describe('StepIoService', () => {
     it('returns a written input', async () => {
       const { service } = buildHarness();
       writeInput(service, 'step-1', { foo: 'bar' });
-      expect((await readInputs(service, ['step-1'])).get('step-1')).toEqual({ foo: 'bar' });
+      expect((await readInputs(service, ['step-1'])).get(executionIoId('input', 'step-1'))).toEqual(
+        { foo: 'bar' }
+      );
     });
 
     it('does not fetch missing IO documents again from the step repository', async () => {
-      const { state, stepExecutionRepository } = buildHarness();
+      const { stepExecutionRepository } = buildHarness();
       const ioClient = {
         getByIds: jest.fn().mockResolvedValue({
           items: [
             {
               document: {
+                id: 'output:step-1',
                 executionId: 'step-1',
+                type: 'output',
                 value: { result: 'ok' },
               },
             },
@@ -146,14 +143,12 @@ describe('StepIoService', () => {
         bulkCreate: jest.fn(),
       } as unknown as ExecutionsIoClient;
       const service = new StepIoService({
-        stepRepository: stepExecutionRepository,
         ioClient,
-        state,
       });
 
       const result = await readOutputs(service, ['step-1', 'missing']);
 
-      expect(result).toEqual(new Map([['step-1', { result: 'ok' }]]));
+      expect(result).toEqual(new Map([[executionIoId('output', 'step-1'), { result: 'ok' }]]));
       expect(ioClient.getByIds).toHaveBeenCalledWith(['output:step-1', 'output:missing']);
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
     });
@@ -169,61 +164,32 @@ describe('StepIoService', () => {
 
     it('omits IO that was never written', async () => {
       const { service } = buildHarness();
-      expect((await readOutputs(service, ['missing'])).has('missing')).toBe(false);
-      expect((await readInputs(service, ['missing'])).has('missing')).toBe(false);
+      expect(
+        (await readOutputs(service, ['missing'])).has(executionIoId('output', 'missing'))
+      ).toBe(false);
+      expect((await readInputs(service, ['missing'])).has(executionIoId('input', 'missing'))).toBe(
+        false
+      );
     });
 
     it('distinguishes a null output from a missing output', async () => {
       const { service } = buildHarness();
       writeOutput(service, 'step-1', null);
-      expect((await readOutputs(service, ['step-1'])).get('step-1')).toBeNull();
+      expect(
+        (await readOutputs(service, ['step-1'])).get(executionIoId('output', 'step-1'))
+      ).toBeNull();
     });
 
     it('returns a state output the LRU refused without fetching', async () => {
       const { service, stepExecutionRepository } = buildHarness({ maxBytes: 0 });
       writeOutput(service, 'step-1', { big: 'x'.repeat(100) });
       // Not flushed yet, so state still holds the output.
-      expect((await readOutputs(service, ['step-1'])).get('step-1')).toEqual({
+      expect(
+        (await readOutputs(service, ['step-1'])).get(executionIoId('output', 'step-1'))
+      ).toEqual({
         big: 'x'.repeat(100),
       });
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
-    });
-
-    it('returns a step error from the loaded execution without fetching', async () => {
-      const { state, service, stepExecutionRepository } = buildHarness();
-      state.upsertStep({
-        id: 'step-1',
-        stepId: 'myStep',
-        stepType: 'connector',
-        status: ExecutionStatus.FAILED,
-        error: { type: 'BadThing', message: 'boom' },
-      } as Partial<EsWorkflowStepExecution>);
-      expect((await readErrors(service, ['step-1'])).get('step-1')).toEqual({
-        type: 'BadThing',
-        message: 'boom',
-      });
-      expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
-    });
-
-    it('fetches an error for a step execution that is not loaded', async () => {
-      const { service, stepExecutionRepository } = buildHarness();
-      stepExecutionRepository.getStepExecutionsByIds.mockResolvedValue([
-        { id: 'step-1', error: { type: 'BadThing', message: 'boom' } } as EsWorkflowStepExecution,
-      ]);
-
-      expect((await readErrors(service, ['step-1'])).get('step-1')).toEqual({
-        type: 'BadThing',
-        message: 'boom',
-      });
-      expect(stepExecutionRepository.getStepExecutionsByIds).toHaveBeenCalledWith(
-        ['step-1'],
-        ['id', 'error']
-      );
-    });
-
-    it('omits an error when the step execution does not exist', async () => {
-      const { service } = buildHarness();
-      expect((await readErrors(service, ['does-not-exist'])).has('does-not-exist')).toBe(false);
     });
   });
 
@@ -275,8 +241,8 @@ describe('StepIoService', () => {
       state.clearFlushedOutputs(['exec-old', 'exec-new']);
 
       expect(
-        (await service.readBatch({ type: 'output', refs: [ref('exec-new', 'process')] })).get(
-          'exec-new'
+        (await service.readBatch([ref('exec-new', 'process', 'output')])).get(
+          executionIoId('output', 'exec-new')
         )
       ).toEqual({ v: 'new' });
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
@@ -291,8 +257,8 @@ describe('StepIoService', () => {
       ]);
 
       expect(
-        (await service.readBatch({ type: 'output', refs: [ref('exec-old', 'process')] })).get(
-          'exec-old'
+        (await service.readBatch([ref('exec-old', 'process', 'output')])).get(
+          executionIoId('output', 'exec-old')
         )
       ).toEqual({ v: 'old' });
       expect(stepExecutionRepository.getStepExecutionsByIds).toHaveBeenCalledWith(
@@ -307,15 +273,12 @@ describe('StepIoService', () => {
       writeOutput(service, 'exec-b1', { branch: 1 }, undefined, 'process|fanOut=p1|branch=1');
       state.clearFlushedOutputs(['exec-b0', 'exec-b1']);
 
-      const batch = await service.readBatch({
-        type: 'output',
-        refs: [
-          ref('exec-b0', 'process|fanOut=p1|branch=0'),
-          ref('exec-b1', 'process|fanOut=p1|branch=1'),
-        ],
-      });
-      expect(batch.get('exec-b0')).toEqual({ branch: 0 });
-      expect(batch.get('exec-b1')).toEqual({ branch: 1 });
+      const batch = await service.readBatch([
+        ref('exec-b0', 'process|fanOut=p1|branch=0', 'output'),
+        ref('exec-b1', 'process|fanOut=p1|branch=1', 'output'),
+      ]);
+      expect(batch.get(executionIoId('output', 'exec-b0'))).toEqual({ branch: 0 });
+      expect(batch.get(executionIoId('output', 'exec-b1'))).toEqual({ branch: 1 });
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
     });
 
@@ -328,7 +291,7 @@ describe('StepIoService', () => {
       state.setStepIo('a', { output: { from: 'live' } });
 
       expect(
-        (await service.readBatch({ type: 'output', refs: [ref('a', 'ctx-a')] })).get('a')
+        (await service.readBatch([ref('a', 'ctx-a', 'output')])).get(executionIoId('output', 'a'))
       ).toEqual({ from: 'live' });
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
     });
@@ -341,14 +304,18 @@ describe('StepIoService', () => {
         { id: 'a', output: { v: 1 } } as unknown as EsWorkflowStepExecution,
       ]);
 
-      expect((await readOutputs(service, ['a'])).get('a')).toEqual({ v: 1 });
+      expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual({
+        v: 1,
+      });
       expect(stepExecutionRepository.getStepExecutionsByIds).toHaveBeenCalledWith(
         ['a'],
         ['id', 'output']
       );
 
       stepExecutionRepository.getStepExecutionsByIds.mockClear();
-      expect((await readOutputs(service, ['a'])).get('a')).toEqual({ v: 1 });
+      expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual({
+        v: 1,
+      });
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
     });
 
@@ -358,7 +325,9 @@ describe('StepIoService', () => {
       // Simulate a flush: the output lives only in the cache now.
       state.clearFlushedOutputs(['a']);
 
-      expect((await readOutputs(service, ['a'])).get('a')).toEqual({ v: 1 });
+      expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual({
+        v: 1,
+      });
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
     });
 
@@ -366,7 +335,9 @@ describe('StepIoService', () => {
       const { service, state, stepExecutionRepository } = buildHarness();
       state.setStepIo('a', { output: { v: 1 } });
 
-      expect((await readOutputs(service, ['a'])).get('a')).toEqual({ v: 1 });
+      expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual({
+        v: 1,
+      });
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
     });
 
@@ -384,17 +355,19 @@ describe('StepIoService', () => {
         { id: 'a' } as unknown as EsWorkflowStepExecution,
       ]);
 
-      expect((await readOutputs(service, ['a'])).get('a')).toBeNull();
+      expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toBeNull();
 
       stepExecutionRepository.getStepExecutionsByIds.mockClear();
-      expect((await readOutputs(service, ['a'])).get('a')).toBeNull();
+      expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toBeNull();
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
     });
 
     it('omits documents the repository does not return', async () => {
       const { service } = buildHarness();
 
-      expect((await readOutputs(service, ['ghost'])).has('ghost')).toBe(false);
+      expect((await readOutputs(service, ['ghost'])).has(executionIoId('output', 'ghost'))).toBe(
+        false
+      );
     });
 
     it('does not overwrite an output that was written while the fetch was in flight', async () => {
@@ -404,7 +377,9 @@ describe('StepIoService', () => {
         return [{ id: 'a', output: { stale: true } } as unknown as EsWorkflowStepExecution];
       });
 
-      expect((await readOutputs(service, ['a'])).get('a')).toEqual({ fresh: true });
+      expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual({
+        fresh: true,
+      });
     });
 
     it('returns an oversized output in the map and leaves it out of the LRU', async () => {
@@ -413,7 +388,9 @@ describe('StepIoService', () => {
         { id: 'a', output: { v: 'a' } } as unknown as EsWorkflowStepExecution,
       ]);
 
-      expect((await readOutputs(service, ['a'])).get('a')).toEqual({ v: 'a' });
+      expect((await readOutputs(service, ['a'])).get(executionIoId('output', 'a'))).toEqual({
+        v: 'a',
+      });
 
       stepExecutionRepository.getStepExecutionsByIds.mockClear();
       await readOutputs(service, ['a']);
@@ -440,8 +417,8 @@ describe('StepIoService', () => {
 
       const batch = await readOutputs(service, ['a', 'b', 'c', 'd', 'e', 'f']);
 
-      expect(batch.get('a')).toEqual({ v: 'cached' });
-      expect(batch.get('b')).toEqual({ v: 'b' });
+      expect(batch.get(executionIoId('output', 'a'))).toEqual({ v: 'cached' });
+      expect(batch.get(executionIoId('output', 'b'))).toEqual({ v: 'b' });
     });
 
     it('keeps a cache hit written during the fetch even when ES omits that id', async () => {
@@ -459,8 +436,8 @@ describe('StepIoService', () => {
 
       const batch = await readOutputs(service, ['a', 'b', 'c', 'd', 'e', 'f']);
 
-      expect(batch.get('a')).toEqual({ v: 'cached' });
-      expect(batch.get('b')).toEqual({ v: 'b' });
+      expect(batch.get(executionIoId('output', 'a'))).toEqual({ v: 'cached' });
+      expect(batch.get(executionIoId('output', 'b'))).toEqual({ v: 'b' });
     });
 
     it('keeps a resident output in the returned map when the same batch evicts it', async () => {
@@ -476,12 +453,12 @@ describe('StepIoService', () => {
       const batch = await readOutputs(service, ['a', 'b', 'c', 'd', 'e', 'f']);
 
       expect(stepExecutionRepository.getStepExecutionsByIds).toHaveBeenCalledTimes(1);
-      expect(batch.get('a')).toEqual({ v: 'a' });
-      expect(batch.get('b')).toEqual({ v: 'b' });
+      expect(batch.get(executionIoId('output', 'a'))).toEqual({ v: 'a' });
+      expect(batch.get(executionIoId('output', 'b'))).toEqual({ v: 'b' });
 
       stepExecutionRepository.getStepExecutionsByIds.mockClear();
       const again = await readOutputs(service, ['a', 'b']);
-      expect(again.get('b')).toEqual({ v: 'b' });
+      expect(again.get(executionIoId('output', 'b'))).toEqual({ v: 'b' });
       expect(stepExecutionRepository.getStepExecutionsByIds).toHaveBeenCalledWith(
         ['a'],
         ['id', 'output']
@@ -502,7 +479,9 @@ describe('StepIoService', () => {
         { id: 'a', input: { items: [1] } } as unknown as EsWorkflowStepExecution,
       ]);
 
-      expect((await readInputs(service, ['a'])).get('a')).toEqual({ items: [1] });
+      expect((await readInputs(service, ['a'])).get(executionIoId('input', 'a'))).toEqual({
+        items: [1],
+      });
       expect(stepExecutionRepository.getStepExecutionsByIds).toHaveBeenCalledWith(
         ['a'],
         ['id', 'input']

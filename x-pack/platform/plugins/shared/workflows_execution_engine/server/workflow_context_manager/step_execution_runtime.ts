@@ -9,13 +9,12 @@ import type { JsonValue } from '@kbn/utility-types';
 import type {
   EsWorkflowExecution,
   EsWorkflowStepExecution,
-  SerializedError,
   StackFrame,
   WorkflowTokenUsage,
 } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { GraphNodeUnion } from '@kbn/workflows/graph';
-import { ExecutionError } from '@kbn/workflows/server';
+import { ExecutionError, executionIoId } from '@kbn/workflows/server';
 import { buildStepIoContextId } from './parallel_branch_scope';
 import type { StepIoBatchValue, StepIoService } from './step_io_service';
 import type { WorkflowContextManager } from './workflow_context_manager';
@@ -160,33 +159,23 @@ export class StepExecutionRuntime {
     return this.readCurrent('output');
   }
 
-  /** Reads this step's error. A missing step execution returns `undefined`. */
-  public async getCurrentStepError(): Promise<ExecutionError | undefined> {
-    const error = await this.readCurrent('error');
-    if (error == null || typeof error !== 'object') {
-      return undefined;
-    }
-    return new ExecutionError(error as SerializedError);
+  /** Reads this step's error from the step execution. A missing step execution returns `undefined`. */
+  public getCurrentStepError(): ExecutionError | undefined {
+    return this.stepExecution?.error ? new ExecutionError(this.stepExecution.error) : undefined;
   }
 
   private stepIoContextId(): string {
     return buildStepIoContextId(this.node.stepId, this.stackFrames);
   }
 
-  private async readCurrent(
-    type: 'input' | 'output' | 'error'
-  ): Promise<StepIoBatchValue | undefined> {
+  private async readCurrent(type: 'input' | 'output'): Promise<StepIoBatchValue | undefined> {
     if (!this.stepExecutionExists()) {
       return undefined;
     }
-    const values = await this.stepIoService.readBatch({
-      type,
-      refs: [{ executionId: this.stepExecutionId, contextId: this.stepIoContextId() }],
-    });
-    if (!values.has(this.stepExecutionId)) {
-      return undefined;
-    }
-    return values.get(this.stepExecutionId);
+    const values = await this.stepIoService.readBatch([
+      { executionId: this.stepExecutionId, contextId: this.stepIoContextId(), type },
+    ]);
+    return values.get(executionIoId(type, this.stepExecutionId));
   }
 
   public getCurrentStepState(): Record<string, unknown> | undefined {

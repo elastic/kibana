@@ -12,8 +12,8 @@ import { executionIoId } from '@kbn/workflows/server';
 import { StepIoCache } from './step_io_cache';
 import type { OutputSizeStats } from '../lib/telemetry/events/workflows_execution/types';
 import type { ExecutionsIoClient } from '../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
+import type { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
 import { safeOutputSize } from '../step/errors';
-import { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
 
 export type { StepIoType } from './step_io_cache';
 
@@ -36,11 +36,6 @@ export interface StepIoWriteArgs {
   type: 'input' | 'output';
   value: JsonValue | null;
   sizeBytes?: number;
-}
-
-export interface StepIoReadBatchArgs {
-  type: 'input' | 'output';
-  refs: ReadonlyArray<StepIoRef>;
 }
 
 export interface StepIoServiceInit {
@@ -67,7 +62,7 @@ export interface StepIoReader {
  * Reader + write surface used by the per-step runtime.
  */
 export interface StepIoWriter extends StepIoReader {
-  write(args: StepIoWriteArgs): void;
+  write(args: StepIoWriteArgs): EsExecutionIo;
 }
 
 /**
@@ -127,7 +122,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
    * Elasticsearch call: outputs from the live map or LRU, inputs from
    * state, errors from the step execution. One `getStepExecutionsByIds` covers
    * the misses. A value evicted by a later insert in the same batch is still
-   * in the returned map. Map keys are `executionId`.
+   * in the returned map. Map keys are `executionIoId(type, executionId)`.
    */
   public async readBatch(
     refs: readonly StepIoRef[]
@@ -138,14 +133,14 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     const missing: StepIoRef[] = [];
     // Live before cache so an unflushed write wins over a stamped LRU entry.
     for (const { executionId, contextId, type } of uniqueRefs) {
-      const live = this.pendingIo.get(executionIoId(type, executionId));
-
+      const ioId = executionIoId(type, executionId);
+      const live = this.pendingIo.get(ioId);
       if (live !== undefined) {
-        result.set(executionId, live.value);
+        result.set(ioId, live.value);
       } else {
         const cached = this.cache.get(composeStepIoCacheKey(type, contextId));
         if (cached !== undefined && cached.executionId === executionId) {
-          result.set(executionId, cached.value);
+          result.set(ioId, cached.value);
         } else {
           missing.push({ executionId, contextId, type });
         }
@@ -163,7 +158,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     for (const { executionId, contextId, type } of missing) {
       const doc = docsMap.get(executionIoId(type, executionId));
       if (doc !== undefined) {
-        result.set(executionId, doc.value);
+        result.set(executionIoId(type, executionId), doc.value);
         const size = doc.size ?? safeOutputSize(doc.value) ?? undefined;
         if (this.outputFitsCache(size)) {
           this.cache.set(composeStepIoCacheKey(type, contextId), doc);
@@ -231,10 +226,10 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       ? new Set(items.filter((item) => item.error).map((item) => item.id))
       : undefined;
     for (const [id, document] of batch) {
-      if ((failedIds !== undefined && !failedIds.has(id)) || this.pendingIo.has(id)) {
-        continue;
+      const failed = failedIds === undefined || failedIds.has(id);
+      if (failed && !this.pendingIo.has(id)) {
+        this.pendingIo.set(id, document);
       }
-      this.pendingIo.set(id, document);
     }
   }
 
@@ -244,7 +239,14 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         ? sizeBytes
         : undefined;
     const sizeForCache = measuredBytes ?? safeOutputSize(value) ?? undefined;
-    const ioEntry: EsExecutionIo = { id: executionIoId(type, executionId), executionId, type, value, size: sizeForCache, '@timestamp': new Date().toISOString() };
+    const ioEntry: EsExecutionIo = {
+      id: executionIoId(type, executionId),
+      executionId,
+      type,
+      value,
+      size: sizeForCache,
+      '@timestamp': new Date().toISOString(),
+    };
     this.pendingIo.set(ioEntry.id, ioEntry);
     if (measuredBytes !== undefined) {
       this.measuredTotalBytes += measuredBytes - (this.measuredSizes.get(executionId) ?? 0);
@@ -314,9 +316,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
   }
 
   /** Reads from the executions IO client when configured, otherwise from the step record. */
-  private async fetchStoredValues(
-    ids: string[]
-  ): Promise<Array<EsExecutionIo>> {
+  private async fetchStoredValues(ids: string[]): Promise<Array<EsExecutionIo>> {
     const resp = await this.ioClient?.getByIds(ids);
     const items = resp?.items ?? [];
     const found = new Map<string, EsExecutionIo>();

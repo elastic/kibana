@@ -15,6 +15,7 @@ import {
   type WorkflowContext,
 } from '@kbn/workflows';
 import type { GraphNodeUnion } from '@kbn/workflows/graph';
+import { executionIoId } from '@kbn/workflows/server';
 import { buildWorkflowRenderContext } from './build_workflow_context';
 import {
   analyzeConditionString,
@@ -202,7 +203,7 @@ export class WorkflowContextManager {
       this.stackFrames,
       condition
     );
-    this.outputBatch = await this.stepIoService.readBatch({ type: 'output', refs: neededRefs });
+    this.outputBatch = await this.stepIoService.readBatch(neededRefs);
     // The batch changes what variables resolve to without touching the IO version.
     this.variablesCache = undefined;
     try {
@@ -888,8 +889,8 @@ export class WorkflowContextManager {
     if (id === undefined) {
       return undefined;
     }
-    if (type === 'output' && this.outputBatch?.has(id)) {
-      return this.outputBatch.get(id);
+    if (type === 'output' && this.outputBatch?.has(executionIoId('output', id))) {
+      return this.outputBatch.get(executionIoId('output', id));
     }
     return this.workflowExecutionState.getStepIo(id, type);
   }
