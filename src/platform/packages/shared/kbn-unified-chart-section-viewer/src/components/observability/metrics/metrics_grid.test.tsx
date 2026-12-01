@@ -1356,6 +1356,11 @@ describe('MetricsGrid', () => {
     });
 
     it('keeps the percentile chart when the heatmaps flag is off', () => {
+      jest
+        .mocked(useFeatureFlag)
+        .mockImplementation((flag, fallback) =>
+          flag === FEATURE_FLAGS.IS_HEATMAPS_ENABLED ? false : fallback
+        );
       renderMetricsGridWithHistDistributions({
         metricItems: [histogramItem],
         histogramBounds: bounds,
@@ -1407,6 +1412,14 @@ describe('MetricsGrid', () => {
             chartType: 'heatmap',
             title: histogramItem.metricName,
             ySort: 'desc',
+            value: 'count',
+            breakdownFormat: {
+              format: 'duration',
+              fromUnit: 'milliseconds',
+              toUnit: 'humanizePrecise',
+              decimals: 0,
+              compactValues: true,
+            },
             dataset: {
               esql: expect.stringMatching(/BUCKET\(latency\.exp, 10, 1, 9\)/),
             },

@@ -12,7 +12,7 @@ import { configServiceMock } from '@kbn/config-mocks';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { ServiceStatusLevels, type ServiceStatus } from '@kbn/core-status-common';
-import { opsConfig } from '../ops_config';
+import { opsConfig, PROFILING_DIR_MAX_LENGTH } from '../ops_config';
 import { EventLoopWatchdog } from './event_loop_watchdog';
 import {
   EVENT_LOOP_WATCHDOG_FEATURE_FLAG,
@@ -85,11 +85,10 @@ describe('EventLoopWatchdogService', () => {
 
   describe('#setup()', () => {
     it('creates the watchdog from the config', async () => {
-      await setup({ statsInterval: '5m' });
+      await setup();
       expect(params()).toEqual({
         logger: expect.anything(),
         thresholdsMs: { starting: 200, running: 200 },
-        statsIntervalMs: 300_000,
         logging: {
           context: 'metrics.event_loop_watchdog',
           level: 'info',
@@ -136,7 +135,25 @@ describe('EventLoopWatchdogService', () => {
       });
     });
 
-    it('leaves the diagnostic directory unset when Node has none', async () => {
+    it('uses profiling.dir when set', async () => {
+      await setup({ profiling: { dir: '/configured' } });
+      expect(params().profiling.diagnosticDir).toBe('/configured');
+      expect(resolveDiagnosticDirMock).not.toHaveBeenCalled();
+    });
+
+    it('uses diagnostic directory when profiling.dir is not set', async () => {
+      await setup();
+      expect(params().profiling.diagnosticDir).toBe('/diag');
+    });
+
+    it('uses a diagnostic directory longer than PROFILING_DIR_MAX_LENGTH', async () => {
+      const long = `/${'a'.repeat(PROFILING_DIR_MAX_LENGTH)}`;
+      resolveDiagnosticDirMock.mockReturnValue(long);
+      await setup();
+      expect(params().profiling.diagnosticDir).toBe(long);
+    });
+
+    it('leaves the directory unset when neither diagnostic dir nor profiling.dir set', async () => {
       resolveDiagnosticDirMock.mockReturnValue(undefined);
       await setup();
       expect(params().profiling.diagnosticDir).toBeUndefined();
