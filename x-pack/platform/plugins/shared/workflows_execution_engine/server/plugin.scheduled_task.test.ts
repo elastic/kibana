@@ -415,6 +415,105 @@ describe('workflow:scheduled task runner', () => {
     });
   });
 
+  describe('logging a schedule that keeps being skipped', () => {
+    // A workflow on a one minute schedule would otherwise log a warning every minute until
+    // someone saves it. The skipped outcome is still recorded on every run.
+    it('warns once per workflow, and again after the workflow has run', async () => {
+      setupPlugin();
+      const logger = initializerContext.logger.get();
+      const warn = jest.spyOn(logger, 'warn');
+      const debug = jest.spyOn(logger, 'debug');
+      const skippedMessage = expect.stringContaining('Skipping scheduled workflow');
+      mockCreateWorkflowExecution.mockImplementation(async (execution: { id: string }) => {
+        mockGetWorkflowExecutionById.mockResolvedValue({
+          id: execution.id,
+          workflowId,
+          spaceId,
+          status: ExecutionStatus.COMPLETED,
+        });
+      });
+      const bound = {
+        id: workflowId,
+        enabled: true,
+        valid: true,
+        yaml: 'name: test',
+        scheduledRevision: 'saved-revision',
+        definition: { name: 'test', triggers: [{ type: 'scheduled' }], steps: [] },
+      };
+      const run = async (workflow: typeof bound) => {
+        mockGetWorkflow.mockResolvedValue(workflow);
+        const setCustomTaskRunEventFields = jest.fn();
+        await taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+          taskManagerMock.createRunContext({
+            taskInstance: createTaskInstance(),
+            fakeRequest: {} as KibanaRequest,
+            setCustomTaskRunEventFields,
+          })
+        ).run();
+        return setCustomTaskRunEventFields;
+      };
+      const stale = { ...bound, scheduledRevision: 'newer-revision' };
+      const skippedWarnings = () =>
+        warn.mock.calls.filter(([message]) => String(message).includes('Skipping scheduled'));
+
+      const firstSkip = await run(stale);
+      await run(stale);
+
+      expect(skippedWarnings()).toHaveLength(1);
+      expect(debug).toHaveBeenCalledWith(skippedMessage);
+      // Every skipped run is still recorded.
+      expect(firstSkip).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'skipped' }));
+
+      await run(bound);
+      await run(stale);
+
+      expect(skippedWarnings()).toHaveLength(2);
+    });
+  });
+
+  describe('a workflow that can no longer run on a schedule', () => {
+    // The task is bound to the saved revision and yaml, so only the state of the workflow decides.
+    const scheduledDefinition = {
+      name: 'test',
+      enabled: true,
+      triggers: [{ type: 'scheduled' }],
+      steps: [],
+    };
+
+    it.each([
+      ['is not valid', { valid: false, definition: scheduledDefinition }],
+      [
+        'has no scheduled trigger',
+        { valid: true, definition: { ...scheduledDefinition, triggers: [{ type: 'manual' }] } },
+      ],
+    ])('skips a task whose workflow %s', async (_name, state) => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        yaml: 'name: test',
+        scheduledRevision: 'saved-revision',
+        ...state,
+      });
+      const setCustomTaskRunEventFields = jest.fn();
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: createTaskInstance(),
+          fakeRequest: {} as KibanaRequest,
+          setCustomTaskRunEventFields,
+        })
+      );
+
+      await runner.run();
+
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockRunWorkflow).not.toHaveBeenCalled();
+      expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'skipped' })
+      );
+    });
+  });
+
   describe('schedules created before revisions existed', () => {
     // Neither the task nor the document carries a revision. Before revisions, every save of an
     // enabled scheduled workflow replaced the task key with the editor's, right after writing the

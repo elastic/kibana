@@ -503,6 +503,44 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     expect(result.workflowData.definition).toBeNull();
   });
 
+  it.each([
+    '{ freq: WEEKLY, interval: 1, tzid: UTC }',
+    '{ freq: DAILY, interval: 1, tzid: UTC, bymonthday: [1] }',
+  ])('stores an invalid schedule %s as an editable draft', async (rrule) => {
+    const yaml = [
+      'version: "1"',
+      'name: Scheduled draft',
+      'enabled: true',
+      'triggers:',
+      '  - type: scheduled',
+      '    with:',
+      `      rrule: ${rrule}`,
+      'steps:',
+      '  - name: log',
+      '    type: console',
+      '    with: { message: hello }',
+    ].join('\n');
+
+    const { workflowData } = await prepareWorkflowDocumentFromYaml({
+      isManaged: false,
+      yaml,
+      zodSchema: getWorkflowZodSchema({}),
+      authenticatedUser: 'user1',
+      now,
+      spaceId: 'default',
+    });
+
+    // Disabled and invalid, so nothing is scheduled, with the yaml kept so it can be fixed.
+    expect(workflowData).toMatchObject({
+      name: 'Scheduled draft',
+      valid: false,
+      enabled: false,
+      definition: null,
+      yaml,
+    });
+    expect(workflowData.scheduledRevision).toEqual(expect.any(String));
+  });
+
   it('binds a new document to a fresh revision and to the yaml it was saved with', async () => {
     const yaml = ['version: "1"', 'name: Bound', 'triggers:', '  - type: manual', 'steps: []'].join(
       '\n'

@@ -684,10 +684,18 @@ describe('ManagedWorkflowsService', () => {
     describe('schedule binding on upgrade', () => {
       // Preparing a document generates a fresh revision. A task bound to the stored revision stops
       // running when the document gets another one, and nothing re-schedules a managed upgrade.
-      const upgradeWith = async (
-        request?: ReturnType<typeof httpServerMock.createKibanaRequest>
-      ) => {
-        mockManagedWorkflowDefinitions = [createDefinition()];
+      const upgradeWith = async ({
+        request,
+        definition = createDefinition(),
+        storedValues = null,
+        values,
+      }: {
+        request?: ReturnType<typeof httpServerMock.createKibanaRequest>;
+        definition?: YamlManagedWorkflowDefinition | TemplateManagedWorkflowDefinition;
+        storedValues?: TemplateValues | null;
+        values?: TemplateValues;
+      } = {}) => {
+        mockManagedWorkflowDefinitions = [definition];
         const { crudService, service } = createService();
         const prepareImpl = crudService.prepareWorkflowDocumentForStorage.getMockImplementation()!;
         crudService.prepareWorkflowDocumentForStorage.mockImplementation(async (params) => {
@@ -702,14 +710,15 @@ describe('ManagedWorkflowsService', () => {
             createWorkflowSource({
               definitionHash: 'old-hash',
               scheduledRevision: 'bound-revision',
+              managedTemplateValues: storedValues,
             })
           )
         );
 
         await service.installManagedWorkflow(
           WORKFLOW_ID,
-          { spaceId: SPACE_ID },
-          PLUGIN_ID,
+          { spaceId: SPACE_ID, ...(values ? { values } : {}) },
+          definition.pluginId,
           request
         );
 
@@ -721,9 +730,31 @@ describe('ManagedWorkflowsService', () => {
       });
 
       it('rotates the revision when a user request installs the upgrade', async () => {
-        const document = await upgradeWith(httpServerMock.createKibanaRequest());
+        const document = await upgradeWith({ request: httpServerMock.createKibanaRequest() });
 
         expect(document.scheduledRevision).toBe('fresh-revision');
+      });
+
+      // Template values can come from a user, so changing them is not an upgrade by code alone.
+      it.each([
+        [
+          'keeps the revision on a code upgrade when the template values are unchanged',
+          { recipient: 'World', enabled: true },
+          'bound-revision',
+        ],
+        [
+          'rotates the revision on a code upgrade when the template values changed',
+          { recipient: 'Someone else', enabled: true },
+          'fresh-revision',
+        ],
+      ])('%s', async (_name, values, expected) => {
+        const document = await upgradeWith({
+          definition: createTemplateDefinition(),
+          storedValues: { recipient: 'World', enabled: true },
+          values,
+        });
+
+        expect(document.scheduledRevision).toBe(expected);
       });
     });
 

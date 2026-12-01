@@ -227,6 +227,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 > {
   private readonly logger: Logger;
   private readonly config: WorkflowsExecutionEngineConfig;
+  /**
+   * Scheduled workflows already warned about while their runs are skipped, so a schedule that
+   * stays skipped warns once instead of on every tick. Bounded by the number of workflows.
+   */
+  private readonly warnedSkippedSchedules = new Set<string>();
   private concurrencyManager!: ConcurrencyManager;
   private setupDependencies?: SetupDependencies;
   private coreSetup?: CoreSetup<
@@ -1184,10 +1189,15 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     // yaml it wrote, so a writer that kept the revision but changed the yaml fails.
                     scheduledRevision === workflow.scheduledRevision &&
                     workflow.scheduledDefinitionHash === computeScheduleFingerprint(workflow.yaml);
+                const skipKey = `${spaceId}:${workflowId}`;
                 if (!isSchedulable || !isBound) {
-                  logger.warn(
-                    `Skipping scheduled workflow ${workflowId}: the schedule needs to be refreshed.`
-                  );
+                  const skipMessage = `Skipping scheduled workflow ${workflowId}: the schedule needs to be refreshed.`;
+                  if (this.warnedSkippedSchedules.has(skipKey)) {
+                    logger.debug(skipMessage);
+                  } else {
+                    this.warnedSkippedSchedules.add(skipKey);
+                    logger.warn(skipMessage);
+                  }
                   stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
                     workflow_id: workflowId,
                     space_id: spaceId,
@@ -1195,6 +1205,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   });
                   return { state: taskInstance.state };
                 }
+                // The schedule is bound again, so a later skip is news worth a warning.
+                this.warnedSkippedSchedules.delete(skipKey);
                 if (
                   !(await hasWorkflowAccess(workflow, fakeRequest, coreStart, {
                     id: workflowId,
