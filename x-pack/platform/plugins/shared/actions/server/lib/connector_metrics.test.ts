@@ -57,7 +57,6 @@ describe('connector metrics', () => {
       [ActionExecutionSourceType.NOTIFICATION, 'notification'],
       [ActionExecutionSourceType.BACKGROUND_TASK, 'background_task'],
       [ActionExecutionSourceType.AGENT_BUILDER, 'agent_builder'],
-      [ActionExecutionSourceType.WORKFLOW, 'workflow'],
       [undefined, 'none'],
     ])('maps %s to %s', (sourceType, expected) => {
       expect(getConnectorExecuteOrigin(sourceType)).toBe(expected);
