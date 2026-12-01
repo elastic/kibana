@@ -53,7 +53,8 @@ describe('AggConfig Filters', () => {
         },
         jest.fn()
       );
-      const bucketKey = 1422579600000;
+      // Monday 2018-01-01 00:00 UTC starts a bucket for every interval option, like a real bucket key.
+      const bucketKey = Date.UTC(2018, 0, 1);
 
       agg = aggConfigs.aggs[0] as IBucketDateHistogramAggConfig;
       bucketStart = moment.tz(bucketKey, aggConfigs.timeZone);
@@ -139,6 +140,40 @@ describe('AggConfig Filters', () => {
 
       expect(gte).toBe('2024-02-29T18:30:00.000Z');
       expect(lt).toBe('2024-03-31T18:30:00.000Z');
+    });
+
+    test('ends a fixed bucket that a forward clock jump shortens where Elasticsearch ends it', () => {
+      const dstField = { name: 'date' };
+      const aggConfigs = new AggConfigs(
+        {
+          id: '1234',
+          title: 'logstash-*',
+          fields: { getByName: () => dstField, filter: () => [dstField] },
+        } as any,
+        [
+          {
+            type: BUCKET_TYPES.DATE_HISTOGRAM,
+            schema: 'segment',
+            params: { field: dstField.name, interval: autoInterval, time_zone: 'America/New_York' },
+          },
+        ],
+        { typesRegistry: mockAggTypesRegistry() },
+        jest.fn()
+      );
+      const dstAgg = aggConfigs.aggs[0] as IBucketDateHistogramAggConfig;
+      // Local midnight on 2024-03-10. New York skips 02:00 to 03:00, so the 3h bucket ends at
+      // 03:00 local (07:00Z), two elapsed hours later.
+      const key = Date.UTC(2024, 2, 10, 5);
+      dstAgg.buckets.setBounds({
+        min: moment.utc(key),
+        max: moment.utc(key).add(6, 'hours'),
+      });
+      dstAgg.buckets.setInterval('3h');
+
+      const { gte, lt } = (createFilterDateHistogram(dstAgg, key) as RangeFilter).query.range.date;
+
+      expect(gte).toBe('2024-03-10T05:00:00.000Z');
+      expect(lt).toBe('2024-03-10T07:00:00.000Z');
     });
 
     test('creates a valid range filter', () => {

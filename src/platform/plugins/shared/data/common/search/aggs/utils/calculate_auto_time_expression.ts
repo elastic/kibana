@@ -15,28 +15,37 @@ import { TimeBuckets } from '../buckets/lib/time_buckets';
 import { toAbsoluteDates } from './date_interval_utils';
 import { autoInterval } from '../buckets/_interval_options';
 
+/**
+ * The returned function picks the interval of a date histogram over `range`. Pass `timeZone` when
+ * the histogram aligns its buckets in a zone other than `dateFormat:tz`, for example a field that
+ * forces UTC or a rollup time zone.
+ */
 export function getCalculateAutoTimeExpression(getConfig: (key: string) => any) {
   function calculateAutoTimeExpression(range: TimeRange): string | undefined;
   function calculateAutoTimeExpression(
     range: TimeRange,
     interval: string,
-    asExpression?: true
+    asExpression?: true,
+    timeZone?: string
   ): string | undefined;
   function calculateAutoTimeExpression(
     range: TimeRange,
     interval: string,
-    asExpression: false
+    asExpression: false,
+    timeZone?: string
   ): TimeBucketsInterval | undefined;
   function calculateAutoTimeExpression(
     range: TimeRange,
     interval?: string,
-    asExpression?: boolean
+    asExpression?: boolean,
+    timeZone?: string
   ): string | TimeBucketsInterval | undefined;
 
   function calculateAutoTimeExpression(
     range: TimeRange,
     interval: string = autoInterval,
-    asExpression: boolean = true
+    asExpression: boolean = true,
+    timeZone?: string
   ): string | TimeBucketsInterval | undefined {
     const dates = toAbsoluteDates(range);
     if (!dates) {
@@ -48,7 +57,7 @@ export function getCalculateAutoTimeExpression(getConfig: (key: string) => any) 
       'histogram:barTarget': getConfig(UI_SETTINGS.HISTOGRAM_BAR_TARGET),
       dateFormat: getConfig('dateFormat'),
       'dateFormat:scaled': getConfig('dateFormat:scaled'),
-      'dateFormat:tz': getConfig(UI_SETTINGS.DATEFORMAT_TZ),
+      'dateFormat:tz': timeZone ?? getConfig(UI_SETTINGS.DATEFORMAT_TZ),
     });
 
     buckets.setInterval(interval);
