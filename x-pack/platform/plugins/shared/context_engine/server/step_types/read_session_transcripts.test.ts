@@ -121,9 +121,9 @@ describe('readSessionTranscripts step', () => {
     const result = await run({ ...input, max_tokens: 10_000, batch_tokens: 120 });
 
     expect(result.output?.batches).toHaveLength(100);
-    expect(jest.mocked(readSessionTranscripts).mock.calls.map(([{ maxTokens }]) => maxTokens)).toEqual([
-      10_000, 5000,
-    ]);
+    expect(
+      jest.mocked(readSessionTranscripts).mock.calls.map(([{ maxTokens }]) => maxTokens)
+    ).toEqual([10_000, 5000]);
   });
 
   it('reads nothing, keeping the cursor, while memory is off', async () => {
