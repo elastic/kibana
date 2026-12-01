@@ -15,6 +15,7 @@ import {
 import type { AppHeaderBadge, AppHeaderMenu, AppHeaderTab } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { getRouterLinkProps } from '@kbn/router-utils';
 import { Route, Routes } from '@kbn/shared-ux-router';
 import { css } from '@emotion/react';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -60,6 +61,7 @@ import {
 } from '../layout/context_engine_page_template';
 import {
   CONTEXT_ENGINE_PATHS,
+  getAiIndexAutomationsPath,
   getAiIndexDetailPath,
   getAiIndexSourcesPath,
   getAiIndexKnowledgeDocumentsPath,
@@ -323,14 +325,37 @@ export const AiIndexDetailPage = () => {
     />
   );
 
-  const overviewTabContent = (
+  const createdCallout = showCreatedCallout && (
+    <AiIndexCreatedCallout
+      onDismiss={() => setShowCreatedCallout(false)}
+      showMemory={isMemoryEnabled}
+    />
+  );
+
+  // The Automations panel is not on this Overview, so the failed runs link opens Settings.
+  const automationsPath = getAiIndexAutomationsPath(resolvedAiIndexId);
+  const settingsAutomationsLink = getRouterLinkProps({
+    href: createContextEngineUrl(automationsPath),
+    onClick: () => navigateToContextEngine(automationsPath),
+  });
+
+  // An AI index with no knowledge documents shows only how to set it up, not empty widgets.
+  const onboardingTabContent = (
     <>
-      {showCreatedCallout && (
-        <AiIndexCreatedCallout
-          onDismiss={() => setShowCreatedCallout(false)}
-          showMemory={isMemoryEnabled}
+      {createdCallout}
+      {aiIndex && (
+        <FailedAutomationRunsCallout
+          workflowIds={visibleWorkflowIds}
+          automationsLink={settingsAutomationsLink}
         />
       )}
+      <ConnectAgentPanel prompt={onboardingPrompt} />
+    </>
+  );
+
+  const overviewTabContent = (
+    <>
+      {createdCallout}
       {/* Sections render with skeletons right away, so nothing is pushed down while they load. */}
       <OverviewStatCards
         aiIndexId={resolvedAiIndexId}
@@ -357,13 +382,6 @@ export const AiIndexDetailPage = () => {
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="l" />
-      {/* Below the sections that are always there, so it does not push them down when it shows. */}
-      {showOnboardingPanel && (
-        <>
-          <ConnectAgentPanel prompt={onboardingPrompt} />
-          <EuiSpacer size="l" />
-        </>
-      )}
       {aiIndex && !isManaged && <FailedAutomationRunsCallout workflowIds={visibleWorkflowIds} />}
       <AutomationsSection
         isLoading={isLoading}
@@ -416,7 +434,7 @@ export const AiIndexDetailPage = () => {
         />
       );
     }
-    return overviewTabContent;
+    return showOnboardingPanel ? onboardingTabContent : overviewTabContent;
   })();
 
   const pageContent = error ? (

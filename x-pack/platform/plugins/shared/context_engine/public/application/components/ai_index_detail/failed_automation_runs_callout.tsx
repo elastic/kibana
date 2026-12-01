@@ -11,6 +11,7 @@ import { WORKFLOWS_APP_ID } from '@kbn/deeplinks-workflows';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
+import type { MouseEvent } from 'react';
 import React, { useMemo } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import { useFailedAutomationRuns } from '../../hooks/use_failed_automation_runs';
@@ -28,9 +29,17 @@ const shortenMessage = (message: string): string =>
 
 interface FailedAutomationRunsCalloutProps {
   workflowIds: string[];
+  /** Where "View automations" goes. Missing: it scrolls to the Automations panel on this page. */
+  automationsLink?: {
+    href: string | undefined;
+    onClick: (event: MouseEvent<Element>) => void;
+  };
 }
 
-export const FailedAutomationRunsCallout = ({ workflowIds }: FailedAutomationRunsCalloutProps) => {
+export const FailedAutomationRunsCallout = ({
+  workflowIds,
+  automationsLink,
+}: FailedAutomationRunsCalloutProps) => {
   const {
     services: { application },
   } = useKibana();
@@ -63,7 +72,8 @@ export const FailedAutomationRunsCallout = ({ workflowIds }: FailedAutomationRun
     failedRuns.length > 1 ? (
       <p>
         <EuiLink
-          onClick={goToAutomations}
+          href={automationsLink?.href}
+          onClick={automationsLink?.onClick ?? goToAutomations}
           data-test-subj="contextOverviewFailedRunsViewAutomationsLink"
           {...getEbtProps({
             element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageOverview,

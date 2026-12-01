@@ -162,6 +162,30 @@ describe('FailedAutomationRunsCallout', () => {
     automationsPanel.remove();
   });
 
+  it('uses the given automations link instead of scrolling when one is passed', () => {
+    mockUseFailedAutomationRuns.mockReturnValue([
+      failedRun('wf-1', 'connect ECONNREFUSED'),
+      failedRun('wf-2', 'Timed out'),
+    ]);
+    const onClick = jest.fn();
+
+    render(
+      <I18nProvider>
+        <EuiProvider>
+          <FailedAutomationRunsCallout
+            workflowIds={['wf-1', 'wf-2']}
+            automationsLink={{ href: '/settings#automations', onClick }}
+          />
+        </EuiProvider>
+      </I18nProvider>
+    );
+
+    const link = screen.getByTestId('contextOverviewFailedRunsViewAutomationsLink');
+    expect(link).toHaveAttribute('href', '/settings#automations');
+    fireEvent.click(link);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
   it('shows only the automation name when the run has no error message', () => {
     mockUseFailedAutomationRuns.mockReturnValue([failedRun('wf-1', undefined)]);
 
