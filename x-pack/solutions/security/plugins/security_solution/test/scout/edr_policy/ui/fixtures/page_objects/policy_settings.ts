@@ -7,19 +7,32 @@
 
 import { APP_LOAD_TIMEOUT_MS } from '@kbn/scout-security';
 import type { Locator, ScoutPage } from '@kbn/scout-security';
+import type { ProtectionModes } from '../../../../../../common/endpoint/types';
+
+export type PolicyOs = 'windows' | 'mac' | 'linux';
 
 /** Settings tab of the endpoint policy details page. Actions and locators only. */
 export class PolicySettingsPage {
   readonly saveButton: Locator;
   readonly malwareProtectionSwitch: Locator;
+  readonly memoryProtectionSwitch: Locator;
   readonly protectionUpdatesTab: Locator;
+  readonly confirmModal: Locator;
+  readonly confirmModalConfirmButton: Locator;
+  readonly successToast: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.saveButton = this.page.testSubj.locator('policyDetailsSaveButton');
     this.malwareProtectionSwitch = this.page.testSubj.locator(
       'endpointPolicyForm-malware-enableDisableSwitch'
     );
+    this.memoryProtectionSwitch = this.page.testSubj.locator(
+      'endpointPolicyForm-memory-enableDisableSwitch'
+    );
     this.protectionUpdatesTab = this.page.testSubj.locator('policyProtectionUpdatesTab');
+    this.confirmModal = this.page.testSubj.locator('policyDetailsConfirmModal');
+    this.confirmModalConfirmButton = this.confirmModal.getByTestId('confirmModalConfirmButton');
+    this.successToast = this.page.testSubj.locator('policyDetailsSuccessMessage');
   }
 
   /** Opens the tab of `policyId` and waits until the policy form has rendered. */
@@ -31,8 +44,42 @@ export class PolicySettingsPage {
     });
   }
 
+  malwareModeSelect(os: PolicyOs): Locator {
+    return this.page.testSubj.locator(`endpointPolicyForm-malware-${os}-mode`);
+  }
+
+  customYaraSignaturesSwitch(os: PolicyOs): Locator {
+    return this.page.testSubj.locator(
+      `endpointPolicyForm-memory-${os}-customYaraSignatures-enableDisableSwitch`
+    );
+  }
+
+  async selectMalwareMode(os: PolicyOs, mode: ProtectionModes): Promise<void> {
+    await this.page.components
+      .superSelect(`endpointPolicyForm-malware-${os}-mode`)
+      .selectOptionByValue(mode);
+  }
+
   async toggleMalwareProtection(): Promise<void> {
     await this.malwareProtectionSwitch.click();
+  }
+
+  async toggleMemoryProtection(): Promise<void> {
+    await this.memoryProtectionSwitch.click();
+  }
+
+  async toggleCustomYaraSignatures(os: PolicyOs): Promise<void> {
+    await this.customYaraSignaturesSwitch(os).click();
+  }
+
+  /** Saves the form through the confirm modal and waits for the success toast, then closes it. */
+  async save(): Promise<void> {
+    await this.saveButton.click();
+    await this.confirmModalConfirmButton.click();
+    await this.successToast.waitFor({ state: 'visible' });
+    // The toast can cover the form; close it so later actions and reads are not blocked.
+    await this.successToast.getByTestId('toastCloseButton').click();
+    await this.successToast.waitFor({ state: 'hidden' });
   }
 
   async openProtectionUpdatesTab(): Promise<void> {
