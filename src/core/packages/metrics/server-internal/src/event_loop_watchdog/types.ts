@@ -9,17 +9,36 @@
 
 import type { LogMeta } from '@kbn/logging';
 import type { WorkerLoggingConfig } from '@kbn/core-threads-server-internal';
-import type { BlockStatsSnapshot } from './block_stats';
+import type { ProfileSummary } from './profile_summary';
 
-/** Startup is noisier than steady state, so blocks are counted per phase. */
+/** Startup is noisier than steady state, so thresholds are set per phase. */
 export type Phase = 'starting' | 'running';
+
+/**
+ * Whether a capture may write a profile file:
+ * - `admitted`: the first capture this clock hour for its top frame, while the hour has slots left.
+ * - `same_frame`: this clock hour already admitted a capture with the same top frame.
+ * - `hour_limit`: this clock hour already admitted `FILES_PER_HOUR` captures.
+ */
+export type AdmissionOutcome = 'admitted' | 'same_frame' | 'hour_limit';
+
+export interface WatchdogProfilingData {
+  startAfterMs: Readonly<Record<Phase, number>>;
+  maxDurationMs: Readonly<Record<Phase, number>>;
+  cooldownMs: Readonly<Record<Phase, number>>;
+  /**
+   * Profile output directory from `profiling.dir` or Node's `--diagnostic-dir`; unset means no
+   * profile files.
+   */
+  diagnosticDir?: string;
+}
 
 /** Passed to the worker as `workerData.data`. */
 export interface WatchdogWorkerData {
   shared: SharedArrayBuffer;
   thresholdsMs: Readonly<Record<Phase, number>>;
-  statsIntervalMs: number;
   logging: WorkerLoggingConfig;
+  profiling: WatchdogProfilingData;
 }
 
 export interface BlockLogMeta extends LogMeta {
@@ -28,19 +47,56 @@ export interface BlockLogMeta extends LogMeta {
       blockedMs: number;
       startedAt: string;
       phase: Phase;
-      suppressedBlocks: number;
+      /** True when the block was still ongoing at log time; `blockedMs` is its length so far. */
+      ongoing: boolean;
     };
   };
 }
 
-export interface StatsLogMeta extends LogMeta {
+/** Why a capture stopped. */
+export type CaptureStopReason = 'block_ended' | 'max_duration';
+
+/** Whether a capture was admitted for file output, or why no file was attempted. */
+export type ProfileFileOutcome = AdmissionOutcome | 'no_directory' | 'empty';
+
+export interface FramesLogMeta extends LogMeta {
+  kibana: { event_loop_watchdog: { frames: { phase: Phase; blockedMs: number } } };
+}
+
+export interface ProfileLogMeta extends LogMeta {
   kibana: {
     event_loop_watchdog: {
-      stats: BlockStatsSnapshot & {
-        /** The worker's own heap, so its memory use is visible. */
+      profile: ProfileSummary & {
+        phase: Phase;
+        /** The block's length at the stop; still growing unless `stopReason` is `block_ended`. */
+        blockedMs: number;
+        /** How far into the block profiling was requested. */
+        profiledAfterMs: number;
+        /** Time from the request until the profiler was sampling: the main thread's cold start. */
+        profilerStartMs: number;
+        /**
+         * Time from the first sample to the block's end (`block_ended`) or to the stop
+         * (`max_duration`).
+         */
+        sampledMs: number;
+        /**
+         * Share of the block covered by samples: `sampledMs / blockedMs`, at most 1 (as of the stop
+         * for `max_duration`).
+         */
+        coverage: number;
+        /** Time from the request until the profile reached the worker. */
+        captureDurationMs: number;
+        /** Number of distinct call-stack frames in the profile. */
+        nodes: number;
+        /** The worker's heap in bytes after the profile is summarised. */
         heapUsed: number;
-        /** Worker log lines lost since the last stats log line that was written. */
-        droppedLogLines: number;
+        stopReason: CaptureStopReason;
+        file: ProfileFileOutcome;
+        /**
+         * Largest heartbeat gap between the block's end and the profile reaching the worker: the
+         * main-thread cost of the stop. Only set for `block_ended`.
+         */
+        stopHeartbeatGapMs?: number;
       };
     };
   };

@@ -7,13 +7,19 @@
 
 import { omit } from 'lodash';
 import type { Condition } from '@kbn/streamlang';
-import type { DynamicBlock } from './dynamic_block_schema';
+import { MAX_DYNAMIC_IDENTITY_FIELDS, type DynamicBlock } from './dynamic_block_schema';
 import { isNotEmptyCondition } from '../common_fields';
 import {
-  MAX_DYNAMIC_IDENTITY_FIELDS,
+  DISPLAY_LABEL_RULE,
+  METRIC_CONSISTENCY_RULE,
+  METRIC_NAME_RULE,
   NO_IDENTITY_ATTRIBUTE_RULE,
+  NO_IDENTITY_METRIC_RULE,
+  RESERVED_ENTITY_ID_FIELD,
   RESERVED_LAST_SEEN_FIELD,
   SERVABLE_IDENTITY_RULE,
+  SUGGESTED_FILTER_RULE,
+  getIdentityCompositions,
   getPresenceFilter,
 } from './dynamic_definition_rules';
 import {
@@ -364,6 +370,332 @@ describe('dynamic definition rules', () => {
 
     it('accepts an attribute on a different field', () => {
       expectAccepted(withAttribute(hostIdentity, 'host.os.name'));
+    });
+  });
+
+  describe('display labels are identity fields or attributes', () => {
+    const withLabels = (displayLabels: Array<{ name: string; label: string }>) =>
+      definition(hostIdentity, {
+        dynamic: {
+          sources: [
+            {
+              indexPattern: 'metrics-a-*',
+              attributes: [{ name: 'os_name', field: 'host.os.name' }],
+            },
+            {
+              indexPattern: 'metrics-b-*',
+              attributes: [{ name: 'arch', field: 'host.arch' }],
+            },
+          ],
+          displayLabels,
+        },
+      });
+
+    it('accepts a label for an attribute of any source', () => {
+      expectAccepted(
+        withLabels([
+          { name: 'os_name', label: 'OS' },
+          { name: 'arch', label: 'Architecture' },
+        ])
+      );
+    });
+
+    it('accepts a label for an identity field', () => {
+      expectAccepted(withLabels([{ name: 'host.name', label: 'Host name' }]));
+    });
+
+    it('rejects a label for a name that is neither, with a path to its name', () => {
+      expectRejected(
+        withLabels([
+          { name: 'os_name', label: 'OS' },
+          { name: 'host.unknown', label: 'Unknown' },
+        ]),
+        ['dynamic', 'displayLabels', 1, 'name'],
+        DISPLAY_LABEL_RULE
+      );
+    });
+
+    it('rejects a label for the generated last_seen column', () => {
+      expectRejected(
+        withLabels([{ name: RESERVED_LAST_SEEN_FIELD, label: 'Last seen' }]),
+        ['dynamic', 'displayLabels', 0, 'name'],
+        DISPLAY_LABEL_RULE
+      );
+    });
+
+    it('rejects a label for the generated entity.id column', () => {
+      expectRejected(
+        withLabels([{ name: 'entity.id', label: 'ID' }]),
+        ['dynamic', 'displayLabels', 0, 'name'],
+        DISPLAY_LABEL_RULE
+      );
+    });
+  });
+
+  describe('suggested filters are attributes or identity fields', () => {
+    const withSuggestedFilters = (identityField: EntityIdentity, suggestedFilters: string[]) =>
+      definition(identityField, { dynamic: { ...dynamic, suggestedFilters } });
+
+    it('accepts an attribute of a source', () => {
+      expectAccepted(withSuggestedFilters(hostIdentity, ['os_name']));
+    });
+
+    it('accepts the single identity field', () => {
+      expectAccepted(withSuggestedFilters({ singleField: 'k8s.pod.uid' }, ['k8s.pod.uid']));
+    });
+
+    it('accepts a field of a ranking and an attribute together', () => {
+      expectAccepted(withSuggestedFilters(hostIdentity, ['host.name', 'os_name']));
+    });
+
+    it('rejects the entity id, even when it is the identity field', () => {
+      expectRejected(
+        withSuggestedFilters({ singleField: 'entity.id' }, ['entity.id']),
+        ['dynamic', 'suggestedFilters', 0],
+        SUGGESTED_FILTER_RULE
+      );
+    });
+
+    it('rejects a name that is neither an attribute nor an identity field', () => {
+      expectRejected(
+        withSuggestedFilters(hostIdentity, ['os_name', 'missing']),
+        ['dynamic', 'suggestedFilters', 1],
+        SUGGESTED_FILTER_RULE
+      );
+    });
+  });
+
+  describe('metrics rules', () => {
+    const withMetrics = (sources: DynamicBlock['sources']) =>
+      definition(hostIdentity, { dynamic: { sources } });
+
+    it('rejects a metric field that is an identity field', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'cpu', field: 'host.name', agg: 'last' }],
+          },
+        ]),
+        ['dynamic', 'sources', 0, 'metrics', 0, 'field'],
+        NO_IDENTITY_METRIC_RULE
+      );
+    });
+
+    it('rejects entity.id as a metric field', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'cpu', field: RESERVED_ENTITY_ID_FIELD, agg: 'last' }],
+          },
+        ]),
+        ['dynamic', 'sources', 0, 'metrics', 0, 'field'],
+        METRIC_NAME_RULE
+      );
+    });
+
+    it('rejects last_seen as a metric field', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'cpu', field: RESERVED_LAST_SEEN_FIELD, agg: 'last' }],
+          },
+        ]),
+        ['dynamic', 'sources', 0, 'metrics', 0, 'field'],
+        METRIC_NAME_RULE
+      );
+    });
+    it('rejects a metric name that collides with an attribute on another source', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            attributes: [{ name: 'available', field: 'k8s.deployment.available' }],
+          },
+          {
+            indexPattern: 'metrics-b-*',
+            metrics: [
+              { name: 'available', field: 'kubernetes.deployment.replicas.available', agg: 'last' },
+            ],
+          },
+        ]),
+        ['dynamic', 'sources', 1, 'metrics', 0, 'name'],
+        METRIC_NAME_RULE
+      );
+    });
+
+    it('rejects a reserved metric name', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: RESERVED_ENTITY_ID_FIELD, field: 'host.cpu', agg: 'last' }],
+          },
+        ]),
+        ['dynamic', 'sources', 0, 'metrics', 0, 'name'],
+        METRIC_NAME_RULE
+      );
+    });
+
+    it('rejects last_seen as a metric name', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: RESERVED_LAST_SEEN_FIELD, field: 'host.cpu', agg: 'last' }],
+          },
+        ]),
+        ['dynamic', 'sources', 0, 'metrics', 0, 'name'],
+        METRIC_NAME_RULE
+      );
+    });
+
+    it('rejects a metric name that is an identity field', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'host.name', field: 'system.cpu.utilization', agg: 'last' }],
+          },
+        ]),
+        ['dynamic', 'sources', 0, 'metrics', 0, 'name'],
+        METRIC_NAME_RULE
+      );
+    });
+
+    it('rejects the same metric name with incompatible aggs across sources (avg vs last)', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'cpu', field: 'a', agg: 'last', unit: 'percent' }],
+          },
+          {
+            indexPattern: 'metrics-b-*',
+            metrics: [{ name: 'cpu', field: 'b', agg: 'avg', unit: 'percent' }],
+          },
+        ]),
+        ['dynamic', 'sources', 1, 'metrics', 0, 'name'],
+        METRIC_CONSISTENCY_RULE
+      );
+    });
+
+    it('rejects the same metric name with avg vs max across sources', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'cpu', field: 'a', agg: 'avg', unit: 'percent' }],
+          },
+          {
+            indexPattern: 'metrics-b-*',
+            metrics: [{ name: 'cpu', field: 'b', agg: 'max', unit: 'percent' }],
+          },
+        ]),
+        ['dynamic', 'sources', 1, 'metrics', 0, 'name'],
+        METRIC_CONSISTENCY_RULE
+      );
+    });
+
+    it('rejects sum_rate vs max_rate on the same metric name', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'bytes', field: 'a', agg: 'sum_rate', unit: 'bytes' }],
+          },
+          {
+            indexPattern: 'metrics-b-*',
+            metrics: [{ name: 'bytes', field: 'b', agg: 'max_rate', unit: 'bytes' }],
+          },
+        ]),
+        ['dynamic', 'sources', 1, 'metrics', 0, 'name'],
+        METRIC_CONSISTENCY_RULE
+      );
+    });
+
+    it('rejects sum_rate vs last on the same metric name', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'bytes', field: 'a', agg: 'sum_rate', unit: 'bytes' }],
+          },
+          {
+            indexPattern: 'metrics-b-*',
+            metrics: [{ name: 'bytes', field: 'b', agg: 'last', unit: 'bytes' }],
+          },
+        ]),
+        ['dynamic', 'sources', 1, 'metrics', 0, 'name'],
+        METRIC_CONSISTENCY_RULE
+      );
+    });
+
+    it('rejects the same metric name with different units across sources', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'cpu', field: 'a', agg: 'last', unit: 'percent' }],
+          },
+          {
+            indexPattern: 'metrics-b-*',
+            metrics: [{ name: 'cpu', field: 'b', agg: 'last', unit: 'ratio' }],
+          },
+        ]),
+        ['dynamic', 'sources', 1, 'metrics', 0, 'name'],
+        METRIC_CONSISTENCY_RULE
+      );
+    });
+
+    it('rejects the same metric name when only one source sets unit', () => {
+      expectRejected(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'cpu', field: 'a', agg: 'last', unit: 'percent' }],
+          },
+          {
+            indexPattern: 'metrics-b-*',
+            metrics: [{ name: 'cpu', field: 'b', agg: 'last' }],
+          },
+        ]),
+        ['dynamic', 'sources', 1, 'metrics', 0, 'name'],
+        METRIC_CONSISTENCY_RULE
+      );
+    });
+
+    it('accepts the same metric name with the same agg and unit across sources', () => {
+      expectAccepted(
+        withMetrics([
+          {
+            indexPattern: 'metrics-a-*',
+            metrics: [{ name: 'cpu', field: 'a', agg: 'last', unit: 'percent' }],
+          },
+          {
+            indexPattern: 'metrics-b-*',
+            metrics: [{ name: 'cpu', field: 'b', agg: 'last', unit: 'percent' }],
+          },
+        ])
+      );
+    });
+  });
+
+  describe('getIdentityCompositions', () => {
+    it('lists the fields of each composition, separators dropped', () => {
+      expect(getIdentityCompositions({ singleField: 'service.name' })).toEqual([['service.name']]);
+      expect(
+        getIdentityCompositions({
+          euidRanking: {
+            branches: [
+              { ranking: [[{ field: 'a' }, { sep: '/' }, { field: 'b' }], [{ field: 'c' }]] },
+            ],
+          },
+          documentsFilter: getPresenceFilter([['a', 'b'], ['c']]),
+        })
+      ).toEqual([['a', 'b'], ['c']]);
     });
   });
 

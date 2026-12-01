@@ -1,9 +1,35 @@
 {
-  "sha1": "0d147fef96dc6629f43c55d55ac37526955a9eb4",
+  "sha1": "8a4cba8809f20683e612a82a112499c6f5b0c75f",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "eaca21abd201d47-1dfe3cf198bc04d",
+      "title": "Task Manager ensureScheduled runAt offset does not offset the runAt of tasks scheduled in a burst after startup",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout/api/tests/ensure_scheduled_offset.spec.ts",
+        "line": 68,
+        "column": 23
+      }
+    },
+    {
+      "id": "eaca21abd201d47-e63b7ab36f558b2",
+      "title": "Task Manager ensureScheduled runAt offset does not change an explicit runAt",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout/api/tests/ensure_scheduled_offset.spec.ts",
+        "line": 78,
+        "column": 49
+      }
+    },
     {
       "id": "e2c048a8bafe4ea-bf0430867774bc4",
       "title": "Task Manager execution control routes _status: returns not paused by default",

@@ -32,6 +32,7 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/core-di'
   - '@kbn/core-di-browser'
+  - '@kbn/connector-specs'
   - '@kbn/core-di-server'
   - '@kbn/esql'
   - '@kbn/esql-utils'
@@ -52,6 +53,7 @@ dependsOn:
   - '@kbn/safer-lodash-set'
   - '@kbn/core-di-internal'
   - '@kbn/i18n'
+  - '@kbn/ui-ai-components'
   - '@kbn/ui-callout'
   - '@kbn/zod-helpers'
   - '@kbn/core-saved-objects-api-server-mocks'
@@ -63,7 +65,6 @@ dependsOn:
   - '@kbn/es-mappings'
   - '@kbn/std'
   - '@kbn/eval-kql'
-  - '@kbn/alerting-plugin'
   - '@kbn/react-query'
   - '@kbn/core-security-server'
   - '@kbn/encrypted-saved-objects-plugin'
@@ -123,6 +124,7 @@ dependsOn:
   - '@kbn/agent-builder-browser'
   - '@kbn/agent-builder-sml-plugin'
   - '@kbn/core-saved-objects-api-server'
+  - '@kbn/core-saved-objects-utils-server'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/core-user-profile-browser'
@@ -165,6 +167,8 @@ dependsOn:
   - '@kbn/cloud-plugin'
   - '@kbn/announcement-banner'
   - '@kbn/ftr-llm-proxy'
+  - '@kbn/code-editor'
+  - '@kbn/code-editor-mock'
 tags:
   - plugin
   - prod

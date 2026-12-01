@@ -51,6 +51,8 @@ export type SimplifiedPackagePolicyStreams = Record<
     enabled?: undefined | boolean;
     vars?: SimplifiedVars;
     condition?: AgentConditionExpression | null;
+    /** Selected option per stream-level var_group (package-spec ≥ 3.6.0). */
+    var_group_selections?: Record<string, string>;
   }
 >;
 
@@ -118,30 +120,33 @@ export function formatInputs(
   supportsAgentless?: boolean,
   packageInfo?: PackageInfo
 ) {
-  return inputs.reduce((acc, input) => {
-    const inputId = generateInputId(input);
-    if (!acc) {
-      acc = {};
-    }
+  return inputs.reduce(
+    (acc, input) => {
+      const inputId = generateInputId(input);
+      if (!acc) {
+        acc = {};
+      }
 
-    const isInputAllowed = isInputAllowedForDeploymentMode(
-      input,
-      supportsAgentless ? 'agentless' : 'default',
-      packageInfo
-    );
+      const isInputAllowed = isInputAllowedForDeploymentMode(
+        input,
+        supportsAgentless ? 'agentless' : 'default',
+        packageInfo
+      );
 
-    acc[inputId] = {
-      enabled: isInputAllowed ? input.enabled : false,
-      vars: formatVars(input.vars),
-      // Mirror the read path (`simplifiedPackagePolicytoNewPackagePolicy`, where a
-      // disallowed input forces its streams off)
-      // For `default` mode `isInputAllowed` is always true, so this is a no-op there.
-      streams: formatStreams(input.streams, isInputAllowed),
-      ...(input.condition !== undefined ? { condition: input.condition } : {}),
-    };
+      acc[inputId] = {
+        enabled: isInputAllowed ? input.enabled : false,
+        vars: formatVars(input.vars),
+        // Mirror the read path (`simplifiedPackagePolicytoNewPackagePolicy`, where a
+        // disallowed input forces its streams off)
+        // For `default` mode `isInputAllowed` is always true, so this is a no-op there.
+        streams: formatStreams(input.streams, isInputAllowed),
+        ...(input.condition !== undefined ? { condition: input.condition } : {}),
+      };
 
-    return acc;
-  }, {} as SimplifiedPackagePolicy['inputs']);
+      return acc;
+    },
+    {} as SimplifiedPackagePolicy['inputs']
+  );
 }
 
 export function formatVars(vars: NewPackagePolicy['inputs'][number]['vars']) {
@@ -173,6 +178,7 @@ function formatStreams(
       enabled: isInputAllowed === false ? false : stream.enabled,
       vars: formatVars(stream.vars),
       ...(stream.condition !== undefined ? { condition: stream.condition } : {}),
+      ...(stream.var_group_selections ? { var_group_selections: stream.var_group_selections } : {}),
     };
 
     return acc;
@@ -318,6 +324,7 @@ export function simplifiedPackagePolicytoNewPackagePolicy(
         enabled: streamEnabled,
         vars: streamsLevelVars,
         condition: streamCondition,
+        var_group_selections: streamVarGroupSelections,
       } = streamVal;
       const packagePolicyStream = streamsMap.get(streamId);
       if (!packagePolicyStream) {
@@ -335,6 +342,11 @@ export function simplifiedPackagePolicytoNewPackagePolicy(
 
       if (streamCondition !== undefined) {
         packagePolicyStream.condition = streamCondition;
+      }
+
+      // Stream-level var_groups are only validated when the policy carries the selection.
+      if (streamVarGroupSelections) {
+        packagePolicyStream.var_group_selections = streamVarGroupSelections;
       }
     });
   });

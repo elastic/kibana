@@ -151,8 +151,8 @@ export function LensPageProvider({ getService, getPageObjects }: FtrProviderCont
         const link = (await testSubjects.exists(`visualizationListingListingTitleLink-${title}`))
           ? `visualizationListingListingTitleLink-${title}`
           : (await testSubjects.exists(`visListingTitleLink-${title}`))
-          ? `visListingTitleLink-${title}`
-          : `visualizationListingTitleLink-${title}`;
+            ? `visListingTitleLink-${title}`
+            : `visualizationListingTitleLink-${title}`;
         await testSubjects.click(link);
         await this.isLensPageOrFail();
       });
@@ -452,8 +452,8 @@ export function LensPageProvider({ getService, getPageObjects }: FtrProviderCont
         metaKey === 'shift'
           ? browser.keys.SHIFT
           : metaKey === 'alt'
-          ? browser.keys.ALT
-          : browser.keys.COMMAND;
+            ? browser.keys.ALT
+            : browser.keys.COMMAND;
       log.debug(`Press ${metaKey} with keyboard`);
       await retry.try(async () => {
         await browser.pressKeys(browserKey);
@@ -915,7 +915,9 @@ export function LensPageProvider({ getService, getPageObjects }: FtrProviderCont
     },
 
     async saveAndReturn() {
-      await testSubjects.click('lnsApp_saveAndReturnButton');
+      await testSubjects.clickWhenNotDisabled('lnsApp_saveAndReturnButton', {
+        timeout: 60_000,
+      });
     },
 
     async replaceInDashboard() {
@@ -1076,7 +1078,11 @@ export function LensPageProvider({ getService, getPageObjects }: FtrProviderCont
     },
 
     async switchToVisualizationSubtype(subType: string, layerIndex: number = 0) {
-      if (!(await testSubjects.exists(`lns-layerPanel-${layerIndex} > lnsStackingOptionsButton`))) {
+      if (
+        !(await testSubjects.waitForExists(
+          `lns-layerPanel-${layerIndex} > lnsStackingOptionsButton`
+        ))
+      ) {
         throw new Error('No subtype available for the current visualization');
       }
       await testSubjects.click(`lns-layerPanel-${layerIndex} > lnsStackingOptionsButton`);

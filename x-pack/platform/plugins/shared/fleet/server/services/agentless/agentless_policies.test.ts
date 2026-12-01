@@ -102,7 +102,7 @@ describe('AgentlessPoliciesService', () => {
           updated_by: 'system',
         };
       });
-      jest.mocked(agentPolicyService.delete).mockImplementationOnce(async () => ({} as any));
+      jest.mocked(agentPolicyService.delete).mockImplementationOnce(async () => ({}) as any);
 
       jest.mocked(getPackageInfo).mockImplementation(async ({ pkgName, pkgVersion }) => {
         if (pkgName === 'agentless_integration') {
@@ -426,7 +426,7 @@ describe('AgentlessPoliciesService', () => {
                 deployment_modes: { agentless: { enabled: true, resources: {} } },
               },
             ],
-          } as any)
+          }) as any
       );
     });
 
@@ -1123,7 +1123,7 @@ describe('AgentlessPoliciesService', () => {
       jest.resetAllMocks();
       packagePolicyService = createPackagePolicyServiceMock();
 
-      jest.mocked(agentPolicyService.delete).mockImplementationOnce(async () => ({} as any));
+      jest.mocked(agentPolicyService.delete).mockImplementationOnce(async () => ({}) as any);
     });
 
     it('should delete an existing agentless policy', async () => {
@@ -1686,6 +1686,24 @@ describe('AgentlessPoliciesService', () => {
       expect(result).not.toHaveProperty('policy_ids');
       expect(result).not.toHaveProperty('revision');
       expect(result).not.toHaveProperty('supports_agentless');
+    });
+
+    it('should return the cloud onboarding instance that manages the policy, if any', async () => {
+      packagePolicyService.get.mockResolvedValueOnce(
+        buildAgentlessPackagePolicy({ onboarding_deployment_id: 'deploy-1' })
+      );
+      expect(await createService().getAgentlessPolicy('agentless-policy-id')).toHaveProperty(
+        'onboarding_deployment_id',
+        'deploy-1'
+      );
+
+      // A policy the instance no longer manages has a cleared (null) value, which is left out.
+      packagePolicyService.get.mockResolvedValueOnce(
+        buildAgentlessPackagePolicy({ onboarding_deployment_id: null })
+      );
+      expect(await createService().getAgentlessPolicy('agentless-policy-id')).not.toHaveProperty(
+        'onboarding_deployment_id'
+      );
     });
 
     it('should return null when the package policy is not agentless', async () => {
@@ -2361,7 +2379,7 @@ describe('AgentlessPoliciesService', () => {
             ],
           },
         ],
-      } as any);
+      }) as any;
 
     beforeEach(() => {
       const cloudSetup = cloudMock.createSetup();
@@ -2418,7 +2436,7 @@ describe('AgentlessPoliciesService', () => {
         };
       });
 
-      jest.mocked(agentPolicyService.delete).mockImplementation(async () => ({} as any));
+      jest.mocked(agentPolicyService.delete).mockImplementation(async () => ({}) as any);
     });
 
     it('should create agentless policy with AWS cloud connector', async () => {
