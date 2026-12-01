@@ -217,6 +217,30 @@ describe('generateDashboardTool handler', () => {
     });
   });
 
+  it('returns the stored settings in the summary', async () => {
+    mockRetrieveLatestVersion.mockReturnValue(undefined);
+    const settings = {
+      options: { hide_panel_borders: true, use_margins: true },
+      esql_approximation: true,
+    };
+    mockExecuteDashboardUpsert.mockResolvedValue({
+      dashboardData: { ...generatedDashboard, ...settings },
+      created: [],
+      updated: [],
+      removed: [],
+      failures: [],
+      panelAuthoringNotes: [],
+      panelHeightHints: [],
+    });
+
+    const { results } = await callHandler();
+
+    expect(results[0]).toMatchObject({
+      type: ToolResultType.dashboard,
+      data: { dashboard: settings },
+    });
+  });
+
   it.each([
     [
       'a new dashboard is missing its metadata',

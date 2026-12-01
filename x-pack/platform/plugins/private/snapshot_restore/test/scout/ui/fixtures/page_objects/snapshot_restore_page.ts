@@ -11,25 +11,22 @@ import type { ScoutPage } from '@kbn/scout';
 export class SnapshotRestorePage {
   constructor(private readonly page: ScoutPage) {}
 
-  async waitForSnapshotsTab({
+  async goto({
     state = 'noRepos',
   }: { state?: 'noRepos' | 'noSnapshots' | 'hasSnapshots' | 'loaded' } = {}) {
     // `loaded` accepts either empty-or-populated snapshots: the count is global across all
     // repositories, so on ECH `noSnapshots` never resolves.
-    if (state === 'loaded') {
-      await this.page.testSubj
+    const readyWhenByState = {
+      noRepos: this.page.testSubj.locator('registerRepositoryButton'),
+      noSnapshots: this.page.testSubj.locator('emptyPrompt'),
+      hasSnapshots: this.page.testSubj.locator('snapshotList'),
+      loaded: this.page.testSubj
         .locator('emptyPrompt')
-        .or(this.page.testSubj.locator('snapshotList'))
-        .waitFor({ state: 'visible' });
-      return;
-    }
-
-    const selectorMap = {
-      noRepos: 'registerRepositoryButton',
-      noSnapshots: 'emptyPrompt',
-      hasSnapshots: 'snapshotList',
+        .or(this.page.testSubj.locator('snapshotList')),
     };
-    await this.page.testSubj.waitForSelector(selectorMap[state], { state: 'visible' });
+    await this.page.gotoApp('management/data/snapshot_restore', {
+      readyWhen: readyWhenByState[state],
+    });
   }
 
   async appTitleText(): Promise<string> {
