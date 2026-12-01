@@ -31,11 +31,16 @@ const params: AttributeValuesParams = {
   timeRange: { from: 'now-15m', to: 'now' },
 };
 
-const response = (values: string[], invalidSelections: string[] = []): AttributeValuesResponse => ({
+const response = (
+  values: string[],
+  invalidSelections: string[] = [],
+  overrides: Partial<AttributeValuesResponse> = {}
+): AttributeValuesResponse => ({
   values,
   invalidSelections,
   truncated: false,
   errors: [],
+  ...overrides,
 });
 
 const render = (initialProps: AttributeValuesParams = params) =>
@@ -66,6 +71,30 @@ describe('useAttributeValues', () => {
     expect(result.current.values).toEqual(['linux']);
     expect(result.current.invalidSelections).toEqual(['windows']);
     expect(result.current.error).toBeUndefined();
+  });
+
+  it('does not report a selection as invalid when the values are truncated', async () => {
+    mockGetFilterValues.mockResolvedValue(response(['linux'], ['windows'], { truncated: true }));
+
+    const { result } = render({ ...params, selected: ['windows'] });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.values).toEqual(['linux']);
+    expect(result.current.invalidSelections).toEqual([]);
+  });
+
+  it('does not report a selection as invalid when a source failed', async () => {
+    mockGetFilterValues.mockResolvedValue(
+      response(['linux'], ['windows'], {
+        errors: [{ indexPattern: 'metrics-system.*', status: 403, reason: 'no readable index' }],
+      })
+    );
+
+    const { result } = render({ ...params, selected: ['windows'] });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.values).toEqual(['linux']);
+    expect(result.current.invalidSelections).toEqual([]);
   });
 
   it('sends the params with the time range resolved to absolute bounds', async () => {

@@ -61,9 +61,14 @@ export const useAttributeValues = (params: AttributeValuesParams) => {
         { attribute, types, filters, selected: selectedRef.current, ...range },
         { signal: controller.signal }
       )
-      .then(({ values, invalidSelections }) => {
+      .then(({ values, invalidSelections, truncated, errors }) => {
         if (!controller.signal.aborted) {
-          setState({ values, invalidSelections, isLoading: false });
+          const isComplete = !truncated && errors.length === 0;
+          setState({
+            values,
+            invalidSelections: isComplete ? invalidSelections : [],
+            isLoading: false,
+          });
         }
       })
       .catch((error: Error) => {
