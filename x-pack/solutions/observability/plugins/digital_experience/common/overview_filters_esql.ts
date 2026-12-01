@@ -15,7 +15,11 @@ import {
   type OverviewFilters,
 } from './overview_filters';
 import { cleanedValue } from './esql_values';
-import { FIELD_VALUE_LABELS, FILTER_SOURCE_FIELDS } from './overview_filter_fields';
+import {
+  FIELD_VALUE_LABELS,
+  FILTER_SOURCE_FIELDS,
+  PAGE_PATH_FIELDS,
+} from './overview_filter_fields';
 
 // The ES|QL form of the Overview's filters (`overview_filters.ts`), which match the same
 // documents: ES|QL can't read the runtime fields the searches coalesce the alternatives into.
@@ -24,8 +28,23 @@ import { FIELD_VALUE_LABELS, FILTER_SOURCE_FIELDS } from './overview_filter_fiel
 const filterColumnOf = (name: OverviewFilterName): string =>
   `filter_${name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`;
 
+/**
+ * A URL as a page: without its query string (each `?` up to the next `#` or the end) and without
+ * its fragment, unless that is a route (`#/`); empty or `null` as missing. The scripts of the
+ * searches (`server/lib/otel/overview_filters.ts`) do the same.
+ */
+const pagePathValue = (field: string): string => {
+  const url = `TRIM(TO_STRING(${field}))`;
+  const withoutQuery = `REPLACE(${url}, ${escapeStringValue('\\?[^#]*')}, "")`;
+  const path = `REPLACE(${withoutQuery}, ${escapeStringValue('^([^#]*)#(?!/).*$')}, "$1")`;
+  return `CASE(${path} IN ("", "null"), null, ${path})`;
+};
+
 /** A field's value as the filter reads it: in other words when its values have labels. */
 const labeledValue = (field: string): string => {
+  if (PAGE_PATH_FIELDS.includes(field)) {
+    return pagePathValue(field);
+  }
   const labels = FIELD_VALUE_LABELS[field];
   if (!labels) {
     return cleanedValue(field);

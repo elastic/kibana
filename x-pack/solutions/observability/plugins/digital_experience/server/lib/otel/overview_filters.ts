@@ -20,7 +20,11 @@ import {
   type OverviewFilters,
 } from '../../../common/overview_filters';
 import { ENVIRONMENT_FIELDS, EVENT_NAVIGATION_TIMING } from '../../../common/otel_data';
-import { FIELD_VALUE_LABELS, FILTER_SOURCE_FIELDS } from '../../../common/overview_filter_fields';
+import {
+  FIELD_VALUE_LABELS,
+  FILTER_SOURCE_FIELDS,
+  PAGE_PATH_FIELDS,
+} from '../../../common/overview_filter_fields';
 import { environmentFilter } from '../helpers/environment';
 import { eventCount } from './queries';
 
@@ -35,12 +39,39 @@ export const filterFieldOf = (name: OverviewFilterName): string =>
  * Takes the first non-empty value of the fields, like the session summaries do, so a
  * document with the same value in both scopes is counted once. Unmapped fields are skipped: the
  * OTel indices map only what their data had. A field with `params.labels` says its value in other
- * words, e.g. `true` as "Mobile"; a value without a label is skipped.
+ * words, e.g. `true` as "Mobile"; a value without a label is skipped. A field of
+ * `params.pathFields` is read as a page: its URL without the query string and the fragment (unless
+ * that is a route), as the ES|QL queries' `pagePathValue` does.
  */
 const COALESCE_SCRIPT = `
+  String pagePath(String url) {
+    StringBuilder kept = new StringBuilder();
+    boolean inQuery = false;
+    for (int i = 0; i < url.length(); i++) {
+      char c = url.charAt(i);
+      if (c == (char) '?') {
+        inQuery = true;
+      } else if (c == (char) '#') {
+        inQuery = false;
+      }
+      if (!inQuery) {
+        kept.append(c);
+      }
+    }
+    String path = kept.toString();
+    int hash = path.indexOf('#');
+    if (hash >= 0 && !(hash + 1 < path.length() && path.charAt(hash + 1) == (char) '/')) {
+      path = path.substring(0, hash);
+    }
+    return path;
+  }
+
   for (def field : params.fields) {
     if (doc.containsKey(field) && doc[field].size() > 0) {
       String value = doc[field].value.toString().trim();
+      if (params.pathFields.contains(field)) {
+        value = pagePath(value);
+      }
       def labels = params.labels.get(field);
       if (labels != null) {
         value = labels.getOrDefault(value, '');
@@ -62,7 +93,11 @@ export const filterRuntimeMappings = (): estypes.MappingRuntimeFields =>
         type: 'keyword' as const,
         script: {
           source: COALESCE_SCRIPT,
-          params: { fields: [...FILTER_SOURCE_FIELDS[name]], labels: FIELD_VALUE_LABELS },
+          params: {
+            fields: [...FILTER_SOURCE_FIELDS[name]],
+            labels: FIELD_VALUE_LABELS,
+            pathFields: [...PAGE_PATH_FIELDS],
+          },
         },
       },
     ])
