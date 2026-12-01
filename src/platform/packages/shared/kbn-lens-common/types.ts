@@ -232,7 +232,8 @@ export type SortingHint = string;
 export type ValueLabelConfig = 'hide' | 'show';
 
 export interface IndexPattern {
-  getFormatterForField( // used extensively in lens
+  getFormatterForField(
+    // used extensively in lens
     sourceField: string
   ): unknown;
   id: string;
@@ -1112,6 +1113,10 @@ export type VisualizationDimensionEditorProps<T = unknown> = VisualizationConfig
   removeLayer: (layerId: string) => void;
   panelRef: MutableRefObject<HTMLDivElement | null>;
   isInlineEditing?: boolean;
+  /** Dashboard ES|QL control variables, for dimension editors that run ES|QL queries. */
+  esqlVariables?: ESQLControlVariable[];
+  /** Whether the panel's ES|QL queries run in approximation mode. */
+  isApproximate?: boolean;
 };
 
 export type VisualizationDimensionGroupConfig = SharedDimensionProps & {
