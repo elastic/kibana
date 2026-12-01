@@ -167,9 +167,7 @@ describe('OnboardingAutomationStep', () => {
     expect(
       screen.queryByTestId('nightshiftOnboardingTrialCreateAutomation')
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId('nightshiftOnboardingTrialInvestigationOpen')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('investigationCard'));
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
 
@@ -189,11 +187,16 @@ describe('OnboardingAutomationStep', () => {
   });
 
   it('does not show a view results button while the investigation flyout is open', () => {
-    renderStep([], jest.fn(), true);
+    const onInvestigationClick = jest.fn();
+    renderStep([], onInvestigationClick, true);
 
-    expect(
-      screen.queryByTestId('nightshiftOnboardingTrialInvestigationOpen')
-    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigationStatus')).toHaveTextContent(
+      'Investigation results are ready'
+    );
+    expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('investigationCard'));
+    expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
   });
 
   it('lists a saved automation beside a card to add another, and opens its overview', () => {
