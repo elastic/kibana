@@ -46,7 +46,9 @@ export function registerInternalConversationRoutes({
   logger,
 }: RouteDependencies) {
   const wrapHandler = getHandlerWrapper({ logger });
-  const { executeAgent } = getConverseHelpers({ getInternalServices });
+  const { executeAgent, resolveConnectorIdFromPayload } = getConverseHelpers({
+    getInternalServices,
+  });
   const {
     connector_id: connectorIdSchema,
     inference_id: inferenceIdSchema,
@@ -426,6 +428,8 @@ export function registerInternalConversationRoutes({
           title,
           ...runSettings
         } = request.body;
+
+        resolveConnectorIdFromPayload(runSettings);
 
         const client = await conversationsService.getScopedClient({ request });
         const thread = await client.createThread(

@@ -657,6 +657,18 @@ describe('registerInternalConversationRoutes - _thread', () => {
     expect(response.payload).toMatchObject({ execution_id: 'exec-1' });
   });
 
+  it('refuses both a connector and an inference endpoint before creating the thread', async () => {
+    const response = await routeHandler(
+      createMockContext() as any,
+      createRequest({ input: 'Why this host?', connector_id: 'c-1', inference_id: 'i-1' }),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(400);
+    expect(createThread).not.toHaveBeenCalled();
+    expect(executeAgent).not.toHaveBeenCalled();
+  });
+
   it('answers conflict on a resend and starts no run', async () => {
     createThread.mockRejectedValue(
       createConversationAlreadyExistsError({ conversationId: THREAD_ID })
