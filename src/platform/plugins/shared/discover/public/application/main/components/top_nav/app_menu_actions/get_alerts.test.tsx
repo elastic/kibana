@@ -134,7 +134,7 @@ const renderCreateRuleOptionsFlyout = (
 
 describe('getAlertsAppMenuItem', () => {
   describe('Authorized Rule Types', () => {
-    it('should have no items if only other rule types are authorized', async () => {
+    it('should return the alerts menu with no popover items if only other rule types are authorized', async () => {
       const alertsMenuItem = await getAlertsMenuItem({
         dataView: dataViewMock,
         isEsqlMode: false,
