@@ -129,7 +129,7 @@ const resolveSortField = (sortField: string): string => {
  * Reduces the episode events to one row per episode: its latest event, with the
  * episode-level stats. Expects the `event_reason` column added by `addEventReason`.
  */
-export const addEpisodeAggregation = (query: ComposerQuery) => {
+const addEpisodeAggregation = (query: ComposerQuery) => {
   /* This will be simplified when the `$.alerting-episodes` ES|QL view works.
    * Matches `buildEpisodeDataRequest`.
    */

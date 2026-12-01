@@ -36,7 +36,6 @@ export {
   DURATION_LOWER_BOUND_FIELD,
   buildEpisodesBaseQuery,
   buildEpisodesQuery,
-  addEpisodeAggregation,
   applyFilterState,
 } from './episodes_query';
 export type {
