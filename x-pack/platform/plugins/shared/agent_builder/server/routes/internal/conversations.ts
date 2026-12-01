@@ -390,7 +390,6 @@ export function registerInternalConversationRoutes({
             validate: (value) => (isUuid(value) ? undefined : 'must be a UUID'),
           }),
           cut_event_id: schema.maybe(schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH })),
-          title: schema.maybe(schema.string({ maxLength: CONVERSATION_TITLE_MAX_LENGTH })),
         }),
       },
       options: { access: 'internal' },
@@ -402,11 +401,11 @@ export function registerInternalConversationRoutes({
       async (ctx, request, response) => {
         const { conversations: conversationsService } = getInternalServices();
         const { parent_id: parentId } = request.params;
-        const { conversation_id: threadId, cut_event_id: cutEventId, title } = request.body;
+        const { conversation_id: threadId, cut_event_id: cutEventId } = request.body;
 
         const client = await conversationsService.getScopedClient({ request });
         const thread = await client.createThread(
-          { parentId, threadId, cutEventId, title },
+          { parentId, threadId, cutEventId },
           { source: 'http_api' }
         );
 

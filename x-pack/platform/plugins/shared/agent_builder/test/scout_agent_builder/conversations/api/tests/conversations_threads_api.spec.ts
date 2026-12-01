@@ -105,7 +105,7 @@ apiTest.describe(
         const threadId = uuidv4();
 
         const created = await asAdmin.post(THREAD_PATH(parentId), {
-          body: { conversation_id: threadId, title: 'Side question' },
+          body: { conversation_id: threadId },
           responseType: 'json',
         });
         expect(created).toHaveStatusCode(200);
@@ -122,7 +122,7 @@ apiTest.describe(
           events,
           parent_conversation: parentLink,
         } = thread.body as GetConversationResponse;
-        expect(title).toBe('Side question');
+        expect(title).toBe('');
         expect(events?.[0].type).toBe(TimelineEventType.threadStarted);
         expect(events?.some(({ type }) => type === TimelineEventType.userMessage)).toBe(false);
         expect(parentLink).toStrictEqual({ id: parentId, relation: 'thread' });

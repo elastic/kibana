@@ -295,5 +295,4 @@ export interface CreateThreadRequest {
   threadId: string;
   /** Where the copy of the parent's history ends; see `cutIndexForThread`. */
   cutEventId?: string;
-  title?: string;
 }

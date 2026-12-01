@@ -459,7 +459,6 @@ describe('ConversationClient', () => {
         {
           parentId: PARENT_ID,
           threadId: THREAD_ID,
-          title: 'Side question',
         },
         { source: 'http_api' }
       );
@@ -474,7 +473,6 @@ describe('ConversationClient', () => {
         conversation_id: THREAD_ID,
         cut_event_id: 'r2::execution_terminated',
       });
-      expect(indexedDocument(THREAD_ID)?.title).toBe('Side question');
       expect(mockEsClient.index).toHaveBeenCalledWith(
         expect.objectContaining({ id: PARENT_ID, refresh: false })
       );

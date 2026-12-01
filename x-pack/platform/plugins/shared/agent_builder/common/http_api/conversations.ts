@@ -89,7 +89,6 @@ export interface AddConversationEventsResponse {
 export interface CreateThreadRequest {
   conversation_id: string;
   cut_event_id?: string;
-  title?: string;
 }
 
 export interface CreateThreadResponse {
