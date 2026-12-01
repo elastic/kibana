@@ -9,21 +9,26 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { BarSeriesProps } from '@elastic/charts';
+import type { AxisProps, BarSeriesProps } from '@elastic/charts';
 import type { MobileFreezesResponse } from '../../../../../common/types/mobile';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
 import { FreezesChart } from './freezes_chart';
 
 const mockBars: BarSeriesProps[] = [];
+const mockAxes: AxisProps[] = [];
 
-// jsdom draws no canvas, so the test reads the series the chart is given.
+// jsdom draws no canvas, so the test reads the series and axes the chart is given.
 jest.mock('@elastic/charts', () => {
   const actual = jest.requireActual('@elastic/charts');
   return {
     ...actual,
     BarSeries: (props: BarSeriesProps) => {
       mockBars.push(props);
+      return null;
+    },
+    Axis: (props: AxisProps) => {
+      mockAxes.push(props);
       return null;
     },
   };
@@ -61,6 +66,7 @@ const renderChart = ({
 
 beforeEach(() => {
   mockBars.length = 0;
+  mockAxes.length = 0;
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
@@ -78,6 +84,14 @@ describe('FreezesChart', () => {
     mockBars.forEach(({ data, stackAccessors }) => {
       expect(data).toBe(POINTS);
       expect(stackAccessors).toEqual(['timestamp']);
+    });
+  });
+
+  it('ticks the count axis on whole freezes only, as a sparse range would show 0.5', () => {
+    renderChart();
+
+    expect(mockAxes.find(({ id }) => id === 'freezesAxis')).toMatchObject({
+      maximumFractionDigits: 0,
     });
   });
 

@@ -109,6 +109,7 @@ export function FreezesChart({
           position={Position.Left}
           gridLine={GRID_LINE}
           ticks={3}
+          maximumFractionDigits={0}
           style={HIDDEN_AXIS_LINES}
           tickFormat={formatNumber}
         />
