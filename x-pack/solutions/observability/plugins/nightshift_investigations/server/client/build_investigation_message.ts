@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+// Evals gate test: no behaviour change.
+
 import { ALERT_ACTIONS_DATA_STREAM, ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import { platformSignificantEventsTools } from '@kbn/agent-builder-common';
 import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
