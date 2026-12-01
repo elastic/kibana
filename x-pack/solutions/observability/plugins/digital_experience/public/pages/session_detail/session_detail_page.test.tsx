@@ -595,8 +595,8 @@ describe('SessionDetailPage', () => {
     ]);
     expect(segments[1]).toHaveAccessibleName('/cart: 30 s, 0 clicks, 1 error');
     const marker = within(waterfall).getByTestId('digitalExperienceSessionWaterfallError');
-    // Focusable, with the error in its name, as its tooltip shows it.
-    expect(marker).toHaveAttribute('tabindex', '0');
+    // With the error in its name, as its tooltip shows it, and out of the tab order.
+    expect(marker).toHaveAttribute('tabindex', '-1');
     expect(marker).toHaveAccessibleName('0:45 TypeError: cart is undefined');
     // At the error's offset, shifted back by the same share of its width so it stays in the bar.
     expect(marker.parentElement).toHaveStyle({ left: '75%', transform: 'translateX(-75%)' });
@@ -614,7 +614,7 @@ describe('SessionDetailPage', () => {
       'Rage click (5 clicks) on #pay',
       'Dead click on a.help',
     ]);
-    expect(markers[0]).toHaveAttribute('tabindex', '0');
+    expect(markers[0]).toHaveAttribute('tabindex', '-1');
     expect(within(waterfall).getAllByTestId('digitalExperienceSessionWaterfallError')).toHaveLength(
       1
     );
@@ -1456,6 +1456,34 @@ describe('SessionDetailPage', () => {
         'aria-expanded',
         'true'
       );
+    });
+
+    it('is one stop in the tab order, and the arrow keys move between the visits', async () => {
+      await renderClosed();
+      const waterfall = await screen.findByTestId('digitalExperienceSessionWaterfall');
+      const segments = () =>
+        within(waterfall).getAllByTestId('digitalExperienceSessionWaterfallSegment');
+      const tabbable = () => segments().filter((segment) => segment.tabIndex === 0);
+      const markers = within(waterfall).getAllByTestId('digitalExperienceSessionWaterfallError');
+
+      // One stop of the 25 segments, and none of the markers.
+      expect(tabbable()).toEqual([segments()[0]]);
+      markers.forEach((marker) => expect(marker).toHaveAttribute('tabindex', '-1'));
+
+      act(() => segments()[0].focus());
+      fireEvent.keyDown(segments()[0], { key: 'ArrowRight' });
+      expect(segments()[1]).toHaveFocus();
+      // The stop goes with the focus.
+      expect(tabbable()).toEqual([segments()[1]]);
+      fireEvent.keyDown(segments()[1], { key: 'ArrowLeft' });
+      expect(segments()[0]).toHaveFocus();
+      fireEvent.keyDown(segments()[0], { key: 'End' });
+      expect(segments()[24]).toHaveFocus();
+      // Not past either end.
+      fireEvent.keyDown(segments()[24], { key: 'ArrowRight' });
+      expect(segments()[24]).toHaveFocus();
+      fireEvent.keyDown(segments()[24], { key: 'Home' });
+      expect(segments()[0]).toHaveFocus();
     });
 
     it('goes to the visit of an error marker by where the marker is, not where the pointer is', async () => {

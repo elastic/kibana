@@ -18,6 +18,7 @@ import {
   scrollParentOf,
   scrollToEdge,
   stepIssue,
+  steppedVisibleVisit,
 } from './journey_navigation';
 
 const visit = (overrides: Partial<SessionPageVisit> = {}): SessionPageVisit => ({
@@ -187,5 +188,31 @@ describe('nearestVisibleVisit', () => {
 
   it('finds none when no visit shows', () => {
     expect(nearestVisibleVisit(2, new Set())).toBeNull();
+  });
+});
+
+describe('steppedVisibleVisit', () => {
+  it('steps through every visit when none is left out, and stays at either end', () => {
+    expect(steppedVisibleVisit(2, 'next', null, 5)).toBe(3);
+    expect(steppedVisibleVisit(2, 'previous', null, 5)).toBe(1);
+    expect(steppedVisibleVisit(4, 'next', null, 5)).toBe(4);
+    expect(steppedVisibleVisit(0, 'previous', null, 5)).toBe(0);
+    expect(steppedVisibleVisit(2, 'first', null, 5)).toBe(0);
+    expect(steppedVisibleVisit(2, 'last', null, 5)).toBe(4);
+  });
+
+  it('steps over the visits a search leaves out', () => {
+    const visible = new Set([1, 4, 7]);
+
+    expect(steppedVisibleVisit(1, 'next', visible, 10)).toBe(4);
+    expect(steppedVisibleVisit(5, 'next', visible, 10)).toBe(7);
+    expect(steppedVisibleVisit(5, 'previous', visible, 10)).toBe(4);
+    expect(steppedVisibleVisit(7, 'next', visible, 10)).toBe(7);
+    expect(steppedVisibleVisit(4, 'first', visible, 10)).toBe(1);
+    expect(steppedVisibleVisit(4, 'last', visible, 10)).toBe(7);
+  });
+
+  it('stays where it is when no visit shows', () => {
+    expect(steppedVisibleVisit(3, 'next', new Set(), 10)).toBe(3);
   });
 });

@@ -74,6 +74,37 @@ export const nearestVisibleVisit = (
   return nearest;
 };
 
+export type VisitStep = 'previous' | 'next' | 'first' | 'last';
+
+/**
+ * The visit a step from `index` lands on among the visits that show, for the arrow keys on the
+ * timeline: it does not wrap, and stays where it is at either end. With no narrowing, every visit shows.
+ */
+export const steppedVisibleVisit = (
+  index: number,
+  step: VisitStep,
+  visible: ReadonlySet<number> | null,
+  count: number
+): number => {
+  const shown =
+    visible === null
+      ? Array.from({ length: count }, (_, i) => i)
+      : [...visible].sort((a, b) => a - b);
+  if (shown.length === 0) {
+    return index;
+  }
+  switch (step) {
+    case 'first':
+      return shown[0];
+    case 'last':
+      return shown[shown.length - 1];
+    case 'next':
+      return shown.find((candidate) => candidate > index) ?? index;
+    default:
+      return shown.findLast((candidate) => candidate < index) ?? index;
+  }
+};
+
 /**
  * The issue a step from `current` lands on, as its position among the `issueCount` issues, wrapping
  * around at both ends. With no current issue, forward goes to the first and back to the last.

@@ -39,7 +39,11 @@ import { formatBytes } from '../../../utils/format_bytes';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import type { VisitDetailsState } from '../hooks/use_visit_details';
 import { buildVisitActivity, formatElapsed, type ActivityFilters } from '../utils/visit_activity';
-import { VIRTUALIZE_ABOVE_VISITS, scrollContainerOf } from '../utils/journey_navigation';
+import {
+  AUTO_COLLAPSE_ABOVE_VISITS,
+  VIRTUALIZE_ABOVE_VISITS,
+  scrollContainerOf,
+} from '../utils/journey_navigation';
 import { visibleRangeOf, type VisibleRangeStore } from '../utils/visible_range';
 
 /** How often the timeline's highlight follows the scroll: often enough to look continuous, and rarely enough to cost nothing. */
@@ -428,8 +432,11 @@ export function PageJourney({
     [visits, visibleVisits]
   );
   const isWindowed = shown.length > VIRTUALIZE_ABOVE_VISITS;
-  // However few visits there are, they can be open and as tall as the screen.
-  const isTracked = shown.length > 0;
+  // A short session has nothing to point at on its timeline, where a highlight would cover most of
+  // it: only a long one is tracked, whatever a search leaves of it.
+  const isTracked = visits.length > AUTO_COLLAPSE_ABOVE_VISITS;
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
 
   // Which visits are on the screen, as the page scrolls: read from the cards drawn, which are the
   // ones near it, so the cost is the same for a journey of any length.
@@ -456,7 +463,15 @@ export function PageJourney({
         const { top, bottom } = card.getBoundingClientRect();
         return { index, top, bottom };
       });
-      rangeStore.set(visibleRangeOf(cards, viewTop, viewBottom));
+      const range = visibleRangeOf(cards, viewTop, viewBottom);
+      const { current: listed } = shownRef;
+      // Every visit the journey lists is on the screen: nothing to point at.
+      const coversJourney =
+        range !== null &&
+        listed.length > 0 &&
+        range.first <= listed[0] &&
+        range.last >= listed[listed.length - 1];
+      rangeStore.set(coversJourney ? null : range);
     };
     // At most every so often, however the page scrolls: the highlight only needs to be about right.
     const schedule = () => {
