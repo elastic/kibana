@@ -22,7 +22,7 @@ import type {
 } from '@kbn/core/server';
 import { LockManagerService } from '@kbn/lock-manager';
 import type { TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
-import { throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
+import { TaskPriority, throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import {
   ExecutionStatus,
   isTerminalStatus,
@@ -953,9 +953,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 }
                 if (execution && !isTerminalStatus(execution.status)) {
                   // Recreating the runner on the next wake-up would grant a new API key.
+                  // A parked runner rests at Standard; interactive wake-ups raise it through runSoon.
                   return {
                     runAt: new Date(Date.now() + WORKFLOW_PARKED_RUNNER_DELAY_MS),
                     state: {},
+                    priority: TaskPriority.Standard,
                   };
                 }
               } catch (error) {

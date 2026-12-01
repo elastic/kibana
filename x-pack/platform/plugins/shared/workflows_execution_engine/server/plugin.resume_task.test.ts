@@ -252,10 +252,40 @@ describe('workflow:resume task runner event fields', () => {
     const result = await runner.run();
 
     expect(mockResumeWorkflow).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ runAt: expect.any(Date), state: {} });
+    expect(result).toEqual({
+      runAt: expect.any(Date),
+      state: {},
+      priority: TaskPriority.Standard,
+    });
     expect((result as { runAt: Date }).runAt.getTime()).toBeGreaterThanOrEqual(
       before + WORKFLOW_PARKED_RUNNER_DELAY_MS
     );
+  });
+
+  it('parks the immediate runner at Standard priority during a fast resume', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-parked-fast';
+    mockResumeWorkflow.mockResolvedValue({});
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId: 'wf-parked',
+      spaceId: 'default',
+      status: 'waiting_for_input',
+      context: { fastResumeUntil: Date.now() + 60_000 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          params: { workflowRunId, spaceId: 'default' },
+          attempts: 1,
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    expect(await runner.run()).toMatchObject({ priority: TaskPriority.Standard });
   });
 
   it('deletes the immediate runner when the resumed execution is terminal', async () => {
