@@ -126,6 +126,9 @@ apiTest.describe(
         expect(runIds).toContain(older.run_id);
         expect(runIds).toContain(newer.run_id);
         expect(runIds.indexOf(newer.run_id)).toBeLessThan(runIds.indexOf(older.run_id));
+        // The whole list is newest first, by when each run ended.
+        const endedAt = body.runs.map((run) => run['@timestamp']);
+        expect(endedAt).toStrictEqual([...endedAt].sort().reverse());
         expect(body.runs.find(({ run_id: runId }) => runId === newer.run_id)).toMatchObject({
           space_id: 'default',
           status: 'ok',
@@ -152,7 +155,10 @@ apiTest.describe(
         const response = await listRuns(apiClient, cookieHeader, `s/${OTHER_SPACE_ID}/`);
 
         expect(response).toHaveStatusCode(200);
-        expect(response.body.runs.map((run) => run.run_id)).not.toContain(tick.run_id);
+        // Whatever the other space lists belongs to it, so older default runs can't slip through.
+        expect(
+          response.body.runs.every(({ space_id: spaceId }) => spaceId === OTHER_SPACE_ID)
+        ).toBe(true);
       }
     );
 
