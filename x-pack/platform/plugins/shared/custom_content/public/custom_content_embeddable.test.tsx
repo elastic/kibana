@@ -36,6 +36,8 @@ let capturedComponentProps:
       esqlVariables?: ESQLControlVariable[];
       isFetchContextReady?: boolean;
       generationVersion?: number;
+      searchSessionId?: string;
+      services?: { getNow?: () => Date };
       isGenerating?: boolean;
       requestAdapter?: unknown;
       onGenerateWithChat?: () => void;
@@ -139,12 +141,14 @@ jest.mock('@kbn/esql-utils', () => {
 });
 
 const mockHttpPost = jest.fn();
+const mockSessionStart = new Date('2026-03-01T09:00:00.000Z');
 
 jest.mock('./services', () => ({
   getServices: () => ({
     agentBuilder: mockAgentBuilder,
     core: { http: { post: (...args: unknown[]) => mockHttpPost(...args) } },
     search: jest.fn(),
+    nowProvider: { get: () => mockSessionStart },
   }),
 }));
 
@@ -601,6 +605,39 @@ describe('customContentEmbeddableFactory', () => {
           `${panelRange.from}/${panelRange.to}`
         );
       });
+    });
+  });
+
+  describe('search session', () => {
+    it("fetches in the dashboard's search session, a new one on each fetch, against the session's now", async () => {
+      const reload$ = new Subject<void>();
+      const requestSearchSessionId = jest
+        .fn()
+        .mockResolvedValueOnce('session-1')
+        .mockResolvedValueOnce('session-2');
+      const { embeddable } = await buildEmbeddable(baseState, {
+        searchSessionId$: new BehaviorSubject<string | undefined>(undefined),
+        requestSearchSessionId,
+        reload$,
+      });
+      await act(async () => render(<embeddable.Component />));
+
+      await waitFor(() => expect(capturedComponentProps?.searchSessionId).toBe('session-1'));
+      expect(requestSearchSessionId).toHaveBeenCalledTimes(1);
+      expect(capturedComponentProps?.services?.getNow?.()).toBe(mockSessionStart);
+
+      await act(async () => reload$.next());
+
+      await waitFor(() => expect(capturedComponentProps?.searchSessionId).toBe('session-2'));
+      expect(requestSearchSessionId).toHaveBeenCalledTimes(2);
+    });
+
+    it('fetches outside any session when the parent has none', async () => {
+      const { embeddable } = await buildEmbeddable(baseState);
+      await act(async () => render(<embeddable.Component />));
+
+      await waitFor(() => expect(capturedComponentProps?.isFetchContextReady).toBe(true));
+      expect(capturedComponentProps?.searchSessionId).toBeUndefined();
     });
   });
 

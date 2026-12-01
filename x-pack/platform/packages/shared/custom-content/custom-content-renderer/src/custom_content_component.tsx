@@ -29,6 +29,8 @@ export interface CustomContentComponentProps {
   savedTemplate: string | undefined;
   isApproximate: boolean;
   projectRouting: ProjectRouting | undefined;
+  /** The dashboard's search session; previews outside a dashboard have none. */
+  searchSessionId?: string;
   query: Query | AggregateQuery | undefined;
   filters: Filter[] | undefined;
   esqlVariables: ESQLControlVariable[] | undefined;
@@ -80,6 +82,7 @@ export const CustomContentComponent = ({
   savedTemplate,
   isApproximate,
   projectRouting,
+  searchSessionId,
   query,
   filters,
   esqlVariables,
@@ -106,6 +109,7 @@ export const CustomContentComponent = ({
     euiTheme,
     isApproximate,
     projectRouting,
+    searchSessionId,
     query,
     filters,
     esqlVariables,
