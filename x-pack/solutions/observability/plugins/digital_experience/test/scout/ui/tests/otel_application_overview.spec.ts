@@ -725,28 +725,36 @@ test.describe(
       await expect(digitalExperience.otelOverviewPageLoads).toContainText(
         testData.OTEL_SHOP_PAGE_LOADS
       );
-      const widthOf = async (locator: Locator): Promise<number> =>
-        Math.round((await locator.boundingBox())?.width ?? 0);
-      const resting = await widthOf(digitalExperience.overviewKuery);
+      const rightEdgeOf = async (locator: Locator): Promise<number> => {
+        const box = await locator.boundingBox();
+        return (box?.x ?? Number.NaN) + (box?.width ?? 0);
+      };
+      const leftEdgeOf = async (locator: Locator): Promise<number> =>
+        (await locator.boundingBox())?.x ?? Number.NaN;
 
       await test.step('takes the width of the row, over the filters and the date picker', async () => {
         await digitalExperience.overviewKuery.click();
 
         await expect
-          .poll(() => widthOf(digitalExperience.overviewKuery))
-          .toBeGreaterThan(resting + 400);
-        const bar = await digitalExperience.overviewKuery.boundingBox();
-        const picker = await digitalExperience.overviewDatePicker.boundingBox();
-        expect((bar?.x ?? 0) + (bar?.width ?? 0)).toBeGreaterThanOrEqual(
-          (picker?.x ?? Infinity) + (picker?.width ?? 0) - 1
-        );
+          .poll(
+            async () =>
+              (await rightEdgeOf(digitalExperience.overviewKuery)) -
+              (await rightEdgeOf(digitalExperience.overviewDatePicker))
+          )
+          .toBeGreaterThanOrEqual(-1);
       });
 
       await test.step('goes back to its place when the focus leaves', async () => {
         // The suggestions it opened cover the page, so the focus is taken away directly.
         await digitalExperience.overviewKuery.blur();
 
-        await expect.poll(() => widthOf(digitalExperience.overviewKuery)).toBeLessThan(resting + 5);
+        await expect
+          .poll(
+            async () =>
+              (await rightEdgeOf(digitalExperience.overviewKuery)) -
+              (await leftEdgeOf(digitalExperience.environmentFilter))
+          )
+          .toBeLessThan(0);
         await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
       });
     });
