@@ -18,6 +18,6 @@ export interface CustomContentRendererServices {
   http: HttpStart;
   uiSettings: IUiSettingsClient;
   search: Pick<ISearchMethods, 'esql'>;
-  /** The time relative ranges resolve against; a search session pins it to the session's start. */
+  /** The time relative ranges resolve against; a running search session pins it. */
   getNow?: () => Date;
 }

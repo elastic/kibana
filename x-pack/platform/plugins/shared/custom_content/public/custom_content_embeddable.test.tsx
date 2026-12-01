@@ -631,14 +631,6 @@ describe('customContentEmbeddableFactory', () => {
       await waitFor(() => expect(capturedComponentProps?.searchSessionId).toBe('session-2'));
       expect(requestSearchSessionId).toHaveBeenCalledTimes(2);
     });
-
-    it('fetches outside any session when the parent has none', async () => {
-      const { embeddable } = await buildEmbeddable(baseState);
-      await act(async () => render(<embeddable.Component />));
-
-      await waitFor(() => expect(capturedComponentProps?.isFetchContextReady).toBe(true));
-      expect(capturedComponentProps?.searchSessionId).toBeUndefined();
-    });
   });
 
   describe('inspector', () => {

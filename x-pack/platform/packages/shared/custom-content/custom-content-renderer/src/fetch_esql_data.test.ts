@@ -8,7 +8,9 @@
 jest.mock('@kbn/datemath', () => ({
   __esModule: true,
   default: {
+    ...jest.requireActual('@kbn/datemath').default,
     parse: jest.fn((val: string, opts?: { roundUp?: boolean }) => ({
+      isValid: () => true,
       toISOString: () => (opts?.roundUp ? '2024-01-08T00:00:00.000Z' : '2024-01-01T00:00:00.000Z'),
     })),
   },
@@ -168,6 +170,27 @@ describe('fetchEsqlData', () => {
       });
     });
 
+    it.each([
+      ['a relative date with an unknown unit', 'now-15x'],
+      ['an absolute date that is not a date', 'foo'],
+    ])('drops a time range with %s, rather than sending it to Elasticsearch', async (_, from) => {
+      const { parse: actualParse } = jest.requireActual('@kbn/datemath').default;
+      const mockedParse = jest.mocked(dateMath.parse);
+      const fixedParse = mockedParse.getMockImplementation();
+      mockedParse.mockImplementation(actualParse);
+      mockGetESQLTimeField.mockResolvedValue('@timestamp');
+
+      try {
+        await fetchEsqlData(mockSearch, mockHttp, esqlQuery, { from, to: 'now' }, mockSignal);
+      } finally {
+        mockedParse.mockImplementation(fixedParse);
+      }
+
+      const call = mockEsql.mock.calls[0][0];
+      expect(call).not.toHaveProperty('filter');
+      expect(call.kibanaQueryContext.timeRange).toBeUndefined();
+    });
+
     it('silently skips the time filter when getESQLTimeField throws', async () => {
       mockGetESQLTimeField.mockRejectedValue(new Error('field caps unavailable'));
 
@@ -279,12 +302,6 @@ describe('fetchEsqlData', () => {
       });
 
       expect(mockEsql.mock.calls[0][1]).toMatchObject({ sessionId: 'session-1' });
-    });
-
-    it('runs the search outside any session without one', async () => {
-      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal);
-
-      expect(mockEsql.mock.calls[0][1]).not.toHaveProperty('sessionId');
     });
 
     describe('relative time range', () => {

@@ -121,6 +121,7 @@ export function useCustomContentHtml({
         isApproximate,
         projectRouting,
         searchSessionId,
+        // A refetch the panel starts itself (a template or query edit) stays in the dashboard's session and its now, like Lens.
         now: getNow?.(),
         query,
         filters,

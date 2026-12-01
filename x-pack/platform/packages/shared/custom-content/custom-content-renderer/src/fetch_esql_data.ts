@@ -6,9 +6,9 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import dateMath from '@kbn/datemath';
 import { i18n } from '@kbn/i18n';
 import type { HttpStart } from '@kbn/core-http-browser';
+import { calculateBounds } from '@kbn/data-plugin/common';
 import type {
   AggregateQuery,
   EsQueryConfig,
@@ -45,15 +45,6 @@ export interface FetchEsqlOptions {
   now?: Date;
 }
 
-const toAbsoluteTimeRange = (
-  timeRange: TimeRange,
-  now: Date | undefined
-): TimeRange | undefined => {
-  const from = dateMath.parse(timeRange.from, { forceNow: now })?.toISOString();
-  const to = dateMath.parse(timeRange.to, { roundUp: true, forceNow: now })?.toISOString();
-  return from && to ? { ...timeRange, from, to } : undefined;
-};
-
 const INSPECTOR_REQUEST_TITLE = i18n.translate('xpack.customContent.inspector.requestTitle', {
   defaultMessage: 'Data',
 });
@@ -64,6 +55,17 @@ const INSPECTOR_REQUEST_DESCRIPTION = i18n.translate(
     defaultMessage: 'This request queries Elasticsearch to fetch the data for the custom panel.',
   }
 );
+
+// A range that doesn't parse, e.g. a bad unit in the URL, is dropped rather than sent to Elasticsearch.
+const toAbsoluteTimeRange = (
+  timeRange: TimeRange,
+  now: Date | undefined
+): TimeRange | undefined => {
+  const { min, max } = calculateBounds(timeRange, { forceNow: now });
+  return min?.isValid() && max?.isValid()
+    ? { from: min.toISOString(), to: max.toISOString() }
+    : undefined;
+};
 
 export async function fetchEsqlData(
   search: Pick<ISearchMethods, 'esql'>,
@@ -133,7 +135,7 @@ export async function fetchEsqlData(
       ...(filter ? { filter } : {}),
       ...(isApproximate !== undefined ? { approximation: isApproximate } : {}),
       ...(projectRouting !== undefined ? { projectRouting } : {}),
-      kibanaQueryContext: { timeRange: absoluteTimeRange ?? timeRange, esqlVariables },
+      kibanaQueryContext: { timeRange: absoluteTimeRange, esqlVariables },
     },
     {
       abortSignal: signal,
