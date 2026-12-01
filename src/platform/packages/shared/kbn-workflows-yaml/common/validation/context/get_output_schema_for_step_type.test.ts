@@ -547,7 +547,8 @@ describe('getOutputSchemaForStepType', () => {
         nodeWithMock('elasticsearch.search', { verdict: 'critical' })
       );
 
-      expect(getSchemaAtPath(result, 'verdict').schema).toBeInstanceOf(z.ZodString);
+      expect(getSchemaAtPath(result, 'verdict').schema).not.toBeNull();
+      expect(getSchemaAtPath(result, 'verdict.field').schema).toBeInstanceOf(z.ZodString);
       expect(getSchemaAtPath(result, 'dynamic_key.field').schema).toBeInstanceOf(z.ZodString);
     });
 

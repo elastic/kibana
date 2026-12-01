@@ -197,7 +197,7 @@ export const useBreakpointDecorations = (
     }
 
     const disposable = editor.onMouseDown((event) => {
-      if (isExecutionsTabRef.current) {
+      if (isExecutionsTabRef.current || !event.event.leftButton) {
         return;
       }
       if (

@@ -106,8 +106,9 @@ export function getStepMockOutputSuggestions(
     mappingNode = autocompleteContext.yamlDocument.getIn(keyPath, true);
   }
 
-  const mockIndex = keyPath.lastIndexOf('mock');
-  if (mockIndex === -1 || keyPath[mockIndex + 1] !== 'output') {
+  // `mock` must be a key of the step itself; blank-line paths are relative to the step
+  const mockIndex = trimmedLine === '' ? 0 : focusedStepInfo.path.length;
+  if (keyPath[mockIndex] !== 'mock' || keyPath[mockIndex + 1] !== 'output') {
     return [];
   }
 

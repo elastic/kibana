@@ -126,6 +126,21 @@ triggers:
     expect(labels).not.toContain('hits');
   });
 
+  it('does not suggest output keys for a mock.output nested in step input', async () => {
+    const labels = await getSuggestionLabels(`
+steps:
+  - name: search
+    type: elasticsearch.search
+    with:
+      body:
+        mock:
+          output:
+            took: 1
+            hi|<-`);
+
+    expect(labels).not.toContain('hits');
+  });
+
   it('does not suggest output keys on a blank line outside output', async () => {
     const labels = await getSuggestionLabels(`${STEP}
         took: 1
