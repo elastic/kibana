@@ -26,6 +26,7 @@ import type { ILicense } from '@kbn/licensing-types';
 import type { NewPackagePolicy, UpdatePackagePolicyWithId } from '@kbn/fleet-plugin/common';
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
 
+import { ATTACK_FINGERPRINT_AI_INDEX_ID } from '@kbn/alertzero-plugin/common/ai_indices';
 import { registerScriptsLibraryRoutes } from './endpoint/routes/scripts_library';
 import { registerCustomYaraSignaturesRoutes } from './endpoint/routes/custom_yara_signatures';
 import { registerAttachments } from './agent_builder/attachments/register_attachments';
@@ -68,6 +69,7 @@ import {
 import { initUiSettings } from './ui_settings';
 import { registerDeprecations } from './deprecations';
 import {
+  ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID,
   APP_ID,
   APP_UI_ID,
   DEFAULT_ALERTS_INDEX,
@@ -486,6 +488,15 @@ export class Plugin implements ISecuritySolutionPlugin {
           recommendedEndpoints: [],
         });
       }
+
+      plugins.searchInferenceEndpoints.features.register({
+        parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
+        featureId: ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID,
+        featureName: 'Alert AI Summary',
+        featureDescription: 'Alert AI Summary inference endpoint configuration',
+        taskType: 'chat_completion',
+        recommendedEndpoints: [],
+      });
 
       plugins.searchInferenceEndpoints.features.register({
         parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
@@ -948,7 +959,9 @@ export class Plugin implements ISecuritySolutionPlugin {
   ): SecuritySolutionPluginStart {
     if (plugins.alertzero) {
       const alertzero = plugins.alertzero;
-      setFingerprintCreateAllowed(() => alertzero.attackFingerprintWritesAllowed);
+      setFingerprintCreateAllowed(() =>
+        alertzero.isAiIndexWritable(ATTACK_FINGERPRINT_AI_INDEX_ID)
+      );
     }
 
     const { config, logger, productFeaturesService } = this;
@@ -1313,9 +1326,8 @@ export class Plugin implements ISecuritySolutionPlugin {
       const workflowsExtensions = plugins.workflowsExtensions;
       const tiLogger = this.logger.get('threatIntel');
       plugins.alertzero.registerThreatIntelSupplyWorkflowInstaller(async ({ spaceId }) => {
-        const managedWorkflowsClient = await initSecurityManagedWorkflowsClient(
-          workflowsExtensions
-        );
+        const managedWorkflowsClient =
+          await initSecurityManagedWorkflowsClient(workflowsExtensions);
         await ensureThreatIntelSupplyWorkflowsForSpace({
           managedWorkflowsClient,
           spaceId,
