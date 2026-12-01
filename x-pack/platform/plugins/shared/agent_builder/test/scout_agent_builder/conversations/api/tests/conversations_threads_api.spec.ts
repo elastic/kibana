@@ -64,15 +64,21 @@ apiTest.describe(
         responseType: 'json',
       });
       expect(converse).toHaveStatusCode(200);
-      await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
-
       parentId = track((converse.body as GetConversationResponse).id);
+
+      await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
     });
 
     apiTest.afterAll(async ({ asAdmin, kbnClient }) => {
       try {
+        const failedDeletes: string[] = [];
+
         for (const id of [...createdIds].reverse()) {
-          await asAdmin.delete(CONVERSATION_PATH(id));
+          const { statusCode } = await asAdmin.delete(CONVERSATION_PATH(id));
+
+          if (statusCode !== 200 && statusCode !== 404) {
+            failedDeletes.push(`${id} (${statusCode})`);
+          }
         }
 
         llmProxy?.close();
@@ -80,6 +86,8 @@ apiTest.describe(
         if (connectorId) {
           await deleteConnectorById(kbnClient, connectorId);
         }
+
+        expect(failedDeletes).toStrictEqual([]);
       } finally {
         if (originalThreadsSetting === undefined) {
           await kbnClient.uiSettings.unset(AGENT_BUILDER_THREADS_SETTING_ID);
@@ -180,6 +188,14 @@ apiTest.describe(
         const messages = JSON.stringify(answerRequest?.requestBody.messages);
         expect(messages).toContain(PARENT_INPUT);
         expect(messages).toContain(threadInput);
+
+        const thread = await asAdmin.get(CONVERSATION_PATH(threadId), { responseType: 'json' });
+        const answer = (thread.body as GetConversationResponse).events?.find(
+          ({ type }) => type === TimelineEventType.executionTerminated
+        );
+        expect(answer?.data).toMatchObject({
+          outcome: { type: 'responded', response: { message: 'Disk full' } },
+        });
       }
     );
 
