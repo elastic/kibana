@@ -15,6 +15,7 @@ import type {
 import {
   isAskUserQuestionStep,
   isAttachmentEvent,
+  isCurrentFormatAttachmentEvent,
   isToolCallStep,
   TimelineEventType,
 } from '@kbn/agent-builder-common';
@@ -339,10 +340,19 @@ const hiddenStepAttachmentEvents = (
 };
 
 /**
- * The attachment events of `events` that may still render under a compaction cursor: all of them
- * but those of the entries the cursor hides whole and those a partially hidden round renders
- * after its hidden steps. The resumed round, which is not among the entries, keeps all of its
- * events.
+ * Whether the renderer renders the event at all: one in the current format, or a legacy one
+ * outside any execution and not sent with a message (legacy refs cover those, see
+ * `AttachmentEventCommonData.format`).
+ */
+const isRenderedAttachmentEvent = (event: AttachmentTimelineEvent): boolean =>
+  isCurrentFormatAttachmentEvent(event) ||
+  (!event.execution_id && event.data.source !== 'chat_input');
+
+/**
+ * The attachment events of `events` that the renderer may still render under a compaction cursor:
+ * the ones it renders at all, but those of the entries the cursor hides whole and those a
+ * partially hidden round renders after its hidden steps. The resumed round, which is not among
+ * the entries, keeps all of its events.
  */
 export const visibleAttachmentEvents = ({
   events,
@@ -368,7 +378,9 @@ export const visibleAttachmentEvents = ({
       hidden.add(event.id)
     );
   }
-  return events.filter(isAttachmentEvent).filter((event) => !hidden.has(event.id));
+  return events
+    .filter(isAttachmentEvent)
+    .filter((event) => isRenderedAttachmentEvent(event) && !hidden.has(event.id));
 };
 
 /**

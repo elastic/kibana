@@ -560,4 +560,42 @@ describe('visibleAttachmentEvents', () => {
       'att-b',
     ]);
   });
+
+  it('leaves out the legacy events the renderer skips, keeping the standalone ones it renders', () => {
+    // legacy refs cover the events of an execution and the inputs of a message; a legacy event
+    // outside any execution, as an API change, is still rendered standalone
+    const createdAt = new Date(0).toISOString();
+    const events: ProcessedTimelineEvent[] = [
+      ...timelineFromRounds([{ id: 'a', input: input('first'), steps: [call('a1')] }]),
+      attachmentEventFixture({
+        id: 'legacy-exec',
+        executionId: 'a::execution',
+        toolCallId: 'a1',
+        legacy: true,
+        createdAt,
+      }),
+      attachmentEventFixture({
+        id: 'legacy-input',
+        attachmentId: 'att-2',
+        source: 'chat_input',
+        legacy: true,
+        createdAt,
+      }),
+      attachmentEventFixture({
+        id: 'legacy-api',
+        attachmentId: 'att-3',
+        source: 'http_api',
+        legacy: true,
+        createdAt,
+      }),
+      attachmentEventFixture({ id: 'current-api', attachmentId: 'att-4', createdAt }),
+    ];
+    const { entries } = historyView(conversationOf(events));
+    const visibility = resolveVisibility({ entries, roundId: 'b', steps: [] });
+
+    expect(visibleAttachmentEvents({ events, entries, visibility }).map((e) => e.id)).toEqual([
+      'legacy-api',
+      'current-api',
+    ]);
+  });
 });
