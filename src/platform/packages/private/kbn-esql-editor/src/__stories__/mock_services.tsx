@@ -77,6 +77,7 @@ const mockStorage = {
 
 const mockUiActions = {
   getTrigger: (_id: string) => ({ exec: async () => {} }),
+  hasAction: (_id: string) => false,
 };
 
 const MOCK_COLUMNS_BY_INDEX: Record<string, Array<{ name: string; type: string }>> = {

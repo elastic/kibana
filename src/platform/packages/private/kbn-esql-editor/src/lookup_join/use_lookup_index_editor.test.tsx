@@ -535,7 +535,7 @@ describe('useLookupIndexCommand', () => {
     expect(mockModel.deltaDecorations).not.toHaveBeenCalled();
   });
 
-  it('should not add decorations when the lookup index editor action is not registered', async () => {
+  it('should not add editor badges when the lookup index editor action is not registered', async () => {
     mockServices.uiActions.hasAction.mockReturnValue(false);
 
     const { result } = renderHook(
@@ -550,10 +550,51 @@ describe('useLookupIndexCommand', () => {
       { wrapper: createWrapper }
     );
 
-    const decoratorResult = await result.current.addLookupIndicesDecorator();
-    expect(decoratorResult).toBe(false);
+    await result.current.addLookupIndicesDecorator();
+
+    expect(mockServices.uiActions.hasAction).toHaveBeenCalledWith('ACTION_EDIT_LOOKUP_INDEX');
     expect(mockGetPermissions).not.toHaveBeenCalled();
-    expect(mockModel.deltaDecorations).not.toHaveBeenCalled();
+    expect(mockModel.deltaDecorations).toHaveBeenCalledWith([], []);
+  });
+
+  it('should show the closed warning when the lookup index editor action is not registered', async () => {
+    mockServices.uiActions.hasAction.mockReturnValue(false);
+    mockGetLookupIndices.mockResolvedValue({
+      indices: [{ name: 'test-index', isClosed: true }],
+    });
+
+    const { result } = renderHook(
+      () =>
+        useLookupIndexCommand(
+          mockEditorRef,
+          mockEditorModel,
+          mockGetLookupIndices,
+          mockQuery,
+          mockOnIndexCreated
+        ),
+      { wrapper: createWrapper }
+    );
+
+    await result.current.addLookupIndicesDecorator();
+
+    expect(mockGetPermissions).not.toHaveBeenCalled();
+    expect(mockModel.deltaDecorations).toHaveBeenCalledWith(
+      [],
+      [
+        {
+          range: { startLineNumber: 1, endLineNumber: 1, startColumn: 1, endColumn: 10 },
+          options: {
+            isWholeLine: false,
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+            hoverMessage: {
+              value: '⚠ Index is closed — reopen it before using it in a lookup join.',
+              isTrusted: true,
+            },
+            inlineClassName: 'lookupIndexBadge lookupIndexClosedBadge',
+          },
+        },
+      ]
+    );
   });
 
   it('should call onNewFieldsAddedToIndex when a new field has been added', async () => {

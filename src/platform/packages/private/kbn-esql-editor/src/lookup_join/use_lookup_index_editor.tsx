@@ -47,16 +47,20 @@ export interface IndexEditorCommandArgs {
   highestPrivilege?: string; // The highest user privilege for the given index ( create, edit, read )
 }
 
+async function isCurrentAppSupported(
+  currentAppId$: ApplicationStart['currentAppId$'] | undefined
+): Promise<boolean> {
+  const currentApp = await firstValueFrom(currentAppId$ ?? of(undefined));
+  return currentApp === 'discover';
+}
+
 async function isLookupIndexEditorAvailable(
   uiActions: UiActionsStart,
   currentAppId$: ApplicationStart['currentAppId$'] | undefined
 ): Promise<boolean> {
-  if (!uiActions.hasAction(ACTION_EDIT_LOOKUP_INDEX)) {
-    return false;
-  }
-
-  const currentApp = await firstValueFrom(currentAppId$ ?? of(undefined));
-  return currentApp === 'discover';
+  return (
+    uiActions.hasAction(ACTION_EDIT_LOOKUP_INDEX) && (await isCurrentAppSupported(currentAppId$))
+  );
 }
 
 /**
@@ -203,16 +207,21 @@ export const useLookupIndexCommand = (
   `;
 
   const { run: addLookupIndicesDecorator } = useDebounceFn(async () => {
-    if ((await isLookupIndexEditorAvailable(uiActions, application?.currentAppId$)) === false) {
+    if ((await isCurrentAppSupported(application?.currentAppId$)) === false) {
       return false;
     }
 
     const existingIndices = getLookupIndices ? await getLookupIndices() : { indices: [] };
-    const lookupIndices: string[] = inQueryLookupIndices.current;
-    const nonClosedIndices = lookupIndices.filter(
-      (name) => !existingIndices.indices.find((i) => i.name === name)?.isClosed
-    );
-    const permissions = await getPermissions(nonClosedIndices);
+    const isIndexClosed = (name: string) =>
+      existingIndices.indices.find((i) => i.name === name)?.isClosed;
+    // The closed index warning is informational, every other badge opens the lookup index editor
+    const lookupIndices = uiActions.hasAction(ACTION_EDIT_LOOKUP_INDEX)
+      ? inQueryLookupIndices.current
+      : inQueryLookupIndices.current.filter(isIndexClosed);
+    const nonClosedIndices = lookupIndices.filter((name) => !isIndexClosed(name));
+    const permissions: Record<string, LookupIndexPrivileges> = nonClosedIndices.length
+      ? await getPermissions(nonClosedIndices)
+      : {};
     const newDecorations: monaco.editor.IModelDeltaDecoration[] = [];
 
     for (let i = 0; i < lookupIndices.length; i++) {
