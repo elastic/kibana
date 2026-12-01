@@ -337,9 +337,10 @@ export const allowedExperimentalValues = Object.freeze({
 
   /**
    * Runs the blast radius daily job as an entity maintainer: a proof of concept for the graph
-   * performance tests, reading the edges index the identity access graph generator writes.
+   * performance tests, reading the edges index the identity access graph generator writes. On by
+   * default, as this branch only exists to be tested.
    */
-  entityAnalyticsBlastRadius: false,
+  entityAnalyticsBlastRadius: true,
 
   /**
    * Enables the Detection Rule Changes History API endpoint
