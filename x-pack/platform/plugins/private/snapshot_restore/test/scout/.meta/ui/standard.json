@@ -1,5 +1,5 @@
 {
-  "sha1": "290bb9075d2f2e90e16c0cfccef32e45f573320a",
+  "sha1": "b49f1f24a9556fe44c49dd7c1cb0250dcec1de52",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -28,7 +28,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y.spec.ts",
-        "line": 77,
+        "line": 76,
         "column": 13
       }
     },
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y.spec.ts",
-        "line": 97,
-        "column": 24
+        "line": 95,
+        "column": 44
       }
     },
     {
@@ -64,13 +64,12 @@
       "title": "Snapshot & Restore — home page cleanup repository via repository details flyout",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/home_page.spec.ts",
-        "line": 22,
-        "column": 24
+        "line": 26,
+        "column": 5
       }
     },
     {

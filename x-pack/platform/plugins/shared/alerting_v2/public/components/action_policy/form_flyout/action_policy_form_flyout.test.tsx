@@ -99,6 +99,14 @@ jest.mock('../../../hooks/use_fetch_rule_routing_tags', () => ({
   useFetchRuleRoutingTags: () => ({ data: [], isLoading: false }),
 }));
 
+jest.mock('../../../hooks/use_fetch_workflow', () => ({
+  useFetchWorkflow: (id: string) => ({
+    data: { id, name: `Workflow ${id}` },
+    isLoading: false,
+    isError: false,
+  }),
+}));
+
 jest.mock('../../../hooks/use_fetch_workflows', () => ({
   useFetchWorkflows: () => ({
     data: {
@@ -119,8 +127,13 @@ jest.mock('../../../hooks/use_fetch_workflows', () => ({
       size: 100,
     },
     isLoading: false,
+    isError: false,
     refetch: jest.fn(),
   }),
+}));
+
+jest.mock('../../../hooks/use_fetch_workflows_by_ids', () => ({
+  useFetchWorkflowsByIds: () => [],
 }));
 
 const TEST_SUBJ = {
@@ -197,11 +210,22 @@ describe('ActionPolicyFormFlyout', () => {
     expect(screen.getByTestId(TEST_SUBJ.submitButton)).toBeDisabled();
   });
 
-  it('renders the inline simple workflow builder alongside the existing-workflow selector', () => {
+  it('keeps submit enabled and reveals the errors instead of saving an incomplete form', async () => {
+    const onSave = jest.fn();
+    renderFlyout({ onClose: jest.fn(), onSave });
+
+    const saveButton = screen.getByTestId(TEST_SUBJ.submitButton);
+    expect(saveButton).toBeEnabled();
+    fireEvent.click(saveButton);
+
+    expect(await screen.findByText('Name is required.')).toBeInTheDocument();
+    expect(screen.getByText('At least one destination is required')).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('collapses the notification controls section by default', () => {
     renderFlyout({ onClose: jest.fn(), onSave: jest.fn() });
 
-    expect(screen.getByTestId('simpleWorkflowBuilder')).toBeInTheDocument();
-    expect(screen.getByTestId('destinationsInput')).toBeInTheDocument();
     expect(
       within(screen.getByTestId('actionPolicyFormSection-notificationControls'))
         .getByText('Notification controls')
@@ -298,10 +322,8 @@ describe('ActionPolicyFormFlyout', () => {
       description: 'Routes critical alerts',
       enabled: true,
       matcher: { expression: 'data.severity : "critical"' },
-      group_by: ['host.name', 'service.name'],
-      grouping_mode: 'per_field',
+      grouping: { mode: 'per_field', fields: ['host.name', 'service.name'] },
       throttle: { strategy: 'time_interval', interval: '5m' },
-      snoozed_until: null,
       destinations: [{ type: 'workflow', id: 'workflow-2' }],
       created_by: { profile_uid: 'elastic' },
       created_at: '2026-03-01T10:00:00.000Z',

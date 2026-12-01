@@ -91,6 +91,7 @@ interface BaseSavedObjectFinder {
   helpText?: string;
   tableCaption?: string;
   getTooltipText?: (item: SavedObjectFinderItem) => string | undefined;
+  typeIconSize?: 's' | 'm';
 }
 
 interface SavedObjectFinderFixedPage extends BaseSavedObjectFinder {
@@ -228,7 +229,7 @@ class SavedObjectFinderUiClass extends React.Component<
           ...originalTagColumn,
           sortable: (item) =>
             typeof originalTagColumn.sortable === 'function'
-              ? originalTagColumn.sortable(item) ?? ''
+              ? (originalTagColumn.sortable(item) ?? '')
               : '',
           ['data-test-subj']: 'savedObjectFinderTags',
         }
@@ -270,7 +271,7 @@ class SavedObjectFinderUiClass extends React.Component<
                   content={currentSavedObjectMetaData.name}
                   aria-label={currentSavedObjectMetaData.name}
                   type={iconType}
-                  size="s"
+                  size={this.props.typeIconSize ?? 's'}
                   data-test-subj="objectType"
                 />
               );
@@ -313,7 +314,6 @@ class SavedObjectFinderUiClass extends React.Component<
                     }
                   : undefined
               }
-              title={fullName}
               data-test-subj={`savedObjectTitle${(item.title || '').split(' ').join('-')}`}
             >
               {item.name}
@@ -344,7 +344,7 @@ class SavedObjectFinderUiClass extends React.Component<
       ...(tagColumn ? [tagColumn] : []),
     ];
     const pagination = {
-      initialPageSize: !!this.props.fixedPageSize ? this.props.fixedPageSize : pageSize ?? 10,
+      initialPageSize: !!this.props.fixedPageSize ? this.props.fixedPageSize : (pageSize ?? 10),
       pageSize: !!this.props.fixedPageSize ? undefined : pageSize,
       pageSizeOptions: PAGE_SIZE_OPTIONS,
       showPerPageOptions: !this.props.fixedPageSize,
@@ -365,6 +365,7 @@ class SavedObjectFinderUiClass extends React.Component<
       onChange: ({ query }) => {
         this.setState({ query: query ?? Query.parse('') }, this.fetchItems);
       },
+      compressed: true,
       box: {
         incremental: true,
         'data-test-subj': 'savedObjectFinderSearchInput',

@@ -7,7 +7,11 @@
 
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { ALERT_EPISODE_ACTION_TYPE } from '@kbn/alerting-v2-schemas';
-import { fetchClassicAlertsAsEpisodes } from './fetch_classic_episodes';
+import type { AlertEpisode } from '../../queries/episodes_query';
+import {
+  enrichClassicEpisodesWithSnoozeState,
+  fetchClassicAlertsAsEpisodes,
+} from './fetch_classic_episodes';
 import { CLASSIC_ALERT_EPISODE_SOURCE_FIELDS } from '../utils/map_alert';
 
 const mockHttp = httpServiceMock.createStartContract();
@@ -141,6 +145,41 @@ describe('fetchClassicAlertsAsEpisodes', () => {
     expect(episodes[0].last_snooze_action).toBe(ALERT_EPISODE_ACTION_TYPE.SNOOZE);
     expect(episodes[0].snoozed_until).toBe(expiresAt);
     expect(episodes[0]).not.toHaveProperty('is_muted');
+    expect(episodes[0]).not.toHaveProperty('snooze_conditions');
+  });
+
+  it('sets the snooze conditions for condition-snoozed alerts without an expiry', async () => {
+    mockPost((url: string) => {
+      if (url === RAC_FIND_PATH) {
+        return Promise.resolve({ hits: { hits: [makeHit(makeAlertSource())] } });
+      }
+      if (url === FIND_MUTED_ALERTS_PATH) {
+        return Promise.resolve({
+          data: [
+            {
+              id: 'rule-1',
+              muted_alert_instance_ids: [],
+              snoozed_alert_instances: [
+                {
+                  instance_id: 'instance-1',
+                  conditions: [{ type: 'severity_change' }],
+                  condition_operator: 'all',
+                  snoozed_at: '2024-01-01T00:00:00.000Z',
+                  snoozed_by: 'user-1',
+                },
+              ],
+            },
+          ],
+        });
+      }
+      return Promise.resolve(emptySnoozeResponse);
+    });
+
+    const episodes = await callFetch();
+    expect(episodes[0].last_snooze_action).toBe(ALERT_EPISODE_ACTION_TYPE.SNOOZE);
+    expect(episodes[0].snoozed_until).toBeNull();
+    expect(episodes[0].snooze_conditions).toEqual([{ type: 'severity_change' }]);
+    expect(episodes[0].snooze_condition_operator).toBe('all');
   });
 
   it('leaves snooze fields unset when alert is not muted or snoozed', async () => {
@@ -204,5 +243,31 @@ describe('fetchClassicAlertsAsEpisodes', () => {
     const episodes = await callFetch();
     expect(episodes[0].snoozed_until).toBe(expiresAt);
     expect(episodes[0].is_muted).toBe(true);
+  });
+});
+
+describe('enrichClassicEpisodesWithSnoozeState', () => {
+  const episode = { 'rule.id': 'rule-1' } as AlertEpisode;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('rethrows an aborted snooze lookup', async () => {
+    const abortError = new Error('The user aborted a request.');
+    abortError.name = 'AbortError';
+    mockHttp.post.mockRejectedValue(abortError);
+
+    await expect(enrichClassicEpisodesWithSnoozeState([episode], mockHttp)).rejects.toBe(
+      abortError
+    );
+  });
+
+  it('returns the episodes unchanged when the snooze lookup fails', async () => {
+    mockHttp.post.mockRejectedValue(new Error('boom'));
+
+    await expect(enrichClassicEpisodesWithSnoozeState([episode], mockHttp)).resolves.toEqual([
+      episode,
+    ]);
   });
 });

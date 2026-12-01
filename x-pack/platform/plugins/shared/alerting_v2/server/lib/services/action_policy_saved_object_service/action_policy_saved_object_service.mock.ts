@@ -8,8 +8,8 @@
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
-import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import { ACTION_POLICY_SAVED_OBJECT_TYPE } from '../../../saved_objects';
+import { createSpacesServiceMock } from '../spaces_service/spaces_service.mock';
 import { ActionPolicySavedObjectService } from './action_policy_saved_object_service';
 
 /**
@@ -48,7 +48,7 @@ const createMockEncryptedSavedObjectsClient = (): jest.Mocked<EncryptedSavedObje
   ({
     getDecryptedAsInternalUser: jest.fn(),
     createPointInTimeFinderDecryptedAsInternalUser: jest.fn(),
-  } as unknown as jest.Mocked<EncryptedSavedObjectsClient>);
+  }) as unknown as jest.Mocked<EncryptedSavedObjectsClient>;
 
 export function createActionPolicySavedObjectService(): {
   actionPolicySavedObjectService: ActionPolicySavedObjectService;
@@ -60,12 +60,12 @@ export function createActionPolicySavedObjectService(): {
   >;
 } {
   const mockSavedObjectsClient = savedObjectsClientMock.create();
-  const mockSpaces = spacesMock.createStart();
+  const { spacesService } = createSpacesServiceMock();
   const mockEncryptedSavedObjectsClient = createMockEncryptedSavedObjectsClient();
 
   const actionPolicySavedObjectService = new ActionPolicySavedObjectService(
     mockSavedObjectsClient,
-    mockSpaces,
+    spacesService,
     mockEncryptedSavedObjectsClient
   );
 

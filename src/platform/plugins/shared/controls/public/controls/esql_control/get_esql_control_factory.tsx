@@ -20,12 +20,15 @@ import {
   type QueryESQLControl,
   type StaticESQLControl,
 } from '@kbn/esql-types';
+import type { ViewMode } from '@kbn/presentation-publishing';
 import {
   apiHasPinnedPanels,
   apiPublishesChildren,
+  getViewModeSubject,
   apiPublishesEsql,
   initializeRelatedPanels,
   initializeStateApi,
+  useStateFromPublishingSubject,
   type StateComparators,
 } from '@kbn/presentation-publishing';
 import { getESQLQueryVariables } from '@kbn/esql-utils';
@@ -46,7 +49,7 @@ import { getTooltipTitle } from './utils/get_tooltip_title';
 import { getPlacementHints, LAYOUT_CONSTRAINTS } from '../constants';
 
 export const getESQLControlFactory = <
-  State extends OptionsListESQLControlState = OptionsListESQLControlState
+  State extends OptionsListESQLControlState = OptionsListESQLControlState,
 >(): EmbeddablePublicDefinition<
   State extends { control_type: 'STATIC_VALUES' } ? StaticESQLControl : QueryESQLControl,
   ESQLControlApi<State>
@@ -55,8 +58,16 @@ export const getESQLControlFactory = <
     type: ESQL_CONTROL,
     getPlacementHints,
     layoutConstraints: LAYOUT_CONSTRAINTS,
+    isDuplicate: (incomingState, existingState) =>
+      Boolean(
+        incomingState.variable_name &&
+        incomingState.variable_name === existingState.variable_name &&
+        incomingState.control_type === existingState.control_type
+      ),
     buildEmbeddable: async ({ initialState, finalizeApi, uuid, parentApi }) => {
       const state = initialState;
+
+      const viewMode$ = getViewModeSubject(parentApi) ?? new BehaviorSubject<ViewMode>('view');
 
       const dataLoading$ = new BehaviorSubject<boolean | undefined>(false);
       const setDataLoading = (loading: boolean | undefined) => dataLoading$.next(loading);
@@ -87,7 +98,7 @@ export const getESQLControlFactory = <
           ({
             ...selections.getLatestState(),
             ...labelManager.getLatestState(),
-          } as typeof initialState),
+          }) as typeof initialState,
         anyStateChange$: merge(labelManager.anyStateChange$, selections.anyStateChange$),
         getComparators: () => {
           return {
@@ -235,6 +246,8 @@ export const getESQLControlFactory = <
       return {
         api,
         Component: () => {
+          const viewMode = useStateFromPublishingSubject(viewMode$);
+
           useEffect(() => {
             return () => {
               selections.cleanup();
@@ -253,6 +266,7 @@ export const getESQLControlFactory = <
                   hide_exists: true,
                   hide_sort: true,
                   placeholder: VariableControlsStrings.emptySelectionPlaceholder,
+                  isInteractive: viewMode !== 'non-interactive',
                 },
                 customStrings: {
                   invalidSelectionsLabel: VariableControlsStrings.getIncompatibleSelectionsLabel(

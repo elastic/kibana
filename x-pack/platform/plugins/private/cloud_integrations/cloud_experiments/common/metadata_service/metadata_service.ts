@@ -22,7 +22,7 @@ import {
 import { type Duration } from 'moment';
 import type { Logger } from '@kbn/logging';
 import type { BuildFlavor } from '@kbn/config';
-import type { EvaluationContext } from '@kbn/core-feature-flags-browser';
+import type { EvaluationContext } from '@kbn/core-feature-flags-server';
 import { removeUndefined } from './remove_undefined';
 
 export interface MetadataServiceStartContract {
@@ -113,7 +113,10 @@ export class MetadataService {
   private readonly _userMetadata$ = new BehaviorSubject<FlatMetadata | undefined>(undefined);
   private readonly stop$ = new Subject<void>();
 
-  constructor(private readonly config: MetadataServiceConfig, private readonly logger: Logger) {}
+  constructor(
+    private readonly config: MetadataServiceConfig,
+    private readonly logger: Logger
+  ) {}
 
   public setup(initialUserMetadata: FlatMetadata) {
     this._userMetadata$.next(initialUserMetadata);

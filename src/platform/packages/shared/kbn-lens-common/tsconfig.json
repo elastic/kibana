@@ -27,6 +27,7 @@
     "@kbn/presentation-publishing",
     "@kbn/coloring",
     "@kbn/esql-types",
+    "@kbn/esql-utils",
     "@kbn/inspector-plugin",
     "@kbn/embeddable-plugin",
     "@kbn/interpreter",
@@ -57,6 +58,7 @@
     "@kbn/palettes",
     "@kbn/esql-language",
     "@kbn/calculate-auto",
-    "@kbn/core-lifecycle-browser-mocks"
+    "@kbn/core-lifecycle-browser-mocks",
+    "@kbn/chart-icons"
   ]
 }

@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { BrowserFields, TimelineEventsDetailsItem } from '@kbn/timelines-plugin/common';
+import type { BrowserFields } from '@kbn/securitysolution-timeline-common';
+import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
 import { SecurityPageName } from '@kbn/security-solution-navigation';
 import { PageScope } from '../../../../data_view_manager/constants';
@@ -92,7 +93,7 @@ export const useEventDetails = ({
   const currentSpaceId = useSpaceId();
   // TODO Replace getAlertIndexAlias way to retrieving the eventIndex with the GET /_alias
   //  https://github.com/elastic/kibana/issues/113063
-  const eventIndex = indexName ? getAlertIndexAlias(indexName, currentSpaceId) ?? indexName : '';
+  const eventIndex = indexName ? (getAlertIndexAlias(indexName, currentSpaceId) ?? indexName) : '';
   const [{ pageName }] = useRouteSpy();
   const sourcererScope =
     pageName === SecurityPageName.detections ? PageScope.alerts : PageScope.default;

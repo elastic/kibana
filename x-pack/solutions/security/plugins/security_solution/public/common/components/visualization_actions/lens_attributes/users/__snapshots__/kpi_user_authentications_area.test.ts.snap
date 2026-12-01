@@ -226,6 +226,7 @@ Object {
       "query": "host.name: *",
     },
     "visualization": Object {
+      "areaFill": "solid",
       "axisTitlesVisibilitySettings": Object {
         "x": false,
         "yLeft": false,
@@ -253,7 +254,7 @@ Object {
           "xAccessor": "column-event-outcome-success-timestamp-id-generated-uuid",
           "yConfig": Array [
             Object {
-              "color": "#16C5C0",
+              "color": "#00BDA0",
               "forAccessor": "column-event-outcome-success-id-generated-uuid",
             },
           ],
