@@ -29,8 +29,12 @@ const RECORDED_CONSTRUCTORS: ReadonlySet<string> = new Set([
   'ImageBitmap',
 ]);
 
-/** Whether a payload asks the replayer to construct something the recorder never emits. */
+/**
+ * Whether a payload asks the replayer to construct something the recorder never emits. It looks
+ * at the keys rrweb dispatches on and at no other part of the payload's shape, and a name that is
+ * not text counts as unrecorded: `window[['WebSocket']]` reads the same as `window.WebSocket`.
+ */
 export const isUnrecordedConstructorCall = (value: Payload): boolean =>
-  typeof value.rr_type === 'string' &&
-  Array.isArray(value.args) &&
-  !RECORDED_CONSTRUCTORS.has(value.rr_type);
+  'rr_type' in value &&
+  'args' in value &&
+  !(typeof value.rr_type === 'string' && RECORDED_CONSTRUCTORS.has(value.rr_type));

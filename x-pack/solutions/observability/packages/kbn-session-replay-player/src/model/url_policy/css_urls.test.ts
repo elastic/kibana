@@ -95,4 +95,75 @@ describe('neutralizeCss', () => {
       expect(neutralize(css)).toBe(css);
     });
   });
+
+  describe('comments between the tokens of a fetching rule', () => {
+    it.each([
+      ['after @import', '@import/*c*/"https://evil.example/a.css";.a{color:red}'],
+      [
+        'around an @import target',
+        '@import /*c*/ "https://evil.example/a.css" /*c*/;.a{color:red}',
+      ],
+      ['inside url() before the target', '.a{background:url(/*c*/"https://evil.example/x.png")}'],
+      ['inside url() after the target', '.a{background:url("https://evil.example/x.png"/*c*/)}'],
+      ['an unterminated one after the rule', '.a{background:url(https://evil.example/x.png)}/*'],
+      [
+        'a pair that straddles a string',
+        '.a{content:"/*"}.b{background:url(https://evil.example/x.png)}.c{content:"*/"}',
+      ],
+    ])('leaves no remote URL for a comment %s', (_name, css) => {
+      expect(neutralize(css)).not.toContain('evil.example');
+    });
+
+    it('keeps the rest of the rules around a commented @import', () => {
+      const result = neutralize('@import/*c*/"https://evil.example/a.css";.a{color:red}');
+
+      expect(result).toContain('.a{color:red}');
+    });
+
+    it('removes comments from CSS that has no fetching token', () => {
+      expect(neutralize('.a{color:red}/* note */.b{color:blue}')).toBe(
+        '.a{color:red} .b{color:blue}'
+      );
+    });
+  });
+
+  describe('image-set() with nested parentheses', () => {
+    it('removes a call that nests two levels deep', () => {
+      const result = neutralize(
+        '.a{background:image-set("https://evil.example/x.png" type("image/png") calc((1) * 1x))}.b{color:red}'
+      );
+
+      expect(result).toBe('.a{background:none}.b{color:red}');
+    });
+
+    it('removes every call and a prefixed one', () => {
+      const result = neutralize(
+        '.a{background:image-set(url(https://evil.example/a.png) 1x)}.b{background:-webkit-image-set("https://evil.example/b.png" 1x)}'
+      );
+
+      expect(result).toBe('.a{background:none}.b{background:none}');
+    });
+
+    it('ignores a parenthesis inside a string', () => {
+      const result = neutralize('.a{background:image-set(")" 1x)}.b{color:red}');
+
+      expect(result).toBe('.a{background:none}.b{color:red}');
+    });
+
+    it('drops a call that never closes along with what follows it', () => {
+      expect(
+        neutralize('.a{color:red}.b{background:image-set("https://evil.example/a.png" 1x')
+      ).not.toContain('evil.example');
+    });
+  });
+
+  describe('forms the rewrite does not recognise', () => {
+    it.each([
+      ['an @import with no target', '@import;.a{color:red}'],
+      ['a url() with two strings', '.a{background:url("a" "https://evil.example/x.png")}'],
+      ['a url() with a quote inside an unquoted target', '.a{background:url(a"b)}'],
+    ])('drops the whole string for %s', (_name, css) => {
+      expect(neutralize(css)).toBe('');
+    });
+  });
 });

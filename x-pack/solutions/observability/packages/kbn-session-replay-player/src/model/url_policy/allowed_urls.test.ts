@@ -21,6 +21,9 @@ describe('createUrlAllowance', () => {
     ['a data URL', 'data:image/png;base64,AAAA'],
     ['an uppercase data URL', 'DATA:image/svg+xml,<svg/>'],
     ['a blob URL', 'blob:https://shop.example/1234'],
+    ['a font data URL', 'data:font/woff2;base64,AAAA'],
+    ['a legacy font data URL', 'data:application/x-font-ttf;base64,AAAA'],
+    ['a data URL without a media type', 'data:,hello'],
     ['an allowlisted https origin', 'https://cdn.shop.example/img/logo.png?x=1'],
     ['an allowlisted origin written with a path in the allowlist', 'http://localhost:8080/a.png'],
     ['a URL with surrounding whitespace', '  https://cdn.shop.example/a.png  '],
@@ -39,6 +42,9 @@ describe('createUrlAllowance', () => {
     ['a look-alike host', 'https://cdn.shop.example.evil.example/a.png'],
     ['a URL with credentials pointing elsewhere', 'https://cdn.shop.example@evil.example/a.png'],
     ['an ftp URL', 'ftp://cdn.shop.example/a.png'],
+    ['an HTML data URL', 'data:text/html,<img src=https://evil.example/x>'],
+    ['an HTML data URL with a parameter', 'data:text/html;charset=utf-8;base64,AAAA'],
+    ['an XHTML data URL', 'data:application/xhtml+xml,<html/>'],
   ])('rejects %s', (_name, url) => {
     expect(isAllowedImageUrl(url)).toBe(false);
   });

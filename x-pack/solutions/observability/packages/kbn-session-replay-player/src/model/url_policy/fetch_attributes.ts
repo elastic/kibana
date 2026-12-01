@@ -25,30 +25,55 @@ const DROP = Symbol('drop');
 const NESTED_CONTEXT_TAGS = new Set(['iframe', 'frame', 'embed']);
 /** Attributes that carry markup or stylesheets, which can fetch on their own. */
 const MARKUP_ATTRIBUTES = new Set(['srcdoc', 'imagesrcset']);
-const SINGLE_DATA_URL_CANDIDATE = /^data:[^\s,]*,[^\s]*(?:\s+\S+)?$/i;
-const META_REFRESH_TARGET = /url\s*=/i;
+/**
+ * Attributes the checks below handle. rrweb turns any attribute value into text when it rebuilds a
+ * node, so a value of another type, such as `["https://evil.example"]`, would read as a URL; these
+ * attributes keep only text.
+ */
+const TEXT_ONLY_ATTRIBUTES = new Set([
+  'href',
+  'xlink:href',
+  'src',
+  'rr_src',
+  'poster',
+  'background',
+  'rr_dataurl',
+  'srcset',
+  'srcdoc',
+  'imagesrcset',
+  'data',
+  'http-equiv',
+  '_csstext',
+]);
+/** A `srcset` of one `data:` URL, whose payload has no comma that could start another candidate. */
+const SINGLE_DATA_URL_CANDIDATE = /^(data:[^\s,]*,[^\s,]*)(?:\s+[^\s,]+)?$/i;
 
+/** A style value is text, or the pair of value and priority that rrweb records for a change. */
 const neutralizeStyleValue = (value: unknown, allowance: UrlAllowance): unknown => {
   if (typeof value === 'string') {
     return neutralizeCss(value, allowance);
   }
-  if (Array.isArray(value)) {
-    return value.map((entry) =>
-      typeof entry === 'string' ? neutralizeCss(entry, allowance) : entry
-    );
+  if (value === null || value === false) {
+    return value;
   }
-  return value;
+  if (Array.isArray(value) && value.every((entry) => typeof entry === 'string')) {
+    return value.map((entry) => neutralizeCss(entry, allowance));
+  }
+  return DROP;
 };
 
 const neutralizeStyleAttribute = (value: unknown, allowance: UrlAllowance): unknown => {
-  if (isPayload(value)) {
-    const result: Payload = {};
-    for (const [property, propertyValue] of Object.entries(value)) {
-      result[property] = neutralizeStyleValue(propertyValue, allowance);
-    }
-    return result;
+  if (!isPayload(value)) {
+    return typeof value === 'string' ? neutralizeCss(value, allowance) : DROP;
   }
-  return neutralizeStyleValue(value, allowance);
+  const result: Payload = {};
+  for (const [property, propertyValue] of Object.entries(value)) {
+    const neutralized = neutralizeStyleValue(propertyValue, allowance);
+    if (neutralized !== DROP) {
+      result[property] = neutralized;
+    }
+  }
+  return result;
 };
 
 const neutralizeAttribute = (
@@ -57,11 +82,14 @@ const neutralizeAttribute = (
   value: unknown,
   allowance: UrlAllowance
 ): unknown => {
+  if (value === null) {
+    return value;
+  }
   if (name === 'style') {
     return neutralizeStyleAttribute(value, allowance);
   }
   if (typeof value !== 'string') {
-    return value;
+    return TEXT_ONLY_ATTRIBUTES.has(name) ? DROP : value;
   }
   if (name === '_csstext') {
     return neutralizeCss(value, allowance);
@@ -78,7 +106,8 @@ const neutralizeAttribute = (
       }
       return tag === 'image' && allowance.isAllowedImageUrl(value) ? value : DROP;
     case 'src':
-      if (tag === 'script' || (tag !== undefined && NESTED_CONTEXT_TAGS.has(tag))) {
+      // Without the element, the URL could be the source of a nested document.
+      if (tag === undefined || tag === 'script' || NESTED_CONTEXT_TAGS.has(tag)) {
         return DROP;
       }
       return allowance.isAllowedImageUrl(value) ? value : DROP;
@@ -91,12 +120,17 @@ const neutralizeAttribute = (
     case 'rr_dataurl':
       // `rr_dataURL` is applied as the source of an image when rrweb rebuilds canvases and images.
       return allowance.isAllowedImageUrl(value) ? value : DROP;
-    case 'srcset':
-      return SINGLE_DATA_URL_CANDIDATE.test(value.trim()) ? value : DROP;
+    case 'srcset': {
+      const candidate = SINGLE_DATA_URL_CANDIDATE.exec(value.trim());
+      return candidate && allowance.isAllowedImageUrl(candidate[1]) ? value : DROP;
+    }
     case 'data':
       return tag === undefined || tag === 'object' ? DROP : value;
-    case 'content':
-      return META_REFRESH_TARGET.test(value) ? DROP : value;
+    case 'http-equiv':
+      // `<meta http-equiv="refresh" content="0; https://example.test">` navigates and names its
+      // target with or without `url=`. Without `http-equiv`, `content` does nothing, so a meta
+      // element keeps its other attributes, such as the `content` of a viewport.
+      return DROP;
     default:
       return value;
   }
@@ -120,8 +154,15 @@ export const neutralizeAttributes = ({
   allowance: UrlAllowance;
 }): Payload => {
   const result: Payload = {};
+  // The target of a refresh is not left in the stream beside the attribute that made it one.
+  const isHttpEquivalent = Object.keys(attributes).some(
+    (name) => name.toLowerCase() === 'http-equiv'
+  );
   for (const [name, value] of Object.entries(attributes)) {
-    const neutralized = neutralizeAttribute(tag, name.toLowerCase(), value, allowance);
+    const neutralized =
+      isHttpEquivalent && name.toLowerCase() === 'content'
+        ? DROP
+        : neutralizeAttribute(tag, name.toLowerCase(), value, allowance);
     if (neutralized !== DROP) {
       result[name] = neutralized;
     } else if (removal === 'null') {

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EventType } from '@rrweb/types';
+import { EventType, IncrementalSource } from '@rrweb/types';
 import type { ReplayEvent } from '../../types';
 import { createUrlAllowance } from './allowed_urls';
 import { isUnrecordedConstructorCall } from './canvas_arguments';
@@ -27,45 +27,22 @@ const INTERPRETED_EVENT_TYPES: ReadonlySet<number> = new Set([
 /** Keys that hold a URL in non-DOM payloads, such as canvas image arguments and asset events. */
 const URL_KEYS: ReadonlySet<string> = new Set(['src', 'url']);
 /** Keys that hold CSS text in stylesheet payloads. */
-const CSS_KEYS: ReadonlySet<string> = new Set(['rule', 'replace', 'cssText']);
-
-interface SerializedElement extends Payload {
-  id: number;
-  tagName: string;
-  attributes: Payload;
-  childNodes: unknown;
-}
-interface SerializedText extends Payload {
-  id: number;
-  textContent: string;
-}
-interface AttributeMutation extends Payload {
-  id: number;
-  attributes: Payload;
-}
-interface TextMutation extends Payload {
-  id: number;
-  value: string;
-}
-
-const isSerializedElement = (value: Payload): value is SerializedElement =>
-  value.type === ELEMENT_NODE &&
-  typeof value.id === 'number' &&
-  typeof value.tagName === 'string' &&
-  isPayload(value.attributes);
-
-const isSerializedText = (value: Payload): value is SerializedText =>
-  value.type === TEXT_NODE && typeof value.id === 'number' && typeof value.textContent === 'string';
-
-const isAttributeMutation = (value: Payload): value is AttributeMutation =>
-  typeof value.id === 'number' && isPayload(value.attributes) && !('tagName' in value);
-
-const isTextMutation = (value: Payload): value is TextMutation =>
-  typeof value.id === 'number' && typeof value.value === 'string' && !('property' in value);
+const CSS_KEYS: ReadonlySet<string> = new Set(['rule', 'replace', 'replaceSync', 'cssText']);
 
 const hasSameEntries = (a: Payload, b: Payload): boolean => {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+};
+
+const withEntry = (value: Payload, key: string, entry: unknown): Payload =>
+  entry === value[key] ? value : { ...value, [key]: entry };
+
+const mapArray = (value: unknown, visit: (entry: unknown) => unknown): unknown => {
+  if (!Array.isArray(value)) {
+    return value;
+  }
+  const visited = value.map(visit);
+  return visited.every((entry, position) => entry === value[position]) ? value : visited;
 };
 
 export interface EventUrlNeutralizerOptions {
@@ -78,40 +55,161 @@ export interface EventUrlNeutralizerOptions {
  * browser fetch remote content. Only URLs that fetch are touched: displayed URLs (the recorded page
  * address, text, links) are left as recorded.
  *
- * The walk is structural: it keys on element names, attribute names, CSS strings and a few
- * payload key names, not on the kind of event, so new event kinds are covered as long as they
- * carry URLs under those names. The returned function remembers which element each node id belongs
- * to, so it must see events in recording order.
+ * The DOM parts of an event are read by position, as rrweb reads them: a snapshot's node tree, and
+ * the lists of a mutation in the order rrweb applies them (removals, additions, text changes,
+ * attribute changes). Everything else, such as stylesheet rules, canvas commands and fonts, is
+ * walked structurally by key name, so a new event kind is covered as long as it carries URLs
+ * under those names. The returned function remembers which element each node id belongs to, so it
+ * must see events in recording order.
  */
 export const createEventUrlNeutralizer = ({
   allowedOrigins = [],
 }: EventUrlNeutralizerOptions = {}): (<TEvent extends ReplayEvent>(event: TEvent) => TEvent) => {
   const allowance = createUrlAllowance(allowedOrigins);
   const tagByNodeId = new Map<number, string>();
-  const styleTextNodeIds = new Set<number>();
+  /** Text nodes whose parent is a `<style>` element: the browser reads their text as CSS. */
+  const cssTextNodeIds = new Set<number>();
 
-  const visitElement = (element: SerializedElement): Payload => {
-    const tag = element.tagName.toLowerCase();
-    tagByNodeId.set(element.id, tag);
+  const tagOf = (id: unknown): string | undefined =>
+    typeof id === 'number' ? tagByNodeId.get(id) : undefined;
+
+  const neutralizeAttributeMap = (
+    node: Payload,
+    tag: string | undefined,
+    removal: 'delete' | 'null'
+  ): Payload => {
+    if (!isPayload(node.attributes)) {
+      return node;
+    }
     const attributes = neutralizeAttributes({
       tag,
-      attributes: element.attributes,
-      removal: 'delete',
+      attributes: node.attributes,
+      removal,
       allowance,
     });
-    const childNodes = visit(element.childNodes);
-    return hasSameEntries(attributes, element.attributes) && childNodes === element.childNodes
-      ? element
-      : { ...element, attributes, childNodes };
+    return hasSameEntries(attributes, node.attributes) ? node : { ...node, attributes };
   };
 
-  const visitText = (text: SerializedText): Payload => {
-    if (text.isStyle !== true) {
+  /** Records the tag of every element of a subtree, so that a node can be read before its parent. */
+  const registerTags = (node: unknown): void => {
+    if (!isPayload(node)) {
+      return;
+    }
+    if (
+      node.type === ELEMENT_NODE &&
+      typeof node.id === 'number' &&
+      typeof node.tagName === 'string'
+    ) {
+      tagByNodeId.set(node.id, node.tagName.toLowerCase());
+    }
+    if (Array.isArray(node.childNodes)) {
+      node.childNodes.forEach(registerTags);
+    }
+  };
+
+  const visitText = (text: Payload, parentTag: string | undefined): Payload => {
+    if (text.isStyle !== true && parentTag !== undefined && parentTag !== 'style') {
       return text;
     }
-    styleTextNodeIds.add(text.id);
-    const textContent = neutralizeCss(text.textContent, allowance);
-    return textContent === text.textContent ? text : { ...text, textContent };
+    if (typeof text.id === 'number') {
+      cssTextNodeIds.add(text.id);
+    }
+    // rrweb turns the value into text, so a value of another type is dropped, not read as CSS.
+    return withEntry(
+      text,
+      'textContent',
+      typeof text.textContent === 'string' ? neutralizeCss(text.textContent, allowance) : ''
+    );
+  };
+
+  /**
+   * A serialized node and its descendants. `parentTag` is the element the node sits in; it is
+   * undefined when that element is not known, in which case text is treated as CSS.
+   */
+  const visitNode = (node: unknown, parentTag: string | undefined): unknown => {
+    if (!isPayload(node)) {
+      return node;
+    }
+    if (node.type === ELEMENT_NODE) {
+      const tag = typeof node.tagName === 'string' ? node.tagName.toLowerCase() : undefined;
+      if (tag !== undefined && typeof node.id === 'number') {
+        tagByNodeId.set(node.id, tag);
+      }
+      const element = neutralizeAttributeMap(node, tag, 'delete');
+      return withEntry(
+        element,
+        'childNodes',
+        mapArray(element.childNodes, (child) => visitNode(child, tag))
+      );
+    }
+    if (node.type === TEXT_NODE) {
+      return visitText(node, parentTag);
+    }
+    return withEntry(
+      node,
+      'childNodes',
+      mapArray(node.childNodes, (child) => visitNode(child, undefined))
+    );
+  };
+
+  const visitRemoves = (removes: unknown): void => {
+    if (!Array.isArray(removes)) {
+      return;
+    }
+    for (const removed of removes) {
+      if (isPayload(removed) && typeof removed.id === 'number') {
+        tagByNodeId.delete(removed.id);
+        cssTextNodeIds.delete(removed.id);
+      }
+    }
+  };
+
+  const visitAdds = (adds: unknown): unknown => {
+    if (Array.isArray(adds)) {
+      adds.forEach((added) => registerTags(isPayload(added) ? added.node : undefined));
+    }
+    return mapArray(adds, (added) =>
+      isPayload(added)
+        ? withEntry(added, 'node', visitNode(added.node, tagOf(added.parentId)))
+        : added
+    );
+  };
+
+  const visitTexts = (texts: unknown): unknown =>
+    mapArray(texts, (changed) => {
+      if (
+        !isPayload(changed) ||
+        typeof changed.id !== 'number' ||
+        !cssTextNodeIds.has(changed.id)
+      ) {
+        return changed;
+      }
+      if (changed.value === null) {
+        return changed;
+      }
+      return withEntry(
+        changed,
+        'value',
+        typeof changed.value === 'string' ? neutralizeCss(changed.value, allowance) : ''
+      );
+    });
+
+  const visitAttributeChanges = (changes: unknown): unknown =>
+    mapArray(changes, (change) =>
+      isPayload(change) ? neutralizeAttributeMap(change, tagOf(change.id), 'null') : change
+    );
+
+  /** The lists of a mutation, in the order rrweb applies them. */
+  const visitMutation = (data: Payload): Payload => {
+    visitRemoves(data.removes);
+    const adds = visitAdds(data.adds);
+    const texts = visitTexts(data.texts);
+    const attributes = visitAttributeChanges(data.attributes);
+    return withEntry(
+      withEntry(withEntry(data, 'adds', adds), 'texts', texts),
+      'attributes',
+      attributes
+    );
   };
 
   const visitString = (parent: Payload, key: string, value: string): string => {
@@ -124,10 +222,24 @@ export const createEventUrlNeutralizer = ({
     return value;
   };
 
-  const visitObject = (value: Payload): Payload => {
+  /**
+   * Payloads that are not DOM, walked by key name. Every object is checked for a constructor call
+   * the recorder never emits, whatever else it holds.
+   */
+  const visitStructure = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+      return mapArray(value, visitStructure);
+    }
+    if (!isPayload(value)) {
+      return value;
+    }
+    if (isUnrecordedConstructorCall(value)) {
+      return null;
+    }
     let result: Payload | undefined;
     for (const [key, entry] of Object.entries(value)) {
-      const visited = typeof entry === 'string' ? visitString(value, key, entry) : visit(entry);
+      const visited =
+        typeof entry === 'string' ? visitString(value, key, entry) : visitStructure(entry);
       if (visited !== entry) {
         result = result ?? { ...value };
         result[key] = visited;
@@ -136,48 +248,27 @@ export const createEventUrlNeutralizer = ({
     return result ?? value;
   };
 
-  function visit(value: unknown): unknown {
-    if (Array.isArray(value)) {
-      const visited = value.map(visit);
-      return visited.every((entry, position) => entry === value[position]) ? value : visited;
+  const visitEvent = (event: Payload): unknown => {
+    const { data } = event;
+    if (event.type === EventType.FullSnapshot && isPayload(data)) {
+      return withEntry(event, 'data', withEntry(data, 'node', visitNode(data.node, undefined)));
     }
-    if (!isPayload(value)) {
-      return value;
+    if (
+      event.type === EventType.IncrementalSnapshot &&
+      isPayload(data) &&
+      data.source === IncrementalSource.Mutation
+    ) {
+      return withEntry(event, 'data', visitMutation(data));
     }
-    if (isSerializedElement(value)) {
-      return visitElement(value);
-    }
-    if (isSerializedText(value)) {
-      return visitText(value);
-    }
-    if (isAttributeMutation(value)) {
-      const attributes = neutralizeAttributes({
-        tag: tagByNodeId.get(value.id),
-        attributes: value.attributes,
-        removal: 'null',
-        allowance,
-      });
-      return hasSameEntries(attributes, value.attributes) ? value : { ...value, attributes };
-    }
-    if (isTextMutation(value)) {
-      if (!styleTextNodeIds.has(value.id)) {
-        return value;
-      }
-      const cssText = neutralizeCss(value.value, allowance);
-      return cssText === value.value ? value : { ...value, value: cssText };
-    }
-    if (isUnrecordedConstructorCall(value)) {
-      return null;
-    }
-    return visitObject(value);
-  }
+    return visitStructure(event);
+  };
 
   const neutralizeEvent = <TEvent extends ReplayEvent>(event: TEvent): TEvent => {
-    if (!INTERPRETED_EVENT_TYPES.has(event.type)) {
+    if (!INTERPRETED_EVENT_TYPES.has(event.type) || !isPayload(event)) {
       return event;
     }
     // Intentional `as TEvent` type assertion as the walk is generic over opaque payloads and rebuilds the event with the same shape;
-    return visit(event) as TEvent;
+    return visitEvent(event) as TEvent;
   };
 
   return neutralizeEvent;

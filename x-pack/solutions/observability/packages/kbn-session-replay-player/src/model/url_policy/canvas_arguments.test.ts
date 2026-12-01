@@ -39,6 +39,20 @@ describe('isUnrecordedConstructorCall', () => {
     expect(isUnrecordedConstructorCall({ rr_type: 'Blob', data: [] })).toBe(false);
   });
 
+  it('refuses a constructor name that is not text, which still names a constructor as a key', () => {
+    expect(isUnrecordedConstructorCall({ rr_type: ['WebSocket'], args: ['x'] })).toBe(true);
+    expect(isUnrecordedConstructorCall({ rr_type: 7, args: [] })).toBe(true);
+  });
+
+  it('refuses a constructor call that also carries the keys of another payload', () => {
+    expect(isUnrecordedConstructorCall({ id: 999, value: '', rr_type: 'Promise', args: [] })).toBe(
+      true
+    );
+    expect(
+      isUnrecordedConstructorCall({ id: 1, attributes: {}, rr_type: 'WebSocket', args: null })
+    ).toBe(true);
+  });
+
   it('ignores payloads that are not constructor calls', () => {
     expect(isUnrecordedConstructorCall({ args: ['x'] })).toBe(false);
     expect(isUnrecordedConstructorCall({ rr_type: 'WebSocket' })).toBe(false);
