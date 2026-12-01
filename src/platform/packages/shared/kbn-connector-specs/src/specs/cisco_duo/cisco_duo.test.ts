@@ -832,6 +832,18 @@ describe('Cisco Duo connector', () => {
       await expect(CiscoDuo.actions.listUsers.handler(ctx, {})).rejects.toThrow(/HTTPS/);
     });
 
+    it('getApiUrl allows http://[::1] loopback for local testing', async () => {
+      const request = jest.fn().mockResolvedValue(OK_RESPONSE([]));
+      const ctx = mockCtx({ request, config: { apiUrl: 'http://[::1]' } });
+      await CiscoDuo.actions.listUsers.handler(ctx, {});
+      expect(request).toHaveBeenCalled();
+    });
+
+    it('getApiUrl rejects a non-http non-https scheme on loopback', async () => {
+      const ctx = mockCtx({ config: { apiUrl: 'ftp://[::1]' } });
+      await expect(CiscoDuo.actions.listUsers.handler(ctx, {})).rejects.toThrow(/HTTPS/);
+    });
+
     it('signRequest encodes RFC 3986 reserved characters in param values', async () => {
       const { signRequest } = await import('./client');
       // Build two auth headers: one with a plain value, one with !'()* chars.
