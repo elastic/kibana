@@ -216,8 +216,7 @@ export const createSessionMemoryService = (
       ...scopeFilter(scope),
       ...(uniqueSessionIds.length > 0 ? [{ terms: { session_id: uniqueSessionIds } }] : []),
     ];
-    // Do not collapse here: RRF collapse keeps the highest-scoring revision, which can hide a
-    // lower-scoring latest revision or surface a memory whose latest revision no longer matches.
+
     const ranked = await esClient.search<StoredSessionMemory>({
       index: SESSION_MEMORY_DATA_STREAM,
       ignore_unavailable: true,
