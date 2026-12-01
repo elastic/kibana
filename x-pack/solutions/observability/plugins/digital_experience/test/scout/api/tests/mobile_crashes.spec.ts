@@ -22,6 +22,7 @@ import {
   CRASH_APPS,
   IOS_CRASHED_OS_VERSION,
   IOS_CRASHED_RELEASE,
+  IOS_LATE_CRASH_ENVIRONMENT,
   NPE_LATEST_SESSION,
 } from '../../common/fixtures/mobile_crash_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -142,7 +143,7 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
 
       // Sent on the next launch with the legacy name, sent after the range ended, and without a
       // session: one group. The crash sent in the range that happened before it is left out of
-      // the counts, but is the group's first crash.
+      // the counts, but is the group's first crash. The SIGABRT sent two days late is in none.
       expect(crashGroups).toHaveLength(1);
       expect(crashGroups[0]).toMatchObject({
         type: 'SIGSEGV',
@@ -154,6 +155,47 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
         lastSeen: { time: '2021-01-18T12:55:00.000Z', release: IOS_CRASHED_RELEASE },
         // An iOS report's fingerprint changes with every build.
         newInRelease: null,
+      });
+    }
+  );
+
+  apiTest(
+    'leaves out a crash sent more than a day late, though the range covers when it happened',
+    async ({ apiClient }) => {
+      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.ios, {
+        start: '2021-01-16T00:00:00.000Z',
+        end: '2021-01-18T13:00:00.000Z',
+      });
+
+      expect(crashGroups.length).toBeGreaterThan(0);
+      expect(crashGroups.map(({ type }) => type)).not.toContain('SIGABRT');
+    }
+  );
+
+  apiTest(
+    "keeps a crash sent more than a day late in its group's history, dated when it happened",
+    async ({ apiClient }) => {
+      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.lateHistory);
+
+      // Only the crash on time is counted; the late one shows the group crashed on 1.0.0 first.
+      expect(crashGroups).toHaveLength(1);
+      expect(crashGroups[0]).toMatchObject({
+        events: 1,
+        firstSeen: { time: '2021-01-16T12:10:00.000Z', release: '1.0.0' },
+        lastSeen: { release: '2.0.0' },
+        newInRelease: null,
+      });
+    }
+  );
+
+  apiTest(
+    'marks new on the release a late iOS report crashed on, not the update that sent it',
+    async ({ apiClient }) => {
+      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.iosRelease);
+
+      // 9.0.0 only sent the report and launched after the range: 8.5.0 is the newest release.
+      expect(crashGroups.find(({ type }) => type === 'NSInvalidArgumentException')).toMatchObject({
+        newInRelease: '8.5.0',
       });
     }
   );
@@ -184,6 +226,10 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
 
       const sending = await getGroups(apiClient, CRASH_APPS.ios, { release: '8.5.0' });
       expect(sending.crashGroups.map(({ events }) => events)).toStrictEqual([2]);
+      // The OS and environment pickers too: the environment's only crash, and one of the three
+      // crashes on iOS, were sent after the range.
+      expect(sending.osNames).toStrictEqual([{ key: 'iOS', count: 3 }]);
+      expect(sending.environments).toContain(IOS_LATE_CRASH_ENVIRONMENT);
       // The picker lists the release that crashed, which no resource has, whatever the filter.
       expect(sending.releases).toStrictEqual([
         { key: '8.5.0', count: 2 },
@@ -278,10 +324,12 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
 
       const detail = await getDetail(apiClient, CRASH_APPS.ios, group.fingerprint);
 
-      // The crash's id is uppercase; the earlier screen's is lowercase.
+      // The crash's id is uppercase; the earlier screen's is lowercase. The OSLog fault is listed
+      // by its text, as it has no severity number; the info log isn't.
       expect(detail.latestCrash?.sessionId).toBe('CRASH-IOS-SESSION-2');
       expect(detail.beforeCrash.map(({ kind, name }) => ({ kind, name }))).toStrictEqual([
         { kind: 'screen', name: 'Accounts - view appearing' },
+        { kind: 'log', name: 'FAULT' },
         { kind: 'screen', name: 'Transfer - view appearing' },
       ]);
     }

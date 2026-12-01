@@ -45,6 +45,9 @@ export const parseSpecVersion = (value: string): { major: number; minor?: number
   return { major: Number(majorPart), minor: Number(minorPart) };
 };
 
+export const isExactSpecVersion = (value: string): boolean =>
+  parseSpecVersion(value)?.minor !== undefined;
+
 export const resolveConnectorSpecVersion = ({
   actionType,
   specVersion,

@@ -78,4 +78,115 @@ describe('test useInspector', () => {
     ]);
     expect(toolkit.getCurrentTab().expandedDoc).toBe(undefined);
   });
+
+  describe('the query of the editor', () => {
+    const openInspector = async (
+      query: { esql: string } | { query: string; language: string },
+      draftQuery?: { esql: string }
+    ) => {
+      const services = createDiscoverServicesMock();
+      const open = jest
+        .spyOn(services.inspector, 'open')
+        .mockReturnValue({ close: jest.fn() } as unknown as OverlayRef);
+      const toolkit = getDiscoverInternalStateMock({ services });
+      await toolkit.initializeTabs();
+      await toolkit.initializeSingleTab({ tabId: toolkit.getCurrentTab().id });
+      toolkit.internalState.dispatch(
+        internalStateActions.updateAppState({
+          tabId: toolkit.getCurrentTab().id,
+          appState: { query },
+        })
+      );
+      if (draftQuery) {
+        toolkit.internalState.dispatch(
+          internalStateActions.setSearchDraftUiState({
+            tabId: toolkit.getCurrentTab().id,
+            searchDraftUiState: { query: draftQuery },
+          })
+        );
+      }
+      const { result } = renderHook(() => useInspector({ inspector: services.inspector }), {
+        wrapper: ({ children }) => (
+          <DiscoverToolkitTestProvider toolkit={toolkit}>{children}</DiscoverToolkitTestProvider>
+        ),
+      });
+
+      await act(async () => {
+        result.current();
+      });
+      return { open, tabId: toolkit.getCurrentTab().id };
+    };
+
+    test('is passed to the inspector views in ES|QL mode', async () => {
+      const { open, tabId } = await openInspector({ esql: 'FROM logs | LIMIT 10' });
+
+      // The tab names the editor, so the profile view shows shares on the editor of this tab only.
+      expect(open).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          options: { editorQuery: 'FROM logs | LIMIT 10', editorId: tabId },
+        })
+      );
+    });
+
+    test('is the edit in the editor that was not run yet, not the query that was run', async () => {
+      const { open, tabId } = await openInspector(
+        { esql: 'FROM logs | LIMIT 10' },
+        { esql: 'FROM logs | LIMIT 10 | WHERE a > 1' }
+      );
+
+      expect(open).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          options: { editorQuery: 'FROM logs | LIMIT 10 | WHERE a > 1', editorId: tabId },
+        })
+      );
+    });
+
+    test('keeps the same function to open the inspector while the editor is typed in, which reports the latest text', async () => {
+      const services = createDiscoverServicesMock();
+      const open = jest
+        .spyOn(services.inspector, 'open')
+        .mockReturnValue({ close: jest.fn() } as unknown as OverlayRef);
+      const toolkit = getDiscoverInternalStateMock({ services });
+      await toolkit.initializeTabs();
+      await toolkit.initializeSingleTab({ tabId: toolkit.getCurrentTab().id });
+      const draft = (esql: string) =>
+        internalStateActions.setSearchDraftUiState({
+          tabId: toolkit.getCurrentTab().id,
+          searchDraftUiState: { query: { esql } },
+        });
+      toolkit.internalState.dispatch(draft('FROM logs'));
+      const { result } = renderHook(() => useInspector({ inspector: services.inspector }), {
+        wrapper: ({ children }) => (
+          <DiscoverToolkitTestProvider toolkit={toolkit}>{children}</DiscoverToolkitTestProvider>
+        ),
+      });
+      const firstOpen = result.current;
+
+      await act(async () => {
+        toolkit.internalState.dispatch(draft('FROM logs | LIMIT 5'));
+      });
+      await act(async () => {
+        firstOpen();
+      });
+
+      expect(result.current).toBe(firstOpen);
+      expect(open).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          options: { editorQuery: 'FROM logs | LIMIT 5', editorId: toolkit.getCurrentTab().id },
+        })
+      );
+    });
+
+    test('is left out when the query is not ES|QL', async () => {
+      const { open } = await openInspector({ query: 'response:200', language: 'kuery' });
+
+      expect(open).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ options: undefined })
+      );
+    });
+  });
 });
