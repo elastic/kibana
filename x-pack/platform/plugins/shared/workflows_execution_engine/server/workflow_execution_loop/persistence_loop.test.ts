@@ -183,6 +183,7 @@ describe('persistenceLoop', () => {
     expect(order).toEqual(['io', 'state']);
     expect(params.stepIoService.flush).toHaveBeenCalledTimes(1);
     expect(params.workflowExecutionCursor.stop).not.toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.captureError).not.toHaveBeenCalled();
   });
 
   it('writes the workflow document when a terminal flush cannot store the queued IO', async () => {
@@ -219,6 +220,13 @@ describe('persistenceLoop', () => {
       },
     });
     expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.error).toEqual(
+      expect.objectContaining({
+        type: 'ExecutionIoPersistError',
+        message: 'Failed to store step input or output',
+        retryable: false,
+      })
+    );
   });
 
   it('fails a running execution when a flush cannot store the queued IO', async () => {
@@ -240,5 +248,12 @@ describe('persistenceLoop', () => {
     });
     expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalled();
     expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.error).toEqual(
+      expect.objectContaining({
+        type: 'ExecutionIoPersistError',
+        message: 'Failed to store step input or output',
+        retryable: false,
+      })
+    );
   });
 });

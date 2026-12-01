@@ -119,7 +119,7 @@ export async function workflowExecutionLoop(params: WorkflowExecutionLoopParams)
   try {
     await params.stepIoService.flush();
   } catch {
-    recordUnstoredIo(params.workflowExecutionState);
+    recordUnstoredIo(params.workflowExecutionState, workflowExecutionCursor);
     workflowExecutionCursor.stop();
   }
   await params.workflowExecutionState.flushWorkflowAndSteps();

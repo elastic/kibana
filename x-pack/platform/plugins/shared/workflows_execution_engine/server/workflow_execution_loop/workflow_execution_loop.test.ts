@@ -98,6 +98,7 @@ describe('workflowExecutionLoop', () => {
     expect(flushOrder).toEqual(['io', 'state']);
     expect(params.workflowExecutionState.updateWorkflowExecution).not.toHaveBeenCalled();
     expect(params.workflowExecutionCursor.stop).not.toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.captureError).not.toHaveBeenCalled();
     expect(params.eventQueue.flush).toHaveBeenCalled();
     expect(publishWorkflowExecutionFinished).not.toHaveBeenCalled();
   });
@@ -132,6 +133,13 @@ describe('workflowExecutionLoop', () => {
       },
     });
     expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.error).toEqual(
+      expect.objectContaining({
+        type: 'ExecutionIoPersistError',
+        message: 'Failed to store step input or output',
+        retryable: false,
+      })
+    );
   });
 
   it('does not publish a waiting_for_input save', async () => {

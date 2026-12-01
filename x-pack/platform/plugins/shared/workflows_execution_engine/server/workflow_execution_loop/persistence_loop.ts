@@ -10,6 +10,7 @@ import { ExecutionStatus } from '@kbn/workflows';
 import { ExecutionError } from '@kbn/workflows/server';
 import type { WorkflowExecutionLoopParams } from './types';
 import { abortableTimeout, TimeoutAbortedError } from '../utils';
+import type { WorkflowExecutionCursorApi } from '../workflow_context_manager/workflow_execution_cursor';
 import type { WorkflowExecutionState } from '../workflow_context_manager/workflow_execution_state';
 
 export const FLUSH_INTERVAL_MS = 500;
@@ -20,20 +21,25 @@ const PRESERVED_IO_FAILURE_STATUSES = new Set<ExecutionStatus>([
   ExecutionStatus.SKIPPED,
 ]);
 
-/** Marks a finished execution failed when its step payloads could not be stored. */
-export function recordUnstoredIo(state: WorkflowExecutionState): void {
+/** Fails the execution and records the cursor error when step payloads could not be stored. */
+export function recordUnstoredIo(
+  state: WorkflowExecutionState,
+  cursor: WorkflowExecutionCursorApi
+): void {
   const execution = state.getWorkflowExecution();
   if (execution.error || PRESERVED_IO_FAILURE_STATUSES.has(execution.status)) {
     return;
   }
+  const error = new ExecutionError({
+    type: 'ExecutionIoPersistError',
+    message: 'Failed to store step input or output',
+    retryable: false,
+  });
   state.updateWorkflowExecution({
     status: ExecutionStatus.FAILED,
-    error: new ExecutionError({
-      type: 'ExecutionIoPersistError',
-      message: 'Failed to store step input or output',
-      retryable: false,
-    }).toSerializableObject(),
+    error: error.toSerializableObject(),
   });
+  cursor.captureError(error);
 }
 
 export interface FlushStateOptions {
@@ -53,7 +59,7 @@ export async function flushState(
       try {
         await params.stepIoService.flush();
       } catch {
-        recordUnstoredIo(params.workflowExecutionState);
+        recordUnstoredIo(params.workflowExecutionState, params.workflowExecutionCursor);
         params.workflowExecutionCursor.stop();
       }
       await params.workflowExecutionState.flushWorkflowAndSteps();
