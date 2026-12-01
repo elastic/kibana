@@ -261,7 +261,7 @@ export const registerDashboardAppIntegration = ({
       attachments = change?.attachments;
       conversationId = change?.conversationId;
       // a sent draft is no longer staged, so its pointers no longer keep its id for the dashboard
-      stagedDashboards.removePointerTargets((attachments ?? []).map(({ id }) => id));
+      stagedDashboards.removePointerTargets(change?.attachmentIds ?? []);
     }),
     // a new conversation is published again while its first message is sent, before it gets its
     // id, so it needs the dashboard only once

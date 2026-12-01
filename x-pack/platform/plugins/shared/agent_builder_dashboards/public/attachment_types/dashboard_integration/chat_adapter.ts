@@ -35,8 +35,10 @@ export type ConversationDashboardAttachment = DashboardAttachment & { version: n
 
 export interface ConversationChange {
   conversationId: string | undefined;
-  /** The conversation's dashboard attachments, each at its latest version. */
+  /** The conversation's active dashboard attachments, each at its latest version. */
   attachments: ConversationDashboardAttachment[];
+  /** The ids of all the conversation's attachments, also removed ones. */
+  attachmentIds: string[];
 }
 
 export interface ChatAdapter {
@@ -105,7 +107,11 @@ export const createChatAdapter = ({
     }),
     map((change) =>
       change
-        ? { conversationId: change.id, attachments: toDashboardAttachments(change.conversation) }
+        ? {
+            conversationId: change.id,
+            attachments: toDashboardAttachments(change.conversation),
+            attachmentIds: (change.conversation?.attachments ?? []).map(({ id }) => id),
+          }
         : null
     )
   );
