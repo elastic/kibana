@@ -9,7 +9,7 @@
 
 import getopts from 'getopts';
 import { promises as fs } from 'fs';
-import { relative } from 'path';
+import { relative, resolve } from 'path';
 import { spawn } from 'child_process';
 import Table from 'cli-table3';
 import chalk from 'chalk';
@@ -42,7 +42,8 @@ interface FailedTest {
 }
 
 // Run multiple Jest configs in parallel using separate Jest processes (one per config).
-// We explicitly disable Jest's own worker pool for each process using --runInBand.
+// When fewer configs run than `maxParallel`, each process receives `--maxWorkers=floor(maxParallel / configs)`
+// so spare cores aren't left idle; otherwise each process uses `--runInBand`.
 //
 // Flags:
 //   --configs       Comma-separated list of jest config file paths (optional, if not passed, all configs in the repo will be run)
@@ -72,19 +73,15 @@ export async function runJestAll() {
       .filter(Boolean);
 
     // CI path: configs may have shard annotations (e.g., config.js||shard=1/2).
-    // Strip annotations before passing to getJestConfigs, then re-annotate.
-    const shardAnnotations = new Map<string, string[]>(); // cleanRelPath -> ['1/2', '2/2']
+    // Strip annotations before passing to getJestConfigs, then re-annotate while
+    // preserving passedConfigs order (ci-stats emits configs longest-first for LPT
+    // scheduling, whereas getJestConfigs returns results in async completion order).
     const cleanPassedConfigs: string[] = [];
 
     for (const entry of passedConfigs) {
-      const { config: cleanConfig, shard } = parseShardAnnotation(entry);
+      const { config: cleanConfig } = parseShardAnnotation(entry);
       if (!cleanPassedConfigs.includes(cleanConfig)) {
         cleanPassedConfigs.push(cleanConfig);
-      }
-      if (shard) {
-        const shards = shardAnnotations.get(cleanConfig) || [];
-        shards.push(shard);
-        shardAnnotations.set(cleanConfig, shards);
       }
     }
 
@@ -94,18 +91,24 @@ export async function runJestAll() {
 
     hasAnyConfigs = Boolean(configsWithTests.length || emptyConfigs.length);
 
-    // Re-expand configs with their shard annotations from CI.
-    // On CI, annotations are pre-embedded by pick_test_group_run_order.ts.
-    // Locally (no annotations), configs run without sharding.
+    const discoveredByRelPath = new Map<string, string>();
     for (const { config: absPath } of configsWithTests) {
-      const relPath = relative(REPO_ROOT, absPath);
-      const shards = shardAnnotations.get(relPath);
-      if (shards && shards.length > 0) {
-        // CI path: use the explicit annotations provided upstream
-        for (const shard of shards) {
-          configs.push(annotateConfigWithShard(absPath, shard));
-        }
-      } else {
+      discoveredByRelPath.set(relative(REPO_ROOT, absPath), absPath);
+    }
+
+    const emittedRelPaths = new Set<string>();
+    for (const entry of passedConfigs) {
+      const { config: cleanConfig, shard } = parseShardAnnotation(entry);
+      const relPath = relative(REPO_ROOT, resolve(REPO_ROOT, cleanConfig));
+      const absPath = discoveredByRelPath.get(relPath);
+      if (!absPath) continue;
+      emittedRelPaths.add(relPath);
+      configs.push(shard ? annotateConfigWithShard(absPath, shard) : absPath);
+    }
+
+    // Include any discovered configs not matched literally (e.g., glob patterns).
+    for (const [relPath, absPath] of discoveredByRelPath) {
+      if (!emittedRelPaths.has(relPath)) {
         configs.push(absPath);
       }
     }
@@ -126,10 +129,6 @@ export async function runJestAll() {
     // Sharding is only applied on CI via pick_test_group_run_order.ts annotations.
     configs = rawConfigs;
   }
-
-  log.info(
-    `Launching up to ${maxParallel} parallel Jest config processes (forcing --runInBand per process).`
-  );
 
   if (!hasAnyConfigs) {
     log.error('No configs found after parsing --configs');
@@ -211,8 +210,17 @@ async function runConfigs(
     return skippedResults;
   }
 
+  const initialWorkersPerConfig = Math.max(1, Math.floor(maxParallel / configs.length));
+
+  log.info(
+    initialWorkersPerConfig > 1
+      ? `Launching up to ${Math.min(maxParallel, configs.length)} parallel Jest config processes (--maxWorkers=${initialWorkersPerConfig} per process).`
+      : `Launching up to ${maxParallel} parallel Jest config processes (forcing --runInBand per process).`
+  );
+
   const results: JestConfigResult[] = [];
   let active = 0;
+  let activeSlots = 0;
   let index = 0;
 
   // Staggered warmup: start 1 process to populate the shared Jest transform
@@ -246,10 +254,19 @@ async function runConfigs(
     let warmupTimer: ReturnType<typeof setTimeout> | undefined;
 
     const launchNext = () => {
-      while (active < (warmupComplete ? maxParallel : 1) && index < configs.length) {
+      const slotLimit = warmupComplete ? maxParallel : 1;
+      while (activeSlots < slotLimit && index < configs.length) {
+        const remainingToStart = configs.length - index;
+        const freeSlots = slotLimit - activeSlots;
+        // Allocate spare slots as Jest workers when fewer configs remain than free slots.
+        // Using ceil gives extra workers to the longest configs first (configs are LPT-ordered).
+        const workers = Math.max(1, Math.ceil(freeSlots / remainingToStart));
+        const workerFlag = workers > 1 ? `--maxWorkers=${workers}` : '--runInBand';
+
         const config = configs[index++];
         const start = Date.now();
         active += 1;
+        activeSlots += workers;
 
         // Parse shard annotation if present (e.g., "/abs/path/config.js||shard=1/2")
         const { config: cleanConfig, shard } = parseShardAnnotation(config);
@@ -266,7 +283,7 @@ async function runConfigs(
           'scripts/jest',
           '--config',
           relative(REPO_ROOT, cleanConfig),
-          '--runInBand',
+          workerFlag,
           '--coverage=false',
           '--passWithNoTests',
           ...(shard ? [`--shard=${shard}`] : []),
@@ -338,6 +355,7 @@ async function runConfigs(
               log.info(`Configs left: ${remaining}`);
 
               active -= 1;
+              activeSlots -= workers;
 
               // If warmup is still active and a config just completed, the shared
               // transform cache is warm — ramp to full parallelism immediately.
