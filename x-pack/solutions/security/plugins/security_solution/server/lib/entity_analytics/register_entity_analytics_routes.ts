@@ -18,6 +18,7 @@ import { registerEntityResolutionRoutes } from './entity_resolution/routes/regis
 import { registerAnomalySummaryRoutes } from './anomaly_summary';
 import { registerRiskScoreHistoryRoute } from './risk_score/routes/register_risk_score_history_route';
 import { registerEntityCaseCountsRoute } from './entity_case_counts/route';
+import { registerEaVisionRoutes } from './ea_vision/routes';
 
 export const registerEntityAnalyticsRoutes = (routeDeps: EntityAnalyticsRoutesDeps) => {
   registerAssetCriticalityRoutes(routeDeps);
@@ -37,6 +38,7 @@ export const registerEntityAnalyticsRoutes = (routeDeps: EntityAnalyticsRoutesDe
 
   registerEntityResolutionRoutes(routeDeps);
   registerEntityCaseCountsRoute(routeDeps);
+  registerEaVisionRoutes(routeDeps);
 
   if (routeDeps.config.experimentalFeatures.entityAnalyticsAnomalyDetails) {
     registerAnomalySummaryRoutes(routeDeps);

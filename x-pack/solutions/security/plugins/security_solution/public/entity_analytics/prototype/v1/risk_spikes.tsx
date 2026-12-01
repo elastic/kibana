@@ -142,7 +142,7 @@ const getWhen = (spike: RiskSpike, options = SHORT_DAY) => {
 /** A gain this big takes alerts; the weightings move a score by less. */
 const ALERT_GAIN = 8;
 
-/** The mock data's detection rules by entity type (see `scripts/ea_vision/build_docs.ts`). */
+/** The mock data's detection rules by entity type (see `server/lib/entity_analytics/ea_vision/build_docs.ts`). */
 const RULES: Record<OverviewEntity['type'], string[]> = {
   user: [
     'Mass file download from SharePoint',

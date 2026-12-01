@@ -7,16 +7,17 @@
 
 /**
  * EA vision design prototype — the curated entity corpus, carried over from the EA facelift
- * prototype (`design-prototype/EA-facelift`, `facelift/v2/data.ts`). `build_docs.ts` turns it into
- * Entity Store v2 documents, alerts and risk score history; edit the values here to change what
- * the prototype shows, then reload with `node scripts/load_ea_vision_data.js`.
+ * prototype (`design-prototype/EA-facelift`, `facelift/v2/data.ts`). The server turns it into
+ * Entity Store v2 documents, alerts and risk score history (`server/lib/entity_analytics/ea_vision`);
+ * edit the values here to change what the prototype shows, then reload with "Reload mock data" in
+ * the prototype settings menu or with `node scripts/load_ea_vision_data.js`.
  *
  * Each identity is a resolution group: its records resolve to it, and the record from the most
  * authoritative source (see `primaryRecordForIdentity`) becomes the group's main entity.
  */
 
-import { EntityType } from '../../common/entity_analytics/types';
-import type { CriticalityLevelWithUnassigned } from '../../common/entity_analytics/asset_criticality/types';
+import { EntityType } from '../types';
+import type { CriticalityLevelWithUnassigned } from '../asset_criticality/types';
 
 export interface FaceliftRawRecord {
   id: string;

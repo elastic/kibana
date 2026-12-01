@@ -15,7 +15,7 @@ import { useSpaceId } from '../../common/hooks/use_space_id';
 import { useInvestigateInTimeline } from '../../common/hooks/timeline/use_investigate_in_timeline';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
 import { FLYOUT_ORIGIN } from '../../common/lib/telemetry';
-import { FACELIFT_WATCHLISTS } from '../../../scripts/ea_vision/corpus';
+import { FACELIFT_WATCHLISTS } from '../../../common/entity_analytics/ea_vision/corpus';
 import { useGetWatchlists } from '../api/hooks/use_get_watchlists';
 import { useWatchlistFlyout } from '../components/watchlists/flyout/use_watchlist_flyout';
 import { getEntityAnalyticsNewHomeScopeId } from '../common/scope_time_ranges';

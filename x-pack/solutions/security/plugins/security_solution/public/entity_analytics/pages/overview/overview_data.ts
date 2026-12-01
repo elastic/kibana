@@ -18,14 +18,14 @@ import {
   sourcesForIdentity,
   watchlistsForIdentity,
   watchlistsForRecord,
-} from '../../../../scripts/ea_vision/corpus';
+} from '../../../../common/entity_analytics/ea_vision/corpus';
 import {
   buildCorpusEntitiesWith,
   eventFieldsFor,
   identityFieldsFor,
   type GetEuid,
   type StoreEntityType,
-} from '../../../../scripts/ea_vision/entities';
+} from '../../../../common/entity_analytics/ea_vision/entities';
 
 export interface OverviewEntity {
   /** EUID of the main entity. */

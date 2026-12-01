@@ -8,18 +8,26 @@
 import { createHash } from 'crypto';
 import { getEuidFromObjectForSearch } from '@kbn/entity-store/common/domain/euid';
 import { getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
-import { getRiskLevel } from '../../common/entity_analytics/risk_engine/risk_levels';
-import type { FaceliftRawRecord } from './corpus';
+import { getRiskLevel } from '../../../../common/entity_analytics/risk_engine/risk_levels';
+import type { FaceliftRawRecord } from '../../../../common/entity_analytics/ea_vision/corpus';
 import {
   firstSeenForRecord,
   lastAlertForRecord,
   watchlistsForIdentity,
   watchlistsForRecord,
-} from './corpus';
-import type { CorpusEntity, StoreEntityType } from './entities';
-import { SOURCE_TOKEN, buildCorpusEntitiesWith, eventFieldsFor, identityFieldsFor } from './entities';
+} from '../../../../common/entity_analytics/ea_vision/corpus';
+import type {
+  CorpusEntity,
+  StoreEntityType,
+} from '../../../../common/entity_analytics/ea_vision/entities';
+import {
+  SOURCE_TOKEN,
+  buildCorpusEntitiesWith,
+  eventFieldsFor,
+  identityFieldsFor,
+} from '../../../../common/entity_analytics/ea_vision/entities';
 
-export type { CorpusEntity } from './entities';
+export type { CorpusEntity } from '../../../../common/entity_analytics/ea_vision/entities';
 type Severity = 'critical' | 'high' | 'medium' | 'low';
 type Doc = Record<string, unknown>;
 

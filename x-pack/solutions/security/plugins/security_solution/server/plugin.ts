@@ -148,6 +148,7 @@ import {
 
 import { registerPrivilegeMonitoringTask } from './lib/entity_analytics/privilege_monitoring/tasks/privilege_monitoring_task';
 import { registerLeadGenerationTask } from './lib/entity_analytics/lead_generation/tasks';
+import { startEaVisionRefresh } from './lib/entity_analytics/ea_vision/refresh';
 import { ProductFeaturesService } from './lib/product_features_service/product_features_service';
 import { registerRiskScoreMaintainer } from './lib/entity_analytics/risk_score/maintainer/register_risk_score_maintainer';
 import { accessesFrequentlyMaintainer } from './lib/entity_analytics/maintainers/accesses';
@@ -237,6 +238,7 @@ export class Plugin implements ISecuritySolutionPlugin {
 
   private isServerless: boolean;
   private securityEventBus?: SecuritySolutionEventBus;
+  private stopEaVisionRefresh?: () => void;
 
   /** Captured in `setup()`: rule lifecycle telemetry needs the setup contract, not the start one. */
 
@@ -953,6 +955,12 @@ export class Plugin implements ISecuritySolutionPlugin {
 
     const { config, logger, productFeaturesService } = this;
 
+    // EA vision design prototype: keeps its mock data current.
+    this.stopEaVisionRefresh = startEaVisionRefresh(
+      core.elasticsearch.client.asInternalUser,
+      logger
+    );
+
     initializeEndpointExceptionsPerPolicyOptInStatus(
       core.savedObjects,
       config.experimentalFeatures,
@@ -1342,5 +1350,6 @@ export class Plugin implements ISecuritySolutionPlugin {
     securityWorkflowInsightsService.stop();
     licenseService.stop();
     this.securityEventBus?.removeAllListeners();
+    this.stopEaVisionRefresh?.();
   }
 }

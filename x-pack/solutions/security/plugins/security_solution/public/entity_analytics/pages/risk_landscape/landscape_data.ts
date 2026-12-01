@@ -11,8 +11,14 @@
  * between entities yet, so they are hard-coded below.
  */
 
-import { firstSeenForIdentity, firstSeenForRecord } from '../../../../scripts/ea_vision/corpus';
-import { buildCorpusEntitiesWith, type GetEuid } from '../../../../scripts/ea_vision/entities';
+import {
+  firstSeenForIdentity,
+  firstSeenForRecord,
+} from '../../../../common/entity_analytics/ea_vision/corpus';
+import {
+  buildCorpusEntitiesWith,
+  type GetEuid,
+} from '../../../../common/entity_analytics/ea_vision/entities';
 import { CRITICALITY_LEVEL_TITLE } from '../../components/asset_criticality/translations';
 import { buildOverviewData, type OverviewEntity } from '../overview/overview_data';
 
@@ -104,7 +110,8 @@ export const buildSpotlightData = (getEuid: GetEuid): SpotlightData => {
   const byKey = new Map(entities.map((e) => [e.key, e]));
   const connectionsOf = (entity: SpotlightEntity) =>
     RELATIONSHIPS.flatMap(([from, to, label, inverse]) => {
-      const other = from === entity.key ? byKey.get(to) : to === entity.key ? byKey.get(from) : null;
+      const other =
+        from === entity.key ? byKey.get(to) : to === entity.key ? byKey.get(from) : null;
       return other ? [{ entity: other, label: from === entity.key ? label : inverse }] : [];
     }).sort((a, b) => b.entity.risk - a.entity.risk);
   return { entities, byId: new Map(entities.map((e) => [e.id, e])), connectionsOf };
@@ -143,7 +150,11 @@ export const getRiskContributions = (entity: SpotlightEntity): RiskContribution[
   const criticality = (CRITICALITY_CONTRIBUTION[entity.criticality] ?? 0) * scale;
   const watchlists = 5 * scale * entity.watchlists.length;
   return [
-    { id: 'alerts' as const, label: 'Alerts', value: Math.max(0, entity.risk - criticality - watchlists) },
+    {
+      id: 'alerts' as const,
+      label: 'Alerts',
+      value: Math.max(0, entity.risk - criticality - watchlists),
+    },
     { id: 'criticality' as const, label: 'Asset criticality', value: criticality },
     { id: 'watchlists' as const, label: 'Watchlists', value: watchlists },
   ].filter(({ value }) => value > 0);

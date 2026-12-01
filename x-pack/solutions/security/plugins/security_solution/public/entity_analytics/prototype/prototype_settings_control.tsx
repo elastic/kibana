@@ -14,6 +14,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { PROTOTYPE_VERSION_OPTIONS, useActivePrototypeVersion } from './active_version';
+import { reloadMockData } from './mock_data';
 
 const ARIA_LABEL = i18n.translate(
   'xpack.securitySolution.entityAnalytics.prototypeSettings.ariaLabel',
@@ -25,10 +26,18 @@ const PROTOTYPE_VERSION_ITEM = i18n.translate(
   { defaultMessage: 'Prototype version' }
 );
 
+const RELOAD_MOCK_DATA_ITEM = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.prototypeSettings.reloadMockData',
+  { defaultMessage: 'Reload mock data' }
+);
+
 const ROOT_PANEL_ID = 0;
 const PROTOTYPE_PANEL_ID = 1;
 
-/** Palette button in the chrome header; its menu switches the Entity analytics prototype version. */
+/**
+ * Palette button in the chrome header; its menu switches the Entity analytics prototype version
+ * and reloads the prototype's mock data.
+ */
 export const PrototypeSettingsControl: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [version, setVersion] = useActivePrototypeVersion();
@@ -43,6 +52,16 @@ export const PrototypeSettingsControl: React.FC = () => {
             name: PROTOTYPE_VERSION_ITEM,
             panel: PROTOTYPE_PANEL_ID,
             'data-test-subj': 'eaPrototypeSettingsPrototypeVersion',
+          },
+          {
+            // The data refreshes by itself every few hours; this does it now.
+            name: RELOAD_MOCK_DATA_ITEM,
+            icon: 'refresh',
+            onClick: () => {
+              setIsOpen(false);
+              reloadMockData();
+            },
+            'data-test-subj': 'eaPrototypeSettingsReloadMockData',
           },
         ],
       },
