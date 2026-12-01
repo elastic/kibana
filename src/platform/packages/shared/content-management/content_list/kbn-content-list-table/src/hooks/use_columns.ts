@@ -16,6 +16,10 @@ import type { SkeletonOutput } from '../skeleton/descriptor';
 import type { ColumnBuilderContext } from '../column/types';
 import { column } from '../column/part';
 import { inferColumnSkeleton } from '../skeleton/infer_skeleton';
+// `DEFAULT_PARTS` refers to these presets by name; load them so they are registered on `column`.
+import '../column/name/name_builder';
+import '../column/updated_at/updated_at_builder';
+import '../column/actions/actions_builder';
 
 /**
  * A resolved column plus the skeleton shape the table skeleton should draw
