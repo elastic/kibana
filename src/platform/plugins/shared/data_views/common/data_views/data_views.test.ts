@@ -795,8 +795,8 @@ describe('IndexPatterns', () => {
         await indexPatterns.getDefaultDataView({ refreshFields, displayErrors })
       ).toBeInstanceOf(DataView);
       expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
-      // a configured default is a single get, no listing
-      expect(savedObjectsClient.find).not.toHaveBeenCalled();
+      // the instance is already cached, so the list confirms it still exists
+      expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
 
       expect(indexPatterns.get).toHaveBeenCalledWith(
         indexPatternObj.id,
@@ -817,8 +817,8 @@ describe('IndexPatterns', () => {
 
       expect(await indexPatterns.getDefaultDataView()).toBeInstanceOf(DataView);
       expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
-      // a configured default is a single get, no listing
-      expect(savedObjectsClient.find).not.toHaveBeenCalled();
+      // the instance is already cached, so the list confirms it still exists
+      expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
 
       expect(indexPatterns.get).toHaveBeenCalledWith(indexPatternObj.id, true, undefined);
       expect(indexPatterns.refreshFields).not.toHaveBeenCalled();
@@ -877,11 +877,49 @@ describe('IndexPatterns', () => {
           created_at: '2024-01-01T00:00:00.000Z',
         },
       ]);
-      savedObjectsClient.get = jest
-        .fn()
-        .mockResolvedValue({ id: 'new-id', version: 'a', attributes: { title: 'aliased' } });
+      const aliasTarget = { id: 'new-id', version: 'a', attributes: { title: 'aliased' } };
+      const fallback = { id: 'other', version: 'a', attributes: { title: 'other' } };
+      savedObjectsClient.get = jest.fn().mockImplementation(async (id: string) => {
+        if (id === 'legacy-id') return aliasTarget;
+        if (id === 'other') return fallback;
+        throw Object.assign(new Error('Not found'), { statusCode: 404 });
+      });
 
       expect((await indexPatterns.getDefaultDataView())?.id).toBe('new-id');
+    });
+
+    test('does not return a cached default deleted elsewhere after clearCache', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue('gone');
+      savedObjectsClient.get = jest
+        .fn()
+        .mockResolvedValue({ id: 'gone', version: 'a', attributes: { title: 'gone' } });
+      expect((await indexPatterns.getDefaultDataView())?.id).toBe('gone');
+
+      // deleted in another tab: the list refreshes empty, the instance cache still holds it
+      savedObjectsClient.find = jest.fn().mockResolvedValue([]);
+      indexPatterns.clearCache();
+
+      expect(await indexPatterns.getDefaultDataView()).toBeNull();
+    });
+
+    test('skips the configured default when the loaded list lacks it', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue('stale');
+      savedObjectsClient.find = jest.fn().mockResolvedValue([
+        {
+          id: 'other',
+          version: 'a',
+          attributes: { title: 'other' },
+          created_at: '2024-01-01T00:00:00.000Z',
+        },
+      ]);
+      savedObjectsClient.get = jest
+        .fn()
+        .mockResolvedValue({ id: 'other', version: 'a', attributes: { title: 'other' } });
+      await indexPatterns.getCache();
+
+      expect((await indexPatterns.getDefaultDataView())?.id).toBe('other');
+      expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
+      expect(savedObjectsClient.get).toHaveBeenCalledWith('other');
     });
 
     test("when default exists, it isn't overridden with first data view", async () => {

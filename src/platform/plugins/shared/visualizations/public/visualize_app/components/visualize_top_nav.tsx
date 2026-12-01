@@ -245,7 +245,8 @@ const TopNav = ({
         indexes = await vis.type.getUsedIndexPattern(vis.params);
       }
       if (!indexes || !indexes.length) {
-        const defaultIndex = await services.dataViews.getDefaultDataView();
+        // the fallback only feeds the filter editor's fields, so render without it on failure
+        const defaultIndex = await services.dataViews.getDefaultDataView().catch(() => null);
         if (defaultIndex) {
           indexes = [defaultIndex];
         }

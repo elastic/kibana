@@ -1430,8 +1430,7 @@ export class DataViewsService {
     return this.savedObjectsClient.delete(indexPatternId);
   }
 
-  // skipConfigured: the caller already tried the configured default and it wasn't found
-  private async getDefaultDataViewId(skipConfigured = false) {
+  private async getDefaultDataViewId() {
     if (!this.savedObjectsCache) {
       await this.refreshSavedObjectsCache();
     }
@@ -1441,14 +1440,8 @@ export class DataViewsService {
       return null;
     }
     const configuredDefaultId = await this.getDefaultId();
-    if (configuredDefaultId && !skipConfigured) {
-      if (savedObjects.some((obj) => obj.id === configuredDefaultId)) return configuredDefaultId;
-      // not listed verbatim, but a legacy saved object alias may still resolve to a valid view
-      try {
-        return (await this.get(configuredDefaultId, false)).id ?? configuredDefaultId;
-      } catch (e) {
-        if (!isNotFoundError(e)) throw e;
-      }
+    if (configuredDefaultId && savedObjects.some((obj) => obj.id === configuredDefaultId)) {
+      return configuredDefaultId;
     }
     // On the server the saved objects client returns `created_at`, while in the browser
     // the content management client renames it to `createdAt`, so support both shapes
@@ -1509,16 +1502,25 @@ export class DataViewsService {
     } = {}
   ): Promise<DataView | null> {
     const { displayErrors = true, refreshFields } = options;
-    // a single get for the configured default; only list all data views when it's unset or missing
+    // A single get for the configured default (also resolving legacy aliases), so a fresh
+    // service, e.g. per server request, doesn't list every data view. Once the list is loaded it
+    // must contain the ID; with no list, a cached instance may be stale (deleted elsewhere), so
+    // both cases defer to the list-based lookup below.
     const configuredDefaultId = await this.getDefaultId();
-    if (configuredDefaultId) {
+    const savedObjects = this.savedObjectsCache;
+    const tryConfigured =
+      configuredDefaultId !== null &&
+      (savedObjects
+        ? savedObjects.some((obj) => obj.id === configuredDefaultId)
+        : !this.dataViewCache.has(configuredDefaultId));
+    if (configuredDefaultId && tryConfigured) {
       try {
         return await this.get(configuredDefaultId, displayErrors, refreshFields);
       } catch (e) {
         if (!isNotFoundError(e)) throw e;
       }
     }
-    const defaultId = await this.getDefaultDataViewId(Boolean(configuredDefaultId));
+    const defaultId = await this.getDefaultDataViewId();
 
     if (defaultId) {
       return this.get(defaultId, displayErrors, refreshFields);

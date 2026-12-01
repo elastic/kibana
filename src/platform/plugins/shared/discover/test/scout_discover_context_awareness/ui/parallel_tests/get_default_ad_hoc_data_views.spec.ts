@@ -52,11 +52,15 @@ spaceTest.describe(
 
     spaceTest(
       'offers the profile data view in the picker as a managed one',
-      async ({ page, pageObjects }) => {
+      async ({ page, pageObjects, kbnClient, scoutSpace }) => {
         const { dataGrid, discover, unifiedFieldList } = pageObjects;
 
         // It is offered, not selected: the profile must not hijack the initial data view.
         expect(await discover.getSelectedDataViewName()).not.toBe(PROFILE_DATA_VIEW);
+        // Discover's initial view is a transient fallback, not written to the space's settings.
+        expect(
+          await kbnClient.uiSettings.get('defaultIndex', { space: scoutSpace.id })
+        ).toBeUndefined();
 
         await discover.selectDataView(PROFILE_DATA_VIEW, { createAdHocIfMissing: false });
         await discover.waitUntilSearchingHasFinished();

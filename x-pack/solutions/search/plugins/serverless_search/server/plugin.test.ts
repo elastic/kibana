@@ -60,6 +60,18 @@ describe('ServerlessSearchPlugin default data view bootstrap', () => {
     expect(fake.getDefaultIndex()).toBe('default_all_data_id');
   });
 
+  it('keeps the view and retries setting the default on the next startup', async () => {
+    const fake = createFakeDataViews(null);
+    fake.service.setDefault.mockRejectedValueOnce(new Error('write rejected'));
+    await fake.start();
+    expect(fake.service.createAndSave).toHaveBeenCalledTimes(1);
+    expect(fake.getDefaultIndex()).toBeNull();
+
+    await fake.start();
+    expect(fake.service.createAndSave).toHaveBeenCalledTimes(1);
+    expect(fake.getDefaultIndex()).toBe('default_all_data_id');
+  });
+
   it('keeps a valid default configured while createAndSave is pending', async () => {
     const fake = createFakeDataViews(null, async () => {
       fake.addView('other-id');
