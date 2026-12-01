@@ -124,6 +124,23 @@ export class RunSummaryStore {
     return 'settled';
   }
 
+  /** The space's newest `size` runs, newest first. */
+  public async list({ spaceId, size }: { spaceId: string; size: number }): Promise<RunSummary[]> {
+    const { hits } = await this.esClient.search<RunSummary>({
+      index: RUN_SUMMARIES_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_no_indices: true,
+      // Runs read from some shards could hide the newest ones, or say the space has none.
+      allow_partial_search_results: false,
+      query: { bool: { filter: [{ term: { space_id: spaceId } }] } },
+      size,
+      track_total_hits: false,
+      sort: [{ '@timestamp': 'desc' }],
+    });
+
+    return hits.hits.flatMap(({ _source: source }) => (source ? [source] : []));
+  }
+
   /** The space's runs of the last hour, and its judge calls and cost since midnight UTC. */
   public async readRecent({
     spaceId,
