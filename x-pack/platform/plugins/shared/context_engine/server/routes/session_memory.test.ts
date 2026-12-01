@@ -29,7 +29,6 @@ import {
   ContextEngineDisabledError,
   MemoryDisabledError,
   MemoryForbiddenError,
-  RememberCapacityError,
   SessionMemoryNotFoundError,
 } from '../session_memory_client/errors';
 
@@ -215,18 +214,6 @@ describe('session memory routes', () => {
         body: { message: "Session memory 'missing-id' not found" },
       });
       expect(response.accepted).not.toHaveBeenCalled();
-    });
-
-    it('returns 429 with Retry-After when too many writes are in flight', async () => {
-      client.remember.mockRejectedValueOnce(new RememberCapacityError());
-
-      await callRoute(body);
-
-      expect(response.customError).toHaveBeenCalledWith({
-        statusCode: 429,
-        body: { message: expect.stringContaining('Too many session memory writes') },
-        headers: { 'Retry-After': '1' },
-      });
     });
 
     describe('validation', () => {

@@ -63,7 +63,6 @@ import { installImprovementsIndexTemplate } from './improvements/storage';
 import { createRecallService } from './recall/service';
 import type { RecallClientDeps } from './recall_client/client';
 import { createRecallClient } from './recall_client/client';
-import { BackgroundWriteTracker } from './session_memory/background_write_tracker';
 import { createSessionMemoryService } from './session_memory/service';
 import { createSessionEventsService } from './session_events/service';
 import type { SessionMemoryClientDeps } from './session_memory_client/client';
@@ -108,7 +107,6 @@ export class ContextEnginePlugin implements Plugin<
   private isGlobalMemoryEnabled: () => Promise<boolean> = async () => false;
   private readonly aiIndexRegistry = new AiIndexRegistry();
   private readonly aiIndexChanges: AiIndexChangeNotifier;
-  private readonly rememberWriteTracker: BackgroundWriteTracker;
   private spendService?: SpendService;
   private priceCatalogBaseUrl = DEFAULT_PRICE_CATALOG_BASE_URL;
   private analyticsService?: ContextEngineAnalyticsService;
@@ -123,9 +121,6 @@ export class ContextEnginePlugin implements Plugin<
   constructor(context: PluginInitializerContext) {
     this.logger = context.logger.get();
     this.aiIndexChanges = new AiIndexChangeNotifier(this.logger.get('ai_index_changes'));
-    this.rememberWriteTracker = new BackgroundWriteTracker({
-      logger: this.logger.get('session_memory'),
-    });
   }
 
   setup(
@@ -564,8 +559,6 @@ export class ContextEnginePlugin implements Plugin<
       aiIndexService,
       sessionEvents: createSessionEventsService(this.esClient),
       sessionMemory,
-      backgroundWrites: this.rememberWriteTracker,
-      logger: this.logger.get('session_memory'),
     };
 
     const improvementsLogger = this.logger.get('improvements');
@@ -653,9 +646,5 @@ export class ContextEnginePlugin implements Plugin<
         createSessionMemoryClient(sessionMemoryClientDeps, request),
       getRecallClient: (request) => createRecallClient(recallClientDeps, request),
     };
-  }
-
-  async stop(): Promise<void> {
-    await this.rememberWriteTracker.drain();
   }
 }

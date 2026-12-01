@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-import { randomUUID } from 'node:crypto';
-import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
-import { isResponseError } from '@kbn/es-errors';
+import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
@@ -28,8 +26,7 @@ import {
   sessionMemoryRememberAuditEvent,
 } from '../audit/audit_events';
 import type { SessionEventInput, SessionEventsService } from '../session_events/types';
-import type { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
-import type { SessionMemoryScope, SessionMemoryService } from '../session_memory/types';
+import type { SessionMemoryService } from '../session_memory/types';
 import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
 import { resolveSpaceId } from '../utils/resolve_space_id';
 import {
@@ -40,8 +37,6 @@ import {
   NO_PROFILE_MESSAGE,
   NO_PROFILE_READ_MESSAGE,
   READ_MEMORY_REQUIRED_MESSAGE,
-  RememberCapacityError,
-  SessionMemoryNotFoundError,
   WRITE_REQUIRED_MESSAGE,
 } from './errors';
 
@@ -84,10 +79,7 @@ export interface ForgetSessionMemoriesInput {
 export interface SessionMemoryClient {
   /** Saves the events of a session and returns one result per event, in input order. */
   saveEvents(input: SaveSessionEventsInput): Promise<SaveSessionEventsResponse>;
-  /**
-   * Checks the request, then writes the memory in the background and returns its id at once. A
-   * failed background write is logged and audited, not thrown.
-   */
+  /** Writes the memory, or a revision of `input.id`, and returns its id. */
   remember(input: RememberSessionMemoryInput): Promise<RememberSessionMemoryResponse>;
   /** Forgets each memory and returns one result per unique id, in input order. Works while memory is off. */
   forget(input: ForgetSessionMemoriesInput): Promise<ForgetSessionMemoryResult[]>;
@@ -105,25 +97,13 @@ export interface SessionMemoryClientDeps {
   spaces?: SpacesPluginStart;
   aiIndexService: Pick<AiIndexService, 'get'>;
   sessionEvents: Pick<SessionEventsService, 'saveEvents'>;
-  sessionMemory: Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny'>;
-  backgroundWrites: BackgroundWriteTracker;
-  logger: Logger;
+  sessionMemory: Pick<SessionMemoryService, 'remember' | 'forget' | 'hasAny'>;
 }
 
 const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
 
 const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
-
-/** Keeps Elasticsearch reasons and bodies out of logs and audit events of background writes. */
-const toSafeWriteError = (error: unknown): Error => {
-  const name = error instanceof Error && error.name ? error.name : 'Error';
-  const message =
-    isResponseError(error) && error.statusCode !== undefined
-      ? `${name} (status ${error.statusCode})`
-      : name;
-  return Object.assign(new Error(message), { name });
-};
 
 const auditFailureForResult = (
   result: ForgetSessionMemoryResult
@@ -145,16 +125,7 @@ const auditFailureForResult = (
 
 /** Creates the session memory client for one request. */
 export const createSessionMemoryClient = (
-  {
-    core,
-    authz,
-    spaces,
-    aiIndexService,
-    sessionEvents,
-    sessionMemory,
-    backgroundWrites,
-    logger,
-  }: SessionMemoryClientDeps,
+  { core, authz, spaces, aiIndexService, sessionEvents, sessionMemory }: SessionMemoryClientDeps,
   request: KibanaRequest
 ): SessionMemoryClient => {
   const space = resolveSpaceId(spaces, request);
@@ -283,42 +254,21 @@ export const createSessionMemoryClient = (
           })
         );
 
-      let scope: SessionMemoryScope;
+      let response: RememberSessionMemoryResponse;
       try {
         targetUserId = await resolveTargetUser(requestedUserId);
         await assertAiIndicesWritable(uniqueAiIndexIds);
-        scope = { space, userId: targetUserId };
-        if (id !== undefined && !(await sessionMemory.get(scope, id))) {
-          throw new SessionMemoryNotFoundError(id);
-        }
+        response = await sessionMemory.remember(
+          { space, userId: targetUserId },
+          { id, sessionId, content, aiIndexIds: uniqueAiIndexIds, attributes }
+        );
       } catch (error) {
         audit({ memoryId: id, error: toError(error) });
         throw error;
       }
 
-      const memoryId = id ?? randomUUID();
-      const writeInBackground = async () => {
-        try {
-          await sessionMemory.remember(scope, {
-            id: memoryId,
-            sessionId,
-            content,
-            aiIndexIds: uniqueAiIndexIds,
-            attributes,
-          });
-          audit({ memoryId });
-        } catch (error) {
-          const safeError = toSafeWriteError(error);
-          logger.error(`Failed to remember session memory [id=${memoryId}]: ${safeError.message}`);
-          audit({ memoryId, error: safeError });
-        }
-      };
-      if (!backgroundWrites.tryStart(writeInBackground)) {
-        const error = new RememberCapacityError();
-        audit({ memoryId: id, error });
-        throw error;
-      }
-      return { id: memoryId };
+      audit({ memoryId: response.id });
+      return response;
     },
 
     async forget({ userId: requestedUserId, ids }) {

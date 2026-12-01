@@ -5,14 +5,11 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
-import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import {
-  MAX_RECALL_SESSION_IDS,
-  MAX_SESSION_MEMORY_FORGET_IDS,
-  MAX_SESSION_MEMORY_SEARCH_SIZE,
-} from '../../common/constants';
+import { isResponseError } from '@kbn/es-errors';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
+import { SessionMemoryNotFoundError } from '../session_memory_client/errors';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
@@ -27,6 +24,22 @@ import type {
 
 const SEARCH_OVERFETCH_FACTOR = 2;
 
+const REMEMBER_PATH = '/_context_engine/memory/_remember';
+const FORGET_PATH = '/_context_engine/memory/_forget';
+
+interface RememberResponse {
+  id: string;
+  result: 'created' | 'updated';
+}
+
+interface ForgetResponse {
+  results: Array<{
+    id: string;
+    result: 'forgotten' | 'already_forgotten' | 'not_found' | 'failed';
+    error?: string;
+  }>;
+}
+
 const assertScope = ({ space, userId }: SessionMemoryScope): void => {
   if (space.trim() === '') {
     throw new Error('Session memory scope requires a non-empty space');
@@ -36,17 +49,12 @@ const assertScope = ({ space, userId }: SessionMemoryScope): void => {
   }
 };
 
-// Every read and delete goes through this filter, so a memory in another space or of another user
+// Every direct read goes through this filter, so a memory in another space or of another user
 // behaves exactly like one that does not exist.
 const scopeFilter = ({ space, userId }: SessionMemoryScope): QueryDslQueryContainer[] => [
   { term: { space } },
   { term: { user_id: userId } },
 ];
-
-const toErrorMessage = ({ type, reason, caused_by: cause }: ErrorCause): string => {
-  const message = reason ?? type;
-  return cause?.reason ? `${message}: ${cause.reason}` : message;
-};
 
 const isTombstone = (revision: StoredSessionMemory): revision is StoredTombstone =>
   revision.deleted_at !== undefined;
@@ -61,29 +69,8 @@ const toSessionMemory = (revision: StoredMemoryRevision): SessionMemory => ({
   revisedAt: revision['@timestamp'],
 });
 
-const toTombstone = (latest: StoredMemoryRevision, timestamp: string): StoredTombstone => ({
-  '@timestamp': timestamp,
-  id: latest.id,
-  space: latest.space,
-  session_id: latest.session_id,
-  user_id: latest.user_id,
-  ai_index_id: latest.ai_index_id,
-  deleted_at: timestamp,
-});
-
-const toForgetResult = (
-  id: string,
-  latest: StoredSessionMemory | undefined,
-  error: string | undefined
-): ForgetResult => {
-  if (error !== undefined) {
-    return { id, outcome: 'failed', error };
-  }
-  if (!latest) {
-    return { id, outcome: 'not_found' };
-  }
-  return { id, outcome: isTombstone(latest) ? 'already_forgotten' : 'forgotten' };
-};
+const toForgetResult = ({ id, result, error }: ForgetResponse['results'][number]): ForgetResult =>
+  result === 'failed' ? { id, outcome: result, error: error ?? result } : { id, outcome: result };
 
 const validateSearchInput = ({ query, sessionIds, size }: SearchSessionMemoriesInput): string[] => {
   if (query.trim() === '') {
@@ -105,8 +92,8 @@ const validateSearchInput = ({ query, sessionIds, size }: SearchSessionMemoriesI
 };
 
 /**
- * Creates the service that reads and writes the session memory data stream.
- * `esClient` must send the product origin that system data streams require, as core's clients do.
+ * Creates the service that remembers and forgets through the Elasticsearch Context Engine memory
+ * APIs, which own the session memory data stream.
  */
 export const createSessionMemoryService = (
   esClient: ElasticsearchClient
@@ -114,42 +101,28 @@ export const createSessionMemoryService = (
   remember: async (scope, input) => {
     assertScope(scope);
     const { space, userId } = scope;
-    const { id = randomUUID(), sessionId, content, aiIndexIds = [], attributes = {} } = input;
-    await esClient.index<StoredMemoryRevision>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      op_type: 'create',
-      require_data_stream: true,
-      document: {
-        '@timestamp': new Date().toISOString(),
-        id,
-        space,
-        session_id: sessionId,
-        user_id: userId,
-        ai_index_id: aiIndexIds,
-        content,
-        attributes,
-      },
-    });
-    return { id };
-  },
-
-  get: async (scope, id) => {
-    assertScope(scope);
-    // A failed shard could hold the newest revision, a tombstone included, so a partial result is
-    // an error rather than an older answer.
-    const response = await esClient.search<StoredSessionMemory>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      query: { bool: { filter: [{ term: { id } }, ...scopeFilter(scope)] } },
-      sort: [{ '@timestamp': 'desc' }],
-      size: 1,
-    });
-    const latest = response.hits.hits[0]?._source;
-    if (!latest || isTombstone(latest)) {
-      return undefined;
+    const { id, sessionId, content, aiIndexIds = [], attributes = {} } = input;
+    try {
+      const response = await esClient.transport.request<RememberResponse>({
+        method: 'POST',
+        path: REMEMBER_PATH,
+        body: {
+          ...(id !== undefined && { id }),
+          space,
+          user_id: userId,
+          session_id: sessionId,
+          ai_index_ids: aiIndexIds,
+          content,
+          attributes,
+        },
+      });
+      return { id: response.id };
+    } catch (error) {
+      if (id !== undefined && isResponseError(error) && error.statusCode === 404) {
+        throw new SessionMemoryNotFoundError(id);
+      }
+      throw error;
     }
-    return toSessionMemory(latest);
   },
 
   forget: async (scope, ids) => {
@@ -158,46 +131,13 @@ export const createSessionMemoryService = (
     if (uniqueIds.length === 0) {
       return [];
     }
-    if (uniqueIds.length > MAX_SESSION_MEMORY_FORGET_IDS) {
-      throw new Error(`Cannot forget more than ${MAX_SESSION_MEMORY_FORGET_IDS} memories at once`);
-    }
-
-    // Collapse to the latest revision of each memory before looking at tombstones. Filtering out
-    // tombstones in the query instead would surface an older revision of a forgotten memory.
-    const response = await esClient.search<StoredSessionMemory>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      query: { bool: { filter: [{ terms: { id: uniqueIds } }, ...scopeFilter(scope)] } },
-      collapse: { field: 'id' },
-      sort: [{ '@timestamp': 'desc' }],
-      size: uniqueIds.length,
+    const { space, userId } = scope;
+    const { results } = await esClient.transport.request<ForgetResponse>({
+      method: 'POST',
+      path: FORGET_PATH,
+      body: { space, user_id: userId, ids: uniqueIds },
     });
-    const latestRevisions = response.hits.hits.flatMap(({ _source }) => _source ?? []);
-    const latestById = new Map(latestRevisions.map((latest) => [latest.id, latest]));
-
-    const timestamp = new Date().toISOString();
-    const tombstones = latestRevisions
-      .filter((latest): latest is StoredMemoryRevision => !isTombstone(latest))
-      .map((latest) => toTombstone(latest, timestamp));
-    // The bulk API reports a rejected tombstone in its item instead of throwing, and keeps the order.
-    const errorsById = new Map<string, string>();
-    if (tombstones.length > 0) {
-      const { items } = await esClient.bulk<StoredTombstone>({
-        require_data_stream: true,
-        operations: tombstones.flatMap((tombstone) => [
-          { create: { _index: SESSION_MEMORY_DATA_STREAM } },
-          tombstone,
-        ]),
-      });
-      items.forEach(({ create }, index) => {
-        if (create?.error) {
-          errorsById.set(tombstones[index].id, toErrorMessage(create.error));
-        }
-      });
-    }
-
-    return uniqueIds.map((id) => toForgetResult(id, latestById.get(id), errorsById.get(id)));
+    return results.map(toForgetResult);
   },
 
   // Temporarily uses Query DSL until Elasticsearch ES|QL fixes dense semantic_text pre-filtering

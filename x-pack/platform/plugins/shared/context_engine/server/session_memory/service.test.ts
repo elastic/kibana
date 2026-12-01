@@ -6,26 +6,16 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import type { BulkResponse, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
+import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import {
-  MAX_RECALL_SESSION_IDS,
-  MAX_SESSION_MEMORY_FORGET_IDS,
-  MAX_SESSION_MEMORY_SEARCH_SIZE,
-} from '../../common/constants';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
+import { SessionMemoryNotFoundError } from '../session_memory_client/errors';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import { createSessionMemoryService } from './service';
 import type { StoredSessionMemory } from './types';
 
-const NOW = new Date('2026-11-09T10:00:00.000Z');
 const scope = { space: 'default', userId: 'jdoe' };
-
-const bulkResponse = (items: BulkResponse['items'] = []): BulkResponse => ({
-  errors: items.some((item) => item.create?.error),
-  took: 1,
-  items,
-});
 
 const searchResponse = (sources: StoredSessionMemory[]): SearchResponse<StoredSessionMemory> => ({
   took: 1,
@@ -57,49 +47,50 @@ const forgottenMemory: StoredSessionMemory = {
   deleted_at: '2026-11-09T09:30:00.000Z',
 };
 
+const responseError = (statusCode: number) =>
+  new errors.ResponseError({
+    statusCode,
+    body: { error: { type: 'exception' } },
+    warnings: [],
+    headers: {},
+    meta: {} as never,
+  });
+
 describe('createSessionMemoryService', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const service = createSessionMemoryService(esClient);
 
-  beforeAll(() => {
-    jest.useFakeTimers({ now: NOW });
-  });
-
-  afterAll(() => {
-    jest.useRealTimers();
-  });
-
   beforeEach(() => {
     jest.resetAllMocks();
-    esClient.bulk.mockResolvedValue(bulkResponse());
   });
 
   describe('remember', () => {
-    it('writes a new memory under a generated id, in the caller scope', async () => {
+    it('sends a new memory, in the caller scope, to the remember API', async () => {
+      esClient.transport.request.mockResolvedValueOnce({ id: 'memory-9', result: 'created' });
+
       const result = await service.remember(scope, {
         sessionId: 'session-1',
         content: 'checkout-service latency comes from the connection pool limit',
       });
 
-      expect(result).toEqual({ id: expect.any(String) });
-      expect(esClient.index).toHaveBeenCalledWith({
-        index: SESSION_MEMORY_DATA_STREAM,
-        op_type: 'create',
-        require_data_stream: true,
-        document: {
-          '@timestamp': NOW.toISOString(),
-          id: result.id,
+      expect(result).toEqual({ id: 'memory-9' });
+      expect(esClient.transport.request).toHaveBeenCalledWith({
+        method: 'POST',
+        path: '/_context_engine/memory/_remember',
+        body: {
           space: 'default',
-          session_id: 'session-1',
           user_id: 'jdoe',
-          ai_index_id: [],
+          session_id: 'session-1',
+          ai_index_ids: [],
           content: 'checkout-service latency comes from the connection pool limit',
           attributes: {},
         },
       });
     });
 
-    it('writes a revision as a full document under the given id', async () => {
+    it('sends a revision as a full memory under the given id', async () => {
+      esClient.transport.request.mockResolvedValueOnce({ id: 'memory-1', result: 'updated' });
+
       const result = await service.remember(scope, {
         id: 'memory-1',
         sessionId: 'session-2',
@@ -109,164 +100,86 @@ describe('createSessionMemoryService', () => {
       });
 
       expect(result).toEqual({ id: 'memory-1' });
-      expect(esClient.index).toHaveBeenCalledWith(
+      expect(esClient.transport.request).toHaveBeenCalledWith(
         expect.objectContaining({
-          document: expect.objectContaining({
+          body: {
             id: 'memory-1',
+            space: 'default',
+            user_id: 'jdoe',
             session_id: 'session-2',
-            ai_index_id: ['ops-memory'],
+            ai_index_ids: ['ops-memory'],
             content: 'the pool limit was raised in 3.2.1',
             attributes: { incident: 'INC-4211' },
-          }),
+          },
         })
       );
     });
-  });
 
-  describe('get', () => {
-    it('returns the latest revision of the memory in the caller scope', async () => {
-      esClient.search.mockResolvedValue(searchResponse([storedMemory]));
+    it('throws not found when Elasticsearch has no active memory to revise', async () => {
+      esClient.transport.request.mockRejectedValueOnce(responseError(404));
 
-      await expect(service.get(scope, 'memory-1')).resolves.toEqual({
-        id: 'memory-1',
-        sessionId: 'session-1',
-        userId: 'jdoe',
-        aiIndexIds: ['ops-memory'],
-        content: 'checkout-service latency comes from the connection pool limit',
-        attributes: { incident: 'INC-4211' },
-        revisedAt: '2026-11-09T09:00:00.000Z',
-      });
-      expect(esClient.search).toHaveBeenCalledWith({
-        index: SESSION_MEMORY_DATA_STREAM,
-        ignore_unavailable: true,
-        allow_partial_search_results: false,
-        query: {
-          bool: {
-            filter: [
-              { term: { id: 'memory-1' } },
-              { term: { space: 'default' } },
-              { term: { user_id: 'jdoe' } },
-            ],
-          },
-        },
-        sort: [{ '@timestamp': 'desc' }],
-        size: 1,
-      });
+      await expect(
+        service.remember(scope, { id: 'memory-1', sessionId: 'session-1', content: 'note' })
+      ).rejects.toThrow(new SessionMemoryNotFoundError('memory-1'));
     });
 
-    it('returns undefined when no memory matches', async () => {
-      esClient.search.mockResolvedValue(searchResponse([]));
+    it('rethrows any other failure', async () => {
+      const error = responseError(503);
+      esClient.transport.request.mockRejectedValueOnce(error);
 
-      await expect(service.get(scope, 'memory-1')).resolves.toBeUndefined();
-    });
-
-    it('returns undefined when the latest revision is a tombstone', async () => {
-      esClient.search.mockResolvedValue(searchResponse([forgottenMemory]));
-
-      await expect(service.get(scope, 'memory-2')).resolves.toBeUndefined();
+      await expect(
+        service.remember(scope, { id: 'memory-1', sessionId: 'session-1', content: 'note' })
+      ).rejects.toBe(error);
     });
   });
 
   describe('forget', () => {
-    it('tombstones each live memory and reports what happened to every id', async () => {
-      esClient.search.mockResolvedValue(searchResponse([storedMemory, forgottenMemory]));
-
-      await expect(
-        service.forget(scope, ['memory-1', 'memory-2', 'memory-3', 'memory-1'])
-      ).resolves.toEqual([
-        { id: 'memory-1', outcome: 'forgotten' },
-        { id: 'memory-2', outcome: 'already_forgotten' },
-        { id: 'memory-3', outcome: 'not_found' },
-      ]);
-      expect(esClient.search).toHaveBeenCalledWith(
-        expect.objectContaining({ allow_partial_search_results: false })
-      );
-      expect(esClient.bulk).toHaveBeenCalledWith({
-        require_data_stream: true,
-        operations: [
-          { create: { _index: SESSION_MEMORY_DATA_STREAM } },
-          {
-            '@timestamp': NOW.toISOString(),
-            id: 'memory-1',
-            space: 'default',
-            session_id: 'session-1',
-            user_id: 'jdoe',
-            ai_index_id: ['ops-memory'],
-            deleted_at: NOW.toISOString(),
-          },
+    it('sends each id once and reports what happened to every id', async () => {
+      esClient.transport.request.mockResolvedValueOnce({
+        results: [
+          { id: 'memory-1', result: 'forgotten' },
+          { id: 'memory-2', result: 'already_forgotten' },
+          { id: 'memory-3', result: 'not_found' },
+          { id: 'memory-4', result: 'failed', error: 'rejected: disk full' },
         ],
       });
-    });
 
-    it('reports a rejected tombstone with its cause and keeps every other outcome', async () => {
-      const otherMemory = { ...storedMemory, id: 'memory-4' };
-      esClient.search.mockResolvedValue(
-        searchResponse([storedMemory, otherMemory, forgottenMemory])
-      );
-      esClient.bulk.mockResolvedValue(
-        bulkResponse([
-          { create: { _index: '.ds-memory', status: 201 } },
-          {
-            create: {
-              _index: '.ds-memory',
-              status: 429,
-              error: {
-                type: 'es_rejected_execution_exception',
-                reason: 'rejected execution',
-                caused_by: { type: 'queue_full', reason: 'write queue full' },
-              },
-            },
-          },
-        ])
-      );
+      const results = await service.forget(scope, [
+        'memory-1',
+        'memory-2',
+        'memory-1',
+        'memory-3',
+        'memory-4',
+      ]);
 
-      await expect(
-        service.forget(scope, ['memory-1', 'memory-2', 'memory-3', 'memory-4'])
-      ).resolves.toEqual([
+      expect(esClient.transport.request).toHaveBeenCalledWith({
+        method: 'POST',
+        path: '/_context_engine/memory/_forget',
+        body: {
+          space: 'default',
+          user_id: 'jdoe',
+          ids: ['memory-1', 'memory-2', 'memory-3', 'memory-4'],
+        },
+      });
+      expect(results).toEqual([
         { id: 'memory-1', outcome: 'forgotten' },
         { id: 'memory-2', outcome: 'already_forgotten' },
         { id: 'memory-3', outcome: 'not_found' },
-        { id: 'memory-4', outcome: 'failed', error: 'rejected execution: write queue full' },
+        { id: 'memory-4', outcome: 'failed', error: 'rejected: disk full' },
       ]);
     });
 
-    it('throws when the read fails', async () => {
-      esClient.search.mockRejectedValue(new Error('connection refused'));
+    it('throws when the request fails', async () => {
+      esClient.transport.request.mockRejectedValueOnce(new Error('search_phase_execution_exception'));
 
-      await expect(service.forget(scope, ['memory-1'])).rejects.toThrow('connection refused');
-      expect(esClient.bulk).not.toHaveBeenCalled();
-    });
-
-    it('throws before reading when given more ids than one call takes', async () => {
-      const ids = Array.from(
-        { length: MAX_SESSION_MEMORY_FORGET_IDS + 1 },
-        (_, index) => `memory-${index}`
-      );
-
-      await expect(service.forget(scope, ids)).rejects.toThrow(
-        `Cannot forget more than ${MAX_SESSION_MEMORY_FORGET_IDS} memories at once`
-      );
-      expect(esClient.search).not.toHaveBeenCalled();
-    });
-
-    it('counts a repeated id once against the limit and reads one revision per id', async () => {
-      esClient.search.mockResolvedValue(searchResponse([]));
-      const ids = Array.from(
-        { length: MAX_SESSION_MEMORY_FORGET_IDS },
-        (_, index) => `memory-${index}`
-      );
-
-      const result = await service.forget(scope, [...ids, 'memory-0']);
-
-      expect(result).toHaveLength(MAX_SESSION_MEMORY_FORGET_IDS);
-      expect(esClient.search).toHaveBeenCalledWith(
-        expect.objectContaining({ size: MAX_SESSION_MEMORY_FORGET_IDS })
+      await expect(service.forget(scope, ['memory-1'])).rejects.toThrow(
+        'search_phase_execution_exception'
       );
     });
 
     it('does nothing for an empty list', async () => {
       await expect(service.forget(scope, [])).resolves.toEqual([]);
-      expect(esClient.search).not.toHaveBeenCalled();
+      expect(esClient.transport.request).not.toHaveBeenCalled();
     });
   });
 
@@ -329,12 +242,11 @@ describe('createSessionMemoryService', () => {
       ['empty userId', { space: 'default', userId: '' }, /userId/],
       ['blank userId', { space: 'default', userId: '   ' }, /userId/],
     ])(
-      'rejects %s on remember, get, forget, hasAny, and search before calling Elasticsearch',
+      'rejects %s on remember, forget, hasAny, and search before calling Elasticsearch',
       async (_, invalidScope, pattern) => {
         await expect(
           service.remember(invalidScope, { sessionId: 'session-1', content: 'note' })
         ).rejects.toThrow(pattern);
-        await expect(service.get(invalidScope, 'memory-1')).rejects.toThrow(pattern);
         await expect(service.forget(invalidScope, ['memory-1'])).rejects.toThrow(pattern);
         await expect(service.forget(invalidScope, [])).rejects.toThrow(pattern);
         await expect(service.hasAny(invalidScope, 'ops-memory')).rejects.toThrow(pattern);
@@ -345,9 +257,7 @@ describe('createSessionMemoryService', () => {
           pattern
         );
 
-        expect(esClient.index).not.toHaveBeenCalled();
-        expect(esClient.search).not.toHaveBeenCalled();
-        expect(esClient.bulk).not.toHaveBeenCalled();
+        expect(esClient.transport.request).not.toHaveBeenCalled();
       }
     );
   });

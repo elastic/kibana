@@ -8,7 +8,6 @@
 import { errors } from '@elastic/elasticsearch';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import { loggerMock } from '@kbn/logging-mocks';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
@@ -16,7 +15,6 @@ import {
 import type { CheckPrivilegesPayload } from '@kbn/security-plugin/server';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError, AiIndexWriteForbiddenError } from '../ai_indices/errors';
-import { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
 import type { SessionEventsService } from '../session_events/types';
 import type { SessionMemoryService } from '../session_memory/types';
 import type { SessionMemoryClientDeps } from './client';
@@ -27,13 +25,8 @@ import {
   MemoryForbiddenError,
   NO_PROFILE_READ_MESSAGE,
   READ_MEMORY_REQUIRED_MESSAGE,
-  RememberCapacityError,
   SessionMemoryNotFoundError,
 } from './errors';
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 
 const actionOf = (privilege: string) => `api:${privilege}`;
 
@@ -68,11 +61,7 @@ describe('session memory client', () => {
   let checkPrivileges: jest.Mock;
   let aiIndexService: { get: jest.Mock };
   let sessionEvents: jest.Mocked<Pick<SessionEventsService, 'saveEvents'>>;
-  let sessionMemory: jest.Mocked<
-    Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny'>
-  >;
-  let backgroundWrites: BackgroundWriteTracker;
-  let logger: ReturnType<typeof loggerMock.create>;
+  let sessionMemory: jest.Mocked<Pick<SessionMemoryService, 'remember' | 'forget' | 'hasAny'>>;
   let auditLog: jest.Mock;
 
   const createClient = () => {
@@ -105,8 +94,6 @@ describe('session memory client', () => {
       aiIndexService,
       sessionEvents,
       sessionMemory,
-      backgroundWrites,
-      logger,
     } as unknown as SessionMemoryClientDeps;
     return createSessionMemoryClient(deps, httpServerMock.createKibanaRequest());
   };
@@ -151,21 +138,10 @@ describe('session memory client', () => {
       })),
     };
     sessionMemory = {
-      get: jest.fn(async ({ userId }, id) => ({
-        id,
-        sessionId: 's1',
-        userId,
-        aiIndexIds: [],
-        content: 'existing',
-        attributes: {},
-        revisedAt: '2026-11-08T09:00:00.000Z',
-      })),
-      remember: jest.fn(async (_scope, { id }) => ({ id: id ?? 'unused' })),
+      remember: jest.fn(async (_scope, { id }) => ({ id: id ?? 'generated-id' })),
       forget: jest.fn(),
       hasAny: jest.fn().mockResolvedValue(true),
     };
-    logger = loggerMock.create();
-    backgroundWrites = new BackgroundWriteTracker({ logger });
     auditLog = jest.fn();
   });
 
@@ -490,14 +466,15 @@ describe('session memory client', () => {
       createClient().remember({ ...input, ...overrides });
     const remembered = () => sessionMemory.remember.mock.calls[0];
 
-    it('remembers in the background under a generated id with deduplicated AI indices', async () => {
-      const { id } = await remember({ aiIndexIds: ['ops-memory', 'ops-memory'] });
+    it('remembers for the caller with deduplicated AI indices and returns the id', async () => {
+      await expect(remember({ aiIndexIds: ['ops-memory', 'ops-memory'] })).resolves.toEqual({
+        id: 'generated-id',
+      });
 
-      expect(id).toMatch(UUID_PATTERN);
       expect(remembered()).toEqual([
         { space: 'marketing', userId: 'jdoe' },
         {
-          id,
+          id: undefined,
           sessionId: 's1',
           content: input.content,
           aiIndexIds: ['ops-memory'],
@@ -518,14 +495,7 @@ describe('session memory client', () => {
     it('revises an existing memory and returns its id', async () => {
       await expect(remember({ id: 'm1' })).resolves.toEqual({ id: 'm1' });
 
-      expect(sessionMemory.get).toHaveBeenCalledWith({ space: 'marketing', userId: 'jdoe' }, 'm1');
       expect(remembered()[1]).toMatchObject({ id: 'm1' });
-    });
-
-    it('does not look up the memory when no id is given', async () => {
-      await remember();
-
-      expect(sessionMemory.get).not.toHaveBeenCalled();
     });
 
     it('throws and audits nothing while memory is turned off', async () => {
@@ -536,10 +506,9 @@ describe('session memory client', () => {
     });
 
     it('throws SessionMemoryNotFoundError and audits it when revising a missing id', async () => {
-      sessionMemory.get.mockResolvedValueOnce(undefined);
+      sessionMemory.remember.mockRejectedValueOnce(new SessionMemoryNotFoundError('missing-id'));
 
       await expect(remember({ id: 'missing-id' })).rejects.toThrow(SessionMemoryNotFoundError);
-      expect(sessionMemory.remember).not.toHaveBeenCalled();
       expect(auditedEvents()).toEqual([
         expect.objectContaining({
           event: expect.objectContaining({
@@ -554,12 +523,12 @@ describe('session memory client', () => {
       ]);
     });
 
-    it('audits and rethrows when looking up a revision fails', async () => {
-      sessionMemory.get.mockRejectedValueOnce(new Error('search failed'));
+    it('audits and rethrows when the write fails', async () => {
+      sessionMemory.remember.mockRejectedValueOnce(new Error('write failed'));
 
-      await expect(remember({ id: 'm1' })).rejects.toThrow('search failed');
+      await expect(remember({ id: 'm1' })).rejects.toThrow('write failed');
       expect(auditedEvents()).toEqual([
-        expect.objectContaining({ error: { code: 'Error', message: 'search failed' } }),
+        expect.objectContaining({ error: { code: 'Error', message: 'write failed' } }),
       ]);
     });
 
@@ -591,24 +560,8 @@ describe('session memory client', () => {
     });
 
     describe('audit of the write', () => {
-      let finishWrite: () => void;
-
-      beforeEach(() => {
-        sessionMemory.remember.mockReturnValueOnce(
-          new Promise((resolve) => {
-            finishWrite = () => resolve({ id: 'unused' });
-          })
-        );
-      });
-
-      it('writes the success event only once the write has finished', async () => {
+      it('writes the success event once the write has finished', async () => {
         const { id } = await remember();
-        await flushPromises();
-
-        expect(auditLog).not.toHaveBeenCalled();
-
-        finishWrite();
-        await flushPromises();
 
         expect(auditedEvents()).toEqual([
           expect.objectContaining({
@@ -626,8 +579,6 @@ describe('session memory client', () => {
 
       it('records a revision as a change', async () => {
         await remember({ id: 'm1' });
-        finishWrite();
-        await flushPromises();
 
         expect(auditLog).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -635,130 +586,6 @@ describe('session memory client', () => {
             kibana: { saved_object: { type: 'session_memory', id: 'm1' } },
           })
         );
-      });
-    });
-
-    describe('a failed write', () => {
-      const rememberAndSettle = async () => {
-        const unhandled = jest.fn();
-        process.on('unhandledRejection', unhandled);
-        try {
-          const { id } = await remember();
-          await flushPromises();
-          return { id, unhandled };
-        } finally {
-          process.off('unhandledRejection', unhandled);
-        }
-      };
-
-      it('logs only the error name with the memory id, audits it, and leaves no unhandled rejection', async () => {
-        sessionMemory.remember.mockRejectedValueOnce(
-          Object.assign(new Error('contains secret memory content'), { name: 'TimeoutError' })
-        );
-
-        const { id, unhandled } = await rememberAndSettle();
-
-        expect(unhandled).not.toHaveBeenCalled();
-        expect(logger.error).toHaveBeenCalledWith(
-          `Failed to remember session memory [id=${id}]: TimeoutError`
-        );
-        expect(auditedEvents()).toEqual([
-          expect.objectContaining({
-            message: `Failed attempt to remember session memory [id=${id}] of session [id=s1]`,
-            event: expect.objectContaining({ action: 'memory_remember', outcome: 'failure' }),
-            error: { code: 'TimeoutError', message: 'TimeoutError' },
-          }),
-        ]);
-      });
-
-      it('logs a ResponseError status without its reason or body', async () => {
-        sessionMemory.remember.mockRejectedValueOnce(
-          new errors.ResponseError(
-            elasticsearchClientMock.createApiResponse({
-              statusCode: 400,
-              body: {
-                error: {
-                  type: 'mapper_parsing_exception',
-                  reason: "Preview of field's value: 'top-secret memory content'",
-                },
-              },
-            })
-          )
-        );
-
-        const { id } = await rememberAndSettle();
-
-        expect(logger.error).toHaveBeenCalledWith(
-          `Failed to remember session memory [id=${id}]: ResponseError (status 400)`
-        );
-        expect(auditedEvents()).toEqual([
-          expect.objectContaining({
-            error: { code: 'ResponseError', message: 'ResponseError (status 400)' },
-          }),
-        ]);
-      });
-
-      it('logs and audits a non-Error rejection without the rejected value', async () => {
-        sessionMemory.remember.mockRejectedValueOnce('raw rejection with secret content');
-
-        const { id, unhandled } = await rememberAndSettle();
-
-        expect(unhandled).not.toHaveBeenCalled();
-        expect(logger.error).toHaveBeenCalledWith(
-          `Failed to remember session memory [id=${id}]: Error`
-        );
-        expect(auditedEvents()).toEqual([
-          expect.objectContaining({ error: { code: 'Error', message: 'Error' } }),
-        ]);
-      });
-    });
-
-    describe('backpressure and shutdown', () => {
-      it('throws RememberCapacityError and audits it while at the in-flight limit', async () => {
-        backgroundWrites = new BackgroundWriteTracker({ maxInFlight: 1, logger });
-        let finishFirst!: () => void;
-        sessionMemory.remember.mockReturnValueOnce(
-          new Promise((resolve) => {
-            finishFirst = () => resolve({ id: 'm1' });
-          })
-        );
-
-        await remember({ id: 'm1' });
-        await expect(remember({ id: 'm2' })).rejects.toThrow(RememberCapacityError);
-
-        expect(sessionMemory.remember).toHaveBeenCalledTimes(1);
-        expect(auditedEvents()).toEqual([
-          expect.objectContaining({
-            event: expect.objectContaining({ action: 'memory_remember', outcome: 'failure' }),
-            error: expect.objectContaining({ code: 'TooManyRequests' }),
-            user: { target: { id: 'jdoe' } },
-            kibana: { saved_object: { type: 'session_memory', id: 'm2' } },
-          }),
-        ]);
-
-        finishFirst();
-        await flushPromises();
-
-        await expect(remember({ id: 'm3' })).resolves.toEqual({ id: 'm3' });
-      });
-
-      it('throws RememberCapacityError while draining on shutdown', async () => {
-        let finishPending!: () => void;
-        sessionMemory.remember.mockReturnValueOnce(
-          new Promise((resolve) => {
-            finishPending = () => resolve({ id: 'm1' });
-          })
-        );
-
-        await remember({ id: 'm1' });
-        const drainPromise = backgroundWrites.drain();
-
-        await expect(remember()).rejects.toThrow(RememberCapacityError);
-        expect(sessionMemory.remember).toHaveBeenCalledTimes(1);
-        expect(auditedEvents()[0]).not.toHaveProperty('kibana');
-
-        finishPending();
-        await drainPromise;
       });
     });
   });

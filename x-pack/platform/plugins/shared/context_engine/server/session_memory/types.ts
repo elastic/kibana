@@ -46,7 +46,7 @@ export interface SessionMemory {
 }
 
 export interface RememberInput {
-  /** Revises the memory with this id. The revision replaces it in full, and the id is not checked. */
+  /** Revises the memory with this id, which must be an active memory in the scope. The revision replaces it in full. */
   id?: string;
   sessionId: string;
   content: string;
@@ -86,18 +86,18 @@ export interface SearchSessionMemoriesInput {
 }
 
 /**
- * Nothing refreshes the stream, so `get` and `forget` see a write only after the next refresh. A
- * read right after `remember` or `forget` can still miss that write.
+ * Nothing refreshes the stream, so a write is visible only after the next refresh. A revise or a
+ * forget right after `remember` can still miss that write.
  */
 export interface SessionMemoryService {
-  /** Writes a new memory, or a revision of `input.id`, and returns the memory's id. */
+  /**
+   * Writes a new memory, or a revision of `input.id`, and returns the memory's id. Throws
+   * `SessionMemoryNotFoundError` when `input.id` is missing, forgotten, or out of scope.
+   */
   remember(scope: SessionMemoryScope, input: RememberInput): Promise<{ id: string }>;
-  /** Returns the latest revision, or undefined when the memory is missing, forgotten, or out of scope. */
-  get(scope: SessionMemoryScope, id: string): Promise<SessionMemory | undefined>;
   /**
    * Tombstones each memory, keeping its revisions until retention removes them, and returns one
-   * result per unique id in request order. Throws for more than `MAX_SESSION_MEMORY_FORGET_IDS`
-   * unique ids.
+   * result per unique id in request order.
    */
   forget(scope: SessionMemoryScope, ids: readonly string[]): Promise<ForgetResult[]>;
   /**

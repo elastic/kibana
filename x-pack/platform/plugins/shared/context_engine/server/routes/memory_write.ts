@@ -13,11 +13,8 @@ import {
   ContextEngineDisabledError,
   MemoryDisabledError,
   MemoryForbiddenError,
-  RememberCapacityError,
   SessionMemoryNotFoundError,
 } from '../session_memory_client/errors';
-
-const REMEMBER_RETRY_AFTER_SECONDS = '1';
 
 /**
  * Security for memory routes that write. `manageMemory` is declared so the API docs list it; the
@@ -47,13 +44,6 @@ export const toMemoryErrorResponse = (
   }
   if (error instanceof MemoryForbiddenError || error instanceof AiIndexWriteForbiddenError) {
     return response.forbidden({ body: { message: error.message } });
-  }
-  if (error instanceof RememberCapacityError) {
-    return response.customError({
-      statusCode: 429,
-      body: { message: error.message },
-      headers: { 'Retry-After': REMEMBER_RETRY_AFTER_SECONDS },
-    });
   }
   throw error;
 };
