@@ -204,6 +204,16 @@ export const MANIFEST_V2: JSONSchema = {
                 to be imported by the server and the plugin started by core.
               `,
             },
+            noFtrTests: {
+              type: 'boolean',
+              description: desc`
+                Opt-in CI flag for leaf plugins that have no FTR test coverage of their own (e.g. tested via
+                Scout + Jest) and zero downstream dependents. When true, PRs touching only this plugin's
+                "public/" directory skip FTR configs, and server/common changes run only platform-contract
+                FTR configs (features, privileges, spaces, task types).
+              `,
+              default: false,
+            },
           },
         },
       },

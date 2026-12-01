@@ -65,6 +65,7 @@ function validatePackageManifestPlugin(plugin, repoRoot, path) {
     requiredBundles,
     runtimePluginDependencies,
     enabledOnAnonymousPages,
+    noFtrTests,
     type,
     __category__,
   } = plugin;
@@ -125,6 +126,10 @@ function validatePackageManifestPlugin(plugin, repoRoot, path) {
     throw err(`plugin.enabledOnAnonymousPages`, enabledOnAnonymousPages, `must be a boolean`);
   }
 
+  if (noFtrTests !== undefined && typeof noFtrTests !== 'boolean') {
+    throw err(`plugin.noFtrTests`, noFtrTests, `must be a boolean`);
+  }
+
   if (type !== undefined && type !== 'preboot') {
     throw err(`plugin.type`, type, `must be undefined or "preboot"`);
   }
@@ -166,6 +171,7 @@ function validatePackageManifestPlugin(plugin, repoRoot, path) {
     requiredBundles,
     runtimePluginDependencies,
     enabledOnAnonymousPages,
+    noFtrTests,
     extraPublicDirs,
     [PLUGIN_CATEGORY]: __category__,
   };

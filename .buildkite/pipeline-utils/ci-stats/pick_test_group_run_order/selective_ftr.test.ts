@@ -11,10 +11,20 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as JSON5 from 'json5';
 import { getKibanaDir } from '../../utils.ts';
-import { getModuleLookup } from '../../affected-packages/module_lookup.ts';
+import {
+  buildModuleDownstreamGraph,
+  getModuleLookup,
+  getNoFtrTestPlugins,
+  getPluginRuntimeDependents,
+  hasZeroDownstreamDependents,
+} from '../../affected-packages/module_lookup.ts';
+import { ftrManifest } from './ftr_manifests.ts';
 import {
   FTR_EXCLUDED_MODULES,
+  FTR_PLUGIN_CONTRACT_CONFIGS,
   getFtrRelevantModules,
+  resolveFtrSelection,
+  selectFtrMode,
   shouldSkipFtrTests,
 } from './selective_ftr.ts';
 
@@ -241,5 +251,109 @@ describe('getFtrRelevantModules + shouldSkipFtrTests', () => {
         'src/platform/plugins/shared/console/public/plugin.ts',
       ])
     ).toBe(false);
+  });
+
+  it('skips FTR for Jest-only diffs inside any plugin', async () => {
+    expect(
+      await skipFor([
+        'src/platform/plugins/shared/discover/public/application/main.test.tsx',
+        'src/platform/plugins/shared/discover/jest.config.js',
+        'x-pack/solutions/observability/plugins/digital_experience/server/routes/overview/route.test.ts',
+      ])
+    ).toBe(true);
+  });
+});
+
+describe('plugin.noFtrTests invariants', () => {
+  const kibanaDir = getKibanaDir();
+  const { byId } = getModuleLookup();
+  const noFtrPlugins = getNoFtrTestPlugins();
+  const downstreamGraph = buildModuleDownstreamGraph();
+  const runtimeDependents = getPluginRuntimeDependents();
+  const enabledFtrConfigs = new Set(
+    ftrManifest.paths.all
+      .flatMap((manifestPath) => ftrManifest.entries.fromFile(path.join(kibanaDir, manifestPath)))
+      .filter((e) => e.enabled)
+      .map((e) => e.path)
+  );
+
+  it('discovers plugins opting in via kibana.jsonc plugin.noFtrTests: true', () => {
+    expect(noFtrPlugins.has('@kbn/digital-experience-plugin')).toBe(true);
+  });
+
+  it('every opted-in plugin has zero compile-time and runtime dependents', () => {
+    for (const id of noFtrPlugins) {
+      const dir = byId.get(id);
+      expect(dir).toBeDefined();
+      const manifest = JSON5.parse(
+        fs.readFileSync(path.join(kibanaDir, dir!, 'kibana.jsonc'), 'utf8')
+      );
+      expect(manifest.type).toBe('plugin');
+      expect([...(downstreamGraph.get(id) ?? [])]).toEqual([]);
+      expect([...(runtimeDependents.get(id) ?? [])]).toEqual([]);
+      expect(hasZeroDownstreamDependents(id, downstreamGraph, runtimeDependents)).toBe(true);
+    }
+  });
+
+  it('no opted-in plugin has enabled FTR configs inside its own directory', () => {
+    for (const id of noFtrPlugins) {
+      const dir = byId.get(id)!;
+      const ownConfigs = [...enabledFtrConfigs].filter((cfg) => cfg.startsWith(`${dir}/`));
+      expect(ownConfigs).toEqual([]);
+    }
+  });
+
+  it('every FTR_PLUGIN_CONTRACT_CONFIGS path exists in enabled FTR manifests', () => {
+    const missing = [...FTR_PLUGIN_CONTRACT_CONFIGS].filter((cfg) => !enabledFtrConfigs.has(cfg));
+    expect(missing).toEqual([]);
+  });
+});
+
+describe('resolveFtrSelection for leaf Scout-only plugins', () => {
+  it('skips all FTR for public-only changes in a leaf plugin', async () => {
+    const result = await resolveFtrSelection([
+      'x-pack/solutions/observability/plugins/digital_experience/public/routes.tsx',
+      'x-pack/solutions/observability/plugins/digital_experience/public/pages/sessions/sessions_tab.test.tsx',
+    ]);
+    expect(result.action).toBe('skip');
+  });
+
+  it('narrows FTR to platform contract configs for server/common changes in a leaf plugin', async () => {
+    const result = await resolveFtrSelection([
+      'x-pack/solutions/observability/plugins/digital_experience/server/routes/overview/route.ts',
+      'x-pack/solutions/observability/plugins/digital_experience/public/routes.tsx',
+    ]);
+    expect(result.action).toBe('filter');
+    if (result.action === 'filter') {
+      expect(result.configPaths).toBe(FTR_PLUGIN_CONTRACT_CONFIGS);
+    }
+  });
+
+  it('falls back to full FTR if a non-leaf module is also touched', async () => {
+    const result = await resolveFtrSelection([
+      'x-pack/solutions/observability/plugins/digital_experience/public/routes.tsx',
+      'x-pack/solutions/observability/plugins/observability/public/navigation_tree.ts',
+    ]);
+    expect(result.action).toBe('all');
+  });
+
+  it('falls back to full FTR if an uncategorized file outside the leaf plugin is also touched', async () => {
+    const result = await resolveFtrSelection([
+      'x-pack/solutions/observability/plugins/digital_experience/server/routes/overview/route.ts',
+      'test/functional/apps/discover/foo.ts',
+    ]);
+    expect(result.action).toBe('all');
+  });
+
+  it('falls back to full FTR dynamically if a downstream dependent appears', () => {
+    const fakeDownstream = new Map<string, Set<string>>([
+      ['@kbn/digital-experience-plugin', new Set(['@kbn/some-consumer-plugin'])],
+    ]);
+    const result = selectFtrMode(
+      new Set(['@kbn/digital-experience-plugin']),
+      ['x-pack/solutions/observability/plugins/digital_experience/public/routes.tsx'],
+      { downstreamGraph: fakeDownstream, runtimeDependents: new Map() }
+    );
+    expect(result.action).toBe('all');
   });
 });

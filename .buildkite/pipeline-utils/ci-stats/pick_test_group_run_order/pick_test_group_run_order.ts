@@ -27,7 +27,7 @@ import {
 } from '../../affected-packages/moon_test_tasks.ts';
 import type { MoonTestSelection } from '../../affected-packages/moon_test_tasks.ts';
 import { getRunGroup, getRunGroups, labelJestSubgroups } from './run_groups.ts';
-import { getFtrSkipModules } from './selective_ftr.ts';
+import { resolveFtrSelection } from './selective_ftr.ts';
 import { isScoutPathOnlyDiff } from './selective_scout.ts';
 import { resolveSelectiveTestingChanges } from './selective_changes.ts';
 import {
@@ -113,19 +113,40 @@ export async function pickTestGroupRunOrder() {
   }
 
   if (selectiveChangedFiles !== null) {
-    const ftrSkipModules = await getFtrSkipModules(selectiveChangedFiles);
-    if (ftrSkipModules !== null) {
+    const ftrSelection = await resolveFtrSelection(selectiveChangedFiles);
+    if (ftrSelection.action === 'skip') {
       console.log(
-        `Skipping FTR configs — diff cannot affect FTR: ${
-          ftrSkipModules.length ? ftrSkipModules.join(', ') : '(irrelevant paths only)'
+        `Skipping FTR configs (${ftrSelection.reason}): ${
+          ftrSelection.modules.length ? ftrSelection.modules.join(', ') : '(irrelevant paths only)'
         }`
       );
       bk.setAnnotation(
         'selective-testing-ftr-excluded',
         'info',
-        'Selective testing: FTR configs skipped (excluded modules / irrelevant paths only).'
+        `Selective testing: FTR configs skipped (${ftrSelection.reason}).`
       );
       ftrManifestEntriesByQueue.clear();
+    } else if (ftrSelection.action === 'filter') {
+      let totalBefore = 0;
+      let totalAfter = 0;
+      for (const [queue, entries] of ftrManifestEntriesByQueue.entries()) {
+        totalBefore += entries.length;
+        const kept = entries.filter((entry) => ftrSelection.configPaths.has(entry.path));
+        totalAfter += kept.length;
+        if (kept.length === 0) {
+          ftrManifestEntriesByQueue.delete(queue);
+        } else {
+          ftrManifestEntriesByQueue.set(queue, kept);
+        }
+      }
+      console.log(
+        `Narrowed FTR configs from ${totalBefore} to ${totalAfter} (${ftrSelection.reason})`
+      );
+      bk.setAnnotation(
+        'selective-testing-ftr-narrowed',
+        'info',
+        `Selective testing: narrowed FTR from ${totalBefore} to ${totalAfter} configs (${ftrSelection.reason}).`
+      );
     }
 
     const selectiveCtx = await resolveSelectiveTestingContext(selectiveChangedFiles);

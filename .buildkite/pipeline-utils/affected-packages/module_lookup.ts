@@ -26,9 +26,13 @@ export interface ModuleLookup {
 }
 
 let cachedModuleLookup: ModuleLookup | null = null;
+let cachedPluginRuntimeDependents: Map<string, Set<string>> | null = null;
+let cachedNoFtrTestPlugins: Set<string> | null = null;
 
 export function resetModuleLookupCache(): void {
   cachedModuleLookup = null;
+  cachedPluginRuntimeDependents = null;
+  cachedNoFtrTestPlugins = null;
 }
 
 export function getModuleLookup(): ModuleLookup {
@@ -115,6 +119,87 @@ export function buildModuleDownstreamGraph(): Map<string, Set<string>> {
   }
 
   return downstreamMap;
+}
+
+/**
+ * Maps each plugin module ID (`@kbn/...`) to the set of module IDs that reference its
+ * `plugin.id` at runtime via `kibana.jsonc` (`requiredPlugins`, `optionalPlugins`, or
+ * `requiredBundles`).
+ */
+export function getPluginRuntimeDependents(): Map<string, Set<string>> {
+  if (cachedPluginRuntimeDependents) {
+    return cachedPluginRuntimeDependents;
+  }
+
+  const root = getKibanaDir();
+  const lookup = getModuleLookup();
+  const moduleIdByPluginId = new Map<string, string>();
+  const manifests: Array<{ moduleId: string; plugin?: Record<string, unknown> }> = [];
+  const dependents = new Map<string, Set<string>>();
+  const noFtrPlugins = new Set<string>();
+
+  for (const [moduleDir, moduleId] of lookup.byDir.entries()) {
+    dependents.set(moduleId, new Set<string>());
+    const manifestPath = path.join(root, moduleDir, 'kibana.jsonc');
+    let config: { type?: unknown; plugin?: Record<string, unknown> };
+    try {
+      config = JSON5.parse(fs.readFileSync(manifestPath, 'utf8'));
+    } catch {
+      continue;
+    }
+    manifests.push({ moduleId, plugin: config.plugin });
+    if (typeof config.plugin?.id === 'string') {
+      moduleIdByPluginId.set(config.plugin.id, moduleId);
+    }
+    if (config.type === 'plugin' && config.plugin?.noFtrTests === true) {
+      noFtrPlugins.add(moduleId);
+    }
+  }
+
+  for (const { moduleId, plugin } of manifests) {
+    if (!plugin) continue;
+    for (const field of ['requiredPlugins', 'optionalPlugins', 'requiredBundles'] as const) {
+      const refs = plugin[field];
+      if (!Array.isArray(refs)) continue;
+      for (const ref of refs) {
+        if (typeof ref !== 'string') continue;
+        const targetModuleId = moduleIdByPluginId.get(ref);
+        if (targetModuleId) {
+          dependents.get(targetModuleId)?.add(moduleId);
+        }
+      }
+    }
+  }
+
+  cachedPluginRuntimeDependents = dependents;
+  cachedNoFtrTestPlugins = noFtrPlugins;
+  return dependents;
+}
+
+/**
+ * Returns module IDs of plugins that opted in to FTR skipping/narrowing via
+ * `plugin.noFtrTests: true` in their `kibana.jsonc`.
+ */
+export function getNoFtrTestPlugins(): ReadonlySet<string> {
+  if (!cachedNoFtrTestPlugins) {
+    getPluginRuntimeDependents();
+  }
+  return cachedNoFtrTestPlugins!;
+}
+
+/**
+ * True when no other module in the repo depends on `moduleId` at compile time (`kbn_references`)
+ * or at runtime (`kibana.jsonc` `requiredPlugins`/`optionalPlugins`/`requiredBundles`).
+ */
+export function hasZeroDownstreamDependents(
+  moduleId: string,
+  downstreamGraph: Map<string, Set<string>> = buildModuleDownstreamGraph(),
+  runtimeDependents: Map<string, Set<string>> = getPluginRuntimeDependents()
+): boolean {
+  return (
+    (downstreamGraph.get(moduleId)?.size ?? 0) === 0 &&
+    (runtimeDependents.get(moduleId)?.size ?? 0) === 0
+  );
 }
 
 function discoverKibanaJsoncFiles(root: string): string[] {

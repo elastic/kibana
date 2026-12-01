@@ -23,6 +23,7 @@
       "workflowsExtensions",
       "workflowsManagement"
     ],
-    "requiredBundles": ["kibanaReact", "fieldFormats", "observability", "charts"]
+    "requiredBundles": ["kibanaReact", "fieldFormats", "observability", "charts"],
+    "noFtrTests": true
   }
 }
