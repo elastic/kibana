@@ -13,5 +13,5 @@ import { useStartServices } from '.';
 export const useOtlpOutputEnabled = (): boolean => {
   const { featureFlags } = useStartServices();
 
-  return featureFlags.useBooleanValue(ENABLE_OTLP_OUTPUT_FLAG, false);
+  return featureFlags.useBooleanValue(ENABLE_OTLP_OUTPUT_FLAG, true);
 };

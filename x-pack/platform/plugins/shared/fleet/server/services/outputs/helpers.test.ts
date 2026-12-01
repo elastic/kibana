@@ -231,7 +231,7 @@ describe('checkOtlpOutputAllowed', () => {
 
     const result = await checkOtlpOutputAllowed(esClientMock, soClientMock);
 
-    expect(getBooleanValue$).toHaveBeenCalledWith(ENABLE_OTLP_OUTPUT_FLAG, false);
+    expect(getBooleanValue$).toHaveBeenCalledWith(ENABLE_OTLP_OUTPUT_FLAG, true);
     expect(result).toEqual({ result: true });
     expect(result.error).toBeUndefined();
   });

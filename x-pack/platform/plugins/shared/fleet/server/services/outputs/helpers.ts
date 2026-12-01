@@ -43,7 +43,7 @@ const isOtlpOutputFlagEnabled = async (): Promise<boolean> => {
   if (!featureFlags) {
     return false;
   }
-  return await firstValueFrom(featureFlags.getBooleanValue$(ENABLE_OTLP_OUTPUT_FLAG, false));
+  return await firstValueFrom(featureFlags.getBooleanValue$(ENABLE_OTLP_OUTPUT_FLAG, true));
 };
 
 /**
