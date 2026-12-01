@@ -137,7 +137,7 @@ export function initializeSearchSessionManager(
       if (!session.isCurrentSession(incomingSessionId)) {
         session.continue(incomingSessionId);
       }
-      // The editor may have started a new session. Panels will now fetch under this session on return, 
+      // The editor may have started a new session. Panels will now fetch under this session on return,
       // so the replay cache entry needs to be updated to match this new session.
       const isRegistered = replay.hit && replay.sessionId === incomingSessionId;
       if (!isRegistered) {
