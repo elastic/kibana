@@ -25,7 +25,7 @@ const buildExecution = (overrides: Partial<EsWorkflowExecution> = {}): EsWorkflo
     status: 'failed',
     error: { type: 'StepError', message: 'contains user data: secret' },
     ...overrides,
-  } as unknown as EsWorkflowExecution);
+  }) as unknown as EsWorkflowExecution;
 
 describe('logWorkflowExecutionFailure', () => {
   let setLabel: jest.Mock;

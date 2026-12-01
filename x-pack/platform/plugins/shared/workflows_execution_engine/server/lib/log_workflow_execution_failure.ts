@@ -39,7 +39,7 @@ export function logWorkflowExecutionFailure({
 }): void {
   const isManaged = execution.managed === true;
   const originManagedWorkflowId = isManaged
-    ? execution.originManagedWorkflowId ?? undefined
+    ? (execution.originManagedWorkflowId ?? undefined)
     : undefined;
   const failedStepId = isManaged ? failedStepContext?.stepId : undefined;
 

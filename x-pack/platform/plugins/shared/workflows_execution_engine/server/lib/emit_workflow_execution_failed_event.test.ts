@@ -23,7 +23,7 @@ const buildExecution = (overrides: Partial<EsWorkflowExecution> = {}): EsWorkflo
     error: { type: 'StepError', message: 'boom' },
     isTestRun: false,
     ...overrides,
-  } as unknown as EsWorkflowExecution);
+  }) as unknown as EsWorkflowExecution;
 
 const setup = (status: ExecutionStatus, execution: EsWorkflowExecution) => {
   const logger = loggingSystemMock.createLogger();
@@ -34,7 +34,7 @@ const setup = (status: ExecutionStatus, execution: EsWorkflowExecution) => {
       getWorkflowExecution: () => execution,
     },
     workflowExecutionState: {
-      getLastFailedStepContext: () => ({ stepId: 'optimize_agent' } as never),
+      getLastFailedStepContext: () => ({ stepId: 'optimize_agent' }) as never,
     },
     emitEvent,
     request: httpServerMock.createKibanaRequest() as KibanaRequest,
