@@ -177,6 +177,21 @@ describe('validation errors', () => {
     expect(error?.stack).toContain('validateFromHere');
   });
 
+  test('works when Error.stackTraceLimit is read-only', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(Error, 'stackTraceLimit') ?? {
+      value: Error.stackTraceLimit,
+      writable: true,
+      configurable: true,
+    };
+    Object.defineProperty(Error, 'stackTraceLimit', { ...descriptor, writable: false });
+    try {
+      expect(schema.nullable(schema.string()).validate(null)).toBeNull();
+      expect(() => type.validate({ value: 'foo' })).toThrow('types that failed validation');
+    } finally {
+      Object.defineProperty(Error, 'stackTraceLimit', descriptor);
+    }
+  });
+
   test('restores Error.stackTraceLimit after validating', () => {
     const { stackTraceLimit } = Error;
 

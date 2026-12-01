@@ -149,7 +149,12 @@ export const setLazyConfigSchemaDisabled = (value: boolean): void => {
  */
 const withoutStackTraces = <T>(build: () => T): T => {
   const { stackTraceLimit } = Error;
-  Error.stackTraceLimit = 0;
+  try {
+    Error.stackTraceLimit = 0;
+  } catch {
+    // read-only in some hardened environments: keep the stack traces
+    return build();
+  }
   try {
     return build();
   } finally {

@@ -31,13 +31,21 @@ function isPlainObject(value: unknown): boolean {
   if (value === null || typeof value !== 'object') {
     return false;
   }
-  return Object.getPrototypeOf(value) === Object.prototype || lodashIsPlainObject(value);
+  return (
+    (Object.getPrototypeOf(value) === Object.prototype &&
+      Object.prototype.toString.call(value) === '[object Object]') ||
+    lodashIsPlainObject(value)
+  );
 }
 
 interface NestedValidationResult {
   value: unknown;
   errors: Array<Error | ErrorReport> | null;
 }
+
+/** Joi internals: whether the schema contains links (`schema.lazy`) that need a schema chain. */
+const hasSchemaChain = (schema: Schema): boolean =>
+  (schema as unknown as { _ids: { _schemaChain: boolean } })._ids._schemaChain;
 
 /**
  * Validates a record/map key or value as part of the ongoing validation, instead of starting a new
@@ -48,6 +56,17 @@ function validateEntryPart(
   schema: Schema,
   { state, prefs }: Pick<CustomHelpers, 'state' | 'prefs'>
 ): NestedValidationResult {
+  // Entry schemas aren't registered as children of the record/map, so links inside them can only
+  // resolve in a validation rooted at the entry schema.
+  if (hasSchemaChain(schema) && !(state as { schemas?: unknown }).schemas) {
+    const result = schema.validate(value, {
+      presence: 'required',
+      stripUnknown: prefs.stripUnknown,
+      context: prefs.context,
+    });
+    return { value: result.value, errors: result.error ? [result.error] : null };
+  }
+
   const entryPrefs: ValidationOptions =
     prefs.presence === 'required' ? prefs : { ...prefs, presence: 'required' };
   try {

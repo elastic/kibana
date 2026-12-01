@@ -365,6 +365,17 @@ describe('nested unknowns', () => {
   });
 });
 
+test('validates recursive values using schema.lazy', () => {
+  const node = schema.object(
+    { name: schema.string(), children: schema.maybe(schema.arrayOf(schema.lazy('node'))) },
+    { meta: { id: 'node' } }
+  );
+  const type = schema.mapOf(schema.string(), node);
+  const entry = { name: 'x', children: [{ name: 'y' }] };
+
+  expect(type.validate({ a: entry })).toEqual(new Map([['a', entry]]));
+});
+
 test('handles references', () => {
   const type = schema.mapOf(
     schema.string(),
