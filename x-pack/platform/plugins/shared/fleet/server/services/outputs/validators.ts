@@ -88,7 +88,7 @@ export const validateKafkaKerberos = (output: UpdateTypedOutput | NewOutput): vo
     throw new OutputInvalidError('kerberos.realm is required');
   }
 
-  // the schema rejects a missing or empty username, this also rejects a blank one
+  // the schema already rejects a missing, empty or blank username; the service keeps its own check
   if (!kerberos.username?.trim()) {
     throw new OutputInvalidError('kerberos.username is required');
   }

@@ -344,6 +344,10 @@ const KafkaOAuth2Schema = schema.object({
   claims: schema.maybe(schema.recordOf(schema.string(), schema.any())),
 });
 
+// `minLength` accepts spaces: a blank value of a Kerberos setting is rejected here, as the
+// preconfigured outputs only log the validation errors of the service
+const validateNotBlank = (value: string) => (value.trim() === '' ? 'must not be blank' : undefined);
+
 /**
  * Settings of the Kerberos authentication method, they follow the `kerberos` settings of the Kafka
  * output of Beats. The password is in `secrets`. The paths are paths on the host of the agent.
@@ -360,12 +364,14 @@ const KafkaKerberosSchema = schema.object({
   ),
   config_path: schema.string({
     minLength: 1,
+    validate: validateNotBlank,
     meta: {
       description: 'Path to the Kerberos configuration file (`krb5.conf`) on the agent host.',
     },
   }),
   keytab: schema.maybe(
     schema.string({
+      validate: validateNotBlank,
       meta: {
         description:
           'Path to the keytab file on the agent host. Required when `auth_type` is `keytab`.',
@@ -375,9 +381,7 @@ const KafkaKerberosSchema = schema.object({
   username: schema.string({
     minLength: 1,
     maxLength: KAFKA_KERBEROS_USERNAME_MAX_LENGTH,
-    // `minLength` accepts spaces: a blank principal is rejected here, as the preconfigured outputs
-    // only log the validation errors of the service
-    validate: (value) => (value.trim() === '' ? 'must not be blank' : undefined),
+    validate: validateNotBlank,
     meta: {
       description:
         'Kerberos username (the principal). Required. When `auth_type` is `keytab`, it is the principal to look up in the keytab file; when it is `password`, the password is set in `secrets.kerberos.password`.',
@@ -388,6 +392,7 @@ const KafkaKerberosSchema = schema.object({
   ),
   realm: schema.string({
     minLength: 1,
+    validate: validateNotBlank,
     meta: { description: 'Kerberos realm. This is usually the domain name in uppercase.' },
   }),
   enable_krb5_fast: schema.maybe(

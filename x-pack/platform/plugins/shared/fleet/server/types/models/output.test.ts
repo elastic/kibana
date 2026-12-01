@@ -202,47 +202,41 @@ describe('Output model', () => {
         ).toThrow();
       });
 
-      it.each(['keytab', 'password'])(
-        'should not accept a blank username for the %s authentication',
-        (authType) => {
+      describe.each(['username', 'realm', 'config_path', 'keytab'])('a blank %s', (setting) => {
+        const validKerberos = {
+          auth_type: 'keytab',
+          config_path: '/etc/krb5.conf',
+          keytab: '/etc/kafka.keytab',
+          username: 'kafka',
+          realm: 'EXAMPLE.COM',
+        };
+
+        it.each(['keytab', 'password'])(
+          'should not be accepted for the %s authentication',
+          (authType) => {
+            expect(() =>
+              schema.object(KafkaSchema).validate(
+                kerberosOutput({
+                  kerberos: { ...validKerberos, auth_type: authType, [setting]: '   ' },
+                })
+              )
+            ).toThrow(/must not be blank/);
+          }
+        );
+
+        it('should not be accepted in an update payload (UpdateOutputSchema)', () => {
+          const update = (kerberos: Record<string, unknown>) => ({
+            name: 'test-kafka-output',
+            type: 'kafka',
+            auth_type: kafkaAuthType.Kerberos,
+            kerberos,
+          });
+
+          // the same payload with a value is accepted, so the error is about the blank setting
+          expect(() => UpdateOutputSchema.validate(update(validKerberos))).not.toThrow();
           expect(() =>
-            schema.object(KafkaSchema).validate(
-              kerberosOutput({
-                kerberos: {
-                  auth_type: authType,
-                  config_path: '/etc/krb5.conf',
-                  keytab: '/etc/kafka.keytab',
-                  username: '   ',
-                  realm: 'EXAMPLE.COM',
-                },
-              })
-            )
+            UpdateOutputSchema.validate(update({ ...validKerberos, [setting]: '   ' }))
           ).toThrow(/must not be blank/);
-        }
-      );
-
-      describe('in an update payload (UpdateOutputSchema)', () => {
-        const updateWithUsername = (username: string) => ({
-          name: 'test-kafka-output',
-          type: 'kafka',
-          auth_type: kafkaAuthType.Kerberos,
-          kerberos: {
-            auth_type: 'keytab',
-            config_path: '/etc/krb5.conf',
-            keytab: '/etc/kafka.keytab',
-            username,
-            realm: 'EXAMPLE.COM',
-          },
-        });
-
-        it('should accept a username', () => {
-          expect(() => UpdateOutputSchema.validate(updateWithUsername('kafka'))).not.toThrow();
-        });
-
-        it('should not accept a blank username', () => {
-          expect(() => UpdateOutputSchema.validate(updateWithUsername('   '))).toThrow(
-            /must not be blank/
-          );
         });
       });
 

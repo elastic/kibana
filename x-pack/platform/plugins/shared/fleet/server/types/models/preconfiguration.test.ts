@@ -133,8 +133,15 @@ describe('Test preconfiguration schema', () => {
 
     describe('kafka output with Kerberos authentication', () => {
       // `xpack.fleet.outputs` is validated at startup, and the output service only logs the
-      // validation errors of a preconfigured output, so this schema has to reject a blank username
-      const kerberosOutput = (username: string) => [
+      // validation errors of a preconfigured output, so this schema has to reject blank settings
+      const validKerberos = {
+        auth_type: 'keytab',
+        config_path: '/etc/krb5.conf',
+        keytab: '/etc/kafka.keytab',
+        username: 'kafka',
+        realm: 'EXAMPLE.COM',
+      };
+      const kerberosOutput = (kerberos: Record<string, unknown>) => [
         {
           id: 'output-1',
           name: 'my kafka output',
@@ -142,25 +149,26 @@ describe('Test preconfiguration schema', () => {
           hosts: ['localhost:9092'],
           auth_type: 'kerberos',
           topic: 'topic1',
-          kerberos: {
-            auth_type: 'keytab',
-            config_path: '/etc/krb5.conf',
-            keytab: '/etc/kafka.keytab',
-            username,
-            realm: 'EXAMPLE.COM',
-          },
+          kerberos,
         },
       ];
 
-      it('should accept a username', () => {
-        expect(() => PreconfiguredOutputsSchema.validate(kerberosOutput('kafka'))).not.toThrow();
+      it('should accept the settings', () => {
+        expect(() =>
+          PreconfiguredOutputsSchema.validate(kerberosOutput(validKerberos))
+        ).not.toThrow();
       });
 
-      it('should not accept a blank username', () => {
-        expect(() => PreconfiguredOutputsSchema.validate(kerberosOutput('   '))).toThrow(
-          /must not be blank/
-        );
-      });
+      it.each(['username', 'realm', 'config_path', 'keytab'])(
+        'should not accept a blank %s',
+        (setting) => {
+          expect(() =>
+            PreconfiguredOutputsSchema.validate(
+              kerberosOutput({ ...validKerberos, [setting]: '   ' })
+            )
+          ).toThrow(/must not be blank/);
+        }
+      );
     });
 
     it('should allow remote elasticsearch type outputs', () => {
