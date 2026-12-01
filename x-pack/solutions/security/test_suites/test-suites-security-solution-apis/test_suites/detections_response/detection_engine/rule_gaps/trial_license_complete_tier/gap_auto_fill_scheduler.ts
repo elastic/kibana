@@ -27,6 +27,7 @@ const EXPECTED_RULE_TYPES = SECURITY_SOLUTION_RULE_TYPE_IDS.map((type) => ({
 
 export default ({ getService }: FtrProviderContext) => {
   const supertest = getService('supertest');
+  const detectionsApi = getService('detectionsApi');
   const es = getService('es');
 
   const getScheduler = (agent: SuperTest.Agent = supertest) =>
@@ -197,68 +198,45 @@ export default ({ getService }: FtrProviderContext) => {
     });
 
     describe('@skipInServerless privileges', () => {
+      const noSettingsRole = ROLES.rules_all_rules_management_settings_none;
+      const readPlusSettingsRole = ROLES.rules_read_rules_management_settings_all;
+
       before(async () => {
-        await createUserAndRole(getService, ROLES.rules_all_rules_management_settings_none);
-        await createUserAndRole(getService, ROLES.rules_read_rules_management_settings_all);
+        await createUserAndRole(getService, noSettingsRole);
+        await createUserAndRole(getService, readPlusSettingsRole);
       });
 
       after(async () => {
-        await deleteUserAndRole(getService, ROLES.rules_all_rules_management_settings_none);
-        await deleteUserAndRole(getService, ROLES.rules_read_rules_management_settings_all);
+        await deleteUserAndRole(getService, noSettingsRole);
+        await deleteUserAndRole(getService, readPlusSettingsRole);
       });
 
       it('rejects PUT and DELETE without the rule management settings privilege', async () => {
         await upsertScheduler({ enabled: true }).expect(200);
+        const restrictedApi = detectionsApi.withUser({ username: noSettingsRole });
 
-        const { body: putBody } = await supertest
-          .put(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
-          .auth(ROLES.rules_all_rules_management_settings_none, 'changeme')
-          .set('kbn-xsrf', 'true')
-          .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION)
-          .send({ enabled: false })
+        const { body: putBody } = await restrictedApi
+          .upsertGapAutoFillScheduler({ body: { enabled: false } })
           .expect(403);
         expect(putBody.message).toContain('rules-management-settings-privilege');
 
-        await supertest
-          .delete(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
-          .auth(ROLES.rules_all_rules_management_settings_none, 'changeme')
-          .set('kbn-xsrf', 'true')
-          .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION)
-          .expect(403);
+        await restrictedApi.deleteGapAutoFillScheduler().expect(403);
 
         // Rules "all" still allows reading the scheduler
-        const { body } = await supertest
-          .get(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
-          .auth(ROLES.rules_all_rules_management_settings_none, 'changeme')
-          .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION)
-          .expect(200);
+        const { body } = await restrictedApi.getGapAutoFillScheduler().expect(200);
         expect(body.enabled).toBe(true);
       });
 
       it('allows GET, PUT and DELETE with rules read plus the rule management settings privilege', async () => {
-        const auth = [ROLES.rules_read_rules_management_settings_all, 'changeme'] as const;
+        const settingsApi = detectionsApi.withUser({ username: readPlusSettingsRole });
 
-        const { body: created } = await supertest
-          .put(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
-          .auth(...auth)
-          .set('kbn-xsrf', 'true')
-          .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION)
-          .send({ enabled: true })
+        const { body: created } = await settingsApi
+          .upsertGapAutoFillScheduler({ body: { enabled: true } })
           .expect(200);
         expect(created.id).toEqual(EXPECTED_SCHEDULER_ID);
 
-        await supertest
-          .get(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
-          .auth(...auth)
-          .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION)
-          .expect(200);
-
-        await supertest
-          .delete(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
-          .auth(...auth)
-          .set('kbn-xsrf', 'true')
-          .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION)
-          .expect(200);
+        await settingsApi.getGapAutoFillScheduler().expect(200);
+        await settingsApi.deleteGapAutoFillScheduler().expect(200);
       });
     });
   });
