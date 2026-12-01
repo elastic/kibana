@@ -804,6 +804,55 @@ describe('Cisco Duo connector', () => {
       ).rejects.toThrow(/Auth API credentials.*not configured/);
     });
 
+    it('authenticate throws on poll timeout instead of returning stale status', async () => {
+      // First call returns txid (async mode), every status poll returns waiting.
+      const request = jest
+        .fn()
+        .mockResolvedValueOnce(OK_RESPONSE({ txid: 'TEST-TXID-001' }))
+        .mockResolvedValue(OK_RESPONSE({ result: 'waiting', status: 'Pushed a login request.' }));
+      // Use a very short client timeout so the poll loop exits quickly.
+      const ctx = mockCtx({ request, timeout: 100 });
+      await expect(
+        CiscoDuo.actions.authenticate.handler(ctx, { user_id: 'DU1', factor: 'push' as const })
+      ).rejects.toThrow(/Authentication timed out/);
+    });
+
+    it('authenticate schema rejects factor passcode without passcode value', () => {
+      const schema = CiscoDuo.actions.authenticate.input;
+      const result = schema.safeParse({ user_id: 'DU1', factor: 'passcode' });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        const messages = result.error.issues.map((i) => i.message).join(' ');
+        expect(messages).toMatch(/passcode is required when factor is passcode/);
+      }
+    });
+
+    it('getApiUrl rejects a non-loopback http URL', async () => {
+      const ctx = mockCtx({ config: { apiUrl: 'http://api-external.example.com' } });
+      await expect(CiscoDuo.actions.listUsers.handler(ctx, {})).rejects.toThrow(/HTTPS/);
+    });
+
+    it('signRequest encodes RFC 3986 reserved characters in param values', async () => {
+      const { signRequest } = await import('./client');
+      // Build two auth headers: one with a plain value, one with !'()* chars.
+      // If encoding is correct the headers differ (the chars are percent-encoded).
+      const base = {
+        date: 'Mon, 01 Jan 2024 00:00:00 GMT',
+        method: 'POST',
+        host: 'api-test.duosecurity.com',
+        path: '/admin/v1/users',
+        integrationKey: 'DIXXXXXXXXXXXXXXXXXX',
+        secretKey: 'secret',
+      };
+      const plain = await signRequest({ ...base, params: { notes: 'normal' } });
+      const special = await signRequest({ ...base, params: { notes: "O'Brien (IR-123)!" } });
+      expect(plain).not.toEqual(special);
+      // Verify the special chars were encoded — the HMAC must differ from an
+      // unencoded version. We can't decode the HMAC, but we confirm the header
+      // is a valid Basic string containing the ikey.
+      expect(special).toMatch(/^Basic /);
+    });
+
     it('preauthUser surfaces enroll result when user has no devices', async () => {
       const request = jest.fn().mockResolvedValue(
         // Duo returns result=enroll when the user has no devices

@@ -633,7 +633,9 @@ export const CiscoDuo: ConnectorSpec = {
       scope: 'write',
       description:
         'Send a second-factor authentication challenge to a Duo user via the Auth API. ' +
-        'Returns allow or deny. Requires Auth API credentials to be configured.',
+        'Returns allow or deny. If the user does not respond within the polling timeout, ' +
+        'the action throws an error — handle this on the workflow error path, not in a ' +
+        'result branch. Requires Auth API credentials to be configured.',
       input: AuthenticateInputSchema,
       handler: async (ctx, input: AuthenticateInput) => {
         try {

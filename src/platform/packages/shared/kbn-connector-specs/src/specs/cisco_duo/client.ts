@@ -34,9 +34,9 @@ export const getApiUrl = (ctx: ActionContext): string => {
   const url = raw.replace(/\/+$/, '');
   try {
     const { protocol, hostname } = new URL(url);
-    if (protocol !== 'https:' && !['localhost', '127.0.0.1', '::1'].includes(hostname)) {
+    if (protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
       throw new Error(
-        'Duo API hostname must use HTTPS. HTTP is only accepted for loopback addresses (localhost, 127.0.0.1).'
+        'Duo API hostname must use HTTPS. HTTP is only accepted for loopback addresses (localhost, 127.0.0.1, [::1]).'
       );
     }
   } catch (err) {
