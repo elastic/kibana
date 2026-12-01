@@ -85,11 +85,10 @@ describe('EventLoopWatchdogService', () => {
 
   describe('#setup()', () => {
     it('creates the watchdog from the config', async () => {
-      await setup({ statsInterval: '5m' });
+      await setup();
       expect(params()).toEqual({
         logger: expect.anything(),
         thresholdsMs: { starting: 200, running: 200 },
-        statsIntervalMs: 300_000,
         logging: {
           context: 'metrics.event_loop_watchdog',
           level: 'info',

@@ -157,6 +157,14 @@ export const registerStepDefinitions = (
 };
 ```
 
+With several steps, export them as one list and register them with a single loader, so they share one `import()`:
+
+```ts
+workflowsExtensions.registerStepDefinitions(() =>
+  import('./step_definitions').then((m) => m.myPluginStepDefinitions)
+);
+```
+
 ### Plugin wiring
 
 ```ts
