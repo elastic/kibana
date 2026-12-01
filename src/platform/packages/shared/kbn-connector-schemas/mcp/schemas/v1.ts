@@ -105,5 +105,9 @@ export const CallToolRequestSchema = lazySchema(() =>
   z.object({
     name: z.string(),
     arguments: z.record(z.string(), z.any()).optional(),
+    /**
+     * Adds the workflow user and execution ids to `_meta`. Does nothing outside workflows.
+     */
+    includeMetadata: z.boolean().optional(),
   })
 );

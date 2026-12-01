@@ -63,6 +63,7 @@ export const listToolsCache = new LRUCache<string, ListToolsResponse>({
 });
 
 export const MCP_META_USERNAME = 'co.elastic.kibana/username';
+export const MCP_META_USER_PROFILE_UID = 'co.elastic.kibana/user_profile_uid';
 export const MCP_META_WORKFLOW_ID = 'co.elastic.kibana/workflow_id';
 export const MCP_META_WORKFLOW_EXECUTION_ID = 'co.elastic.kibana/workflow_execution_id';
 
@@ -433,7 +434,7 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
     connectorUsageCollector: ConnectorUsageCollector
   ): Promise<CallToolResponse> {
     connectorUsageCollector.addRequestBodyBytes(undefined, params);
-    const meta = await this.getCallToolMeta();
+    const meta = params.includeMetadata ? this.getWorkflowMeta() : undefined;
 
     const result = await this.withBreaker(() =>
       this.withPooledClient(
@@ -448,18 +449,18 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
   }
 
   /**
-   * Builds `_meta` from the caller's credential and the execution source, never from call
-   * params, so a workflow author or connector caller cannot forge it.
+   * Reads `_meta` from the workflow execution source, never from call params, so a workflow
+   * author or connector caller cannot forge it.
    */
-  private async getCallToolMeta(): Promise<Record<string, string>> {
-    const { username } = await this.esClient.security.authenticate();
+  private getWorkflowMeta(): Record<string, string | undefined> | undefined {
     if (!isWorkflowExecutionSource(this.source)) {
-      return { [MCP_META_USERNAME]: username };
+      return undefined;
     }
 
-    const { workflowId, executionId } = this.source.source;
+    const { workflowId, executionId, username, profileUid } = this.source.source;
     return {
       [MCP_META_USERNAME]: username,
+      [MCP_META_USER_PROFILE_UID]: profileUid,
       [MCP_META_WORKFLOW_ID]: workflowId,
       [MCP_META_WORKFLOW_EXECUTION_ID]: executionId,
     };

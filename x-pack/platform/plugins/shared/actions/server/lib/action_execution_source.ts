@@ -38,6 +38,8 @@ export type AgentBuilderExecutionSource = ActionExecutionSource<AgentBuilderSour
 export interface WorkflowSource {
   workflowId: string;
   executionId: string;
+  username?: string;
+  profileUid?: string;
 }
 export type WorkflowExecutionSource = ActionExecutionSource<WorkflowSource>;
 export interface NotificationSource {

@@ -8,6 +8,7 @@
 import {
   CONNECTION_FAILURE_RETRY_LIMIT,
   MCP_META_USERNAME,
+  MCP_META_USER_PROFILE_UID,
   MCP_META_WORKFLOW_EXECUTION_ID,
   MCP_META_WORKFLOW_ID,
   McpConnector,
@@ -17,8 +18,6 @@ import {
 import { actionsConfigMock } from '@kbn/actions-plugin/server/actions_config.mock';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
-import type { SecurityAuthenticateResponse } from '@elastic/elasticsearch/lib/api/types';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { ConnectorUsageCollector } from '@kbn/actions-plugin/server/types';
 import type { ServiceParams } from '@kbn/actions-plugin/server/sub_action_framework/types';
 import {
@@ -115,11 +114,6 @@ describe('McpConnector', () => {
 
     pool = new LeasePool<unknown>();
     services = actionsMock.createServices();
-    const esClient = elasticsearchClientMock.createClusterClient().asScoped().asCurrentUser;
-    esClient.security.authenticate.mockResolvedValue({
-      username: 'alice',
-    } as SecurityAuthenticateResponse);
-    services.scopedClusterClient = esClient;
     configurationUtilities = actionsConfigMock.create();
     connectorUsageCollector = new ConnectorUsageCollector({
       logger,
@@ -389,7 +383,14 @@ describe('McpConnector', () => {
   });
 
   describe('callTool', () => {
-    it('forwards { name, arguments } with the caller username in _meta', async () => {
+    const workflowSource = asWorkflowExecutionSource({
+      workflowId: 'wf-1',
+      executionId: 'exec-1',
+      username: 'alice',
+      profileUid: 'profile-alice',
+    });
+
+    it('forwards { name, arguments } and returns the full result', async () => {
       const callResult = {
         content: [{ type: 'text', text: 'Tool result' }],
         isError: false,
@@ -404,26 +405,46 @@ describe('McpConnector', () => {
       expect(fakeClient.callTool).toHaveBeenCalledWith({
         name: 'test-tool',
         arguments: { param1: 'value1' },
-        _meta: { [MCP_META_USERNAME]: 'alice' },
       });
     });
 
-    it('adds the workflow id and execution id to _meta for workflow calls', async () => {
-      const connector = createConnector({
-        source: asWorkflowExecutionSource({ workflowId: 'wf-1', executionId: 'exec-1' }),
-      });
+    it('does not send _meta for workflow calls unless includeMetadata is true', async () => {
+      const connector = createConnector({ source: workflowSource });
 
       await connector.callTool({ name: 'test-tool', arguments: {} }, connectorUsageCollector);
+
+      expect(fakeClient.callTool).toHaveBeenCalledWith({ name: 'test-tool', arguments: {} });
+    });
+
+    it('sends the workflow user and execution in _meta when includeMetadata is true', async () => {
+      const connector = createConnector({ source: workflowSource });
+
+      await connector.callTool(
+        { name: 'test-tool', arguments: {}, includeMetadata: true },
+        connectorUsageCollector
+      );
 
       expect(fakeClient.callTool).toHaveBeenCalledWith({
         name: 'test-tool',
         arguments: {},
         _meta: {
           [MCP_META_USERNAME]: 'alice',
+          [MCP_META_USER_PROFILE_UID]: 'profile-alice',
           [MCP_META_WORKFLOW_ID]: 'wf-1',
           [MCP_META_WORKFLOW_EXECUTION_ID]: 'exec-1',
         },
       });
+    });
+
+    it('does not send _meta outside workflows, even when includeMetadata is true', async () => {
+      const connector = createConnector();
+
+      await connector.callTool(
+        { name: 'test-tool', arguments: {}, includeMetadata: true },
+        connectorUsageCollector
+      );
+
+      expect(fakeClient.callTool).toHaveBeenCalledWith({ name: 'test-tool', arguments: {} });
     });
   });
 

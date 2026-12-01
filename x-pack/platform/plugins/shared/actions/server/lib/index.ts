@@ -25,7 +25,7 @@ export {
 } from './action_task_params_utils';
 export type { ActionTypeDisabledReason } from './errors';
 export { ActionTypeDisabledError, isErrorThatHandlesItsOwnResponse } from './errors';
-export type { ActionExecutionSource } from './action_execution_source';
+export type { ActionExecutionSource, WorkflowSource } from './action_execution_source';
 export {
   asSavedObjectExecutionSource,
   isSavedObjectExecutionSource,
