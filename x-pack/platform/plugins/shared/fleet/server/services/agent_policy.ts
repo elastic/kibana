@@ -220,6 +220,9 @@ export async function getAgentPolicySavedObjectType() {
 
 // Above this number of agent policies, `_bumpPoliciesOrScheduleAsync` offloads the revision bump to a
 // background Task Manager task instead of blocking the request thread with the bulk Saved Objects updates.
+// used to log the warning about the limit of agent policies with an inactivity timeout only once
+let inactivityTimeoutsLimitWarningLogged = false;
+
 class AgentPolicyService {
   protected getLogger(...childContextPaths: string[]): Logger {
     return appContextService.getLogger().get('AgentPolicyService', ...childContextPaths);
@@ -2631,7 +2634,8 @@ class AgentPolicyService {
    * not returned (which ones is not predictable, the request has no sort) and their agents never
    * get the `inactive` status. Everything that relies on that status, such as the unenroll
    * inactive agents task, is affected. Every policy has a default inactivity timeout, so this is
-   * in practice a limit of about 10,000 agent policies.
+   * in practice a limit of about 10,000 agent policies. A warning is logged (once, as this is called
+   * often) when the limit is reached.
    */
   public async getInactivityTimeouts({
     spaceId,
@@ -2649,6 +2653,17 @@ class AgentPolicyService {
       fields: [`inactivity_timeout`],
       namespaces: [spaceId ?? '*'],
     });
+
+    const limitReached = findRes.total > findRes.saved_objects.length;
+    if (limitReached && !inactivityTimeoutsLimitWarningLogged) {
+      appContextService
+        .getLogger()
+        .warn(
+          `There are ${findRes.total} agent policies with an inactivity timeout but only ${findRes.saved_objects.length} are read (the maximum is ${SO_SEARCH_LIMIT}). Agents of the other agent policies will not be marked as inactive.`
+        );
+    }
+    // log again if the limit is reached again after having been below it
+    inactivityTimeoutsLimitWarningLogged = limitReached;
 
     const groupedResults = groupBy(findRes.saved_objects, (so) => so.attributes.inactivity_timeout);
 

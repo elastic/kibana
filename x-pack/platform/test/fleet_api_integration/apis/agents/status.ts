@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { chunk } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import expect from '@kbn/expect';
 
@@ -299,13 +300,6 @@ export default function ({ getService }: FtrProviderContext) {
       };
 
       const CHUNK_SIZE = 50;
-      const inChunks = (ids: string[]): string[][] => {
-        const chunks: string[][] = [];
-        for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
-          chunks.push(ids.slice(i, i + CHUNK_SIZE));
-        }
-        return chunks;
-      };
 
       const inactiveBefore = await getInactiveAgentIds();
       expect(inactiveBefore).to.contain('agent4');
@@ -326,12 +320,12 @@ export default function ({ getService }: FtrProviderContext) {
       const attemptedPolicyIds: string[] = [];
 
       const createPolicies = async () => {
-        for (const chunk of inChunks(policyIds)) {
-          attemptedPolicyIds.push(...chunk);
+        for (const policyIdsChunk of chunk(policyIds, CHUNK_SIZE)) {
+          attemptedPolicyIds.push(...policyIdsChunk);
           // wait for all the requests of the chunk to finish, so that none is still running when the
           // cleanup starts, then fail if any of them failed
           const results = await Promise.allSettled(
-            chunk.map((policyId) =>
+            policyIdsChunk.map((policyId) =>
               supertest
                 .post(`/api/fleet/agent_policies`)
                 .set('kbn-xsrf', 'xxxx')
@@ -356,9 +350,9 @@ export default function ({ getService }: FtrProviderContext) {
       // returns the ids of the policies that could not be deleted
       const deletePolicies = async (): Promise<string[]> => {
         const notDeleted: string[] = [];
-        for (const chunk of inChunks(attemptedPolicyIds)) {
+        for (const policyIdsChunk of chunk(attemptedPolicyIds, CHUNK_SIZE)) {
           const results = await Promise.allSettled(
-            chunk.map((policyId) =>
+            policyIdsChunk.map((policyId) =>
               supertest
                 .post(`/api/fleet/agent_policies/delete`)
                 .set('kbn-xsrf', 'xxxx')
@@ -371,7 +365,7 @@ export default function ({ getService }: FtrProviderContext) {
               result.status === 'rejected' ||
               (result.value.status !== 200 && result.value.status !== 404)
             ) {
-              notDeleted.push(chunk[index]);
+              notDeleted.push(policyIdsChunk[index]);
             }
           });
         }

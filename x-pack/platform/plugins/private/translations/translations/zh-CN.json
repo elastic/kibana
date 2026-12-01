@@ -31686,7 +31686,7 @@
     "xpack.fleet.agentPolicyForm.hostnameFormatOptionFqdnExample": "例如：My-Laptop.admin.acme.co",
     "xpack.fleet.agentPolicyForm.hostnameFormatOptionHostname": "主机名",
     "xpack.fleet.agentPolicyForm.hostnameFormatOptionHostnameExample": "例如：My-Laptop",
-    "xpack.fleet.agentPolicyForm.inactivityTimeoutDescription": "可选超时（秒）。若提供，代理将自动更改为非活动状态，并从代理列表中筛除。最多 750 个代理策略可以具有非活动超时。",
+    "xpack.fleet.agentPolicyForm.inactivityTimeoutDescription": "可选超时（秒）。若提供，代理将自动更改为非活动状态，并从代理列表中筛除。",
     "xpack.fleet.agentPolicyForm.inactivityTimeoutLabel": "非活动超时",
     "xpack.fleet.agentPolicyForm.inactivityTimeoutMinValueErrorMessage": "非活动超时必须大于零。",
     "xpack.fleet.agentPolicyForm.invalidDurationFormatErrorMessage": "必须是带有时间单位的持续时间，例如 30 秒、5 分钟、2 小时",
