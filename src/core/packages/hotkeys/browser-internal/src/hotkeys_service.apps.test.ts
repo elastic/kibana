@@ -204,7 +204,12 @@ describe('HotkeysService apps', () => {
 
     it('leaves no scope active once the service stops', () => {
       registerInApp('discover');
-      expect(HotkeyManager.getInstance().scopes.state.active).toEqual(['app:discover']);
+      // Lowest precedence first: global, then app, then context.
+      expect(HotkeyManager.getInstance().scopes.state.active).toEqual([
+        'kibana:hotkeyScope:global',
+        'kibana:hotkeyScope:app:discover',
+        'kibana:hotkeyScope:context',
+      ]);
 
       service.stop();
 

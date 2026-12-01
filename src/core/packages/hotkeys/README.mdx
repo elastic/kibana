@@ -104,6 +104,17 @@ Every shortcut has a `scope`, which is also how a discovery UI groups it:
 | `app` | Only while the user is in the app named by `appId`. |
 | `context` (the default) | For as long as it is registered. Register it when a component, screen or overlay mounts, and unregister it when it goes away. |
 
+### Which scope wins
+
+When the same keys are registered in more than one scope, the narrowest scope handles the key press: `context`, then
+`app`, then `global`. The shortcuts of the other scopes do not run for that key press. An `Escape` that closes a flyout
+therefore does not also run an app's `Escape`, and a `context` shortcut can deliberately take over a `global` one for as
+long as it is registered. Once it is unregistered, or disabled, the next scope has the keys again.
+
+Shortcuts in the same scope do not outrank each other: all of them run. Where a shortcut listens comes first: when focus
+is inside an element that has a shortcut with a `target` for the same keys, that one runs and the page-wide shortcuts do
+not, whatever their scopes. Shortcuts registered with `kind: '3p'` take no part, because Kibana does not run them.
+
 Use `forApp` for app-level shortcuts. It adds `scope: 'app'` and the app id, and removes everything it registered when you
 call `dispose()`:
 
@@ -207,7 +218,9 @@ Two shortcuts only compete if they can be active together, so shortcuts of diffe
 elements, and disabled shortcuts do not conflict. A `global` shortcut, or a `context` one that does not set `appId`,
 meets every app. Shortcuts registered with `kind: '3p'` are compared as well.
 
-If a shortcut deliberately shadows a global one, expect the warning for now.
+A conflict between scopes is settled by [which scope wins](#which-scope-wins): the narrower shortcut runs, and the broader
+one is shadowed while it exists. The warning still appears, because shadowing is rarely a surprise to the author of the
+narrower shortcut but is to the author of the broader one. If you shadow a shortcut on purpose, expect the warning for now.
 
 ## Testing
 

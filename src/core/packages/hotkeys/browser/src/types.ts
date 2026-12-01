@@ -19,6 +19,9 @@ import type { Hotkey, HotkeyOptions, RegisterableHotkey } from '@tanstack/hotkey
  * - `context`: active while a specific component, screen or overlay is mounted, that is, for as long
  *   as it stays registered.
  *
+ * When the same keys are registered in more than one scope, the narrowest scope handles the key
+ * press: `context`, then `app`, then `global`. Hotkeys in the same scope all run.
+ *
  * @public
  */
 export type HotkeyScope = 'global' | 'app' | 'context';

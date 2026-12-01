@@ -12,10 +12,6 @@ import {
   HotkeyManager,
   areHotkeysEqual,
   findHotkeyConflicts,
-  normalizeHotkey,
-  validateHotkey,
-  type Hotkey,
-  type HotkeyCallback,
   type HotkeyRegistrationHandle,
   type RegisterableHotkey,
   type Target,
@@ -27,13 +23,12 @@ import type {
   AppHotkeyDefinition,
   HotkeyDefinition,
   HotkeyHandle,
-  HotkeyHandler,
   HotkeyUpdate,
   HotkeysSetup,
   HotkeysStart,
   ThirdPartyHotkeyDefinition,
 } from '@kbn/core-hotkeys-browser';
-import { isCharacterKeyHotkey, isPageWideTarget } from './lib/character_key';
+import { isPageWideTarget } from './lib/character_key';
 import { createRegistrations$ } from './lib/project_registrations';
 import { ThirdPartyRegistry } from './lib/third_party_registry';
 import { areasOverlap, getHotkeyArea, keysConflict, type HotkeyArea } from './lib/conflicts';
@@ -43,6 +38,9 @@ import {
   type HotkeyOverride,
   type HotkeyOverridesSource,
 } from './overrides';
+import { HotkeysServiceScopeOrchestrator } from './hotkeys_service_scope_orchestrator';
+import { resolveState, toCallback, toDisplayKeys } from './utils';
+
 
 /** @internal */
 export interface HotkeysServiceStartDeps {
@@ -67,62 +65,6 @@ interface Entry {
   declaredEnabled: boolean;
 }
 
-/** The keys as shown to users, or `undefined` if they are not valid. */
-const toDisplayKeys = (keys: RegisterableHotkey): Hotkey | undefined => {
-  try {
-    const normalized = normalizeHotkey(keys);
-    return validateHotkey(normalized).valid ? normalized : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-/** The name of the hotkey manager's scope that is active while an application is the current one. */
-const appScopeName = (appId: string) => `app:${appId}`;
-
-const toCallback =
-  (handler: HotkeyHandler): HotkeyCallback =>
-  (event) =>
-    handler(event);
-
-interface ResolveParams {
-  declaredKeys: RegisterableHotkey;
-  declaredEditable: boolean;
-  declaredEnabled: boolean;
-  target: Target | null | undefined;
-  override: HotkeyOverride | undefined;
-}
-
-/**
- * What a hotkey should be after combining what its code declared with the user's override.
- *
- * `editable` follows WCAG 2.1.4: a character-key shortcut that listens on the whole page must stay
- * turn-off-able and remappable. Overrides only apply to editable hotkeys.
- */
-const resolveState = ({
-  declaredKeys,
-  declaredEditable,
-  declaredEnabled,
-  target,
-  override,
-}: ResolveParams) => {
-  const forcedEditable =
-    !declaredEditable &&
-    isCharacterKeyHotkey(declaredKeys) &&
-    (target == null || isPageWideTarget(target));
-  const editable = declaredEditable || forcedEditable;
-  const applied = editable ? override : undefined;
-  const userDisabled = applied?.disabled === true;
-  return {
-    editable,
-    forcedEditable,
-    ignoredOverride: !editable && override !== undefined,
-    overrideKeys: applied?.keys,
-    userDisabled,
-    enabled: declaredEnabled && !userDisabled,
-  };
-};
-
 /**
  * Core browser-side hotkeys service. A thin layer over the singleton `HotkeyManager` from
  * `@tanstack/hotkeys`, whose `registrations` store stays the single source of truth: the service
@@ -140,6 +82,7 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
   private readonly subscription = new Subscription();
   private readonly warnedIgnoredOverrides = new Set<string>();
   private overrides: ReadonlyMap<string, HotkeyOverride> = new Map();
+  public readonly hotkeysScopeOrchestrator = new HotkeysServiceScopeOrchestrator();
 
   constructor(coreContext: CoreContext) {
     this.log = coreContext.logger.get('hotkeys');
@@ -156,18 +99,8 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
   }: HotkeysServiceStartDeps): HotkeysStart {
     const manager = HotkeyManager.getInstance();
     const registrations$ = createRegistrations$(manager, this.thirdParty.registrations$);
-
-    // Hotkeys of an application are registered in that application's scope, which is active while
-    // the application is the current one. The manager keeps the other scopes' hotkeys suspended.
-    let releaseAppScope: (() => void) | undefined;
-    this.subscription.add(
-      currentAppId$.subscribe((appId) => {
-        releaseAppScope?.();
-        releaseAppScope =
-          appId === undefined ? undefined : manager.activateScope(appScopeName(appId));
-      })
-    );
-    this.subscription.add(() => releaseAppScope?.());
+    
+    this.subscription.add(this.hotkeysScopeOrchestrator.initialize({ manager, currentAppId$ }));
 
     // The source may emit right away, before anything is registered.
     this.subscription.add(
@@ -191,30 +124,18 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     return {
       register,
       registerMany,
-      forApp: (appId) => this.forApp(appId, register, registerMany),
+      forApp: (appId) => this.forApp(appId, register),
       getRegistrations$: () => registrations$,
     };
-  }
-
-  /**
-   * Unregisters what this service registered. The manager itself is a process-wide singleton that
-   * other code may be using, so it is never destroyed here.
-   */
-  public stop() {
-    this.subscription.unsubscribe();
-    this.entries.forEach((entry) => entry.handle.unregister());
-    this.entries.clear();
-    this.thirdParty.clear();
-    this.thirdPartyTokens.clear();
   }
 
   private forApp(
     appId: string,
     register: (definition: HotkeyDefinition) => HotkeyHandle,
-    registerMany: (definitions: ReadonlyArray<HotkeyDefinition>) => () => void
   ): AppScopedHotkeys {
     const handles = new Set<HotkeyHandle>();
     let disposed = false;
+    
     const toDefinition = (definition: AppHotkeyDefinition) =>
       ({ ...definition, scope: 'app', appId }) as HotkeyDefinition;
 
@@ -223,8 +144,10 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
         this.warn(`Hotkey "${definition.id}" was not registered: its app scope was disposed.`);
         return { id: definition.id, update: () => {}, unregister: () => {} };
       }
+
       const handle = register(toDefinition(definition));
       handles.add(handle);
+
       return {
         id: handle.id,
         update: (update) => handle.update(update),
@@ -254,8 +177,9 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
   /**
    * Warns, in development, when a hotkey that is about to be registered can be triggered by the same
    * keys as another one that can be active at the same time, which is when the keys are the same or
-   * one starts the other, and their areas overlap. Both hotkeys keep working: the hotkey manager
-   * lets the most recently activated scope win, and otherwise runs both.
+   * one starts the other, and their areas overlap. Both hotkeys stay registered: the hotkey manager
+   * runs the one in the narrowest scope (`context`, then `app`, then `global`), and runs both when
+   * they are in the same scope.
    *
    * Only Kibana's hotkeys are compared, and hotkeys bound to an element only against the ones that
    * can be triggered from the same element.
@@ -282,6 +206,7 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     }
 
     const conflicts = new Set<string>();
+    
     try {
       findHotkeyConflicts(keys, {
         target,
@@ -355,9 +280,11 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
 
   private register(manager: HotkeyManager, definition: HotkeyDefinition): HotkeyHandle {
     this.assertValid(definition);
+    
     if (definition.kind === '3p') {
       return this.registerThirdParty(manager, definition);
     }
+
     const { id } = definition;
     this.replaceExisting(id);
 
@@ -370,17 +297,20 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
       target: definition.target,
       override: this.overrides.get(id),
     });
+
     if (state.forcedEditable) {
       this.warn(
         `Hotkey "${id}" is a character-key shortcut, so it must stay editable (WCAG 2.1.4). ` +
           'Pass a `target` to make it active only while that element has focus.'
       );
     }
+
     this.warnIfIgnored(id, state.ignoredOverride);
 
     if (definition.scope === 'app' && !definition.appId) {
       this.warn(`Hotkey "${id}" has scope "app" but no appId, so it is active everywhere.`);
     }
+
     const kibana: KibanaHotkeyMeta = {
       id,
       declaredKeys: definition.keys,
@@ -389,15 +319,13 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
       featureId: definition.featureId,
       editable: state.editable,
     };
+
     const registerKeys = (keys: RegisterableHotkey) =>
       manager.register(keys, toCallback(definition.handler), {
         // Conflicts are reported by `warnAboutConflicts`, which knows about areas and `3p` hotkeys.
         conflictBehavior: 'allow',
         enabled: state.enabled,
-        scope:
-          definition.scope === 'app' && definition.appId
-            ? appScopeName(definition.appId)
-            : undefined,
+        scope: this.hotkeysScopeOrchestrator.scopeValueFor(definition),
         target: definition.target,
         ignoreInputs: definition.ignoreInputs,
         preventDefault: definition.preventDefault,
@@ -418,13 +346,16 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
         target: definition.target,
       });
     }
+
     let handle = registerKeys(state.overrideKeys ?? definition.keys);
+
     // The manager registers nothing for `target: null` (an element that was not found) or for keys
     // it cannot parse, and hands back an inactive handle instead.
     if (!handle.isActive && definition.target !== null && state.overrideKeys !== undefined) {
       this.warn(`The override for hotkey "${id}" has invalid keys, so its declared keys are used.`);
       handle = registerKeys(definition.keys);
     }
+
     if (!handle.isActive) {
       if (definition.target !== null) {
         this.warn(`Hotkey "${id}" was not registered: its keys are not valid.`);
@@ -436,6 +367,7 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     this.entries.set(id, entry);
 
     const isCurrent = () => this.entries.get(id)?.token === entry.token;
+
     return {
       id,
       update: (update) => {
@@ -466,11 +398,13 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
     }
 
     const scope = definition.scope ?? 'context';
+
     this.warnAboutConflicts(manager, {
       id,
       keys,
       area: getHotkeyArea({ scope, appId: definition.appId }),
     });
+
     this.thirdParty.set({
       kind: '3p',
       id,
@@ -483,27 +417,35 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
       group: definition.group,
       enabled: definition.enabled ?? true,
     });
+
     const token = Symbol(id);
     this.thirdPartyTokens.set(id, token);
 
     const isCurrent = () => this.thirdPartyTokens.get(id) === token;
+
     return {
       id,
       update: (update) => {
         if (!isCurrent()) {
           return;
         }
+
         if (update.handler) {
           this.warn(`Hotkey "${id}" is a third-party hotkey, so it has no handler to update.`);
         }
+
         const nextKeys = update.keys === undefined ? undefined : toDisplayKeys(update.keys);
+
         if (update.keys !== undefined && !nextKeys) {
           this.warn(`Hotkey "${id}" kept its keys: the updated keys are not valid.`);
         }
+
         const current = this.thirdParty.get(id);
+
         if (nextKeys && current) {
           this.warnAboutConflicts(manager, { id, keys: nextKeys, area: getHotkeyArea(current) });
         }
+
         // Only pass what changes, so `undefined` does not clear anything.
         this.thirdParty.update(id, {
           ...(update.enabled !== undefined && { enabled: update.enabled }),
@@ -574,11 +516,13 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
       target: current.target,
       override: this.overrides.get(kibana.id),
     });
+
     if (declaredKeys !== undefined && state.forcedEditable && !kibana.editable) {
       this.warn(
         `Hotkey "${kibana.id}" became a character-key shortcut, so it must stay editable (WCAG 2.1.4).`
       );
     }
+
     this.warnIfIgnored(kibana.id, state.ignoredOverride);
 
     const keys = state.overrideKeys ?? declared;
@@ -592,6 +536,7 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
       // invalid. When the bound keys stay the same they are known to be valid, and registering them
       // twice would be reported as a conflict.
       const sameBoundKeys = areHotkeysEqual(current.hotkey, keys, platform);
+
       if (!sameBoundKeys) {
         this.warnAboutConflicts(manager, {
           id: kibana.id,
@@ -601,9 +546,11 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
           replacing: current.id,
         });
       }
+
       if (sameBoundKeys) {
         entry.handle.unregister();
       }
+
       const next = manager.register(keys, current.callback, {
         ...current.options,
         enabled: state.enabled,
@@ -614,6 +561,7 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
           kibanaUserDisabled: state.userDisabled,
         },
       });
+
       if (next.isActive) {
         if (!sameBoundKeys) {
           entry.handle.unregister();
@@ -621,6 +569,7 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
         entry.handle = next;
         return;
       }
+
       this.warn(`Hotkey "${kibana.id}" kept its keys: the new keys are not valid.`);
     }
 
@@ -633,5 +582,17 @@ export class HotkeysService implements CoreService<HotkeysSetup, HotkeysStart> {
         meta: { ...current.options.meta, kibanaUserDisabled: state.userDisabled },
       });
     }
+  }
+
+  /**
+   * Unregisters what this service registered. The manager itself is a process-wide singleton that
+   * other code may be using, so it is never destroyed here.
+   */
+  public stop() {
+    this.subscription.unsubscribe();
+    this.entries.forEach((entry) => entry.handle.unregister());
+    this.entries.clear();
+    this.thirdParty.clear();
+    this.thirdPartyTokens.clear();
   }
 }
