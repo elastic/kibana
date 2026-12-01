@@ -6,11 +6,7 @@
  */
 
 import { z } from '@kbn/zod';
-import {
-  asCodeMetaSchema,
-  getAsCodeTagsSchema,
-  MAX_ID_LENGTH,
-} from '@kbn/as-code-shared-schemas';
+import { asCodeMetaSchema, getAsCodeTagsSchema, MAX_ID_LENGTH } from '@kbn/as-code-shared-schemas';
 import { mapAttributesSchema } from '../../content_management/schema/v1/map_attributes_schema/map_attributes_schema';
 
 export const readResponseBodySchema = z
