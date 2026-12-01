@@ -6,7 +6,7 @@
  */
 
 import { css } from '@emotion/react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiBanner,
@@ -29,7 +29,6 @@ import { connectedPowerPlug } from '@elastic/eui-illustrations';
 import { i18n } from '@kbn/i18n';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
-import type { InvestigationCardProps } from '@kbn/agentic-investigations-plugin/public';
 import { NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { InvestigationCardActions } from '../../../components/entities/investigation/investigation_card_actions';
 import { useInvestigationAssignees } from '../../../components/entities/investigation/use_investigation_assignees';
@@ -234,7 +233,11 @@ function useOnboardingAutomationPermissions(): {
 }
 
 /** Shimmer placeholder while lazy-loaded InvestigationCard mounts (matches card padding/layout). */
-function TrialInvestigationCardSkeleton(): React.ReactElement {
+function TrialInvestigationCardSkeleton({
+  showEntityChips,
+}: {
+  showEntityChips: boolean;
+}): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   return (
     <div
@@ -250,7 +253,7 @@ function TrialInvestigationCardSkeleton(): React.ReactElement {
         padding: ${euiTheme.size.l} ${euiTheme.size.base} ${euiTheme.size.l} ${euiTheme.size.l};
       `}
     >
-      {/* Age row (top-left) + title/summary lines — mirrors InvestigationCard height. */}
+      {/* Age row (top-left) + title/summary (+ entity chips) — mirrors InvestigationCard height. */}
       <div
         css={css`
           display: flex;
@@ -269,6 +272,20 @@ function TrialInvestigationCardSkeleton(): React.ReactElement {
         >
           <EuiSkeletonRectangle width="88%" height={euiTheme.size.base} borderRadius="m" />
           <EuiSkeletonRectangle width="72%" height={euiTheme.size.m} borderRadius="m" />
+          {showEntityChips ? (
+            <div
+              css={css`
+                display: flex;
+                flex-wrap: wrap;
+                gap: ${euiTheme.size.xs};
+                /* Match InvestigationCard's extra gap above entity badges. */
+                margin-block-start: ${euiTheme.size.xs};
+              `}
+            >
+              <EuiSkeletonRectangle width={88} height={euiTheme.size.l} borderRadius="m" />
+              <EuiSkeletonRectangle width={72} height={euiTheme.size.l} borderRadius="m" />
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
@@ -286,29 +303,21 @@ function TrialInvestigationCard({
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   const hasAgenticInvestigations = useKibana().services.agenticInvestigations != null;
-  const [InvestigationCardComponent, setInvestigationCardComponent] =
-    useState<React.ComponentType<InvestigationCardProps> | null>(null);
-
-  useEffect(() => {
-    if (!hasAgenticInvestigations) {
-      setInvestigationCardComponent(null);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      const { InvestigationCard } = await import('@kbn/agentic-investigations-plugin/public');
-      // One frame so the shimmer is painted before swapping to the real card (chunk is often cached).
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      if (!cancelled) {
-        setInvestigationCardComponent(() => InvestigationCard);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [hasAgenticInvestigations, investigation.id]);
-
-  const showCardSkeleton = !hasAgenticInvestigations || InvestigationCardComponent == null;
+  const showEntityChips = (investigation.impact?.entities?.length ?? 0) > 0;
+  const cardSkeleton = <TrialInvestigationCardSkeleton showEntityChips={showEntityChips} />;
+  // Per mount so Suspense tracks this card chunk only (no artificial delay when cached).
+  const LazyTrialInvestigationCard = useMemo(
+    () =>
+      lazy(async () => {
+        const { waitForTrialInvestigationCardImportGate } =
+          await import('./trial_investigation_card_import_gate');
+        await waitForTrialInvestigationCardImportGate();
+        const { InvestigationCard } =
+          await import('@kbn/agentic-investigations-plugin/public/conversation_templates/templates/investigation/card');
+        return { default: InvestigationCard };
+      }),
+    []
+  );
 
   const { in_progress: isActive } = investigation;
   const investigations = useMemo(() => [investigation], [investigation]);
@@ -383,22 +392,24 @@ function TrialInvestigationCard({
           }
         `}
       >
-        {showCardSkeleton ? (
-          <TrialInvestigationCardSkeleton />
+        {!hasAgenticInvestigations ? (
+          cardSkeleton
         ) : (
-          <InvestigationCardComponent
-            borderless
-            investigation={investigation}
-            /* Outline-only selection: skip InvestigationCard's blue selected fill. */
-            onClick={onOpenInvestigation}
-            actions={
-              <InvestigationCardActions
-                investigation={investigation}
-                assignees={renderAssignees(investigation)}
-                ebtElement={NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_TRIAL_INVESTIGATION}
-              />
-            }
-          />
+          <Suspense fallback={cardSkeleton}>
+            <LazyTrialInvestigationCard
+              borderless
+              investigation={investigation}
+              /* Outline-only selection: skip InvestigationCard's blue selected fill. */
+              onClick={onOpenInvestigation}
+              actions={
+                <InvestigationCardActions
+                  investigation={investigation}
+                  assignees={renderAssignees(investigation)}
+                  ebtElement={NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_TRIAL_INVESTIGATION}
+                />
+              }
+            />
+          </Suspense>
         )}
       </div>
       <EuiFlexGroup

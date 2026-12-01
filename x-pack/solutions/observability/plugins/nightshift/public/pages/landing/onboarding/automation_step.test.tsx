@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import {
@@ -16,6 +16,10 @@ import {
 } from '../../../data/automations/use_automations';
 import { useInvestigatorServiceAccount } from '../../../data/service_accounts/use_investigator_service_account';
 import { OnboardingAutomationStep } from './automation_step';
+import {
+  holdTrialInvestigationCardLoad,
+  resetTrialInvestigationCardLoad,
+} from './trial_investigation_card_lazy_control';
 
 jest.mock('../../../data/automations/use_automations', () => ({
   useDeleteAutomation: jest.fn(),
@@ -32,26 +36,15 @@ jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => mockUseKibana(),
 }));
 
-const mockInvestigationCard = ({
-  investigation: cardInvestigation,
-  onClick,
-}: {
-  investigation: InvestigationSummary;
-  onClick?: (value: InvestigationSummary) => void;
-}) => (
-  <button
-    type="button"
-    data-test-subj="investigationCard"
-    onClick={() => onClick?.(cardInvestigation)}
-  />
+jest.mock(
+  '@kbn/agentic-investigations-plugin/public/conversation_templates/templates/investigation/card',
+  () => {
+    const { MockTrialInvestigationCard } = jest.requireActual(
+      './trial_investigation_card_lazy_control'
+    ) as typeof import('./trial_investigation_card_lazy_control');
+    return { InvestigationCard: MockTrialInvestigationCard };
+  }
 );
-
-jest.mock('@kbn/agentic-investigations-plugin/public', () => ({
-  InvestigationCard: (props: {
-    investigation: InvestigationSummary;
-    onClick?: (value: InvestigationSummary) => void;
-  }) => mockInvestigationCard(props),
-}));
 
 const mockKibanaServices = ({
   agenticInvestigations = {},
@@ -164,6 +157,7 @@ const renderStep = (
 
 describe('OnboardingAutomationStep', () => {
   beforeEach(() => {
+    resetTrialInvestigationCardLoad();
     mockUseDeleteAutomation.mockReturnValue({ mutate: jest.fn(), isLoading: false });
     mockUseCreateAutomation.mockReturnValue({ mutate: jest.fn(), isLoading: false });
     mockServiceAccount();
@@ -213,8 +207,9 @@ describe('OnboardingAutomationStep', () => {
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
   });
 
-  it('shows a card shimmer while the investigation card is still loading', () => {
-    mockUseKibana.mockReturnValue(mockKibanaServices({ agenticInvestigations: null }));
+  it('shows a card shimmer while the investigation card is still loading', async () => {
+    const releaseCard = holdTrialInvestigationCardLoad();
+    mockUseKibana.mockReturnValue(mockKibanaServices());
     renderStep();
 
     expect(
@@ -230,6 +225,15 @@ describe('OnboardingAutomationStep', () => {
         .querySelector('[data-euiicon-type="checkCircleFill"]')
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
+
+    await act(async () => {
+      releaseCard();
+    });
+
+    expect(await screen.findByTestId('investigationCard')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('nightshiftOnboardingTrialInvestigationCardLoading')
+    ).not.toBeInTheDocument();
   });
 
   it('lists a saved automation beside a card to add another, and opens its overview', () => {
