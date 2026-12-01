@@ -25,7 +25,6 @@
     "@kbn/data-forge",
     "@kbn/alerting-comparators",
     "@kbn/rison",
-    "@kbn/kibana-utils-plugin",
     "@kbn/spaces-plugin",
     "@kbn/utility-types",
     "@kbn/core-http-server",
@@ -178,7 +177,9 @@
     "@kbn/alerting-v2-schemas",
     "@kbn/alerting-v2-plugin",
     "@kbn/alerting-v2-common-queries",
-    "@kbn/alerting-v2-episodes-ui"
+    "@kbn/alerting-v2-episodes-ui",
+    "@kbn/kibana-utils-common",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*"]
 }

@@ -20,7 +20,6 @@
     "@kbn/data-views-plugin",
     "@kbn/embeddable-plugin",
     "@kbn/home-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/vis-type-timeseries-plugin",
@@ -156,7 +155,9 @@
     "@kbn/test",
     "@kbn/tooling-log",
     "@kbn/core-logging-server-mocks",
-    "@kbn/ui-callout"
+    "@kbn/ui-callout",
+    "@kbn/kibana-utils-common",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*"]
 }

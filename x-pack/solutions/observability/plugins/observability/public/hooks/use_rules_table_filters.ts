@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { RuleStatus } from '@kbn/triggers-actions-ui-plugin/public';
 import { useState } from 'react';
 

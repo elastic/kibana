@@ -7,10 +7,7 @@
 
 import { type FilterControlConfig } from '@kbn/alerts-ui-shared';
 import type { Filter } from '@kbn/es-query';
-import {
-  createStateContainer,
-  createStateContainerReactHelpers,
-} from '@kbn/kibana-utils-plugin/public';
+import { createStateContainer, createStateContainerReactHelpers } from '@kbn/kibana-utils-browser';
 import type { AlertStatus } from '../../../../common/typings';
 import type { AlertSearchBarContainerState } from '../types';
 

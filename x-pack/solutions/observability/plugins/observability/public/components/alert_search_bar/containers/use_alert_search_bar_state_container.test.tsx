@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { useAlertSearchBarStateContainer } from './use_alert_search_bar_state_container';
 import { useContainer } from './state_container';
 import { useTimefilterService } from '../../../hooks/use_timefilter_service';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { PublicAlertStatus } from '@kbn/rule-data-utils';
 
 const MOCK_DEFAULT_STATE = {
@@ -27,7 +27,7 @@ jest.mock('../../../hooks/use_timefilter_service', () => ({
   useTimefilterService: jest.fn(),
 }));
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => ({
+jest.mock('@kbn/kibana-utils-browser', () => ({
   createKbnUrlStateStorage: jest.fn(),
   syncState: jest.fn(() => ({ start: jest.fn(), stop: jest.fn() })),
   useContainerSelector: jest.fn(() => {

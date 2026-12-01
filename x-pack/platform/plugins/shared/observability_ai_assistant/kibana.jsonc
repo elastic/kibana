@@ -27,7 +27,7 @@
       "usageCollection",
       "agentBuilder"
     ],
-    "requiredBundles": ["kibanaReact", "kibanaUtils"],
+    "requiredBundles": ["kibanaReact"],
     "runtimePluginDependencies": ["ml"]
   }
 }

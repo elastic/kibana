@@ -16,7 +16,7 @@ import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import type { IUiSettingsClient } from '@kbn/core/public';
 import { decode, encode } from '@kbn/rison';
 import { useStableCallback } from '@kbn/react-hooks';
-import { url } from '@kbn/kibana-utils-plugin/common';
+import { url } from '@kbn/kibana-utils-common';
 import { useKibana } from '../../hooks/use_kibana';
 import { DEFAULT_QUERY, DEFAULT_TIME_RANGE, URL_SEARCH_STATE_KEY } from '../constants';
 import { EMPTY_SELECTION } from '../filters/utils/selection';

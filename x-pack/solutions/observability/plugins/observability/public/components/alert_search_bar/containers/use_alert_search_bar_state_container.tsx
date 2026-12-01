@@ -17,12 +17,12 @@ import {
   ALERT_STATUS_UNTRACKED,
 } from '@kbn/rule-data-utils';
 import type { SavedQuery, TimefilterContract } from '@kbn/data-plugin/public';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import {
   createKbnUrlStateStorage,
   syncState,
   useContainerSelector,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import { setStatusOnControlConfigs } from '../../../utils/alert_controls/set_status_on_control_configs';
 import { datemathStringRT } from '../../../utils/datemath';
 import { ALERT_STATUS_ALL } from '../../../../common/constants';

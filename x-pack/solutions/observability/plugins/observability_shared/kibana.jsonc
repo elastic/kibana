@@ -27,7 +27,6 @@
       "data",
       "inspector",
       "kibanaReact",
-      "kibanaUtils"
     ],
     "extraPublicDirs": [
       "common"

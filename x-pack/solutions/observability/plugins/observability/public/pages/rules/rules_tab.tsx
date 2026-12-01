@@ -8,7 +8,7 @@ import React from 'react';
 
 import { useHistory } from 'react-router-dom';
 
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { AlertConsumers } from '@kbn/rule-data-utils';
 import { RuleFormFlyout } from '@kbn/response-ops-rule-form/flyout';
 import { OBSERVABILITY_RULE_TYPE_IDS_WITH_SUPPORTED_STACK_RULE_TYPES } from '@kbn/observability-shared-plugin/common';

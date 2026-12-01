@@ -15,7 +15,6 @@
   "kbn_references": [
     "@kbn/i18n",
     "@kbn/logging",
-    "@kbn/kibana-utils-plugin",
     "@kbn/core-analytics-browser",
     "@kbn/core",
     "@kbn/server-route-repository",
@@ -67,6 +66,7 @@
     "@kbn/react-query",
     "@kbn/shared-ux-ai-components",
     "@kbn/logging-mocks",
+    "@kbn/kibana-utils-common",
   ],
   "exclude": ["target/**/*"]
 }
