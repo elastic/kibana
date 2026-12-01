@@ -19,6 +19,8 @@
  *  - jest.mock() calls with identifier module names get the literal inlined
  *  - pure constants referenced from jest.mock() factories are hoisted with the mock
  *  - the lazyObject() compile-time macro is expanded
+ *  - named re-exports and barrel entry (`index.*`, `mocks.*`) imports of relative/`@kbn/*` modules
+ *    are passed to SWC's `module.lazy` so unused barrel entries aren't eagerly required
  *
  * SWC's own CommonJS export helpers are then adjusted so Jest and Sinon can replace exports the
  * way they could with Babel's output, and a sole default export is exposed through
@@ -30,7 +32,7 @@ const Fs = require('fs');
 const Path = require('path');
 const MagicString = require('magic-string');
 const remapping = require('@ampproject/remapping');
-const { parseSync } = require('@swc/core');
+const { parseSync, transformSync } = require('@swc/core');
 const { createTransformer } = require('@swc/jest');
 const { getJestSwcConfig } = require('@kbn/swc-config/jest');
 const { getNodeRegisterParserConfig } = require('@kbn/swc-config/node_register');
@@ -67,28 +69,63 @@ const TYPE_ONLY_KEYS = new Set([
 // SWC transform, so files that can't use it skip it.
 const EMOTION_USAGE = /@emotion|\bcss\b|styled|keyframes/;
 
-const createSwcTransformers = (withEmotion) =>
+const createSwcConfigs = (withEmotion) =>
   new Map(
     ['.js', '.mjs', '.ts', '.tsx'].map((extension) => {
       const config = getJestSwcConfig(`/__kbn_jest_transformer__${extension}`);
       const { experimental } = config.jsc;
+      const resolved = withEmotion
+        ? config
+        : { ...config, jsc: { ...config.jsc, experimental: { ...experimental, plugins: [] } } };
       return [
         extension,
-        createTransformer(
-          withEmotion
-            ? config
-            : { ...config, jsc: { ...config.jsc, experimental: { ...experimental, plugins: [] } } }
-        ),
+        {
+          transformer: createTransformer(resolved),
+          options: {
+            ...resolved,
+            jsc: {
+              ...resolved.jsc,
+              transform: {
+                ...resolved.jsc.transform,
+                hidden: {
+                  ...resolved.jsc.transform?.hidden,
+                  jest: true,
+                },
+              },
+            },
+          },
+        },
       ];
     })
   );
 
-const swcTransformers = createSwcTransformers(true);
-const swcTransformersWithoutEmotion = createSwcTransformers(false);
+const swcConfigs = createSwcConfigs(true);
+const swcConfigsWithoutEmotion = createSwcConfigs(false);
+
+function getSwcEntry(sourcePath, code) {
+  const configs = EMOTION_USAGE.test(code) ? swcConfigs : swcConfigsWithoutEmotion;
+  return configs.get(Path.extname(sourcePath)) ?? configs.get('.js');
+}
 
 function getSwcTransformer(sourcePath, code) {
-  const transformers = EMOTION_USAGE.test(code) ? swcTransformers : swcTransformersWithoutEmotion;
-  return transformers.get(Path.extname(sourcePath)) ?? transformers.get('.js');
+  return getSwcEntry(sourcePath, code).transformer;
+}
+
+function runSwcCommonJs(sourcePath, code, lazySpecifiers, transformOptions) {
+  const entry = getSwcEntry(sourcePath, code);
+  if (lazySpecifiers.length === 0 || transformOptions?.instrument) {
+    return entry.transformer.process(code, sourcePath, transformOptions);
+  }
+
+  return transformSync(code, {
+    ...entry.options,
+    module: {
+      ...entry.options.module,
+      type: 'commonjs',
+      lazy: lazySpecifiers,
+    },
+    filename: sourcePath,
+  });
 }
 
 // --- AST helpers -------------------------------------------------------------------------------
@@ -947,8 +984,62 @@ const ENUM_KEYWORD = /\benum\b/;
 const JEST_MOCK_CALL = /\bjest\s*\.\s*mock\s*\(/;
 const LAZY_OBJECT_CALL = /\blazyObject\s*\(/;
 const DEFAULT_EXPORT = /\bexport\s+default\b|\bas\s+default\b|\bexport\s*\{[^}]*\bdefault\b/;
+const REEXPORT_FROM = /\bexport\b[\s\S]*?\bfrom\b/;
+const EAGER_MODULE_PATH =
+  /(?:[/\\](?:node_modules|__tests__|test_helpers|test_utils)[/\\]|[/\\]kbn-jest[/\\]src[/\\]setup[/\\]|[._/](?:test_helpers|test_utils)\.[^./\\]+$|\.(?:test|spec)\.[^./\\]+$)/;
 
-function prepareSource(sourceText, sourcePath) {
+const LAZY_SPECIFIER = /^(?:\.\.?\/|@kbn\/)/;
+
+const BARREL_MODULE_PATH = /(?:^|[/\\])(?:index|mocks)\.[^./\\]+$/;
+
+// Collects module specifiers whose CommonJS require() can be deferred by SWC until first access.
+// Named re-exports (`export { x } from '...'`) are deferred in any module, while regular `import`
+// declarations are only deferred in barrel entry files (`index.*`, `mocks.*`) so leaf modules keep
+// eager evaluation and don't push cold-transform cost into the first test's timeout.
+// Restricted to relative imports and `@kbn/*` workspace packages so third-party packages with
+// import-time side effects (e.g. `moment-timezone`, polyfills) remain eager.
+// Excludes side-effect imports, `export *`, and `export * as ns` (SWC's lazy mode returns the
+// wrapper function instead of invoking it for namespace re-exports).
+function collectLazySpecifiers(ast, sourcePath) {
+  const isBarrel = BARREL_MODULE_PATH.test(sourcePath);
+  const candidates = new Set();
+  const eager = new Set();
+
+  for (const item of ast.body) {
+    if (item.type === 'ImportDeclaration') {
+      if (item.typeOnly) {
+        continue;
+      }
+      if (item.specifiers.length === 0) {
+        eager.add(item.source.value);
+      } else if (
+        isBarrel &&
+        LAZY_SPECIFIER.test(item.source.value) &&
+        item.specifiers.some((specifier) => !specifier.isTypeOnly)
+      ) {
+        candidates.add(item.source.value);
+      }
+    } else if (item.type === 'ExportNamedDeclaration') {
+      if (!item.source || item.typeOnly) {
+        continue;
+      }
+      if (item.specifiers.some((specifier) => specifier.type === 'ExportNamespaceSpecifier')) {
+        eager.add(item.source.value);
+      } else if (
+        LAZY_SPECIFIER.test(item.source.value) &&
+        item.specifiers.some((specifier) => !specifier.isTypeOnly)
+      ) {
+        candidates.add(item.source.value);
+      }
+    } else if (item.type === 'ExportAllDeclaration') {
+      eager.add(item.source.value);
+    }
+  }
+
+  return [...candidates].filter((specifier) => !eager.has(specifier));
+}
+
+function prepareSource(sourceText, sourcePath, transformOptions) {
   // .ts files can't contain JSX
   const normalizeJsx =
     Path.extname(sourcePath) !== '.ts' && JSX_MULTILINE_STRING_ATTRIBUTE.test(sourceText);
@@ -956,9 +1047,26 @@ function prepareSource(sourceText, sourcePath) {
   const rewriteMocks = JEST_MOCK_CALL.test(sourceText);
   const rewriteLazy = sourceText.includes(LAZY_OBJECT_MODULE) && LAZY_OBJECT_CALL.test(sourceText);
   const checkDefaultExport = DEFAULT_EXPORT.test(sourceText);
+  const isBarrel = BARREL_MODULE_PATH.test(sourcePath);
+  const collectLazy =
+    !transformOptions?.supportsStaticESM &&
+    !EAGER_MODULE_PATH.test(sourcePath) &&
+    (isBarrel ? /\b(?:import|export)\b/.test(sourceText) : REEXPORT_FROM.test(sourceText));
 
-  if (!normalizeJsx && !inlineEnums && !rewriteMocks && !rewriteLazy && !checkDefaultExport) {
-    return { code: sourceText, hoistedModuleNames: new Set(), soleDefaultExport: false };
+  if (
+    !normalizeJsx &&
+    !inlineEnums &&
+    !rewriteMocks &&
+    !rewriteLazy &&
+    !checkDefaultExport &&
+    !collectLazy
+  ) {
+    return {
+      code: sourceText,
+      hoistedModuleNames: new Set(),
+      soleDefaultExport: false,
+      lazySpecifiers: [],
+    };
   }
 
   const parsed = new ParsedSource(sourceText, sourcePath);
@@ -982,9 +1090,14 @@ function prepareSource(sourceText, sourcePath) {
   }
 
   const soleDefaultExport = checkDefaultExport && hasSoleDefaultExport(parsed.ast);
+  const lazySpecifiers = collectLazy
+    ? collectLazySpecifiers(parsed.ast, sourcePath).filter(
+        (specifier) => specifier !== LAZY_OBJECT_MODULE
+      )
+    : [];
 
   if (!source.hasChanged()) {
-    return { code: sourceText, hoistedModuleNames, soleDefaultExport };
+    return { code: sourceText, hoistedModuleNames, soleDefaultExport, lazySpecifiers };
   }
 
   return {
@@ -994,6 +1107,7 @@ function prepareSource(sourceText, sourcePath) {
     ),
     hoistedModuleNames,
     soleDefaultExport,
+    lazySpecifiers,
   };
 }
 
@@ -1183,7 +1297,7 @@ const MATERIALIZING_SETTER =
 const TDZ_SAFE_GETTER =
   '((getter) => function() { try { return getter(); } ' +
   'catch (error) { if (error instanceof ReferenceError) return undefined; throw error; } })';
-const BINDING_EXPRESSION = String.raw`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`;
+const BINDING_EXPRESSION = String.raw`[A-Za-z_$][\w$]*(?:\(\))?(?:\.[A-Za-z_$][\w$]*)*`;
 const SINGLE_EXPORT = new RegExp(
   String.raw`^Object\.defineProperty\(exports, ("(?:[^"\\\n]|\\.)+"), \{\n` +
     String.raw`    enumerable: true,\n` +
@@ -1336,7 +1450,7 @@ function makeExportsReplaceable(code) {
   const localExports = [];
 
   const collectLocalExport = (rawName, bindingExpression) => {
-    if (!bindingExpression.includes('.')) {
+    if (!bindingExpression.includes('.') && !bindingExpression.includes('(')) {
       localExports.push({ name: getExportName(rawName), binding: bindingExpression });
     }
   };
@@ -1524,23 +1638,28 @@ const transformer = {
   canInstrument: false,
 
   process(sourceText, sourcePath, transformOptions) {
-    const prepared = prepareSource(sourceText, sourcePath);
-    const result = getSwcTransformer(sourcePath, prepared.code).process(
-      prepared.code,
-      sourcePath,
-      transformOptions
-    );
+    const prepared = prepareSource(sourceText, sourcePath, transformOptions);
+    const result = transformOptions?.supportsStaticESM
+      ? getSwcTransformer(sourcePath, prepared.code).process(
+          prepared.code,
+          sourcePath,
+          transformOptions
+        )
+      : runSwcCommonJs(sourcePath, prepared.code, prepared.lazySpecifiers, transformOptions);
 
     return finalizeResult(result, prepared, transformOptions);
   },
 
   async processAsync(sourceText, sourcePath, transformOptions) {
-    const prepared = prepareSource(sourceText, sourcePath);
-    const swcTransformer = getSwcTransformer(sourcePath, prepared.code);
+    const prepared = prepareSource(sourceText, sourcePath, transformOptions);
     // @swc/jest's async transform always emits ESM, so only use it when Jest asked for ESM.
     const result = transformOptions?.supportsStaticESM
-      ? await swcTransformer.processAsync(prepared.code, sourcePath, transformOptions)
-      : swcTransformer.process(prepared.code, sourcePath, transformOptions);
+      ? await getSwcTransformer(sourcePath, prepared.code).processAsync(
+          prepared.code,
+          sourcePath,
+          transformOptions
+        )
+      : runSwcCommonJs(sourcePath, prepared.code, prepared.lazySpecifiers, transformOptions);
 
     return finalizeResult(result, prepared, transformOptions);
   },

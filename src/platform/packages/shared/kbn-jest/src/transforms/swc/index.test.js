@@ -750,4 +750,150 @@ export function update() {
       ).not.toBe(first);
     });
   });
+
+  describe('lazy barrel loading', () => {
+    it('defers unused named re-exports until accessed and keeps them configurable', () => {
+      const loaded = [];
+      const light = { __esModule: true, CONSTANT: 'dateFormat' };
+      const exports = evaluate(
+        `
+          export { CONSTANT } from './constants';
+          export { Heavy } from './heavy';
+          export { Other } from '@kbn/other-pkg';
+        `,
+        {
+          filename: '/repo/barrel.ts',
+          modules: {
+            './constants': () => {
+              loaded.push('./constants');
+              return light;
+            },
+            './heavy': () => {
+              loaded.push('./heavy');
+              return { __esModule: true, Heavy: 'heavy' };
+            },
+            '@kbn/other-pkg': () => {
+              loaded.push('@kbn/other-pkg');
+              return { __esModule: true, Other: 'other' };
+            },
+          },
+        }
+      );
+
+      expect(loaded).toEqual([]);
+      expect(exports.CONSTANT).toBe('dateFormat');
+      expect(loaded).toEqual(['./constants']);
+
+      light.CONSTANT = 'updated';
+      expect(exports.CONSTANT).toBe('updated');
+      expect(Object.getOwnPropertyDescriptor(exports, 'CONSTANT').configurable).toBe(true);
+    });
+
+    it('defers workspace and relative imports in barrel entry files (index.*, mocks.*)', () => {
+      const loaded = [];
+      const exports = evaluate(
+        `
+          import { Plugin } from './plugin';
+          import { mockFactory } from '@kbn/core-logging-server-mocks';
+          export const plugin = () => new Plugin();
+          export const createLogger = () => mockFactory();
+          export { helper } from './helper';
+        `,
+        {
+          filename: '/repo/public/index.ts',
+          modules: {
+            './plugin': () => {
+              loaded.push('./plugin');
+              return { __esModule: true, Plugin: class {} };
+            },
+            '@kbn/core-logging-server-mocks': () => {
+              loaded.push('@kbn/core-logging-server-mocks');
+              return { __esModule: true, mockFactory: () => 'logger' };
+            },
+            './helper': () => {
+              loaded.push('./helper');
+              return { __esModule: true, helper: 'ok' };
+            },
+          },
+        }
+      );
+
+      expect(loaded).toEqual([]);
+      expect(exports.helper).toBe('ok');
+      expect(loaded).toEqual(['./helper']);
+      expect(exports.createLogger()).toBe('logger');
+      expect(loaded).toEqual(['./helper', '@kbn/core-logging-server-mocks']);
+    });
+
+    it('keeps third-party packages, side-effect imports, and namespace re-exports eager', () => {
+      const loaded = [];
+      const exports = evaluate(
+        `
+          import './polyfill';
+          import tz from 'moment-timezone';
+          export * as ns from './ns';
+          export { unused } from './unused';
+          export const getTz = () => tz;
+        `,
+        {
+          filename: '/repo/public/index.ts',
+          modules: {
+            './polyfill': () => {
+              loaded.push('./polyfill');
+              return {};
+            },
+            'moment-timezone': () => {
+              loaded.push('moment-timezone');
+              return { __esModule: true, default: 'UTC' };
+            },
+            './ns': () => {
+              loaded.push('./ns');
+              return { __esModule: true, value: 42 };
+            },
+            './unused': () => {
+              loaded.push('./unused');
+              return { __esModule: true, unused: 1 };
+            },
+          },
+        }
+      );
+
+      expect(loaded).toEqual(['./polyfill', 'moment-timezone', './ns']);
+      expect(exports.ns.value).toBe(42);
+    });
+
+    it('keeps regular imports eager in non-barrel modules and all imports eager in tests/helpers', () => {
+      const leafLoaded = [];
+      evaluate(
+        `
+          import { dep } from './dep';
+          export const read = () => dep;
+        `,
+        {
+          filename: '/repo/public/component.tsx',
+          modules: {
+            './dep': () => {
+              leafLoaded.push('./dep');
+              return { __esModule: true, dep: 1 };
+            },
+          },
+        }
+      );
+      expect(leafLoaded).toEqual(['./dep']);
+
+      for (const filename of ['/repo/example.test.ts', '/repo/pkg/test_helpers.ts']) {
+        const helperLoaded = [];
+        evaluate(`export { helper } from './helper';`, {
+          filename,
+          modules: {
+            './helper': () => {
+              helperLoaded.push('./helper');
+              return { __esModule: true, helper: 1 };
+            },
+          },
+        });
+        expect(helperLoaded).toEqual(['./helper']);
+      }
+    });
+  });
 });
