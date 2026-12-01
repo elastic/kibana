@@ -163,6 +163,34 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
     });
   });
 
+  it('rejects a change that names an item an earlier batch plans, and leaves it out of the plan', async () => {
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        batch,
+        changes,
+        plan_only: true,
+        planned_ids: ['f-old'],
+      },
+      esClient: {},
+    });
+
+    const { output } = await definition().handler(context);
+
+    expect(output).toEqual({
+      written: 0,
+      changes: [],
+      needs_review: [],
+      rejected: [
+        {
+          item: 'contradiction between f-old and f-new',
+          reason: 'f-old is already changed by another change',
+        },
+      ],
+      plans: [{ batch, changes: noChanges }],
+    });
+  });
+
   it('applies the changes', async () => {
     const context = createMockStepContext({
       input: { ai_index_id: 'support', batch, changes },

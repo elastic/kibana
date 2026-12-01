@@ -166,6 +166,7 @@ steps:
                 Rules:
                 - Use only ids shown below. Every change involves at least one of the ITEMS.
                 - Name each item in one change at most.
+                - An item with lost_source_ids can only be rewritten or summarized: never merge it or name it in a contradiction.
                 - Only facts contradict each other. Two entities for the same thing are a merge.
                 - An item with person_edited true was edited by a person: never absorb it, and never rewrite or summarize it. You may merge others into it.
 

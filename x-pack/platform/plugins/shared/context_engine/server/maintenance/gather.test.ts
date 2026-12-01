@@ -198,6 +198,28 @@ describe('gatherMaintenance', () => {
     expect(output.batches[0].neighbors).toEqual([]);
   });
 
+  it('never shows as a neighbor an item the run rewrites', async () => {
+    const stored = [
+      memory('m-1'),
+      memory('m-gone', { governance: deleted }),
+      fact('fact-a'),
+      fact('fact-partial', { references: derivedFrom('m-1', 'm-gone') }),
+    ];
+
+    const output = await gatherMaintenance(
+      fakeReader(stored, {
+        changed: [stored[1], stored[2]],
+        similar: { 'fact-a': ['fact-partial'] },
+      }),
+      options
+    );
+
+    const items = output.batches.flatMap((batch) => batch.items);
+    expect(items.map(({ id }) => id)).toEqual(['fact-a', 'fact-partial']);
+    expect(items[0].neighbor_ids).toBeUndefined();
+    expect(output.batches.flatMap(({ neighbors }) => neighbors)).toEqual([]);
+  });
+
   it('leaves out items and relationships that belong to one user, even broken ones', async () => {
     const stored = [
       memory('m-1'),
@@ -558,6 +580,24 @@ describe('gatherMaintenance', () => {
     expect(second.items.map(({ id }) => id)).toEqual(['fact-020']);
     expect(second.items[0].neighbor_ids).toBeUndefined();
     expect(second.neighbors).toEqual([]);
+  });
+
+  it('tells apart pairs of items whose ids contain spaces', async () => {
+    const fillers = Array.from({ length: 19 }, (_, index) => fact(`filler-${index}`));
+    const [first, last] = [fact('a'), fact('c')];
+
+    const output = await gatherMaintenance(
+      fakeReader([memory('m-1'), first, ...fillers, last, fact('b c'), fact('a b')], {
+        changed: [first, ...fillers, last],
+        similar: { a: ['b c'], c: ['a b'] },
+      }),
+      options
+    );
+
+    expect(output.batches.map(({ neighbors }) => neighbors.map(({ id }) => id))).toEqual([
+      ['b c'],
+      ['a b'],
+    ]);
   });
 
   it('marks person-edited items', async () => {

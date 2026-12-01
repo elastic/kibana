@@ -22,6 +22,7 @@ import { parseMaintenanceChanges } from '../maintenance/parse_changes';
 import { createMaintenanceReader } from '../maintenance/reader';
 import {
   resolveMaintenanceChanges,
+  withoutPlanned,
   withoutRepeats,
   type MaintenanceGroup,
 } from '../maintenance/resolve_changes';
@@ -203,7 +204,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         ...(planOnly &&
           batch &&
           context.input.changes && {
-            plans: [{ batch, changes: changeSet }],
+            plans: [{ batch, changes: withoutPlanned(changeSet, plannedIds) }],
           }),
       };
       return { output };

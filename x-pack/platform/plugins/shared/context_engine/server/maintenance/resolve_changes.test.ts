@@ -10,11 +10,13 @@ import type {
   MaintenanceBatch,
   MaintenanceReviewItem,
 } from '../../common/step_types/gather_maintenance';
+import { accessPatternAttributes, renderContent } from '../dreaming/access_patterns';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { relationshipId, relationshipKey } from '../dreaming/ids';
 import { toMaintenanceItem } from './gather';
 import {
   resolveMaintenanceChanges,
+  withoutPlanned,
   withoutRepeats,
   type ResolvedMaintenance,
 } from './resolve_changes';
@@ -530,6 +532,105 @@ describe('resolveMaintenanceChanges', () => {
     ]);
   });
 
+  it('only rewrites an item that lost memories, never merging it or settling a contradiction with it', () => {
+    const kis = [fact('f-1', { references: derivedFrom('m-1', 'm-2') }), fact('f-2'), fact('f-3')];
+
+    const resolved = resolve(
+      kis,
+      {
+        merges: [{ survivor: 'f-2', absorbed: ['f-1'], content: 'Both.', reason: 'Same plan' }],
+        contradictions: [{ ids: ['f-1', 'f-3'], label: 'conflict', reason: 'Different plans' }],
+        rewrites: [{ id: 'f-1', content: 'From m-2 only.', reason: 'm-1 deleted' }],
+      },
+      { extra: { 'f-1': { lost_source_ids: ['m-1'] } } }
+    );
+
+    expect(resolved.groups.map(({ item }) => item)).toEqual(['rewrite of f-1']);
+    expect(resolved.rejected).toEqual([
+      {
+        item: 'merge into f-2',
+        reason: 'f-1 lost memories, so it can only be rewritten or summarized',
+      },
+      {
+        item: 'contradiction between f-1 and f-3',
+        reason: 'f-1 lost memories, so it can only be rewritten or summarized',
+      },
+    ]);
+  });
+
+  it('drops the access patterns of an item rewritten after it lost memories', () => {
+    const patterns = [
+      {
+        question_type: 'plan',
+        esql_template: 'FROM plans | WHERE customer == ?',
+        esql_example: 'FROM plans | WHERE customer == "Acme"',
+        returns: 'Acme plan',
+      },
+    ];
+    const kis = [
+      fact('f-1', {
+        content: renderContent('Acme is on Pro.', patterns),
+        references: derivedFrom('m-1', 'm-2'),
+        attributes: { 'memory.number_of_occurrences': 2, ...accessPatternAttributes(patterns) },
+      }),
+    ];
+
+    const resolved = resolve(
+      kis,
+      {
+        rewrites: [
+          {
+            id: 'f-1',
+            content: renderContent('A customer is on Pro.', patterns) ?? '',
+            reason: 'm-1 deleted',
+          },
+        ],
+      },
+      { extra: { 'f-1': { lost_source_ids: ['m-1'] } } }
+    );
+
+    expect(build(resolved, kis)).toEqual(
+      expect.objectContaining({
+        content: 'A customer is on Pro.',
+        attributes: { 'memory.number_of_occurrences': 2 },
+      })
+    );
+  });
+
+  it('keeps the access patterns of an entity summarized because its facts changed, once', () => {
+    const patterns = [
+      {
+        question_type: 'owner',
+        esql_template: 'FROM teams | WHERE owner == ?',
+        esql_example: 'FROM teams | WHERE owner == "Bob"',
+        returns: 'Teams Bob owns',
+      },
+    ];
+    const kis = [
+      entity('e-1', {
+        content: renderContent('Bob.', patterns),
+        attributes: accessPatternAttributes(patterns),
+      }),
+    ];
+
+    const resolved = resolve(kis, {
+      summaries: [
+        {
+          id: 'e-1',
+          content: renderContent('Bob runs on-call.', patterns) ?? '',
+          reason: 'New facts',
+        },
+      ],
+    });
+
+    expect(build(resolved, kis)).toEqual(
+      expect.objectContaining({
+        content: renderContent('Bob runs on-call.', patterns),
+        attributes: accessPatternAttributes(patterns),
+      })
+    );
+  });
+
   it('drops the session memories an item lost from its sources when it is rewritten', () => {
     const fromSessionMemories = [
       { uri: 'session-memory://sm-1', relation: 'derived_from' as const },
@@ -697,6 +798,41 @@ describe('withoutRepeats', () => {
       ...changes,
       merges: [changes.merges[1]],
       contradictions: [changes.contradictions[1]],
+      relationships: [changes.relationships[1]],
+    });
+  });
+});
+
+describe('withoutPlanned', () => {
+  it('leaves out every change that names a planned item', () => {
+    const changes = changeSet({
+      merges: [
+        { survivor: 'f-1', absorbed: ['f-3'], reason: 'Names a planned item' },
+        { survivor: 'f-4', absorbed: ['f-5'], reason: 'New items' },
+      ],
+      contradictions: [
+        { ids: ['f-3', 'f-1'], label: 'conflict', reason: 'Names a planned item' },
+        { ids: ['f-4', 'f-6'], label: 'conflict', reason: 'New items' },
+      ],
+      rewrites: [
+        { id: 'f-1', content: 'Fact f-1.', reason: 'Planned' },
+        { id: 'f-7', content: 'Fact f-7.', reason: 'New' },
+      ],
+      summaries: [
+        { id: 'e-1', content: 'Entity e-1.', reason: 'Planned' },
+        { id: 'e-2', content: 'Entity e-2.', reason: 'New' },
+      ],
+      relationships: [
+        { id: 'relationship-1', reason: 'Planned' },
+        { id: 'relationship-2', reason: 'New' },
+      ],
+    });
+
+    expect(withoutPlanned(changes, new Set(['f-1', 'e-1', 'relationship-1']))).toEqual({
+      merges: [changes.merges[1]],
+      contradictions: [changes.contradictions[1]],
+      rewrites: [changes.rewrites[1]],
+      summaries: [changes.summaries[1]],
       relationships: [changes.relationships[1]],
     });
   });

@@ -21,6 +21,7 @@ import { isKiDeleted } from '../ai_indices/ki_revision';
 import { isPersonEdited } from '../ai_indices/ki_write';
 import {
   accessPatternsOf,
+  baseContent,
   renderContent,
   withoutAccessPatternAttributes,
 } from '../dreaming/access_patterns';
@@ -78,6 +79,23 @@ export const withoutRepeats = (
   };
 };
 
+/** Leaves out every change that names an item earlier batches already change. */
+export const withoutPlanned = (
+  changeSet: MaintenanceChangeSet,
+  plannedIds: ReadonlySet<string>
+): MaintenanceChangeSet => {
+  const isUnplanned = (ids: readonly string[]) => ids.every((id) => !plannedIds.has(id));
+  return {
+    merges: changeSet.merges.filter(({ survivor, absorbed }) =>
+      isUnplanned([survivor, ...absorbed])
+    ),
+    contradictions: changeSet.contradictions.filter(({ ids }) => isUnplanned(ids)),
+    rewrites: changeSet.rewrites.filter(({ id }) => isUnplanned([id])),
+    summaries: changeSet.summaries.filter(({ id }) => isUnplanned([id])),
+    relationships: changeSet.relationships.filter(({ id }) => isUnplanned([id])),
+  };
+};
+
 export interface ResolvedMaintenance {
   groups: MaintenanceGroup[];
   needsReview: MaintenanceChange[];
@@ -103,10 +121,14 @@ const latestSeen = (kis: readonly DreamedKi[]): string | undefined => {
   return newest > 0 ? new Date(newest).toISOString() : undefined;
 };
 
-const withText = (current: DreamedKi, { title, description, content }: Text) => ({
+const withText = (
+  current: DreamedKi,
+  { title, description, content }: Text,
+  patterns = accessPatternsOf(current)
+) => ({
   ...(title !== undefined && { title }),
   ...(description !== undefined && { description }),
-  ...(content !== undefined && { content: renderContent(content, accessPatternsOf(current)) }),
+  ...(content !== undefined && { content: renderContent(baseContent(content), patterns) }),
 });
 
 const sameText = (a: Text, b: Text): boolean =>
@@ -175,10 +197,14 @@ const rewrite =
     if (!current) {
       return undefined;
     }
+    if (lostIds.length === 0) {
+      return { ...current, ...withText(current, text) };
+    }
     const lost = new Set(lostIds.map(memoryUri));
     return {
       ...current,
-      ...withText(current, text),
+      ...withText(current, text, []),
+      attributes: withoutAccessPatternAttributes(current.attributes),
       references: (current.references ?? []).filter(
         ({ uri, relation }) => !(relation === 'derived_from' && lost.has(uri))
       ),
@@ -232,6 +258,10 @@ export const resolveMaintenanceChanges = (
       return 'it names none of the reviewed items';
     }
     return undefined;
+  };
+  const lostMemoriesIn = (ids: readonly string[]): string | undefined => {
+    const id = ids.find((itemId) => reviewed.get(itemId)?.lost_source_ids);
+    return id && `${id} lost memories, so it can only be rewritten or summarized`;
   };
 
   const kiOf = (id: string): DreamedKi => kis.get(id) as DreamedKi;
@@ -340,7 +370,7 @@ export const resolveMaintenanceChanges = (
   for (const { survivor: survivorId, absorbed: absorbedIds, reason, ...text } of changeSet.merges) {
     const item = `merge into ${survivorId}`;
     const ids = [survivorId, ...absorbedIds];
-    const problem = problemWith(ids);
+    const problem = problemWith(ids) ?? lostMemoriesIn(ids);
     if (problem) {
       rejected.push({ item, reason: problem });
       continue;
@@ -371,7 +401,7 @@ export const resolveMaintenanceChanges = (
 
   for (const { ids, label, content, reason } of changeSet.contradictions) {
     const item = `contradiction between ${ids[0]} and ${ids[1]}`;
-    const problem = problemWith(ids);
+    const problem = problemWith(ids) ?? lostMemoriesIn(ids);
     if (problem) {
       rejected.push({ item, reason: problem });
       continue;

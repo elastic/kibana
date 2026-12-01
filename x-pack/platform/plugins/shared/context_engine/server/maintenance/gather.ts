@@ -102,7 +102,7 @@ const isMemory = (ki: DreamedKi): boolean => DREAMING_MEMORY_KI_TYPES.includes(k
 const newestFirst = (a: DreamedKi, b: DreamedKi): number =>
   Date.parse(String(b.updated_at ?? '')) - Date.parse(String(a.updated_at ?? ''));
 
-const pairOf = (id: string, otherId: string): string => [id, otherId].sort().join(' ');
+const pairOf = (id: string, otherId: string): string => JSON.stringify([id, otherId].sort());
 
 /** Collects what memory maintenance reviews in one run, as batches for the model and fixes. */
 export const gatherMaintenance = async (
@@ -295,6 +295,7 @@ export const gatherMaintenance = async (
           (neighbor) =>
             neighbor.id !== ki.id &&
             !fixedIds.has(neighbor.id) &&
+            !rewrites.has(neighbor.id) &&
             isReviewable(neighbor) &&
             kindOf(neighbor) === kindOf(ki) &&
             samePermissions(neighbor.permissions, ki.permissions)

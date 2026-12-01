@@ -294,6 +294,9 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     );
     expect(rendered).toContain('person_edited true was edited by a person: never absorb it');
     expect(rendered).toContain(
+      'An item with lost_source_ids can only be rewritten or summarized: never merge it or name it in a contradiction.'
+    );
+    expect(rendered).toContain(
       'when they still state all of it, give its content unchanged, so the lost memories are let go.'
     );
     expect(rendered).toContain(
