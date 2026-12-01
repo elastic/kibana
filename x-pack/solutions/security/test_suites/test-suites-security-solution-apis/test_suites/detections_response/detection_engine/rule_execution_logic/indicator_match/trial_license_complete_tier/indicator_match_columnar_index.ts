@@ -23,6 +23,8 @@ const EVENTS_COLUMNAR = 'test-im-columnar-events-columnar';
 const THREATS_STANDARD = 'test-im-columnar-threats-standard';
 const THREATS_COLUMNAR = 'test-im-columnar-threats-columnar';
 const ALL_INDICES = [EVENTS_STANDARD, EVENTS_COLUMNAR, THREATS_STANDARD, THREATS_COLUMNAR];
+// fixed, just after the fixtures below, so the previews do not depend on the wall clock
+const TIMEFRAME_END = new Date('2026-10-07T00:01:00.000Z');
 
 const eventMappings: MappingTypeMapping = {
   properties: {
@@ -210,10 +212,12 @@ export default ({ getService }: FtrProviderContext) => {
       const standard = await previewRule({
         supertest,
         rule: getRule(EVENTS_STANDARD, THREATS_STANDARD),
+        timeframeEnd: TIMEFRAME_END,
       });
       const columnar = await previewRule({
         supertest,
         rule: getRule(EVENTS_STANDARD, THREATS_COLUMNAR),
+        timeframeEnd: TIMEFRAME_END,
       });
       expect(standard.logs[0].errors).toEqual([]);
       expect(columnar.logs[0].errors).toEqual([]);
@@ -253,6 +257,7 @@ export default ({ getService }: FtrProviderContext) => {
       const { previewId, logs } = await previewRule({
         supertest,
         rule: getRule(EVENTS_STANDARD, THREATS_COLUMNAR),
+        timeframeEnd: TIMEFRAME_END,
       });
       expect(logs[0].errors).toEqual([]);
 
@@ -280,10 +285,12 @@ export default ({ getService }: FtrProviderContext) => {
       const standard = await previewRule({
         supertest,
         rule: getRule(EVENTS_STANDARD, THREATS_STANDARD),
+        timeframeEnd: TIMEFRAME_END,
       });
       const columnar = await previewRule({
         supertest,
         rule: getRule(EVENTS_COLUMNAR, THREATS_STANDARD),
+        timeframeEnd: TIMEFRAME_END,
       });
       expect(columnar.logs[0].errors).toEqual([]);
 

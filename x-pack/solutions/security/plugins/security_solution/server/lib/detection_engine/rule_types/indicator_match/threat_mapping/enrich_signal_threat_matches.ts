@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isEqual, isObject, isPlainObject } from 'lodash';
+import { isEqual, isObject } from 'lodash';
 import { ENRICHMENT_TYPES, FEED_NAME_PATH } from '../../../../../../common/cti/constants';
 import { robustGet } from '../../utils/source_fields_merging/utils/robust_field_access';
 import { robustGetSubtree } from './robust_get_subtree';
@@ -100,7 +100,8 @@ export const buildEnrichments = ({
  * The signal's `_source` may be in nested notation (standard index) or dotted notation (`logsdb_columnar`
  * index), so existing enrichments and the matched atomic value are read with `robustGet`, and the
  * enrichments are written back in the notation the document already uses for `threat`:
- *  - a `threat` object exists: write inside it (and drop a stray dotted `threat.enrichments` key)
+ *  - a `threat` object (or array of objects) exists: write inside it, folding in a stray dotted
+ *    `threat.enrichments` key
  *  - only dotted `threat.*` keys exist: write the dotted `threat.enrichments` key
  *  - no `threat` at all: create the `threat` object
  * This keeps the alert from carrying both flat `threat.*` keys and a nested `threat` object at once.
@@ -118,8 +119,17 @@ const enrichSignalWithThreatMatches = (
   // and below make assumptions about its current value, 'threat.enrichments',
   // and making this code dynamic on an arbitrary path would introduce several
   // new issues.
-  const existingEnrichmentValue = robustGet({ key: ENRICHMENTS_PATH, document: source }) ?? [];
-  const existingEnrichments = [existingEnrichmentValue].flat(); // ensure enrichments is an array
+  // existing enrichments may live under a dotted key, inside the `threat` object, or (if a
+  // document was indexed in mixed notation) both; `robustGet` would return only the first,
+  // so both are read and kept, each coerced to an array
+  const dottedEnrichments = source[ENRICHMENTS_PATH];
+  const nestedEnrichments = isObject(threat)
+    ? (threat as Record<string, unknown>).enrichments
+    : undefined;
+  const existingEnrichments = [
+    ...[dottedEnrichments ?? []].flat(),
+    ...[nestedEnrichments ?? []].flat(),
+  ];
   const newEnrichments = enrichmentsWithoutAtomic.map((enrichment) => ({
     ...enrichment,
     matched: {
@@ -129,9 +139,11 @@ const enrichSignalWithThreatMatches = (
   }));
   const enrichments = [...existingEnrichments, ...newEnrichments];
 
-  if (isPlainObject(threat)) {
-    // a dotted `threat.enrichments` key next to a `threat` object was already read above;
-    // it is dropped so the alert does not end up with the enrichments in both notations
+  if (isObject(threat)) {
+    // `threat` is an object or, as Elasticsearch allows for object fields, an array of objects;
+    // spreading keeps everything it held (array elements stay under their numeric keys, as
+    // before). A dotted `threat.enrichments` key next to it was already read above and is
+    // dropped so the alert does not end up with the enrichments in both notations.
     const { [ENRICHMENTS_PATH]: strayDottedEnrichments, ...rest } = source;
     return {
       ...signalHit,

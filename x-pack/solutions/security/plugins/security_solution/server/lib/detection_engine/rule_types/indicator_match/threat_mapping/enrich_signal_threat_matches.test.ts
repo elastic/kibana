@@ -1078,6 +1078,60 @@ describe('enrichSignalThreatMatchesFromSignalsMap with a logsdb_columnar event i
     });
   });
 
+  it('keeps enrichments from both a dotted key and the threat object when both are present', async () => {
+    const signalHit = getSignalHitMock({
+      _id: 'source-id',
+      _source: {
+        '@timestamp': '2026-10-07T00:00:00.000Z',
+        'destination.domain': 'zeta.example',
+        threat: { framework: 'MITRE ATT&CK', enrichments: [{ existing: 'nested' }] },
+        'threat.enrichments': [{ existing: 'dotted' }],
+      },
+    });
+
+    const [enriched] = await enrichSignalThreatMatchesFromSignalsMap(
+      [signalHit],
+      indicatorPath,
+      signalsMap,
+      threatMappings
+    );
+
+    expect(enriched._source).toEqual({
+      '@timestamp': '2026-10-07T00:00:00.000Z',
+      'destination.domain': 'zeta.example',
+      threat: {
+        framework: 'MITRE ATT&CK',
+        enrichments: [{ existing: 'dotted' }, { existing: 'nested' }, expectedEnrichment],
+      },
+    });
+  });
+
+  it('keeps the elements of an array-valued threat field', async () => {
+    // an Elasticsearch object field may hold an array of objects; spreading it keeps the
+    // elements under their numeric keys, which is what the previous implementation did
+    const signalHit = getSignalHitMock({
+      _id: 'source-id',
+      _source: {
+        '@timestamp': '2026-10-07T00:00:00.000Z',
+        'destination.domain': 'zeta.example',
+        threat: [{ framework: 'MITRE ATT&CK' }],
+      },
+    });
+
+    const [enriched] = await enrichSignalThreatMatchesFromSignalsMap(
+      [signalHit],
+      indicatorPath,
+      signalsMap,
+      threatMappings
+    );
+
+    expect(enriched._source).toEqual({
+      '@timestamp': '2026-10-07T00:00:00.000Z',
+      'destination.domain': 'zeta.example',
+      threat: { 0: { framework: 'MITRE ATT&CK' }, enrichments: [expectedEnrichment] },
+    });
+  });
+
   it('creates the threat object when the event has no threat fields at all', async () => {
     const signalHit = getSignalHitMock({
       _id: 'source-id',

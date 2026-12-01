@@ -169,6 +169,65 @@ describe('robustGetSubtree', () => {
     expect(document).toEqual(snapshot);
   });
 
+  it('keeps a value and a longer path that share its prefix, whichever is read first', () => {
+    // allowed by Elasticsearch with `subobjects: false`; the longer path stays dotted
+    const expected = { latency: 10, 'latency.max': 20, type: 'file' };
+    expect(
+      robustGetSubtree({
+        path: 'threat.indicator',
+        document: {
+          'threat.indicator.latency': 10,
+          'threat.indicator.latency.max': 20,
+          'threat.indicator.type': 'file',
+        },
+      })
+    ).toEqual(expected);
+    expect(
+      robustGetSubtree({
+        path: 'threat.indicator',
+        document: {
+          'threat.indicator.latency.max': 20,
+          'threat.indicator.latency': 10,
+          'threat.indicator.type': 'file',
+        },
+      })
+    ).toEqual(expected);
+    expect(
+      robustGetSubtree({
+        path: 'threat.indicator',
+        document: { threat: { indicator: { 'latency.max': 20, latency: 10, type: 'file' } } },
+      })
+    ).toEqual(expected);
+  });
+
+  it('keeps a field named __proto__ as data rather than as the prototype', () => {
+    const result = robustGetSubtree({
+      path: 'threat.indicator',
+      document: { 'threat.indicator.__proto__': 'x', 'threat.indicator.__proto__.y': 1 },
+    }) as Record<string, unknown>;
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+    expect(Object.keys(result)).toEqual(['__proto__', '__proto__.y']);
+    // (an object literal with a `__proto__` key would set the prototype, so compare the JSON text)
+    expect(JSON.stringify(result)).toBe('{"__proto__":"x","__proto__.y":1}');
+  });
+
+  it('stays linear in the number of leaves', () => {
+    const leafCount = 20000;
+    const document: Record<string, unknown> = {};
+    for (let i = 0; i < leafCount; i++) {
+      document[`threat.indicator.leaf_${i}`] = i;
+    }
+    const started = Date.now();
+    const result = robustGetSubtree({ path: 'threat.indicator', document }) as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(result)).toHaveLength(leafCount);
+    expect(result.leaf_19999).toBe(19999);
+    // a quadratic rebuild of this document takes well over a minute
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
   it('handles a one-segment path', () => {
     expect(robustGetSubtree({ path: 'threat', document: { 'threat.feed.name': 'f' } })).toEqual({
       feed: { name: 'f' },
