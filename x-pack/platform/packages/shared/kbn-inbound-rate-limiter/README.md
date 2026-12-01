@@ -28,11 +28,11 @@ Each budget keeps at most `maxKeys` keys. Keys whose windows ended are removed o
 - `consume` denies a new key.
 - `record` drops the attempt for a new key, and a later `peek` of that key stays allowed. So the `peek` and `record` pattern does not limit failed attempts for new keys until old windows end. Choose a `maxKeys` above the number of keys you expect in two windows.
 
-`windowMs` must be a positive number. The constructor throws otherwise.
+`maxKeys`, `limit`, and `windowMs` must be integers of at least 1. The constructor throws otherwise.
 
 ## `InboundAdmission`
 
-Caps the requests in flight, for the process and per key. `tryAdmit(key)` returns `release`. Call it once when the request completes. A denied decision has `scope: 'process'` or `scope: 'key'`.
+Caps the requests in flight, for the process and per key. `tryAdmit(key)` returns `release`. Call it once when the request completes. A denied decision has `scope: 'process'` or `scope: 'key'`. Both caps must be integers of at least 1.
 
 ```ts
 const admission = new InboundAdmission({ enabled: true, maxInFlight: 50, maxInFlightPerKey: 10 });

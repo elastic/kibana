@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { assertPositiveInteger } from './assert_positive_integer';
+
 export interface InboundRateLimitBudgetConfig {
   limit: number;
   windowMs: number;
@@ -76,13 +78,12 @@ export class InboundRateLimiter<Budget extends string> {
   private readonly windows = new Map<Budget, Map<string, WindowState>>();
 
   constructor(private readonly config: InboundRateLimitConfig<Budget>) {
-    for (const [budget, { windowMs }] of Object.entries<InboundRateLimitBudgetConfig>(
+    assertPositiveInteger('maxKeys', config.maxKeys);
+    for (const [budget, { limit, windowMs }] of Object.entries<InboundRateLimitBudgetConfig>(
       config.budgets
     )) {
-      // A zero window makes the estimate NaN, and a NaN count never denies.
-      if (!Number.isFinite(windowMs) || windowMs <= 0) {
-        throw new Error(`[${budget}] windowMs must be a positive number, got ${windowMs}`);
-      }
+      assertPositiveInteger(`${budget}.limit`, limit);
+      assertPositiveInteger(`${budget}.windowMs`, windowMs);
     }
   }
 
