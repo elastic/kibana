@@ -172,8 +172,10 @@ describe('WorkflowGraphNode', () => {
       step: { 'on-failure': { continue: false, retry: { 'max-attempts': 2 } } },
     });
     expect(screen.getByTestId('workflowGraphNodeFailureBadgeAttempts')).toHaveTextContent('2');
-    expect(screen.getByTestId('workflowGraphNodeFailureBadge').getAttribute('aria-label')).toMatch(
-      /stops if it still fails/
+    // No outcome is promised after the last attempt (a fallback route can still run), and no
+    // delay is shown because none is configured.
+    expect(screen.getByTestId('workflowGraphNodeFailureBadge').getAttribute('aria-label')).toBe(
+      'Retries 2×'
     );
   });
 

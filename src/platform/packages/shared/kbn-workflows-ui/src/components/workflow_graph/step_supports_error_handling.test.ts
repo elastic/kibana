@@ -13,7 +13,7 @@ import {
 } from './step_supports_error_handling';
 
 describe('step error handling support', () => {
-  it.each(['console', 'slack', 'elasticsearch.search', 'data.set', 'switch'])(
+  it.each(['console', 'slack', 'elasticsearch.search', 'data.set'])(
     '%s: a fallback port on the canvas and the panel section',
     (type) => {
       expect(stepSupportsErrorHandling(type)).toBe(true);
@@ -29,8 +29,13 @@ describe('step error handling support', () => {
     }
   );
 
-  it.each(['if', 'parallel', 'atomic', undefined])('%s: neither', (type) => {
-    expect(stepSupportsErrorHandling(type)).toBe(false);
-    expect(stepSupportsErrorHandlingSettings(type)).toBe(false);
-  });
+  // `switch`, `loop.break` and `loop.continue` have no `on-failure` field in their step schema,
+  // so a fallback route written for them would be stripped on parse.
+  it.each(['if', 'switch', 'parallel', 'atomic', 'loop.break', 'loop.continue', undefined])(
+    '%s: neither',
+    (type) => {
+      expect(stepSupportsErrorHandling(type)).toBe(false);
+      expect(stepSupportsErrorHandlingSettings(type)).toBe(false);
+    }
+  );
 });

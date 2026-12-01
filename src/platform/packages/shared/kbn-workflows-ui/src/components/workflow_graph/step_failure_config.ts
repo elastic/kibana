@@ -29,13 +29,16 @@ export function getStepMaxAttempts(step: StepFailureConfig | undefined): number 
   return typeof value === 'number' && value > 0 ? value : undefined;
 }
 
-/** Retry delay string when retry is configured; defaults to `5s` for tooltips. */
+/**
+ * Retry delay as configured, or `undefined` when retry has none: the engine then retries
+ * immediately, so there is no delay to show.
+ */
 export function getStepRetryDelay(step: StepFailureConfig | undefined): string | undefined {
   if (getStepMaxAttempts(step) == null) return undefined;
   const fromDirect = step?.retry?.delay;
   const fromOnFailure = step?.['on-failure']?.retry?.delay;
   const value = fromDirect ?? fromOnFailure;
-  return typeof value === 'string' && value.length > 0 ? value : '5s';
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
 /** True when `on-failure.continue` is enabled. */

@@ -36,17 +36,29 @@ export function NodeFailureBadge({
   if (maxAttempts == null && !continuesOnFailure) return null;
 
   let tooltip: string;
+  // Only a configured delay is shown (without one the engine retries immediately). The retry
+  // wording stops short of the final outcome: a fallback route can still run after the last attempt.
   if (maxAttempts != null && continuesOnFailure) {
-    tooltip = i18n.translate('workflowsUi.graphNode.failureBadge.retryAndContinueTooltip', {
-      defaultMessage:
-        'Retries {count}× ({delay} delay), then the workflow continues if it still fails',
-      values: { count: maxAttempts, delay: delay ?? '5s' },
-    });
+    tooltip = delay
+      ? i18n.translate('workflowsUi.graphNode.failureBadge.retryAndContinueTooltip', {
+          defaultMessage:
+            'Retries {count}× ({delay} delay), then the workflow continues if it still fails',
+          values: { count: maxAttempts, delay },
+        })
+      : i18n.translate('workflowsUi.graphNode.failureBadge.retryAndContinueNoDelayTooltip', {
+          defaultMessage: 'Retries {count}×, then the workflow continues if it still fails',
+          values: { count: maxAttempts },
+        });
   } else if (maxAttempts != null) {
-    tooltip = i18n.translate('workflowsUi.graphNode.failureBadge.retryTooltip', {
-      defaultMessage: 'Retries {count}× ({delay} delay), then the workflow stops if it still fails',
-      values: { count: maxAttempts, delay: delay ?? '5s' },
-    });
+    tooltip = delay
+      ? i18n.translate('workflowsUi.graphNode.failureBadge.retryTooltip', {
+          defaultMessage: 'Retries {count}× ({delay} delay)',
+          values: { count: maxAttempts, delay },
+        })
+      : i18n.translate('workflowsUi.graphNode.failureBadge.retryNoDelayTooltip', {
+          defaultMessage: 'Retries {count}×',
+          values: { count: maxAttempts },
+        });
   } else {
     tooltip = i18n.translate('workflowsUi.graphNode.failureBadge.continueTooltip', {
       defaultMessage: 'The workflow continues if this step fails',
