@@ -259,6 +259,7 @@ function TrialInvestigationCard({
   const selectedBorder = isActive
     ? euiTheme.colors.borderStrongAssistance
     : euiTheme.colors.borderStrongSuccess;
+  const isCardLoading = InvestigationCard == null;
 
   return (
     <div
@@ -280,43 +281,65 @@ function TrialInvestigationCard({
         overflow: visible;
       `}
     >
-      {InvestigationCard && (
-        <div
-          css={css`
-            box-sizing: border-box;
-            position: relative;
-            z-index: 1;
-            /* Overlap the shell border on L/T/R so the two strokes read as one. */
-            margin: -${borderWidth} -${borderWidth} 0;
-            width: calc(100% + 2 * ${borderWidth});
-            border-radius: ${cardRadius};
-            overflow: hidden;
-            border: ${borderWidth} solid
-              ${isActive ? 'transparent' : euiTheme.colors.borderBaseSuccess};
-            background-color: ${euiTheme.colors.emptyShade};
-            ${
-              cellBorder
-                ? css`
-                    background-image:
-                      linear-gradient(${euiTheme.colors.emptyShade}, ${euiTheme.colors.emptyShade}),
-                      ${cellBorder};
-                    background-origin: border-box;
-                    background-clip: padding-box, border-box;
-                  `
-                : ''
+      <div
+        css={css`
+          box-sizing: border-box;
+          position: relative;
+          z-index: 1;
+          /* Overlap the shell border on L/T/R so the two strokes read as one. */
+          margin: -${borderWidth} -${borderWidth} 0;
+          width: calc(100% + 2 * ${borderWidth});
+          border-radius: ${cardRadius};
+          overflow: hidden;
+          border: ${borderWidth} solid
+            ${isActive ? 'transparent' : euiTheme.colors.borderBaseSuccess};
+          background-color: ${euiTheme.colors.emptyShade};
+          ${
+            cellBorder
+              ? css`
+                  background-image:
+                    linear-gradient(${euiTheme.colors.emptyShade}, ${euiTheme.colors.emptyShade}),
+                    ${cellBorder};
+                  background-origin: border-box;
+                  background-clip: padding-box, border-box;
+                `
+              : ''
+          }
+          /* Solid strong ring when open — keeps panel radius (gradient can clip corners). */
+          ${
+            isSelected
+              ? css`
+                  border-color: ${selectedBorder};
+                  background-image: none;
+                  background-color: ${euiTheme.colors.emptyShade};
+                `
+              : ''
+          }
+          ${
+            isCardLoading
+              ? css`
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                  min-block-size: ${euiTheme.size.xxl};
+                `
+              : ''
+          }
+        `}
+        {...(isCardLoading
+          ? {
+              'data-test-subj': 'nightshiftOnboardingTrialInvestigationCardLoading',
+              'aria-busy': true,
+              'aria-label': i18n.translate(
+                'xpack.nightshift.onboarding.automate.trialInvestigationCardLoadingAria',
+                { defaultMessage: 'Loading investigation' }
+              ),
             }
-            /* Solid strong ring when open — keeps panel radius (gradient can clip corners). */
-            ${
-              isSelected
-                ? css`
-                    border-color: ${selectedBorder};
-                    background-image: none;
-                    background-color: ${euiTheme.colors.emptyShade};
-                  `
-                : ''
-            }
-          `}
-        >
+          : {})}
+      >
+        {isCardLoading ? (
+          <EuiLoadingSpinner size="l" />
+        ) : (
           <InvestigationCard
             borderless
             investigation={investigation}
@@ -330,8 +353,8 @@ function TrialInvestigationCard({
               />
             }
           />
-        </div>
-      )}
+        )}
+      </div>
       <EuiFlexGroup
         alignItems="center"
         gutterSize="none"
@@ -343,14 +366,24 @@ function TrialInvestigationCard({
         `}
       >
         <EuiFlexItem grow={false}>
-          {isActive ? (
+          {isActive || isCardLoading ? (
             <EuiLoadingSpinner
               size="m"
-              color={{
-                // Kibana AI label end token (textPrimary → textAssistance).
-                highlight: euiTheme.colors.textAssistance,
-                border: euiTheme.colors.borderBasePlain,
-              }}
+              data-test-subj={
+                isCardLoading ? 'nightshiftOnboardingTrialInvestigationStatusLoading' : undefined
+              }
+              color={
+                isActive
+                  ? {
+                      // Kibana AI label end token (textPrimary → textAssistance).
+                      highlight: euiTheme.colors.textAssistance,
+                      border: euiTheme.colors.borderBasePlain,
+                    }
+                  : {
+                      highlight: euiTheme.colors.success,
+                      border: euiTheme.colors.borderBasePlain,
+                    }
+              }
             />
           ) : (
             <EuiIcon

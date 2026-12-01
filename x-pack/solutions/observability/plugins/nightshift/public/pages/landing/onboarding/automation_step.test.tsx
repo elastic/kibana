@@ -27,28 +27,31 @@ jest.mock('../../../data/service_accounts/use_investigator_service_account', () 
   useInvestigatorServiceAccount: jest.fn(),
 }));
 
+const mockUseKibana = jest.fn();
 jest.mock('../../../hooks/use_kibana', () => ({
-  useKibana: () => ({
-    services: {
-      agenticInvestigations: {
-        InvestigationCard: ({
-          investigation: cardInvestigation,
-          onClick,
-        }: {
-          investigation: InvestigationSummary;
-          onClick?: (value: InvestigationSummary) => void;
-        }) => (
-          <button
-            type="button"
-            data-test-subj="investigationCard"
-            onClick={() => onClick?.(cardInvestigation)}
-          />
-        ),
-      },
-      application: { capabilities: { nightshift: { manage: true } } },
-    },
-  }),
+  useKibana: () => mockUseKibana(),
 }));
+
+const mockInvestigationCard = ({
+  investigation: cardInvestigation,
+  onClick,
+}: {
+  investigation: InvestigationSummary;
+  onClick?: (value: InvestigationSummary) => void;
+}) => (
+  <button
+    type="button"
+    data-test-subj="investigationCard"
+    onClick={() => onClick?.(cardInvestigation)}
+  />
+);
+
+const mockKibanaServices = (investigationCard?: typeof mockInvestigationCard) => ({
+  services: {
+    agenticInvestigations: investigationCard ? { InvestigationCard: investigationCard } : {},
+    application: { capabilities: { nightshift: { manage: true } } },
+  },
+});
 
 jest.mock('../../automations/flyouts/create_flyout/create_automation_flyout', () => ({
   CreateAutomationFlyout: () => <div data-test-subj="createAutomationFlyout" />,
@@ -155,6 +158,7 @@ describe('OnboardingAutomationStep', () => {
     mockUseDeleteAutomation.mockReturnValue({ mutate: jest.fn(), isLoading: false });
     mockUseCreateAutomation.mockReturnValue({ mutate: jest.fn(), isLoading: false });
     mockServiceAccount();
+    mockUseKibana.mockReturnValue(mockKibanaServices(mockInvestigationCard));
   });
 
   it('keeps the trial result banner, and offers one first-automation card', () => {
@@ -167,9 +171,8 @@ describe('OnboardingAutomationStep', () => {
     expect(
       screen.queryByTestId('nightshiftOnboardingTrialCreateAutomation')
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId('nightshiftOnboardingTrialInvestigationOpen')
-    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigation')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('investigationCard'));
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
 
@@ -188,12 +191,33 @@ describe('OnboardingAutomationStep', () => {
     expect(screen.getByTestId('createAutomationFlyout')).toBeInTheDocument();
   });
 
-  it('does not show a view results button while the investigation flyout is open', () => {
-    renderStep([], jest.fn(), true);
+  it('keeps the trial card openable without a view results button while the flyout is open', () => {
+    const onInvestigationClick = jest.fn();
+    renderStep([], onInvestigationClick, true);
+
+    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigation')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigationStatus')).toHaveTextContent(
+      'Investigation results are ready'
+    );
+    expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('investigationCard'));
+    expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
+  });
+
+  it('shows loaders while the investigation card is still loading', () => {
+    mockUseKibana.mockReturnValue(mockKibanaServices(undefined));
+    renderStep();
 
     expect(
-      screen.queryByTestId('nightshiftOnboardingTrialInvestigationOpen')
-    ).not.toBeInTheDocument();
+      screen.getByTestId('nightshiftOnboardingTrialInvestigationCardLoading')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('nightshiftOnboardingTrialInvestigationStatusLoading')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigationStatus')).toHaveTextContent(
+      'Investigation results are ready'
+    );
+    expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
   });
 
   it('lists a saved automation beside a card to add another, and opens its overview', () => {
