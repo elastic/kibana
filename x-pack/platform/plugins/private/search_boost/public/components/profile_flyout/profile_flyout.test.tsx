@@ -321,6 +321,27 @@ describe('ProfileFlyout', () => {
       expect(await screen.findByText(error)).toBeInTheDocument();
     });
 
+    it('gives the max age limit in the unit of the age', async () => {
+      renderFlyout({ type: 'data_streams' });
+
+      await chooseUnit('recent', 'h');
+      await fill('searchBoostProfileFlyoutMaxAge-recent', '87601');
+      await save();
+
+      expect(
+        await screen.findByText('Enter a whole number from 0 up to 87,600 hours.')
+      ).toBeInTheDocument();
+
+      await chooseUnit('recent', 'd');
+
+      expect(
+        await screen.findByText('Enter a whole number from 0 up to 3,650 days.')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText('Enter a whole number from 0 up to 87,600 hours.')
+      ).not.toBeInTheDocument();
+    });
+
     it('accepts a max age of 0, which skips the period', async () => {
       renderFlyout({ type: 'data_streams' });
 

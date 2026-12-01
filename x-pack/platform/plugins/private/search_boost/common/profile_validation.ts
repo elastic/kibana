@@ -71,18 +71,24 @@ const getMaxBoostAboveRatioMessage = (maxRatio: number): string =>
     values: { maxRatio },
   });
 
-const MAX_AGE_MESSAGES: Readonly<Record<MaxAgeErrorCode, string>> = {
+const getMaxAgeMessages = (unit?: MaxAgeUnit): Readonly<Record<MaxAgeErrorCode, string>> => ({
   required: i18n.translate('xpack.searchBoost.validation.maxAgeRequired', {
     defaultMessage: 'Enter an age.',
   }),
-  outOfRange: i18n.translate('xpack.searchBoost.validation.maxAgeOutOfRange', {
-    defaultMessage: 'Enter a whole number from 0 up to {max, number} days.',
-    values: { max: MAX_AGE_MAX_DAYS },
-  }),
+  outOfRange:
+    unit === 'h'
+      ? i18n.translate('xpack.searchBoost.validation.maxAgeOutOfRangeHours', {
+          defaultMessage: 'Enter a whole number from 0 up to {max, number} hours.',
+          values: { max: MAX_AGE_MAX_VALUES.h },
+        })
+      : i18n.translate('xpack.searchBoost.validation.maxAgeOutOfRange', {
+          defaultMessage: 'Enter a whole number from 0 up to {max, number} days.',
+          values: { max: MAX_AGE_MAX_VALUES.d },
+        }),
   belowRecent: i18n.translate('xpack.searchBoost.validation.maxAgeBelowRecent', {
     defaultMessage: "Must be at least the recent phase's age.",
   }),
-};
+});
 
 const isWithinLimits = (boost: number, { minBoost, maxBoost }: BoostLimits): boolean =>
   Number.isFinite(boost) && boost >= minBoost && boost <= maxBoost;
@@ -137,9 +143,9 @@ const toHours = ({ value, unit }: MaxAge): number => value * HOURS_PER_UNIT[unit
 const isValidMaxAge = ({ value, unit }: MaxAge): boolean =>
   Number.isSafeInteger(value) && value >= 0 && value <= MAX_AGE_MAX_VALUES[unit];
 
-const maxAgeError = (code: MaxAgeErrorCode): MaxAgeError => ({
+const maxAgeError = (code: MaxAgeErrorCode, unit?: MaxAgeUnit): MaxAgeError => ({
   code,
-  message: MAX_AGE_MESSAGES[code],
+  message: getMaxAgeMessages(unit)[code],
 });
 
 /**
@@ -154,7 +160,7 @@ export const validateMaxAge = (
     return maxAgeError('required');
   }
   if (!isValidMaxAge(maxAge)) {
-    return maxAgeError('outOfRange');
+    return maxAgeError('outOfRange', maxAge.unit);
   }
   return recentMaxAge && isValidMaxAge(recentMaxAge) && toHours(maxAge) < toHours(recentMaxAge)
     ? maxAgeError('belowRecent')

@@ -123,12 +123,21 @@ describe('validateMaxAge', () => {
     { value: -1, unit: 'd' },
     { value: 1.5, unit: 'd' },
     { value: 3651, unit: 'd' },
-    { value: 87_601, unit: 'h' },
-    { value: Number.NaN, unit: 'h' },
-  ] as const)('rejects %p', (maxAge) => {
+  ] as const)('rejects %p, with the limit in days', (maxAge) => {
     expect(validateMaxAge(maxAge)).toEqual({
       code: 'outOfRange',
       message: 'Enter a whole number from 0 up to 3,650 days.',
+    });
+  });
+
+  it.each([
+    { value: 1.5, unit: 'h' },
+    { value: 87_601, unit: 'h' },
+    { value: Number.NaN, unit: 'h' },
+  ] as const)('rejects %p, with the limit in hours', (maxAge) => {
+    expect(validateMaxAge(maxAge)).toEqual({
+      code: 'outOfRange',
+      message: 'Enter a whole number from 0 up to 87,600 hours.',
     });
   });
 
