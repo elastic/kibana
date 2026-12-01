@@ -91,9 +91,10 @@ describe('getMobileFreezes', () => {
       { os_name: 'Android' },
       { release: '2.0.0' },
     ]);
-    // The empty buckets come from a date histogram in the same time zone
+    // The empty buckets come from a date histogram over the logs, in the same time zone
     expect(client.search).toHaveBeenCalledWith(
       expect.objectContaining({
+        index: ['logs-*.otel-*'],
         aggs: {
           buckets: {
             date_histogram: expect.objectContaining({ time_zone: 'Europe/Madrid' }),

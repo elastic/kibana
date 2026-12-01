@@ -134,9 +134,9 @@ export const FREEZE_LATER_RELEASE = '1.1.0';
 export const FREEZE_ENVIRONMENT = 'staging';
 
 /**
- * The freezes of `MOBILE_APPS.freezesMobile`: two ANRs on Android and a hang on iOS at
- * `TIMESTAMP`, and an ANR at `LATER_TIMESTAMP` on `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`.
- * A handled exception of the same app is no freeze.
+ * The freezes of `MOBILE_APPS.freezesMobile`: an ANR on Android and a hang on iOS at `TIMESTAMP`,
+ * a second ANR 20 seconds later in the same bucket, and an ANR at `LATER_TIMESTAMP` on
+ * `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`. A handled exception of the same app is no freeze.
  */
 const FREEZES: Array<{
   freeze: 'anr' | 'hang';
@@ -146,7 +146,7 @@ const FREEZES: Array<{
   environment?: string;
 }> = [
   { freeze: 'anr', sessionId: 'freeze-a-1' },
-  { freeze: 'anr', sessionId: 'freeze-a-2' },
+  { freeze: 'anr', sessionId: 'freeze-a-2', timestamp: '2021-01-18T12:30:20.000Z' },
   { freeze: 'hang', sessionId: 'FREEZE-I-1' },
   {
     freeze: 'anr',

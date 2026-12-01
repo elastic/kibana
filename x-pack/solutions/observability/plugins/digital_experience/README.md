@@ -208,8 +208,9 @@ on serverless and stateful.
   timeout) or `hang` (which EDOT iOS reports when the main thread is blocked for longer than the
   SDK's threshold, so the threshold decides how many there are). The kind is read with
   `TO_STRING`, as any stream can map it as another type. A freeze isn't a crash: crashes are the
-  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64). They
-  still count in the error rate, whose definition is #103's. The section draws the ANRs and hangs
+  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64). The
+  error rate counts `exception.type`, not the kind, so a freeze counts in it only when it carries
+  an exception type; its definition is #103's. The section draws the ANRs and hangs
   per bucket, stacked, leaving out a kind without any in the range, from
   `GET .../mobile_applications/{serviceName}/freezes` (the releases route's params), which reads
   the logs only and answers every bucket of the range and the totals; without freezes it returns

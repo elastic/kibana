@@ -111,6 +111,17 @@ apiTest.describe('Digital Experience mobile freezes API', { tag: DIGITAL_EXPERIE
     expect(await getTotals({ release: '9.9.9' })).toStrictEqual(NO_FREEZES);
   });
 
+  apiTest('counts only the freezes of the time range, without its end', async ({ apiClient }) => {
+    const response = await apiClient.get(
+      mobileFreezesPath(MOBILE_APPS.freezesMobile, { end: LATER_TIMESTAMP }),
+      { headers, responseType: 'json' }
+    );
+
+    expect(response).toHaveStatusCode(200);
+    // The ANR at `LATER_TIMESTAMP` is on the range's end
+    expect((response.body as MobileFreezesResponse).totals).toStrictEqual(FREEZES_AT_TIMESTAMP);
+  });
+
   apiTest('answers 400 for a range that starts after it ends', async ({ apiClient }) => {
     const response = await apiClient.get(
       mobileFreezesPath(MOBILE_APPS.freezesMobile, {

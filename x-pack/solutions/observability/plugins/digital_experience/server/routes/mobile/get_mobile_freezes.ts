@@ -80,6 +80,7 @@ export const getMobileFreezes = async ({
     end,
     interval: histogram.interval,
     timeZone,
+    indices: [OTEL_LOGS_INDEX],
   });
   const timestamps = allBucketTimestamps(
     bucketTimestamps,

@@ -8,7 +8,11 @@
 import { apiTest } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ApplicationsResponse } from '../../../../common/types/applications';
-import type { MobileAppStartsResponse, MobileKpisResponse } from '../../../../common/types/mobile';
+import type {
+  MobileAppStartsResponse,
+  MobileFreezesResponse,
+  MobileKpisResponse,
+} from '../../../../common/types/mobile';
 import { MOBILE_APPS } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { findMobileApplication, testData } from '../fixtures';
@@ -19,6 +23,7 @@ const {
   COMMON_HEADERS,
   createRole,
   mobileAppStartsPath,
+  mobileFreezesPath,
   mobileKpisPath,
 } = testData;
 
@@ -133,6 +138,24 @@ apiTest.describe(
         [coldStart, warmStart].forEach((start) =>
           expect(start).toMatchObject({ value: null, count: 0 })
         );
+      }
+    );
+
+    apiTest(
+      'reads no freezes from the logs without access to them',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser(NO_OTEL_LOGS_ROLE);
+
+        // Its freezes are logs, which the viewer API specs see
+        const response = await apiClient.get(mobileFreezesPath(MOBILE_APPS.freezesMobile), {
+          headers: { ...COMMON_HEADERS, ...cookieHeader },
+          responseType: 'json',
+        });
+
+        expect(response).toHaveStatusCode(200);
+        const { points, totals } = response.body as MobileFreezesResponse;
+        expect(points).toStrictEqual([]);
+        expect(totals).toStrictEqual({ anr: 0, hang: 0 });
       }
     );
 
