@@ -10,10 +10,7 @@ import type { ApiClientFixture, CookieHeader } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest } from '../fixtures';
 import { COMMON_HEADERS, TEST_TASK_TYPE } from '../fixtures/constants';
-import {
-  EnsureScheduledOffsetMs,
-  EnsureScheduledStartupGraceSecs,
-} from '../../../../server/constants';
+import { EnsureScheduledStartupGraceSecs } from '../../../../server/constants';
 
 const STARTUP_GRACE_MS = EnsureScheduledStartupGraceSecs * 1000;
 
