@@ -67,7 +67,7 @@ export const CUSTOM_CONTENT_DATA_EXAMPLES: CustomContentDatasetExample[] = [
   },
 ];
 
-const THREE_QUERY_BASE_PROMPT = `${CREATE_PANEL} for ${LOGS} with three parts side by side: a row of headline numbers (total requests, unique hosts, average bytes), a table of the top 5 hosts by request count, and a table of the 5 most common HTTP status codes with their counts.`;
+const THREE_QUERY_BASE_PROMPT = `${CREATE_PANEL} for ${LOGS} with three parts side by side. First, a row of headline numbers (total requests, unique hosts, average bytes). Second, a table of the top 5 hosts by request count. Third, a table of the 5 most common HTTP status codes with their counts.`;
 
 /**
  * Panels whose parts need their own query: headline numbers next to a ranked table. The agent
