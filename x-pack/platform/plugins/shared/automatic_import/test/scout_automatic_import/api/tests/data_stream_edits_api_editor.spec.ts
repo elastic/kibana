@@ -105,6 +105,17 @@ apiTest.describe(
           responseType: 'json',
         });
         expect(stale).toHaveStatusCode(409);
+
+        // The rejected save changed nothing.
+        const afterStale = await apiClient.get(`${dataStreamPath}/results`, {
+          headers,
+          responseType: 'json',
+        });
+        expect(afterStale).toHaveStatusCode(200);
+        expect(afterStale.body.version).toBe(saved.body.version);
+        expect(afterStale.body.field_type_overrides).toMatchObject([
+          { name: 'scout.bytes', type: 'long' },
+        ]);
       }
     );
   }

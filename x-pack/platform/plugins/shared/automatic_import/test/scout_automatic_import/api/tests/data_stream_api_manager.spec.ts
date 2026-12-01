@@ -35,7 +35,7 @@ apiTest.describe('automatic_import Data Stream API (manager)', { tag: tags.state
 
   apiTest(
     'manager flow: upload samples, reject edits before analysis completes, delete data stream',
-    async ({ apiClient }) => {
+    async ({ apiClient, apiServices }) => {
       const uploadResponse = await apiClient.post(
         `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}/upload`,
         {
@@ -48,6 +48,11 @@ apiTest.describe('automatic_import Data Stream API (manager)', { tag: tags.state
         }
       );
       expect(uploadResponse).toHaveStatusCode(200);
+      // The current version, so the request passes the version check and reaches the status check.
+      const version = await apiServices.autoImport.getDataStreamVersion(
+        MANAGER_DS_FLOW_INTEGRATION_ID,
+        MANAGER_DS_FLOW_DATA_STREAM_ID
+      );
 
       const editsResponse = await apiClient.put(
         `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}/edits`,
@@ -58,7 +63,7 @@ apiTest.describe('automatic_import Data Stream API (manager)', { tag: tags.state
               processors: [{ set: { field: 'scout_api_test_marker', value: true } }],
             },
             changes: [],
-            version: 'WzEsMV0=',
+            version,
           },
           responseType: 'json',
         }

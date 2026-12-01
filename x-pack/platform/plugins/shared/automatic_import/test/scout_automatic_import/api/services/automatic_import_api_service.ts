@@ -25,6 +25,8 @@ export interface AutoImportApiService {
   createCompletedDataStream: (params: CompletedDataStreamParams) => Promise<void>;
   /** Creates an integration with a data stream whose analysis hasn't finished, without scheduling it. */
   createPendingDataStream: (integrationId: string, dataStreamId: string) => Promise<void>;
+  /** Returns the saved object version of a data stream, for edits that must reach later checks. */
+  getDataStreamVersion: (integrationId: string, dataStreamId: string) => Promise<string>;
   createIntegrationWithDataStream: (
     integrationId: string,
     title: string,
@@ -105,6 +107,14 @@ export function getAutoImportApiService(kbnClient: KbnClient): AutoImportApiServ
           metadata: { sample_count: 0, created_at: new Date().toISOString() },
         },
       });
+    },
+
+    async getDataStreamVersion(integrationId, dataStreamId) {
+      const { version } = await kbnClient.savedObjects.get({
+        type: DATA_STREAM_SAVED_OBJECT_TYPE,
+        id: `${integrationId}-${dataStreamId}`,
+      });
+      return String(version);
     },
 
     async createIntegrationWithDataStream(integrationId, title, dataStreamId, dataStreamTitle) {
