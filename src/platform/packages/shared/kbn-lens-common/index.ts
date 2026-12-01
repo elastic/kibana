@@ -449,6 +449,8 @@ export {
   isColumnOfType,
   isColumnFormatted,
   getSafeName,
+  isSamplingValueEnabled,
+  getSamplingValue,
 } from './datasources/form_based/helpers';
 
 export { DRAG_DROP_EXTRA_TARGETS_WIDTH, DRAG_DROP_EXTRA_TARGETS_PADDING } from './editor/constants';

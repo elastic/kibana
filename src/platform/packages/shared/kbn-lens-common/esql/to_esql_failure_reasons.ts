@@ -18,6 +18,7 @@ export type EsqlConversionFailureReason =
   | 'time_shift_not_supported'
   | 'runtime_field_not_supported'
   | 'reduced_time_range_not_supported'
+  | 'sampling_not_supported'
   | 'function_not_supported'
   | 'include_empty_rows_not_supported'
   | 'terms_date_histogram_not_supported'
@@ -68,6 +69,10 @@ export const esqlConversionFailureReasonMessages: Record<EsqlConversionFailureRe
       defaultMessage: 'Reduced time range will be supported in an upcoming update.',
     }
   ),
+  sampling_not_supported: i18n.translate('xpack.lens.config.cannotConvertToEsqlSamplingReason', {
+    defaultMessage:
+      "Layers with reduced sampling can't use ES|QL. Set sampling to 100% to convert.",
+  }),
   function_not_supported: i18n.translate('xpack.lens.config.cannotConvertToEsqlOperationReason', {
     defaultMessage: 'Support for one or more functions used will be coming in an upcoming update.',
   }),
