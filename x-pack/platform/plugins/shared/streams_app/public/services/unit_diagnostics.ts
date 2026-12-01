@@ -13,10 +13,7 @@ import { PIPELINE_ENTRY, type RouteRule } from './unit_pipeline';
 
 /** A distributor diagnostic from a failed save, as the processing flyout shows it. */
 export interface ProcessingDiagnostic extends Pick<StreamsUnit.Diagnostic, 'code' | 'message'> {
-  /** Processor the diagnostic was traced back to, when it could be. */
-  processorId?: string;
-  /** Position of that processor in the flyout list, when it belongs to this node. */
-  stepIndex?: number;
+  processorId: string;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -31,6 +28,28 @@ const readDiagnostics = (error: unknown): unknown[] => {
   const attributes = isRecord(body) ? body.attributes : undefined;
   const data = isRecord(attributes) ? attributes.data : undefined;
   return isRecord(data) && Array.isArray(data.diagnostics) ? data.diagnostics : [];
+};
+
+/** Maps diagnostics from the published processor order back to the staged processor IDs. */
+export const getProcessingDiagnostics = (
+  error: Parameters<typeof readDiagnostics>[0],
+  staged: Unit
+): ProcessingDiagnostic[] => {
+  const processors = toPublishedUnit(staged).unit.processors ?? [];
+  return readDiagnostics(error).flatMap((diagnostic) => {
+    if (!isRecord(diagnostic) || typeof diagnostic.message !== 'string') {
+      return [];
+    }
+    const { code, message, path } = diagnostic;
+    const index =
+      typeof path === 'string'
+        ? /^\/processors\/(\d+)(?:\/|$)/.exec(path)?.[1]
+        : /^processors\.(\d+)(?:[.:\s]|$)/.exec(message)?.[1];
+    const processor = index === undefined ? undefined : processors[Number(index)];
+    return processor
+      ? [{ code: typeof code === 'string' ? code : '', message, processorId: processor.id }]
+      : [];
+  });
 };
 
 /** A distributor diagnostic from a failed save, traced back to a routing node and rule. */

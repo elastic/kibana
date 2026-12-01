@@ -51,6 +51,10 @@ import {
   getUnreachableScopes,
 } from '../../../../../services/unit_connections';
 import { usedComponentIds } from '../../../../../services/unit_pipeline';
+import {
+  getProcessingDiagnostics,
+  getRoutingDiagnostics,
+} from '../../../../../services/unit_diagnostics';
 import { releaseDraftApiKeys } from '../../../../../services/draft_api_keys';
 import { getFormattedError } from '../../../../../util/errors';
 import {
@@ -80,7 +84,6 @@ import {
   ROUTING_FLYOUT_ID,
   canApplyRoutingDraft,
   getRoutingFlyoutInput,
-  getRoutingDiagnosticsUpdate,
   getRoutingStageUpdate,
   notifyRoutingStaged,
   rejectBusyRoutingSave,
@@ -96,8 +99,17 @@ const CLOSE_ROUTING_FLYOUT = ['stopRoutingFlyout', 'clearRoutingFlyout'] as cons
 
 const SAVE_FAILURE_TRANSITION = {
   target: 'saveFailed',
-  actions: ['storeUnitFailure', 'storeRoutingDiagnostics', 'notifyUnitFailure'],
+  actions: ['storeUnitFailure', 'storeSaveDiagnostics', 'notifyUnitFailure'],
 } as const;
+
+class CanvasSaveError extends Error {
+  constructor(
+    public readonly retryDestinationKeys: Record<string, string>,
+    options: ErrorOptions
+  ) {
+    super(getFormattedError(options.cause).message, options);
+  }
+}
 
 const COMPONENT_CHANGE_TRANSITIONS = [
   {
@@ -258,6 +270,8 @@ export const canvasStateMachine = setup({
             draftSourceKeyRequests: {},
             flyoutStagedUnit: undefined,
             routingDiagnostics: [],
+            processingDiagnostics: [],
+            retryDestinationKeys: undefined,
             error: undefined,
           }
         : context
@@ -274,10 +288,28 @@ export const canvasStateMachine = setup({
         draftSourceKeyRequests: {},
         flyoutStagedUnit: undefined,
         routingDiagnostics: [],
+        processingDiagnostics: [],
+        retryDestinationKeys: undefined,
         error: undefined,
       };
     }),
-    storeRoutingDiagnostics: assign((args) => getRoutingDiagnosticsUpdate(args)),
+    storeSaveDiagnostics: assign(({ context, event }) => {
+      if (
+        event.type !== 'xstate.error.actor.validateUnitDefinition' &&
+        event.type !== 'xstate.error.actor.persistUnitDefinition'
+      ) {
+        return {};
+      }
+      const error = event.error instanceof CanvasSaveError ? event.error.cause : event.error;
+      return {
+        routingDiagnostics: getRoutingDiagnostics(error, context.nextUnit),
+        processingDiagnostics: getProcessingDiagnostics(error, context.nextUnit),
+        retryDestinationKeys:
+          event.error instanceof CanvasSaveError
+            ? event.error.retryDestinationKeys
+            : context.retryDestinationKeys,
+      };
+    }),
     storeUnitFailure: assign({
       error: ({ event }) =>
         event.type === 'xstate.error.actor.loadUnitDefinition' ||
@@ -286,6 +318,7 @@ export const canvasStateMachine = setup({
           ? getFormattedError(event.error)
           : undefined,
       routingDiagnostics: [],
+      processingDiagnostics: [],
     }),
     notifyUnitFailure: getPlaceholderFor(createNotifyUnitFailureAction),
     notifyUnitSaved: getPlaceholderFor(createNotifyUnitSavedAction),
@@ -331,7 +364,16 @@ export const canvasStateMachine = setup({
         return {};
       }
       const { input, line } = opening;
-      const ref = spawn('processingFlyoutMachine', { id: PROCESSING_FLYOUT_ID, input });
+      const processorIds = new Set(input.processors.map(({ id }) => id));
+      const ref = spawn('processingFlyoutMachine', {
+        id: PROCESSING_FLYOUT_ID,
+        input: {
+          ...input,
+          diagnostics: context.processingDiagnostics?.filter(({ processorId }) =>
+            processorIds.has(processorId)
+          ),
+        },
+      });
       return { processingFlyout: { slot: input.slot, ref, ...(line ? { line } : {}) } };
     }),
     stageProcessingDraft: assign((args) => getProcessingStageUpdate(args)),
@@ -646,6 +688,7 @@ export const canvasStateMachine = setup({
                     draftSourceKeyIds: unit.unit.sources.flatMap(
                       ({ id }) => context.draftSourceKeys[id] ?? []
                     ),
+                    retryDestinationKeys: context.retryDestinationKeys,
                     destinationKeysToCreate: destinations.flatMap(({ id }) => {
                       const patterns = context.draftDestinations[id]?.apiKeyPatterns;
                       return patterns ? [{ id, patterns }] : [];
@@ -882,32 +925,49 @@ function createPersistUnitDefinitionActor({
   const { generate } = createDestinationApiKeyServices(apiKeyGenerationDeps);
   return fromPromise(
     async ({
-      input: { unit, secrets, draftSourceKeyIds, destinationKeysToCreate },
+      input: { unit, secrets, draftSourceKeyIds, destinationKeysToCreate, retryDestinationKeys },
     }: {
       input: {
         unit: Unit;
         secrets: NonNullable<Parameters<UnitRepository['persist']>[1]>;
         draftSourceKeyIds: string[];
+        retryDestinationKeys?: Record<string, string>;
         destinationKeysToCreate: Array<{ id: string; patterns: string[] }>;
       };
     }) => {
-      const destinationApiKeyIds: string[] = [];
+      const destinationApiKeyIds = new Map<string, string>();
       const secretsToSave = { ...secrets };
+      const previousIds = Object.values(retryDestinationKeys ?? {});
+      const promoted = new Set(
+        (await releaseDraftApiKeys(apiKeyGenerationDeps, previousIds)) ?? previousIds
+      );
       try {
         for (const { id, patterns } of destinationKeysToCreate) {
+          const previousKeyId = retryDestinationKeys?.[id];
+          if (previousKeyId && promoted.has(previousKeyId)) {
+            destinationApiKeyIds.set(id, previousKeyId);
+            continue;
+          }
           const key = await generate(id, patterns, true);
-          destinationApiKeyIds.push(key.id);
+          destinationApiKeyIds.set(id, key.id);
           secretsToSave[localElasticsearchCredentialName(id)] = key.encoded;
         }
 
-        const draftApiKeyIds = [...draftSourceKeyIds, ...destinationApiKeyIds];
+        const draftApiKeyIds = [...draftSourceKeyIds, ...destinationApiKeyIds.values()];
         const saveSecrets = Object.keys(secretsToSave).length > 0 ? secretsToSave : undefined;
         return await (draftApiKeyIds.length
           ? persistUnitDefinition(unit, saveSecrets, draftApiKeyIds)
           : persistUnitDefinition(unit, saveSecrets));
       } catch (error) {
-        await releaseDraftApiKeys(apiKeyGenerationDeps, destinationApiKeyIds);
-        throw error;
+        if (destinationApiKeyIds.size === 0) {
+          throw error;
+        }
+        const ids = [...destinationApiKeyIds.values()];
+        const retainedIds = new Set((await releaseDraftApiKeys(apiKeyGenerationDeps, ids)) ?? ids);
+        throw new CanvasSaveError(
+          Object.fromEntries([...destinationApiKeyIds].filter(([, id]) => retainedIds.has(id))),
+          { cause: error }
+        );
       }
     }
   );

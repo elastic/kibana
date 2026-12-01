@@ -193,7 +193,6 @@ const appendMissingComponents = <Component extends { id: string }>(
   return [...staged, ...persisted.filter(({ id }) => !stagedIds.has(id))];
 };
 
-/** Adds saved-only components while preserving staged definitions. */
 export const withReservedComponents = (staged: Unit, persisted: Unit): Unit => {
   const processors = appendMissingComponents(
     staged.unit.processors ?? [],

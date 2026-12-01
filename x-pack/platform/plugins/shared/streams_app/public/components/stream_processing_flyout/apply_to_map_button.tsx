@@ -15,14 +15,12 @@ const finishEditingFirst = i18n.translate('xpack.streams.processingFlyout.saveBl
 
 interface ApplyToMapButtonProps {
   isApplying: boolean;
-  /** There are no changes, editing is restricted, or a processor is still being edited. */
   isDisabled: boolean;
   /** A processor is open in the editor, which is why the button is disabled. */
   isEditing: boolean;
   onClick: () => void;
 }
 
-/** The flyout's apply button, which explains why it is disabled while a processor is being edited. */
 export function ApplyToMapButton({
   isApplying,
   isDisabled,

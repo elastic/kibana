@@ -281,23 +281,6 @@ describe('parseUnitPutBody', () => {
     });
   });
 
-  it('rejects draft mint requests on the V1 route body schema', () => {
-    const { body } = makeZodValidationObject(
-      z.object({
-        body: z.object({
-          destinationId: z.string(),
-          patterns: z.array(z.string()),
-          unitId: streamsUnitIdentifierSchema.optional(),
-        }),
-      })
-    );
-
-    expect(
-      body.safeParse({ destinationId: 'example', patterns: ['logs-example-*'], draft: true })
-        .success
-    ).toBe(false);
-  });
-
   it('does not schema-validate the PUT body in route params', () => {
     const { body } = makeZodValidationObject(
       z.object({

@@ -7,6 +7,7 @@
 
 import type { StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 
+/** Returns published keys, or undefined if the release could not be confirmed. */
 export const releaseDraftApiKeys = async (
   {
     streamsRepositoryClient,
@@ -17,17 +18,21 @@ export const releaseDraftApiKeys = async (
   },
   apiKeyIds: string[],
   keepalive = false
-): Promise<void> => {
+): Promise<string[] | undefined> => {
   if (apiKeyIds.length === 0) {
-    return;
+    return [];
   }
 
   try {
-    await streamsRepositoryClient.fetch('POST /internal/streams/unit/{id}/draft_api_keys/release', {
-      params: { path: { id: unitId }, body: { apiKeyIds } },
-      signal: null,
-      keepalive,
-    });
+    const { promoted } = await streamsRepositoryClient.fetch(
+      'POST /internal/streams/unit/{id}/draft_api_keys/release',
+      {
+        params: { path: { id: unitId }, body: { apiKeyIds } },
+        signal: null,
+        keepalive,
+      }
+    );
+    return promoted;
   } catch {
     // The lease cleanup also covers unavailable connections and interrupted requests.
   }

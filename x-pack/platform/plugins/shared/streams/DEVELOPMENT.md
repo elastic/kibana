@@ -338,7 +338,7 @@ Without a client certificate (a local fake distributor), set `xpack.cloud.server
 
 #### Republish and key rotation
 
-With `xpack.streams.canvas.enabled`, `streams:republish-units` runs at startup and every 30 minutes to revoke expired draft keys and remove orphaned keys past the pending-key grace period. With `xpack.streams.distributor.url` configured, the task also republishes each stored unit using the same credential preparation as a save. Kibana removes the scheduled task on startup when the Map is disabled.
+With `xpack.streams.canvas.enabled`, `streams:republish-units` runs at startup and every 30 minutes to revoke expired draft keys and old orphaned keys. It also republishes units when `xpack.streams.distributor.url` is set.
 
 - Same kid and target: the stored blobs are reused and the task only sends `PUT /v1/units/{id}` again, without validate or an SO write. The distributor answers `unchanged`. This is the periodic re-issue the distributor expects, and it recreates a missing `StreamUnit`.
 - New kid, or new target (read from the client certificate at startup): the task re-seals, validates, writes the SO with the version it read, and publishes. If the PUT fails, times out or Kibana stops, the re-seal stays and the next run only sends the PUT. A rollback would roll the collector twice when a timed-out PUT was in fact applied.

@@ -11,7 +11,10 @@ import type { XYPosition } from '@xyflow/react';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit, UnitRepository } from '../../../../../services/unit_repository';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
-import type { RoutingDiagnostic } from '../../../../../services/unit_diagnostics';
+import type {
+  ProcessingDiagnostic,
+  RoutingDiagnostic,
+} from '../../../../../services/unit_diagnostics';
 import type {
   ProcessingFlyoutActorRef,
   ProcessingSaveRequest,
@@ -97,6 +100,8 @@ export interface CanvasState {
   nodePositions: Record<string, XYPosition>;
   /** Diagnostics of the last failed save that point at routing nodes of `nextUnit`. */
   routingDiagnostics?: RoutingDiagnostic[];
+  processingDiagnostics?: ProcessingDiagnostic[];
+  retryDestinationKeys?: Record<string, string>;
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;
   error?: Error;

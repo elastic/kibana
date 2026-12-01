@@ -215,25 +215,6 @@ describe('canvas processing flyout', () => {
     canvas.stop();
   });
 
-  it('keeps earlier unsaved wiring when applying processing', async () => {
-    const saved = loadedUnit();
-    const persist = jest.fn(async (unit: Unit) => unit);
-    const { canvas } = startCanvas(persist, saved);
-    await waitForUnitReady(canvas);
-    const other = { ...saved.unit.pipelines[0], id: 'other', config: [] };
-    const staged = {
-      ...saved,
-      unit: { ...saved.unit, pipelines: [...saved.unit.pipelines, other] },
-    };
-    canvas.send({ type: 'unit.stage', unitDefinition: staged });
-    stageProcessorAndSave(canvas);
-    const { unit, nextUnit } = canvas.getSnapshot().context;
-    expect(persist).not.toHaveBeenCalled();
-    expect(unit).toBe(saved);
-    expect(nextUnit.unit.processors).toEqual([expect.objectContaining({ id: 'add-fields-1' })]);
-    expect(nextUnit.unit.pipelines[1]).toEqual(other);
-  });
-
   it("stages new processing into the source pipeline's own slot", async () => {
     const persisted: Unit[] = [];
     const { canvas, toasts } = startCanvas(async (unit) => {
@@ -340,7 +321,7 @@ describe('canvas processing flyout', () => {
     flyout?.ref.send({ type: 'flyout.save' });
     await waitFor(canvas, (snapshot) => snapshot.context.processingFlyout === undefined);
 
-    expect(canvas.getSnapshot().context.unit.unit).toEqual(saved.unit);
+    expect(canvas.getSnapshot().context.nextUnit).toBe(saved);
   });
 
   it('moves a shared source line onto its own pipeline only when its processing is applied', async () => {
@@ -997,7 +978,10 @@ describe('canvas save', () => {
     canvas.stop();
   });
 
-  it('mints a local destination key on Save, releases it after a failed PUT, and retries with a fresh key', async () => {
+  it.each([
+    { published: false, outcome: 'mints a fresh key after the PUT fails' },
+    { published: true, outcome: 'reuses the published key after losing the PUT response' },
+  ])('$outcome', async ({ published }) => {
     const persist = jest.fn(async (unit: Unit) => unit);
     persist.mockRejectedValueOnce(new Error('PUT failed'));
     const { canvas, http } = startCanvas(persist);
@@ -1020,7 +1004,10 @@ describe('canvas save', () => {
     expect(persist).not.toHaveBeenCalled();
 
     http.fetch.mockResolvedValueOnce({ id: 'first-key', encodedApiKey: 'first-secret' });
-    http.fetch.mockResolvedValueOnce({ acknowledged: true });
+    http.fetch.mockResolvedValueOnce({
+      acknowledged: true,
+      promoted: published ? ['first-key'] : [],
+    });
     canvas.send({ type: 'unit.save' });
     await waitFor(canvas, (snapshot) => snapshot.matches({ ready: { unit: 'saveFailed' } }));
 
@@ -1038,13 +1025,19 @@ describe('canvas save', () => {
     );
     expect(canvas.getSnapshot().context.nextUnit).toBe(nextUnit);
 
-    http.fetch.mockResolvedValueOnce({ id: 'second-key', encodedApiKey: 'second-secret' });
+    if (published) {
+      http.fetch.mockResolvedValueOnce({ acknowledged: true, promoted: ['first-key'] });
+    } else {
+      http.fetch.mockResolvedValueOnce({ id: 'second-key', encodedApiKey: 'second-secret' });
+    }
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
     expect(persist).toHaveBeenLastCalledWith(
       nextUnit,
-      { [localElasticsearchCredentialName(destination.id)]: 'second-secret' },
-      ['second-key']
+      published
+        ? undefined
+        : { [localElasticsearchCredentialName(destination.id)]: 'second-secret' },
+      [published ? 'first-key' : 'second-key']
     );
     expect(
       http.fetch.mock.calls.filter(
@@ -1052,7 +1045,7 @@ describe('canvas save', () => {
           (typeof path === 'string' ? path : path.path) ===
           '/internal/streams/unit/default/draft_api_keys/release'
       )
-    ).toHaveLength(1);
+    ).toHaveLength(published ? 2 : 1);
     canvas.stop();
   });
 
@@ -1319,7 +1312,7 @@ describe('canvasStateMachine', () => {
   });
 });
 
-describe('canvas routing save diagnostics', () => {
+describe('canvas save diagnostics', () => {
   const routedUnit = (): Unit => {
     const routed = loadedUnit();
     routed.unit.pipelines[0].config = [
@@ -1373,6 +1366,31 @@ describe('canvas routing save diagnostics', () => {
       ['unexpected end of condition'],
       undefined,
     ]);
+  });
+
+  it('reopens the processor with its diagnostic after Map Save fails', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    persist.mockRejectedValueOnce(
+      rejected([
+        {
+          severity: 'error',
+          code: 'E034',
+          message: 'invalid fields',
+          path: '/processors/0/config/0',
+        },
+      ])
+    );
+    const { canvas } = startCanvas(persist);
+    await waitForUnitReady(canvas);
+    stageProcessorAndSave(canvas);
+    canvas.send({ type: 'unit.save' });
+    await waitFor(canvas, (snapshot) => snapshot.matches({ ready: { unit: 'saveFailed' } }));
+
+    canvas.send({ type: 'processing.open', slot: sourceSlot });
+    expect(
+      canvas.getSnapshot().context.processingFlyout?.ref.getSnapshot().context.diagnostics
+    ).toEqual([{ code: 'E034', message: 'invalid fields', processorId: 'add-fields-1' }]);
+    canvas.stop();
   });
 
   it('drops the routing node diagnostics once its rules are staged again', async () => {

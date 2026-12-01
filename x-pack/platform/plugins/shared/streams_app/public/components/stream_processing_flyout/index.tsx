@@ -164,8 +164,6 @@ export function ProcessingFlyout({
     deleteAllProcessorsPromptOptions
   );
 
-  const unmatchedDiagnostics = diagnostics.filter(({ stepIndex }) => stepIndex === undefined);
-
   const renderProcessors = () => {
     if (loading && !listCatalogue) {
       return <EuiLoadingSpinner size="l" data-test-subj="streamsProcessingFlyoutLoading" />;
@@ -359,21 +357,7 @@ export function ProcessingFlyout({
                   defaultMessage: 'Unable to apply processing to the map',
                 })}
                 data-test-subj="streamsProcessingFlyoutSaveError"
-                text={
-                  <>
-                    <p>{saveError}</p>
-                    {unmatchedDiagnostics.length > 0 ? (
-                      <ul>
-                        {unmatchedDiagnostics.map(({ code, message }, index) => (
-                          <li key={`${code}-${index}`}>
-                            {code ? <strong>{code}: </strong> : null}
-                            {message}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </>
-                }
+                text={saveError}
               />
               <EuiSpacer size="m" />
             </>

@@ -68,9 +68,7 @@ const unitPutParams = lazySchema(() =>
     path: z.object({
       id: streamsUnitIdentifierSchema.describe('The unit id.'),
     }),
-    // parse:false yields a Buffer. The check always succeeds so the route
-    // framework does not schema-validate the unit; the config distributor does.
-    // The generic keeps repository-client PUTs typed as StreamsUnit.UpsertRequest.
+    // parse:false yields a Buffer. The distributor validates the unit.
     body: z.custom<(StreamsUnit.UpsertRequest & { draft_api_key_ids?: string[] }) | Buffer>(
       () => true
     ),
@@ -259,7 +257,7 @@ const releaseDraftApiKeysRoute = createServerRoute({
     request,
     getScopedClients,
     logger,
-  }): Promise<{ acknowledged: true }> => {
+  }): Promise<{ acknowledged: true; promoted: string[] }> => {
     const { unitSoClient, uiSettingsClient, invalidateApiKeysAsInternalUser } =
       await getScopedClients({ request });
     await assertStreamsCanvasEnabled(uiSettingsClient);
@@ -269,8 +267,8 @@ const releaseDraftApiKeysRoute = createServerRoute({
       logger,
       invalidateApiKeys: invalidateApiKeysAsInternalUser,
     });
-    await service.releaseDraftApiKeys(params.path.id, params.body.apiKeyIds);
-    return { acknowledged: true };
+    const promoted = await service.releaseDraftApiKeys(params.path.id, params.body.apiKeyIds);
+    return { acknowledged: true, promoted };
   },
 });
 

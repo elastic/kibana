@@ -29,8 +29,6 @@ import { isolateSourceLine } from '../../../../../services/unit_connections';
 import type { Unit } from '../../../../../services/unit_repository';
 import type { CanvasState, CanvasUrlEvent } from './types';
 
-/** The canvas machine stages the processing flyout's draft on the unit. */
-
 export const PROCESSING_FLYOUT_ID = 'processingFlyout';
 
 interface CanvasActionArgs {
@@ -42,14 +40,10 @@ type ProcessingOpenEvent = Extract<CanvasUrlEvent, { type: 'processing.open' }>;
 
 export interface ProcessingFlyoutOpening {
   input: ProcessingFlyoutInput;
-  /** Set when the flyout edits the pipeline a shared source line moves onto when processing is applied. */
   line?: UnitLine;
 }
 
-/**
- * The flyout's input for an existing slot, or for the pipeline a shared source
- * line moves onto. Moving the line is only previewed here; it is staged when processing is applied.
- */
+/** Previews isolation of a shared line. The line moves when processing is applied. */
 export const getProcessingFlyoutOpening = (
   unit: Unit,
   event: ProcessingOpenEvent,
@@ -87,7 +81,6 @@ export const getProcessingFlyoutOpening = (
   };
 };
 
-/** Applies the draft, first moving a shared source line onto the pipeline the flyout edits. */
 const draftProcessing = (
   context: CanvasState,
   { slot, processors }: ProcessingSaveRequest
@@ -142,6 +135,11 @@ export const getProcessingStageUpdate = ({
   if (!draft.ok) return {};
   return {
     nextUnit: isEqual(draft.unit, context.unit) ? context.unit : draft.unit,
+    processingDiagnostics: context.processingDiagnostics?.filter(({ processorId }) => {
+      const previous = context.nextUnit.unit.processors?.find(({ id }) => id === processorId);
+      const next = draft.unit.unit.processors?.find(({ id }) => id === processorId);
+      return next !== undefined && isEqual(previous, next);
+    }),
     error: undefined,
   };
 };

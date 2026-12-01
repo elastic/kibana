@@ -35,16 +35,7 @@ interface UnitComponents {
   destinations?: Array<{ id?: string; type?: string }>;
 }
 
-/**
- * Creating a local Elasticsearch destination mints and records its key, then saves the unit that
- * adds the destination. The create modal runs both steps back to back, so the user can't pause
- * between them and the gap is one request. (Sources save the unit first and mint afterwards, so
- * their component is already stored.) A save from another tab or user inside that gap would
- * otherwise revoke the new key, and the destination would stop ingesting until its key is
- * regenerated. So a unit save leaves a key younger than this alone unless its component was on the
- * previously stored unit. The period only has to outlast that one request, so it is generous on
- * purpose. A later save or the cleanup task reclaims orphaned keys after the grace period.
- */
+/** Gives the Destinations tab time to save after minting a key. Later cleanup reclaims orphans. */
 export const PENDING_API_KEY_GRACE_PERIOD_MS = 10 * 60 * 1000;
 
 export const DRAFT_API_KEY_LEASE_MS = 24 * 60 * 60 * 1000;
@@ -63,13 +54,7 @@ export const isApiKeyOfUnitComponent = (
     componentType === 'source' ? sourceIds.has(componentId) : destinationIds.has(componentId);
 };
 
-/**
- * Selects stored keys whose source or destination is not on `unit`. Kibana mints destination keys
- * only for local Elasticsearch destinations, so a destination that changed to another type counts
- * as removed. A key whose component was never on `previousUnit` may belong to a component that a
- * concurrent save is about to add, so it is selected only after the grace period. Map drafts
- * have their own lease and are reclaimed by the cleanup task.
- */
+/** Selects keys for removed components and old orphans. Draft leases are handled separately. */
 export const isApiKeyOfRemovedComponent = (
   unit: UnitComponents,
   { previousUnit = {}, now = Date.now() }: { previousUnit?: UnitComponents; now?: number } = {}

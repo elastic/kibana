@@ -2227,6 +2227,9 @@ describe('StreamsUnitService', () => {
           secrets,
           draftApiKeyIds: [draftKey.key_id],
         });
+        await expect(service.releaseDraftApiKeys('default', [draftKey.key_id])).resolves.toEqual([
+          draftKey.key_id,
+        ]);
         await service.revokeStaleApiKeys('default');
 
         expect(invalidateApiKeys).not.toHaveBeenCalled();

@@ -33,6 +33,7 @@ export interface ProcessingFlyoutInput {
   slot: ProcessingNodeRef;
   telemetry: UnitSignal[];
   processors: UnitProcessor[];
+  diagnostics?: ProcessingDiagnostic[];
   editable: boolean;
   /** Opens the editor for a new processor straight away, e.g. from a line's "Add processing". */
   initialCreate?: { position: ProcessingStepPosition };
@@ -80,7 +81,7 @@ export type ProcessingFlyoutEvent =
   | { type: 'save.succeeded' }
   | { type: 'save.failed'; message: string; diagnostics: ProcessingDiagnostic[] };
 
-/** Sent to the canvas machine, which applies the draft to the unit and persists it. */
+/** Sent to the canvas machine to stage processing for Map Save. */
 export interface ProcessingSaveRequest {
   type: 'processing.save';
   slot: ProcessingNodeRef;
@@ -224,7 +225,7 @@ export const processingFlyoutMachine = setup({
     initialCreate: input.initialCreate,
     hasChanges: false,
     hasEditorChanges: false,
-    diagnostics: [],
+    diagnostics: input.diagnostics ?? [],
     saveError: undefined,
     nextKey: input.processors.length,
     parentRef: input.parentRef,

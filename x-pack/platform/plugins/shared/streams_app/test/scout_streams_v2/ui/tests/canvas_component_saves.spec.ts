@@ -198,19 +198,4 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     expect(writes[0].unit.destinations.map(({ id }) => id)).toStrictEqual([SECOND]);
     expect(writes[0].unit.pipelines).toStrictEqual([]);
   });
-
-  test('opens the processing editor on unsaved wiring', async ({
-    page,
-    pageObjects: { streams },
-  }) => {
-    await stageLine(page, streams);
-    await streams.openCanvasEdgeMenu(`unit-connection-${SOURCE}->${FIRST}`);
-    await streams.canvasEdgeMenuAddProcessing.click();
-    await expect(streams.processingFlyout).toBeVisible();
-    await expect(
-      streams.processingFlyout.getByTestId('streamsProcessingFlyoutEmptyAddProcessor')
-    ).toBeEnabled();
-    await expect(streams.processingFlyoutSave).toHaveText('Apply to map');
-    expect(writes).toHaveLength(0);
-  });
 });

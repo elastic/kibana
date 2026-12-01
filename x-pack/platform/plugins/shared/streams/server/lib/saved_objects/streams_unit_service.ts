@@ -267,7 +267,6 @@ export class StreamsUnitService {
           return apiKey;
         }
         renewed.push(id);
-        // Save may already have promoted this key while the heartbeat was in flight.
         if (expiresAt === undefined) {
           return apiKey;
         }
@@ -281,7 +280,7 @@ export class StreamsUnitService {
     return renewed;
   }
 
-  async releaseDraftApiKeys(unitId: string, apiKeyIds: string[]): Promise<void> {
+  async releaseDraftApiKeys(unitId: string, apiKeyIds: string[]): Promise<string[]> {
     const requested = new Set(apiKeyIds);
     await this.claimAndRevokeApiKeys(
       unitId,
@@ -289,6 +288,14 @@ export class StreamsUnitService {
         ({ key_id: id, draft_expires_at: expiresAt }) =>
           expiresAt !== undefined && requested.has(id)
     );
+    const configuration = await this.getConfigurationSavedObject(unitId);
+    const isSavedComponent = isApiKeyOfUnitComponent(configuration?.attributes.unit ?? {});
+    return (configuration?.attributes.api_keys ?? [])
+      .filter(
+        (key) =>
+          requested.has(key.key_id) && key.draft_expires_at === undefined && isSavedComponent(key)
+      )
+      .map(({ key_id: id }) => id);
   }
 
   async revokeStaleApiKeys(unitId: string, signal?: AbortSignal): Promise<boolean> {

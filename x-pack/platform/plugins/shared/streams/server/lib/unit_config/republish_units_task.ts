@@ -108,7 +108,6 @@ export const runUnitMaintenance = async ({
   }
 };
 
-/** Registers Streams maintenance under the existing republish task type. */
 export const registerRepublishUnitsTask = ({
   taskManager,
   logger,
