@@ -45,10 +45,26 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   VIEW_SESSIONS: 'viewSessions',
   /** The user opens the full list behind a summary, e.g. every error from the Overview. */
   VIEW_ALL: 'viewAll',
+  /** The user opens a dashboard of an application from its Overview. */
+  VIEW_DASHBOARD: 'viewDashboard',
+  /** The user saves a page's panels as a Kibana dashboard. */
+  SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
   /** The user jumps from the session timeline to one of its page visits. */
   SELECT_PAGE_VISIT: 'selectPageVisit',
+  /** The user opens or closes a page visit of a session's journey. */
+  TOGGLE_VISIT: 'toggleVisit',
+  /** The user opens every page visit of a session's journey. */
+  EXPAND_ALL_VISITS: 'expandAllVisits',
+  /** The user closes every page visit of a session's journey. */
+  COLLAPSE_ALL_VISITS: 'collapseAllVisits',
+  /** The user opens just the page visits of a session's journey that have issues. */
+  EXPAND_ISSUE_VISITS: 'expandIssueVisits',
+  /** The user moves to the next or previous page visit with an issue. */
+  STEP_ISSUE_VISIT: 'stepIssueVisit',
+  /** The user jumps to the start or the end of a session's journey. */
+  JUMP_IN_JOURNEY: 'jumpInJourney',
   /** The user leaves a session for the sessions list. */
   BACK_TO_SESSIONS: 'backToSessions',
   /** The user clears the list's search and filters. */
@@ -85,6 +101,13 @@ export const MOBILE_APPLICATION_EBT_ELEMENTS = {
   OS_FILTER: 'mobileOsFilter',
   RETRY: 'mobileRetry',
   CLEAR_FILTERS: 'mobileClearFilters',
+  COMPARE_TOGGLE: 'mobileCompareToggle',
+} as const;
+
+export const MOBILE_CRASHES_EBT_ELEMENTS = {
+  RETRY: 'mobileCrashesRetry',
+  CRASH_GROUP: 'mobileCrashGroup',
+  OPEN_SESSION: 'mobileCrashOpenSession',
 } as const;
 
 export const APPLICATIONS_LIST_EBT_ELEMENTS = {
@@ -102,9 +125,17 @@ export const APPLICATIONS_LIST_EBT_ELEMENTS = {
 
 export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   RETRY: 'overviewRetry',
+  KPIS_RETRY: 'overviewKpisRetry',
   USAGE_RETRY: 'overviewUsageRetry',
   BROWSER_SESSIONS_LINK: 'overviewBrowserSessionsLink',
   OS_SESSIONS_LINK: 'overviewOsSessionsLink',
+  COUNTRY_SESSIONS_LINK: 'overviewCountrySessionsLink',
+  FRUSTRATION_SESSIONS_LINK: 'overviewFrustrationSessionsLink',
+  ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
+  ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',
+  ENTRIES_RETRY: 'overviewEntryPagesRetry',
+  DISCOVER_LINK: 'overviewDiscoverLink',
+  FRUSTRATION_DASHBOARD_LINK: 'overviewFrustrationDashboardLink',
   BROWSER_FILTER: 'overviewBrowserFilter',
   OS_FILTER: 'overviewOsFilter',
   DEVICE_FILTER: 'overviewDeviceFilter',
@@ -125,11 +156,19 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   PERCENTILE: 'overviewPercentile',
 } as const;
 
+export const FRUSTRATION_EBT_ELEMENTS = {
+  USAGE_RETRY: 'frustrationUsageRetry',
+} as const;
+
 export const ERRORS_EBT_ELEMENTS = {
   RETRY: 'errorsRetry',
   ERROR: 'errorsError',
   VIEW_ALL: 'errorsViewAll',
   CLEAR_KUERY: 'errorsClearKuery',
+} as const;
+
+export const REPORTS_EBT_ELEMENTS = {
+  SCORECARD_RETRY: 'reportsScorecardRetry',
 } as const;
 
 export const NETWORK_EBT_ELEMENTS = {
@@ -149,6 +188,9 @@ export const SESSIONS_EBT_ELEMENTS = {
   SESSION_LINK: 'sessionLink',
   ERRORS_FILTER: 'sessionsErrorsFilter',
   FAILED_REQUESTS_FILTER: 'sessionsFailedRequestsFilter',
+  FRUSTRATION_FILTER: 'sessionsFrustrationFilter',
+  FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
+  FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   DURATION_FILTER: 'sessionsDurationFilter',
   BROWSER_FILTER: 'sessionsBrowserFilter',
   OS_FILTER: 'sessionsOsFilter',
@@ -156,6 +198,8 @@ export const SESSIONS_EBT_ELEMENTS = {
   ENTRY_PAGE_FILTER: 'sessionsEntryPageFilter',
   CLEAR_FILTERS: 'sessionsClearFilters',
   WATERFALL_PAGE: 'sessionWaterfallPage',
+  VISIT_TOGGLE: 'sessionVisitToggle',
+  JOURNEY_TOOLBAR: 'sessionJourneyToolbar',
   DOCS_LINK: 'sessionsDocsLink',
   COLUMN_SELECTOR: 'sessionsColumnSelector',
   SESSION_NOT_FOUND_BACK: 'sessionNotFoundBack',

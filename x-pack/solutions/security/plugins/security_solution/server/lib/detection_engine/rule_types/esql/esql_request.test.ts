@@ -6,7 +6,9 @@
  */
 
 import { performEsqlRequest } from './esql_request';
+import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { ruleExecutionLogMock } from '../../rule_monitoring/mocks';
 
 const columns = [
   { name: '_id', type: 'keyword' as const },
@@ -178,5 +180,20 @@ describe('performEsqlRequest', () => {
     expect(asyncQueryDeleteMock).toHaveBeenCalledWith({ id: 'QUERY-ID' });
 
     expect.assertions(2);
+  });
+
+  it('rethrows a response size error without logging it as an error', async () => {
+    const ruleExecutionLogger = ruleExecutionLogMock.forExecutors.create();
+    const sizeError = new errors.RequestAbortedError(
+      'The content length (104864532) is bigger than the maximum allowed string (104857600)'
+    );
+    asyncQueryMock.mockRejectedValueOnce(sizeError);
+
+    await expect(
+      performEsqlRequest({ esClient, requestBody, ruleExecutionLogger, shouldStopExecution })
+    ).rejects.toBe(sizeError);
+
+    expect(ruleExecutionLogger.error).not.toHaveBeenCalled();
+    expect(ruleExecutionLogger.debug).toHaveBeenCalled();
   });
 });
