@@ -11,6 +11,7 @@ import systemPromptText from './system_prompt.text';
 export const wikiPageInfluenceJudge = createKnowledgeInfluenceJudge({
   kind: 'wiki',
   name: 'nightshift_wiki_page_influence',
+  version: '2.0.0',
   description:
     'Reference-free: whether the Wiki pages an investigation opened changed what it checked or concluded, as opposed to only saying where to look, and what relevant content it left unused.',
   systemPromptText,

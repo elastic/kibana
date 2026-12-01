@@ -11,6 +11,7 @@ import systemPromptText from './system_prompt.text';
 export const decisionTreeInfluenceJudge = createKnowledgeInfluenceJudge({
   kind: 'decision_tree',
   name: 'nightshift_decision_tree_influence',
+  version: '1.0.0',
   description:
     'Reference-free: whether the Decision Trees an investigation opened changed the checks it ran or what it concluded, as opposed to only being opened, and which applicable checks it skipped.',
   systemPromptText,

@@ -133,7 +133,7 @@ describe('NightshiftInvestigationsPlugin setup', () => {
         'nightshift_recovery_root_cause_evidence@1.2.0',
         'nightshift_recovery_evidence_families@2.1.0',
         'nightshift_wiki_pages_read@1.0.0',
-        'nightshift_wiki_page_influence@1.0.0',
+        'nightshift_wiki_page_influence@2.0.0',
         'nightshift_memory_influence@1.0.0',
         'nightshift_decision_tree_influence@1.0.0',
         'nightshift_memory_read_judge@1.1.0',

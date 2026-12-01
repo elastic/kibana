@@ -75,6 +75,7 @@ export interface KnowledgeInfluenceConfig {
   kind: KnowledgeKind;
   /** Evaluator name, such as `nightshift_wiki_page_influence`. */
   name: string;
+  version: string;
   description: string;
   systemPromptText: string;
   /** What the judge calls the items in tool and prompt text, such as `Wiki pages`. */
@@ -99,6 +100,7 @@ export interface KnowledgeInfluenceConfig {
 export const createKnowledgeInfluenceJudge = ({
   kind,
   name,
+  version,
   description,
   systemPromptText,
   noun,
@@ -112,7 +114,7 @@ export const createKnowledgeInfluenceJudge = ({
 
   return {
     name,
-    version: '1.0.0',
+    version,
     kind: 'llm',
     direction: 'maximize',
     description,

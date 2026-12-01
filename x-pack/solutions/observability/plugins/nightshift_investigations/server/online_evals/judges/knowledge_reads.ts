@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Path from 'path';
 import type { EvidenceRound } from '@kbn/evals-plugin/server';
 import { WIKI_ENTITY_TYPE_BUCKETS, WIKI_ENTITY_TYPES } from '../../../common/wiki';
 import {
@@ -175,7 +176,7 @@ const idsOpenedBy = (step: ToolStep): Record<KnowledgeKind, string[]> => {
 };
 
 const SEARCH_VERB_RE = /\b(?:grep|egrep|fgrep|rg|ag|ack)\b/;
-const SEARCH_HIT_RE = /^(\/workspace\/(?:wiki|memories|decision-trees)\/[^\s:]+\.md):(.*)$/;
+const SEARCH_HIT_RE = /^([^\s:]+\.md):(.*)$/;
 const COUNT_ONLY_RE = /^\d+$/;
 
 /**
@@ -184,7 +185,8 @@ const COUNT_ONLY_RE = /^\d+$/;
  */
 const searchExcerpts = (step: ToolStep): Map<string, string> => {
   const excerpts = new Map<string, string[]>();
-  const { command } = step.params;
+  const { command, working_directory: workingDirectory } = step.params;
+  const baseDir = typeof workingDirectory === 'string' ? workingDirectory : '/workspace';
   if (
     !step.toolId.endsWith('bash') ||
     typeof command !== 'string' ||
@@ -193,8 +195,10 @@ const searchExcerpts = (step: ToolStep): Map<string, string> => {
     return new Map();
   }
   for (const line of (printedOutput(step) || step.resultText || '').split('\n')) {
-    const [, path, text] = SEARCH_HIT_RE.exec(line.trim()) ?? [];
-    if (path && text && !COUNT_ONLY_RE.test(text)) {
+    const [, hitPath, text] = SEARCH_HIT_RE.exec(line.trim()) ?? [];
+    if (hitPath && text && !COUNT_ONLY_RE.test(text)) {
+      // A search run from a directory prints paths relative to it, such as `memories/gateway.md`.
+      const path = Path.posix.resolve(baseDir, hitPath);
       excerpts.set(path, [...(excerpts.get(path) ?? []), line.trim()]);
     }
   }

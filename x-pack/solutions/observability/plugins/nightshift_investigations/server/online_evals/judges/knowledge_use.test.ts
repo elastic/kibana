@@ -408,6 +408,28 @@ describe('knowledge use judges', () => {
         inferenceClient: { chatComplete: jest.fn() } as unknown as BoundInferenceClient,
         log,
       });
+    const runWithScore = (steps: EvidenceRound['steps']) =>
+      memoryInfluenceJudge.evaluate({
+        round: round('answer', steps),
+        inferenceClient: {
+          chatComplete: jest.fn().mockResolvedValue({
+            toolCalls: [
+              {
+                function: {
+                  arguments: {
+                    items_steered: [],
+                    influence: 1,
+                    influence_reasoning: 'It only said where to look.',
+                    missed_influence: 0,
+                    missed_influence_reasoning: 'Nothing went unused.',
+                  },
+                },
+              },
+            ],
+          }),
+        } as unknown as BoundInferenceClient,
+        log,
+      });
     const runTree = (steps: EvidenceRound['steps']) =>
       decisionTreeInfluenceJudge.evaluate({
         round: round('answer', steps),
@@ -457,6 +479,25 @@ describe('knowledge use judges', () => {
         inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
         log,
       });
+
+      expect(scores[0]).toEqual(
+        expect.objectContaining({ metadata: { item_ids: [], items_opened: 1 } })
+      );
+    });
+
+    it('counts a memory printed by a search that ran from /workspace with a relative path', async () => {
+      const { scores } = await runWithScore([
+        {
+          tool_id: 'nightshift_sandbox_bash',
+          arguments: { command: 'grep -Rn baseline memories', working_directory: '/workspace' },
+          result: [
+            {
+              type: 'other',
+              data: { stdout: 'memories/gateway.md:3:Treat gateway-5xx-rate as a baseline.' },
+            },
+          ],
+        },
+      ]);
 
       expect(scores[0]).toEqual(
         expect.objectContaining({ metadata: { item_ids: [], items_opened: 1 } })
